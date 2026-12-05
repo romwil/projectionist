@@ -1,13 +1,18 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  buildCardShareData,
   chapterDurationMs,
+  clampCardIndex,
+  detectSwipeDirection,
+  formatCardShareFilename,
   monthBarPercents,
   nextChapterIndex,
   posterPreviewCount,
   prevChapterIndex,
   recapIsReady,
   recapShareText,
+  resolveYearInReviewYear,
   runConfirmedYirGenerate,
   shareCardText,
   shouldAutoAdvance,
@@ -15,6 +20,7 @@ import {
   yirPath,
   yirPathFromGenerateResult,
   YIR_BINGE_POSTER_PREVIEW_DEFAULT,
+  YIR_CARD_IDS,
   YIR_DEFAULT_DURATION_MS,
   YIR_POSTER_PREVIEW_DEFAULT,
   YIR_SELF_GENERATE_PAYLOAD,
@@ -93,5 +99,85 @@ describe("yearInReview helpers", () => {
     const snap = await runConfirmedYirGenerate({ confirmed: true, generate });
     assert.deepEqual(calls, [YIR_SELF_GENERATE_PAYLOAD]);
     assert.deepEqual(snap, { ok: true });
+  });
+
+  it("resolves default year before and on/after December 1", () => {
+    assert.equal(resolveYearInReviewYear(undefined, new Date("2026-10-15T12:00:00Z")), 2025);
+    assert.equal(resolveYearInReviewYear(undefined, new Date("2026-12-01T00:00:00Z")), 2026);
+    assert.equal(resolveYearInReviewYear("2024", new Date("2026-12-05T00:00:00Z")), 2024);
+    assert.equal(resolveYearInReviewYear("1990"), null);
+    assert.equal(resolveYearInReviewYear("not-a-year"), null);
+  });
+
+  it("clamps card index and detects horizontal swipes", () => {
+    assert.equal(YIR_CARD_IDS.length, 6);
+    assert.equal(clampCardIndex(-2), 0);
+    assert.equal(clampCardIndex(99), 5);
+    assert.equal(clampCardIndex(3), 3);
+    assert.equal(detectSwipeDirection(-72, 10), "next");
+    assert.equal(detectSwipeDirection(72, -12), "prev");
+    assert.equal(detectSwipeDirection(-20, 4), null);
+    assert.equal(detectSwipeDirection(-60, 70), null);
+    assert.equal(formatCardShareFilename(2026, 0), "projectionist-year-in-review-2026-card-1.png");
+    assert.equal(formatCardShareFilename(2026, 5), "projectionist-year-in-review-2026-card-6.png");
+  });
+
+  it("builds privacy-safe share data for all six cards", () => {
+    const cards = {
+      overview: {
+        hours_label: "412",
+        headline_accent: "mostly after dark.",
+        titles_finished: 168,
+        favorite_year_label: "1953",
+        live_nights: 31,
+        curator_quote: "A memorable year.",
+        curator_name: "The Professor",
+      },
+      top_titles: {
+        headline: "Top titles",
+        headline_accent: "the standouts on your screen.",
+        items: [{ title: "Solar Drift" }],
+        total_movies: 40,
+        total_episodes: 128,
+        total_shows: 9,
+        rewatch_count: 3,
+      },
+      genre_shift: {
+        top_genre: "Noir",
+        top_genre_count: 24,
+        previous_top_genre: "Drama",
+        genre_change: "up from #4 last year",
+        genres: [{ name: "Noir", share_pct: 38 }],
+      },
+      live_nights: {
+        live_nights: 31,
+        live_hours: 44.5,
+        top_channel: "Late Night",
+        headline_accent: "tuned in together.",
+        note: "31 nights on Live.",
+      },
+      household_together: {
+        household_hours: 980,
+        household_titles_count: 412,
+        together_nights: 19,
+        active_members_count: 3,
+        note: "Combined totals only; individual titles stay private.",
+      },
+      next_year: {
+        headline: "Next year, try…",
+        headline_accent: "waiting on your shelf.",
+        recommendations: [{ title: "Paper Lanterns", year: 2022 }],
+      },
+    };
+
+    const overviewShare = buildCardShareData("overview", cards, 2026, "Alex");
+    assert.equal(overviewShare.stats.length, 4);
+    assert.equal(overviewShare.stats[0].label, "Hours");
+    assert.equal(overviewShare.attribution, "— The Professor");
+
+    const hhShare = buildCardShareData("household_together", cards, 2026, "Alex");
+    assert.equal(hhShare.cardIndex, 4);
+    assert.equal(hhShare.stats[0].value, "980");
+    assert.equal(JSON.stringify(hhShare).includes("Solar Drift"), false);
   });
 });

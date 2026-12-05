@@ -163,6 +163,11 @@ def about_page() -> HTMLResponse:
     return _serve_index()
 
 
+@router.get("/year-in-review", response_class=HTMLResponse)
+def year_in_review_index_page() -> HTMLResponse:
+    return _serve_index()
+
+
 @router.get("/year-in-review/{year}", response_class=HTMLResponse)
 def year_in_review_page(year: str) -> HTMLResponse:
     del year

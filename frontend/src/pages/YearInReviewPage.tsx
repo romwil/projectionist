@@ -1,336 +1,811 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type TouchEvent } from "react";
 import { Link, useParams } from "react-router-dom";
-import { getAuthMe, getYearInReview } from "../api/client";
-import YearInReviewRecap from "../components/YearInReviewRecap";
-import { useAuthGate } from "../components/UserMenu";
 import {
-  chapterDurationMs,
-  nextChapterIndex,
-  posterPreviewCount,
-  prevChapterIndex,
-  recapIsReady,
-  shareCardText,
-  shouldAutoAdvance,
-  visiblePosters,
+  getAuthMe,
+  getYearInReview,
+  type YearInReviewCards,
+  type YearInReviewResponse,
+  type YearInReviewTitleEntry,
+} from "../api/client";
+import BrandLamp from "../components/BrandLamp";
+import Poster from "../components/Poster";
+import { useAuthGate } from "../components/UserMenu";
+import { titleDetailPath } from "../lib/titleLinks";
+import { toast } from "../lib/toast";
+import {
+  YIR_CARD_IDS,
+  YIR_CARD_TITLES,
+  buildCardShareData,
+  clampCardIndex,
+  detectSwipeDirection,
+  resolveYearInReviewYear,
+  yirPath,
+  type YearInReviewCardId,
 } from "../lib/yearInReview.js";
+import { exportYearInReviewCardPng } from "../lib/yearInReviewShare";
 
-function usePrefersReducedMotion() {
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    if (typeof window === "undefined" || !window.matchMedia) return undefined;
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const update = () => setReduced(Boolean(mq.matches));
-    update();
-    mq.addEventListener?.("change", update);
-    return () => mq.removeEventListener?.("change", update);
-  }, []);
-  return reduced;
+function TitleLinkWrapper({
+  item,
+  className,
+  children,
+}: {
+  item: {
+    rating_key?: string | null;
+    tmdb_id?: number | null;
+    tvdb_id?: number | null;
+    media_type?: string;
+    title?: string;
+  };
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const path = titleDetailPath(item);
+  if (!path) {
+    return <div className={className}>{children}</div>;
+  }
+  return (
+    <Link to={path} className={`yir-poster-link${className ? ` ${className}` : ""}`}>
+      {children}
+    </Link>
+  );
+}
+
+function formatTitleSubmeta(item: YearInReviewTitleEntry): string {
+  const parts: string[] = [];
+  if (item.year) parts.push(String(item.year));
+  if (item.stars) parts.push(`${item.stars}★`);
+  else if (item.minutes && item.minutes > 0) parts.push(`${item.minutes} min`);
+  else if (item.completions && item.completions > 1) parts.push(`${item.completions} plays`);
+  return parts.join(" · ");
+}
+
+function formatGenreDelta(
+  prevRank: number | null,
+  currentRank: number,
+  prevCount: number,
+): string {
+  if (prevRank === null) return "New this year";
+  const diff = prevRank - currentRank;
+  if (diff > 0) return `Up ${diff} from #${prevRank}`;
+  if (diff < 0) return `Down ${Math.abs(diff)} from #${prevRank}`;
+  if (prevCount > 0) return `Held #${currentRank}`;
+  return "Steady";
 }
 
 export default function YearInReviewPage() {
   const { year: yearParam } = useParams();
-  const year = Number(yearParam);
+  const resolvedYear = resolveYearInReviewYear(yearParam);
   const { authReady, role } = useAuthGate();
-  const [user, setUser] = useState<any | null>(null);
-  const [reel, setReel] = useState<any | null>(null);
-  const [status, setStatus] = useState<any | null>(null);
-  const [error, setError] = useState<any | null>(null);
-  const [reelLoading, setReelLoading] = useState(true);
-  const [index, setIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const [shareNote, setShareNote] = useState<any | null>(null);
-  const [view, setView] = useState("reel");
-  const [expandedPosterChapterId, setExpandedPosterChapterId] = useState<string | null>(null);
-  const cardRef = useRef<any>(null);
-  const prefersReducedMotion = usePrefersReducedMotion();
+  const [userName, setUserName] = useState<string>("");
+  const [effectiveRole, setEffectiveRole] = useState<string>("");
+  const [payload, setPayload] = useState<YearInReviewResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [cardIndex, setCardIndex] = useState(0);
+  const [savingCard, setSavingCard] = useState(false);
+
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
     if (!authReady) return undefined;
     let cancelled = false;
     getAuthMe()
-      .then((payload) => {
-        if (!cancelled) setUser(payload?.user || null);
+      .then((me) => {
+        if (cancelled) return;
+        const u = me?.user;
+        const name = String(u?.preferred_name || u?.display_name || "").trim();
+        setUserName(name);
+        setEffectiveRole(String(u?.role || role || "").toLowerCase());
       })
       .catch(() => {
-        if (!cancelled) setUser(null);
+        if (cancelled) return;
+        setEffectiveRole(String(role || "").toLowerCase());
       });
     return () => {
       cancelled = true;
     };
-  }, [authReady]);
+  }, [authReady, role]);
 
   useEffect(() => {
     if (!authReady) return undefined;
-    const effectiveRole = user?.role || role;
-    if (effectiveRole === "guest") {
-      setReelLoading(false);
+    const activeRole = effectiveRole || String(role || "").toLowerCase();
+    if (activeRole === "guest") {
+      setLoading(false);
+      setPayload(null);
       setError("Year in Review is for household members — ask the owner for an invite.");
       return undefined;
     }
-    if (!Number.isFinite(year) || year < 2000) {
-      setReelLoading(false);
+    if (resolvedYear === null) {
+      setLoading(false);
+      setPayload(null);
       setError("That year doesn’t look right.");
       return undefined;
     }
     let cancelled = false;
-    setReelLoading(true);
-    getYearInReview(year)
-      .then((payload) => {
+    setLoading(true);
+    setError(null);
+    getYearInReview(resolvedYear)
+      .then((data) => {
         if (cancelled) return;
-        setReel(payload?.reel || null);
-        setStatus(payload?.status || null);
-        setIndex(0);
-        setView("reel");
-        setError(null);
-        setReelLoading(false);
+        setPayload(data || null);
+        setCardIndex(0);
+        setLoading(false);
       })
       .catch((err) => {
         if (cancelled) return;
         if (err?.status === 404) {
-          setReel(null);
+          setPayload({
+            year: resolvedYear,
+            status: "empty",
+            available: true,
+            cards: null,
+          });
           setError(null);
+        } else if (err?.status === 403) {
+          setPayload(null);
+          setError("Year in Review is for household members — ask the owner for an invite.");
         } else {
-          setError(err?.message || "Year in Review isn’t ready yet.");
+          setPayload(null);
+          setError(err?.message || "Year in Review isn’t available right now.");
         }
-        setReelLoading(false);
+        setLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [authReady, user, role, year]);
+  }, [authReady, effectiveRole, role, resolvedYear]);
 
-  const chapters = Array.isArray(reel?.chapters) ? reel.chapters : [];
-  const chapter = chapters[index] || null;
-  const chapterId = chapter?.id != null ? String(chapter.id) : null;
-  const postersExpanded = Boolean(chapterId && expandedPosterChapterId === chapterId);
-  const showRecap = recapIsReady(reel) && view === "recap";
-  const previewCount = posterPreviewCount(chapter);
-  const chapterPosters = Array.isArray(chapter?.posters) ? chapter.posters : [];
-  const shownPosters = visiblePosters(chapterPosters, previewCount, postersExpanded);
-  const canExpandPosters = chapterPosters.length > previewCount;
+  const cards: YearInReviewCards | null = payload?.cards ?? null;
+  const totalCards = YIR_CARD_IDS.length;
+  const activeCardId: YearInReviewCardId = YIR_CARD_IDS[clampCardIndex(cardIndex, totalCards)];
+  const displayYear = payload?.year ?? resolvedYear ?? new Date().getUTCFullYear();
+  const memberLabel = String(payload?.member_name || userName || "You").trim();
+  const hasDeck = Boolean(!loading && !error && cards && (payload?.status === "ready" || payload?.status === "tease"));
+
+  const goPrev = useCallback(() => {
+    setCardIndex((prev) => clampCardIndex(prev - 1, totalCards));
+  }, [totalCards]);
+
+  const goNext = useCallback(() => {
+    setCardIndex((prev) => clampCardIndex(prev + 1, totalCards));
+  }, [totalCards]);
+
+  const goToCard = useCallback(
+    (idx: number) => {
+      setCardIndex(clampCardIndex(idx, totalCards));
+    },
+    [totalCards],
+  );
 
   useEffect(() => {
-    if (showRecap || !chapter || !shouldAutoAdvance({ paused, prefersReducedMotion })) {
-      return undefined;
-    }
-    const ms = chapterDurationMs(chapters, index);
-    const timer = window.setTimeout(() => {
-      if (index >= chapters.length - 1 && recapIsReady(reel)) {
-        setView("recap");
+    if (!hasDeck) return undefined;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable) {
         return;
       }
-      setIndex((current) => nextChapterIndex(current, chapters.length));
-    }, ms);
-    return () => window.clearTimeout(timer);
-  }, [chapter, chapters, index, paused, prefersReducedMotion, reel, showRecap]);
-
-  const copyText = useCallback(async (text: any) => {
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text);
-        setShareNote("Copied to the clipboard.");
-      } else {
-        setShareNote(text);
+      if (event.key === "ArrowRight") {
+        event.preventDefault();
+        goNext();
+      } else if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        goPrev();
+      } else if (event.key === "Home") {
+        event.preventDefault();
+        goToCard(0);
+      } else if (event.key === "End") {
+        event.preventDefault();
+        goToCard(totalCards - 1);
       }
-    } catch {
-      setShareNote("Couldn’t copy — try selecting the text.");
     }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [hasDeck, goNext, goPrev, goToCard, totalCards]);
+
+  const handleTouchStart = useCallback((event: TouchEvent<HTMLElement>) => {
+    const touch = event.changedTouches[0];
+    if (!touch) return;
+    touchStartRef.current = { x: touch.clientX, y: touch.clientY };
   }, []);
 
-  async function handleShare() {
-    if (!chapter?.shareable) return;
-    await copyText(shareCardText(chapter, year));
-  }
+  const handleTouchEnd = useCallback(
+    (event: TouchEvent<HTMLElement>) => {
+      if (!hasDeck || !touchStartRef.current) return;
+      const touch = event.changedTouches[0];
+      if (!touch) return;
+      const dx = touch.clientX - touchStartRef.current.x;
+      const dy = touch.clientY - touchStartRef.current.y;
+      touchStartRef.current = null;
+      const dir = detectSwipeDirection(dx, dy);
+      if (dir === "next") goNext();
+      else if (dir === "prev") goPrev();
+    },
+    [hasDeck, goNext, goPrev],
+  );
 
-  if (!authReady || reelLoading) {
-    return (
-      <main className="yir-page" data-testid="year-in-review-page">
-        <div className="yir-empty">
-          <h1 className="yir-brand">Projectionist</h1>
-          <p className="muted">Loading your year…</p>
-        </div>
-      </main>
-    );
-  }
+  const handleSaveCard = useCallback(async () => {
+    if (!cards || savingCard) return;
+    setSavingCard(true);
+    try {
+      const shareData = buildCardShareData(activeCardId, cards, displayYear, memberLabel);
+      const res = await exportYearInReviewCardPng(shareData);
+      if (res.ok) {
+        toast({
+          text: `Saved card ${cardIndex + 1} of ${totalCards} as PNG.`,
+          tone: "success",
+          testId: "yir-share-toast",
+        });
+      } else {
+        toast({
+          text: "Couldn’t create the image on this device.",
+          tone: "error",
+          testId: "yir-share-toast",
+        });
+      }
+    } catch {
+      toast({
+        text: "Couldn’t create the image on this device.",
+        tone: "error",
+        testId: "yir-share-toast",
+      });
+    } finally {
+      setSavingCard(false);
+    }
+  }, [activeCardId, cardIndex, cards, displayYear, memberLabel, savingCard, totalCards]);
 
-  if (error) {
-    return (
-      <main className="yir-page">
-        <div className="yir-empty">
-          <h1 className="yir-brand">Projectionist</h1>
-          <p>{error}</p>
-          <Link to="/chat">Back to chat</Link>
-        </div>
-      </main>
-    );
-  }
+  const renderTopBar = () => (
+    <header className="yir-top">
+      <Link to="/explore" className="yir-top-brand" aria-label="Projectionist home">
+        <span className="yir-top-mark" aria-hidden="true">
+          <BrandLamp pulse="idle" />
+        </span>
+        <span>Projectionist</span>
+      </Link>
+      <div className="yir-top-end">
+        <span className="yir-meta-crumb" data-testid="yir-meta-crumb">
+          {hasDeck
+            ? `${displayYear} · ${memberLabel} · ${cardIndex + 1} of ${totalCards}`
+            : `${displayYear} · ${memberLabel}`}
+        </span>
+        {hasDeck ? (
+          <button
+            type="button"
+            className="yir-top-btn"
+            onClick={handleSaveCard}
+            disabled={savingCard}
+            data-testid="yir-save-card"
+          >
+            <span className="material-symbols-outlined" aria-hidden="true">
+              download
+            </span>
+            <span>{savingCard ? "Saving…" : "Save card"}</span>
+          </button>
+        ) : null}
+        <Link
+          to="/explore"
+          className="yir-top-btn yir-top-btn--icon"
+          aria-label="Close Year in Review"
+          data-testid="yir-close"
+        >
+          <span className="material-symbols-outlined" aria-hidden="true">
+            close
+          </span>
+        </Link>
+      </div>
+    </header>
+  );
 
-  if (!reel || (!chapter && !showRecap)) {
+  const renderCard = (data: YearInReviewCards) => {
+    if (activeCardId === "overview") {
+      const ov = data.overview;
+      const posters = Array.isArray(ov.top_posters) ? ov.top_posters.slice(0, 3) : [];
+      return (
+        <section
+          className="yir-card-stage"
+          aria-label={`Card 1 of 6: ${YIR_CARD_TITLES.overview}`}
+          data-testid="yir-card-overview"
+        >
+          <p className="yir-eyebrow">Your year at the pictures</p>
+          <h1 className="yir-big" data-testid="yir-headline">
+            {ov.hours_label} hours,
+            <br />
+            <em>{ov.headline_accent}</em>
+          </h1>
+
+          <div className="yir-stats" data-testid="yir-overview-stats">
+            <div className="yir-stat">
+              <div className="yir-stat-v">{ov.hours_label}</div>
+              <div className="yir-stat-l">Hours</div>
+            </div>
+            <div className="yir-stat">
+              <div className="yir-stat-v">{ov.titles_finished}</div>
+              <div className="yir-stat-l">Titles finished</div>
+            </div>
+            <div className="yir-stat">
+              <div className="yir-stat-v">{ov.favorite_year_label}</div>
+              <div className="yir-stat-l">Favourite year</div>
+            </div>
+            <div className="yir-stat">
+              <div className="yir-stat-v">{ov.live_nights}</div>
+              <div className="yir-stat-l">Live nights</div>
+            </div>
+          </div>
+
+          <div className="yir-letter">
+            <p className="yir-quote" data-testid="yir-curator-quote">
+              “{ov.curator_quote}”
+              {ov.curator_name ? (
+                <span className="yir-quote-attr">— {ov.curator_name}</span>
+              ) : null}
+            </p>
+            {posters.length > 0 ? (
+              <div className="yir-overview-posters" data-testid="yir-overview-posters">
+                {posters.map((item, idx) => (
+                  <TitleLinkWrapper
+                    key={`${item.rating_key || item.tmdb_id || item.title}-${idx}`}
+                    item={item}
+                    className="yir-overview-poster-slot"
+                  >
+                    <Poster
+                      src={item.poster_url}
+                      title={item.title}
+                      year={item.year}
+                      itemId={item.rating_key || item.tmdb_id || item.title}
+                    />
+                  </TitleLinkWrapper>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        </section>
+      );
+    }
+
+    if (activeCardId === "top_titles") {
+      const tt = data.top_titles;
+      const items = Array.isArray(tt.items) ? tt.items.slice(0, 6) : [];
+      return (
+        <section
+          className="yir-card-stage"
+          aria-label={`Card 2 of 6: ${YIR_CARD_TITLES.top_titles}`}
+          data-testid="yir-card-top-titles"
+        >
+          <p className="yir-eyebrow">Top titles</p>
+          <h1 className="yir-big yir-big--compact" data-testid="yir-headline">
+            {tt.headline},
+            <br />
+            <em>{tt.headline_accent}</em>
+          </h1>
+          <p className="yir-subtitle">{tt.subtitle}</p>
+
+          <div className="yir-stats yir-stats--3">
+            <div className="yir-stat">
+              <div className="yir-stat-v">{tt.total_movies}</div>
+              <div className="yir-stat-l">Movies finished</div>
+            </div>
+            <div className="yir-stat">
+              <div className="yir-stat-v">{tt.total_episodes}</div>
+              <div className="yir-stat-l">Episodes watched</div>
+            </div>
+            <div className="yir-stat">
+              <div className="yir-stat-v">{tt.rewatch_count}</div>
+              <div className="yir-stat-l">Revisits</div>
+            </div>
+          </div>
+
+          {items.length > 0 ? (
+            <div className="yir-titles-grid" data-testid="yir-top-titles-grid">
+              {items.map((item, idx) => (
+                <TitleLinkWrapper
+                  key={`${item.rating_key || item.tmdb_id || item.title}-${idx}`}
+                  item={item}
+                  className="yir-title-tile"
+                >
+                  <Poster
+                    src={item.poster_url}
+                    title={item.title}
+                    year={item.year}
+                    itemId={item.rating_key || item.tmdb_id || item.title}
+                  />
+                  <span className="yir-title-name">{item.title}</span>
+                  {formatTitleSubmeta(item) ? (
+                    <span className="yir-title-meta">{formatTitleSubmeta(item)}</span>
+                  ) : null}
+                </TitleLinkWrapper>
+              ))}
+            </div>
+          ) : null}
+        </section>
+      );
+    }
+
+    if (activeCardId === "genre_shift") {
+      const gs = data.genre_shift;
+      const genres = Array.isArray(gs.genres) ? gs.genres.slice(0, 5) : [];
+      return (
+        <section
+          className="yir-card-stage"
+          aria-label={`Card 3 of 6: ${YIR_CARD_TITLES.genre_shift}`}
+          data-testid="yir-card-genre-shift"
+        >
+          <p className="yir-eyebrow">Genre shift</p>
+          <h1 className="yir-big yir-big--compact" data-testid="yir-headline">
+            {gs.top_genre || "Every corner"},
+            <br />
+            <em>{gs.genre_change}</em>
+          </h1>
+
+          <div className="yir-genre-layout">
+            <ul className="yir-genre-list" data-testid="yir-genre-bars">
+              {genres.length > 0 ? (
+                genres.map((g, idx) => (
+                  <li key={g.name} className="yir-genre-row">
+                    <div className="yir-genre-row-head">
+                      <span className="yir-genre-name">
+                        {idx + 1}. {g.name}
+                      </span>
+                      <span className="yir-genre-meta">
+                        {g.count} {g.count === 1 ? "title" : "titles"} · {g.share_pct}% ·{" "}
+                        {formatGenreDelta(g.prev_rank, idx + 1, g.prev_count)}
+                      </span>
+                    </div>
+                    <div className="yir-genre-track" aria-hidden="true">
+                      <div
+                        className={`yir-genre-fill${idx === 0 ? " yir-genre-fill--top" : ""}`}
+                        style={{ width: `${Math.max(6, Math.min(100, g.share_pct))}%` }}
+                      />
+                    </div>
+                  </li>
+                ))
+              ) : (
+                <li className="yir-genre-row">
+                  <span className="yir-genre-meta">
+                    Watch a few more tagged titles to see how your genres shift year to year.
+                  </span>
+                </li>
+              )}
+            </ul>
+
+            <div className="yir-stats" style={{ gridTemplateColumns: "1fr", marginTop: 0 }}>
+              <div className="yir-stat">
+                <div className="yir-stat-v">{gs.top_genre_count}</div>
+                <div className="yir-stat-l">
+                  {gs.top_genre ? `${gs.top_genre} finishes` : "Top genre finishes"}
+                </div>
+              </div>
+              <div className="yir-stat">
+                <div className="yir-stat-v">{gs.previous_top_genre || "—"}</div>
+                <div className="yir-stat-l">Last year’s #1 genre</div>
+              </div>
+            </div>
+          </div>
+        </section>
+      );
+    }
+
+    if (activeCardId === "live_nights") {
+      const ln = data.live_nights;
+      return (
+        <section
+          className="yir-card-stage"
+          aria-label={`Card 4 of 6: ${YIR_CARD_TITLES.live_nights}`}
+          data-testid="yir-card-live-nights"
+        >
+          <p className="yir-eyebrow">Live nights</p>
+          <h1 className="yir-big yir-big--compact" data-testid="yir-headline">
+            {ln.live_nights} {ln.live_nights === 1 ? "night" : "nights"},
+            <br />
+            <em>{ln.headline_accent}</em>
+          </h1>
+
+          <div className="yir-stats yir-stats--3">
+            <div className="yir-stat">
+              <div className="yir-stat-v">{ln.live_nights}</div>
+              <div className="yir-stat-l">Live nights</div>
+            </div>
+            <div className="yir-stat">
+              <div className="yir-stat-v">{ln.live_hours}</div>
+              <div className="yir-stat-l">Hours on Live</div>
+            </div>
+            <div className="yir-stat">
+              <div className="yir-stat-v">{ln.top_channel || "—"}</div>
+              <div className="yir-stat-l">Top channel</div>
+            </div>
+          </div>
+
+          <div className="yir-note-panel">
+            <p className="yir-quote">{ln.note}</p>
+            <Link to="/live" className="yir-top-btn">
+              <span className="material-symbols-outlined" aria-hidden="true">
+                live_tv
+              </span>
+              <span>Open Live</span>
+            </Link>
+          </div>
+        </section>
+      );
+    }
+
+    if (activeCardId === "household_together") {
+      const hh = data.household_together;
+      return (
+        <section
+          className="yir-card-stage"
+          aria-label={`Card 5 of 6: ${YIR_CARD_TITLES.household_together}`}
+          data-testid="yir-card-household"
+        >
+          <p className="yir-eyebrow">The household together</p>
+          <h1 className="yir-big yir-big--compact" data-testid="yir-headline">
+            {hh.household_hours} hours,
+            <br />
+            <em>under one roof.</em>
+          </h1>
+
+          <div className="yir-stats">
+            <div className="yir-stat">
+              <div className="yir-stat-v">{hh.household_hours}</div>
+              <div className="yir-stat-l">Household hours</div>
+            </div>
+            <div className="yir-stat">
+              <div className="yir-stat-v">{hh.household_titles_count}</div>
+              <div className="yir-stat-l">Titles finished</div>
+            </div>
+            <div className="yir-stat">
+              <div className="yir-stat-v">{hh.together_nights}</div>
+              <div className="yir-stat-l">Together nights</div>
+            </div>
+            <div className="yir-stat">
+              <div className="yir-stat-v">{hh.active_members_count}</div>
+              <div className="yir-stat-l">Active members</div>
+            </div>
+          </div>
+
+          <div className="yir-note-panel">
+            <p className="yir-quote">{hh.note}</p>
+            <span className="yir-privacy-badge" data-testid="yir-privacy-badge">
+              <span className="material-symbols-outlined" aria-hidden="true">
+                lock
+              </span>
+              <span>No other member’s titles shown</span>
+            </span>
+          </div>
+        </section>
+      );
+    }
+
+    const ny = data.next_year;
+    const recs = Array.isArray(ny.recommendations) ? ny.recommendations.slice(0, 4) : [];
     return (
-      <main className="yir-page">
-        <div className="yir-empty">
-          <h1 className="yir-brand">Projectionist</h1>
-          <p data-testid="yir-not-ready">
-            {(user?.role || role) === "owner"
-              ? `Your ${year} reel isn’t ready. Turn on Year in Review in Settings → Notifications, then tap Generate & send to me.`
-              : `Your ${year} reel isn’t ready. Turn on Year in Review in Settings → Notifications, then ask the owner to make it.`}
-          </p>
-          <Link to="/settings/notifications">Notification settings</Link>
-        </div>
-      </main>
+      <section
+        className="yir-card-stage"
+        aria-label={`Card 6 of 6: ${YIR_CARD_TITLES.next_year}`}
+        data-testid="yir-card-next-year"
+      >
+        <p className="yir-eyebrow">Next year, try…</p>
+        <h1 className="yir-big yir-big--compact" data-testid="yir-headline">
+          Waiting
+          <br />
+          <em>{ny.headline_accent}</em>
+        </h1>
+        <p className="yir-subtitle">{ny.subtitle}</p>
+
+        {recs.length > 0 ? (
+          <div className="yir-recs-grid" data-testid="yir-next-year-recs">
+            {recs.map((rec, idx) => (
+              <TitleLinkWrapper
+                key={`${rec.rating_key || rec.tmdb_id || rec.title}-${idx}`}
+                item={rec}
+                className="yir-rec-card"
+              >
+                <Poster
+                  src={rec.poster_url}
+                  title={rec.title}
+                  year={rec.year}
+                  itemId={rec.rating_key || rec.tmdb_id || rec.title}
+                />
+                <span className="yir-title-name">{rec.title}</span>
+                <span className="yir-title-meta">
+                  {[rec.year, rec.runtime_minutes ? `${rec.runtime_minutes} min` : null]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+                {rec.reason ? <span className="yir-rec-reason">{rec.reason}</span> : null}
+                {Array.isArray(rec.genres) && rec.genres.length > 0 ? (
+                  <div className="yir-rec-tags">
+                    {rec.genres.slice(0, 2).map((genre) => (
+                      <span key={genre} className="yir-rec-tag">
+                        {genre}
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+              </TitleLinkWrapper>
+            ))}
+          </div>
+        ) : (
+          <div className="yir-note-panel">
+            <p className="yir-quote">
+              You’ve made a serious dent in the shelf — head to Explore whenever you want a fresh
+              pick.
+            </p>
+            <Link to="/explore" className="yir-top-btn yir-top-btn--primary">
+              <span>Browse Explore</span>
+              <span className="material-symbols-outlined" aria-hidden="true">
+                arrow_forward
+              </span>
+            </Link>
+          </div>
+        )}
+      </section>
     );
-  }
+  };
 
   return (
     <main
-      className={`yir-page ${prefersReducedMotion ? "yir-reduced" : ""} ${showRecap ? "yir-page--recap" : ""}`}
-      data-testid="yir-page"
+      id="main-content"
+      className="yir-showcase"
+      data-testid="year-in-review-page"
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
     >
-      <header className="yir-chrome">
-        <Link to="/chat" className="yir-back">
-          ← Chat
-        </Link>
-        <p className="yir-brand">Projectionist · {year}</p>
-        {showRecap ? (
-          <span />
-        ) : (
-          <button type="button" className="yir-pause" onClick={() => setPaused((p) => !p)}>
-            {paused ? "Play" : "Pause"}
-          </button>
-        )}
-      </header>
+      <div className="yir-showcase-inner">
+        {renderTopBar()}
 
-      <section className="yir-stage" aria-live="polite">
-        {showRecap ? (
-          <YearInReviewRecap
-            recap={reel.recap}
-            year={year}
-            onBackToReel={() => {
-              setView("reel");
-              setIndex(Math.max(0, chapters.length - 1));
-              setPaused(true);
-            }}
-            onCopy={copyText}
-            shareNote={shareNote}
-          />
-        ) : (
-          <article className="yir-card" ref={cardRef} data-kind={chapter.kind} key={chapter.id || index}>
-            <p className="yir-kicker">{status === "tease" ? "Early peek" : "Year in Review"}</p>
-            {chapter.hero ? (
-              <p className="yir-hero">
-                <span className="yir-hero-value">{chapter.hero.value}</span>
-                <span className="yir-hero-label">{chapter.hero.label}</span>
-              </p>
-            ) : null}
-            <h1 className="yir-title">{chapter.title}</h1>
-            <p className="yir-body">{chapter.body}</p>
-            {chapter.stat_lines?.length > 0 && (
-              <ul className="yir-stats">
-                {chapter.stat_lines.map((line: any) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-            )}
-            {shownPosters.length > 0 && (
-              <div className={`yir-posters ${postersExpanded ? "is-expanded" : ""}`}>
-                {shownPosters.map((poster: any) => (
-                  <div
-                    key={`${poster.title}-${poster.poster_url || poster.rating_key || ""}`}
-                    className="yir-poster"
-                  >
-                    {poster.poster_url ? (
-                      <img src={poster.poster_url} alt="" />
-                    ) : (
-                      <span>{poster.title}</span>
-                    )}
-                  </div>
-                ))}
+        {loading ? (
+          <section
+            className="yir-card-stage"
+            aria-busy="true"
+            aria-label="Loading your year…"
+            data-testid="yir-loading"
+          >
+            <h1 className="sr-only">Loading your year…</h1>
+            <div className="yir-skel-bar yir-skel-eyebrow" />
+            <div className="yir-skel-bar yir-skel-title" />
+            <div className="yir-skel-bar yir-skel-title--short" />
+            <div className="yir-stats">
+              <div className="yir-skel-bar yir-skel-stat" />
+              <div className="yir-skel-bar yir-skel-stat" />
+              <div className="yir-skel-bar yir-skel-stat" />
+              <div className="yir-skel-bar yir-skel-stat" />
+            </div>
+          </section>
+        ) : error ? (
+          <section className="yir-card-stage" data-testid="yir-error">
+            <div className="yir-state-card">
+              <p className="yir-eyebrow">Year in review</p>
+              <h1 className="yir-big yir-big--compact">Not available right now.</h1>
+              <p className="yir-subtitle">{error}</p>
+              <div className="yir-state-actions">
+                <Link to="/explore" className="yir-top-btn yir-top-btn--primary">
+                  <span>Back to Explore</span>
+                </Link>
               </div>
-            )}
-            {canExpandPosters ? (
-              <button
-                type="button"
-                className="yir-expand"
-                data-testid="yir-expand-posters"
-                aria-expanded={postersExpanded}
-                onClick={() => {
-                  setExpandedPosterChapterId((current) =>
-                    current === chapterId ? null : chapterId,
-                  );
-                  setPaused(true);
-                }}
-              >
-                {postersExpanded
-                  ? "Show less"
-                  : `Show all ${chapterPosters.length} titles`}
-              </button>
-            ) : null}
-          </article>
+            </div>
+          </section>
+        ) : payload?.status === "not_open_yet" ? (
+          <section className="yir-card-stage" data-testid="yir-not-open">
+            <div className="yir-state-card">
+              <p className="yir-eyebrow">Opens December 1</p>
+              <h1 className="yir-big yir-big--compact">
+                {displayYear} is still
+                <br />
+                <em>rolling.</em>
+              </h1>
+              <p className="yir-subtitle">
+                Your {displayYear} Year in Review opens on December 1, {displayYear}. Until then,
+                you can revisit {displayYear - 1} or keep watching.
+              </p>
+              <div className="yir-state-actions">
+                <Link
+                  to={yirPath(displayYear - 1)}
+                  className="yir-top-btn yir-top-btn--primary"
+                  data-testid="yir-view-previous-year"
+                >
+                  <span>View {displayYear - 1}</span>
+                </Link>
+                <Link to="/explore" className="yir-top-btn">
+                  <span>Back to Explore</span>
+                </Link>
+              </div>
+            </div>
+          </section>
+        ) : !cards ? (
+          <section className="yir-card-stage" data-testid="yir-empty">
+            <div className="yir-state-card">
+              <p className="yir-eyebrow">Year in review · {displayYear}</p>
+              <h1 className="yir-big yir-big--compact">
+                Quiet year so far —
+                <br />
+                <em>watch a few titles and check back.</em>
+              </h1>
+              <p className="yir-subtitle">
+                Once you finish a few movies or episodes on this account in {displayYear}, your six
+                Year in Review cards will fill right in.
+              </p>
+              <div className="yir-state-actions">
+                <Link to="/explore" className="yir-top-btn yir-top-btn--primary">
+                  <span>Explore the library</span>
+                </Link>
+                <Link to={yirPath(displayYear - 1)} className="yir-top-btn">
+                  <span>Check {displayYear - 1}</span>
+                </Link>
+              </div>
+            </div>
+          </section>
+        ) : (
+          renderCard(cards)
         )}
-      </section>
 
-      {!showRecap ? (
-        <nav className="yir-controls" aria-label="Reel controls">
-          <button
-            type="button"
-            onClick={() => setIndex((i) => prevChapterIndex(i, chapters.length))}
-            disabled={index <= 0}
-          >
-            Back
-          </button>
-          <div className="yir-dots" role="tablist" aria-label="Chapters">
-            {chapters.map((ch: any, i: any) => (
+        {hasDeck ? (
+          <footer className="yir-bottom">
+            <div
+              className="yir-dots"
+              role="tablist"
+              aria-label="Year in Review cards"
+              data-testid="yir-progress-dashes"
+            >
+              {YIR_CARD_IDS.map((id, idx) => {
+                const selected = idx === cardIndex;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    aria-label={`Card ${idx + 1} of ${totalCards}: ${YIR_CARD_TITLES[id]}`}
+                    className="yir-dot-btn"
+                    data-testid={`yir-dash-${idx + 1}`}
+                    onClick={() => goToCard(idx)}
+                  >
+                    <span className="yir-dot-dash" aria-hidden="true" />
+                  </button>
+                );
+              })}
+            </div>
+
+            <nav className="yir-nav-actions" aria-label="Card navigation">
               <button
-                key={ch.id || i}
                 type="button"
-                className={`yir-dot ${i === index ? "is-active" : ""}`}
-                aria-label={`Chapter ${i + 1}`}
-                aria-current={i === index ? "true" : undefined}
-                onClick={() => setIndex(i)}
-              />
-            ))}
-            {recapIsReady(reel) ? (
-              <button
-                type="button"
-                className="yir-dot"
-                aria-label="Recap"
-                data-testid="yir-recap-dot"
-                onClick={() => setView("recap")}
-              />
-            ) : null}
-          </div>
-          <button
-            type="button"
-            data-testid="yir-next"
-            onClick={() => {
-              if (index >= chapters.length - 1 && recapIsReady(reel)) {
-                setView("recap");
-                return;
-              }
-              setIndex((i) => nextChapterIndex(i, chapters.length));
-            }}
-            disabled={index >= chapters.length - 1 && !recapIsReady(reel)}
-          >
-            {index >= chapters.length - 1 && recapIsReady(reel) ? "Recap" : "Next"}
-          </button>
-        </nav>
-      ) : null}
-
-      {!showRecap && chapter.shareable && (
-        <div className="yir-share">
-          <button type="button" onClick={handleShare}>
-            Copy this beat
-          </button>
-          {shareNote && <p className="muted">{shareNote}</p>}
-        </div>
-      )}
-
-      {!showRecap && reel.honesty?.footnote && (
-        <p className="yir-footnote muted">{reel.honesty.footnote}</p>
-      )}
-      {!showRecap && reel.honesty?.confidence_note && (
-        <p className="yir-footnote muted">{reel.honesty.confidence_note}</p>
-      )}
+                className="yir-nav-btn"
+                onClick={goPrev}
+                disabled={cardIndex === 0}
+                data-testid="yir-prev"
+              >
+                <span className="material-symbols-outlined" aria-hidden="true">
+                  chevron_left
+                </span>
+                <span>Previous</span>
+              </button>
+              {cardIndex < totalCards - 1 ? (
+                <button
+                  type="button"
+                  className="yir-nav-btn yir-nav-btn--next"
+                  onClick={goNext}
+                  data-testid="yir-next"
+                >
+                  <span>Next</span>
+                  <span className="material-symbols-outlined" aria-hidden="true">
+                    chevron_right
+                  </span>
+                </button>
+              ) : (
+                <Link
+                  to="/explore"
+                  className="yir-nav-btn yir-nav-btn--next"
+                  data-testid="yir-done"
+                >
+                  <span>Back to Explore</span>
+                  <span className="material-symbols-outlined" aria-hidden="true">
+                    arrow_forward
+                  </span>
+                </Link>
+              )}
+            </nav>
+          </footer>
+        ) : null}
+      </div>
     </main>
   );
 }

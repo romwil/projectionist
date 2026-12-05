@@ -3011,19 +3011,136 @@ def admin_repair_watch_identities(user=Depends(require_role("owner"))) -> Dict[s
 
 @app.get("/api/year-in-review/{year}")
 def get_year_in_review(year: int, user=Depends(get_current_user_dep)) -> Dict[str, Any]:
-    """Return the signed-in member's Year in Review reel for a calendar year."""
+    """Return the signed-in member's Year in Review (6-card contract + reel)."""
     if year < 2000 or year > 2100:
         raise HTTPException(status_code=400, detail="Invalid year")
+    if str(getattr(user, "role", "") or "") == "guest":
+        raise HTTPException(status_code=403, detail="Year in Review is for household members.")
+    from projectionist.watch_tracker.rollups import build_year_rollup
+    from projectionist.year_in_review import CONFIDENCE_NOTE, HONESTY_FOOTNOTE, REEL_SCHEMA_VERSION
+    from projectionist.year_in_review.cards import (
+        build_year_in_review_cards,
+        scrub_reel_for_youth,
+        year_availability,
+    )
+    from projectionist.year_in_review.chapters import assemble_chapters
+    from projectionist.year_in_review.recap import build_recap
+    from projectionist.year_in_review.signals import collect_social_signals
     from projectionist.year_in_review.snapshot import get_snapshot
 
-    snap = get_snapshot(_db(), user_id=str(user.id), year=year)
-    if snap is None or snap.get("status") == "empty":
+    db = _db()
+    settings = _settings()
+    user_id = str(user.id)
+    user_row = db.get_user(user_id)
+    user_dict = db._row_to_user(user_row) if user_row is not None else {}
+    member_name = (
+        str(
+            user_dict.get("preferred_name")
+            or user_dict.get("display_name")
+            or getattr(user, "preferred_name", None)
+            or getattr(user, "display_name", None)
+            or "Member"
+        ).strip()
+        or "Member"
+    )
+    availability = year_availability(year)
+    snap = get_snapshot(db, user_id=user_id, year=year)
+    if snap is not None and snap.get("status") == "empty":
         raise HTTPException(status_code=404, detail="Year in Review not available yet")
-    reel = snap.get("reel") or {}
+
+    if snap is None:
+        if not availability["available"]:
+            return {
+                "year": year,
+                "status": "not_open_yet",
+                "available": False,
+                "window_open": False,
+                "opens_on": availability["opens_on"],
+                "availability_reason": availability["reason"],
+                "member_name": member_name,
+                "generated_at": None,
+                "cards": None,
+                "reel": None,
+            }
+        rollup = build_year_rollup(db, user_id=user_id, year=year)
+        if rollup.completion_count <= 0:
+            return {
+                "year": year,
+                "status": "empty",
+                "available": True,
+                "window_open": True,
+                "opens_on": availability["opens_on"],
+                "availability_reason": None,
+                "member_name": member_name,
+                "generated_at": None,
+                "cards": None,
+                "reel": None,
+            }
+        signals = collect_social_signals(db, user_id=user_id, year=year)
+        ctx = {"display_name": member_name, **signals}
+        cards = build_year_in_review_cards(
+            db,
+            user=user,
+            year=year,
+            rollup=rollup,
+            signals=signals,
+            settings=settings,
+        )
+        reel = {
+            "schema_version": REEL_SCHEMA_VERSION,
+            "year": int(year),
+            "user_id": user_id,
+            "display_name": member_name,
+            "status": "ready",
+            "honesty": {
+                "footnote": HONESTY_FOOTNOTE,
+                "confidence_note": CONFIDENCE_NOTE,
+            },
+            "rollup": rollup.as_dict(),
+            "recap": build_recap(rollup, ctx),
+            "chapters": assemble_chapters(rollup, ctx),
+            "path": f"/year-in-review/{int(year)}",
+        }
+        reel = scrub_reel_for_youth(db, reel, user=user, settings=settings)
+        return {
+            "year": year,
+            "status": "ready",
+            "available": True,
+            "window_open": True,
+            "opens_on": availability["opens_on"],
+            "availability_reason": None,
+            "member_name": member_name,
+            "generated_at": None,
+            "cards": cards,
+            "reel": reel,
+        }
+
+    reel = dict(snap.get("reel") or {})
+    rollup = build_year_rollup(db, user_id=user_id, year=year)
+    signals = collect_social_signals(db, user_id=user_id, year=year)
+    voice_meta = reel.get("voice") if isinstance(reel.get("voice"), dict) else {}
+    recap_meta = reel.get("recap") if isinstance(reel.get("recap"), dict) else {}
+    cards = build_year_in_review_cards(
+        db,
+        user=user,
+        year=year,
+        rollup=rollup,
+        signals=signals,
+        settings=settings,
+        curator_name=str(voice_meta.get("curator_name") or "") or None,
+        curator_quote=str(recap_meta.get("curator_note") or "") or None,
+    )
+    reel = scrub_reel_for_youth(db, reel, user=user, settings=settings)
     return {
         "year": year,
         "status": snap.get("status"),
+        "available": True,
+        "window_open": bool(availability["available"]),
+        "opens_on": availability["opens_on"],
+        "availability_reason": availability["reason"],
+        "member_name": member_name,
         "generated_at": snap.get("generated_at"),
+        "cards": cards,
         "reel": reel,
     }
 

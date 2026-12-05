@@ -25,6 +25,17 @@ import type {
   SetupLibraryRole,
   TestPushResponse,
   WeeklyLetterPreviewResponse,
+  YearInReviewCards,
+  YearInReviewGenreEntry,
+  YearInReviewGenreShiftCard,
+  YearInReviewHouseholdCard,
+  YearInReviewLiveNightsCard,
+  YearInReviewNextYearCard,
+  YearInReviewOverviewCard,
+  YearInReviewRecommendation,
+  YearInReviewResponse,
+  YearInReviewTitleEntry,
+  YearInReviewTopTitlesCard,
 } from "./types";
 
 export type {
@@ -51,6 +62,17 @@ export type {
   NotificationPrefsResponse,
   TestPushResponse,
   WeeklyLetterPreviewResponse,
+  YearInReviewCards,
+  YearInReviewGenreEntry,
+  YearInReviewGenreShiftCard,
+  YearInReviewHouseholdCard,
+  YearInReviewLiveNightsCard,
+  YearInReviewNextYearCard,
+  YearInReviewOverviewCard,
+  YearInReviewRecommendation,
+  YearInReviewResponse,
+  YearInReviewTitleEntry,
+  YearInReviewTopTitlesCard,
   FeatureFlags,
   Features,
   HubRail,
@@ -507,8 +529,8 @@ export async function cancelWeeklyNewsletter() {
   return api("/admin/weekly-newsletter/cancel", { method: "POST" });
 }
 
-/** Member: fetch own Year in Review reel for a calendar year. */
-export async function getYearInReview(year: number) {
+/** Member: fetch own Year in Review reel + 6-card showcase for a calendar year. */
+export async function getYearInReview(year: number): Promise<YearInReviewResponse> {
   return api(`/year-in-review/${encodeURIComponent(year)}`);
 }
 

@@ -233,7 +233,14 @@ export function shouldHidePrimaryBottomNav({
   isIos = false,
 }: JsParam = {}) {
   const path = String(pathname || "");
-  if (path.startsWith("/watch/") || path === ROUTES.liveWatch) return true;
+  if (
+    path.startsWith("/watch/") ||
+    path === ROUTES.liveWatch ||
+    path === "/year-in-review" ||
+    path.startsWith("/year-in-review/")
+  ) {
+    return true;
+  }
   if (isDoorPath(path)) return true;
   if (composerFocused && isIos) return true;
   return false;

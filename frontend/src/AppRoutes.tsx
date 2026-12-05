@@ -132,6 +132,7 @@ export default function AppRoutes() {
       <Route path="/search" element={<SearchPage />} />
       <Route path="/inbox" element={<InboxPage />} />
       <Route path="/whisper" element={<WhisperInboxPage />} />
+      <Route path="/year-in-review" element={<YearInReviewPage />} />
       <Route path="/year-in-review/:year" element={<YearInReviewPage />} />
       {/* BD-2: My Journey is now the badges & achievements section of the profile page. */}
       <Route path="/my-journey" element={<Navigate to="/settings/profile#badges" replace />} />

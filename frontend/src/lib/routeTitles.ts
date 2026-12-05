@@ -32,6 +32,7 @@ const ROUTE_TITLES: RouteTitleEntry[] = [
   { pattern: "/search", title: () => "Search" },
   { pattern: "/inbox", title: () => "Inbox" },
   { pattern: "/whisper", title: () => "Whisper Inbox" },
+  { pattern: "/year-in-review", title: () => "Year in Review" },
   { pattern: "/year-in-review/:year", title: ({ year }) => `Year in Review ${year || ""}`.trim() },
   { pattern: "/my-journey", title: () => "My Journey" },
   { pattern: "/explore/tags", title: () => "Tags" },

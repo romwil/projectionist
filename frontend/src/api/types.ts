@@ -334,3 +334,127 @@ export type FirstRunSetupUpdatePayload = {
   tmdb_api_key?: string;
   invite_reviewed?: boolean;
 };
+
+export type YearInReviewTitleEntry = {
+  rating_key?: string | null;
+  media_type: "movie" | "show" | string;
+  tmdb_id?: number | null;
+  tvdb_id?: number | null;
+  title: string;
+  year?: number | null;
+  poster_url?: string | null;
+  content_rating?: string | null;
+  in_library?: boolean;
+  stars?: number | null;
+  minutes?: number | null;
+  completions?: number;
+  is_rewatch?: boolean;
+};
+
+export type YearInReviewGenreEntry = {
+  name: string;
+  count: number;
+  share_pct: number;
+  prev_count: number;
+  prev_rank: number | null;
+};
+
+export type YearInReviewOverviewCard = {
+  hours_watched: number;
+  hours_label: string;
+  headline_accent: string;
+  titles_finished: number;
+  unique_titles: number;
+  movies_finished: number;
+  episodes_finished: number;
+  shows_watched: number;
+  favorite_year: number | null;
+  favorite_year_label: string;
+  live_nights: number;
+  top_genre: string | null;
+  genre_change: string;
+  curator_quote: string;
+  curator_name: string;
+  top_posters: YearInReviewTitleEntry[];
+};
+
+export type YearInReviewTopTitlesCard = {
+  headline: string;
+  headline_accent: string;
+  subtitle: string;
+  items: YearInReviewTitleEntry[];
+  total_movies: number;
+  total_shows: number;
+  total_episodes: number;
+  rewatch_count: number;
+};
+
+export type YearInReviewGenreShiftCard = {
+  top_genre: string | null;
+  top_genre_count: number;
+  previous_rank: number | null;
+  rank_delta: number | null;
+  previous_top_genre: string | null;
+  genre_change: string;
+  genres: YearInReviewGenreEntry[];
+};
+
+export type YearInReviewLiveNightsCard = {
+  live_nights: number;
+  live_hours: number;
+  top_channel: string | null;
+  headline_accent: string;
+  note: string;
+};
+
+export type YearInReviewHouseholdCard = {
+  household_hours: number;
+  household_titles_count: number;
+  active_members_count: number;
+  together_nights: number;
+  note: string;
+};
+
+export type YearInReviewRecommendation = {
+  rating_key?: string | null;
+  media_type: "movie" | "show" | string;
+  tmdb_id?: number | null;
+  tvdb_id?: number | null;
+  title: string;
+  year?: number | null;
+  runtime_minutes?: number | null;
+  genres?: string[];
+  poster_url?: string | null;
+  content_rating?: string | null;
+  in_library?: boolean;
+  reason?: string;
+};
+
+export type YearInReviewNextYearCard = {
+  headline: string;
+  headline_accent: string;
+  subtitle: string;
+  recommendations: YearInReviewRecommendation[];
+};
+
+export type YearInReviewCards = {
+  overview: YearInReviewOverviewCard;
+  top_titles: YearInReviewTopTitlesCard;
+  genre_shift: YearInReviewGenreShiftCard;
+  live_nights: YearInReviewLiveNightsCard;
+  household_together: YearInReviewHouseholdCard;
+  next_year: YearInReviewNextYearCard;
+};
+
+export type YearInReviewResponse = JsonObject & {
+  year: number;
+  status: "ready" | "tease" | "empty" | "not_open_yet" | string;
+  available: boolean;
+  window_open?: boolean;
+  opens_on?: string;
+  availability_reason?: string | null;
+  member_name?: string;
+  generated_at?: string | null;
+  cards?: YearInReviewCards | null;
+  reel?: JsonObject | null;
+};

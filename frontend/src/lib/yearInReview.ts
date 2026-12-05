@@ -182,3 +182,220 @@ export async function runConfirmedYirGenerate(
   if (!confirmed) return null;
   return generate(payload);
 }
+
+/** Canonical 6-card Year in Review showcase order (design/specs/lists-and-more.md). */
+export const YIR_CARD_IDS = [
+  "overview",
+  "top_titles",
+  "genre_shift",
+  "live_nights",
+  "household_together",
+  "next_year",
+] as const;
+
+export type YearInReviewCardId = (typeof YIR_CARD_IDS)[number];
+
+export const YIR_CARD_TITLES: Record<YearInReviewCardId, string> = {
+  overview: "Your year at the pictures",
+  top_titles: "Top titles",
+  genre_shift: "Genre shift",
+  live_nights: "Live nights",
+  household_together: "The household together",
+  next_year: "Next year, try…",
+};
+
+/**
+ * Resolve the calendar year for `/year-in-review` or `/year-in-review/:year`.
+ * Without an explicit `:year`, opens the current year from December 1 onward,
+ * or the previous completed calendar year before December 1.
+ */
+export function resolveYearInReviewYear(
+  yearParam?: string | number | null,
+  now: Date = new Date(),
+): number | null {
+  if (yearParam !== undefined && yearParam !== null && String(yearParam).trim() !== "") {
+    const parsed = Number(yearParam);
+    if (!Number.isInteger(parsed) || parsed < 2000 || parsed > 2100) return null;
+    return parsed;
+  }
+  const currentYear = now.getUTCFullYear();
+  const currentMonth = now.getUTCMonth() + 1;
+  return currentMonth >= 12 ? currentYear : currentYear - 1;
+}
+
+export function clampCardIndex(index: number, total: number = YIR_CARD_IDS.length): number {
+  const safeTotal = Math.max(1, Math.floor(total));
+  if (!Number.isFinite(index)) return 0;
+  return Math.max(0, Math.min(safeTotal - 1, Math.floor(index)));
+}
+
+/** Detect horizontal swipe gesture (left swipe -> next card, right swipe -> prev card). */
+export function detectSwipeDirection(
+  dx: number,
+  dy: number,
+  thresholdPx: number = 48,
+): "next" | "prev" | null {
+  if (!Number.isFinite(dx) || !Number.isFinite(dy)) return null;
+  if (Math.abs(dx) < thresholdPx) return null;
+  if (Math.abs(dx) <= Math.abs(dy) * 1.2) return null;
+  return dx < 0 ? "next" : "prev";
+}
+
+export type YearInReviewShareCardData = {
+  cardId: YearInReviewCardId;
+  cardIndex: number;
+  totalCards: number;
+  year: number;
+  memberName: string;
+  eyebrow: string;
+  headline: string;
+  headlineAccent: string;
+  stats: Array<{ value: string; label: string }>;
+  quote: string;
+  attribution: string;
+  footer: string;
+};
+
+/**
+ * Build a strictly privacy-safe share card payload for the active card.
+ * Never includes other household members' titles or names.
+ */
+export function buildCardShareData(
+  cardId: YearInReviewCardId,
+  cards: JsParam,
+  year: number,
+  memberName: string,
+): YearInReviewShareCardData {
+  const cardIndex = Math.max(0, YIR_CARD_IDS.indexOf(cardId));
+  const totalCards = YIR_CARD_IDS.length;
+  const who = String(memberName || "Member").trim();
+  const base = {
+    cardId,
+    cardIndex,
+    totalCards,
+    year,
+    memberName: who,
+    footer: `Projectionist · ${year} · ${who}`,
+  };
+
+  if (cardId === "overview") {
+    const ov = cards?.overview || {};
+    return {
+      ...base,
+      eyebrow: "Your year at the pictures",
+      headline: `${ov.hours_label || "0"} hours,`,
+      headlineAccent: String(ov.headline_accent || "mostly after dark."),
+      stats: [
+        { value: String(ov.hours_label || "0"), label: "Hours" },
+        { value: String(ov.titles_finished ?? 0), label: "Titles finished" },
+        { value: String(ov.favorite_year_label || "—"), label: "Favourite year" },
+        { value: String(ov.live_nights ?? 0), label: "Live nights" },
+      ],
+      quote: String(ov.curator_quote || ""),
+      attribution: ov.curator_name ? `— ${ov.curator_name}` : "",
+    };
+  }
+
+  if (cardId === "top_titles") {
+    const tt = cards?.top_titles || {};
+    const items = Array.isArray(tt.items) ? tt.items.slice(0, 4) : [];
+    const names = items.map((item: JsParam) => String(item?.title || "").trim()).filter(Boolean);
+    return {
+      ...base,
+      eyebrow: "Top titles",
+      headline: String(tt.headline || "Top titles"),
+      headlineAccent: String(tt.headline_accent || "the standouts on your screen."),
+      stats: [
+        { value: String(tt.total_movies ?? 0), label: "Movies finished" },
+        { value: String(tt.total_episodes ?? 0), label: "Episodes watched" },
+        { value: String(tt.total_shows ?? 0), label: "Shows followed" },
+        { value: String(tt.rewatch_count ?? 0), label: "Revisits" },
+      ],
+      quote: names.length ? `Standouts: ${names.join(" · ")}` : String(tt.subtitle || ""),
+      attribution: "",
+    };
+  }
+
+  if (cardId === "genre_shift") {
+    const gs = cards?.genre_shift || {};
+    const genres = Array.isArray(gs.genres) ? gs.genres.slice(0, 4) : [];
+    return {
+      ...base,
+      eyebrow: "Genre shift",
+      headline: gs.top_genre ? `${gs.top_genre},` : "Genre shift,",
+      headlineAccent: String(gs.genre_change || "your year in genres."),
+      stats: genres.length
+        ? genres.map((g: JsParam) => ({
+            value: `${g.share_pct ?? 0}%`,
+            label: String(g.name || ""),
+          }))
+        : [{ value: String(gs.top_genre_count ?? 0), label: "Top genre finishes" }],
+      quote: gs.previous_top_genre
+        ? `Last year's leader was ${gs.previous_top_genre}.`
+        : "Your top genres across the year.",
+      attribution: "",
+    };
+  }
+
+  if (cardId === "live_nights") {
+    const ln = cards?.live_nights || {};
+    return {
+      ...base,
+      eyebrow: "Live nights",
+      headline: `${ln.live_nights ?? 0} nights,`,
+      headlineAccent: String(ln.headline_accent || "on Live channels."),
+      stats: [
+        { value: String(ln.live_nights ?? 0), label: "Live nights" },
+        { value: `${ln.live_hours ?? 0}`, label: "Hours on Live" },
+        { value: String(ln.top_channel || "—"), label: "Top channel" },
+      ],
+      quote: String(ln.note || ""),
+      attribution: "",
+    };
+  }
+
+  if (cardId === "household_together") {
+    const hh = cards?.household_together || {};
+    return {
+      ...base,
+      eyebrow: "The household together",
+      headline: `${hh.household_hours ?? 0} hours,`,
+      headlineAccent: "under one roof.",
+      stats: [
+        { value: String(hh.household_hours ?? 0), label: "Household hours" },
+        { value: String(hh.household_titles_count ?? 0), label: "Titles finished" },
+        { value: String(hh.together_nights ?? 0), label: "Together nights" },
+        { value: String(hh.active_members_count ?? 1), label: "Active members" },
+      ],
+      quote: String(
+        hh.note ||
+          "Household totals combine everyone's hours and finishes while individual titles stay private.",
+      ),
+      attribution: "",
+    };
+  }
+
+  const ny = cards?.next_year || {};
+  const recs = Array.isArray(ny.recommendations) ? ny.recommendations.slice(0, 4) : [];
+  const recNames = recs.map((r: JsParam) => String(r?.title || "").trim()).filter(Boolean);
+  return {
+    ...base,
+    eyebrow: "Next year, try…",
+    headline: "Waiting",
+    headlineAccent: String(ny.headline_accent || "on your shelf."),
+    stats: recs.map((r: JsParam) => ({
+      value: r.year ? String(r.year) : "Unseen",
+      label: String(r.title || ""),
+    })),
+    quote: recNames.length
+      ? `Queued up for next year: ${recNames.join(" · ")}`
+      : String(ny.subtitle || "Unseen picks waiting in your library."),
+    attribution: "",
+  };
+}
+
+export function formatCardShareFilename(year: number, cardIndex: number): string {
+  const safeYear = Number.isInteger(year) ? year : new Date().getUTCFullYear();
+  const safeIdx = clampCardIndex(cardIndex) + 1;
+  return `projectionist-year-in-review-${safeYear}-card-${safeIdx}.png`;
+}
