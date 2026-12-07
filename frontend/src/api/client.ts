@@ -2343,6 +2343,19 @@ export async function getExploreFeedRecentlyAddedEpisodes({
   return api(`/library/feeds/recently-added-episodes?${params}`);
 }
 
+export async function getExploreFeedNewEpisodes({
+  limit = 12,
+  days = 30,
+  offset = 0,
+}: JsonObject = {}) {
+  const params = new URLSearchParams({
+    limit: String(limit),
+    days: String(days),
+    offset: String(offset),
+  });
+  return api(`/library/feeds/new-episodes?${params}`);
+}
+
 export async function getExploreFeedRecentlyAdded({
   limit = 12,
   days = 30,
