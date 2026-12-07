@@ -75,9 +75,14 @@ WORKDIR /app
 # slim images delete downloaded packages unless docker-clean is removed.
 RUN rm -f /etc/apt/apt.conf.d/docker-clean \
     && echo 'Binary::apt::APT::Keep-Downloaded-Packages "true";' > /etc/apt/apt.conf.d/keep-cache
+# Bump APT_SECURITY_REV when Debian publishes a security patch for a base
+# package (e.g. ffmpeg) so BuildKit busts the cached apt layer in CI.
+ARG APT_SECURITY_REV=2026-12-06
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
-    apt-get update \
+    echo "apt-security-rev=${APT_SECURITY_REV}" >/dev/null \
+    && apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends ca-certificates gosu ffmpeg
 
 # Install the reviewed, hash-pinned runtime dependency graph before app sources.
