@@ -223,14 +223,15 @@ export default function EpisodeDetailPageNew() {
 
   async function toggleWatched() {
     if (!episode?.rating_key || busy) return;
+    const prev = watched;
     const next = !isWatched;
     setBusy(true);
-    setNotice("");
+    setWatched(next);
+    setNotice(next ? "Marked watched." : "Marked unwatched.");
     try {
       await setLibraryItemWatched(String(episode.rating_key), next);
-      setWatched(next);
-      setNotice(next ? "Marked watched." : "Marked unwatched.");
     } catch (err) {
+      setWatched(prev);
       setNotice((err as { message?: string })?.message || "Could not update watched state.");
     } finally {
       setBusy(false);
