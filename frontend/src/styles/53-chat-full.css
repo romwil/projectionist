@@ -377,6 +377,14 @@
   outline-offset: 3px;
 }
 
+.cf-pick.is-unlinked {
+  cursor: default;
+}
+
+a.cf-pick:hover .cf-pick-title {
+  color: var(--accent-ink);
+}
+
 .cf-pick .poster {
   width: 150px;
   aspect-ratio: 2 / 3;
