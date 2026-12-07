@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import logging
+import threading
 import time
-from typing import Any, Dict, Optional
+from concurrent.futures import Future, ThreadPoolExecutor
+from typing import Any, Callable, Dict, Optional, Set
 
 from projectionist.config_store import Settings
 from projectionist.connectors.plex import PlexClient, cached_machine_identifier
@@ -14,6 +16,16 @@ from projectionist.watch_tracker.store import ingest_watch_events
 from projectionist.watchlist.plex_sync import resolve_account_token
 
 logger = logging.getLogger(__name__)
+
+PLEX_WATCHED_SYNC_TIMEOUT_S = 5
+PLEX_WATCHED_SYNC_RETRY_DELAY_S = 0.5
+
+_SYNC_EXECUTOR = ThreadPoolExecutor(
+    max_workers=2,
+    thread_name_prefix="plex-watched-sync",
+)
+_SYNC_FUTURES_LOCK = threading.Lock()
+_SYNC_FUTURES: Set[Future[Dict[str, Any]]] = set()
 
 
 def _episode_by_rating_key(db: Database, rating_key: str):
@@ -225,6 +237,7 @@ def sync_watched_to_plex(
     *,
     watched: bool,
     user_id: Optional[str] = None,
+    timeout: int = PLEX_WATCHED_SYNC_TIMEOUT_S,
 ) -> Dict[str, Any]:
     """Push watched state to Plex. Never raises — returns sync status flags."""
     key = str(rating_key or "").strip()
@@ -245,7 +258,7 @@ def sync_watched_to_plex(
             str(token),
             movie_section=settings.plex_movie_section or None,
             tv_section=settings.plex_tv_section or None,
-            timeout=10,
+            timeout=timeout,
         )
         if watched:
             client.scrobble(key)
@@ -254,7 +267,7 @@ def sync_watched_to_plex(
         machine_id = cached_machine_identifier(
             settings.plex_url,
             str(token),
-            timeout=5,
+            timeout=min(timeout, 5),
         )
         observation_recorded = record_manual_watch_observation(
             db,
@@ -272,7 +285,7 @@ def sync_watched_to_plex(
             ),
             server_machine_id=machine_id or "unknown",
         )
-    except Exception:
+    except Exception as error:
         logger.exception(
             "Failed to sync Plex watched state rating_key=%s watched=%s",
             key,
@@ -281,6 +294,7 @@ def sync_watched_to_plex(
         return {
             "plex_synced": False,
             "plex_reason": "plex_error",
+            "plex_error_detail": str(error)[:200],
             "plex_token_source": resolved.get("source"),
         }
 
@@ -290,3 +304,113 @@ def sync_watched_to_plex(
         "plex_token_source": resolved.get("source"),
         "watch_observation_recorded": observation_recorded,
     }
+
+
+def sync_watched_to_plex_with_retry(
+    db: Database,
+    settings: Settings,
+    rating_key: str,
+    *,
+    watched: bool,
+    user_id: Optional[str] = None,
+    timeout: int = PLEX_WATCHED_SYNC_TIMEOUT_S,
+    retry_delay_s: Optional[float] = None,
+) -> Dict[str, Any]:
+    """Sync watched state to Plex with a short timeout and one retry on error."""
+    delay = (
+        PLEX_WATCHED_SYNC_RETRY_DELAY_S
+        if retry_delay_s is None
+        else float(retry_delay_s)
+    )
+    result = sync_watched_to_plex(
+        db,
+        settings,
+        rating_key,
+        watched=watched,
+        user_id=user_id,
+        timeout=timeout,
+    )
+    if result.get("plex_reason") != "plex_error":
+        return result
+    if delay > 0:
+        time.sleep(delay)
+    return sync_watched_to_plex(
+        db,
+        settings,
+        rating_key,
+        watched=watched,
+        user_id=user_id,
+        timeout=timeout,
+    )
+
+
+def schedule_watched_plex_sync(
+    db: Database,
+    settings: Settings,
+    rating_key: str,
+    *,
+    watched: bool,
+    user_id: Optional[str] = None,
+    timeout: int = PLEX_WATCHED_SYNC_TIMEOUT_S,
+    retry_delay_s: Optional[float] = None,
+    on_success: Optional[Callable[[Dict[str, Any]], None]] = None,
+    on_failure: Optional[Callable[[Dict[str, Any]], None]] = None,
+) -> Future[Dict[str, Any]]:
+    """Run Plex watched sync on a background worker thread without blocking HTTP."""
+
+    def _run() -> Dict[str, Any]:
+        result = sync_watched_to_plex_with_retry(
+            db,
+            settings,
+            rating_key,
+            watched=watched,
+            user_id=user_id,
+            timeout=timeout,
+            retry_delay_s=retry_delay_s,
+        )
+        try:
+            if result.get("plex_synced"):
+                if on_success is not None:
+                    on_success(result)
+            elif result.get("plex_reason") == "plex_error":
+                if on_failure is not None:
+                    on_failure(result)
+        except Exception:
+            logger.exception(
+                "Post-sync hook failed rating_key=%s watched=%s",
+                rating_key,
+                watched,
+            )
+        return result
+
+    future = _SYNC_EXECUTOR.submit(_run)
+    with _SYNC_FUTURES_LOCK:
+        _SYNC_FUTURES.add(future)
+
+    def _cleanup(done: Future[Dict[str, Any]]) -> None:
+        with _SYNC_FUTURES_LOCK:
+            _SYNC_FUTURES.discard(done)
+
+    future.add_done_callback(_cleanup)
+    return future
+
+
+def wait_for_watched_sync_tasks(timeout: float = 5.0) -> None:
+    """Block until currently scheduled Plex watched sync tasks complete (tests)."""
+    deadline = time.monotonic() + max(0.0, timeout)
+    while True:
+        with _SYNC_FUTURES_LOCK:
+            pending = list(_SYNC_FUTURES)
+        if not pending:
+            return
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return
+        for fut in pending:
+            wait_s = max(0.0, deadline - time.monotonic())
+            if wait_s <= 0:
+                return
+            try:
+                fut.result(timeout=wait_s)
+            except Exception:
+                pass
