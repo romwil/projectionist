@@ -1792,6 +1792,7 @@ def library_tv_seasons_endpoint(
         show_id=show_id,
         tmdb_id=tmdb_id,
         tvdb_id=tvdb_id,
+        settings=_settings(),
     )
     if payload.get("error"):
         raise HTTPException(status_code=404, detail=str(payload["error"]))
