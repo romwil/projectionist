@@ -21,20 +21,84 @@ export function libraryEpisodeTo(ratingKey: string, fromLocation: JsParam = null
   };
 }
 
+function normalizeTitleMediaType(raw: unknown): "movie" | "show" {
+  const lower = String(raw || "").trim().toLowerCase();
+  return lower === "show" || lower === "tv" || lower === "series" ? "show" : "movie";
+}
+
+function cleanPositiveIntId(raw: unknown): string {
+  if (raw == null) return "";
+  const cleaned = String(raw).trim().replace(/^tmdb:/i, "");
+  return /^\d+$/.test(cleaned) && Number(cleaned) > 0 ? cleaned : "";
+}
+
 /** Build the in-app title detail route for a card/item, or null if not linkable. */
 export function titleDetailPath(item: LibraryItem | null | undefined) {
   if (!item) return null;
-  const mediaType = item.media_type === "show" ? "show" : "movie";
-  if (item.tmdb_id) {
-    return `/title/${mediaType}/${item.tmdb_id}`;
+  const mediaType = normalizeTitleMediaType(item.media_type);
+  const tmdbId = cleanPositiveIntId(item.tmdb_id);
+  if (tmdbId) {
+    return `/title/${mediaType}/${tmdbId}`;
   }
-  const ratingKey = item.rating_key || item.plex_rating_key;
+  const ratingKey = String(item.rating_key || item.plex_rating_key || "").trim();
   if (ratingKey) {
     return `/title/${mediaType}/${encodeURIComponent(ratingKey)}?id_type=rating_key`;
   }
-  if (mediaType === "show" && item.tvdb_id) {
-    return `/title/${mediaType}/${item.tvdb_id}?id_type=tvdb`;
+  const tvdbId = cleanPositiveIntId(item.tvdb_id);
+  if (mediaType === "show" && tvdbId) {
+    return `/title/${mediaType}/${tvdbId}?id_type=tvdb`;
   }
+  return null;
+}
+
+const warnedUnlinkedPicks = new Set<string>();
+
+/** Log an unlinked curator pick once in development so missing IDs are surfaced. */
+export function warnUnlinkedPickOnce(
+  item: LibraryItem | null | undefined,
+  source = "picks",
+): void {
+  const isDev = Boolean((import.meta as { env?: { DEV?: boolean } }).env?.DEV);
+  if (!isDev || !item) return;
+  const dedupeKey = `${source}::${String(item.media_type || "")}::${String(item.title || "")}::${String(item.year ?? "")}`;
+  if (warnedUnlinkedPicks.has(dedupeKey)) return;
+  warnedUnlinkedPicks.add(dedupeKey);
+  console.warn(`[${source}] Curator pick has no routable id:`, {
+    title: item.title,
+    year: item.year,
+    media_type: item.media_type,
+  });
+}
+
+/**
+ * Resolve any curator pick card (library title, TMDB-only title, episode, or person)
+ * to a working in-app route, or null when no routable identifier is present.
+ */
+export function pickTitlePath(item: LibraryItem | null | undefined): string | null {
+  if (!item) return null;
+  const rawType = String(item.media_type || "").trim().toLowerCase();
+  const cardKind = String(item.card_kind || "").trim().toLowerCase();
+
+  if (rawType === "person" || cardKind === "person") {
+    const rawPersonId = item.tmdb_person_id ?? item.tmdb_id ?? item.person_id ?? item.id;
+    const personId =
+      rawPersonId != null ? String(rawPersonId).trim().replace(/^tmdb:/i, "") : "";
+    return personId ? `/person/${encodeURIComponent(personId)}` : null;
+  }
+
+  if (rawType === "episode") {
+    const epKey = String(item.rating_key || item.plex_rating_key || "").trim();
+    return epKey ? libraryEpisodePath(epKey) : null;
+  }
+
+  const titlePath = titleDetailPath(item);
+  if (titlePath) return titlePath;
+
+  if (!rawType && item.tmdb_person_id != null) {
+    const personId = String(item.tmdb_person_id).trim().replace(/^tmdb:/i, "");
+    if (personId) return `/person/${encodeURIComponent(personId)}`;
+  }
+
   return null;
 }
 
