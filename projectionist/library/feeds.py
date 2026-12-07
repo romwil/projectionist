@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 import random
 import time
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 from projectionist.connectors.plex import PlexClient, PlexOnDeckItem
@@ -1033,6 +1033,221 @@ def feed_recently_added_episodes(
         )
     return {
         "feed": "recently-added-episodes",
+        "days": window,
+        "items": items,
+        "total": total,
+        "offset": off,
+        "limit": capped,
+        "has_more": off + len(items) < total,
+        "note": note,
+    }
+
+
+_AIR_DATE_SLACK_SECONDS = 86400
+
+
+def _parse_aired_timestamp(raw: Any) -> Optional[int]:
+    """Parse an episode ``aired_at`` TEXT value into UTC epoch seconds.
+
+    Returns ``None`` when missing, blank, or unparseable so callers never guess.
+    """
+    if raw is None:
+        return None
+    if isinstance(raw, (int, float)):
+        return int(raw)
+    text = str(raw).strip()
+    if not text:
+        return None
+    if text.isdigit():
+        return int(text)
+    try:
+        if len(text) == 10:
+            parsed = date.fromisoformat(text)
+            return int(
+                datetime(
+                    parsed.year,
+                    parsed.month,
+                    parsed.day,
+                    tzinfo=timezone.utc,
+                ).timestamp()
+            )
+        dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return int(dt.timestamp())
+    except ValueError:
+        return None
+
+
+def feed_new_episodes_for_member(
+    db: Database,
+    *,
+    user_id: Optional[str],
+    limit: int = DEFAULT_FEED_LIMIT,
+    days: int = 30,
+    offset: int = 0,
+    now: Optional[int] = None,
+) -> Dict[str, Any]:
+    """Member-scoped New episode feed: at most one newly aired episode per show.
+
+    For member M and show S, a card exists only when:
+    1. M has finished at least one episode of S (``user_title_progress.completed = 1``).
+    2. Candidate E is the first episode after M's last finished episode in
+       ``(season_number, episode_number)`` order, and M has neither finished E
+       nor started open progress on E.
+    3. E has a known ``aired_at`` on or after ``last_viewed_at - 1 day``.
+    4. E arrived within ``days`` (``added_at`` window).
+    5. Missing ``aired_at`` produces no card and is counted in ``note``.
+    """
+    from projectionist.library.member_progress import ensure_table
+
+    capped = _cap_limit(limit, max_limit=MAX_PAGE_LIMIT)
+    off = _cap_offset(offset)
+    window = _cap_days(days)
+    uid = str(user_id or "").strip()
+    if not uid:
+        return {
+            "feed": "new-episodes",
+            "days": window,
+            "items": [],
+            "total": 0,
+            "offset": off,
+            "limit": capped,
+            "has_more": False,
+            "note": None,
+        }
+
+    now_ts = int(time.time()) if now is None else int(now)
+    cutoff = now_ts - window * 86400
+    matched: List[tuple[int, str, Dict[str, Any]]] = []
+    skipped_no_air_date = 0
+
+    with db.connect() as conn:
+        ensure_table(conn)
+        finished_rows = conn.execute(
+            """
+            SELECT
+                e.show_item_id,
+                e.season_number,
+                e.episode_number,
+                p.last_viewed_at
+            FROM user_title_progress p
+            JOIN library_episodes e ON e.rating_key = p.rating_key
+            JOIN library_items s ON s.id = e.show_item_id
+            WHERE p.user_id = ?
+              AND p.completed = 1
+              AND s.media_type = 'show'
+              AND e.season_number IS NOT NULL
+              AND e.episode_number IS NOT NULL
+            ORDER BY
+                e.show_item_id ASC,
+                e.season_number DESC,
+                e.episode_number DESC,
+                p.last_viewed_at DESC
+            """,
+            (uid,),
+        ).fetchall()
+
+        last_finished_by_show: Dict[int, tuple[int, int, int]] = {}
+        for row in finished_rows:
+            show_id = int(row["show_item_id"])
+            if show_id in last_finished_by_show:
+                continue
+            last_finished_by_show[show_id] = (
+                int(row["season_number"]),
+                int(row["episode_number"]),
+                int(row["last_viewed_at"] or 0),
+            )
+
+        if last_finished_by_show:
+            progress_rows = conn.execute(
+                """
+                SELECT rating_key, completed, offset_ms
+                FROM user_title_progress
+                WHERE user_id = ?
+                """,
+                (uid,),
+            ).fetchall()
+            progress_by_key = {
+                str(r["rating_key"]): (int(r["completed"] or 0), int(r["offset_ms"] or 0))
+                for r in progress_rows
+            }
+
+            for show_id, (last_season, last_episode, last_viewed_at) in last_finished_by_show.items():
+                candidate = conn.execute(
+                    """
+                    SELECT
+                        s.*,
+                        e.rating_key AS episode_rating_key,
+                        e.title AS episode_title,
+                        e.season_number AS episode_season,
+                        e.episode_number AS episode_number,
+                        e.aired_at AS episode_aired_at,
+                        COALESCE(e.added_at, s.added_at) AS episode_added_at
+                    FROM library_episodes e
+                    JOIN library_items s ON s.id = e.show_item_id
+                    WHERE e.show_item_id = ?
+                      AND s.media_type = 'show'
+                      AND e.season_number IS NOT NULL
+                      AND e.episode_number IS NOT NULL
+                      AND (e.season_number > ? OR (e.season_number = ? AND e.episode_number > ?))
+                    ORDER BY e.season_number ASC, e.episode_number ASC
+                    LIMIT 1
+                    """,
+                    (show_id, last_season, last_season, last_episode),
+                ).fetchone()
+                if candidate is None:
+                    continue
+
+                play_key = str(candidate["episode_rating_key"] or "").strip()
+                prog = progress_by_key.get(play_key)
+                if prog is not None and (prog[0] == 1 or prog[1] > 0):
+                    continue
+
+                added_raw = candidate["episode_added_at"]
+                added_ts = int(added_raw) if added_raw is not None else None
+                if added_ts is None or added_ts < cutoff:
+                    continue
+
+                aired_ts = _parse_aired_timestamp(candidate["episode_aired_at"])
+                if aired_ts is None:
+                    skipped_no_air_date += 1
+                    continue
+
+                if last_viewed_at <= 0 or aired_ts < last_viewed_at - _AIR_DATE_SLACK_SECONDS:
+                    continue
+
+                season = int(candidate["episode_season"])
+                episode_num = int(candidate["episode_number"])
+                episode_title = str(candidate["episode_title"] or "")
+                label = _episode_arrival_label(
+                    season_number=season,
+                    episode_number=episode_num,
+                    episode_title=episode_title,
+                )
+                extra: Dict[str, Any] = {
+                    "card_kind": "new_episode",
+                    "episode_label": label,
+                    "continue_episode_title": episode_title or None,
+                    "continue_season": season,
+                    "continue_episode": episode_num,
+                    "added_at": added_ts,
+                }
+                if play_key:
+                    extra["play_rating_key"] = play_key
+                matched.append(
+                    (added_ts, str(candidate["title"] or ""), _feed_item(candidate, **extra))
+                )
+
+    matched.sort(key=lambda entry: (-entry[0], entry[1].casefold()))
+    total = len(matched)
+    items = [entry[2] for entry in matched[off : off + capped]]
+    note: Optional[str] = None
+    if skipped_no_air_date:
+        noun = "episode" if skipped_no_air_date == 1 else "episodes"
+        note = f"{skipped_no_air_date} {noun} skipped: no air date"
+    return {
+        "feed": "new-episodes",
         "days": window,
         "items": items,
         "total": total,
