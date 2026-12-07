@@ -49,6 +49,7 @@ ENV_TO_FIELD = {
     "LLM_EMBEDDING_MODEL": "llm_embedding_model",
     "LLM_EMBEDDING_BASE_URL": "llm_embedding_base_url",
     "PROJECTIONIST_WEBHOOK_SECRET": "webhook_secret",
+    "PROJECTIONIST_ARRIVALS_POLL_MINUTES": "arrivals_poll_minutes",
     "PROJECTIONIST_MCP_API_KEY": "mcp_api_key",
     "PROJECTIONIST_MCP_FULL_API_KEY": "mcp_full_api_key",
 }
@@ -876,6 +877,8 @@ class Settings:
     library_sync_interval_hours: int = 24
     # Preferred local hour (0–23) for daily sync; None = interval-only scheduling.
     library_sync_hour: Optional[int] = None
+    # Incremental arrival poll cadence (minutes, allowed 5–60).
+    arrivals_poll_minutes: int = 15
     tv_page_size: int = 500
     library_enrich_workers: int = 6
     sync_reviews_to_plex: bool = True
@@ -943,6 +946,11 @@ class Settings:
                 else:
                     hour = int(value)
                     filtered[key] = hour if 0 <= hour <= 23 else None
+            elif key == "arrivals_poll_minutes":
+                if value is None or value == "":
+                    filtered[key] = 15
+                else:
+                    filtered[key] = max(5, min(60, int(value)))
             elif key.endswith("_hours") or key in {"tv_page_size", "library_enrich_workers"}:
                 filtered[key] = int(value) if value is not None else value
             else:
@@ -960,6 +968,7 @@ class Settings:
             "radarr_quality_profile_id",
             "sonarr_quality_profile_id",
             "library_sync_interval_hours",
+            "arrivals_poll_minutes",
             "tv_page_size",
             "library_enrich_workers",
         ):
@@ -1251,6 +1260,7 @@ def load_merged_settings(data_dir: Path) -> Settings:
         "radarr_quality_profile_id",
         "sonarr_quality_profile_id",
         "library_sync_interval_hours",
+        "arrivals_poll_minutes",
         "tv_page_size",
         "library_enrich_workers",
     ):

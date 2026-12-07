@@ -578,6 +578,36 @@ def _row_from_plex_item(
     return result
 
 
+def _snapshot_library_rating_keys(db: Database) -> Set[str]:
+    """Return every indexed movie/show/episode rating_key currently in SQLite."""
+    keys: Set[str] = set()
+    try:
+        with db.connect() as conn:
+            for row in conn.execute(
+                "SELECT rating_key FROM library_items WHERE rating_key IS NOT NULL AND rating_key != ''"
+            ).fetchall():
+                keys.add(str(row["rating_key"]).strip())
+            for row in conn.execute(
+                "SELECT rating_key FROM library_episodes WHERE rating_key IS NOT NULL AND rating_key != ''"
+            ).fetchall():
+                keys.add(str(row["rating_key"]).strip())
+    except Exception:  # noqa: BLE001 — never fail a full sync over summary stats
+        pass
+    return keys
+
+
+def _previous_sync_timestamp(db: Database) -> Optional[float]:
+    raw = db.get_sync_state("last_sync")
+    if not raw:
+        return None
+    try:
+        payload = json.loads(raw)
+        ts = float(payload.get("timestamp") or 0)
+        return ts if ts > 0 else None
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return None
+
+
 async def sync_library(
     db: Database,
     settings: Settings,
@@ -586,6 +616,9 @@ async def sync_library(
 ) -> dict:
     if not settings.plex_url or not settings.plex_token:
         raise RuntimeError("Plex is not configured")
+
+    before_sync_keys = _snapshot_library_rating_keys(db)
+    previous_sync_ts = _previous_sync_timestamp(db)
 
     clock = _PhaseClock()
     logger.info("Library sync starting")
@@ -913,6 +946,22 @@ async def sync_library(
     )
     _clear_sync_checkpoint(db)
 
+    from projectionist.library.arrival_pipeline import summarize_arrivals_for_full_sync
+
+    after_sync_keys = _snapshot_library_rating_keys(db)
+    newly_added_keys = after_sync_keys - before_sync_keys
+    arrivals_reconcile = summarize_arrivals_for_full_sync(
+        db,
+        newly_added_keys=newly_added_keys,
+        since_ts=previous_sync_ts,
+    )
+    logger.info(
+        "Library sync arrivals since last sync: %s via events, %s via poll, found only by full sync: %s",
+        arrivals_reconcile["via_events"],
+        arrivals_reconcile["via_poll"],
+        arrivals_reconcile["found_only_by_full_sync"],
+    )
+
     logger.info(
         "Library sync complete — %s movies, %s shows, %s titles indexed",
         movie_count,
@@ -930,4 +979,5 @@ async def sync_library(
         "rating_prompts": rating_prompts,
         "items_pruned": items_pruned,
         "resumed_after": resume_after,
+        "arrivals_reconcile": arrivals_reconcile,
     }
