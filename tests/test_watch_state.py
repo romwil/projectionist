@@ -377,6 +377,12 @@ class WatchStateApiTests(unittest.TestCase):
 
     def test_api_mark_watched_returns_fast_while_plex_is_slow(self) -> None:
         """Endpoint writes locally and returns immediately without waiting on Plex."""
+        # Warm FastAPI's lazy route compilation on the freshly reloaded app so
+        # coverage overhead during first-POST setup does not skew the timing check.
+        self.client.post(
+            "/api/library/items/watched",
+            json={"rating_key": "__warmup__", "watched": False},
+        )
         plex_started = threading.Event()
         release_plex = threading.Event()
         scrobbled: list[str] = []
