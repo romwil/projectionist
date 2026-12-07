@@ -505,10 +505,12 @@ class SchemaMigrationsMixin:
                 summary TEXT NOT NULL DEFAULT '',
                 thumb_url TEXT NOT NULL DEFAULT '',
                 markers_json TEXT NOT NULL DEFAULT '',
+                season_rating_key TEXT NOT NULL DEFAULT '',
                 FOREIGN KEY(show_item_id) REFERENCES library_items(id) ON DELETE CASCADE
             );
             CREATE INDEX IF NOT EXISTS idx_episodes_show ON library_episodes(show_item_id);
             CREATE INDEX IF NOT EXISTS idx_episodes_unwatched ON library_episodes(show_item_id, view_count);
+            CREATE INDEX IF NOT EXISTS idx_episodes_season_rating_key ON library_episodes(season_rating_key);
 
             CREATE VIRTUAL TABLE IF NOT EXISTS library_fts USING fts5(
                 item_id UNINDEXED,

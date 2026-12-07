@@ -29,6 +29,7 @@ export function normalizeShowSeasonsPayload(payload: JsParam) {
           ? season.episodes.map((ep: JsParam) => ({
               id: ep?.id ?? null,
               rating_key: String(ep?.rating_key || "").trim() || null,
+              season_rating_key: String(ep?.season_rating_key || "").trim() || null,
               season_number:
                 ep?.season_number == null || ep?.season_number === ""
                   ? null
@@ -50,6 +51,7 @@ export function normalizeShowSeasonsPayload(payload: JsParam) {
             season?.season_number == null || season?.season_number === ""
               ? null
               : Number(season.season_number),
+          season_rating_key: String(season?.season_rating_key || "").trim() || null,
           episode_count: Number(season?.episode_count) || episodes.length,
           watched_count: Number(season?.watched_count) || 0,
           file_size_bytes: Number(season?.file_size_bytes) || 0,
@@ -82,4 +84,67 @@ export function showSeasonsSummaryLine(data: JsParam) {
   ];
   if (size) parts.push(size);
   return parts.join(" · ");
+}
+
+/**
+ * Apply an optimistic watched/unwatched transition for a set of episode rating keys
+ * and return updated seasons plus the exact changed keys (for undo) and new total watched count.
+ */
+export function applySeasonsWatchedState<
+  TEp extends {
+    rating_key: string | null;
+    unwatched: boolean;
+    view_count: number;
+    progress_pct?: number;
+    remaining_ms?: number;
+  },
+  TSeason extends {
+    season_number: number | null;
+    episode_count: number;
+    watched_count: number;
+    episodes: TEp[];
+  },
+>(seasons: TSeason[], ratingKeys: Iterable<string>, watched: boolean): {
+  seasons: TSeason[];
+  changedKeys: string[];
+  watchedEpisodes: number;
+} {
+  const keySet = new Set<string>();
+  for (const raw of ratingKeys) {
+    const k = String(raw || "").trim();
+    if (k) keySet.add(k);
+  }
+  const changedKeys: string[] = [];
+  let watchedEpisodes = 0;
+
+  const nextSeasons = seasons.map((season) => {
+    let seasonWatched = 0;
+    const nextEpisodes = season.episodes.map((ep) => {
+      const key = String(ep.rating_key || "").trim();
+      if (key && keySet.has(key)) {
+        const wasWatched = !ep.unwatched;
+        if (wasWatched !== watched) {
+          changedKeys.push(key);
+        }
+        if (watched) seasonWatched += 1;
+        return {
+          ...ep,
+          unwatched: !watched,
+          view_count: watched ? Math.max(1, Number(ep.view_count || 0)) : 0,
+          progress_pct: 0,
+          remaining_ms: 0,
+        };
+      }
+      if (!ep.unwatched) seasonWatched += 1;
+      return ep;
+    });
+    watchedEpisodes += seasonWatched;
+    return {
+      ...season,
+      watched_count: seasonWatched,
+      episodes: nextEpisodes,
+    };
+  });
+
+  return { seasons: nextSeasons, changedKeys, watchedEpisodes };
 }

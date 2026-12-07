@@ -462,8 +462,8 @@ class LibraryLookupMixin:
                     show_item_id, rating_key, season_number, episode_number, title,
                     runtime_minutes, view_count, last_viewed_at, file_size, aired_at,
                     summary, view_offset_ms, duration_ms, plex_user_rating_stars, added_at,
-                    thumb_url, markers_json
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    thumb_url, markers_json, season_rating_key
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(rating_key) DO UPDATE SET
                     show_item_id=excluded.show_item_id,
                     season_number=excluded.season_number,
@@ -486,6 +486,10 @@ class LibraryLookupMixin:
                     markers_json=CASE
                         WHEN excluded.markers_json != '' THEN excluded.markers_json
                         ELSE library_episodes.markers_json
+                    END,
+                    season_rating_key=CASE
+                        WHEN excluded.season_rating_key != '' THEN excluded.season_rating_key
+                        ELSE library_episodes.season_rating_key
                     END
                 """
 
@@ -509,6 +513,7 @@ class LibraryLookupMixin:
             episode.get("added_at"),
             str(episode.get("thumb_url") or "").strip(),
             str(episode.get("markers_json") or "").strip(),
+            str(episode.get("season_rating_key") or "").strip(),
         )
 
     def update_episode_playback_metadata(
