@@ -172,6 +172,19 @@ function watchProfileId() {
   return snap?.user?.id ?? "";
 }
 
+/** Latest buffered timestamp on a media element, used for native HLS flow tracking. */
+function readVideoBufferedEnd(video: HTMLVideoElement | null | undefined): number {
+  try {
+    if (video?.buffered && video.buffered.length > 0) {
+      const end = Number(video.buffered.end(video.buffered.length - 1));
+      return Number.isFinite(end) && end > 0 ? end : 0;
+    }
+  } catch {
+    // Ignore transient TimeRanges errors while the media element detaches.
+  }
+  return 0;
+}
+
 function playbackPrefsFromSnap(snap: any): PlaybackPrefs {
   const user = snap?.user;
   const isYouth = Boolean(snap?.isYouth ?? user?.is_youth);
@@ -283,7 +296,7 @@ export default function LibraryPlayer({
   const engineCreatedAtRef = useRef(0);
   const engineReadyAtRef = useRef(0);
   const engineClockSessionRef = useRef("");
-  const engineProgressRef = useRef({ bytes: 0, playhead: -1, changedAt: 0 });
+  const engineProgressRef = useRef({ bytes: 0, buffered: 0, playhead: -1, changedAt: 0 });
   const seekReloadArmedRef = useRef(false);
   const seekRestoreMsRef = useRef<any>(null);
   const seekRestoreAttemptedRef = useRef(false);
@@ -457,6 +470,7 @@ export default function LibraryPlayer({
     engineCreatedAtRef.current = 0;
     engineReadyAtRef.current = 0;
     engineClockSessionRef.current = "";
+    engineProgressRef.current = { bytes: 0, buffered: 0, playhead: -1, changedAt: 0 };
     seekTimelineOriginRef.current = 0;
     setAutoQuality(readAutoQualityPreference({ phone: isPhonePlayViewport() }));
     setQualitySwitching(false);
@@ -957,38 +971,55 @@ export default function LibraryPlayer({
       if (!fatalError && isHoldingResume(sessionId)) {
         return { fallback: false, reason: "" };
       }
-    if (sessionId && engineClockSessionRef.current !== sessionId) {
-      engineClockSessionRef.current = sessionId;
-      engineCreatedAtRef.current = Date.now();
-      engineReadyAtRef.current = 0;
-      engineProgressRef.current = { bytes: 0, playhead: -1, changedAt: Date.now() };
-    }
-    const phase = String(current?.state || "");
-    if (phase === "ready" && !engineReadyAtRef.current) engineReadyAtRef.current = Date.now();
-    const progress = engineProgressRef.current;
-    const loaded = Number(hlsRef.current?.__bytesLoaded || 0);
-    const playhead = Number(video?.currentTime);
-    const playheadSeconds = Number.isFinite(playhead) ? playhead : 0;
-    const bytesMoved = loaded > progress.bytes;
-    const playheadMoved =
-      progress.playhead >= 0 && Math.abs(playheadSeconds - progress.playhead) > 0.05;
-    if (progress.playhead < 0 || bytesMoved || playheadMoved) {
-      progress.changedAt = Date.now();
-    }
-    progress.bytes = loaded;
-    progress.playhead = playheadSeconds;
-    return enginePlaybackClock({
-      state: phase,
-      sinceCreatedMs: engineCreatedAtRef.current ? Date.now() - engineCreatedAtRef.current : 0,
-      sinceReadyMs: engineReadyAtRef.current ? Date.now() - engineReadyAtRef.current : 0,
-      videoWidth: video?.videoWidth || 0,
-      readyState: video?.readyState || 0,
-      fatalError,
-      segmentBytes: loaded,
-      playheadSeconds,
-      quietMs: Date.now() - progress.changedAt,
-    });
-  }, [isHoldingResume]);
+      const now = Date.now();
+      const loaded = Number(hlsRef.current?.__bytesLoaded || 0);
+      const bufferedEnd = readVideoBufferedEnd(video);
+      if (sessionId && engineClockSessionRef.current !== sessionId) {
+        engineClockSessionRef.current = sessionId;
+        engineCreatedAtRef.current = now;
+        engineReadyAtRef.current = 0;
+        engineProgressRef.current = { bytes: 0, buffered: 0, playhead: -1, changedAt: now };
+      }
+      const phase = String(current?.state || "");
+      if (phase === "preparing" || phase === "starting") {
+        engineProgressRef.current.changedAt = now;
+      } else if (phase === "ready" && !engineReadyAtRef.current) {
+        engineReadyAtRef.current = now;
+        engineProgressRef.current = {
+          bytes: loaded,
+          buffered: bufferedEnd,
+          playhead: -1,
+          changedAt: now,
+        };
+      }
+      const progress = engineProgressRef.current;
+      const playhead = Number(video?.currentTime);
+      const playheadSeconds = Number.isFinite(playhead) ? playhead : 0;
+      const bytesMoved = loaded > progress.bytes;
+      const bufferedMoved = bufferedEnd > progress.buffered + 0.05;
+      const playheadMoved =
+        progress.playhead >= 0 && Math.abs(playheadSeconds - progress.playhead) > 0.05;
+      if (progress.playhead < 0 || bytesMoved || bufferedMoved || playheadMoved) {
+        progress.changedAt = now;
+      }
+      progress.bytes = loaded;
+      progress.buffered = bufferedEnd;
+      progress.playhead = playheadSeconds;
+      return enginePlaybackClock({
+        state: phase,
+        sinceCreatedMs: engineCreatedAtRef.current ? now - engineCreatedAtRef.current : 0,
+        sinceReadyMs: engineReadyAtRef.current ? now - engineReadyAtRef.current : 0,
+        videoWidth: video?.videoWidth || 0,
+        readyState: video?.readyState || 0,
+        fatalError,
+        segmentBytes: loaded,
+        bufferedSeconds: bufferedEnd,
+        playheadSeconds,
+        quietMs: now - progress.changedAt,
+      });
+    },
+    [isHoldingResume],
+  );
 
   const runEngineFirstFrameFallback = useCallback(
     async (decision: { fallback?: boolean; reason?: string }) => {
@@ -1024,13 +1055,27 @@ export default function LibraryPlayer({
     );
     if (!attached) return undefined;
     const sessionId = String(session?.session_id || "");
+    const effectNow = Date.now();
+    const initialLoaded = Number(hlsRef.current?.__bytesLoaded || 0);
+    const initialBuffered = readVideoBufferedEnd(videoRef.current);
     if (sessionId && engineClockSessionRef.current !== sessionId) {
       engineClockSessionRef.current = sessionId;
-      engineCreatedAtRef.current = Date.now();
-      engineReadyAtRef.current = session?.state === "ready" ? Date.now() : 0;
-      engineProgressRef.current = { bytes: 0, playhead: -1, changedAt: Date.now() };
+      engineCreatedAtRef.current = effectNow;
+      engineReadyAtRef.current = session?.state === "ready" ? effectNow : 0;
+      engineProgressRef.current = {
+        bytes: initialLoaded,
+        buffered: initialBuffered,
+        playhead: -1,
+        changedAt: effectNow,
+      };
     } else if (session?.state === "ready" && !engineReadyAtRef.current) {
-      engineReadyAtRef.current = Date.now();
+      engineReadyAtRef.current = effectNow;
+      engineProgressRef.current = {
+        bytes: initialLoaded,
+        buffered: initialBuffered,
+        playhead: -1,
+        changedAt: effectNow,
+      };
     }
     let watched: any = null;
     let polling = false;
@@ -1057,6 +1102,16 @@ export default function LibraryPlayer({
               next !== current.state
             ) {
               const nextStreamUrl = fresh.playlist_url || fresh.master_url || sessionRef.current.stream_url;
+              if (next === "ready" && !engineReadyAtRef.current) {
+                const readyNow = Date.now();
+                engineReadyAtRef.current = readyNow;
+                engineProgressRef.current = {
+                  bytes: Number(hlsRef.current?.__bytesLoaded || 0),
+                  buffered: readVideoBufferedEnd(videoRef.current),
+                  playhead: -1,
+                  changedAt: readyNow,
+                };
+              }
               sessionRef.current = {
                 ...sessionRef.current,
                 state: next,
