@@ -1009,6 +1009,11 @@ class SettingsPayload(BaseModel):
     onboarding_complete: bool = False
     library_sync_interval_hours: int = Field(default=24, ge=1, le=168)
     library_sync_hour: Optional[int] = Field(default=None, ge=0, le=23)
+    arrivals_poll_minutes: int = Field(default=15, ge=5, le=60)
+    arrivals_poll_enabled: bool = True
+    arrivals_event_stream: bool = True
+    arrivals_arr_poll_enabled: bool = True
+    arrivals_new_episode_cards: bool = True
     tv_page_size: int = Field(default=500, ge=50, le=2000)
     library_enrich_workers: int = Field(default=6, ge=1, le=16)
     sync_reviews_to_plex: bool = True
