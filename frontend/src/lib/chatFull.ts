@@ -12,6 +12,9 @@ import type {
   LibraryItem,
 } from "../api/types";
 import { curatorPanelIdentity } from "./curatorPanel";
+import { pickTitlePath, warnUnlinkedPickOnce } from "./titleLinks";
+
+export { pickTitlePath, warnUnlinkedPickOnce };
 
 export const CHAT_SYNC_EVENT = "projectionist:chat-sync";
 
@@ -180,22 +183,6 @@ export function formatPickMeta(item: LibraryItem): string {
     parts.push(reason);
   }
   return parts.join(" · ");
-}
-
-export function pickTitlePath(item: LibraryItem): string | null {
-  const mediaType =
-    item.media_type === "show" || item.media_type === "tv" ? "show" : "movie";
-  const key = String(item.rating_key || item.plex_rating_key || "").trim();
-  if (key) {
-    return `/title/${mediaType}/${encodeURIComponent(key)}`;
-  }
-  if (item.tmdb_id != null && String(item.tmdb_id).trim() !== "") {
-    return `/title/${mediaType}/${encodeURIComponent(`tmdb:${item.tmdb_id}`)}`;
-  }
-  if (item.id != null && String(item.id).trim() !== "") {
-    return `/title/${mediaType}/${encodeURIComponent(String(item.id))}`;
-  }
-  return null;
 }
 
 export interface ChatCuratorProfile {

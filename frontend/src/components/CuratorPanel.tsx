@@ -11,7 +11,12 @@ import {
   extractMessageText,
   formatCardSubtitle,
 } from "../lib/curatorPanel";
-import { extractMessageActions, resolveActionFollowUp } from "../lib/chatFull";
+import {
+  extractMessageActions,
+  pickTitlePath,
+  resolveActionFollowUp,
+  warnUnlinkedPickOnce,
+} from "../lib/chatFull";
 import { libraryWatchPath } from "../lib/theaterPlayer";
 import { useCuratorThread } from "../hooks/useCuratorThread";
 import { useCuratorPanel } from "./CuratorPanelProvider";
@@ -254,26 +259,56 @@ export default function CuratorPanel() {
                   const playableKey = String(
                     item.rating_key || item.plex_rating_key || "",
                   ).trim();
+                  const detailHref = pickTitlePath(item);
+                  if (!detailHref) {
+                    warnUnlinkedPickOnce(item, "CuratorPanel");
+                  }
                   const subtitle = formatCardSubtitle(item);
+                  const cardTitleLabel = `${item.title}${item.year ? ` (${item.year})` : ""}`;
+                  const posterEl = (
+                    <div className="cp-card-poster">
+                      {item.poster_url ? (
+                        <img src={item.poster_url} alt="" loading="lazy" />
+                      ) : (
+                        <span className="material-symbols-outlined" aria-hidden="true">
+                          movie
+                        </span>
+                      )}
+                    </div>
+                  );
                   return (
                     <div
                       key={wlKey}
                       className="cp-card"
                       data-testid="curator-panel-title-card"
                     >
-                      <div className="cp-card-poster">
-                        {item.poster_url ? (
-                          <img src={item.poster_url} alt="" loading="lazy" />
-                        ) : (
-                          <span className="material-symbols-outlined" aria-hidden="true">
-                            movie
-                          </span>
-                        )}
-                      </div>
+                      {detailHref ? (
+                        <Link
+                          to={detailHref}
+                          className="cp-card-poster-link"
+                          aria-hidden="true"
+                          tabIndex={-1}
+                          onClick={closeCuratorPanel}
+                        >
+                          {posterEl}
+                        </Link>
+                      ) : (
+                        posterEl
+                      )}
                       <div className="cp-card-info">
                         <div className="cp-card-title">
-                          {item.title}
-                          {item.year ? ` (${item.year})` : ""}
+                          {detailHref ? (
+                            <Link
+                              to={detailHref}
+                              className="cp-card-title-link"
+                              data-testid="curator-panel-card-link"
+                              onClick={closeCuratorPanel}
+                            >
+                              {cardTitleLabel}
+                            </Link>
+                          ) : (
+                            cardTitleLabel
+                          )}
                         </div>
                         {subtitle ? <div className="cp-card-meta">{subtitle}</div> : null}
                         <div className="cp-card-actions">
