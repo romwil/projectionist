@@ -425,6 +425,65 @@ test("segments that are still arriving keep the engine session, and ten seconds 
   assert.equal(playing.fallback, false);
 });
 
+test("slow preparation does not exhaust the post-ready stall clock, and native HLS buffering counts as progress", () => {
+  // Long preparation (e.g. disk spin-up >= 10 s): stale quietMs must clamp to sinceReadyMs.
+  const justReady = enginePlaybackClock({
+    state: "ready",
+    sinceCreatedMs: 14000,
+    sinceReadyMs: 0,
+    videoWidth: 0,
+    readyState: 0,
+    segmentBytes: 0,
+    playheadSeconds: 0,
+    quietMs: 14000,
+  });
+  assert.equal(justReady.fallback, false);
+  assert.equal(justReady.reason, "");
+
+  // Mid-window after slow preparation: still inside the 10 s post-ready grace period.
+  const midWindow = enginePlaybackClock({
+    state: "ready",
+    sinceCreatedMs: 22000,
+    sinceReadyMs: 8000,
+    videoWidth: 0,
+    readyState: 0,
+    segmentBytes: 0,
+    playheadSeconds: 0,
+    quietMs: 22000,
+  });
+  assert.equal(midWindow.fallback, false);
+  assert.equal(midWindow.reason, "");
+
+  // True post-ready stall after slow preparation still falls back once 10 s elapse with no progress.
+  const stalledAfterReady = enginePlaybackClock({
+    state: "ready",
+    sinceCreatedMs: 25000,
+    sinceReadyMs: 11000,
+    videoWidth: 0,
+    readyState: 0,
+    segmentBytes: 0,
+    playheadSeconds: 0,
+    quietMs: 11000,
+  });
+  assert.equal(stalledAfterReady.fallback, true);
+  assert.match(stalledAfterReady.reason, /10 seconds/);
+
+  // Native HLS playback has no hls.js byte counter, so advancing video.buffered keeps the session alive.
+  const nativeBuffered = enginePlaybackClock({
+    state: "ready",
+    sinceCreatedMs: 14000,
+    sinceReadyMs: 12000,
+    videoWidth: 0,
+    readyState: 1,
+    segmentBytes: 0,
+    bufferedSeconds: 12,
+    playheadSeconds: 0,
+    quietMs: 2000,
+  });
+  assert.equal(nativeBuffered.fallback, false);
+  assert.equal(nativeBuffered.reason, "");
+});
+
 test("FLAC, Opus, and ALAC are included only when the mp4 codec check says yes", async () => {
   const reported = browserPlaybackProfile(
     (type) =>

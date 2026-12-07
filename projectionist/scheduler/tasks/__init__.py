@@ -55,6 +55,7 @@ def register_all(scheduler: IdleScheduler) -> None:
         member_weekly_rail,
         owner_monthly_curation,
         arrival_notifications,
+        arrival_poll,
         enthusiast_nudge,
         whisper_inbox,
         seasonal_rail,
@@ -92,6 +93,7 @@ def register_all(scheduler: IdleScheduler) -> None:
     member_weekly_rail.register(scheduler)
     owner_monthly_curation.register(scheduler)
     arrival_notifications.register(scheduler)
+    arrival_poll.register(scheduler)
     enthusiast_nudge.register(scheduler)
     whisper_inbox.register(scheduler)
     seasonal_rail.register(scheduler)

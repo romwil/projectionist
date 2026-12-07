@@ -931,12 +931,29 @@
   justify-content: center;
   text-decoration: none;
   flex-shrink: 0;
+  touch-action: manipulation;
 }
 
-:where(:root[data-look="new"]) .td-episode-play:hover {
+@media (hover: hover) and (pointer: fine) {
+  :where(:root[data-look="new"]) .td-episode-play:hover {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-text);
+  }
+}
+
+:where(:root[data-look="new"]) .td-episode-play:active,
+:where(:root[data-look="new"]) .td-episode-play:focus-visible {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-text);
+}
+
+@media (hover: none), (pointer: coarse) {
+  :where(:root[data-look="new"]) .td-episode-play {
+    width: var(--tap-min, 44px);
+    height: var(--tap-min, 44px);
+  }
 }
 
 /* --------------------------------------------------------------------------
@@ -1001,8 +1018,10 @@
   overflow: hidden;
 }
 
-:where(:root[data-look="new"]) .td-rail-card-link:hover .td-rail-title {
-  color: var(--accent-ink);
+@media (hover: hover) and (pointer: fine) {
+  :where(:root[data-look="new"]) .td-rail-card-link:hover .td-rail-title {
+    color: var(--accent-ink);
+  }
 }
 
 :where(:root[data-look="new"]) .td-rail-year {
@@ -1167,7 +1186,7 @@
 
 /* Posters inside a card link: the frame never clips the Poster's own depth
  * (17-poster-depth.css), and the whole card lifts the poster on hover/focus. */
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   :where(:root[data-look="new"])
     :is(.td-rail-card-link, .sr-card__link, .ex-poster-link, .ex-rediscover-card, a):is(
       :hover,

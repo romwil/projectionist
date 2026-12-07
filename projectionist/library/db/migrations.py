@@ -699,6 +699,29 @@ def _invite_curator(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> No
         conn.execute("ALTER TABLE invites ADD COLUMN curator_id TEXT")
 
 
+def _arrival_events(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Dedupe log for arrival monitoring across poll, webhook, and event sources."""
+    del db
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS arrival_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            platform TEXT NOT NULL,
+            item_key TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            source TEXT NOT NULL,
+            occurred_at REAL NOT NULL,
+            processed_at REAL NOT NULL,
+            UNIQUE (platform, item_key, kind)
+        );
+        CREATE INDEX IF NOT EXISTS idx_arrival_events_processed_at
+            ON arrival_events(processed_at);
+        CREATE INDEX IF NOT EXISTS idx_arrival_events_source_processed
+            ON arrival_events(source, processed_at);
+        """
+    )
+
+
 def _build_migrations() -> List[Migration]:
     def wrap(method_name: str) -> MigrationFn:
         def _run(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
@@ -790,6 +813,7 @@ def _build_migrations() -> List[Migration]:
         (81, "invite_curator", _invite_curator),
         (82, "curated_list_sharing", _curated_list_sharing),
         (83, "library_episodes_markers_and_thumb", _library_episodes_markers_and_thumb),
+        (84, "arrival_events", _arrival_events),
     ]
 
 

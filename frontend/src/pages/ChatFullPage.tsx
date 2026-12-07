@@ -30,6 +30,7 @@ import {
   resolveActionFollowUp,
   resolveChatCuratorProfile,
   threadDisplayTitle,
+  warnUnlinkedPickOnce,
   type ChatSyncDetail,
 } from "../lib/chatFull";
 import { extractMessageCards, extractMessageText } from "../lib/curatorPanel";
@@ -751,6 +752,9 @@ export default function ChatFullPage() {
                       {cards.map((item: LibraryItem, cardIdx: number) => {
                         const meta = formatPickMeta(item);
                         const detailHref = pickTitlePath(item);
+                        if (!detailHref) {
+                          warnUnlinkedPickOnce(item, "ChatFullPage");
+                        }
                         const cardKey = String(
                           item.rating_key || item.plex_rating_key || item.tmdb_id || item.id || cardIdx,
                         );
@@ -778,7 +782,7 @@ export default function ChatFullPage() {
                         ) : (
                           <div
                             key={cardKey}
-                            className="cf-pick"
+                            className="cf-pick is-unlinked"
                             data-testid="chat-inline-pick"
                           >
                             {content}

@@ -518,6 +518,102 @@ test.describe("Ask the curator, full page (chat-full)", () => {
     expect(state.deleteRequests).toContain("thread-weekend");
   });
 
+  test("tapping inline chat picks opens library and TMDB-only title pages; id-less pick is non-clickable", async ({
+    page,
+  }) => {
+    await page.setViewportSize(DESKTOP);
+    const state = await setupChatFullEnv(page);
+    // Replace the rainy thread's cards with a library movie, a TMDB-only show, and an id-less pick.
+    state.historyByThread["thread-rainy"][1].blocks = [
+      {
+        type: "text",
+        content: "Here are picks from your library and beyond.",
+      },
+      {
+        type: "title_cards",
+        items: [
+          {
+            rating_key: "rk-401",
+            tmdb_id: 401,
+            media_type: "movie",
+            in_library: true,
+            title: "Lantern Harbor",
+            year: 1998,
+            reason: "Tight two-hander in your library.",
+          },
+          {
+            tmdb_id: 901,
+            media_type: "show",
+            in_library: false,
+            title: "Northern Beacon",
+            year: 2021,
+            reason: "Not in your library yet.",
+          },
+          {
+            title: "Unlinked Sketch",
+            year: 1999,
+            reason: "Missing ids.",
+          },
+        ],
+      },
+    ];
+
+    await page.route("**/api/title/movie/401**", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          media_type: "movie",
+          title: "Lantern Harbor",
+          year: 1998,
+          tmdb_id: 401,
+          rating_key: "rk-401",
+          in_library: true,
+          runtime_minutes: 102,
+          genres: ["Mystery"],
+          overview: "A quiet harbor mystery.",
+        }),
+      }),
+    );
+
+    await page.route("**/api/title/show/901**", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          media_type: "show",
+          title: "Northern Beacon",
+          year: 2021,
+          tmdb_id: 901,
+          in_library: false,
+          genres: ["Drama"],
+          overview: "Coastal drama not yet in the library.",
+        }),
+      }),
+    );
+
+    await page.goto("/chat");
+    const picks = page.getByTestId("chat-inline-pick");
+    await expect(picks).toHaveCount(3);
+
+    // Library movie pick navigates to /title/movie/401
+    await expect(picks.nth(0)).toHaveAttribute("href", "/title/movie/401");
+    await expect(picks.nth(1)).toHaveAttribute("href", "/title/show/901");
+    // Id-less pick is rendered as a non-clickable div (no href)
+    await expect(picks.nth(2)).not.toHaveAttribute("href");
+    await expect(picks.nth(2)).toHaveClass(/is-unlinked/);
+
+    await picks.nth(0).click();
+    await expect(page).toHaveURL(/\/title\/movie\/401$/);
+    await expect(page.getByRole("heading", { name: "Lantern Harbor" })).toBeVisible();
+
+    // Navigate back and tap the TMDB-only show pick
+    await page.goto("/chat");
+    await page.getByTestId("chat-inline-pick").nth(1).click();
+    await expect(page).toHaveURL(/\/title\/show\/901$/);
+    await expect(page.getByRole("heading", { name: "Northern Beacon" })).toBeVisible();
+  });
+
   test("shared thread continuity between CuratorPanel and full-page /chat", async ({ page }) => {
     await page.setViewportSize(DESKTOP);
     await setupChatFullEnv(page);

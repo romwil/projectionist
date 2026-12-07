@@ -63,6 +63,7 @@ export default function ExploreContinueRail({ items }: ExploreContinueRailProps)
                   <Link
                     to={playTo}
                     className="ex-continue-play"
+                    data-testid="ex-continue-play"
                     aria-label={`Resume ${card.title}${card.subtitle ? `, ${card.subtitle}` : ""}`}
                   >
                     <span className="material-symbols-outlined ex-icon-md" aria-hidden="true">

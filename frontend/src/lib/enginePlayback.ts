@@ -283,15 +283,17 @@ export const ENGINE_FIRST_FRAME_TIMEOUT_MS = ENGINE_PROGRESS_QUIET_MS;
 export const ENGINE_WARMUP_CAP_MS = 30_000;
 
 /**
- * True when segment bytes or the playhead moved recently.
+ * True when segment bytes, buffered media, or the playhead moved recently.
  * A fixed wait does not count as progress.
  */
 export function engineSegmentsAreFlowing({
   segmentBytes = 0,
+  bufferedSeconds = 0,
   playheadSeconds = 0,
   quietMs = ENGINE_PROGRESS_QUIET_MS,
 }: {
   segmentBytes?: number;
+  bufferedSeconds?: number;
   playheadSeconds?: number;
   quietMs?: number;
 } = {}): boolean {
@@ -299,6 +301,8 @@ export function engineSegmentsAreFlowing({
   if (!Number.isFinite(quiet) || quiet >= ENGINE_PROGRESS_QUIET_MS) return false;
   const bytes = Number(segmentBytes);
   if (Number.isFinite(bytes) && bytes > 0) return true;
+  const buffered = Number(bufferedSeconds);
+  if (Number.isFinite(buffered) && buffered > 0) return true;
   const playhead = Number(playheadSeconds);
   return Number.isFinite(playhead) && Math.abs(playhead) > 0.05;
 }
@@ -306,8 +310,8 @@ export function engineSegmentsAreFlowing({
 /**
  * Empty when the engine picture is already on screen, or when it is too early
  * to give up. A fatal player error leaves at once. After the session is ready,
- * no segment bytes and no playhead movement for about 10 seconds leaves too.
- * Bytes that are still arriving are not that timeout.
+ * no segment bytes, no buffered media, and no playhead movement for about 10
+ * seconds leaves too. Media that is still arriving is not that timeout.
  */
 export function engineFirstFrameReason({
   elapsedMs = 0,
@@ -315,6 +319,7 @@ export function engineFirstFrameReason({
   readyState = 0,
   fatalError = "",
   segmentBytes = 0,
+  bufferedSeconds = 0,
   playheadSeconds = 0,
   quietMs,
 }: {
@@ -323,6 +328,7 @@ export function engineFirstFrameReason({
   readyState?: number;
   fatalError?: string;
   segmentBytes?: number;
+  bufferedSeconds?: number;
   playheadSeconds?: number;
   quietMs?: number;
 } = {}): string {
@@ -335,6 +341,7 @@ export function engineFirstFrameReason({
   if (
     engineSegmentsAreFlowing({
       segmentBytes,
+      bufferedSeconds,
       playheadSeconds,
       quietMs: quiet,
     })
@@ -352,10 +359,10 @@ export function engineFirstFrameReason({
  * Whether to leave an engine session.
  *
  * `failed` leaves on the first look. A fatal player error leaves on the first
- * look. Once `state` is `ready`, segment bytes or playhead movement keep the
- * engine session. About 10 seconds with neither is the library path. Time
- * since create does not count while ffmpeg is still publishing. A session
- * that stays `preparing` still stops at about 30 seconds.
+ * look. Once `state` is `ready`, segment bytes, buffered media, or playhead
+ * movement keep the engine session. About 10 seconds with none of those is the
+ * library path. Time since create does not count while ffmpeg is still
+ * publishing. A session that stays `preparing` still stops at about 30 seconds.
  */
 export function enginePlaybackClock({
   state = "",
@@ -366,6 +373,7 @@ export function enginePlaybackClock({
   fatalError = "",
   capMs = ENGINE_WARMUP_CAP_MS,
   segmentBytes = 0,
+  bufferedSeconds = 0,
   playheadSeconds = 0,
   quietMs,
 }: {
@@ -377,6 +385,7 @@ export function enginePlaybackClock({
   fatalError?: string;
   capMs?: number;
   segmentBytes?: number;
+  bufferedSeconds?: number;
   playheadSeconds?: number;
   quietMs?: number;
 } = {}): { fallback: boolean; reason: string } {
@@ -396,17 +405,24 @@ export function enginePlaybackClock({
   const created = Number(sinceCreatedMs);
   const cap = Number(capMs);
   const limit = Number.isFinite(cap) && cap > 0 ? cap : ENGINE_WARMUP_CAP_MS;
-  if (phase === "preparing") {
+  if (phase === "preparing" || phase === "starting") {
     if (Number.isFinite(created) && created >= limit) {
       const seconds = Math.max(1, Math.round(limit / 1000));
       return { fallback: true, reason: `Engine session was not ready within ${seconds} seconds` };
     }
     return { fallback: false, reason: "" };
   }
-  const quiet = quietMs == null ? Number(sinceReadyMs) : Number(quietMs);
+  const readyMs = Number(sinceReadyMs);
+  const quiet =
+    quietMs == null
+      ? readyMs
+      : Number.isFinite(readyMs) && readyMs >= 0
+        ? Math.min(Number(quietMs), readyMs)
+        : Number(quietMs);
   if (
     engineSegmentsAreFlowing({
       segmentBytes,
+      bufferedSeconds,
       playheadSeconds,
       quietMs: quiet,
     })
@@ -414,11 +430,12 @@ export function enginePlaybackClock({
     return { fallback: false, reason: "" };
   }
   const reason = engineFirstFrameReason({
-    elapsedMs: Number(sinceReadyMs),
+    elapsedMs: readyMs,
     videoWidth,
     readyState,
     fatalError,
     segmentBytes,
+    bufferedSeconds,
     playheadSeconds,
     quietMs: quiet,
   });
@@ -437,6 +454,7 @@ export async function settleEngineFirstFrame({
   reason: givenReason = "",
   retried = false,
   segmentBytes = 0,
+  bufferedSeconds = 0,
   playheadSeconds = 0,
   quietMs,
   startLibrary,
@@ -452,6 +470,7 @@ export async function settleEngineFirstFrame({
   reason?: string;
   retried?: boolean;
   segmentBytes?: number;
+  bufferedSeconds?: number;
   playheadSeconds?: number;
   quietMs?: number;
   startLibrary: () => Promise<any>;
@@ -467,6 +486,7 @@ export async function settleEngineFirstFrame({
       readyState,
       fatalError,
       segmentBytes,
+      bufferedSeconds,
       playheadSeconds,
       quietMs,
     });
