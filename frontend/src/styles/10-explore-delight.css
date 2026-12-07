@@ -211,10 +211,23 @@
   transition: opacity 140ms ease, transform 140ms ease;
 }
 
-.relation-card-hop:hover .relation-card-hop-label,
+@media (hover: hover) and (pointer: fine) {
+  .relation-card-hop:hover .relation-card-hop-label {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .relation-card-hop:focus-visible .relation-card-hop-label {
   opacity: 1;
   transform: translateY(0);
+}
+
+@media (hover: none), (pointer: coarse) {
+  .relation-card-hop-label {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .relation-card-copy {
@@ -511,7 +524,7 @@
   }
 }
 
-@media (hover: none), (max-width: 768px) {
+@media (hover: none), (pointer: coarse), (max-width: 768px) {
   .explore-card-hover-actions {
     opacity: 1;
     pointer-events: none;

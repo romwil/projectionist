@@ -370,7 +370,15 @@ export default function TitleCard({
       data-testid="title-card"
       draggable={draggableToDock}
       onDragStart={handleDragStart}
-      onMouseEnter={() => setHovered(true)}
+      onMouseEnter={() => {
+        if (
+          typeof window !== "undefined" &&
+          typeof window.matchMedia === "function" &&
+          window.matchMedia("(hover: hover) and (pointer: fine)").matches
+        ) {
+          setHovered(true);
+        }
+      }}
       onMouseLeave={() => setHovered(false)}
     >
       {hovered && backdropUrl ? (

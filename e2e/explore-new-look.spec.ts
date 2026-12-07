@@ -641,4 +641,52 @@ test.describe("Explore redesign behind New look switch", () => {
     await expect(track.getByText("Placeholder Show 30", { exact: true })).toHaveCount(1);
     expect(requested.slice(0, 2)).toEqual(["0", "20"]);
   });
+
+  test("iPad touch: single tap on Continue watching Play opens playback immediately", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: 820, height: 1180 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const page = await context.newPage();
+    try {
+      await setupExploreMocks(page, { newLook: true, llmConfigured: true, liveEnabled: false });
+      await page.route("**/api/library/watch/rk-cw-1**", async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            rating_key: "rk-cw-1",
+            title: "Harbor Watch",
+            media_type: "movie",
+            stream_url: "/api/library/watch/rk-cw-1/stream",
+          }),
+        });
+      });
+
+      await page.goto("/explore");
+      const continueSection = page.getByTestId("ex-section-continue");
+      await expect(continueSection).toBeVisible();
+
+      // Hover-only desktop rail arrows are hidden on touch iPad viewports so tapping
+      // inside the rail never triggers Safari's first-tap-as-hover heuristic.
+      const prevArrow = continueSection.locator(".ex-rail-arrow-prev");
+      await expect(prevArrow).toBeHidden();
+
+      const playLink = continueSection.getByTestId("ex-continue-play").first();
+      await expect(playLink).toBeVisible();
+      const box = await playLink.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.width).toBeGreaterThanOrEqual(44);
+      expect(box!.height).toBeGreaterThanOrEqual(44);
+
+      // Single tap starts playback immediately (no double-tap required).
+      await playLink.tap();
+      await expect(page).toHaveURL(/\/watch\/rk-cw-1/);
+    } finally {
+      await context.close();
+    }
+  });
 });

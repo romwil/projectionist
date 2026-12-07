@@ -177,7 +177,12 @@
   transition: transform 0.18s ease;
 }
 
-.et-card-link:hover .et-poster-frame,
+@media (hover: hover) and (pointer: fine) {
+  .et-card-link:hover .et-poster-frame {
+    transform: translateY(-4px);
+  }
+}
+
 .et-card-link:focus-visible .et-poster-frame {
   transform: translateY(-4px);
 }
