@@ -370,9 +370,17 @@
   transition: opacity 150ms ease;
 }
 
-:where(:root[data-look="new"]) .ex-rail-wrap:hover .ex-rail-arrow,
-:where(:root[data-look="new"]) .ex-rail-wrap:focus-within .ex-rail-arrow {
-  opacity: 1;
+@media (hover: hover) and (pointer: fine) {
+  :where(:root[data-look="new"]) .ex-rail-wrap:hover .ex-rail-arrow,
+  :where(:root[data-look="new"]) .ex-rail-wrap:focus-within .ex-rail-arrow {
+    opacity: 1;
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  :where(:root[data-look="new"]) .ex-rail-arrow {
+    display: none;
+  }
 }
 
 :where(:root[data-look="new"]) .ex-rail-arrow-prev {
@@ -458,12 +466,29 @@
   align-items: center;
   justify-content: center;
   text-decoration: none;
+  touch-action: manipulation;
 }
 
-:where(:root[data-look="new"]) .ex-continue-play:hover {
+@media (hover: hover) and (pointer: fine) {
+  :where(:root[data-look="new"]) .ex-continue-play:hover {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-text);
+  }
+}
+
+:where(:root[data-look="new"]) .ex-continue-play:active,
+:where(:root[data-look="new"]) .ex-continue-play:focus-visible {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-text);
+}
+
+@media (hover: none), (pointer: coarse) {
+  :where(:root[data-look="new"]) .ex-continue-play {
+    width: var(--tap-min, 44px);
+    height: var(--tap-min, 44px);
+  }
 }
 
 :where(:root[data-look="new"]) .ex-continue-progress {
@@ -486,8 +511,10 @@
   color: var(--text);
 }
 
-:where(:root[data-look="new"]) .ex-continue-title-link:hover .ex-continue-title {
-  color: var(--accent-ink);
+@media (hover: hover) and (pointer: fine) {
+  :where(:root[data-look="new"]) .ex-continue-title-link:hover .ex-continue-title {
+    color: var(--accent-ink);
+  }
 }
 
 :where(:root[data-look="new"]) .ex-continue-title {
@@ -592,9 +619,11 @@
   overflow: hidden;
 }
 
-:where(:root[data-look="new"]) .ex-poster-link:hover .ex-card-title,
-:where(:root[data-look="new"]) .ex-poster-link:hover .ex-foryou-title {
-  color: var(--accent-ink);
+@media (hover: hover) and (pointer: fine) {
+  :where(:root[data-look="new"]) .ex-poster-link:hover .ex-card-title,
+  :where(:root[data-look="new"]) .ex-poster-link:hover .ex-foryou-title {
+    color: var(--accent-ink);
+  }
 }
 
 :where(:root[data-look="new"]) .ex-card-year {
@@ -813,10 +842,16 @@
   inset: -9px;
 }
 
-:where(:root[data-look="new"]) .ex-seasonal-why-btn:hover,
 :where(:root[data-look="new"]) .ex-seasonal-why-btn[aria-expanded="true"] {
   border-color: var(--accent);
   color: var(--accent-ink);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :where(:root[data-look="new"]) .ex-seasonal-why-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent-ink);
+  }
 }
 
 :where(:root[data-look="new"]) .ex-seasonal-why {
@@ -838,7 +873,13 @@
   transition: opacity 0.15s ease;
 }
 
-:where(:root[data-look="new"]) .ex-seasonal-why-btn:hover + .ex-seasonal-why,
+@media (hover: hover) and (pointer: fine) {
+  :where(:root[data-look="new"]) .ex-seasonal-why-btn:hover + .ex-seasonal-why {
+    visibility: visible;
+    opacity: 1;
+  }
+}
+
 :where(:root[data-look="new"]) .ex-seasonal-why.is-open {
   visibility: visible;
   opacity: 1;

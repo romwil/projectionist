@@ -390,7 +390,12 @@
   transition: opacity 0.14s ease, background 0.14s ease;
 }
 
-.ls-wl-card:hover .ls-wl-remove,
+@media (hover: hover) and (pointer: fine) {
+  .ls-wl-card:hover .ls-wl-remove {
+    opacity: 1;
+  }
+}
+
 .ls-wl-card:focus-within .ls-wl-remove,
 .ls-wl-remove:focus-visible {
   opacity: 1;
@@ -985,7 +990,7 @@ a.ld-item-title:hover {
   }
 }
 
-@media (pointer: coarse) {
+@media (hover: none), (pointer: coarse) {
   .ls-wl-remove {
     opacity: 1;
     width: 36px;
