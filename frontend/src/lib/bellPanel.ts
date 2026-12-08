@@ -39,6 +39,7 @@ export type BellItemView = {
 
 const KIND_ICONS: Record<string, string> = {
   arrival: "movie",
+  "new-episode": "tv",
   "access-request": "person_add",
   account: "shield_person",
   digest: "auto_awesome",
@@ -142,7 +143,7 @@ export function bellItemView(item: BellNotification, { isOwner = false }: { isOw
     id: String(item.id),
     icon: KIND_ICONS[kind] || "notifications",
     initial: person && from ? from.charAt(0).toUpperCase() : null,
-    posterUrl: kind === "arrival" ? item.poster_url || null : null,
+    posterUrl: kind === "arrival" || kind === "new-episode" ? item.poster_url || null : null,
     title: text(item.title) || "Update",
     body: text(item.body) || text(item.message),
     unread: isUnread(item),

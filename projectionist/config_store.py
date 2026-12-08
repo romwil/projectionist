@@ -880,7 +880,11 @@ class Settings:
     library_sync_hour: Optional[int] = None
     # Incremental arrival poll cadence (minutes, allowed 5–60).
     arrivals_poll_minutes: int = 15
+    # Per-source arrival toggles & member bell card fan-out.
+    arrivals_poll_enabled: bool = True
     arrivals_event_stream: bool = True
+    arrivals_arr_poll_enabled: bool = True
+    arrivals_new_episode_cards: bool = True
     tv_page_size: int = 500
     library_enrich_workers: int = 6
     sync_reviews_to_plex: bool = True
@@ -953,11 +957,13 @@ class Settings:
                     filtered[key] = 15
                 else:
                     filtered[key] = max(5, min(60, int(value)))
-            elif key == "arrivals_event_stream":
-                if isinstance(value, str):
-                    filtered[key] = value.strip().lower() not in {"0", "false", "no", "off", ""}
-                else:
-                    filtered[key] = True if value is None else bool(value)
+            elif key in {
+                "arrivals_poll_enabled",
+                "arrivals_event_stream",
+                "arrivals_arr_poll_enabled",
+                "arrivals_new_episode_cards",
+            }:
+                filtered[key] = _settings_flag(value, True)
             elif key.endswith("_hours") or key in {"tv_page_size", "library_enrich_workers"}:
                 filtered[key] = int(value) if value is not None else value
             else:

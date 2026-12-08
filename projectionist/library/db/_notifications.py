@@ -1,7 +1,7 @@
 """Per-user notification inbox (generalized kinds).
 
-Kinds: recommendation, arrival, access-request, digest, nudge, library-share,
-year-in-review, account, household-message.
+Kinds: recommendation, arrival, new-episode, access-request, digest, nudge,
+library-share, year-in-review, account, household-message.
 """
 
 from __future__ import annotations
@@ -16,6 +16,8 @@ NOTIFICATION_KINDS = frozenset(
     {
         "recommendation",
         "arrival",
+        # Caught-up member got a newly aired episode (bell-only, offload 10).
+        "new-episode",
         "access-request",
         "digest",
         "nudge",
@@ -86,6 +88,29 @@ class NotificationsMixin:
             ).fetchone()
         assert row is not None
         return self._row_to_notification(row)
+
+    def has_notification_for_rating_key(
+        self,
+        *,
+        user_id: str,
+        kind: str,
+        rating_key: str,
+    ) -> bool:
+        """Return True when ``user_notifications`` already has ``(user_id, kind, rating_key)``."""
+        cleaned_kind = str(kind or "").strip().lower()
+        cleaned_key = str(rating_key or "").strip()
+        if not user_id or not cleaned_kind or not cleaned_key:
+            return False
+        with self.connect() as conn:
+            row = conn.execute(
+                """
+                SELECT 1 FROM user_notifications
+                WHERE user_id = ? AND kind = ? AND rating_key = ?
+                LIMIT 1
+                """,
+                (user_id, cleaned_kind, cleaned_key),
+            ).fetchone()
+        return row is not None
 
     def _notification_where(
         self,

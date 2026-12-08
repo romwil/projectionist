@@ -1,10 +1,28 @@
 /** Admin → Health: the four stat cards and Recent problems (design/boards/settings-admin/admin-health). */
 
+export type ArrivalsSourceHealth = {
+  last_at: number | null;
+  count_24h: number;
+  enabled?: boolean;
+  configured?: boolean;
+};
+
+export type ArrivalsHealthSummary = {
+  last_seen_at: number | null;
+  last_source: string | null;
+  poll_interval_minutes: number;
+  warn_after_seconds?: number;
+  status: "healthy" | "warn" | "idle";
+  stale: boolean;
+  sources: Record<string, ArrivalsSourceHealth>;
+};
+
 export type HealthSummary = {
   server: { version: string; uptime_s: number; status: "healthy" | "attention"; errors_24h: number };
   playing: { total: number; engine: number; plex: number | null };
   disk: { path: string; used_percent: number; free_bytes: number; total_bytes: number } | null;
   backup: { latest_at: number; size_bytes: number; kept: number } | null;
+  arrivals?: ArrivalsHealthSummary | null;
   problems: { at: number; level: string; logger: string; message: string }[];
   generated_at: number;
 };
@@ -62,4 +80,46 @@ export function formatProblemTime(epochS: number, now: Date = new Date()): strin
 
 export function problemLevelLabel(level: string): "ERROR" | "WARN" {
   return level === "ERROR" || level === "CRITICAL" ? "ERROR" : "WARN";
+}
+
+const ARRIVAL_SOURCE_LABELS: Record<string, string> = {
+  "plex-events": "the event stream",
+  "plex-poll": "Plex poll",
+  "plex-webhook": "Plex webhook",
+  sonarr: "Sonarr",
+  radarr: "Radarr",
+  "arr-imports": "Sonarr / Radarr",
+};
+
+export function formatArrivalsSourceName(source: string | null | undefined): string {
+  const key = String(source || "").trim().toLowerCase();
+  if (!key) return "unknown source";
+  return ARRIVAL_SOURCE_LABELS[key] || source || "unknown source";
+}
+
+export function formatRelativeMinutes(
+  epochS: number | null | undefined,
+  nowS: number = Date.now() / 1000,
+): string {
+  if (epochS == null || !Number.isFinite(epochS)) return "never";
+  const diffS = Math.max(0, Math.floor(nowS - epochS));
+  if (diffS < 60) return "just now";
+  const mins = Math.floor(diffS / 60);
+  if (mins < 60) return `${mins} min ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours} ${hours === 1 ? "hour" : "hours"} ago`;
+  const days = Math.floor(hours / 24);
+  return `${days} ${days === 1 ? "day" : "days"} ago`;
+}
+
+export function arrivalsHealthLine(
+  arrivals: ArrivalsHealthSummary | null | undefined,
+  nowS: number = Date.now() / 1000,
+): string {
+  if (!arrivals || arrivals.last_seen_at == null) {
+    return "Arrivals: none seen yet";
+  }
+  const rel = formatRelativeMinutes(arrivals.last_seen_at, nowS);
+  const via = formatArrivalsSourceName(arrivals.last_source);
+  return `Arrivals: last seen ${rel} via ${via}`;
 }
