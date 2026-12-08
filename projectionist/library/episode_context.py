@@ -16,6 +16,7 @@ import logging
 from typing import Any, Dict, List, Mapping, Optional
 
 from projectionist.library import member_progress
+from projectionist.library.episodes import normalize_iso_date
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +50,7 @@ def _season_rows(db: Any, show_item_id: int, season: int) -> List[Dict[str, Any]
     with db.connect() as conn:
         rows = conn.execute(
             """
-            SELECT rating_key, title, season_number, episode_number, duration_ms, runtime_minutes
+            SELECT rating_key, title, season_number, episode_number, duration_ms, runtime_minutes, aired_at
             FROM library_episodes
             WHERE show_item_id = ? AND season_number = ?
             ORDER BY episode_number ASC
@@ -97,8 +98,9 @@ def _person(entry: Mapping[str, Any], client: Any) -> Dict[str, Any]:
 def tmdb_season_extras(
     season_payload: Mapping[str, Any], episode_number: Optional[int], client: Any
 ) -> Dict[str, Any]:
-    """Stills for the whole season, plus this episode's guest stars, writers and directors."""
+    """Stills and air dates for the whole season, plus this episode's credits."""
     stills: Dict[int, str] = {}
+    air_dates: Dict[int, str] = {}
     current: Mapping[str, Any] = {}
     for entry in season_payload.get("episodes") or []:
         if not isinstance(entry, Mapping):
@@ -110,6 +112,9 @@ def tmdb_season_extras(
         still = client.backdrop_url(entry.get("still_path"), size="w780") if client else ""
         if still:
             stills[number] = still
+        air = normalize_iso_date(entry.get("air_date"))
+        if air:
+            air_dates[number] = air
         if episode_number is not None and number == int(episode_number):
             current = entry
     crew = [c for c in current.get("crew") or [] if isinstance(c, Mapping)]
@@ -133,6 +138,7 @@ def tmdb_season_extras(
     ]
     return {
         "stills": stills,
+        "air_dates": air_dates,
         "overview": str(current.get("overview") or "").strip(),
         "guest_stars": guests,
         "writers": names({"Writer", "Teleplay", "Story", "Screenplay"}),
@@ -189,6 +195,7 @@ def attach_episode_context(
 
     extras: Dict[str, Any] = {
         "stills": {},
+        "air_dates": {},
         "overview": "",
         "guest_stars": [],
         "writers": [],
@@ -220,6 +227,7 @@ def attach_episode_context(
             logger.debug("Plex machine id unavailable", exc_info=True)
 
     stills: Dict[int, str] = extras["stills"]
+    air_dates: Dict[int, str] = extras.get("air_dates") or {}
     number = payload.get("episode_number")
     payload["still_url"] = stills.get(int(number)) if number is not None else None
     payload["guest_stars"] = extras["guest_stars"]
@@ -227,6 +235,12 @@ def attach_episode_context(
     payload["directors"] = extras["directors"]
     if not str(episode.get("summary") or "").strip() and extras["overview"]:
         episode["summary"] = extras["overview"]
+    ep_air_date = normalize_iso_date(episode.get("air_date") or episode.get("aired_at"))
+    if not ep_air_date and number is not None:
+        ep_air_date = air_dates.get(int(number))
+    episode["air_date"] = ep_air_date
+    if ep_air_date and not episode.get("aired_at"):
+        episode["aired_at"] = ep_air_date
 
     from projectionist.connectors.plex import runtime_minutes_from_ms
 
@@ -237,6 +251,12 @@ def attach_episode_context(
             "episode_number": r.get("episode_number"),
             "runtime_minutes": runtime_minutes_from_ms(r.get("duration_ms"))
             or r.get("runtime_minutes"),
+            "air_date": normalize_iso_date(r.get("aired_at"))
+            or (
+                air_dates.get(int(r["episode_number"]))
+                if r.get("episode_number") is not None
+                else None
+            ),
             "still_url": stills.get(int(r["episode_number"]))
             if r.get("episode_number") is not None
             else None,
@@ -252,4 +272,8 @@ def attach_episode_context(
             neighbor.get("season_number") == season and neighbor.get("episode_number") is not None
         )
         neighbor["still_url"] = stills.get(int(neighbor["episode_number"])) if same_season else None
+        neighbor_air = normalize_iso_date(neighbor.get("air_date"))
+        if not neighbor_air and same_season:
+            neighbor_air = air_dates.get(int(neighbor["episode_number"]))
+        neighbor["air_date"] = neighbor_air
     return payload

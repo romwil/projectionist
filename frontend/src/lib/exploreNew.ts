@@ -194,10 +194,10 @@ export function computeContinueProgressPct(item: Record<string, any>): number {
   return 0;
 }
 
-/** Merge Continue Watching with newly added episodes of followed shows. */
+/** Merge Continue Watching with episodes new to this member. */
 export function mergeContinueItems(
   continueWatching: Array<Record<string, any>> = [],
-  recentlyAddedEpisodes: Array<Record<string, any>> = [],
+  newEpisodes: Array<Record<string, any>> = [],
 ): ContinueCardItem[] {
   const out: ContinueCardItem[] = [];
   const seen = new Set<string>();
@@ -224,7 +224,7 @@ export function mergeContinueItems(
     });
   }
 
-  for (const ep of recentlyAddedEpisodes) {
+  for (const ep of newEpisodes) {
     if (!ep || typeof ep !== "object") continue;
     const playKey = String(
       ep.episode_rating_key || ep.plex_rating_key || ep.rating_key || "",

@@ -292,6 +292,17 @@ async function setupExploreMocks(page: Page, opts: MockOptions = {}) {
     });
   });
 
+  await page.route("**/api/library/feeds/new-episodes*", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        feed: "new-episodes",
+        items: hubPayload?.rails?.recently_added_episodes?.items || [],
+      }),
+    });
+  });
+
   await page.route("**/api/live-channels/on-now*", async (route) => {
     await route.fulfill({
       status: 200,

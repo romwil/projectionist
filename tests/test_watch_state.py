@@ -6,6 +6,8 @@ import importlib
 import json
 import os
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -14,11 +16,13 @@ from fastapi.testclient import TestClient
 
 from projectionist.config_store import FeatureFlags, Settings
 from projectionist.connectors.plex import PlexClient
+from projectionist.library import watch_state as watch_state_mod
 from projectionist.library.db import Database
 from projectionist.library.watch_state import (
     record_manual_watch_observation,
     set_library_item_watched,
     sync_watched_to_plex,
+    wait_for_watched_sync_tasks,
 )
 from projectionist.web.auth import SESSION_COOKIE_NAME, clear_pin_bindings
 from projectionist.web.rate_limit import clear_rate_limits
@@ -253,6 +257,7 @@ class WatchStateApiTests(unittest.TestCase):
     def tearDown(self) -> None:
         import projectionist.web.jobs as jobs
 
+        wait_for_watched_sync_tasks()
         jobs._manager = None
         clear_session_secret_cache()
         clear_rate_limits()
@@ -314,11 +319,13 @@ class WatchStateApiTests(unittest.TestCase):
                 "/api/library/items/watched",
                 json={"rating_key": "ep-s1e2", "watched": True},
             )
+            wait_for_watched_sync_tasks()
         self.assertEqual(resp.status_code, 200, resp.text)
         body = resp.json()
         self.assertEqual(body["media_type"], "episode")
         self.assertEqual(body["view_count"], 1)
-        self.assertTrue(body["plex_synced"])
+        self.assertNotIn("plex_synced", body)
+        self.assertNotIn("plex_reason", body)
         mock_scrobble.assert_called_once_with("ep-s1e2")
         me = self.client.get("/api/auth/me").json()["user"]["id"]
         from projectionist.library.member_progress import get_progress
@@ -349,11 +356,13 @@ class WatchStateApiTests(unittest.TestCase):
                 "/api/library/items/watched",
                 json={"rating_key": "rk-heat", "watched": True},
             )
+            wait_for_watched_sync_tasks()
         self.assertEqual(resp.status_code, 200, resp.text)
         body = resp.json()
         self.assertEqual(body["view_count"], 1)
         self.assertTrue(body["watched"])
-        self.assertTrue(body["plex_synced"])
+        self.assertNotIn("plex_synced", body)
+        self.assertNotIn("plex_reason", body)
         mock_scrobble.assert_called_once_with("rk-heat")
 
         with patch.object(PlexClient, "unscrobble") as mock_unscrobble:
@@ -361,9 +370,96 @@ class WatchStateApiTests(unittest.TestCase):
                 "/api/library/items/watched",
                 json={"rating_key": "rk-heat", "watched": False},
             )
+            wait_for_watched_sync_tasks()
         self.assertEqual(resp.status_code, 200, resp.text)
         self.assertEqual(resp.json()["view_count"], 0)
         mock_unscrobble.assert_called_once_with("rk-heat")
+
+    def test_api_mark_watched_returns_fast_while_plex_is_slow(self) -> None:
+        """Endpoint writes locally and returns immediately without waiting on Plex."""
+        # Warm FastAPI's lazy route compilation on the freshly reloaded app so
+        # coverage overhead during first-POST setup does not skew the timing check.
+        self.client.post(
+            "/api/library/items/watched",
+            json={"rating_key": "__warmup__", "watched": False},
+        )
+        plex_started = threading.Event()
+        release_plex = threading.Event()
+        scrobbled: list[str] = []
+
+        def slow_scrobble(_self, key: str) -> None:
+            plex_started.set()
+            release_plex.wait(timeout=3.0)
+            scrobbled.append(key)
+
+        with patch.object(PlexClient, "scrobble", new=slow_scrobble):
+            started = time.perf_counter()
+            resp = self.client.post(
+                "/api/library/items/watched",
+                json={"rating_key": "rk-heat", "watched": True},
+            )
+            elapsed_ms = (time.perf_counter() - started) * 1000.0
+            try:
+                self.assertEqual(resp.status_code, 200, resp.text)
+                body = resp.json()
+                self.assertTrue(body["watched"])
+                self.assertEqual(body["view_count"], 1)
+                self.assertNotIn("plex_synced", body)
+                # Response returned without waiting for slow_scrobble to finish.
+                self.assertEqual(scrobbled, [])
+                self.assertLess(elapsed_ms, 500.0)
+                # Local DB is already truth before Plex completes.
+                row = self.db.library_item_by_rating_key("rk-heat")
+                self.assertEqual(int(row["view_count"] or 0), 1)
+                self.assertTrue(plex_started.wait(timeout=2.0))
+            finally:
+                release_plex.set()
+            wait_for_watched_sync_tasks()
+        self.assertEqual(scrobbled, ["rk-heat"])
+
+    def test_api_mark_watched_retries_once_and_records_activity_failure(self) -> None:
+        """A failing Plex sync retries once, then records a retryable failure job."""
+        from projectionist.web.jobs import get_job_manager
+
+        with (
+            patch.object(watch_state_mod, "PLEX_WATCHED_SYNC_RETRY_DELAY_S", 0.0),
+            patch.object(
+                PlexClient,
+                "scrobble",
+                side_effect=RuntimeError("plex timed out"),
+            ) as mock_scrobble,
+        ):
+            resp = self.client.post(
+                "/api/library/items/watched",
+                json={"rating_key": "rk-heat", "watched": True},
+            )
+            wait_for_watched_sync_tasks()
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assertEqual(mock_scrobble.call_count, 2)
+        failed_jobs = [
+            job
+            for job in get_job_manager().list_jobs()
+            if job.job_type == "plex_watched_sync" and job.status == "failed"
+        ]
+        self.assertEqual(len(failed_jobs), 1)
+        self.assertEqual(failed_jobs[0].summary.get("rating_key"), "rk-heat")
+        self.assertTrue(failed_jobs[0].summary.get("watched"))
+
+        # A subsequent successful sync clears the failure from Activity.
+        with patch.object(PlexClient, "scrobble") as mock_ok:
+            resp2 = self.client.post(
+                "/api/library/items/watched",
+                json={"rating_key": "rk-heat", "watched": True},
+            )
+            wait_for_watched_sync_tasks()
+        self.assertEqual(resp2.status_code, 200, resp2.text)
+        mock_ok.assert_called_once_with("rk-heat")
+        remaining = [
+            job
+            for job in get_job_manager().list_jobs()
+            if job.job_type == "plex_watched_sync" and job.status == "failed"
+        ]
+        self.assertEqual(remaining, [])
 
     def test_api_member_can_mark_watched(self) -> None:
         self._enable_multi_user()
@@ -388,6 +484,7 @@ class WatchStateApiTests(unittest.TestCase):
                 "/api/library/items/watched",
                 json={"rating_key": "rk-heat", "watched": True},
             )
+            wait_for_watched_sync_tasks()
         self.assertEqual(resp.status_code, 200, resp.text)
         self.assertTrue(resp.json()["watched"])
         mock_scrobble.assert_called_once_with("rk-heat")
@@ -437,6 +534,7 @@ class WatchStateApiTests(unittest.TestCase):
                 "/api/library/items/watched",
                 json={"rating_key": "rk-heat", "watched": True},
             )
+            wait_for_watched_sync_tasks()
         self.assertEqual(resp.status_code, 200, resp.text)
         self.assertTrue(resp.json()["watched"])
         mock_scrobble.assert_called_once_with("rk-heat")

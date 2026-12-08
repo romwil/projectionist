@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   EXPLORE_RAIL_LIMIT,
+  getExploreFeedNewEpisodes,
   getExploreHub,
   getFeatures,
   getLiveChannelsOnNow,
@@ -41,6 +42,7 @@ export default function ExplorePageNew() {
   const [hubPayload, setHubPayload] = useState<any>(() => cached?.payload || null);
   const [hubLoading, setHubLoading] = useState<boolean>(() => !cached?.payload);
   const [pickForMe, setPickForMe] = useState<Array<Record<string, any>>>([]);
+  const [newEpisodes, setNewEpisodes] = useState<Array<Record<string, any>>>([]);
   const [liveChannels, setLiveChannels] = useState<LiveChannelCard[]>([]);
   const [tabOverride, setTabOverride] = useState<{ userKey: string; tab: NewCollectionTab } | null>(null);
   const userKey = userId || "anon";
@@ -94,6 +96,16 @@ export default function ExplorePageNew() {
         if (!cancelled) setPickForMe([]);
       });
 
+    getExploreFeedNewEpisodes({ limit: EXPLORE_RAIL_LIMIT })
+      .then((payload: any) => {
+        if (cancelled) return;
+        const items = Array.isArray(payload?.items) ? payload.items : [];
+        setNewEpisodes(items);
+      })
+      .catch(() => {
+        if (!cancelled) setNewEpisodes([]);
+      });
+
     return () => {
       cancelled = true;
     };
@@ -140,7 +152,6 @@ export default function ExplorePageNew() {
 
   const railOpts = { loading: hubLoading, error: "" };
   const continueWatching = hubRailState(hubPayload, "continue_watching", railOpts);
-  const recentlyAddedEpisodes = hubRailState(hubPayload, "recently_added_episodes", railOpts);
   const recentlyAdded = hubRailState(hubPayload, "recently_added", railOpts);
   const recentReleases = hubRailState(hubPayload, "recent_releases", railOpts);
   const forYou = hubRailState(hubPayload, "for_you", railOpts);
@@ -159,10 +170,7 @@ export default function ExplorePageNew() {
     llmConfigured: Boolean(llmConfigured),
   });
 
-  const continueCards = mergeContinueItems(
-    continueWatching.items || [],
-    recentlyAddedEpisodes.items || [],
-  );
+  const continueCards = mergeContinueItems(continueWatching.items || [], newEpisodes);
 
   const rediscoverCards = buildRediscoverCards({
     revisit: revisitThese.items || [],

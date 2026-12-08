@@ -5,6 +5,7 @@ import { useCuratorPageContext } from "../components/CuratorPanelProvider";
 import PosterArt from "../components/PosterArt";
 import AppShell from "../layouts/AppShell";
 import { usePageName } from "../hooks/useRouteAnnounce";
+import { formatEpisodeAirDate, formatFullEpisodeAirDate } from "../lib/airDates";
 import { personPath } from "../lib/browseLinks.js";
 import {
   airedLabel,
@@ -167,7 +168,10 @@ export default function EpisodeDetailPageNew() {
       ? {
           type: "episode",
           id: ratingKey,
-          title: show?.title && episode?.title ? `${show.title}: ${episode.title}` : String(episode.title || show?.title || ""),
+          title:
+            show?.title && episode?.title
+              ? `${show.title}: ${episode.title}`
+              : String(episode.title || show?.title || ""),
         }
       : null,
   );
@@ -206,7 +210,9 @@ export default function EpisodeDetailPageNew() {
   const plexHref = episode.rating_key
     ? plexWatchUrl(String(episode.rating_key), String(payload.plex_machine_id || ""))
     : "";
-  const aired = airedLabel(episode.aired_at);
+  const episodeAirSource = episode.air_date ?? episode.aired_at;
+  const airedFull = formatFullEpisodeAirDate(episodeAirSource);
+  const airedDetails = airedLabel(episodeAirSource, { long: true });
   const runtime = episode.runtime_minutes ? `${episode.runtime_minutes} min` : "";
   const synopsis = String(episode.summary || "").trim();
   const guests: Credit[] = Array.isArray(payload.guest_stars) ? payload.guest_stars : [];
@@ -223,14 +229,15 @@ export default function EpisodeDetailPageNew() {
 
   async function toggleWatched() {
     if (!episode?.rating_key || busy) return;
+    const prev = watched;
     const next = !isWatched;
     setBusy(true);
-    setNotice("");
+    setWatched(next);
+    setNotice(next ? "Marked watched." : "Marked unwatched.");
     try {
       await setLibraryItemWatched(String(episode.rating_key), next);
-      setWatched(next);
-      setNotice(next ? "Marked watched." : "Marked unwatched.");
     } catch (err) {
+      setWatched(prev);
       setNotice((err as { message?: string })?.message || "Could not update watched state.");
     } finally {
       setBusy(false);
@@ -257,6 +264,7 @@ export default function EpisodeDetailPageNew() {
     const code = crossing
       ? episodeShortCode(item.season_number, item.episode_number)
       : `E${item.episode_number}`;
+    const neighborAir = formatEpisodeAirDate(item.air_date ?? item.aired_at);
     return (
       <Link
         to={libraryEpisodePath(item.rating_key)}
@@ -278,6 +286,14 @@ export default function EpisodeDetailPageNew() {
         <span className="epd-navc-copy">
           <span className="epd-navc-label">
             {dir === "prev" ? "Previous" : "Next"} · {code}
+            {neighborAir ? (
+              <>
+                {" · "}
+                <span className={neighborAir.isFuture ? "epd-air-future" : undefined}>
+                  {neighborAir.text}
+                </span>
+              </>
+            ) : null}
           </span>
           <span className="epd-navc-title">{item.title || "Episode"}</span>
         </span>
@@ -378,7 +394,14 @@ export default function EpisodeDetailPageNew() {
             {title}
           </h1>
           <div className="td-facts epd-facts" data-testid="episode-detail-facts">
-            {aired ? <span className="td-fact">Aired {aired}</span> : null}
+            {airedFull ? (
+              <span
+                className={`td-fact${airedFull.isFuture ? " epd-air-future" : ""}`}
+                data-testid="episode-detail-air-date"
+              >
+                {airedFull.text}
+              </span>
+            ) : null}
             {runtime ? <span className="td-fact">{runtime}</span> : null}
             {show.content_rating ? <span className="td-badge">{show.content_rating}</span> : null}
           </div>
@@ -549,10 +572,10 @@ export default function EpisodeDetailPageNew() {
             Details
           </h2>
           <dl className="td-details-list">
-            {episode.aired_at ? (
+            {airedDetails ? (
               <div className="td-detail-row">
-                <dt>Aired</dt>
-                <dd>{airedLabel(episode.aired_at, { long: true })}</dd>
+                <dt>{airedFull?.isFuture ? "Airs" : "Aired"}</dt>
+                <dd>{airedDetails}</dd>
               </div>
             ) : null}
             {runtime ? (

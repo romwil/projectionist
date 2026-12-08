@@ -805,6 +805,10 @@
 }
 
 :where(:root[data-look="new"]) .td-season-tab {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
   padding: 6px 14px;
   border-radius: 999px;
   border: 1px solid var(--border-field);
@@ -812,13 +816,29 @@
   color: var(--muted);
   font-size: 0.875rem;
   font-weight: 500;
+  line-height: 1.15;
   cursor: pointer;
+}
+
+:where(:root[data-look="new"]) .td-season-tab-year {
+  font-size: 0.6875rem;
+  font-weight: 400;
+  opacity: 0.78;
 }
 
 :where(:root[data-look="new"]) .td-season-tab.is-active {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-text);
+  font-weight: 600;
+}
+
+:where(:root[data-look="new"]) .td-episode-air-date {
+  color: var(--muted);
+}
+
+:where(:root[data-look="new"]) .td-episode-air-future {
+  color: var(--accent-ink);
   font-weight: 600;
 }
 
