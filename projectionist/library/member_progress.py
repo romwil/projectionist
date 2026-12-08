@@ -202,6 +202,140 @@ def mark_watched(db: Any, user_id: Any, rating_key: Any, *, watched: bool, now: 
             )
 
 
+def mark_watched_bulk(
+    db: Any,
+    user_id: Any,
+    rating_keys: Sequence[Any],
+    *,
+    watched: bool,
+    now: Optional[float] = None,
+) -> Dict[str, Any]:
+    """Mark many titles watched or unwatched for one member in a single transaction.
+
+    Returns ``updated_rating_keys`` (deduplicated non-empty keys processed) and
+    ``changed_rating_keys`` (the subset whose ``completed`` flag actually flipped,
+    so callers can offer an exact Undo).
+    """
+    uid = _clean(user_id)
+    ordered_keys: List[str] = []
+    seen: set = set()
+    for raw in rating_keys:
+        key = str(raw or "").strip()
+        if key and key not in seen:
+            seen.add(key)
+            ordered_keys.append(key)
+    if not uid or not ordered_keys:
+        return {"updated_rating_keys": [], "changed_rating_keys": []}
+
+    stamp = int(time.time() if now is None else now)
+    updated_at = time.time()
+    target_completed = 1 if watched else 0
+    changed_keys: List[str] = []
+
+    with db.connect() as conn:
+        ensure_table(conn)
+        marks = ",".join("?" for _ in ordered_keys)
+        existing_rows = conn.execute(
+            f"SELECT rating_key, completed FROM user_title_progress WHERE user_id = ? AND rating_key IN ({marks})",
+            (uid, *ordered_keys),
+        ).fetchall()
+        existing_completed = {
+            str(r["rating_key"]): int(r["completed"] or 0) for r in existing_rows
+        }
+        episode_rows = conn.execute(
+            f"""
+            SELECT e.rating_key, e.show_item_id, e.season_number, e.episode_number,
+                   s.rating_key AS show_rating_key
+            FROM library_episodes e
+            LEFT JOIN library_items s ON s.id = e.show_item_id
+            WHERE e.rating_key IN ({marks})
+            """,
+            ordered_keys,
+        ).fetchall()
+        shapes: Dict[str, Dict[str, Any]] = {
+            str(r["rating_key"]): {
+                "media_type": "episode",
+                "show_item_id": r["show_item_id"],
+                "show_rating_key": r["show_rating_key"],
+                "season_number": r["season_number"],
+                "episode_number": r["episode_number"],
+            }
+            for r in episode_rows
+        }
+        remaining = [k for k in ordered_keys if k not in shapes]
+        if remaining:
+            rem_marks = ",".join("?" for _ in remaining)
+            item_rows = conn.execute(
+                f"SELECT rating_key, media_type FROM library_items WHERE rating_key IN ({rem_marks})",
+                remaining,
+            ).fetchall()
+            for r in item_rows:
+                shapes[str(r["rating_key"])] = {
+                    "media_type": str(r["media_type"] or "movie"),
+                    "show_item_id": None,
+                    "show_rating_key": None,
+                    "season_number": None,
+                    "episode_number": None,
+                }
+
+        params = []
+        for key in ordered_keys:
+            prev_completed = existing_completed.get(key, 0)
+            if prev_completed != target_completed:
+                changed_keys.append(key)
+            shape = shapes.get(
+                key,
+                {
+                    "media_type": "movie",
+                    "show_item_id": None,
+                    "show_rating_key": None,
+                    "season_number": None,
+                    "episode_number": None,
+                },
+            )
+            params.append(
+                (
+                    uid,
+                    key,
+                    shape["media_type"],
+                    shape["show_item_id"],
+                    shape["show_rating_key"],
+                    shape["season_number"],
+                    shape["episode_number"],
+                    0,
+                    0,
+                    stamp,
+                    target_completed,
+                    updated_at,
+                )
+            )
+
+        conn.executemany(
+            """
+            INSERT INTO user_title_progress (
+                user_id, rating_key, media_type, show_item_id, show_rating_key, season_number,
+                episode_number, offset_ms, duration_ms, last_viewed_at, completed, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id, rating_key) DO UPDATE SET
+                media_type = excluded.media_type,
+                show_item_id = excluded.show_item_id,
+                show_rating_key = excluded.show_rating_key,
+                season_number = excluded.season_number,
+                episode_number = excluded.episode_number,
+                offset_ms = 0,
+                last_viewed_at = excluded.last_viewed_at,
+                completed = excluded.completed,
+                updated_at = excluded.updated_at
+            """,
+            params,
+        )
+
+    return {
+        "updated_rating_keys": ordered_keys,
+        "changed_rating_keys": changed_keys,
+    }
+
+
 def known_keys(db: Any, user_id: Any) -> set:
     """Every title this member has a progress row for (in progress, finished or reset)."""
     uid = _clean(user_id)

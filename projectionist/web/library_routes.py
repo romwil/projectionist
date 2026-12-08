@@ -60,6 +60,8 @@ from projectionist.library.query import (
     query_library_async,
 )
 from projectionist.library.watch_state import (
+    resolve_watched_bulk_target,
+    schedule_watched_bulk_plex_sync,
     schedule_watched_plex_sync,
     set_library_item_watched,
 )
@@ -197,6 +199,17 @@ def _apply_youth_filters(filters, user):
 
 class LibraryItemWatchedPayload(BaseModel):
     rating_key: str = Field(min_length=1, max_length=64)
+    watched: bool = True
+
+
+class LibraryItemsWatchedBulkPayload(BaseModel):
+    rating_keys: Optional[List[str]] = None
+    season_rating_key: Optional[str] = Field(default=None, max_length=64)
+    show_rating_key: Optional[str] = Field(default=None, max_length=64)
+    show_id: Optional[int] = None
+    season_number: Optional[int] = None
+    up_to_rating_key: Optional[str] = Field(default=None, max_length=64)
+    up_to_season_number: Optional[int] = None
     watched: bool = True
 
 
@@ -616,7 +629,7 @@ def set_library_item_watched_endpoint(
     payload: LibraryItemWatchedPayload,
     user=Depends(get_current_user_dep),
 ) -> Dict[str, Any]:
-    """Mark an in-library title watched/unwatched locally; sync Plex in the background.
+    """Mark an in-library movie, episode, season, or show watched/unwatched locally; sync Plex in the background.
 
     Local state is written immediately and treated as truth. Plex sync runs on
     a background worker with a short timeout and one retry; failures are
@@ -625,6 +638,86 @@ def set_library_item_watched_endpoint(
     started = time.perf_counter()
     settings = _settings()
     db = _db()
+    member_id = _scoped_user_id(user) or user.id
+    watched_flag = bool(payload.watched)
+    raw_key = str(payload.rating_key or "").strip()
+
+    from projectionist.library.continue_watching_progress import note_playback_progress
+    from projectionist.library.member_progress import mark_watched, mark_watched_bulk
+
+    # Detect season rating key or show rating key so one call marks all child episodes
+    # for this member in one transaction and sends a single Plex season/show scrobble.
+    season_match = False
+    with db.connect() as conn:
+        season_match = (
+            conn.execute(
+                "SELECT 1 FROM library_episodes WHERE season_rating_key = ? LIMIT 1",
+                (raw_key,),
+            ).fetchone()
+            is not None
+        )
+    existing_item = None if season_match else db.library_item_by_rating_key(raw_key)
+    is_show = existing_item is not None and str(existing_item["media_type"] or "") == "show"
+
+    if season_match or is_show:
+        try:
+            target = resolve_watched_bulk_target(
+                db,
+                season_rating_key=raw_key if season_match else None,
+                show_rating_key=raw_key if is_show else None,
+            )
+        except ValueError as error:
+            raise HTTPException(
+                status_code=404 if "not found" in str(error).lower() else 400,
+                detail=_safe_error_detail(error, "Could not update watched state"),
+            ) from error
+        episode_keys = list(target["episode_rating_keys"])
+        plex_sync_keys = list(target["plex_sync_keys"])
+        bulk_result = mark_watched_bulk(db, member_id, episode_keys, watched=watched_flag)
+        for ep_key in episode_keys:
+            note_playback_progress(db, ep_key, 0, finished=watched_flag, user_id=member_id)
+        label = str(target.get("label") or "").strip() or ("Season" if season_match else "Show")
+
+        def _on_bulk_success(_result: Dict[str, Any]) -> None:
+            get_job_manager().clear_watched_sync_failure(rating_key=raw_key, user_id=member_id)
+
+        def _on_bulk_failure(result: Dict[str, Any]) -> None:
+            detail = str(result.get("plex_error_detail") or "").strip()
+            verb = "watched" if watched_flag else "unwatched"
+            msg = (
+                f"Couldn't sync {verb} state to Plex ({detail})."
+                if detail
+                else f"Couldn't sync {verb} state to Plex."
+            )
+            get_job_manager().record_watched_sync_failure(
+                rating_key=raw_key,
+                title=label,
+                watched=watched_flag,
+                user_id=member_id,
+                error=msg,
+            )
+
+        schedule_watched_bulk_plex_sync(
+            db,
+            settings,
+            plex_sync_keys,
+            watched=watched_flag,
+            user_id=member_id,
+            on_success=_on_bulk_success,
+            on_failure=_on_bulk_failure,
+        )
+        return {
+            "rating_key": raw_key,
+            "media_type": "season" if season_match else "show",
+            "title": label,
+            "watched": watched_flag,
+            "updated_count": len(bulk_result["updated_rating_keys"]),
+            "changed_count": len(bulk_result["changed_rating_keys"]),
+            "updated_rating_keys": bulk_result["updated_rating_keys"],
+            "changed_rating_keys": bulk_result["changed_rating_keys"],
+            "plex_sync_keys": plex_sync_keys,
+        }
+
     try:
         item = set_library_item_watched(
             db,
@@ -639,11 +732,6 @@ def set_library_item_watched_endpoint(
 
     # Same in-process note playback uses so Continue Watching drops a finished
     # episode before the next Plex on-deck snapshot arrives.
-    from projectionist.library.continue_watching_progress import note_playback_progress
-    from projectionist.library.member_progress import mark_watched
-
-    member_id = _scoped_user_id(user) or user.id
-    watched_flag = bool(payload.watched)
     mark_watched(db, member_id, payload.rating_key, watched=watched_flag)
     note_playback_progress(
         db,
@@ -695,6 +783,121 @@ def set_library_item_watched_endpoint(
         elapsed_ms,
     )
     return item
+
+
+@router.post("/api/library/items/watched/bulk")
+def set_library_items_watched_bulk_endpoint(
+    payload: LibraryItemsWatchedBulkPayload,
+    user=Depends(get_current_user_dep),
+) -> Dict[str, Any]:
+    """Mark a season, multiple episodes, a show, or everything up to an episode watched/unwatched.
+
+    Writes strictly to the signed-in member's ``user_title_progress`` in a
+    single transaction and schedules compact Plex sync calls (one call per full
+    season when ``season_rating_key`` is known) on the background worker.
+    """
+    started = time.perf_counter()
+    settings = _settings()
+    db = _db()
+    member_id = _scoped_user_id(user) or user.id
+    watched_flag = bool(payload.watched)
+
+    try:
+        target = resolve_watched_bulk_target(
+            db,
+            rating_keys=payload.rating_keys,
+            season_rating_key=payload.season_rating_key,
+            show_rating_key=payload.show_rating_key,
+            show_id=payload.show_id,
+            season_number=payload.season_number,
+            up_to_rating_key=payload.up_to_rating_key,
+            up_to_season_number=payload.up_to_season_number,
+        )
+    except ValueError as error:
+        raise HTTPException(
+            status_code=404 if "not found" in str(error).lower() else 400,
+            detail=_safe_error_detail(error, "Could not update watched state"),
+        ) from error
+
+    episode_keys = list(target["episode_rating_keys"])
+    plex_sync_keys = list(target["plex_sync_keys"])
+    label = str(target.get("label") or "").strip() or "Episodes"
+
+    from projectionist.library.continue_watching_progress import note_playback_progress
+    from projectionist.library.member_progress import mark_watched_bulk
+
+    bulk_result = mark_watched_bulk(db, member_id, episode_keys, watched=watched_flag)
+    for ep_key in episode_keys:
+        note_playback_progress(db, ep_key, 0, finished=watched_flag, user_id=member_id)
+
+    job_key = (
+        str(payload.season_rating_key or "").strip()
+        or str(payload.up_to_rating_key or "").strip()
+        or str(payload.show_rating_key or "").strip()
+        or (plex_sync_keys[0] if plex_sync_keys else (episode_keys[0] if episode_keys else "bulk"))
+    )
+
+    def _on_sync_success(_result: Dict[str, Any]) -> None:
+        get_job_manager().clear_watched_sync_failure(
+            rating_key=job_key,
+            user_id=member_id,
+        )
+
+    def _on_sync_failure(result: Dict[str, Any]) -> None:
+        detail = str(result.get("plex_error_detail") or "").strip()
+        verb = "watched" if watched_flag else "unwatched"
+        msg = (
+            f"Couldn't sync {verb} state to Plex ({detail})."
+            if detail
+            else f"Couldn't sync {verb} state to Plex."
+        )
+        get_job_manager().record_watched_sync_failure(
+            rating_key=job_key,
+            title=label,
+            watched=watched_flag,
+            user_id=member_id,
+            error=msg,
+        )
+
+    schedule_watched_bulk_plex_sync(
+        db,
+        settings,
+        plex_sync_keys,
+        watched=watched_flag,
+        user_id=member_id,
+        on_success=_on_sync_success,
+        on_failure=_on_sync_failure,
+    )
+
+    watched_episodes: Optional[int] = None
+    total_episodes: Optional[int] = None
+    show_item_id = target.get("show_item_id")
+    if show_item_id is not None:
+        seasons_summary = query_show_seasons(db, show_id=int(show_item_id), user_id=member_id)
+        if not seasons_summary.get("error"):
+            watched_episodes = int(seasons_summary.get("watched_episodes") or 0)
+            total_episodes = int(seasons_summary.get("total_episodes") or 0)
+
+    elapsed_ms = (time.perf_counter() - started) * 1000.0
+    logger.debug(
+        "set_library_items_watched_bulk count=%d plex_calls=%d watched=%s elapsed_ms=%.1f",
+        len(bulk_result["updated_rating_keys"]),
+        len(plex_sync_keys),
+        watched_flag,
+        elapsed_ms,
+    )
+    return {
+        "watched": watched_flag,
+        "label": label,
+        "updated_count": len(bulk_result["updated_rating_keys"]),
+        "changed_count": len(bulk_result["changed_rating_keys"]),
+        "updated_rating_keys": bulk_result["updated_rating_keys"],
+        "changed_rating_keys": bulk_result["changed_rating_keys"],
+        "plex_sync_keys": plex_sync_keys,
+        "show_id": show_item_id,
+        "watched_episodes": watched_episodes,
+        "total_episodes": total_episodes,
+    }
 
 
 @router.get("/api/library/items/{rating_key}/subtitles")
@@ -1834,6 +2037,7 @@ def library_tv_seasons_endpoint(
         show_id=show_id,
         tmdb_id=tmdb_id,
         tvdb_id=tvdb_id,
+        user_id=_scoped_user_id(user) or user.id,
         settings=_settings(),
     )
     if payload.get("error"):

@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { addWatchlistPin, getShowSeasons, removeWatchlistPin } from "../api/client";
+import {
+  addWatchlistPin,
+  getShowSeasons,
+  removeWatchlistPin,
+  setLibraryItemsWatchedBulk,
+  setLibraryItemWatched,
+} from "../api/client";
 import BackLink from "../components/BackLink";
 import BulkLibraryDeleteDialog from "../components/BulkLibraryDeleteDialog";
 import Button from "../components/Button";
@@ -10,7 +16,10 @@ import RecommendModal from "../components/RecommendModal";
 import RemovalSummaryDialog from "../components/RemovalSummaryDialog";
 import CuratorWhyCard from "../components/title/CuratorWhyCard";
 import TitleDetails from "../components/title/TitleDetails";
-import TitleEpisodes, { type NormalizedSeason } from "../components/title/TitleEpisodes";
+import TitleEpisodes, {
+  type NormalizedEpisode,
+  type NormalizedSeason,
+} from "../components/title/TitleEpisodes";
 import TitleHero from "../components/title/TitleHero";
 import TitleRailsNew from "../components/title/TitleRailsNew";
 import AppShell from "../layouts/AppShell";
@@ -20,8 +29,13 @@ import { useTitleDetailInteractions } from "../hooks/useTitleDetailInteractions.
 import { resolveBackTarget, ROUTES } from "../lib/backNav.js";
 import { exploreCastPath, personPath, tagPath } from "../lib/browseLinks.js";
 import { canOwnerDeleteLibraryTitle, LIBRARY_DELETE_NOTICE_KEY } from "../lib/bulkLibraryDelete.js";
+import { rememberContinueWatchingProgress } from "../lib/exploreHubCache";
 import { titlePageName } from "../lib/routeTitles";
-import { normalizeShowSeasonsPayload } from "../lib/showSeasons.js";
+import {
+  applySeasonsWatchedState,
+  formatSeasonLabel,
+  normalizeShowSeasonsPayload,
+} from "../lib/showSeasons.js";
 import {
   extractAboutChips,
   extractCastMembers,
@@ -30,6 +44,7 @@ import {
   type TitleReason,
   type TitleResume,
 } from "../lib/titleDetailNew";
+import { toast } from "../lib/toast";
 import { focusTrailerFrame, trailerEmbedUrl } from "../lib/trailerEmbed";
 
 function buildNormalizedSeasons(rawPayload: any): {
@@ -60,6 +75,7 @@ function buildNormalizedSeasons(rawPayload: any): {
     });
     return {
       season_number: season.season_number,
+      season_rating_key: season.season_rating_key || null,
       episode_count: season.episode_count,
       watched_count: season.watched_count,
       episodes,
@@ -103,6 +119,7 @@ export default function TitleDetailPageNew() {
   const [activeSeason, setActiveSeason] = useState<number | null>(null);
   const [seasonsLoading, setSeasonsLoading] = useState(false);
   const [seasonsError, setSeasonsError] = useState("");
+  const [watchedBusyKeys, setWatchedBusyKeys] = useState<Set<string>>(() => new Set());
 
   usePageName(loading ? "" : titlePageName(detail));
 
@@ -317,6 +334,218 @@ export default function TitleDetailPageNew() {
     </section>
   ) : null;
 
+  const addBusyKeys = (keys: string[]) => {
+    setWatchedBusyKeys((prev) => {
+      const next = new Set(prev);
+      for (const k of keys) next.add(k);
+      return next;
+    });
+  };
+
+  const removeBusyKeys = (keys: string[]) => {
+    setWatchedBusyKeys((prev) => {
+      const next = new Set(prev);
+      for (const k of keys) next.delete(k);
+      return next;
+    });
+  };
+
+  const syncResumeAfterWatched = (affectedKeys: string[], nextWatched: boolean) => {
+    if (!affectedKeys.length) return;
+    const affectedSet = new Set(affectedKeys);
+    const showKey = String(detail?.rating_key || detail?.plex_rating_key || "").trim();
+    for (const key of affectedKeys) {
+      rememberContinueWatchingProgress({
+        ratingKey: key,
+        showRatingKey: showKey,
+        offsetMs: 0,
+        finished: nextWatched,
+      });
+    }
+    setDetail((prev: any) => {
+      if (!prev?.resume?.plex_rating_key) return prev;
+      if (!affectedSet.has(String(prev.resume.plex_rating_key))) return prev;
+      return { ...prev, resume: null };
+    });
+  };
+
+  const revertKeys = async (keys: string[], restoreWatched: boolean, label: string) => {
+    if (!keys.length) return;
+    let snapshotSeasons: NormalizedSeason[] = [];
+    let snapshotWatched = 0;
+    setSeasons((current) => {
+      snapshotSeasons = current;
+      const applied = applySeasonsWatchedState(current, keys, restoreWatched);
+      snapshotWatched = current.reduce(
+        (acc, s) => acc + s.episodes.filter((e) => !e.unwatched).length,
+        0,
+      );
+      setWatchedEpisodes(applied.watchedEpisodes);
+      return applied.seasons;
+    });
+    syncResumeAfterWatched(keys, restoreWatched);
+    addBusyKeys(keys);
+    try {
+      if (keys.length === 1) {
+        await setLibraryItemWatched(keys[0], restoreWatched);
+      } else {
+        await setLibraryItemsWatchedBulk({ rating_keys: keys, watched: restoreWatched });
+      }
+      toast({
+        tone: "info",
+        text: `Undid ${label}`,
+        durationMs: 3000,
+      });
+    } catch {
+      setSeasons(snapshotSeasons);
+      setWatchedEpisodes(snapshotWatched);
+      toast({ tone: "error", text: "Could not undo watched change." });
+    } finally {
+      removeBusyKeys(keys);
+    }
+  };
+
+  const handleToggleEpisodeWatched = async (ep: NormalizedEpisode, nextWatched: boolean) => {
+    const key = String(ep.rating_key || "").trim();
+    if (!key) return;
+    const prevSeasons = seasons;
+    const prevWatchedEpisodes = watchedEpisodes;
+    const applied = applySeasonsWatchedState(seasons, [key], nextWatched);
+    setSeasons(applied.seasons);
+    setWatchedEpisodes(applied.watchedEpisodes);
+    syncResumeAfterWatched([key], nextWatched);
+    addBusyKeys([key]);
+    const epTag =
+      ep.season_number != null && ep.episode_number != null
+        ? `S${ep.season_number} E${ep.episode_number}`
+        : ep.title;
+    const actionText = `${epTag} marked ${nextWatched ? "watched" : "unwatched"}`;
+    try {
+      await setLibraryItemWatched(key, nextWatched);
+      toast({
+        tone: "success",
+        text: actionText,
+        actionLabel: "Undo",
+        onAction: () => {
+          void revertKeys([key], !nextWatched, actionText.toLowerCase());
+        },
+        testId: "td-watched-toast",
+        actionTestId: "td-watched-toast-undo",
+      });
+    } catch (err: any) {
+      setSeasons(prevSeasons);
+      setWatchedEpisodes(prevWatchedEpisodes);
+      toast({
+        tone: "error",
+        text: err?.message || "Could not update watched state.",
+      });
+    } finally {
+      removeBusyKeys([key]);
+    }
+  };
+
+  const handleMarkSeasonWatched = async (season: NormalizedSeason, nextWatched: boolean) => {
+    const epKeys = season.episodes.map((ep) => String(ep.rating_key || "").trim()).filter(Boolean);
+    if (!epKeys.length) return;
+    const prevSeasons = seasons;
+    const prevWatchedEpisodes = watchedEpisodes;
+    const applied = applySeasonsWatchedState(seasons, epKeys, nextWatched);
+    if (!applied.changedKeys.length) return;
+    setSeasons(applied.seasons);
+    setWatchedEpisodes(applied.watchedEpisodes);
+    syncResumeAfterWatched(applied.changedKeys, nextWatched);
+    addBusyKeys(epKeys);
+    const seasonLabel = formatSeasonLabel(season.season_number);
+    const actionText = `${seasonLabel} marked ${nextWatched ? "watched" : "unwatched"}`;
+    try {
+      await setLibraryItemsWatchedBulk({
+        season_rating_key: season.season_rating_key || undefined,
+        show_id: detail?.library_item_id ?? undefined,
+        show_rating_key:
+          detail?.library_item_id == null
+            ? String(detail?.rating_key || detail?.plex_rating_key || "").trim() || undefined
+            : undefined,
+        season_number: season.season_number ?? undefined,
+        watched: nextWatched,
+      });
+      const undoKeys = applied.changedKeys;
+      toast({
+        tone: "success",
+        text: actionText,
+        actionLabel: "Undo",
+        onAction: () => {
+          void revertKeys(undoKeys, !nextWatched, actionText.toLowerCase());
+        },
+        testId: "td-watched-toast",
+        actionTestId: "td-watched-toast-undo",
+      });
+    } catch (err: any) {
+      setSeasons(prevSeasons);
+      setWatchedEpisodes(prevWatchedEpisodes);
+      toast({
+        tone: "error",
+        text: err?.message || "Could not update season watched state.",
+      });
+    } finally {
+      removeBusyKeys(epKeys);
+    }
+  };
+
+  const handleMarkUpToSeasonWatched = async (season: NormalizedSeason) => {
+    if (season.season_number == null) return;
+    const capSeason = season.season_number;
+    const targetKeys = seasons
+      .filter(
+        (s) =>
+          s.season_number != null &&
+          ((capSeason === 0 && s.season_number === 0) ||
+            (capSeason > 0 && s.season_number > 0 && s.season_number <= capSeason)),
+      )
+      .flatMap((s) => s.episodes.map((ep) => String(ep.rating_key || "").trim()).filter(Boolean));
+    if (!targetKeys.length) return;
+    const prevSeasons = seasons;
+    const prevWatchedEpisodes = watchedEpisodes;
+    const applied = applySeasonsWatchedState(seasons, targetKeys, true);
+    if (!applied.changedKeys.length) return;
+    setSeasons(applied.seasons);
+    setWatchedEpisodes(applied.watchedEpisodes);
+    syncResumeAfterWatched(applied.changedKeys, true);
+    addBusyKeys(targetKeys);
+    const seasonLabel = formatSeasonLabel(capSeason);
+    const actionText = `Marked watched through ${seasonLabel}`;
+    try {
+      await setLibraryItemsWatchedBulk({
+        show_id: detail?.library_item_id ?? undefined,
+        show_rating_key:
+          detail?.library_item_id == null
+            ? String(detail?.rating_key || detail?.plex_rating_key || "").trim() || undefined
+            : undefined,
+        up_to_season_number: capSeason,
+        watched: true,
+      });
+      const undoKeys = applied.changedKeys;
+      toast({
+        tone: "success",
+        text: actionText,
+        actionLabel: "Undo",
+        onAction: () => {
+          void revertKeys(undoKeys, false, actionText.toLowerCase());
+        },
+        testId: "td-watched-toast",
+        actionTestId: "td-watched-toast-undo",
+      });
+    } catch (err: any) {
+      setSeasons(prevSeasons);
+      setWatchedEpisodes(prevWatchedEpisodes);
+      toast({
+        tone: "error",
+        text: err?.message || "Could not update watched state.",
+      });
+    } finally {
+      removeBusyKeys(targetKeys);
+    }
+  };
+
   return (
     <AppShell
       className="td-page"
@@ -368,6 +597,10 @@ export default function TitleDetailPageNew() {
                   loading={seasonsLoading}
                   error={seasonsError}
                   resume={effectiveResume}
+                  onToggleEpisodeWatched={handleToggleEpisodeWatched}
+                  onMarkSeasonWatched={handleMarkSeasonWatched}
+                  onMarkUpToSeasonWatched={handleMarkUpToSeasonWatched}
+                  busyKeys={watchedBusyKeys}
                 />
               ) : (
                 <>

@@ -1,12 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { getLibraryEpisode, setLibraryItemWatched } from "../api/client";
+import {
+  getLibraryEpisode,
+  setLibraryItemsWatchedBulk,
+  setLibraryItemWatched,
+} from "../api/client";
 import { useCuratorPageContext } from "../components/CuratorPanelProvider";
 import PosterArt from "../components/PosterArt";
 import AppShell from "../layouts/AppShell";
 import { usePageName } from "../hooks/useRouteAnnounce";
 import { formatEpisodeAirDate, formatFullEpisodeAirDate } from "../lib/airDates";
 import { personPath } from "../lib/browseLinks.js";
+import { rememberContinueWatchingProgress } from "../lib/exploreHubCache";
 import {
   airedLabel,
   episodeEyebrow,
@@ -27,6 +32,7 @@ import {
   plexWatchUrl,
   titleDetailPath,
 } from "../lib/titleLinks.js";
+import { toast } from "../lib/toast";
 
 type Credit = {
   name: string;
@@ -227,17 +233,152 @@ export default function EpisodeDetailPageNew() {
     .filter(Boolean)
     .join(" · ");
 
-  async function toggleWatched() {
+  function syncStripWatched(keys: Iterable<string>, nextWatched: boolean) {
+    const keySet = new Set(Array.from(keys, (k) => String(k || "").trim()).filter(Boolean));
+    if (!keySet.size) return;
+    setPayload((prev: any) => {
+      if (!prev) return prev;
+      const nextStrip = Array.isArray(prev.season_episodes)
+        ? prev.season_episodes.map((item: any) => {
+            if (!keySet.has(String(item?.rating_key || "").trim())) return item;
+            return {
+              ...item,
+              watched: nextWatched,
+              progress: {
+                ...(item.progress || {}),
+                offset_ms: 0,
+                completed: nextWatched,
+              },
+            };
+          })
+        : prev.season_episodes;
+      const affectsCurrent = keySet.has(String(prev?.episode?.rating_key || "").trim());
+      return {
+        ...prev,
+        watched: affectsCurrent ? nextWatched : prev.watched,
+        resume: affectsCurrent && nextWatched ? null : prev.resume,
+        progress: affectsCurrent
+          ? { ...(prev.progress || {}), offset_ms: 0, completed: nextWatched }
+          : prev.progress,
+        season_episodes: nextStrip,
+      };
+    });
+  }
+
+  async function toggleWatched(desired?: boolean) {
     if (!episode?.rating_key || busy) return;
+    const epKey = String(episode.rating_key);
     const prev = watched;
-    const next = !isWatched;
+    const next = desired === undefined ? !isWatched : desired;
     setBusy(true);
     setWatched(next);
+    syncStripWatched([epKey], next);
     setNotice(next ? "Marked watched." : "Marked unwatched.");
+    rememberContinueWatchingProgress({
+      ratingKey: epKey,
+      showRatingKey: String(show?.rating_key || "").trim(),
+      offsetMs: 0,
+      finished: next,
+    });
+    const code = episodeShortCode(season, number) || title;
+    const msg = `${code} marked ${next ? "watched" : "unwatched"}`;
     try {
-      await setLibraryItemWatched(String(episode.rating_key), next);
+      await setLibraryItemWatched(epKey, next);
+      toast({
+        tone: "success",
+        text: msg,
+        actionLabel: "Undo",
+        onAction: () => {
+          void (async () => {
+            setWatched(!next);
+            syncStripWatched([epKey], !next);
+            setNotice(!next ? "Marked watched." : "Marked unwatched.");
+            try {
+              await setLibraryItemWatched(epKey, !next);
+            } catch {
+              setWatched(next);
+              syncStripWatched([epKey], next);
+            }
+          })();
+        },
+        testId: "episode-watched-toast",
+        actionTestId: "episode-watched-toast-undo",
+      });
     } catch (err) {
       setWatched(prev);
+      syncStripWatched([epKey], Boolean(prev));
+      setNotice((err as { message?: string })?.message || "Could not update watched state.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function markWatchedUpToHere() {
+    if (!episode?.rating_key || busy) return;
+    const epKey = String(episode.rating_key);
+    const prevWatched = watched;
+    const prevPayload = payload;
+    const earlierInSeason = strip
+      .filter(
+        (item: any) =>
+          item?.rating_key &&
+          item?.episode_number != null &&
+          number != null &&
+          Number(item.episode_number) <= Number(number),
+      )
+      .map((item: any) => String(item.rating_key));
+    const optimisticKeys = Array.from(new Set([epKey, ...earlierInSeason]));
+    setBusy(true);
+    setMoreOpen(false);
+    setWatched(true);
+    syncStripWatched(optimisticKeys, true);
+    const code = episodeShortCode(season, number) || title;
+    const msg = `Marked watched through ${code}`;
+    setNotice(`${msg}.`);
+    try {
+      const result: any = await setLibraryItemsWatchedBulk({
+        up_to_rating_key: epKey,
+        watched: true,
+      });
+      const changedKeys: string[] = Array.isArray(result?.changed_rating_keys)
+        ? result.changed_rating_keys
+        : optimisticKeys;
+      for (const k of changedKeys) {
+        rememberContinueWatchingProgress({
+          ratingKey: k,
+          showRatingKey: String(show?.rating_key || "").trim(),
+          offsetMs: 0,
+          finished: true,
+        });
+      }
+      toast({
+        tone: "success",
+        text: msg,
+        actionLabel: changedKeys.length ? "Undo" : undefined,
+        onAction: changedKeys.length
+          ? () => {
+              void (async () => {
+                setWatched(prevWatched);
+                setPayload(prevPayload);
+                setNotice("Undid mark watched up to here.");
+                try {
+                  await setLibraryItemsWatchedBulk({
+                    rating_keys: changedKeys,
+                    watched: false,
+                  });
+                } catch {
+                  setWatched(true);
+                  syncStripWatched(optimisticKeys, true);
+                }
+              })();
+            }
+          : undefined,
+        testId: "episode-watched-toast",
+        actionTestId: "episode-watched-toast-undo",
+      });
+    } catch (err) {
+      setWatched(prevWatched);
+      setPayload(prevPayload);
       setNotice((err as { message?: string })?.message || "Could not update watched state.");
     } finally {
       setBusy(false);
@@ -449,7 +590,7 @@ export default function EpisodeDetailPageNew() {
               aria-label={isWatched ? "Mark unwatched" : "Mark watched"}
               title={isWatched ? "Mark unwatched" : "Mark watched"}
               disabled={busy}
-              onClick={toggleWatched}
+              onClick={() => void toggleWatched()}
               data-testid="episode-detail-watched"
             >
               <span className="material-symbols-outlined td-btn-icon" aria-hidden="true">
@@ -468,37 +609,84 @@ export default function EpisodeDetailPageNew() {
                 ios_share
               </span>
             </button>
-            {plexHref ? (
-              <div className="epd-more" ref={moreRef}>
-                <button
-                  type="button"
-                  className="td-icon-btn"
-                  aria-label="More"
-                  aria-haspopup="menu"
-                  aria-expanded={moreOpen}
-                  onClick={() => setMoreOpen((open) => !open)}
-                  data-testid="episode-detail-cta-more"
-                >
-                  <span className="material-symbols-outlined td-btn-icon" aria-hidden="true">
-                    more_horiz
-                  </span>
-                </button>
-                {moreOpen ? (
-                  <div className="epd-menu" role="menu">
+            <div className="epd-more" ref={moreRef}>
+              <button
+                type="button"
+                className="td-icon-btn"
+                aria-label="More"
+                aria-haspopup="menu"
+                aria-expanded={moreOpen}
+                onClick={() => setMoreOpen((open) => !open)}
+                data-testid="episode-detail-cta-more"
+              >
+                <span className="material-symbols-outlined td-btn-icon" aria-hidden="true">
+                  more_horiz
+                </span>
+              </button>
+              {moreOpen ? (
+                <div className="epd-menu" role="menu" data-testid="episode-detail-menu">
+                  {startOverTo ? (
+                    <Link
+                      role="menuitem"
+                      to={startOverTo}
+                      className="epd-menu-item"
+                      onClick={() => setMoreOpen(false)}
+                      data-testid="episode-detail-menu-start-over"
+                    >
+                      <span className="material-symbols-outlined" aria-hidden="true">
+                        restart_alt
+                      </span>
+                      <span>Start over</span>
+                    </Link>
+                  ) : null}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="epd-menu-item"
+                    disabled={busy}
+                    onClick={() => {
+                      setMoreOpen(false);
+                      void toggleWatched(!isWatched);
+                    }}
+                    data-testid="episode-detail-menu-watched"
+                  >
+                    <span className="material-symbols-outlined" aria-hidden="true">
+                      {isWatched ? "remove_done" : "check"}
+                    </span>
+                    <span>{isWatched ? "Mark unwatched" : "Mark watched"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="epd-menu-item"
+                    disabled={busy}
+                    onClick={() => void markWatchedUpToHere()}
+                    data-testid="episode-detail-menu-up-to-here"
+                  >
+                    <span className="material-symbols-outlined" aria-hidden="true">
+                      playlist_add_check
+                    </span>
+                    <span>Mark watched up to here</span>
+                  </button>
+                  {plexHref ? (
                     <a
                       role="menuitem"
                       href={plexHref}
                       target="_blank"
                       rel="noreferrer"
                       className="epd-menu-item"
+                      onClick={() => setMoreOpen(false)}
                       data-testid="episode-detail-plex"
                     >
-                      Open in Plex
+                      <span className="material-symbols-outlined" aria-hidden="true">
+                        open_in_new
+                      </span>
+                      <span>Open in Plex</span>
                     </a>
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
           </div>
           <p className="epd-notice" role="status" aria-live="polite">
             {notice}

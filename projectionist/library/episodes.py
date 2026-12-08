@@ -230,10 +230,12 @@ def _episode_row(
     episode: PlexEpisode,
     *,
     default_season_number: Optional[int] = None,
+    default_season_rating_key: str = "",
 ) -> Optional[Dict[str, Any]]:
     episode_key = str(episode.rating_key or "").strip()
     if not episode_key:
         return None
+    season_rk = str(episode.season_rating_key or "").strip() or str(default_season_rating_key or "").strip()
     return {
         "show_item_id": show_id,
         "rating_key": episode_key,
@@ -256,6 +258,7 @@ def _episode_row(
         "markers_json": serialize_markers_json(episode.markers)
         if episode.markers is not None
         else "",
+        "season_rating_key": season_rk,
     }
 
 
@@ -264,10 +267,16 @@ def _rows_from_plex_episodes(
     episodes: Sequence[PlexEpisode],
     *,
     default_season_number: Optional[int] = None,
+    default_season_rating_key: str = "",
 ) -> List[Dict[str, Any]]:
     rows: List[Dict[str, Any]] = []
     for episode in episodes:
-        row = _episode_row(show_id, episode, default_season_number=default_season_number)
+        row = _episode_row(
+            show_id,
+            episode,
+            default_season_number=default_season_number,
+            default_season_rating_key=default_season_rating_key,
+        )
         if row is not None:
             rows.append(row)
     return rows
@@ -409,6 +418,7 @@ def _fetch_show_episodes(
                 show_id,
                 episodes,
                 default_season_number=season.season_number,
+                default_season_rating_key=season_key,
             )
         )
 
@@ -645,42 +655,74 @@ def normalize_iso_date(value: Any) -> Optional[str]:
     return candidate
 
 
-def _episode_api_item(show_title: str, row: Any) -> Dict[str, Any]:
+def _episode_api_item(
+    show_title: str,
+    row: Any,
+    *,
+    member_row: Optional[Mapping[str, Any]] = None,
+    per_member: bool = False,
+) -> Dict[str, Any]:
     from projectionist.library.cached_art import art_route
 
-    keys = set(row.keys()) if hasattr(row, "keys") else set()
-    view_count = int(row["view_count"] or 0)
+    row_keys = set(row.keys()) if hasattr(row, "keys") else set()
     ep_key = str(row["rating_key"] or "").strip() or None
-    duration_ms = (
+    raw_duration_ms = (
         int(row["duration_ms"])
-        if "duration_ms" in keys and row["duration_ms"] is not None and int(row["duration_ms"]) > 0
+        if "duration_ms" in row_keys and row["duration_ms"] is not None and int(row["duration_ms"]) > 0
         else None
     )
+    dur_ms = raw_duration_ms or 0
+    if not dur_ms and row["runtime_minutes"]:
+        dur_ms = int(row["runtime_minutes"]) * 60_000
+    if per_member:
+        completed = bool(member_row and int(member_row.get("completed") or 0))
+        view_count = 1 if completed else 0
+        offset_ms = 0 if completed else max(0, int((member_row or {}).get("offset_ms") or 0))
+        member_dur = int((member_row or {}).get("duration_ms") or 0)
+        if member_dur > 0:
+            dur_ms = member_dur
+    else:
+        view_count = int(row["view_count"] or 0)
+        completed = view_count > 0
+        offset_ms = (
+            0
+            if completed
+            else (max(0, int(row["view_offset_ms"] or 0)) if "view_offset_ms" in row_keys else 0)
+        )
+    progress_pct = (
+        round(min(100.0, (offset_ms / dur_ms) * 100.0))
+        if (not completed and offset_ms > 0 and dur_ms > 0)
+        else 0
+    )
     rounded_runtime = (
-        runtime_minutes_from_ms(duration_ms)
-        if duration_ms is not None
+        runtime_minutes_from_ms(raw_duration_ms)
+        if raw_duration_ms is not None
         else (int(row["runtime_minutes"]) if row["runtime_minutes"] is not None else None)
     )
-    summary = str(row["summary"] or "").strip() if "summary" in keys else ""
     still_url = art_route("episode", "rating_key", ep_key, "thumb") if ep_key else None
+    season_rk = str(row["season_rating_key"] or "").strip() if "season_rating_key" in row_keys else ""
     raw_aired = str(row["aired_at"] or "").strip() or None
     air_date = normalize_iso_date(raw_aired)
     return {
         "id": int(row["id"]) if row["id"] is not None else None,
         "show_title": show_title,
         "rating_key": ep_key,
+        "season_rating_key": season_rk or None,
         "season_number": int(row["season_number"]) if row["season_number"] is not None else None,
         "episode_number": int(row["episode_number"]) if row["episode_number"] is not None else None,
         "title": str(row["title"] or ""),
-        "summary": summary,
         "still_url": still_url,
-        "duration_ms": duration_ms,
         "runtime_minutes": rounded_runtime,
+        "duration_ms": dur_ms or None,
+        "offset_ms": offset_ms,
+        "progress_pct": progress_pct,
         "view_count": view_count,
-        "unwatched": view_count == 0,
+        "watched": completed,
+        "unwatched": not completed,
         "file_size": int(row["file_size"] or 0),
         "aired_at": raw_aired,
         "air_date": air_date,
+        "summary": str(row["summary"] or "").strip() if "summary" in row_keys else "",
     }
 
 
@@ -889,9 +931,14 @@ def query_show_seasons(
     tvdb_id: Optional[int] = None,
     show: Optional[str] = None,
     max_episodes: int = _SHOW_SEASONS_EPISODE_CAP,
+    user_id: Optional[str] = None,
     settings: Any = None,
 ) -> Dict[str, Any]:
-    """Return seasons with nested episodes for title-detail browse."""
+    """Return seasons with nested episodes for title-detail browse.
+
+    When ``user_id`` is provided, watched/progress state comes strictly from
+    that member's ``user_title_progress`` rows (never household ``view_count``).
+    """
     show_row = _resolve_show(
         db, show=show, show_id=show_id, tmdb_id=tmdb_id, tvdb_id=tvdb_id
     )
@@ -902,6 +949,7 @@ def query_show_seasons(
             "show_title": "",
             "total_seasons": 0,
             "total_episodes": 0,
+            "watched_episodes": 0,
             "file_size_bytes": 0,
             "truncated": False,
             "seasons": [],
@@ -911,6 +959,9 @@ def query_show_seasons(
     show_title = str(show_row["title"])
     show_tmdb_id = int(show_row["tmdb_id"]) if show_row["tmdb_id"] is not None else None
     cap = max(1, min(int(max_episodes or _SHOW_SEASONS_EPISODE_CAP), _SHOW_SEASONS_EPISODE_CAP))
+    uid = str(user_id or "").strip()
+    per_member = bool(uid)
+    member_by_key: Dict[str, Dict[str, Any]] = {}
 
     with db.connect() as conn:
         total_episodes = int(
@@ -929,6 +980,38 @@ def query_show_seasons(
             """,
             (show_item_id, cap),
         ).fetchall()
+        if per_member:
+            from projectionist.library import member_progress
+
+            member_progress.ensure_table(conn)
+            prog_rows = conn.execute(
+                """
+                SELECT rating_key, offset_ms, duration_ms, completed, last_viewed_at
+                FROM user_title_progress
+                WHERE user_id = ? AND show_item_id = ?
+                """,
+                (uid, show_item_id),
+            ).fetchall()
+            member_by_key = {str(r["rating_key"]): dict(r) for r in prog_rows}
+            # Also match by rating_key in case older progress rows lacked show_item_id.
+            missing_keys = [
+                str(r["rating_key"] or "").strip()
+                for r in rows
+                if str(r["rating_key"] or "").strip()
+                and str(r["rating_key"] or "").strip() not in member_by_key
+            ]
+            if missing_keys:
+                marks = ",".join("?" for _ in missing_keys)
+                extra_rows = conn.execute(
+                    f"""
+                    SELECT rating_key, offset_ms, duration_ms, completed, last_viewed_at
+                    FROM user_title_progress
+                    WHERE user_id = ? AND rating_key IN ({marks})
+                    """,
+                    (uid, *missing_keys),
+                ).fetchall()
+                for r in extra_rows:
+                    member_by_key[str(r["rating_key"])] = dict(r)
 
     truncated = total_episodes > len(rows)
     seasons_map: Dict[Optional[int], Dict[str, Any]] = {}
@@ -938,6 +1021,7 @@ def query_show_seasons(
         if bucket is None:
             bucket = {
                 "season_number": season_number,
+                "season_rating_key": None,
                 "episode_count": 0,
                 "watched_count": 0,
                 "file_size_bytes": 0,
@@ -946,7 +1030,15 @@ def query_show_seasons(
                 "episodes": [],
             }
             seasons_map[season_number] = bucket
-        item = _episode_api_item(show_title, row)
+        ep_key = str(row["rating_key"] or "").strip()
+        item = _episode_api_item(
+            show_title,
+            row,
+            member_row=member_by_key.get(ep_key) if per_member else None,
+            per_member=per_member,
+        )
+        if not bucket["season_rating_key"] and item.get("season_rating_key"):
+            bucket["season_rating_key"] = item["season_rating_key"]
         bucket["episodes"].append(item)
         bucket["episode_count"] += 1
         if not item["unwatched"]:
@@ -986,6 +1078,7 @@ def query_show_seasons(
             bucket["air_date_last"] = valid_dates[-1]
 
     file_size_bytes = sum(int(s["file_size_bytes"] or 0) for s in seasons)
+    watched_episodes = sum(int(s["watched_count"] or 0) for s in seasons)
     return {
         "show_id": show_item_id,
         "show_title": show_title,
@@ -994,6 +1087,7 @@ def query_show_seasons(
         "tvdb_id": int(show_row["tvdb_id"]) if show_row["tvdb_id"] is not None else None,
         "total_seasons": len(seasons),
         "total_episodes": total_episodes,
+        "watched_episodes": watched_episodes,
         "file_size_bytes": file_size_bytes,
         "truncated": truncated,
         "seasons": seasons,

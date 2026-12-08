@@ -146,6 +146,10 @@ ICONS = sorted(
         "keyboard_arrow_right",
         # Title detail rating picker (design/boards/title-detail/episodes-dates-watched)
         "star",
+        # Title & Episode watched actions (design/boards/title-detail/episodes-dates-watched)
+        "done_all",
+        "playlist_add_check",
+        "remove_done",
     }
 )
 
