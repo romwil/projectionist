@@ -50,6 +50,7 @@ ENV_TO_FIELD = {
     "LLM_EMBEDDING_BASE_URL": "llm_embedding_base_url",
     "PROJECTIONIST_WEBHOOK_SECRET": "webhook_secret",
     "PROJECTIONIST_ARRIVALS_POLL_MINUTES": "arrivals_poll_minutes",
+    "PROJECTIONIST_ARRIVALS_EVENT_STREAM": "arrivals_event_stream",
     "PROJECTIONIST_MCP_API_KEY": "mcp_api_key",
     "PROJECTIONIST_MCP_FULL_API_KEY": "mcp_full_api_key",
 }
@@ -879,6 +880,7 @@ class Settings:
     library_sync_hour: Optional[int] = None
     # Incremental arrival poll cadence (minutes, allowed 5–60).
     arrivals_poll_minutes: int = 15
+    arrivals_event_stream: bool = True
     tv_page_size: int = 500
     library_enrich_workers: int = 6
     sync_reviews_to_plex: bool = True
@@ -951,6 +953,11 @@ class Settings:
                     filtered[key] = 15
                 else:
                     filtered[key] = max(5, min(60, int(value)))
+            elif key == "arrivals_event_stream":
+                if isinstance(value, str):
+                    filtered[key] = value.strip().lower() not in {"0", "false", "no", "off", ""}
+                else:
+                    filtered[key] = True if value is None else bool(value)
             elif key.endswith("_hours") or key in {"tv_page_size", "library_enrich_workers"}:
                 filtered[key] = int(value) if value is not None else value
             else:
