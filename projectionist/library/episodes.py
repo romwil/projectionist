@@ -14,6 +14,7 @@ from projectionist.connectors.plex import (
     PlexLibraryItem,
     PlexSeason,
     parse_markers_json,
+    runtime_minutes_from_ms,
     serialize_markers_json,
 )
 from projectionist.library.db import Database
@@ -625,15 +626,34 @@ def _resolve_show(
 
 
 def _episode_api_item(show_title: str, row: Any) -> Dict[str, Any]:
+    from projectionist.library.cached_art import art_route
+
+    keys = set(row.keys()) if hasattr(row, "keys") else set()
     view_count = int(row["view_count"] or 0)
+    ep_key = str(row["rating_key"] or "").strip() or None
+    duration_ms = (
+        int(row["duration_ms"])
+        if "duration_ms" in keys and row["duration_ms"] is not None and int(row["duration_ms"]) > 0
+        else None
+    )
+    rounded_runtime = (
+        runtime_minutes_from_ms(duration_ms)
+        if duration_ms is not None
+        else (int(row["runtime_minutes"]) if row["runtime_minutes"] is not None else None)
+    )
+    summary = str(row["summary"] or "").strip() if "summary" in keys else ""
+    still_url = art_route("episode", "rating_key", ep_key, "thumb") if ep_key else None
     return {
         "id": int(row["id"]) if row["id"] is not None else None,
         "show_title": show_title,
-        "rating_key": str(row["rating_key"] or "").strip() or None,
+        "rating_key": ep_key,
         "season_number": int(row["season_number"]) if row["season_number"] is not None else None,
         "episode_number": int(row["episode_number"]) if row["episode_number"] is not None else None,
         "title": str(row["title"] or ""),
-        "runtime_minutes": int(row["runtime_minutes"]) if row["runtime_minutes"] is not None else None,
+        "summary": summary,
+        "still_url": still_url,
+        "duration_ms": duration_ms,
+        "runtime_minutes": rounded_runtime,
         "view_count": view_count,
         "unwatched": view_count == 0,
         "file_size": int(row["file_size"] or 0),

@@ -216,9 +216,9 @@ def _emit(
 
 
 def _runtime_minutes_from_ms(duration_ms: Optional[int]) -> Optional[int]:
-    if not duration_ms:
-        return None
-    return int(duration_ms / 60000)
+    from projectionist.connectors.plex import runtime_minutes_from_ms
+
+    return runtime_minutes_from_ms(duration_ms)
 
 
 def _countries_from_tmdb(details: dict) -> List[str]:

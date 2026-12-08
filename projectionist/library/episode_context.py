@@ -49,7 +49,7 @@ def _season_rows(db: Any, show_item_id: int, season: int) -> List[Dict[str, Any]
     with db.connect() as conn:
         rows = conn.execute(
             """
-            SELECT rating_key, title, season_number, episode_number, runtime_minutes
+            SELECT rating_key, title, season_number, episode_number, duration_ms, runtime_minutes
             FROM library_episodes
             WHERE show_item_id = ? AND season_number = ?
             ORDER BY episode_number ASC
@@ -228,12 +228,15 @@ def attach_episode_context(
     if not str(episode.get("summary") or "").strip() and extras["overview"]:
         episode["summary"] = extras["overview"]
 
+    from projectionist.connectors.plex import runtime_minutes_from_ms
+
     payload["season_episodes"] = [
         {
             "rating_key": str(r.get("rating_key") or ""),
             "title": str(r.get("title") or ""),
             "episode_number": r.get("episode_number"),
-            "runtime_minutes": r.get("runtime_minutes"),
+            "runtime_minutes": runtime_minutes_from_ms(r.get("duration_ms"))
+            or r.get("runtime_minutes"),
             "still_url": stills.get(int(r["episode_number"]))
             if r.get("episode_number") is not None
             else None,

@@ -12,6 +12,8 @@ import {
   contrastInkForHex,
   normalizeCurator,
   normalizeTvStatus,
+  resolveShowPrimaryResume,
+  runtimeMinutesFromMs,
   selectInitialSeasonNumber,
   splitReasonHighlight,
 } from "./titleDetailNew.ts";
@@ -124,4 +126,104 @@ test("contrastInkForHex answers with tokens, never literals", () => {
   assert.equal(contrastInkForHex("var(--accent)"), "var(--accent-text)");
   assert.equal(contrastInkForHex("#f5d77a"), "var(--accent-text)");
   assert.equal(contrastInkForHex("#1e3a5f"), "var(--ink-on-media)");
+});
+
+test("runtimeMinutesFromMs rounds half-up consistently with player duration", () => {
+  assert.equal(runtimeMinutesFromMs(2_675_000), 45);
+  assert.equal(runtimeMinutesFromMs(2_670_000), 45);
+  assert.equal(runtimeMinutesFromMs(2_669_999), 44);
+  assert.equal(runtimeMinutesFromMs(15_000), 1);
+  assert.equal(runtimeMinutesFromMs(null, 44), 44);
+  assert.equal(formatRuntimeMinutes(44, 2_675_000), "45 min");
+});
+
+test("resolveShowPrimaryResume picks next unwatched episode when show has progress", () => {
+  const seasons = [
+    {
+      season_number: 0,
+      episodes: [
+        {
+          rating_key: "ep-s0e1",
+          season_number: 0,
+          episode_number: 1,
+          title: "Special",
+          unwatched: true,
+        },
+      ],
+    },
+    {
+      season_number: 1,
+      episodes: [
+        {
+          rating_key: "ep-s1e1",
+          season_number: 1,
+          episode_number: 1,
+          title: "Pilot",
+          unwatched: false,
+        },
+      ],
+    },
+    {
+      season_number: 5,
+      episodes: [
+        {
+          rating_key: "ep-s5e1",
+          season_number: 5,
+          episode_number: 1,
+          title: "Premiere",
+          unwatched: false,
+        },
+        {
+          rating_key: "ep-s5e2",
+          season_number: 5,
+          episode_number: 2,
+          title: "Next Up",
+          unwatched: true,
+          duration_ms: 2_675_000,
+        },
+      ],
+    },
+  ];
+
+  const resolved = resolveShowPrimaryResume(null, seasons);
+  assert.equal(resolved?.season_number, 5);
+  assert.equal(resolved?.episode_number, 2);
+  assert.equal(resolved?.plex_rating_key, "ep-s5e2");
+  assert.equal(formatResumeButtonLabel(resolved, "show"), "Play S5 E2");
+
+  // Stale watched S1 E1 resume must advance to S5 E2
+  const fromStale = resolveShowPrimaryResume(
+    { plex_rating_key: "ep-s1e1", season_number: 1, episode_number: 1, offset_ms: 0 },
+    seasons,
+  );
+  assert.equal(fromStale?.season_number, 5);
+  assert.equal(fromStale?.episode_number, 2);
+
+  // Active in-progress offset always wins
+  const active = {
+    plex_rating_key: "ep-s5e2",
+    season_number: 5,
+    episode_number: 2,
+    offset_ms: 600_000,
+    remaining_ms: 2_075_000,
+  };
+  assert.deepEqual(resolveShowPrimaryResume(active, seasons), active);
+  assert.equal(formatResumeButtonLabel(active, "show"), "Resume S5 E2 · 35 min left");
+
+  // Untouched show with no progress stays null ("Play")
+  const unwatchedSeasons = [
+    {
+      season_number: 1,
+      episodes: [
+        {
+          rating_key: "ep-1",
+          season_number: 1,
+          episode_number: 1,
+          title: "Pilot",
+          unwatched: true,
+        },
+      ],
+    },
+  ];
+  assert.equal(resolveShowPrimaryResume(null, unwatchedSeasons), null);
 });
