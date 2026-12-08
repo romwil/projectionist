@@ -96,8 +96,9 @@ const SECTION_TITLES: Record<string, string> = {
 };
 
 const SECTION_LEADS: Record<string, string> = {
+  overview: "What needs you, and how the household is doing.",
   connections: "The services Projectionist talks to. Keys are stored encrypted and never shown again.",
-  libraries: "Sync, Arr jobs, repair, and Plex mapping in one hub.",
+  libraries: "Which Plex libraries Projectionist uses, and how to keep them tidy.",
   household: "Everyone in the household, their curator, and what they can see.",
   advanced: "Integrations & keys",
 };
@@ -2126,6 +2127,7 @@ export default function ConfigPage() {
             settings={settings}
             sections={sections}
             featureFlags={featureFlags}
+            appVersion={appVersion}
             setShowWizard={setShowWizard}
             handleExportMyTaste={handleExportMyTaste}
             exportingTaste={exportingTaste}

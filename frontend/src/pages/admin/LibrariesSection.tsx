@@ -443,8 +443,47 @@ export default function LibrariesSection({
     } as Partial<Record<LibrariesHubTabId, number>>;
   }, [repairRegister, radarrRegister?.busy, sonarrMissing?.busy]);
 
+  const lastSyncLabel = libraryStats?.last_sync
+    ? formatLastSyncRelative(libraryStats.last_sync) || "Synced"
+    : "—";
+
+  function libraryRoleForSection(section: any): "movie" | "show" | "none" {
+    const key = String(section?.key ?? "");
+    if (key && key === String(settings?.plex_movie_section ?? "")) return "movie";
+    if (key && key === String(settings?.plex_tv_section ?? "")) return "show";
+    return "none";
+  }
+
+  function handleTableRoleChange(section: any, nextRole: string) {
+    const key = String(section?.key ?? "");
+    if (!key || !handleSectionChange) return;
+    const prevRole = libraryRoleForSection(section);
+    if (nextRole === "movie") {
+      handleSectionChange("plex_movie_section", key);
+      if (prevRole === "show") handleSectionChange("plex_tv_section", "");
+    } else if (nextRole === "show") {
+      handleSectionChange("plex_tv_section", key);
+      if (prevRole === "movie") handleSectionChange("plex_movie_section", "");
+    } else if (nextRole === "none") {
+      if (prevRole === "movie") handleSectionChange("plex_movie_section", "");
+      if (prevRole === "show") handleSectionChange("plex_tv_section", "");
+    }
+  }
+
   return (
         <div className="libraries-hub" data-testid="libraries-hub">
+        <div className="olp-top-bar">
+          <Button
+            variant="primary"
+            size="sm"
+            data-testid="libraries-header-sync-button"
+            onClick={handleLibrarySync}
+            disabled={syncingLibrary}
+          >
+            {syncingLibrary ? "Syncing…" : "Sync library"}
+          </Button>
+        </div>
+
         <LibrariesHubChrome
           activeTab={activeTab}
           attention={attention}
@@ -457,6 +496,238 @@ export default function LibrariesSection({
           id="libraries-panel-sync"
           data-testid="libraries-panel-sync"
         >
+        <section className="olp-card" data-testid="libraries-plex-table-card" style={{ marginBottom: 18 }}>
+          <p className="olp-ch">Plex libraries</p>
+          {sections.length > 0 ? (
+            <div className="olp-tbl-wrap">
+              <table className="olp-tbl" data-testid="libraries-plex-table">
+                <thead>
+                  <tr>
+                    <th>Plex library</th>
+                    <th>Used for</th>
+                    <th>Titles</th>
+                    <th>Last sync</th>
+                    <th>Active</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sections.map((section: any) => {
+                    const role = libraryRoleForSection(section);
+                    const isActive = role !== "none";
+                    const titleCount =
+                      role === "movie"
+                        ? (libraryStats?.movies ?? "—")
+                        : role === "show"
+                          ? (libraryStats?.shows ?? "—")
+                          : "—";
+                    return (
+                      <tr key={String(section.key)} data-testid={`libraries-plex-row-${section.key}`}>
+                        <td>
+                          <strong>{section.title}</strong>
+                        </td>
+                        <td>
+                          <select
+                            className="olp-sel"
+                            aria-label={`Used for ${section.title}`}
+                            data-testid={`libraries-plex-role-${section.key}`}
+                            value={role}
+                            onChange={(event) => handleTableRoleChange(section, event.target.value)}
+                          >
+                            <option value="movie">Movies</option>
+                            <option value="show">TV</option>
+                            <option value="kids" disabled>
+                              Kids (youth-safe) — Coming soon
+                            </option>
+                            <option value="none">Not used</option>
+                          </select>
+                        </td>
+                        <td>{typeof titleCount === "number" ? titleCount.toLocaleString() : titleCount}</td>
+                        <td className="olp-tbl-muted">{isActive ? lastSyncLabel : "—"}</td>
+                        <td>
+                          <StatusPill tone={isActive ? "ok" : "mut"}>
+                            {isActive ? "On" : "Off"}
+                          </StatusPill>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="olp-row">
+              <div className="olp-row-copy">
+                <p className="olp-row-title">No Plex libraries loaded yet</p>
+                <p className="olp-row-desc">
+                  Connect Plex or reload libraries to map Movies and TV.
+                </p>
+              </div>
+              <div className="olp-row-actions">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  data-testid="libraries-reload-plex-button"
+                  onClick={() => runTest?.("plex")}
+                  disabled={testing === "plex"}
+                >
+                  {testing === "plex" ? "Loading…" : "Reload libraries"}
+                </Button>
+              </div>
+            </div>
+          )}
+        </section>
+
+        <div className="olp-g2 olp-board-grid" data-testid="libraries-board-cards">
+          <section className="olp-card">
+            <p className="olp-ch">Sonarr and Radarr</p>
+            <div className="olp-row">
+              <div className="olp-row-copy">
+                <p className="olp-row-title">Find everything missing</p>
+                <p className="olp-row-desc">
+                  Ask Sonarr for every missing episode from the last scan. Asks before it queues.
+                </p>
+              </div>
+              <div className="olp-row-actions">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  data-testid="libraries-card-find-missing"
+                  onClick={() => selectHubTab("arr")}
+                >
+                  Find missing
+                </Button>
+              </div>
+            </div>
+            <div className="olp-row">
+              <div className="olp-row-copy">
+                <p className="olp-row-title">Register what&apos;s on disk</p>
+                <p className="olp-row-desc">Tell Radarr about films already in Plex.</p>
+              </div>
+              <div className="olp-row-actions">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  data-testid="libraries-card-register"
+                  onClick={() => selectHubTab("arr")}
+                >
+                  Register
+                </Button>
+              </div>
+            </div>
+          </section>
+
+          <section className="olp-card">
+            <p className="olp-ch">Ratings and removals</p>
+            <div className="olp-row">
+              <div className="olp-row-copy">
+                <p className="olp-row-title">Type DELETE before removing titles</p>
+                <p className="olp-row-desc">
+                  A second check before anything leaves the library.
+                </p>
+              </div>
+              <div className="olp-row-actions">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={settings?.ask_delete_confirmation !== false}
+                  aria-label="Type DELETE before removing titles"
+                  className={`kit-switch ${settings?.ask_delete_confirmation !== false ? "is-on" : ""}`}
+                  data-testid="libraries-card-delete-confirm"
+                  onClick={() =>
+                    handleAskDeleteConfirmationToggle?.(settings?.ask_delete_confirmation === false)
+                  }
+                />
+              </div>
+            </div>
+            <div className="olp-row">
+              <div className="olp-row-copy">
+                <p className="olp-row-title">Ratings and removals</p>
+                <p className="olp-row-desc">
+                  Review titles the household rated 1 star before removing them.
+                </p>
+              </div>
+              <span className="olp-coming-soon">Coming soon</span>
+            </div>
+          </section>
+
+          <section className="olp-card">
+            <p className="olp-ch">Fix-ups</p>
+            <div className="olp-row">
+              <div className="olp-row-copy">
+                <p className="olp-row-title">Identify</p>
+                <p className="olp-row-desc">Fix titles Plex matched wrongly.</p>
+              </div>
+              <div className="olp-row-actions">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  data-testid="libraries-card-identify"
+                  onClick={() => selectHubTab("rematch")}
+                >
+                  Open
+                </Button>
+              </div>
+            </div>
+            <div className="olp-row">
+              <div className="olp-row-copy">
+                <p className="olp-row-title">Investigate episodes</p>
+                <p className="olp-row-desc">Missing, doubled or out-of-order episodes.</p>
+              </div>
+              <div className="olp-row-actions">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  data-testid="libraries-card-investigate"
+                  onClick={() => selectHubTab("repair")}
+                >
+                  Open
+                </Button>
+              </div>
+            </div>
+          </section>
+
+          <section className="olp-card">
+            <p className="olp-ch">Collections and arrivals</p>
+            <div className="olp-row">
+              <div className="olp-row-copy">
+                <p className="olp-row-title">Collections</p>
+                <p className="olp-row-desc">
+                  {settings?.features?.plex_collections_enabled
+                    ? "Curator Plex collections are enabled."
+                    : "Choose how Plex collections appear and clean up."}
+                </p>
+              </div>
+              <div className="olp-row-actions">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  data-testid="libraries-card-collections"
+                  onClick={() => selectHubTab("plex")}
+                >
+                  Choose
+                </Button>
+              </div>
+            </div>
+            <div className="olp-row">
+              <div className="olp-row-copy">
+                <p className="olp-row-title">Arrivals</p>
+                <p className="olp-row-desc">
+                  How new episodes are noticed · configure sources below.
+                </p>
+              </div>
+              <div className="olp-row-actions">
+                <a
+                  href="#library-arrivals"
+                  className="btn-link ghost"
+                  data-testid="libraries-card-arrivals"
+                >
+                  Open
+                </a>
+              </div>
+            </div>
+          </section>
+        </div>
+
         {(() => {
           const pollMinutes = Number(settings?.arrivals_poll_minutes) || 15;
           const pollEnabled = settings?.arrivals_poll_enabled !== false;
