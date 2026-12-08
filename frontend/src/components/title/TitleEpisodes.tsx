@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { formatEpisodeAirDate, formatSeasonAirYears } from "../../lib/airDates";
 import { formatSeasonLabel } from "../../lib/showSeasons.js";
@@ -12,6 +12,7 @@ import { libraryEpisodeTo, libraryWatchTo } from "../../lib/titleLinks.js";
 export interface NormalizedEpisode {
   id: string | number | null;
   rating_key: string | null;
+  season_rating_key?: string | null;
   season_number: number | null;
   episode_number: number | null;
   title: string;
@@ -28,6 +29,7 @@ export interface NormalizedEpisode {
 
 export interface NormalizedSeason {
   season_number: number | null;
+  season_rating_key?: string | null;
   episode_count: number;
   watched_count: number;
   air_date_first?: string | null;
@@ -42,6 +44,10 @@ export interface TitleEpisodesProps {
   loading: boolean;
   error: string;
   resume?: TitleResume | null;
+  onToggleEpisodeWatched?: (episode: NormalizedEpisode, nextWatched: boolean) => void;
+  onMarkSeasonWatched?: (season: NormalizedSeason, nextWatched: boolean) => void;
+  onMarkUpToSeasonWatched?: (season: NormalizedSeason) => void;
+  busyKeys?: ReadonlySet<string>;
 }
 
 export default function TitleEpisodes({
@@ -51,16 +57,43 @@ export default function TitleEpisodes({
   loading,
   error,
   resume,
+  onToggleEpisodeWatched,
+  onMarkSeasonWatched,
+  onMarkUpToSeasonWatched,
+  busyKeys,
 }: TitleEpisodesProps) {
   const location = useLocation();
   const tabsId = useId();
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const [seasonMenuOpen, setSeasonMenuOpen] = useState(false);
+  const seasonMenuRef = useRef<HTMLDivElement | null>(null);
 
   const selectedSeason = useMemo(() => {
     if (!seasons.length) return null;
     const match = seasons.find((s) => s.season_number === activeSeason);
     return match || seasons[0];
   }, [seasons, activeSeason]);
+
+  useEffect(() => {
+    setSeasonMenuOpen(false);
+  }, [selectedSeason?.season_number]);
+
+  useEffect(() => {
+    if (!seasonMenuOpen) return undefined;
+    const close = (event: MouseEvent | KeyboardEvent) => {
+      if (event instanceof KeyboardEvent && event.key !== "Escape") return;
+      if (event instanceof MouseEvent && seasonMenuRef.current?.contains(event.target as Node)) {
+        return;
+      }
+      setSeasonMenuOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [seasonMenuOpen]);
 
   function onTabKeyDown(event: React.KeyboardEvent<HTMLButtonElement>, index: number) {
     if (!seasons.length) return;
@@ -100,6 +133,26 @@ export default function TitleEpisodes({
   if (!seasons.length) return null;
 
   const panelId = `${tabsId}-panel`;
+  const selectedLabel = selectedSeason
+    ? formatSeasonLabel(selectedSeason.season_number)
+    : "Episodes";
+  const selectedTotal = selectedSeason?.episodes.length || selectedSeason?.episode_count || 0;
+  const selectedWatched = selectedSeason
+    ? selectedSeason.episodes.filter((ep) => !ep.unwatched).length
+    : 0;
+  const selectedPct = selectedTotal > 0 ? Math.round((selectedWatched / selectedTotal) * 100) : 0;
+  const allSeasonWatched = selectedTotal > 0 && selectedWatched >= selectedTotal;
+  const noneSeasonWatched = selectedWatched === 0;
+  const firstEpisode = selectedSeason?.episodes[0] || null;
+  const playFromFirstTo = firstEpisode?.rating_key
+    ? libraryWatchTo(firstEpisode.rating_key, location)
+    : null;
+  const canMarkUpToHere =
+    Boolean(onMarkUpToSeasonWatched) &&
+    selectedSeason != null &&
+    selectedSeason.season_number != null &&
+    selectedSeason.season_number > 1;
+  const showSeasonMenu = Boolean(onMarkSeasonWatched || playFromFirstTo);
 
   return (
     <section className="td-episodes" aria-label="Episodes" data-testid="td-episodes">
@@ -114,6 +167,11 @@ export default function TitleEpisodes({
           {seasons.map((season, index) => {
             const isSelected = selectedSeason?.season_number === season.season_number;
             const tabId = `${tabsId}-tab-${season.season_number ?? index}`;
+            const epTotal = season.episodes.length || season.episode_count || 0;
+            const epWatched = season.episodes.length
+              ? season.episodes.filter((ep) => !ep.unwatched).length
+              : season.watched_count;
+            const seasonComplete = epTotal > 0 && epWatched >= epTotal;
             const yearRange = formatSeasonAirYears(season.air_date_first, season.air_date_last);
             return (
               <button
@@ -128,13 +186,21 @@ export default function TitleEpisodes({
                 aria-controls={panelId}
                 tabIndex={isSelected ? 0 : -1}
                 title={yearRange || undefined}
-                className={`td-season-tab${isSelected ? " is-active" : ""}`}
+                className={`td-season-tab${isSelected ? " is-active" : ""}${seasonComplete ? " is-complete" : ""}`}
                 onClick={() => onSelectSeason(season.season_number)}
                 onKeyDown={(e) => onTabKeyDown(e, index)}
                 data-testid={`td-season-tab-${season.season_number ?? index}`}
               >
                 <span className="td-season-tab-label">
-                  {formatSeasonLabel(season.season_number)}
+                  {seasonComplete ? (
+                    <span
+                      className="material-symbols-outlined td-season-tab-check"
+                      aria-hidden="true"
+                    >
+                      check_circle
+                    </span>
+                  ) : null}
+                  <span>{formatSeasonLabel(season.season_number)}</span>
                 </span>
                 {yearRange ? (
                   <span className="td-season-tab-year" data-testid="td-season-tab-year">
@@ -147,10 +213,116 @@ export default function TitleEpisodes({
         </div>
       </div>
 
+      {selectedSeason ? (
+        <div className="td-season-head" data-testid="td-season-header">
+          <strong className="td-season-head-title">{selectedLabel}</strong>
+          <span className="td-season-head-meta" data-testid="td-season-progress-text">
+            {selectedTotal} {selectedTotal === 1 ? "episode" : "episodes"} · {selectedWatched} of{" "}
+            {selectedTotal} watched
+          </span>
+          {selectedTotal > 0 ? (
+            <span className="td-season-bar" aria-hidden="true">
+              <span className="td-season-bar-fill" style={{ width: `${selectedPct}%` }} />
+            </span>
+          ) : null}
+          {showSeasonMenu ? (
+            <div className="td-season-menu-wrap" ref={seasonMenuRef}>
+              <button
+                type="button"
+                className="td-season-menu-btn"
+                aria-label={`${selectedLabel} options`}
+                aria-haspopup="menu"
+                aria-expanded={seasonMenuOpen}
+                onClick={() => setSeasonMenuOpen((open) => !open)}
+                data-testid="td-season-menu-trigger"
+              >
+                <span className="material-symbols-outlined td-btn-icon" aria-hidden="true">
+                  more_horiz
+                </span>
+              </button>
+              {seasonMenuOpen ? (
+                <div className="td-season-menu" role="menu" data-testid="td-season-menu">
+                  {onMarkSeasonWatched ? (
+                    <>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="td-season-menu-item"
+                        disabled={allSeasonWatched}
+                        onClick={() => {
+                          setSeasonMenuOpen(false);
+                          onMarkSeasonWatched(selectedSeason, true);
+                        }}
+                        data-testid="td-season-mark-watched"
+                      >
+                        <span className="material-symbols-outlined" aria-hidden="true">
+                          done_all
+                        </span>
+                        <span>Mark {selectedLabel.toLowerCase()} watched</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="td-season-menu-item"
+                        disabled={noneSeasonWatched}
+                        onClick={() => {
+                          setSeasonMenuOpen(false);
+                          onMarkSeasonWatched(selectedSeason, false);
+                        }}
+                        data-testid="td-season-mark-unwatched"
+                      >
+                        <span className="material-symbols-outlined" aria-hidden="true">
+                          remove_done
+                        </span>
+                        <span>Mark {selectedLabel.toLowerCase()} unwatched</span>
+                      </button>
+                    </>
+                  ) : null}
+                  {canMarkUpToHere ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="td-season-menu-item"
+                      onClick={() => {
+                        setSeasonMenuOpen(false);
+                        onMarkUpToSeasonWatched?.(selectedSeason);
+                      }}
+                      data-testid="td-season-mark-up-to-here"
+                    >
+                      <span className="material-symbols-outlined" aria-hidden="true">
+                        playlist_add_check
+                      </span>
+                      <span>Mark watched up to here</span>
+                    </button>
+                  ) : null}
+                  {playFromFirstTo ? (
+                    <>
+                      {onMarkSeasonWatched ? <hr className="td-season-menu-sep" /> : null}
+                      <Link
+                        role="menuitem"
+                        to={playFromFirstTo}
+                        className="td-season-menu-item"
+                        onClick={() => setSeasonMenuOpen(false)}
+                        data-testid="td-season-play-first"
+                      >
+                        <span className="material-symbols-outlined" aria-hidden="true">
+                          play_arrow
+                        </span>
+                        <span>Play from E{firstEpisode?.episode_number ?? 1}</span>
+                      </Link>
+                    </>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
       <div
         id={panelId}
         role="tabpanel"
-        aria-label={selectedSeason ? formatSeasonLabel(selectedSeason.season_number) : "Episodes"}
+        aria-label={selectedLabel}
         className="td-episode-list"
         data-testid="td-episode-list"
       >
@@ -176,11 +348,12 @@ export default function TitleEpisodes({
           const airDate = formatEpisodeAirDate(ep.air_date ?? ep.aired_at);
           const epDetailTo = ep.rating_key ? libraryEpisodeTo(ep.rating_key, location) : null;
           const playTo = ep.rating_key ? libraryWatchTo(ep.rating_key, location) : null;
+          const isBusy = Boolean(ep.rating_key && busyKeys?.has(ep.rating_key));
 
           return (
             <article
               key={ep.rating_key || `${ep.season_number}-${ep.episode_number}-${ep.title}`}
-              className={`td-episode-row${isResumeMatch ? " is-current" : ""}`}
+              className={`td-episode-row${isResumeMatch ? " is-current" : ""}${watched ? " is-watched" : ""}`}
               data-testid={`td-episode-${ep.season_number}-${ep.episode_number}`}
             >
               <div className="td-episode-still">
@@ -231,7 +404,31 @@ export default function TitleEpisodes({
               </div>
 
               <div className="td-episode-right">
-                {watched ? (
+                {onToggleEpisodeWatched && ep.rating_key ? (
+                  <>
+                    {leftLabel || runtimeLabel ? (
+                      <span className="td-episode-meta">{leftLabel || runtimeLabel}</span>
+                    ) : null}
+                    <button
+                      type="button"
+                      className={`td-episode-watched-btn${watched ? " is-watched" : ""}`}
+                      aria-pressed={watched}
+                      aria-label={
+                        watched
+                          ? `Mark ${epCode ? `${epCode} ` : ""}${ep.title} unwatched`
+                          : `Mark ${epCode ? `${epCode} ` : ""}${ep.title} watched`
+                      }
+                      title={watched ? "Watched — click to mark unwatched" : "Mark watched"}
+                      disabled={isBusy}
+                      onClick={() => onToggleEpisodeWatched(ep, !watched)}
+                      data-testid={`td-episode-watched-toggle-${ep.season_number}-${ep.episode_number}`}
+                    >
+                      <span className="material-symbols-outlined td-icon-sm" aria-hidden="true">
+                        check
+                      </span>
+                    </button>
+                  </>
+                ) : watched ? (
                   <span className="td-episode-watched">
                     <span>{runtimeLabel ? `Watched · ${runtimeLabel}` : "Watched"}</span>
                     <span className="material-symbols-outlined td-icon-sm" aria-hidden="true">

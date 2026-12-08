@@ -223,12 +223,31 @@
 }
 
 :where(:root[data-look="new"]) .epd-menu-item {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
   padding: var(--space-2) var(--space-3);
+  border: 0;
   border-radius: var(--radius-sm);
+  background: transparent;
   color: var(--text);
+  font: inherit;
+  text-align: left;
   text-decoration: none;
   font-size: var(--text-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+:where(:root[data-look="new"]) .epd-menu-item .material-symbols-outlined {
+  font-size: 18px;
+  color: var(--muted);
+}
+
+:where(:root[data-look="new"]) .epd-menu-item:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 :where(:root[data-look="new"]) .epd-menu-item:hover,

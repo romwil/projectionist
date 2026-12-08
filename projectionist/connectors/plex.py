@@ -175,6 +175,7 @@ class PlexEpisode:
     summary: str = ""
     thumb: str = ""
     markers: Optional[Dict[str, Optional[Dict[str, int]]]] = None
+    season_rating_key: str = ""
 
 
 _MARKER_TYPES = ("intro", "credits")
@@ -1350,6 +1351,7 @@ class PlexClient:
                     summary=str(element.attrib.get("summary") or ""),
                     thumb=str(element.attrib.get("thumb") or ""),
                     markers=parse_plex_markers(element),
+                    season_rating_key=str(element.attrib.get("parentRatingKey") or "").strip(),
                 )
             )
         return episodes

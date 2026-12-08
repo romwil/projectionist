@@ -2722,6 +2722,35 @@ export async function setLibraryItemWatched(ratingKey: string, watched: boolean 
   });
 }
 
+export interface LibraryItemsWatchedBulkRequest {
+  rating_keys?: string[];
+  season_rating_key?: string | null;
+  show_rating_key?: string | null;
+  show_id?: number | null;
+  season_number?: number | null;
+  up_to_rating_key?: string | null;
+  up_to_season_number?: number | null;
+  watched?: boolean;
+}
+
+/** Mark episodes, a whole season, a show, or everything up to an episode watched/unwatched in one call. */
+export async function setLibraryItemsWatchedBulk(body: LibraryItemsWatchedBulkRequest) {
+  const payload: JsonObject = { watched: body.watched !== false };
+  if (Array.isArray(body.rating_keys) && body.rating_keys.length > 0) {
+    payload.rating_keys = body.rating_keys;
+  }
+  if (body.season_rating_key) payload.season_rating_key = body.season_rating_key;
+  if (body.show_rating_key) payload.show_rating_key = body.show_rating_key;
+  if (body.show_id != null) payload.show_id = body.show_id;
+  if (body.season_number != null) payload.season_number = body.season_number;
+  if (body.up_to_rating_key) payload.up_to_rating_key = body.up_to_rating_key;
+  if (body.up_to_season_number != null) payload.up_to_season_number = body.up_to_season_number;
+  return api("/library/items/watched/bulk", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
 export async function dismissPurgeCandidates(ratingKeys: string[]) {
   return api("/library/purge-candidates/dismiss", {
     method: "POST",

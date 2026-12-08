@@ -268,6 +268,24 @@ def _library_episodes_markers_and_thumb(
         )
 
 
+def _library_episodes_season_rating_key(
+    db: "SchemaMigrationsMixin", conn: sqlite3.Connection
+) -> None:
+    """Store Plex parentRatingKey (season key) so whole-season watched syncs in one call."""
+    del db
+    columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(library_episodes)")}
+    if not columns:
+        return
+    if "season_rating_key" not in columns:
+        conn.execute(
+            "ALTER TABLE library_episodes ADD COLUMN season_rating_key TEXT NOT NULL DEFAULT ''"
+        )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_episodes_season_rating_key "
+        "ON library_episodes(season_rating_key)"
+    )
+
+
 def _table_exists(conn: sqlite3.Connection, name: str) -> bool:
     return (
         conn.execute(
@@ -823,6 +841,7 @@ def _build_migrations() -> List[Migration]:
         (83, "library_episodes_markers_and_thumb", _library_episodes_markers_and_thumb),
         (84, "arrival_events", _arrival_events),
         (85, "notification_new_episode_kind", _notification_new_episode_kind),
+        (86, "library_episodes_season_rating_key", _library_episodes_season_rating_key),
     ]
 
 
