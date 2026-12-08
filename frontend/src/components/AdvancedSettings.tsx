@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
+import { useConfirmModal } from "../hooks/useConfirmModal";
 
 const FIELD_LABELS = {
   movies_root: "Movie library path",
@@ -22,11 +24,10 @@ const FIELD_HELP = {
 const DISK_PATH_FIELDS = ["movies_root", "tv_root", "radarr_root_folder", "sonarr_root_folder"];
 const SYNC_FIELDS = ["library_sync_interval_hours", "tv_page_size", "library_enrich_workers"];
 
-function fieldLabel(key: any) {
-  return (FIELD_LABELS as any)[key] || key.replace(/_/g, " ");
+function fieldLabel(key: string) {
+  return (FIELD_LABELS as Record<string, string>)[key] || key.replace(/_/g, " ");
 }
 
-/** Props for InlineAlert. `any` = API/handler bags until Wave 4 client generics. */
 type InlineAlertProps = {
   type?: any;
   message?: React.ReactNode;
@@ -41,14 +42,13 @@ function InlineAlert({ type, message }: InlineAlertProps) {
   );
 }
 
-function parseNumericSetting(key: any, raw: any) {
+function parseNumericSetting(key: string, raw: string) {
   if (key.endsWith("_hours") || key === "tv_page_size" || key === "library_enrich_workers") {
     return Number(raw || 0);
   }
   return raw;
 }
 
-/** Props for McpKeyRow. `any` = API/handler bags until Wave 4 client generics. */
 type McpKeyRowProps = {
   which?: string;
   settings?: any;
@@ -154,7 +154,6 @@ function McpKeyRow({ which, settings, revealed, busy, onRotate, onClear, onCopy 
   );
 }
 
-/** Props for AdvancedSettings. `any` = API/handler bags until Wave 4 client generics. */
 type AdvancedSettingsProps = {
   settings?: any;
   updateSettings?: any;
@@ -182,8 +181,178 @@ export default function AdvancedSettings({
   saveAlert,
   mcpAlert,
 }: AdvancedSettingsProps) {
+  const { confirm, modal } = useConfirmModal();
+  const [carefulNotice, setCarefulNotice] = useState("");
+
+  async function handleRestartConfirm() {
+    const ok = await confirm({
+      title: "Restart the server?",
+      body: 'Everyone watching sees "Back in a moment" for about 20 seconds.',
+      confirmLabel: "Restart",
+      danger: true,
+    });
+    if (ok) {
+      setCarefulNotice(
+        "In-app server restart is coming soon — restart the Projectionist container from your host.",
+      );
+    }
+  }
+
+  async function handleClearCachesConfirm() {
+    const ok = await confirm({
+      title: "Clear artwork and search caches?",
+      body: "Artwork and search caches rebuild over the next hour.",
+      confirmLabel: "Clear caches",
+      danger: true,
+    });
+    if (ok) {
+      setCarefulNotice("Cache clearing endpoint is coming soon.");
+    }
+  }
+
+  const llmSummary = [settings?.llm_provider, settings?.llm_model].filter(Boolean).join(" · ") || "Configured under Connections";
+
   return (
     <div className="advanced-settings" data-testid="advanced-settings">
+      <div className="mna-g2" data-testid="advanced-board-grid">
+        <div className="mna-stack">
+          <section className="mna-card" data-testid="advanced-config-card">
+            <h2 className="mna-ch">Configuration</h2>
+            <div className="mna-row">
+              <div className="mna-row-copy">
+                <p className="mna-row-title">Configuration</p>
+                <p className="mna-row-desc">
+                  Every setting as a file, for backups or moving servers.
+                </p>
+              </div>
+              <div className="mna-row-actions">
+                <span className="mna-coming-soon">Coming soon</span>
+              </div>
+            </div>
+            <div className="mna-row">
+              <div className="mna-row-copy">
+                <p className="mna-row-title">Onboarding steps</p>
+                <p className="mna-row-desc">Show the first-run checklist again.</p>
+              </div>
+              <div className="mna-row-actions">
+                <span className="mna-coming-soon">Coming soon</span>
+              </div>
+            </div>
+            <div className="mna-row">
+              <div className="mna-row-copy">
+                <p className="mna-row-title">Data folder</p>
+                <p className="mna-row-desc">Container configuration directory.</p>
+              </div>
+              <div className="mna-row-actions">
+                <input
+                  type="text"
+                  className="mna-inp mna-inp-mono"
+                  style={{ width: 150, minWidth: 120 }}
+                  value="/config"
+                  readOnly
+                  aria-label="Data folder"
+                />
+              </div>
+            </div>
+          </section>
+
+          <section className="mna-card" data-testid="advanced-llm-card">
+            <h2 className="mna-ch">Language model</h2>
+            <div className="mna-row">
+              <div className="mna-row-copy">
+                <p className="mna-row-title">Language model</p>
+                <p className="mna-row-desc">{llmSummary}</p>
+              </div>
+              <div className="mna-row-actions">
+                <Link to="/admin/connections" className="btn-link ghost">
+                  Connections
+                </Link>
+              </div>
+            </div>
+            <div className="mna-row">
+              <div className="mna-row-copy">
+                <p className="mna-row-title">Monthly cap</p>
+                <p className="mna-row-desc">Stops non-essential calls at the cap.</p>
+              </div>
+              <div className="mna-row-actions">
+                <span className="mna-coming-soon">Coming soon</span>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div className="mna-stack">
+          <section className="mna-card" data-testid="advanced-support-card">
+            <h2 className="mna-ch">Support</h2>
+            <div className="mna-row">
+              <div className="mna-row-copy">
+                <p className="mna-row-title">Diagnostics</p>
+                <p className="mna-row-desc">A bundle for troubleshooting; secrets removed.</p>
+              </div>
+              <div className="mna-row-actions">
+                <span className="mna-coming-soon">Coming soon</span>
+              </div>
+            </div>
+            <div className="mna-row">
+              <div className="mna-row-copy">
+                <p className="mna-row-title">Server logs</p>
+                <p className="mna-row-desc">Inspect recent activity with secrets stripped.</p>
+              </div>
+              <div className="mna-row-actions">
+                <Link to="/admin/logs" className="btn-link ghost">
+                  Open logs
+                </Link>
+              </div>
+            </div>
+          </section>
+
+          <section className="mna-card mna-dz" data-testid="advanced-danger-card">
+            <h2 className="mna-ch">Careful</h2>
+            <div className="mna-row">
+              <div className="mna-row-copy">
+                <p className="mna-row-title">Restart the server</p>
+                <p className="mna-row-desc">
+                  Everyone watching sees &ldquo;Back in a moment&rdquo; for about 20 seconds.
+                </p>
+              </div>
+              <div className="mna-row-actions">
+                <button
+                  type="button"
+                  className="mna-btnd"
+                  data-testid="advanced-restart-btn"
+                  onClick={() => void handleRestartConfirm()}
+                >
+                  Restart
+                </button>
+              </div>
+            </div>
+            <div className="mna-row">
+              <div className="mna-row-copy">
+                <p className="mna-row-title">Clear caches</p>
+                <p className="mna-row-desc">
+                  Artwork and search caches rebuild over the next hour.
+                </p>
+              </div>
+              <div className="mna-row-actions">
+                <button
+                  type="button"
+                  className="mna-btnd"
+                  data-testid="advanced-clear-caches-btn"
+                  onClick={() => void handleClearCachesConfirm()}
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+            {carefulNotice ? (
+              <div className="mna-pad" data-testid="advanced-careful-notice">
+                <p className="mna-row-desc">{carefulNotice}</p>
+              </div>
+            ) : null}
+          </section>
+        </div>
+      </div>
+
       <div className="advanced-settings-group" data-testid="advanced-paths-sync">
         <section className="config-panel">
           <header className="config-panel-header">
@@ -204,8 +373,8 @@ export default function AdvancedSettings({
                     updateSettings({ [key]: parseNumericSetting(key, event.target.value) })
                   }
                 />
-                {(FIELD_HELP as any)[key] ? (
-                  <span className="field-help">{(FIELD_HELP as any)[key]}</span>
+                {(FIELD_HELP as Record<string, string>)[key] ? (
+                  <span className="field-help">{(FIELD_HELP as Record<string, string>)[key]}</span>
                 ) : null}
               </label>
             ))}
@@ -230,8 +399,8 @@ export default function AdvancedSettings({
                     updateSettings({ [key]: parseNumericSetting(key, event.target.value) })
                   }
                 />
-                {(FIELD_HELP as any)[key] ? (
-                  <span className="field-help">{(FIELD_HELP as any)[key]}</span>
+                {(FIELD_HELP as Record<string, string>)[key] ? (
+                  <span className="field-help">{(FIELD_HELP as Record<string, string>)[key]}</span>
                 ) : null}
               </label>
             ))}
@@ -328,6 +497,7 @@ export default function AdvancedSettings({
           <InlineAlert type={mcpAlert?.type} message={mcpAlert?.message} />
         </footer>
       </section>
+      {modal}
     </div>
   );
 }
