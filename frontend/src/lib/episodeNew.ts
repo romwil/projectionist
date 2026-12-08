@@ -1,5 +1,6 @@
 /** Episode page (new look): pure helpers. Progress is always this member's own. */
 import type { JsParam } from "../api/types";
+import { normalizeIsoDate } from "./airDates";
 
 export type MemberProgress = { offset_ms?: number; duration_ms?: number; completed?: boolean };
 
@@ -47,10 +48,10 @@ export function stripLabel(item: JsParam) {
 }
 
 export function airedLabel(airedAt: unknown, { long = false } = {}) {
-  const raw = String(airedAt || "").trim();
-  if (!raw) return "";
-  const date = new Date(raw.length === 10 ? `${raw}T12:00:00Z` : raw);
-  if (Number.isNaN(date.getTime())) return raw.slice(0, 10);
+  const iso = normalizeIsoDate(airedAt);
+  if (!iso) return "";
+  const date = new Date(`${iso}T12:00:00Z`);
+  if (Number.isNaN(date.getTime())) return "";
   return date.toLocaleDateString("en-US", {
     year: "numeric",
     month: "short",

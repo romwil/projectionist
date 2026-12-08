@@ -357,6 +357,30 @@ async def lifespan(_app: FastAPI):
     get_sync_scheduler().start()
     logger.info("Job manager and sync scheduler ready")
 
+    plex_event_listener = None
+    try:
+        startup_settings = _settings()
+        if (
+            getattr(startup_settings, "arrivals_event_stream", True)
+            and str(startup_settings.plex_url or "").strip()
+            and str(startup_settings.plex_token or "").strip()
+        ):
+            from projectionist.library.arrival_sources.plex_events import (
+                PlexEventStreamListener,
+                set_plex_event_listener,
+            )
+
+            plex_event_listener = PlexEventStreamListener(
+                db_factory=lambda: manager.db,
+                settings_factory=_settings,
+            )
+            plex_event_listener.start()
+            set_plex_event_listener(plex_event_listener)
+            app.state.plex_event_listener = plex_event_listener
+            logger.info("Startup: Plex event stream listener started")
+    except Exception:  # noqa: BLE001
+        logger.exception("Startup: Plex event stream listener failed (continuing)")
+
     logger.info("Startup: starting Live Channels stream-warm scheduler…")
     get_stream_warm_scheduler().start()
     logger.info("Live Channels stream-warm scheduler ready")
@@ -483,6 +507,11 @@ async def lifespan(_app: FastAPI):
     live_session_poller.stop()
     idle_scheduler.stop()
     get_stream_warm_scheduler().stop()
+    if plex_event_listener is not None:
+        plex_event_listener.stop()
+        from projectionist.library.arrival_sources.plex_events import set_plex_event_listener
+
+        set_plex_event_listener(None)
     get_sync_scheduler().stop()
     try:
         manager.db.close()

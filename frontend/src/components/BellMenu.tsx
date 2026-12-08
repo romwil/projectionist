@@ -10,6 +10,7 @@ import {
   markNotificationsRead,
   relativeTime,
   runScheduledTask,
+  setLibraryItemWatched,
   type RoomInfo,
 } from "../api/client";
 import { normalizeRooms } from "../lib/roomRemote";
@@ -59,6 +60,22 @@ function syncToJob(job: any): BellJob | null {
   if (!job?.id) return null;
   const status = String(job.status || "");
   const state = status === "running" || status === "queued" ? "running" : status === "failed" ? "failed" : "done";
+  if (job.job_type === "plex_watched_sync") {
+    if (state !== "failed") return null;
+    const summary = job.summary || {};
+    const title = String(summary.title || "").trim() || "Title";
+    const ratingKey = String(summary.rating_key || "").trim();
+    return {
+      id: `job:${job.id}`,
+      label: `Plex watched sync · ${title}`,
+      detail: String(job.error || "Couldn't sync watched state to Plex."),
+      percent: null,
+      state: "failed",
+      finishedAt: typeof job.finished_at === "number" ? job.finished_at : null,
+      taskName: null,
+      retryWatched: ratingKey ? { ratingKey, watched: Boolean(summary.watched) } : null,
+    };
+  }
   const percent = typeof job.progress?.percent === "number" ? job.progress.percent : null;
   return {
     id: `job:${job.id}`,
@@ -137,11 +154,13 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
       listJobs().catch(() => null),
       listScheduledTasks().catch(() => null),
     ]);
-    const jobRows = (Array.isArray(jobs) ? jobs : [])
+    const allJobRows = (Array.isArray(jobs) ? jobs : [])
       .map(syncToJob)
       .filter(Boolean) as BellJob[];
+    const watchedFailures = allJobRows.filter((job) => Boolean(job.retryWatched));
+    const syncRows = allJobRows.filter((job) => !job.retryWatched).slice(0, 3);
     const taskRows = (Array.isArray(tasks?.items) ? tasks.items : []).map(taskToJob).filter(Boolean) as BellJob[];
-    setServerJobs([...jobRows.slice(0, 3), ...taskRows]);
+    setServerJobs([...watchedFailures, ...syncRows, ...taskRows]);
   }, [isOwner]);
 
   const loadRooms = useCallback(async () => {
@@ -501,6 +520,24 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
                                     <Link to={`/admin/tasks?task=${encodeURIComponent(job.taskName)}`} onClick={() => setOpen(false)}>
                                       View log
                                     </Link>
+                                  </div>
+                                ) : group === "needsYou" && job.retryWatched && isOwner ? (
+                                  <div className="bell-act">
+                                    <button
+                                      type="button"
+                                      className="is-primary"
+                                      onClick={() => {
+                                        const retry = job.retryWatched;
+                                        if (!retry) return;
+                                        void setLibraryItemWatched(retry.ratingKey, retry.watched)
+                                          .then(() => {
+                                            window.setTimeout(() => void loadActivity(), 600);
+                                          })
+                                          .catch(() => {});
+                                      }}
+                                    >
+                                      Retry now
+                                    </button>
                                   </div>
                                 ) : null}
                               </div>

@@ -24,7 +24,7 @@ import {
   plexWatchUrl,
   titleDetailPath,
 } from "../lib/titleLinks.js";
-import { commitPosterWatched, posterWatchAction } from "../lib/posterWatchAction.js";
+import { commitPosterWatched, posterWatchAction, watchedStatePatch } from "../lib/posterWatchAction.js";
 import { rememberContinueWatchingProgress } from "../lib/exploreHubCache.js";
 
 function placePosterMenu(anchor: any, menu: any) {
@@ -133,6 +133,10 @@ export default function PosterActionMenu({
   async function toggleWatched() {
     if (!watchAction) return;
     const nextWatched = watchAction.nextWatched;
+    const previousPatch = watchPatch;
+    const optimisticPatch = watchedStatePatch(nextWatched);
+    setWatchPatch(optimisticPatch);
+    onWatchedChange?.(item, optimisticPatch, null);
     try {
       const { patch, result } = await commitPosterWatched(effectiveItem, {
         watched: nextWatched,
@@ -141,16 +145,10 @@ export default function PosterActionMenu({
       });
       setWatchPatch(patch);
       onWatchedChange?.(item, patch, result);
-      const plexNote =
-        (result as any)?.plex_synced === false
-          ? (result as any).plex_reason === "plex_not_configured"
-            ? " (local only — Plex not configured)"
-            : (result as any).plex_reason === "plex_error"
-              ? " (saved locally; Plex sync failed)"
-              : " (local only)"
-          : "";
-      flashStatus(nextWatched ? `Marked as watched${plexNote}.` : `Marked as unwatched${plexNote}.`);
+      flashStatus(nextWatched ? "Marked as watched." : "Marked as unwatched.");
     } catch (error: unknown) {
+      setWatchPatch(previousPatch);
+      onWatchedChange?.(item, previousPatch, null);
       flashStatus((error as { message?: string }).message || "Could not update watched state.", "error");
     }
   }

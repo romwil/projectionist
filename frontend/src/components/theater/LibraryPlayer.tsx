@@ -47,6 +47,7 @@ import { useTitleDetail } from "../../hooks/useTitleDetail";
 import EndCardRatingPrompt from "./EndCardRatingPrompt";
 import { rememberContinueWatchingProgress } from "../../lib/exploreHubCache.js";
 import { playerBarActions, shrinkOntoPage } from "../../lib/inAppPip.js";
+import { hasNativePipSupport, isVideoInPiP, togglePictureInPicture } from "../../lib/pipCapability";
 import {
   SEEK_FAILED_MESSAGE,
   SEEK_PICTURE_TIMEOUT_MS,
@@ -409,6 +410,7 @@ export default function LibraryPlayer({
     }),
   );
   const [pipSupported, setPipSupported] = useState(false);
+  const [pipActive, setPipActive] = useState(false);
   const [startBusy, setStartBusy] = useState(false);
   /** True while scrub/skip is waiting on a Plex session restart. */
   const [seeking, setSeeking] = useState(false);
@@ -740,7 +742,7 @@ export default function LibraryPlayer({
     const onResize = () => syncViewport();
     window.addEventListener("resize", onResize);
     window.addEventListener("orientationchange", onResize);
-    setPipSupported(Boolean(document.pictureInPictureEnabled));
+    setPipSupported(hasNativePipSupport(videoRef.current, document));
     syncViewport();
     return () => {
       window.removeEventListener("resize", onResize);
@@ -2550,18 +2552,14 @@ export default function LibraryPlayer({
     resetAutoplayStreak,
   };
 
-  async function enterPiP() {
-    const video = videoRef.current;
-    if (!video?.requestPictureInPicture) return;
-    try {
-      if (document.pictureInPictureElement) {
-        await document.exitPictureInPicture();
-      } else {
-        await video.requestPictureInPicture();
-      }
-    } catch {
-      // PiP can be blocked; fullscreen remains.
-    }
+  function enterPiP() {
+    togglePictureInPicture({
+      video: videoRef.current,
+      doc: document,
+      onShrink: shrinkOntoPageClick,
+      onUnavailable: (message) =>
+        toast({ id: "watch-pip-unavailable", text: message, tone: "info" }),
+    });
   }
 
   function openPopout() {
@@ -3136,8 +3134,7 @@ export default function LibraryPlayer({
   }
 
   function pictureInPictureOrShrink() {
-    if (pipSupported) void enterPiP();
-    else shrinkOntoPageClick();
+    enterPiP();
   }
   const barActions = playerBarActions({
     presentation: floated ? "pip" : "stage",
@@ -3171,6 +3168,7 @@ export default function LibraryPlayer({
       onSpeed={setPlaybackSpeed}
       fullscreen={isFullscreen}
       pipSupported={pipSupported}
+      pipActive={pipActive}
       shrinkOntoPage={Boolean(barActions.shrinkOntoPage)}
       popOutOfWindow={Boolean(barActions.popOutOfWindow)}
       plexHref={plexHref}
@@ -3328,6 +3326,26 @@ export default function LibraryPlayer({
     video.addEventListener("volumechange", sync);
     return () => video.removeEventListener("volumechange", sync);
   }, [newLook, session?.stream_url, seekEpoch, status]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    const syncPip = () => {
+      setPipSupported(hasNativePipSupport(video, document));
+      setPipActive(isVideoInPiP(video, document));
+    };
+    syncPip();
+    if (!video) return undefined;
+    video.addEventListener("enterpictureinpicture", syncPip);
+    video.addEventListener("leavepictureinpicture", syncPip);
+    video.addEventListener("webkitpresentationmodechanged", syncPip as EventListener);
+    video.addEventListener("loadedmetadata", syncPip);
+    return () => {
+      video.removeEventListener("enterpictureinpicture", syncPip);
+      video.removeEventListener("leavepictureinpicture", syncPip);
+      video.removeEventListener("webkitpresentationmodechanged", syncPip as EventListener);
+      video.removeEventListener("loadedmetadata", syncPip);
+    };
+  }, [session?.stream_url, seekEpoch, status]);
 
   useEffect(() => {
     if (!newLook) return undefined;
