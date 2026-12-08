@@ -781,6 +781,10 @@
 }
 
 :where(:root[data-look="new"]) .td-season-tab {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
   padding: 6px 14px;
   border-radius: 999px;
   border: 1px solid var(--border-field);
@@ -788,13 +792,29 @@
   color: var(--muted);
   font-size: 0.875rem;
   font-weight: 500;
+  line-height: 1.15;
   cursor: pointer;
+}
+
+:where(:root[data-look="new"]) .td-season-tab-year {
+  font-size: 0.6875rem;
+  font-weight: 400;
+  opacity: 0.78;
 }
 
 :where(:root[data-look="new"]) .td-season-tab.is-active {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-text);
+  font-weight: 600;
+}
+
+:where(:root[data-look="new"]) .td-episode-air-date {
+  color: var(--muted);
+}
+
+:where(:root[data-look="new"]) .td-episode-air-future {
+  color: var(--accent-ink);
   font-weight: 600;
 }
 
@@ -931,12 +951,29 @@
   justify-content: center;
   text-decoration: none;
   flex-shrink: 0;
+  touch-action: manipulation;
 }
 
-:where(:root[data-look="new"]) .td-episode-play:hover {
+@media (hover: hover) and (pointer: fine) {
+  :where(:root[data-look="new"]) .td-episode-play:hover {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-text);
+  }
+}
+
+:where(:root[data-look="new"]) .td-episode-play:active,
+:where(:root[data-look="new"]) .td-episode-play:focus-visible {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-text);
+}
+
+@media (hover: none), (pointer: coarse) {
+  :where(:root[data-look="new"]) .td-episode-play {
+    width: var(--tap-min, 44px);
+    height: var(--tap-min, 44px);
+  }
 }
 
 /* --------------------------------------------------------------------------
@@ -1001,8 +1038,10 @@
   overflow: hidden;
 }
 
-:where(:root[data-look="new"]) .td-rail-card-link:hover .td-rail-title {
-  color: var(--accent-ink);
+@media (hover: hover) and (pointer: fine) {
+  :where(:root[data-look="new"]) .td-rail-card-link:hover .td-rail-title {
+    color: var(--accent-ink);
+  }
 }
 
 :where(:root[data-look="new"]) .td-rail-year {
@@ -1167,7 +1206,7 @@
 
 /* Posters inside a card link: the frame never clips the Poster's own depth
  * (17-poster-depth.css), and the whole card lifts the poster on hover/focus. */
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   :where(:root[data-look="new"])
     :is(.td-rail-card-link, .sr-card__link, .ex-poster-link, .ex-rediscover-card, a):is(
       :hover,

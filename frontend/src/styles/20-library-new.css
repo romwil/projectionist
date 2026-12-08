@@ -355,7 +355,7 @@
   height: 100%;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .lib-card-link:hover .poster,
   .lib-card-link:focus-visible .poster {
     transform: translateY(-4px) scale(1.04);

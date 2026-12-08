@@ -587,3 +587,47 @@ class PersonaTemplateUpdate(BaseModel):
     val_formality: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     system_prompt_override: Optional[str] = None
     accent_color: Optional[str] = None
+
+
+class SeasonEpisodeItem(BaseModel):
+    """Single episode entry returned by TV season/episode library routes."""
+
+    id: Optional[int] = None
+    show_title: str = ""
+    rating_key: Optional[str] = None
+    season_number: Optional[int] = None
+    episode_number: Optional[int] = None
+    title: str = ""
+    runtime_minutes: Optional[int] = None
+    view_count: int = 0
+    unwatched: bool = True
+    file_size: int = 0
+    aired_at: Optional[str] = None
+    air_date: Optional[str] = None
+
+
+class ShowSeasonItem(BaseModel):
+    """Season bucket returned by ``GET /api/library/tv/seasons``."""
+
+    season_number: Optional[int] = None
+    episode_count: int = 0
+    watched_count: int = 0
+    file_size_bytes: int = 0
+    air_date_first: Optional[str] = None
+    air_date_last: Optional[str] = None
+    episodes: List[SeasonEpisodeItem] = Field(default_factory=list)
+
+
+class ShowSeasonsResponse(BaseModel):
+    """Response payload for ``GET /api/library/tv/seasons``."""
+
+    show_id: Optional[int] = None
+    show_title: str = ""
+    rating_key: Optional[str] = None
+    tmdb_id: Optional[int] = None
+    tvdb_id: Optional[int] = None
+    total_seasons: int = 0
+    total_episodes: int = 0
+    file_size_bytes: int = 0
+    truncated: bool = False
+    seasons: List[ShowSeasonItem] = Field(default_factory=list)

@@ -11,6 +11,7 @@ from typing import Any, Callable, Dict, Mapping, Optional
 from fastapi import APIRouter, HTTPException, Request
 
 from projectionist.config_store import Settings
+from projectionist.library.arrival_pipeline import ArrivalEvent, process_arrivals
 from projectionist.library.db import Database
 from projectionist.library.db_io import run_db
 from projectionist.reviews.store import COMPLETION_THRESHOLD, queue_rating_prompt
@@ -28,8 +29,9 @@ def webhook_secrets_match(provided: str, secret: str) -> bool:
     right = hashlib.sha256(secret.encode("utf-8")).digest()
     return secrets.compare_digest(left, right)
 
-SUPPORTED_EVENTS = frozenset({"media.stop", "media.scrobble", "media.pause"})
+SUPPORTED_EVENTS = frozenset({"media.stop", "media.scrobble", "media.pause", "library.new"})
 SUPPORTED_MEDIA_TYPES = frozenset({"movie", "episode"})
+ARRIVAL_MEDIA_TYPES = frozenset({"movie", "show", "season", "episode"})
 
 
 def completion_from_plex_metadata(metadata: Mapping[str, Any]) -> Optional[float]:
@@ -85,10 +87,122 @@ async def parse_plex_webhook_payload(request: Request) -> Dict[str, Any]:
     return payload
 
 
-def handle_plex_webhook(db: Database, payload: Mapping[str, Any]) -> Dict[str, Any]:
+def _float_or_zero(value: Any) -> float:
+    if value is None or value == "":
+        return 0.0
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def arrival_event_from_plex_webhook(
+    payload: Mapping[str, Any],
+) -> tuple[Optional[ArrivalEvent], Optional[str]]:
+    """Build an :class:`ArrivalEvent` from a Plex ``library.new`` webhook payload."""
+    metadata = payload.get("Metadata")
+    if not isinstance(metadata, dict):
+        return None, "missing_metadata"
+
+    plex_type = str(metadata.get("type") or "").strip().lower()
+    if plex_type not in ARRIVAL_MEDIA_TYPES:
+        return None, "unsupported_media_type"
+
+    rating_key = str(metadata.get("ratingKey") or "").strip()
+    if not rating_key or rating_key.lower() == "unknown":
+        return None, "missing_rating_key"
+
+    ids: Dict[str, Any] = {"rating_key": rating_key}
+    grandparent_key = str(metadata.get("grandparentRatingKey") or "").strip()
+    parent_key = str(metadata.get("parentRatingKey") or "").strip()
+    section_id = str(metadata.get("librarySectionID") or "").strip()
+    if grandparent_key:
+        ids["grandparent_rating_key"] = grandparent_key
+        if plex_type == "episode":
+            ids["show_rating_key"] = grandparent_key
+    if parent_key:
+        ids["parent_rating_key"] = parent_key
+        if plex_type == "season":
+            ids["show_rating_key"] = parent_key
+    if section_id:
+        ids["section_id"] = section_id
+
+    return (
+        ArrivalEvent(
+            source="plex-webhook",
+            platform="plex",
+            kind="added",
+            media_type=plex_type,
+            ids=ids,
+            occurred_at=_float_or_zero(metadata.get("addedAt")),
+        ),
+        None,
+    )
+
+
+def _handle_library_new_webhook(
+    db: Database,
+    payload: Mapping[str, Any],
+    *,
+    settings: Optional[Settings] = None,
+) -> Dict[str, Any]:
+    arrival_event, reason = arrival_event_from_plex_webhook(payload)
+    if arrival_event is None:
+        response: Dict[str, Any] = {
+            "handled": False,
+            "reason": reason or "invalid_payload",
+            "event": "library.new",
+        }
+        if reason == "unsupported_media_type":
+            metadata = payload.get("Metadata")
+            if isinstance(metadata, dict):
+                response["type"] = str(metadata.get("type") or "").strip().lower()
+        return response
+
+    summary = process_arrivals(db, settings or Settings(), [arrival_event])
+    upserted = int(summary.get("upserted") or 0)
+    deduped = int(summary.get("deduped") or 0)
+    errors = int(summary.get("errors") or 0)
+    skipped = int(summary.get("skipped") or 0)
+
+    if skipped > 0 and upserted == 0 and deduped == 0:
+        return {
+            "handled": False,
+            "reason": "plex_not_configured",
+            "event": "library.new",
+            "rating_key": arrival_event.item_key,
+            "media_type": arrival_event.media_type,
+        }
+    if errors > 0 and upserted == 0 and deduped == 0:
+        return {
+            "handled": False,
+            "reason": "unknown_rating_key",
+            "event": "library.new",
+            "rating_key": arrival_event.item_key,
+            "media_type": arrival_event.media_type,
+        }
+    return {
+        "handled": True,
+        "event": "library.new",
+        "rating_key": arrival_event.item_key,
+        "media_type": arrival_event.media_type,
+        "upserted": upserted,
+        "deduped": deduped,
+    }
+
+
+def handle_plex_webhook(
+    db: Database,
+    payload: Mapping[str, Any],
+    *,
+    settings: Optional[Settings] = None,
+) -> Dict[str, Any]:
     event = str(payload.get("event") or "").strip().lower()
     if event not in SUPPORTED_EVENTS:
         return {"handled": False, "reason": "ignored_event", "event": event}
+
+    if event == "library.new":
+        return _handle_library_new_webhook(db, payload, settings=settings)
 
     metadata = payload.get("Metadata")
     if not isinstance(metadata, dict):
@@ -188,8 +302,8 @@ def register_webhook_routes(
         if not webhook_secrets_match(provided, secret):
             raise HTTPException(status_code=401, detail="Unauthorized")
         payload = await parse_plex_webhook_payload(request)
-        # Offload sync sqlite (user lookup + prompt enqueue) from the event loop.
-        result = await run_db(handle_plex_webhook, db_factory(), payload)
+        # Offload sync sqlite (user lookup + prompt enqueue / arrivals) from the event loop.
+        result = await run_db(handle_plex_webhook, db_factory(), payload, settings=settings)
         logger.info(
             "Plex webhook event=%s handled=%s queued=%s rating_key=%s",
             result.get("event") or payload.get("event"),
@@ -197,7 +311,7 @@ def register_webhook_routes(
             result.get("queued"),
             result.get("rating_key"),
         )
-        if result.get("handled"):
+        if result.get("handled") and result.get("event") != "library.new":
             try:
                 from projectionist.telemetry import TelemetryIngester
 

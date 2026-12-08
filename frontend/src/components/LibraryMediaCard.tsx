@@ -26,6 +26,14 @@ type LibraryMediaCardProps = {
   testId?: string;
 };
 
+function supportsFineHover(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(hover: hover) and (pointer: fine)").matches
+  );
+}
+
 export default function LibraryMediaCard({
   item,
   meta,
@@ -132,7 +140,9 @@ export default function LibraryMediaCard({
     <article
       className={`explore-cinema-card${hovered ? " is-hovered" : ""}`}
       data-testid={testId}
-      onMouseEnter={() => setHovered(true)}
+      onMouseEnter={() => {
+        if (supportsFineHover()) setHovered(true);
+      }}
       onMouseLeave={() => setHovered(false)}
     >
       <div className="explore-poster">

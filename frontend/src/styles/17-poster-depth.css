@@ -142,7 +142,7 @@
   color: #f7f1e6;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   a:hover > .poster,
   button:hover > .poster,
   .poster:hover,

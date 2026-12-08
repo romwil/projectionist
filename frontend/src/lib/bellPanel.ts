@@ -161,6 +161,8 @@ export type BellJob = {
   finishedAt: number | null;
   /** A scheduled task's name, for Retry now / View log. */
   taskName: string | null;
+  /** A failed Plex watched-state sync that can be retried from Activity. */
+  retryWatched?: { ratingKey: string; watched: boolean } | null;
 };
 
 export type ActivityGroups = { running: BellJob[]; needsYou: BellJob[]; done: BellJob[] };

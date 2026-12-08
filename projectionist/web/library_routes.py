@@ -6,6 +6,7 @@ import csv
 import io
 import json
 import logging
+import time
 import uuid
 from datetime import date
 from typing import Any, Callable, Dict, List, Literal, Optional
@@ -40,6 +41,7 @@ from projectionist.library.feeds import (
     feed_continue_watching,
     feed_director_spotlight,
     feed_genre_spotlight,
+    feed_new_episodes_for_member,
     feed_on_this_day,
     feed_recent_releases,
     feed_recently_added,
@@ -57,7 +59,10 @@ from projectionist.library.query import (
     query_library,
     query_library_async,
 )
-from projectionist.library.watch_state import set_library_item_watched, sync_watched_to_plex
+from projectionist.library.watch_state import (
+    schedule_watched_plex_sync,
+    set_library_item_watched,
+)
 from projectionist.scheduler.tasks.purge_candidates import (
     BUFFER_TARGET,
     DEFAULT_LIMIT as PURGE_BUFFER_DEFAULT_LIMIT,
@@ -611,11 +616,13 @@ def set_library_item_watched_endpoint(
     payload: LibraryItemWatchedPayload,
     user=Depends(get_current_user_dep),
 ) -> Dict[str, Any]:
-    """Mark an in-library title watched/unwatched locally and on Plex when configured.
+    """Mark an in-library title watched/unwatched locally; sync Plex in the background.
 
-    Plex uses the caller's Sign-in-with-Plex token when present; otherwise the
-    server ``plex_token`` (admin/account watched state — household-wide).
+    Local state is written immediately and treated as truth. Plex sync runs on
+    a background worker with a short timeout and one retry; failures are
+    recorded in the job manager so they appear in Activity ("Needs you").
     """
+    started = time.perf_counter()
     settings = _settings()
     db = _db()
     try:
@@ -630,28 +637,64 @@ def set_library_item_watched_endpoint(
             detail=_safe_error_detail(error, "Could not update watched state"),
         ) from error
 
-    plex = sync_watched_to_plex(
-        db,
-        settings,
-        payload.rating_key,
-        watched=payload.watched,
-        user_id=_scoped_user_id(user) or user.id,
-    )
     # Same in-process note playback uses so Continue Watching drops a finished
     # episode before the next Plex on-deck snapshot arrives.
     from projectionist.library.continue_watching_progress import note_playback_progress
     from projectionist.library.member_progress import mark_watched
 
     member_id = _scoped_user_id(user) or user.id
-    mark_watched(db, member_id, payload.rating_key, watched=bool(payload.watched))
+    watched_flag = bool(payload.watched)
+    mark_watched(db, member_id, payload.rating_key, watched=watched_flag)
     note_playback_progress(
         db,
         payload.rating_key,
         0,
-        finished=bool(payload.watched),
+        finished=watched_flag,
         user_id=member_id,
     )
-    return {**item, **plex}
+
+    title_label = str(item.get("title") or "").strip() or "Title"
+    rating_key = str(item.get("rating_key") or payload.rating_key)
+
+    def _on_sync_success(_result: Dict[str, Any]) -> None:
+        get_job_manager().clear_watched_sync_failure(
+            rating_key=rating_key,
+            user_id=member_id,
+        )
+
+    def _on_sync_failure(result: Dict[str, Any]) -> None:
+        detail = str(result.get("plex_error_detail") or "").strip()
+        verb = "watched" if watched_flag else "unwatched"
+        msg = (
+            f"Couldn't sync {verb} state to Plex ({detail})."
+            if detail
+            else f"Couldn't sync {verb} state to Plex."
+        )
+        get_job_manager().record_watched_sync_failure(
+            rating_key=rating_key,
+            title=title_label,
+            watched=watched_flag,
+            user_id=member_id,
+            error=msg,
+        )
+
+    schedule_watched_plex_sync(
+        db,
+        settings,
+        rating_key,
+        watched=watched_flag,
+        user_id=member_id,
+        on_success=_on_sync_success,
+        on_failure=_on_sync_failure,
+    )
+    elapsed_ms = (time.perf_counter() - started) * 1000.0
+    logger.debug(
+        "set_library_item_watched rating_key=%s watched=%s elapsed_ms=%.1f",
+        rating_key,
+        watched_flag,
+        elapsed_ms,
+    )
+    return item
 
 
 @router.get("/api/library/items/{rating_key}/subtitles")
@@ -1028,6 +1071,27 @@ def library_feed_recently_added_episodes(
     return _sanitize_library_payload(
         feed_recently_added_episodes(
             _db(),
+            limit=limit,
+            days=days,
+            offset=offset,
+        ),
+        user,
+    )
+
+
+@router.get("/api/library/feeds/new-episodes")
+def library_feed_new_episodes(
+    limit: int = 12,
+    days: int = 30,
+    offset: int = 0,
+    user=Depends(get_current_user_dep),
+) -> Dict[str, Any]:
+    """Explore rail: newly aired episodes for shows this member is caught up on."""
+    member_id = str(getattr(user, "id", "") or "") or None
+    return _sanitize_library_payload(
+        feed_new_episodes_for_member(
+            _db(),
+            user_id=member_id,
             limit=limit,
             days=days,
             offset=offset,
@@ -1770,6 +1834,7 @@ def library_tv_seasons_endpoint(
         show_id=show_id,
         tmdb_id=tmdb_id,
         tvdb_id=tvdb_id,
+        settings=_settings(),
     )
     if payload.get("error"):
         raise HTTPException(status_code=404, detail=str(payload["error"]))

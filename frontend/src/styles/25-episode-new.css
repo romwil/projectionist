@@ -133,7 +133,12 @@
   font-size: 42px;
 }
 
-:where(:root[data-look="new"]) a.epd-still:hover .epd-play,
+@media (hover: hover) and (pointer: fine) {
+  :where(:root[data-look="new"]) a.epd-still:hover .epd-play {
+    transform: translate(-50%, -50%) scale(1.06);
+  }
+}
+
 :where(:root[data-look="new"]) a.epd-still:focus-visible .epd-play {
   transform: translate(-50%, -50%) scale(1.06);
 }
@@ -335,7 +340,12 @@
     box-shadow 180ms ease;
 }
 
-:where(:root[data-look="new"]) .epd-card-link:hover .epd-card-still,
+@media (hover: hover) and (pointer: fine) {
+  :where(:root[data-look="new"]) .epd-card-link:hover .epd-card-still {
+    transform: translateY(-4px) scale(1.04);
+  }
+}
+
 :where(:root[data-look="new"]) .epd-card-link:focus-visible .epd-card-still {
   transform: translateY(-4px) scale(1.04);
 }
@@ -350,7 +360,6 @@
   color: var(--muted);
   letter-spacing: 0.06em;
 }
-
 
 :where(:root[data-look="new"]) .epd-card-title {
   font-weight: 600;
@@ -562,6 +571,11 @@
   background: transparent;
   font-size: var(--text-sm);
   color: var(--text);
+}
+
+:where(:root[data-look="new"]) .epd-air-future {
+  color: var(--accent-ink);
+  font-weight: 600;
 }
 
 :where(:root[data-look="new"]) .epd-body .td-details-list {
