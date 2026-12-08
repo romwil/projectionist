@@ -60,7 +60,7 @@ test("selectTonightHeroCandidates prioritizes curated specific reasons, then fir
   assert.equal(noLlm.candidates[0].reasonSentence, "");
 });
 
-test("mergeContinueItems merges progress items and new episodes with badges", () => {
+test("mergeContinueItems merges progress items and member new episodes with badges", () => {
   const merged = mergeContinueItems(
     [
       {
@@ -72,6 +72,7 @@ test("mergeContinueItems merges progress items and new episodes with badges", ()
     ],
     [
       {
+        card_kind: "new_episode",
         show_title: "Signal Tower",
         episode_rating_key: "rk-ep-205",
         season_number: 2,
@@ -85,7 +86,23 @@ test("mergeContinueItems merges progress items and new episodes with badges", ()
   assert.equal(merged[0].progressPct, 33);
   assert.equal(merged[0].subtitle, "1:00:00 left");
   assert.equal(merged[1].isNewEpisode, true);
+  assert.equal(merged[1].playRatingKey, "rk-ep-205");
   assert.equal(merged[1].subtitle, "S2 E5 · Low Tide");
+
+  // Empty member new-episodes feed yields no New episode cards.
+  const noNew = mergeContinueItems(
+    [
+      {
+        title: "Harbor Watch",
+        rating_key: "rk-1",
+        view_offset_ms: 1_800_000,
+        duration_ms: 5_400_000,
+      },
+    ],
+    [],
+  );
+  assert.equal(noNew.length, 1);
+  assert.equal(noNew[0].isNewEpisode, false);
 });
 
 test("filterNewCollectionItems supports all, movie, show, and recent_releases", () => {
