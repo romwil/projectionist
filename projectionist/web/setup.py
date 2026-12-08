@@ -996,6 +996,25 @@ def preserve_omitted_ask_delete_confirmation(
         )
 
 
+def preserve_arrivals_settings(
+    payload: Any,
+    existing: Settings,
+    merged: Dict[str, Any],
+) -> None:
+    """Keep saved arrival source toggles and poll cadence when omitted on partial PUT."""
+    fields_set = getattr(payload, "model_fields_set", set())
+    if "arrivals_poll_minutes" not in fields_set:
+        merged["arrivals_poll_minutes"] = int(getattr(existing, "arrivals_poll_minutes", 15))
+    for flag in (
+        "arrivals_poll_enabled",
+        "arrivals_event_stream",
+        "arrivals_arr_poll_enabled",
+        "arrivals_new_episode_cards",
+    ):
+        if flag not in fields_set:
+            merged[flag] = bool(getattr(existing, flag, True))
+
+
 def merge_theater_settings_payload(
     payload: Any,
     existing: Settings,

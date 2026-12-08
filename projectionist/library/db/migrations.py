@@ -740,6 +740,14 @@ def _arrival_events(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> No
     )
 
 
+def _notification_new_episode_kind(
+    db: "SchemaMigrationsMixin", conn: sqlite3.Connection
+) -> None:
+    """Allow the ``new-episode`` bell-only inbox notification kind."""
+    del db
+    _widen_notification_kind(conn, "new-episode")
+
+
 def _build_migrations() -> List[Migration]:
     def wrap(method_name: str) -> MigrationFn:
         def _run(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
@@ -832,7 +840,8 @@ def _build_migrations() -> List[Migration]:
         (82, "curated_list_sharing", _curated_list_sharing),
         (83, "library_episodes_markers_and_thumb", _library_episodes_markers_and_thumb),
         (84, "arrival_events", _arrival_events),
-        (85, "library_episodes_season_rating_key", _library_episodes_season_rating_key),
+        (85, "notification_new_episode_kind", _notification_new_episode_kind),
+        (86, "library_episodes_season_rating_key", _library_episodes_season_rating_key),
     ]
 
 

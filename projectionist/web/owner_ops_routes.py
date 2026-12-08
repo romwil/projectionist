@@ -203,7 +203,7 @@ def register_owner_ops_routes(app) -> None:
         del user
         from projectionist.web.health_summary import build_health_summary
 
-        return build_health_summary(app_mod._settings(), app_mod.DATA_DIR)
+        return build_health_summary(app_mod._settings(), app_mod.DATA_DIR, db=app_mod._db())
 
     @router.get("/api/admin/logs/stream")
     async def stream_admin_logs(

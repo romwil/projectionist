@@ -57,4 +57,33 @@ test.describe("Admin → Health", () => {
     await page.getByTestId("health-open-logs").click();
     await expect(page).toHaveURL(/\/admin\/logs$/);
   });
+
+  test("arrivals line shows last seen time, source, and quiet warning when stale", async ({ page }) => {
+    const now = Date.now() / 1000;
+    await page.route("**/api/admin/health/summary", (route) =>
+      route.fulfill({
+        json: {
+          server: { version: "9.9.9", uptime_s: 3 * 86400, status: "healthy", errors_24h: 0 },
+          playing: { total: 0, engine: 0, plex: 0 },
+          disk: { path: "/data", used_percent: 42, free_bytes: 2.5e12, total_bytes: 4.0e12 },
+          backup: { latest_at: now - 3600, size_bytes: 214e6, kept: 7 },
+          arrivals: {
+            last_seen_at: now - 45 * 60,
+            last_source: "plex-events",
+            poll_interval_minutes: 15,
+            status: "warn",
+            stale: true,
+            sources: {},
+          },
+          problems: [],
+          generated_at: now,
+        },
+      }),
+    );
+    await page.goto("/admin/health");
+    const line = page.getByTestId("health-arrivals-line");
+    await expect(line).toBeVisible();
+    await expect(line).toContainText("Arrivals: last seen 45 min ago via the event stream");
+    await expect(page.getByTestId("health-arrivals-warn")).toContainText("Quiet");
+  });
 });

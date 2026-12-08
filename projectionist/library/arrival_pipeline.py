@@ -252,13 +252,13 @@ def _handle_upsert_event(
         show_key = _resolve_season_show_key(plex, item_key, fallback=fallback_show)
         if not show_key:
             raise RuntimeError(f"Season arrival {item_key} missing parent show rating key")
-        show_id = _ensure_show_in_db(db, plex, tmdb, fanart, show_key)
-        if show_id is None:
+        season_show_id = _ensure_show_in_db(db, plex, tmdb, fanart, show_key)
+        if season_show_id is None:
             return None
         episodes = plex.season_episodes(item_key)
-        _upsert_episodes_for_show(db, show_id, episodes)
-        db.update_show_episode_rollups(show_id)
-        return show_id
+        _upsert_episodes_for_show(db, season_show_id, episodes)
+        db.update_show_episode_rollups(season_show_id)
+        return season_show_id
 
     if media_type == "episode":
         fallback_show = str(
@@ -267,12 +267,12 @@ def _handle_upsert_event(
         episode, show_key = _fetch_single_episode(plex, item_key, fallback_show_key=fallback_show)
         if not show_key:
             raise RuntimeError(f"Episode arrival {item_key} missing parent show rating key")
-        show_id = _ensure_show_in_db(db, plex, tmdb, fanart, show_key)
-        if show_id is None:
+        ep_show_id = _ensure_show_in_db(db, plex, tmdb, fanart, show_key)
+        if ep_show_id is None:
             return None
-        _upsert_episodes_for_show(db, show_id, [episode])
-        db.update_show_episode_rollups(show_id)
-        return show_id
+        _upsert_episodes_for_show(db, ep_show_id, [episode])
+        db.update_show_episode_rollups(ep_show_id)
+        return ep_show_id
 
     raise RuntimeError(f"Unsupported arrival media_type={media_type!r} for key={item_key}")
 
@@ -323,6 +323,116 @@ def _invalidate_caches() -> None:
         invalidate_explore_hub_cache()
     except Exception:  # noqa: BLE001 — cache invalidation must not break arrivals
         pass
+
+
+def _show_rating_keys_for_ids(db: Database, show_ids: Sequence[int]) -> Set[str]:
+    clean_ids = sorted({int(sid) for sid in show_ids if sid is not None})
+    if not clean_ids:
+        return set()
+    placeholders = ",".join("?" for _ in clean_ids)
+    with db.connect() as conn:
+        rows = conn.execute(
+            f"SELECT rating_key FROM library_items WHERE id IN ({placeholders})",
+            tuple(clean_ids),
+        ).fetchall()
+    return {str(row["rating_key"]).strip() for row in rows if row["rating_key"]}
+
+
+def fanout_new_episode_notifications(
+    db: Database,
+    settings: Settings,
+    affected_show_ids: Sequence[int],
+    *,
+    source_label: str = "",
+    now: Optional[float] = None,
+) -> Dict[str, int]:
+    """Deliver bell-only ``new-episode`` cards to caught-up members for affected shows."""
+    if not affected_show_ids or not bool(getattr(settings, "arrivals_new_episode_cards", True)):
+        return {"delivered": 0, "deduped": 0}
+
+    from projectionist.library.feeds import feed_new_episodes_for_member
+    from projectionist.notifications.service import deliver_notification
+
+    ts = time.time() if now is None else float(now)
+    show_id_set = {int(sid) for sid in affected_show_ids if sid is not None}
+    show_key_set = _show_rating_keys_for_ids(db, list(show_id_set))
+    if not show_id_set and not show_key_set:
+        return {"delivered": 0, "deduped": 0}
+
+    users = [
+        u for u in db.list_users(limit=200) if not u.get("disabled") and str(u.get("id") or "").strip()
+    ]
+    delivered = 0
+    deduped = 0
+    for user in users:
+        uid = str(user["id"]).strip()
+        try:
+            feed = feed_new_episodes_for_member(
+                db, user_id=uid, limit=25, days=30, now=int(ts)
+            )
+        except Exception:  # noqa: BLE001 — isolate per-member errors
+            logger.debug("New-episode feed failed for user %s", uid, exc_info=True)
+            continue
+        for item in feed.get("items") or ():
+            item_id = item.get("id")
+            show_key = str(item.get("rating_key") or "").strip()
+            id_match = isinstance(item_id, int) and item_id in show_id_set
+            key_match = bool(show_key) and show_key in show_key_set
+            if not id_match and not key_match:
+                continue
+            ep_key = str(item.get("play_rating_key") or "").strip()
+            if not ep_key:
+                continue
+            if db.has_notification_for_rating_key(
+                user_id=uid, kind="new-episode", rating_key=ep_key
+            ):
+                deduped += 1
+                continue
+            show_title = str(item.get("title") or "Show").strip()
+            season = item.get("continue_season")
+            episode_num = item.get("continue_episode")
+            ep_title = str(item.get("continue_episode_title") or "").strip()
+            ep_code = (
+                f"S{season} E{episode_num}"
+                if season is not None and episode_num is not None
+                else ""
+            )
+            body_parts = [part for part in (ep_code, ep_title) if part]
+            if episode_num == 1 and not ep_title:
+                body_parts.append("season premiere")
+            body = " · ".join(body_parts) or "New episode available"
+            poster_url = str(item.get("poster_url") or "").strip() or (
+                f"/api/poster/plex/{show_key}" if show_key else None
+            )
+            payload: Dict[str, Any] = {
+                "show_rating_key": show_key or None,
+                "episode_rating_key": ep_key,
+                "season_number": season,
+                "episode_number": episode_num,
+                "episode_title": ep_title or None,
+                "source": source_label or None,
+                "path": f"/title/{show_key}" if show_key else None,
+            }
+            try:
+                res = deliver_notification(
+                    db,
+                    settings,
+                    user_id=uid,
+                    kind="new-episode",
+                    title=f"New episode of {show_title}",
+                    body=body,
+                    payload=payload,
+                    media_type="episode",
+                    rating_key=ep_key,
+                    poster_url=poster_url,
+                    allow_email=False,
+                    allow_apprise=False,
+                )
+                if res.get("notification") is not None:
+                    delivered += 1
+            except Exception:  # noqa: BLE001 — isolate per-member delivery errors
+                logger.debug("New-episode bell delivery failed for user %s", uid, exc_info=True)
+    return {"delivered": delivered, "deduped": deduped}
 
 
 def process_arrivals(
@@ -441,6 +551,21 @@ def process_arrivals(
         except Exception as exc:  # noqa: BLE001 — notifications never break arrivals
             logger.warning("Arrival notifications fan-out failed: %s", exc)
 
+    new_ep_delivered = 0
+    if upserted > 0 and affected_show_ids:
+        try:
+            source_hint = ",".join(sorted(sources)) or "unknown"
+            ep_fanout = fanout_new_episode_notifications(
+                db,
+                settings,
+                sorted(affected_show_ids),
+                source_label=source_hint,
+                now=ts,
+            )
+            new_ep_delivered = int(ep_fanout.get("delivered") or 0)
+        except Exception as exc:  # noqa: BLE001 — notifications never break arrivals
+            logger.warning("New-episode bell fan-out failed: %s", exc)
+
     elapsed_ms = int((time.monotonic() - started) * 1000)
     source_label = ",".join(sorted(sources)) or "unknown"
     logger.info(
@@ -460,6 +585,7 @@ def process_arrivals(
         "removed": removed,
         "errors": errors,
         "affected_show_ids": sorted(affected_show_ids),
+        "new_episode_notifications": new_ep_delivered,
         "ms": elapsed_ms,
     }
 

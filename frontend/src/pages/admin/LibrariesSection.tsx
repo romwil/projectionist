@@ -4,8 +4,15 @@ import { useConfirmModal } from "../../hooks/useConfirmModal";
 import useLibraryJobs from "../../hooks/useLibraryJobs.js";
 import Button from "../../components/Button";
 import InlineAlert from "../../components/InlineAlert";
+import KitRow from "../../components/kit/KitRow";
+import StatusPill from "../../components/kit/StatusPill";
 import SettingsToggle from "../../components/settings/SettingsToggle";
 import AdminExecutionCard from "../../components/AdminExecutionCard";
+import {
+  arrivalsHealthLine,
+  formatRelativeMinutes,
+  type ArrivalsHealthSummary,
+} from "../../lib/healthSummary";
 import {
   PATH_CONFLICT_HINT,
   USE_PLEX_CONFIRM,
@@ -21,7 +28,7 @@ import {
   type LibrariesHubTabId,
 } from "../../lib/librariesHub.js";
 import InvestigateShowCombobox from "../../components/InvestigateShowCombobox";
-import { api } from "../../api/client";
+import { api, getAdminHealthSummary } from "../../api/client";
 import LibrariesHubChrome from "./LibrariesHubChrome";
 import RematchStudio from "./RematchStudio";
 import RepairMiss from "./RepairMiss";
@@ -163,7 +170,43 @@ export default function LibrariesSection({
   const [hiddenRepairs, setHiddenRepairs] = useState<Set<string>>(() => new Set());
   const [sonarrPicked, setSonarrPicked] = useState<Set<string>>(() => new Set());
   const [activeTab, setActiveTab] = useState<LibrariesHubTabId>(() => resolveLibrariesHubTab(hash));
+  const [arrivalsHealth, setArrivalsHealth] = useState<ArrivalsHealthSummary | null>(null);
+  const [arrivalsNow, setArrivalsNow] = useState<number>(() => Date.now() / 1000);
+  const [showWebhookHowto, setShowWebhookHowto] = useState(false);
   const { confirm, modal } = useConfirmModal();
+
+  useEffect(() => {
+    let alive = true;
+    getAdminHealthSummary()
+      .then((body) => {
+        if (!alive || !body) return;
+        const summary = body as unknown as {
+          arrivals?: ArrivalsHealthSummary | null;
+          generated_at?: number;
+        };
+        if (summary.arrivals) setArrivalsHealth(summary.arrivals);
+        if (typeof summary.generated_at === "number") setArrivalsNow(summary.generated_at);
+      })
+      .catch(() => {
+        /* best-effort health snapshot for the Arrivals card */
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  async function updateArrivalsSetting(patch: Record<string, unknown>) {
+    updateSettings?.(patch);
+    try {
+      await persistSettings?.(patch);
+    } catch (error) {
+      setActionFeedback?.(
+        "arrivals",
+        "error",
+        (error as Error)?.message || "Could not save arrivals setting.",
+      );
+    }
+  }
 
   function formatLastSync(lastSync: any) {
     return formatLastSyncRelative(lastSync);
@@ -414,6 +457,211 @@ export default function LibrariesSection({
           id="libraries-panel-sync"
           data-testid="libraries-panel-sync"
         >
+        {(() => {
+          const pollMinutes = Number(settings?.arrivals_poll_minutes) || 15;
+          const pollEnabled = settings?.arrivals_poll_enabled !== false;
+          const eventsEnabled = settings?.arrivals_event_stream !== false;
+          const arrEnabled = settings?.arrivals_arr_poll_enabled !== false;
+          const cardsEnabled = settings?.arrivals_new_episode_cards !== false;
+          const sources = arrivalsHealth?.sources || {};
+          const pollStat = sources["plex-poll"];
+          const eventsStat = sources["plex-events"];
+          const webhookStat = sources["plex-webhook"];
+          const arrStat = sources["arr-imports"];
+          const arrConfigured =
+            arrStat?.configured ??
+            Boolean(settings?.sonarr_url || settings?.radarr_url);
+          const webhookActive = Boolean(webhookStat?.last_at != null || webhookStat?.configured);
+
+          return (
+            <>
+              <section
+                className="kit-card kit-card--rows arrivals-card"
+                data-testid="arrivals-card"
+                id="library-arrivals"
+              >
+                <KitRow
+                  title="Arrivals"
+                  description="How Projectionist hears about new episodes and films. More than one source is fine; duplicates are merged."
+                >
+                  <select
+                    className="arrivals-card-select"
+                    aria-label="Arrival poll interval"
+                    data-testid="arrivals-poll-interval"
+                    value={pollMinutes}
+                    onChange={(event) =>
+                      void updateArrivalsSetting({
+                        arrivals_poll_minutes: Number(event.target.value),
+                      })
+                    }
+                  >
+                    {[5, 10, 15, 30, 60].map((minutes) => (
+                      <option key={minutes} value={minutes}>
+                        Poll every {minutes} min
+                      </option>
+                    ))}
+                  </select>
+                </KitRow>
+
+                <div className="arrivals-source-row" data-testid="arrivals-source-plex-poll">
+                  <span className="arrivals-source-icon" aria-hidden="true">
+                    <span className="material-symbols-outlined">play_circle</span>
+                  </span>
+                  <div className="arrivals-source-copy">
+                    <p className="arrivals-source-title">Plex · polling</p>
+                    <p className="arrivals-source-meta">
+                      Every {pollMinutes} min ·{" "}
+                      {pollStat?.last_at != null
+                        ? `last ${formatRelativeMinutes(pollStat.last_at, arrivalsNow)}`
+                        : "no arrivals yet"}
+                      {pollStat?.count_24h ? ` · ${pollStat.count_24h} new` : ""}
+                    </p>
+                  </div>
+                  <div className="arrivals-source-controls">
+                    <StatusPill tone={pollEnabled ? "ok" : "mut"}>
+                      {pollEnabled ? "On" : "Off"}
+                    </StatusPill>
+                    <SettingsToggle
+                      checked={pollEnabled}
+                      onChange={(checked) =>
+                        void updateArrivalsSetting({ arrivals_poll_enabled: checked })
+                      }
+                      label={<span className="sr-only">Enable Plex polling</span>}
+                      testId="arrivals-toggle-poll"
+                      id="arrivals-toggle-poll-input"
+                    />
+                  </div>
+                </div>
+
+                <div className="arrivals-source-row" data-testid="arrivals-source-plex-events">
+                  <span className="arrivals-source-icon" aria-hidden="true">
+                    <span className="material-symbols-outlined">bolt</span>
+                  </span>
+                  <div className="arrivals-source-copy">
+                    <p className="arrivals-source-title">Plex · event stream</p>
+                    <p className="arrivals-source-meta">
+                      {eventsEnabled
+                        ? eventsStat?.last_at != null
+                          ? `Connected · last event ${formatRelativeMinutes(eventsStat.last_at, arrivalsNow)}`
+                          : "Connected · no events yet"
+                        : "Paused"}
+                    </p>
+                  </div>
+                  <div className="arrivals-source-controls">
+                    <StatusPill tone={eventsEnabled ? "ok" : "mut"}>
+                      {eventsEnabled ? "Live" : "Off"}
+                    </StatusPill>
+                    <SettingsToggle
+                      checked={eventsEnabled}
+                      onChange={(checked) =>
+                        void updateArrivalsSetting({ arrivals_event_stream: checked })
+                      }
+                      label={<span className="sr-only">Enable Plex event stream</span>}
+                      testId="arrivals-toggle-events"
+                      id="arrivals-toggle-events-input"
+                    />
+                  </div>
+                </div>
+
+                <div className="arrivals-source-row" data-testid="arrivals-source-plex-webhook">
+                  <span className="arrivals-source-icon" aria-hidden="true">
+                    <span className="material-symbols-outlined">webhook</span>
+                  </span>
+                  <div className="arrivals-source-copy">
+                    <p className="arrivals-source-title">Plex · webhook</p>
+                    <p className="arrivals-source-meta">
+                      {webhookStat?.last_at != null
+                        ? `Last event ${formatRelativeMinutes(webhookStat.last_at, arrivalsNow)}`
+                        : "Needs Plex Pass; not set up"}
+                    </p>
+                  </div>
+                  <div className="arrivals-source-controls">
+                    <StatusPill tone={webhookActive ? "ok" : "mut"}>
+                      {webhookActive ? "Active" : "Not set up"}
+                    </StatusPill>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      data-testid="arrivals-webhook-howto-btn"
+                      onClick={() => setShowWebhookHowto((prev) => !prev)}
+                    >
+                      How to
+                    </Button>
+                  </div>
+                </div>
+                {showWebhookHowto ? (
+                  <div className="arrivals-webhook-howto" data-testid="arrivals-webhook-howto">
+                    In Plex Settings → Webhooks (requires Plex Pass), add{" "}
+                    <code>/api/webhooks/plex</code> on your Projectionist address. Projectionist
+                    automatically ingests <code>library.new</code> events and merges duplicates with
+                    the event stream and poll.
+                  </div>
+                ) : null}
+
+                <div className="arrivals-source-row" data-testid="arrivals-source-arr-imports">
+                  <span className="arrivals-source-icon" aria-hidden="true">
+                    <span className="material-symbols-outlined">download</span>
+                  </span>
+                  <div className="arrivals-source-copy">
+                    <p className="arrivals-source-title">Sonarr / Radarr · imports</p>
+                    <p className="arrivals-source-meta">
+                      {arrConfigured
+                        ? `Every ${pollMinutes} min · ${
+                            arrStat?.last_at != null
+                              ? `last ${formatRelativeMinutes(arrStat.last_at, arrivalsNow)}`
+                              : "no imports yet"
+                          }`
+                        : "Connect Sonarr or Radarr to poll imports"}
+                    </p>
+                  </div>
+                  <div className="arrivals-source-controls">
+                    <StatusPill tone={arrConfigured && arrEnabled ? "ok" : "mut"}>
+                      {!arrConfigured ? "Not set up" : arrEnabled ? "On" : "Off"}
+                    </StatusPill>
+                    <SettingsToggle
+                      checked={arrEnabled}
+                      onChange={(checked) =>
+                        void updateArrivalsSetting({ arrivals_arr_poll_enabled: checked })
+                      }
+                      label={<span className="sr-only">Enable Sonarr and Radarr imports</span>}
+                      testId="arrivals-toggle-arr"
+                      id="arrivals-toggle-arr-input"
+                    />
+                  </div>
+                </div>
+              </section>
+
+              <section
+                className="kit-card kit-card--rows arrivals-card"
+                data-testid="arrivals-cards-settings"
+              >
+                <KitRow
+                  title="New episode cards"
+                  description="Only for members who are caught up, and only for episodes that aired after they finished the last one. Bell only; the weekly letter covers email."
+                >
+                  <SettingsToggle
+                    checked={cardsEnabled}
+                    onChange={(checked) =>
+                      void updateArrivalsSetting({ arrivals_new_episode_cards: checked })
+                    }
+                    label={<span className="sr-only">Enable new episode cards</span>}
+                    testId="arrivals-toggle-cards"
+                    id="arrivals-toggle-cards-input"
+                  />
+                </KitRow>
+                <KitRow
+                  title="Health"
+                  description={`${arrivalsHealthLine(arrivalsHealth, arrivalsNow)}. A source quiet for two poll intervals shows a warning here and in Admin → Health.`}
+                  testId="arrivals-health-row"
+                >
+                  <StatusPill tone={arrivalsHealth?.stale ? "warn" : "ok"}>
+                    {arrivalsHealth?.stale ? "Quiet" : "Healthy"}
+                  </StatusPill>
+                </KitRow>
+              </section>
+            </>
+          );
+        })()}
         <section className="config-section" data-testid="library-sync-card" id="library-sync">
           <h2>Sync library</h2>
           <p className="wizard-note">
