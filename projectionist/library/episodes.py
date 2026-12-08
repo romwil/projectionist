@@ -635,7 +635,25 @@ def _resolve_show(
     return None
 
 
-<<<<<<< HEAD
+_ISO_DATE_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})")
+
+
+def normalize_iso_date(value: Any) -> Optional[str]:
+    """Return a valid ``YYYY-MM-DD`` date string or ``None``."""
+    raw = str(value or "").strip()
+    if not raw:
+        return None
+    match = _ISO_DATE_RE.match(raw)
+    if not match:
+        return None
+    candidate = match.group(1)
+    try:
+        datetime.strptime(candidate, "%Y-%m-%d")
+    except ValueError:
+        return None
+    return candidate
+
+
 def _episode_api_item(
     show_title: str,
     row: Any,
@@ -664,31 +682,8 @@ def _episode_api_item(
         else 0
     )
     season_rk = str(row["season_rating_key"] or "").strip() if "season_rating_key" in row_keys else ""
-=======
-_ISO_DATE_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})")
-
-
-def normalize_iso_date(value: Any) -> Optional[str]:
-    """Return a valid ``YYYY-MM-DD`` date string or ``None``."""
-    raw = str(value or "").strip()
-    if not raw:
-        return None
-    match = _ISO_DATE_RE.match(raw)
-    if not match:
-        return None
-    candidate = match.group(1)
-    try:
-        datetime.strptime(candidate, "%Y-%m-%d")
-    except ValueError:
-        return None
-    return candidate
-
-
-def _episode_api_item(show_title: str, row: Any) -> Dict[str, Any]:
-    view_count = int(row["view_count"] or 0)
     raw_aired = str(row["aired_at"] or "").strip() or None
     air_date = normalize_iso_date(raw_aired)
->>>>>>> origin/main
     return {
         "id": int(row["id"]) if row["id"] is not None else None,
         "show_title": show_title,
@@ -705,13 +700,9 @@ def _episode_api_item(show_title: str, row: Any) -> Dict[str, Any]:
         "watched": completed,
         "unwatched": not completed,
         "file_size": int(row["file_size"] or 0),
-<<<<<<< HEAD
-        "aired_at": str(row["aired_at"] or "") or None,
-        "summary": str(row["summary"] or "").strip() if "summary" in row_keys else "",
-=======
         "aired_at": raw_aired,
         "air_date": air_date,
->>>>>>> origin/main
+        "summary": str(row["summary"] or "").strip() if "summary" in row_keys else "",
     }
 
 
@@ -920,11 +911,8 @@ def query_show_seasons(
     tvdb_id: Optional[int] = None,
     show: Optional[str] = None,
     max_episodes: int = _SHOW_SEASONS_EPISODE_CAP,
-<<<<<<< HEAD
     user_id: Optional[str] = None,
-=======
     settings: Any = None,
->>>>>>> origin/main
 ) -> Dict[str, Any]:
     """Return seasons with nested episodes for title-detail browse.
 

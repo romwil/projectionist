@@ -782,14 +782,9 @@
 
 :where(:root[data-look="new"]) .td-season-tab {
   display: inline-flex;
-<<<<<<< HEAD
-  align-items: center;
-  gap: 5px;
-=======
   flex-direction: column;
   align-items: center;
   gap: 1px;
->>>>>>> origin/main
   padding: 6px 14px;
   border-radius: 999px;
   border: 1px solid var(--border-field);
@@ -801,7 +796,12 @@
   cursor: pointer;
 }
 
-<<<<<<< HEAD
+:where(:root[data-look="new"]) .td-season-tab-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
 :where(:root[data-look="new"]) .td-season-tab-check {
   font-size: 16px;
   color: var(--success);
@@ -809,12 +809,12 @@
 
 :where(:root[data-look="new"]) .td-season-tab.is-active .td-season-tab-check {
   color: var(--accent-text);
-=======
+}
+
 :where(:root[data-look="new"]) .td-season-tab-year {
   font-size: 0.6875rem;
   font-weight: 400;
-  opacity: 0.78;
->>>>>>> origin/main
+  color: inherit;
 }
 
 :where(:root[data-look="new"]) .td-season-tab.is-active {
@@ -824,7 +824,6 @@
   font-weight: 600;
 }
 
-<<<<<<< HEAD
 :where(:root[data-look="new"]) .td-season-head {
   display: flex;
   flex-wrap: wrap;
@@ -935,7 +934,8 @@
   border: 0;
   border-top: 1px solid var(--border-subtle);
   margin: 4px 6px;
-=======
+}
+
 :where(:root[data-look="new"]) .td-episode-air-date {
   color: var(--muted);
 }
@@ -943,7 +943,6 @@
 :where(:root[data-look="new"]) .td-episode-air-future {
   color: var(--accent-ink);
   font-weight: 600;
->>>>>>> origin/main
 }
 
 :where(:root[data-look="new"]) .td-episode-list {
@@ -961,14 +960,22 @@
   border-radius: var(--radius-md, 10px);
   border: 1px solid var(--border);
   background: var(--surface);
-  transition: opacity 150ms ease;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
 }
 
 :where(:root[data-look="new"]) .td-episode-row.is-watched {
-  opacity: 0.66;
+  background: color-mix(in srgb, var(--surface) 60%, var(--bg));
+  border-color: var(--border-subtle);
+}
+
+:where(:root[data-look="new"]) .td-episode-row.is-watched .td-episode-title {
+  color: var(--muted);
 }
 
 :where(:root[data-look="new"]) .td-episode-row.is-watched .td-episode-still img {
+  opacity: 0.65;
   filter: saturate(0.5);
 }
 
@@ -1089,7 +1096,10 @@
   cursor: pointer;
   flex-shrink: 0;
   touch-action: manipulation;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
 }
 
 :where(:root[data-look="new"]) .td-episode-watched-btn.is-watched {

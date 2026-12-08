@@ -133,7 +133,9 @@ export default function TitleEpisodes({
   if (!seasons.length) return null;
 
   const panelId = `${tabsId}-panel`;
-  const selectedLabel = selectedSeason ? formatSeasonLabel(selectedSeason.season_number) : "Episodes";
+  const selectedLabel = selectedSeason
+    ? formatSeasonLabel(selectedSeason.season_number)
+    : "Episodes";
   const selectedTotal = selectedSeason?.episodes.length || selectedSeason?.episode_count || 0;
   const selectedWatched = selectedSeason
     ? selectedSeason.episodes.filter((ep) => !ep.unwatched).length
@@ -165,15 +167,12 @@ export default function TitleEpisodes({
           {seasons.map((season, index) => {
             const isSelected = selectedSeason?.season_number === season.season_number;
             const tabId = `${tabsId}-tab-${season.season_number ?? index}`;
-<<<<<<< HEAD
             const epTotal = season.episodes.length || season.episode_count || 0;
             const epWatched = season.episodes.length
               ? season.episodes.filter((ep) => !ep.unwatched).length
               : season.watched_count;
             const seasonComplete = epTotal > 0 && epWatched >= epTotal;
-=======
             const yearRange = formatSeasonAirYears(season.air_date_first, season.air_date_last);
->>>>>>> origin/main
             return (
               <button
                 key={String(season.season_number ?? index)}
@@ -186,36 +185,28 @@ export default function TitleEpisodes({
                 aria-selected={isSelected}
                 aria-controls={panelId}
                 tabIndex={isSelected ? 0 : -1}
-<<<<<<< HEAD
-                className={`td-season-tab${isSelected ? " is-active" : ""}${seasonComplete ? " is-complete" : ""}`}
-=======
                 title={yearRange || undefined}
-                className={`td-season-tab${isSelected ? " is-active" : ""}`}
->>>>>>> origin/main
+                className={`td-season-tab${isSelected ? " is-active" : ""}${seasonComplete ? " is-complete" : ""}`}
                 onClick={() => onSelectSeason(season.season_number)}
                 onKeyDown={(e) => onTabKeyDown(e, index)}
                 data-testid={`td-season-tab-${season.season_number ?? index}`}
               >
-<<<<<<< HEAD
-                {seasonComplete ? (
-                  <span
-                    className="material-symbols-outlined td-season-tab-check"
-                    aria-hidden="true"
-                  >
-                    check_circle
-                  </span>
-                ) : null}
-                <span>{formatSeasonLabel(season.season_number)}</span>
-=======
                 <span className="td-season-tab-label">
-                  {formatSeasonLabel(season.season_number)}
+                  {seasonComplete ? (
+                    <span
+                      className="material-symbols-outlined td-season-tab-check"
+                      aria-hidden="true"
+                    >
+                      check_circle
+                    </span>
+                  ) : null}
+                  <span>{formatSeasonLabel(season.season_number)}</span>
                 </span>
                 {yearRange ? (
                   <span className="td-season-tab-year" data-testid="td-season-tab-year">
                     {yearRange}
                   </span>
                 ) : null}
->>>>>>> origin/main
               </button>
             );
           })}
