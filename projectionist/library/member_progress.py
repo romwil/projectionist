@@ -280,7 +280,8 @@ def show_episode_for_member(db: Any, user_id: Any, show_item_id: int) -> Optiona
                 """
                 SELECT e.* FROM user_title_progress p
                 JOIN library_episodes e ON e.rating_key = p.rating_key
-                WHERE p.user_id = ? AND p.show_item_id = ? AND p.completed = 0 AND p.offset_ms > 0
+                WHERE p.user_id = ? AND COALESCE(p.show_item_id, e.show_item_id) = ?
+                  AND p.completed = 0 AND p.offset_ms > 0
                 ORDER BY p.last_viewed_at DESC LIMIT 1
                 """,
                 (uid, int(show_item_id)),

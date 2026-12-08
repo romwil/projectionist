@@ -210,6 +210,58 @@ test("resolveShowPrimaryResume picks next unwatched episode when show has progre
   assert.deepEqual(resolveShowPrimaryResume(active, seasons), active);
   assert.equal(formatResumeButtonLabel(active, "show"), "Resume S5 E2 · 35 min left");
 
+  // Active in-progress episode in seasons wins when detail.resume is null
+  const seasonsWithOffset = [
+    {
+      season_number: 5,
+      episodes: [
+        {
+          rating_key: "ep-s5e2",
+          season_number: 5,
+          episode_number: 2,
+          title: "Next Up",
+          unwatched: true,
+          offset_ms: 600_000,
+          duration_ms: 2_675_000,
+        },
+      ],
+    },
+  ];
+  const fromOffset = resolveShowPrimaryResume(null, seasonsWithOffset);
+  assert.equal(fromOffset?.season_number, 5);
+  assert.equal(fromOffset?.episode_number, 2);
+  assert.equal(formatResumeButtonLabel(fromOffset, "show"), "Resume S5 E2 · 35 min left");
+  assert.equal(
+    formatResumeButtonLabel(
+      { plex_rating_key: "ep-s5e2", season_number: 5, episode_number: 2, offset_ms: 300_000 },
+      "show",
+    ),
+    "Resume S5 E2",
+  );
+
+  // Fully watched show returns null ("Play"), never a stale watched episode
+  const allWatchedSeasons = [
+    {
+      season_number: 1,
+      episodes: [
+        {
+          rating_key: "ep-1",
+          season_number: 1,
+          episode_number: 1,
+          title: "Pilot",
+          unwatched: false,
+        },
+      ],
+    },
+  ];
+  assert.equal(
+    resolveShowPrimaryResume(
+      { plex_rating_key: "ep-1", season_number: 1, episode_number: 1, offset_ms: 0 },
+      allWatchedSeasons,
+    ),
+    null,
+  );
+
   // Untouched show with no progress stays null ("Play")
   const unwatchedSeasons = [
     {

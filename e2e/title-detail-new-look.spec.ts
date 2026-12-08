@@ -592,6 +592,48 @@ test.describe("Title detail redesign behind New look switch", () => {
     );
   });
 
+  test("TV show with watched progress and no resume payload plays next unwatched, renders episode stills, and rounds runtime half-up", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 960 });
+    await stubTitleApis(page, {
+      newLook: true,
+      detailPayload: { ...TV_SHOW, resume: null },
+      relations: { items: [] },
+    });
+    // Minimal valid 1x1 PNG data URI served as episode still
+    const tinyPng =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    await page.route("**/api/library/tv/seasons*", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ...SHOW_SEASONS,
+          seasons: SHOW_SEASONS.seasons.map((season) => ({
+            ...season,
+            episodes: season.episodes.map((ep) => ({
+              ...ep,
+              still_url: tinyPng,
+              duration_ms: ep.episode_number === 5 ? 2_675_000 : 3_480_000,
+              runtime_minutes: ep.episode_number === 5 ? 44 : ep.runtime_minutes,
+            })),
+          })),
+        }),
+      }),
+    );
+
+    await page.goto("/title/show/90201");
+    await expect(page.getByTestId("td-resume-btn")).toContainText("Play S2 E5");
+    await expect(page.getByTestId("td-season-tab-2")).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    const epRow = page.getByTestId("td-episode-2-5");
+    await expect(epRow.locator(".td-episode-still img")).toBeVisible();
+    await expect(epRow).toContainText("45 min");
+  });
+
   test("?season=N (the Episode breadcrumb) opens that season's tab", async ({
     page,
   }) => {
