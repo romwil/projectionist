@@ -1,19 +1,25 @@
 import { useCallback, useEffect, useState } from "react";
-import { getUserMemory, listUsers } from "../api/client";
+import {
+  getLiveWeatherAdmin,
+  getSettings,
+  getUserMemory,
+  listUsers,
+  saveLiveWeatherAdmin,
+  saveSettings,
+} from "../api/client";
 import SettingsPageHeader from "../components/settings/SettingsPageHeader";
-import SettingsPanel from "../components/settings/SettingsPanel";
 
 /**
- * Owner Youth moderation dashboard. Reviews the private memory notes Projectionist
- * keeps for a Youth-flagged account. The server (`GET /api/users/{id}/memory`)
- * is fail-closed: it only returns notes for accounts explicitly in Youth mode,
- * and only notes saved since that account entered Youth mode.
+ * Admin → Youth (design/boards/settings-admin/admin-youth.html).
+ * Youth accounts table + household Youth rules + fail-closed Youth memory review.
  */
 type YouthUser = {
   id: string;
   is_youth?: boolean;
   display_name?: string;
   preferred_name?: string;
+  curator_name?: string;
+  created_at?: number;
 };
 
 type MemoryNote = {
@@ -22,26 +28,47 @@ type MemoryNote = {
   text?: string;
 };
 
+const RATING_OPTIONS = ["G", "PG", "PG-13", "R", "TV-Y", "TV-Y7", "TV-G", "TV-PG", "TV-14"];
+
 export default function YouthReviewPage() {
   const [users, setUsers] = useState<YouthUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [statusMessage, setStatusMessage] = useState("");
   const [selected, setSelected] = useState<YouthUser | null>(null);
   const [notes, setNotes] = useState<MemoryNote[]>([]);
   const [notesLoading, setNotesLoading] = useState(false);
   const [notesError, setNotesError] = useState("");
   const [memoryEnabled, setMemoryEnabled] = useState<boolean | null>(null);
 
+  const [youthSettings, setYouthSettings] = useState<Record<string, any>>({});
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [weatherAdmin, setWeatherAdmin] = useState<Record<string, any> | null>(null);
+  const [savingWeather, setSavingWeather] = useState(false);
+
   useEffect(() => {
     let cancelled = false;
-    listUsers()
-      .then((data) => {
+    Promise.all([
+      listUsers(),
+      getSettings().catch(() => null),
+      getLiveWeatherAdmin().catch(() => null),
+    ])
+      .then(([userData, settingsData, weatherData]) => {
         if (cancelled) return;
-        const all = ((data?.items || data || []) as YouthUser[]);
+        const all = (userData?.items || userData || []) as YouthUser[];
         setUsers(all.filter((u) => u.is_youth));
+        if (settingsData && typeof settingsData === "object") {
+          setYouthSettings((settingsData as Record<string, any>).youth || {});
+        }
+        if (weatherData && typeof weatherData === "object") {
+          setWeatherAdmin(weatherData as Record<string, any>);
+        }
         setError("");
       })
-      .catch((err: unknown) => !cancelled && setError(err instanceof Error ? err.message : "Could not load accounts."))
+      .catch(
+        (err: unknown) =>
+          !cancelled && setError(err instanceof Error ? err.message : "Could not load accounts."),
+      )
       .finally(() => !cancelled && setLoading(false));
     return () => {
       cancelled = true;
@@ -58,65 +85,320 @@ export default function YouthReviewPage() {
       setNotes((data?.notes || []) as MemoryNote[]);
       setMemoryEnabled(typeof data?.memory_enabled === "boolean" ? data.memory_enabled : null);
     } catch (err: any) {
-      setNotesError(err instanceof Error ? err.message : "Could not load memory for this account.");
+      setNotesError(
+        err instanceof Error ? err.message : "Could not load memory for this account.",
+      );
     } finally {
       setNotesLoading(false);
     }
   }, []);
 
+  async function updateYouthSetting(patch: Record<string, unknown>, message: string) {
+    const next = { ...youthSettings, ...patch };
+    setYouthSettings(next);
+    setSavingSettings(true);
+    setStatusMessage("");
+    try {
+      await saveSettings({ youth: next });
+      setStatusMessage(message);
+    } catch (err: unknown) {
+      setStatusMessage(err instanceof Error ? err.message : "Could not save Youth setting.");
+    } finally {
+      setSavingSettings(false);
+    }
+  }
+
+  async function toggleWeatherYouthHeadlines() {
+    if (!weatherAdmin || savingWeather) return;
+    const nextValue = !weatherAdmin.youth_headlines;
+    setSavingWeather(true);
+    setStatusMessage("");
+    try {
+      const updated = (await saveLiveWeatherAdmin({ youth_headlines: nextValue })) as Record<
+        string,
+        any
+      >;
+      setWeatherAdmin((prev) => ({ ...(prev || {}), ...updated, youth_headlines: nextValue }));
+      setStatusMessage(
+        nextValue
+          ? "Youth members can see news headlines on the Weather Channel."
+          : "Youth members do not see news headlines on the Weather Channel.",
+      );
+    } catch (err: unknown) {
+      setStatusMessage(err instanceof Error ? err.message : "Could not save Weather headlines.");
+    } finally {
+      setSavingWeather(false);
+    }
+  }
+
+  const maxRating = String(youthSettings?.max_content_rating || "PG-13");
+  const youthMemoryOn = Boolean(youthSettings?.memory_enabled);
+
   return (
     <div className="dash-page settings-stack" data-testid="youth-review-page">
       <SettingsPageHeader title="Youth" testId="youth-review-header">
-        Review curator notes saved for Youth-flagged accounts since Youth mode started.
+        Youth-safe accounts: what they see, and what they have to ask for.
       </SettingsPageHeader>
 
-      <SettingsPanel>
-        <p className="youth-review-guard" data-testid="youth-review-guard">
-          Review is limited to accounts flagged as <strong>Youth</strong>, and only shows curator
-          notes saved after the account entered Youth mode. Turning Youth mode on never opens memory
-          from before. Curator memory for Youth accounts is off unless you turn it on in{" "}
-          <strong>Members</strong>, so this list is usually empty. In the app, adult members&rsquo;
-          private memory is not shown to owners. A full household backup, or access to the server
-          itself, does contain everyone&rsquo;s data. Set an account to Youth mode from{" "}
-          <strong>Members</strong>.
+      {statusMessage ? (
+        <p className="status status-success" data-testid="youth-settings-status">
+          {statusMessage}
         </p>
-      </SettingsPanel>
+      ) : null}
 
-      <SettingsPanel title="Youth accounts">
+      <section className="ay-card ay-card-mb" data-testid="youth-accounts-card">
+        <p className="ay-ch">Youth accounts</p>
         {loading ? (
-          <p className="status status-secondary">Loading accounts…</p>
+          <p className="ay-empty">Loading accounts…</p>
         ) : error ? (
-          <p className="dash-panel-error">{error}</p>
+          <p className="dash-panel-error ay-empty">{error}</p>
         ) : !users.length ? (
-          <p className="dash-empty" data-testid="youth-review-empty">
-            No Youth-flagged accounts yet. Flag an account as Youth in Household to review its memory here.
+          <p className="ay-empty" data-testid="youth-review-empty">
+            No Youth-flagged accounts yet. Flag an account as Youth in Members to manage it here.
           </p>
         ) : (
-          <div className="youth-review">
-            <nav aria-label="Youth accounts">
-              {users.map((user) => (
-                <button
-                  key={user.id}
-                  type="button"
-                  className={`youth-review-user ${selected?.id === user.id ? "is-active" : ""}`}
-                  data-testid={`youth-review-user-${user.id}`}
-                  onClick={() => loadNotes(user)}
-                >
-                  <strong>{user.display_name || user.preferred_name || user.id}</strong>
-                </button>
+          <div className="ay-tbl-wrap">
+            <table className="ay-tbl" data-testid="youth-accounts-table">
+              <thead>
+                <tr>
+                  <th>Member</th>
+                  <th>Films up to</th>
+                  <th>TV up to</th>
+                  <th>Curator</th>
+                  <th>Can ask the curator</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {users.map((user) => {
+                  const name = user.display_name || user.preferred_name || user.id;
+                  const initial = name.charAt(0).toUpperCase();
+                  return (
+                    <tr key={user.id} data-testid={`youth-account-row-${user.id}`}>
+                      <td>
+                        <div className="ay-who">
+                          <span className="ay-av ay-av-youth" aria-hidden="true">
+                            {initial}
+                          </span>
+                          <div className="ay-who-meta">
+                            <strong>{name}</strong>
+                            <span className="ay-who-sub">Youth-safe · up to {maxRating}</span>
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        <select
+                          className="ay-sel"
+                          aria-label={`Film rating cap for ${name}`}
+                          value={maxRating}
+                          disabled
+                          title="Per-member film rating cap — Coming soon"
+                        >
+                          <option value={maxRating}>{maxRating}</option>
+                        </select>
+                      </td>
+                      <td>
+                        <select
+                          className="ay-sel"
+                          aria-label={`TV rating cap for ${name}`}
+                          value="TV-PG"
+                          disabled
+                          title="Per-member TV rating cap — Coming soon"
+                        >
+                          <option value="TV-PG">TV-PG</option>
+                        </select>
+                      </td>
+                      <td className="ay-muted">{user.curator_name || "Household default"}</td>
+                      <td>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={true}
+                          aria-label={`Can ask the curator (${name})`}
+                          className="kit-switch is-on"
+                          disabled
+                          title="Per-member curator chat toggle — Coming soon"
+                        />
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className={`ghost youth-review-user ${selected?.id === user.id ? "is-active" : ""}`}
+                          data-testid={`youth-review-user-${user.id}`}
+                          onClick={() => loadNotes(user)}
+                        >
+                          Review memory
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <div className="ay-g2">
+        <section className="ay-card" data-testid="youth-rules-card">
+          <p className="ay-ch">Rules for every youth member</p>
+
+          <div className="ay-row">
+            <div className="ay-row-copy">
+              <label className="ay-row-title" htmlFor="youth-max-rating-select">
+                Maximum content rating
+              </label>
+              <p className="ay-row-desc">
+                Unrated titles and anything above this cap stay hidden (fail-closed).
+              </p>
+            </div>
+            <select
+              id="youth-max-rating-select"
+              className="ay-sel"
+              data-testid="youth-max-rating"
+              value={maxRating}
+              disabled={savingSettings}
+              onChange={(event) => {
+                const nextRating = event.target.value;
+                void updateYouthSetting(
+                  { max_content_rating: nextRating },
+                  `Youth max rating set to ${nextRating}.`,
+                );
+              }}
+            >
+              {RATING_OPTIONS.map((rating) => (
+                <option key={rating} value={rating}>
+                  {rating}
+                </option>
               ))}
-            </nav>
-            <section data-testid="youth-review-notes">
+            </select>
+          </div>
+
+          <div className="ay-row">
+            <div className="ay-row-copy">
+              <p className="ay-row-title">Curator memory for Youth accounts</p>
+              <p className="ay-row-desc">
+                Off by default. When on, notes saved since Youth mode started can be reviewed here.
+              </p>
+            </div>
+            <div className="ay-row-actions">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={youthMemoryOn}
+                aria-label="Curator memory for Youth accounts"
+                data-testid="youth-memory-toggle"
+                className={`kit-switch ${youthMemoryOn ? "is-on" : ""}`}
+                disabled={savingSettings}
+                onClick={() =>
+                  void updateYouthSetting(
+                    { memory_enabled: !youthMemoryOn },
+                    !youthMemoryOn ? "Youth memory is on." : "Youth memory is off.",
+                  )
+                }
+              />
+            </div>
+          </div>
+
+          <div className="ay-row">
+            <div className="ay-row-copy">
+              <p className="ay-row-title">Ask before anything above their rating</p>
+              <p className="ay-row-desc">The request comes to you in the bell.</p>
+            </div>
+            <div className="ay-row-actions">
+              <span className="ay-coming-soon">Coming soon</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={false}
+                aria-label="Ask before anything above their rating"
+                className="kit-switch"
+                disabled
+              />
+            </div>
+          </div>
+
+          <div className="ay-row">
+            <div className="ay-row-copy">
+              <p className="ay-row-title">Live channels</p>
+              <p className="ay-row-desc">
+                Only channels where every programme fits their rating.
+              </p>
+            </div>
+            <div className="ay-row-actions">
+              <span className="ay-coming-soon">Coming soon</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={false}
+                aria-label="Live channels youth filter"
+                className="kit-switch"
+                disabled
+              />
+            </div>
+          </div>
+
+          <div className="ay-row">
+            <div className="ay-row-copy">
+              <p className="ay-row-title">Weather headlines</p>
+              <p className="ay-row-desc">
+                Youth members can see news headlines on the Weather Channel.
+              </p>
+            </div>
+            <div className="ay-row-actions">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={Boolean(weatherAdmin?.youth_headlines)}
+                aria-label="Weather headlines for youth members"
+                data-testid="youth-weather-headlines-toggle"
+                className={`kit-switch ${weatherAdmin?.youth_headlines ? "is-on" : ""}`}
+                disabled={
+                  savingWeather || !weatherAdmin || weatherAdmin?.headlines_enabled === false
+                }
+                onClick={() => void toggleWeatherYouthHeadlines()}
+              />
+            </div>
+          </div>
+        </section>
+
+        <div className="ay-stack">
+          <section className="ay-card" data-testid="youth-requests-card">
+            <p className="ay-ch">Requests</p>
+            <div className="ay-row">
+              <div className="ay-row-copy">
+                <p className="ay-row-title">Rating exception requests</p>
+                <p className="ay-row-desc">
+                  Allow-once approvals when a youth member asks for a title above their cap.
+                </p>
+              </div>
+              <span className="ay-coming-soon">Coming soon</span>
+            </div>
+            <div className="ay-row">
+              <div className="ay-row-copy">
+                <p className="ay-row-title">Last 7 days</p>
+                <p className="ay-row-desc">Weekly watch-time and request totals for Youth accounts.</p>
+              </div>
+              <span className="ay-coming-soon">Coming soon</span>
+            </div>
+          </section>
+
+          <section className="ay-card" data-testid="youth-review-notes">
+            <p className="ay-ch">Curator memory review</p>
+            <div className="ay-notes-panel">
               {!selected ? (
-                <p className="status status-secondary">Select a Youth account to review its memory.</p>
+                <p className="ay-muted">
+                  Select a Youth account above to review curator notes saved since Youth mode
+                  started.
+                </p>
               ) : notesLoading ? (
-                <p className="status status-secondary">Loading memory…</p>
+                <p className="ay-muted">Loading memory…</p>
               ) : notesError ? (
                 <p className="dash-panel-error">{notesError}</p>
               ) : !notes.length ? (
-                <p className="dash-empty" data-testid="youth-review-notes-empty">
-                  No memory notes saved for {selected.display_name || "this account"} since Youth mode
-                  started.
+                <p className="ay-muted" data-testid="youth-review-notes-empty">
+                  No memory notes saved for {selected.display_name || "this account"} since Youth
+                  mode started.
                   {memoryEnabled === false ? " Curator memory is off for Youth accounts." : ""}
                 </p>
               ) : (
@@ -127,10 +409,16 @@ export default function YouthReviewPage() {
                   </article>
                 ))
               )}
-            </section>
-          </div>
-        )}
-      </SettingsPanel>
+            </div>
+            <p className="ay-guard-text youth-review-guard" data-testid="youth-review-guard">
+              Review is limited to accounts flagged as <strong>Youth</strong>, and only shows
+              curator notes saved after the account entered Youth mode. Turning Youth mode on never
+              opens memory from before. Adult members&rsquo; private memory is never shown to
+              owners.
+            </p>
+          </section>
+        </div>
+      </div>
     </div>
   );
 }
