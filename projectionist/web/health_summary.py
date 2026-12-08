@@ -138,10 +138,150 @@ def recent_problems(*, now: float, reader: Optional[Callable[..., Dict[str, Any]
     return out
 
 
+def _arrivals_summary(
+    settings: Any,
+    data_dir: Optional[Path],
+    *,
+    db: Optional[Any],
+    now: float,
+    uptime_s: float,
+) -> Dict[str, Any]:
+    """Newest arrival timestamp, per-source breakdown, and quiet-source warning."""
+    raw_poll = getattr(settings, "arrivals_poll_minutes", 15)
+    try:
+        poll_minutes = max(5, min(60, int(raw_poll)))
+    except (TypeError, ValueError):
+        poll_minutes = 15
+    warn_after_s = 2 * poll_minutes * 60
+
+    plex_configured = bool(
+        str(getattr(settings, "plex_url", "") or "").strip()
+        and str(getattr(settings, "plex_token", "") or "").strip()
+    )
+    arr_configured = bool(
+        (
+            str(getattr(settings, "sonarr_url", "") or "").strip()
+            and str(getattr(settings, "sonarr_api_key", "") or "").strip()
+        )
+        or (
+            str(getattr(settings, "radarr_url", "") or "").strip()
+            and str(getattr(settings, "radarr_api_key", "") or "").strip()
+        )
+    )
+
+    last_seen_at: Optional[float] = None
+    last_source: Optional[str] = None
+    per_source: Dict[str, Dict[str, Any]] = {}
+
+    db_handle = db
+    if db_handle is None and data_dir is not None:
+        db_path = Path(data_dir) / "projectionist.db"
+        if db_path.exists():
+            try:
+                from projectionist.library.db import Database
+
+                db_handle = Database(db_path)
+            except Exception:  # noqa: BLE001
+                logger.debug("health summary: database unavailable for arrivals", exc_info=True)
+                db_handle = None
+
+    if db_handle is not None:
+        try:
+            cutoff_24h = now - PROBLEM_WINDOW_S
+            with db_handle.connect() as conn:
+                latest = conn.execute(
+                    "SELECT source, processed_at FROM arrival_events "
+                    "ORDER BY processed_at DESC LIMIT 1"
+                ).fetchone()
+                if latest is not None and latest["processed_at"] is not None:
+                    last_seen_at = float(latest["processed_at"])
+                    last_source = str(latest["source"] or "").strip() or None
+                rows = conn.execute(
+                    """
+                    SELECT
+                        source,
+                        MAX(processed_at) AS last_at,
+                        SUM(CASE WHEN processed_at >= ? THEN 1 ELSE 0 END) AS count_24h
+                    FROM arrival_events
+                    GROUP BY source
+                    """,
+                    (cutoff_24h,),
+                ).fetchall()
+                for row in rows:
+                    src = str(row["source"] or "").strip()
+                    if not src:
+                        continue
+                    per_source[src] = {
+                        "last_at": float(row["last_at"]) if row["last_at"] is not None else None,
+                        "count_24h": int(row["count_24h"] or 0),
+                    }
+        except Exception:  # noqa: BLE001
+            logger.debug("health summary: arrival_events unavailable", exc_info=True)
+
+    sonarr_stat = per_source.get("sonarr") or {}
+    radarr_stat = per_source.get("radarr") or {}
+    arr_times = [t for t in (sonarr_stat.get("last_at"), radarr_stat.get("last_at")) if t is not None]
+    arr_last_at = max(arr_times) if arr_times else None
+    arr_count_24h = int(sonarr_stat.get("count_24h") or 0) + int(radarr_stat.get("count_24h") or 0)
+
+    webhook_stat = per_source.get("plex-webhook") or {}
+    webhook_configured = bool(
+        webhook_stat.get("last_at") is not None
+        or str(getattr(settings, "webhook_secret", "") or "").strip()
+    )
+
+    if not plex_configured:
+        status = "idle"
+        stale = False
+    elif uptime_s > warn_after_s and (
+        last_seen_at is None or (now - last_seen_at) > warn_after_s
+    ):
+        status = "warn"
+        stale = True
+    else:
+        status = "healthy"
+        stale = False
+
+    return {
+        "last_seen_at": last_seen_at,
+        "last_source": last_source,
+        "poll_interval_minutes": poll_minutes,
+        "warn_after_seconds": warn_after_s,
+        "status": status,
+        "stale": stale,
+        "sources": {
+            "plex-poll": {
+                "last_at": (per_source.get("plex-poll") or {}).get("last_at"),
+                "count_24h": int((per_source.get("plex-poll") or {}).get("count_24h") or 0),
+                "enabled": bool(getattr(settings, "arrivals_poll_enabled", True)),
+                "configured": plex_configured,
+            },
+            "plex-events": {
+                "last_at": (per_source.get("plex-events") or {}).get("last_at"),
+                "count_24h": int((per_source.get("plex-events") or {}).get("count_24h") or 0),
+                "enabled": bool(getattr(settings, "arrivals_event_stream", True)),
+                "configured": plex_configured,
+            },
+            "plex-webhook": {
+                "last_at": webhook_stat.get("last_at"),
+                "count_24h": int(webhook_stat.get("count_24h") or 0),
+                "configured": webhook_configured,
+            },
+            "arr-imports": {
+                "last_at": arr_last_at,
+                "count_24h": arr_count_24h,
+                "enabled": bool(getattr(settings, "arrivals_arr_poll_enabled", True)),
+                "configured": arr_configured,
+            },
+        },
+    }
+
+
 def build_health_summary(
     settings: Any,
     data_dir: Optional[Path],
     *,
+    db: Optional[Any] = None,
     now: Optional[float] = None,
     uptime_s: Optional[float] = None,
     plex_counter: Callable[[Any], Optional[int]] = _plex_session_count,
@@ -152,12 +292,16 @@ def build_health_summary(
         from projectionist.web.runtime_metrics import _STARTED_AT
 
         uptime_s = now - _STARTED_AT
+    resolved_uptime = float(uptime_s or 0.0)
     problems = recent_problems(now=now, reader=log_reader)
     return {
-        "server": _server_card(float(uptime_s or 0.0), problems),
+        "server": _server_card(resolved_uptime, problems),
         "playing": _playing_card(settings, now=now, plex_counter=plex_counter),
         "disk": _disk_card(settings, data_dir),
         "backup": _backup_card(data_dir),
+        "arrivals": _arrivals_summary(
+            settings, data_dir, db=db, now=now, uptime_s=resolved_uptime
+        ),
         "problems": problems,
         "generated_at": now,
     }
