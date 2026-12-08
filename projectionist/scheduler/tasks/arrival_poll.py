@@ -6,6 +6,7 @@ import logging
 from typing import Any, Callable, Dict
 
 from projectionist.config_store import Settings, load_merged_settings
+from projectionist.library.arrival_sources.arr_imports import poll_arr_imports
 from projectionist.library.arrival_sources.plex_poll import poll_plex_arrivals
 from projectionist.library.db import Database
 from projectionist.scheduler.engine import IdleScheduler, TaskDefinition
@@ -38,11 +39,23 @@ async def run(
 
     result = poll_plex_arrivals(db, settings)
     count = int(result.get("processed") or 0)
-    return {
+
+    arr_result: Dict[str, Any] = {}
+    if not should_stop() and (
+        (settings.sonarr_url and settings.sonarr_api_key)
+        or (settings.radarr_url and settings.radarr_api_key)
+    ):
+        arr_result = poll_arr_imports(db, settings)
+        count += int(arr_result.get("processed") or 0)
+
+    out: Dict[str, Any] = {
         "status": result.get("status", "completed"),
         "count": count,
         **result,
     }
+    if arr_result:
+        out["arr_imports"] = arr_result
+    return out
 
 
 def register(scheduler: IdleScheduler) -> None:
