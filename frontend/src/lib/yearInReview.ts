@@ -195,6 +195,64 @@ export const YIR_CARD_IDS = [
 
 export type YearInReviewCardId = (typeof YIR_CARD_IDS)[number];
 
+/**
+ * Filter canonical cards down to those backed by real payload data so a missing
+ * or empty section is skipped cleanly rather than rendering blank cards.
+ */
+export function getAvailableYirCardIds(cards: JsParam): YearInReviewCardId[] {
+  if (!cards || typeof cards !== "object") return [];
+  const available: YearInReviewCardId[] = [];
+  if (cards.overview && typeof cards.overview === "object") {
+    available.push("overview");
+  }
+  const tt = cards.top_titles;
+  if (
+    tt &&
+    typeof tt === "object" &&
+    ((Array.isArray(tt.items) && tt.items.length > 0) ||
+      Number(tt.total_movies) > 0 ||
+      Number(tt.total_episodes) > 0)
+  ) {
+    available.push("top_titles");
+  }
+  const gs = cards.genre_shift;
+  if (
+    gs &&
+    typeof gs === "object" &&
+    ((Array.isArray(gs.genres) && gs.genres.length > 0) || Boolean(gs.top_genre))
+  ) {
+    available.push("genre_shift");
+  }
+  const ln = cards.live_nights;
+  if (
+    ln &&
+    typeof ln === "object" &&
+    (Number(ln.live_nights) > 0 || Number(ln.live_hours) > 0 || Boolean(ln.top_channel))
+  ) {
+    available.push("live_nights");
+  }
+  const hh = cards.household_together;
+  if (
+    hh &&
+    typeof hh === "object" &&
+    (Number(hh.household_hours) > 0 ||
+      Number(hh.together_nights) > 0 ||
+      Number(hh.household_titles_count) > 0)
+  ) {
+    available.push("household_together");
+  }
+  const ny = cards.next_year;
+  if (
+    ny &&
+    typeof ny === "object" &&
+    Array.isArray(ny.recommendations) &&
+    ny.recommendations.length > 0
+  ) {
+    available.push("next_year");
+  }
+  return available;
+}
+
 export const YIR_CARD_TITLES: Record<YearInReviewCardId, string> = {
   overview: "Your year at the pictures",
   top_titles: "Top titles",

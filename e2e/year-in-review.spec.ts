@@ -430,4 +430,63 @@ test.describe("Year in Review (/year-in-review)", () => {
     await expect(page.getByTestId("yir-empty")).toBeVisible();
     await expect(page.getByTestId("yir-empty")).toContainText("Quiet year so far");
   });
+
+  test("skips cards missing from the payload and supports Add all three to a list on Card 6", async ({
+    page,
+  }) => {
+    await setupSignedInSession(page, { theme: "lights_down" });
+    const full = buildMockYearInReviewPayload(2026);
+    const partialPayload = {
+      ...full,
+      cards: {
+        overview: full.cards.overview,
+        top_titles: full.cards.top_titles,
+        genre_shift: full.cards.genre_shift,
+        live_nights: { live_nights: 0, live_hours: 0, top_channel: "" },
+        household_together: null,
+        next_year: full.cards.next_year,
+      },
+    };
+    await page.route("**/api/year-in-review/2026", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(partialPayload),
+      });
+    });
+
+    const createdItems: Array<Record<string, unknown>> = [];
+    await page.route("**/api/lists", async (route) => {
+      if (route.request().method() === "POST") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ id: "list-next-year-2027", title: "Next year (2027)" }),
+        });
+        return;
+      }
+      await route.fallback();
+    });
+    await page.route("**/api/lists/list-next-year-2027/items", async (route) => {
+      createdItems.push(route.request().postDataJSON());
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: true }),
+      });
+    });
+
+    await page.goto("/year-in-review/2026");
+    await expect(page.getByTestId("yir-meta-crumb")).toHaveText("2026 · Alex · 1 of 4");
+    await expect(page.getByTestId("yir-progress-dashes").getByRole("tab")).toHaveCount(4);
+
+    // Jump directly to card 4 of 4 (Next year) since live_nights & household_together were skipped
+    await page.getByTestId("yir-dash-4").click();
+    await expect(page.getByTestId("yir-card-next-year")).toBeVisible();
+    await expect(page.getByTestId("yir-meta-crumb")).toHaveText("2026 · Alex · 4 of 4");
+
+    await page.getByTestId("yir-add-all-to-list").click();
+    await expect(page.getByTestId("yir-open-created-list")).toBeVisible();
+    expect(createdItems).toHaveLength(3);
+  });
 });
