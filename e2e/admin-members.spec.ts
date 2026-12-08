@@ -5,7 +5,11 @@ import { completeOnboardingViaApi } from "./fixtures/helpers";
 // Admin → Members (design/boards/settings-admin/admin-members): Member, Curator,
 // Last sign-in, Status and an overflow menu; pending invites are rows.
 
-const now = Date.now() / 1000;
+// Pin the browser clock to midday so `now - 7200` always falls on the same
+// calendar day as `now` (otherwise runs between 00:00 and 01:59 UTC format as
+// "Yesterday" instead of "2 h ago").
+const FIXED_NOW = new Date(2026, 11, 4, 15, 0, 0);
+const now = FIXED_NOW.getTime() / 1000;
 const users = [
   {
     id: "member-a",
@@ -32,6 +36,7 @@ test.describe("Admin → Members", () => {
     resetMockCertifications();
     await completeOnboardingViaApi(request);
     await mockCuratorApis(page);
+    await page.clock.setFixedTime(FIXED_NOW);
     await page.setViewportSize({ width: 1440, height: 900 });
     // The e2e server is single-user; the table shows when household login is on.
     await page.route("**/api/settings", async (route) => {

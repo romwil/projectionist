@@ -4,6 +4,7 @@ import { getAdminHealthSummary } from "../api/client";
 import KitRow from "../components/kit/KitRow";
 import StatusPill from "../components/kit/StatusPill";
 import {
+  arrivalsHealthLine,
   formatBackupWhen,
   formatBytes,
   formatProblemTime,
@@ -53,7 +54,7 @@ function HealthSummaryCards() {
     ) : null;
   }
 
-  const { server, playing, disk, backup, problems } = summary;
+  const { server, playing, disk, backup, arrivals, problems } = summary;
   return (
     <>
       <div className="health-cards" data-testid="health-cards">
@@ -94,6 +95,17 @@ function HealthSummaryCards() {
           </div>
         </div>
       </div>
+
+      {arrivals ? (
+        <div className="health-arrivals-line" data-testid="health-arrivals-line">
+          <span>{arrivalsHealthLine(arrivals, summary.generated_at)}</span>
+          {arrivals.stale ? (
+            <StatusPill tone="warn" testId="health-arrivals-warn">
+              Quiet
+            </StatusPill>
+          ) : null}
+        </div>
+      ) : null}
 
       <section className="kit-card kit-card--rows health-problems" data-testid="health-problems">
         <KitRow title="Recent problems" description="The last 24 hours, newest first">

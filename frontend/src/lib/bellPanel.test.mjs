@@ -26,6 +26,17 @@ describe("bell panel: For you", () => {
     const arrival = bellItemView({ id: "b", kind: "arrival", poster_url: "/p.jpg", title: "New" });
     assert.equal(arrival.posterUrl, "/p.jpg");
     assert.equal(arrival.icon, "movie");
+    const newEp = bellItemView({
+      id: "b2",
+      kind: "new-episode",
+      poster_url: "/ep.jpg",
+      title: "New episode of Placeholder Show",
+      body: "S1 E3 · Placeholder Episode",
+      payload: { path: "/title/rk-show-1" },
+    });
+    assert.equal(newEp.posterUrl, "/ep.jpg");
+    assert.equal(newEp.icon, "tv");
+    assert.equal(newEp.href, "/title/rk-show-1");
   });
 
   it("is unread until read or dismissed, and only links to app paths", () => {

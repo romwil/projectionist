@@ -16,6 +16,7 @@ def register_setup_routes(app):
     from projectionist.web.setup import (
         merge_live_settings_payload,
         merge_youth_settings_payload,
+        preserve_arrivals_settings,
         preserve_engine_settings,
         preserve_mcp_remote,
         preserve_network_settings,
@@ -261,6 +262,7 @@ def register_setup_routes(app):
         merge_youth_settings_payload(payload, existing, merged)
         merge_live_settings_payload(payload, existing, merged)
         preserve_omitted_ask_delete_confirmation(payload, existing, merged)
+        preserve_arrivals_settings(payload, existing, merged)
         preserve_engine_settings(payload, existing, merged)
         preserve_network_settings(payload, existing, merged)
         preserve_require_totp(payload, existing, merged)

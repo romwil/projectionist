@@ -1,0 +1,114 @@
+/* ── Admin → Libraries → Arrivals card & Admin → Health arrivals line ──── */
+.health-arrivals-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: -6px 0 18px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.arrivals-card {
+  margin-bottom: 18px;
+}
+
+.arrivals-card-select {
+  min-width: 170px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-field);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+}
+
+.arrivals-source-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.arrivals-source-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent-ink);
+  flex: none;
+}
+
+.arrivals-source-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.arrivals-source-title {
+  display: block;
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.arrivals-source-meta {
+  display: block;
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.arrivals-source-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+}
+
+.arrivals-source-controls .settings-toggle-field {
+  margin: 0;
+}
+
+.arrivals-webhook-howto {
+  margin: 0 20px 14px 68px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.arrivals-webhook-howto code {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+@media (max-width: 680px) {
+  .arrivals-source-row {
+    flex-wrap: wrap;
+    padding: 12px 16px;
+  }
+
+  .arrivals-source-controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .arrivals-webhook-howto {
+    margin: 0 16px 12px;
+  }
+}

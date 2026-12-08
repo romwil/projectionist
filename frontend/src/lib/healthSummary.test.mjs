@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  arrivalsHealthLine,
+  formatArrivalsSourceName,
   formatBytes,
   formatProblemTime,
+  formatRelativeMinutes,
   formatUptime,
   playingSentence,
   problemLevelLabel,
@@ -33,4 +36,44 @@ test("problem times: clock today, Yesterday before", () => {
   assert.equal(formatProblemTime(new Date(2026, 11, 3, 21, 12, 0).getTime() / 1000, now), "Yesterday 21:12");
   assert.equal(problemLevelLabel("WARNING"), "WARN");
   assert.equal(problemLevelLabel("CRITICAL"), "ERROR");
+});
+
+test("arrivals health line formats relative time and friendly source names", () => {
+  const now = 1_765_000_000;
+  assert.equal(formatArrivalsSourceName("plex-events"), "the event stream");
+  assert.equal(formatArrivalsSourceName("plex-poll"), "Plex poll");
+  assert.equal(formatArrivalsSourceName("plex-webhook"), "Plex webhook");
+  assert.equal(formatArrivalsSourceName("sonarr"), "Sonarr");
+  assert.equal(formatRelativeMinutes(now - 30, now), "just now");
+  assert.equal(formatRelativeMinutes(now - 12 * 60, now), "12 min ago");
+  assert.equal(formatRelativeMinutes(now - 2 * 3600, now), "2 hours ago");
+  assert.equal(formatRelativeMinutes(null, now), "never");
+  assert.equal(
+    arrivalsHealthLine(
+      {
+        last_seen_at: now - 120,
+        last_source: "plex-events",
+        poll_interval_minutes: 15,
+        status: "healthy",
+        stale: false,
+        sources: {},
+      },
+      now,
+    ),
+    "Arrivals: last seen 2 min ago via the event stream",
+  );
+  assert.equal(
+    arrivalsHealthLine(
+      {
+        last_seen_at: null,
+        last_source: null,
+        poll_interval_minutes: 15,
+        status: "idle",
+        stale: false,
+        sources: {},
+      },
+      now,
+    ),
+    "Arrivals: none seen yet",
+  );
 });
