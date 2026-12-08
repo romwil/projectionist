@@ -1,0 +1,254 @@
+/* Admin Live, Lobby & Weather, and Seerr board kit
+   (design/boards/settings-admin/admin-live.html, admin-lobby.html, admin-seerr.html).
+   Tokens only — no hardcoded hex literals. */
+
+.lls-top-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin: 0 0 16px;
+}
+
+.lls-g2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.lls-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.lls-card {
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.lls-card-mb {
+  margin-bottom: 18px;
+}
+
+.lls-ch {
+  margin: 0;
+  padding: 14px 20px 6px;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.lls-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.lls-card > .lls-row:first-child,
+.lls-ch + .lls-row {
+  border-top: 0;
+}
+
+.lls-row-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.lls-row-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.lls-row-desc {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.lls-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.lls-coming-soon {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.lls-inp {
+  height: 38px;
+  width: 240px;
+  max-width: 100%;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-field);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+
+.lls-inp-mono {
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.lls-sel {
+  height: 38px;
+  min-width: 160px;
+  max-width: 100%;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-field);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+
+.lls-tbl-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.lls-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.lls-tbl th {
+  text-align: left;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 600;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--border-subtle);
+  white-space: nowrap;
+}
+
+.lls-tbl td {
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: middle;
+  color: var(--text);
+}
+
+.lls-tbl tr:last-child td {
+  border-bottom: 0;
+}
+
+.lls-chn {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 20px;
+  color: var(--accent-ink);
+  display: inline-block;
+  min-width: 32px;
+}
+
+.lls-muted {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.lls-ptabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.lls-ptab {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill, 999px);
+  display: inline-flex;
+  align-items: center;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.lls-ptab.is-on {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.lls-panel-pad {
+  padding: 14px 20px 18px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.lls-weather-wrap {
+  padding: 8px 20px 20px;
+}
+
+.lls-weather-wrap .service-card,
+.lls-weather-wrap .config-section {
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  background: transparent;
+}
+
+.lls-secret-slot {
+  min-width: 220px;
+  max-width: 100%;
+}
+
+@media (max-width: 960px) {
+  .lls-g2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .lls-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 14px 16px;
+  }
+
+  .lls-row-actions {
+    width: 100%;
+  }
+
+  .lls-inp,
+  .lls-sel,
+  .lls-secret-slot {
+    width: 100%;
+    min-width: 0;
+  }
+}
