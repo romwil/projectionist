@@ -11,15 +11,18 @@ import {
 import CopiesAhead from "../../components/settings/CopiesAhead";
 import PlayabilityReport from "../../components/settings/PlayabilityReport";
 import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
-import SettingsPanel from "../../components/settings/SettingsPanel";
+
+type PlayThroughMode = "off" | "just_me" | "everyone";
 
 /**
- * Owner-only household playback. Personal prefs stay on Settings → Profile.
+ * Owner-only household playback (design/boards/settings-admin/admin-playback.html).
+ * Personal prefs stay on Settings → Profile.
  */
 export default function HouseholdPlaybackPage() {
   const location = useLocation();
   const [playThrough, setPlayThrough] = useState(false);
   const [justForMe, setJustForMe] = useState(false);
+  const [savingMode, setSavingMode] = useState(false);
   const [qualityCeiling, setQualityCeiling] = useState("1080p");
   const [listRevision, setListRevision] = useState(0);
   const [awayAddress, setAwayAddress] = useState("");
@@ -64,10 +67,42 @@ export default function HouseholdPlaybackPage() {
     if (el && typeof el.scrollIntoView === "function") el.scrollIntoView();
   }, [location.hash]);
 
+  const activeMode: PlayThroughMode = playThrough ? "everyone" : justForMe ? "just_me" : "off";
+
+  async function selectPlayThroughMode(nextMode: PlayThroughMode) {
+    if (savingMode || nextMode === activeMode) return;
+    const prevPlayThrough = playThrough;
+    const prevJustForMe = justForMe;
+    const nextPlayThrough = nextMode === "everyone";
+    const nextJustForMe = nextMode === "just_me";
+    setPlayThrough(nextPlayThrough);
+    setJustForMe(nextJustForMe);
+    setSavingMode(true);
+    setStatus(null);
+    try {
+      if (nextPlayThrough !== prevPlayThrough) {
+        await putPlayThroughProjectionist(nextPlayThrough);
+      }
+      if (nextJustForMe !== prevJustForMe) {
+        await patchAuthMe({ play_through_just_for_me: nextJustForMe });
+      }
+      setStatus({ type: "ok", message: "Saved playback mode." });
+    } catch (error) {
+      setPlayThrough(prevPlayThrough);
+      setJustForMe(prevJustForMe);
+      setStatus({
+        type: "error",
+        message: (error as { message?: string })?.message || "Couldn’t save playback.",
+      });
+    } finally {
+      setSavingMode(false);
+    }
+  }
+
   return (
     <div className="settings-stack" data-testid="household-playback">
       <SettingsPageHeader title="Playback" testId="household-playback-header">
-        Household playback. These choices apply to everyone in the household.
+        How the household&apos;s video gets from the server to the screen.
       </SettingsPageHeader>
       {status ? (
         <p
@@ -77,160 +112,176 @@ export default function HouseholdPlaybackPage() {
           {status.message}
         </p>
       ) : null}
-      <SettingsPanel
-        id="playback"
-        title="Play through Projectionist"
-        lead="When this is on, the next film or episode plays through Projectionist when the file can be remuxed. Captions stay on the usual path for now. Turning it off applies the next time someone presses play."
-        testId="household-play-through"
-      >
-        <div id="play-through-projectionist">
-          <label className="settings-toggle-row" htmlFor="play-through-projectionist-input">
-            <input
-              id="play-through-projectionist-input"
-              type="checkbox"
-              aria-label="Play through Projectionist (beta)"
-              checked={playThrough}
-              data-testid="play-through-projectionist"
-              onChange={async (event) => {
-                const next = event.target.checked;
-                setPlayThrough(next);
-                try {
-                  await putPlayThroughProjectionist(next);
-                } catch (error) {
-                  setPlayThrough(!next);
-                  setStatus({
-                    type: "error",
-                    message: (error as { message?: string })?.message || "Couldn’t save playback.",
-                  });
-                }
-              }}
-            />
-            <span>Play through Projectionist (beta)</span>
-          </label>
-          <span className="field-help" data-testid="play-through-household-note">
-            This affects everyone in the household.
-          </span>
-          <label className="settings-toggle-row" htmlFor="play-through-just-for-me-input">
-            <input
-              id="play-through-just-for-me-input"
-              type="checkbox"
-              aria-label="Play through Projectionist — just for me"
-              checked={justForMe}
-              data-testid="play-through-just-for-me"
-              onChange={async (event) => {
-                const next = event.target.checked;
-                setJustForMe(next);
-                try {
-                  await patchAuthMe({ play_through_just_for_me: next });
-                } catch (error) {
-                  setJustForMe(!next);
-                  setStatus({
-                    type: "error",
-                    message: (error as { message?: string })?.message || "Couldn’t save playback.",
-                  });
-                }
-              }}
-            />
-            <span>Play through Projectionist — just for me</span>
-          </label>
-          <span className="field-help" data-testid="play-through-just-for-me-note">
-            Only your plays use Projectionist. The household switch stays as it is.
-          </span>
-        </div>
-      </SettingsPanel>
-      <SettingsPanel
-        id="away-address"
-        title="Away address"
-        lead="The address people use when they are not on the home network. Playback links stay relative, so the same film works at home and away. Leave this blank until you have one."
-        testId="household-away"
-      >
-        <label htmlFor="away-address-input">
-          <span>Away address</span>
-          <input
-            id="away-address-input"
-            type="url"
-            aria-label="Away address"
-            data-testid="away-address"
-            value={awayAddress}
-            placeholder="https://your-household"
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(event) => setAwayAddress(event.target.value)}
-          />
-        </label>
-        <button
-          type="button"
-          className="ghost"
-          data-testid="away-address-save"
-          disabled={awaySaving}
-          onClick={async () => {
-            setAwaySaving(true);
-            try {
-              const saved = await putPublicBaseUrl(awayAddress.trim());
-              setAwayAddress(String(saved?.public_base_url || ""));
-              setStatus({ type: "ok", message: "Saved the away address." });
-            } catch (error) {
-              setStatus({
-                type: "error",
-                message:
-                  (error as { message?: string })?.message || "Could not save the away address.",
-              });
-            } finally {
-              setAwaySaving(false);
-            }
-          }}
-        >
-          {awaySaving ? "Saving…" : "Save away address"}
-        </button>
-      </SettingsPanel>
-      <SettingsPanel
-        id="quality-ceiling"
-        title="Quality ceiling"
-        lead="The tallest picture this household aims for. The default is 1080p. Titles above it are listed on the playability report. Only the owner can change this."
-        testId="household-quality-ceiling"
-      >
-        <label htmlFor="quality-ceiling-input">
-          <span>Quality ceiling</span>
-          <select
-            id="quality-ceiling-input"
-            aria-label="Quality ceiling"
-            data-testid="quality-ceiling"
-            value={qualityCeiling}
-            onChange={async (event) => {
-              const next = event.target.value;
-              const previous = qualityCeiling;
-              setQualityCeiling(next);
-              try {
-                const saved = await putQualityCeiling(next);
-                const ceiling = String(
-                  (saved as { quality_ceiling?: string })?.quality_ceiling || next,
-                );
-                setQualityCeiling(ceiling);
-                setListRevision((current) => current + 1);
-                setStatus({ type: "ok", message: "Saved the quality ceiling." });
-              } catch (error) {
-                setQualityCeiling(previous);
-                setStatus({
-                  type: "error",
-                  message:
-                    (error as { message?: string })?.message ||
-                    "Couldn’t save the quality ceiling.",
-                });
-              }
-            }}
+
+      <section className="olp-card" id="playback" data-testid="household-play-through">
+        <div className="olp-row" id="play-through-projectionist">
+          <div className="olp-row-copy">
+            <p className="olp-row-title">Play through Projectionist</p>
+            <p className="olp-row-desc">
+              Projectionist streams itself instead of handing off to Plex. Better subtitles and
+              Live; uses this server&apos;s CPU.
+            </p>
+            <span className="olp-note-line" data-testid="play-through-household-note">
+              This affects everyone in the household.
+            </span>
+          </div>
+          <div
+            className="olp-ptabs"
+            role="radiogroup"
+            aria-label="Play through Projectionist"
+            data-testid="play-through-mode"
           >
-            <option value="720p">720p</option>
-            <option value="1080p">1080p</option>
-            <option value="2160p">4K</option>
-          </select>
-        </label>
-      </SettingsPanel>
-      <SettingsPanel id="playability" title="Playability" testId="household-playability">
-        <PlayabilityReport listRevision={listRevision} />
-      </SettingsPanel>
-      <SettingsPanel id="copies" title="Copies made ahead" testId="household-copies">
-        <CopiesAhead />
-      </SettingsPanel>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={activeMode === "off"}
+              className={`olp-ptab ${activeMode === "off" ? "is-on" : ""}`}
+              data-testid="play-through-off"
+              disabled={savingMode}
+              onClick={() => void selectPlayThroughMode("off")}
+            >
+              Off
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={activeMode === "just_me"}
+              className={`olp-ptab ${activeMode === "just_me" ? "is-on" : ""}`}
+              data-testid="play-through-just-for-me"
+              disabled={savingMode}
+              onClick={() => void selectPlayThroughMode("just_me")}
+            >
+              Just me
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={activeMode === "everyone"}
+              className={`olp-ptab ${activeMode === "everyone" ? "is-on" : ""}`}
+              data-testid="play-through-projectionist"
+              disabled={savingMode}
+              onClick={() => void selectPlayThroughMode("everyone")}
+            >
+              Everyone
+            </button>
+          </div>
+        </div>
+
+        <div className="olp-row" id="quality-ceiling" data-testid="household-quality-ceiling">
+          <div className="olp-row-copy">
+            <label className="olp-row-title" htmlFor="quality-ceiling-input">
+              Quality ceiling
+            </label>
+            <p className="olp-row-desc">
+              The most any one stream may use. Lower it if the house shares a slow line.
+            </p>
+          </div>
+          <div className="olp-row-actions">
+            <select
+              id="quality-ceiling-input"
+              aria-label="Quality ceiling"
+              data-testid="quality-ceiling"
+              className="olp-sel"
+              value={qualityCeiling}
+              onChange={async (event) => {
+                const next = event.target.value;
+                const previous = qualityCeiling;
+                setQualityCeiling(next);
+                try {
+                  const saved = await putQualityCeiling(next);
+                  const ceiling = String(
+                    (saved as { quality_ceiling?: string })?.quality_ceiling || next,
+                  );
+                  setQualityCeiling(ceiling);
+                  setListRevision((current) => current + 1);
+                  setStatus({ type: "ok", message: "Saved the quality ceiling." });
+                } catch (error) {
+                  setQualityCeiling(previous);
+                  setStatus({
+                    type: "error",
+                    message:
+                      (error as { message?: string })?.message ||
+                      "Couldn’t save the quality ceiling.",
+                  });
+                }
+              }}
+            >
+              <option value="720p">720p</option>
+              <option value="1080p">1080p</option>
+              <option value="2160p">4K</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="olp-row" id="away-address" data-testid="household-away">
+          <div className="olp-row-copy">
+            <label className="olp-row-title" htmlFor="away-address-input">
+              Away address
+            </label>
+            <p className="olp-row-desc">Used when someone watches outside the house.</p>
+          </div>
+          <div className="olp-away-control">
+            <input
+              id="away-address-input"
+              type="url"
+              aria-label="Away address"
+              data-testid="away-address"
+              className="olp-inp olp-inp-mono"
+              value={awayAddress}
+              placeholder="https://your-household"
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(event) => setAwayAddress(event.target.value)}
+            />
+            <button
+              type="button"
+              className="ghost"
+              data-testid="away-address-save"
+              disabled={awaySaving}
+              onClick={async () => {
+                setAwaySaving(true);
+                try {
+                  const saved = await putPublicBaseUrl(awayAddress.trim());
+                  setAwayAddress(String(saved?.public_base_url || ""));
+                  setStatus({ type: "ok", message: "Saved the away address." });
+                } catch (error) {
+                  setStatus({
+                    type: "error",
+                    message:
+                      (error as { message?: string })?.message ||
+                      "Could not save the away address.",
+                  });
+                } finally {
+                  setAwaySaving(false);
+                }
+              }}
+            >
+              {awaySaving ? "Saving…" : "Save"}
+            </button>
+          </div>
+        </div>
+
+        <div id="copies" data-testid="household-copies">
+          <div className="olp-row">
+            <div className="olp-row-copy">
+              <p className="olp-row-title">Copies made ahead</p>
+              <p className="olp-row-desc">
+                Prepare a ready-to-play copy of the next episode overnight.
+              </p>
+            </div>
+          </div>
+          <div className="olp-subpanel-wrap">
+            <CopiesAhead />
+          </div>
+        </div>
+      </section>
+
+      <section className="olp-card" id="playability" data-testid="household-playability">
+        <p className="olp-ch">Playability</p>
+        <div className="olp-subpanel-wrap">
+          <PlayabilityReport listRevision={listRevision} />
+        </div>
+      </section>
     </div>
   );
 }
