@@ -148,7 +148,8 @@ export function setActiveSession(nextSessionId: string | null | undefined) {
 
 function normalizeChatThread(raw: JsonObject): ChatThread {
   const sid = String(raw.session_id || raw.id || "");
-  const title = String(raw.title || raw.thread_title || "New conversation").trim() || "New conversation";
+  const title =
+    String(raw.title || raw.thread_title || "New conversation").trim() || "New conversation";
   return {
     ...raw,
     id: sid,
@@ -642,7 +643,9 @@ export interface ValidateInviteResponse {
   invite: JoinInviteInfo;
 }
 
-export async function getCurators({ youthOnly }: { youthOnly?: boolean } = {}): Promise<CuratorsRosterResponse> {
+export async function getCurators({
+  youthOnly,
+}: { youthOnly?: boolean } = {}): Promise<CuratorsRosterResponse> {
   const search = new URLSearchParams();
   if (youthOnly) search.set("youth_only", "true");
   return api(`/curators${search.toString() ? `?${search}` : ""}`);
@@ -1257,12 +1260,9 @@ export async function shareCuratedList(
 
 /** Owner-only: revoke a household member's share on a list. */
 export async function unshareCuratedList(listId: string, memberId: string) {
-  return api(
-    `/lists/${encodeURIComponent(listId)}/share/${encodeURIComponent(memberId)}`,
-    {
-      method: "DELETE",
-    },
-  );
+  return api(`/lists/${encodeURIComponent(listId)}/share/${encodeURIComponent(memberId)}`, {
+    method: "DELETE",
+  });
 }
 
 /** Owner-only: publish a list to household members or make it private again. */
@@ -2730,13 +2730,51 @@ export async function getShowWatchSummary(ratingKey: string) {
   return api(`/watch-tracker/shows/${encodeURIComponent(ratingKey)}/summary`);
 }
 
+export interface ShowSeasonEpisode {
+  id: number | null;
+  show_title?: string;
+  rating_key: string | null;
+  season_number: number | null;
+  episode_number: number | null;
+  title: string;
+  runtime_minutes: number | null;
+  view_count: number;
+  unwatched: boolean;
+  file_size: number;
+  aired_at?: string | null;
+  air_date?: string | null;
+}
+
+export interface ShowSeason {
+  season_number: number | null;
+  episode_count: number;
+  watched_count: number;
+  file_size_bytes: number;
+  air_date_first?: string | null;
+  air_date_last?: string | null;
+  episodes: ShowSeasonEpisode[];
+}
+
+export interface ShowSeasonsPayload {
+  show_id: number | null;
+  show_title: string;
+  rating_key?: string | null;
+  tmdb_id?: number | null;
+  tvdb_id?: number | null;
+  total_seasons: number;
+  total_episodes: number;
+  file_size_bytes: number;
+  truncated: boolean;
+  seasons: ShowSeason[];
+}
+
 /** Seasons + nested episodes for a library show (title detail). */
 export async function getShowSeasons({
   showId = null,
   tmdbId = null,
   tvdbId = null,
   show = "",
-}: JsonObject = {}) {
+}: JsonObject = {}): Promise<ShowSeasonsPayload> {
   const params = new URLSearchParams();
   if (showId != null && showId !== "") params.set("show_id", String(showId));
   if (tmdbId != null && tmdbId !== "") params.set("tmdb_id", String(tmdbId));
