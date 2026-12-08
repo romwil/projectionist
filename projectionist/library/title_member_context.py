@@ -232,9 +232,10 @@ def resolve_member_resume(
             ensure_table(conn)
             has_any = conn.execute(
                 """
-                SELECT 1 FROM user_title_progress
-                WHERE user_id = ? AND show_item_id = ?
-                  AND (completed = 1 OR offset_ms >= ?)
+                SELECT 1 FROM user_title_progress p
+                LEFT JOIN library_episodes e ON e.rating_key = p.rating_key
+                WHERE p.user_id = ? AND COALESCE(p.show_item_id, e.show_item_id) = ?
+                  AND (p.completed = 1 OR p.offset_ms >= ?)
                 LIMIT 1
                 """,
                 (member_id, show_id, RESUME_THRESHOLD_MS),

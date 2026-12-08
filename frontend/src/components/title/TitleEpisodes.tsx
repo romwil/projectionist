@@ -17,7 +17,8 @@ export interface NormalizedEpisode {
   episode_number: number | null;
   title: string;
   summary?: string;
-  still_url?: string;
+  still_url?: string | null;
+  duration_ms?: number | null;
   runtime_minutes: number | null;
   view_count: number;
   unwatched: boolean;
@@ -65,6 +66,7 @@ export default function TitleEpisodes({
   const location = useLocation();
   const tabsId = useId();
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const [failedStills, setFailedStills] = useState<Record<string, boolean>>({});
   const [seasonMenuOpen, setSeasonMenuOpen] = useState(false);
   const seasonMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -336,9 +338,11 @@ export default function TitleEpisodes({
           const remainingMs = isResumeMatch
             ? Number(resume?.remaining_ms || 0)
             : Number(ep.remaining_ms || 0);
-          const leftLabel = remainingMs > 0 ? formatRemainingDuration(remainingMs) : "";
-          const runtimeLabel = formatRuntimeMinutes(ep.runtime_minutes);
+          const leftLabel =
+            progressPct > 0 && remainingMs > 0 ? formatRemainingDuration(remainingMs) : "";
+          const runtimeLabel = formatRuntimeMinutes(ep.runtime_minutes, ep.duration_ms);
           const watched = !ep.unwatched && progressPct <= 0;
+          const stillUrl = ep.still_url && !failedStills[ep.still_url] ? ep.still_url : null;
           const epCode =
             ep.season_number != null && ep.episode_number != null
               ? `S${ep.season_number} · E${ep.episode_number}`
@@ -357,8 +361,18 @@ export default function TitleEpisodes({
               data-testid={`td-episode-${ep.season_number}-${ep.episode_number}`}
             >
               <div className="td-episode-still">
-                {ep.still_url ? (
-                  <img src={ep.still_url} alt="" loading="lazy" decoding="async" />
+                {stillUrl ? (
+                  <img
+                    src={stillUrl}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    onError={() =>
+                      setFailedStills((prev) =>
+                        prev[stillUrl] ? prev : { ...prev, [stillUrl]: true },
+                      )
+                    }
+                  />
                 ) : (
                   <span className="td-episode-still-fallback" aria-hidden="true">
                     {epCode || "EP"}

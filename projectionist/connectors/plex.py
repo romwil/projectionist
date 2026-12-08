@@ -57,6 +57,19 @@ def plex_rating_to_stars(plex_rating: Optional[float | int]) -> Optional[float]:
     return normalize_stars(rating / 2.0)
 
 
+def runtime_minutes_from_ms(duration_ms: Optional[int]) -> Optional[int]:
+    """Round millisecond duration to the nearest minute (half-up, matching JS Math.round)."""
+    if duration_ms is None:
+        return None
+    try:
+        ms = int(duration_ms)
+    except (TypeError, ValueError):
+        return None
+    if ms <= 0:
+        return None
+    return max(1, (ms + 30_000) // 60_000)
+
+
 def plex_watch_url(machine_id: str, rating_key: str) -> str:
     """Build an app.plex.tv deep link that opens a library item for playback."""
     server = str(machine_id or "").strip()
@@ -1326,7 +1339,7 @@ class PlexClient:
         episodes: List[PlexEpisode] = []
         for element in elements:
             duration_ms = optional_int(element.attrib.get("duration"))
-            runtime_minutes = int(duration_ms / 60000) if duration_ms else None
+            runtime_minutes = runtime_minutes_from_ms(duration_ms)
             file_size = 0
             for part in element.findall(".//Part"):
                 file_size += int(part.attrib.get("size") or 0)

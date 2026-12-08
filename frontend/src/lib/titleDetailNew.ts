@@ -108,8 +108,8 @@ export function formatResumeButtonLabel(
       s != null && e != null
         ? `S${s} E${e}`
         : String(resume.episode_code || "").replace(/(\d)(E)/, "$1 $2");
-    if (epTag && left && Number(resume.offset_ms || 0) > 0) {
-      return `Resume ${epTag} · ${left}`;
+    if (epTag && Number(resume.offset_ms || 0) > 0) {
+      return left ? `Resume ${epTag} · ${left}` : `Resume ${epTag}`;
     }
     if (epTag) {
       return `Play ${epTag}`;
@@ -118,14 +118,175 @@ export function formatResumeButtonLabel(
   return left ? `Resume · ${left}` : "Resume";
 }
 
-export function formatRuntimeMinutes(minutes: unknown): string {
-  const mins = Number(minutes);
-  if (!Number.isFinite(mins) || mins <= 0) return "";
-  const rounded = Math.round(mins);
+/**
+ * Round millisecond duration to the nearest minute (single rounding rule across
+ * episode rows, title detail, and the player). Falls back to `fallbackMinutes`.
+ */
+export function runtimeMinutesFromMs(
+  durationMs: unknown,
+  fallbackMinutes?: unknown,
+): number | null {
+  const ms = Number(durationMs);
+  if (Number.isFinite(ms) && ms > 0) {
+    return Math.max(1, Math.round(ms / 60_000));
+  }
+  const mins = Number(fallbackMinutes);
+  if (Number.isFinite(mins) && mins > 0) {
+    return Math.max(1, Math.round(mins));
+  }
+  return null;
+}
+
+export function formatRuntimeMinutes(minutes: unknown, durationMs?: unknown): string {
+  const rounded = runtimeMinutesFromMs(durationMs, minutes);
+  if (rounded == null) return "";
   if (rounded < 60) return `${rounded} min`;
   const h = Math.floor(rounded / 60);
   const m = rounded % 60;
   return m > 0 ? `${h}h ${m}m` : `${h}h`;
+}
+
+export interface ShowSeasonEpisodeRef {
+  rating_key?: string | null;
+  season_number?: number | null;
+  episode_number?: number | null;
+  title?: string;
+  unwatched?: boolean;
+  view_count?: number;
+  duration_ms?: number | null;
+  runtime_minutes?: number | null;
+  offset_ms?: number;
+  progress_pct?: number;
+  remaining_ms?: number;
+}
+
+export interface ShowSeasonRef {
+  season_number?: number | null;
+  episodes?: ShowSeasonEpisodeRef[];
+}
+
+function isEpisodeWatched(ep: ShowSeasonEpisodeRef): boolean {
+  if (ep.unwatched === false) return true;
+  if (ep.unwatched === true) return false;
+  return Number(ep.view_count || 0) > 0;
+}
+
+function regularFirstOrder(a: ShowSeasonEpisodeRef, b: ShowSeasonEpisodeRef): number {
+  const aS = a.season_number != null ? Number(a.season_number) : 0;
+  const bS = b.season_number != null ? Number(b.season_number) : 0;
+  const aSpecial = aS <= 0 ? 1 : 0;
+  const bSpecial = bS <= 0 ? 1 : 0;
+  if (aSpecial !== bSpecial) return aSpecial - bSpecial;
+  if (aS !== bS) return aS - bS;
+  const aE = a.episode_number != null ? Number(a.episode_number) : 0;
+  const bE = b.episode_number != null ? Number(b.episode_number) : 0;
+  return aE - bE;
+}
+
+/**
+ * Pick the primary CTA target for a TV show:
+ * 1. An active in-progress resume (`offset_ms > 0`) always wins ("Resume S5 E2 · 18 min left").
+ * 2. When seasons show viewing progress (some watched episodes), pick the next
+ *    unwatched episode after the highest watched episode (else first unwatched)
+ *    instead of falling back to "Play S1 E1".
+ * 3. With no progress anywhere, return `resume` as-is (`null` -> "Play").
+ */
+export function resolveShowPrimaryResume(
+  resume: TitleResume | null | undefined,
+  seasons: ShowSeasonRef[] | null | undefined,
+): TitleResume | null {
+  if (resume && Number(resume.offset_ms || 0) > 0) {
+    return resume;
+  }
+  const allEpisodes: ShowSeasonEpisodeRef[] = [];
+  if (Array.isArray(seasons)) {
+    for (const season of seasons) {
+      if (Array.isArray(season?.episodes)) {
+        for (const ep of season.episodes) allEpisodes.push(ep);
+      }
+    }
+  }
+  if (!allEpisodes.length) {
+    return resume || null;
+  }
+
+  const ordered = [...allEpisodes].sort(regularFirstOrder);
+
+  // An episode with an active mid-episode offset in seasons beats an idle/missing resume.
+  const inProgressEp = ordered.find((ep) => !isEpisodeWatched(ep) && Number(ep.offset_ms || 0) > 0);
+  if (inProgressEp) {
+    const s = inProgressEp.season_number != null ? Number(inProgressEp.season_number) : null;
+    const e = inProgressEp.episode_number != null ? Number(inProgressEp.episode_number) : null;
+    const offsetMs = Number(inProgressEp.offset_ms || 0);
+    const totalMs =
+      Number(inProgressEp.duration_ms || 0) ||
+      (Number(inProgressEp.runtime_minutes || 0) > 0
+        ? Number(inProgressEp.runtime_minutes) * 60_000
+        : 0);
+    const remainingMs = Number(inProgressEp.remaining_ms || 0) || Math.max(0, totalMs - offsetMs);
+    const progressPct =
+      Number(inProgressEp.progress_pct || 0) ||
+      (totalMs > 0 ? Math.min(99, Math.max(1, Math.round((offsetMs / totalMs) * 100))) : 0);
+    return {
+      plex_rating_key: String(inProgressEp.rating_key || "").trim() || undefined,
+      offset_ms: offsetMs,
+      total_ms: totalMs,
+      remaining_ms: remainingMs,
+      progress_pct: progressPct,
+      season_number: s,
+      episode_number: e,
+      episode_code: s != null && e != null ? `S${s}E${e}` : "",
+      episode_title: String(inProgressEp.title || "").trim(),
+    };
+  }
+
+  const watchedIndices: number[] = [];
+  ordered.forEach((ep, idx) => {
+    if (isEpisodeWatched(ep)) watchedIndices.push(idx);
+  });
+
+  // If the server already gave a resume pointing to an unwatched episode, honor it.
+  if (resume && resume.season_number != null && resume.episode_number != null) {
+    const match = ordered.find(
+      (ep) =>
+        (resume.plex_rating_key && ep.rating_key === resume.plex_rating_key) ||
+        (Number(ep.season_number) === Number(resume.season_number) &&
+          Number(ep.episode_number) === Number(resume.episode_number)),
+    );
+    if (!match || !isEpisodeWatched(match)) {
+      return resume;
+    }
+  }
+
+  if (watchedIndices.length === 0) {
+    return resume || null;
+  }
+
+  const lastWatchedIdx = watchedIndices[watchedIndices.length - 1];
+  const nextAfterWatched = ordered.slice(lastWatchedIdx + 1).find((ep) => !isEpisodeWatched(ep));
+  const nextUnwatched = nextAfterWatched || ordered.find((ep) => !isEpisodeWatched(ep));
+  if (!nextUnwatched) {
+    return null;
+  }
+
+  const s = nextUnwatched.season_number != null ? Number(nextUnwatched.season_number) : null;
+  const e = nextUnwatched.episode_number != null ? Number(nextUnwatched.episode_number) : null;
+  const totalMs =
+    Number(nextUnwatched.duration_ms || 0) ||
+    (Number(nextUnwatched.runtime_minutes || 0) > 0
+      ? Number(nextUnwatched.runtime_minutes) * 60_000
+      : 0);
+  return {
+    plex_rating_key: String(nextUnwatched.rating_key || "").trim() || undefined,
+    offset_ms: 0,
+    total_ms: totalMs,
+    remaining_ms: totalMs,
+    progress_pct: 0,
+    season_number: s,
+    episode_number: e,
+    episode_code: s != null && e != null ? `S${s}E${e}` : "",
+    episode_title: String(nextUnwatched.title || "").trim(),
+  };
 }
 
 export function formatFileSize(bytes: unknown): string {

@@ -15,6 +15,7 @@ from projectionist.connectors.plex import (
     PlexLibraryItem,
     PlexSeason,
     parse_markers_json,
+    runtime_minutes_from_ms,
     serialize_markers_json,
 )
 from projectionist.library.db import Database
@@ -661,8 +662,16 @@ def _episode_api_item(
     member_row: Optional[Mapping[str, Any]] = None,
     per_member: bool = False,
 ) -> Dict[str, Any]:
+    from projectionist.library.cached_art import art_route
+
     row_keys = set(row.keys()) if hasattr(row, "keys") else set()
-    dur_ms = int(row["duration_ms"] or 0) if "duration_ms" in row_keys else 0
+    ep_key = str(row["rating_key"] or "").strip() or None
+    raw_duration_ms = (
+        int(row["duration_ms"])
+        if "duration_ms" in row_keys and row["duration_ms"] is not None and int(row["duration_ms"]) > 0
+        else None
+    )
+    dur_ms = raw_duration_ms or 0
     if not dur_ms and row["runtime_minutes"]:
         dur_ms = int(row["runtime_minutes"]) * 60_000
     if per_member:
@@ -675,24 +684,35 @@ def _episode_api_item(
     else:
         view_count = int(row["view_count"] or 0)
         completed = view_count > 0
-        offset_ms = 0 if completed else (max(0, int(row["view_offset_ms"] or 0)) if "view_offset_ms" in row_keys else 0)
+        offset_ms = (
+            0
+            if completed
+            else (max(0, int(row["view_offset_ms"] or 0)) if "view_offset_ms" in row_keys else 0)
+        )
     progress_pct = (
         round(min(100.0, (offset_ms / dur_ms) * 100.0))
         if (not completed and offset_ms > 0 and dur_ms > 0)
         else 0
     )
+    rounded_runtime = (
+        runtime_minutes_from_ms(raw_duration_ms)
+        if raw_duration_ms is not None
+        else (int(row["runtime_minutes"]) if row["runtime_minutes"] is not None else None)
+    )
+    still_url = art_route("episode", "rating_key", ep_key, "thumb") if ep_key else None
     season_rk = str(row["season_rating_key"] or "").strip() if "season_rating_key" in row_keys else ""
     raw_aired = str(row["aired_at"] or "").strip() or None
     air_date = normalize_iso_date(raw_aired)
     return {
         "id": int(row["id"]) if row["id"] is not None else None,
         "show_title": show_title,
-        "rating_key": str(row["rating_key"] or "").strip() or None,
+        "rating_key": ep_key,
         "season_rating_key": season_rk or None,
         "season_number": int(row["season_number"]) if row["season_number"] is not None else None,
         "episode_number": int(row["episode_number"]) if row["episode_number"] is not None else None,
         "title": str(row["title"] or ""),
-        "runtime_minutes": int(row["runtime_minutes"]) if row["runtime_minutes"] is not None else None,
+        "still_url": still_url,
+        "runtime_minutes": rounded_runtime,
         "duration_ms": dur_ms or None,
         "offset_ms": offset_ms,
         "progress_pct": progress_pct,

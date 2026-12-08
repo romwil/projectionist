@@ -414,7 +414,8 @@ def show_episode_for_member(db: Any, user_id: Any, show_item_id: int) -> Optiona
                 """
                 SELECT e.* FROM user_title_progress p
                 JOIN library_episodes e ON e.rating_key = p.rating_key
-                WHERE p.user_id = ? AND p.show_item_id = ? AND p.completed = 0 AND p.offset_ms > 0
+                WHERE p.user_id = ? AND COALESCE(p.show_item_id, e.show_item_id) = ?
+                  AND p.completed = 0 AND p.offset_ms > 0
                 ORDER BY p.last_viewed_at DESC LIMIT 1
                 """,
                 (uid, int(show_item_id)),
@@ -423,25 +424,39 @@ def show_episode_for_member(db: Any, user_id: Any, show_item_id: int) -> Optiona
                 return open_row
             last_done = conn.execute(
                 """
-                SELECT season_number, episode_number FROM user_title_progress
-                WHERE user_id = ? AND show_item_id = ? AND completed = 1
-                ORDER BY last_viewed_at DESC LIMIT 1
+                SELECT COALESCE(p.season_number, e.season_number) AS season_number,
+                       COALESCE(p.episode_number, e.episode_number) AS episode_number
+                FROM user_title_progress p
+                LEFT JOIN library_episodes e ON e.rating_key = p.rating_key
+                WHERE p.user_id = ? AND COALESCE(p.show_item_id, e.show_item_id) = ?
+                  AND p.completed = 1
+                ORDER BY p.last_viewed_at DESC,
+                         COALESCE(p.season_number, e.season_number) DESC,
+                         COALESCE(p.episode_number, e.episode_number) DESC
+                LIMIT 1
                 """,
                 (uid, int(show_item_id)),
             ).fetchone()
             if last_done is not None and last_done["season_number"] is not None:
                 after = conn.execute(
                     """
-                    SELECT * FROM library_episodes
-                    WHERE show_item_id = ?
-                      AND (season_number > ? OR (season_number = ? AND episode_number > ?))
-                    ORDER BY season_number ASC, episode_number ASC LIMIT 1
+                    SELECT e.* FROM library_episodes e
+                    WHERE e.show_item_id = ?
+                      AND (e.season_number > ? OR (e.season_number = ? AND e.episode_number > ?))
+                      AND NOT EXISTS (
+                          SELECT 1 FROM user_title_progress p
+                          WHERE p.user_id = ? AND p.rating_key = e.rating_key AND p.completed = 1
+                      )
+                    ORDER BY CASE WHEN e.season_number IS NULL OR e.season_number <= 0 THEN 1 ELSE 0 END,
+                             e.season_number ASC, e.episode_number ASC
+                    LIMIT 1
                     """,
                     (
                         int(show_item_id),
                         int(last_done["season_number"]),
                         int(last_done["season_number"]),
                         int(last_done["episode_number"] or 0),
+                        uid,
                     ),
                 ).fetchone()
                 if after is not None:
@@ -454,14 +469,22 @@ def show_episode_for_member(db: Any, user_id: Any, show_item_id: int) -> Optiona
                       SELECT 1 FROM user_title_progress p
                       WHERE p.user_id = ? AND p.rating_key = e.rating_key AND p.completed = 1
                   )
-                ORDER BY e.season_number ASC, e.episode_number ASC LIMIT 1
+                ORDER BY CASE WHEN e.season_number IS NULL OR e.season_number <= 0 THEN 1 ELSE 0 END,
+                         e.season_number ASC, e.episode_number ASC
+                LIMIT 1
                 """,
                 (int(show_item_id), uid),
             ).fetchone()
             if unseen is not None:
                 return unseen
         return conn.execute(
-            "SELECT * FROM library_episodes WHERE show_item_id = ? ORDER BY season_number ASC, episode_number ASC LIMIT 1",
+            """
+            SELECT * FROM library_episodes
+            WHERE show_item_id = ?
+            ORDER BY CASE WHEN season_number IS NULL OR season_number <= 0 THEN 1 ELSE 0 END,
+                     season_number ASC, episode_number ASC
+            LIMIT 1
+            """,
             (int(show_item_id),),
         ).fetchone()
 

@@ -1,5 +1,6 @@
 import type { JsonObject, JsParam } from "../api/types";
 import { normalizeIsoDate } from "./airDates";
+import { runtimeMinutesFromMs } from "./titleDetailNew";
 /** Pure helpers for TV show seasons / episodes on title detail. */
 
 export function formatEpisodeCode(seasonNumber: JsParam, episodeNumber: JsParam) {
@@ -40,7 +41,10 @@ export function normalizeShowSeasonsPayload(payload: JsParam) {
                   ? null
                   : Number(ep.episode_number),
               title: String(ep?.title || "").trim() || "Untitled",
-              runtime_minutes: Number(ep?.runtime_minutes) || null,
+              summary: String(ep?.summary || ep?.overview || "").trim(),
+              still_url: String(ep?.still_url || ep?.thumb_url || "").trim() || null,
+              duration_ms: Number(ep?.duration_ms) > 0 ? Number(ep.duration_ms) : null,
+              runtime_minutes: runtimeMinutesFromMs(ep?.duration_ms, ep?.runtime_minutes),
               view_count: Number(ep?.view_count) || 0,
               unwatched: Boolean(ep?.unwatched ?? !(Number(ep?.view_count) > 0)),
               file_size: Number(ep?.file_size) || 0,
@@ -116,7 +120,11 @@ export function applySeasonsWatchedState<
     watched_count: number;
     episodes: TEp[];
   },
->(seasons: TSeason[], ratingKeys: Iterable<string>, watched: boolean): {
+>(
+  seasons: TSeason[],
+  ratingKeys: Iterable<string>,
+  watched: boolean,
+): {
   seasons: TSeason[];
   changedKeys: string[];
   watchedEpisodes: number;

@@ -265,7 +265,11 @@ export default function TitleDetails({
                       onBlur={() => setHoverStars(0)}
                       onClick={() => handleRate(n)}
                       data-testid={`td-rate-${n}`}
-                    />
+                    >
+                      <span className="material-symbols-outlined td-rating-star" aria-hidden="true">
+                        star
+                      </span>
+                    </button>
                   );
                 })}
                 {stars > 0 ? (

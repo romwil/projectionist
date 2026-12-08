@@ -39,6 +39,7 @@ import {
 import {
   extractAboutChips,
   extractCastMembers,
+  resolveShowPrimaryResume,
   selectInitialSeasonNumber,
   type TitleReason,
   type TitleResume,
@@ -64,8 +65,10 @@ function buildNormalizedSeasons(rawPayload: any): {
       if (!ep.unwatched) watchedEpisodes += 1;
       return {
         ...ep,
-        summary: String(rawEp.summary || rawEp.overview || "").trim(),
-        still_url: String(rawEp.still_url || rawEp.thumb_url || "").trim(),
+        summary: String(rawEp.summary || rawEp.overview || ep.summary || "").trim(),
+        still_url: String(rawEp.still_url || rawEp.thumb_url || ep.still_url || "").trim() || null,
+        duration_ms:
+          ep.duration_ms ?? (Number(rawEp.duration_ms) > 0 ? Number(rawEp.duration_ms) : null),
         progress_pct: Number(rawEp.progress_pct || 0) || 0,
         remaining_ms: Number(rawEp.remaining_ms || 0) || 0,
       };
@@ -124,13 +127,7 @@ export default function TitleDetailPageNew() {
     detail && detail.title
       ? {
           type: "title",
-          id: String(
-            detail.rating_key ||
-              detail.plex_rating_key ||
-              detail.tmdb_id ||
-              itemId ||
-              "",
-          ),
+          id: String(detail.rating_key || detail.plex_rating_key || detail.tmdb_id || itemId || ""),
           title: String(detail.title),
           year: detail.year ?? null,
         }
@@ -180,8 +177,9 @@ export default function TitleDetailPageNew() {
           (s: NormalizedSeason) =>
             askedSeasonParam != null && s.season_number === Number(askedSeasonParam),
         );
+        const resolvedResume = resolveShowPrimaryResume(detail?.resume ?? null, parsed.seasons);
         setActiveSeason(
-          asked ? asked.season_number : selectInitialSeasonNumber(parsed.seasons, detail?.resume),
+          asked ? asked.season_number : selectInitialSeasonNumber(parsed.seasons, resolvedResume),
         );
       })
       .catch((err: any) => {
@@ -306,6 +304,10 @@ export default function TitleDetailPageNew() {
       : null;
   const resume: TitleResume | null =
     detail.resume && typeof detail.resume === "object" ? (detail.resume as TitleResume) : null;
+  const effectiveResume: TitleResume | null = isShow
+    ? resolveShowPrimaryResume(resume, seasons)
+    : resume;
+  const heroDetail = effectiveResume !== resume ? { ...detail, resume: effectiveResume } : detail;
 
   const overview = String(detail.overview || "").trim();
   const { concepts, keywords } = extractAboutChips(detail);
@@ -443,9 +445,7 @@ export default function TitleDetailPageNew() {
   };
 
   const handleMarkSeasonWatched = async (season: NormalizedSeason, nextWatched: boolean) => {
-    const epKeys = season.episodes
-      .map((ep) => String(ep.rating_key || "").trim())
-      .filter(Boolean);
+    const epKeys = season.episodes.map((ep) => String(ep.rating_key || "").trim()).filter(Boolean);
     if (!epKeys.length) return;
     const prevSeasons = seasons;
     const prevWatchedEpisodes = watchedEpisodes;
@@ -557,7 +557,7 @@ export default function TitleDetailPageNew() {
       <div className="td-root" data-testid="td-new-root">
         {/* 1. Full-bleed hero */}
         <TitleHero
-          detail={detail}
+          detail={heroDetail}
           seasonsCount={seasonsCount}
           actionsProps={{
             multiUserEnabled: interactions.multiUserEnabled,
@@ -596,7 +596,7 @@ export default function TitleDetailPageNew() {
                   onSelectSeason={setActiveSeason}
                   loading={seasonsLoading}
                   error={seasonsError}
-                  resume={resume}
+                  resume={effectiveResume}
                   onToggleEpisodeWatched={handleToggleEpisodeWatched}
                   onMarkSeasonWatched={handleMarkSeasonWatched}
                   onMarkUpToSeasonWatched={handleMarkUpToSeasonWatched}

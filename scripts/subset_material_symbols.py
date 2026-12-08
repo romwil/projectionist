@@ -144,6 +144,8 @@ ICONS = sorted(
         # Phone Remote (design/boards/more/remote-phone)
         "keyboard_arrow_left",
         "keyboard_arrow_right",
+        # Title detail rating picker (design/boards/title-detail/episodes-dates-watched)
+        "star",
         # Title & Episode watched actions (design/boards/title-detail/episodes-dates-watched)
         "done_all",
         "playlist_add_check",

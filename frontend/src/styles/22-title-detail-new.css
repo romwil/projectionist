@@ -721,29 +721,53 @@
   border-bottom-color: var(--accent-line);
 }
 
-/* Rating squares (5 small amber-fill squares) */
+/* Rating stars (5 interactive Material Symbols star glyphs) */
 :where(:root[data-look="new"]) .td-rating-squares {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 2px;
 }
 
 :where(:root[data-look="new"]) .td-rating-sq {
-  width: 22px;
-  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
   padding: 0;
-  border-radius: 4px;
-  border: 1px solid var(--border-field);
-  background: var(--surface-2);
+  border-radius: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
   cursor: pointer;
-  transition:
-    background 100ms ease,
-    border-color 100ms ease;
+  transition: color 100ms ease;
+}
+
+:where(:root[data-look="new"]) .td-rating-star {
+  font-size: 20px;
+  line-height: 1;
+  font-variation-settings:
+    "FILL" 0,
+    "wght" 400,
+    "GRAD" 0,
+    "opsz" 20;
 }
 
 :where(:root[data-look="new"]) .td-rating-sq.is-filled {
-  background: var(--accent-line);
-  border-color: var(--accent-line);
+  color: var(--accent-ink);
+}
+
+:where(:root[data-look="new"]) .td-rating-sq.is-filled .td-rating-star {
+  font-variation-settings:
+    "FILL" 1,
+    "wght" 400,
+    "GRAD" 0,
+    "opsz" 20;
+}
+
+:where(:root[data-look="new"]) .td-rating-sq:focus-visible {
+  outline: 2px solid var(--accent-line);
+  outline-offset: 2px;
 }
 
 :where(:root[data-look="new"]) .td-rating-value {
