@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { formatEpisodeAirDate, formatSeasonAirYears } from "../../lib/airDates";
 import { formatSeasonLabel } from "../../lib/showSeasons.js";
 import {
   formatRemainingDuration,
@@ -20,6 +21,8 @@ export interface NormalizedEpisode {
   runtime_minutes: number | null;
   view_count: number;
   unwatched: boolean;
+  aired_at?: string | null;
+  air_date?: string | null;
   progress_pct?: number;
   remaining_ms?: number;
 }
@@ -29,6 +32,8 @@ export interface NormalizedSeason {
   season_rating_key?: string | null;
   episode_count: number;
   watched_count: number;
+  air_date_first?: string | null;
+  air_date_last?: string | null;
   episodes: NormalizedEpisode[];
 }
 
@@ -160,11 +165,15 @@ export default function TitleEpisodes({
           {seasons.map((season, index) => {
             const isSelected = selectedSeason?.season_number === season.season_number;
             const tabId = `${tabsId}-tab-${season.season_number ?? index}`;
+<<<<<<< HEAD
             const epTotal = season.episodes.length || season.episode_count || 0;
             const epWatched = season.episodes.length
               ? season.episodes.filter((ep) => !ep.unwatched).length
               : season.watched_count;
             const seasonComplete = epTotal > 0 && epWatched >= epTotal;
+=======
+            const yearRange = formatSeasonAirYears(season.air_date_first, season.air_date_last);
+>>>>>>> origin/main
             return (
               <button
                 key={String(season.season_number ?? index)}
@@ -177,11 +186,17 @@ export default function TitleEpisodes({
                 aria-selected={isSelected}
                 aria-controls={panelId}
                 tabIndex={isSelected ? 0 : -1}
+<<<<<<< HEAD
                 className={`td-season-tab${isSelected ? " is-active" : ""}${seasonComplete ? " is-complete" : ""}`}
+=======
+                title={yearRange || undefined}
+                className={`td-season-tab${isSelected ? " is-active" : ""}`}
+>>>>>>> origin/main
                 onClick={() => onSelectSeason(season.season_number)}
                 onKeyDown={(e) => onTabKeyDown(e, index)}
                 data-testid={`td-season-tab-${season.season_number ?? index}`}
               >
+<<<<<<< HEAD
                 {seasonComplete ? (
                   <span
                     className="material-symbols-outlined td-season-tab-check"
@@ -191,6 +206,16 @@ export default function TitleEpisodes({
                   </span>
                 ) : null}
                 <span>{formatSeasonLabel(season.season_number)}</span>
+=======
+                <span className="td-season-tab-label">
+                  {formatSeasonLabel(season.season_number)}
+                </span>
+                {yearRange ? (
+                  <span className="td-season-tab-year" data-testid="td-season-tab-year">
+                    {yearRange}
+                  </span>
+                ) : null}
+>>>>>>> origin/main
               </button>
             );
           })}
@@ -329,6 +354,7 @@ export default function TitleEpisodes({
               : ep.episode_number != null
                 ? `E${ep.episode_number}`
                 : "";
+          const airDate = formatEpisodeAirDate(ep.air_date ?? ep.aired_at);
           const epDetailTo = ep.rating_key ? libraryEpisodeTo(ep.rating_key, location) : null;
           const playTo = ep.rating_key ? libraryWatchTo(ep.rating_key, location) : null;
           const isBusy = Boolean(ep.rating_key && busyKeys?.has(ep.rating_key));
@@ -358,7 +384,22 @@ export default function TitleEpisodes({
               </div>
 
               <div className="td-episode-copy">
-                {epCode ? <p className="td-episode-code">{epCode}</p> : null}
+                {epCode || airDate ? (
+                  <p className="td-episode-code">
+                    {epCode ? <span>{epCode}</span> : null}
+                    {epCode && airDate ? <span aria-hidden="true"> · </span> : null}
+                    {airDate ? (
+                      <span
+                        className={
+                          airDate.isFuture ? "td-episode-air-future" : "td-episode-air-date"
+                        }
+                        data-testid="td-episode-air-date"
+                      >
+                        {airDate.text}
+                      </span>
+                    ) : null}
+                  </p>
+                ) : null}
                 <h3 className="td-episode-title">
                   {epDetailTo ? (
                     <Link to={epDetailTo} className="td-episode-link">

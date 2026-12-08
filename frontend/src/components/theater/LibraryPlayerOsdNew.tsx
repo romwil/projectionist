@@ -53,6 +53,7 @@ export type LibraryPlayerOsdNewProps = {
   onSpeed: (rate: number) => void;
   fullscreen: boolean;
   pipSupported?: boolean;
+  pipActive?: boolean;
   shrinkOntoPage?: boolean;
   popOutOfWindow?: boolean;
   plexHref?: string;
@@ -138,6 +139,7 @@ export default function LibraryPlayerOsdNew(props: LibraryPlayerOsdNewProps) {
     onSpeed,
     fullscreen,
     pipSupported,
+    pipActive = false,
     shrinkOntoPage,
     popOutOfWindow,
     plexHref,
@@ -854,9 +856,10 @@ export default function LibraryPlayerOsdNew(props: LibraryPlayerOsdNewProps) {
             {showPip ? (
               <button
                 type="button"
-                className="pl-icon-btn"
+                className={`pl-icon-btn${pipActive ? " is-on" : ""}`}
                 onClick={onPictureInPicture}
-                aria-label="Picture in picture"
+                aria-label={pipActive ? "Exit picture in picture" : "Picture in picture"}
+                aria-pressed={pipActive}
                 data-testid={pipSupported ? "pl-pip" : "library-shrink"}
               >
                 <Icon name="picture_in_picture_alt" />

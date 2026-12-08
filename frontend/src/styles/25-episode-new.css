@@ -380,7 +380,6 @@
   letter-spacing: 0.06em;
 }
 
-
 :where(:root[data-look="new"]) .epd-card-title {
   font-weight: 600;
   font-size: var(--text-sm);
@@ -591,6 +590,11 @@
   background: transparent;
   font-size: var(--text-sm);
   color: var(--text);
+}
+
+:where(:root[data-look="new"]) .epd-air-future {
+  color: var(--accent-ink);
+  font-weight: 600;
 }
 
 :where(:root[data-look="new"]) .epd-body .td-details-list {

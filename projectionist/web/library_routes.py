@@ -41,6 +41,7 @@ from projectionist.library.feeds import (
     feed_continue_watching,
     feed_director_spotlight,
     feed_genre_spotlight,
+    feed_new_episodes_for_member,
     feed_on_this_day,
     feed_recent_releases,
     feed_recently_added,
@@ -1281,6 +1282,27 @@ def library_feed_recently_added_episodes(
     )
 
 
+@router.get("/api/library/feeds/new-episodes")
+def library_feed_new_episodes(
+    limit: int = 12,
+    days: int = 30,
+    offset: int = 0,
+    user=Depends(get_current_user_dep),
+) -> Dict[str, Any]:
+    """Explore rail: newly aired episodes for shows this member is caught up on."""
+    member_id = str(getattr(user, "id", "") or "") or None
+    return _sanitize_library_payload(
+        feed_new_episodes_for_member(
+            _db(),
+            user_id=member_id,
+            limit=limit,
+            days=days,
+            offset=offset,
+        ),
+        user,
+    )
+
+
 @router.get("/api/library/feeds/recent-releases")
 def library_feed_recent_releases(
     limit: int = 12,
@@ -2015,7 +2037,11 @@ def library_tv_seasons_endpoint(
         show_id=show_id,
         tmdb_id=tmdb_id,
         tvdb_id=tvdb_id,
+<<<<<<< HEAD
         user_id=_scoped_user_id(user) or user.id,
+=======
+        settings=_settings(),
+>>>>>>> origin/main
     )
     if payload.get("error"):
         raise HTTPException(status_code=404, detail=str(payload["error"]))

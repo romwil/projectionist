@@ -215,7 +215,7 @@ test.describe("Episode redesign behind New look switch", () => {
       "Tide Table 5",
     );
     await expect(page.getByTestId("episode-detail-facts")).toContainText(
-      "Aired Jul 2003",
+      "Aired Sunday, 13 Jul 2003",
     );
     await expect(page.getByTestId("episode-detail-facts")).toContainText(
       "TV-14",

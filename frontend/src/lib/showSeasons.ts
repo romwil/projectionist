@@ -1,4 +1,5 @@
-import type {JsonObject, JsParam} from "../api/types";
+import type { JsonObject, JsParam } from "../api/types";
+import { normalizeIsoDate } from "./airDates";
 /** Pure helpers for TV show seasons / episodes on title detail. */
 
 export function formatEpisodeCode(seasonNumber: JsParam, episodeNumber: JsParam) {
@@ -44,8 +45,17 @@ export function normalizeShowSeasonsPayload(payload: JsParam) {
               unwatched: Boolean(ep?.unwatched ?? !(Number(ep?.view_count) > 0)),
               file_size: Number(ep?.file_size) || 0,
               aired_at: String(ep?.aired_at || "") || null,
+              air_date: normalizeIsoDate(ep?.air_date ?? ep?.aired_at),
             }))
           : [];
+        const derivedDates = episodes
+          .map((ep: { air_date: string | null }) => ep.air_date)
+          .filter((d: string | null): d is string => Boolean(d))
+          .sort();
+        const airDateFirst = normalizeIsoDate(season?.air_date_first) ?? (derivedDates[0] || null);
+        const airDateLast =
+          normalizeIsoDate(season?.air_date_last) ??
+          (derivedDates[derivedDates.length - 1] || null);
         return {
           season_number:
             season?.season_number == null || season?.season_number === ""
@@ -55,6 +65,8 @@ export function normalizeShowSeasonsPayload(payload: JsParam) {
           episode_count: Number(season?.episode_count) || episodes.length,
           watched_count: Number(season?.watched_count) || 0,
           file_size_bytes: Number(season?.file_size_bytes) || 0,
+          air_date_first: airDateFirst,
+          air_date_last: airDateLast,
           episodes,
         };
       })

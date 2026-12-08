@@ -6,6 +6,7 @@ import logging
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime
 from typing import Any, Callable, Dict, List, Mapping, NamedTuple, Optional, Sequence, Tuple
 
 from projectionist.connectors.plex import (
@@ -634,6 +635,7 @@ def _resolve_show(
     return None
 
 
+<<<<<<< HEAD
 def _episode_api_item(
     show_title: str,
     row: Any,
@@ -662,6 +664,31 @@ def _episode_api_item(
         else 0
     )
     season_rk = str(row["season_rating_key"] or "").strip() if "season_rating_key" in row_keys else ""
+=======
+_ISO_DATE_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})")
+
+
+def normalize_iso_date(value: Any) -> Optional[str]:
+    """Return a valid ``YYYY-MM-DD`` date string or ``None``."""
+    raw = str(value or "").strip()
+    if not raw:
+        return None
+    match = _ISO_DATE_RE.match(raw)
+    if not match:
+        return None
+    candidate = match.group(1)
+    try:
+        datetime.strptime(candidate, "%Y-%m-%d")
+    except ValueError:
+        return None
+    return candidate
+
+
+def _episode_api_item(show_title: str, row: Any) -> Dict[str, Any]:
+    view_count = int(row["view_count"] or 0)
+    raw_aired = str(row["aired_at"] or "").strip() or None
+    air_date = normalize_iso_date(raw_aired)
+>>>>>>> origin/main
     return {
         "id": int(row["id"]) if row["id"] is not None else None,
         "show_title": show_title,
@@ -678,8 +705,13 @@ def _episode_api_item(
         "watched": completed,
         "unwatched": not completed,
         "file_size": int(row["file_size"] or 0),
+<<<<<<< HEAD
         "aired_at": str(row["aired_at"] or "") or None,
         "summary": str(row["summary"] or "").strip() if "summary" in row_keys else "",
+=======
+        "aired_at": raw_aired,
+        "air_date": air_date,
+>>>>>>> origin/main
     }
 
 
@@ -711,7 +743,7 @@ def get_episode_detail(db: Database, rating_key: str) -> Dict[str, Any]:
         neighbors = conn.execute(
             """
             SELECT rating_key, title, season_number, episode_number,
-                   duration_ms, runtime_minutes, summary
+                   duration_ms, runtime_minutes, summary, aired_at
             FROM library_episodes
             WHERE show_item_id = ?
             ORDER BY season_number ASC, episode_number ASC
@@ -732,11 +764,13 @@ def get_episode_detail(db: Database, rating_key: str) -> Dict[str, Any]:
             continue
         if index > 0:
             prior = neighbors[index - 1]
+            prior_air = normalize_iso_date(prior["aired_at"] if "aired_at" in prior.keys() else None)
             prev_ep = {
                 "rating_key": str(prior["rating_key"] or "").strip() or None,
                 "title": str(prior["title"] or ""),
                 "season_number": int(prior["season_number"]) if prior["season_number"] is not None else None,
                 "episode_number": int(prior["episode_number"]) if prior["episode_number"] is not None else None,
+                "air_date": prior_air,
             }
         if index + 1 < len(neighbors):
             following = neighbors[index + 1]
@@ -746,6 +780,9 @@ def get_episode_detail(db: Database, rating_key: str) -> Dict[str, Any]:
             next_dur = int(following["duration_ms"]) if following["duration_ms"] else None
             if not next_dur and following["runtime_minutes"]:
                 next_dur = int(following["runtime_minutes"]) * 60 * 1000
+            next_air = normalize_iso_date(
+                following["aired_at"] if "aired_at" in following.keys() else None
+            )
             next_ep = {
                 "rating_key": next_key or None,
                 "title": str(following["title"] or ""),
@@ -756,6 +793,7 @@ def get_episode_detail(db: Database, rating_key: str) -> Dict[str, Any]:
                 "thumb": art_route("episode", "rating_key", next_key, "thumb") if next_key else None,
                 "duration_ms": next_dur,
                 "summary": first_sentence_summary(following["summary"] if "summary" in following.keys() else ""),
+                "air_date": next_air,
             }
         break
 
@@ -838,6 +876,42 @@ def query_episodes(
     }
 
 
+def _tmdb_season_air_dates(
+    settings: Any,
+    show_tmdb_id: Optional[int],
+    season_number: int,
+) -> Dict[int, str]:
+    """Best-effort TMDB episode air_date lookup when Plex lacks originallyAvailableAt."""
+    tmdb_key = str(getattr(settings, "tmdb_api_key", "") or "").strip() if settings is not None else ""
+    if not tmdb_key or not show_tmdb_id:
+        return {}
+    try:
+        from projectionist.connectors.tmdb import TMDBClient
+
+        client = TMDBClient(tmdb_key, timeout=6)
+        payload = client.tv_season_details(int(show_tmdb_id), int(season_number))
+    except Exception:
+        logger.debug(
+            "TMDB season air dates unavailable tmdb_id=%s season=%s",
+            show_tmdb_id,
+            season_number,
+            exc_info=True,
+        )
+        return {}
+    dates: Dict[int, str] = {}
+    for entry in (payload or {}).get("episodes") or []:
+        if not isinstance(entry, Mapping):
+            continue
+        try:
+            ep_num = int(entry.get("episode_number"))
+        except (TypeError, ValueError):
+            continue
+        air = normalize_iso_date(entry.get("air_date"))
+        if air:
+            dates[ep_num] = air
+    return dates
+
+
 def query_show_seasons(
     db: Database,
     *,
@@ -846,7 +920,11 @@ def query_show_seasons(
     tvdb_id: Optional[int] = None,
     show: Optional[str] = None,
     max_episodes: int = _SHOW_SEASONS_EPISODE_CAP,
+<<<<<<< HEAD
     user_id: Optional[str] = None,
+=======
+    settings: Any = None,
+>>>>>>> origin/main
 ) -> Dict[str, Any]:
     """Return seasons with nested episodes for title-detail browse.
 
@@ -871,6 +949,7 @@ def query_show_seasons(
 
     show_item_id = int(show_row["id"])
     show_title = str(show_row["title"])
+    show_tmdb_id = int(show_row["tmdb_id"]) if show_row["tmdb_id"] is not None else None
     cap = max(1, min(int(max_episodes or _SHOW_SEASONS_EPISODE_CAP), _SHOW_SEASONS_EPISODE_CAP))
     uid = str(user_id or "").strip()
     per_member = bool(uid)
@@ -938,6 +1017,8 @@ def query_show_seasons(
                 "episode_count": 0,
                 "watched_count": 0,
                 "file_size_bytes": 0,
+                "air_date_first": None,
+                "air_date_last": None,
                 "episodes": [],
             }
             seasons_map[season_number] = bucket
@@ -963,13 +1044,38 @@ def query_show_seasons(
             s["season_number"] if s["season_number"] is not None else 0,
         ),
     )
+
+    for bucket in seasons:
+        season_number = bucket["season_number"]
+        episodes = bucket["episodes"]
+        if (
+            settings is not None
+            and show_tmdb_id
+            and season_number is not None
+            and any(ep.get("air_date") is None for ep in episodes)
+        ):
+            tmdb_dates = _tmdb_season_air_dates(settings, show_tmdb_id, int(season_number))
+            if tmdb_dates:
+                for ep in episodes:
+                    if ep.get("air_date") is None and ep.get("episode_number") is not None:
+                        fallback = tmdb_dates.get(int(ep["episode_number"]))
+                        if fallback:
+                            ep["air_date"] = fallback
+                            if not ep.get("aired_at"):
+                                ep["aired_at"] = fallback
+
+        valid_dates = sorted(ep["air_date"] for ep in episodes if ep.get("air_date"))
+        if valid_dates:
+            bucket["air_date_first"] = valid_dates[0]
+            bucket["air_date_last"] = valid_dates[-1]
+
     file_size_bytes = sum(int(s["file_size_bytes"] or 0) for s in seasons)
     watched_episodes = sum(int(s["watched_count"] or 0) for s in seasons)
     return {
         "show_id": show_item_id,
         "show_title": show_title,
         "rating_key": str(show_row["rating_key"] or "").strip() or None,
-        "tmdb_id": int(show_row["tmdb_id"]) if show_row["tmdb_id"] is not None else None,
+        "tmdb_id": show_tmdb_id,
         "tvdb_id": int(show_row["tvdb_id"]) if show_row["tvdb_id"] is not None else None,
         "total_seasons": len(seasons),
         "total_episodes": total_episodes,
