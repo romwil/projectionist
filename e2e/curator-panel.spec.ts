@@ -27,7 +27,7 @@ function sseBody(events: Array<{ event: string; data: Record<string, unknown> }>
 
 async function setupSignedIn(
   page: Page,
-  { newLook = true, theme = "dark" }: { newLook?: boolean; theme?: string } = {},
+  { theme = "dark" }: { theme?: string } = {},
 ) {
   await mockFeatures(page, {
     multi_user_enabled: true,
@@ -36,7 +36,6 @@ async function setupSignedIn(
   });
   await mockAuthUser(page, {
     ...OWNER,
-    ui_new_look: newLook,
     ui_theme: theme,
   } as never);
 
@@ -108,7 +107,7 @@ test.describe("Ask the curator side panel", () => {
     page,
   }) => {
     await page.setViewportSize(DESKTOP);
-    await setupSignedIn(page, { newLook: true });
+    await setupSignedIn(page);
     await page.goto("/explore");
 
     // Open from topbar Ask the curator pill.
@@ -141,7 +140,7 @@ test.describe("Ask the curator side panel", () => {
     page,
   }) => {
     await page.setViewportSize(DESKTOP);
-    await setupSignedIn(page, { newLook: true });
+    await setupSignedIn(page);
     await mockSampleTitleDetail(page);
 
     const postedBodies: Array<Record<string, unknown>> = [];
@@ -247,7 +246,7 @@ test.describe("Ask the curator side panel", () => {
 
   test("phone: renders as a bottom sheet with zero horizontal overflow", async ({ page }) => {
     await page.setViewportSize(PHONE);
-    await setupSignedIn(page, { newLook: true });
+    await setupSignedIn(page);
     await page.goto("/explore");
 
     await page.getByTestId("bottom-nav-chat").click();
@@ -271,7 +270,7 @@ test.describe("Ask the curator side panel", () => {
       page,
     }) => {
       await page.setViewportSize(DESKTOP);
-      await setupSignedIn(page, { newLook: true, theme });
+      await setupSignedIn(page, { theme });
       await mockSampleTitleDetail(page);
 
       await page.addInitScript((chosenTheme) => {

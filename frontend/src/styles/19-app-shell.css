@@ -511,13 +511,6 @@
   body:has(.primary-bottom-nav) {
     padding-bottom: calc(var(--shell-tabbar-h) + env(safe-area-inset-bottom, 0px));
   }
-
-  /* The chat shell is position: fixed, so body padding can't lift it. End it
-     at the bar so the composer and Send stay above the nav, not under it. */
-  body:has(.primary-bottom-nav) .app-root.workspace {
-    bottom: calc(var(--shell-tabbar-h) + env(safe-area-inset-bottom, 0px));
-    height: auto;
-  }
 }
 
 .primary-bottom-nav-item {

@@ -10,14 +10,14 @@ import {
 } from "../fixtures/api-mocks";
 import { completeOnboardingViaApi } from "../fixtures/helpers";
 import { pinMovingServerRoutes } from "./server-fixtures";
-import { LOOKS, SCREENS, THEMES, type Look, type Screen } from "./screens";
+import { SCREENS, THEMES, type Screen } from "./screens";
 
 /** Tallest capture, in viewport heights. */
 const MAX_CAPTURE_SCREENS = 2;
 
 test.use({ timezoneId: FROZEN_TIMEZONE, locale: "en-US" });
 
-async function mockOwner(page: Page, uiTheme: string, look: Look) {
+async function mockOwner(page: Page, uiTheme: string) {
   await page.route("**/api/auth/me", async (route: Route) => {
     await route.fulfill({
       status: 200,
@@ -30,7 +30,6 @@ async function mockOwner(page: Page, uiTheme: string, look: Look) {
           role: "owner",
           ui_theme: uiTheme,
           ui_font_size: "medium",
-          ui_new_look: look.newLook,
         },
       }),
     });
@@ -52,18 +51,17 @@ test.beforeAll(async ({ request }) => {
   await completeOnboardingViaApi(request);
 });
 
-for (const look of LOOKS) {
 for (const theme of THEMES) {
-  test.describe(`${look.id} ${theme.id}`, () => {
+  test.describe(theme.id, () => {
     test.use({ colorScheme: theme.colorScheme });
 
     for (const screen of SCREENS) {
       test(screen.name, async ({ page }) => {
-        await prepare(page, screen, theme.pref, look);
+        await prepare(page, screen, theme.pref);
         await page.goto(screen.path);
         await settle(page, screen);
         const viewport = page.viewportSize() ?? { width: 1440, height: 900 };
-        await expect(page).toHaveScreenshot([look.id, theme.id, `${screen.name}.png`], {
+        await expect(page).toHaveScreenshot([theme.id, `${screen.name}.png`], {
           fullPage: true,
           // Long pages (Help runs to 40,000px) are capped at two screens. The top of a page
           // shows its chrome and type; the cap keeps the baseline small and the height stable.
@@ -75,22 +73,19 @@ for (const theme of THEMES) {
     }
   });
 }
-}
 
-async function prepare(page: Page, screen: Screen, uiTheme: string, look: Look) {
+async function prepare(page: Page, screen: Screen, uiTheme: string) {
   resetMockCertifications();
   await freezePage(page);
   await page.addInitScript(
-    ({ pref, newLook }: { pref: string; newLook: boolean }) => {
+    ({ pref }: { pref: string }) => {
       try {
         localStorage.setItem("projectionist.ui_theme", pref);
-        if (newLook) localStorage.setItem("projectionist.newLook", "1");
-        else localStorage.removeItem("projectionist.newLook");
       } catch {
-        // storage blocked: the mocks still carry the theme and the switch
+        // storage blocked: the mocks still carry the theme
       }
     },
-    { pref: uiTheme, newLook: look.newLook },
+    { pref: uiTheme },
   );
   await mockCuratorApis(page);
   await pinMovingServerRoutes(page);
@@ -102,16 +97,15 @@ async function prepare(page: Page, screen: Screen, uiTheme: string, look: Look) 
   await mockFeatures(page, {
     live_channels_enabled: true,
     live_channels_ready: true,
-    // The same profile /api/auth/me returns, so nothing but the switch changes.
+    // The same profile /api/auth/me returns.
     user: {
       id: "bootstrap-owner",
       display_name: "Owner",
       role: "owner",
       ui_theme: uiTheme,
       ui_font_size: "medium",
-      ui_new_look: look.newLook,
     },
   });
   await mockLiveChannelsHousehold(page);
-  await mockOwner(page, uiTheme, look);
+  await mockOwner(page, uiTheme);
 }

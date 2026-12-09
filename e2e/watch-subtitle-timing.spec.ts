@@ -31,7 +31,6 @@ type StubOptions = {
   userId?: string;
   displayName?: string;
   theme?: "lights_down" | "lights_up";
-  newLook?: boolean;
 };
 
 async function stubWatchWithSubtitles(page: Page, opts: StubOptions = {}) {
@@ -40,12 +39,10 @@ async function stubWatchWithSubtitles(page: Page, opts: StubOptions = {}) {
   const userId = opts.userId ?? "u-member";
   const displayName = opts.displayName ?? "Sam";
   const theme = opts.theme ?? "lights_down";
-  const newLook = opts.newLook ?? true;
   const user = {
     id: userId,
     display_name: displayName,
     role: "member",
-    ui_new_look: newLook,
     ui_theme: theme,
   };
 

@@ -109,12 +109,10 @@ function episodePayload({
 async function stubEpisodeApis(
   page: Page,
   {
-    newLook = true,
     theme = "lights-down",
     payloads = { "ep-25": episodePayload() } as Record<string, any>,
     onWatched,
   }: {
-    newLook?: boolean;
     theme?: "lights-down" | "lights-up";
     payloads?: Record<string, any>;
     onWatched?: (body: any) => void;
@@ -128,7 +126,6 @@ async function stubEpisodeApis(
     id: "u-owner",
     display_name: "Alex",
     role: "owner",
-    ui_new_look: newLook,
   };
   await page.route("**/api/auth/me", (route) =>
     route.fulfill({

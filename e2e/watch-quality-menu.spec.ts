@@ -94,7 +94,6 @@ async function stubQualityWatch(page: Page, opts: QualityStubOpts = {}) {
     id: "u-member",
     display_name: "Sam",
     role: "member",
-    ui_new_look: true,
     ui_theme: theme,
     play_through_just_for_me: mode === "engine",
   };
@@ -248,6 +247,18 @@ async function stubQualityWatch(page: Page, opts: QualityStubOpts = {}) {
         body: JSON.stringify({ ok: true }),
       });
       return;
+    }
+    if (url.pathname.endsWith(".ts")) {
+      // Hold segment download briefly instead of returning an empty 0-byte TS,
+      // which causes hls.js to exhaust fragParsingError retries and fall back to Plex on slower CI runners.
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 6000);
+        page.once("close", () => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+      if (page.isClosed()) return;
     }
     await route.fulfill({ status: 200, contentType: "video/mp2t", body: Buffer.from([]) });
   });

@@ -1,41 +1,5 @@
-/* Stage B: medium — collapsible sidebar */
-@media (max-width: 1100px) {
-  .workspace-sidebar-toggle {
-    display: grid;
-  }
-
-  .chat-scroll-region {
-    padding: clamp(12px, 2vw, 16px) clamp(14px, 2vw, 20px);
-  }
-
-  .composer {
-    padding: clamp(12px, 1.8vw, 16px);
-    padding-bottom: max(clamp(12px, 1.8vw, 16px), env(safe-area-inset-bottom));
-    padding-left: max(clamp(14px, 2vw, 20px), env(safe-area-inset-left));
-    padding-right: max(clamp(14px, 2vw, 20px), env(safe-area-inset-right));
-  }
-}
-
-/* 390×844 phone: Play stays in-app on /watch; composer stays pinned on return. */
+/* 390×844 phone */
 @media (max-width: 390px) {
-  .app-root.workspace {
-    overflow: hidden;
-  }
-
-  .workspace-main {
-    min-height: 0;
-    overflow: hidden;
-  }
-
-  .composer,
-  .composer.composer-raised {
-    position: sticky;
-    bottom: 0;
-    flex: 0 0 auto;
-    z-index: 8;
-    margin-top: auto;
-  }
-
   .holdable-shelf-chip,
   .welcome-context-chip,
   .whisper-inbox-link {
@@ -43,12 +7,8 @@
   }
 }
 
-/* Stage C: phone/tablet — fullscreen chrome + threads drawer */
+/* Stage C: phone/tablet */
 @media (max-width: 768px) {
-  .app-root.workspace {
-    overflow: hidden;
-  }
-
   .app-topbar {
     gap: var(--space-2);
     padding: var(--space-3) var(--space-4);
@@ -96,147 +56,12 @@
     min-width: 44px;
   }
 
-  .workspace-body {
-    position: relative;
-    flex: 1;
-    min-height: 0;
-    overflow: hidden;
-  }
-
-  .workspace-drawer-backdrop {
-    display: block;
-    position: fixed;
-    inset: 0;
-    z-index: 45;
-    border: none;
-    border-radius: 0;
-    background: rgba(0, 0, 0, 0.55);
-    cursor: pointer;
-  }
-
-  .workspace-sidebar,
-  .workspace-sidebar.sidebar-collapsed {
-    position: fixed;
-    inset: 0 auto 0 0;
-    width: min(300px, 86vw);
-    max-width: none;
-    z-index: 50;
-    transform: translateX(-105%);
-    transition: transform 0.2s ease;
-    border-right: 1px solid var(--border-subtle);
-    border-bottom: none;
-    padding: var(--space-4);
-    padding-top: max(var(--space-4), env(safe-area-inset-top));
-    padding-bottom: max(var(--space-4), env(safe-area-inset-bottom));
-    padding-left: max(var(--space-4), env(safe-area-inset-left));
-    align-items: stretch;
-    box-shadow: 8px 0 32px rgba(0, 0, 0, 0.45);
-  }
-
-  .workspace-sidebar.mobile-nav-open,
-  .workspace-sidebar.sidebar-collapsed.mobile-nav-open {
-    transform: translateX(0);
-  }
-
-  .workspace-sidebar.sidebar-collapsed .workspace-sidebar-eyebrow {
-    display: block;
-  }
-
-  .workspace-sidebar.sidebar-collapsed.mobile-nav-open .sidebar-footer {
-    display: flex;
-  }
-
-  .workspace-sidebar.sidebar-collapsed .thread-list-toolbar {
-    display: flex;
-  }
-
-  .workspace-sidebar.sidebar-collapsed .thread-items-scroll {
-    display: grid;
-  }
-
-  .workspace-sidebar.sidebar-collapsed .thread-empty {
-    display: block;
-  }
-
-  .workspace-sidebar-toggle {
-    display: none;
-  }
-
-  .workspace-main {
-    flex: 1;
-    min-width: 0;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
-
-  .chat-scroll-region {
-    --chat-stage-max: none;
-    max-width: none;
-    padding: var(--space-4);
-    padding-left: max(var(--space-4), env(safe-area-inset-left));
-    padding-right: max(var(--space-4), env(safe-area-inset-right));
-    overscroll-behavior: contain;
-  }
-
-  .composer {
-    --chat-stage-max: none;
-    max-width: none;
-    position: sticky;
-    bottom: 0;
-    flex: 0 0 auto;
-    margin-top: auto;
-    padding: 8px 12px;
-    padding-left: max(12px, env(safe-area-inset-left));
-    padding-right: max(12px, env(safe-area-inset-right));
-    padding-bottom: max(8px, env(safe-area-inset-bottom));
-  }
-
-  /* Phone composer is input + send — not a second desktop toolbar. */
-  .ambient-context-tag {
-    display: none;
-  }
-
-  .composer-shell {
-    padding: 8px;
-    gap: 6px;
-  }
-
-  .composer-chrome {
-    padding: 4px 8px 6px;
-    gap: 4px;
-  }
-
-  .composer textarea {
-    font-size: var(--font-size-input); /* avoid iOS focus zoom */
-    min-height: var(--tap-min);
-    max-height: 96px;
-    padding: 10px 8px 0;
-  }
-
-  .composer-send,
-  .composer-mic,
-  .composer-tts-mute,
-  .composer-surprise {
-    width: var(--tap-min);
-    height: var(--tap-min);
-    min-width: var(--tap-min);
-    min-height: var(--tap-min);
-  }
-
   .persona-trigger,
-  .welcome-starter-chip,
   .welcome-context-chip,
   .user-menu-trigger,
   .user-menu-link,
   .slash-command-palette-item {
     min-height: var(--tap-min);
-  }
-
-  .composer-toolbar {
-    flex-wrap: nowrap;
-    row-gap: 0;
   }
 
   .explore-media-tab,
@@ -262,26 +87,6 @@
   .settings-shell .app-footer,
   .live-chrome-secondary [data-testid="live-popout"] {
     display: none;
-  }
-
-  .welcome-panel {
-    padding-top: var(--space-4);
-    gap: var(--space-2);
-  }
-
-  .welcome-panel-greeting {
-    font-size: var(--text-xl);
-  }
-
-  .welcome-panel-starters {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .welcome-starter-chip {
-    width: 100%;
-    text-align: left;
-    padding: 12px 14px;
   }
 
   .library-hub-hero {
@@ -358,22 +163,14 @@
     gap: var(--space-2);
   }
 
-  /* Mood labels wrap into a wall and hide the thread. Surprise stays 44px.
-     Two-class selector beats later unscoped `.composer-mood-row { display: flex }`. */
-  .composer .composer-mood-row {
-    display: none;
-  }
-
   /* Theme lives in Settings — don't compete with the wordmark. */
   .primary-topbar .app-topbar-cluster > .app-topbar-icon {
     display: none;
   }
 
   /* Member copy: 14px like Admin wizard-note — --text-sm reads cramped on a phone. */
-  .welcome-panel-hint,
   .message-text,
   .markdown-body,
-  .ambient-context-tag,
   .typing-indicator-label,
   .settings-field-hint,
   .settings-page-lead,
@@ -447,64 +244,12 @@
   .thread-new-btn {
     padding: var(--space-2) var(--space-3);
   }
-
-  .message-inner {
-    max-width: none;
-  }
-
-  .welcome-panel {
-    max-width: none;
-  }
-
-  .welcome-starter-chip {
-    min-height: var(--tap-min);
-  }
-}
-
-/* Short Simple Browser / landscape phone: keep the composer in the pane
-   without relying on 100vh. Mood chips wrap; the input must stay. */
-@media (max-height: 640px) {
-  .composer {
-    padding-top: 8px;
-    padding-bottom: max(8px, env(safe-area-inset-bottom));
-    gap: 6px;
-  }
-
-  .composer-shell {
-    padding: 8px;
-    gap: 6px;
-  }
-
-  .composer .composer-mood-row {
-    display: none;
-  }
-
-  .welcome-panel {
-    padding-top: var(--space-3);
-    gap: var(--space-2);
-  }
 }
 
 @media (min-width: 1440px) {
-  .chat-scroll-region {
-    padding-left: clamp(var(--space-8), 3vw, 64px);
-    padding-right: clamp(var(--space-8), 3vw, 64px);
-  }
-
-  .composer {
-    padding-left: max(clamp(var(--space-8), 3vw, 64px), env(safe-area-inset-left));
-    padding-right: max(clamp(var(--space-8), 3vw, 64px), env(safe-area-inset-right));
-  }
-
   .inline-cards,
   .turnstyle-track {
     grid-auto-columns: minmax(clamp(180px, 14vw, 220px), 260px);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .workspace-sidebar {
-    transition: none;
   }
 }
 

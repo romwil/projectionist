@@ -63,7 +63,7 @@ export const EXPLORE_SECTIONS: Record<string, any> = {
     defaultSortLabel: "Release date",
   },
   /*
-   * The new-look Explore rails' "See all" pages. These feeds take only a
+   * The Explore rails' "See all" pages. These feeds take only a
    * limit, so the page loads up to UNPAGED_FEED_MAX and pages on the client.
    */
   "continue-watching": {

@@ -34,12 +34,11 @@ const ITEMS = [
 async function signIn(
   page: Page,
   viewer: Viewer,
-  opts: { newLook?: boolean; uiTheme?: "lights_down" | "lights_up" } = {},
+  opts: { uiTheme?: "lights_down" | "lights_up" } = {},
 ) {
   await mockFeatures(page, { multi_user_enabled: true });
   await mockAuthUser(page, {
     ...viewer,
-    ui_new_look: opts.newLook ?? true,
     ui_theme: opts.uiTheme ?? "lights_down",
   } as never);
 }

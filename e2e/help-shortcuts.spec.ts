@@ -14,18 +14,16 @@ const EXPECTED_SECTIONS = [
 
 async function setupSignedInSession(
   page: Page,
-  opts: { theme?: "lights_down" | "lights_up"; version?: string; newLook?: boolean } = {},
+  opts: { theme?: "lights_down" | "lights_up"; version?: string } = {},
 ) {
   const theme = opts.theme ?? "lights_down";
   const version = opts.version ?? "1.49.0";
-  const newLook = opts.newLook ?? true;
 
   await page.addInitScript(
-    ({ storedTheme, look }) => {
+    ({ storedTheme }) => {
       localStorage.setItem("projectionist.ui_theme", storedTheme);
-      localStorage.setItem("projectionist.ui_new_look", look ? "1" : "0");
     },
-    { storedTheme: theme, look: newLook },
+    { storedTheme: theme },
   );
 
   await mockFeatures(page, { multi_user_enabled: true });
@@ -45,7 +43,6 @@ async function setupSignedInSession(
           is_youth: false,
           ui_theme: theme,
           ui_font_size: "medium",
-          ui_new_look: newLook,
         },
       }),
     });
@@ -64,7 +61,6 @@ async function setupSignedInSession(
           is_youth: false,
           ui_theme: theme,
           ui_font_size: "medium",
-          ui_new_look: newLook,
         },
       }),
     });

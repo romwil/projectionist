@@ -85,13 +85,3 @@ export const THEMES = [
   { id: "lights-down", pref: "lights_down", colorScheme: "dark" },
   { id: "lights-up", pref: "lights_up", colorScheme: "light" },
 ] as const;
-
-/**
- * The "New look" switch. Every screen is captured with it off (the classic UI,
- * which must not change) and on (the redesigned screens as they land).
- */
-export type Look = { id: "classic" | "new-look"; newLook: boolean };
-export const LOOKS: Look[] = [
-  { id: "classic", newLook: false },
-  { id: "new-look", newLook: true },
-];

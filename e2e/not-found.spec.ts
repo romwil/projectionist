@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-async function stubSignedInShell(page: Page, { newLook = true } = {}) {
+async function stubSignedInShell(page: Page) {
   await page.addInitScript(() => {
     window.sessionStorage.clear();
   });
@@ -17,7 +17,6 @@ async function stubSignedInShell(page: Page, { newLook = true } = {}) {
           id: "member-42",
           display_name: "Owner Member",
           role: "owner",
-          ui_new_look: newLook,
           auto_confirm_adds: true,
         },
         features: {
@@ -43,7 +42,6 @@ async function stubSignedInShell(page: Page, { newLook = true } = {}) {
           id: "member-42",
           display_name: "Owner Member",
           role: "owner",
-          ui_new_look: newLook,
           auto_confirm_adds: true,
         },
         capabilities: {},

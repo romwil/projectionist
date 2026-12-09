@@ -129,7 +129,6 @@ async function setupRemoteMocks(
           id: "owner-1",
           display_name: "Alex",
           role: "owner",
-          ui_new_look: true,
           ui_theme: theme,
         },
         features: {
@@ -153,7 +152,6 @@ async function setupRemoteMocks(
           id: "owner-1",
           display_name: "Alex",
           role: "owner",
-          ui_new_look: true,
           ui_theme: theme,
         },
       }),

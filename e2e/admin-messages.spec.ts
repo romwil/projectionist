@@ -97,7 +97,6 @@ async function setupAdminMessages(
       id: "owner-1",
       role: "owner",
       display_name: "Owner",
-      ui_new_look: true,
       ...uiThemeField,
     };
     return route.fulfill({ response, json: body });
@@ -111,7 +110,6 @@ async function setupAdminMessages(
           id: "owner-1",
           role: "owner",
           display_name: "Owner",
-          ui_new_look: true,
           ...uiThemeField,
         },
       },

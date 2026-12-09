@@ -15,11 +15,10 @@ import {
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 
-type Viewer = { id: string; display_name: string; role: string; ui_new_look?: boolean };
+type Viewer = { id: string; display_name: string; role: string };
 
-const OWNER: Viewer = { id: "owner-1", display_name: "Owner", role: "owner", ui_new_look: true };
-const MEMBER: Viewer = { id: "member-1", display_name: "Member", role: "member", ui_new_look: true };
-const OWNER_CLASSIC: Viewer = { id: "owner-1", display_name: "Owner", role: "owner", ui_new_look: false };
+const OWNER: Viewer = { id: "owner-1", display_name: "Owner", role: "owner" };
+const MEMBER: Viewer = { id: "member-1", display_name: "Member", role: "member" };
 
 const PLACEHOLDER_ITEMS = Array.from({ length: 18 }, (_, i) => {
   const n = i + 1;

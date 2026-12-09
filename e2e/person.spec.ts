@@ -50,12 +50,10 @@ const BEYOND_ITEMS = Array.from({ length: 10 }, (_, i) => ({
 async function stubPersonApis(
   page: Page,
   {
-    newLook = true,
     person = PERSON as Record<string, any>,
     theme = "lights-down",
     onBeyond,
   }: {
-    newLook?: boolean;
     person?: Record<string, any>;
     theme?: "lights-down" | "lights-up";
     onBeyond?: () => void;
@@ -69,7 +67,6 @@ async function stubPersonApis(
     id: "u-owner",
     display_name: "Alex",
     role: "owner",
-    ui_new_look: newLook,
     autoconfirm_adds: false,
   };
   await page.route("**/api/auth/me", (route) =>

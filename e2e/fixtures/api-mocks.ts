@@ -1068,7 +1068,7 @@ type MockFeaturesOptions = FeatureFlags & {
   setup_state?: string;
   /** Top-level `/api/features` setup_reminder flag for unfinished owner setups. */
   setup_reminder?: boolean;
-  /** The signed-in profile as /api/features reports it (e.g. `{ ui_new_look: true }`). */
+  /** The signed-in profile as /api/features reports it (e.g. `{ role: "owner" }`). */
   user?: Record<string, unknown>;
 };
 

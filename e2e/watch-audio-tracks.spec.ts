@@ -99,7 +99,6 @@ async function stubPlexWatchWithAudio(page: Page, opts: PlexStubOptions = {}) {
     id: userId,
     display_name: displayName,
     role: "member",
-    ui_new_look: true,
     ui_theme: theme,
   };
 
@@ -274,7 +273,6 @@ async function stubEngineWatchWithAudio(
     id: "u-member",
     display_name: "Sam",
     role: "member",
-    ui_new_look: true,
     ui_theme: "lights_down",
   };
   let engineCreateCount = 0;
