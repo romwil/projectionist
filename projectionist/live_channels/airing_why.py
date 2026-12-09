@@ -47,6 +47,15 @@ def station_airing_why(
         lead = "Taste-cluster station"
     elif source == "collection":
         lead = "Collection station"
+    elif source == "holiday":
+        holiday_theme = str(row.get("holiday_theme") or "").strip()
+        holiday_label = str(row.get("holiday_label") or "").strip()
+        if holiday_theme:
+            lead = f"Holiday channel · {holiday_theme}"
+        elif holiday_label:
+            lead = f"Holiday channel for {holiday_label}"
+        else:
+            lead = "Holiday channel"
     elif source:
         lead = f"Crafted as a {source} station"
     else:
