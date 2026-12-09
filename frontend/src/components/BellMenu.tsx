@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import KitIcon from "./kit/KitIcon";
 import {
   approveAccessRequest,
   denyAccessRequest,
@@ -362,9 +363,7 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
                     {isOwner && setupReminder ? (
                       <div className="bell-setup-card" data-testid="bell-setup-reminder">
                         <div className="bell-setup-head">
-                          <span className="material-symbols-outlined" aria-hidden="true">
-                            checklist
-                          </span>
+                          <KitIcon name="checklist" size={18} />
                           <span>Finish setting up</span>
                         </div>
                         <p className="bell-setup-body">

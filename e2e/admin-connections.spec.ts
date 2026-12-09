@@ -43,6 +43,23 @@ test.describe("Admin → Connections", () => {
     await expect(
       page.getByText("Keys are stored encrypted and never shown again."),
     ).toBeVisible();
+
+    // Every service card renders an inline SVG icon (never raw Material Symbols ligature text).
+    const logos = page.getByTestId("connections-overview").locator(".connection-card-logo");
+    await expect(logos).toHaveCount(6);
+    await expect(logos.locator("svg")).toHaveCount(6);
+    const logoTexts = await logos.allInnerTexts();
+    expect(logoTexts.map((t) => t.trim())).toEqual(["", "", "", "", "", ""]);
+    const headsText = (await page.getByTestId("connections-overview").locator(".connection-card-head").allInnerTexts()).join(" ");
+    for (const rawLigature of [
+      "play_circle",
+      "movie",
+      "subtitles",
+      "auto_awesome",
+      "notifications",
+    ]) {
+      expect(headsText).not.toContain(rawLigature);
+    }
   });
 
   test("Manage scrolls to the form and Mail goes to Admin → Mail", async ({

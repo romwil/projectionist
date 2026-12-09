@@ -41,6 +41,7 @@ export default function YouthReviewPage() {
   const [notesError, setNotesError] = useState("");
   const [memoryEnabled, setMemoryEnabled] = useState<boolean | null>(null);
 
+  const [fullSettings, setFullSettings] = useState<Record<string, any> | null>(null);
   const [youthSettings, setYouthSettings] = useState<Record<string, any>>({});
   const [savingSettings, setSavingSettings] = useState(false);
   const [weatherAdmin, setWeatherAdmin] = useState<Record<string, any> | null>(null);
@@ -58,7 +59,9 @@ export default function YouthReviewPage() {
         const all = (userData?.items || userData || []) as YouthUser[];
         setUsers(all.filter((u) => u.is_youth));
         if (settingsData && typeof settingsData === "object") {
-          setYouthSettings((settingsData as Record<string, any>).youth || {});
+          const bag = settingsData as Record<string, any>;
+          setFullSettings(bag);
+          setYouthSettings(bag.youth || {});
         }
         if (weatherData && typeof weatherData === "object") {
           setWeatherAdmin(weatherData as Record<string, any>);
@@ -94,14 +97,20 @@ export default function YouthReviewPage() {
   }, []);
 
   async function updateYouthSetting(patch: Record<string, unknown>, message: string) {
+    const previous = youthSettings;
     const next = { ...youthSettings, ...patch };
     setYouthSettings(next);
     setSavingSettings(true);
     setStatusMessage("");
     try {
-      await saveSettings({ youth: next });
+      const payload = fullSettings ? { ...fullSettings, youth: next } : { youth: next };
+      const saved = (await saveSettings(payload)) as Record<string, any> | null;
+      if (fullSettings) {
+        setFullSettings(saved && typeof saved === "object" && saved.youth ? { ...payload, ...saved } : payload);
+      }
       setStatusMessage(message);
     } catch (err: unknown) {
+      setYouthSettings(previous);
       setStatusMessage(err instanceof Error ? err.message : "Could not save Youth setting.");
     } finally {
       setSavingSettings(false);
@@ -312,6 +321,7 @@ export default function YouthReviewPage() {
                 role="switch"
                 aria-checked={false}
                 aria-label="Ask before anything above their rating"
+                data-testid="youth-ask-approval-toggle"
                 className="kit-switch"
                 disabled
               />
@@ -332,6 +342,7 @@ export default function YouthReviewPage() {
                 role="switch"
                 aria-checked={false}
                 aria-label="Live channels youth filter"
+                data-testid="youth-live-channels-toggle"
                 className="kit-switch"
                 disabled
               />

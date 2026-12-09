@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import KitIcon from "../../components/kit/KitIcon";
 import StatusPill from "../../components/kit/StatusPill";
 import { buildConnectionCards } from "../../lib/connectionsOverview";
 
@@ -29,8 +30,8 @@ export default function ConnectionsOverview({
       {cards.map((card) => (
         <div key={card.id} className="connection-card" data-testid={`connection-card-${card.id}`}>
           <div className="connection-card-head">
-            <span className="connection-card-logo ms" aria-hidden="true">
-              {card.icon}
+            <span className="connection-card-logo" aria-hidden="true">
+              <KitIcon name={card.icon} size={20} />
             </span>
             <b>{card.name}</b>
             <StatusPill tone={card.tone} testId={`connection-status-${card.id}`}>
