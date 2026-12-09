@@ -228,9 +228,9 @@ class LocalLineupClient:
         del program_id
         return []
 
-    def search_programs(self, *args: Any, **kwargs: Any) -> List[Dict[str, Any]]:
+    def search_programs(self, *args: Any, **kwargs: Any) -> Dict[str, Any]:
         del args, kwargs
-        return []
+        return {"results": []}
 
     def list_filler_lists(self) -> List[Dict[str, Any]]:
         return []

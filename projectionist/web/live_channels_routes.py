@@ -183,7 +183,7 @@ class LiveChannelsRefillChannelPayload(BaseModel):
 
 
 class LiveChannelsStationSettingsPayload(BaseModel):
-    media_scope: str = "both"
+    media_scope: Optional[str] = None
     subtitles_enabled: Optional[bool] = None
     # Display name on Tunarr / Plex Live TV (max 48). Omit to leave unchanged.
     name: Optional[str] = None
@@ -969,16 +969,16 @@ def live_channels_station_settings_endpoint(
     )
     if payload.name is not None and not rename_to:
         raise HTTPException(status_code=400, detail="Station name cannot be empty")
-    scope = normalize_media_scope(payload.media_scope)
-    set_station_media_scope(settings, cid, scope)
+    notes: List[str] = []
+    if payload.media_scope is not None:
+        scope = normalize_media_scope(payload.media_scope)
+        set_station_media_scope(settings, cid, scope)
+        notes.append(f"Station media scope set to {scope}.")
     craft_touched = (
         payload.craft_filters is not None
         or payload.motif is not None
         or payload.cluster_tag is not None
     )
-    notes: List[str] = [
-        f"Station media scope set to {scope}.",
-    ]
     if craft_touched:
         craft_payload = (
             normalize_craft_filters(payload.craft_filters or {}).to_dict()
@@ -1065,6 +1065,8 @@ def live_channels_station_settings_endpoint(
         "craft_filters": dict(craft.get("craft_filters") or {}),
         "source": craft.get("source") or "",
         "queue_pad": dict(craft.get("queue_pad") or {}),
+        "llm_fill": bool(craft.get("llm_fill")),
+        "llm_fill_intent": str(craft.get("llm_fill_intent") or ""),
         "refill_required": True,
         "message": " ".join(notes),
     }

@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   buildLiveLlmFillSeed,
   channelIsDefinedForLlmFill,
+  isHouseholdLlmConfigured,
   liveLlmFillChatHref,
   liveLlmFillPrompt,
   lineupSampleFromChannel,
@@ -81,6 +82,35 @@ describe("live LLM fill handoff", () => {
         ],
       }),
       false,
+    );
+  });
+
+  it("detects household LLM availability from masked /api/settings payloads", () => {
+    assert.equal(isHouseholdLlmConfigured(null), false);
+    assert.equal(
+      isHouseholdLlmConfigured({ llm_provider: "anthropic", llm_api_key: "", llm_api_key_set: false }),
+      false,
+    );
+    assert.equal(
+      isHouseholdLlmConfigured({ llm_provider: "anthropic", llm_api_key: "", llm_api_key_set: true }),
+      true,
+    );
+    assert.equal(
+      isHouseholdLlmConfigured({ llm_provider: "ollama", llm_api_key: "", llm_api_key_set: false }),
+      true,
+    );
+    assert.equal(isHouseholdLlmConfigured({ llm_configured: true }), true);
+    assert.equal(
+      isHouseholdLlmConfigured({ llm_configured: false }, { llm: { certified: true } }),
+      false,
+    );
+    assert.equal(
+      isHouseholdLlmConfigured({ features: { llm_configured: true } }),
+      true,
+    );
+    assert.equal(
+      isHouseholdLlmConfigured({}, { llm: { certified: true } }),
+      true,
     );
   });
 });
