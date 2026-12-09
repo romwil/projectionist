@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type TouchEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type TouchEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
+  addCuratedListItem,
+  createCuratedList,
   getAuthMe,
   getYearInReview,
   type YearInReviewCards,
@@ -13,11 +15,11 @@ import { useAuthGate } from "../components/UserMenu";
 import { titleDetailPath } from "../lib/titleLinks";
 import { toast } from "../lib/toast";
 import {
-  YIR_CARD_IDS,
   YIR_CARD_TITLES,
   buildCardShareData,
   clampCardIndex,
   detectSwipeDirection,
+  getAvailableYirCardIds,
   resolveYearInReviewYear,
   yirPath,
   type YearInReviewCardId,
@@ -83,6 +85,8 @@ export default function YearInReviewPage() {
   const [error, setError] = useState<string | null>(null);
   const [cardIndex, setCardIndex] = useState(0);
   const [savingCard, setSavingCard] = useState(false);
+  const [addingList, setAddingList] = useState(false);
+  const [createdListId, setCreatedListId] = useState<string | null>(null);
 
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
@@ -156,11 +160,19 @@ export default function YearInReviewPage() {
   }, [authReady, effectiveRole, role, resolvedYear]);
 
   const cards: YearInReviewCards | null = payload?.cards ?? null;
-  const totalCards = YIR_CARD_IDS.length;
-  const activeCardId: YearInReviewCardId = YIR_CARD_IDS[clampCardIndex(cardIndex, totalCards)];
+  const visibleCardIds = useMemo(() => getAvailableYirCardIds(cards), [cards]);
+  const totalCards = visibleCardIds.length;
+  const safeCardIndex = totalCards > 0 ? clampCardIndex(cardIndex, totalCards) : 0;
+  const activeCardId: YearInReviewCardId = visibleCardIds[safeCardIndex] || "overview";
   const displayYear = payload?.year ?? resolvedYear ?? new Date().getUTCFullYear();
   const memberLabel = String(payload?.member_name || userName || "You").trim();
-  const hasDeck = Boolean(!loading && !error && cards && (payload?.status === "ready" || payload?.status === "tease"));
+  const hasDeck = Boolean(
+    !loading &&
+      !error &&
+      cards &&
+      totalCards > 0 &&
+      (payload?.status === "ready" || payload?.status === "tease"),
+  );
 
   const goPrev = useCallback(() => {
     setCardIndex((prev) => clampCardIndex(prev - 1, totalCards));
@@ -225,6 +237,51 @@ export default function YearInReviewPage() {
     [hasDeck, goNext, goPrev],
   );
 
+  const handleAddAllToList = useCallback(
+    async (recs: Array<any>) => {
+      if (addingList || createdListId || !recs.length) return;
+      const topThree = recs.slice(0, 3);
+      setAddingList(true);
+      try {
+        const listTitle = `Next year (${displayYear + 1})`;
+        const created = await createCuratedList({
+          title: listTitle,
+          description: `Saved from ${displayYear} Year in Review.`,
+          visibility: "private",
+        });
+        const listId = String(created?.id || created?.list?.id || "").trim();
+        if (!listId) {
+          throw new Error("Could not create list.");
+        }
+        for (const rec of topThree) {
+          await addCuratedListItem(listId, {
+            title: rec.title,
+            media_type: rec.media_type || "movie",
+            year: rec.year ?? undefined,
+            rating_key: rec.rating_key || undefined,
+            tmdb_id: rec.tmdb_id ?? undefined,
+            note: rec.reason || undefined,
+          });
+        }
+        setCreatedListId(listId);
+        toast({
+          text: `Added ${topThree.length} titles to ${listTitle}.`,
+          tone: "success",
+          testId: "yir-list-toast",
+        });
+      } catch {
+        toast({
+          text: "Couldn’t add those titles to a list right now.",
+          tone: "error",
+          testId: "yir-list-toast",
+        });
+      } finally {
+        setAddingList(false);
+      }
+    },
+    [addingList, createdListId, displayYear],
+  );
+
   const handleSaveCard = useCallback(async () => {
     if (!cards || savingCard) return;
     setSavingCard(true);
@@ -233,7 +290,7 @@ export default function YearInReviewPage() {
       const res = await exportYearInReviewCardPng(shareData);
       if (res.ok) {
         toast({
-          text: `Saved card ${cardIndex + 1} of ${totalCards} as PNG.`,
+          text: `Saved card ${safeCardIndex + 1} of ${totalCards} as PNG.`,
           tone: "success",
           testId: "yir-share-toast",
         });
@@ -253,7 +310,7 @@ export default function YearInReviewPage() {
     } finally {
       setSavingCard(false);
     }
-  }, [activeCardId, cardIndex, cards, displayYear, memberLabel, savingCard, totalCards]);
+  }, [activeCardId, cards, displayYear, memberLabel, safeCardIndex, savingCard, totalCards]);
 
   const renderTopBar = () => (
     <header className="yir-top">
@@ -266,7 +323,7 @@ export default function YearInReviewPage() {
       <div className="yir-top-end">
         <span className="yir-meta-crumb" data-testid="yir-meta-crumb">
           {hasDeck
-            ? `${displayYear} · ${memberLabel} · ${cardIndex + 1} of ${totalCards}`
+            ? `${displayYear} · ${memberLabel} · ${safeCardIndex + 1} of ${totalCards}`
             : `${displayYear} · ${memberLabel}`}
         </span>
         {hasDeck ? (
@@ -365,20 +422,20 @@ export default function YearInReviewPage() {
 
     if (activeCardId === "top_titles") {
       const tt = data.top_titles;
-      const items = Array.isArray(tt.items) ? tt.items.slice(0, 6) : [];
+      const items = Array.isArray(tt.items) ? tt.items.slice(0, 5) : [];
       return (
         <section
           className="yir-card-stage"
-          aria-label={`Card 2 of 6: ${YIR_CARD_TITLES.top_titles}`}
+          aria-label={`Card ${safeCardIndex + 1} of ${totalCards}: ${YIR_CARD_TITLES.top_titles}`}
           data-testid="yir-card-top-titles"
         >
-          <p className="yir-eyebrow">Top titles</p>
+          <p className="yir-eyebrow">The ones you kept coming back to</p>
           <h1 className="yir-big yir-big--compact" data-testid="yir-headline">
             {tt.headline},
             <br />
             <em>{tt.headline_accent}</em>
           </h1>
-          <p className="yir-subtitle">{tt.subtitle}</p>
+          {tt.subtitle ? <p className="yir-subtitle">{tt.subtitle}</p> : null}
 
           <div className="yir-stats yir-stats--3">
             <div className="yir-stat">
@@ -396,13 +453,16 @@ export default function YearInReviewPage() {
           </div>
 
           {items.length > 0 ? (
-            <div className="yir-titles-grid" data-testid="yir-top-titles-grid">
+            <div className="yir-top5-grid" data-testid="yir-top-titles-grid">
               {items.map((item, idx) => (
                 <TitleLinkWrapper
                   key={`${item.rating_key || item.tmdb_id || item.title}-${idx}`}
                   item={item}
                   className="yir-title-tile"
                 >
+                  <span className="yir-top5-rank" aria-hidden="true">
+                    {idx + 1}
+                  </span>
                   <Poster
                     src={item.poster_url}
                     title={item.title}
@@ -427,10 +487,10 @@ export default function YearInReviewPage() {
       return (
         <section
           className="yir-card-stage"
-          aria-label={`Card 3 of 6: ${YIR_CARD_TITLES.genre_shift}`}
+          aria-label={`Card ${safeCardIndex + 1} of ${totalCards}: ${YIR_CARD_TITLES.genre_shift}`}
           data-testid="yir-card-genre-shift"
         >
-          <p className="yir-eyebrow">Genre shift</p>
+          <p className="yir-eyebrow">What you were into</p>
           <h1 className="yir-big yir-big--compact" data-testid="yir-headline">
             {gs.top_genre || "Every corner"},
             <br />
@@ -440,25 +500,30 @@ export default function YearInReviewPage() {
           <div className="yir-genre-layout">
             <ul className="yir-genre-list" data-testid="yir-genre-bars">
               {genres.length > 0 ? (
-                genres.map((g, idx) => (
-                  <li key={g.name} className="yir-genre-row">
-                    <div className="yir-genre-row-head">
-                      <span className="yir-genre-name">
-                        {idx + 1}. {g.name}
-                      </span>
-                      <span className="yir-genre-meta">
-                        {g.count} {g.count === 1 ? "title" : "titles"} · {g.share_pct}% ·{" "}
-                        {formatGenreDelta(g.prev_rank, idx + 1, g.prev_count)}
-                      </span>
-                    </div>
-                    <div className="yir-genre-track" aria-hidden="true">
-                      <div
-                        className={`yir-genre-fill${idx === 0 ? " yir-genre-fill--top" : ""}`}
-                        style={{ width: `${Math.max(6, Math.min(100, g.share_pct))}%` }}
-                      />
-                    </div>
-                  </li>
-                ))
+                genres.map((g, idx) => {
+                  const prevRank = (g as any).prev_rank ?? (g as any).previous_rank ?? null;
+                  const prevCount = (g as any).prev_count ?? (g as any).previous_count ?? 0;
+                  const isRising = prevRank === null || prevRank > idx + 1;
+                  return (
+                    <li key={g.name} className="yir-genre-row">
+                      <div className="yir-genre-row-head">
+                        <span className="yir-genre-name">
+                          {idx + 1}. {g.name}
+                        </span>
+                        <span className="yir-genre-meta">
+                          {g.count} {g.count === 1 ? "title" : "titles"} · {g.share_pct}% ·{" "}
+                          {formatGenreDelta(prevRank, idx + 1, prevCount)}
+                        </span>
+                      </div>
+                      <div className="yir-genre-track" aria-hidden="true">
+                        <div
+                          className={`yir-genre-fill${idx === 0 || isRising ? " yir-genre-fill--top yir-genre-fill--up" : ""}`}
+                          style={{ width: `${Math.max(6, Math.min(100, g.share_pct))}%` }}
+                        />
+                      </div>
+                    </li>
+                  );
+                })
               ) : (
                 <li className="yir-genre-row">
                   <span className="yir-genre-meta">
@@ -576,11 +641,11 @@ export default function YearInReviewPage() {
     }
 
     const ny = data.next_year;
-    const recs = Array.isArray(ny.recommendations) ? ny.recommendations.slice(0, 4) : [];
+    const recs = Array.isArray(ny.recommendations) ? ny.recommendations.slice(0, 3) : [];
     return (
       <section
         className="yir-card-stage"
-        aria-label={`Card 6 of 6: ${YIR_CARD_TITLES.next_year}`}
+        aria-label={`Card ${safeCardIndex + 1} of ${totalCards}: ${YIR_CARD_TITLES.next_year}`}
         data-testid="yir-card-next-year"
       >
         <p className="yir-eyebrow">Next year, try…</p>
@@ -589,41 +654,78 @@ export default function YearInReviewPage() {
           <br />
           <em>{ny.headline_accent}</em>
         </h1>
-        <p className="yir-subtitle">{ny.subtitle}</p>
+        {ny.subtitle ? <p className="yir-subtitle">{ny.subtitle}</p> : null}
 
         {recs.length > 0 ? (
-          <div className="yir-recs-grid" data-testid="yir-next-year-recs">
-            {recs.map((rec, idx) => (
-              <TitleLinkWrapper
-                key={`${rec.rating_key || rec.tmdb_id || rec.title}-${idx}`}
-                item={rec}
-                className="yir-rec-card"
-              >
-                <Poster
-                  src={rec.poster_url}
-                  title={rec.title}
-                  year={rec.year}
-                  itemId={rec.rating_key || rec.tmdb_id || rec.title}
-                />
-                <span className="yir-title-name">{rec.title}</span>
-                <span className="yir-title-meta">
-                  {[rec.year, rec.runtime_minutes ? `${rec.runtime_minutes} min` : null]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
-                {rec.reason ? <span className="yir-rec-reason">{rec.reason}</span> : null}
-                {Array.isArray(rec.genres) && rec.genres.length > 0 ? (
-                  <div className="yir-rec-tags">
-                    {rec.genres.slice(0, 2).map((genre) => (
-                      <span key={genre} className="yir-rec-tag">
-                        {genre}
-                      </span>
-                    ))}
-                  </div>
-                ) : null}
-              </TitleLinkWrapper>
-            ))}
-          </div>
+          <>
+            <div className="yir-recs-grid yir-recs-grid--three" data-testid="yir-next-year-recs">
+              {recs.map((rec, idx) => (
+                <TitleLinkWrapper
+                  key={`${rec.rating_key || rec.tmdb_id || rec.title}-${idx}`}
+                  item={rec}
+                  className="yir-rec-card"
+                >
+                  <Poster
+                    src={rec.poster_url}
+                    title={rec.title}
+                    year={rec.year}
+                    itemId={rec.rating_key || rec.tmdb_id || rec.title}
+                  />
+                  <span className="yir-title-name">{rec.title}</span>
+                  <span className="yir-title-meta">
+                    {[rec.year, rec.runtime_minutes ? `${rec.runtime_minutes} min` : null]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                  {rec.reason ? (
+                    <span className="yir-rec-reason yir-rec-reason--quote">{rec.reason}</span>
+                  ) : null}
+                  {Array.isArray(rec.genres) && rec.genres.length > 0 ? (
+                    <div className="yir-rec-tags">
+                      {rec.genres.slice(0, 2).map((genre) => (
+                        <span key={genre} className="yir-rec-tag">
+                          {genre}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+                </TitleLinkWrapper>
+              ))}
+            </div>
+            <div className="yir-next-year-actions">
+              {createdListId ? (
+                <Link
+                  to={`/lists/${createdListId}`}
+                  className="yir-top-btn yir-top-btn--primary"
+                  data-testid="yir-open-created-list"
+                >
+                  <span className="material-symbols-outlined" aria-hidden="true">
+                    playlist_add_check
+                  </span>
+                  <span>View list</span>
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  className="yir-top-btn yir-top-btn--primary"
+                  onClick={() => void handleAddAllToList(recs)}
+                  disabled={addingList}
+                  data-testid="yir-add-all-to-list"
+                >
+                  <span className="material-symbols-outlined" aria-hidden="true">
+                    playlist_add
+                  </span>
+                  <span>
+                    {addingList
+                      ? "Adding…"
+                      : recs.length === 3
+                        ? "Add all three to a list"
+                        : `Add ${recs.length === 1 ? "this" : `all ${recs.length}`} to a list`}
+                  </span>
+                </button>
+              )}
+            </div>
+          </>
         ) : (
           <div className="yir-note-panel">
             <p className="yir-quote">
@@ -711,7 +813,7 @@ export default function YearInReviewPage() {
               </div>
             </div>
           </section>
-        ) : !cards ? (
+        ) : !cards || totalCards === 0 ? (
           <section className="yir-card-stage" data-testid="yir-empty">
             <div className="yir-state-card">
               <p className="yir-eyebrow">Year in review · {displayYear}</p>
@@ -746,8 +848,8 @@ export default function YearInReviewPage() {
               aria-label="Year in Review cards"
               data-testid="yir-progress-dashes"
             >
-              {YIR_CARD_IDS.map((id, idx) => {
-                const selected = idx === cardIndex;
+              {visibleCardIds.map((id, idx) => {
+                const selected = idx === safeCardIndex;
                 return (
                   <button
                     key={id}
@@ -770,7 +872,7 @@ export default function YearInReviewPage() {
                 type="button"
                 className="yir-nav-btn"
                 onClick={goPrev}
-                disabled={cardIndex === 0}
+                disabled={safeCardIndex === 0}
                 data-testid="yir-prev"
               >
                 <span className="material-symbols-outlined" aria-hidden="true">
@@ -778,7 +880,7 @@ export default function YearInReviewPage() {
                 </span>
                 <span>Previous</span>
               </button>
-              {cardIndex < totalCards - 1 ? (
+              {safeCardIndex < totalCards - 1 ? (
                 <button
                   type="button"
                   className="yir-nav-btn yir-nav-btn--next"

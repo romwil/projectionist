@@ -6,6 +6,7 @@ import {
   clampCardIndex,
   detectSwipeDirection,
   formatCardShareFilename,
+  getAvailableYirCardIds,
   monthBarPercents,
   nextChapterIndex,
   posterPreviewCount,
@@ -179,5 +180,18 @@ describe("yearInReview helpers", () => {
     assert.equal(hhShare.cardIndex, 4);
     assert.equal(hhShare.stats[0].value, "980");
     assert.equal(JSON.stringify(hhShare).includes("Solar Drift"), false);
+  });
+
+  it("skips missing or empty cards via getAvailableYirCardIds", () => {
+    const partial = {
+      overview: { hours_label: "120" },
+      top_titles: { items: [{ title: "Midnight Harbor" }] },
+      genre_shift: { genres: [] },
+      live_nights: { live_nights: 0, live_hours: 0 },
+      household_together: null,
+      next_year: { recommendations: [{ title: "Paper Lanterns" }] },
+    };
+    assert.deepEqual(getAvailableYirCardIds(partial), ["overview", "top_titles", "next_year"]);
+    assert.deepEqual(getAvailableYirCardIds(null), []);
   });
 });
