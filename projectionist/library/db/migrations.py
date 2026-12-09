@@ -449,10 +449,11 @@ def _user_notification_prefs(db: "SchemaMigrationsMixin", conn: sqlite3.Connecti
 
 
 def _ui_new_look(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
-    """Per-profile "New look" switch for the redesigned UI. Off by default."""
+    """Legacy per-profile "New look" switch column; unused since 1.50.0 (drop in a later cleanup migration)."""
     del db
     columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(users)")}
     if "ui_new_look" not in columns:
+        # Column kept for now (no destructive migration); unused since 1.50.0.
         conn.execute("ALTER TABLE users ADD COLUMN ui_new_look INTEGER NOT NULL DEFAULT 0")
 
 

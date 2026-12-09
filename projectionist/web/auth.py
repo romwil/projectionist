@@ -145,7 +145,6 @@ class CurrentUser:
     auth_method: str = "plex"
     default_page: str = "explore"
     play_through_just_for_me: bool = False
-    ui_new_look: bool = False
     playback: Optional[Dict[str, Any]] = None
     default_persona_id: Optional[str] = None
 
@@ -178,7 +177,6 @@ class CurrentUser:
             "auth_method": self.auth_method,
             "default_page": self.default_page,
             "play_through_just_for_me": self.play_through_just_for_me,
-            "ui_new_look": self.ui_new_look,
             "playback": (
                 dict(self.playback)
                 if self.playback is not None
@@ -260,7 +258,6 @@ def row_to_current_user(row) -> CurrentUser:
     play_through_just_for_me = (
         "play_through_just_for_me" in keys and bool(int(row["play_through_just_for_me"] or 0))
     )
-    ui_new_look = "ui_new_look" in keys and bool(int(row["ui_new_look"] or 0))
     playback = resolve_playback_prefs(
         row["playback_prefs_json"] if "playback_prefs_json" in keys else None,
         is_youth=is_youth,
@@ -295,7 +292,6 @@ def row_to_current_user(row) -> CurrentUser:
         weather_lat=weather_lat,
         weather_lon=weather_lon,
         play_through_just_for_me=play_through_just_for_me,
-        ui_new_look=ui_new_look,
         playback=playback,
         default_persona_id=default_persona_id,
     )
