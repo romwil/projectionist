@@ -14,8 +14,8 @@ import {
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 
-const OWNER = { id: "owner-1", display_name: "Alex", role: "owner", ui_new_look: true };
-const MEMBER = { id: "member-1", display_name: "Sam", role: "member", ui_new_look: true };
+const OWNER = { id: "owner-1", display_name: "Alex", role: "owner" };
+const MEMBER = { id: "member-1", display_name: "Sam", role: "member" };
 
 const PLACEHOLDER_SECTIONS = {
   server_name: "Home Media Server",

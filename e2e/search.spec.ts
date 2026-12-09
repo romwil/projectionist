@@ -70,10 +70,9 @@ const SAMPLE_BEYOND = [
   },
 ];
 
-async function enableNewLook(page: Page, theme: "lights-down" | "lights-up" = "lights-down") {
+async function stubSearchShell(page: Page, theme: "lights-down" | "lights-up" = "lights-down") {
   await page.addInitScript(
     ({ selectedTheme }) => {
-      window.localStorage.setItem("projectionist.newLook", "1");
       window.localStorage.setItem("projectionist.theme", selectedTheme);
       document.documentElement.dataset.look = "new";
       document.documentElement.dataset.theme = selectedTheme;
@@ -105,7 +104,6 @@ async function stubSearchApis(
     username: role === "owner" ? "owner" : "member",
     role,
     is_youth: false,
-    ui_new_look: true,
     ui_theme: theme,
     autoconfirm_adds: false,
   };
@@ -240,7 +238,7 @@ async function stubSearchApis(
 test("idle state shows Ask Curator starters, genre chips, and persisted recent searches", async ({
   page,
 }) => {
-  await enableNewLook(page);
+  await stubSearchShell(page);
   await stubSearchApis(page);
 
   await page.goto("/search");
@@ -275,7 +273,7 @@ test("idle state shows Ask Curator starters, genre chips, and persisted recent s
 test("typing never auto-calls Search beyond, renders scopes, supports keyboard and Back", async ({
   page,
 }) => {
-  await enableNewLook(page);
+  await stubSearchShell(page);
   let externalCalls = 0;
   await stubSearchApis(page, {
     onExternalHit: () => {
@@ -333,7 +331,7 @@ test("typing never auto-calls Search beyond, renders scopes, supports keyboard a
 test("no-results state promotes Search beyond and offers Ask Curator; 503 degrades gracefully", async ({
   page,
 }) => {
-  await enableNewLook(page);
+  await stubSearchShell(page);
   await stubSearchApis(page, { externalStatus: 503 });
 
   await page.goto("/search?q=unmatched%20film");
@@ -351,7 +349,7 @@ test("no-results state promotes Search beyond and offers Ask Curator; 503 degrad
 
 test("accessibility: desktop and phone pass axe WCAG 2.1 AA in both themes", async ({ page }) => {
   for (const theme of ["lights-down", "lights-up"] as const) {
-    await enableNewLook(page, theme);
+    await stubSearchShell(page, theme);
     await stubSearchApis(page, { theme });
 
     // Desktop idle + results
@@ -372,7 +370,7 @@ test("accessibility: desktop and phone pass axe WCAG 2.1 AA in both themes", asy
   }
 
   // Phone viewport audit
-  await enableNewLook(page, "lights-down");
+  await stubSearchShell(page, "lights-down");
   await stubSearchApis(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/search?q=harbor%20signal");

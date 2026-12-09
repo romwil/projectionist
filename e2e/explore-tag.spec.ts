@@ -172,7 +172,6 @@ async function setupExploreTagMocks(
           id: "member-42",
           display_name: "Household Member",
           role: "owner",
-          ui_new_look: true,
           ui_theme: theme,
         },
         features: {
@@ -196,7 +195,6 @@ async function setupExploreTagMocks(
           id: "member-42",
           display_name: "Household Member",
           role: "owner",
-          ui_new_look: true,
           ui_theme: theme,
         },
         capabilities: {},

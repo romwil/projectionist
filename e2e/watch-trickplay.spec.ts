@@ -33,7 +33,6 @@ async function stubWatchTrickplay(page: Page, mode: ThumbsStubMode) {
     id: "u-owner",
     display_name: "Owner",
     role: "owner",
-    ui_new_look: true,
     ui_theme: "lights_down",
   };
 
@@ -208,7 +207,6 @@ test("Admin Library knowledge shows trickplay coverage and toggles background jo
     id: "u-owner",
     display_name: "Owner",
     role: "owner",
-    ui_new_look: true,
     ui_theme: "lights_down",
   };
 

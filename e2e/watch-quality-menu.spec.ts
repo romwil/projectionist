@@ -94,7 +94,6 @@ async function stubQualityWatch(page: Page, opts: QualityStubOpts = {}) {
     id: "u-member",
     display_name: "Sam",
     role: "member",
-    ui_new_look: true,
     ui_theme: theme,
     play_through_just_for_me: mode === "engine",
   };

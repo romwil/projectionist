@@ -55,7 +55,7 @@ test.describe("Live Guide icons (mocked)", () => {
         contentType: "application/json",
         body: JSON.stringify({
           features: { multi_user_enabled: true, plex_enabled: true },
-          user: { id: "u-owner", display_name: "Alex", role: "owner", ui_new_look: true },
+          user: { id: "u-owner", display_name: "Alex", role: "owner" },
           capabilities: { rooms: false, session_object: false },
         }),
       }),
@@ -67,7 +67,7 @@ test.describe("Live Guide icons (mocked)", () => {
         body: JSON.stringify({
           authenticated: true,
           multi_user_enabled: true,
-          user: { id: "u-owner", display_name: "Alex", role: "owner", ui_new_look: true },
+          user: { id: "u-owner", display_name: "Alex", role: "owner" },
         }),
       }),
     );

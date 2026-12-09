@@ -19,7 +19,7 @@ const PHASE4_STATUS_SELECTORS = [
   ".user-status-pill.disabled",
   ".user-review-badge",
   ".recommend-modal-actions .primary.danger",
-  ".message.error .message-inner",
+  ".cf-error",
   ".watch-progress-badge.is-partial::before",
   ".glass-door--halt .glass-door-card",
   ".inbox-unread-badge",

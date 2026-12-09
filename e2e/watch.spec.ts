@@ -18,10 +18,10 @@ type PlaybackExtras = {
   next_episode?: Record<string, unknown> | null;
 };
 
-async function stubWatch(page: Page, { newLook = true, ...extras }: PlaybackExtras & { newLook?: boolean } = {}) {
+async function stubWatch(page: Page, extras: PlaybackExtras = {}) {
   resetMockCertifications();
   await mockCuratorApis(page);
-  const user = { id: "u-member", display_name: "Sam", role: "member", ui_new_look: newLook };
+  const user = { id: "u-member", display_name: "Sam", role: "member" };
   await page.route("**/api/features", (route) =>
     route.fulfill({
       status: 200,
@@ -63,8 +63,8 @@ async function stubWatch(page: Page, { newLook = true, ...extras }: PlaybackExtr
         status: 200,
         contentType: "application/json",
         body: JSON.stringify({
-          session_id: "sess-new-look",
-          stream_url: "/api/library/playback/sess-new-look/index.m3u8",
+          session_id: "sess-watch",
+          stream_url: "/api/library/playback/sess-watch/index.m3u8",
           duration_ms: 3_600_000,
           view_offset_ms: extras.view_offset_ms ?? 0,
           title: episode ? "[Episode title]" : "[Movie title]",

@@ -325,12 +325,10 @@ const RELATIONS_FULL = {
 async function stubTitleApis(
   page: Page,
   {
-    newLook = true,
     detailPayload = FULL_MOVIE as Record<string, any>,
     relations = RELATIONS_FULL,
     theme = "dark",
   }: {
-    newLook?: boolean;
     detailPayload?: Record<string, any>;
     relations?: Record<string, any>;
     theme?: "dark" | "light";
@@ -359,7 +357,6 @@ async function stubTitleApis(
           id: "u-owner",
           display_name: "Alex",
           role: "owner",
-          ui_new_look: newLook,
           auto_confirm_adds: true,
         },
         capabilities: { rooms: false, session_object: false },
@@ -378,7 +375,6 @@ async function stubTitleApis(
           id: "u-owner",
           display_name: "Alex",
           role: "owner",
-          ui_new_look: newLook,
           auto_confirm_adds: true,
         },
       }),
@@ -461,7 +457,7 @@ test.describe("Title detail", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 960 });
-    await stubTitleApis(page, { newLook: true, detailPayload: FULL_MOVIE });
+    await stubTitleApis(page, { detailPayload: FULL_MOVIE });
     await page.goto("/title/movie/90101");
 
     await expect(page.getByTestId("td-new-root")).toBeVisible();
@@ -524,7 +520,6 @@ test.describe("Title detail", () => {
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await stubTitleApis(page, {
-      newLook: true,
       detailPayload: MINIMAL_MOVIE,
       relations: { items: [] },
     });
@@ -547,7 +542,6 @@ test.describe("Title detail", () => {
   }) => {
     await page.setViewportSize({ width: 1440, height: 960 });
     await stubTitleApis(page, {
-      newLook: true,
       detailPayload: TV_SHOW,
       relations: { items: [] },
     });
@@ -585,7 +579,6 @@ test.describe("Title detail", () => {
   }) => {
     await page.setViewportSize({ width: 1440, height: 960 });
     await stubTitleApis(page, {
-      newLook: true,
       detailPayload: { ...TV_SHOW, resume: null },
       relations: { items: [] },
     });
@@ -626,7 +619,6 @@ test.describe("Title detail", () => {
     page,
   }) => {
     await stubTitleApis(page, {
-      newLook: true,
       detailPayload: TV_SHOW,
       relations: { items: [] },
     });
@@ -648,7 +640,6 @@ test.describe("Title detail", () => {
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await stubTitleApis(page, {
-      newLook: true,
       detailPayload: NOT_IN_LIBRARY,
       relations: { items: [] },
     });
@@ -716,8 +707,7 @@ test.describe("Title detail", () => {
     for (const c of cases) {
       await page.setViewportSize({ width: c.width, height: c.height });
       await stubTitleApis(page, {
-        newLook: true,
-        detailPayload: c.payload,
+          detailPayload: c.payload,
         relations: c.payload === FULL_MOVIE ? RELATIONS_FULL : { items: [] },
         theme: c.theme,
       });

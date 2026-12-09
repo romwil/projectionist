@@ -99,14 +99,12 @@ const MOVIE_RELATIONS = {
 };
 
 type StubOptions = {
-  newLook?: boolean;
   theme?: "lights_down" | "lights_up";
 };
 
 async function stubMovieWatch(page: Page, opts: StubOptions = {}) {
   resetMockCertifications();
   await mockCuratorApis(page);
-  const newLook = opts.newLook ?? true;
   const theme = opts.theme ?? "lights_down";
   const reviewRequests: Record<string, unknown>[] = [];
 
@@ -122,7 +120,6 @@ async function stubMovieWatch(page: Page, opts: StubOptions = {}) {
     id: "u-member",
     display_name: "Sam",
     role: "member",
-    ui_new_look: newLook,
     ui_theme: theme,
   };
 
@@ -275,7 +272,7 @@ test.describe("Watch Item 11 Part 9 — The movie end card, new look", () => {
   test("New look ON: shrinks video to top-left, renders poster + heading + rating control, and saves rating", async ({
     page,
   }) => {
-    const { reviewRequests } = await stubMovieWatch(page, { newLook: true });
+    const { reviewRequests } = await stubMovieWatch(page);
     await openMovieAndFinish(page);
 
     await expect(page.locator(".library-watch")).toHaveAttribute(
@@ -314,7 +311,7 @@ test.describe("Watch Item 11 Part 9 — The movie end card, new look", () => {
       })
       .toEqual({ x: 32, y: 96, w: 720 });
 
-    // Classic rating skip button is not rendered for new-look movie end card.
+    // Classic rating skip button is not rendered for movie end card.
     await expect(page.getByTestId("library-end-card-rate-skip")).toHaveCount(0);
 
     // Rate 4.5 stars and save.
@@ -338,7 +335,7 @@ test.describe("Watch Item 11 Part 9 — The movie end card, new look", () => {
   test("New look ON: 'More like this' navigates to title page related rail (#related)", async ({
     page,
   }) => {
-    await stubMovieWatch(page, { newLook: true });
+    await stubMovieWatch(page);
     await openMovieAndFinish(page);
 
     await expect(page.getByTestId("pl-end-more-like-this")).toBeVisible();
@@ -354,7 +351,7 @@ test.describe("Watch Item 11 Part 9 — The movie end card, new look", () => {
   test("New look ON: 'Back to the title' navigates to title detail page", async ({
     page,
   }) => {
-    await stubMovieWatch(page, { newLook: true });
+    await stubMovieWatch(page);
     await openMovieAndFinish(page);
 
     await expect(page.getByTestId("pl-end-back-to-title")).toBeVisible();
@@ -370,7 +367,7 @@ test.describe("Watch Item 11 Part 9 — The movie end card, new look", () => {
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await stubMovieWatch(page, { newLook: true });
+    await stubMovieWatch(page);
     await openMovieAndFinish(page);
 
     await expect(page.locator(".library-watch")).toHaveAttribute(
@@ -384,10 +381,10 @@ test.describe("Watch Item 11 Part 9 — The movie end card, new look", () => {
   });
 
   for (const theme of ["lights_down", "lights_up"] as const) {
-    test(`WCAG 2 A/AA axe-core audit passes in ${theme} for new-look movie end card`, async ({
+    test(`WCAG 2 A/AA axe-core audit passes in ${theme} for movie end card`, async ({
       page,
     }) => {
-      await stubMovieWatch(page, { newLook: true, theme });
+      await stubMovieWatch(page, { theme });
       await openMovieAndFinish(page);
 
       await expect(page.getByTestId("library-end-card")).toBeVisible();

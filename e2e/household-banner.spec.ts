@@ -15,9 +15,9 @@ const MESSAGE = {
   banner: true,
 };
 
-async function setUp(page: Page, { newLook = true, items = [MESSAGE] } = {}) {
+async function setUp(page: Page, { items = [MESSAGE] } = {}) {
   await mockFeatures(page, { multi_user_enabled: true });
-  await mockAuthUser(page, { id: "member-1", display_name: "Member", role: "member", ui_new_look: newLook } as never);
+  await mockAuthUser(page, { id: "member-1", display_name: "Member", role: "member" });
   const dismissed: string[] = [];
   await page.route("**/api/household-messages", async (route) => {
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items }) });
