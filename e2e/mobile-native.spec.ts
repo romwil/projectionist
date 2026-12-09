@@ -380,15 +380,15 @@ test.describe("Native mobile — member living-room", () => {
     await page.touchscreen.tap(x, y);
     await page.touchscreen.tap(x, y);
     await expect(page.getByTestId("library-skip-chip")).toHaveAttribute("role", "status");
-    await expect(page.getByTestId("library-skip-chip")).toContainText("+15s");
+    await expect(page.getByTestId("library-skip-chip")).toContainText("+30s");
 
-    await page.getByRole("button", { name: "Close" }).click();
+    await page.getByTestId("library-close").click();
     await page.goto("/chat");
     await expect(page.getByTestId("composer-input")).toBeVisible();
     await assertPinnedNearViewportBottom(page.locator("form.composer"), NATIVE_VIEWPORT.height);
   });
 
-  test("phone landscape Play keeps ±15 and play inside the shell", async ({ page }) => {
+  test("phone landscape Play keeps ±10 and play inside the shell", async ({ page }) => {
     await page.route("**/api/library/playback/**", async (route) => {
       const url = new URL(route.request().url());
       if (route.request().method() === "POST" && url.pathname.endsWith("/start")) {
