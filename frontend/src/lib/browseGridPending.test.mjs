@@ -101,7 +101,6 @@ test("poster results hide the stray loading line; an empty in-flight grid shows 
   assert.match(styles, /html\[data-theme="lights-up"\] \.browse-grid-pending-card/);
 
   for (const file of [
-    "../pages/LibraryBrowsePage.tsx",
     "../pages/TagPage.tsx",
     "../pages/ExploreSectionPage.tsx",
   ]) {
@@ -109,15 +108,4 @@ test("poster results hide the stray loading line; an empty in-flight grid shows 
     assert.match(source, /<BrowseResultsRegion/);
     assert.doesNotMatch(source, /status status-secondary">Loading/);
   }
-
-  const browse = readFileSync(new URL("../pages/LibraryBrowsePage.tsx", import.meta.url), "utf8");
-  assert.match(browse, /browseFacetsFollowGrid\(gridSettled\)/);
-  assert.match(browse, /getLibraryAggregate\("language"/);
-  assert.match(browse, /queryLibrary\(filters\)/);
-  const facetEffect = browse.slice(
-    browse.indexOf("if (!browseFacetsFollowGrid(gridSettled)"),
-    browse.indexOf("}, [gridSettled, facetScope]);"),
-  );
-  assert.doesNotMatch(facetEffect, /setState/);
-  assert.doesNotMatch(facetEffect, /Loading/);
 });

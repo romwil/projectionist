@@ -9,9 +9,7 @@ import { describe, it } from "node:test";
 // class inherits the global gold fill, so none may come back here.
 const src = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ADOPTED = [
-  "components/AddActionBanner.tsx",
   "components/TitleCard.tsx",
-  "components/ThreadList.tsx",
   "components/RecommendModal.tsx",
   "components/TitleReviewModal.tsx",
   "components/OwnerOpsOverview.tsx",

@@ -17,7 +17,6 @@ const PHASE4_STATUS_SELECTORS = [
   ".inline-alert-error",
   ".inline-alert-success",
   ".user-status-pill.disabled",
-  ".thread-delete-confirm",
   ".user-review-badge",
   ".recommend-modal-actions .primary.danger",
   ".message.error .message-inner",

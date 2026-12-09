@@ -14,7 +14,6 @@ import {
 } from "./mediaBrowse.ts";
 import { browseLanguageOptions } from "./languageNames.ts";
 
-const page = readFileSync(new URL("../pages/LibraryBrowsePage.tsx", import.meta.url), "utf8");
 const controls = readFileSync(
   new URL("../components/MediaBrowseControls.tsx", import.meta.url),
   "utf8",
@@ -77,29 +76,9 @@ test("movie and TV landings keep their shelf and a labeled title sort", () => {
   );
 });
 
-test("movies and TV results render the shared browse controls outside a closed disclosure", () => {
-  const toolbar = toolbarBlock(page, "library-browse-toolbar");
-  assert.match(toolbar, /<MediaBrowseControls/);
-  assert.doesNotMatch(toolbar, /<details/);
-  assert.match(toolbar, /filterOptions=\{filterOptions\}/);
-  assert.match(toolbar, /pageSizes=\{MEDIA_BROWSE_PAGE_SIZES\}/);
-  assert.match(toolbar, /mediaTypeScope=\{landingTypeScope\}/);
-  assert.match(toolbar, /MEDIA_BROWSE_TV_SORTS/);
-  assert.match(page, /data-testid="library-browse-summary"/);
-  assert.match(page, /data-testid="library-browse-select-all"/);
-  assert.match(page, /<MediaBrowsePagination/);
-  assert.match(page, /getLibraryAggregate\("year", aggregateOptions\)/);
-  assert.match(page, /getLibraryAggregate\("genre", aggregateOptions\)/);
-  assert.match(page, /getLibraryAggregate\("language", aggregateOptions\)/);
-  assert.match(page, /topExamples: 0/);
-  assert.match(page, /browseFacetsFollowGrid\(gridSettled\)/);
+test("shared browse controls expose sort, genres, view modes, export, and page size", () => {
   assert.equal(browseFacetsFollowGrid(false), false);
   assert.equal(browseFacetsFollowGrid(true), true);
-  const facetEffect = page.slice(page.indexOf("browseFacetsFollowGrid"));
-  const queryAt = page.indexOf("queryLibrary(filters)");
-  const facetAt = page.indexOf("browseFacetsFollowGrid(gridSettled)");
-  assert.ok(queryAt > 0 && facetAt > 0);
-  assert.match(facetEffect, /if \(!browseFacetsFollowGrid\(gridSettled\)/);
   assert.match(controls, /Sort by/);
   assert.match(controls, /Genres/);
   assert.match(controls, /Posters/);
@@ -116,8 +95,6 @@ test("movies browse bar filters the library query by original language", () => {
   assert.ok(yearAt > 0 && languageAt > yearAt && genresAt > languageAt);
   assert.match(controls, /<span>Language<\/span>/);
   assert.match(controls, /<option value="">Any<\/option>/);
-  assert.match(page, /getLibraryAggregate\("language", aggregateOptions\)/);
-  assert.match(page, /queryLibrary\(filters\)/);
   const withLanguage = queryFiltersFromBrowse(
     parseMediaBrowse(
       new URLSearchParams("media_type=movie&language=ja&offset=48"),

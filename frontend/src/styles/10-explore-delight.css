@@ -550,43 +550,6 @@
   }
 }
 
-/* Thread delete */
-.thread-item-row {
-  display: flex;
-  align-items: stretch;
-  gap: 0.15rem;
-}
-.thread-item-row .thread-item {
-  flex: 1;
-  min-width: 0;
-}
-.thread-delete-btn {
-  flex: 0 0 auto;
-  align-self: flex-start;
-  margin-top: 0.35rem;
-  opacity: 0.45;
-  font-size: 0.85rem;
-  line-height: 1;
-  padding: 0.25rem 0.4rem;
-}
-.thread-item-row:hover .thread-delete-btn,
-.thread-item-row.active .thread-delete-btn {
-  opacity: 0.9;
-}
-.thread-delete-confirm {
-  padding: 0.65rem 0.7rem;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--danger) 16%, transparent);
-  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
-}
-.thread-delete-confirm p {
-  margin: 0 0 0.45rem;
-  font-size: 0.85rem;
-}
-.thread-delete-confirm-actions {
-  display: flex;
-  gap: 0.4rem;
-}
 .browse-page-header-left {
   display: flex;
   align-items: center;
@@ -2190,24 +2153,6 @@ a.weekly-digest-stat:focus-visible {
   border-radius: 6px;
 }
 
-.guest-live-teaser {
-  margin: 0 0 1.25rem;
-  padding: 1rem 1.1rem;
-  border-left: 3px solid var(--accent);
-  background: color-mix(in srgb, var(--bg) 90%, var(--accent) 10%);
-}
-
-.guest-live-teaser-list {
-  margin: 0.6rem 0 0.9rem;
-  padding-left: 1.1rem;
-}
-
-.explore-live-suggest,
-.explore-anniversary-live {
-  margin: 0 0 0.75rem;
-  font-size: 0.9rem;
-}
-
 .on-now-progress-meta {
   font-size: var(--text-xs);
   color: var(--muted);
@@ -2230,8 +2175,7 @@ a.weekly-digest-stat:focus-visible {
   margin-top: 0.65rem;
 }
 
-/* Phase A — What’s on tonight habit + owner now-playing */
-.whats-on-tonight,
+/* Owner now-playing */
 .owner-now-playing {
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -2239,7 +2183,6 @@ a.weekly-digest-stat:focus-visible {
   padding: 1rem 1.15rem;
   margin: 0 0 1.25rem;
 }
-.whats-on-tonight-head,
 .owner-now-playing-head {
   display: flex;
   align-items: flex-start;
@@ -2247,81 +2190,16 @@ a.weekly-digest-stat:focus-visible {
   gap: 1rem;
   flex-wrap: wrap;
 }
-.whats-on-tonight-line {
-  margin: 0.35rem 0 0;
-  font-size: var(--text-sm);
-  color: var(--text);
-  line-height: 1.45;
-}
-.whats-on-tonight-dig-hint,
 .owner-now-playing-meta {
   margin: 0.35rem 0 0;
   font-size: var(--text-xs);
   color: var(--muted);
 }
-.whats-on-tonight-row-btn {
-  width: 100%;
-  text-align: left;
-  background: transparent;
-  border: 0;
-  padding: 0;
-  cursor: pointer;
-  color: inherit;
-  font: inherit;
-}
-.whats-on-tonight-digin,
-.owner-now-playing-actions,
-.tonight-queue-actions {
+.owner-now-playing-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
   margin-top: 0.45rem;
-}
-.whats-on-tonight-spotlight {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.75rem;
-  margin: 0.85rem 0 0;
-  padding: 0.7rem 0.85rem;
-  border-radius: 10px;
-  background: var(--surface-2, rgba(255, 255, 255, 0.04));
-  border: 1px solid var(--border-subtle, var(--border));
-}
-.whats-on-tonight-spotlight p {
-  margin: 0.25rem 0 0;
-  font-size: var(--text-xs);
-  color: var(--muted);
-}
-.tonight-queue {
-  margin-top: 1rem;
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--border-subtle, var(--border));
-}
-.tonight-queue-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-.tonight-queue-head h4 {
-  margin: 0;
-  font-size: var(--text-sm);
-}
-.tonight-queue-list {
-  list-style: none;
-  margin: 0.5rem 0 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-}
-.tonight-queue-list li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  font-size: var(--text-sm);
 }
 .owner-now-playing-table-wrap {
   overflow-x: auto;
@@ -2627,112 +2505,6 @@ a.weekly-digest-stat:focus-visible {
   font-size: var(--text-sm);
 }
 
-.seasonal-pick-chat {
-  display: grid;
-  grid-template-rows: auto minmax(12rem, 1fr) auto auto;
-  gap: var(--space-2, 0.5rem);
-  min-height: 20rem;
-  max-height: min(70vh, 36rem);
-  padding: var(--space-3, 0.75rem);
-  border: 1px solid var(--border);
-  border-radius: var(--radius, 8px);
-  background: var(--surface-2, var(--surface-raised));
-  position: sticky;
-  top: var(--space-3, 0.75rem);
-}
-
-.seasonal-pick-chat-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-2, 0.5rem);
-}
-
-.seasonal-pick-chat-kicker {
-  margin: 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.seasonal-pick-chat-title {
-  margin: 0.15rem 0 0;
-  font-size: 1rem;
-  font-weight: 600;
-}
-
-.seasonal-pick-chat-season {
-  margin: 0.2rem 0 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.seasonal-pick-chat-messages {
-  overflow: auto;
-  display: grid;
-  gap: var(--space-2, 0.5rem);
-  align-content: start;
-  min-height: 0;
-}
-
-.seasonal-pick-chat-bubble {
-  padding: var(--space-2, 0.5rem) var(--space-3, 0.75rem);
-  border-radius: var(--radius-sm, 6px);
-  font-size: 13px;
-  line-height: 1.4;
-  white-space: pre-wrap;
-}
-
-.seasonal-pick-chat-bubble--user {
-  background: var(--surface);
-  border: 1px solid var(--border-subtle);
-}
-
-.seasonal-pick-chat-bubble--assistant {
-  background: color-mix(in srgb, var(--accent, #b08d57) 12%, var(--surface));
-  border: 1px solid var(--border-subtle);
-}
-
-.seasonal-pick-chat-composer {
-  display: grid;
-  gap: var(--space-2, 0.5rem);
-}
-
-.seasonal-pick-chat-composer textarea {
-  width: 100%;
-  min-height: 3.25rem;
-  resize: vertical;
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm, 6px);
-  padding: var(--space-2, 0.5rem);
-  font: inherit;
-}
-
-@media (max-width: 900px) {
-  .explore-seasonal-rail--chat-open {
-    grid-template-columns: 1fr;
-  }
-
-  .seasonal-pick-chat {
-    position: relative;
-    top: 0;
-    max-height: none;
-  }
-}
-
-@media (max-width: 640px) {
-  .explore-seasonal-rail--chat-open .seasonal-pick-chat,
-  .live-shelf-editor--chat-open .seasonal-pick-chat {
-    position: fixed;
-    inset: auto 0 0 0;
-    z-index: 40;
-    max-height: min(75vh, 32rem);
-    border-radius: var(--radius, 8px) var(--radius, 8px) 0 0;
-    box-shadow: 0 -8px 24px color-mix(in srgb, #000 35%, transparent);
-  }
-}
-
 .engagement-card-list {
   list-style: none;
   margin: 0;
@@ -2759,40 +2531,5 @@ a.weekly-digest-stat:focus-visible {
   .taste-cluster-row {
     grid-template-columns: 1fr;
   }
-}
-
-/* Centered poster-rail loading indicator */
-.poster-rail-loader {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 11.5rem;
-  width: 100%;
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--surface-raised) 88%, transparent);
-  border: 1px dashed var(--border-subtle);
-}
-.poster-rail-loader-inner {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.65rem;
-  text-align: center;
-}
-.poster-rail-loader-spinner {
-  width: 1.75rem;
-  height: 1.75rem;
-  border-radius: 50%;
-  border: 2px solid var(--border-subtle);
-  border-top-color: var(--accent, var(--text));
-  animation: poster-rail-spin 0.8s linear infinite;
-}
-.poster-rail-loader-label {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-@keyframes poster-rail-spin {
-  to { transform: rotate(360deg); }
 }
 
