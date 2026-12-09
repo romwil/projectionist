@@ -28,7 +28,18 @@ import {
   type LibrariesHubTabId,
 } from "../../lib/librariesHub.js";
 import InvestigateShowCombobox from "../../components/InvestigateShowCombobox";
-import { api, getAdminHealthSummary } from "../../api/client";
+import {
+  api,
+  deletePlexWebhook,
+  getAdminHealthSummary,
+  getPlexWebhookStatus,
+  registerPlexWebhook,
+  type PlexWebhookStatus,
+} from "../../api/client";
+import {
+  describePlexWebhookRow,
+  formatManualWebhookExample,
+} from "../../lib/plexWebhookAdmin";
 import LibrariesHubChrome from "./LibrariesHubChrome";
 import RematchStudio from "./RematchStudio";
 import RepairMiss from "./RepairMiss";
@@ -173,7 +184,29 @@ export default function LibrariesSection({
   const [arrivalsHealth, setArrivalsHealth] = useState<ArrivalsHealthSummary | null>(null);
   const [arrivalsNow, setArrivalsNow] = useState<number>(() => Date.now() / 1000);
   const [showWebhookHowto, setShowWebhookHowto] = useState(false);
+  const [webhookStatus, setWebhookStatus] = useState<PlexWebhookStatus | null>(null);
+  const [webhookBaseUrl, setWebhookBaseUrl] = useState("");
+  const [webhookBusy, setWebhookBusy] = useState<"" | "register" | "disconnect">("");
+  const [webhookNotice, setWebhookNotice] = useState<{
+    type: "ok" | "error";
+    message: string;
+  } | null>(null);
   const { confirm, modal } = useConfirmModal();
+
+  async function refreshArrivalsHealth() {
+    try {
+      const body = await getAdminHealthSummary();
+      if (!body) return;
+      const summary = body as unknown as {
+        arrivals?: ArrivalsHealthSummary | null;
+        generated_at?: number;
+      };
+      if (summary.arrivals) setArrivalsHealth(summary.arrivals);
+      if (typeof summary.generated_at === "number") setArrivalsNow(summary.generated_at);
+    } catch {
+      /* best-effort health snapshot for the Arrivals card */
+    }
+  }
 
   useEffect(() => {
     let alive = true;
@@ -190,10 +223,69 @@ export default function LibrariesSection({
       .catch(() => {
         /* best-effort health snapshot for the Arrivals card */
       });
+    getPlexWebhookStatus()
+      .then((status) => {
+        if (!alive || !status) return;
+        setWebhookStatus(status);
+        setWebhookBaseUrl((current) =>
+          current.trim() ? current : status.registered_origin || status.suggested_base_url || "",
+        );
+      })
+      .catch(() => {
+        /* best-effort Plex webhook status snapshot */
+      });
     return () => {
       alive = false;
     };
   }, []);
+
+  async function handleRegisterPlexWebhook() {
+    setWebhookBusy("register");
+    setWebhookNotice(null);
+    try {
+      const next = await registerPlexWebhook(webhookBaseUrl);
+      setWebhookStatus(next);
+      if (next.registered_origin || next.suggested_base_url) {
+        setWebhookBaseUrl(next.registered_origin || next.suggested_base_url);
+      }
+      setWebhookNotice({
+        type: "ok",
+        message: next.registered_origin
+          ? `Webhook registered on Plex for ${next.registered_origin}.`
+          : "Webhook registered on Plex.",
+      });
+      void refreshArrivalsHealth();
+    } catch (error) {
+      setWebhookNotice({
+        type: "error",
+        message: (error as Error)?.message || "Could not register the Plex webhook.",
+      });
+    } finally {
+      setWebhookBusy("");
+    }
+  }
+
+  async function handleDisconnectPlexWebhook() {
+    setWebhookBusy("disconnect");
+    setWebhookNotice(null);
+    try {
+      const next = await deletePlexWebhook();
+      setWebhookStatus(next);
+      setWebhookNotice({
+        type: "ok",
+        message:
+          "Removed Projectionist's webhook from Plex. Existing third-party webhooks were preserved.",
+      });
+      void refreshArrivalsHealth();
+    } catch (error) {
+      setWebhookNotice({
+        type: "error",
+        message: (error as Error)?.message || "Could not remove the Plex webhook.",
+      });
+    } finally {
+      setWebhookBusy("");
+    }
+  }
 
   async function updateArrivalsSetting(patch: Record<string, unknown>) {
     updateSettings?.(patch);
@@ -742,7 +834,10 @@ export default function LibrariesSection({
           const arrConfigured =
             arrStat?.configured ??
             Boolean(settings?.sonarr_url || settings?.radarr_url);
-          const webhookActive = Boolean(webhookStat?.last_at != null || webhookStat?.configured);
+          const webhookRow = describePlexWebhookRow(webhookStatus, webhookStat, arrivalsNow);
+          const manualWebhookUrl = formatManualWebhookExample(
+            webhookBaseUrl || webhookStatus?.suggested_base_url || "",
+          );
 
           return (
             <>
@@ -840,16 +935,10 @@ export default function LibrariesSection({
                   </span>
                   <div className="arrivals-source-copy">
                     <p className="arrivals-source-title">Plex · webhook</p>
-                    <p className="arrivals-source-meta">
-                      {webhookStat?.last_at != null
-                        ? `Last event ${formatRelativeMinutes(webhookStat.last_at, arrivalsNow)}`
-                        : "Needs Plex Pass; not set up"}
-                    </p>
+                    <p className="arrivals-source-meta">{webhookRow.metaLine}</p>
                   </div>
                   <div className="arrivals-source-controls">
-                    <StatusPill tone={webhookActive ? "ok" : "mut"}>
-                      {webhookActive ? "Active" : "Not set up"}
-                    </StatusPill>
+                    <StatusPill tone={webhookRow.pillTone}>{webhookRow.pillLabel}</StatusPill>
                     <Button
                       variant="ghost"
                       size="sm"
@@ -860,12 +949,74 @@ export default function LibrariesSection({
                     </Button>
                   </div>
                 </div>
+                {webhookRow.canAutoConfigure || webhookRow.isRegistered ? (
+                  <div
+                    className="arrivals-webhook-setup"
+                    data-testid="arrivals-webhook-setup-panel"
+                  >
+                    <div className="arrivals-webhook-setup-row">
+                      <label
+                        className="arrivals-webhook-url-field"
+                        htmlFor="arrivals-webhook-base-url-input"
+                      >
+                        <span className="arrivals-webhook-url-label">
+                          Projectionist LAN address
+                        </span>
+                        <input
+                          id="arrivals-webhook-base-url-input"
+                          className="arrivals-webhook-url-input"
+                          type="url"
+                          value={webhookBaseUrl}
+                          onChange={(event) => setWebhookBaseUrl(event.target.value)}
+                          placeholder="http://192.0.2.10:8788"
+                          disabled={webhookBusy !== ""}
+                          data-testid="arrivals-webhook-base-url"
+                        />
+                      </label>
+                      <div className="arrivals-webhook-actions">
+                        <Button
+                          variant={webhookRow.isRegistered ? "secondary" : "primary"}
+                          size="sm"
+                          disabled={webhookBusy !== ""}
+                          onClick={() => void handleRegisterPlexWebhook()}
+                          data-testid="arrivals-webhook-register-btn"
+                        >
+                          {webhookBusy === "register"
+                            ? "Saving…"
+                            : webhookRow.primaryActionLabel}
+                        </Button>
+                        {webhookRow.isRegistered ? (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={webhookBusy !== ""}
+                            onClick={() => void handleDisconnectPlexWebhook()}
+                            data-testid="arrivals-webhook-disconnect-btn"
+                          >
+                            {webhookBusy === "disconnect" ? "Disconnecting…" : "Disconnect"}
+                          </Button>
+                        ) : null}
+                      </div>
+                    </div>
+                    {webhookNotice ? (
+                      <p
+                        className={`arrivals-webhook-feedback arrivals-webhook-feedback--${webhookNotice.type}`}
+                        role={webhookNotice.type === "error" ? "alert" : "status"}
+                        data-testid="arrivals-webhook-feedback"
+                      >
+                        {webhookNotice.message}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
                 {showWebhookHowto ? (
                   <div className="arrivals-webhook-howto" data-testid="arrivals-webhook-howto">
                     In Plex Settings → Webhooks (requires Plex Pass), add{" "}
-                    <code>/api/webhooks/plex</code> on your Projectionist address. Projectionist
-                    automatically ingests <code>library.new</code> events and merges duplicates with
-                    the event stream and poll.
+                    <code>{manualWebhookUrl}</code> where <code>&lt;secret&gt;</code> is your
+                    Projectionist webhook secret. Automatic setup creates this secret for you and
+                    preserves any existing third-party webhooks. Projectionist ingests{" "}
+                    <code>library.new</code> events and merges duplicates with the event stream and
+                    poll.
                   </div>
                 ) : null}
 

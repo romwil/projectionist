@@ -1334,7 +1334,12 @@ def _apply_youth_filters(filters, user):
     return apply_youth_gate_to_filters(filters, user=user, settings=_settings())
 
 
-register_webhook_routes(app, db_factory=_db, settings_factory=_settings)
+register_webhook_routes(
+    app,
+    db_factory=_db,
+    settings_factory=_settings,
+    data_dir_factory=lambda: DATA_DIR,
+)
 
 
 def _with_client_contract(payload: Dict[str, Any]) -> Dict[str, Any]:

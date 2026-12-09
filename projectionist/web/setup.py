@@ -1013,6 +1013,13 @@ def preserve_arrivals_settings(
     ):
         if flag not in fields_set:
             merged[flag] = bool(getattr(existing, flag, True))
+    for str_field in ("webhook_base_url", "plex_webhook_registered_origin"):
+        if str_field not in fields_set:
+            merged[str_field] = str(getattr(existing, str_field, "") or "")
+    if "plex_webhook_registered_at" not in fields_set:
+        merged["plex_webhook_registered_at"] = float(
+            getattr(existing, "plex_webhook_registered_at", 0.0) or 0.0
+        )
 
 
 def merge_theater_settings_payload(

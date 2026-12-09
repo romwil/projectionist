@@ -1,0 +1,81 @@
+/* ── Admin → Libraries → Arrivals: Plex webhook auto-configuration bar ──── */
+.arrivals-webhook-setup {
+  margin: 0 20px 14px 68px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.arrivals-webhook-setup-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.arrivals-webhook-url-field {
+  flex: 1 1 240px;
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.arrivals-webhook-url-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.arrivals-webhook-url-input {
+  height: 36px;
+  padding: 0 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-field);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.arrivals-webhook-url-input:focus {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 1px;
+}
+
+.arrivals-webhook-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.arrivals-webhook-feedback {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.arrivals-webhook-feedback--ok {
+  color: var(--ok-ink, var(--accent-ink));
+}
+
+.arrivals-webhook-feedback--error {
+  color: var(--danger-ink, #e05252);
+}
+
+@media (max-width: 680px) {
+  .arrivals-webhook-setup {
+    margin: 0 16px 12px;
+  }
+
+  .arrivals-webhook-actions {
+    width: 100%;
+  }
+}

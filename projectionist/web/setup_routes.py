@@ -202,6 +202,10 @@ def register_setup_routes(app):
             plex_token=payload.plex_token,
         )
         set_session_cookie(response, str(result["user"]["id"]), request, db=_db())
+        if result.get("plex_bound"):
+            from projectionist.web.webhooks import auto_configure_plex_webhook
+
+            auto_configure_plex_webhook(_settings(), DATA_DIR, request=request)
         return result
 
     @router.get("/api/setup/wizard")
@@ -337,6 +341,16 @@ def register_setup_routes(app):
 
             if not has_real_owner(_db()):
                 set_owner_claim_cookie(response, issue_owner_claim(_db()), request)
+        plex_fields_provided = (
+            ("plex_token" in payload.model_fields_set and bool(str(payload.plex_token or "").strip()))
+            or (settings.plex_url != existing.plex_url)
+            or (settings.plex_token != existing.plex_token)
+        )
+        if plex_fields_provided and settings.plex_url and settings.plex_token:
+            from projectionist.web.webhooks import auto_configure_plex_webhook
+
+            auto_configure_plex_webhook(settings, DATA_DIR, request=request)
+            settings = _settings()
         return _mask_settings(settings)
 
     class AskDeleteConfirmationPayload(BaseModel):
@@ -674,6 +688,7 @@ def register_setup_routes(app):
         payload: FirstRunSetupPayload,
         user: Any,
         *,
+        request: Optional[Request] = None,
         step_override: Optional[str] = None,
     ) -> Dict[str, Any]:
         from projectionist.web.first_run_setup import apply_first_run_setup_update
@@ -684,7 +699,7 @@ def register_setup_routes(app):
             else None
         )
         try:
-            return apply_first_run_setup_update(
+            state = apply_first_run_setup_update(
                 db=_db(),
                 settings=_settings(),
                 data_dir=app_mod.DATA_DIR,
@@ -705,6 +720,11 @@ def register_setup_routes(app):
             )
         except ValueError as err:
             raise HTTPException(status_code=400, detail=str(err)) from err
+        if (payload.plex_url or payload.plex_token) and _settings().plex_url and _settings().plex_token:
+            from projectionist.web.webhooks import auto_configure_plex_webhook
+
+            auto_configure_plex_webhook(_settings(), app_mod.DATA_DIR, request=request)
+        return state
 
     @router.get("/api/setup")
     def get_first_run_setup(user=Depends(require_role("owner"))) -> Dict[str, Any]:
@@ -717,18 +737,20 @@ def register_setup_routes(app):
     @router.post("/api/setup")
     def post_first_run_setup(
         payload: FirstRunSetupPayload,
+        request: Request,
         user=Depends(require_role("owner")),
     ) -> Dict[str, Any]:
         """Save first-run setup step choices, complete setup, or dismiss the reminder."""
-        return _run_first_run_setup_update(payload, user)
+        return _run_first_run_setup_update(payload, user, request=request)
 
     @router.post("/api/setup/{step}")
     def post_first_run_setup_step(
         step: str,
         payload: FirstRunSetupPayload,
+        request: Request,
         user=Depends(require_role("owner")),
     ) -> Dict[str, Any]:
         """Advance or skip one first-run setup step (plex, libraries, invite, done)."""
-        return _run_first_run_setup_update(payload, user, step_override=step)
+        return _run_first_run_setup_update(payload, user, request=request, step_override=step)
 
     app.include_router(router)
