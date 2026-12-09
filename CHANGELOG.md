@@ -2,6 +2,51 @@
 
 ## [Unreleased]
 
+## [1.49.1] — 2026-12-09
+
+Rebuilt Admin screens, all six Year in review cards, per-member New episode cards backed by a unified arrivals pipeline, faster watch-state updates, iPad Picture in Picture, and Title detail polish.
+
+### Highlights
+
+- **Every Admin screen rebuilt to match the new design.** Overview, Libraries, Household playback, Access requests, Youth review, Live channels, Lobby & Weather, Seerr, Library knowledge, Logs, Curators, Mail & alerts, Newsletters, and Advanced now share the same calm card layout, clear status pills, and mobile-friendly spacing.
+- **All six Year in review cards.** Browse Overview, Top five, Genre shift, Live nights, Household together (without leaking other members' solo titles), and Next year recommendations with one-tap list creation, skipping cards that have no data yet.
+- **New episodes you actually have not seen.** Explore shows New episode cards only when you are caught up and a fresh episode arrives, powered by a unified arrivals pipeline combining Plex polling, webhooks, the live event stream, and Sonarr/Radarr imports.
+- **Smoother daily watching on phones, iPads, and desktop.** Mark individual episodes or whole seasons watched with instant feedback, tap once to resume on touch devices, use Picture in Picture on iPad, see air dates and episode stills on Title detail, and jump straight from curator chat picks to their title page.
+
+### Added
+
+- **Unified arrivals pipeline and per-member New episode feed (#460, #461, #466–#468, #470, #472).**
+  - **Per-member New episode feed (#460, #470):** surfaces episodes that aired after the member's last finished episode and arrived within 30 days, replacing the household-wide feed on Explore.
+  - **Four-source arrivals pipeline (#461, #466, #467, #468):** deduplicated `arrival_events` table fed by a 15-minute Plex poll, Plex `library.new` webhook, Plex WebSocket event stream, and Sonarr/Radarr import polling.
+  - **Arrivals surfacing (#472):** notification bell arrival cards, Admin Health status line, and an Admin Arrivals card.
+- **Whole-season and episode mark-watched (#469).** Mark individual episodes or entire seasons watched/unwatched directly from Title detail and Episode views, backed by cached `season_rating_key` metadata.
+- **Season and episode air dates (#471).** Shows original air dates on seasons and episodes in Title detail and Episode detail.
+- **Year in review six-card showcase (#480).** Completed all six Year in review cards (Overview, Top five with rank numerals, Genre shift with rising-genre highlight, Live nights, Household together, and Next year with three-card recommendations and "Add all three to a list"), skipping cards without backing data.
+
+### Changed
+
+- **Admin screens rebuilt to design boards (#475–#479).**
+  - **Overview, Libraries, and Household playback (#475).**
+  - **Access requests and Youth review (#476).**
+  - **Live channels, Lobby & Weather, and Seerr (#477).**
+  - **Library knowledge, Logs, and Curators (#478).**
+  - **Mail & alerts, Newsletters, and Advanced (#479)** with confirmation dialogs on destructive actions.
+- **Instant watch-state updates (#464).** Mark watched returns immediately and syncs Plex watch state in the background.
+- **Title detail polish (#474).** Refined rating stars, episode stills, Resume CTA, consistent runtime rounding, and WCAG AA contrast on watched rows.
+- **One-tap touch resume (#463).** Rails play on a single tap on touch devices instead of requiring a double tap.
+- **Curator chat picks link to title pages (#459).** Clicking a pick card poster or title in Chat navigates straight to its Title detail page.
+
+### Fixed
+
+- **Engine post-ready stall clock (#458).** Reset the post-ready stall clock after slow stream preparation so direct/remux playback does not trip a false fallback.
+- **Picture in Picture on iPad (#465).** Fixed iPad Safari PiP invocation and surfaced clear feedback when PiP is unavailable instead of failing silently.
+- **Docker Debian ffmpeg update (#462).** Updated container Debian ffmpeg to `7:7.1.6-0+deb13u1` for CVE-2026-135736.
+- **Admin members e2e UTC midnight flake (#473).** Pinned the Playwright clock in `admin-members.spec.ts`.
+
+### Verification
+
+- Backend version, OpenAPI snapshot, client fixture, and unit tests (`pytest`), frontend ESLint (0 errors), unit tests, production SPA build, release perf check, and Playwright end-to-end suites on #458–#480 and this release.
+
 ## [1.49.0] — 2026-12-05
 
 A Tangerine brand tune, rebuilt Weather Channel and Live Guide, a shared system kit for everyone, redesigned sign-in, settings, admin, and discovery screens, and the full Watch player capability suite.
