@@ -121,12 +121,12 @@ test.describe("Person and tag browse", () => {
     await expect(page.getByTestId("title-cast-link").first()).toHaveAttribute("href", "/person/3");
     await expect(page.getByTestId("title-genre-link").first()).toHaveAttribute(
       "href",
-      "/explore?genre=Sci-Fi",
+      "/explore/tag/genre/sci-fi",
     );
 
     await page.getByTestId("title-cast-link").first().click();
     await expect(page).toHaveURL(/\/person\/3$/);
-    await expect(page.getByTestId("person-page")).toBeVisible();
+    await expect(page.getByTestId("pp-root")).toBeVisible();
     await expect(page.getByTestId("person-name")).toContainText("Harrison Ford");
     await expect(page.getByTestId("person-title-card")).toContainText("Blade Runner");
 

@@ -115,41 +115,25 @@ const VIEWPORTS = [
   { width: 1920, height: 1080 },
 ];
 
-// The "New look" switch off (classic) and on: Live Watch must fill the stage under both.
-const LOOKS = [
-  { id: "classic", on: false },
-  { id: "new look", on: true },
-];
+for (const viewport of VIEWPORTS) {
+  test.describe(`Live Watch fills the stage, ${viewport.width}x${viewport.height}`, () => {
+    test.use({ viewport });
 
-for (const look of LOOKS)
-  for (const viewport of VIEWPORTS) {
-    test.describe(`Live Watch fills the stage, ${look.id}, ${viewport.width}x${viewport.height}`, () => {
-      test.use({ viewport });
-
-      test.beforeEach(async ({ page }) => {
-        resetMockCertifications();
-        await mockCuratorApis(page);
-        await page.addInitScript((on: boolean) => {
-          try {
-            if (on) localStorage.setItem("projectionist.newLook", "1");
-            else localStorage.removeItem("projectionist.newLook");
-          } catch {
-            // storage blocked: the features mock still carries the switch
-          }
-        }, look.on);
-        await mockFeatures(page, {
-          live_channels_enabled: true,
-          live_channels_ready: true,
-          user: {
-            id: "owner-1",
-            display_name: "Owner",
-            role: "owner",
-            ui_new_look: look.on,
-          },
-        });
-        await mockLiveChannelsHousehold(page, { enabled: true, ready: true });
-        await mockTune(page);
+    test.beforeEach(async ({ page }) => {
+      resetMockCertifications();
+      await mockCuratorApis(page);
+      await mockFeatures(page, {
+        live_channels_enabled: true,
+        live_channels_ready: true,
+        user: {
+          id: "owner-1",
+          display_name: "Owner",
+          role: "owner",
+        },
       });
+      await mockLiveChannelsHousehold(page, { enabled: true, ready: true });
+      await mockTune(page);
+    });
 
       async function expectFilled(page: Page, label: string) {
         await expect(page.getByTestId("live-page")).toHaveAttribute(

@@ -1,6 +1,6 @@
-/* Explore redesign (`ex-*`) — active only under `data-look="new"`. */
+/* Explore redesign (`ex-*`). */
 
-:where(:root[data-look="new"]) .ex-root {
+.ex-root {
   /* design/boards/explore/desktop: full width at the 32 px page gutter. */
   max-width: none;
   margin: 0;
@@ -11,7 +11,7 @@
 /* --------------------------------------------------------------------------
  * Page header
  * -------------------------------------------------------------------------- */
-:where(:root[data-look="new"]) .ex-header {
+.ex-header {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -20,7 +20,7 @@
   margin-bottom: var(--space-6);
 }
 
-:where(:root[data-look="new"]) .ex-eyebrow {
+.ex-eyebrow {
   margin: 0 0 var(--space-1);
   font-size: var(--text-xs, 0.8rem);
   font-weight: 600;
@@ -29,7 +29,7 @@
   color: var(--accent-ink);
 }
 
-:where(:root[data-look="new"]) .ex-page-title {
+.ex-page-title {
   margin: 0;
   font-family: var(--font-display);
   font-weight: 600;
@@ -38,7 +38,7 @@
   color: var(--text);
 }
 
-:where(:root[data-look="new"]) .ex-browse-links {
+.ex-browse-links {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -46,36 +46,36 @@
   color: var(--muted);
 }
 
-:where(:root[data-look="new"]) .ex-browse-link {
+.ex-browse-link {
   color: var(--accent-ink);
   text-decoration: none;
   border-bottom: 1px solid transparent;
 }
 
-:where(:root[data-look="new"]) .ex-browse-link:hover {
+.ex-browse-link:hover {
   color: var(--accent-ink);
   border-bottom-color: var(--accent-line);
 }
 
-:where(:root[data-look="new"]) .ex-owner-llm-notice {
+.ex-owner-llm-notice {
   margin: 0 0 18px;
   font-size: var(--text-sm, 0.875rem);
 }
 
-:where(:root[data-look="new"]) .ex-owner-llm-link {
+.ex-owner-llm-link {
   color: var(--accent-ink);
   text-decoration: none;
   font-weight: 500;
 }
 
-:where(:root[data-look="new"]) .ex-owner-llm-link:hover {
+.ex-owner-llm-link:hover {
   text-decoration: underline;
 }
 
 /* --------------------------------------------------------------------------
  * 1. Tonight hero (460px desktop, 400px phone, zero layout jump on Pick another)
  * -------------------------------------------------------------------------- */
-:where(:root[data-look="new"]) .ex-hero {
+.ex-hero {
   position: relative;
   height: 460px;
   border-radius: var(--radius-lg, 14px);
@@ -87,17 +87,17 @@
   background: var(--surface);
 }
 
-:where(:root[data-look="new"]) .ex-hero-skeleton {
+.ex-hero-skeleton {
   background: linear-gradient(90deg, var(--surface) 0%, var(--surface-2) 50%, var(--surface) 100%);
 }
 
-:where(:root[data-look="new"]) .ex-hero-media {
+.ex-hero-media {
   position: absolute;
   inset: 0;
   z-index: -1;
 }
 
-:where(:root[data-look="new"]) .ex-hero-backdrop {
+.ex-hero-backdrop {
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -105,7 +105,7 @@
   display: block;
 }
 
-:where(:root[data-look="new"]) .ex-hero-fallback {
+.ex-hero-fallback {
   width: 100%;
   height: 100%;
   background:
@@ -113,7 +113,7 @@
     linear-gradient(135deg, var(--surface-2) 0%, var(--surface) 100%);
 }
 
-:where(:root[data-look="new"]) .ex-hero-veil {
+.ex-hero-veil {
   position: absolute;
   inset: 0;
   background:
@@ -131,7 +131,7 @@
     );
 }
 
-:where(:root[data-look="new"][data-theme="lights-up"]) .ex-hero-veil {
+:root[data-theme="lights-up"] .ex-hero-veil {
   background:
     linear-gradient(
       90deg,
@@ -147,7 +147,7 @@
     );
 }
 
-:where(:root[data-look="new"]) .ex-hero-body {
+.ex-hero-body {
   width: 100%;
   max-width: 46%;
   padding: var(--space-7);
@@ -156,7 +156,7 @@
   gap: 10px;
 }
 
-:where(:root[data-look="new"]) .ex-hero-curator {
+.ex-hero-curator {
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -164,7 +164,7 @@
   color: var(--muted);
 }
 
-:where(:root[data-look="new"]) .ex-curator-monogram {
+.ex-curator-monogram {
   width: 28px;
   height: 28px;
   border-radius: 999px;
@@ -178,12 +178,12 @@
   flex-shrink: 0;
 }
 
-:where(:root[data-look="new"]) .ex-hero-curator-text strong {
+.ex-hero-curator-text strong {
   color: var(--text);
   font-weight: 600;
 }
 
-:where(:root[data-look="new"]) .ex-hero-title {
+.ex-hero-title {
   margin: 0;
   font-family: var(--font-display);
   font-weight: 600;
@@ -197,13 +197,13 @@
   overflow: hidden;
 }
 
-:where(:root[data-look="new"]) .ex-hero-facts {
+.ex-hero-facts {
   margin: 0;
   font-size: 0.9rem;
   color: var(--muted);
 }
 
-:where(:root[data-look="new"]) .ex-hero-reason {
+.ex-hero-reason {
   margin: 4px 0 2px;
   font-family: var(--font-display);
   font-weight: 500;
@@ -216,12 +216,12 @@
   overflow: hidden;
 }
 
-:where(:root[data-look="new"]) .ex-seed-highlight {
+.ex-seed-highlight {
   color: var(--accent-ink);
   font-weight: 600;
 }
 
-:where(:root[data-look="new"]) .ex-hero-actions {
+.ex-hero-actions {
   margin-top: 8px;
   display: flex;
   flex-wrap: wrap;
@@ -229,7 +229,7 @@
   gap: 10px;
 }
 
-:where(:root[data-look="new"]) .ex-btn-primary {
+.ex-btn-primary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -246,11 +246,11 @@
   cursor: pointer;
 }
 
-:where(:root[data-look="new"]) .ex-btn-primary:hover {
+.ex-btn-primary:hover {
   filter: brightness(1.06);
 }
 
-:where(:root[data-look="new"]) .ex-btn-ghost {
+.ex-btn-ghost {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -267,21 +267,21 @@
   cursor: pointer;
 }
 
-:where(:root[data-look="new"]) .ex-btn-ghost:hover {
+.ex-btn-ghost:hover {
   background: var(--surface-2);
   border-color: var(--text);
 }
 
-:where(:root[data-look="new"]) .ex-another-phone {
+.ex-another-phone {
   display: none;
 }
 
-:where(:root[data-look="new"]) .ex-icon-md {
+.ex-icon-md {
   font-size: 22px;
   line-height: 1;
 }
 
-:where(:root[data-look="new"]) .ex-icon-sm {
+.ex-icon-sm {
   font-size: 18px;
   line-height: 1;
 }
@@ -289,11 +289,11 @@
 /* --------------------------------------------------------------------------
  * Shared section & rail layout (`--space-7` = 32px separation)
  * -------------------------------------------------------------------------- */
-:where(:root[data-look="new"]) .ex-section {
+.ex-section {
   margin-top: var(--space-7, 32px);
 }
 
-:where(:root[data-look="new"]) .ex-rail-head {
+.ex-rail-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -302,14 +302,14 @@
   margin-bottom: var(--space-3);
 }
 
-:where(:root[data-look="new"]) .ex-rail-head-left {
+.ex-rail-head-left {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 14px;
 }
 
-:where(:root[data-look="new"]) .ex-rail-title {
+.ex-rail-title {
   margin: 0;
   font-family: var(--font-display);
   font-weight: 600;
@@ -317,41 +317,42 @@
   color: var(--text);
 }
 
-:where(:root[data-look="new"]) .ex-rail-sub {
+.ex-rail-sub {
   font-size: var(--text-sm, 0.875rem);
   color: var(--muted);
 }
 
-:where(:root[data-look="new"]) .ex-see-all {
+.ex-see-all {
   font-size: var(--text-sm, 0.875rem);
   color: var(--muted);
   text-decoration: none;
   font-weight: 500;
 }
 
-:where(:root[data-look="new"]) .ex-see-all:hover {
+.ex-see-all:hover {
   color: var(--accent-ink);
 }
 
 /* Horizontal rail scroller + hover arrows */
-:where(:root[data-look="new"]) .ex-rail-wrap {
+.ex-rail-wrap {
   position: relative;
 }
 
-:where(:root[data-look="new"]) .ex-rail-track {
+.ex-rail-track {
   display: flex;
   gap: 16px;
   overflow-x: auto;
+  overflow-y: hidden;
   scroll-snap-type: x proximity;
   scrollbar-width: none;
   padding-bottom: 4px;
 }
 
-:where(:root[data-look="new"]) .ex-rail-track::-webkit-scrollbar {
+.ex-rail-track::-webkit-scrollbar {
   display: none;
 }
 
-:where(:root[data-look="new"]) .ex-rail-arrow {
+.ex-rail-arrow {
   position: absolute;
   top: 42%;
   transform: translateY(-50%);
@@ -371,30 +372,30 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  :where(:root[data-look="new"]) .ex-rail-wrap:hover .ex-rail-arrow,
-  :where(:root[data-look="new"]) .ex-rail-wrap:focus-within .ex-rail-arrow {
+  .ex-rail-wrap:hover .ex-rail-arrow,
+  .ex-rail-wrap:focus-within .ex-rail-arrow {
     opacity: 1;
   }
 }
 
 @media (hover: none), (pointer: coarse) {
-  :where(:root[data-look="new"]) .ex-rail-arrow {
+  .ex-rail-arrow {
     display: none;
   }
 }
 
-:where(:root[data-look="new"]) .ex-rail-arrow-prev {
+.ex-rail-arrow-prev {
   left: -14px;
 }
 
-:where(:root[data-look="new"]) .ex-rail-arrow-next {
+.ex-rail-arrow-next {
   right: -14px;
 }
 
 /* --------------------------------------------------------------------------
  * 2. Continue watching (16:9 cards: 300px desktop, 250px phone)
  * -------------------------------------------------------------------------- */
-:where(:root[data-look="new"]) .ex-continue-card {
+.ex-continue-card {
   flex: 0 0 300px;
   scroll-snap-align: start;
   display: flex;
@@ -402,7 +403,7 @@
   gap: 8px;
 }
 
-:where(:root[data-look="new"]) .ex-continue-still {
+.ex-continue-still {
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
@@ -412,14 +413,14 @@
   background: var(--surface-2);
 }
 
-:where(:root[data-look="new"]) .ex-continue-still img {
+.ex-continue-still img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
 }
 
-:where(:root[data-look="new"]) .ex-continue-still-fallback {
+.ex-continue-still-fallback {
   width: 100%;
   height: 100%;
   display: flex;
@@ -432,14 +433,14 @@
   background: linear-gradient(135deg, var(--surface-2), var(--surface));
 }
 
-:where(:root[data-look="new"]) .ex-continue-scrim {
+.ex-continue-scrim {
   position: absolute;
   inset: 0;
   background: linear-gradient(180deg, transparent 40%, rgba(0, 0, 0, 0.55) 100%);
   pointer-events: none;
 }
 
-:where(:root[data-look="new"]) .ex-new-ep-badge {
+.ex-new-ep-badge {
   position: absolute;
   top: 10px;
   left: 10px;
@@ -452,7 +453,7 @@
   letter-spacing: 0.03em;
 }
 
-:where(:root[data-look="new"]) .ex-continue-play {
+.ex-continue-play {
   position: absolute;
   right: 12px;
   bottom: 12px;
@@ -470,28 +471,28 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  :where(:root[data-look="new"]) .ex-continue-play:hover {
+  .ex-continue-play:hover {
     background: var(--accent);
     border-color: var(--accent);
     color: var(--accent-text);
   }
 }
 
-:where(:root[data-look="new"]) .ex-continue-play:active,
-:where(:root[data-look="new"]) .ex-continue-play:focus-visible {
+.ex-continue-play:active,
+.ex-continue-play:focus-visible {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-text);
 }
 
 @media (hover: none), (pointer: coarse) {
-  :where(:root[data-look="new"]) .ex-continue-play {
+  .ex-continue-play {
     width: var(--tap-min, 44px);
     height: var(--tap-min, 44px);
   }
 }
 
-:where(:root[data-look="new"]) .ex-continue-progress {
+.ex-continue-progress {
   position: absolute;
   left: 0;
   right: 0;
@@ -500,31 +501,31 @@
   background: rgba(0, 0, 0, 0.45);
 }
 
-:where(:root[data-look="new"]) .ex-continue-progress-fill {
+.ex-continue-progress-fill {
   display: block;
   height: 100%;
   background: var(--accent-line);
 }
 
-:where(:root[data-look="new"]) .ex-continue-title-link {
+.ex-continue-title-link {
   text-decoration: none;
   color: var(--text);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  :where(:root[data-look="new"]) .ex-continue-title-link:hover .ex-continue-title {
+  .ex-continue-title-link:hover .ex-continue-title {
     color: var(--accent-ink);
   }
 }
 
-:where(:root[data-look="new"]) .ex-continue-title {
+.ex-continue-title {
   font-weight: 600;
   font-size: 0.94rem;
   color: var(--text);
   display: block;
 }
 
-:where(:root[data-look="new"]) .ex-continue-sub {
+.ex-continue-sub {
   margin: 2px 0 0;
   font-size: 0.82rem;
   color: var(--muted);
@@ -533,7 +534,7 @@
 /* --------------------------------------------------------------------------
  * 3. New in the collection + toggle pills
  * -------------------------------------------------------------------------- */
-:where(:root[data-look="new"]) .ex-toggle-bar {
+.ex-toggle-bar {
   /* One segmented control, as on the board (.seg). */
   display: inline-flex;
   flex-wrap: wrap;
@@ -544,7 +545,7 @@
   box-shadow: inset 0 0 0 1px var(--border-subtle);
 }
 
-:where(:root[data-look="new"]) .ex-toggle-pill {
+.ex-toggle-pill {
   padding: 3px var(--space-3);
   border-radius: var(--radius-pill);
   border: 0;
@@ -555,39 +556,39 @@
   cursor: pointer;
 }
 
-:where(:root[data-look="new"]) .ex-toggle-pill:hover {
+.ex-toggle-pill:hover {
   color: var(--text);
 }
 
-:where(:root[data-look="new"]) .ex-toggle-pill.is-active {
+.ex-toggle-pill.is-active {
   background: var(--surface-raised);
   color: var(--text);
   box-shadow: inset 0 0 0 1px var(--border);
 }
 
-:where(:root[data-look="new"]) .ex-toggle-pill:focus-visible {
+.ex-toggle-pill:focus-visible {
   outline: 2px solid var(--accent-line);
   outline-offset: 1px;
 }
 
 /* Shared poster card sizes */
-:where(:root[data-look="new"]) .ex-poster-card {
+.ex-poster-card {
   scroll-snap-align: start;
 }
 
-:where(:root[data-look="new"]) .ex-poster-card-140 {
+.ex-poster-card-140 {
   flex: 0 0 140px;
 }
 
-:where(:root[data-look="new"]) .ex-poster-card-150 {
+.ex-poster-card-150 {
   flex: 0 0 150px;
 }
 
-:where(:root[data-look="new"]) .ex-poster-card-120 {
+.ex-poster-card-120 {
   flex: 0 0 120px;
 }
 
-:where(:root[data-look="new"]) .ex-poster-link {
+.ex-poster-link {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -595,20 +596,20 @@
   color: inherit;
 }
 
-:where(:root[data-look="new"]) .ex-poster-140,
-:where(:root[data-look="new"]) .ex-poster-150,
-:where(:root[data-look="new"]) .ex-poster-120 {
+.ex-poster-140,
+.ex-poster-150,
+.ex-poster-120 {
   aspect-ratio: 2 / 3;
 }
 
-:where(:root[data-look="new"]) .ex-poster-140 > *,
-:where(:root[data-look="new"]) .ex-poster-150 > *,
-:where(:root[data-look="new"]) .ex-poster-120 > * {
+.ex-poster-140 > *,
+.ex-poster-150 > *,
+.ex-poster-120 > * {
   width: 100%;
   height: 100%;
 }
 
-:where(:root[data-look="new"]) .ex-card-title {
+.ex-card-title {
   margin: 0;
   font-size: 0.875rem;
   font-weight: 600;
@@ -620,20 +621,20 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  :where(:root[data-look="new"]) .ex-poster-link:hover .ex-card-title,
-  :where(:root[data-look="new"]) .ex-poster-link:hover .ex-foryou-title {
+  .ex-poster-link:hover .ex-card-title,
+  .ex-poster-link:hover .ex-foryou-title {
     color: var(--accent-ink);
   }
 }
 
-:where(:root[data-look="new"]) .ex-card-year {
+.ex-card-year {
   margin: 0;
   font-size: 0.78rem;
   color: var(--muted);
 }
 
 /* 4. For you */
-:where(:root[data-look="new"]) .ex-foryou-title {
+.ex-foryou-title {
   margin: 0;
   font-family: var(--font-display);
   font-weight: 600;
@@ -646,7 +647,7 @@
   overflow: hidden;
 }
 
-:where(:root[data-look="new"]) .ex-foryou-reason {
+.ex-foryou-reason {
   margin: 0;
   font-size: 0.8rem;
   line-height: 1.38;
@@ -660,19 +661,19 @@
 /* --------------------------------------------------------------------------
  * 5. On Live now (only use of --danger dot on the page)
  * -------------------------------------------------------------------------- */
-:where(:root[data-look="new"]) .ex-live-title {
+.ex-live-title {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
 }
 
-:where(:root[data-look="new"]) .ex-live-grid {
+.ex-live-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
 }
 
-:where(:root[data-look="new"]) .ex-live-card-link {
+.ex-live-card-link {
   display: flex;
   gap: 12px;
   padding: 12px;
@@ -684,12 +685,12 @@
   align-items: center;
 }
 
-:where(:root[data-look="new"]) .ex-live-card-link:hover {
+.ex-live-card-link:hover {
   border-color: var(--border-field);
   background: var(--surface-2);
 }
 
-:where(:root[data-look="new"]) .ex-live-thumb {
+.ex-live-thumb {
   width: 68px;
   aspect-ratio: 16 / 9;
   border-radius: var(--radius-sm, 6px);
@@ -701,25 +702,25 @@
   flex-shrink: 0;
 }
 
-:where(:root[data-look="new"]) .ex-live-thumb img {
+.ex-live-thumb img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-:where(:root[data-look="new"]) .ex-live-thumb-fallback {
+.ex-live-thumb-fallback {
   font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   color: var(--muted);
 }
 
-:where(:root[data-look="new"]) .ex-live-copy {
+.ex-live-copy {
   min-width: 0;
   flex: 1;
 }
 
-:where(:root[data-look="new"]) .ex-live-channel {
+.ex-live-channel {
   margin: 0;
   display: inline-flex;
   align-items: center;
@@ -729,7 +730,7 @@
   color: var(--muted);
 }
 
-:where(:root[data-look="new"]) .ex-live-dot {
+.ex-live-dot {
   width: 7px;
   height: 7px;
   border-radius: 999px;
@@ -737,7 +738,7 @@
   flex-shrink: 0;
 }
 
-:where(:root[data-look="new"]) .ex-live-program {
+.ex-live-program {
   margin: 2px 0 6px;
   font-size: 0.9rem;
   font-weight: 600;
@@ -747,20 +748,20 @@
   text-overflow: ellipsis;
 }
 
-:where(:root[data-look="new"]) .ex-live-bar {
+.ex-live-bar {
   height: 3px;
   border-radius: 999px;
   background: var(--border);
   overflow: hidden;
 }
 
-:where(:root[data-look="new"]) .ex-live-bar-fill {
+.ex-live-bar-fill {
   display: block;
   height: 100%;
   background: var(--accent-line);
 }
 
-:where(:root[data-look="new"]) .ex-live-meta {
+.ex-live-meta {
   margin: 4px 0 0;
   font-size: 0.75rem;
   color: var(--muted);
@@ -769,7 +770,7 @@
 /* --------------------------------------------------------------------------
  * 6. Seasonal shelf band
  * -------------------------------------------------------------------------- */
-:where(:root[data-look="new"]) .ex-seasonal-band {
+.ex-seasonal-band {
   padding: 22px 24px;
   border-radius: var(--radius-lg, 14px);
   border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border));
@@ -781,7 +782,7 @@
     );
 }
 
-:where(:root[data-look="new"]) .ex-seasonal-head {
+.ex-seasonal-head {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -790,7 +791,7 @@
   margin-bottom: 16px;
 }
 
-:where(:root[data-look="new"]) .ex-seasonal-eyebrow {
+.ex-seasonal-eyebrow {
   margin: 0 0 4px;
   font-size: 0.78rem;
   font-weight: 700;
@@ -799,7 +800,7 @@
   color: var(--accent-ink);
 }
 
-:where(:root[data-look="new"]) .ex-seasonal-theme {
+.ex-seasonal-theme {
   margin: 0;
   font-family: var(--font-display);
   font-weight: 500;
@@ -807,18 +808,18 @@
   color: var(--text);
 }
 
-:where(:root[data-look="new"]) .ex-seasonal-meta {
+.ex-seasonal-meta {
   margin: 0;
   font-size: 0.82rem;
   color: var(--muted);
 }
 
-:where(:root[data-look="new"]) .ex-seasonal-card {
+.ex-seasonal-card {
   position: relative;
 }
 
 /* The curator's reason: a "?" on the poster; hover, a tap, Enter or Space shows it over the poster. */
-:where(:root[data-look="new"]) .ex-seasonal-why-btn {
+.ex-seasonal-why-btn {
   position: absolute;
   top: 6px;
   right: 6px;
@@ -836,25 +837,25 @@
   cursor: help;
 }
 
-:where(:root[data-look="new"]) .ex-seasonal-why-btn::before {
+.ex-seasonal-why-btn::before {
   content: "";
   position: absolute;
   inset: -9px;
 }
 
-:where(:root[data-look="new"]) .ex-seasonal-why-btn[aria-expanded="true"] {
+.ex-seasonal-why-btn[aria-expanded="true"] {
   border-color: var(--accent);
   color: var(--accent-ink);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  :where(:root[data-look="new"]) .ex-seasonal-why-btn:hover {
+  .ex-seasonal-why-btn:hover {
     border-color: var(--accent);
     color: var(--accent-ink);
   }
 }
 
-:where(:root[data-look="new"]) .ex-seasonal-why {
+.ex-seasonal-why {
   position: absolute;
   top: 0;
   left: 0;
@@ -874,22 +875,22 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  :where(:root[data-look="new"]) .ex-seasonal-why-btn:hover + .ex-seasonal-why {
+  .ex-seasonal-why-btn:hover + .ex-seasonal-why {
     visibility: visible;
     opacity: 1;
   }
 }
 
-:where(:root[data-look="new"]) .ex-seasonal-why.is-open {
+.ex-seasonal-why.is-open {
   visibility: visible;
   opacity: 1;
 }
 
-:where(:root[data-look="new"]) .ex-seasonal-why.is-open {
+.ex-seasonal-why.is-open {
   pointer-events: auto;
 }
 
-:where(:root[data-look="new"]) .ex-seasonal-why-role {
+.ex-seasonal-why-role {
   margin: 0 0 4px;
   font-size: 0.68rem;
   font-weight: 700;
@@ -898,7 +899,7 @@
   color: var(--accent-ink);
 }
 
-:where(:root[data-look="new"]) .ex-seasonal-why-text {
+.ex-seasonal-why-text {
   margin: 0;
   font-size: 0.78rem;
   line-height: 1.4;
@@ -906,7 +907,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :where(:root[data-look="new"]) .ex-seasonal-why {
+  .ex-seasonal-why {
     transition: none;
   }
 }
@@ -914,13 +915,13 @@
 /* --------------------------------------------------------------------------
  * 7. Rediscover (3 side-by-side cards, stacked on phone)
  * -------------------------------------------------------------------------- */
-:where(:root[data-look="new"]) .ex-rediscover-grid {
+.ex-rediscover-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
 }
 
-:where(:root[data-look="new"]) .ex-rediscover-card {
+.ex-rediscover-card {
   display: grid;
   grid-template-columns: 74px minmax(0, 1fr);
   gap: 14px;
@@ -931,18 +932,18 @@
   align-items: start;
 }
 
-:where(:root[data-look="new"]) .ex-rediscover-poster {
+.ex-rediscover-poster {
   width: 74px;
   aspect-ratio: 2 / 3;
 }
 
-:where(:root[data-look="new"]) .ex-rediscover-poster > * {
+.ex-rediscover-poster > * {
   width: 100%;
   height: 100%;
   display: block;
 }
 
-:where(:root[data-look="new"]) .ex-rediscover-top {
+.ex-rediscover-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -950,24 +951,24 @@
   margin-bottom: 4px;
 }
 
-:where(:root[data-look="new"]) .ex-rediscover-kicker {
+.ex-rediscover-kicker {
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   color: var(--accent-ink);
 }
 
-:where(:root[data-look="new"]) .ex-rediscover-all {
+.ex-rediscover-all {
   font-size: 0.78rem;
   color: var(--muted);
   text-decoration: none;
 }
 
-:where(:root[data-look="new"]) .ex-rediscover-all:hover {
+.ex-rediscover-all:hover {
   color: var(--accent-ink);
 }
 
-:where(:root[data-look="new"]) .ex-rediscover-title {
+.ex-rediscover-title {
   margin: 0 0 6px;
   font-family: var(--font-display);
   font-weight: 600;
@@ -976,16 +977,16 @@
   color: var(--text);
 }
 
-:where(:root[data-look="new"]) .ex-rediscover-title-link {
+.ex-rediscover-title-link {
   color: inherit;
   text-decoration: none;
 }
 
-:where(:root[data-look="new"]) .ex-rediscover-title-link:hover {
+.ex-rediscover-title-link:hover {
   color: var(--accent-ink);
 }
 
-:where(:root[data-look="new"]) .ex-rediscover-sentence {
+.ex-rediscover-sentence {
   margin: 0;
   font-size: 0.84rem;
   line-height: 1.42;
@@ -996,86 +997,86 @@
  * Responsive: iPad (<= 1194px) and Phone (<= 700px)
  * -------------------------------------------------------------------------- */
 @media (max-width: 1194px) {
-  :where(:root[data-look="new"]) .ex-root {
+  .ex-root {
     padding: 20px 24px 72px;
   }
 
-  :where(:root[data-look="new"]) .ex-hero-body {
+  .ex-hero-body {
     max-width: 64%;
   }
 
-  :where(:root[data-look="new"]) .ex-live-grid {
+  .ex-live-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 700px) {
-  :where(:root[data-look="new"]) .ex-root {
+  .ex-root {
     padding: 16px 16px 88px;
   }
 
-  :where(:root[data-look="new"]) .ex-hero {
+  .ex-hero {
     height: 400px;
   }
 
-  :where(:root[data-look="new"]) .ex-hero-body {
+  .ex-hero-body {
     max-width: none;
     padding: 20px;
   }
 
-  :where(:root[data-look="new"]) .ex-hero-title {
+  .ex-hero-title {
     font-size: 1.9rem;
   }
 
   /* Reason sentence is desktop only per spec */
-  :where(:root[data-look="new"]) .ex-hero-reason {
+  .ex-hero-reason {
     display: none;
   }
 
   /* Phone hero actions: Play full width + "Another" */
-  :where(:root[data-look="new"]) .ex-hero-actions {
+  .ex-hero-actions {
     flex-wrap: nowrap;
   }
 
-  :where(:root[data-look="new"]) .ex-btn-primary {
+  .ex-btn-primary {
     flex: 1 1 auto;
   }
 
-  :where(:root[data-look="new"]) .ex-hero-details-btn {
+  .ex-hero-details-btn {
     display: none;
   }
 
-  :where(:root[data-look="new"]) .ex-another-desktop {
+  .ex-another-desktop {
     display: none;
   }
 
-  :where(:root[data-look="new"]) .ex-another-phone {
+  .ex-another-phone {
     display: inline;
   }
 
-  :where(:root[data-look="new"]) .ex-continue-card {
+  .ex-continue-card {
     flex: 0 0 250px;
   }
 
-  :where(:root[data-look="new"]) .ex-poster-card-150 {
+  .ex-poster-card-150 {
     flex: 0 0 128px;
   }
 
-  :where(:root[data-look="new"]) .ex-rail-arrow {
+  .ex-rail-arrow {
     display: none;
   }
 
   /* Phone Live: 1 card */
-  :where(:root[data-look="new"]) .ex-live-grid {
+  .ex-live-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  :where(:root[data-look="new"]) .ex-live-card-secondary {
+  .ex-live-card-secondary {
     display: none;
   }
 
   /* Phone Rediscover: stacked */
-  :where(:root[data-look="new"]) .ex-rediscover-grid {
+  .ex-rediscover-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }

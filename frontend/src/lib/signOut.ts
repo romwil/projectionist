@@ -13,7 +13,7 @@ import { TONIGHT_QUEUE_KEY } from "./tonightQueue.js";
 
 type KeyStore = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
-export const PER_USER_LOCAL_KEYS = ["curatorx_session", "curatorx_active_lens", "projectionist.newLook"];
+export const PER_USER_LOCAL_KEYS = ["curatorx_session", "curatorx_active_lens"];
 export const PER_USER_SESSION_KEYS = [RAIL_SEED_STORAGE_KEY, TONIGHT_QUEUE_KEY];
 
 function safeStorage(kind: "localStorage" | "sessionStorage"): KeyStore | null {

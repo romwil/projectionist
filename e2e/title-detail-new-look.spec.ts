@@ -456,19 +456,7 @@ async function stubTitleApis(
   );
 }
 
-test.describe("Title detail redesign behind New look switch", () => {
-  test("switch off renders classic TitleDetailPage unchanged", async ({
-    page,
-  }) => {
-    await stubTitleApis(page, { newLook: false, detailPayload: FULL_MOVIE });
-    await page.goto("/title/movie/90101");
-    await expect(page.getByTestId("title-detail-page")).toBeVisible();
-    await expect(page.getByTestId("td-new-root")).toHaveCount(0);
-    await expect(page.getByTestId("title-detail-page")).toHaveClass(
-      /title-detail-skinned/,
-    );
-  });
-
+test.describe("Title detail", () => {
   test("full movie renders hero without year, resume button, curator card, My list toggle, rating, More menu keyboard nav, and 3 rails", async ({
     page,
   }) => {

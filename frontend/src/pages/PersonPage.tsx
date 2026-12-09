@@ -1,224 +1,534 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
+import type { Features, LibraryItem } from "../api/types";
+import {
+  confirmAction,
+  getFeatures,
+  getPerson,
+  getPersonBeyond,
+  proposeAction,
+} from "../api/client";
 import BackLink from "../components/BackLink";
-import LibraryMediaCard from "../components/LibraryMediaCard";
-import { getPerson } from "../api/client";
+import { useCuratorPageContext } from "../components/CuratorPanelProvider";
+import PosterArt from "../components/PosterArt";
+import TitleDetailLink from "../components/TitleDetailLink";
+import CuratorWhyCard from "../components/title/CuratorWhyCard";
+import { useAuthGate } from "../components/UserMenu";
 import AppShell from "../layouts/AppShell";
-import { useNewLook } from "../hooks/useNewLook";
-import PersonPageNew from "./PersonPageNew";
+import {
+  alreadyInArrMessage,
+  buildProposeActionBody,
+  isAddableToRadarr,
+  isAddableToSonarr,
+  isAlreadyInArr,
+  isRequestableInSeerr,
+  requestPathFromFeatures,
+  resolveAddCapability,
+  serviceLabelForTarget,
+} from "../lib/addActions";
+import { loadAuthSnapshot } from "../lib/authGate";
 import { ROUTES } from "../lib/backNav.js";
 import {
-  filterPersonTitles,
-  groupPersonTitles,
-  libraryOwnedPercent,
-} from "../lib/personBrowse.js";
+  BEYOND_STATUS,
+  beyondItemShowsAcquire,
+  beyondStatusForError,
+  beyondStatusForResult,
+  isBeyondItemAcquirable,
+} from "../lib/beyondSearch";
+import {
+  BEYOND_PREVIEW,
+  beyondHeadline,
+  personCardRole,
+  personDepartments,
+  personFacts,
+  personGridItems,
+  personRoleTabs,
+  personStats,
+  pickRandom,
+  playableUnwatched,
+} from "../lib/personPageNew";
+import { libraryWatchTo } from "../lib/theaterPlayer";
 
-const BIO_PREVIEW = 420;
+const EMPTY_LIBRARY_COPY =
+  "Their biography is here, but nothing in your shelves is credited to them yet.";
 
-const ROLE_FILTERS = [
-  { id: "all", label: "All" },
-  { id: "cast", label: "Cast" },
-  { id: "director", label: "Director" },
-];
+type BeyondState = { status: string; items: LibraryItem[]; total: number };
+type CardAction =
+  { state: "busy" } | { state: "done"; label: string } | { state: "error"; message: string };
 
-export default function PersonPage() {
-  const isNewLook = useNewLook();
-  const { tmdbPersonId } = useParams();
-  if (isNewLook) {
-    return <PersonPageNew key={String(tmdbPersonId ?? "")} />;
-  }
-  return <PersonPageClassic />;
+function initials(name: string) {
+  const parts = String(name || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  const letters = parts.length > 1 ? [parts[0], parts[parts.length - 1]] : parts;
+  return letters.map((p) => p[0]?.toUpperCase() || "").join("") || "?";
 }
 
-function PersonPageClassic() {
+function pickTarget(
+  item: LibraryItem,
+  capability: ReturnType<typeof resolveAddCapability>,
+): "seerr" | "radarr" | "sonarr" | null {
+  if (capability.canRequest && isRequestableInSeerr(item)) return "seerr";
+  if (capability.canAdd && isAddableToRadarr(item)) return "radarr";
+  if (capability.canAdd && isAddableToSonarr(item)) return "sonarr";
+  return null;
+}
+
+function beyondKey(item: LibraryItem, idx: number) {
+  return `${item.media_type || "movie"}-${item.tmdb_id || item.title || idx}`;
+}
+
+export default function PersonPage() {
   const { tmdbPersonId } = useParams();
+  return <PersonPageContent key={String(tmdbPersonId ?? "")} />;
+}
+
+function PersonPageContent() {
+  const { tmdbPersonId } = useParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const auth = useAuthGate();
   const [person, setPerson] = useState<any | null>(null);
   const [error, setError] = useState("");
-  const [bioExpanded, setBioExpanded] = useState(false);
-  const [roleFilter, setRoleFilter] = useState("all");
+  const [bioOpen, setBioOpen] = useState(false);
+  const [role, setRole] = useState("all");
+  const [features, setFeatures] = useState<Features | null>(null);
+  const [autoconfirmAdds, setAutoconfirmAdds] = useState(false);
+  const [beyond, setBeyond] = useState<BeyondState>({
+    status: BEYOND_STATUS.idle,
+    items: [],
+    total: 0,
+  });
+  const [showAllBeyond, setShowAllBeyond] = useState(false);
+  const [cardActions, setCardActions] = useState<Record<string, CardAction>>({});
+  const [notice, setNotice] = useState("");
+  const beyondReq = useRef(0);
 
+  useCuratorPageContext(
+    person?.name && tmdbPersonId
+      ? {
+          type: "person",
+          id: String(tmdbPersonId),
+          title: String(person.name),
+        }
+      : null,
+  );
+
+  // The parent keys this page by person, so state starts fresh for each one.
   useEffect(() => {
-    setPerson(null);
-    setError("");
-    setBioExpanded(false);
-    setRoleFilter("all");
+    let active = true;
     getPerson(tmdbPersonId)
-      .then(setPerson)
-      .catch((err) => setError((err as { message?: string }).message || "Could not load person."));
+      .then((payload) => active && setPerson(payload))
+      .catch((err) => {
+        if (active) setError((err as { message?: string }).message || "Could not load person.");
+      });
+    return () => {
+      active = false;
+    };
   }, [tmdbPersonId]);
 
-  const titles = useMemo(
-    () => groupPersonTitles(filterPersonTitles(person?.titles, roleFilter)),
-    [person, roleFilter],
-  );
-  const owned = person ? libraryOwnedPercent(person) : null;
+  useEffect(() => {
+    let active = true;
+    getFeatures()
+      .then((f) => active && setFeatures(f))
+      .catch(() => {});
+    loadAuthSnapshot()
+      .then((snap: { user?: { autoconfirm_adds?: boolean } | null }) => {
+        if (active) setAutoconfirmAdds(Boolean(snap?.user?.autoconfirm_adds));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  if (error) {
-    return (
-      <AppShell
-        className="app-root person-page"
-        testId="person-page"
-        variant="browse"
-        leading={<BackLink fallbackTo={ROUTES.explore} />}
-      >
-        <p className="error">{error}</p>
-      </AppShell>
-    );
-  }
+  const titles = useMemo(() => (Array.isArray(person?.titles) ? person.titles : []), [person]);
+  const tabs = useMemo(() => personRoleTabs(titles), [titles]);
+  const grid = useMemo(() => personGridItems(titles, role), [titles, role]);
+  const stats = useMemo(() => (person ? personStats(person) : []), [person]);
+  const playable = useMemo(() => playableUnwatched(titles), [titles]);
 
-  if (!person) {
-    return (
-      <AppShell
-        className="app-root person-page"
-        testId="person-page"
-        variant="browse"
-        leading={<BackLink fallbackTo={ROUTES.explore} />}
-      >
-        <p className="title-detail-loading">Loading…</p>
-      </AppShell>
-    );
-  }
+  const capability = resolveAddCapability({
+    role: String(auth.role || "member"),
+    requestPath: requestPathFromFeatures(features),
+    multiUserEnabled: Boolean(features?.multi_user_enabled ?? auth.multiUserEnabled),
+    isYouth: Boolean(auth.isYouth),
+    autoconfirmAdds,
+  });
 
-  const bio = String(person.biography || "").trim();
-  const bioNeedsTruncate = bio.length > BIO_PREVIEW;
-  const bioShown =
-    bio && bioNeedsTruncate && !bioExpanded ? `${bio.slice(0, BIO_PREVIEW).trim()}…` : bio;
-
-  return (
+  const shell = (children: React.ReactNode) => (
     <AppShell
-      className="app-root person-page"
+      className="pp-page"
       testId="person-page"
-      variant="browse"
+      variant="topbar"
       leading={<BackLink fallbackTo={ROUTES.explore} />}
-      actions={
-        <Link to="/explore" className="app-topbar-link">
-          Explore
-        </Link>
-      }
     >
-      <section className="person-hero" data-testid="person-hero">
-        <div className="person-hero-media">
+      {children}
+    </AppShell>
+  );
+
+  if (error) return shell(<p className="pp-state error">{error}</p>);
+  if (!person) return shell(<p className="pp-state td-muted">Loading…</p>);
+
+  const name = String(person.name || "Unknown");
+  const bio = String(person.biography || "").trim();
+  const facts = personFacts(person);
+  const departments = personDepartments(person) || "In your library";
+  const beyondCount = typeof person.beyond_count === "number" ? person.beyond_count : null;
+  const showBeyondCard = beyondCount !== null && beyondCount > 0;
+  const startWith = person.start_with;
+
+  async function runBeyond() {
+    if (beyond.status === BEYOND_STATUS.loading) return;
+    beyondReq.current += 1;
+    const req = beyondReq.current;
+    setBeyond({ status: BEYOND_STATUS.loading, items: [], total: 0 });
+    try {
+      const payload = await getPersonBeyond(tmdbPersonId);
+      if (beyondReq.current !== req) return;
+      const items = Array.isArray(payload?.items) ? payload.items : [];
+      setBeyond({
+        status: beyondStatusForResult(payload),
+        items,
+        total: Number(payload?.total) || items.length,
+      });
+    } catch (err) {
+      if (beyondReq.current !== req) return;
+      setBeyond({ status: beyondStatusForError(err), items: [], total: 0 });
+    }
+  }
+
+  async function acquire(item: LibraryItem, key: string) {
+    const target = pickTarget(item, capability);
+    if (!target) return;
+    const label = item.title || "this title";
+    const service = serviceLabelForTarget(target);
+    setCardActions((prev) => ({ ...prev, [key]: { state: "busy" } }));
+    setNotice("");
+    try {
+      const proposal = await proposeAction(buildProposeActionBody(item, target));
+      const result = isAlreadyInArr(proposal)
+        ? proposal
+        : await confirmAction(proposal.confirmation_token);
+      if (isAlreadyInArr(result)) setNotice(alreadyInArrMessage(result, { label, service }));
+      else
+        setNotice(target === "seerr" ? `Requested “${label}”.` : `Added “${label}” to ${service}.`);
+      setCardActions((prev) => ({ ...prev, [key]: { state: "done", label: "In queue" } }));
+    } catch (err) {
+      const message = (err as { message?: string })?.message || "Could not add this title.";
+      setCardActions((prev) => ({ ...prev, [key]: { state: "error", message } }));
+    }
+  }
+
+  function playSomething() {
+    const pick = pickRandom(playable);
+    if (!pick?.rating_key) return;
+    navigate(libraryWatchTo(String(pick.rating_key), location) as any);
+  }
+
+  async function share() {
+    const url = typeof window !== "undefined" ? window.location.href : "";
+    try {
+      if (typeof navigator !== "undefined" && navigator.share) {
+        await navigator.share({ title: name, url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      setNotice("Link copied.");
+    } catch {
+      /* the person closed the share sheet */
+    }
+  }
+
+  const beyondItems = showAllBeyond ? beyond.items : beyond.items.slice(0, BEYOND_PREVIEW);
+  const beyondShown = beyond.status === BEYOND_STATUS.loaded;
+
+  return shell(
+    <div className="pp-root" data-testid="pp-root">
+      <section className="pp-head" data-testid="person-hero">
+        <div className="pp-face">
           {person.profile_url ? (
-            <img src={person.profile_url} alt="" className="person-profile-image" />
+            <img src={person.profile_url} alt="" className="pp-face-img" />
           ) : (
-            <div className="person-profile-fallback" aria-hidden="true">
-              {(person.name || "?").slice(0, 1)}
-            </div>
+            <span className="pp-face-initials" aria-hidden="true">
+              {initials(name)}
+            </span>
           )}
         </div>
-        <div className="person-hero-copy">
-          <p className="person-eyebrow">
-            {person.known_for_department || "In your library"}
+
+        <div className="pp-identity">
+          <p className="pp-eyebrow" data-testid="person-departments">
+            {departments}
           </p>
-          <h1 data-testid="person-name">{person.name || "Unknown"}</h1>
-          {(person.birthday || person.place_of_birth) && (
-            <p className="person-vital">
-              {[person.birthday, person.place_of_birth].filter(Boolean).join(" · ")}
-              {person.deathday ? ` — ${person.deathday}` : ""}
-            </p>
-          )}
-          {owned ? (
-            <p className="person-owned-pct" data-testid="person-owned-pct">
-              {owned.label}
-              <span className="person-owned-detail">
-                {" "}
-                ({owned.owned} of {owned.total})
-              </span>
-            </p>
-          ) : person.in_library_count != null ? (
-            <p className="person-owned-pct" data-testid="person-owned-count">
-              {person.in_library_count} title
-              {person.in_library_count === 1 ? "" : "s"} in your library
+          <h1 className="pp-name" data-testid="person-name">
+            {name}
+          </h1>
+          {facts.length ? (
+            <p className="pp-facts" data-testid="person-facts">
+              {facts.map((fact, idx) => (
+                <span key={fact}>
+                  {idx ? (
+                    <span className="pp-sep" aria-hidden="true">
+                      ·
+                    </span>
+                  ) : null}
+                  {fact}
+                </span>
+              ))}
             </p>
           ) : null}
-          {bioShown ? (
-            <div className="person-bio" data-testid="person-bio">
-              <p>{bioShown}</p>
-              {bioNeedsTruncate ? (
+          {bio ? (
+            <div className="pp-bio" data-testid="person-bio">
+              <p className={`pp-bio-text${bioOpen ? " is-open" : ""}`}>{bio}</p>
+              {bio.length > 280 ? (
                 <button
                   type="button"
-                  className="ghost person-bio-toggle"
+                  className="pp-bio-more"
+                  aria-expanded={bioOpen}
                   data-testid="person-bio-toggle"
-                  onClick={() => setBioExpanded((open) => !open)}
+                  onClick={() => setBioOpen((open) => !open)}
                 >
-                  {bioExpanded ? "Show less" : "Read more"}
+                  {bioOpen ? "Less" : "More"}
                 </button>
               ) : null}
             </div>
-          ) : (
-            <p className="status status-secondary">No biography available from TMDB.</p>
-          )}
+          ) : null}
+          <dl className="pp-stats" data-testid="person-stats">
+            {stats.map((stat) => (
+              <div key={stat.id} className="pp-stat" data-testid={`person-stat-${stat.id}`}>
+                <dt className="pp-stat-label">{stat.label}</dt>
+                <dd className="pp-stat-value">{stat.value}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
+
+        <aside className="pp-aside">
+          {startWith?.sentence ? (
+            <CuratorWhyCard
+              curator={person.curator}
+              reason={{ sentence: startWith.sentence, seed_title: startWith.seed_title }}
+              title={name}
+              eyebrow="where to start"
+              askHref={`/chat?prefill=${encodeURIComponent(`Where should I start with ${name}?`)}`}
+              className="pp-curator"
+              testId="person-curator"
+            />
+          ) : null}
+          <div className="pp-actions">
+            {playable.length ? (
+              <button
+                type="button"
+                className="td-btn-ghost pp-play"
+                onClick={playSomething}
+                data-testid="person-play-something"
+              >
+                <span className="material-symbols-outlined td-btn-icon" aria-hidden="true">
+                  shuffle
+                </span>
+                Play something of theirs
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="td-icon-btn"
+              aria-label="Share"
+              title="Share"
+              onClick={share}
+              data-testid="person-share"
+            >
+              <span className="material-symbols-outlined td-btn-icon" aria-hidden="true">
+                ios_share
+              </span>
+            </button>
+          </div>
+        </aside>
       </section>
 
-      <section className="person-library" data-testid="person-library">
-        <header className="browse-section-header">
-          <h2>In your library</h2>
-          <p className="explore-section-subtitle">
-            {titles.length
-              ? `${titles.length} title${titles.length === 1 ? "" : "s"}${
-                  roleFilter === "all" ? " linked via credits" : ` as ${roleFilter}`
-                }`
-              : "No library titles linked to this person yet"}
-          </p>
+      <p className="pp-notice" role="status" aria-live="polite" data-testid="person-notice">
+        {notice}
+      </p>
+
+      <section
+        className="pp-section"
+        data-testid="person-library"
+        aria-labelledby="pp-library-title"
+      >
+        <header className="pp-sechead">
+          <h2 className="pp-sectitle" id="pp-library-title">
+            In your library <span className="pp-count">· {grid.length}</span>
+          </h2>
+          {tabs.length > 2 ? (
+            <div
+              className="pp-tabs"
+              role="tablist"
+              aria-label="Credit role"
+              data-testid="person-role-filters"
+            >
+              {tabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={role === tab.id}
+                  className={`pp-tab${role === tab.id ? " is-on" : ""}`}
+                  data-testid={`person-role-${tab.id}`}
+                  onClick={() => setRole(tab.id)}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
         </header>
 
-        <div
-          className="person-role-filters"
-          role="tablist"
-          aria-label="Credit role"
-          data-testid="person-role-filters"
-        >
-          {ROLE_FILTERS.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={roleFilter === tab.id}
-              className={`explore-media-tab${roleFilter === tab.id ? " is-active" : ""}`}
-              data-testid={`person-role-${tab.id}`}
-              onClick={() => setRoleFilter(tab.id)}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        {titles.length ? (
-          <div className="explore-poster-wall person-title-grid">
-            {titles.map((item) => {
-              const credits = Array.isArray(item.credits) ? item.credits : [];
-              const key = `${item.media_type}-${item.tmdb_id || item.rating_key || item.title}`;
-              return (
-                <div key={key} className="person-title-card-wrap">
-                  <LibraryMediaCard
-                    item={{ ...item, in_library: true }}
-                    testId="person-title-card"
-                  />
-                  {credits.length ? (
-                    <ul className="person-credit-list" data-testid="person-credit-list">
-                      {credits.map((credit: any) => (
-                        <li
-                          key={credit}
-                          className="explore-card-meta explore-card-context person-credit"
-                        >
-                          {credit}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-                </div>
-              );
-            })}
-          </div>
+        {grid.length ? (
+          <ul className="pp-grid" data-testid="person-title-grid">
+            {grid.map((item: any) => (
+              <li
+                key={`${item.media_type}-${item.tmdb_id || item.rating_key || item.title}`}
+                className="pp-card"
+              >
+                <TitleDetailLink
+                  item={{ ...item, in_library: true }}
+                  className="pp-card-link"
+                  data-testid="person-title-card"
+                >
+                  <span className="pp-poster">
+                    <PosterArt
+                      posterUrl={item.poster_url}
+                      title={item.title}
+                      year={item.year}
+                      itemId={item.id || item.rating_key || item.tmdb_id}
+                    />
+                    {item.watched ? (
+                      <span
+                        className="pp-watched"
+                        data-testid="person-watched-badge"
+                        title="You've watched this"
+                      >
+                        <span className="material-symbols-outlined" aria-hidden="true">
+                          check
+                        </span>
+                        <span className="sr-only">Watched</span>
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="pp-card-title">{item.title || "Untitled"}</span>
+                  <span className="pp-card-role">{personCardRole(item)}</span>
+                </TitleDetailLink>
+              </li>
+            ))}
+          </ul>
         ) : (
-          <p className="explore-empty status status-secondary" data-testid="person-library-empty">
-            {roleFilter === "all"
-              ? "Their biography is here, but nothing in your shelves is credited to them yet."
-              : `No ${roleFilter} credits in your library for this person.`}
+          <p className="pp-empty td-muted" data-testid="person-library-empty">
+            {EMPTY_LIBRARY_COPY}
           </p>
         )}
       </section>
-    </AppShell>
+
+      {showBeyondCard && !beyondShown ? (
+        <section className="pp-beyond" data-testid="person-beyond-card">
+          <span className="material-symbols-outlined pp-beyond-icon" aria-hidden="true">
+            travel_explore
+          </span>
+          <div className="pp-beyond-copy">
+            <p className="pp-beyond-title">{beyondHeadline(name, beyondCount ?? 0)}</p>
+            <p className="pp-beyond-sub">
+              {beyond.status === BEYOND_STATUS.error
+                ? "Could not search beyond the collection. Try again."
+                : beyond.status === BEYOND_STATUS.empty
+                  ? "Nothing more turned up on TMDB."
+                  : "Search beyond looks them up on TMDB. Nothing is added unless someone queues it."}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="td-btn-ghost pp-beyond-btn"
+            onClick={runBeyond}
+            disabled={beyond.status === BEYOND_STATUS.loading}
+            data-testid="person-beyond-run"
+          >
+            {beyond.status === BEYOND_STATUS.loading ? "Searching…" : "Search beyond"}
+          </button>
+        </section>
+      ) : null}
+
+      {beyondShown ? (
+        <section
+          className="pp-section"
+          data-testid="person-beyond"
+          aria-labelledby="pp-beyond-title"
+        >
+          <header className="pp-sechead">
+            <h2 className="pp-sectitle" id="pp-beyond-title">
+              Beyond your collection <span className="pp-count">· {beyond.total}</span>
+            </h2>
+            {beyond.items.length > BEYOND_PREVIEW ? (
+              <button
+                type="button"
+                className="pp-more"
+                onClick={() => setShowAllBeyond((open) => !open)}
+                data-testid="person-beyond-show-all"
+              >
+                {showAllBeyond ? "Show fewer" : `Show all ${beyond.items.length}`}
+              </button>
+            ) : null}
+          </header>
+          <ul className="pp-grid">
+            {beyondItems.map((item, idx) => {
+              const key = beyondKey(item, idx);
+              const action = cardActions[key];
+              const queued = action?.state === "done" || !isBeyondItemAcquirable(item);
+              const canAcquire = !queued && beyondItemShowsAcquire(item, capability);
+              return (
+                <li
+                  key={key}
+                  className="pp-card pp-card--out"
+                  data-testid="person-beyond-card-item"
+                >
+                  <TitleDetailLink item={item} className="pp-card-link">
+                    <span className="pp-poster">
+                      <PosterArt
+                        posterUrl={item.poster_url}
+                        title={item.title}
+                        year={item.year}
+                        itemId={item.tmdb_id}
+                      />
+                    </span>
+                    <span className="pp-card-title">{item.title || "Untitled"}</span>
+                    <span className="pp-card-role">
+                      {[item.year, (item as any).role].filter(Boolean).join(" · ")}
+                    </span>
+                  </TitleDetailLink>
+                  {queued ? (
+                    <span className="pp-queue-state" data-testid="person-beyond-in-queue">
+                      In queue
+                    </span>
+                  ) : canAcquire ? (
+                    <button
+                      type="button"
+                      className="pp-add"
+                      disabled={action?.state === "busy"}
+                      onClick={() => acquire(item, key)}
+                      data-testid="person-beyond-add"
+                    >
+                      <span className="material-symbols-outlined" aria-hidden="true">
+                        add_circle
+                      </span>
+                      {action?.state === "busy" ? "Adding…" : "Add to queue"}
+                    </button>
+                  ) : null}
+                  {action?.state === "error" ? (
+                    <span className="pp-add-error">{action.message}</span>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
+    </div>,
   );
 }

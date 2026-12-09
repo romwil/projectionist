@@ -15,9 +15,9 @@ test.describe("Collections slash command visibility", () => {
     await page.getByTestId("composer-input").waitFor();
 
     await page.getByTestId("composer-input").fill("/help");
-    await page.getByTestId("send-button").click();
+    await page.getByTestId("chat-send-btn").click();
 
-    const assistant = page.getByTestId("chat-message-assistant");
+    const assistant = page.getByTestId("chat-message-curator");
     await expect(assistant).toContainText("/rate");
     await expect(assistant).not.toContainText("/collections");
   });
@@ -28,9 +28,9 @@ test.describe("Collections slash command visibility", () => {
     await page.getByTestId("composer-input").waitFor();
 
     await page.getByTestId("composer-input").fill("/help");
-    await page.getByTestId("send-button").click();
+    await page.getByTestId("chat-send-btn").click();
 
-    await expect(page.getByTestId("chat-message-assistant")).toContainText("/collections");
+    await expect(page.getByTestId("chat-message-curator")).toContainText("/collections");
   });
 
   test("/collections explains disabled state when feature flag is off", async ({ page }) => {
@@ -39,8 +39,8 @@ test.describe("Collections slash command visibility", () => {
     await page.getByTestId("composer-input").waitFor();
 
     await page.getByTestId("composer-input").fill("/collections");
-    await page.getByTestId("send-button").click();
+    await page.getByTestId("chat-send-btn").click();
 
-    await expect(page.getByTestId("chat-message-assistant")).toContainText("Plex collections are disabled");
+    await expect(page.getByTestId("chat-message-curator")).toContainText("Plex collections are disabled");
   });
 });

@@ -544,7 +544,7 @@ html[data-theme="lights-up"] {
 
 /* Admin (design/specs/admin.md): dim text, the "on" green, and the role chips on Holidays & seasons. */
 :root {
-  --admin-dim: #857a71;
+  --admin-dim: #8e8379;
   --admin-off: #6a5e55;
   --admin-on: #2fbf71;
   --chip-classic: #ff843d;

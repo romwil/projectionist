@@ -1,23 +1,23 @@
-/* Person redesign (`pp-*`), active only under `data-look="new"`. Tokens only. */
+/* Person redesign (`pp-*`). Tokens only. */
 
-:where(:root[data-look="new"]) .pp-root,
-:where(:root[data-look="new"]) .pp-state {
+.pp-root,
+.pp-state {
   max-width: 1440px;
   margin: 0 auto;
   padding: 0 var(--space-7) var(--space-8);
 }
 
-:where(:root[data-look="new"]) .pp-root,
-:where(:root[data-look="new"]) .pp-state {
+.pp-root,
+.pp-state {
   color: var(--text);
 }
 
-:where(:root[data-look="new"]) .pp-state {
+.pp-state {
   padding-top: var(--space-7);
 }
 
 /* 1. Head: portrait | identity | curator */
-:where(:root[data-look="new"]) .pp-head {
+.pp-head {
   display: grid;
   grid-template-columns: 220px minmax(0, 1fr) 360px;
   gap: var(--space-8);
@@ -25,7 +25,7 @@
   margin-top: var(--space-7);
 }
 
-:where(:root[data-look="new"]) .pp-face {
+.pp-face {
   position: relative;
   width: 220px;
   height: 220px;
@@ -40,20 +40,20 @@
   justify-content: center;
 }
 
-:where(:root[data-look="new"]) .pp-face-img {
+.pp-face-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-:where(:root[data-look="new"]) .pp-face-initials {
+.pp-face-initials {
   font-family: var(--font-display);
   font-weight: 600;
   font-size: 64px;
   color: var(--muted);
 }
 
-:where(:root[data-look="new"]) .pp-eyebrow {
+.pp-eyebrow {
   margin: 0;
   font-size: var(--text-xs);
   letter-spacing: 0.16em;
@@ -62,7 +62,7 @@
   color: var(--accent-ink);
 }
 
-:where(:root[data-look="new"]) .pp-name {
+.pp-name {
   font-family: var(--font-display);
   font-weight: 600;
   font-size: 52px;
@@ -70,7 +70,7 @@
   margin: var(--space-2) 0 var(--space-3);
 }
 
-:where(:root[data-look="new"]) .pp-facts {
+.pp-facts {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-3);
@@ -79,17 +79,17 @@
   color: var(--muted);
 }
 
-:where(:root[data-look="new"]) .pp-sep {
+.pp-sep {
   opacity: 0.5;
   margin-right: var(--space-3);
 }
 
-:where(:root[data-look="new"]) .pp-bio {
+.pp-bio {
   margin-top: var(--space-4);
   max-width: 64ch;
 }
 
-:where(:root[data-look="new"]) .pp-bio-text {
+.pp-bio-text {
   margin: 0;
   font-size: var(--text-md);
   line-height: 1.6;
@@ -99,13 +99,13 @@
   overflow: hidden;
 }
 
-:where(:root[data-look="new"]) .pp-bio-text.is-open {
+.pp-bio-text.is-open {
   display: block;
   -webkit-line-clamp: unset;
 }
 
-:where(:root[data-look="new"]) .pp-bio-more,
-:where(:root[data-look="new"]) .pp-more {
+.pp-bio-more,
+.pp-more {
   border: 0;
   background: none;
   padding: var(--space-1) 0;
@@ -116,18 +116,18 @@
   cursor: pointer;
 }
 
-:where(:root[data-look="new"]) .pp-stats {
+.pp-stats {
   display: flex;
   gap: var(--space-6);
   margin: var(--space-5) 0 0;
 }
 
-:where(:root[data-look="new"]) .pp-stat {
+.pp-stat {
   display: flex;
   flex-direction: column-reverse;
 }
 
-:where(:root[data-look="new"]) .pp-stat-value {
+.pp-stat-value {
   margin: 0;
   font-family: var(--font-display);
   font-weight: 600;
@@ -135,44 +135,44 @@
   font-variant-numeric: tabular-nums;
 }
 
-:where(:root[data-look="new"]) .pp-stat-label {
+.pp-stat-label {
   font-size: var(--text-sm);
   color: var(--muted);
 }
 
-:where(:root[data-look="new"]) .pp-aside {
+.pp-aside {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
 }
 
-:where(:root[data-look="new"]) .pp-actions {
+.pp-actions {
   display: flex;
   gap: var(--space-3);
   align-items: center;
 }
 
-:where(:root[data-look="new"]) .pp-play {
+.pp-play {
   min-height: 44px;
 }
 
-:where(:root[data-look="new"]) .pp-actions .td-icon-btn {
+.pp-actions .td-icon-btn {
   width: 44px;
   height: 44px;
 }
 
-:where(:root[data-look="new"]) .pp-notice:empty {
+.pp-notice:empty {
   display: none;
 }
 
-:where(:root[data-look="new"]) .pp-notice {
+.pp-notice {
   margin: var(--space-5) 0 0;
   font-size: var(--text-sm);
   color: var(--muted);
 }
 
 /* 2. In your library */
-:where(:root[data-look="new"]) .pp-sechead {
+.pp-sechead {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -181,26 +181,26 @@
   margin: var(--space-8) 0 var(--space-4);
 }
 
-:where(:root[data-look="new"]) .pp-sectitle {
+.pp-sectitle {
   margin: 0;
   font-family: var(--font-display);
   font-weight: 600;
   font-size: var(--text-lg);
 }
 
-:where(:root[data-look="new"]) .pp-count {
+.pp-count {
   font-family: var(--font-body);
   font-weight: 400;
   font-size: var(--text-sm);
   color: var(--muted);
 }
 
-:where(:root[data-look="new"]) .pp-tabs {
+.pp-tabs {
   display: flex;
   gap: var(--space-2);
 }
 
-:where(:root[data-look="new"]) .pp-tab {
+.pp-tab {
   padding: 7px 14px;
   border: 0;
   border-radius: var(--radius-pill);
@@ -212,14 +212,14 @@
   cursor: pointer;
 }
 
-:where(:root[data-look="new"]) .pp-tab.is-on {
+.pp-tab.is-on {
   background: var(--text);
   color: var(--bg);
   box-shadow: none;
   font-weight: 600;
 }
 
-:where(:root[data-look="new"]) .pp-grid {
+.pp-grid {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -228,31 +228,31 @@
   gap: var(--space-6) var(--card-gap, var(--space-4));
 }
 
-:where(:root[data-look="new"]) .pp-card {
+.pp-card {
   min-width: 0;
 }
 
-:where(:root[data-look="new"]) .pp-card-link {
+.pp-card-link {
   display: flex;
   flex-direction: column;
   color: inherit;
   text-decoration: none;
 }
 
-:where(:root[data-look="new"]) .pp-poster {
+.pp-poster {
   position: relative;
   display: block;
   aspect-ratio: 2 / 3;
 }
 
-:where(:root[data-look="new"]) .pp-poster .poster {
+.pp-poster .poster {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
 
-:where(:root[data-look="new"]) .pp-watched {
+.pp-watched {
   position: absolute;
   right: 8px;
   top: 8px;
@@ -267,11 +267,11 @@
   color: var(--accent-ink);
 }
 
-:where(:root[data-look="new"]) .pp-watched .material-symbols-outlined {
+.pp-watched .material-symbols-outlined {
   font-size: 18px;
 }
 
-:where(:root[data-look="new"]) .pp-card-title {
+.pp-card-title {
   font-weight: 600;
   font-size: var(--text-sm);
   margin-top: var(--space-2);
@@ -280,7 +280,7 @@
   text-overflow: ellipsis;
 }
 
-:where(:root[data-look="new"]) .pp-card-role {
+.pp-card-role {
   font-size: var(--text-xs);
   color: var(--muted);
   white-space: nowrap;
@@ -288,12 +288,12 @@
   text-overflow: ellipsis;
 }
 
-:where(:root[data-look="new"]) .pp-empty {
+.pp-empty {
   margin: 0;
 }
 
 /* 3. Search beyond card */
-:where(:root[data-look="new"]) .pp-beyond {
+.pp-beyond {
   display: flex;
   align-items: center;
   gap: var(--space-5);
@@ -304,35 +304,35 @@
   margin-top: var(--space-7);
 }
 
-:where(:root[data-look="new"]) .pp-beyond-icon {
+.pp-beyond-icon {
   font-size: 28px;
   color: var(--accent-ink);
 }
 
-:where(:root[data-look="new"]) .pp-beyond-title {
+.pp-beyond-title {
   margin: 0;
   font-weight: 600;
 }
 
-:where(:root[data-look="new"]) .pp-beyond-sub {
+.pp-beyond-sub {
   margin: 0;
   font-size: var(--text-sm);
   color: var(--muted);
 }
 
-:where(:root[data-look="new"]) .pp-beyond-btn {
+.pp-beyond-btn {
   margin-left: auto;
   min-height: 40px;
   white-space: nowrap;
 }
 
 /* 4. Beyond your collection: dimmed posters (a modifier, same Poster) */
-:where(:root[data-look="new"]) .pp-card--out .pp-poster .poster {
+.pp-card--out .pp-poster .poster {
   opacity: 0.55;
   filter: saturate(0.6);
 }
 
-:where(:root[data-look="new"]) .pp-add {
+.pp-add {
   margin-top: 6px;
   display: inline-flex;
   align-items: center;
@@ -347,12 +347,12 @@
   cursor: pointer;
 }
 
-:where(:root[data-look="new"]) .pp-add .material-symbols-outlined {
+.pp-add .material-symbols-outlined {
   font-size: 16px;
 }
 
-:where(:root[data-look="new"]) .pp-queue-state,
-:where(:root[data-look="new"]) .pp-add-error {
+.pp-queue-state,
+.pp-add-error {
   display: block;
   margin-top: 6px;
   font-size: var(--text-xs);
@@ -361,106 +361,106 @@
 
 /* Tablet */
 @media (max-width: 1194px) {
-  :where(:root[data-look="new"]) .pp-head {
+  .pp-head {
     grid-template-columns: 160px minmax(0, 1fr);
   }
 
-  :where(:root[data-look="new"]) .pp-face {
+  .pp-face {
     width: 160px;
     height: 160px;
   }
 
-  :where(:root[data-look="new"]) .pp-aside {
+  .pp-aside {
     grid-column: 1 / -1;
   }
 
-  :where(:root[data-look="new"]) .pp-grid {
+  .pp-grid {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
 
 /* Phone */
 @media (max-width: 700px) {
-  :where(:root[data-look="new"]) .pp-root,
-  :where(:root[data-look="new"]) .pp-state {
+  .pp-root,
+  .pp-state {
     padding-left: var(--space-4);
     padding-right: var(--space-4);
     padding-bottom: var(--space-7);
   }
 
-  :where(:root[data-look="new"]) .pp-head {
+  .pp-head {
     grid-template-columns: 96px minmax(0, 1fr);
     gap: var(--space-4);
     margin-top: var(--space-5);
   }
 
-  :where(:root[data-look="new"]) .pp-face {
+  .pp-face {
     width: 96px;
     height: 96px;
   }
 
-  :where(:root[data-look="new"]) .pp-face-initials {
+  .pp-face-initials {
     font-size: 32px;
   }
 
-  :where(:root[data-look="new"]) .pp-name {
+  .pp-name {
     font-size: 30px;
   }
 
-  :where(:root[data-look="new"]) .pp-bio,
-  :where(:root[data-look="new"]) .pp-stats {
+  .pp-bio,
+  .pp-stats {
     grid-column: 1 / -1;
   }
 
-  :where(:root[data-look="new"]) .pp-identity {
+  .pp-identity {
     display: contents;
   }
 
-  :where(:root[data-look="new"]) .pp-eyebrow,
-  :where(:root[data-look="new"]) .pp-name,
-  :where(:root[data-look="new"]) .pp-facts {
+  .pp-eyebrow,
+  .pp-name,
+  .pp-facts {
     grid-column: 2;
   }
 
-  :where(:root[data-look="new"]) .pp-face {
+  .pp-face {
     grid-row: 1 / span 3;
   }
 
-  :where(:root[data-look="new"]) .pp-bio-text {
+  .pp-bio-text {
     -webkit-line-clamp: 3;
   }
 
-  :where(:root[data-look="new"]) .pp-name {
+  .pp-name {
     margin: 0;
   }
 
-  :where(:root[data-look="new"]) .pp-stats {
+  .pp-stats {
     gap: var(--space-5);
     margin-top: 0;
   }
 
-  :where(:root[data-look="new"]) .pp-sechead {
+  .pp-sechead {
     margin-top: var(--space-7);
   }
 
-  :where(:root[data-look="new"]) .pp-grid {
+  .pp-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--space-4) var(--space-3);
   }
 
-  :where(:root[data-look="new"]) .pp-beyond {
+  .pp-beyond {
     flex-wrap: wrap;
     padding: var(--space-4) var(--space-5);
   }
 
-  :where(:root[data-look="new"]) .pp-beyond-btn {
+  .pp-beyond-btn {
     margin-left: 0;
     width: 100%;
   }
 }
 
 /* Curator card, per design/boards/person: monogram on its own line, filled card, no ask link. */
-:where(:root[data-look="new"]) .pp-curator.td-curator-card {
+.pp-curator.td-curator-card {
   padding: var(--space-5) var(--space-6);
   border: 0;
   border-radius: var(--radius-lg);
@@ -468,29 +468,29 @@
   box-shadow: inset 0 0 0 1px var(--border-subtle);
 }
 
-:where(:root[data-look="new"]) .pp-curator .td-curator-head {
+.pp-curator .td-curator-head {
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-4);
 }
 
-:where(:root[data-look="new"]) .pp-curator .td-curator-monogram {
+.pp-curator .td-curator-monogram {
   width: 40px;
   height: 40px;
   font-size: 19px;
 }
 
-:where(:root[data-look="new"]) .pp-curator .td-curator-byline {
+.pp-curator .td-curator-byline {
   font-size: var(--text-sm);
   color: var(--muted);
 }
 
-:where(:root[data-look="new"]) .pp-curator .td-curator-sentence {
+.pp-curator .td-curator-sentence {
   font-size: var(--text-lg);
   line-height: 1.4;
   margin-top: 2px;
 }
 
-:where(:root[data-look="new"]) .pp-curator .td-curator-footer {
+.pp-curator .td-curator-footer {
   display: none;
 }

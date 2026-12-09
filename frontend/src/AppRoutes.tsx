@@ -47,7 +47,7 @@ const PersonPage = lazy(() => import("./pages/PersonPage"));
 const TagPage = lazy(() => import("./pages/TagPage"));
 const TagsPage = lazy(() => import("./pages/TagsPage"));
 const RelatedTitlesPage = lazy(() => import("./pages/RelatedTitlesPage"));
-const ListsPage = lazy(() => import("./pages/ListsPage"));
+const ListDetailPage = lazy(() => import("./pages/ListDetailPage"));
 const CollectionsPage = lazy(() => import("./pages/CollectionsPage"));
 const LibraryPage = lazy(() => import("./pages/LibraryPage"));
 const LibraryHubPage = lazy(() => import("./pages/LibraryHubPage"));
@@ -157,7 +157,7 @@ export default function AppRoutes() {
       <Route path="/library" element={<LibraryHubPage />} />
       <Route path="/library/saved" element={<LibraryPage />} />
       <Route path="/library/saved/:pageId" element={<LibraryPage />} />
-      <Route path="/library/shelves/:listId" element={<ListsPage />} />
+      <Route path="/library/shelves/:listId" element={<ListDetailPage />} />
       <Route path="/library/collections/:listId" element={<CollectionsPage />} />
       <Route path="/library/:pageId" element={<RedirectLegacyLibraryPage />} />
       <Route path="/lists" element={<Navigate to="/library?tab=shelves" replace />} />

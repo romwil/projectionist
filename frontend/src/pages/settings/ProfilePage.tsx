@@ -20,7 +20,6 @@ import SettingsPanel from "../../components/settings/SettingsPanel";
 import KitRow from "../../components/kit/KitRow";
 import { resolveProfileCuratorView } from "../../lib/curatorSettings";
 import { toast } from "../../lib/toast";
-import NewLookPanel from "../../components/settings/NewLookPanel";
 import { householdPlaybackRedirect } from "../../lib/householdPlaybackRedirect.js";
 import WeatherLocationPicker from "../../components/weather/WeatherLocationPicker";
 import UserAvatar from "../../components/UserAvatar";
@@ -532,8 +531,6 @@ export default function ProfilePage() {
               </label>
             </KitRow>
           </section>
-
-          <NewLookPanel />
 
           <SettingsPanel
             title="Weather place"

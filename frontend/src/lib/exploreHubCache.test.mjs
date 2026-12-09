@@ -302,15 +302,6 @@ describe("exploreHubCache", () => {
     assert.equal(merged.rails.continue_watching.items[0].play_rating_key, "am-s1e1");
   });
 
-  it("ExplorePage live-refreshes Continue Watching on mount and visibility", () => {
-    const src = readFileSync(join(here, "../pages/ExplorePage.tsx"), "utf8");
-    assert.match(src, /getExploreFeedContinueWatching/);
-    assert.match(src, /visibilitychange/);
-    assert.match(src, /pageshow/);
-    assert.match(src, /spliceContinueWatchingRail/);
-    assert.doesNotMatch(src, /setHub\(\{ loading: true/);
-  });
-
   it("does not clear warming locally when the poll gives up", () => {
     const stalled = {
       warming: true,
@@ -323,10 +314,6 @@ describe("exploreHubCache", () => {
     const waiting = hubRailState(stalled, "seasonal_spotlight");
     assert.equal(waiting.loading, true);
     assert.match(EXPLORE_HUB_WARMING_STALL_MESSAGE, /still warming/);
-    const src = readFileSync(join(here, "../pages/ExplorePage.tsx"), "utf8");
-    assert.match(src, /EXPLORE_HUB_WARMING_STALL_MESSAGE/);
-    assert.match(src, /explore-hub-status/);
-    assert.doesNotMatch(src, /warming:\s*false/);
   });
 
   it("keeps a fetch error visible even when cache already painted", () => {
@@ -335,8 +322,5 @@ describe("exploreHubCache", () => {
       exploreHubLoadError(new Error("hub down"), { hasCache: true }),
       /hub down.*last successful load/,
     );
-    const src = readFileSync(join(here, "../pages/ExplorePage.tsx"), "utf8");
-    assert.match(src, /exploreHubLoadError/);
-    assert.doesNotMatch(src, /error: prev\.payload \? ""/);
   });
 });

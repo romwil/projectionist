@@ -2,9 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import type { ChatMessage, ChatThread, JsParam, LibraryItem } from "../api/types";
 import {
+  api,
   createThread,
   deleteThread,
   formatApiError,
+  getFeatures,
   getPersona,
   getPersonas,
   getThreadMessages,
@@ -15,6 +17,7 @@ import {
   setActiveSession,
   updateThreadTitle,
 } from "../api/client";
+import { executeSlashCommand, parseSlashCommand } from "../lib/slashCommands.js";
 import { getMyCuratorContext, type MyCuratorContext } from "../api/curatorPrefs";
 import Poster from "../components/Poster";
 import { useConfirmModal } from "../hooks/useConfirmModal";
@@ -185,6 +188,7 @@ export default function ChatFullPage() {
   useEffect(() => {
     function onSync(event: Event) {
       const detail = (event as CustomEvent<ChatSyncDetail>).detail;
+      if (detail?.source === "full") return;
       const syncedId = detail?.sessionId || sessionId();
       refreshThreads();
       if (syncedId && syncedId !== activeSessionId) {
@@ -225,7 +229,7 @@ export default function ChatFullPage() {
       setDrawerOpen(false);
       setActiveSession(sid);
       setActiveSessionId(sid);
-      emitChatSync(sid);
+      emitChatSync(sid, "full");
       await loadThreadMessages(sid);
     },
     [loadThreadMessages],
@@ -255,13 +259,13 @@ export default function ChatFullPage() {
         },
         ...prev.filter((t) => t.id !== sid),
       ]);
-      emitChatSync(sid);
+      emitChatSync(sid, "full");
     } catch {
       const sid = createId({ compact: true });
       setActiveSession(sid);
       setActiveSessionId(sid);
       setMessages([]);
-      emitChatSync(sid);
+      emitChatSync(sid, "full");
     }
     composerRef.current?.focus();
   }, [curator.id]);
@@ -286,6 +290,23 @@ export default function ChatFullPage() {
         blocks: [{ type: "text", content: text }],
       };
       setMessages((prev) => [...prev, userMsg]);
+
+      const slash = parseSlashCommand(text);
+      if (slash) {
+        try {
+          const assistantMsg = await executeSlashCommand(slash, {
+            api,
+            getFeatures,
+            curatorName: curator.name,
+          });
+          setMessages((prev) => [...prev, assistantMsg]);
+        } catch (err) {
+          setError(formatApiError(err) || "Could not run command.");
+        } finally {
+          setSending(false);
+        }
+        return;
+      }
 
       const controller = new AbortController();
       abortRef.current = controller;
@@ -372,7 +393,7 @@ export default function ChatFullPage() {
           }
         }
         await refreshThreads();
-        emitChatSync(resolvedSid);
+        emitChatSync(resolvedSid, "full");
       } catch (err) {
         if (!controller.signal.aborted) {
           setError(formatApiError(err) || "Could not reach your curator.");
@@ -385,7 +406,7 @@ export default function ChatFullPage() {
         setSending(false);
       }
     },
-    [activeSessionId, curator.id, draft, refreshThreads, sending],
+    [activeSessionId, curator.id, curator.name, draft, refreshThreads, sending],
   );
 
   // Consume ?prefill= and ?ask= URL params cleanly.
@@ -434,7 +455,7 @@ export default function ChatFullPage() {
               : t,
           ),
         );
-        emitChatSync(activeSessionId);
+        emitChatSync(activeSessionId, "full");
       } catch (err) {
         setError(formatApiError(err) || "Could not rename conversation.");
       } finally {
@@ -468,16 +489,16 @@ export default function ChatFullPage() {
             setActiveSession(nextId);
             setActiveSessionId(nextId);
             await loadThreadMessages(nextId);
-            emitChatSync(nextId);
+            emitChatSync(nextId, "full");
           } else {
             const fresh = createId({ compact: true });
             setActiveSession(fresh);
             setActiveSessionId(fresh);
             setMessages([]);
-            emitChatSync(fresh);
+            emitChatSync(fresh, "full");
           }
         } else {
-          emitChatSync(activeSessionId);
+          emitChatSync(activeSessionId, "full");
         }
       } catch (err) {
         setError(formatApiError(err) || "Could not delete conversation.");

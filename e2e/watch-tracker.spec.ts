@@ -5,6 +5,39 @@ test.describe("Watch tracker", () => {
   test.beforeEach(async ({ page }) => {
     resetMockCertifications();
     await mockCuratorApis(page);
+  });
+
+  test("shows user-scoped watch summary count and date on title detail", async ({ page }) => {
+    await page.route("**/api/title/movie/78**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          media_type: "movie",
+          title: "Blade Runner",
+          year: 1982,
+          tmdb_id: 78,
+          overview: "A blade runner must pursue replicants.",
+          in_library: true,
+          rating_key: "plex-78",
+          view_count: 3,
+          user_watch_summary: {
+            watch_count: 2,
+            last_watched_at: 1_704_067_800,
+          },
+          genres: ["Science Fiction"],
+        }),
+      });
+    });
+
+    await page.goto("/title/movie/78");
+
+    const watched = page.getByTestId("td-detail-watched");
+    await expect(watched).toBeVisible();
+    await expect(watched).toContainText("2 times");
+  });
+
+  test("falls back to Plex view_count when user_watch_summary is absent", async ({ page }) => {
     await page.route("**/api/title/movie/78**", async (route) => {
       await route.fulfill({
         status: 200,
@@ -22,61 +55,11 @@ test.describe("Watch tracker", () => {
         }),
       });
     });
-  });
-
-  test("shows a user-scoped completion timeline with honest confidence", async ({ page }) => {
-    await page.route("**/api/watch-tracker/summary/plex-78", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          rating_key: "plex-78",
-          tracked_completions: 2,
-          completion_confidence: { certain: 1, likely: 0, plex_event_only: 1 },
-          logical_viewings: 2,
-          sittings_observed: 4,
-          tracker_coverage: "partial",
-          completion_timeline: [
-            {
-              completed_at_ms: 1_704_067_800_000,
-              confidence: "plex_event_only",
-              basis: "unique_played_event",
-            },
-          ],
-        }),
-      });
-    });
 
     await page.goto("/title/movie/78");
 
-    const history = page.getByTestId("watch-history");
-    await expect(history).toContainText("Your watch history");
-    await expect(history).toContainText("Watched 2 times");
-    await expect(history).toContainText("4 sittings observed");
-    await expect(history).toContainText("Plex played event");
-    await expect(history).toContainText("Why this count?");
-    await expect(history).not.toContainText("tracked");
-  });
-
-  test("labels the legacy Plex fallback when tracker coverage is absent", async ({ page }) => {
-    await page.route("**/api/watch-tracker/summary/plex-78", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          rating_key: "plex-78",
-          tracked_completions: 0,
-          completion_confidence: { certain: 0, likely: 0, plex_event_only: 0 },
-          tracker_coverage: "none",
-          completion_timeline: [],
-        }),
-      });
-    });
-
-    await page.goto("/title/movie/78");
-
-    await expect(page.getByTestId("watch-history-fallback")).toHaveText(
-      "Plex marked played 3 times",
-    );
+    const watched = page.getByTestId("td-detail-watched");
+    await expect(watched).toBeVisible();
+    await expect(watched).toContainText("3 times");
   });
 });

@@ -1,23 +1,19 @@
 import type { ComponentProps } from "react";
 import ShellTopbar from "./ShellTopbar";
-import ClassicTopbar from "./classic/PrimaryTopbar";
-import { useNewLook } from "../hooks/useNewLook";
 import HouseholdBanner from "./HouseholdBanner";
 import SetupReminderBanner from "./SetupReminderBanner";
 
 /**
- * The top bar. The app shell (design/specs/app-shell.md) when the profile's
- * "New look" switch is on; otherwise the classic bar, unchanged. A household
- * message banner (design/specs/system.md §3) and owner setup reminder sit under either.
+ * The top bar (design/specs/app-shell.md), with the owner setup reminder and
+ * household message banner (design/specs/system.md §3) sitting underneath.
  */
-export default function PrimaryTopbar(props: ComponentProps<typeof ShellTopbar> & ComponentProps<typeof ClassicTopbar>) {
-  const newLook = useNewLook();
+export default function PrimaryTopbar(props: ComponentProps<typeof ShellTopbar>) {
   const signedIn = props.authReady !== false;
   return (
     <>
-      {newLook ? <ShellTopbar {...props} /> : <ClassicTopbar {...props} />}
+      <ShellTopbar {...props} />
       <SetupReminderBanner enabled={signedIn} isOwner={Boolean(props.isOwner)} />
-      <HouseholdBanner enabled={signedIn} classic={!newLook} />
+      <HouseholdBanner enabled={signedIn} />
     </>
   );
 }

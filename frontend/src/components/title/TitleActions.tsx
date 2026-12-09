@@ -385,6 +385,7 @@ export default function TitleActions({
                           type="button"
                           role="menuitem"
                           className="td-more-item"
+                          data-testid={`play-in-${room.id}`}
                           onClick={() => handlePlayInRoom(room)}
                         >
                           <span className="material-symbols-outlined td-icon-sm" aria-hidden="true">

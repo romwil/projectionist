@@ -3,7 +3,6 @@ import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { patchAuthMe } from "../api/client";
 import { useFocusTrap } from "../hooks/useFocusTrap";
-import { useNewLook, useSetNewLook } from "../hooks/useNewLook";
 import { loadAuthSessionUser, loadAuthSnapshot } from "../lib/authGate.js";
 import { accountRoleLabel, avatarInitial, buildAccountMenu, nextMenuIndex } from "../lib/accountMenu";
 import { resolveAvatarSrc } from "../lib/avatarSrc.js";
@@ -99,8 +98,6 @@ export default function AccountMenu({
 }: AccountMenuProps) {
   const user = useShellUser();
   const isPhone = useIsPhone();
-  const newLook = useNewLook();
-  const setNewLook = useSetNewLook();
   const [open, setOpen] = useState(false);
   const [localTheme, setLocalTheme] = useState(() => loadStoredUiTheme());
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -273,32 +270,6 @@ export default function AccountMenu({
           ))}
         </span>
       </div>
-      {newLook ? (
-        <button
-          type="button"
-          role="menuitemcheckbox"
-          aria-checked="true"
-          tabIndex={-1}
-          className="account-menu-item"
-          data-testid="account-menu-new-look"
-          onClick={async () => {
-            setOpen(false);
-            try {
-              await setNewLook(false);
-            } catch {
-              // The switch stays on; Settings → Profile can turn it off too.
-            }
-          }}
-        >
-          <span className="material-symbols-outlined" aria-hidden="true">
-            auto_awesome
-          </span>
-          New look
-          <span className="account-menu-check" aria-hidden="true">
-            On
-          </span>
-        </button>
-      ) : null}
       <div className="account-menu-sep" role="separator" />
       {menu.footer.map((link) => (
         <Link

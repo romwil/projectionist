@@ -72,19 +72,6 @@
         }
       })();
     </script>
-    <script>
-      (function () {
-        try {
-          // The "New look" switch, remembered from the last load so new-look CSS
-          // applies before the first paint. The server value corrects it after.
-          if (localStorage.getItem("projectionist.newLook") === "1") {
-            document.documentElement.setAttribute("data-look", "new");
-          }
-        } catch (e) {
-          /* storage blocked: the server value applies after load */
-        }
-      })();
-    </script>
     <title>Projectionist</title>
   </head>
   <body>

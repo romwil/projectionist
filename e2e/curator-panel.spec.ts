@@ -104,7 +104,7 @@ test.describe("Ask the curator side panel", () => {
     await mockCuratorApis(page);
   });
 
-  test("desktop: opens from topbar, closes with button and Escape, works without New look", async ({
+  test("desktop: opens from topbar, closes with button and Escape", async ({
     page,
   }) => {
     await page.setViewportSize(DESKTOP);
@@ -135,14 +135,6 @@ test.describe("Ask the curator side panel", () => {
     await expect(dialog).toBeVisible();
     await page.getByTestId("curator-panel-close").click();
     await expect(dialog).toBeHidden();
-
-    // Also works when New look is OFF (System kit is for everyone).
-    await setupSignedIn(page, { newLook: false });
-    await page.goto("/explore");
-    await page.getByTestId("topbar-ask-panel-btn").click();
-    await expect(page.getByTestId("curator-panel")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(page.getByTestId("curator-panel")).toBeHidden();
   });
 
   test("title context chip, POST context payload, response + inline card, and full-chat handoff", async ({

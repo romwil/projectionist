@@ -177,7 +177,7 @@ export default function TitleDetails({
                   <span key={genre}>
                     {idx > 0 ? ", " : ""}
                     {tagHref ? (
-                      <Link to={tagHref} className="td-detail-link">
+                      <Link to={tagHref} className="td-detail-link" data-testid="title-genre-link">
                         {genre}
                       </Link>
                     ) : (

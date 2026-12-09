@@ -20,13 +20,14 @@ export const CHAT_SYNC_EVENT = "projectionist:chat-sync";
 
 export interface ChatSyncDetail {
   sessionId?: string;
+  source?: "full" | "panel";
 }
 
-export function emitChatSync(sessionId?: string): void {
+export function emitChatSync(sessionId?: string, source?: "full" | "panel"): void {
   if (typeof window === "undefined") return;
   window.dispatchEvent(
     new CustomEvent<ChatSyncDetail>(CHAT_SYNC_EVENT, {
-      detail: { sessionId },
+      detail: { sessionId, source },
     }),
   );
 }
