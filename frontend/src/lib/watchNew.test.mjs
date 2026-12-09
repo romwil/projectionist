@@ -123,13 +123,13 @@ test("every key the classic player handles still does something in the new look"
   }
 });
 
-test("dispatchLibraryPlayKey takes the new-look skip interval and keeps 15 s by default", () => {
+test("dispatchLibraryPlayKey defaults to 10 s and honors a custom skip interval", () => {
   const seen = [];
   const skipBy = (s) => seen.push(s);
   const ev = (key) => ({ key, preventDefault() {}, target: null });
   dispatchLibraryPlayKey(ev("ArrowLeft"), { skipBy });
-  dispatchLibraryPlayKey(ev("ArrowRight"), { skipBy, skipSeconds: 10 });
-  assert.deepEqual(seen, [-15, 10]);
+  dispatchLibraryPlayKey(ev("ArrowRight"), { skipBy, skipSeconds: 30 });
+  assert.deepEqual(seen, [-10, 30]);
 });
 
 test("speed steps and the 2 toggle", () => {
@@ -367,21 +367,17 @@ test("movie end card heading, destinations, visibility, and #related hash", () =
   assert.equal(isRelatedRailHash("#other"), false);
   assert.equal(isRelatedRailHash(""), false);
 
-  assert.equal(shouldShowNewMovieEndCard({ newLook: true, ended: true, mediaType: "movie" }), true);
+  assert.equal(shouldShowNewMovieEndCard({ ended: true, mediaType: "movie" }), true);
   assert.equal(
-    shouldShowNewMovieEndCard({ newLook: false, ended: true, mediaType: "movie" }),
+    shouldShowNewMovieEndCard({ ended: false, mediaType: "movie" }),
     false,
   );
   assert.equal(
-    shouldShowNewMovieEndCard({ newLook: true, ended: false, mediaType: "movie" }),
+    shouldShowNewMovieEndCard({ ended: true, mediaType: "episode" }),
     false,
   );
   assert.equal(
-    shouldShowNewMovieEndCard({ newLook: true, ended: true, mediaType: "episode" }),
-    false,
-  );
-  assert.equal(
-    shouldShowNewMovieEndCard({ newLook: true, ended: true, mediaType: "movie", hasError: true }),
+    shouldShowNewMovieEndCard({ ended: true, mediaType: "movie", hasError: true }),
     false,
   );
 });

@@ -383,32 +383,6 @@ test.describe("Watch Item 11 Part 9 — The movie end card, new look", () => {
     expect(transitionDuration).toBe("0s");
   });
 
-  test("Classic look (New look OFF): renders classic EndCardRatingPrompt unchanged without shrinking video", async ({
-    page,
-  }) => {
-    await stubMovieWatch(page, { newLook: false });
-    await openMovieAndFinish(page);
-
-    await expect(page.locator(".library-watch")).not.toHaveAttribute(
-      "data-end-card",
-      "movie",
-    );
-    const classicCard = page.getByTestId("library-end-card");
-    await expect(classicCard).toBeVisible();
-    await expect(classicCard).toHaveClass(/theater-end-card/);
-    await expect(classicCard).not.toHaveClass(/pl-endcard/);
-
-    const prompt = page.getByTestId("library-end-card-rating");
-    await expect(prompt).toBeVisible();
-    await expect(page.getByTestId("library-end-card-rate-save")).toBeVisible();
-    await expect(page.getByTestId("library-end-card-rate-skip")).toBeVisible();
-    await expect(page.getByTestId("pl-end-more-like-this")).toHaveCount(0);
-    await expect(page.getByTestId("pl-end-back-to-title")).toHaveCount(0);
-
-    // Classic player hides the video element at playback end.
-    await expect(page.getByTestId("library-player-video")).toBeHidden();
-  });
-
   for (const theme of ["lights_down", "lights_up"] as const) {
     test(`WCAG 2 A/AA axe-core audit passes in ${theme} for new-look movie end card`, async ({
       page,

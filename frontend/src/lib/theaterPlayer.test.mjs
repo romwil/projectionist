@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { WATCH_LONG_SKIP_SECONDS, WATCH_SKIP_SECONDS } from "./shortcutsKeymap";
 import {
   HOLD_PLAYBACK_RATE,
   OSD_IDLE_MS,
@@ -12,16 +13,12 @@ import {
   SCRUB_MAX,
   SEEK_PICTURE_TIMEOUT_MS,
   SEEK_RESTART_DEBOUNCE_MS,
-  SKIP_LONG_SECONDS,
-  SKIP_SECONDS,
   canLocalSeekTo,
   capturePlaybackHoldFrame,
   createScrubCommit,
   dispatchPictureTap,
   bottomThirdTapResult,
   centerPlayHoldAfterOsdHide,
-  playerClosePlacement,
-  longSkipFits,
   pictureTapIntent,
   canResumeAttachedStream,
   clampTime,
@@ -105,8 +102,8 @@ test("skip-zone math splits left / center / right thirds", () => {
   assert.equal(skipZoneFromClientX(199, 300), "center");
   assert.equal(skipZoneFromClientX(201, 300), "right");
   assert.equal(skipZoneFromClientX("x", 0), "center");
-  assert.equal(skipDeltaForZone("left"), -SKIP_SECONDS);
-  assert.equal(skipDeltaForZone("right"), SKIP_SECONDS);
+  assert.equal(skipDeltaForZone("left"), -WATCH_LONG_SKIP_SECONDS);
+  assert.equal(skipDeltaForZone("right"), WATCH_LONG_SKIP_SECONDS);
   assert.equal(skipDeltaForZone("center"), 0);
 });
 
@@ -218,7 +215,7 @@ test("theaterKeyAction maps J/K/L and Minecraft A/S/D aliases", () => {
   assert.equal(theaterKeyAction("x"), null);
 });
 
-test("library play arrows seek ±15 and space toggles unless typing", () => {
+test("library play arrows seek ±10 and space toggles unless typing", () => {
   const calls = [];
   const skipBy = (delta) => calls.push(["skip", delta]);
   const togglePlayback = () => calls.push(["toggle"]);
@@ -240,9 +237,9 @@ test("library play arrows seek ±15 and space toggles unless typing", () => {
   assert.equal(fire(" ", { tagName: "DIV" }), true);
   assert.deepEqual(calls, [
     ["prevent", "ArrowLeft"],
-    ["skip", -SKIP_SECONDS],
+    ["skip", -WATCH_SKIP_SECONDS],
     ["prevent", "ArrowRight"],
-    ["skip", SKIP_SECONDS],
+    ["skip", WATCH_SKIP_SECONDS],
     ["prevent", " "],
     ["toggle"],
   ]);
@@ -286,10 +283,10 @@ test("library play arrows seek ±15 and space toggles unless typing", () => {
     );
   }
   assert.deepEqual(alias, [
-    ["skip", -SKIP_SECONDS],
-    ["skip", -SKIP_SECONDS],
-    ["skip", SKIP_SECONDS],
-    ["skip", SKIP_SECONDS],
+    ["skip", -WATCH_SKIP_SECONDS],
+    ["skip", -WATCH_SKIP_SECONDS],
+    ["skip", WATCH_SKIP_SECONDS],
+    ["skip", WATCH_SKIP_SECONDS],
     ["toggle"],
     ["toggle"],
   ]);
@@ -1025,13 +1022,6 @@ test("paused center Play outlives the bar by one idle timeout", () => {
   assert.deepEqual(tick(OSD_IDLE_MS + hold.hideAfterMs), { osd: false, center: false });
 });
 
-test("Close sits on the player bar and not in More", () => {
-  const place = playerClosePlacement();
-  assert.equal(place.onBar, true);
-  assert.equal(place.inMoreMenu, false);
-  assert.equal(place.label, "Close");
-});
-
 test("bottom third toggles the overlay and does not pause", () => {
   assert.equal(pictureTapIntent(0, 900), "toggle");
   assert.equal(pictureTapIntent(599, 900), "toggle");
@@ -1057,17 +1047,6 @@ test("bottom third toggles the overlay and does not pause", () => {
   });
   assert.equal(upper, "playback");
   assert.deepEqual(calls, ["pause"]);
-});
-
-test("long skip is ±30 only in wide landscape", () => {
-  assert.equal(SKIP_LONG_SECONDS, 30);
-  assert.equal(SKIP_SECONDS, 15);
-  assert.equal(longSkipFits({ width: 1024, height: 768 }), true);
-  assert.equal(longSkipFits({ width: 1180, height: 820 }), true);
-  assert.equal(longSkipFits({ width: 768, height: 1024 }), false);
-  assert.equal(longSkipFits({ width: 844, height: 390 }), false);
-  assert.equal(longSkipFits({ width: 390, height: 844 }), false);
-  assert.equal(longSkipFits({ width: 0, height: 0 }), false);
 });
 
 test("libraryWatchTo carries a pick id only when given", () => {

@@ -32,20 +32,11 @@ describe("Play controls follow Lights Up", () => {
   });
 });
 
-describe("Play ±30 controls", () => {
-  it("renders ±30 through the same skip path and hides them unless the bar is wide", () => {
-    assert.match(playerSrc, /onSkipBy\(-SKIP_LONG_SECONDS\)/);
-    assert.match(playerSrc, /onSkipBy\(SKIP_LONG_SECONDS\)/);
-    assert.match(playerSrc, /onSkipBy\(-SKIP_SECONDS\)/);
-    assert.match(playerSrc, /onSkipBy\(SKIP_SECONDS\)/);
+describe("Play skip controls", () => {
+  it("routes ±10 through the shared skip path without pointer capture", () => {
+    assert.match(playerSrc, /onSkipBy\(-WATCH_SKIP_SECONDS\)/);
+    assert.match(playerSrc, /onSkipBy\(WATCH_SKIP_SECONDS\)/);
     assert.match(playerSrc, /onSkipBy=\{skipBy\}/);
-    assert.match(playerSrc, /data-long-skip=\{longSkip \? "true" : "false"\}/);
-    assert.match(playerSrc, /longSkip \?/);
-    assert.match(watchCss, /\.theater-osd-skip-long\s*\{\s*display:\s*none;/);
-    assert.match(
-      watchCss,
-      /\.library-watch\[data-long-skip="true"\] \.theater-osd-skip-long\s*\{\s*display:\s*inline-flex;/,
-    );
     assert.doesNotMatch(playerSrc, /\.setPointerCapture/);
     assert.match(watchCss, /\.theater-scrubber-row\s*\{[^}]*touch-action:\s*manipulation/);
   });
