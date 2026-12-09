@@ -5,13 +5,13 @@ import { useHouseholdMessages } from "../hooks/useHouseholdMessages";
  * design/specs/system.md §3): accent-tinted, "From Will:", closed per member.
  * Shows the newest live message that still has its banner.
  */
-export default function HouseholdBanner({ enabled = true, classic = false }: { enabled?: boolean; classic?: boolean }) {
+export default function HouseholdBanner({ enabled = true }: { enabled?: boolean }) {
   const { items, close } = useHouseholdMessages({ enabled });
   const message = items.find((item) => item.banner);
   if (!message) return null;
   return (
     <div
-      className={`household-banner${classic ? " household-banner--classic" : ""}`}
+      className="household-banner"
       role="status"
       data-testid="household-banner"
     >

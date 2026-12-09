@@ -292,36 +292,6 @@ test.describe("Bell panel", () => {
     await expect(page.getByTestId("bell-empty")).toBeVisible();
   });
 
-  test("classic look also shows the pinned household message", async ({ page }) => {
-    const nowSec = Math.floor(Date.now() / 1000);
-    await signIn(page, MEMBER, { newLook: false });
-    await mockInbox(page);
-    await page.route("**/api/household-messages", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          items: [
-            {
-              id: "msg-classic",
-              notification_id: "n-classic",
-              body: "Family marathon starts at seven.",
-              from_name: "Owner",
-              created_at: nowSec - 600,
-              expires_at: nowSec + 86400,
-              read: false,
-              banner: true,
-            },
-          ],
-        }),
-      });
-    });
-
-    await page.goto("/explore");
-    await page.getByTestId("topbar-inbox-button").click();
-    await expect(page.getByTestId("bell-pinned-message")).toContainText("Family marathon starts at seven.");
-  });
-
   for (const viewport of [
     { name: "desktop", size: DESKTOP },
     { name: "phone", size: PHONE },

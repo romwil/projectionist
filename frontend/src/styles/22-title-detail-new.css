@@ -1,22 +1,22 @@
-/* Title detail redesign (`td-*`) — active only under `data-look="new"`. */
+/* Title detail redesign (`td-*`). */
 
-:where(:root[data-look="new"]) .td-page .app-shell-main {
+.td-page .app-shell-main {
   padding: 0;
   max-width: none;
 }
 
-:where(:root[data-look="new"]) .td-root {
+.td-root {
   color: var(--text);
   padding-bottom: 72px;
 }
 
-:where(:root[data-look="new"]) .td-shell-state {
+.td-shell-state {
   max-width: 1200px;
   margin: 0 auto;
   padding: 32px 40px;
 }
 
-:where(:root[data-look="new"]) .td-muted {
+.td-muted {
   color: var(--muted);
   font-size: var(--text-sm, 0.92rem);
 }
@@ -24,7 +24,7 @@
 /* --------------------------------------------------------------------------
  * 1. Hero (560px desktop, 480px iPad, 300px phone backdrop + overlap)
  * -------------------------------------------------------------------------- */
-:where(:root[data-look="new"]) .td-hero {
+.td-hero {
   position: relative;
   min-height: 560px;
   display: flex;
@@ -34,7 +34,7 @@
   isolation: isolate;
 }
 
-:where(:root[data-look="new"]) .td-hero-media {
+.td-hero-media {
   position: absolute;
   inset: 0;
   z-index: -1;
@@ -42,7 +42,7 @@
   background: var(--surface);
 }
 
-:where(:root[data-look="new"]) .td-hero-backdrop {
+.td-hero-backdrop {
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -50,7 +50,7 @@
   display: block;
 }
 
-:where(:root[data-look="new"]) .td-hero-fallback {
+.td-hero-fallback {
   width: 100%;
   height: 100%;
   background:
@@ -63,7 +63,7 @@
 }
 
 /* Left-to-right + bottom-up veil to --bg so text stays >= 4.5:1 on any backdrop */
-:where(:root[data-look="new"]) .td-hero-veil {
+.td-hero-veil {
   position: absolute;
   inset: 0;
   background:
@@ -83,7 +83,7 @@
 }
 
 /* Lights Up: keep a strong parchment wash so dark ink hits >= 4.5:1 over bright/dark art */
-:where(:root[data-look="new"][data-theme="lights-up"]) .td-hero-veil {
+:root[data-theme="lights-up"] .td-hero-veil {
   background:
     linear-gradient(
       90deg,
@@ -100,7 +100,7 @@
     );
 }
 
-:where(:root[data-look="new"]) .td-hero-topbar {
+.td-hero-topbar {
   position: absolute;
   top: 20px;
   left: 0;
@@ -111,7 +111,7 @@
   z-index: 2;
 }
 
-:where(:root[data-look="new"]) .td-back-link {
+.td-back-link {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -126,12 +126,12 @@
   text-decoration: none;
 }
 
-:where(:root[data-look="new"]) .td-back-link:hover {
+.td-back-link:hover {
   border-color: var(--border-strong, var(--border-field));
   background: color-mix(in srgb, var(--surface-2) 90%, transparent);
 }
 
-:where(:root[data-look="new"]) .td-hero-inner {
+.td-hero-inner {
   /* design/boards/title-detail/movie-desktop: the 32 px page inset, poster and copy 32 px apart. */
   width: 100%;
   max-width: none;
@@ -143,24 +143,24 @@
   align-items: end;
 }
 
-:where(:root[data-look="new"]) .td-hero-poster {
+.td-hero-poster {
   width: 220px;
   aspect-ratio: 2 / 3;
 }
 
-:where(:root[data-look="new"]) .td-hero-poster > * {
+.td-hero-poster > * {
   width: 100%;
   height: 100%;
 }
 
-:where(:root[data-look="new"]) .td-hero-copy {
+.td-hero-copy {
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
-:where(:root[data-look="new"]) .td-facts {
+.td-facts {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -169,23 +169,23 @@
   color: var(--muted);
 }
 
-:where(:root[data-look="new"]) .td-fact {
+.td-fact {
   display: inline-flex;
   align-items: center;
 }
 
-:where(:root[data-look="new"]) .td-fact + .td-fact::before {
+.td-fact + .td-fact::before {
   content: "·";
   margin-right: 12px;
   opacity: 0.65;
 }
 
-:where(:root[data-look="new"]) .td-fact-progress {
+.td-fact-progress {
   color: var(--accent-ink);
   font-weight: 500;
 }
 
-:where(:root[data-look="new"]) .td-badge {
+.td-badge {
   display: inline-flex;
   align-items: center;
   padding: 2px 7px;
@@ -199,12 +199,12 @@
   line-height: 1.4;
 }
 
-:where(:root[data-look="new"]) .td-badge-quality {
+.td-badge-quality {
   border-color: color-mix(in srgb, var(--accent-ink) 45%, var(--border-field));
   color: var(--accent-ink);
 }
 
-:where(:root[data-look="new"]) .td-title {
+.td-title {
   margin: 0;
   font-family: var(--font-display);
   font-weight: 600;
@@ -214,20 +214,20 @@
   color: var(--text);
 }
 
-:where(:root[data-look="new"]) .td-credits {
+.td-credits {
   margin: 0;
   font-size: 0.96rem;
   line-height: 1.45;
   color: var(--muted);
 }
 
-:where(:root[data-look="new"]) .td-hero-credit-link {
+.td-hero-credit-link {
   color: var(--text);
   text-decoration: none;
   border-bottom: 1px solid transparent;
 }
 
-:where(:root[data-look="new"]) .td-hero-credit-link:hover {
+.td-hero-credit-link:hover {
   border-bottom-color: var(--accent-line);
   color: var(--accent-ink);
 }
@@ -235,27 +235,27 @@
 /* --------------------------------------------------------------------------
  * Actions bar
  * -------------------------------------------------------------------------- */
-:where(:root[data-look="new"]) .td-actions-block {
+.td-actions-block {
   margin-top: 8px;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-:where(:root[data-look="new"]) .td-actions {
+.td-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
 }
 
-:where(:root[data-look="new"]) .td-actions-secondary {
+.td-actions-secondary {
   display: inline-flex;
   align-items: center;
   gap: 10px;
 }
 
-:where(:root[data-look="new"]) .td-btn-primary {
+.td-btn-primary {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -277,16 +277,16 @@
     transform 120ms ease;
 }
 
-:where(:root[data-look="new"]) .td-btn-primary:hover {
+.td-btn-primary:hover {
   filter: brightness(1.06);
 }
 
-:where(:root[data-look="new"]) .td-btn-primary:disabled {
+.td-btn-primary:disabled {
   opacity: 0.65;
   cursor: not-allowed;
 }
 
-:where(:root[data-look="new"]) .td-resume-bar {
+.td-resume-bar {
   position: absolute;
   left: 0;
   right: 0;
@@ -295,13 +295,13 @@
   background: rgba(22, 18, 12, 0.25);
 }
 
-:where(:root[data-look="new"]) .td-resume-bar-fill {
+.td-resume-bar-fill {
   display: block;
   height: 100%;
   background: var(--accent-text);
 }
 
-:where(:root[data-look="new"]) .td-btn-unavailable {
+.td-btn-unavailable {
   display: inline-flex;
   align-items: center;
   min-height: 48px;
@@ -314,7 +314,7 @@
   font-weight: 500;
 }
 
-:where(:root[data-look="new"]) .td-btn-ghost {
+.td-btn-ghost {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -330,12 +330,12 @@
   cursor: pointer;
 }
 
-:where(:root[data-look="new"]) .td-btn-ghost:hover {
+.td-btn-ghost:hover {
   background: var(--surface-2);
   border-color: var(--muted);
 }
 
-:where(:root[data-look="new"]) .td-icon-btn {
+.td-icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -349,32 +349,32 @@
   flex-shrink: 0;
 }
 
-:where(:root[data-look="new"]) .td-icon-btn:hover {
+.td-icon-btn:hover {
   background: var(--surface-2);
   border-color: var(--muted);
 }
 
-:where(:root[data-look="new"]) .td-icon-btn.is-active {
+.td-icon-btn.is-active {
   color: var(--accent-ink);
   border-color: var(--accent-line);
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 
-:where(:root[data-look="new"]) .td-btn-icon {
+.td-btn-icon {
   font-size: 22px;
   line-height: 1;
 }
 
-:where(:root[data-look="new"]) .td-icon-sm {
+.td-icon-sm {
   font-size: 18px;
   line-height: 1;
 }
 
-:where(:root[data-look="new"]) .td-more-wrap {
+.td-more-wrap {
   position: relative;
 }
 
-:where(:root[data-look="new"]) .td-more-menu {
+.td-more-menu {
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
@@ -390,7 +390,7 @@
   gap: 2px;
 }
 
-:where(:root[data-look="new"]) .td-more-heading {
+.td-more-heading {
   margin: 4px 10px 2px;
   font-size: 0.72rem;
   font-weight: 600;
@@ -399,7 +399,7 @@
   color: var(--muted);
 }
 
-:where(:root[data-look="new"]) .td-more-item {
+.td-more-item {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -415,28 +415,28 @@
   cursor: pointer;
 }
 
-:where(:root[data-look="new"]) .td-more-item:hover,
-:where(:root[data-look="new"]) .td-more-item:focus-visible {
+.td-more-item:hover,
+.td-more-item:focus-visible {
   background: var(--accent-soft);
   color: var(--text);
   outline: none;
 }
 
-:where(:root[data-look="new"]) .td-more-item.is-danger {
+.td-more-item.is-danger {
   color: var(--danger, #e5534b);
 }
 
-:where(:root[data-look="new"]) .td-more-sep {
+.td-more-sep {
   border: 0;
   border-top: 1px solid var(--border);
   margin: 4px 0;
 }
 
-:where(:root[data-look="new"]) .td-phone-only-item {
+.td-phone-only-item {
   display: none;
 }
 
-:where(:root[data-look="new"]) .td-action-feedback {
+.td-action-feedback {
   margin: 0;
   font-size: 0.875rem;
   color: var(--accent-ink);
@@ -445,7 +445,7 @@
 /* --------------------------------------------------------------------------
  * Content wrapper
  * -------------------------------------------------------------------------- */
-:where(:root[data-look="new"]) .td-content {
+.td-content {
   max-width: none;
   margin: 0;
   padding: var(--space-7) var(--space-7) 0;
@@ -457,7 +457,7 @@
 /* --------------------------------------------------------------------------
  * 2. Curator card (reusable across Title detail and Explore)
  * -------------------------------------------------------------------------- */
-:where(:root[data-look="new"]) .td-curator-card {
+.td-curator-card {
   padding: 22px 26px;
   border-radius: var(--radius-lg, 14px);
   border: 1px solid var(--border);
@@ -467,13 +467,13 @@
   gap: 12px;
 }
 
-:where(:root[data-look="new"]) .td-curator-head {
+.td-curator-head {
   display: flex;
   align-items: center;
   gap: 12px;
 }
 
-:where(:root[data-look="new"]) .td-curator-monogram {
+.td-curator-monogram {
   width: 32px;
   height: 32px;
   border-radius: 999px;
@@ -488,18 +488,18 @@
   flex-shrink: 0;
 }
 
-:where(:root[data-look="new"]) .td-curator-byline {
+.td-curator-byline {
   margin: 0;
   font-size: 0.9rem;
   color: var(--muted);
 }
 
-:where(:root[data-look="new"]) .td-curator-name {
+.td-curator-name {
   color: var(--text);
   font-weight: 600;
 }
 
-:where(:root[data-look="new"]) .td-curator-sentence {
+.td-curator-sentence {
   margin: 0;
   font-family: var(--font-display);
   font-weight: 500;
@@ -508,16 +508,16 @@
   color: var(--text);
 }
 
-:where(:root[data-look="new"]) .td-curator-seed {
+.td-curator-seed {
   color: var(--accent-ink);
 }
 
-:where(:root[data-look="new"]) .td-curator-footer {
+.td-curator-footer {
   display: flex;
   align-items: center;
 }
 
-:where(:root[data-look="new"]) .td-curator-ask {
+.td-curator-ask {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -527,35 +527,35 @@
   text-decoration: none;
 }
 
-:where(:root[data-look="new"]) .td-curator-ask:hover {
+.td-curator-ask:hover {
   text-decoration: underline;
 }
 
 /* --------------------------------------------------------------------------
  * 3. Two-column body (minmax(0,1fr) 340px desktop, 300px iPad, 1 col phone)
  * -------------------------------------------------------------------------- */
-:where(:root[data-look="new"]) .td-body {
+.td-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 340px;
   gap: 48px;
   align-items: start;
 }
 
-:where(:root[data-look="new"]) .td-col-main {
+.td-col-main {
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 32px;
 }
 
-:where(:root[data-look="new"]) .td-col-aside {
+.td-col-aside {
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 28px;
 }
 
-:where(:root[data-look="new"]) .td-section-heading {
+.td-section-heading {
   margin: 0 0 12px;
   font-family: var(--font-display);
   font-weight: 600;
@@ -564,14 +564,14 @@
 }
 
 /* Story */
-:where(:root[data-look="new"]) .td-story-text {
+.td-story-text {
   margin: 0;
   font-size: var(--text-lg, 1.125rem);
   line-height: 1.62;
   color: var(--text);
 }
 
-:where(:root[data-look="new"]) .td-story-more {
+.td-story-more {
   display: none;
   margin-top: 8px;
   padding: 4px 0;
@@ -586,13 +586,13 @@
 }
 
 /* What it's about chips */
-:where(:root[data-look="new"]) .td-chip-row {
+.td-chip-row {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 
-:where(:root[data-look="new"]) .td-chip {
+.td-chip {
   display: inline-flex;
   align-items: center;
   padding: 6px 12px;
@@ -605,24 +605,24 @@
     background 120ms ease;
 }
 
-:where(:root[data-look="new"]) .td-chip-concept {
+.td-chip-concept {
   background: var(--surface-2);
   color: var(--text);
   font-weight: 500;
 }
 
-:where(:root[data-look="new"]) .td-chip-keyword {
+.td-chip-keyword {
   background: transparent;
   color: var(--muted);
 }
 
-:where(:root[data-look="new"]) .td-chip:hover {
+.td-chip:hover {
   border-color: var(--accent-line);
   color: var(--accent-ink);
 }
 
 /* Cast faces */
-:where(:root[data-look="new"]) .td-cast-grid {
+.td-cast-grid {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -631,7 +631,7 @@
   gap: 16px 12px;
 }
 
-:where(:root[data-look="new"]) .td-cast-link {
+.td-cast-link {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -641,7 +641,7 @@
   color: inherit;
 }
 
-:where(:root[data-look="new"]) .td-cast-avatar {
+.td-cast-avatar {
   width: 68px;
   height: 68px;
   border-radius: 999px;
@@ -653,45 +653,45 @@
   justify-content: center;
 }
 
-:where(:root[data-look="new"]) .td-cast-avatar img {
+.td-cast-avatar img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-:where(:root[data-look="new"]) .td-cast-initials {
+.td-cast-initials {
   font-family: var(--font-display);
   font-weight: 600;
   font-size: 1rem;
   color: var(--muted);
 }
 
-:where(:root[data-look="new"]) .td-cast-name {
+.td-cast-name {
   font-size: 0.875rem;
   font-weight: 600;
   color: var(--text);
   line-height: 1.25;
 }
 
-:where(:root[data-look="new"]) .td-cast-link:hover .td-cast-name {
+.td-cast-link:hover .td-cast-name {
   color: var(--accent-ink);
 }
 
-:where(:root[data-look="new"]) .td-cast-role {
+.td-cast-role {
   font-size: 0.78rem;
   color: var(--muted);
   line-height: 1.25;
 }
 
 /* Details compact list */
-:where(:root[data-look="new"]) .td-details-list {
+.td-details-list {
   margin: 0;
   display: flex;
   flex-direction: column;
   border-top: 1px solid var(--border);
 }
 
-:where(:root[data-look="new"]) .td-detail-row {
+.td-detail-row {
   display: grid;
   grid-template-columns: 112px minmax(0, 1fr);
   gap: 12px;
@@ -700,35 +700,35 @@
   font-size: 0.9rem;
 }
 
-:where(:root[data-look="new"]) .td-detail-row dt {
+.td-detail-row dt {
   color: var(--muted);
   font-weight: 500;
 }
 
-:where(:root[data-look="new"]) .td-detail-row dd {
+.td-detail-row dd {
   margin: 0;
   color: var(--text);
 }
 
-:where(:root[data-look="new"]) .td-detail-link {
+.td-detail-link {
   color: var(--text);
   text-decoration: none;
   border-bottom: 1px solid color-mix(in srgb, var(--muted) 45%, transparent);
 }
 
-:where(:root[data-look="new"]) .td-detail-link:hover {
+.td-detail-link:hover {
   color: var(--accent-ink);
   border-bottom-color: var(--accent-line);
 }
 
 /* Rating stars (5 interactive Material Symbols star glyphs) */
-:where(:root[data-look="new"]) .td-rating-squares {
+.td-rating-squares {
   display: inline-flex;
   align-items: center;
   gap: 2px;
 }
 
-:where(:root[data-look="new"]) .td-rating-sq {
+.td-rating-sq {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -743,7 +743,7 @@
   transition: color 100ms ease;
 }
 
-:where(:root[data-look="new"]) .td-rating-star {
+.td-rating-star {
   font-size: 20px;
   line-height: 1;
   font-variation-settings:
@@ -753,11 +753,11 @@
     "opsz" 20;
 }
 
-:where(:root[data-look="new"]) .td-rating-sq.is-filled {
+.td-rating-sq.is-filled {
   color: var(--accent-ink);
 }
 
-:where(:root[data-look="new"]) .td-rating-sq.is-filled .td-rating-star {
+.td-rating-sq.is-filled .td-rating-star {
   font-variation-settings:
     "FILL" 1,
     "wght" 400,
@@ -765,18 +765,18 @@
     "opsz" 20;
 }
 
-:where(:root[data-look="new"]) .td-rating-sq:focus-visible {
+.td-rating-sq:focus-visible {
   outline: 2px solid var(--accent-line);
   outline-offset: 2px;
 }
 
-:where(:root[data-look="new"]) .td-rating-value {
+.td-rating-value {
   margin-left: 6px;
   font-size: 0.84rem;
   color: var(--muted);
 }
 
-:where(:root[data-look="new"]) .td-rating-error {
+.td-rating-error {
   margin: 4px 0 0;
   font-size: 0.8rem;
   color: var(--danger, #e5534b);
@@ -785,7 +785,7 @@
 /* --------------------------------------------------------------------------
  * TV Episodes
  * -------------------------------------------------------------------------- */
-:where(:root[data-look="new"]) .td-episodes-head {
+.td-episodes-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -794,17 +794,17 @@
   margin-bottom: 16px;
 }
 
-:where(:root[data-look="new"]) .td-episodes-head .td-section-heading {
+.td-episodes-head .td-section-heading {
   margin: 0;
 }
 
-:where(:root[data-look="new"]) .td-season-tabs {
+.td-season-tabs {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
 
-:where(:root[data-look="new"]) .td-season-tab {
+.td-season-tab {
   display: inline-flex;
   flex-direction: column;
   align-items: center;
@@ -820,35 +820,35 @@
   cursor: pointer;
 }
 
-:where(:root[data-look="new"]) .td-season-tab-label {
+.td-season-tab-label {
   display: inline-flex;
   align-items: center;
   gap: 5px;
 }
 
-:where(:root[data-look="new"]) .td-season-tab-check {
+.td-season-tab-check {
   font-size: 16px;
   color: var(--success);
 }
 
-:where(:root[data-look="new"]) .td-season-tab.is-active .td-season-tab-check {
+.td-season-tab.is-active .td-season-tab-check {
   color: var(--accent-text);
 }
 
-:where(:root[data-look="new"]) .td-season-tab-year {
+.td-season-tab-year {
   font-size: 0.6875rem;
   font-weight: 400;
   color: inherit;
 }
 
-:where(:root[data-look="new"]) .td-season-tab.is-active {
+.td-season-tab.is-active {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-text);
   font-weight: 600;
 }
 
-:where(:root[data-look="new"]) .td-season-head {
+.td-season-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -859,18 +859,18 @@
   position: relative;
 }
 
-:where(:root[data-look="new"]) .td-season-head-title {
+.td-season-head-title {
   font-size: 0.98rem;
   font-weight: 600;
   color: var(--text);
 }
 
-:where(:root[data-look="new"]) .td-season-head-meta {
+.td-season-head-meta {
   font-size: 0.84rem;
   color: var(--muted);
 }
 
-:where(:root[data-look="new"]) .td-season-bar {
+.td-season-bar {
   width: 112px;
   height: 4px;
   border-radius: 2px;
@@ -879,7 +879,7 @@
   display: inline-block;
 }
 
-:where(:root[data-look="new"]) .td-season-bar-fill {
+.td-season-bar-fill {
   display: block;
   height: 100%;
   border-radius: 2px;
@@ -887,12 +887,12 @@
   transition: width 160ms ease;
 }
 
-:where(:root[data-look="new"]) .td-season-menu-wrap {
+.td-season-menu-wrap {
   margin-left: auto;
   position: relative;
 }
 
-:where(:root[data-look="new"]) .td-season-menu-btn {
+.td-season-menu-btn {
   width: 38px;
   height: 38px;
   border-radius: 999px;
@@ -906,7 +906,7 @@
   touch-action: manipulation;
 }
 
-:where(:root[data-look="new"]) .td-season-menu {
+.td-season-menu {
   position: absolute;
   right: 0;
   top: calc(100% + 6px);
@@ -922,7 +922,7 @@
   gap: 2px;
 }
 
-:where(:root[data-look="new"]) .td-season-menu-item {
+.td-season-menu-item {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -939,43 +939,43 @@
   cursor: pointer;
 }
 
-:where(:root[data-look="new"]) .td-season-menu-item .material-symbols-outlined {
+.td-season-menu-item .material-symbols-outlined {
   font-size: 19px;
   color: var(--muted);
 }
 
-:where(:root[data-look="new"]) .td-season-menu-item:hover:not(:disabled),
-:where(:root[data-look="new"]) .td-season-menu-item:focus-visible:not(:disabled) {
+.td-season-menu-item:hover:not(:disabled),
+.td-season-menu-item:focus-visible:not(:disabled) {
   background: var(--surface-2);
 }
 
-:where(:root[data-look="new"]) .td-season-menu-item:disabled {
+.td-season-menu-item:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
 
-:where(:root[data-look="new"]) .td-season-menu-sep {
+.td-season-menu-sep {
   border: 0;
   border-top: 1px solid var(--border-subtle);
   margin: 4px 6px;
 }
 
-:where(:root[data-look="new"]) .td-episode-air-date {
+.td-episode-air-date {
   color: var(--muted);
 }
 
-:where(:root[data-look="new"]) .td-episode-air-future {
+.td-episode-air-future {
   color: var(--accent-ink);
   font-weight: 600;
 }
 
-:where(:root[data-look="new"]) .td-episode-list {
+.td-episode-list {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
-:where(:root[data-look="new"]) .td-episode-row {
+.td-episode-row {
   display: grid;
   grid-template-columns: 148px minmax(0, 1fr) auto;
   gap: 16px;
@@ -989,25 +989,25 @@
     border-color 150ms ease;
 }
 
-:where(:root[data-look="new"]) .td-episode-row.is-watched {
+.td-episode-row.is-watched {
   background: color-mix(in srgb, var(--surface) 60%, var(--bg));
   border-color: var(--border-subtle);
 }
 
-:where(:root[data-look="new"]) .td-episode-row.is-watched .td-episode-title {
+.td-episode-row.is-watched .td-episode-title {
   color: var(--muted);
 }
 
-:where(:root[data-look="new"]) .td-episode-row.is-watched .td-episode-still img {
+.td-episode-row.is-watched .td-episode-still img {
   opacity: 0.65;
   filter: saturate(0.5);
 }
 
-:where(:root[data-look="new"]) .td-episode-row.is-current {
+.td-episode-row.is-current {
   border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
 }
 
-:where(:root[data-look="new"]) .td-episode-still {
+.td-episode-still {
   position: relative;
   width: 148px;
   aspect-ratio: 16 / 9;
@@ -1019,20 +1019,20 @@
   justify-content: center;
 }
 
-:where(:root[data-look="new"]) .td-episode-still img {
+.td-episode-still img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-:where(:root[data-look="new"]) .td-episode-still-fallback {
+.td-episode-still-fallback {
   font-size: 0.78rem;
   font-weight: 600;
   color: var(--muted);
   letter-spacing: 0.04em;
 }
 
-:where(:root[data-look="new"]) .td-episode-progress {
+.td-episode-progress {
   position: absolute;
   left: 0;
   right: 0;
@@ -1041,17 +1041,17 @@
   background: rgba(0, 0, 0, 0.45);
 }
 
-:where(:root[data-look="new"]) .td-episode-progress-fill {
+.td-episode-progress-fill {
   display: block;
   height: 100%;
   background: var(--accent-line);
 }
 
-:where(:root[data-look="new"]) .td-episode-copy {
+.td-episode-copy {
   min-width: 0;
 }
 
-:where(:root[data-look="new"]) .td-episode-code {
+.td-episode-code {
   margin: 0 0 2px;
   font-size: 0.78rem;
   font-weight: 600;
@@ -1059,23 +1059,23 @@
   letter-spacing: 0.03em;
 }
 
-:where(:root[data-look="new"]) .td-episode-title {
+.td-episode-title {
   margin: 0;
   font-size: 0.98rem;
   font-weight: 600;
   color: var(--text);
 }
 
-:where(:root[data-look="new"]) .td-episode-link {
+.td-episode-link {
   color: inherit;
   text-decoration: none;
 }
 
-:where(:root[data-look="new"]) .td-episode-link:hover {
+.td-episode-link:hover {
   color: var(--accent-ink);
 }
 
-:where(:root[data-look="new"]) .td-episode-summary {
+.td-episode-summary {
   margin: 4px 0 0;
   font-size: 0.85rem;
   color: var(--muted);
@@ -1085,13 +1085,13 @@
   overflow: hidden;
 }
 
-:where(:root[data-look="new"]) .td-episode-right {
+.td-episode-right {
   display: flex;
   align-items: center;
   gap: 12px;
 }
 
-:where(:root[data-look="new"]) .td-episode-watched {
+.td-episode-watched {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1101,13 +1101,13 @@
   white-space: nowrap;
 }
 
-:where(:root[data-look="new"]) .td-episode-meta {
+.td-episode-meta {
   font-size: 0.84rem;
   color: var(--muted);
   white-space: nowrap;
 }
 
-:where(:root[data-look="new"]) .td-episode-watched-btn {
+.td-episode-watched-btn {
   width: 40px;
   height: 40px;
   border-radius: 999px;
@@ -1126,25 +1126,25 @@
     color 140ms ease;
 }
 
-:where(:root[data-look="new"]) .td-episode-watched-btn.is-watched {
+.td-episode-watched-btn.is-watched {
   background: color-mix(in srgb, var(--success) 20%, transparent);
   border-color: var(--success);
   color: var(--success);
 }
 
-:where(:root[data-look="new"]) .td-episode-watched-btn:disabled {
+.td-episode-watched-btn:disabled {
   opacity: 0.55;
   cursor: wait;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  :where(:root[data-look="new"]) .td-episode-watched-btn:hover:not(:disabled) {
+  .td-episode-watched-btn:hover:not(:disabled) {
     border-color: var(--success);
     color: var(--success);
   }
 }
 
-:where(:root[data-look="new"]) .td-episode-play {
+.td-episode-play {
   width: 40px;
   height: 40px;
   border-radius: 999px;
@@ -1160,22 +1160,22 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  :where(:root[data-look="new"]) .td-episode-play:hover {
+  .td-episode-play:hover {
     background: var(--accent);
     border-color: var(--accent);
     color: var(--accent-text);
   }
 }
 
-:where(:root[data-look="new"]) .td-episode-play:active,
-:where(:root[data-look="new"]) .td-episode-play:focus-visible {
+.td-episode-play:active,
+.td-episode-play:focus-visible {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-text);
 }
 
 @media (hover: none), (pointer: coarse) {
-  :where(:root[data-look="new"]) .td-episode-play {
+  .td-episode-play {
     width: var(--tap-min, 44px);
     height: var(--tap-min, 44px);
   }
@@ -1184,7 +1184,7 @@
 /* --------------------------------------------------------------------------
  * 4. Rails (at most 3, hidden when empty)
  * -------------------------------------------------------------------------- */
-:where(:root[data-look="new"]) .td-rails {
+.td-rails {
   display: flex;
   flex-direction: column;
   gap: 32px;
@@ -1192,7 +1192,7 @@
   scroll-margin-top: calc(var(--shell-bar-h, 64px) + var(--space-4, 16px));
 }
 
-:where(:root[data-look="new"]) .td-rail-head {
+.td-rail-head {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -1200,22 +1200,22 @@
   margin-bottom: 14px;
 }
 
-:where(:root[data-look="new"]) .td-rail-head .td-section-heading {
+.td-rail-head .td-section-heading {
   margin: 0;
 }
 
-:where(:root[data-look="new"]) .td-rail-sub {
+.td-rail-sub {
   font-size: 0.88rem;
   color: var(--muted);
 }
 
-:where(:root[data-look="new"]) .td-rail-grid {
+.td-rail-grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 16px;
 }
 
-:where(:root[data-look="new"]) .td-rail-card-link {
+.td-rail-card-link {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -1223,16 +1223,16 @@
   color: inherit;
 }
 
-:where(:root[data-look="new"]) .td-rail-poster {
+.td-rail-poster {
   aspect-ratio: 2 / 3;
 }
 
-:where(:root[data-look="new"]) .td-rail-poster > * {
+.td-rail-poster > * {
   width: 100%;
   height: 100%;
 }
 
-:where(:root[data-look="new"]) .td-rail-title {
+.td-rail-title {
   margin: 0;
   font-size: 0.875rem;
   font-weight: 600;
@@ -1244,12 +1244,12 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  :where(:root[data-look="new"]) .td-rail-card-link:hover .td-rail-title {
+  .td-rail-card-link:hover .td-rail-title {
     color: var(--accent-ink);
   }
 }
 
-:where(:root[data-look="new"]) .td-rail-year {
+.td-rail-year {
   margin: 0;
   font-size: 0.78rem;
   color: var(--muted);
@@ -1259,151 +1259,151 @@
  * Responsive: iPad (<= 1194px) and Phone (<= 700px)
  * -------------------------------------------------------------------------- */
 @media (max-width: 1194px) {
-  :where(:root[data-look="new"]) .td-hero {
+  .td-hero {
     min-height: 480px;
   }
 
-  :where(:root[data-look="new"]) .td-hero-topbar,
-  :where(:root[data-look="new"]) .td-hero-inner,
-  :where(:root[data-look="new"]) .td-content {
+  .td-hero-topbar,
+  .td-hero-inner,
+  .td-content {
     padding-left: 28px;
     padding-right: 28px;
   }
 
-  :where(:root[data-look="new"]) .td-hero-inner {
+  .td-hero-inner {
     grid-template-columns: 180px minmax(0, 1fr);
     gap: 28px;
   }
 
-  :where(:root[data-look="new"]) .td-hero-poster {
+  .td-hero-poster {
     width: 180px;
   }
 
-  :where(:root[data-look="new"]) .td-title {
+  .td-title {
     font-size: 46px;
   }
 
-  :where(:root[data-look="new"]) .td-body {
+  .td-body {
     grid-template-columns: minmax(0, 1fr) 300px;
     gap: 32px;
   }
 
-  :where(:root[data-look="new"]) .td-rail-grid {
+  .td-rail-grid {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
 
 /* The board has no back link on desktop or iPad (the top bar is the way back); phone keeps it. */
 @media (min-width: 701px) {
-  :where(:root[data-look="new"]) .td-hero-topbar {
+  .td-hero-topbar {
     display: none;
   }
 }
 
 @media (max-width: 700px) {
-  :where(:root[data-look="new"]) .td-hero {
+  .td-hero {
     min-height: 0;
     padding-top: 190px;
   }
 
-  :where(:root[data-look="new"]) .td-hero-media {
+  .td-hero-media {
     height: 300px;
     bottom: auto;
   }
 
-  :where(:root[data-look="new"]) .td-hero-topbar {
+  .td-hero-topbar {
     top: 14px;
     padding: 0 16px;
   }
 
-  :where(:root[data-look="new"]) .td-hero-inner {
+  .td-hero-inner {
     padding: 0 16px 20px;
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
   }
 
-  :where(:root[data-look="new"]) .td-hero-poster {
+  .td-hero-poster {
     width: 110px;
   }
 
-  :where(:root[data-look="new"]) .td-title {
+  .td-title {
     font-size: 30px;
   }
 
   /* Phone actions: Play full-width; Trailer, My list, More as round icons beside/below */
-  :where(:root[data-look="new"]) .td-actions {
+  .td-actions {
     flex-direction: column;
     align-items: stretch;
     gap: 10px;
   }
 
-  :where(:root[data-look="new"]) .td-btn-primary,
-  :where(:root[data-look="new"]) .td-btn-unavailable {
+  .td-btn-primary,
+  .td-btn-unavailable {
     width: 100%;
   }
 
-  :where(:root[data-look="new"]) .td-actions-secondary {
+  .td-actions-secondary {
     display: flex;
     justify-content: flex-start;
     gap: 10px;
   }
 
-  :where(:root[data-look="new"]) .td-btn-trailer {
+  .td-btn-trailer {
     width: 48px;
     height: 48px;
     padding: 0;
     border-radius: 999px;
   }
 
-  :where(:root[data-look="new"]) .td-btn-trailer-label {
+  .td-btn-trailer-label {
     display: none;
   }
 
-  :where(:root[data-look="new"]) .td-desktop-action {
+  .td-desktop-action {
     display: none;
   }
 
-  :where(:root[data-look="new"]) .td-phone-only-item {
+  .td-phone-only-item {
     display: flex;
   }
 
-  :where(:root[data-look="new"]) .td-content {
+  .td-content {
     padding: 12px 16px 0;
     gap: 28px;
   }
 
-  :where(:root[data-look="new"]) .td-body {
+  .td-body {
     grid-template-columns: minmax(0, 1fr);
     gap: 28px;
   }
 
   /* Phone story clamps to 4 lines with More toggle */
-  :where(:root[data-look="new"]) .td-story-text:not(.is-expanded) {
+  .td-story-text:not(.is-expanded) {
     display: -webkit-box;
     -webkit-line-clamp: 4;
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
 
-  :where(:root[data-look="new"]) .td-story-more {
+  .td-story-more {
     display: inline-flex;
   }
 
-  :where(:root[data-look="new"]) .td-episode-row {
+  .td-episode-row {
     grid-template-columns: 104px minmax(0, 1fr);
     gap: 12px;
   }
 
-  :where(:root[data-look="new"]) .td-episode-still {
+  .td-episode-still {
     width: 104px;
   }
 
-  :where(:root[data-look="new"]) .td-episode-right {
+  .td-episode-right {
     grid-column: 1 / -1;
     justify-content: space-between;
   }
 
-  :where(:root[data-look="new"]) .td-rail-grid {
+  .td-rail-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px;
   }
@@ -1412,8 +1412,7 @@
 /* Posters inside a card link: the frame never clips the Poster's own depth
  * (17-poster-depth.css), and the whole card lifts the poster on hover/focus. */
 @media (hover: hover) and (pointer: fine) {
-  :where(:root[data-look="new"])
-    :is(.td-rail-card-link, .sr-card__link, .ex-poster-link, .ex-rediscover-card, a):is(
+  :is(.td-rail-card-link, .sr-card__link, .ex-poster-link, .ex-rediscover-card, a):is(
       :hover,
       :focus-visible
     )
@@ -1434,8 +1433,7 @@
   }
 }
 
-:where(:root[data-look="new"])
-  :is(.td-rail-card-link, .sr-card__link, .ex-poster-link, .ex-rediscover-card, a):focus-visible
+:is(.td-rail-card-link, .sr-card__link, .ex-poster-link, .ex-rediscover-card, a):focus-visible
   :is(
     .td-rail-poster,
     .sr-card__poster-wrap,
@@ -1450,8 +1448,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :where(:root[data-look="new"])
-    :is(.td-rail-card-link, .sr-card__link, .ex-poster-link, .ex-rediscover-card, a):is(
+  :is(.td-rail-card-link, .sr-card__link, .ex-poster-link, .ex-rediscover-card, a):is(
       :hover,
       :focus-visible
     )

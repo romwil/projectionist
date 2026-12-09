@@ -171,19 +171,11 @@ async function mockLibraryDataset(page: Page) {
   });
 }
 
-test.describe("Library (New look)", () => {
+test.describe("Library", () => {
   test.beforeEach(async ({ page }) => {
     resetMockCertifications();
     await mockCuratorApis(page);
     await mockLibraryDataset(page);
-  });
-
-  test("switch off keeps classic Library unchanged", async ({ page }) => {
-    await page.setViewportSize(DESKTOP);
-    await signIn(page, OWNER_CLASSIC);
-    await page.goto("/library");
-    await expect(page.getByRole("tab", { name: "Shelves" })).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByRole("link", { name: "Saved curator responses" })).toBeVisible();
   });
 
   test("desktop: browse-first, five tabs, watched/in-progress badges, URL round-trip and Back button", async ({ page }) => {

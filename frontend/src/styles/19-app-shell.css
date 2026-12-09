@@ -44,7 +44,7 @@
 
 @media print {
   .shell-bar,
-  :where(:root[data-look="new"]) .primary-bottom-nav {
+  .primary-bottom-nav {
     display: none !important;
   }
 }
@@ -406,7 +406,7 @@
 }
 
 /* ---- page header (AppShell page bar) ---- */
-:where(:root[data-look="new"]) .app-shell-page-bar {
+.app-shell-page-bar {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -416,7 +416,7 @@
   border-bottom: 0;
 }
 
-:where(:root[data-look="new"]) .app-shell-page-eyebrow {
+.app-shell-page-eyebrow {
   margin: 0 0 var(--space-1);
   font-size: var(--text-xs);
   font-weight: 600;
@@ -425,7 +425,7 @@
   color: var(--accent-ink);
 }
 
-:where(:root[data-look="new"]) .app-shell-page-titles h1 {
+.app-shell-page-titles h1 {
   margin: 0;
   font-family: var(--font-display);
   font-size: var(--text-2xl);
@@ -433,7 +433,7 @@
   line-height: var(--leading-tight);
 }
 
-:where(:root[data-look="new"]) .app-shell-page-actions {
+.app-shell-page-actions {
   display: flex;
   align-items: flex-end;
   gap: var(--space-2);
@@ -474,7 +474,7 @@
     height: 30px;
   }
 
-  :where(:root[data-look="new"]) .app-shell-page-bar {
+  .app-shell-page-bar {
     padding: var(--space-5) var(--margin-mobile) var(--space-3);
   }
 
@@ -486,12 +486,12 @@
 /* ---- phone bottom tab bar (moved from 02-nav-chrome.css; classic keeps its own) ---- */
 /* Phone bottom tab bar (design/specs/app-shell.md): below 900px, the top
    bar's tabs plus "Ask", five equal columns, icon over label. */
-:where(:root[data-look="new"]) .primary-bottom-nav {
+.primary-bottom-nav {
   display: none;
 }
 
 @media (max-width: 899.98px) {
-  :where(:root[data-look="new"]) .primary-bottom-nav {
+  .primary-bottom-nav {
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: 1fr;
@@ -508,19 +508,19 @@
   }
 
   /* Give the page room so content isn't hidden behind the fixed bar. */
-  :where(:root[data-look="new"]) body:has(.primary-bottom-nav) {
+  body:has(.primary-bottom-nav) {
     padding-bottom: calc(var(--shell-tabbar-h) + env(safe-area-inset-bottom, 0px));
   }
 
   /* The chat shell is position: fixed, so body padding can't lift it. End it
      at the bar so the composer and Send stay above the nav, not under it. */
-  :where(:root[data-look="new"]) body:has(.primary-bottom-nav) .app-root.workspace {
+  body:has(.primary-bottom-nav) .app-root.workspace {
     bottom: calc(var(--shell-tabbar-h) + env(safe-area-inset-bottom, 0px));
     height: auto;
   }
 }
 
-:where(:root[data-look="new"]) .primary-bottom-nav-item {
+.primary-bottom-nav-item {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -536,22 +536,22 @@
   touch-action: manipulation;
 }
 
-:where(:root[data-look="new"]) .primary-bottom-nav-item.is-active {
+.primary-bottom-nav-item.is-active {
   color: var(--accent-ink);
 }
 
-:where(:root[data-look="new"]) .primary-bottom-nav-icon {
+.primary-bottom-nav-icon {
   font-size: 24px;
 }
 
 /* The board fills the active icon. The shipped icon subset is static (no FILL
    axis), so the active tab is shown by colour alone until the subset grows. */
-:where(:root[data-look="new"]) .primary-bottom-nav-item.is-ask .primary-bottom-nav-icon {
+.primary-bottom-nav-item.is-ask .primary-bottom-nav-icon {
   color: var(--accent-ink);
 }
 
 /* The board draws 11px; VIS-004 sets a 12px floor, so the label uses --text-xs. */
-:where(:root[data-look="new"]) .primary-bottom-nav-label {
+.primary-bottom-nav-label {
   font-size: var(--text-xs);
   line-height: 1;
 }

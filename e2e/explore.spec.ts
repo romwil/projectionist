@@ -7,34 +7,15 @@ test.describe("Explore hub", () => {
     await mockCuratorApis(page);
   });
 
-  test("loads feed rails, pulse, and Related titles hub", async ({ page }) => {
+  test("loads Explore rails, Related titles hub, and opens full title detail", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/explore");
     await expect(page.getByTestId("explore-page")).toBeVisible();
+    await expect(page.getByTestId("ex-new-root")).toBeVisible();
+    await expect(page.getByTestId("ex-section-new")).toBeVisible();
+    await expect(page.getByTestId("ex-section-new")).toContainText("Alien");
 
-    await expect(page.getByTestId("explore-hub-browse-movies")).toBeVisible();
-    await expect(page.getByTestId("explore-hub-browse-tv")).toBeVisible();
-    await expect(page.getByTestId("explore-hub-related-titles")).toBeVisible();
-    await expect(page.getByTestId("explore-hub-tags")).toBeVisible();
-    await expect(page.getByTestId("explore-hub-engagement")).toHaveCount(0);
-    await expect(page.getByTestId("explore-hub-plot-lab")).toHaveCount(0);
-
-    await expect(page.getByTestId("explore-recently-added-rail")).toBeVisible();
-    await expect(page.getByTestId("explore-recently-added-rail").getByTestId("explore-title-card")).toContainText(
-      "Alien",
-    );
-
-    await expect(page.getByTestId("explore-section-recent-releases")).toContainText(
-      "No library titles released in the last 90 days.",
-    );
-
-    await expect(page.getByTestId("explore-pulse-grid")).toBeVisible();
-    await expect(page.getByTestId("explore-pulse-total")).toBeVisible();
-
-    await expect(page.getByTestId("explore-on-this-day-rail")).toBeVisible();
-    await expect(page.getByTestId("explore-on-this-day-rail")).toContainText("Jaws");
-
-    await page.getByTestId("explore-hub-related-titles").click();
+    await page.getByTestId("ex-header").getByRole("link", { name: "Related titles" }).click();
     await expect(page).toHaveURL(/\/explore\/related$/);
     await expect(page.getByTestId("related-titles-page")).toBeVisible();
     await expect(page.getByTestId("related-title-seed")).toBeVisible();
@@ -42,14 +23,11 @@ test.describe("Explore hub", () => {
     await expect(page).toHaveURL(/\/explore\/related$/);
 
     await page.goto("/explore");
-    // Poster mid-clicks hit always-on Play (1.38+); open the sheet via Actions instead.
-    const card = page.getByTestId("explore-recently-added-rail").getByTestId("explore-title-card").first();
-    await card.getByRole("button", { name: /Actions for/ }).click();
-    await page.getByRole("menu").getByText("Open details").click();
+    await page.getByTestId("ex-section-new").getByRole("link", { name: /Alien/ }).first().click();
     await expect(page.getByTestId("title-detail-drawer")).toBeVisible();
-    await expect(page.getByTestId("title-detail-open-full")).toBeVisible();
     await page.getByTestId("title-detail-open-full").click();
     await expect(page).toHaveURL(/\/title\/movie\/348/);
+    await expect(page.getByTestId("td-new-root")).toBeVisible();
   });
 
   test("a poster with art is visible on Explore", async ({ page }) => {
@@ -73,11 +51,11 @@ test.describe("Explore hub", () => {
 
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/explore");
-    const card = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Alien" }) }).first();
-    await expect(card).toBeVisible();
-    await card.scrollIntoViewIfNeeded();
+    const section = page.getByTestId("ex-section-new");
+    await expect(section).toBeVisible();
+    await section.scrollIntoViewIfNeeded();
     await expect.poll(async () =>
-      card.evaluate((node, relative) => {
+      section.evaluate((node, relative) => {
         const img = [...node.querySelectorAll("img")].find((el) => el.getAttribute("src") === relative);
         if (!img || img.naturalWidth <= 0) return "hidden";
         return getComputedStyle(img).opacity;
@@ -132,10 +110,10 @@ test.describe("Explore hub", () => {
 
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/explore");
-    const card = page.getByTestId("explore-continue-watching-rail").getByRole("article").first();
+    const card = page.getByTestId("ex-continue-card-resume").first();
     await expect(card).toBeVisible();
     await card.scrollIntoViewIfNeeded();
-    const img = card.locator("img.poster-art");
+    const img = card.locator("img").first();
     await expect(img).toHaveCount(1);
     await expect.poll(async () =>
       img.evaluate((node) => {
@@ -146,20 +124,11 @@ test.describe("Explore hub", () => {
     ).toBe("1");
   });
 
-  test("shelves use a generated poster and the top nav keeps a solid fill", async ({ page }) => {
+  test("top nav keeps a solid fill on Explore", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/explore");
-    const card = page.getByRole("article").filter({ has: page.getByRole("heading", { name: /Alien/ }) }).first();
-    await expect(card).toBeVisible();
-    const poster = await card.evaluate((node) => {
-      const art = node.querySelector("[data-motif]");
-      if (!art) return null;
-      const style = getComputedStyle(art);
-      return { motif: art.getAttribute("data-motif"), shadow: style.boxShadow };
-    });
-    expect(poster?.motif).toMatch(/skyline|road|tower|hills|dunes/);
-    expect(poster?.shadow).not.toBe("none");
-    const nav = page.getByRole("banner");
+    await expect(page.getByTestId("ex-section-new")).toBeVisible();
+    const nav = page.getByTestId("primary-topbar");
     await expect(nav).toBeVisible();
     const paint = await nav.evaluate((node) => getComputedStyle(node).backgroundColor);
     expect(paint).not.toBe("rgba(0, 0, 0, 0)");
@@ -178,55 +147,5 @@ test.describe("Explore hub", () => {
 
     await page.getByRole("button", { name: "Export CSV" }).click();
     await expect(page.getByRole("button", { name: "Current page · visible columns" })).toBeVisible();
-  });
-
-  test("library rail controls expose Play and a viewport-safe action menu", async ({ page }) => {
-    await page.setViewportSize({ width: 900, height: 700 });
-    await page.goto("/explore");
-
-    const card = page.getByTestId("explore-recently-added-rail").getByTestId("explore-title-card").first();
-    await expect(card.getByTestId("explore-watch-plex")).toBeVisible();
-    await card.getByRole("button", { name: /Actions for/ }).click();
-
-    const menu = page.getByRole("menu");
-    await expect(menu).toBeVisible();
-    await expect(menu.getByText("Open details")).toBeVisible();
-    await expect.poll(() => menu.evaluate((node) => {
-      const rect = node.getBoundingClientRect();
-      return {
-        fixed: getComputedStyle(node).position === "fixed",
-        visible: rect.top >= 0 && rect.left >= 0 && rect.bottom <= window.innerHeight && rect.right <= window.innerWidth,
-      };
-    })).toEqual({ fixed: true, visible: true });
-  });
-
-  test("a link inside the title overlay closes it and shows the new page", async ({ page }) => {
-    await page.route(/\/api\/title\/movie\/348(\?|$)/, async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          id: 1,
-          title: "Alien",
-          year: 1979,
-          media_type: "movie",
-          tmdb_id: 348,
-          in_library: true,
-          genres: ["Horror", "Sci-Fi"],
-        }),
-      });
-    });
-    await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto("/explore");
-    const card = page.getByTestId("explore-recently-added-rail").getByTestId("explore-title-card").first();
-    await card.getByRole("button", { name: /Actions for/ }).click();
-    await page.getByRole("menu").getByText("Open details").click();
-    const drawer = page.getByTestId("title-detail-drawer");
-    await expect(drawer).toBeVisible();
-
-    await drawer.getByTestId("title-genre-link").first().click();
-    await expect(page).toHaveURL(/genre=Horror/);
-    await expect(drawer).toHaveCount(0);
-    expect(await page.evaluate(() => document.body.style.overflow)).not.toBe("hidden");
   });
 });

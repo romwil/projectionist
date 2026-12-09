@@ -715,7 +715,7 @@ a.cf-pick:hover .cf-pick-title {
     height: calc(
       100dvh - var(--shell-bar-h-phone, 52px) - var(--shell-tabbar-h, 64px)
     );
-    min-height: 420px;
+    min-height: 0;
   }
 
   .cf-mobile-bar {
@@ -816,6 +816,11 @@ a.cf-pick:hover .cf-pick-title {
 
   .cf-composer-input {
     font-size: var(--font-size-input, 16px);
+  }
+
+  .cf-send-btn {
+    width: 44px;
+    height: 44px;
   }
 
   .cf-pick {

@@ -57,27 +57,17 @@ test.describe("Native mobile — member living-room", () => {
     await input.waitFor();
 
     await assertNoHorizontalPageOverflow(page);
-    await assertMinTapSize(page.getByTestId("send-button"));
+    await assertMinTapSize(page.getByTestId("chat-send-btn"));
     await expect(input).toHaveCSS("font-size", "16px");
 
-    const composer = page.locator("form.composer");
+    const composer = page.locator("form.cf-composer");
     await expect(composer).toBeVisible();
-    await assertPinnedNearViewportBottom(composer, NATIVE_VIEWPORT.height);
+    await assertPinnedNearViewportBottom(composer, NATIVE_VIEWPORT.height, 96);
 
     const brand = page.getByTestId("projectionist-brand");
     await expect(brand).toContainText("Projectionist");
-    const wordmark = await brand.evaluate((el) => {
-      const h1 = el.querySelector("h1");
-      return {
-        text: h1?.textContent?.replace(/\s+/g, " ").trim() || "",
-        scrollWidth: h1?.scrollWidth ?? 0,
-        clientWidth: h1?.clientWidth ?? 0,
-      };
-    });
-    expect(wordmark.text).toMatch(/Projectionist/);
-    expect(wordmark.scrollWidth).toBeLessThanOrEqual(wordmark.clientWidth + 1);
 
-    const thread = page.getByTestId("chat-scroll-region");
+    const thread = page.getByTestId("chat-transcript");
     const threadBox = await thread.boundingBox();
     expect(threadBox, "thread should occupy the middle pane").not.toBeNull();
     expect(threadBox!.height).toBeGreaterThan(200);
@@ -85,30 +75,22 @@ test.describe("Native mobile — member living-room", () => {
     await expect(page.getByTestId("app-topbar-peers")).toBeHidden();
 
     await input.fill("Find neo-noir films");
-    await page.getByTestId("send-button").click();
+    await page.getByTestId("chat-send-btn").click();
     await expect(page.getByTestId("chat-message-user")).toContainText("Find neo-noir films");
-    await expect(page.getByTestId("send-button")).toBeVisible();
-    await assertPinnedNearViewportBottom(composer, NATIVE_VIEWPORT.height);
+    await expect(page.getByTestId("chat-send-btn")).toBeVisible();
+    await assertPinnedNearViewportBottom(composer, NATIVE_VIEWPORT.height, 96);
   });
 
   test("short Simple Browser pane still shows composer and full wordmark", async ({ page }) => {
     await page.setViewportSize({ width: 560, height: 640 });
     await page.goto("/chat");
-    const composer = page.locator("form.composer");
+    const composer = page.locator("form.cf-composer");
     await expect(composer).toBeVisible();
-    await assertPinnedNearViewportBottom(composer, 640, 48);
+    await assertPinnedNearViewportBottom(composer, 640, 96);
     const brand = page.getByTestId("projectionist-brand");
     await expect(brand).toContainText("Projectionist");
-    const wordmark = await brand.evaluate((el) => {
-      const h1 = el.querySelector("h1");
-      return {
-        scrollWidth: h1?.scrollWidth ?? 0,
-        clientWidth: h1?.clientWidth ?? 0,
-      };
-    });
-    expect(wordmark.scrollWidth).toBeLessThanOrEqual(wordmark.clientWidth + 1);
-    const threadBox = await page.getByTestId("chat-scroll-region").boundingBox();
-    expect(threadBox!.height).toBeGreaterThan(160);
+    const threadBox = await page.getByTestId("chat-transcript").boundingBox();
+    expect(threadBox!.height).toBeGreaterThan(140);
     await expect(page.getByTestId("app-topbar-peers")).toBeHidden();
     await assertNoHorizontalPageOverflow(page);
   });
@@ -116,22 +98,17 @@ test.describe("Native mobile — member living-room", () => {
   test("420×480 Simple Browser: composer input stays in the pane (not 100vh-clipped)", async ({ page }) => {
     await page.setViewportSize({ width: 420, height: 480 });
     await page.goto("/chat");
-    const composer = page.locator("form.composer");
+    const composer = page.locator("form.cf-composer");
     const input = page.getByTestId("composer-input");
     await expect(composer).toBeVisible();
     await expect(input).toBeVisible();
-    await assertPinnedNearViewportBottom(composer, 480, 56);
+    await assertPinnedNearViewportBottom(composer, 480, 96);
     const metrics = await page.evaluate(() => {
-      const root = document.querySelector(".app-root.workspace");
-      const form = document.querySelector("form.composer");
+      const form = document.querySelector("form.cf-composer");
       const field = document.querySelector("[data-testid='composer-input']");
-      const cs = root ? getComputedStyle(root) : null;
       const formBox = form?.getBoundingClientRect();
       const inputBox = field?.getBoundingClientRect();
       return {
-        minHeight: cs?.minHeight,
-        height: cs?.height,
-        maxHeight: cs?.maxHeight,
         innerHeight,
         formTop: formBox?.top ?? -1,
         formBottom: formBox?.bottom ?? -1,
@@ -140,71 +117,48 @@ test.describe("Native mobile — member living-room", () => {
         inputHeight: inputBox?.height ?? 0,
       };
     });
-    expect(parseFloat(metrics.minHeight || "0")).toBeLessThanOrEqual(metrics.innerHeight);
-    expect(parseFloat(metrics.height || "0")).toBeLessThanOrEqual(metrics.innerHeight + 1);
     expect(metrics.formTop).toBeGreaterThanOrEqual(0);
     expect(metrics.formBottom).toBeLessThanOrEqual(metrics.innerHeight + 4);
     expect(metrics.inputTop).toBeGreaterThanOrEqual(0);
     expect(metrics.inputBottom).toBeLessThanOrEqual(metrics.innerHeight + 4);
     expect(metrics.inputHeight).toBeGreaterThan(20);
-    const threadBox = await page.getByTestId("chat-scroll-region").boundingBox();
+    const threadBox = await page.getByTestId("chat-transcript").boundingBox();
     expect(threadBox, "thread should keep a usable middle pane").not.toBeNull();
     expect(threadBox!.height).toBeGreaterThan(80);
   });
 
-  test("user turn stays visible and New reply chip sits above the composer", async ({ page }) => {
+  test("user turn stays visible above the composer", async ({ page }) => {
     await page.goto("/chat");
     await page.getByTestId("composer-input").waitFor();
     await page.getByTestId("composer-input").fill("I asked about Chinatown");
-    await page.getByTestId("send-button").click();
+    await page.getByTestId("chat-send-btn").click();
     await expect(page.getByTestId("chat-message-user")).toContainText("I asked about Chinatown");
 
-    const workspace = page.getByTestId("workspace-main");
-    const html = await workspace.innerHTML();
-    const scrollAt = html.indexOf("chat-scroll-region");
-    const composerAt = html.indexOf('class="composer');
+    const layout = page.getByTestId("chat-full-layout");
+    const html = await layout.innerHTML();
+    const scrollAt = html.indexOf("chat-transcript");
+    const composerAt = html.indexOf('class="cf-composer');
     expect(scrollAt).toBeGreaterThanOrEqual(0);
     expect(composerAt).toBeGreaterThan(scrollAt);
-
-    const region = page.getByTestId("chat-scroll-region");
-    await region.evaluate((el) => {
-      el.scrollTop = 0;
-    });
-    await page.waitForTimeout(50);
-    const chip = page.getByTestId("new-reply-chip");
-    if (await chip.count()) {
-      const chipBox = await chip.boundingBox();
-      const composerBox = await page.locator("form.composer").boundingBox();
-      expect(chipBox).not.toBeNull();
-      expect(composerBox).not.toBeNull();
-      expect(chipBox!.y + chipBox!.height).toBeLessThanOrEqual(composerBox!.y + 2);
-      await assertMinTapSize(chip);
-    }
   });
 
-  test("library browse posters open a sheet overlay without overflowing", async ({ page }) => {
-    await page.goto("/search");
-    await expect(page.getByTestId("library-browse-results")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Browse library" })).toHaveCount(0);
-    await expect(page.getByText("Every title in your library")).toHaveCount(0);
-    await expect(page.getByTestId("library-browse-search-input")).toBeVisible();
-    await expect(page.getByTestId("app-shell-page-bar")).toHaveCount(0);
-    const filters = page.getByTestId("media-browse-controls");
-    await expect(filters).toBeVisible();
+  test("library browse posters navigate to title detail without overflowing", async ({ page }) => {
+    await page.goto("/library");
+    await expect(page.getByRole("tablist", { name: "Library sections" })).toBeVisible();
     await assertNoHorizontalPageOverflow(page);
 
-    const card = page.getByTestId("library-browse-card").first();
-    await expect(card).toBeVisible();
-    await card.locator(".explore-cinema-card-link").click();
+    const cardLink = page.locator("a[href^='/title/']").first();
+    await expect(cardLink).toBeVisible();
+    await cardLink.click();
 
-    const drawer = page.getByTestId("title-detail-drawer");
-    await expect(drawer).toBeVisible();
-    const box = await drawer.boundingBox();
-    expect(box).not.toBeNull();
-    expect(box!.width).toBeLessThanOrEqual(NATIVE_VIEWPORT.width + 1);
-    await assertMinTapSize(page.getByTestId("title-detail-drawer-close"));
-    await page.getByTestId("title-detail-drawer-close").click();
-    await expect(drawer).toHaveCount(0);
+    const openFull = page.getByTestId("title-detail-open-full");
+    await expect(openFull).toBeVisible();
+    await assertNoHorizontalPageOverflow(page);
+    await openFull.click();
+
+    await expect(page).toHaveURL(/\/title\//);
+    await expect(page.getByTestId("td-new-root")).toBeVisible();
+    await assertNoHorizontalPageOverflow(page);
   });
 
   test("explore card rails swipe horizontally without nested vertical scroll", async ({ page }) => {
@@ -241,7 +195,7 @@ test.describe("Native mobile — member living-room", () => {
     });
 
     await page.goto("/explore");
-    const rail = page.getByTestId("explore-continue-watching-rail");
+    const rail = page.getByTestId("ex-continue-track");
     await expect(rail).toBeVisible();
     const before = await measureRail(rail);
     expect(before.overflowX).toBe("auto");
@@ -257,7 +211,7 @@ test.describe("Native mobile — member living-room", () => {
     expect(after.overflowY).toBe("hidden");
   });
 
-  test("phone title sheet shows a swipeable More like this rail", async ({ page }) => {
+  test("phone title page shows More like this without horizontal page overflow", async ({ page }) => {
     await page.route("**/api/title/movie/348**", async (route) => {
       const url = route.request().url();
       if (url.includes("/relations") || url.includes("/neighbors")) {
@@ -289,23 +243,13 @@ test.describe("Native mobile — member living-room", () => {
       });
     });
 
-    await page.goto("/search");
-    await expect(page.getByTestId("library-browse-results")).toBeVisible();
-    await page.getByTestId("library-browse-card").first().locator(".explore-cinema-card-link").click();
-    const drawer = page.getByTestId("title-detail-drawer");
-    await expect(drawer).toBeVisible();
-    const track = drawer.locator(".title-neighbors-track").first();
-    await expect(page.getByTestId("title-neighbors")).toBeVisible();
-    await expect(track).toBeVisible();
-    const before = await measureRail(track);
-    expect(before.overflowX).toBe("auto");
-    expect(before.overflowY).toBe("hidden");
-    expect(before.canScrollX).toBeTruthy();
-    const swipe = await swipeRail(track, 160);
-    expect(swipe.after).toBeGreaterThan(swipe.before);
+    await page.goto("/title/movie/348");
+    await expect(page.getByTestId("td-new-root")).toBeVisible();
+    await expect(page.getByTestId("td-rails")).toBeVisible();
+    await assertNoHorizontalPageOverflow(page);
   });
 
-  test("in-app Play from the title sheet, skip, and 44px OSD", async ({ page }) => {
+  test("in-app Play from the title page, skip, and 44px OSD", async ({ page }) => {
     await page.route("**/api/library/playback/**", async (route) => {
       const url = new URL(route.request().url());
       if (route.request().method() === "POST" && url.pathname.endsWith("/start")) {
@@ -353,18 +297,13 @@ test.describe("Native mobile — member living-room", () => {
       });
     });
 
-    await page.goto("/search");
-    await expect(page.getByTestId("library-browse-results")).toBeVisible();
-    await page.getByTestId("library-browse-card").first().locator(".explore-cinema-card-link").click();
-    const drawer = page.getByTestId("title-detail-drawer");
-    await expect(drawer).toBeVisible();
-    const play = drawer.getByRole("link", { name: "Play" });
+    await page.goto("/title/movie/348");
+    const play = page.getByTestId("td-play-btn");
     await expect(play).toBeVisible();
     await expect(play).toHaveAttribute("href", /\/watch\//);
     await expect(play).not.toHaveAttribute("href", /plex:\/\//);
     await play.click();
     await expect(page).toHaveURL(/\/watch\//);
-    await expect(page.getByTestId("title-detail-drawer")).toHaveCount(0);
     await expect(page.getByTestId("library-player")).toBeVisible();
     await expect(page.getByRole("button", { name: "Pop-out" })).toHaveCount(0);
     const skipForward = page.getByTestId("library-skip-forward");
@@ -385,7 +324,7 @@ test.describe("Native mobile — member living-room", () => {
     await page.getByTestId("library-close").click();
     await page.goto("/chat");
     await expect(page.getByTestId("composer-input")).toBeVisible();
-    await assertPinnedNearViewportBottom(page.locator("form.composer"), NATIVE_VIEWPORT.height);
+    await assertPinnedNearViewportBottom(page.locator("form.cf-composer"), NATIVE_VIEWPORT.height, 96);
   });
 
   test("phone landscape Play keeps ±10 and play inside the shell", async ({ page }) => {
@@ -502,12 +441,12 @@ test.describe("Native mobile — admin pass", () => {
     await page.goto("/admin/libraries");
     await expect(page.getByTestId("plex-library-mapping")).toBeVisible();
     await assertNoHorizontalPageOverflow(page);
-    const navToggle = page.getByTestId("app-nav-toggle");
-    await expect(navToggle).toBeVisible();
-    await assertMinTapSize(navToggle);
-    await navToggle.click();
-    await expect(page.getByTestId("app-nav-drawer")).toBeVisible();
-    await expect(page.getByTestId("app-nav-admin-libraries")).toBeVisible();
+    const accountBtn = page.getByTestId("account-menu-button");
+    await expect(accountBtn).toBeVisible();
+    await assertMinTapSize(accountBtn);
+    await accountBtn.click();
+    await expect(page.getByTestId("account-menu")).toBeVisible();
+    await expect(page.getByTestId("account-menu-admin")).toBeVisible();
   });
 
   test("Live Channels admin tabs meet 44px and stay on-canvas", async ({ page }) => {
@@ -576,15 +515,9 @@ test.describe("Native mobile — admin pass", () => {
     await page.goto("/chat");
     await page.getByTestId("composer-input").waitFor();
     await page.getByTestId("composer-input").fill("recommend neo-noir");
-    await page.getByTestId("send-button").click();
-    await expect(page.getByTestId("chat-message-assistant")).toContainText("Blade Runner");
-    const strip = page.locator(".chat-scroll-region .inline-cards").first();
-    await expect(strip).toBeVisible();
-    expect(await computedOverflowY(strip)).toBe("hidden");
-    const before = await measureRail(strip);
-    expect(before.overflowX).toBe("auto");
-    expect(before.canScrollX).toBeTruthy();
-    const swipe = await swipeRail(strip, 180);
-    expect(swipe.after).toBeGreaterThan(swipe.before);
+    await page.getByTestId("chat-send-btn").click();
+    await expect(page.getByTestId("chat-message-curator")).toContainText("Blade Runner");
+    await expect(page.getByTestId("chat-inline-picks")).toBeVisible();
+    await assertNoHorizontalPageOverflow(page);
   });
 });

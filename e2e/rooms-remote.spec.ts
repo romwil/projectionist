@@ -189,8 +189,8 @@ test.describe("Rooms and the remote", () => {
 
   test("Play in… starts a session on the chosen screen", async ({ page }) => {
     await page.goto("/title/movie/78");
-    await expect(page.getByTestId("play-in-button")).toBeVisible();
-    await page.getByTestId("play-in-button").click();
+    await expect(page.getByTestId("td-more-btn")).toBeVisible();
+    await page.getByTestId("td-more-btn").click();
     await page.getByTestId(`play-in-${ROOM}`).click();
     await expect(page).toHaveURL(/\/remote\/sess-1$/);
     await expect(page.getByTestId("session-remote-room")).toHaveText("Living Room");

@@ -51,12 +51,6 @@ test.describe("Household message banner", () => {
     expect(dismissed[0]).toContain("/api/household-messages/msg-1/dismiss");
   });
 
-  test("the classic look shows it too", async ({ page }) => {
-    await setUp(page, { newLook: false });
-    await page.goto("/explore");
-    await expect(page.getByTestId("household-banner")).toBeVisible();
-  });
-
   test("nothing shows when the banner was closed or there's no message", async ({ page }) => {
     await setUp(page, { items: [{ ...MESSAGE, banner: false }] });
     await page.goto("/explore");

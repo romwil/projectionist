@@ -362,9 +362,11 @@ test.describe("In-app library Play", () => {
     });
 
     await page.goto("/title/show/43323");
-    await expect(page.getByTestId("show-seasons-panel")).toBeVisible();
-    await expect(page.getByTestId("show-episode-play-ep-fern-1")).toBeVisible();
-    await page.getByTestId("show-episode-title-ep-fern-1").click();
+    await expect(page.getByTestId("td-episodes")).toBeVisible();
+    const epRow = page.getByTestId("td-episode-1-1");
+    await expect(epRow).toBeVisible();
+    await expect(epRow.locator(".td-episode-play")).toBeVisible();
+    await epRow.locator(".td-episode-link").click();
     await expect(page).toHaveURL(/\/title\/episode\/ep-fern-1/);
     await expect(page.getByTestId("episode-detail-play")).toBeVisible();
     await page.getByTestId("episode-detail-play").click();
@@ -372,7 +374,7 @@ test.describe("In-app library Play", () => {
     await expect(page.getByTestId("library-player")).toBeVisible();
 
     await page.goto("/title/show/43323");
-    await page.getByTestId("show-episode-play-ep-fern-1").click();
+    await page.getByTestId("td-episode-1-1").locator(".td-episode-play").click();
     await expect(page).toHaveURL(/\/watch\/ep-fern-1/);
   });
 
@@ -430,9 +432,7 @@ test.describe("In-app library Play", () => {
     expect(shrunk.identity).toBe("alive");
     expect(shrunk.count).toBe(1);
 
-    // Title detail uses the sticky header, so Chat / Explore / Search are in the hamburger.
-    await page.getByTestId("app-nav-toggle").click();
-    await page.getByTestId("app-nav-explore").click();
+    await page.getByTestId("topbar-explore-link").click();
     await expect(page).toHaveURL(/\/explore/);
     await expect(page.getByTestId("library-player-video")).toHaveAttribute("data-pip-identity", "alive");
 
@@ -440,12 +440,13 @@ test.describe("In-app library Play", () => {
     await expect(page).toHaveURL(/\/search/);
     await expect(page.getByTestId("library-player-video")).toHaveAttribute("data-pip-identity", "alive");
 
-    await page.getByTestId("topbar-chat-link").click();
+    await page.getByTestId("topbar-ask-link").click();
+    await page.getByTestId("curator-panel-open-full").click();
     await expect(page).toHaveURL(/\/chat/);
     await expect(page.getByTestId("inapp-pip")).toBeVisible();
     const composerClear = await page.evaluate(() => {
       const pip = document.querySelector("[data-testid='inapp-pip']")?.getBoundingClientRect();
-      const composer = document.querySelector(".composer")?.getBoundingClientRect();
+      const composer = document.querySelector(".cf-composer")?.getBoundingClientRect();
       if (!pip || !composer) return true;
       const overlapX = pip.left < composer.right && pip.right > composer.left;
       const overlapY = pip.top < composer.bottom && pip.bottom > composer.top;

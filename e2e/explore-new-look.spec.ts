@@ -333,14 +333,7 @@ async function setupExploreMocks(page: Page, opts: MockOptions = {}) {
   });
 }
 
-test.describe("Explore redesign behind New look switch", () => {
-  test("switch OFF renders legacy Explore with zero diff", async ({ page }) => {
-    await setupExploreMocks(page, { newLook: false });
-    await page.goto("/explore");
-    await expect(page.getByTestId("explore-page")).toBeVisible();
-    await expect(page.getByTestId("ex-new-root")).toHaveCount(0);
-  });
-
+test.describe("Explore redesign", () => {
   test("renders all 8 sections in spec order, cycles hero without height jump, persists collection tab, and passes axe in dark & Lights Up", async ({
     page,
   }) => {

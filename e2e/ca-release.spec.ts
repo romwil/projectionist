@@ -24,15 +24,15 @@ test.describe("CA release mocked flows", () => {
     await mockFeatures(page, { llm_configured: true });
     await page.goto("/");
     await expect(page).toHaveURL(/\/explore$/);
-    await expect(page.getByTestId("explore-hub-links")).toBeVisible();
+    await expect(page.getByTestId("explore-page")).toBeVisible();
   });
 
   test("without a chat provider Explore still explains the missing model", async ({ page }) => {
     await mockFeatures(page, { llm_configured: false });
     await page.goto("/");
     await expect(page).toHaveURL(/\/explore$/);
-    await expect(page.getByTestId("explore-no-llm-banner")).toContainText(
-      "No chat provider is connected yet",
+    await expect(page.getByTestId("ex-owner-llm-notice")).toContainText(
+      "Connect a language model in Admin",
     );
   });
 
@@ -42,7 +42,9 @@ test.describe("CA release mocked flows", () => {
     await page.goto("/chat");
     await page.getByTestId("topbar-inbox-button").click();
     await page.getByTestId("bell-tab-activity").click();
-    await expect(page.getByTestId("bell-job-running")).toContainText(/Scanning Plex movies/i);
+    await expect(
+      page.getByTestId("bell-job-running").filter({ hasText: /Scanning Plex movies/i }),
+    ).toBeVisible();
   });
 
   test("config library sync card shows friendly phase label and percent", async ({

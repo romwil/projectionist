@@ -2651,7 +2651,7 @@ export default function LibraryPlayer({
     else setCcOpen(true);
   }
 
-  function closeNewLookPanel() {
+  function closeWatchPanel() {
     if (curatorOpen || topMoreOpen || moreOpen || ccOpen) {
       setWatchPanel("");
       return true;
@@ -2671,7 +2671,7 @@ export default function LibraryPlayer({
     }
     if (action.type === "escape") {
       event.preventDefault();
-      if (closeNewLookPanel()) return;
+      if (closeWatchPanel()) return;
       if (isDocumentFullscreen()) {
         const root = document.querySelector("[data-testid='library-player']");
         toggleTheaterFullscreen(root, { video: videoRef.current });

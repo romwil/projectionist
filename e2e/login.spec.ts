@@ -18,7 +18,7 @@ test.describe("Login flow", () => {
     await mockFeatures(page, { multi_user_enabled: false });
     await page.goto("/");
     await expect(page).toHaveURL(/\/explore$/);
-    await expect(page.getByTestId("explore-hub-links")).toBeVisible();
+    await expect(page.getByTestId("explore-page")).toBeVisible();
     await expect(page.getByTestId("login-page")).toHaveCount(0);
   });
 
@@ -46,7 +46,7 @@ test.describe("Login flow", () => {
     // The mock links the PIN as soon as it is created. The first check is immediate,
     // so the waiting card may never paint. EXP-013: post-login home is Explore.
     await expect(page).toHaveURL(/\/explore$/);
-    await expect(page.getByTestId("explore-hub-links")).toBeVisible();
+    await expect(page.getByTestId("explore-page")).toBeVisible();
     await expect(page.getByTestId("login-page")).toHaveCount(0);
   });
 
@@ -65,16 +65,17 @@ test.describe("Login flow", () => {
     await page.getByTestId("submit-plex-login").click();
 
     await expect(page).toHaveURL(/\/explore$/);
-    await expect(page.getByTestId("explore-hub-links")).toBeVisible();
+    await expect(page.getByTestId("explore-page")).toBeVisible();
   });
 
-  test("shows user menu when authenticated in multi-user mode", async ({ page }) => {
+  test("shows account menu when authenticated in multi-user mode", async ({ page }) => {
     await mockFeatures(page, { multi_user_enabled: true });
     await mockAuthUser(page);
     await page.goto("/");
     await expect(page).toHaveURL(/\/explore$/);
-    await expect(page.getByTestId("user-menu")).toBeVisible();
-    await expect(page.getByTestId("user-menu-trigger")).toContainText("Test User");
+    await expect(page.getByTestId("account-menu-button")).toBeVisible();
+    await page.getByTestId("account-menu-button").click();
+    await expect(page.getByTestId("account-menu")).toContainText("Test User");
   });
 
   test("profile menu items are clickable and navigate", async ({ page }) => {
@@ -83,12 +84,12 @@ test.describe("Login flow", () => {
     await page.goto("/");
     await expect(page).toHaveURL(/\/explore$/);
 
-    await page.getByTestId("user-menu-trigger").click();
-    const panel = page.getByTestId("user-menu-panel");
+    await page.getByTestId("account-menu-button").click();
+    const panel = page.getByTestId("account-menu");
     await expect(panel).toBeVisible();
 
     // Click must hit the link, not the page under the dropdown.
-    await panel.getByRole("link", { name: "About" }).click();
+    await panel.getByRole("menuitem", { name: "About" }).click();
     await expect(page).toHaveURL(/\/about$/);
   });
 });

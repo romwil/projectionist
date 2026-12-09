@@ -7,7 +7,7 @@ import {
   type DragEvent,
   type FormEvent,
 } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   addCuratedListItem,
   deleteCuratedList,
@@ -76,7 +76,9 @@ function DetailPosterStack({ list }: { list: CuratedList }) {
   );
 }
 
-export default function ListDetailNew({ listId }: { listId: string }) {
+export default function ListDetailPage({ listId: propListId }: { listId?: string } = {}) {
+  const { listId: paramListId } = useParams();
+  const listId = propListId ?? paramListId ?? "";
   const navigate = useNavigate();
   const location = useLocation();
   const [list, setList] = useState<CuratedList | null>(null);

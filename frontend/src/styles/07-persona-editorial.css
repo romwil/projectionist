@@ -238,11 +238,6 @@
     grid-row: 2;
   }
 
-  /* Classic: the Admin section nav lives in the hamburger on narrow viewports. */
-  :where(:root:not([data-look="new"])) .admin-rail {
-    display: none;
-  }
-
   /* Section rails slide in from their own toggle on narrow viewports. */
   .admin-rail,
   .settings-rail {
@@ -262,18 +257,18 @@
     transform: translateX(0);
   }
 
-  /* New look: closed, the rail is hidden from Tab and screen readers too; the
+  /* Closed, the rail is hidden from Tab and screen readers too; the
      visibility change waits for the slide-out to finish. */
-  :where(:root[data-look="new"]) .admin-rail,
-  :where(:root[data-look="new"]) .settings-rail {
+  .admin-rail,
+  .settings-rail {
     visibility: hidden;
     transition:
       transform 0.2s ease,
       visibility 0s linear 0.2s;
   }
 
-  :where(:root[data-look="new"]) .settings-drawer-open .settings-rail,
-  :where(:root[data-look="new"]) .admin-drawer-open .admin-rail {
+  .settings-drawer-open .settings-rail,
+  .admin-drawer-open .admin-rail {
     visibility: visible;
     transition: transform 0.2s ease;
   }

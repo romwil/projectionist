@@ -181,17 +181,7 @@ async function stubEpisodeApis(
   });
 }
 
-test.describe("Episode redesign behind New look switch", () => {
-  test("switch off renders the classic Episode page", async ({ page }) => {
-    await stubEpisodeApis(page, { newLook: false });
-    await page.goto("/title/episode/ep-25");
-    await expect(page.getByTestId("episode-detail")).toHaveClass(
-      /episode-detail/,
-    );
-    await expect(page.locator(".epd-root")).toHaveCount(0);
-    await expect(page.locator(".episode-detail-stage")).toBeVisible();
-  });
-
+test.describe("Episode detail", () => {
   test("breadcrumb, details, member resume, Start over, guest cast and crew", async ({
     page,
   }) => {

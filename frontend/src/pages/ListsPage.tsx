@@ -1,228 +1,458 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
-import { deleteCuratedListItem, getCuratedList, listCuratedLists } from "../api/client";
-import BackLink from "../components/BackLink";
-import CourseAuthoringPanel from "../components/CourseAuthoringPanel";
-import MediaBrowseControls from "../components/MediaBrowseControls";
-import MediaBrowsePagination from "../components/MediaBrowsePagination";
-import MediaBrowseResults from "../components/MediaBrowseResults";
-import RecommendModal from "../components/RecommendModal";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import {
+  createCuratedList,
+  listCuratedLists,
+  listWatchlist,
+  removeWatchlistPin,
+  type CuratedList,
+} from "../api/client";
 import { useAuthGate } from "../components/UserMenu";
 import AppShell from "../layouts/AppShell";
-import { libraryHubPath, libraryShelvesDetailPath } from "../lib/libraryTabs.js";
-import { pageAgentListItems } from "../lib/agentResultLists.js";
+import { libraryShelvesDetailPath } from "../lib/libraryTabs.js";
 import {
-  MEDIA_BROWSE_PAGE_SIZES,
-  buildMediaBrowseParams,
-  isAllPageSize,
-  matchesMediaBrowseWatchState,
-  mediaBrowseRowsToCsv,
-  parseMediaBrowse,
-} from "../lib/mediaBrowse.js";
+  filterListsBySource,
+  formatListCardSubtitle,
+  LIST_SOURCE_FILTERS,
+  listPreviewPosters,
+  type ListSourceFilter,
+} from "../lib/listsFormat";
+import { titleDetailPath } from "../lib/titleLinks.js";
+import { toast } from "../lib/toast";
 
-import { useNewLook } from "../hooks/useNewLook";
-import ListDetailNew from "./ListDetailNew";
-import ListsHomeNew from "./ListsHomeNew";
+type WatchlistPinItem = {
+  id?: string | number;
+  media_type?: string;
+  tmdb_id?: number | null;
+  rating_key?: string | null;
+  title?: string;
+  year?: number | null;
+  poster_url?: string;
+  in_library?: boolean;
+};
 
 type ListsPageProps = {
   embedded?: boolean;
+  /** When true (used on the "My list" tab), show only the Watchlist poster grid. */
+  watchlistOnly?: boolean;
+  onCountsChange?: (counts: { lists?: number; watchlist?: number }) => void;
 };
 
-export default function ListsPage({ embedded = false }: ListsPageProps) {
-  const newLook = useNewLook();
-  const { listId } = useParams();
-  if (newLook) {
-    return listId ? <ListDetailNew listId={listId} /> : <ListsHomeNew embedded={embedded} />;
-  }
-  return <ListsPageClassic embedded={embedded} />;
+function PosterStack({ list }: { list: CuratedList }) {
+  const posters = listPreviewPosters(list);
+  const initial = (list.name || "L").trim().charAt(0).toUpperCase() || "L";
+  const slots = [0, 1, 2];
+  return (
+    <div className="ls-stack" aria-hidden="true">
+      {slots.map((idx) => {
+        const src = posters[idx];
+        return (
+          <div className="ls-stack-item" key={idx}>
+            {src ? <img src={src} alt="" loading="lazy" /> : <span>{idx === 0 ? initial : ""}</span>}
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
-function ListsPageClassic({ embedded = false }: ListsPageProps) {
-  const { listId } = useParams();
-  const { multiUserEnabled, isOwner } = useAuthGate();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [state, setState] = useState<any>({ loading: true, lists: [] as any[], list: null, error: "" });
-  const [columns, setColumns] = useState<any | null>(null);
-  const [recommendItem, setRecommendItem] = useState<any | null>(null);
-  const browse = useMemo(() => parseMediaBrowse(searchParams), [searchParams]);
-  const reload = useCallback(async () => {
-    const data = listId ? await getCuratedList(listId) : await listCuratedLists();
-    setState({
-      loading: false,
-      lists: listId ? [] : data?.items || data || [],
-      list: listId ? data : null,
-      error: "",
-    });
-  }, [listId]);
+export default function ListsPage({
+  embedded = false,
+  watchlistOnly = false,
+  onCountsChange,
+}: ListsPageProps) {
+  const navigate = useNavigate();
+  const { isOwner } = useAuthGate();
+  const [filter, setFilter] = useState<ListSourceFilter>("all");
+  const [lists, setLists] = useState<CuratedList[]>([]);
+  const [watchlist, setWatchlist] = useState<WatchlistPinItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  // New list dialog state
+  const [newOpen, setNewOpen] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newDesc, setNewDesc] = useState("");
+  const [newKind, setNewKind] = useState<"playlist" | "course">("playlist");
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState("");
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
+  const newBtnRef = useRef<HTMLButtonElement | null>(null);
+  const onCountsChangeRef = useRef(onCountsChange);
   useEffect(() => {
-    let cancelled = false;
-    const request = listId ? getCuratedList(listId) : listCuratedLists();
-    request.then((data) => {
-      if (cancelled) return;
-      setState({ loading: false, lists: listId ? [] : data?.items || data || [], list: listId ? data : null, error: "" });
-    }).catch((error) => !cancelled && setState({ loading: false, lists: [], list: null, error: (error as { message?: string }).message || "Could not load lists." }));
-    return () => { cancelled = true; };
-  }, [listId]);
-  const items = useMemo(() => {
-    const source = ((state.list as any)?.items || [])
-      .map((entry: any) => ({ ...(entry.media || entry), _listItemId: entry.id }))
-      .filter((item: any) => !browse.media_type || item?.media_type === browse.media_type)
-      .filter((item: any) => !browse.year || String(item?.year || "") === String(browse.year))
-      .filter((item: any) => !browse.genres.length || browse.genres.every((genre: string) => (item?.genres || []).includes(genre)))
-      .filter((item: any) => matchesMediaBrowseWatchState(item, browse.watch_state));
-    const direction = browse.sort_dir === "desc" ? -1 : 1;
-    return [...source].sort((left, right) => {
-      const a = left?.[browse.sort] ?? (browse.sort === "vote_average" ? left?.rating : "") ?? "";
-      const b = right?.[browse.sort] ?? (browse.sort === "vote_average" ? right?.rating : "") ?? "";
-      return String(a).localeCompare(String(b), undefined, { numeric: true }) * direction;
-    });
-  }, [browse.genres, browse.media_type, browse.sort, browse.sort_dir, browse.watch_state, browse.year, state.list]);
-  const page = useMemo(
-    () => pageAgentListItems(items, { limit: browse.limit, offset: browse.offset }),
-    [browse.limit, browse.offset, items],
-  );
-  const filterOptions = useMemo(() => ({
-    years: [...new Set(items.map((item) => item?.year).filter(Boolean))].sort((a, b) => b - a),
-    genres: [...new Set(items.flatMap((item) => item?.genres || []).filter(Boolean))].sort(),
-  }), [items]);
-  const allPages = isAllPageSize(browse.limit);
-  const pageSize = allPages ? Math.max(1, page.total) : Number(browse.limit) || 48;
-  const pageNumber = allPages ? 1 : Math.floor(browse.offset / pageSize) + 1;
-  const pageCount = allPages ? 1 : Math.max(1, Math.ceil(page.total / pageSize));
-  const paginationSummary = allPages
-    ? `${page.total} title${page.total === 1 ? "" : "s"}`
-    : `Page ${pageNumber} of ${pageCount}${page.total ? ` · ${page.total} titles` : ""}`;
+    onCountsChangeRef.current = onCountsChange;
+  }, [onCountsChange]);
 
-  function handleBrowseChange(patch: any) {
-    setSearchParams(buildMediaBrowseParams(browse, patch), { replace: true });
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const [listsRes, wlRes] = await Promise.all([
+        watchlistOnly ? Promise.resolve(null) : listCuratedLists(),
+        listWatchlist({ enrich: true }),
+      ]);
+      const loadedLists: CuratedList[] = Array.isArray(listsRes?.items)
+        ? listsRes.items
+        : Array.isArray(listsRes)
+          ? listsRes
+          : [];
+      const loadedWatchlist: WatchlistPinItem[] = Array.isArray(wlRes?.items)
+        ? wlRes.items
+        : Array.isArray(wlRes)
+          ? wlRes
+          : [];
+      if (!watchlistOnly) setLists(loadedLists);
+      setWatchlist(loadedWatchlist);
+      onCountsChangeRef.current?.({
+        lists: watchlistOnly ? undefined : loadedLists.length,
+        watchlist: loadedWatchlist.length,
+      });
+    } catch (err) {
+      setError((err as { message?: string })?.message || "Could not load your lists.");
+    } finally {
+      setLoading(false);
+    }
+  }, [watchlistOnly]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  useEffect(() => {
+    if (!newOpen) return;
+    const timer = window.setTimeout(() => nameInputRef.current?.focus(), 0);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setNewOpen(false);
+        newBtnRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [newOpen]);
+
+  const filteredLists = useMemo(() => filterListsBySource(lists, filter), [lists, filter]);
+
+  async function handleCreateList(event: FormEvent) {
+    event.preventDefault();
+    const trimmed = newName.trim();
+    if (!trimmed) {
+      setCreateError("Give your list a name.");
+      nameInputRef.current?.focus();
+      return;
+    }
+    setCreating(true);
+    setCreateError("");
+    try {
+      const created = (await createCuratedList({
+        name: trimmed,
+        description: newDesc.trim(),
+        list_kind: newKind,
+      })) as CuratedList;
+      setLists((prev) => [created, ...prev]);
+      onCountsChangeRef.current?.({ lists: lists.length + 1 });
+      setNewOpen(false);
+      setNewName("");
+      setNewDesc("");
+      setNewKind("playlist");
+      toast({ text: `Created “${created.name}”`, tone: "success" });
+      if (created?.id) {
+        navigate(libraryShelvesDetailPath(created.id));
+      }
+    } catch (err) {
+      setCreateError((err as { message?: string })?.message || "Could not create list.");
+    } finally {
+      setCreating(false);
+    }
   }
 
-  function exportCurrentPage(exportColumns: any) {
-    const blob = new Blob([mediaBrowseRowsToCsv(page.items, exportColumns)], { type: "text/csv;charset=utf-8" });
-    const href = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = href;
-    link.download = `${(state.list as any)?.name || "collection"}.csv`;
-    link.click();
-    URL.revokeObjectURL(href);
+  async function handleRemoveWatchlist(pin: WatchlistPinItem) {
+    if (pin.id == null) return;
+    const prev = watchlist;
+    const next = prev.filter((item) => item.id !== pin.id);
+    setWatchlist(next);
+    onCountsChangeRef.current?.({ watchlist: next.length });
+    try {
+      await removeWatchlistPin(pin.id);
+      toast({ text: `Removed “${pin.title || "Title"}” from watchlist`, tone: "info" });
+    } catch (err) {
+      setWatchlist(prev);
+      onCountsChangeRef.current?.({ watchlist: prev.length });
+      toast({
+        text: (err as { message?: string })?.message || "Could not remove from watchlist.",
+        tone: "error",
+      });
+    }
   }
 
-  async function removeFromCollection(collectionId: any, itemId: any) {
-    await deleteCuratedListItem(collectionId, itemId);
-    setState((current: any) => ({
-      ...current,
-      list: current.list
-        ? {
-          ...current.list,
-          items: (current.list as any).items.filter((entry: any) => String(entry.id) !== String(itemId)),
-        }
-        : current.list,
-    }));
-  }
+  const content = (
+    <div className="ls-home" data-testid="lists-home-new">
+      {error ? (
+        <p className="ls-modal-error" role="alert">
+          {error}
+        </p>
+      ) : null}
 
-  const pageBody = (
-    <>
-      {!embedded ? (
-        <section className="explore-section-hero">
-          <p className="person-eyebrow">{listId ? (state.list as any)?.list_kind || "List" : "Collections"}</p>
-          <h1>{listId ? (state.list as any)?.name || "List" : "Lists & playlists"}</h1>
-          <p className="explore-section-subtitle">
-            Lists are intentional Projectionist shelves. Watchlist pins answer “keep this in mind”; playlists answer “play these together.”
-          </p>
+      {!watchlistOnly ? (
+        <section aria-label="Lists" data-testid="lists-section">
+          <div className="ls-bar">
+            <div className="ls-seg" role="group" aria-label="Filter lists by source" data-testid="lists-source-filter">
+              {LIST_SOURCE_FILTERS.map((opt) => {
+                const active = filter === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={`ls-seg-btn${active ? " is-on" : ""}`}
+                    aria-pressed={active}
+                    data-testid={`lists-filter-${opt.id}`}
+                    onClick={() => setFilter(opt.id)}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              ref={newBtnRef}
+              type="button"
+              className="ls-btn ls-btn-primary"
+              data-testid="lists-new-button"
+              onClick={() => {
+                setCreateError("");
+                setNewOpen(true);
+              }}
+            >
+              <span className="material-symbols-outlined" aria-hidden="true">
+                add
+              </span>
+              New list
+            </button>
+          </div>
+
+          <div style={{ marginTop: "var(--space-5)" }}>
+            {loading ? (
+              <p className="ls-card-meta">Loading lists…</p>
+            ) : filteredLists.length === 0 ? (
+              <div className="ls-empty" data-testid="lists-empty">
+                <span>
+                  {filter === "all"
+                    ? "No lists yet. Group titles for a weekend marathon, a theme night, or a course."
+                    : filter === "shared"
+                      ? "Nobody in your household has shared a list with you yet."
+                      : filter === "curator"
+                        ? "No curator lists saved yet."
+                        : "You haven't created any lists yet."}
+                </span>
+                {filter === "all" || filter === "mine" ? (
+                  <button
+                    type="button"
+                    className="ls-btn ls-btn-sm"
+                    onClick={() => {
+                      setCreateError("");
+                      setNewOpen(true);
+                    }}
+                  >
+                    Create your first list
+                  </button>
+                ) : null}
+              </div>
+            ) : (
+              <div className="ls-grid" data-testid="lists-card-grid">
+                {filteredLists.map((list) => (
+                  <Link
+                    key={list.id}
+                    to={libraryShelvesDetailPath(list.id)}
+                    className="ls-card"
+                    data-testid={`list-card-${list.id}`}
+                  >
+                    <PosterStack list={list} />
+                    <h3 className="ls-card-title">{list.name}</h3>
+                    <p className="ls-card-meta">{formatListCardSubtitle(list)}</p>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
         </section>
       ) : null}
-      {state.loading ? <p className="status status-secondary">Loading…</p> : null}
-      {state.error ? <p className="error">{state.error}</p> : null}
-      {!listId && !state.loading ? (
-        state.lists.length ? (
-          <div className="curated-list-grid">
-            {state.lists.map((list: any) => (
-              <Link key={list.id} to={libraryShelvesDetailPath(list.id)} className="review-prompt-card">
-                <strong>{list.name}</strong>
-                <span>{list.list_kind === "playlist" ? "Playlist" : "List"}</span>
-              </Link>
-            ))}
+
+      <section aria-labelledby="ls-watchlist-heading" data-testid="watchlist-section">
+        <div className="ls-section-head">
+          <h2 id="ls-watchlist-heading" className="ls-section-title">
+            Watchlist
+            <span className="ls-section-count">{watchlist.length}</span>
+          </h2>
+          {watchlistOnly ? (
+            <Link to="/library?tab=shelves" className="ls-btn ls-btn-sm">
+              View lists
+            </Link>
+          ) : null}
+        </div>
+
+        {loading ? (
+          <p className="ls-card-meta">Loading watchlist…</p>
+        ) : watchlist.length === 0 ? (
+          <div className="ls-empty" data-testid="watchlist-empty">
+            <span>Nothing pinned to your watchlist yet. Pin titles from Library or Explore to keep them handy.</span>
           </div>
         ) : (
-          // UX-040: zero curated lists is a real empty state, not a blank panel.
-          <p className="explore-empty status status-secondary" data-testid="shelves-empty-state">
-            Shelves hold lists and playlists you build on purpose — nothing shows up here until
-            you make one.{" "}
-            <Link to="/settings/lists">Create a shelf</Link>
-          </p>
-        )
+          <div className="ls-wl-grid" data-testid="watchlist-poster-grid">
+            {watchlist.map((pin) => {
+              const title = String(pin.title || "Untitled");
+              const href = titleDetailPath(pin as any) || "/library";
+              const poster = String(pin.poster_url || "").trim();
+              const subParts = [pin.year ? String(pin.year) : "", pin.media_type === "show" ? "Series" : "Film"].filter(
+                Boolean,
+              );
+              return (
+                <article
+                  key={String(pin.id ?? `${pin.media_type}-${pin.tmdb_id}-${title}`)}
+                  className="ls-wl-card"
+                  data-testid="watchlist-poster-card"
+                >
+                  <Link to={href} className="ls-wl-link">
+                    <div className="ls-wl-poster">
+                      {poster ? (
+                        <img src={poster} alt="" loading="lazy" />
+                      ) : (
+                        <div className="ls-wl-poster-fallback">{title}</div>
+                      )}
+                    </div>
+                    <div className="ls-wl-name" title={title}>
+                      {title}
+                    </div>
+                    {subParts.length > 0 ? <div className="ls-wl-sub">{subParts.join(" · ")}</div> : null}
+                  </Link>
+                  {pin.id != null ? (
+                    <button
+                      type="button"
+                      className="ls-wl-remove"
+                      aria-label={`Remove ${title} from watchlist`}
+                      title="Remove from watchlist"
+                      onClick={() => void handleRemoveWatchlist(pin)}
+                    >
+                      <span className="material-symbols-outlined" aria-hidden="true">
+                        close
+                      </span>
+                    </button>
+                  ) : null}
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {newOpen ? (
+        <div
+          className="recommend-modal-backdrop confirm-modal-backdrop"
+          data-testid="new-list-modal-backdrop"
+          onClick={() => {
+            setNewOpen(false);
+            newBtnRef.current?.focus();
+          }}
+        >
+          <div
+            className="recommend-modal confirm-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="new-list-modal-title"
+            data-testid="new-list-modal"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="recommend-modal-header">
+              <h2 id="new-list-modal-title" className="confirm-modal-title">
+                New list
+              </h2>
+            </div>
+
+            <form className="ls-modal-form" onSubmit={handleCreateList}>
+              <div className="ls-field">
+                <label htmlFor="ls-new-name">Name</label>
+                <input
+                  ref={nameInputRef}
+                  id="ls-new-name"
+                  className="ls-input"
+                  type="text"
+                  maxLength={120}
+                  placeholder="Rainy Sunday marathon"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="ls-field">
+                <label htmlFor="ls-new-desc">Description (optional)</label>
+                <textarea
+                  id="ls-new-desc"
+                  className="ls-textarea"
+                  maxLength={600}
+                  placeholder="A short note about why these titles belong together"
+                  value={newDesc}
+                  onChange={(e) => setNewDesc(e.target.value)}
+                />
+              </div>
+
+              {isOwner ? (
+                <div className="ls-field">
+                  <label htmlFor="ls-new-kind">Kind</label>
+                  <select
+                    id="ls-new-kind"
+                    className="ls-select"
+                    value={newKind}
+                    onChange={(e) => setNewKind(e.target.value === "course" ? "course" : "playlist")}
+                  >
+                    <option value="playlist">List</option>
+                    <option value="course">Course (ordered steps with notes)</option>
+                  </select>
+                </div>
+              ) : null}
+
+              {createError ? (
+                <p className="ls-modal-error" role="alert">
+                  {createError}
+                </p>
+              ) : null}
+
+              <div className="ls-modal-actions">
+                <button
+                  type="button"
+                  className="ls-btn"
+                  onClick={() => {
+                    setNewOpen(false);
+                    newBtnRef.current?.focus();
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="ls-btn ls-btn-primary"
+                  disabled={creating}
+                  data-testid="new-list-submit"
+                >
+                  {creating ? "Creating…" : "Create list"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       ) : null}
-      {listId && !state.loading && isOwner ? (
-        <CourseAuthoringPanel list={state.list} onRefresh={reload} />
-      ) : null}
-      {listId && !state.loading ? (
-        <section className="tag-results">
-          <MediaBrowseControls
-            state={browse}
-            onChange={handleBrowseChange}
-            columns={columns}
-            onColumnsChange={setColumns}
-            columnScope={`list-${listId}`}
-            filterOptions={filterOptions}
-            pageSizes={MEDIA_BROWSE_PAGE_SIZES}
-            exportItems
-            onExport={exportCurrentPage}
-          />
-          <p className="explore-section-pagination-summary" data-testid="list-browse-summary">
-            {paginationSummary}
-          </p>
-          {page.items.length ? (
-            <MediaBrowseResults
-              state={browse}
-              items={page.items}
-              columns={columns || undefined}
-              cardProps={(item: any) => ({
-                testId: "list-title-card",
-                showRecommend: multiUserEnabled,
-                onRecommend: multiUserEnabled ? setRecommendItem : undefined,
-                listId,
-                listItemId: item._listItemId,
-                onRemoveFromList: removeFromCollection,
-              })}
-            />
-          ) : (
-            <p className="explore-empty status status-secondary">
-              {page.total ? "No titles on this page." : `This ${(state.list as any)?.list_kind === "playlist" ? "playlist" : "list"} has no titles yet.`}
-            </p>
-          )}
-          {page.total ? (
-            <MediaBrowsePagination
-              summary={paginationSummary}
-              pageSize={allPages ? "all" : pageSize}
-              pageSizes={MEDIA_BROWSE_PAGE_SIZES}
-              onPageSizeChange={(limit) => handleBrowseChange({ limit, offset: 0 })}
-              hasPrevious={page.hasPrevious}
-              hasNext={page.hasNext}
-              onPrevious={() => handleBrowseChange({ offset: Math.max(0, browse.offset - pageSize) })}
-              onNext={() => handleBrowseChange({ offset: browse.offset + pageSize })}
-              testIdPrefix="list-browse"
-            />
-          ) : null}
-        </section>
-      ) : null}
-      <RecommendModal
-        item={recommendItem}
-        open={Boolean(recommendItem)}
-        onClose={() => setRecommendItem(null)}
-      />
-    </>
+    </div>
   );
 
-  if (embedded) return pageBody;
+  if (embedded) return content;
 
   return (
-    <AppShell
-      className="app-root lists-page"
-      testId="lists-page"
-      variant="browse"
-      leading={<BackLink fallbackTo={libraryHubPath("shelves")} />}
-    >
-      {pageBody}
+    <AppShell className="app-root" testId="lists-page" variant="topbar" eyebrow="Your collection" title="Lists & Watchlist" mainLandmark>
+      <div className="ls-standalone">{content}</div>
     </AppShell>
   );
 }

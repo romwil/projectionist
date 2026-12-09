@@ -116,15 +116,7 @@ async function stubPersonApis(
   );
 }
 
-test.describe("Person redesign behind New look switch", () => {
-  test("switch off renders the classic Person page", async ({ page }) => {
-    await stubPersonApis(page, { newLook: false });
-    await page.goto("/person/7001");
-    await expect(page.getByTestId("person-name")).toHaveText("Avery Placeholder");
-    await expect(page.getByTestId("pp-root")).toHaveCount(0);
-    await expect(page.getByTestId("person-hero")).toHaveClass(/person-hero/);
-  });
-
+test.describe("Person detail", () => {
   test("head, stats, curator, role tabs and per-member watched badges", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await stubPersonApis(page);

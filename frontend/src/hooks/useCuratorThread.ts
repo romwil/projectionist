@@ -141,6 +141,7 @@ export function useCuratorThread(): UseCuratorThreadResult {
   useEffect(() => {
     function onChatSync(event: Event) {
       const detail = (event as CustomEvent<ChatSyncDetail>).detail;
+      if (detail?.source === "panel") return;
       const syncedId = String(detail?.sessionId || "").trim();
       if (!syncedId || syncedId !== activeSessionId || sending) return;
       void getThreadMessages(syncedId)
@@ -224,7 +225,7 @@ export function useCuratorThread(): UseCuratorThreadResult {
             };
             setMessages((prev) => [...prev, assistantMsg]);
             setStreamingText("");
-            emitChatSync(sid);
+            emitChatSync(sid, "panel");
           },
           onError: (payload) => {
             receivedDone = true;
@@ -261,7 +262,7 @@ export function useCuratorThread(): UseCuratorThreadResult {
                 action: msgObj?.action ?? reply?.action,
               },
             ]);
-            emitChatSync(activeSessionId);
+            emitChatSync(activeSessionId, "panel");
           }
         }
       } catch (err) {

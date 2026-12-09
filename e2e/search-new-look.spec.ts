@@ -237,16 +237,6 @@ async function stubSearchApis(
   });
 }
 
-test("switch off keeps classic search browse surface", async ({ page }) => {
-  await page.addInitScript(() => {
-    window.localStorage.removeItem("projectionist:look");
-    delete document.documentElement.dataset.look;
-  });
-  await page.goto("/search");
-  await expect(page.getByTestId("search-idle")).toHaveCount(0);
-  await expect(page.getByTestId("search-results")).toHaveCount(0);
-});
-
 test("idle state shows Ask Curator starters, genre chips, and persisted recent searches", async ({
   page,
 }) => {
