@@ -1,5 +1,5 @@
 /**
- * New-look Watch controls (design/specs/watch.md): the keyboard map, playback
+ * Watch controls (design/specs/watch.md): the keyboard map, playback
  * speed steps, the Shift-hold 2× controller, Up next timing and subtitle style.
  * Pure helpers so the keyboard table can be pinned by a unit test.
  */
@@ -464,15 +464,13 @@ export function movieEndCardDestinations(
 }
 
 export function shouldShowNewMovieEndCard({
-  newLook,
   ended,
   mediaType,
   hasError = false,
 }: {
-  newLook: boolean;
   ended: boolean;
   mediaType?: string | null;
   hasError?: boolean;
 }): boolean {
-  return Boolean(newLook && ended && mediaType === "movie" && !hasError);
+  return Boolean(ended && mediaType === "movie" && !hasError);
 }

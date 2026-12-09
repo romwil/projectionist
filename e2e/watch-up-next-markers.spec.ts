@@ -301,16 +301,6 @@ test.describe("Watch Item 11 Part 3 — Up next with picture, credits trigger, a
     await expect(page.getByTestId("pl-up-next")).toBeVisible();
   });
 
-  test("Classic look stays unchanged when New look is off", async ({ page }) => {
-    await stubEpisodeWatch(page, { newLook: false });
-    await openWatch(page);
-
-    await setFakeClock(page, 30);
-    await expect(page.getByTestId("pl-skip-intro")).toHaveCount(0);
-    await setFakeClock(page, 2450);
-    await expect(page.getByTestId("pl-up-next")).toHaveCount(0);
-  });
-
   for (const theme of ["lights_down", "lights_up"] as const) {
     test(`WCAG 2 A/AA axe-core audit passes in ${theme} for Skip intro and Up next`, async ({ page }) => {
       await stubEpisodeWatch(page, { theme });

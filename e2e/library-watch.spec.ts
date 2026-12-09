@@ -182,8 +182,8 @@ test.describe("In-app library Play", () => {
     await expect(page.getByTestId("library-player")).toBeVisible();
     await expect(page.locator(".library-watch")).toHaveAttribute("data-play-phone", "true");
 
-    // Nudge OSD visible (idle may hide it).
-    await page.getByTestId("library-player").click({ position: { x: 40, y: 40 } });
+    // Nudge OSD visible (avoid top-left Back button on phone landscape).
+    await page.getByTestId("library-player").click({ position: { x: 420, y: 200 } });
     const transport = page.getByTestId("library-osd-transport");
     await expect(transport).toBeVisible();
     await expect(page.getByTestId("library-skip-forward")).toBeVisible();
@@ -226,7 +226,7 @@ test.describe("In-app library Play", () => {
     await expect(page.getByRole("button", { name: "Pop-out" })).toHaveCount(0);
   });
 
-  test("double-click right third shows +15s chip", async ({ page }) => {
+  test("double-click right third shows +30s chip", async ({ page }) => {
     await page.goto("/watch/plex-949");
     const player = page.getByTestId("library-player");
     await expect(player).toBeVisible();
@@ -235,16 +235,16 @@ test.describe("In-app library Play", () => {
     const x = box!.x + box!.width * 0.85;
     const y = box!.y + box!.height * 0.4;
     await page.mouse.dblclick(x, y);
-    await expect(page.getByTestId("library-skip-chip")).toContainText("+15s");
+    await expect(page.getByTestId("library-skip-chip")).toContainText("+30s");
   });
 
-  test("More menu exposes Pop-out; Escape leaves the theater", async ({ page }) => {
+  test("Settings menu exposes Pop-out; Escape leaves the theater", async ({ page }) => {
     await page.goto("/chat");
     await page.goto("/watch/plex-949");
-    await page.getByTestId("library-osd-more").click();
-    await expect(page.getByTestId("library-osd-menu")).toBeVisible();
-    await expect(page.getByRole("menuitem", { name: "Pop out of the window" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Shrink onto the page" })).toBeVisible();
+    await page.getByTestId("pl-settings").click();
+    await expect(page.getByTestId("pl-settings-menu")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Pop out of the window" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Picture in picture" })).toBeVisible();
     await page.goto("/watch/plex-949/popout");
     await expect(page).toHaveURL(/\/watch\/plex-949\/popout/);
     await page.goto("/chat");
@@ -396,10 +396,10 @@ test.describe("In-app library Play", () => {
     await page.goto("/title/movie/949");
     await page.getByRole("link", { name: "Play" }).click();
     await expect(page).toHaveURL(/\/watch\/plex-949/);
-    await expect(page.getByRole("button", { name: "Shrink onto the page" })).toBeVisible();
-    await page.getByTestId("library-osd-more").click();
-    await expect(page.getByRole("menuitem", { name: "Pop out of the window" })).toBeVisible();
-    await page.getByTestId("library-osd-more").click();
+    await expect(page.getByRole("button", { name: "Picture in picture" })).toBeVisible();
+    await page.getByTestId("pl-settings").click();
+    await expect(page.getByRole("button", { name: "Pop out of the window" })).toBeVisible();
+    await page.getByTestId("pl-settings").click();
 
     await page.evaluate(() => {
       const video = document.querySelector("[data-testid='library-player-video']") as HTMLVideoElement | null;
@@ -414,7 +414,7 @@ test.describe("In-app library Play", () => {
       video.dataset.pipIdentity = "alive";
     });
 
-    await page.getByRole("button", { name: "Shrink onto the page" }).click();
+    await page.getByRole("button", { name: "Picture in picture" }).click();
     await expect(page).toHaveURL(/\/title\/movie\/949/);
     await expect(page.getByTestId("inapp-pip")).toBeVisible();
     const shrunk = await page.evaluate(() => {
@@ -456,6 +456,6 @@ test.describe("In-app library Play", () => {
     await page.getByRole("button", { name: "Return to player" }).click();
     await expect(page).toHaveURL(/\/watch\/plex-949/);
     await expect(page.getByTestId("library-player-video")).toHaveAttribute("data-pip-identity", "alive");
-    await expect(page.getByRole("button", { name: "Shrink onto the page" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Picture in picture" })).toBeVisible();
   });
 });

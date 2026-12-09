@@ -119,14 +119,7 @@ async function fakePlaying(page: Page) {
   });
 }
 
-test.describe("Watch controls, New look", () => {
-  test("switch off keeps the classic bar", async ({ page }) => {
-    await stubWatch(page, { newLook: false });
-    await openWatch(page);
-    await expect(page.getByTestId("library-skip-back")).toContainText("15");
-    await expect(page.locator(".pl-osd")).toHaveCount(0);
-  });
-
+test.describe("Watch controls", () => {
   test("icon-led bar: title block, ±10, remaining time, every surviving test id", async ({ page }) => {
     await stubWatch(page);
     await openWatch(page);
