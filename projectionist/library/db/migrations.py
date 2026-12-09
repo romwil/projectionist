@@ -749,6 +749,105 @@ def _notification_new_episode_kind(
     _widen_notification_kind(conn, "new-episode")
 
 
+def _live_ota(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Live Antenna: tuners, their scanned channels, the antenna lineup, guide providers and programmes."""
+    del db
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS ota_tuners (
+            id TEXT PRIMARY KEY,
+            driver TEXT NOT NULL,
+            device_id TEXT,
+            name TEXT NOT NULL,
+            model TEXT,
+            firmware TEXT,
+            base_url TEXT NOT NULL,
+            lineup_url TEXT,
+            epg_url TEXT,
+            tuner_count INTEGER NOT NULL DEFAULT 1,
+            source_type TEXT,
+            atsc3 INTEGER NOT NULL DEFAULT 0,
+            secret_enc TEXT,
+            enabled INTEGER NOT NULL DEFAULT 1,
+            status TEXT NOT NULL DEFAULT 'online',
+            last_seen_at REAL,
+            last_scan_at REAL,
+            adopted_at REAL NOT NULL,
+            UNIQUE (driver, device_id)
+        );
+        CREATE TABLE IF NOT EXISTS ota_tuner_channels (
+            tuner_id TEXT NOT NULL REFERENCES ota_tuners(id) ON DELETE CASCADE,
+            guide_number TEXT NOT NULL,
+            guide_name TEXT,
+            stream_path TEXT NOT NULL,
+            video_codec TEXT,
+            audio_codec TEXT,
+            is_hd INTEGER,
+            encrypted INTEGER NOT NULL DEFAULT 0,
+            state TEXT NOT NULL DEFAULT 'present',
+            last_signal INTEGER,
+            last_snr INTEGER,
+            last_checked_at REAL,
+            PRIMARY KEY (tuner_id, guide_number)
+        );
+        CREATE TABLE IF NOT EXISTS ota_channels (
+            id TEXT PRIMARY KEY,
+            display_number TEXT NOT NULL,
+            sort_major INTEGER NOT NULL,
+            sort_minor INTEGER NOT NULL DEFAULT 0,
+            custom_order INTEGER,
+            name TEXT NOT NULL,
+            callsign TEXT,
+            affiliate TEXT,
+            logo_url TEXT,
+            enabled INTEGER NOT NULL DEFAULT 1,
+            sources_json TEXT NOT NULL,
+            guide_provider_id TEXT,
+            guide_channel_id TEXT,
+            match_method TEXT,
+            match_confidence REAL,
+            match_locked INTEGER NOT NULL DEFAULT 0,
+            edited_fields TEXT NOT NULL DEFAULT '[]',
+            created_at REAL NOT NULL,
+            updated_at REAL NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS ota_guide_providers (
+            id TEXT PRIMARY KEY,
+            kind TEXT NOT NULL,
+            name TEXT NOT NULL,
+            priority INTEGER NOT NULL DEFAULT 100,
+            config_json TEXT NOT NULL DEFAULT '{}',
+            secret_enc TEXT,
+            enabled INTEGER NOT NULL DEFAULT 1,
+            last_refresh_at REAL,
+            last_status TEXT,
+            last_error TEXT,
+            guide_until REAL
+        );
+        CREATE TABLE IF NOT EXISTS ota_programs (
+            provider_id TEXT NOT NULL,
+            guide_channel_id TEXT NOT NULL,
+            start REAL NOT NULL,
+            stop REAL NOT NULL,
+            title TEXT NOT NULL,
+            subtitle TEXT,
+            description TEXT,
+            episode_ns TEXT,
+            episode_onscreen TEXT,
+            categories_json TEXT,
+            rating_system TEXT,
+            rating TEXT,
+            icon_url TEXT,
+            is_new INTEGER,
+            is_premiere INTEGER,
+            PRIMARY KEY (provider_id, guide_channel_id, start)
+        );
+        CREATE INDEX IF NOT EXISTS ota_programs_window
+            ON ota_programs (guide_channel_id, stop, start);
+        """
+    )
+
+
 def _build_migrations() -> List[Migration]:
     def wrap(method_name: str) -> MigrationFn:
         def _run(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
@@ -843,6 +942,7 @@ def _build_migrations() -> List[Migration]:
         (84, "arrival_events", _arrival_events),
         (85, "notification_new_episode_kind", _notification_new_episode_kind),
         (86, "library_episodes_season_rating_key", _library_episodes_season_rating_key),
+        (87, "live_ota", _live_ota),
     ]
 
 

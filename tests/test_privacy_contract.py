@@ -146,6 +146,8 @@ ALLOWED_HOSTS = {
     "news.google.com", "feeds.bbci.co.uk",
     # Weather narration voice model, downloaded once when the owner turns it on.
     "huggingface.co",
+    # Live Antenna: SiliconDust tuner discovery, one call, only when the owner turns it on.
+    "api.hdhomerun.com",
     # Links and User-Agent strings only; nothing is fetched from these.
     "github.com", "hub.docker.com",
 }

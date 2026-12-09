@@ -487,6 +487,30 @@ Default lens: **`general`**.
 
 ---
 
+## Live Antenna
+
+Off until `features.live_ota_enabled` is `true`. The owner manages tuners in Admin → Live → Antenna. Settings live in the `live_ota` block of `settings.json` (no environment variables); out-of-range values are clamped at load.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `max_concurrent_streams` | `2` | Live encoders across all channels and qualities (1–16) |
+| `profile` | `balanced` | `balanced` (720p30) or `full_motion` (60p) |
+| `remote_default_quality` | `medium` | Starting quality away from home: `high`, `medium`, `low` |
+| `remote_upload_budget_mbps` | `10` | Total bitrate for away-from-home streams |
+| `remote_streams_per_member` | `2` | Away-from-home antenna streams per member |
+| `lan_cidrs` | `[]` | Extra ranges that count as home, on top of private ranges |
+| `idle_stop_seconds` | `30` | Free a tuner after this long with no viewer (10–600) |
+| `guide_order` | `by_number` | `by_number`, `antenna_first`, `projectionist_first` |
+| `psip_sweep` | `true` | Collect broadcast guide data on idle tuners |
+| `discovery_cidrs` | `[]` | Remembered network ranges for the tuner search (each a /22 or smaller) |
+| `cloud_discovery` | `false` | Allows one call to SiliconDust's discovery service |
+| `youth_unrated` | `allow` | `allow` or `block` unrated programmes for youth accounts |
+| `allow_public_addresses` | `false` | Allows a tuner or M3U stream at a non-private address |
+
+In Docker bridge mode (the shipped compose files), broadcast and SSDP discovery can't reach the LAN. The tuner search then sweeps a network range: the one you enter, or a /22 around the container's LAN address when it has one. You can always add a tuner by address.
+
+---
+
 ## Away address
 
 The owner sets this in **Admin → Household → Playback**, or with `PUT /api/network/public-base-url`. It is stored as `network.public_base_url` in `settings.json`: an `http` or `https` origin, with no path, query, username, or password. An empty string clears it.

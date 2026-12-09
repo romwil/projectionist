@@ -168,6 +168,8 @@ warn_unused_ignores = false
 warn_return_any = false
 files = [
     "projectionist/_version.py",
+    "projectionist/live_ota",
+    "projectionist/web/live_ota_routes.py",
     "projectionist/logging_config.py",
     "projectionist/config_store.py",
     "projectionist/engine",

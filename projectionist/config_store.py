@@ -515,6 +515,8 @@ class FeatureFlags:
     # Projectionist Live Channels. Off until the owner enables them.
     # Nav readiness is "enabled and at least one station", not a Tunarr URL.
     live_channels_enabled: bool = False
+    # Live Antenna: over-the-air tuner channels in Live. Off until phase gates pass.
+    live_ota_enabled: bool = False
 
 
 @dataclass
@@ -639,6 +641,70 @@ class LiveSettings:
     """
 
     filler_binds: List[str] = field(default_factory=list)
+
+
+@dataclass
+class LiveOtaSettings:
+    """Live Antenna (network tuner) settings. See docs/superpowers/specs/2026-12-09-live-antenna-design.md.
+
+    Values are clamped at load so a hand-edited settings file cannot set a
+    zero cap, a negative budget or an unknown quality.
+    """
+
+    max_concurrent_streams: int = 2
+    profile: str = "balanced"
+    remote_default_quality: str = "medium"
+    remote_upload_budget_mbps: int = 10
+    remote_streams_per_member: int = 2
+    lan_cidrs: List[str] = field(default_factory=list)
+    idle_stop_seconds: int = 30
+    guide_order: str = "by_number"
+    psip_sweep: bool = True
+    discovery_cidrs: List[str] = field(default_factory=list)
+    cloud_discovery: bool = False
+    youth_unrated: str = "allow"
+    allow_public_addresses: bool = False
+
+    def __post_init__(self) -> None:
+        def _int(value: object, default: int, low: int, high: int) -> int:
+            try:
+                number = int(value)  # type: ignore[call-overload]
+            except (TypeError, ValueError):
+                return default
+            return max(low, min(high, number))
+
+        def _choice(value: object, default: str, allowed: set[str]) -> str:
+            text = str(value or "").strip().lower()
+            return text if text in allowed else default
+
+        def _cidrs(value: object) -> List[str]:
+            import ipaddress
+
+            out: List[str] = []
+            for item in value if isinstance(value, list) else []:
+                try:
+                    out.append(str(ipaddress.ip_network(str(item).strip(), strict=False)))
+                except ValueError:
+                    continue
+            return out
+
+        self.max_concurrent_streams = _int(self.max_concurrent_streams, 2, 1, 16)
+        self.profile = _choice(self.profile, "balanced", {"balanced", "full_motion"})
+        self.remote_default_quality = _choice(
+            self.remote_default_quality, "medium", {"high", "medium", "low"}
+        )
+        self.remote_upload_budget_mbps = _int(self.remote_upload_budget_mbps, 10, 1, 1000)
+        self.remote_streams_per_member = _int(self.remote_streams_per_member, 2, 0, 8)
+        self.lan_cidrs = _cidrs(self.lan_cidrs)
+        self.idle_stop_seconds = _int(self.idle_stop_seconds, 30, 10, 600)
+        self.guide_order = _choice(
+            self.guide_order, "by_number", {"by_number", "antenna_first", "projectionist_first"}
+        )
+        self.psip_sweep = _settings_flag(self.psip_sweep, True)
+        self.discovery_cidrs = _cidrs(self.discovery_cidrs)
+        self.cloud_discovery = _settings_flag(self.cloud_discovery, False)
+        self.youth_unrated = _choice(self.youth_unrated, "allow", {"allow", "block"})
+        self.allow_public_addresses = _settings_flag(self.allow_public_addresses, False)
 
 
 @dataclass
@@ -825,6 +891,7 @@ NESTED_SETTINGS_TYPES.update(
         "seerr": SeerrSettings,
         "tunarr": TunarrSettings,
         "live": LiveSettings,
+        "live_ota": LiveOtaSettings,
         "mail": MailSettings,
         "apprise": AppriseSettings,
         "youth": YouthSettings,
@@ -915,6 +982,7 @@ class Settings:
     seerr: SeerrSettings = field(default_factory=SeerrSettings)
     tunarr: TunarrSettings = field(default_factory=TunarrSettings)
     live: LiveSettings = field(default_factory=LiveSettings)
+    live_ota: LiveOtaSettings = field(default_factory=LiveOtaSettings)
     mail: MailSettings = field(default_factory=MailSettings)
     apprise: AppriseSettings = field(default_factory=AppriseSettings)
     youth: YouthSettings = field(default_factory=YouthSettings)
