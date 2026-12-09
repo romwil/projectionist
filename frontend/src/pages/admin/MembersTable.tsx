@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import InlineAlert from "../../components/InlineAlert";
 import { getPersona, listInvites } from "../../api/client";
+import KitIcon from "../../components/kit/KitIcon";
 import StatusPill, { type StatusTone } from "../../components/kit/StatusPill";
 import { formatLastSignIn, memberRoleLine, memberStatus } from "../../lib/adminMembers";
 
@@ -66,9 +67,7 @@ function MemberMenu({
   return (
     <details className="members-menu" ref={ref} data-testid={`user-menu-${entry.id}`}>
       <summary aria-label={`More for ${name}`} data-testid={`user-menu-button-${entry.id}`}>
-        <span className="ms" aria-hidden="true">
-          more_horiz
-        </span>
+        <KitIcon name="more_horiz" size={18} />
       </summary>
       <div className="members-menu-panel" role="menu">
         <label className="members-menu-field">
@@ -188,9 +187,7 @@ export default function MembersTable({
           Invite link
         </Link>
         <Link className="primary" to="/admin/access#create-invite" data-testid="members-invite">
-          <span className="ms" aria-hidden="true">
-            person_add
-          </span>
+          <KitIcon name="person_add" size={18} />
           Invite someone
         </Link>
       </div>
@@ -259,7 +256,7 @@ export default function MembersTable({
                   <td>
                     <div className="members-who">
                       <span className="members-av members-av--invite" aria-hidden="true">
-                        <span className="ms">mail</span>
+                        <KitIcon name="mail" size={18} />
                       </span>
                       <div>
                         <b>{invite.email || "Invite link"}</b>
@@ -285,9 +282,7 @@ export default function MembersTable({
                       to="/admin/access"
                       aria-label="Manage invites"
                     >
-                      <span className="ms" aria-hidden="true">
-                        more_horiz
-                      </span>
+                      <KitIcon name="more_horiz" size={18} />
                     </Link>
                   </td>
                 </tr>

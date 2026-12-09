@@ -35,7 +35,6 @@ async function setupExploreNewEpisodeMocks(
           id: "member-7",
           display_name: "Household Member",
           role: "member",
-          ui_new_look: true,
           auto_confirm_adds: true,
         },
         features: {
@@ -61,7 +60,6 @@ async function setupExploreNewEpisodeMocks(
           id: "member-7",
           display_name: "Household Member",
           role: "member",
-          ui_new_look: true,
           auto_confirm_adds: true,
         },
         capabilities: {},

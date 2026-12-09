@@ -1,4 +1,5 @@
 import { Link, useLocation } from "react-router-dom";
+import KitIcon from "./kit/KitIcon";
 import { useSetupReminder } from "../hooks/useSetupReminder";
 
 /**
@@ -25,9 +26,7 @@ export default function SetupReminderBanner({
       role="status"
       data-testid="setup-reminder-banner"
     >
-      <span className="material-symbols-outlined setup-reminder-icon" aria-hidden="true">
-        checklist
-      </span>
+      <KitIcon name="checklist" size={20} className="setup-reminder-icon" />
       <p className="setup-reminder-text">
         <b>Finish setting up:</b> choose your libraries or invite your household whenever you’re ready.
       </p>

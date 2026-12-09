@@ -364,7 +364,7 @@ test("ownerEmptyStateCta deep-links owners to Scheduled Tasks for cold caches", 
   );
 });
 
-test("every new-look Explore rail has a See all section", () => {
+test("every Explore rail has a See all section", () => {
   for (const id of [
     "recently-added",
     "recent-releases",

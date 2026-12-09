@@ -110,10 +110,8 @@ describe("bulkLibraryDelete typed confirm", () => {
       "utf8",
     );
     const dashboard = readFileSync(join(libDir, "pages", "DashboardPage.tsx"), "utf8");
-    const browse = readFileSync(join(libDir, "pages", "LibraryBrowsePage.tsx"), "utf8");
     const explore = readFileSync(join(libDir, "pages", "ExploreSectionPage.tsx"), "utf8");
     const languageLanding = readFileSync(join(libDir, "pages", "LanguageLandingPage.tsx"), "utf8");
-    const watchlist = readFileSync(join(libDir, "pages", "WatchlistPage.tsx"), "utf8");
 
     assert.match(BULK_DELETE_EMPTY_SELECTION_MESSAGE, /No titles selected/);
     assert.match(dialog, /preview\.total > 0/);
@@ -122,7 +120,7 @@ describe("bulkLibraryDelete typed confirm", () => {
     assert.match(dashboard, /if \(purgeDialogOpen \|\| actionLoading\) return;/);
     assert.match(dashboard, /disabled=\{purgeDialogOpen \|\| actionLoading\}/);
     assert.match(dashboard, /setPurgeError\(BULK_DELETE_EMPTY_SELECTION_MESSAGE\)/);
-    for (const page of [browse, explore, watchlist, languageLanding]) {
+    for (const page of [explore, languageLanding]) {
       assert.match(page, /if \(deleteOpen \|\| deleting\) return;/);
       assert.match(page, /setDeleteError\(BULK_DELETE_EMPTY_SELECTION_MESSAGE\)/);
       assert.match(page, /titles=\{deletePartition\.titles\}/);

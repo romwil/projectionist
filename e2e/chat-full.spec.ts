@@ -52,10 +52,9 @@ async function setupChatFullEnv(
   page: Page,
   options: {
     theme?: "lights_down" | "lights_up";
-    newLook?: boolean;
   } = {},
 ) {
-  const { theme = "lights_down", newLook = true } = options;
+  const { theme = "lights_down" } = options;
   const nowSec = Math.floor(Date.now() / 1000);
 
   const threads: MockThread[] = [
@@ -164,7 +163,6 @@ async function setupChatFullEnv(
 
   await mockAuthUser(page, {
     ...OWNER,
-    ui_new_look: newLook,
     ui_theme: theme,
   } as never);
 

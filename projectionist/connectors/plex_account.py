@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
+import secrets
 import uuid
 from pathlib import Path
-from typing import Any, Dict, Optional
-from urllib.parse import urlencode
+from typing import Any, Dict, List, Mapping, Optional, Sequence
+from urllib.parse import urlencode, urlsplit
 
-from projectionist.connectors.http import request_json
+from projectionist.connectors.http import request_form, request_json
 
 PLEX_PRODUCT = "Projectionist"
 PLEX_VERSION = "Plex OAuth"
@@ -139,3 +141,259 @@ def fetch_plex_pin(
     if not isinstance(payload, dict):
         raise RuntimeError("Unexpected Plex PIN poll response")
     return payload
+
+
+PLEX_WEBHOOKS_API_URL = "https://plex.tv/api/v2/user/webhooks"
+_PLEX_WEBHOOK_PATH_PREFIX = "/api/webhooks/plex"
+
+
+def plex_account_has_webhooks(account_payload: Mapping[str, Any]) -> bool:
+    """Return True when the Plex account has an active subscription with webhooks."""
+    if not isinstance(account_payload, Mapping):
+        return False
+    subscription = account_payload.get("subscription")
+    if not isinstance(subscription, Mapping) or not bool(subscription.get("active")):
+        return False
+    raw_features = subscription.get("features")
+    if isinstance(raw_features, (list, tuple, set)):
+        features = {str(item).strip().lower() for item in raw_features if str(item or "").strip()}
+        if "webhooks" in features:
+            return True
+    raw_roles = account_payload.get("roles")
+    if isinstance(raw_roles, Mapping):
+        raw_roles = raw_roles.get("roles")
+    if isinstance(raw_roles, (list, tuple, set)):
+        roles = {str(item).strip().lower() for item in raw_roles if str(item or "").strip()}
+        if "plexpass" in roles:
+            return True
+    return False
+
+
+def _resolve_webhook_client_id(client_id: Optional[str] = None) -> str:
+    cleaned = str(client_id or "").strip()
+    if cleaned:
+        return cleaned
+    try:
+        return get_or_create_client_id().strip()
+    except OSError:
+        return str(uuid.uuid4())
+
+
+def _plex_webhook_headers(auth_token: str, client_id: Optional[str] = None) -> Dict[str, str]:
+    token = str(auth_token or "").strip()
+    if not token:
+        raise ValueError("Plex auth token is required")
+    return {
+        "Accept": "application/json",
+        "X-Plex-Token": token,
+        "X-Plex-Client-Identifier": _resolve_webhook_client_id(client_id),
+        "X-Plex-Product": PLEX_PRODUCT,
+    }
+
+
+def _extract_webhook_urls(payload: Any) -> List[str]:
+    if isinstance(payload, Mapping):
+        for key in ("webhooks", "urls"):
+            if isinstance(payload.get(key), list):
+                payload = payload[key]
+                break
+    if not isinstance(payload, list):
+        return []
+    urls: List[str] = []
+    for entry in payload:
+        raw_url = ""
+        if isinstance(entry, Mapping):
+            raw_url = str(entry.get("url") or "").strip()
+        elif isinstance(entry, str):
+            raw_url = entry.strip()
+        if raw_url:
+            urls.append(raw_url)
+    return urls
+
+
+def webhook_url_origin(url: str) -> str:
+    """Return normalized ``scheme://host[:port]`` with path/token stripped."""
+    text = str(url or "").strip()
+    if not text:
+        return ""
+    try:
+        parts = urlsplit(text)
+    except ValueError:
+        return ""
+    scheme = parts.scheme.lower()
+    host = (parts.hostname or "").lower()
+    if scheme not in {"http", "https"} or not host:
+        return ""
+    display_host = f"[{host}]" if ":" in host else host
+    try:
+        port = parts.port
+    except ValueError:
+        return ""
+    port_suffix = f":{port}" if port else ""
+    return f"{scheme}://{display_host}{port_suffix}"
+
+
+def _token_equals(left: str, right: str) -> bool:
+    if not left or not right:
+        return False
+    return secrets.compare_digest(
+        hashlib.sha256(left.encode("utf-8")).digest(),
+        hashlib.sha256(right.encode("utf-8")).digest(),
+    )
+
+
+def is_projectionist_webhook_url(
+    url: str,
+    *,
+    target_url: str = "",
+    previous_url: Optional[str] = None,
+    webhook_secret: Optional[str] = None,
+    target_origin: Optional[str] = None,
+) -> bool:
+    """True only when ``url`` belongs to this Projectionist instance."""
+    cleaned = str(url or "").strip()
+    if not cleaned:
+        return False
+    normalized = cleaned.rstrip("/")
+    if target_url and normalized == str(target_url).strip().rstrip("/"):
+        return True
+    if previous_url and normalized == str(previous_url).strip().rstrip("/"):
+        return True
+
+    try:
+        parts = urlsplit(cleaned)
+    except ValueError:
+        return False
+    path = (parts.path or "").rstrip("/")
+    if path != _PLEX_WEBHOOK_PATH_PREFIX and not path.startswith(f"{_PLEX_WEBHOOK_PATH_PREFIX}/"):
+        return False
+
+    # Match current secret suffix even if host/port changed.
+    secret = str(webhook_secret or "").strip()
+    if secret and path.startswith(f"{_PLEX_WEBHOOK_PATH_PREFIX}/"):
+        suffix = path[len(_PLEX_WEBHOOK_PATH_PREFIX) + 1 :]
+        if "/" not in suffix and _token_equals(suffix, secret):
+            return True
+
+    candidate_origin = webhook_url_origin(cleaned)
+    known_origins = {
+        origin
+        for origin in (
+            webhook_url_origin(target_origin or ""),
+            webhook_url_origin(target_url),
+            webhook_url_origin(previous_url or ""),
+        )
+        if origin
+    }
+    return bool(candidate_origin and candidate_origin in known_origins)
+
+
+def list_plex_webhooks(
+    auth_token: str,
+    client_id: Optional[str] = None,
+    *,
+    timeout: int = 15,
+) -> List[str]:
+    """Fetch the Plex account's currently registered webhook URLs."""
+    payload = request_json(
+        PLEX_WEBHOOKS_API_URL,
+        method="GET",
+        headers=_plex_webhook_headers(auth_token, client_id),
+        timeout=timeout,
+    )
+    return _extract_webhook_urls(payload)
+
+
+def set_plex_webhooks(
+    auth_token: str,
+    urls: Sequence[str],
+    client_id: Optional[str] = None,
+    *,
+    timeout: int = 15,
+) -> List[str]:
+    """Overwrite the Plex account's webhook list via form-encoded POST."""
+    cleaned = [str(u).strip() for u in urls if str(u or "").strip()]
+    fields = [("urls[]", u) for u in cleaned] if cleaned else [("urls", "")]
+    payload = request_form(
+        PLEX_WEBHOOKS_API_URL,
+        method="POST",
+        headers=_plex_webhook_headers(auth_token, client_id),
+        fields=fields,
+        timeout=timeout,
+    )
+    parsed = _extract_webhook_urls(payload)
+    if payload is not None and (parsed or not cleaned):
+        return parsed
+    return cleaned
+
+
+def register_plex_webhook(
+    auth_token: str,
+    target_url: str,
+    *,
+    previous_url: Optional[str] = None,
+    webhook_secret: Optional[str] = None,
+    client_id: Optional[str] = None,
+    timeout: int = 15,
+) -> Dict[str, Any]:
+    """Strict read-merge-write: preserve third-party webhooks, upsert Projectionist's."""
+    cleaned_target = str(target_url or "").strip()
+    if not cleaned_target:
+        raise ValueError("Webhook target URL is required")
+    current = list_plex_webhooks(auth_token, client_id=client_id, timeout=timeout)
+    target_origin = webhook_url_origin(cleaned_target)
+
+    updated: List[str] = []
+    inserted = False
+    for existing in current:
+        if is_projectionist_webhook_url(
+            existing,
+            target_url=cleaned_target,
+            previous_url=previous_url,
+            webhook_secret=webhook_secret,
+            target_origin=target_origin,
+        ):
+            if not inserted:
+                updated.append(cleaned_target)
+                inserted = True
+            continue
+        updated.append(existing)
+    if not inserted:
+        updated.append(cleaned_target)
+
+    if updated == current:
+        return {"changed": False, "urls": current, "target_url": cleaned_target}
+
+    saved = set_plex_webhooks(auth_token, updated, client_id=client_id, timeout=timeout)
+    return {"changed": True, "urls": saved, "target_url": cleaned_target}
+
+
+def unregister_plex_webhook(
+    auth_token: str,
+    *,
+    target_url: Optional[str] = None,
+    previous_url: Optional[str] = None,
+    webhook_secret: Optional[str] = None,
+    target_origin: Optional[str] = None,
+    client_id: Optional[str] = None,
+    timeout: int = 15,
+) -> Dict[str, Any]:
+    """Strict read-merge-write: remove only Projectionist's webhook URLs."""
+    current = list_plex_webhooks(auth_token, client_id=client_id, timeout=timeout)
+    updated = [
+        existing
+        for existing in current
+        if not is_projectionist_webhook_url(
+            existing,
+            target_url=target_url or "",
+            previous_url=previous_url,
+            webhook_secret=webhook_secret,
+            target_origin=target_origin,
+        )
+    ]
+    removed = len(current) - len(updated)
+    if removed == 0:
+        return {"changed": False, "removed": 0, "urls": current}
+
+    saved = set_plex_webhooks(auth_token, updated, client_id=client_id, timeout=timeout)
+    return {"changed": True, "removed": removed, "urls": saved}

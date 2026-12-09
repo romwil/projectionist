@@ -71,7 +71,6 @@ async function stubAutoplayWatch(
     display_name: isYouth ? "Youth Member" : "Member",
     role: "member",
     is_youth: isYouth,
-    ui_new_look: true,
     ui_theme: theme,
     ui_font_size: "medium",
     playback: { ...playback },

@@ -211,7 +211,7 @@
 }
 
 .lls-weather-wrap {
-  padding: 8px 20px 20px;
+  padding: 6px 20px 24px;
 }
 
 .lls-weather-wrap .service-card,
@@ -220,6 +220,151 @@
   box-shadow: none;
   padding: 0;
   background: transparent;
+}
+
+/* Weather Channel narration panel (used in Lobby & Live Channels advanced) */
+.wx-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.wx-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.wx-lead {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.wx-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.wx-row-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.wx-row-title {
+  display: block;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.wx-row-desc {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.wx-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.wx-field-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.wx-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.wx-field-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.wx-control {
+  width: 100%;
+  min-width: 0;
+}
+
+.wx-key-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.wx-key-row .wx-control {
+  flex: 1 1 200px;
+}
+
+.wx-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.wx-subhead {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.wx-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.wx-note {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.wx-status {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--accent-ink);
+}
+
+.wx-preview {
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 13px;
+  color: var(--text);
+}
+
+.wx-preview summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--muted);
 }
 
 .lls-secret-slot {
@@ -234,6 +379,10 @@
 }
 
 @media (max-width: 640px) {
+  .wx-field-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .lls-row {
     flex-direction: column;
     align-items: stretch;

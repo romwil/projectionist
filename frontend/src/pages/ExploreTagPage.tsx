@@ -18,6 +18,10 @@ import PosterArt from "../components/PosterArt";
 import TitleDetailLink from "../components/TitleDetailLink";
 import { useAuthGate } from "../components/UserMenu";
 import AppShell from "../layouts/AppShell";
+import {
+  evictDeletedItemsFromList,
+  subscribeLibraryItemsDeleted,
+} from "../lib/exploreHubCache.js";
 import { titleDetailPath } from "../lib/titleLinks.js";
 
 const PAGE_LIMIT = 28;
@@ -179,6 +183,18 @@ export default function ExploreTagPage() {
     filters.sort,
     reloadNonce,
   ]);
+
+  useEffect(() => {
+    return subscribeLibraryItemsDeleted((deleted) => {
+      setItems((prev) => {
+        const next = evictDeletedItemsFromList(prev as any[], deleted) as ExploreTagItem[];
+        if (next === prev) return prev;
+        const removed = prev.length - next.length;
+        setTotal((prevTotal) => Math.max(next.length, prevTotal - removed));
+        return next;
+      });
+    });
+  }, []);
 
   function updateFilters(next: ExploreTagFilterState) {
     setSearchParams(serializeExploreTagSearchParams(next));

@@ -44,7 +44,6 @@ async function stubWatch(
     id: "u-member",
     display_name: "Sam",
     role: "member",
-    ui_new_look: true,
   };
 
   await page.route("**/api/features", (route) =>

@@ -39,7 +39,6 @@ async function stubWatchWithSubtitleSources(
     id: "u-member",
     display_name: "Sam",
     role: "member",
-    ui_new_look: true,
     ui_theme: theme,
   };
 

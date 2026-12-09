@@ -14,7 +14,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
-from typing import Any, Mapping, Optional
+from typing import Any, Mapping, Optional, Sequence, Tuple, Union
 
 from projectionist.circuit_breaker import host_circuits
 from projectionist.logging_config import sanitize_log_message, sanitize_url
@@ -281,6 +281,33 @@ def request_json(
     if not raw.strip():
         return None
     return json.loads(raw)
+
+
+def request_form(
+    url: str,
+    *,
+    method: str = "POST",
+    headers: Optional[Mapping[str, str]] = None,
+    fields: Optional[Union[Sequence[Tuple[str, str]], Mapping[str, Any]]] = None,
+    timeout: int = 30,
+) -> Any:
+    """Send an ``application/x-www-form-urlencoded`` request (supports repeated keys)."""
+    req_headers = dict(headers or {})
+    req_headers.setdefault("Content-Type", "application/x-www-form-urlencoded")
+    data = urllib.parse.urlencode(fields or (), doseq=True).encode("utf-8")
+    raw = _execute_request(
+        url,
+        method=method,
+        headers=req_headers,
+        data=data,
+        timeout=timeout,
+    ).decode("utf-8")
+    if not raw.strip():
+        return None
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        return raw
 
 
 def request_empty(

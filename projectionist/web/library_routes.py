@@ -563,6 +563,10 @@ async def delete_library_items(
 
     deleted = db.delete_library_items_by_rating_keys(keys)
     drop_cached_purge_keys(db, keys)
+    if deleted > 0:
+        from projectionist.library.explore_hub import invalidate_explore_hub_cache
+
+        invalidate_explore_hub_cache()
     return {"mode": "index", "deleted": deleted}
 
 

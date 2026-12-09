@@ -124,7 +124,7 @@ function matchesKey(list: readonly string[], key: string): boolean {
   return list.includes(key);
 }
 
-/** The full new-look Watch keyboard map. Returns null for keys the player ignores. */
+/** The full Watch keyboard map. Returns null for keys the player ignores. */
 export function watchKeyAction(event: KeyLike): WatchKeyAction | null {
   if (event?.metaKey || event?.ctrlKey || event?.altKey) return null;
   const k = String(event?.key ?? "");

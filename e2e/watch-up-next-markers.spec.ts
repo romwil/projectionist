@@ -9,7 +9,6 @@ import { mockCuratorApis, resetMockCertifications } from "./fixtures/api-mocks";
  *  - Up next card opens at credits.start_ms (earlier than the 30 s fallback) and renders still,
  *    S{season} · E{episode}, runtime, and 1-sentence summary
  *  - Without a credits marker, Up next card falls back to the last 30 s
- *  - Classic look stays unchanged when ui_new_look is off
  *  - WCAG 2 A/AA axe-core audit in both lights_down and lights_up
  */
 
@@ -40,7 +39,6 @@ const NEXT_EPISODE = {
 
 type StubOptions = {
   theme?: "lights_down" | "lights_up";
-  newLook?: boolean;
   engine?: boolean;
   markers?: {
     intro: { start_ms: number; end_ms: number } | null;
@@ -53,7 +51,6 @@ async function stubEpisodeWatch(page: Page, opts: StubOptions = {}) {
   resetMockCertifications();
   await mockCuratorApis(page);
   const theme = opts.theme ?? "lights_down";
-  const newLook = opts.newLook ?? true;
   const useEngine = opts.engine ?? false;
   const markers = opts.markers ?? {
     intro: { start_ms: 15_000, end_ms: 75_000 },
@@ -66,7 +63,6 @@ async function stubEpisodeWatch(page: Page, opts: StubOptions = {}) {
     id: "u-member",
     display_name: "Sam",
     role: "member",
-    ui_new_look: newLook,
     ui_theme: theme,
   };
 

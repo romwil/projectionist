@@ -31,7 +31,7 @@ async function signIn(page: Page, viewer: Viewer, { live = true } = {}) {
     live_channels_ready: live,
   });
   if (live) await mockLiveChannelsHousehold(page);
-  await mockAuthUser(page, { ...viewer, ui_new_look: true } as never);
+  await mockAuthUser(page, { ...viewer });
 }
 
 async function focusedTestId(page: Page) {

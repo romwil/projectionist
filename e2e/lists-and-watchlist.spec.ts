@@ -20,10 +20,10 @@ import {
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 
-type Viewer = { id: string; display_name: string; role: string; ui_new_look?: boolean };
+type Viewer = { id: string; display_name: string; role: string };
 
-const OWNER: Viewer = { id: "owner-1", display_name: "Owner", role: "owner", ui_new_look: true };
-const MEMBER_RO: Viewer = { id: "member-ro", display_name: "Member Viewer", role: "member", ui_new_look: true };
+const OWNER: Viewer = { id: "owner-1", display_name: "Owner", role: "owner" };
+const MEMBER_RO: Viewer = { id: "member-ro", display_name: "Member Viewer", role: "member" };
 
 type MockListItem = {
   id: string;

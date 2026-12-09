@@ -211,7 +211,8 @@ export default function MailSettingsPage() {
                   id="mail-enabled"
                   checked={Boolean(mail.enabled)}
                   onChange={(v) => patchMail({ enabled: v })}
-                  label="Enable outbound mail"
+                  label="Send email"
+                  hideLabel
                   testId="mail-enabled-toggle"
                 />
               </div>
@@ -316,6 +317,7 @@ export default function MailSettingsPage() {
                       checked={mail.smtp_use_tls !== false}
                       onChange={(v) => patchMail({ smtp_use_tls: v })}
                       label="Use STARTTLS"
+                      hideLabel
                       testId="mail-smtp-tls-toggle"
                     />
                   </div>
@@ -478,7 +480,8 @@ export default function MailSettingsPage() {
                     id="apprise-enabled"
                     checked={Boolean(apprise.enabled)}
                     onChange={(v) => patchApprise({ enabled: v })}
-                    label="Enable installation Apprise URLs"
+                    label="Enable Apprise URLs"
+                    hideLabel
                     testId="apprise-enabled-toggle"
                   />
                 </div>

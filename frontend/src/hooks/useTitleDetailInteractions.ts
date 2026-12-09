@@ -25,6 +25,7 @@ import {
   libraryItemRatingKey,
 } from "../lib/bulkLibraryDelete.js";
 import { canMarkTitleWatched, isTitleWatched } from "../lib/titleDetailExtras.js";
+import { notifyLibraryItemsDeleted } from "../lib/exploreHubCache.js";
 import type {JsonObject, LibraryItem, JsParam} from "../api/types";
 
 function formatLibraryDeleteFailure(errorText: JsParam) {
@@ -191,6 +192,13 @@ export function useTitleDetailInteractions({
       const payload = { notice, detail, result };
       setDeleting(false);
       if (deleted > 0) {
+        // Evict from cached Explore rails and notify any open rails/grids immediately
+        // so deleted cards never linger behind the mini detail drawer or summary modal.
+        notifyLibraryItemsDeleted({
+          ratingKeys: [ratingKey],
+          tmdbIds: detail?.tmdb_id != null ? [detail.tmdb_id] : [],
+          mediaType: detail?.media_type,
+        });
         // Refresh lists immediately so Storage Intelligence / browse do not keep
         // stale rows while the removal summary is still open.
         onDeleteSuccess?.(payload);

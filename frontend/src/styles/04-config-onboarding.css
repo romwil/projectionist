@@ -1075,7 +1075,6 @@
   font-size: 12px;
 }
 
-.ambient-context-tag,
 .ambient-context-prefix {
   color: var(--accent-ink);
 }

@@ -8,7 +8,6 @@ import { readAllStyles } from "./readStyles.mjs";
 const here = dirname(fileURLToPath(import.meta.url));
 const styles = readAllStyles();
 const indexHtml = readFileSync(join(here, "../../index.html"), "utf8");
-const appJsx = readFileSync(join(here, "../components/ChatWorkspace.tsx"), "utf8");
 
 describe("native mobile tokens and global touch chrome", () => {
   it("exposes shared tap and input-size tokens", () => {
@@ -33,18 +32,15 @@ describe("native mobile tokens and global touch chrome", () => {
 });
 
 describe("native mobile member contract (phone 768)", () => {
-  it("keeps composer sticky with 16px input and 44px send/mic", () => {
+  it("keeps chat composer pinned with 16px input and 44px send on phone", () => {
+    assert.match(styles, /\.cf-composer-wrap\s*\{[^}]*flex:\s*0\s+0\s+auto/s);
     assert.match(
       styles,
-      /@media \(max-width: 768px\)[\s\S]*?\.composer\s*\{[^}]*position:\s*sticky/s,
+      /@media \(max-width: 960px\)[\s\S]*?\.cf-composer-input\s*\{[^}]*font-size:\s*var\(--font-size-input/s,
     );
     assert.match(
       styles,
-      /@media \(max-width: 768px\)[\s\S]*?\.composer textarea\s*\{[^}]*font-size:\s*var\(--font-size-input\)/s,
-    );
-    assert.match(
-      styles,
-      /@media \(max-width: 768px\)[\s\S]*?\.composer-send[\s\S]*?min-height:\s*var\(--tap-min\)/s,
+      /@media \(max-width: 960px\)[\s\S]*?\.cf-send-btn\s*\{[^}]*width:\s*44px[^}]*height:\s*44px/s,
     );
   });
 
@@ -65,10 +61,6 @@ describe("native mobile member contract (phone 768)", () => {
     assert.match(
       styles,
       /@media \(max-width: 768px\)[\s\S]*?\.settings-field-hint[\s\S]*?font-size:\s*14px/s,
-    );
-    assert.match(
-      styles,
-      /@media \(max-width: 768px\)[\s\S]*?\.welcome-panel-hint[\s\S]*?font-size:\s*14px/s,
     );
   });
 
@@ -122,9 +114,6 @@ describe("native mobile member contract (phone 768)", () => {
       styles,
       /@media \(max-width: 720px\)[\s\S]*?\.search-page \.explore-search\s*\{[^}]*flex-direction:\s*row/s,
     );
-    const page = readFileSync(join(here, "../pages/LibraryBrowsePage.tsx"), "utf8");
-    assert.match(page, /isSearchRoute \? null/);
-    assert.doesNotMatch(page, /title=\{isSearchRoute \? "Search"/);
     assert.match(
       styles,
       /@media \(max-width: 768px\)[\s\S]*?\.explore-poster-wall\s*\{[^}]*grid-template-columns:\s*repeat\(2/s,
@@ -212,26 +201,27 @@ describe("narrow pane fit (Simple Browser + phone)", () => {
   });
 
   it("pins the chat shell to the visible viewport so the composer cannot fall below the fold", () => {
-    assert.match(styles, /\.app-root\.workspace\s*\{[^}]*position:\s*fixed/s);
-    assert.match(styles, /\.app-root\.workspace\s*\{[^}]*inset:\s*0/s);
-    assert.match(styles, /\.app-root\.workspace\s*\{[^}]*min-height:\s*0/s);
-    assert.match(styles, /\.app-root\.workspace\s*\{[^}]*max-height:\s*100%/s);
-    assert.match(styles, /\.app-root\.workspace\s*\{[^}]*height:\s*100%/s);
-    assert.doesNotMatch(styles, /\.app-root\.workspace\s*\{[^}]*max-height:\s*none/s);
-    assert.match(styles, /html:has\(\.app-root\.workspace\)[\s\S]*?overflow:\s*hidden/s);
-    assert.match(styles, /html:has\(\.app-root\.workspace\)[\s\S]*?min-height:\s*0/s);
-    assert.match(styles, /\.composer\s*\{[^}]*position:\s*sticky/s);
-    assert.match(styles, /\.composer\s*\{[^}]*margin-top:\s*auto/s);
-  });
-
-  it("keeps the phone composer to input + send (no mood-chip wall)", () => {
+    assert.match(styles, /\.cf-layout\s*\{[^}]*height:\s*calc\(100dvh\s*-/s);
+    assert.match(styles, /\.cf-layout\s*\{[^}]*overflow:\s*hidden/s);
     assert.match(
       styles,
-      /@media \(max-width: 768px\)[\s\S]*?\.ambient-context-tag\s*\{[^}]*display:\s*none/s,
+      /@media \(max-width: 960px\)[\s\S]*?\.cf-layout\s*\{[^}]*height:\s*calc\(\s*100dvh\s*-\s*var\(--shell-bar-h-phone/s,
     );
     assert.match(
       styles,
-      /@media \(max-width: 768px\)[\s\S]*?\.composer \.composer-mood-row\s*\{[^}]*display:\s*none/s,
+      /@media \(max-width: 960px\)[\s\S]*?\.cf-conv\s*\{[^}]*min-height:\s*0/s,
+    );
+    assert.match(styles, /\.cf-composer-wrap\s*\{[^}]*flex:\s*0\s+0\s+auto/s);
+  });
+
+  it("keeps the phone chat view focused on conversation + composer (no side-rail wall)", () => {
+    assert.match(
+      styles,
+      /@media \(max-width: 1120px\)[\s\S]*?\.cf-about\s*\{[^}]*display:\s*none/s,
+    );
+    assert.match(
+      styles,
+      /@media \(max-width: 960px\)[\s\S]*?\.cf-threads\s*\{[^}]*transform:\s*translateX\(-105%\)/s,
     );
   });
 
@@ -240,22 +230,5 @@ describe("narrow pane fit (Simple Browser + phone)", () => {
       styles,
       /\.owner-health-grid\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/s,
     );
-  });
-});
-
-describe("New reply chip stays above the composer", () => {
-  it("mounts as a sibling between transcript and composer in ChatWorkspace", () => {
-    const workspace = appJsx.match(/<main className="workspace-main"[^>]*>[\s\S]*?<\/main>/)?.[0] || "";
-    const scrollAt = workspace.indexOf("chat-scroll-region");
-    const chipAt = workspace.indexOf("<NewReplyChip");
-    const composerAt = workspace.search(/className="composer[\s"]/);
-    assert.ok(scrollAt >= 0 && chipAt > scrollAt && composerAt > chipAt);
-  });
-
-  it("does not sticky-overlay the transcript", () => {
-    const chipBlock = styles.match(/\.new-reply-chip\s*\{[^}]*\}/s)?.[0] || "";
-    assert.match(chipBlock, /flex-shrink:\s*0/);
-    assert.match(chipBlock, /min-height:\s*var\(--tap-min\)/);
-    assert.doesNotMatch(chipBlock, /position:\s*sticky/);
   });
 });

@@ -393,117 +393,6 @@
   border: 0;
 }
 
-/* Episode detail — show → seasons → episode sheet */
-.episode-detail-page .workspace-main,
-.episode-detail-page {
-  min-height: 0;
-}
-
-.episode-detail {
-  width: min(var(--reading-column-max, 72rem), 100%);
-  margin: 0 auto;
-  padding: 0 var(--gutter) var(--space-8);
-}
-
-.episode-detail-stage {
-  position: relative;
-  min-height: clamp(18rem, 48vh, 28rem);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-  background-color: #0a0c10;
-  background-size: cover;
-  background-position: center;
-  display: flex;
-  align-items: flex-end;
-}
-
-.episode-detail-stage-veil {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, rgba(5, 6, 8, 0.2), rgba(5, 6, 8, 0.88));
-  pointer-events: none;
-}
-
-.episode-detail-copy {
-  position: relative;
-  z-index: 1;
-  padding: var(--space-6);
-  max-width: 40rem;
-  color: var(--ink-on-media);
-}
-
-.episode-detail-show {
-  margin: 0;
-  color: var(--accent-ink);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  text-decoration: none;
-}
-
-.episode-detail-code {
-  margin: var(--space-2) 0 0;
-  color: var(--muted-on-media);
-  font-size: var(--text-sm);
-}
-
-.episode-detail-title {
-  margin: var(--space-2) 0 0;
-  font-family: var(--font-display);
-  font-size: clamp(1.6rem, 4vw, 2.4rem);
-  line-height: 1.15;
-}
-
-.episode-detail-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  margin-top: var(--space-3);
-  color: var(--muted-on-media);
-  font-size: var(--text-sm);
-}
-
-.episode-detail-cta,
-.episode-detail .title-detail-cta-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-top: var(--space-5);
-}
-
-.episode-detail-nav {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-3);
-  margin-top: var(--space-5);
-}
-
-.episode-detail-neighbor {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  min-height: 44px;
-  padding: var(--space-3);
-  border-radius: var(--radius);
-  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
-  color: var(--text);
-  text-decoration: none;
-}
-
-.episode-detail-neighbor--next {
-  text-align: right;
-}
-
-.episode-detail-neighbor.is-empty {
-  border-color: transparent;
-}
-
-.episode-detail-neighbor:hover {
-  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-  background: var(--accent-soft);
-}
-
 .title-detail-add-feedback {
   margin: var(--space-3) 0 0;
   font-size: var(--text-sm);
@@ -1026,26 +915,6 @@ a.title-credit-link:hover {
   }
 }
 
-/* ── Wave 2: home bento + explore ─────────────────────────── */
-
-.home-bento {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: var(--space-3);
-  margin-bottom: var(--space-2);
-}
-
-.home-bento .on-this-day-card,
-.home-bento .library-glance-card {
-  margin: 0;
-  height: 100%;
-}
-
-.on-this-day-card,
-.library-glance-card {
-  box-shadow: 0 10px 28px color-mix(in srgb, var(--bg) 18%, transparent);
-}
-
 .explore-page {
   width: 100%;
   max-width: 100%;
@@ -1516,101 +1385,12 @@ a.explore-cinema-card-link:focus-visible h3 {
   max-width: none;
 }
 
-.surprise-showcase {
-  margin-top: var(--space-4);
-  display: grid;
-  gap: var(--space-4);
-}
-
-.surprise-showcase-intro,
 .title-neighbors-intro {
-  margin: 0;
+  margin: 0 0 var(--space-3);
   max-width: 42rem;
   font-size: var(--text-sm);
   line-height: 1.45;
   color: var(--muted);
-}
-
-.title-neighbors-intro {
-  margin: 0 0 var(--space-3);
-}
-
-.surprise-showcase-featured {
-  display: grid;
-  grid-template-columns: minmax(140px, 168px) minmax(0, 1fr);
-  gap: var(--space-4);
-  align-items: start;
-  padding: var(--space-3);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--surface-2, var(--surface)) 88%, transparent);
-}
-
-.surprise-showcase-featured-card .explore-cinema-card {
-  min-width: 0;
-  max-width: none;
-  width: 100%;
-}
-
-.surprise-showcase-eyebrow {
-  margin: 0 0 var(--space-1);
-  font-size: var(--text-xs);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.surprise-showcase-headline {
-  margin: 0 0 var(--space-2);
-  font-family: var(--font-display);
-  font-size: var(--text-lg);
-  font-weight: 600;
-  line-height: 1.25;
-}
-
-.surprise-showcase-signals {
-  margin: 0;
-  padding-left: 1.1rem;
-  display: grid;
-  gap: 0.35rem;
-  font-size: var(--text-sm);
-  color: color-mix(in srgb, var(--muted) 35%, var(--fg, inherit));
-}
-
-.surprise-showcase-detail {
-  margin: 0;
-  font-size: var(--text-sm);
-}
-
-.surprise-showcase-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
-  gap: var(--space-3) var(--space-3);
-}
-
-.surprise-showcase-cell {
-  min-width: 0;
-  display: grid;
-  gap: var(--space-2);
-  align-content: start;
-}
-
-.surprise-showcase-cell .explore-cinema-card {
-  min-width: 0;
-  max-width: none;
-  width: 100%;
-}
-
-.surprise-showcase-cell-why {
-  margin: 0;
-  font-size: var(--text-xs);
-  line-height: 1.4;
-  color: var(--muted);
-}
-
-.surprise-showcase-more {
-  display: flex;
-  justify-content: flex-start;
 }
 
 .title-neighbor-why {
@@ -1628,16 +1408,6 @@ a.explore-cinema-card-link:focus-visible h3 {
 .title-neighbors--surprising .title-neighbor-card {
   min-width: 168px;
   max-width: 180px;
-}
-
-@media (max-width: 640px) {
-  .surprise-showcase-featured {
-    grid-template-columns: 1fr;
-  }
-
-  .surprise-showcase-featured-card {
-    max-width: 168px;
-  }
 }
 
 .explore-seed-label {
@@ -1917,18 +1687,12 @@ a.explore-cinema-card-link:focus-visible h3 {
   padding: 0 var(--gutter);
 }
 
-.person-hero,
 .tag-hero {
   width: min(var(--reading-column-max, 72rem), 100%);
   margin: 0 auto;
   padding: var(--space-4) var(--gutter) var(--space-6);
   display: grid;
   gap: var(--space-5);
-}
-
-.person-hero {
-  grid-template-columns: minmax(120px, 180px) minmax(0, 1fr);
-  align-items: start;
 }
 
 .person-eyebrow {
@@ -1939,54 +1703,12 @@ a.explore-cinema-card-link:focus-visible h3 {
   color: var(--muted);
 }
 
-.person-hero-copy h1,
 .tag-hero h1 {
   margin: 0;
   font-family: var(--font-display);
   font-size: clamp(1.8rem, 3vw, 2.6rem);
 }
 
-.person-vital {
-  margin: var(--space-2) 0 0;
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-
-.person-profile-image,
-.person-profile-fallback {
-  width: 100%;
-  aspect-ratio: 2 / 3;
-  object-fit: cover;
-  border-radius: var(--radius);
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-2);
-}
-
-.person-profile-fallback {
-  display: grid;
-  place-items: center;
-  font-family: var(--font-display);
-  font-size: 2.5rem;
-  color: var(--muted);
-}
-
-.person-bio {
-  margin-top: var(--space-4);
-  max-width: 48rem;
-}
-
-.person-bio p {
-  margin: 0;
-  line-height: 1.55;
-  color: var(--text);
-}
-
-.person-bio-toggle {
-  margin-top: var(--space-2);
-  padding-inline: 0;
-}
-
-.person-library,
 .tag-results {
   width: min(var(--reading-column-max, 72rem), 100%);
   margin: 0 auto;
@@ -2007,16 +1729,6 @@ a.explore-cinema-card-link:focus-visible h3 {
 .explore-tag-search-row .explore-seed-input {
   flex: 1;
   min-width: min(100%, 16rem);
-}
-
-@media (max-width: 720px) {
-  .person-hero {
-    grid-template-columns: 1fr;
-  }
-
-  .person-hero-media {
-    max-width: 160px;
-  }
 }
 
 /* Show seasons / episodes on title detail */

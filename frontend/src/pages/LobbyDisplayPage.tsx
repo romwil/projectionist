@@ -150,6 +150,7 @@ export default function LobbyDisplayPage() {
                     checked={Boolean(theater.enabled)}
                     onChange={(enabled) => patch({ enabled })}
                     label="Enable lobby display"
+                    hideLabel
                     testId="lobby-enabled-toggle"
                   />
                 </div>
@@ -388,7 +389,7 @@ export default function LobbyDisplayPage() {
           <section className="lls-card" data-testid="lobby-weather-card">
             <h2 className="lls-ch">Weather Channel narration</h2>
             <div className="lls-weather-wrap">
-              <WeatherNarrationPanel />
+              <WeatherNarrationPanel embedded />
             </div>
           </section>
         </div>

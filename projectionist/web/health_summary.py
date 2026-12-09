@@ -225,9 +225,15 @@ def _arrivals_summary(
     arr_count_24h = int(sonarr_stat.get("count_24h") or 0) + int(radarr_stat.get("count_24h") or 0)
 
     webhook_stat = per_source.get("plex-webhook") or {}
+    webhook_secret_set = bool(str(getattr(settings, "webhook_secret", "") or "").strip())
+    webhook_registered_origin = str(
+        getattr(settings, "plex_webhook_registered_origin", "") or ""
+    ).strip()
+    webhook_registered = bool(webhook_secret_set and webhook_registered_origin)
     webhook_configured = bool(
         webhook_stat.get("last_at") is not None
-        or str(getattr(settings, "webhook_secret", "") or "").strip()
+        or webhook_registered
+        or webhook_secret_set
     )
 
     if not plex_configured:
@@ -266,6 +272,8 @@ def _arrivals_summary(
                 "last_at": webhook_stat.get("last_at"),
                 "count_24h": int(webhook_stat.get("count_24h") or 0),
                 "configured": webhook_configured,
+                "registered": webhook_registered,
+                "registered_origin": webhook_registered_origin if webhook_registered else "",
             },
             "arr-imports": {
                 "last_at": arr_last_at,

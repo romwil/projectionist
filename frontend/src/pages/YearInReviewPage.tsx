@@ -10,6 +10,7 @@ import {
   type YearInReviewTitleEntry,
 } from "../api/client";
 import BrandLamp from "../components/BrandLamp";
+import KitIcon from "../components/kit/KitIcon";
 import Poster from "../components/Poster";
 import { useAuthGate } from "../components/UserMenu";
 import { titleDetailPath } from "../lib/titleLinks";
@@ -712,9 +713,7 @@ export default function YearInReviewPage() {
                   disabled={addingList}
                   data-testid="yir-add-all-to-list"
                 >
-                  <span className="material-symbols-outlined" aria-hidden="true">
-                    playlist_add
-                  </span>
+                  <KitIcon name="playlist_add" size={18} />
                   <span>
                     {addingList
                       ? "Adding…"

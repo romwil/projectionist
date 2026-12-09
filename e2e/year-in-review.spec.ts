@@ -162,17 +162,15 @@ function buildMockYearInReviewPayload(year = 2026) {
 
 async function setupSignedInSession(
   page: Page,
-  opts: { theme?: "lights_down" | "lights_up"; newLook?: boolean } = {},
+  opts: { theme?: "lights_down" | "lights_up" } = {},
 ) {
   const theme = opts.theme ?? "lights_down";
-  const newLook = opts.newLook ?? true;
 
   await page.addInitScript(
-    ({ storedTheme, look }) => {
+    ({ storedTheme }) => {
       localStorage.setItem("projectionist.ui_theme", storedTheme);
-      localStorage.setItem("projectionist.ui_new_look", look ? "1" : "0");
     },
-    { storedTheme: theme, look: newLook },
+    { storedTheme: theme },
   );
 
   await mockFeatures(page, { multi_user_enabled: true });
@@ -192,7 +190,6 @@ async function setupSignedInSession(
           is_youth: false,
           ui_theme: theme,
           ui_font_size: "medium",
-          ui_new_look: newLook,
         },
       }),
     });
@@ -211,7 +208,6 @@ async function setupSignedInSession(
           is_youth: false,
           ui_theme: theme,
           ui_font_size: "medium",
-          ui_new_look: newLook,
         },
       }),
     });
