@@ -25,7 +25,10 @@ import {
   titleDetailPath,
 } from "../lib/titleLinks.js";
 import { commitPosterWatched, posterWatchAction, watchedStatePatch } from "../lib/posterWatchAction.js";
-import { rememberContinueWatchingProgress } from "../lib/exploreHubCache.js";
+import {
+  notifyLibraryItemsDeleted,
+  rememberContinueWatchingProgress,
+} from "../lib/exploreHubCache.js";
 
 function placePosterMenu(anchor: any, menu: any) {
   const margin = 8;
@@ -166,7 +169,13 @@ export default function PosterActionMenu({
       return;
     }
     try {
-      await deleteLibraryItems([item.rating_key || item.plex_rating_key]);
+      const ratingKey = item.rating_key || item.plex_rating_key;
+      await deleteLibraryItems([ratingKey]);
+      notifyLibraryItemsDeleted({
+        ratingKeys: [ratingKey],
+        tmdbIds: item?.tmdb_id != null ? [item.tmdb_id] : [],
+        mediaType: item?.media_type,
+      });
       flashStatus("Removed from the Projectionist index.");
     } catch (error: unknown) {
       flashStatus((error as { message?: string }).message || "Could not remove title.", "error");

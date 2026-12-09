@@ -50,7 +50,171 @@ export function clearExploreHubCache(storage: Pick<Storage, 'getItem' | 'setItem
 /** In-app play progress waiting to land on the Continue Watching rail. */
 export const CONTINUE_WATCHING_PROGRESS_KEY = "projectionist.continueWatchingProgress.v1";
 export const CONTINUE_WATCHING_PROGRESS_EVENT = "projectionist-continue-watching";
+export const LIBRARY_ITEMS_DELETED_EVENT = "projectionist-library-items-deleted";
 const CONTINUE_WATCHING_PROGRESS_TTL_MS = 15 * 60 * 1000;
+
+export type DeletedLibraryItemsDetail = {
+  ratingKeys: string[];
+  tmdbIds: string[];
+  mediaType?: string;
+};
+
+function normalizeMediaType(value: unknown): string {
+  const raw = String(value || "").trim().toLowerCase();
+  if (raw === "tv" || raw === "series" || raw === "show") return "show";
+  if (raw === "movie" || raw === "film") return "movie";
+  return raw;
+}
+
+export function normalizeDeletedLibraryItemsDetail(input: {
+  ratingKeys?: Array<string | number | null | undefined>;
+  tmdbIds?: Array<string | number | null | undefined>;
+  mediaType?: string | null;
+} = {}): DeletedLibraryItemsDetail {
+  const ratingKeys = [
+    ...new Set(
+      (Array.isArray(input.ratingKeys) ? input.ratingKeys : [])
+        .map((value) => String(value ?? "").trim())
+        .filter(Boolean),
+    ),
+  ];
+  const tmdbIds = [
+    ...new Set(
+      (Array.isArray(input.tmdbIds) ? input.tmdbIds : [])
+        .map((value) => String(value ?? "").trim())
+        .filter(Boolean),
+    ),
+  ];
+  const mediaType = normalizeMediaType(input.mediaType);
+  return mediaType ? { ratingKeys, tmdbIds, mediaType } : { ratingKeys, tmdbIds };
+}
+
+export function itemMatchesDeletedMedia(
+  item: Record<string, any> | null | undefined,
+  deleted: DeletedLibraryItemsDetail | null | undefined,
+): boolean {
+  if (!item || typeof item !== "object" || !deleted) return false;
+  const ratingSet = new Set(deleted.ratingKeys || []);
+  if (ratingSet.size > 0) {
+    const candidateKeys = [
+      item.rating_key,
+      item.plex_rating_key,
+      item.play_rating_key,
+      item.show_rating_key,
+      item.grandparent_rating_key,
+    ]
+      .map((value) => String(value ?? "").trim())
+      .filter(Boolean);
+    if (candidateKeys.some((key) => ratingSet.has(key))) return true;
+  }
+  const tmdbSet = new Set(deleted.tmdbIds || []);
+  if (tmdbSet.size > 0) {
+    const itemTmdb = String(item.tmdb_id ?? "").trim();
+    if (itemTmdb && tmdbSet.has(itemTmdb)) {
+      const deletedType = normalizeMediaType(deleted.mediaType);
+      const itemType = normalizeMediaType(item.media_type);
+      if (!deletedType || !itemType || deletedType === itemType) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function evictDeletedItemsFromList<T extends Record<string, any>>(
+  items: T[] | null | undefined,
+  deleted: DeletedLibraryItemsDetail | null | undefined,
+): T[] {
+  if (!Array.isArray(items) || !items.length || !deleted) return Array.isArray(items) ? items : [];
+  if (!deleted.ratingKeys?.length && !deleted.tmdbIds?.length) return items;
+  let changed = false;
+  const next = items.filter((item) => {
+    const hit = itemMatchesDeletedMedia(item, deleted);
+    if (hit) changed = true;
+    return !hit;
+  });
+  return changed ? next : items;
+}
+
+export function evictDeletedItemsFromExploreHub(
+  payload: JsParam,
+  deleted: DeletedLibraryItemsDetail | null | undefined,
+) {
+  if (!payload || typeof payload !== "object" || !deleted) return payload;
+  if (!deleted.ratingKeys?.length && !deleted.tmdbIds?.length) return payload;
+  const rails = payload.rails && typeof payload.rails === "object" ? payload.rails : null;
+  if (!rails) return payload;
+  let changed = false;
+  const nextRails: Record<string, any> = { ...rails };
+  for (const [railKey, rail] of Object.entries(rails)) {
+    if (!rail || typeof rail !== "object" || !Array.isArray((rail as any).items)) continue;
+    const prevItems = (rail as any).items;
+    const nextItems = evictDeletedItemsFromList(prevItems, deleted);
+    if (nextItems === prevItems) continue;
+    changed = true;
+    const removedCount = prevItems.length - nextItems.length;
+    const prevTotal = Number((rail as any).total);
+    const nextTotal = Number.isFinite(prevTotal)
+      ? Math.max(nextItems.length, prevTotal - removedCount)
+      : nextItems.length;
+    nextRails[railKey] = {
+      ...(rail as any),
+      items: nextItems,
+      total: nextItems.length === 0 ? 0 : nextTotal,
+    };
+  }
+  return changed ? { ...payload, rails: nextRails } : payload;
+}
+
+const deletedItemListeners = new Set<(detail: DeletedLibraryItemsDetail) => void>();
+
+export function notifyLibraryItemsDeleted(
+  input: {
+    ratingKeys?: Array<string | number | null | undefined>;
+    tmdbIds?: Array<string | number | null | undefined>;
+    mediaType?: string | null;
+  },
+  storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null | undefined = globalThis.sessionStorage,
+) {
+  const detail = normalizeDeletedLibraryItemsDetail(input);
+  if (!detail.ratingKeys.length && !detail.tmdbIds.length) return;
+  const cached = readExploreHubCache(storage);
+  if (cached?.payload) {
+    const nextPayload = evictDeletedItemsFromExploreHub(cached.payload, detail);
+    if (nextPayload !== cached.payload) {
+      writeExploreHubCache(nextPayload, storage);
+    }
+  }
+  if (detail.ratingKeys.length) {
+    const keySet = new Set(detail.ratingKeys);
+    const notes = readProgressNotes(storage);
+    const remaining = notes.filter(
+      (note) => !keySet.has(String(note?.ratingKey || "")) && !keySet.has(String(note?.showRatingKey || "")),
+    );
+    if (remaining.length !== notes.length) {
+      writeProgressNotes(remaining, storage);
+    }
+  }
+  for (const listener of deletedItemListeners) {
+    try {
+      listener(detail);
+    } catch {
+      // isolate subscriber errors
+    }
+  }
+  if (typeof globalThis.dispatchEvent === "function" && typeof globalThis.CustomEvent === "function") {
+    globalThis.dispatchEvent(new CustomEvent(LIBRARY_ITEMS_DELETED_EVENT, { detail }));
+  }
+}
+
+export function subscribeLibraryItemsDeleted(
+  handler: (detail: DeletedLibraryItemsDetail) => void,
+): () => void {
+  deletedItemListeners.add(handler);
+  return () => {
+    deletedItemListeners.delete(handler);
+  };
+}
 
 function readProgressNotes(storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null | undefined) {
   if (!storage) return [];

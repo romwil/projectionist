@@ -25,6 +25,11 @@ import { useAuthGate } from "../components/UserMenu";
 import { useRemovalProgressSession } from "../hooks/useRemovalProgressSession.js";
 import AppShell from "../layouts/AppShell";
 import { exploreSectionPath } from "../lib/browseLinks.js";
+import {
+  evictDeletedItemsFromList,
+  notifyLibraryItemsDeleted,
+  subscribeLibraryItemsDeleted,
+} from "../lib/exploreHubCache.js";
 import { ROUTES } from "../lib/backNav.js";
 import {
   BULK_DELETE_EMPTY_SELECTION_MESSAGE,
@@ -147,6 +152,27 @@ export default function ExploreSectionPage() {
       cancelled = true;
     };
   }, [config, query.limit, query.offset, query.mediaType]);
+
+  useEffect(() => {
+    return subscribeLibraryItemsDeleted((deleted) => {
+      setState((prev: any) => {
+        const nextItems = evictDeletedItemsFromList(prev.items, deleted);
+        if (nextItems === prev.items) return prev;
+        const removed = prev.items.length - nextItems.length;
+        const prevTotal = Number(prev.payload?.total);
+        const nextTotal = Number.isFinite(prevTotal)
+          ? Math.max(nextItems.length, prevTotal - removed)
+          : nextItems.length;
+        return {
+          ...prev,
+          items: nextItems,
+          payload: prev.payload
+            ? { ...prev.payload, items: nextItems, total: nextTotal }
+            : prev.payload,
+        };
+      });
+    });
+  }, []);
 
   const sortedItems = useMemo(
     () =>
@@ -321,6 +347,7 @@ export default function ExploreSectionPage() {
       );
       const drop = okKeys.size ? okKeys : mode === "full" ? okKeys : new Set(ratingKeys);
       if (drop.size) {
+        notifyLibraryItemsDeleted({ ratingKeys: Array.from(drop, String) });
         setState((prev: any) => {
           const nextItems = prev.items.filter((item: any) => {
             const key = String(item?.rating_key || item?.plex_rating_key || "").trim();
