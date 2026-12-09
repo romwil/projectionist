@@ -169,6 +169,26 @@ export async function pinMovingServerRoutes(page: Page): Promise<void> {
     }
     await route.fulfill({ response, json: body });
   });
+  // Health summary reports live uptime, temp data_dir disk path, and boot-time log warnings.
+  await page.route(/\/api\/admin\/health\/summary(\?|$)/, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json().catch(() => null);
+    if (body && typeof body === "object") {
+      if (body.server) {
+        body.server.uptime_seconds = 3600;
+        body.server.status = "healthy";
+      }
+      if (body.disk) {
+        body.disk.path = "/config";
+        body.disk.used_percent = 42;
+        body.disk.free_bytes = 250_000_000_000;
+        body.disk.total_bytes = 500_000_000_000;
+      }
+      body.problems = [];
+      body.generated_at = 1781569800;
+    }
+    await route.fulfill({ response, json: body });
+  });
   await page.route("**/api/notifications**", (route) =>
     route.request().method() === "GET"
       ? json(route, { items: [], count: 0, total: 0, unread_count: 0, kinds: [] })
