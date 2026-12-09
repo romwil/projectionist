@@ -33,6 +33,7 @@
 
 .connection-card-logo {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: center;
   width: 36px;
@@ -40,7 +41,12 @@
   border-radius: 10px;
   background: var(--surface-2);
   color: var(--accent-ink);
-  font-size: 20px;
+}
+
+.connection-card-logo svg {
+  width: 20px;
+  height: 20px;
+  display: block;
 }
 
 .connection-card-row {

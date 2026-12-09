@@ -9,6 +9,7 @@ import {
   pollDeviceCode,
 } from "../api/client";
 import BrandLamp from "../components/BrandLamp";
+import KitIcon from "../components/kit/KitIcon";
 import ProjectorIllustration from "../components/brand/ProjectorIllustration";
 import { resolveDefaultHome } from "../lib/defaultHome";
 import {
@@ -367,9 +368,7 @@ export default function SignInCodePage() {
               disabled={phase === "loading" || phase === "approved"}
               onClick={requestNewCode}
             >
-              <span className="material-symbols-outlined" aria-hidden="true">
-                refresh
-              </span>
+              <KitIcon name="refresh" size={18} />
               {phase === "expired" || phase === "error" ? "Get a new code" : "New code"}
             </button>
             <div className="auc-back-row">

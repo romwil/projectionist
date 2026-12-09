@@ -455,16 +455,19 @@ export default function AdvancedSettings({
             <Link to="/privacy">Privacy</Link> for exposure details.
           </p>
         </header>
-        <label className="config-form-field">
-          <span>Allow MCP from the public address</span>
-          <input
-            type="checkbox"
-            data-testid="mcp-remote-enabled"
-            checked={Boolean(settings?.mcp_remote_enabled)}
-            onChange={(event) => onRemoteMcp?.(event.target.checked)}
-          />
+        <div className="config-form-field">
+          <label className="config-toggle">
+            <input
+              type="checkbox"
+              role="switch"
+              data-testid="mcp-remote-enabled"
+              checked={Boolean(settings?.mcp_remote_enabled)}
+              onChange={(event) => onRemoteMcp?.(event.target.checked)}
+            />
+            <span>Allow MCP from the public address</span>
+          </label>
           <span className="field-help">MCP answers only on the home network until this is on.</span>
-        </label>
+        </div>
         <div className="mcp-key-list">
           <McpKeyRow
             which="privacy"

@@ -408,14 +408,15 @@ export default function LiveChannelsAdvanced({
                           name="subtitle_language_fallback"
                         />
                       </label>
-                      <label className="live-channels-checkbox">
+                      <label className="config-toggle">
                         <input
                           type="checkbox"
+                          role="switch"
                           data-testid="live-channels-subtitles-default"
                           defaultChecked={Boolean(settings?.tunarr?.subtitles_enabled_default)}
                           name="subtitles_enabled_default"
                         />
-                        New channels: show captions when available
+                        <span>New channels: show captions when available</span>
                       </label>
                     </div>
                     <p className="wizard-note">
@@ -615,9 +616,10 @@ export default function LiveChannelsAdvanced({
                           ? ` · ${stationCraftDraft.collection_title}`
                           : ""}
                       </p>
-                      <label className="checkbox-row" data-testid={`live-channels-station-llm-fill-${settingsStationId}`}>
+                      <label className="config-toggle" data-testid={`live-channels-station-llm-fill-${settingsStationId}`}>
                         <input
                           type="checkbox"
+                          role="switch"
                           checked={Boolean(stationCraftDraft.llm_fill)}
                           disabled={!householdLlmOn || !channelIsDefinedForLlmFill({
                             id: settingsStationId,
@@ -874,9 +876,10 @@ export default function LiveChannelsAdvanced({
                         }
                         testIdPrefix={`live-channels-station-queue-pad-${settingsStationId}`}
                       />
-                      <label className="live-channels-checkbox">
+                      <label className="config-toggle">
                         <input
                           type="checkbox"
+                          role="switch"
                           data-testid={`live-channels-station-captions-${settingsStationId}`}
                           checked={Boolean(stationCraftDraft.subtitles_enabled)}
                           onChange={(event) =>
@@ -886,7 +889,7 @@ export default function LiveChannelsAdvanced({
                             }))
                           }
                         />
-                        Show captions when the channel has them
+                        <span>Show captions when the channel has them</span>
                       </label>
                       <div className="wizard-actions">
                         <button

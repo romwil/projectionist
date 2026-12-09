@@ -16,6 +16,9 @@ test.describe("Admin Mail & alerts, Newsletters, and Advanced board kit", () => 
     await page.getByTestId("mail-provider-select").selectOption("smtp");
     await expect(page.getByTestId("mail-smtp-host")).toBeVisible();
     await expect(page.getByTestId("mail-smtp-port")).toBeVisible();
+    for (const testId of ["mail-enabled-toggle", "mail-smtp-tls-toggle", "apprise-enabled-toggle"]) {
+      await expect(page.getByTestId(testId).locator(".settings-switch-label")).toHaveClass(/sr-only/);
+    }
   });
 
   test("Newsletters renders Weekly, House, Year in review, and Sent cards", async ({ page }) => {
@@ -26,6 +29,8 @@ test.describe("Admin Mail & alerts, Newsletters, and Advanced board kit", () => 
     await expect(page.getByTestId("newsletters-yir-card")).toBeVisible();
     await expect(page.getByTestId("newsletters-sent-card")).toBeVisible();
     await expect(page.getByTestId("newsletters-open-yir")).toBeVisible();
+    await expect(page.getByTestId("newsletters-letter-weekly").getByRole("switch")).toHaveCount(1);
+    await expect(page.getByTestId("newsletters-letter-email").getByRole("switch")).toHaveCount(1);
   });
 
   test("Advanced renders board cards, careful danger dialogs, and fits mobile width", async ({ page }) => {

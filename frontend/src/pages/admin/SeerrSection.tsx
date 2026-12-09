@@ -50,7 +50,8 @@ export default function SeerrSection({
                   features: { ...(settings.features || {}), seerr_enabled: checked },
                 });
               }}
-              label="Route household requests through Seerr"
+              label="Enable Seerr requests"
+              hideLabel
               testId="seerr-enabled-toggle"
             />
           </div>
@@ -128,7 +129,8 @@ export default function SeerrSection({
             <SettingsToggle
               checked={settings.seerr?.link_on_login !== false}
               onChange={(checked: boolean) => updateSeerrSettings({ link_on_login: checked })}
-              label="Match Plex users to Seerr accounts automatically on sign-in"
+              label="Match Plex users automatically"
+              hideLabel
               testId="seerr-link-on-login"
             />
           </div>
@@ -147,7 +149,8 @@ export default function SeerrSection({
               onChange={(checked: boolean) =>
                 updateSeerrSettings({ require_linked_user_for_requests: checked })
               }
-              label="Require a linked Seerr account before submitting a request"
+              label="Require a linked Seerr account"
+              hideLabel
               testId="seerr-require-linked-user"
             />
           </div>

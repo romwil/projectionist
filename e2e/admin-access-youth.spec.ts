@@ -115,7 +115,10 @@ test.describe("Admin Access and Youth board layouts", () => {
         return;
       }
       await route.fulfill({
-        json: { youth: { max_content_rating: "PG", memory_enabled: false } },
+        json: {
+          plex_url: "http://plex.example:32400",
+          youth: { max_content_rating: "PG", memory_enabled: false },
+        },
       });
     });
     await page.route("**/api/admin/live/weather", async (route) => {
@@ -137,11 +140,42 @@ test.describe("Admin Access and Youth board layouts", () => {
     await expect(page.getByTestId("youth-account-row-youth-1")).toContainText("Kit");
     await expect(page.getByTestId("youth-account-row-youth-1")).toContainText("Pip");
 
-    // Toggle real Youth memory rule + real Weather headlines toggle.
-    await page.getByTestId("youth-memory-toggle").click();
-    await expect.poll(() => savedSettings.length).toBeGreaterThan(0);
+    // Coming soon switches stay disabled and visually muted (not bright amber).
+    const memoryToggle = page.getByTestId("youth-memory-toggle");
+    const askApprovalToggle = page.getByTestId("youth-ask-approval-toggle");
+    const liveChannelsToggle = page.getByTestId("youth-live-channels-toggle");
+    const weatherToggle = page.getByTestId("youth-weather-headlines-toggle");
 
-    await page.getByTestId("youth-weather-headlines-toggle").click();
+    await expect(askApprovalToggle).toBeDisabled();
+    await expect(askApprovalToggle).toHaveAttribute("aria-checked", "false");
+    await expect(liveChannelsToggle).toBeDisabled();
+    await expect(liveChannelsToggle).toHaveAttribute("aria-checked", "false");
+
+    const offBg = await memoryToggle.evaluate((el) => getComputedStyle(el).backgroundColor);
+    const comingSoonBg = await askApprovalToggle.evaluate((el) => getComputedStyle(el).backgroundColor);
+    const comingSoonOpacity = await askApprovalToggle.evaluate((el) => Number(getComputedStyle(el).opacity));
+    expect(comingSoonBg).toBe(offBg);
+    expect(comingSoonOpacity).toBeLessThan(0.6);
+
+    // Toggle real Youth memory rule ON then OFF, verifying aria-checked, visual state, and full settings preservation.
+    await expect(memoryToggle).toHaveAttribute("aria-checked", "false");
+    await memoryToggle.click();
+    await expect(memoryToggle).toHaveAttribute("aria-checked", "true");
+    await expect.poll(() => savedSettings.length).toBeGreaterThan(0);
+    expect(savedSettings[0]).toMatchObject({
+      plex_url: "http://plex.example:32400",
+      youth: { max_content_rating: "PG", memory_enabled: true },
+    });
+    await expect(memoryToggle).not.toHaveCSS("background-color", offBg);
+
+    await memoryToggle.click();
+    await expect(memoryToggle).toHaveAttribute("aria-checked", "false");
+    await expect(memoryToggle).toHaveCSS("background-color", offBg);
+
+    // Toggle real Weather headlines rule ON then OFF.
+    await expect(weatherToggle).toHaveAttribute("aria-checked", "false");
+    await weatherToggle.click();
+    await expect(weatherToggle).toHaveAttribute("aria-checked", "true");
     await expect.poll(() => weatherYouthSaved).toBe(true);
 
     // Review Youth account memory notes.

@@ -4,6 +4,7 @@ import { useConfirmModal } from "../../hooks/useConfirmModal";
 import useLibraryJobs from "../../hooks/useLibraryJobs.js";
 import Button from "../../components/Button";
 import InlineAlert from "../../components/InlineAlert";
+import KitIcon from "../../components/kit/KitIcon";
 import KitRow from "../../components/kit/KitRow";
 import StatusPill from "../../components/kit/StatusPill";
 import SettingsToggle from "../../components/settings/SettingsToggle";
@@ -776,7 +777,7 @@ export default function LibrariesSection({
 
                 <div className="arrivals-source-row" data-testid="arrivals-source-plex-poll">
                   <span className="arrivals-source-icon" aria-hidden="true">
-                    <span className="material-symbols-outlined">play_circle</span>
+                    <KitIcon name="play_circle" size={18} />
                   </span>
                   <div className="arrivals-source-copy">
                     <p className="arrivals-source-title">Plex · polling</p>
@@ -797,7 +798,8 @@ export default function LibrariesSection({
                       onChange={(checked) =>
                         void updateArrivalsSetting({ arrivals_poll_enabled: checked })
                       }
-                      label={<span className="sr-only">Enable Plex polling</span>}
+                      label="Enable Plex polling"
+                      hideLabel
                       testId="arrivals-toggle-poll"
                       id="arrivals-toggle-poll-input"
                     />
@@ -806,7 +808,7 @@ export default function LibrariesSection({
 
                 <div className="arrivals-source-row" data-testid="arrivals-source-plex-events">
                   <span className="arrivals-source-icon" aria-hidden="true">
-                    <span className="material-symbols-outlined">bolt</span>
+                    <KitIcon name="bolt" size={18} />
                   </span>
                   <div className="arrivals-source-copy">
                     <p className="arrivals-source-title">Plex · event stream</p>
@@ -827,7 +829,8 @@ export default function LibrariesSection({
                       onChange={(checked) =>
                         void updateArrivalsSetting({ arrivals_event_stream: checked })
                       }
-                      label={<span className="sr-only">Enable Plex event stream</span>}
+                      label="Enable Plex event stream"
+                      hideLabel
                       testId="arrivals-toggle-events"
                       id="arrivals-toggle-events-input"
                     />
@@ -836,7 +839,7 @@ export default function LibrariesSection({
 
                 <div className="arrivals-source-row" data-testid="arrivals-source-plex-webhook">
                   <span className="arrivals-source-icon" aria-hidden="true">
-                    <span className="material-symbols-outlined">webhook</span>
+                    <KitIcon name="webhook" size={18} />
                   </span>
                   <div className="arrivals-source-copy">
                     <p className="arrivals-source-title">Plex · webhook</p>
@@ -871,7 +874,7 @@ export default function LibrariesSection({
 
                 <div className="arrivals-source-row" data-testid="arrivals-source-arr-imports">
                   <span className="arrivals-source-icon" aria-hidden="true">
-                    <span className="material-symbols-outlined">download</span>
+                    <KitIcon name="download" size={18} />
                   </span>
                   <div className="arrivals-source-copy">
                     <p className="arrivals-source-title">Sonarr / Radarr · imports</p>
@@ -894,7 +897,8 @@ export default function LibrariesSection({
                       onChange={(checked) =>
                         void updateArrivalsSetting({ arrivals_arr_poll_enabled: checked })
                       }
-                      label={<span className="sr-only">Enable Sonarr and Radarr imports</span>}
+                      label="Enable Sonarr and Radarr imports"
+                      hideLabel
                       testId="arrivals-toggle-arr"
                       id="arrivals-toggle-arr-input"
                     />
@@ -915,7 +919,8 @@ export default function LibrariesSection({
                     onChange={(checked) =>
                       void updateArrivalsSetting({ arrivals_new_episode_cards: checked })
                     }
-                    label={<span className="sr-only">Enable new episode cards</span>}
+                    label="Enable new episode cards"
+                    hideLabel
                     testId="arrivals-toggle-cards"
                     id="arrivals-toggle-cards-input"
                   />

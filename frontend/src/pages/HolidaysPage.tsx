@@ -475,15 +475,17 @@ export default function HolidaysPage() {
                 </span>
                 <label className="hol-switch" data-testid="holiday-enabled-toggle">
                   <span>{form.enabled ? "On" : "Off"}</span>
-                  <input
-                    id="holiday-enabled"
-                    type="checkbox"
-                    role="switch"
-                    checked={Boolean(form.enabled)}
-                    aria-label={`Show ${selected.name} on Explore`}
-                    onChange={(event) => void handleEnabled(event.target.checked)}
-                  />
-                  <i aria-hidden="true" />
+                  <span className="kit-switch">
+                    <input
+                      id="holiday-enabled"
+                      type="checkbox"
+                      role="switch"
+                      checked={Boolean(form.enabled)}
+                      aria-label={`Show ${selected.name} on Explore`}
+                      onChange={(event) => void handleEnabled(event.target.checked)}
+                    />
+                    <span className="kit-switch-track" aria-hidden="true" />
+                  </span>
                 </label>
               </div>
               <div className="hol-tabs" role="tablist" aria-label="Holiday sections">
