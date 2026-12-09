@@ -1597,7 +1597,12 @@ def _scheduler_trigger_background(name: str) -> Dict[str, Any]:
     return scheduler.trigger_task_background(name)
 
 
-register_holidays_routes(app, db_factory=_db, settings_factory=_settings)
+register_holidays_routes(
+    app,
+    db_factory=_db,
+    settings_factory=_settings,
+    data_dir_factory=lambda: DATA_DIR,
+)
 register_weekly_letter_routes(app, db_factory=_db, settings_factory=_settings)
 register_household_message_routes(app, db_factory=_db, settings_factory=_settings)
 register_email_preview_routes(app, db_factory=_db, settings_factory=_settings)

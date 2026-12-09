@@ -36,6 +36,7 @@ def _curation_http_error(exc: BaseException) -> HTTPException:
 
 _db_factory: Optional[Callable[[], Any]] = None
 _settings_factory: Optional[Callable[[], Any]] = None
+_data_dir_factory: Optional[Callable[[], Any]] = None
 
 
 def _db():
@@ -53,6 +54,42 @@ def _settings():
 
         return load_merged_settings(Path(get_job_manager().data_dir))
     return _settings_factory()
+
+
+def _data_dir():
+    if _data_dir_factory is None:
+        return None
+    from pathlib import Path
+
+    raw = _data_dir_factory()
+    return Path(raw) if raw is not None else None
+
+
+def _sync_holiday_outputs(db: Any, *, refresh_explore: bool = True) -> Dict[str, Any]:
+    """Immediately sync holiday Live channels and today's Explore rail snapshot."""
+    from projectionist.live_channels.holiday_channel import sync_holiday_live_channels
+
+    live_sync: Dict[str, Any] = {
+        "ok": False,
+        "skipped": True,
+        "created": [],
+        "updated": [],
+        "retired": [],
+        "active": [],
+    }
+    try:
+        live_sync = sync_holiday_live_channels(db, _settings(), data_dir=_data_dir())
+    except Exception:  # noqa: BLE001
+        logger.warning("Holiday Live channel sync failed", exc_info=True)
+    if refresh_explore:
+        try:
+            from projectionist.library.explore_hub import invalidate_explore_hub_cache
+
+            build_seasonal_rail_snapshot(db, limit=12)
+            invalidate_explore_hub_cache()
+        except Exception:  # noqa: BLE001
+            logger.debug("Holiday Explore rail refresh skipped", exc_info=True)
+    return live_sync
 
 
 def _rail_with_art(payload: Dict[str, Any]) -> Dict[str, Any]:
@@ -127,10 +164,23 @@ class RailRoleMixPayload(BaseModel):
 @router.get("/api/admin/holidays")
 def list_holidays(user=Depends(require_role("owner"))) -> Dict[str, Any]:
     del user
+    from projectionist.live_channels.holiday_channel import holiday_channel_map
+
     db = _db()
+    settings = _settings()
     items = db.list_holiday_observances(include_disabled=True)
     schedule = db.list_holiday_schedule(horizon_days=60)
-    return {"items": items, "schedule": schedule, "total": len(items)}
+    live_enabled = bool(
+        getattr(getattr(settings, "features", None), "live_channels_enabled", False)
+    )
+    live_channels = holiday_channel_map(settings, db=db, data_dir=_data_dir()) if live_enabled else {}
+    return {
+        "items": items,
+        "schedule": schedule,
+        "total": len(items),
+        "live_channels": live_channels,
+        "live_channels_enabled": live_enabled,
+    }
 
 
 @router.post("/api/admin/holidays")
@@ -138,19 +188,23 @@ def create_holiday(
     payload: HolidayCreatePayload, user=Depends(require_role("owner"))
 ) -> Dict[str, Any]:
     del user
+    db = _db()
     try:
-        item = _db().create_holiday_observance(payload.model_dump())
+        item = db.create_holiday_observance(payload.model_dump())
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {"item": item}
+    live_sync = _sync_holiday_outputs(db)
+    return {"item": item, "live_sync": live_sync}
 
 
 @router.post("/api/admin/holidays/restore-defaults")
 def restore_holiday_defaults(user=Depends(require_role("owner"))) -> Dict[str, Any]:
     del user
-    result = _db().restore_holiday_defaults()
-    items = _db().list_holiday_observances(include_disabled=True)
-    return {"ok": True, **result, "items": items}
+    db = _db()
+    result = db.restore_holiday_defaults()
+    live_sync = _sync_holiday_outputs(db)
+    items = db.list_holiday_observances(include_disabled=True)
+    return {"ok": True, **result, "items": items, "live_sync": live_sync}
 
 
 @router.get("/api/admin/holidays/{observance_id}")
@@ -172,22 +226,26 @@ def update_holiday(
     patch = {key: value for key, value in payload.model_dump().items() if value is not None}
     if not patch:
         raise HTTPException(status_code=400, detail="No fields to update")
+    db = _db()
     try:
-        item = _db().update_holiday_observance(observance_id, patch)
+        item = db.update_holiday_observance(observance_id, patch)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if item is None:
         raise HTTPException(status_code=404, detail="Holiday not found")
-    return {"item": item}
+    live_sync = _sync_holiday_outputs(db)
+    return {"item": item, "live_sync": live_sync}
 
 
 @router.delete("/api/admin/holidays/{observance_id}")
 def delete_holiday(observance_id: str, user=Depends(require_role("owner"))) -> Dict[str, Any]:
     del user
-    deleted = _db().delete_holiday_observance(observance_id)
+    db = _db()
+    deleted = db.delete_holiday_observance(observance_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Holiday not found")
-    return {"ok": True, "id": observance_id}
+    live_sync = _sync_holiday_outputs(db)
+    return {"ok": True, "id": observance_id, "live_sync": live_sync}
 
 
 @router.get("/api/admin/holidays/{observance_id}/rail")
@@ -227,6 +285,7 @@ def set_holiday_rail_title(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    _sync_holiday_outputs(db)
     return {"item": title, "curation": db.list_holiday_rail_titles(observance_id)}
 
 
@@ -237,10 +296,12 @@ def clear_holiday_rail_title(
     user=Depends(require_role("owner")),
 ) -> Dict[str, Any]:
     del user
-    cleared = _db().clear_holiday_rail_title(observance_id, library_item_id)
+    db = _db()
+    cleared = db.clear_holiday_rail_title(observance_id, library_item_id)
     if not cleared:
         raise HTTPException(status_code=404, detail="Curation entry not found")
-    return {"ok": True, "curation": _db().list_holiday_rail_titles(observance_id)}
+    _sync_holiday_outputs(db)
+    return {"ok": True, "curation": db.list_holiday_rail_titles(observance_id)}
 
 
 @router.patch("/api/admin/holidays/{observance_id}/rail/titles/{library_item_id}/note")
@@ -281,7 +342,9 @@ def reorder_holiday_rail_pins(
     user=Depends(require_role("owner")),
 ) -> Dict[str, Any]:
     del user
-    curation = _db().reorder_holiday_rail_pins(observance_id, payload.library_item_ids)
+    db = _db()
+    curation = db.reorder_holiday_rail_pins(observance_id, payload.library_item_ids)
+    _sync_holiday_outputs(db)
     return {"curation": curation}
 
 
@@ -311,8 +374,9 @@ def set_holiday_rail_order(
     from projectionist.library.feeds import preview_holiday_rail
 
     invalidate_explore_hub_cache()
+    live_sync = _sync_holiday_outputs(db, refresh_explore=True)
     preview = _rail_with_art(preview_holiday_rail(db, observance_id, limit=12))
-    return {"curation": curation, "preview": preview}
+    return {"curation": curation, "preview": preview, "live_sync": live_sync}
 
 
 @router.put("/api/admin/holidays/{observance_id}/rail/mix")
@@ -375,15 +439,18 @@ def apply_holiday_rail_curation(
     del user
     from projectionist.library.seasonal_curation import apply_seasonal_shelf_proposal
 
+    db = _db()
     try:
-        return apply_seasonal_shelf_proposal(
-            _db(),
+        applied = apply_seasonal_shelf_proposal(
+            db,
             observance_id,
             [pick.model_dump() for pick in payload.picks],
             theme=payload.theme,
         )
     except Exception as exc:  # noqa: BLE001
         raise _curation_http_error(exc) from exc
+    applied["live_sync"] = _sync_holiday_outputs(db, refresh_explore=True)
+    return applied
 
 
 @router.get("/api/admin/holidays-library-search")
@@ -415,10 +482,36 @@ def holiday_schedule(user=Depends(require_role("owner"))) -> Dict[str, Any]:
 
 
 @router.post("/api/admin/holidays-schedule/refresh")
-def refresh_seasonal_rail_schedule(user=Depends(require_role("owner"))) -> Dict[str, Any]:
-    """Force B2 materialization of today's seasonal Explore rail."""
+async def refresh_seasonal_rail_schedule(
+    user=Depends(require_role("owner")),
+) -> Dict[str, Any]:
+    """Force B2 materialization of today's seasonal Explore rail and holiday Live channels."""
     del user
-    return _rail_with_art(build_seasonal_rail_snapshot(_db(), limit=12))
+    from projectionist.live_channels.holiday_channel import (
+        sync_holiday_live_channels_async,
+    )
+
+    db = _db()
+    live_sync: Dict[str, Any] = {
+        "ok": False,
+        "skipped": True,
+        "created": [],
+        "updated": [],
+        "retired": [],
+        "active": [],
+    }
+    try:
+        live_sync = await sync_holiday_live_channels_async(
+            db,
+            _settings(),
+            data_dir=_data_dir(),
+            allow_llm_curate=True,
+        )
+    except Exception:  # noqa: BLE001
+        logger.warning("Holiday Live channel refresh failed", exc_info=True)
+    result = _rail_with_art(build_seasonal_rail_snapshot(db, limit=12))
+    result["live_sync"] = live_sync
+    return result
 
 
 def register_holidays_routes(
@@ -426,8 +519,10 @@ def register_holidays_routes(
     *,
     db_factory: Callable[[], Any],
     settings_factory: Optional[Callable[[], Any]] = None,
+    data_dir_factory: Optional[Callable[[], Any]] = None,
 ) -> None:
-    global _db_factory, _settings_factory
+    global _db_factory, _settings_factory, _data_dir_factory
     _db_factory = db_factory
     _settings_factory = settings_factory
+    _data_dir_factory = data_dir_factory
     app.include_router(router)
