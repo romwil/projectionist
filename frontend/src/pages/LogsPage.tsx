@@ -10,18 +10,23 @@ const LEVELS = [
   { value: "ERROR", label: "ERROR+" },
 ];
 
+const QUICK_TABS = [
+  { value: "", label: "All" },
+  { value: "WARNING", label: "Warnings" },
+  { value: "ERROR", label: "Errors" },
+];
+
 const MAX_VISIBLE = 800;
 const NEAR_BOTTOM_PX = 80;
 
 function levelClass(level: any) {
   const normalized = String(level || "").toUpperCase();
-  if (normalized === "ERROR" || normalized === "CRITICAL") return "log-level-error";
-  if (normalized === "WARNING") return "log-level-warning";
-  if (normalized === "DEBUG") return "log-level-debug";
-  return "log-level-info";
+  if (normalized === "ERROR" || normalized === "CRITICAL") return "klc-lg2-lvl-error";
+  if (normalized === "WARNING" || normalized === "WARN") return "klc-lg2-lvl-warn";
+  if (normalized === "DEBUG") return "klc-lg2-lvl-debug";
+  return "klc-lg2-lvl-info";
 }
 
-/** Props for buildStreamUrl. `any` = API/handler bags until Wave 4 client generics. */
 type buildStreamUrlProps = {
   afterOffset?: any;
   level?: any;
@@ -137,7 +142,7 @@ export default function LogsPage() {
       q,
     });
     let closed = false;
-    let source;
+    let source: EventSource;
     try {
       source = new EventSource(url, { withCredentials: true });
     } catch (err: any) {
@@ -219,9 +224,22 @@ export default function LogsPage() {
     }
   }
 
-  function applySearch(event: any) {
+  function applySearch(event: React.FormEvent) {
     event.preventDefault();
     setQ(qDraft.trim());
+  }
+
+  function handleDownload() {
+    const text = lines
+      .map((line) => line.raw || `${line.timestamp || ""} ${line.level || "INFO"} ${line.logger || ""} ${line.message || ""}`)
+      .join("\n");
+    const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "projectionist-logs.txt";
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   const loggerOptions = useMemo(() => {
@@ -230,17 +248,25 @@ export default function LogsPage() {
     return Array.from(set);
   }, [loggers, loggerName]);
 
+  const activeQuickTab = level === "WARNING" ? "WARNING" : level === "ERROR" ? "ERROR" : "";
+
   return (
     <div className="logs-page" data-testid="logs-page">
-      <header className="dash-header settings-page-header" data-testid="logs-header">
+      <header className="klc-head" data-testid="logs-header">
         <div>
           <h1 className="settings-page-title">Logs</h1>
-          <p className="settings-page-lead">
-            Live tail of the durable app log. Filter by level or logger; auto-scroll pauses when you
-            scroll up.
-          </p>
+          <p className="klc-sub">What the server has been doing. Newest first.</p>
         </div>
-        <div className="logs-header-actions">
+        <div className="klc-head-actions">
+          <button
+            type="button"
+            className="ghost"
+            data-testid="logs-download"
+            onClick={handleDownload}
+            disabled={lines.length === 0}
+          >
+            Download
+          </button>
           <button
             type="button"
             className="ghost"
@@ -271,10 +297,25 @@ export default function LogsPage() {
         </p>
       ) : null}
 
-      <div className="logs-toolbar" data-testid="logs-toolbar">
-        <label className="logs-filter">
-          <span>Level</span>
+      <section className="klc-card" aria-label="Log lines" data-testid="logs-card">
+        <div className="klc-fb" data-testid="logs-toolbar">
+          <div className="klc-ptabs" role="group" aria-label="Log severity filter">
+            {QUICK_TABS.map((tab) => (
+              <button
+                key={tab.label}
+                type="button"
+                className={activeQuickTab === tab.value ? "is-on" : ""}
+                data-testid={`logs-quick-level-${tab.label.toLowerCase()}`}
+                onClick={() => setLevel(tab.value)}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
           <select
+            className="klc-sel"
+            aria-label="Log level"
             value={level}
             onChange={(event) => setLevel(event.target.value)}
             data-testid="logs-level-filter"
@@ -285,67 +326,69 @@ export default function LogsPage() {
               </option>
             ))}
           </select>
-        </label>
-        <form
-          className="logs-filter logs-filter-search"
-          onSubmit={(event) => {
-            event.preventDefault();
-            setLoggerName(loggerDraft.trim());
-          }}
-        >
-          <span>Logger</span>
-          <input
-            list="logs-logger-options"
-            value={loggerDraft}
-            onChange={(event) => setLoggerDraft(event.target.value)}
-            onBlur={() => setLoggerName(loggerDraft.trim())}
-            placeholder="e.g. projectionist.web"
-            data-testid="logs-logger-filter"
-          />
-          <datalist id="logs-logger-options">
-            {loggerOptions.map((name) => (
-              <option key={name} value={name} />
-            ))}
-          </datalist>
-          <button type="submit" className="ghost" data-testid="logs-logger-apply">
-            Apply
-          </button>
-        </form>
-        <form className="logs-filter logs-filter-search" onSubmit={applySearch}>
-          <span>Contains</span>
-          <input
-            value={qDraft}
-            onChange={(event) => setQDraft(event.target.value)}
-            placeholder="Search message text"
-            data-testid="logs-q-filter"
-          />
-          <button type="submit" className="ghost" data-testid="logs-q-apply">
-            Apply
-          </button>
-        </form>
-        <p className="logs-meta" data-testid="logs-meta">
-          <StatusPill tone={streaming ? "ok" : "mut"}>{streaming ? "Live" : "Idle"}</StatusPill>
-          {path ? (
-            <>
-              {" · "}
-              <code title="On Unraid this is usually under your appdata bind mount as logs/projectionist.log">
-                {path}
-              </code>
-            </>
-          ) : null}
-          {nextOffset ? ` · offset ${nextOffset}` : null}
-        </p>
-      </div>
 
-      {error ? (
-        <p className="dash-panel-error" data-testid="logs-error">
-          {error}
-        </p>
-      ) : null}
+          <form
+            style={{ display: "inline-flex", gap: 6, alignItems: "center" }}
+            onSubmit={(event) => {
+              event.preventDefault();
+              setLoggerName(loggerDraft.trim());
+            }}
+          >
+            <input
+              className="klc-inp"
+              list="logs-logger-options"
+              value={loggerDraft}
+              onChange={(event) => setLoggerDraft(event.target.value)}
+              onBlur={() => setLoggerName(loggerDraft.trim())}
+              placeholder="Every area"
+              aria-label="Filter by logger area"
+              data-testid="logs-logger-filter"
+            />
+            <datalist id="logs-logger-options">
+              {loggerOptions.map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
+            <button type="submit" className="ghost" data-testid="logs-logger-apply">
+              Apply
+            </button>
+          </form>
 
-      <section className="logs-panel" aria-label="Log lines">
+          <form
+            style={{ display: "inline-flex", gap: 6, alignItems: "center" }}
+            onSubmit={applySearch}
+          >
+            <input
+              className="klc-inp"
+              value={qDraft}
+              onChange={(event) => setQDraft(event.target.value)}
+              placeholder="Search the logs"
+              aria-label="Search log text"
+              data-testid="logs-q-filter"
+            />
+            <button type="submit" className="ghost" data-testid="logs-q-apply">
+              Apply
+            </button>
+          </form>
+
+          <span className="klc-fb-meta" data-testid="logs-meta">
+            <StatusPill tone={streaming ? "ok" : "mut"}>{streaming ? "Live" : "Idle"}</StatusPill>
+            <span>secrets are always hidden</span>
+            {path ? <code title={path}>{path.split("/").pop()}</code> : null}
+            {nextOffset ? <span>· offset {nextOffset}</span> : null}
+          </span>
+        </div>
+
+        {error ? (
+          <p className="dash-panel-error" style={{ padding: "12px 20px" }} data-testid="logs-error">
+            {error}
+          </p>
+        ) : null}
+
         {loading && !lines.length ? (
-          <p className="status status-secondary">Loading logs…</p>
+          <p className="status status-secondary" style={{ padding: "16px 20px" }}>
+            Loading logs…
+          </p>
         ) : (
           <div
             className="logs-scroller"
@@ -354,24 +397,24 @@ export default function LogsPage() {
             data-testid="logs-scroller"
           >
             {lines.length === 0 ? (
-              <p className="dash-empty" data-testid="logs-empty">
+              <p className="dash-empty" style={{ padding: "20px" }} data-testid="logs-empty">
                 No lines match the current filters.
               </p>
             ) : (
-              <ol className="logs-list">
+              <ol className="klc-lg2">
                 {lines.map((line) => (
                   <li
                     key={line.id ?? `${line.timestamp}|${line.raw}`}
-                    className={`logs-line ${levelClass(line.level)}`}
+                    className="klc-lg2-row"
                     data-testid="logs-line"
                     data-level={line.level}
                   >
-                    <span className="logs-line-time">{line.timestamp || "—"}</span>
-                    <span className="logs-line-level">{line.level || "INFO"}</span>
-                    <span className="logs-line-logger" title={line.logger}>
+                    <span className="klc-lg2-time">{line.timestamp || "—"}</span>
+                    <span className={levelClass(line.level)}>{line.level || "INFO"}</span>
+                    <span className="klc-lg2-logger" title={line.logger}>
                       {line.logger || "—"}
                     </span>
-                    <span className="logs-line-message">{line.message || line.raw}</span>
+                    <span className="klc-lg2-msg">{line.message || line.raw}</span>
                   </li>
                 ))}
               </ol>

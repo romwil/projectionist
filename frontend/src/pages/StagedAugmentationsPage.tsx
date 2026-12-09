@@ -10,7 +10,6 @@ import {
   setKnowledgeOpsTrickplay,
 } from "../api/client";
 import SectionHelp from "../components/SectionHelp";
-import SettingsPageHeader from "../components/settings/SettingsPageHeader";
 import SettingsPanel from "../components/settings/SettingsPanel";
 import SettingsToggle from "../components/settings/SettingsToggle";
 import {
@@ -609,23 +608,20 @@ export default function StagedAugmentationsPage() {
 
   return (
     <div className="settings-stack knowledge-ops-page" data-testid="admin-taxonomy">
-      <SettingsPageHeader title="Library knowledge">
-        Save name mappings when genres or tags are unrecognized. Missing plots and title details are
-        fetched automatically in the background (paced, with retries) — only titles where automatic
-        lookup tried and gave up are listed here.
-      </SettingsPageHeader>
-
-      <SectionHelp label="How library knowledge improves" testId="knowledge-ops-loop-help">
-        <p>
-          <strong>Name mappings are the human review queue.</strong> Unrecognized genre and tag
-          names wait under Name mappings so you can save an overlay for this installation (built-in
-          definitions stay unchanged). A plot or title detail that is simply not fetched yet is
-          not an exception: the scheduled tasks retrieve it on their own, paced so large
-          libraries do not flood upstream sources. A title shows up under Couldn't fill in only
-          after automatic lookup was tried, retried, and failed; Try again now looks once more,
-          and Reject clears it.
-        </p>
-      </SectionHelp>
+      <header className="klc-head">
+        <div>
+          <h1>Library knowledge</h1>
+          <p className="klc-sub">
+            The moods, tags and fixes the curator uses to understand the collection.
+          </p>
+        </div>
+        <div className="klc-head-actions">
+          <button type="button" className="ghost" disabled data-testid="knowledge-rebuild-btn">
+            Rebuild knowledge
+          </button>
+          <span className="klc-coming-soon">Coming soon</span>
+        </div>
+      </header>
 
       {feedback ? (
         <p className="status status-success" data-testid="taxonomy-feedback">
@@ -638,30 +634,166 @@ export default function StagedAugmentationsPage() {
         </p>
       ) : null}
 
+      <div className="klc-g2" data-testid="knowledge-board-grid">
+        <div className="klc-stack">
+          <section className="klc-card" data-testid="knowledge-moods-card">
+            <h2 className="klc-ch">
+              Moods and tags · {registry?.registry?.alias_count ?? 0} in use
+            </h2>
+            <div className="klc-tags">
+              {topFacets.length > 0 ? (
+                topFacets.slice(0, 12).map((row: any) => (
+                  <span key={row.entity_key} className="klc-tagc">
+                    {row.entity_key} <i>{row.hit_count}</i>
+                  </span>
+                ))
+              ) : (
+                <>
+                  <span className="klc-tagc">
+                    Known groups <i>{registry?.registry?.concept_count ?? "—"}</i>
+                  </span>
+                  <span className="klc-tagc">
+                    Built-in sets <i>{registry?.registry?.pack_count ?? "—"}</i>
+                  </span>
+                  <span className="klc-tagc">
+                    Saved mappings <i>{registry?.registry?.overlay_alias_count ?? 0}</i>
+                  </span>
+                </>
+              )}
+            </div>
+            <div className="klc-row">
+              <div className="klc-row-copy">
+                <p className="klc-row-title">Merge or rename</p>
+                <p className="klc-row-desc">
+                  Fold near-duplicates together; the curator learns the new name.
+                </p>
+              </div>
+              <div className="klc-row-actions">
+                <button
+                  type="button"
+                  className="ghost"
+                  data-testid="knowledge-open-mappings"
+                  onClick={() => {
+                    setTab("taxonomy");
+                    document
+                      .getElementById("knowledge-review-workspace")
+                      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  }}
+                >
+                  Open
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <section className="klc-card" data-testid="knowledge-ops-trickplay-panel">
+            <h2 className="klc-ch">Rebuilding &amp; thumbnails</h2>
+            <div className="klc-row">
+              <div className="klc-row-copy">
+                <p className="klc-row-title">Scrubber thumbnails</p>
+                <p className="klc-row-desc" data-testid="knowledge-ops-trickplay-coverage">
+                  <strong>
+                    {trickplayCovered} of {trickplayTotal} titles
+                  </strong>{" "}
+                  covered · {trickplayBytes} on disk
+                  {trickplayQueued > 0 ? ` · ${trickplayQueued} waiting` : ""}
+                </p>
+              </div>
+              <div className="klc-row-actions">
+                <SettingsToggle
+                  checked={trickplayEnabled}
+                  disabled={trickplayBusy || !summary}
+                  onChange={(next) => void handleTrickplayToggle(next)}
+                  label="Generate scrubber thumbnails while idle"
+                  help="Never runs while anyone is watching or transcoding."
+                  testId="knowledge-ops-trickplay-toggle"
+                  id="knowledge-ops-trickplay-switch"
+                />
+              </div>
+            </div>
+            <div className="klc-row">
+              <div className="klc-row-copy">
+                <p className="klc-row-title">Rebuild new titles nightly</p>
+                <p className="klc-row-desc">Only titles added since the last run.</p>
+              </div>
+              <div className="klc-row-actions">
+                <span className="klc-coming-soon">Coming soon</span>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <section className="klc-card" data-testid="knowledge-waiting-card">
+          <h2 className="klc-ch">
+            Waiting for review · {summary?.pending_all_augmentations ?? items.length}
+          </h2>
+          <div className="klc-tbl-wrap">
+            <table className="klc-tbl">
+              <thead>
+                <tr>
+                  <th>Suggestion</th>
+                  <th style={{ textAlign: "right" }}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.length === 0 ? (
+                  <tr>
+                    <td colSpan={2} className="klc-muted">
+                      Nothing waiting for review right now.
+                    </td>
+                  </tr>
+                ) : (
+                  items.slice(0, 6).map((item: any) => (
+                    <tr key={item.id}>
+                      <td>
+                        <strong>{stagedItemDisplayTitle(item) || "Suggestion"}</strong>
+                        <div className="klc-muted">
+                          {actDescriptionForStagedItem(item) || knowledgeTaskDisplayName(item.task_type)}
+                        </div>
+                      </td>
+                      <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                        <button
+                          type="button"
+                          className="primary"
+                          style={{ marginRight: 6 }}
+                          disabled={busyId === item.id || !canActOnStagedItem(item)}
+                          onClick={() => void handleApprove(item)}
+                        >
+                          Accept
+                        </button>
+                        <button
+                          type="button"
+                          className="ghost"
+                          disabled={busyId === item.id}
+                          onClick={() => void handleReject(item)}
+                        >
+                          Skip
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <SectionHelp label="How library knowledge improves" testId="knowledge-ops-loop-help">
+        <p>
+          <strong>Name mappings are the human review queue.</strong> Unrecognized genre and tag
+          names wait under Name mappings so you can save an overlay for this installation (built-in
+          definitions stay unchanged). A plot or title detail that is simply not fetched yet is
+          not an exception: the scheduled tasks retrieve it on their own, paced so large
+          libraries do not flood upstream sources. A title shows up under Couldn&apos;t fill in only
+          after automatic lookup was tried, retried, and failed; Try again now looks once more,
+          and Reject clears it.
+        </p>
+      </SectionHelp>
+
       <SummaryStrip summary={summary} loading={!summary && !error} />
 
-      <SettingsPanel
-        title="Scrubber thumbnails"
-        lead="Preview images shown while hovering the Watch timeline. Plex thumbnails are reused when available; other titles get sprite sheets generated while the server is idle."
-        testId="knowledge-ops-trickplay-panel"
-      >
-        <p className="status status-secondary" data-testid="knowledge-ops-trickplay-coverage">
-          <strong>
-            {trickplayCovered} of {trickplayTotal} titles
-          </strong>{" "}
-          covered · {trickplayBytes} on disk
-          {trickplayQueued > 0 ? ` · ${trickplayQueued} waiting` : ""}
-        </p>
-        <SettingsToggle
-          checked={trickplayEnabled}
-          disabled={trickplayBusy || !summary}
-          onChange={(next) => void handleTrickplayToggle(next)}
-          label="Generate scrubber thumbnails while idle"
-          help="Never runs while anyone is watching or transcoding."
-          testId="knowledge-ops-trickplay-toggle"
-          id="knowledge-ops-trickplay-switch"
-        />
-      </SettingsPanel>
+      <div id="knowledge-review-workspace" />
 
       <nav className="knowledge-ops-tabs" aria-label="Library knowledge sections" data-testid="knowledge-ops-tabs">
         {TABS.map((entry) => (
