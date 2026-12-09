@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+## [1.50.0] — 2026-12-09
+
+A new look for Projectionist.
+
+### Highlights
+
+- **A new look for Projectionist.** Every screen now opens in the redesigned layout — calmer spacing, clearer controls, and one consistent shell across desktop, iPad, and phone.
+- **Your bell.** Updates, arrivals, and household activity now live together in one calm bell menu in the top bar.
+- **Mark watched by season.** Mark individual episodes or whole seasons watched right from a show's page with instant feedback.
+
+### Changed
+
+- **Redesigned interface launched for every member (#482, #483, #484, #488, #490).**
+  - **Server (#482):** retired `ui_new_look` from `/api/features` and made `PATCH /api/auth/me` ignore it gracefully for one release.
+  - **Watch player (#483):** made the redesigned player and OSD unconditional and retired the classic player controls.
+  - **Shell & pages (#484):** removed the New look switch (`newLook.ts`, `useNewLook.ts`, `NewLookPanel.tsx`), unwrapped `[data-look="new"]` CSS scoping, and renamed the redesigned pages to the plain page names while keeping all routes unchanged.
+  - **Classic UI cleanup (#488):** deleted `components/classic/`, retired legacy status/chat chrome (`ChatWorkspace`, `StatusDock`, `UndoToast`), and removed orphaned classic stylesheets and rules.
+  - **Tests & baselines (#490):** consolidated `*-new-look.spec.ts` Playwright specs into the plain screen specs and updated visual regression baselines to a single look.
+
 ## [1.49.1] — 2026-12-09
 
 Rebuilt Admin screens, all six Year in review cards, per-member New episode cards backed by a unified arrivals pipeline, faster watch-state updates, iPad Picture in Picture, and Title detail polish.
