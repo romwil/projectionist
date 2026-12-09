@@ -1,4 +1,4 @@
-"""The "New look" switch: per profile, owner-only to start, off by default."""
+"""The New look switch is retired: /api/features hides ui_new_look and PATCH ignores it."""
 
 from __future__ import annotations
 
@@ -15,13 +15,13 @@ from projectionist.web.session_tokens import clear_session_secret_cache
 from tests.owner_claim_helpers import grant_owner_claim
 
 
-class NewLookSwitchTests(unittest.TestCase):
+class NewLookFlagRemovedTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmpdir = tempfile.TemporaryDirectory()
         os.environ["DATA_DIR"] = self._tmpdir.name
         os.environ["PROJECTIONIST_SKIP_DOTENV"] = "1"
         os.environ["LLM_PROVIDER"] = "ollama"
-        os.environ["PROJECTIONIST_SESSION_SECRET"] = "test-new-look-session-secret-value"
+        os.environ["PROJECTIONIST_SESSION_SECRET"] = "test-new-look-removed-session-secret"
         os.environ["PROJECTIONIST_ALLOW_OPEN_JOIN"] = "1"
         os.environ["PROJECTIONIST_SETUP_STATE"] = "active"
         clear_session_secret_cache()
@@ -75,40 +75,41 @@ class NewLookSwitchTests(unittest.TestCase):
             resp = self.client.post("/api/auth/plex", json={"auth_token": f"token-{plex_id}"})
         self.assertEqual(resp.status_code, 200, resp.text)
 
-    def _features_user(self) -> dict:
-        body = self.client.get("/api/features").json()
-        return body.get("user") or {}
-
-    def test_off_by_default_and_the_owner_can_turn_it_on_and_off(self) -> None:
+    def test_features_and_auth_me_omit_ui_new_look(self) -> None:
         self._multi_user()
         self._login_as(101, "owner")
-        self.assertFalse(self._features_user().get("ui_new_look"))
-        on = self.client.patch("/api/auth/me", json={"ui_new_look": True})
-        self.assertEqual(on.status_code, 200, on.text)
-        self.assertTrue(on.json()["user"]["ui_new_look"])
-        self.assertTrue(self._features_user()["ui_new_look"])
-        off = self.client.patch("/api/auth/me", json={"ui_new_look": False})
-        self.assertEqual(off.status_code, 200, off.text)
-        self.assertFalse(self._features_user()["ui_new_look"])
 
-    def test_a_member_cannot_turn_it_on(self) -> None:
+        features_user = self.client.get("/api/features").json().get("user") or {}
+        self.assertNotIn("ui_new_look", features_user)
+
+        me_user = self.client.get("/api/auth/me").json().get("user") or {}
+        self.assertNotIn("ui_new_look", me_user)
+
+    def test_patch_auth_me_accepts_and_ignores_ui_new_look_for_owner_and_member(self) -> None:
         self._multi_user()
         self._login_as(101, "owner")
+
+        # Owner sending legacy ui_new_look field gets 200 and no flag in response.
+        owner_resp = self.client.patch("/api/auth/me", json={"ui_new_look": True})
+        self.assertEqual(owner_resp.status_code, 200, owner_resp.text)
+        self.assertNotIn("ui_new_look", owner_resp.json().get("user") or {})
+        self.assertNotIn("ui_new_look", self.client.get("/api/features").json().get("user") or {})
+
+        # Non-owner sending ui_new_look also gets 200 (not 400 or 403), and other fields still save.
         self.client.cookies.clear()
         self._login_as(202, "member")
-        denied = self.client.patch("/api/auth/me", json={"ui_new_look": True})
-        self.assertEqual(denied.status_code, 403, denied.text)
-        self.assertFalse(self._features_user().get("ui_new_look"))
-        # Turning it off is always allowed.
-        self.assertEqual(self.client.patch("/api/auth/me", json={"ui_new_look": False}).status_code, 200)
+        member_only = self.client.patch("/api/auth/me", json={"ui_new_look": True})
+        self.assertEqual(member_only.status_code, 200, member_only.text)
+        self.assertNotIn("ui_new_look", member_only.json().get("user") or {})
 
-    def test_it_is_per_profile(self) -> None:
-        self._multi_user()
-        self._login_as(101, "owner")
-        self.client.patch("/api/auth/me", json={"ui_new_look": True})
-        self.client.cookies.clear()
-        self._login_as(202, "member")
-        self.assertFalse(self._features_user().get("ui_new_look"))
+        member_mixed = self.client.patch(
+            "/api/auth/me",
+            json={"ui_new_look": False, "preferred_name": "Sam"},
+        )
+        self.assertEqual(member_mixed.status_code, 200, member_mixed.text)
+        user_body = member_mixed.json().get("user") or {}
+        self.assertEqual(user_body.get("preferred_name"), "Sam")
+        self.assertNotIn("ui_new_look", user_body)
 
 
 if __name__ == "__main__":

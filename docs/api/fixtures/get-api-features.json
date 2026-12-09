@@ -113,8 +113,7 @@
       "play_through_just_for_me": false,
       "preferred_name": null,
       "role": "owner",
-      "seerr_user_id": null,
-      "ui_new_look": false
+      "seerr_user_id": null
     },
     "youth": {
       "gate_active": false,

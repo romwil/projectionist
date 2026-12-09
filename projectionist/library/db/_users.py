@@ -299,7 +299,6 @@ class UsersAuthMixin:
         default_page: Any = ...,
         email_muted_kinds: Any = ...,
         play_through_just_for_me: Any = ...,
-        ui_new_look: Any = ...,
         playback: Any = ...,
         default_persona_id: Any = ...,
     ) -> Dict[str, Any]:
@@ -386,9 +385,6 @@ class UsersAuthMixin:
             if play_through_just_for_me is not ... and "play_through_just_for_me" in cols:
                 updates.append("play_through_just_for_me = ?")
                 params.append(1 if play_through_just_for_me else 0)
-            if ui_new_look is not ... and "ui_new_look" in cols:
-                updates.append("ui_new_look = ?")
-                params.append(1 if ui_new_look else 0)
             if playback is not ... and "playback_prefs_json" in cols:
                 from projectionist.web.playback_prefs import merge_playback_prefs
 
@@ -764,7 +760,6 @@ class UsersAuthMixin:
             "play_through_just_for_me": (
                 "play_through_just_for_me" in keys and bool(int(row["play_through_just_for_me"] or 0))
             ),
-            "ui_new_look": "ui_new_look" in keys and bool(int(row["ui_new_look"] or 0)),
             "playback": playback,
             "session_epoch": (
                 int(row["session_epoch"])

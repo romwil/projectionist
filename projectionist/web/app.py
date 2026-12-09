@@ -244,13 +244,6 @@ configure_logging()
 logger = logging.getLogger(__name__)
 
 
-def new_look_on(settings: Settings, user: Any) -> bool:
-    """The "New look" switch for this profile. Owner-only for now; off by default."""
-    if user is None or not bool(getattr(user, "ui_new_look", False)):
-        return False
-    return authz.acts_as_owner(settings, getattr(user, "role", None))
-
-
 def _safe_error_detail(error: Exception, context: str = "") -> str:
     """Return a sanitized, user-safe error message for HTTP responses.
 
@@ -856,7 +849,7 @@ class AuthMeUpdatePayload(BaseModel):
     default_page: Optional[str] = Field(default=None, pattern="^(auto|chat|explore)$")
     email_muted_kinds: Optional[List[str]] = Field(default=None, max_length=16)
     play_through_just_for_me: Optional[bool] = None
-    # The "New look" switch (redesigned UI). Owner-only for now.
+    # Accepted and ignored for one release (1.50.0) so older clients do not 400; remove in 1.51.0.
     ui_new_look: Optional[bool] = None
     playback: Optional[PlaybackPrefsPayload] = None
     curator_id: Optional[str] = Field(default=None, max_length=64)
@@ -1475,7 +1468,6 @@ def _features_payload(
             "avatar_url": user.avatar_url,
             "default_page": str(getattr(user, "default_page", "explore") or "explore"),
             "play_through_just_for_me": bool(getattr(user, "play_through_just_for_me", False)),
-            "ui_new_look": new_look_on(settings, user),
         }
         payload["youth"] = {
             "max_content_rating": str(

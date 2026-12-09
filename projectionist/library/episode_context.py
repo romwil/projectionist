@@ -1,4 +1,4 @@
-"""Episode page (new look): the member's own progress, the season strip, and TMDB credits.
+"""Episode page: the member's own progress, the season strip, and TMDB credits.
 
 - ``progress`` / ``resume`` / ``watched``: this member's state from
   ``user_title_progress``, never the household ``view_count``

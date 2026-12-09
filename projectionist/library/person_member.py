@@ -1,4 +1,4 @@
-"""Member-scoped parts of the Person page (the redesigned one, behind "New look").
+"""Member-scoped parts of the Person page.
 
 - ``watched`` on each library title: this member's own watch state, never the
   household's ``view_count`` (docs/roadmap/accepted/2026-12-02-continue-watching-per-member.md).
