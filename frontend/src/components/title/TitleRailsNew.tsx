@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { getTitleRelations } from "../../api/client";
+import {
+  itemMatchesDeletedMedia,
+  subscribeLibraryItemsDeleted,
+} from "../../lib/exploreHubCache.js";
 import { hasSpecificStoryLink } from "../../lib/relationUx.js";
 import { titleDetailPath } from "../../lib/titleLinks.js";
 import { isRelatedRailHash } from "../../lib/watchNew";
@@ -120,6 +124,15 @@ export default function TitleRailsNew({
       cancelled = true;
     };
   }, [inLibrary, mediaType, itemId, idType]);
+
+  useEffect(() => {
+    return subscribeLibraryItemsDeleted((deleted) => {
+      setRelations((prev) => {
+        const next = prev.filter((edge) => !itemMatchesDeletedMedia(edge?.peer, deleted));
+        return next.length === prev.length ? prev : next;
+      });
+    });
+  }, []);
 
   const specificPlot = relations.filter(
     (edge) => edge?.relation === "neighbor" && hasSpecificStoryLink(edge?.why),

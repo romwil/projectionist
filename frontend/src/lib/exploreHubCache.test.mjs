@@ -6,15 +6,21 @@ import { fileURLToPath } from "node:url";
 import {
   CONTINUE_WATCHING_PROGRESS_KEY,
   EXPLORE_HUB_WARMING_STALL_MESSAGE,
+  LIBRARY_ITEMS_DELETED_EVENT,
   clearExploreHubCache,
   dropReflectedContinueWatchingNotes,
+  evictDeletedItemsFromExploreHub,
+  evictDeletedItemsFromList,
   exploreHubLoadError,
   exploreHubStillWarming,
   hubRailState,
+  itemMatchesDeletedMedia,
   mergeContinueWatchingNotes,
+  notifyLibraryItemsDeleted,
   readExploreHubCache,
   rememberContinueWatchingProgress,
   spliceContinueWatchingRail,
+  subscribeLibraryItemsDeleted,
   writeExploreHubCache,
 } from "./exploreHubCache.ts";
 
@@ -322,5 +328,76 @@ describe("exploreHubCache", () => {
       exploreHubLoadError(new Error("hub down"), { hasCache: true }),
       /hub down.*last successful load/,
     );
+  });
+
+  it("matches deleted media by rating keys, show keys, or typed tmdb_id", () => {
+    const deleted = { ratingKeys: ["rk-42"], tmdbIds: ["9001"], mediaType: "movie" };
+    assert.equal(itemMatchesDeletedMedia({ rating_key: "rk-42" }, deleted), true);
+    assert.equal(itemMatchesDeletedMedia({ plex_rating_key: "rk-42" }, deleted), true);
+    assert.equal(itemMatchesDeletedMedia({ play_rating_key: "rk-42" }, deleted), true);
+    assert.equal(itemMatchesDeletedMedia({ show_rating_key: "rk-42" }, deleted), true);
+    assert.equal(itemMatchesDeletedMedia({ tmdb_id: 9001, media_type: "movie" }, deleted), true);
+    assert.equal(itemMatchesDeletedMedia({ tmdb_id: 9001, media_type: "show" }, deleted), false);
+    assert.equal(itemMatchesDeletedMedia({ rating_key: "rk-99", tmdb_id: 1234 }, deleted), false);
+  });
+
+  it("evicts deleted items from every Explore rail, hub cache, and Continue Watching notes", () => {
+    const storage = memoryStorage();
+    const hub = {
+      rails: {
+        recently_added: {
+          items: [
+            { rating_key: "rk-del", tmdb_id: 101, media_type: "movie", title: "Sample Film A" },
+            { rating_key: "rk-keep", tmdb_id: 102, media_type: "movie", title: "Sample Film B" },
+          ],
+          total: 2,
+        },
+        continue_watching: {
+          items: [
+            { rating_key: "rk-del", play_rating_key: "rk-del", media_type: "movie", title: "Sample Film A" },
+          ],
+          total: 1,
+        },
+        for_you: {
+          items: [
+            { rating_key: "rk-keep", tmdb_id: 102, media_type: "movie", title: "Sample Film B" },
+          ],
+          total: 1,
+        },
+      },
+    };
+    writeExploreHubCache(hub, storage);
+    rememberContinueWatchingProgress(
+      { ratingKey: "rk-del", viewOffsetMs: 60_000, durationMs: 600_000, title: "Sample Film A" },
+      storage,
+    );
+
+    const received = [];
+    const unsubscribe = subscribeLibraryItemsDeleted((detail) => received.push(detail));
+    try {
+      notifyLibraryItemsDeleted({ ratingKeys: ["rk-del"], tmdbIds: [101], mediaType: "movie" }, storage);
+    } finally {
+      unsubscribe();
+    }
+
+    assert.equal(LIBRARY_ITEMS_DELETED_EVENT, "projectionist-library-items-deleted");
+    assert.equal(received.length, 1);
+    assert.deepEqual(received[0].ratingKeys, ["rk-del"]);
+
+    const cached = readExploreHubCache(storage).payload;
+    assert.deepEqual(
+      cached.rails.recently_added.items.map((i) => i.rating_key),
+      ["rk-keep"],
+    );
+    assert.equal(cached.rails.recently_added.total, 1);
+    assert.equal(cached.rails.continue_watching.items.length, 0);
+    assert.equal(cached.rails.continue_watching.total, 0);
+    assert.equal(JSON.parse(storage.getItem(CONTINUE_WATCHING_PROGRESS_KEY) || "[]").length, 0);
+
+    // Pure helpers leave non-matching payloads untouched by reference.
+    const untouched = evictDeletedItemsFromExploreHub(cached, { ratingKeys: ["rk-missing"], tmdbIds: [] });
+    assert.equal(untouched, cached);
+    const list = [{ rating_key: "rk-keep" }];
+    assert.equal(evictDeletedItemsFromList(list, { ratingKeys: ["rk-missing"], tmdbIds: [] }), list);
   });
 });

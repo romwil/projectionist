@@ -34,7 +34,14 @@ import {
   selectTonightHeroCandidates,
   type NewCollectionTab,
 } from "../lib/exploreNew";
-import { hubRailState, readExploreHubCache, writeExploreHubCache } from "../lib/exploreHubCache.js";
+import {
+  evictDeletedItemsFromExploreHub,
+  evictDeletedItemsFromList,
+  hubRailState,
+  readExploreHubCache,
+  subscribeLibraryItemsDeleted,
+  writeExploreHubCache,
+} from "../lib/exploreHubCache.js";
 import {
   buildMediaBrowseParams,
   matchesMediaBrowseWatchState,
@@ -316,6 +323,16 @@ function ExploreHome() {
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  // Immediately evict items deleted from the mini detail drawer or poster menus
+  // so no rail or hero keeps a ghost card behind.
+  useEffect(() => {
+    return subscribeLibraryItemsDeleted((deleted) => {
+      setHubPayload((prev: any) => evictDeletedItemsFromExploreHub(prev, deleted));
+      setPickForMe((prev) => evictDeletedItemsFromList(prev, deleted));
+      setNewEpisodes((prev) => evictDeletedItemsFromList(prev, deleted));
+    });
   }, []);
 
   // Load Live channels only when Live is ready
