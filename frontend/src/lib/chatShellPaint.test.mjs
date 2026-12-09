@@ -11,16 +11,6 @@ function source(rel) {
 }
 
 describe("chat and live first paint", () => {
-  it("does not replace chat with a full-page loader while auth or features hang", () => {
-    const chat = source("components/ChatWorkspace.tsx");
-    assert.match(chat, /data-testid="chat-workspace"/);
-    assert.match(chat, /data-testid="workspace-main"/);
-    assert.match(chat, /className="composer composer-raised"/);
-    assert.doesNotMatch(chat, /data-testid="app-auth-loading"/);
-    assert.doesNotMatch(chat, /if \(!authReady\)/);
-    assert.doesNotMatch(chat, /login-lede">Loading…/);
-  });
-
   it("paints the same Live peer from the install stamp before auth settles", () => {
     const gate = source("components/UserMenu.tsx");
     const settings = source("layouts/SettingsLayout.tsx");

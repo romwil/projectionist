@@ -513,8 +513,7 @@
   min-width: var(--tap-min);
 }
 
-.live-shelf-note-field textarea,
-.live-shelf-editor .seasonal-pick-chat-composer textarea {
+.live-shelf-note-field textarea {
   width: 100%;
   min-height: 3.25rem;
   resize: vertical;
@@ -531,11 +530,6 @@
   color: var(--muted);
   font-size: 13px;
   line-height: 1.35;
-}
-
-.live-shelf-editor .seasonal-pick-chat {
-  position: sticky;
-  top: var(--space-3);
 }
 
 .live-shelf-add {
@@ -557,17 +551,6 @@
 
 .live-shelf-date {
   grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
-}
-
-@media (max-width: 900px) {
-  .live-shelf-editor--chat-open {
-    grid-template-columns: 1fr;
-  }
-
-  .live-shelf-editor .seasonal-pick-chat {
-    position: relative;
-    top: 0;
-  }
 }
 
 @media (max-width: 640px) {

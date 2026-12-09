@@ -9,8 +9,6 @@ import {
   curatorDisplayName,
   curatorNameInSentence,
 } from "./curatorName.ts";
-import { chatErrorMessage } from "./chatSession.ts";
-import { tonightOneLiner } from "./whatsOnTonight.ts";
 
 const professor = { id: "academic-critic", name: "Academic Critic", nickname: "The Professor", is_default: true };
 const host = { id: "host", name: "Host", nickname: "The Host" };
@@ -37,17 +35,12 @@ describe("curatorDisplayName (GRO-014)", () => {
     assert.equal(activeVoice([host, professor], null), professor);
     assert.equal(activeVoice([], "host"), null);
   });
-
-  it("generic copy never shows the bare stored default", () => {
-    assert.doesNotMatch(tonightOneLiner({ ready: false }), /^Curator /);
-    assert.match(chatErrorMessage("timeout", 0.5), /^Your curator couldn't respond/);
-  });
 });
 
 describe("member-facing sources", () => {
   const srcDir = join(dirname(fileURLToPath(import.meta.url)), "..");
-  // Owner Config preview and the reversed-name easter egg intentionally read the stored name.
-  const allowed = new Set(["pages/ConfigPage.tsx", "hooks/useChatSession.ts", "lib/curatorName.ts"]);
+  // Owner Config preview intentionally reads the stored name.
+  const allowed = new Set(["pages/ConfigPage.tsx", "lib/curatorName.ts"]);
 
   function walk(dir, out = []) {
     for (const entry of readdirSync(dir)) {

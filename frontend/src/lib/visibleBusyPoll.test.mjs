@@ -20,7 +20,6 @@ const configPage = readFileSync(join(here, "../pages/ConfigPage.tsx"), "utf8");
 const libraries = readFileSync(join(here, "../pages/admin/LibrariesSection.tsx"), "utf8");
 const libraryJobs = readFileSync(join(here, "../hooks/useLibraryJobs.ts"), "utf8");
 const liveAdmin = readFileSync(join(here, "../hooks/useLiveChannelsAdmin.tsx"), "utf8");
-const app = readFileSync(join(here, "../App.tsx"), "utf8");
 
 function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -126,12 +125,6 @@ describe("visible busy poll wiring", () => {
   it("backs off Investigate instead of a 2s forever interval", () => {
     assert.match(libraries, /startVisibleBusyPoll/);
     assert.doesNotMatch(libraries, /setInterval\(poll,\s*2000\)/);
-  });
-
-  it("drops chat-shell listJobs unless a sync toast is open", () => {
-    assert.match(app, /syncToastIsOpen/);
-    assert.match(app, /startVisibleBusyPoll/);
-    assert.doesNotMatch(app, /setInterval\(refreshJobs,\s*5000\)/);
   });
 
   it("does not remount the Live poll on every status object", () => {

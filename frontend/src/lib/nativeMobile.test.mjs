@@ -8,7 +8,6 @@ import { readAllStyles } from "./readStyles.mjs";
 const here = dirname(fileURLToPath(import.meta.url));
 const styles = readAllStyles();
 const indexHtml = readFileSync(join(here, "../../index.html"), "utf8");
-const appJsx = readFileSync(join(here, "../components/ChatWorkspace.tsx"), "utf8");
 
 describe("native mobile tokens and global touch chrome", () => {
   it("exposes shared tap and input-size tokens", () => {
@@ -122,9 +121,6 @@ describe("native mobile member contract (phone 768)", () => {
       styles,
       /@media \(max-width: 720px\)[\s\S]*?\.search-page \.explore-search\s*\{[^}]*flex-direction:\s*row/s,
     );
-    const page = readFileSync(join(here, "../pages/LibraryBrowsePage.tsx"), "utf8");
-    assert.match(page, /isSearchRoute \? null/);
-    assert.doesNotMatch(page, /title=\{isSearchRoute \? "Search"/);
     assert.match(
       styles,
       /@media \(max-width: 768px\)[\s\S]*?\.explore-poster-wall\s*\{[^}]*grid-template-columns:\s*repeat\(2/s,
@@ -240,22 +236,5 @@ describe("narrow pane fit (Simple Browser + phone)", () => {
       styles,
       /\.owner-health-grid\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/s,
     );
-  });
-});
-
-describe("New reply chip stays above the composer", () => {
-  it("mounts as a sibling between transcript and composer in ChatWorkspace", () => {
-    const workspace = appJsx.match(/<main className="workspace-main"[^>]*>[\s\S]*?<\/main>/)?.[0] || "";
-    const scrollAt = workspace.indexOf("chat-scroll-region");
-    const chipAt = workspace.indexOf("<NewReplyChip");
-    const composerAt = workspace.search(/className="composer[\s"]/);
-    assert.ok(scrollAt >= 0 && chipAt > scrollAt && composerAt > chipAt);
-  });
-
-  it("does not sticky-overlay the transcript", () => {
-    const chipBlock = styles.match(/\.new-reply-chip\s*\{[^}]*\}/s)?.[0] || "";
-    assert.match(chipBlock, /flex-shrink:\s*0/);
-    assert.match(chipBlock, /min-height:\s*var\(--tap-min\)/);
-    assert.doesNotMatch(chipBlock, /position:\s*sticky/);
   });
 });
