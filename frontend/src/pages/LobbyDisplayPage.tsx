@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { getSettings, saveSettings } from "../api/client";
 import InlineAlert from "../components/InlineAlert";
-import SettingsPageHeader from "../components/settings/SettingsPageHeader";
-import SettingsPanel from "../components/settings/SettingsPanel";
 import SettingsToggle from "../components/settings/SettingsToggle";
+import WeatherNarrationPanel from "../components/admin/WeatherNarrationPanel";
 
 const EMPTY = {
   enabled: false,
@@ -23,18 +22,18 @@ const FEED_EXAMPLES = [
   { id: "trending", label: "Trending" },
 ];
 
-function lobbyKioskUrl(host: any, port: any, feed?: any) {
+function lobbyKioskUrl(host: string, port: number, feed?: string) {
   const base = `http://${host}:${port}/`;
   if (!feed || feed === "recently_added") return base;
   return `${base}?feed=${encodeURIComponent(feed)}`;
 }
 
 export default function LobbyDisplayPage() {
-  const [theater, setTheater] = useState(EMPTY);
-  const [saveStatus, setSaveStatus] = useState<any | null>(null);
+  const [theater, setTheater] = useState<any>(EMPTY);
+  const [saveStatus, setSaveStatus] = useState<{ type: string; message: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [ready, setReady] = useState(false);
-  const [copyStatus, setCopyStatus] = useState<any | null>(null);
+  const [copyStatus, setCopyStatus] = useState<string | null>(null);
   const [lanHost, setLanHost] = useState("<nas-ip>");
 
   useEffect(() => {
@@ -46,20 +45,23 @@ export default function LobbyDisplayPage() {
   useEffect(() => {
     getSettings()
       .then((data) => {
-        setTheater((prev) => ({ ...prev, ...(data.theater || {}) }));
+        setTheater((prev: any) => ({ ...prev, ...(data.theater || {}) }));
         setReady(true);
       })
-      .catch((error) => {
-        setSaveStatus({ type: "error", message: (error as { message?: string }).message || "Could not load settings." });
+      .catch((error: unknown) => {
+        setSaveStatus({
+          type: "error",
+          message: (error as { message?: string }).message || "Could not load settings.",
+        });
         setReady(true);
       });
   }, []);
 
-  function patch(next: any) {
-    setTheater((prev) => ({ ...prev, ...next }));
+  function patch(next: Record<string, unknown>) {
+    setTheater((prev: any) => ({ ...prev, ...next }));
   }
 
-  async function handleSave(event: any) {
+  async function handleSave(event: React.FormEvent) {
     event.preventDefault();
     setSaving(true);
     setSaveStatus(null);
@@ -79,16 +81,19 @@ export default function LobbyDisplayPage() {
         },
       };
       const saved = await saveSettings(payload);
-      setTheater((prev) => ({ ...prev, ...(saved.theater || {}) }));
+      setTheater((prev: any) => ({ ...prev, ...(saved.theater || {}) }));
       setSaveStatus({ type: "success", message: "Lobby display settings saved." });
     } catch (error: unknown) {
-      setSaveStatus({ type: "error", message: (error as { message?: string }).message || "Save failed." });
+      setSaveStatus({
+        type: "error",
+        message: (error as { message?: string }).message || "Save failed.",
+      });
     } finally {
       setSaving(false);
     }
   }
 
-  async function copyUrl(feed?: any) {
+  async function copyUrl(feed?: string) {
     const port = Number(theater.host_port) || 8791;
     const url = lobbyKioskUrl(lanHost, port, feed);
     try {
@@ -101,215 +106,293 @@ export default function LobbyDisplayPage() {
   }
 
   const port = Number(theater.host_port) || 8791;
-  const kioskUrl = useMemo(() => lobbyKioskUrl(lanHost, port as any), [lanHost, port]);
+  const kioskUrl = useMemo(() => lobbyKioskUrl(lanHost, port), [lanHost, port]);
   const previewUrl = theater.enabled ? kioskUrl : null;
 
-  return (
-    <div className="settings-page" data-testid="lobby-display-page">
-      <SettingsPageHeader
-        title="Lobby display"
-        lead="Open a cinema lightbox on your LAN for wall screens, Apple TV, or a Pi browser. Unauthenticated on a dedicated port — keep it off the public internet."
-      />
+  if (!ready) {
+    return (
+      <div className="page-shell config-page" data-testid="lobby-display-page">
+        <p className="editorial-meta">Loading lobby settings…</p>
+      </div>
+    );
+  }
 
-      {!ready ? <p className="wizard-note">Loading…</p> : null}
+  return (
+    <div className="page-shell config-page lobby-admin-page" data-testid="lobby-display-page">
+      <header className="page-header">
+        <div>
+          <h1>Lobby &amp; Weather Channel</h1>
+          <p className="page-lead">The shared screen and the Weather Channel.</p>
+        </div>
+      </header>
 
       {saveStatus ? (
-        <InlineAlert type={saveStatus.type} message={saveStatus.message} onDismiss={() => setSaveStatus(null)} />
+        <InlineAlert type={saveStatus.type} message={saveStatus.message} />
       ) : null}
+      {copyStatus ? <InlineAlert type="info" message={copyStatus} /> : null}
 
-      <aside className="editorial-section lobby-setup-guide" data-testid="lobby-setup-guide">
-        <header className="editorial-header">
-          <p className="eyebrow">Setup guide</p>
-          <h2 className="editorial-lede">Point a wall browser at the theater port</h2>
-          <p className="editorial-meta">
-            The lobby runs as a separate LAN service on port{" "}
-            <code>{port}</code> (env <code>PROJECTIONIST_THEATER_PORT</code>, default 8791). It does not
-            share the main admin UI port.
-          </p>
-        </header>
+      <div className="lls-g2">
+        <div className="lls-stack">
+          <form onSubmit={handleSave}>
+            <section className="lls-card" data-testid="lobby-theater-panel">
+              <h2 className="lls-ch">Lobby</h2>
 
-        <div className="lobby-setup-url-row">
-          <code className="lobby-setup-url" data-testid="lobby-kiosk-url">
-            {kioskUrl}
-          </code>
-          <div className="lobby-setup-actions">
-            <a
-              href={kioskUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn-link"
-              data-testid="lobby-open-kiosk"
-            >
-              Open kiosk
-            </a>
-            <button type="button" className="ghost" data-testid="lobby-copy-url" onClick={() => copyUrl()}>
-              Copy URL
-            </button>
-          </div>
-        </div>
-        {copyStatus ? <p className="wizard-note">{copyStatus}</p> : null}
+              <div className="lls-row">
+                <div className="lls-row-copy">
+                  <p className="lls-row-title">Enable lobby display</p>
+                  <p className="lls-row-desc">
+                    Serves the wall screen on LAN port <code>{port}</code>. Do not reverse-proxy to the
+                    public internet.
+                  </p>
+                </div>
+                <div className="lls-row-actions">
+                  <SettingsToggle
+                    checked={Boolean(theater.enabled)}
+                    onChange={(enabled) => patch({ enabled })}
+                    label="Enable lobby display"
+                    testId="lobby-enabled-toggle"
+                  />
+                </div>
+              </div>
 
-        <section className="lobby-setup-block">
-          <h3>Feed URL examples</h3>
-          <p>
-            Append <code>?feed=</code> to rotate a different idle deck when nothing is playing on Plex.
-          </p>
-          <ul className="editorial-links">
-            {FEED_EXAMPLES.map((feed) => {
-              const url = lobbyKioskUrl(lanHost, port, feed.id);
-              return (
-                <li key={feed.id}>
-                  <span>
-                    <strong>{feed.label}</strong> — <code>{url}</code>
-                  </span>
+              <div className="lls-row">
+                <div className="lls-row-copy">
+                  <p className="lls-row-title">Screen</p>
+                  <p className="lls-row-desc">Orientation and poster framing on the wall display.</p>
+                </div>
+                <div className="lls-row-actions">
+                  <select
+                    className="lls-sel"
+                    value={theater.orientation || "landscape"}
+                    onChange={(e) => patch({ orientation: e.target.value })}
+                    data-testid="lobby-orientation"
+                  >
+                    <option value="landscape">Landscape</option>
+                    <option value="portrait">Portrait</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="lls-row">
+                <div className="lls-row-copy">
+                  <p className="lls-row-title">Audience</p>
+                  <p className="lls-row-desc">Which sessions appear on the marquee.</p>
+                </div>
+                <div className="lls-row-actions">
+                  <select
+                    className="lls-sel"
+                    value={theater.audience || "everyone"}
+                    onChange={(e) => patch({ audience: e.target.value })}
+                    data-testid="lobby-audience"
+                  >
+                    <option value="everyone">Everyone on the Plex server</option>
+                    <option value="household">Household members only</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="lls-row">
+                <div className="lls-row-copy">
+                  <p className="lls-row-title">When idle</p>
+                  <p className="lls-row-desc">Rotate recently added arrivals when nothing is playing.</p>
+                </div>
+                <div className="lls-row-actions">
+                  <select
+                    className="lls-sel"
+                    value={theater.idle_mode || "empty"}
+                    onChange={(e) => patch({ idle_mode: e.target.value })}
+                    data-testid="lobby-idle-mode"
+                  >
+                    <option value="empty">Empty well</option>
+                    <option value="now_available">Rotate recently added movies</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="lls-row">
+                <div className="lls-row-copy">
+                  <p className="lls-row-title">Multiple sessions</p>
+                  <p className="lls-row-desc">How simultaneous streams appear on the screen.</p>
+                </div>
+                <div className="lls-row-actions">
+                  <select
+                    className="lls-sel"
+                    value={theater.multi_mode || "rotator"}
+                    onChange={(e) => patch({ multi_mode: e.target.value })}
+                    data-testid="lobby-multi-mode"
+                  >
+                    <option value="rotator">One lightbox, rotate</option>
+                    <option value="panelled">Hallway row of lightboxes</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="lls-row">
+                <div className="lls-row-copy">
+                  <p className="lls-row-title">Header plate</p>
+                  <p className="lls-row-desc">Dynamic shows NOW PLAYING; Static keeps your fixed title.</p>
+                </div>
+                <div className="lls-row-actions">
+                  <select
+                    className="lls-sel"
+                    value={theater.header_mode || "dynamic"}
+                    onChange={(e) => patch({ header_mode: e.target.value })}
+                    data-testid="lobby-header-mode"
+                  >
+                    <option value="dynamic">Dynamic</option>
+                    <option value="static">Static label</option>
+                  </select>
+                </div>
+              </div>
+
+              {theater.header_mode === "static" ? (
+                <div className="lls-row">
+                  <div className="lls-row-copy">
+                    <p className="lls-row-title">Static label</p>
+                    <p className="lls-row-desc">Up to 24 characters shown on the marquee plate.</p>
+                  </div>
+                  <div className="lls-row-actions">
+                    <input
+                      type="text"
+                      className="lls-inp"
+                      maxLength={24}
+                      value={theater.static_label || ""}
+                      onChange={(e) => patch({ static_label: e.target.value })}
+                      placeholder="NOW PLAYING"
+                      data-testid="lobby-static-label"
+                    />
+                  </div>
+                </div>
+              ) : null}
+
+              <div className="lls-row">
+                <div className="lls-row-copy">
+                  <p className="lls-row-title">Rotate interval (seconds)</p>
+                  <p className="lls-row-desc">Seconds per poster when rotating.</p>
+                </div>
+                <div className="lls-row-actions">
+                  <input
+                    type="number"
+                    className="lls-inp"
+                    style={{ width: 96 }}
+                    min={8}
+                    max={60}
+                    value={theater.rotate_seconds || 12}
+                    onChange={(e) => patch({ rotate_seconds: Number(e.target.value) || 12 })}
+                    data-testid="lobby-rotate-seconds"
+                  />
+                </div>
+              </div>
+
+              <div className="lls-row">
+                <div className="lls-row-copy">
+                  <p className="lls-row-title">Open the lobby</p>
+                  <p className="lls-row-desc">
+                    <code data-testid="lobby-kiosk-url">{kioskUrl}</code>
+                  </p>
+                </div>
+                <div className="lls-row-actions">
+                  <a
+                    href={kioskUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn-link"
+                    data-testid="lobby-open-kiosk"
+                  >
+                    Open
+                  </a>
                   <button
                     type="button"
-                    className="ghost lobby-feed-copy"
-                    data-testid={`lobby-copy-feed-${feed.id}`}
-                    onClick={() => copyUrl(feed.id)}
+                    className="ghost"
+                    data-testid="lobby-copy-url"
+                    onClick={() => copyUrl()}
                   >
-                    Copy
+                    Copy URL
                   </button>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
+                  <button type="submit" className="primary" disabled={saving} data-testid="lobby-save">
+                    {saving ? "Saving…" : "Save"}
+                  </button>
+                </div>
+              </div>
+            </section>
+          </form>
 
-        <section className="lobby-setup-block">
-          <h3>Header plate modes</h3>
-          <p>
-            <strong>Dynamic</strong> — NOW PLAYING and feed labels appear on the marquee header when idle.
-          </p>
-          <p>
-            <strong>Static</strong> — your fixed label stays on the header; feed titles move to the poster
-            footer caption instead.
-          </p>
-        </section>
-
-        {previewUrl ? (
-          <section className="lobby-setup-block">
-            <h3>Live preview</h3>
-            <p className="editorial-meta">Scaled iframe — same URL your wall screen will load.</p>
-            <iframe
-              title="Lobby kiosk preview"
-              className="lobby-setup-preview"
-              src={previewUrl}
-              data-testid="lobby-preview-iframe"
-            />
+          <section className="lls-card" data-testid="lobby-music-card">
+            <h2 className="lls-ch">Music</h2>
+            <div className="lls-row">
+              <div className="lls-row-copy">
+                <p className="lls-row-title">Weather Channel music</p>
+                <p className="lls-row-desc">Smooth jazz or ambient tracks behind the forecast.</p>
+              </div>
+              <div className="lls-row-actions">
+                <input
+                  type="text"
+                  className="lls-inp lls-inp-mono"
+                  value="/data/music/weather"
+                  disabled
+                  aria-label="Weather Channel music folder"
+                />
+                <span className="lls-coming-soon">Coming soon</span>
+              </div>
+            </div>
+            <div className="lls-row">
+              <div className="lls-row-copy">
+                <p className="lls-row-title">Shuffle</p>
+                <p className="lls-row-desc">Play tracks in random order.</p>
+              </div>
+              <div className="lls-row-actions">
+                <span className="lls-coming-soon">Coming soon</span>
+              </div>
+            </div>
           </section>
-        ) : (
-          <p className="wizard-note">Enable the lobby below to show a live preview iframe.</p>
-        )}
-      </aside>
 
-      <form onSubmit={handleSave}>
-        <SettingsPanel title="Lobby theater" testId="lobby-theater-panel">
-          <SettingsToggle
-            checked={Boolean(theater.enabled)}
-            onChange={(enabled) => patch({ enabled })}
-            label="Enable lobby display"
-            testId="lobby-enabled-toggle"
-          />
-          <p className="wizard-note">
-            Off by default. After you turn it on, restart Projectionist so it opens port{" "}
-            <code>{port}</code>, then open <code>{kioskUrl}</code> from a LAN browser. Do not reverse-proxy
-            this port to the public internet.
-          </p>
+          <aside className="lls-card" data-testid="lobby-setup-guide">
+            <h2 className="lls-ch">Feed URLs &amp; preview</h2>
+            <div className="lls-panel-pad">
+              <ul className="lobby-feed-list">
+                {FEED_EXAMPLES.map((feed) => {
+                  const url = lobbyKioskUrl(lanHost, port, feed.id);
+                  return (
+                    <li key={feed.id}>
+                      <span>
+                        <strong>{feed.label}</strong> — <code>{url}</code>
+                      </span>
+                      <button
+                        type="button"
+                        className="ghost lobby-feed-copy"
+                        data-testid={`lobby-copy-feed-${feed.id}`}
+                        onClick={() => copyUrl(feed.id)}
+                      >
+                        Copy
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+              {previewUrl ? (
+                <div style={{ marginTop: 14 }}>
+                  <p className="editorial-meta">Scaled iframe — same URL your wall screen loads.</p>
+                  <iframe
+                    title="Lobby kiosk preview"
+                    className="lobby-setup-preview"
+                    src={previewUrl}
+                    data-testid="lobby-preview-iframe"
+                  />
+                </div>
+              ) : null}
+            </div>
+          </aside>
+        </div>
 
-          <label className="config-field">
-            <span>Orientation</span>
-            <select
-              value={theater.orientation || "landscape"}
-              onChange={(e) => patch({ orientation: e.target.value })}
-              data-testid="lobby-orientation"
-            >
-              <option value="landscape">Landscape</option>
-              <option value="portrait">Portrait</option>
-            </select>
-          </label>
-
-          <label className="config-field">
-            <span>Audience</span>
-            <select
-              value={theater.audience || "everyone"}
-              onChange={(e) => patch({ audience: e.target.value })}
-              data-testid="lobby-audience"
-            >
-              <option value="everyone">Everyone on the Plex server</option>
-              <option value="household">Household members only</option>
-            </select>
-          </label>
-
-          <label className="config-field">
-            <span>When idle</span>
-            <select
-              value={theater.idle_mode || "empty"}
-              onChange={(e) => patch({ idle_mode: e.target.value })}
-              data-testid="lobby-idle-mode"
-            >
-              <option value="empty">Empty well</option>
-              <option value="now_available">Rotate recently added movies</option>
-            </select>
-          </label>
-
-          <label className="config-field">
-            <span>Multiple sessions</span>
-            <select
-              value={theater.multi_mode || "rotator"}
-              onChange={(e) => patch({ multi_mode: e.target.value })}
-              data-testid="lobby-multi-mode"
-            >
-              <option value="rotator">One lightbox, rotate</option>
-              <option value="panelled">Hallway row of lightboxes</option>
-            </select>
-          </label>
-
-          <label className="config-field">
-            <span>Header plate</span>
-            <select
-              value={theater.header_mode || "dynamic"}
-              onChange={(e) => patch({ header_mode: e.target.value })}
-              data-testid="lobby-header-mode"
-            >
-              <option value="dynamic">Dynamic (NOW PLAYING / feed labels on header)</option>
-              <option value="static">Static label (feed labels on poster footer)</option>
-            </select>
-          </label>
-
-          {theater.header_mode === "static" ? (
-            <label className="config-field">
-              <span>Static label</span>
-              <input
-                type="text"
-                maxLength={24}
-                value={theater.static_label || ""}
-                onChange={(e) => patch({ static_label: e.target.value })}
-                placeholder="NOW PLAYING"
-                data-testid="lobby-static-label"
-              />
-            </label>
-          ) : null}
-
-          <label className="config-field">
-            <span>Rotate every (seconds)</span>
-            <input
-              type="number"
-              min={8}
-              max={60}
-              value={theater.rotate_seconds || 12}
-              onChange={(e) => patch({ rotate_seconds: Number(e.target.value) || 12 })}
-              data-testid="lobby-rotate-seconds"
-            />
-          </label>
-
-          <div className="settings-actions">
-            <button type="submit" className="primary" disabled={saving} data-testid="lobby-save">
-              {saving ? "Saving…" : "Save"}
-            </button>
-          </div>
-        </SettingsPanel>
-      </form>
+        <div className="lls-stack">
+          <section className="lls-card" data-testid="lobby-weather-card">
+            <h2 className="lls-ch">Weather Channel narration</h2>
+            <div className="lls-weather-wrap">
+              <WeatherNarrationPanel />
+            </div>
+          </section>
+        </div>
+      </div>
     </div>
   );
 }

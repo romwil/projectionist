@@ -1,38 +1,8 @@
 import InlineAlert from "../../components/InlineAlert";
+import SettingsToggle from "../../components/settings/SettingsToggle";
+import StatusPill from "../../components/kit/StatusPill";
 
-/**
- * Admin Seerr section — Overseerr / Jellyseerr request routing.
- * Extracted from ConfigPage (H1 remaining carve after Household/Libraries).
- */
-
-type SettingsBag = any; // ConfigPage settings blob until Wave 4
-
-type ActionAlert = {
-  area?: string;
-  type?: string;
-  message?: string;
-  block?: string;
-  details?: unknown;
-} | null;
-
-type SetActionFeedback = (
-  area: string,
-  type?: string,
-  message?: string,
-  options?: Record<string, unknown>,
-) => void;
-
-type PersistSettings = (patch: Record<string, unknown>) => Promise<unknown> | unknown;
-
-type CertifiedBadgeComponent = React.ComponentType<{
-  certified?: boolean;
-  testing?: boolean;
-  serviceId?: string;
-}>;
-
-
-/** Props for SeerrSection. */
-type SeerrSectionProps = { [key: string]: any }; // Admin section bags until Wave 4
+type SeerrSectionProps = { [key: string]: any };
 
 export default function SeerrSection({
   settings,
@@ -48,115 +18,186 @@ export default function SeerrSection({
   CertifiedBadge,
   renderSeerrSecretInput,
 }: SeerrSectionProps) {
+  const seerrEnabled = Boolean(settings.features?.seerr_enabled);
+  const certified = Boolean(certifications?.seerr);
+  const testResult = testResults?.seerr;
+
   return (
-    <section className="config-section" data-testid="seerr-settings">
-      <h2>Overseerr / Seerr (optional)</h2>
-      <p className="wizard-note">
-        Let household members request titles through Overseerr or Jellyseerr instead of managing Radarr/Sonarr directly.
-      </p>
-      <label className="config-toggle" data-testid="seerr-enabled-toggle">
-        <input
-          type="checkbox"
-          checked={Boolean(settings?.features?.seerr_enabled)}
-          onChange={(event) => {
-            const enabled = event.target.checked;
-            updateFeatureFlags({ seerr_enabled: enabled });
-            persistSettings({
-              features: { ...(settings.features || {}), seerr_enabled: enabled },
-            })
-              .then(() =>
-                setActionFeedback?.(
-                  "seerr",
-                  "success",
-                  enabled ? "Seerr requests enabled." : "Seerr requests disabled.",
-                ),
-              )
-              .catch((error: any) => setActionFeedback?.("seerr", "error", (error as { message?: string }).message));
-          }}
+    <section data-testid="seerr-settings">
+      {actionAlert?.area === "seerr" ? (
+        <InlineAlert
+          type={actionAlert.type}
+          message={actionAlert.message}
+          onDismiss={() => setActionFeedback?.("")}
         />
-        <span>Route household requests through Seerr</span>
-      </label>
-      <div className={`service-card ${testResults.seerr?.state === "success" ? "service-ok" : ""} ${testing === "seerr" ? "service-loading" : ""} ${testResults.seerr?.state === "error" ? "service-error" : ""}`}>
-          <div className="service-card-header">
-            <div className="service-card-title">
-              <h3>Seerr server</h3>
+      ) : null}
+
+      <div className="lls-card lls-card-mb" data-testid="seerr-server-card">
+        <div className="lls-row">
+          <div className="lls-row-copy">
+            <p className="lls-row-title">Enable Seerr requests</p>
+            <p className="lls-row-desc">
+              Route household requests through Overseerr or Jellyseerr instead of direct Radarr/Sonarr.
+            </p>
+          </div>
+          <div className="lls-row-actions">
+            <SettingsToggle
+              checked={seerrEnabled}
+              onChange={(checked: boolean) => {
+                updateFeatureFlags({ seerr_enabled: checked });
+                persistSettings?.({
+                  ...settings,
+                  features: { ...(settings.features || {}), seerr_enabled: checked },
+                });
+              }}
+              label="Route household requests through Seerr"
+              testId="seerr-enabled-toggle"
+            />
+          </div>
+        </div>
+
+        <div className="lls-row">
+          <div className="lls-row-copy">
+            <p className="lls-row-title">Seerr server</p>
+            <p className="lls-row-desc">Overseerr or Jellyseerr; optional.</p>
+          </div>
+          <div className="lls-row-actions">
+            <input
+              type="text"
+              className="lls-inp lls-inp-mono"
+              data-testid="seerr-url"
+              value={settings.seerr?.url || ""}
+              onChange={(e) => updateSeerrSettings({ url: e.target.value })}
+              placeholder="http://localhost:5055"
+              disabled={testing === "seerr"}
+            />
+            {certified ? (
+              <StatusPill tone="ok">Connected</StatusPill>
+            ) : CertifiedBadge ? (
               <CertifiedBadge
-                certified={certifications.seerr?.certified}
+                certified={certified}
                 testing={testing === "seerr"}
                 serviceId="seerr"
               />
-            </div>
-            <div className="service-card-actions">
-              <button
-                type="button"
-                className="primary"
-                data-testid="verify-seerr"
-                onClick={() => runTest("seerr")}
-                disabled={testing === "seerr"}
-              >
-                {testing === "seerr" ? "Testing…" : "Test connection"}
-              </button>
-            </div>
+            ) : null}
           </div>
-          <div className="service-fields">
-            <label>
-              <span>Server URL</span>
-              <input
-                type="text"
-                data-testid="seerr-url"
-                value={settings?.seerr?.url ?? ""}
-                placeholder="http://192.168.1.50:5055"
-                onChange={(event) => updateSeerrSettings({ url: event.target.value })}
-                onBlur={() =>
-                  persistSettings({
-                    seerr: { ...(settings.seerr || {}), url: settings?.seerr?.url ?? "" },
-                  }).catch((error: any) => setActionFeedback?.("seerr", "error", (error as { message?: string }).message))
-                }
-              />
-            </label>
-            <label>
-              <span>API key</span>
-              {renderSeerrSecretInput({ disabled: testing === "seerr" })}
-            </label>
-          </div>
-          <label className="config-toggle" data-testid="seerr-link-on-login">
-            <input
-              type="checkbox"
-              checked={settings?.seerr?.link_on_login !== false}
-              onChange={(event) => {
-                const linkOnLogin = event.target.checked;
-                updateSeerrSettings({ link_on_login: linkOnLogin });
-                persistSettings({
-                  seerr: { ...(settings.seerr || {}), link_on_login: linkOnLogin },
-                }).catch((error: any) => setActionFeedback?.("seerr", "error", (error as { message?: string }).message));
-              }}
-            />
-            <span>Match Plex users to Seerr accounts when they sign in</span>
-          </label>
-          <label className="config-toggle" data-testid="seerr-require-linked-user">
-            <input
-              type="checkbox"
-              checked={Boolean(settings?.seerr?.require_linked_user_for_requests)}
-              onChange={(event) => {
-                const required = event.target.checked;
-                updateSeerrSettings({ require_linked_user_for_requests: required });
-                persistSettings({
-                  seerr: {
-                    ...(settings.seerr || {}),
-                    require_linked_user_for_requests: required,
-                  },
-                }).catch((error: any) => setActionFeedback?.("seerr", "error", (error as { message?: string }).message));
-              }}
-            />
-            <span>Only allow requests after a Seerr account is linked</span>
-          </label>
-          {testResults.seerr?.message ? (
-            <InlineAlert
-              type={actionAlert?.area === "seerr" ? actionAlert.type : testResults.seerr.state}
-              message={actionAlert?.area === "seerr" ? actionAlert.message : testResults.seerr.message}
-            />
-          ) : null}
         </div>
+
+        <div className="lls-row">
+          <div className="lls-row-copy">
+            <p className="lls-row-title">API key</p>
+            <p className="lls-row-desc">Stored encrypted. Seerr Settings → General → API Key.</p>
+          </div>
+          <div className="lls-row-actions lls-secret-slot">
+            {renderSeerrSecretInput?.({ disabled: testing === "seerr" })}
+          </div>
+        </div>
+
+        <div className="lls-row">
+          <div className="lls-row-copy">
+            <p className="lls-row-title">Test</p>
+            <p className="lls-row-desc">
+              {testResult?.message || "Verify the Seerr URL and API key."}
+            </p>
+          </div>
+          <div className="lls-row-actions">
+            <button
+              type="button"
+              className="ghost"
+              disabled={testing === "seerr"}
+              data-testid="verify-seerr"
+              onClick={() => runTest?.("seerr")}
+            >
+              {testing === "seerr" ? "Testing…" : "Test now"}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="lls-card" data-testid="seerr-requests-card">
+        <h3 className="lls-ch">Requests</h3>
+
+        <div className="lls-row">
+          <div className="lls-row-copy">
+            <p className="lls-row-title">Match Plex users automatically</p>
+            <p className="lls-row-desc">
+              Link each signed-in household member to their Seerr account on login.
+            </p>
+          </div>
+          <div className="lls-row-actions">
+            <SettingsToggle
+              checked={settings.seerr?.link_on_login !== false}
+              onChange={(checked: boolean) => updateSeerrSettings({ link_on_login: checked })}
+              label="Match Plex users to Seerr accounts automatically on sign-in"
+              testId="seerr-link-on-login"
+            />
+          </div>
+        </div>
+
+        <div className="lls-row">
+          <div className="lls-row-copy">
+            <p className="lls-row-title">Require a linked Seerr account</p>
+            <p className="lls-row-desc">
+              Block member requests if their Projectionist profile isn&rsquo;t linked to Seerr.
+            </p>
+          </div>
+          <div className="lls-row-actions">
+            <SettingsToggle
+              checked={Boolean(settings.seerr?.require_linked_user_for_requests)}
+              onChange={(checked: boolean) =>
+                updateSeerrSettings({ require_linked_user_for_requests: checked })
+              }
+              label="Require a linked Seerr account before submitting a request"
+              testId="seerr-require-linked-user"
+            />
+          </div>
+        </div>
+
+        <div className="lls-row">
+          <div className="lls-row-copy">
+            <p className="lls-row-title">Who can request</p>
+            <p className="lls-row-desc">Members below this see &ldquo;ask the owner&rdquo;.</p>
+          </div>
+          <div className="lls-row-actions">
+            <div className="lls-ptabs" aria-disabled="true">
+              <span className="lls-ptab">Owner</span>
+              <span className="lls-ptab is-on">Adults</span>
+              <span className="lls-ptab">Everyone</span>
+            </div>
+            <span className="lls-coming-soon">Coming soon</span>
+          </div>
+        </div>
+
+        <div className="lls-row">
+          <div className="lls-row-copy">
+            <p className="lls-row-title">Approve automatically</p>
+            <p className="lls-row-desc">Send straight to Sonarr or Radarr without holding.</p>
+          </div>
+          <div className="lls-row-actions">
+            <span className="lls-coming-soon">Coming soon</span>
+          </div>
+        </div>
+
+        <div className="lls-row">
+          <div className="lls-row-copy">
+            <p className="lls-row-title">Youth requests</p>
+            <p className="lls-row-desc">Always hold for an adult to approve.</p>
+          </div>
+          <div className="lls-row-actions">
+            <span className="lls-coming-soon">Coming soon</span>
+          </div>
+        </div>
+
+        <div className="lls-row">
+          <div className="lls-row-copy">
+            <p className="lls-row-title">Monthly limit per member</p>
+            <p className="lls-row-desc">Cap requests per household account each month.</p>
+          </div>
+          <div className="lls-row-actions">
+            <span className="lls-coming-soon">Coming soon</span>
+          </div>
+        </div>
+      </div>
     </section>
   );
 }

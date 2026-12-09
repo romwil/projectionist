@@ -1,4 +1,5 @@
 import { useState } from "react";
+import StatusPill from "../../components/kit/StatusPill";
 import { useConfirmModal } from "../../hooks/useConfirmModal";
 import useLiveChannelsAdmin, { type LiveChannelsAdminArgs } from "../../hooks/useLiveChannelsAdmin";
 import { getLiveChannelsStatus, refillLiveChannelsChannel } from "../../api/client";
@@ -12,6 +13,7 @@ export { LiveJobRail, LiveReadyBadge, LiveStatusCheck, isLiveChannelsLaunched } 
 
 type SettingsBag = {
   tunarr?: Record<string, unknown>;
+  live?: Record<string, unknown>;
   features?: Record<string, unknown>;
   [key: string]: unknown;
 };
@@ -27,9 +29,37 @@ type LiveAdminShared = {
   setSettings?: (next: unknown) => void;
 } & Record<string, unknown>;
 
+function builtFromLabel(ch: Record<string, unknown>): string {
+  const kind = String(ch.kind || ch.source_kind || ch.craft_kind || "").toLowerCase();
+  if (ch.collection_title) return `Collection · ${String(ch.collection_title)}`;
+  if (ch.show_title) return `Show · ${String(ch.show_title)}`;
+  if (ch.motif) return `Mood · ${String(ch.motif)}`;
+  if (ch.source_summary) return String(ch.source_summary);
+  if (kind) return kind.charAt(0).toUpperCase() + kind.slice(1);
+  return "Curated lineup";
+}
+
+function nowPlayingLabel(ch: Record<string, unknown>): string {
+  const np = ch.now_playing as Record<string, unknown> | undefined;
+  if (np?.title) return String(np.title);
+  if (ch.current_title) return String(ch.current_title);
+  if (ch.next_title) return `Up next: ${String(ch.next_title)}`;
+  return "On air";
+}
+
+function channelHealth(ch: Record<string, unknown>): { tone: "ok" | "warn"; label: string } {
+  const state = String(ch.health || ch.state || "").toLowerCase();
+  const count = Number(ch.program_count ?? ch.item_count ?? 1);
+  if (state === "thin" || state === "empty" || state === "error" || (Number.isFinite(count) && count <= 0)) {
+    return { tone: "warn", label: "Thin" };
+  }
+  return { tone: "ok", label: "On air" };
+}
+
 /**
- * Admin → Live Channels. Owns Live status, craft, publish, and engine jobs;
- * ConfigPage only passes shared settings helpers.
+ * Admin → Live Channels. Board summary (channels table + Filler/Schedule cards)
+ * above the full LiveChannelsStudio; "New channel" and "Edit" jump straight
+ * into the studio workspace.
  */
 export default function LiveChannelsSection(shared: LiveAdminShared) {
   const { confirm, modal } = useConfirmModal();
@@ -53,10 +83,26 @@ export default function LiveChannelsSection(shared: LiveAdminShared) {
     stationSettingsOpen,
     setStationSettingsOpen,
     setLiveChannelsTab,
+    liveBusy,
     setLiveBusy,
     setActionFeedback,
   } = props;
   const [stationCraftDraft, setStationCraftDraft] = useState<any | null>(null);
+
+  const channels: Array<Record<string, unknown>> = Array.isArray(liveChannelsStatus?.channels)
+    ? liveChannelsStatus.channels
+    : [];
+  const fillerPaths: string[] = Array.isArray(shared.settings?.live?.filler_paths)
+    ? (shared.settings?.live?.filler_paths as string[])
+    : [];
+  const padFlex = Boolean(shared.settings?.live?.pad_flex);
+
+  function scrollToStudio() {
+    const el = document.getElementById("live-studio-workspace");
+    if (el && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
 
   function openStationSettings(channelId: any) {
     if (stationSettingsOpen === channelId) {
@@ -95,23 +141,197 @@ export default function LiveChannelsSection(shared: LiveAdminShared) {
       );
       setLiveChannelsStatus(await getLiveChannelsStatus());
     } catch (error: unknown) {
-      setActionFeedback("live-channels", "error", ownerLiveText((error as { message?: string }).message), { block: "stations" });
+      setActionFeedback("live-channels", "error", ownerLiveText((error as { message?: string }).message), {
+        block: "stations",
+      });
     } finally {
       setLiveBusy(null);
     }
   }
 
+  async function handleRebuildAll() {
+    const first = channels[0];
+    const id = first ? first.id || first.channel_id : null;
+    if (id) {
+      await refillStation(id, first.name || first.title);
+      return;
+    }
+    setLiveChannelsTab("stations");
+    scrollToStudio();
+  }
+
+  function handleOpenNewChannel() {
+    setLiveChannelsTab("create");
+    scrollToStudio();
+  }
+
+  function handleEditFromTable(channelId: unknown) {
+    openStationSettings(channelId);
+    scrollToStudio();
+  }
+
+  function handleOpenSetup() {
+    setLiveChannelsTab("setup");
+    scrollToStudio();
+  }
+
   const advancedProps = { ...props, stationCraftDraft, setStationCraftDraft, refillStation };
+  const liveEnabled = Boolean(shared.settings?.features?.live_channels_enabled ?? liveChannelsStatus?.enabled);
 
   return (
     <>
-      <LiveChannelsStudio
-        {...props}
-        openStationSettings={openStationSettings}
-        refillStation={refillStation}
-        stationSettings={<LiveChannelsAdvanced {...advancedProps} panel="station" />}
-        advancedSetup={<LiveChannelsAdvanced {...advancedProps} panel="setup" />}
-      />
+      {liveEnabled ? (
+        <div className="lls-board-summary" data-testid="live-board-summary">
+          <div className="lls-top-bar">
+            <button
+              type="button"
+              className="ghost"
+              data-testid="live-board-rebuild"
+              disabled={Boolean(liveBusy)}
+              onClick={handleRebuildAll}
+            >
+              Rebuild now
+            </button>
+            <button
+              type="button"
+              className="primary"
+              data-testid="live-board-new-channel"
+              onClick={handleOpenNewChannel}
+            >
+              New channel
+            </button>
+          </div>
+
+          <section className="lls-card lls-card-mb" data-testid="live-channels-board-table">
+            <div className="lls-tbl-wrap">
+              <table className="lls-tbl">
+                <thead>
+                  <tr>
+                    <th style={{ width: 64 }} aria-label="Channel number" />
+                    <th>Channel</th>
+                    <th>Built from</th>
+                    <th>Now</th>
+                    <th>Health</th>
+                    <th aria-label="Actions" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {channels.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="lls-muted">
+                        No channels on air yet. Select &ldquo;New channel&rdquo; to build the first one.
+                      </td>
+                    </tr>
+                  ) : (
+                    channels.map((ch, idx) => {
+                      const id = String(ch.id || ch.channel_id || idx);
+                      const num = ch.number != null ? String(ch.number) : String(idx + 1);
+                      const name = String(ch.name || ch.title || `Channel ${num}`);
+                      const health = channelHealth(ch);
+                      return (
+                        <tr key={id} data-testid={`live-board-row-${id}`}>
+                          <td>
+                            <span className="lls-chn">{num}</span>
+                          </td>
+                          <td>
+                            <strong>{name}</strong>
+                          </td>
+                          <td className="lls-muted">{builtFromLabel(ch)}</td>
+                          <td className="lls-muted">{nowPlayingLabel(ch)}</td>
+                          <td>
+                            <StatusPill tone={health.tone}>{health.label}</StatusPill>
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              className="ghost"
+                              data-testid={`live-board-edit-${id}`}
+                              onClick={() => handleEditFromTable(id)}
+                            >
+                              Edit
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <div className="lls-g2 lls-card-mb" data-testid="live-board-cards">
+            <section className="lls-card">
+              <h3 className="lls-ch">Filler</h3>
+              <div className="lls-row">
+                <div className="lls-row-copy">
+                  <p className="lls-row-title">Filler between programmes</p>
+                  <p className="lls-row-desc">
+                    {fillerPaths.length > 0
+                      ? fillerPaths.join(", ")
+                      : "Folder of short clips, ads and bumpers."}
+                  </p>
+                </div>
+                <div className="lls-row-actions">
+                  <button
+                    type="button"
+                    className="ghost"
+                    data-testid="live-board-filler-open"
+                    onClick={handleOpenSetup}
+                  >
+                    Configure
+                  </button>
+                </div>
+              </div>
+              <div className="lls-row">
+                <div className="lls-row-copy">
+                  <p className="lls-row-title">Bumpers and station IDs</p>
+                  <p className="lls-row-desc">
+                    {padFlex ? "Padding between programmes is on." : "Play short clips between programmes."}
+                  </p>
+                </div>
+                <div className="lls-row-actions">
+                  <StatusPill tone={padFlex ? "ok" : "mut"}>
+                    {padFlex ? "On" : "Off"}
+                  </StatusPill>
+                </div>
+              </div>
+            </section>
+
+            <section className="lls-card">
+              <h3 className="lls-ch">Schedule</h3>
+              <div className="lls-row">
+                <div className="lls-row-copy">
+                  <p className="lls-row-title">Nightly rebuild</p>
+                  <p className="lls-row-desc">Refresh lineups while nobody&rsquo;s watching.</p>
+                </div>
+                <div className="lls-row-actions">
+                  <span className="lls-coming-soon">Coming soon</span>
+                </div>
+              </div>
+              <div className="lls-row">
+                <div className="lls-row-copy">
+                  <p className="lls-row-title">Youth-safe channels</p>
+                  <p className="lls-row-desc">Hide adult channels from youth accounts.</p>
+                </div>
+                <div className="lls-row-actions">
+                  <span className="lls-coming-soon">Coming soon</span>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      ) : null}
+
+      <div id="live-studio-workspace">
+        <LiveChannelsStudio
+          {...props}
+          openStationSettings={openStationSettings}
+          refillStation={refillStation}
+          stationSettings={<LiveChannelsAdvanced {...advancedProps} panel="station" />}
+          advancedSetup={<LiveChannelsAdvanced {...advancedProps} panel="setup" />}
+        />
+      </div>
       {modal}
     </>
   );
