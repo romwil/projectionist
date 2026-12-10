@@ -508,6 +508,34 @@ class RouteTests(unittest.TestCase):
         finally:
             health_mod._MONITOR = None
 
+    def test_logo_upload_and_cached_serving(self) -> None:
+        self._enable()
+        self.client.post("/api/admin/live-ota/tuners", json={"address": self.tuner.host})
+        channel = self.client.get("/api/admin/live-ota/channels").json()["channels"][0]
+        self.assertIsNone(channel["logo_src"])
+        png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+        bad = self.client.post(
+            f"/api/admin/live-ota/channels/{channel['id']}/logo", files={"file": ("x.svg", b"<svg/>", "image/svg+xml")}
+        )
+        self.assertEqual(bad.status_code, 400)
+        up = self.client.post(f"/api/admin/live-ota/channels/{channel['id']}/logo", files={"file": ("l.png", png, "image/png")})
+        self.assertEqual(up.status_code, 200, up.text)
+        served = self.client.get(up.json()["logo_src"])
+        self.assertEqual(served.status_code, 200)
+        self.assertEqual(served.content, png)
+        self.assertEqual(served.headers["content-type"], "image/png")
+        again = self.client.get("/api/admin/live-ota/channels").json()["channels"][0]
+        self.assertTrue(again["logo_uploaded"])
+        self.assertIn("logo_url", again["edited_fields"])
+
+    def test_streams_panel_fields(self) -> None:
+        self._enable()
+        data = self.client.get("/api/admin/live-ota/streams").json()
+        self.assertEqual(data["max_encoders"], 2)
+        self.assertEqual(data["profile"], "balanced")
+        self.client.patch("/api/admin/live-ota/settings", json={"profile": "full_motion"})
+        self.assertEqual(self.client.get("/api/admin/live-ota/streams").json()["profile"], "full_motion")
+
     def test_off_by_default_then_adopt_list_and_edit(self) -> None:
         self.assertEqual(self.client.get("/api/admin/live-ota/tuners").status_code, 404)
         self._enable()

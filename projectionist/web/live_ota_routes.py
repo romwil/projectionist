@@ -11,7 +11,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -256,7 +256,15 @@ class ChannelEdit(BaseModel):
 
 
 def _admin_channel(channel: Dict[str, Any]) -> Dict[str, Any]:
-    """Lineup row for Admin. Tuner stream paths are never included."""
+    """Lineup row for Admin. Tuner stream paths are never included.
+
+    ``logo_src`` is the cached copy to show; ``logo_url`` is what the owner set.
+    """
+    from projectionist.live_ota.logos import UPLOAD_PREFIX, public_logo_path
+
+    logo = str(channel.get("logo_url") or "")
+    channel["logo_src"] = public_logo_path(channel["id"], logo) if logo else None
+    channel["logo_uploaded"] = logo.startswith(UPLOAD_PREFIX)
     return channel
 
 
@@ -332,6 +340,52 @@ def live_ota_patch_channels(edits: List[ChannelEdit], user=Depends(require_role(
     return {"changed": changed}
 
 
+# ── Logos ──────────────────────────────────────────────────────────────────
+
+
+@router.get("/api/live-ota/logos/{channel_id}")
+def live_ota_logo(channel_id: str, user=Depends(get_current_user_dep)) -> FileResponse:
+    """A channel's logo from the server's cache; the device URL never reaches the browser."""
+    del user
+    settings = _require_enabled()
+    from projectionist.live_ota.logos import LogoError, logo_file, media_type
+
+    channel = store.get_channel(_db(), channel_id)
+    if channel is None or not channel.get("logo_url"):
+        raise HTTPException(status_code=404, detail="No logo.")
+    try:
+        path = logo_file(
+            _db(), channel, _data_dir(), allow_public=bool(settings.live_ota.allow_public_addresses)
+        )
+    except LogoError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    return FileResponse(
+        path,
+        media_type=media_type(path),
+        headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+@router.post("/api/admin/live-ota/channels/{channel_id}/logo")
+async def live_ota_upload_logo(
+    channel_id: str, file: UploadFile = File(...), user=Depends(require_role("owner"))
+) -> Dict[str, Any]:
+    """Upload a channel logo (PNG, JPEG, GIF or WebP, up to 512 KB). A scan never replaces it."""
+    _require_enabled()
+    from projectionist.live_ota.logos import MAX_UPLOAD_BYTES, LogoError, public_logo_path, save_upload
+
+    if store.get_channel(_db(), channel_id) is None:
+        raise HTTPException(status_code=404, detail="No such channel.")
+    data = await file.read(MAX_UPLOAD_BYTES + 1)
+    try:
+        value = save_upload(_data_dir(), channel_id, data)
+    except LogoError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    store.patch_channels(_db(), [{"id": channel_id, "logo_url": value}])
+    audit(_db(), "live_ota.logo_upload", actor_id=user.id, target_id=channel_id)
+    return {"ok": True, "logo_src": public_logo_path(channel_id, value)}
+
+
 # ── Streams (viewer media + owner panel) ───────────────────────────────────
 
 _MEDIA_TYPES = {".m3u8": "application/vnd.apple.mpegurl", ".m4s": "video/iso.segment", ".mp4": "video/mp4"}
@@ -388,15 +442,26 @@ def live_ota_streams(user=Depends(require_role("owner"))) -> Dict[str, Any]:
             names[str(row.get("id"))] = str(row.get("display_name") or "")
     except Exception:  # noqa: BLE001 - names are a nicety
         names = {}
+    channels = {c["id"]: c for c in store.list_channels(_db())}
+    tuners = {str(t["id"]): str(t.get("name") or "") for t in store.list_tuners(_db())}
     for stream in streams:
         for viewer in stream["viewers"]:
             viewer["name"] = names.get(str(viewer["user_id"]), "")
+        channel = channels.get(stream["channel_id"]) or {}
+        stream["channel_name"] = channel.get("name") or ""
+        stream["display_number"] = channel.get("display_number") or stream["guide_number"]
+        stream["tuner_name"] = tuners.get(str(stream["tuner_id"]), "")
+        uptime = max(1, int(stream.get("uptime_s") or 0))
+        stream["mbps_in"] = round(int(stream.get("bytes_in") or 0) * 8 / uptime / 1_000_000, 1)
     from projectionist.live_ota.sweep import peek_sweeper
 
     sweeper = peek_sweeper()
+    settings = _settings()
     return {
         "streams": streams,
         "encoders": sum(len(s["qualities"]) for s in streams),
+        "max_encoders": settings.live_ota.max_concurrent_streams,
+        "profile": settings.live_ota.profile,
         "psip_sweep": sweeper.status() if sweeper else None,
     }
 

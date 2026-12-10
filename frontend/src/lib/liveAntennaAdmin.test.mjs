@@ -9,6 +9,9 @@ import {
   filterAntennaLineup,
   hdChannelIds,
   subchannelIds,
+  antennaLogoInitials,
+  formatStreamUptime,
+  streamViewersLabel,
 } from "./liveAntennaAdmin.ts";
 
 const ch = (id, number, extra = {}) => ({
@@ -49,4 +52,18 @@ describe("antenna lineup helpers", () => {
     assert.equal(antennaSignal(ch("x", "1.1", { sources: [] })), null);
     assert.equal(antennaFormat(lineup[0]), "HD · H.264 · AC-3");
   });
+});
+
+it("logo initials, stream uptime and viewers", () => {
+  assert.equal(antennaLogoInitials({ callsign: "KAAA-HD" }), "KA");
+  assert.equal(antennaLogoInitials({ name: "", display_number: "6.1" }), "6.1");
+  assert.equal(formatStreamUptime(40), "40 s");
+  assert.equal(formatStreamUptime(12 * 60), "12 min");
+  assert.equal(formatStreamUptime(3900), "1 h 05 min");
+  const label = { high: "High", medium: "Medium" };
+  assert.equal(
+    streamViewersLabel([{ name: "Sam", quality: "high" }, { name: "", quality: "medium", remote: true }], label),
+    "Sam (High), A member away (Medium)",
+  );
+  assert.equal(streamViewersLabel([], label), "Nobody (stopping)");
 });

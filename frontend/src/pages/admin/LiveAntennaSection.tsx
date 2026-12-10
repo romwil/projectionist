@@ -17,6 +17,8 @@ import {
   startAntennaScan,
 } from "../../api/client";
 import StatusPill from "../../components/kit/StatusPill";
+import LiveAntennaLogo from "./LiveAntennaLogo";
+import LiveAntennaStreams from "./LiveAntennaStreams";
 import { useConfirmModal } from "../../hooks/useConfirmModal";
 import {
   antennaFilterCounts,
@@ -407,7 +409,8 @@ export default function LiveAntennaSection() {
                       <td>
                         <span className="ant-num">{channel.display_number}</span>
                       </td>
-                      <td>
+                      <td className="ant-ch-cell">
+                        <LiveAntennaLogo channel={channel} onSaved={load} onError={setError} />
                         {editing?.id === channel.id ? (
                           <input
                             className="lls-inp ant-name-inp"
@@ -659,6 +662,7 @@ export default function LiveAntennaSection() {
           ) : null}
         </section>
       </div>
+      <LiveAntennaStreams />
     </div>
   );
 }

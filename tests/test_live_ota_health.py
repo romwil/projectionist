@@ -209,5 +209,27 @@ class HealthTests(unittest.TestCase):
         self.assertEqual(cell["epg"]["state"], "warn")
 
 
+class FullMotionTests(unittest.TestCase):
+    def test_profile_reaches_new_encoders(self) -> None:
+        from projectionist.config_store import LiveOtaSettings
+        from projectionist.live_ota.antenna import configure_hub
+
+        with tempfile.TemporaryDirectory() as tmp:
+            spawned: List[list] = []
+
+            def spawn(args, out):
+                spawned.append(args)
+                return FakeEncoder(args, out)
+
+            hub = StreamHub(Path(tmp), open_source=FakeReader, spawn_encoder=spawn, clock=Clock(), sleep=lambda s: None, start_threads=False)
+            configure_hub(hub, LiveOtaSettings(profile="full_motion"))
+            hub.tune("ota:a", [cand()], user_id="u1")
+            self.assertIn("bwdif=mode=send_field", " ".join(spawned[0]))
+            self.assertEqual(spawned[0][spawned[0].index("-fpsmax") + 1], "60")
+            configure_hub(hub, LiveOtaSettings(profile="balanced"))
+            hub.tune("ota:a", [cand()], user_id="u2", quality="medium")
+            self.assertEqual(spawned[1][spawned[1].index("-fpsmax") + 1], "30")
+
+
 if __name__ == "__main__":
     unittest.main()

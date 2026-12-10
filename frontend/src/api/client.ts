@@ -1666,13 +1666,33 @@ export async function getAntennaChannels() {
 }
 
 export async function patchAntennaChannels(
-  edits: { id: string; enabled?: boolean; name?: string; display_number?: string }[],
+  edits: { id: string; enabled?: boolean; name?: string; display_number?: string; logo_url?: string }[],
 ) {
   return api("/admin/live-ota/channels", { method: "PATCH", body: JSON.stringify(edits) });
 }
 
 export async function getAntennaStreams() {
   return api("/admin/live-ota/streams");
+}
+
+/** Upload an antenna channel logo (PNG, JPEG, GIF or WebP, up to 512 KB). */
+export async function uploadAntennaLogo(channelId: string, file: File) {
+  const body = new FormData();
+  body.append("file", file);
+  const response = await fetch(`${API}/admin/live-ota/channels/${encodeURIComponent(channelId)}/logo`, {
+    method: "POST",
+    credentials: "include",
+    body,
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    throwApiError(text, response.statusText, response.status);
+  }
+  return (await response.json()) as { ok: boolean; logo_src: string };
+}
+
+export async function stopAntennaStream(streamId: string) {
+  return api(`/admin/live-ota/streams/${encodeURIComponent(streamId)}`, { method: "DELETE" });
 }
 
 /** Live guide tuner strip (members): tuner use and guide depth, never viewer names. */
