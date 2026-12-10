@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+## [1.50.2] — 2026-12-10
+
+Titles open much faster, in the mini detail drawer and on the full title page.
+
+### Highlights
+
+- **Titles open fast.** Selecting a title now shows its poster and name straight away, and the full details follow in well under a second instead of several seconds.
+- **Back is instant.** Going back to a title you just looked at, or opening its full page from the drawer, now appears at once and refreshes quietly in the background.
+
+### Fixed
+
+- **Title detail hot path (#496).** 4K/HDR badges no longer parse the whole playability report on every title request; a `rating_key` index is built at startup and rebuilt only when the report file changes (~1.1 s → under 1 ms per request). Plot-knowledge facet lookups now stay on `idx_facets_item` (`+facet_type`), ~350 ms → ~1 ms per lookup, which also speeds library rails.
+
+### Changed
+
+- **Mini detail paints from the card (#496).** The drawer renders the card's poster, title and year while the detail loads, and its code chunk is prefetched when the page is idle.
+- **Session title cache (#496).** `useTitleDetail` keeps the last 40 titles in memory and refreshes them with one enriched request; deletes clear it and a 404 drops the stale entry.
+
+### Verification
+
+- New `tests/test_title_detail_load_perf.py` and `frontend/src/lib/titleDetailCache.test.mjs`; e2e `explore-mini-detail-delete` and `title-detail` specs pass; timings measured on QA `:8792`.
+
 ## [1.50.1] — 2026-12-09
 
 Fixes for automatic Plex webhooks, Holiday Live channels, Live channel settings and refills, Admin switches and icons, and immediate rail updates after deleting media.
