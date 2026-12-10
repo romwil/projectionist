@@ -1,6 +1,38 @@
 {
-  "generated_at": "2026-12-10T08:19:28Z",
+  "generated_at": "2026-12-10T15:40:24Z",
   "releases": [
+    {
+      "version": "1.52.0",
+      "date": "2026-12-10",
+      "summary": "Live Antenna (phase 1, off by default) plus everything in 1.51.0, which was not released on its own: Brand v2, faster title pages, and the Plex start-at-0:00 fix.",
+      "highlights": [
+        "**Everything from 1.51.0.** The Brand v2 look across every screen and email, title pages that open faster, and Start over that begins cleanly at 0:00.",
+        "**Live Antenna, ready to try.** Households with an HDHomeRun tuner can put over-the-air channels in the Live Guide beside Projectionist channels, with broadcast numbers, a source filter, and a guide from the broadcast signal. It is off by default; an owner turns it on and sets it up in Admin → Live → Antenna."
+      ],
+      "sections": [
+        {
+          "title": "Added",
+          "bullets": [
+            "**Live Antenna hub and blended guide (#495).** One tuner feed shared by everyone watching the same channel, per-viewer stream tokens, tuner and stream limits with a clear \"all tuners busy\" answer, broadcast (PSIP) guide sweep, and antenna rows blended into `/api/live-channels/guide` with `source`, `number_display`, `sort_key` and `affiliate`. Behind `features.live_ota_enabled`.",
+            "**Live Guide and player for antenna channels (#499).** All · Projectionist · Antenna source filter (shown only when both have channels, remembered per member, `F` to cycle), source icons and broadcast numbers, \"Live broadcast\" cells for channels without a guide, the tuners-busy sheet with Join, and the player hands its tuner back when you stop.",
+            "**Admin → Live → Antenna (#500).** Find and adopt a tuner, scan, lineup editor (filters, bulk on/off, rename, guide match, signal, format), tuner card, and guide status. `GET /api/admin/live-ota/channels` adds `guide` per channel and `counts.no_guide`."
+          ]
+        },
+        {
+          "title": "Fixed",
+          "bullets": [
+            "**Holiday Live channel test clock pin.** `tests/test_holiday_live_channel.py` pins the clock the holiday sync reads, ending an intermittent CI failure."
+          ]
+        },
+        {
+          "title": "Verification",
+          "bullets": [
+            "CI on #500 (carrying #495 and #499) green: full pytest with coverage over 74%, frontend unit and build, Playwright e2e, Public tree, gitleaks, semgrep, docker-smoke.",
+            "Security review of the antenna auth and stream routes: no exploitable issues (comment on #500)."
+          ]
+        }
+      ]
+    },
     {
       "version": "1.51.0",
       "date": "2026-12-10",
