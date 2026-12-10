@@ -12,6 +12,7 @@ import {
   startPlexPinLogin,
 } from "../api/client";
 import BrandLamp from "../components/BrandLamp";
+import AuthHostStrip from "../components/auth/AuthHostStrip";
 import ProjectorIllustration from "../components/brand/ProjectorIllustration";
 import { applyUiTheme, loadStoredUiTheme } from "../lib/uiPrefs";
 import { resolveDefaultHome } from "../lib/defaultHome";
@@ -359,7 +360,7 @@ export default function LoginPage() {
     <div className="au" data-testid="login-page">
       <aside className="au-l" aria-label="Projectionist" data-testid="auth-signin-brand">
         <div className={`au-art${error ? " au-art--error" : ""}`}>
-          <ProjectorIllustration width={440} />
+          <ProjectorIllustration width={440} auth />
         </div>
         <div className="au-wm">
           <span className="au-wm-mark" aria-hidden="true">
@@ -387,6 +388,7 @@ export default function LoginPage() {
       <main id="main" tabIndex={-1} className="au-r">
         <div className="au-card" data-testid="auth-signin-card">
           <h1 className="au-h">Sign in</h1>
+          <AuthHostStrip />
           <p className="au-s">{subtitle}</p>
 
           {error ? (

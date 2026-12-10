@@ -41,10 +41,12 @@ import {
 import LiveGuidePreview from "./LiveGuidePreview";
 import { LiveSourceIcon } from "./LiveSourceFilter";
 import LiveProgramSheet from "./LiveProgramSheet";
+import LiveTunerStrip from "./LiveTunerStrip";
 import LiveProgramHoverCard, {
   type LiveProgramHoverAnchor,
   type LiveProgramHoverKind,
 } from "./LiveProgramHoverCard";
+import type { LiveTunerStripData } from "../../lib/liveTunerStrip";
 
 const LONG_PRESS_MS = 480;
 
@@ -104,6 +106,8 @@ export type LiveGuideProps = {
   jumpSignal?: number;
   /** Both sources have channels: source icons and the wider channel column (live-antenna boards). */
   showSources?: boolean;
+  /** Optional real antenna tuner telemetry; hidden when absent. */
+  tunerStatus?: LiveTunerStripData | null;
 };
 
 type GuideHover = {
@@ -131,6 +135,7 @@ export default function LiveGuide({
   onBackFullscreen,
   jumpSignal = 0,
   showSources = false,
+  tunerStatus = null,
 }: LiveGuideProps) {
   const gridRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -592,6 +597,20 @@ export default function LiveGuide({
                     const pad = Boolean(program.isFlex || program.is_flex);
                     const noGuide = Boolean(program.isLiveBroadcast);
                     const hairline = !noGuide && (pad || isHairlineGuideFiller(program));
+                    const startSec = Number(program.start);
+                    const stopSec = Number(program.stop ?? program.ends_at);
+                    const nowSec = nowMs / 1000;
+                    const isAiringNow =
+                      Number.isFinite(startSec) &&
+                      Number.isFinite(stopSec) &&
+                      startSec <= nowSec &&
+                      stopSec > nowSec;
+                    const isCurrent =
+                      !hairline &&
+                      isAiringNow &&
+                      (watching && watchingChannelId
+                        ? channel.id === watchingChannelId
+                        : row === focusRow);
                     return (
                       <button
                         key={key}
@@ -599,7 +618,9 @@ export default function LiveGuide({
                         role="gridcell"
                         className={`live-guide-cell${focused ? " is-focused" : ""}${
                           key === selectedProgramKey ? " is-selected" : ""
-                        }${pad ? " is-flex" : ""}${hairline ? " is-hairline" : ""}${noGuide ? " is-no-guide" : ""}${
+                        }${isCurrent ? " is-current" : ""}${pad ? " is-flex" : ""}${
+                          hairline ? " is-hairline" : ""
+                        }${noGuide ? " is-no-guide" : ""}${
                           timeRange.startsWith("◂") ? " is-ongoing" : ""
                         } is-${size}`}
                         style={style}
@@ -650,13 +671,14 @@ export default function LiveGuide({
                         data-testid={noGuide ? "live-cell-no-guide" : "live-guide-cell"}
                         data-guide-cell={`${row}:${col}`}
                         data-hairline={hairline ? "true" : undefined}
+                        data-current={isCurrent ? "true" : undefined}
                         data-size={size}
                         aria-label={accessibleName || undefined}
                         title={
                           noGuide
                             ? "Live broadcast · No guide for this channel"
                             : hairline
-                            ? "Between programmes"
+                            ? "Filler"
                             : [title, episodeLabel, timeRange].filter(Boolean).join(" · ")
                         }
                       >
@@ -675,12 +697,23 @@ export default function LiveGuide({
                           <>
                             <span className="live-guide-cell-hairline" aria-hidden="true" />
                             {spanWidth >= 64 ? (
-                              <span className="live-guide-cell-pad-label">Between programmes</span>
+                              <span className="live-guide-cell-pad-label">Filler</span>
                             ) : null}
                           </>
                         ) : size === "sliver" ? null : (
                           <>
-                            <span className="live-guide-cell-title">{title}</span>
+                            <span className="live-guide-cell-head">
+                              <span className="live-guide-cell-title">{title}</span>
+                              {isCurrent && size === "full" && spanWidth >= 140 ? (
+                                <span
+                                  className="live-tally is-on"
+                                  data-testid="live-guide-cell-tally"
+                                >
+                                  <i aria-hidden="true" />
+                                  LIVE
+                                </span>
+                              ) : null}
+                            </span>
                             {size === "full" && timeRange ? (
                               <span className="live-guide-cell-time" data-testid="live-guide-cell-time">
                                 {timeRange}
@@ -709,6 +742,8 @@ export default function LiveGuide({
           </div>
         </div>
       </div>
+
+      <LiveTunerStrip data={tunerStatus} />
 
       {compact ? (
         <LiveProgramHoverCard

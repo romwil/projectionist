@@ -14,11 +14,11 @@
   gap: var(--space-7);
   height: var(--shell-bar-h);
   padding: 0 var(--space-7);
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
-  -webkit-backdrop-filter: blur(20px) saturate(1.4);
-  backdrop-filter: blur(20px) saturate(1.4);
-  border-bottom: 1px solid var(--border-subtle);
-  color: var(--text);
+  background: color-mix(in srgb, var(--pj-bg) 92%, transparent);
+  -webkit-backdrop-filter: blur(var(--pj-glass-blur, 24px)) saturate(var(--pj-glass-saturate, 1.3));
+  backdrop-filter: blur(var(--pj-glass-blur, 24px)) saturate(var(--pj-glass-saturate, 1.3));
+  border-bottom: 1px solid var(--pj-line);
+  color: var(--pj-text);
 }
 
 /* Layout duties the old bar carried: never shrink in Chat's flex column, span
@@ -99,14 +99,19 @@
   padding: 0 var(--space-3);
   font-size: var(--text-md);
   font-weight: 500;
-  color: var(--muted);
+  color: var(--pj-text2);
   text-decoration: none;
   white-space: nowrap;
+  transition: color var(--pj-dur-quick, 160ms) var(--pj-ease, ease);
 }
 
 .shell-tab:hover,
 .shell-tab.is-active {
-  color: var(--text);
+  color: var(--pj-text);
+}
+
+.shell-tab.is-active {
+  font-weight: 600;
 }
 
 .shell-tab.is-active::after {
@@ -116,8 +121,8 @@
   right: var(--space-3);
   bottom: -1px;
   height: 2px;
-  border-radius: 2px;
-  background: var(--accent);
+  border-radius: 1px;
+  background: var(--accent-line);
 }
 
 .shell-tab:focus-visible,
@@ -131,7 +136,7 @@
 
 .shell-tab:focus-visible {
   outline-offset: -6px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--pj-r1);
 }
 
 /* ---- right cluster ---- */
@@ -149,27 +154,40 @@
   height: 36px;
   padding: 0 var(--space-4) 0 var(--space-3);
   border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--border);
-  color: var(--text);
-  font-family: inherit;
+  border-radius: var(--pj-r2);
+  background: var(--pj-s1);
+  box-shadow: inset 0 0 0 1px var(--pj-field);
+  color: var(--pj-text);
+  font-family: var(--pj-font-ui);
   font-size: var(--text-sm);
-  font-weight: 500;
+  font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
+  transition:
+    background var(--pj-dur-quick, 160ms) var(--pj-ease, ease),
+    box-shadow var(--pj-dur-quick, 160ms) var(--pj-ease, ease),
+    color var(--pj-dur-quick, 160ms) var(--pj-ease, ease);
 }
 
 .shell-ask .material-symbols-outlined {
   font-size: 18px;
-  color: var(--accent-ink);
+  color: var(--pj-text2);
 }
 
-.shell-ask:hover,
+.shell-ask:hover {
+  background: var(--pj-s2);
+  color: var(--pj-text);
+}
+
 .shell-ask.is-active {
-  background: var(--surface-raised);
-  color: var(--text);
+  background: var(--pj-s2);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+  color: var(--pj-text);
+}
+
+.shell-ask.is-active .material-symbols-outlined {
+  color: var(--pj-ink);
 }
 
 .shell-icon-button {
@@ -177,32 +195,39 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--radius-round);
-  color: var(--muted);
+  width: 38px;
+  height: 38px;
+  border-radius: var(--pj-r2);
+  color: var(--pj-text2);
   text-decoration: none;
+  transition:
+    background var(--pj-dur-quick, 160ms) var(--pj-ease, ease),
+    color var(--pj-dur-quick, 160ms) var(--pj-ease, ease);
 }
 
 .shell-icon-button .material-symbols-outlined {
-  font-size: 22px;
+  font-size: 21px;
 }
 
 .shell-icon-button:hover,
 .shell-icon-button.is-active {
-  color: var(--text);
-  background: var(--surface-2);
+  color: var(--pj-text);
+  background: var(--pj-s2);
+}
+
+.shell-icon-button.is-active {
+  box-shadow: inset 0 0 0 1px var(--pj-line);
 }
 
 .shell-dot {
   position: absolute;
-  top: 9px;
-  right: 10px;
-  width: 8px;
-  height: 8px;
+  top: 8px;
+  right: 9px;
+  width: 7px;
+  height: 7px;
   border-radius: var(--radius-round);
-  background: var(--accent);
-  box-shadow: 0 0 0 2px var(--bg);
+  background: var(--pj-accent);
+  box-shadow: 0 0 0 2px var(--pj-bg);
 }
 
 /* ---- avatar + account menu ---- */
@@ -228,11 +253,12 @@
   width: 34px;
   height: 34px;
   border-radius: var(--radius-round);
-  background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px var(--border);
-  color: var(--accent-ink);
+  background: var(--pj-s2);
+  box-shadow: inset 0 0 0 1px var(--pj-field);
+  color: var(--pj-text);
+  font-family: var(--pj-font-ui);
   font-size: var(--text-sm);
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1;
 }
 
@@ -243,7 +269,7 @@
 }
 
 .shell-avatar-button.is-open .shell-avatar {
-  box-shadow: 0 0 0 2px var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-line);
 }
 
 .account-menu {
@@ -254,10 +280,10 @@
   box-sizing: border-box;
   width: 280px;
   padding: var(--space-2);
-  border-radius: var(--radius-lg);
-  background: var(--surface-raised);
-  box-shadow: var(--shadow-3), inset 0 0 0 1px var(--border);
-  color: var(--text);
+  border-radius: var(--pj-r3);
+  background: var(--pj-s1);
+  box-shadow: var(--pj-e2-shadow), inset 0 0 0 1px var(--pj-line);
+  color: var(--pj-text);
   text-align: left;
 }
 
@@ -274,19 +300,25 @@
 
 .account-menu-name {
   display: block;
-  font-weight: 600;
+  font-weight: 700;
+  color: var(--pj-text);
 }
 
 .account-menu-role {
   display: block;
+  margin-top: 2px;
+  font-family: var(--pj-font-mono);
   font-size: var(--text-xs);
-  color: var(--muted);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--pj-text2);
 }
 
 .account-menu-sep {
   height: 1px;
   margin: var(--space-2);
-  background: var(--border-subtle);
+  background: var(--pj-line);
 }
 
 .account-menu-item {
@@ -298,9 +330,9 @@
   height: 40px;
   padding: 0 var(--space-3);
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--pj-r2);
   background: none;
-  color: var(--text);
+  color: var(--pj-text);
   font: inherit;
   font-size: var(--text-md);
   text-align: left;
@@ -310,18 +342,23 @@
 
 .account-menu-item .material-symbols-outlined {
   font-size: 20px;
-  color: var(--muted);
+  color: var(--pj-text2);
 }
 
 .account-menu-item:hover,
 .account-menu-item:focus-visible {
-  background: var(--surface-2);
+  background: var(--pj-s2);
   outline: none;
 }
 
 .account-menu-plain {
   padding-left: calc(var(--space-3) + 20px + var(--space-3));
-  color: var(--muted);
+  color: var(--pj-text2);
+}
+
+.account-menu-plain:hover,
+.account-menu-plain:focus-visible {
+  color: var(--pj-text);
 }
 
 .account-menu-lights {
@@ -336,26 +373,28 @@
   display: inline-flex;
   margin-left: auto;
   padding: 2px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  border-radius: var(--pj-r-pill);
+  background: var(--pj-s2);
+  box-shadow: inset 0 0 0 1px var(--pj-line);
 }
 
 .account-menu-seg button {
   padding: 3px var(--space-3);
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--pj-r-pill);
   background: none;
-  color: var(--muted);
+  color: var(--pj-text2);
   font: inherit;
   font-size: var(--text-xs);
+  font-weight: 500;
   cursor: pointer;
 }
 
 .account-menu-seg button.is-on {
-  background: var(--surface-raised);
-  box-shadow: inset 0 0 0 1px var(--border);
-  color: var(--text);
+  background: var(--pj-s1);
+  box-shadow: inset 0 0 0 1px var(--pj-field);
+  color: var(--pj-text);
+  font-weight: 700;
 }
 
 .account-menu-seg button:focus-visible {
@@ -375,7 +414,7 @@
   inset: 0;
   border: 0;
   padding: 0;
-  background: var(--scrim-3);
+  background: var(--pj-scrim);
   cursor: default;
 }
 
@@ -389,7 +428,7 @@
   max-height: 85vh;
   overflow-y: auto;
   padding: var(--space-2) var(--space-2) calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
-  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  border-radius: var(--pj-r3) var(--pj-r3) 0 0;
 }
 
 .account-menu-sheet .account-menu-item {
@@ -401,8 +440,8 @@
   width: 36px;
   height: 4px;
   margin: var(--space-1) auto var(--space-2);
-  border-radius: var(--radius-pill);
-  background: var(--border);
+  border-radius: var(--pj-r-pill);
+  background: var(--pj-field);
 }
 
 /* ---- page header (AppShell page bar) ---- */
@@ -413,24 +452,26 @@
   gap: var(--space-4);
   /* The boards' page inset: 32 px from the top bar (design/boards/app-shell, library, search). */
   padding: var(--space-7) var(--space-7) var(--space-4);
-  border-bottom: 0;
+  border-bottom: 1px solid var(--pj-line);
 }
 
 .app-shell-page-eyebrow {
-  margin: 0 0 var(--space-1);
+  margin: 0 0 var(--space-2);
+  font-family: var(--pj-font-ui);
   font-size: var(--text-xs);
-  font-weight: 600;
-  letter-spacing: 0.16em;
+  font-weight: 700;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--accent-ink);
+  color: var(--pj-text2);
 }
 
 .app-shell-page-titles h1 {
   margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--text-2xl);
-  font-weight: 600;
-  line-height: var(--leading-tight);
+  font-family: var(--pj-font-display);
+  font-size: clamp(32px, 3vw, 44px);
+  font-weight: 700;
+  line-height: 0.95;
+  letter-spacing: -0.005em;
 }
 
 .app-shell-page-actions {
@@ -445,7 +486,7 @@
     gap: var(--space-2);
     height: calc(var(--shell-bar-h-phone) + env(safe-area-inset-top, 0px));
     padding: env(safe-area-inset-top, 0px) var(--space-4) 0;
-    background: color-mix(in srgb, var(--bg) 90%, transparent);
+    background: color-mix(in srgb, var(--pj-bg) 94%, transparent);
   }
 
   .shell-brand .projectionist-brand-wordmark {
@@ -503,8 +544,8 @@
     box-sizing: border-box;
     height: calc(var(--shell-tabbar-h) + env(safe-area-inset-bottom, 0px));
     padding-bottom: env(safe-area-inset-bottom, 0px);
-    background: color-mix(in srgb, var(--surface) 94%, transparent);
-    border-top: 1px solid var(--border-subtle);
+    background: color-mix(in srgb, var(--pj-s1) 96%, transparent);
+    border-top: 1px solid var(--pj-line);
   }
 
   /* Give the page room so content isn't hidden behind the fixed bar. */
@@ -522,7 +563,7 @@
   min-height: var(--tap-min);
   min-width: 0;
   padding: 0;
-  color: var(--muted);
+  color: var(--pj-text2);
   font-weight: 500;
   text-decoration: none;
   -webkit-tap-highlight-color: transparent;
@@ -530,17 +571,16 @@
 }
 
 .primary-bottom-nav-item.is-active {
-  color: var(--accent-ink);
+  color: var(--pj-ink);
+  font-weight: 600;
 }
 
 .primary-bottom-nav-icon {
   font-size: 24px;
 }
 
-/* The board fills the active icon. The shipped icon subset is static (no FILL
-   axis), so the active tab is shown by colour alone until the subset grows. */
-.primary-bottom-nav-item.is-ask .primary-bottom-nav-icon {
-  color: var(--accent-ink);
+.primary-bottom-nav-item.is-ask.is-active .primary-bottom-nav-icon {
+  color: var(--pj-ink);
 }
 
 /* The board draws 11px; VIS-004 sets a 12px floor, so the label uses --text-xs. */

@@ -549,7 +549,7 @@
   right: 0;
   min-width: 180px;
   padding: 10px;
-  border-radius: 12px;
+  border-radius: var(--pj-r3);
   border: 1px solid var(--border);
   background: color-mix(in srgb, var(--surface-raised) 98%, transparent);
   box-shadow: 0 12px 32px color-mix(in srgb, var(--bg) 45%, transparent);

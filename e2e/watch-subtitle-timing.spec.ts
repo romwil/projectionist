@@ -147,10 +147,21 @@ async function openWatchWithSubtitleSelected(page: Page, path = "/watch/rk-watch
   await page.setViewportSize({ width: 1440, height: 810 });
   await page.goto(path);
   await expect(page.getByTestId("library-player")).toBeVisible();
+  // The stubbed 0-byte HLS fixture never decodes a real frame; mark picture on
+  // so WarmupScreen (WARMUP_AFTER_MS = 800ms) does not mount over the subtitle
+  // panel mid-hold on slower runners and dispatch pointerleave.
+  await page.evaluate(() => {
+    const video = document.querySelector("video");
+    if (!video) return;
+    Object.defineProperty(video, "videoWidth", { configurable: true, get: () => 1280 });
+    Object.defineProperty(video, "videoHeight", { configurable: true, get: () => 720 });
+    video.dispatchEvent(new Event("timeupdate"));
+  });
   await page.getByTestId("library-cc").click();
   await expect(page.getByTestId("library-cc-picker")).toBeVisible();
   await page.getByTestId("library-cc-picker-track").first().click();
   await expect(page.getByTestId("library-cc-picker-sync")).toBeVisible();
+  await expect(page.getByText("Loading subtitles…")).toHaveCount(0);
 }
 
 function parseDisplayedDelay(text: string): number {

@@ -154,7 +154,12 @@ export default function WhatsNewModal({
         </div>
 
         <div className="whats-new-body">
-          <p className="whats-new-kicker">What’s new · {version}</p>
+          <p className="whats-new-kicker">
+            <span>What’s new</span>
+            <span className="whats-new-version" data-testid="whats-new-version">
+              {version}
+            </span>
+          </p>
           <h2 id="whats-new-title" className="whats-new-title">
             {headline}
           </h2>

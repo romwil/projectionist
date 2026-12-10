@@ -189,7 +189,12 @@ export default function LiveGuidePreview({
           ) : (
             <div className="live-guide-preview-thumb">
               <PreviewArt program={prog} />
-              {endsLabel ? <span className="live-guide-preview-live-badge">LIVE</span> : null}
+              {endsLabel ? (
+                <span className="live-guide-preview-live-badge live-tally is-on">
+                  <i aria-hidden="true" />
+                  LIVE
+                </span>
+              ) : null}
             </div>
           )}
           <div className="live-guide-preview-strip-copy">
@@ -257,7 +262,12 @@ export default function LiveGuidePreview({
                 {ch?.name || "Channel"}
               </span>
             ) : null}
-            {endsLabel ? <span className="live-guide-preview-live-badge">LIVE · ends {endsLabel}</span> : null}
+            {endsLabel ? (
+              <span className="live-guide-preview-live-badge live-tally is-on">
+                <i aria-hidden="true" />
+                LIVE · ends {endsLabel}
+              </span>
+            ) : null}
             {progress > 0 ? (
               <span
                 className="live-guide-preview-progress"

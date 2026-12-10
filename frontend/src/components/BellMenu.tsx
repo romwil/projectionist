@@ -38,6 +38,7 @@ import { formatSyncJobStatus } from "../lib/jobProgress.js";
 import { formatUnreadBadge } from "../lib/recommendationInbox.js";
 import { isSyncChimeMuted, setSyncChimeMuted } from "../lib/syncChime";
 import { ROUTES } from "../lib/backNav.js";
+import { setBrandBusySource } from "../lib/brandMotion";
 import { useSetupReminder } from "../hooks/useSetupReminder";
 
 const POLL_MS = 5000;
@@ -136,6 +137,12 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
   const activity = useMemo(() => groupActivity([...bulkJobs, ...serverJobs]), [bulkJobs, serverJobs]);
   const showActivity = isOwner || bulkJobs.length > 0;
   const activityCount = activity.running.length + activity.needsYou.length;
+  const hasRunningActivity = activity.running.length > 0;
+
+  useEffect(() => {
+    setBrandBusySource("bell-activity", hasRunningActivity);
+    return () => setBrandBusySource("bell-activity", false);
+  }, [hasRunningActivity]);
 
   const loadInbox = useCallback(async () => {
     try {

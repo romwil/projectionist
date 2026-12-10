@@ -153,15 +153,15 @@ test.describe("404 page and offline bar", () => {
     await context.setOffline(true);
     await expect(offlineBar).toBeVisible();
     await expect(offlineBar).toHaveAttribute("role", "status");
-    await expect(offlineBar).toContainText(
-      "You're offline. Showing what's already on this device; we'll reconnect when we can.",
-    );
+    await expect(offlineBar).toContainText("Can’t reach Projectionist");
+    await expect(page.getByTestId("offline-bar-meta")).toContainText(/last seen \d{2}:\d{2} · (retry \d:\d{2}|retrying…)/);
+    await expect(page.getByTestId("offline-bar-retry")).toBeVisible();
 
     const topbarBox = await topbar.boundingBox();
     const barBox = await offlineBar.boundingBox();
     expect(topbarBox).not.toBeNull();
     expect(barBox).not.toBeNull();
-    expect(Math.round(barBox!.height)).toBe(40);
+    expect(Math.round(barBox!.height)).toBeGreaterThanOrEqual(44);
     expect(Math.round(barBox!.y)).toBeGreaterThanOrEqual(
       Math.round(topbarBox!.y + topbarBox!.height) - 1,
     );

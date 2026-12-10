@@ -59,7 +59,7 @@
 @import "./styles/32-back-soon.css";
 @import "./styles/60-admin-live-lobby-seerr.css";
 @import "./styles/65-live-channel-settings.css";
-@import "./styles/66-admin-antenna.css";
+@import "./styles/68-admin-antenna.css";
 @import "./styles/36-curator-panel.css";
 @import "./styles/53-chat-full.css";
 @import "./styles/41-auth-signin.css";
@@ -71,3 +71,4 @@
 @import "./styles/51-settings-curator.css";
 @import "./styles/52-help-shortcuts.css";
 @import "./styles/54-remote-phone.css";
+@import "./styles/66-brand-v2-marks.css";

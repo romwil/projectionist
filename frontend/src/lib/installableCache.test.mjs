@@ -17,6 +17,7 @@ describe("installable cache policy", () => {
     assert.equal(installableCacheDecision(`${origin}/offline.html`, "GET", origin), "static");
     assert.equal(installableCacheDecision(`${origin}/icon-512.png`, "GET", origin), "static");
     assert.equal(installableCacheDecision("/favicon.svg", "GET", origin), "static");
+    assert.equal(installableCacheDecision("/favicon-48.png", "GET", origin), "static");
   });
 
   it("never stores API, art, or media", () => {

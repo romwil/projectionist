@@ -8,6 +8,7 @@ import {
   getFeatures,
 } from "../api/client";
 import BrandLamp from "../components/BrandLamp";
+import AuthHostStrip from "../components/auth/AuthHostStrip";
 import KitIcon from "../components/kit/KitIcon";
 import ProjectorIllustration from "../components/brand/ProjectorIllustration";
 import { resolveDefaultHome } from "../lib/defaultHome";
@@ -127,7 +128,7 @@ export default function DeviceLinkPage() {
     <div className="au" data-testid="device-link-page">
       <aside className="au-l" aria-label="Projectionist" data-testid="device-link-brand">
         <div className={`au-art${error ? " au-art--error" : ""}`}>
-          <ProjectorIllustration width={440} />
+          <ProjectorIllustration width={440} auth />
         </div>
         <div className="au-wm">
           <span className="au-wm-mark" aria-hidden="true">
@@ -148,6 +149,7 @@ export default function DeviceLinkPage() {
       <main id="main" tabIndex={-1} className="au-r">
         <div className="au-card" data-testid="device-link-card">
           <h1 className="au-h">Sign in another device</h1>
+          <AuthHostStrip />
           <p className="au-s">
             Enter the 6-character code shown on the browser you want to sign in.
           </p>

@@ -7,6 +7,7 @@ import {
   removeWatchlistPin,
   type CuratedList,
 } from "../api/client";
+import PosterArt from "../components/PosterArt";
 import { useAuthGate } from "../components/UserMenu";
 import AppShell from "../layouts/AppShell";
 import { libraryShelvesDetailPath } from "../lib/libraryTabs.js";
@@ -318,11 +319,12 @@ export default function ListsPage({
                 >
                   <Link to={href} className="ls-wl-link">
                     <div className="ls-wl-poster">
-                      {poster ? (
-                        <img src={poster} alt="" loading="lazy" />
-                      ) : (
-                        <div className="ls-wl-poster-fallback">{title}</div>
-                      )}
+                      <PosterArt
+                        posterUrl={poster}
+                        title={title}
+                        year={pin.year}
+                        itemId={pin.id ?? pin.tmdb_id ?? pin.rating_key}
+                      />
                     </div>
                     <div className="ls-wl-name" title={title}>
                       {title}

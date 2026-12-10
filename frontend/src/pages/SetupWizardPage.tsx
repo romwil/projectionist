@@ -236,6 +236,7 @@ export default function SetupWizardPage() {
                   <label className="login-field">
                     <span>Household domain</span>
                     <input
+                      className="glass-door-mono"
                       data-testid="setup-domain"
                       value={domain}
                       onChange={(e) => setDomain(e.target.value)}
@@ -274,11 +275,11 @@ export default function SetupWizardPage() {
               </label>
               <details className="glass-door-advanced" data-testid="setup-advanced">
                 <summary>Advanced network & topology</summary>
-                <p className="login-help">
+                <p className="login-help glass-door-mono">
                   Bind {snapshot.bind_host}:{snapshot.bind_port} · peer class {handshake?.peer_class || "unknown"} ·
                   classification {handshake?.classification}
                 </p>
-                <p className="login-help">
+                <p className="login-help glass-door-mono">
                   Forwarded proto {snapshot.forwarded_proto_present ? "present" : "absent"}, forwarded-for{" "}
                   {snapshot.forwarded_for_present ? "present" : "absent"}, trusted proxy{" "}
                   {snapshot.trusted_proxy_mode ? "on" : "off"}.
@@ -299,6 +300,7 @@ export default function SetupWizardPage() {
               <label className="login-field">
                 <span>Plex server URL</span>
                 <input
+                  className="glass-door-mono"
                   data-testid="setup-plex-url"
                   value={plexUrl}
                   onChange={(e) => setPlexUrl(e.target.value)}
@@ -310,6 +312,7 @@ export default function SetupWizardPage() {
                 <span>Plex token</span>
                 <input
                   type="password"
+                  className="glass-door-mono"
                   data-testid="setup-plex-token"
                   value={plexToken}
                   onChange={(e) => setPlexToken(e.target.value)}

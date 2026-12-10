@@ -24,6 +24,8 @@ test.describe("Live Guide select ≠ tune", () => {
     await page.goto("/live?mode=guide");
     const guide = page.getByTestId("live-guide");
     await expect(guide).toBeVisible({ timeout: 20_000 });
+    // Tuner strip stays hidden when no antenna tuner telemetry is present.
+    await expect(page.getByTestId("live-tuner-strip")).toHaveCount(0);
 
     const cell = page.getByTestId("live-guide-cell").first();
     await expect(cell).toBeVisible();

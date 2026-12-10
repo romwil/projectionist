@@ -60,9 +60,13 @@ describe("poster trailer lookup", () => {
     assert.match(overlay, /toast\(\{ id: `\$\{testPrefix\}-trailer-flash`/);
     assert.match(css, /\.toast\s*\{[^}]*color:\s*var\(--text\)/s);
     assert.match(css, /\.toast\s*\{[^}]*background:\s*var\(--surface-raised/s);
-    assert.match(tokens, /html\[data-theme="lights-down"\][\s\S]*?--text:\s*#f2eae3/);
-    assert.match(tokens, /html\[data-theme="lights-up"\][\s\S]*?--text:\s*#1f1a17/);
-    assert.match(tokens, /html\[data-theme="lights-down"\][\s\S]*?--surface-raised:\s*#24201e/);
-    assert.match(tokens, /html\[data-theme="lights-up"\][\s\S]*?--surface-raised:\s*#ffffff/);
+    assert.match(tokens, /html\[data-theme="lights-down"\][\s\S]*?--pj-text:\s*#efe6da/i);
+    assert.match(tokens, /html\[data-theme="lights-up"\][\s\S]*?--pj-text:\s*#1a1612/i);
+    assert.match(tokens, /html\[data-theme="lights-down"\][\s\S]*?--pj-s3:\s*#2d2620/i);
+    assert.match(tokens, /html\[data-theme="lights-up"\][\s\S]*?--pj-s3:\s*#ffffff/i);
+    assert.match(tokens, /html\[data-theme="lights-down"\][\s\S]*?--text:\s*var\(--pj-text\)/);
+    assert.match(tokens, /html\[data-theme="lights-up"\][\s\S]*?--text:\s*var\(--pj-text\)/);
+    assert.match(tokens, /html\[data-theme="lights-down"\][\s\S]*?--surface-raised:\s*var\(--pj-s3\)/);
+    assert.match(tokens, /html\[data-theme="lights-up"\][\s\S]*?--surface-raised:\s*var\(--pj-s3\)/);
   });
 });

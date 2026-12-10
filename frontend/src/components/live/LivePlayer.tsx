@@ -1066,7 +1066,8 @@ export default function LivePlayer({
             {osd.rating}
           </span>
         ) : null}
-        <span className="lw-osd-live">
+        <span className="lw-osd-live live-tally is-on">
+          <i aria-hidden="true" />
           {osd?.source === "ota" ? (
             <span
               className="material-symbols-outlined lw-osd-src"
