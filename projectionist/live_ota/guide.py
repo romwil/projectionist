@@ -5,8 +5,9 @@ Antenna rows use the station row shape (``id``, ``name``, ``number``, ``icon_url
 clients need no new code to list and tune them. Every row, from either source,
 also carries ``number_display``, ``sort_key``, ``source`` and ``affiliate``.
 
-Programmes come from ``ota_programs`` (PSIP and guide providers, in priority
-order: the first provider with data for a slot wins). Where there is no
+Programmes come from ``ota_programs``: the channel's mapped provider, then the
+station's own PSIP (``psip:<number>``, lowest priority). The first provider with
+data for a slot wins. Where there is no
 programme the row shows a ``Live broadcast`` bar, so a channel without a guide
 still fills the grid and still plays.
 """
@@ -49,17 +50,21 @@ def decorate_station_rows(channels: Iterable[Mapping[str, Any]]) -> List[Dict[st
 
 def _program_rows(db, channel: Mapping[str, Any], *, start: float, end: float) -> List[Dict[str, Any]]:
     """Programmes overlapping [start, end) for one antenna channel, providers merged by priority."""
-    guide_channel_id = channel.get("guide_channel_id")
-    if not guide_channel_id:
-        return []
+    from projectionist.live_ota.psip_store import psip_channel_id
+
+    # The mapped provider channel (if any), plus the station's own PSIP by broadcast number.
+    ids = [psip_channel_id(str(channel.get("display_number") or ""))]
+    if channel.get("guide_channel_id"):
+        ids.insert(0, str(channel["guide_channel_id"]))
+    marks = ",".join("?" for _ in ids)
     with db.connect() as conn:
         conn_rows = conn.execute(
             "SELECT p.*, COALESCE(g.priority, 1000) AS provider_priority FROM ota_programs p "
             "LEFT JOIN ota_guide_providers g ON g.id = p.provider_id "
-            "WHERE p.guide_channel_id = ? AND p.stop > ? AND p.start < ? "
+            f"WHERE p.guide_channel_id IN ({marks}) AND p.stop > ? AND p.start < ? "
             "AND (g.enabled IS NULL OR g.enabled = 1) "
             "ORDER BY provider_priority, p.start",
-            (guide_channel_id, start, end),
+            (*ids, start, end),
         ).fetchall()
         rows = [dict(r) for r in conn_rows]
     chosen: List[Dict[str, Any]] = []

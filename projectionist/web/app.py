@@ -404,6 +404,12 @@ async def lifespan(_app: FastAPI):
     )
     live_session_poller.start()
     app.state.live_session_poller = live_session_poller
+    try:
+        from projectionist.web.live_ota_routes import start_psip_sweeper
+
+        start_psip_sweeper()
+    except Exception:  # noqa: BLE001 - Live Antenna never blocks start-up
+        logger.exception("Startup: Live Antenna guide sweep did not start")
     logger.info("Startup: watch live-session poller ready")
 
     def _repair_watch_identities() -> None:
@@ -499,6 +505,12 @@ async def lifespan(_app: FastAPI):
     except Exception:  # noqa: BLE001
         pass
     live_session_poller.stop()
+    try:
+        from projectionist.web.live_ota_routes import stop_psip_sweeper
+
+        stop_psip_sweeper()
+    except Exception:  # noqa: BLE001
+        pass
     idle_scheduler.stop()
     get_stream_warm_scheduler().stop()
     if plex_event_listener is not None:

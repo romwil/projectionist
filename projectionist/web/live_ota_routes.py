@@ -198,6 +198,11 @@ def live_ota_start_scan(tuner_id: str, user=Depends(require_role("owner"))) -> D
             data_dir=DATA_DIR,
             on_start=(lambda: hub.stop_for_tuner(tuner_id)) if hub else None,
         )
+        from projectionist.live_ota.sweep import peek_sweeper
+
+        sweeper = peek_sweeper()
+        if sweeper is not None:
+            sweeper.request_full_pass(tuner_id)  # the station list may have changed
     except (DriverError, TunerNotFound) as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
     audit(_db(), "live_ota.scan", actor_id=user.id, target_id=tuner_id)
@@ -357,7 +362,53 @@ def live_ota_streams(user=Depends(require_role("owner"))) -> Dict[str, Any]:
     for stream in streams:
         for viewer in stream["viewers"]:
             viewer["name"] = names.get(str(viewer["user_id"]), "")
-    return {"streams": streams, "encoders": sum(len(s["qualities"]) for s in streams)}
+    from projectionist.live_ota.sweep import peek_sweeper
+
+    sweeper = peek_sweeper()
+    return {
+        "streams": streams,
+        "encoders": sum(len(s["qualities"]) for s in streams),
+        "psip_sweep": sweeper.status() if sweeper else None,
+    }
+
+
+@router.post("/api/admin/live-ota/psip/sweep")
+def live_ota_psip_sweep_now(user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    """Run the PSIP sweep now, in the background. Viewers still pre-empt it."""
+    import threading
+
+    _require_enabled()
+    sweeper = _sweeper()
+    if sweeper.running_tuner is not None:
+        raise HTTPException(status_code=429, detail="A guide sweep is already running.")
+    threading.Thread(target=lambda: sweeper.run_once(force=True), daemon=True, name="live-ota-psip-now").start()
+    audit(_db(), "live_ota.psip_sweep", actor_id=user.id)
+    return {"ok": True, "started": True}
+
+
+def _sweeper():
+    from projectionist.live_ota.hub import get_hub
+    from projectionist.live_ota.sweep import get_sweeper
+
+    return get_sweeper(
+        data_dir=_data_dir(),
+        db_factory=_db,
+        settings_factory=_settings,
+        hub_factory=lambda: get_hub(_data_dir()),
+    )
+
+
+def start_psip_sweeper() -> None:
+    """Called from the app lifespan. The loop idles while Antenna or the sweep is off."""
+    _sweeper().start()
+
+
+def stop_psip_sweeper() -> None:
+    from projectionist.live_ota.sweep import peek_sweeper
+
+    sweeper = peek_sweeper()
+    if sweeper is not None:
+        sweeper.stop()
 
 
 @router.delete("/api/admin/live-ota/streams/{stream_id}")

@@ -79,3 +79,18 @@ Live's existing endpoints return both sources in one list (`projectionist/live_o
 - Antenna programmes come from `ota_programs`; when several providers cover the same slot, the higher-priority one (lower `priority` value) wins. Any gap, or a channel with no guide at all, is filled with a `Live broadcast` bar (`is_live_broadcast: true`). The channel still plays.
 - Youth accounts use the same rating gate. Unrated antenna programmes follow `live_ota.youth_unrated` (`allow` by default; `block` hides antenna channels and refuses the tune).
 - Admin's channel list includes `number_clashes`: antenna numbers a station also uses.
+
+## Broadcast guide (PSIP)
+
+Stations send their own guide in the signal (ATSC A/65 PSIP). Projectionist reads it so every antenna channel has some guide with no setup and no internet.
+
+- **Why a sweep, not the viewer's stream.** An HDHomeRun's per-channel stream (`/auto/v<number>`) carries only that channel's video and audio. The guide tables (base PID `0x1FFB`) are only in the whole multiplex, `/auto/ch<Hz>`.
+- **The sweep** (`live_ota/sweep.py`) runs every 4 hours while Antenna and `live_ota.psip_sweep` are on and nobody is watching antenna TV. One tuner reads each broadcast frequency for up to 25 s, stopping early once no new tables arrive for 8 s.
+  - The first pass tries every US broadcast frequency (RF 2–36).
+  - After that it reads only frequencies that answered.
+  - A full pass runs again daily and after a channel scan.
+  - Only `hdhomerun` tuners are swept. Emulators and M3U sources aren't real RF tuners.
+- **Viewers always win.** A tune cancels a running sweep straight away. If the tuners are busy outside Projectionist (a DVR, the HDHomeRun app; error `805`), the sweep stops and tries again later.
+- **The parser** (`live_ota/psip.py`) reads the MGT, TVCT, EIT, ETT and STT tables. It keeps title, start and stop, the extended text as the description, and the US TV rating from the content advisory descriptor. Text sent with A/65 Huffman compression is skipped.
+- **Storage.** Programmes are saved as provider `psip` with `guide_channel_id = psip:<number>` and the lowest priority (`10000`). Any richer guide provider wins the same slot, and PSIP fills the gaps. No channel mapping is needed: the guide reads PSIP by broadcast number.
+- **Admin.** `GET /api/admin/live-ota/streams` includes `psip_sweep` (last run, frequencies known per tuner). `POST /api/admin/live-ota/psip/sweep` runs one now.

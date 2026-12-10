@@ -410,6 +410,8 @@ class StreamHub:
         self._lock = threading.RLock()
         self._streams: Dict[str, LiveStream] = {}
         self._by_channel: Dict[str, str] = {}
+        # PSIP idle sweep: tuner_id -> cancel event. A viewer's tune always wins.
+        self._sweeps: Dict[str, threading.Event] = {}
         self._reaper: Optional[threading.Thread] = None
         self._stop_event = threading.Event()
         self.limits = HubLimits()
@@ -478,6 +480,32 @@ class StreamHub:
             if v.remote and v.user_id == user_id
         )
 
+    # ── PSIP idle sweep ──────────────────────────────────────────────────
+
+    def begin_sweep(self, tuner_id: str) -> Optional[threading.Event]:
+        """Reserve a tuner for a PSIP read. None while anyone is watching antenna TV."""
+        with self._lock:
+            if any(not s.stopping for s in self._streams.values()) or self._sweeps:
+                return None
+            event = threading.Event()
+            self._sweeps[tuner_id] = event
+            return event
+
+    def end_sweep(self, tuner_id: str) -> None:
+        with self._lock:
+            self._sweeps.pop(tuner_id, None)
+
+    def cancel_sweeps(self) -> int:
+        with self._lock:
+            events = list(self._sweeps.values())
+        for event in events:
+            event.set()
+        return len(events)
+
+    def sweeping(self) -> List[str]:
+        with self._lock:
+            return sorted(self._sweeps)
+
     # ── tune ─────────────────────────────────────────────────────────────
 
     def _pick_quality(self, wanted: str, *, remote: bool, user_id: str) -> tuple[str, bool]:
@@ -517,6 +545,9 @@ class StreamHub:
             options = [] if stream is not None else self._usable(candidates)
         joined = stream is not None
         if stream is None:
+            if self.cancel_sweeps():
+                # The sweep's read closes within one chunk; the 805 retry covers the overlap.
+                logger.info("live_ota: PSIP sweep stopped for a viewer")
             # The device connect happens outside the lock so other viewers' fetches never wait on it.
             candidate, reader = self._connect(options, has_candidates=bool(candidates))
             with self._lock:

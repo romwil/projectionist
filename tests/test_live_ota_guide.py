@@ -40,7 +40,7 @@ class GuideTests(unittest.TestCase):
     def tearDown(self) -> None:
         self._tmp.cleanup()
 
-    def _map_and_add(self, channel_id: str, programs, provider="psip", priority=100) -> None:
+    def _map_and_add(self, channel_id: str, programs, provider="xmltv-a", priority=100) -> None:
         def write(conn):
             conn.execute(
                 "INSERT OR IGNORE INTO ota_guide_providers (id, kind, name, priority) VALUES (?, ?, ?, ?)",
@@ -89,6 +89,26 @@ class GuideTests(unittest.TestCase):
         self.assertEqual(titles, [LIVE_BROADCAST, "News", LIVE_BROADCAST, "Late", LIVE_BROADCAST])
         self.assertEqual(row["next"]["title"], LIVE_BROADCAST)
         self.assertTrue(row["has_guide"])
+
+    def test_psip_rows_fill_by_number_behind_a_mapped_provider(self) -> None:
+        from projectionist.live_ota.psip_store import save_psip_programs
+
+        cid = self.first["id"]
+        save_psip_programs(
+            self.db,
+            [
+                {"number": "6.1", "title": "PSIP news", "start": NOW - 600, "stop": NOW + 1200, "description": None, "rating": "TV-G"},
+                {"number": "6.1", "title": "PSIP late", "start": NOW + 1200, "stop": NOW + 3000, "description": "d", "rating": None},
+            ],
+            now=NOW,
+        )
+        row = next(r for r in antenna_rows(self.db, now=NOW) if r["id"] == cid)
+        self.assertEqual(row["now"]["title"], "PSIP news")
+        self.assertEqual(row["next"]["title"], "PSIP late")
+        self._map_and_add(cid, [(NOW - 600, NOW + 1200, "Provider news", None)], provider="sd", priority=100)
+        row = next(r for r in antenna_rows(self.db, now=NOW) if r["id"] == cid)
+        self.assertEqual(row["now"]["title"], "Provider news")
+        self.assertEqual(row["next"]["title"], "PSIP late")
 
     def test_youth(self) -> None:
         cid = self.first["id"]

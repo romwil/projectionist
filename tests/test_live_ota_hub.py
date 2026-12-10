@@ -221,6 +221,15 @@ class HubTests(unittest.TestCase):
         with self.assertRaises(RemoteLimit):
             self.hub.tune("ota:b", [cand()], user_id="u1", quality="low", remote=True)
 
+    def test_sweep_reservation_and_pre_emption(self) -> None:
+        event = self.hub.begin_sweep("t1")
+        self.assertIsNotNone(event)
+        self.assertIsNone(self.hub.begin_sweep("t2"), "one sweep at a time")
+        self.hub.tune("ota:a", [cand()], user_id="u1")
+        self.assertTrue(event.is_set(), "a viewer's tune cancels the sweep")
+        self.hub.end_sweep("t1")
+        self.assertIsNone(self.hub.begin_sweep("t1"), "no sweep while anyone watches")
+
     def test_stop_for_tuner(self) -> None:
         self.hub.tune("ota:a", [cand("t1")], user_id="u1")
         self.assertEqual(self.hub.stop_for_tuner("t1"), 1)

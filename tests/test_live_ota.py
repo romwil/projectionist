@@ -514,6 +514,43 @@ class RouteTests(unittest.TestCase):
         admin = self.client.get("/api/admin/live-ota/channels").json()
         self.assertEqual(admin["number_clashes"], [])
 
+    def test_psip_sweep_now_and_status(self) -> None:
+        import threading
+        import time
+
+        import projectionist.live_ota.sweep as sweep_mod
+
+        self.assertEqual(self.client.post("/api/admin/live-ota/psip/sweep").status_code, 404)
+        self._enable()
+        self.client.post("/api/admin/live-ota/tuners", json={"address": self.tuner.host})
+        done = threading.Event()
+        reads: list = []
+
+        def read(url, cancel, dwell):
+            reads.append(url)
+            return None
+
+        sweep_mod._SWEEPER = sweep_mod.PsipSweeper(
+            data_dir=Path(self._tmp.name),
+            db_factory=self.app_mod._db,
+            settings_factory=self.app_mod._settings,
+            hub_factory=lambda: type("Hub", (), {"begin_sweep": lambda s, t: threading.Event(), "end_sweep": lambda s, t: done.set()})(),
+            read=read,
+        )
+        try:
+            started = self.client.post("/api/admin/live-ota/psip/sweep")
+            self.assertEqual(started.status_code, 200, started.text)
+            deadline = time.time() + 5
+            while sweep_mod._SWEEPER.state.last_sweep_at == 0 and time.time() < deadline:
+                time.sleep(0.02)
+            self.assertEqual(len(reads), 35)
+            self.assertTrue(all(":5004/auto/ch" in u for u in reads))
+            status = self.client.get("/api/admin/live-ota/streams").json()["psip_sweep"]
+            self.assertEqual(status["last_result"]["frequencies"], 35)
+            self.assertFalse(status["running"])
+        finally:
+            sweep_mod._SWEEPER = None
+
     def test_tune_routes_ota_through_the_hub(self) -> None:
         import projectionist.live_ota.hub as hub_mod
 
