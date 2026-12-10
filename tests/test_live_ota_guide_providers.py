@@ -156,9 +156,10 @@ class XmltvTests(unittest.TestCase):
 
 
 class _Base(unittest.TestCase):
-    NOW = time.time()
+    NOW = 0.0
 
     def setUp(self) -> None:
+        self.NOW = time.time()  # per test: a class-level value goes stale across an hour boundary
         self._tmp = tempfile.TemporaryDirectory()
         self.data_dir = Path(self._tmp.name)
         self.db = Database(self.data_dir / "ota.db")
@@ -562,9 +563,10 @@ class YouthTests(_Base):
 
 
 class GuideRouteTests(unittest.TestCase):
-    NOW = time.time()
+    NOW = 0.0
 
     def setUp(self) -> None:
+        self.NOW = time.time()
         import importlib
         import os
 
