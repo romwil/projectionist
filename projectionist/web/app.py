@@ -424,6 +424,12 @@ async def lifespan(_app: FastAPI):
         start_psip_sweeper()
     except Exception:  # noqa: BLE001 - Live Antenna never blocks start-up
         logger.exception("Startup: Live Antenna guide sweep did not start")
+    try:
+        from projectionist.web.live_ota_routes import start_health_monitor
+
+        start_health_monitor()
+    except Exception:  # noqa: BLE001 - Live Antenna never blocks start-up
+        logger.exception("Startup: Live Antenna tuner health did not start")
     logger.info("Startup: watch live-session poller ready")
 
     def _repair_watch_identities() -> None:
@@ -523,6 +529,12 @@ async def lifespan(_app: FastAPI):
         from projectionist.web.live_ota_routes import stop_psip_sweeper
 
         stop_psip_sweeper()
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from projectionist.web.live_ota_routes import stop_health_monitor
+
+        stop_health_monitor()
     except Exception:  # noqa: BLE001
         pass
     idle_scheduler.stop()

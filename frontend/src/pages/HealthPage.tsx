@@ -4,6 +4,7 @@ import { getAdminHealthSummary } from "../api/client";
 import KitRow from "../components/kit/KitRow";
 import StatusPill from "../components/kit/StatusPill";
 import {
+  antennaHealthLine,
   arrivalsHealthLine,
   formatBackupWhen,
   formatBytes,
@@ -102,6 +103,17 @@ function HealthSummaryCards() {
           {arrivals.stale ? (
             <StatusPill tone="warn" testId="health-arrivals-warn">
               Quiet
+            </StatusPill>
+          ) : null}
+        </div>
+      ) : null}
+
+      {summary.antenna ? (
+        <div className="health-arrivals-line" data-testid="health-antenna-line">
+          <span>{antennaHealthLine(summary.antenna)}</span>
+          {summary.antenna.online < summary.antenna.tuners ? (
+            <StatusPill tone="warn" testId="health-antenna-warn">
+              Tuner offline
             </StatusPill>
           ) : null}
         </div>

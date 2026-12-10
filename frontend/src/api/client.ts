@@ -1675,6 +1675,20 @@ export async function getAntennaStreams() {
   return api("/admin/live-ota/streams");
 }
 
+/** Live guide tuner strip (members): tuner use and guide depth, never viewer names. */
+export async function getLiveTuners() {
+  return api("/live/tuners");
+}
+
+/** Admin tuner card: online, last seen, firmware update, live slots and signal. */
+export async function getAntennaHealth() {
+  return api("/admin/live-ota/health");
+}
+
+export async function checkAntennaTuner(tunerId: string) {
+  return api(`/admin/live-ota/tuners/${encodeURIComponent(tunerId)}/check`, { method: "POST" });
+}
+
 export async function startAntennaDiscovery(body: { methods?: string[]; cidrs?: string[] } = {}) {
   return api("/admin/live-ota/discover", { method: "POST", body: JSON.stringify(body) });
 }

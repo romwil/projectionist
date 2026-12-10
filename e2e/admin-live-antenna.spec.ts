@@ -167,6 +167,49 @@ test.describe("Admin · Live · Antenna (mocked)", () => {
     }
   });
 
+  test("tuner card: live signal per busy tuner, offline note, Check now", async ({ page }) => {
+    await mockAntenna(page);
+    let online = true;
+    let checked = 0;
+    await page.route("**/api/admin/live-ota/health", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          tuners: {
+            t1: online
+              ? {
+                  online: true,
+                  upgrade_available: "20261201",
+                  slots: [
+                    { resource: "tuner0", channel: "6.1", in_use: true, signal_strength: 92, signal_quality: 100 },
+                    { resource: "tuner1", channel: "", in_use: false },
+                  ],
+                }
+              : { online: false, offline_since: now - 1200, last_seen_at: now - 1500, slots: [] },
+          },
+        }),
+      }),
+    );
+    await page.route("**/api/admin/live-ota/tuners/t1/check", (route) => {
+      checked += 1;
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, online: false, error: "The tuner didn't answer." }) });
+    });
+    await page.goto("/admin/live-channels?tab=antenna");
+    const card = page.getByTestId("admin-antenna-tuner-card");
+    await expect(page.getByTestId("admin-antenna-slot")).toHaveCount(1, { timeout: 15_000 });
+    await expect(page.getByTestId("admin-antenna-slot")).toContainText("Signal on 6.1");
+    await expect(page.getByTestId("admin-antenna-slot")).toContainText("92% · quality 100%");
+    await expect(card).toContainText("Update 20261201");
+
+    online = false;
+    await card.getByRole("button", { name: "More" }).click();
+    await page.getByRole("menuitem", { name: "Check now" }).click();
+    await expect.poll(() => checked).toBe(1);
+    await expect(page.getByTestId("admin-antenna-offline")).toContainText("Not answering since");
+    await expect(card).toContainText("Offline");
+  });
+
   test("no tuner yet: Find a tuner, then adopt", async ({ page }) => {
     await mockAntenna(page, { tuners: false });
     let adopted: unknown = null;

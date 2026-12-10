@@ -117,6 +117,34 @@ test.describe("Live · Antenna (mocked)", () => {
     });
   });
 
+  test("tuner strip shows real tuner use under the guide", async ({ page }) => {
+    await mockGuide(page, MIXED);
+    await page.route("**/api/live/tuners", (route: Route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          strip: {
+            tuners: [
+              { id: "t1", label: "HDHomeRun", state: "active", detail: "1 of 2 · 6.1" },
+              { id: "t2", label: "Tvheadend", state: "error", detail: "Offline" },
+            ],
+            epg: { until: now + 3 * 86400, without_guide: 1, state: "warn" },
+          },
+        }),
+      }),
+    );
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/live?mode=guide");
+    const strip = page.getByTestId("live-tuner-strip");
+    await expect(strip).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("live-tuner-cell")).toHaveCount(2);
+    await expect(page.getByTestId("live-tuner-cell").first()).toHaveAttribute("data-state", "active");
+    await expect(strip).toContainText("HDHomeRun · 1 of 2 · 6.1");
+    await expect(strip).toContainText("Tvheadend · Offline");
+    await expect(page.getByTestId("live-tuner-epg")).toContainText("1 channel without");
+  });
+
   test("phone: the filter is one 44 px row that never wraps at 320 px", async ({ page }) => {
     await mockGuide(page, MIXED);
     await page.setViewportSize({ width: 320, height: 700 });
@@ -138,6 +166,7 @@ test.describe("Live · Antenna (mocked)", () => {
     await expect(page.getByTestId("live-guide-station").first()).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId("live-source-filter")).toHaveCount(0);
     await expect(page.getByTestId("live-row-source-icon")).toHaveCount(0);
+    await expect(page.getByTestId("live-tuner-strip")).toHaveCount(0);
     const rail = page.locator(".live-guide-rail");
     await expect.poll(async () => Math.round((await rail.boundingBox())!.width)).toBe(170);
   });

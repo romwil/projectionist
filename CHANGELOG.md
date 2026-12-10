@@ -4,6 +4,12 @@
 
 ### Added
 
+- **Antenna tuner health.** Admin → Live → Antenna's tuner card shows live signal for each tuner in use, firmware updates, and how long a tuner has been offline, with **Check now**. Owners get a notification when a tuner has been offline for 15 minutes (and when it's back), when a channel loses its signal, and when a channel scan finishes. Health shows an Antenna line.
+- **Failover across tuners.** When a tuner drops mid-show, the stream moves to another tuner that carries the channel without stopping the viewers; an offline tuner is skipped when tuning.
+- **Tuner strip in the Live guide.** Under the guide, each antenna tuner shows whether it's free, in use (and on which channels) or offline, with how far the guide runs.
+
+### Added
+
 - **Tvheadend for Live Antenna.** Admin → Live → Antenna → Find a tuner has **Add Tvheadend**: Projectionist reads Tvheadend's channels, runs its scans and shows its inputs' signal, so USB, PCIe and DVB tuners work in Live. The login is stored encrypted. New `tvheadend` driver passes the driver contract suite; `scripts/ota-driver-check.py` reports what each driver reads from a device.
 
 ## [1.52.3] — 2026-12-10

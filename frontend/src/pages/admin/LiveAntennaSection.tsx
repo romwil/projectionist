@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   adoptAntennaTuner,
+  checkAntennaTuner,
+  getAntennaHealth,
   getAntennaChannels,
   getAntennaDiscovery,
   getAntennaScan,
@@ -44,8 +46,36 @@ type Tuner = {
   status?: string;
   enabled?: boolean;
   last_scan_at?: number | null;
+  last_seen_at?: number | null;
   scan?: { running?: boolean; progress?: number; found?: number; error?: string } | null;
 };
+
+type TunerSlot = {
+  resource: string;
+  channel?: string;
+  in_use?: boolean;
+  signal_strength?: number | null;
+  signal_quality?: number | null;
+};
+
+type TunerHealth = {
+  online?: boolean;
+  checked_at?: number;
+  offline_since?: number | null;
+  last_seen_at?: number | null;
+  upgrade_available?: string;
+  error?: string;
+  slots?: TunerSlot[];
+};
+
+function clock(epoch?: number | null): string {
+  if (!epoch) return "—";
+  const d = new Date(epoch * 1000);
+  const sameDay = d.toDateString() === new Date().toDateString();
+  return sameDay
+    ? d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+    : d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
 
 type Stream = {
   id: string;
@@ -98,6 +128,7 @@ export default function LiveAntennaSection() {
   const [tuners, setTuners] = useState<Tuner[] | null>(null);
   const [channels, setChannels] = useState<AntennaChannel[]>([]);
   const [streams, setStreams] = useState<Stream[]>([]);
+  const [health, setHealth] = useState<Record<string, TunerHealth>>({});
   const [sweep, setSweep] = useState<{ enabled?: boolean; running?: boolean } | null>(null);
   const [filter, setFilter] = useState<AntennaLineupFilter>("all");
   const [error, setError] = useState("");
@@ -131,6 +162,43 @@ export default function LiveAntennaSection() {
       if (!list.length) setFinding(true);
     });
   }, [load]);
+
+  // Tuner card health: live slots and signal, refreshed every 10 s while the page is open.
+  const hasTuners = Boolean(tuners?.length);
+  useEffect(() => {
+    if (!hasTuners) return undefined;
+    let alive = true;
+    const read = () => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      getAntennaHealth()
+        .then((data) => {
+          if (alive) setHealth(((data as { tuners?: Record<string, TunerHealth> })?.tuners || {}) as Record<string, TunerHealth>);
+        })
+        .catch(() => null);
+    };
+    read();
+    const timer = window.setInterval(read, 10_000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [hasTuners]);
+
+  async function checkNow(tuner: Tuner) {
+    setMenuFor("");
+    setBusy(`check:${tuner.id}`);
+    try {
+      const result = (await checkAntennaTuner(tuner.id)) as { online?: boolean; error?: string };
+      setNotice(result?.online ? `${tuner.name} answered.` : `${tuner.name} didn't answer${result?.error ? `: ${result.error}` : "."}`);
+      await load();
+      const data = (await getAntennaHealth()) as { tuners?: Record<string, TunerHealth> };
+      setHealth(data?.tuners || {});
+    } catch (err) {
+      setError(errorText(err, "The check didn't run."));
+    } finally {
+      setBusy("");
+    }
+  }
 
   const counts = useMemo(() => antennaFilterCounts(channels), [channels]);
   const shown = useMemo(() => filterAntennaLineup(channels, filter), [channels, filter]);
@@ -429,7 +497,9 @@ export default function LiveAntennaSection() {
             const own = streams.filter((s) => s.tuner_id === tuner.id);
             const qualities = Array.from(new Set(own.flatMap((s) => s.qualities))).map((q) => QUALITY_LABEL[q] || q);
             const busyChannel = own[0] ? channels.find((c) => c.id === own[0].channel_id) : undefined;
-            const online = tuner.status !== "offline" && tuner.enabled !== false;
+            const h = health[tuner.id] || {};
+            const online = tuner.status !== "offline" && tuner.enabled !== false && h.online !== false;
+            const busySlots = (h.slots || []).filter((slot) => slot.in_use);
             return (
               <div className="ant-tuner" key={tuner.id}>
                 <div className="ant-tuner-h">
@@ -437,8 +507,16 @@ export default function LiveAntennaSection() {
                     {tuner.driver === "hdhomerun" ? "settings_input_antenna" : "dns"}
                   </span>
                   <b>{tuner.name}</b>
-                  <StatusPill tone={online ? "ok" : "err"}>{online ? "Online" : "Offline"}</StatusPill>
+                  <StatusPill tone={online ? "ok" : "err"}>
+                    {tuner.status === "scanning" ? "Scanning" : online ? "Online" : "Offline"}
+                  </StatusPill>
                 </div>
+                {!online && tuner.enabled !== false ? (
+                  <p className="ant-msg ant-msg--err ant-health-note" role="status" data-testid="admin-antenna-offline">
+                    Not answering since {clock(h.offline_since || null)}. Last seen {clock(h.last_seen_at ?? tuner.last_seen_at)}.
+                    Antenna channels on it use another tuner when one carries them.
+                  </p>
+                ) : null}
                 <div className="ant-k">
                   <span>Address</span>
                   <span>{hostOf(tuner.base_url) || "—"}</span>
@@ -451,12 +529,32 @@ export default function LiveAntennaSection() {
                     {qualities.length ? ` · ${qualities.join(" + ")}` : ""}
                   </span>
                 </div>
-                {busyChannel ? (
+                {busySlots.length
+                  ? busySlots.map((slot) => (
+                      <div className="ant-k" key={slot.resource} data-testid="admin-antenna-slot">
+                        <span>Signal{slot.channel ? ` on ${slot.channel}` : ""}</span>
+                        <span>
+                          <SignalMeter value={slot.signal_strength ?? null} />
+                          {slot.signal_strength != null ? `${slot.signal_strength}%` : "—"}
+                          {slot.signal_quality != null ? ` · quality ${slot.signal_quality}%` : ""}
+                        </span>
+                      </div>
+                    ))
+                  : null}
+                {!busySlots.length && busyChannel ? (
                   <div className="ant-k">
                     <span>Signal on {busyChannel.display_number}</span>
                     <span>
                       <SignalMeter value={antennaSignal(busyChannel)} />
                       {antennaSignal(busyChannel) != null ? `${antennaSignal(busyChannel)}%` : "—"}
+                    </span>
+                  </div>
+                ) : null}
+                {h.upgrade_available ? (
+                  <div className="ant-k">
+                    <span>Firmware</span>
+                    <span>
+                      <StatusPill tone="warn">Update {h.upgrade_available}</StatusPill>
                     </span>
                   </div>
                 ) : null}
@@ -496,6 +594,9 @@ export default function LiveAntennaSection() {
                     </button>
                     {menuFor === tuner.id ? (
                       <span className="ant-menu" role="menu">
+                        <button type="button" role="menuitem" onClick={() => checkNow(tuner)}>
+                          Check now
+                        </button>
                         <button type="button" role="menuitem" onClick={() => renameTuner(tuner)}>
                           Rename
                         </button>

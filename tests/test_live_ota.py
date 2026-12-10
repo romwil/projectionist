@@ -479,6 +479,35 @@ class RouteTests(unittest.TestCase):
         data.setdefault("features", {})["live_ota_enabled"] = on
         path.write_text(json.dumps(data))
 
+    def test_health_and_tuner_strip(self) -> None:
+        import projectionist.live_ota.health as health_mod
+
+        self.assertEqual(self.client.get("/api/live/tuners").json(), {"strip": None})
+        self._enable()
+        self.assertEqual(self.client.get("/api/admin/live-ota/health").json()["tuners"], {})
+        self.client.post("/api/admin/live-ota/tuners", json={"address": self.tuner.host})
+        health_mod._MONITOR = health_mod.TunerHealthMonitor(
+            db_factory=self.app_mod._db,
+            settings_factory=self.app_mod._settings,
+            drivers=drivers_for(self.tuner),
+            data_dir=Path(self._tmp.name),
+        )
+        try:
+            self.tuner.in_use["tuner0"] = "6.1"
+            health = self.client.get("/api/admin/live-ota/health").json()
+            (tuner_id, row), = health["tuners"].items()
+            self.assertTrue(row["online"])
+            self.assertTrue(row["slots"][0]["in_use"])
+            check = self.client.post(f"/api/admin/live-ota/tuners/{tuner_id}/check").json()
+            self.assertTrue(check["online"])
+            strip = self.client.get("/api/live/tuners").json()["strip"]
+            self.assertEqual(strip["tuners"][0]["state"], "active")
+            self.assertEqual(strip["tuners"][0]["detail"], "1 of 2 · 6.1")
+            self.assertIn("epg", strip)
+            self.assertNotIn("user", str(strip))
+        finally:
+            health_mod._MONITOR = None
+
     def test_off_by_default_then_adopt_list_and_edit(self) -> None:
         self.assertEqual(self.client.get("/api/admin/live-ota/tuners").status_code, 404)
         self._enable()

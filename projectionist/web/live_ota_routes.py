@@ -452,6 +452,100 @@ def live_ota_stop_stream(stream_id: str, user=Depends(require_role("owner"))) ->
     return {"ok": True}
 
 
+# ── Health (owner card) and the Live guide's tuner strip ──────────────────
+
+
+def _monitor():
+    from projectionist.live_ota.health import get_monitor, notify_owners
+
+    return get_monitor(
+        db_factory=_db,
+        settings_factory=_settings,
+        notify=notify_owners(_db, _settings),
+        data_dir=DATA_DIR,
+    )
+
+
+def start_health_monitor() -> None:
+    """Called from the app lifespan: tuner checks every 5 min, hub and scan events to owners."""
+    from projectionist.live_ota.hub import get_hub
+
+    monitor = _monitor()
+    get_hub(_data_dir()).on_event = monitor.on_hub_event
+    get_service().on_scan_done = monitor.on_scan_done
+    monitor.start()
+
+
+def stop_health_monitor() -> None:
+    from projectionist.live_ota.health import peek_monitor
+
+    monitor = peek_monitor()
+    if monitor is not None:
+        monitor.stop()
+
+
+def _hub_channels() -> Dict[str, List[str]]:
+    from projectionist.live_ota.hub import peek_hub
+
+    hub = peek_hub()
+    out: Dict[str, List[str]] = {}
+    for stream in hub.snapshot() if hub else []:
+        out.setdefault(str(stream["tuner_id"]), []).append(str(stream["guide_number"]))
+    return out
+
+
+@router.get("/api/admin/live-ota/health")
+def live_ota_health(user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    """Per tuner: online, last seen, offline since, firmware update, live slots and signal."""
+    del user
+    _require_enabled()
+    from projectionist.live_ota.hub import peek_hub
+
+    return {"tuners": _monitor().live_status(hub=peek_hub()), "hub_channels": _hub_channels()}
+
+
+@router.post("/api/admin/live-ota/tuners/{tuner_id}/check")
+def live_ota_check_tuner(tuner_id: str, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    """Check one tuner now (the card's Check now)."""
+    _require_enabled()
+    row = _tuner_or_404(tuner_id)
+    entry = _monitor().check_tuner(row)
+    audit(_db(), "live_ota.tuner_check", actor_id=user.id, target_id=tuner_id, online=entry.online)
+    return {"ok": True, "online": entry.online, "error": entry.error}
+
+
+def tuner_strip_payload(user: Any) -> Optional[Dict[str, Any]]:
+    """The Live guide's tuner strip for a member, or None when there's no Antenna to show."""
+    from projectionist.live_ota.antenna import youth_blocked
+    from projectionist.live_ota.health import tuner_strip
+
+    settings = _settings()
+    if not settings.features.live_ota_enabled or youth_blocked(user, settings):
+        return None
+    db = _db()
+    channels = store.list_channels(db, viewer=True)
+    if not channels:
+        return None
+    rows = store.list_tuners(db)
+    status = _monitor().live_status(rows)
+    _attach_guide(channels)
+    untils = [float(c["guide"]["until"]) for c in channels if c.get("guide")]
+    without = sum(1 for c in channels if not c.get("guide"))
+    return tuner_strip(
+        rows,
+        status,
+        hub_channels=_hub_channels(),
+        guide_until=min(untils) if untils else None,
+        without_guide=without,
+    )
+
+
+@router.get("/api/live/tuners")
+def live_tuners(user=Depends(get_current_user_dep)) -> Dict[str, Any]:
+    """Tuner use for the Live guide's strip. Members see counts and channel numbers, never names of viewers."""
+    return {"strip": tuner_strip_payload(user)}
+
+
 # ── Settings ───────────────────────────────────────────────────────────────
 
 

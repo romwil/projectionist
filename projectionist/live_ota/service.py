@@ -64,6 +64,8 @@ class LiveOtaService:
         self._run_async = run_async
         self._scans: Dict[str, ScanJob] = {}
         self._lock = threading.Lock()
+        # (tuner row, merge counts or None, error): the health monitor's scan notification.
+        self.on_scan_done: Optional[Callable[[Dict[str, Any], Optional[Dict[str, int]], str], None]] = None
 
     def driver_for(self, kind: str) -> TunerDriver:
         driver = self.drivers.get(kind)
@@ -214,6 +216,11 @@ class LiveOtaService:
             store.set_tuner_status(db, job.tuner_id, "online")
         finally:
             job.in_progress = False
+            if self.on_scan_done is not None:
+                try:
+                    self.on_scan_done(row, job.merged, job.error)
+                except Exception:  # noqa: BLE001 - a notification never fails a scan
+                    logger.exception("live_ota scan notification failed")
             logger.info(
                 "live_ota scan done: tuner=%s found=%d ms=%d",
                 job.tuner_id,

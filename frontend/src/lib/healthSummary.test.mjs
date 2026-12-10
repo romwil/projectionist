@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  antennaHealthLine,
   arrivalsHealthLine,
   formatArrivalsSourceName,
   formatBytes,
@@ -75,5 +76,15 @@ test("arrivals health line formats relative time and friendly source names", () 
       now,
     ),
     "Arrivals: none seen yet",
+  );
+});
+
+test("antenna line: tuners online, guide depth, last error", () => {
+  const until = Date.UTC(2026, 11, 23, 12) / 1000;
+  assert.equal(antennaHealthLine(null), "");
+  assert.equal(antennaHealthLine({ tuners: 1, online: 1, guide_until: until }, "en-US"), "Antenna: tuner online · guide through Dec 23");
+  assert.equal(
+    antennaHealthLine({ tuners: 2, online: 1, guide_until: null, last_error: "The tuner didn't answer." }, "en-US"),
+    "Antenna: 1 of 2 tuners online · no guide yet · The tuner didn't answer.",
   );
 });

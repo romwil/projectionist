@@ -12,3 +12,8 @@
     grid-template-columns: 1fr;
   }
 }
+
+.ant-health-note {
+  margin: 6px 0 8px;
+  font-size: 13px;
+}

@@ -285,6 +285,33 @@ def _arrivals_summary(
     }
 
 
+def _antenna_card(settings: Any, db: Optional[Any]) -> Optional[Dict[str, Any]]:
+    """One Antenna row: tuners online, guide left, last error. None while Antenna is off."""
+    features = getattr(settings, "features", None)
+    if db is None or not bool(getattr(features, "live_ota_enabled", False)):
+        return None
+    try:
+        from projectionist.live_ota import store
+        from projectionist.live_ota.health import peek_monitor
+
+        tuners = [t for t in store.list_tuners(db) if t.get("enabled")]
+        if not tuners:
+            return None
+        online = sum(1 for t in tuners if t.get("status") != "offline")
+        coverage = store.guide_coverage(db, now=time.time())
+        until = min((float(c["until"]) for c in coverage.values()), default=None)
+        monitor = peek_monitor()
+        errors = monitor.errors() if monitor is not None else []
+        return {
+            "tuners": len(tuners),
+            "online": online,
+            "guide_until": until,
+            "last_error": errors[0] if errors else "",
+        }
+    except Exception:  # noqa: BLE001 - health never fails on one card
+        return None
+
+
 def build_health_summary(
     settings: Any,
     data_dir: Optional[Path],
@@ -310,6 +337,7 @@ def build_health_summary(
         "arrivals": _arrivals_summary(
             settings, data_dir, db=db, now=now, uptime_s=resolved_uptime
         ),
+        "antenna": _antenna_card(settings, db),
         "problems": problems,
         "generated_at": now,
     }
