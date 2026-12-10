@@ -183,7 +183,24 @@ class HolidayLiveChannelTests(unittest.TestCase):
                 self.assertEqual(row.get("source"), HOLIDAY_CHANNEL_SOURCE)
                 self.assertEqual(row.get("holiday_id"), "winter-solstice")
                 self.assertIn("Holiday channel", row.get("airing_why") or "")
-                self.assertTrue(row.get("programs"))
+                if not row.get("programs"):
+                    import json as _json, time as _time, sys as _sys
+                    _doc = _json.loads((root / "live_lineup.json").read_text())
+                    _ch = _doc["channels"][created["id"]]
+                    _diag = {
+                        "now_ts": now_ts,
+                        "real_time": _time.time(),
+                        "time_time_type": repr(_time.time),
+                        "start_time_ms": _ch.get("start_time_ms"),
+                        "durations": [i.get("duration_ms") for i in _ch.get("items") or []],
+                        "row_now": row.get("now"),
+                        "hc_mod": repr(_sys.modules.get("projectionist.live_channels.holiday_channel")),
+                        "sr_fn_mod": getattr(seasonal_rail.sync_holiday_live_channels_async, "__module__", None),
+                        "sr_fn_globals_time": repr(seasonal_rail.sync_holiday_live_channels_async.__globals__.get("time")),
+                        "sr_fn_globals_id": id(seasonal_rail.sync_holiday_live_channels_async.__globals__),
+                        "hc_globals_id": id(vars(_sys.modules["projectionist.live_channels.holiday_channel"])),
+                    }
+                    self.fail("DIAG " + _json.dumps(_diag, default=str))
 
                 on_now = build_on_now_snapshot(settings, now=now_ts)
                 self.assertIn(created["id"], [ch["id"] for ch in on_now["channels"]])
