@@ -24,12 +24,37 @@ export function retryStatus(secondsLeft: number, tries: number): string {
   return `Trying again in ${Math.ceil(secondsLeft)} s · ${tried}`;
 }
 
+/** Format a retry countdown as M:SS (e.g. "0:08") matching Brand v2 §04. */
+export function formatRetryCountdown(secondsLeft: number): string {
+  const totalSeconds = Math.max(0, Math.ceil(secondsLeft));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
+}
+
+/** Format a local HH:MM timestamp for the "last seen" readout. */
+export function formatLastSeen(timestampMs: number): string {
+  const date = new Date(timestampMs);
+  const hours = String(date.getHours()).padStart(2, "0");
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  return `${hours}:${minutes}`;
+}
+
+/** Current host:port label without inventing any server endpoint. */
+export function currentHostLabel(): string {
+  if (typeof window !== "undefined" && window.location?.host) {
+    return window.location.host;
+  }
+  return "localhost";
+}
+
 /** Statuses that mean the server (not the request) is the problem. */
 export function isServerDownStatus(status: number): boolean {
   return status === 502 || status === 503 || status === 504;
 }
 
 let state: ServerState = "ok";
+let lastSeenAt: number = Date.now();
 const listeners = new Set<() => void>();
 
 function setState(next: ServerState) {
@@ -42,6 +67,14 @@ export function getServerState(): ServerState {
   return state;
 }
 
+export function getLastSeenAt(): number {
+  return lastSeenAt;
+}
+
+export function noteServerSeen(at: number = Date.now()): void {
+  lastSeenAt = at;
+}
+
 export function subscribeServerState(listener: () => void): () => void {
   listeners.add(listener);
   return () => {
@@ -51,6 +84,20 @@ export function subscribeServerState(listener: () => void): () => void {
 
 function browserOnline(): boolean {
   return typeof navigator === "undefined" || navigator.onLine !== false;
+}
+
+/** Probe `/api/health` directly without inventing any new endpoint. */
+export async function probeServerHealth(): Promise<boolean> {
+  try {
+    const response = await fetch(HEALTH_PATH, { credentials: "include", cache: "no-store" });
+    if (response.ok) {
+      noteServerSeen();
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -67,10 +114,12 @@ export function markServerDown(): void {
 }
 
 export function markServerUp(): void {
+  noteServerSeen();
   setState("ok");
 }
 
 /** Test helper. */
 export function resetServerState(): void {
   state = "ok";
+  lastSeenAt = Date.now();
 }

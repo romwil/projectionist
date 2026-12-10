@@ -3,10 +3,14 @@ import { beforeEach, describe, it } from "node:test";
 
 import {
   backoffDelay,
+  formatLastSeen,
+  formatRetryCountdown,
+  getLastSeenAt,
   getServerState,
   isServerDownStatus,
   markServerDown,
   markServerUp,
+  noteServerSeen,
   noteServerTrouble,
   resetServerState,
   retryStatus,
@@ -24,6 +28,17 @@ describe("server health", () => {
     assert.equal(retryStatus(4, 3), "Trying again in 4 s · tried 3 times");
     assert.equal(retryStatus(1.2, 1), "Trying again in 2 s · tried once");
     assert.equal(retryStatus(0, 2), "Trying again now · tried 2 times");
+  });
+
+  it("formats retry countdowns and last-seen timestamps for Brand v2 chrome", () => {
+    assert.equal(formatRetryCountdown(8), "0:08");
+    assert.equal(formatRetryCountdown(1.2), "0:02");
+    assert.equal(formatRetryCountdown(15), "0:15");
+    assert.equal(formatRetryCountdown(0), "0:00");
+    const sample = new Date(2026, 11, 10, 9, 5, 0).getTime();
+    assert.equal(formatLastSeen(sample), "09:05");
+    noteServerSeen(sample);
+    assert.equal(getLastSeenAt(), sample);
   });
 
   it("treats proxy errors as the server being down, not client errors", () => {
