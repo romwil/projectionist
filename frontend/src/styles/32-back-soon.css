@@ -1,4 +1,4 @@
-/* Back in a moment (design/specs/system.md §6, boards/system/back-soon). */
+/* Back in a moment (tokens-specimens.html §04, boards/system/back-soon). */
 .back-soon {
   position: fixed;
   inset: 0;
@@ -7,34 +7,114 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 16px;
-  padding: var(--space-6);
-  background: radial-gradient(70% 80% at 45% 50%, var(--surface), var(--bg));
-  color: var(--text);
+  gap: var(--pj-space-5);
+  padding: var(--pj-space-6);
+  background: var(--pj-bg);
+  color: var(--pj-text);
   text-align: center;
 }
 
 .back-soon h1 {
   margin: 0;
-  font-family: var(--font-display);
-  font-weight: 600;
+  font-family: var(--pj-font-display);
+  font-weight: 700;
   font-size: 44px;
-  line-height: 1.1;
+  line-height: 0.95;
+  letter-spacing: -0.005em;
+  color: var(--pj-text);
 }
 
-.back-soon p {
+.back-soon .back-soon-lede {
   margin: 0;
-  max-width: 52ch;
-  font-size: 16px;
-  line-height: 1.55;
-  color: var(--muted);
+  max-width: 48ch;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--pj-text2);
+}
+
+/* Section 04 "Can't reach Projectionist" factual strip */
+.back-soon-strip {
+  width: min(520px, 100%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--pj-r2);
+  background: color-mix(in srgb, var(--pj-err) 12%, var(--pj-s1));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pj-err) 45%, transparent);
+  text-align: left;
+}
+
+.back-soon-strip-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--pj-err);
+}
+
+.back-soon-strip-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.back-soon-strip-title {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--pj-text);
+}
+
+.back-soon-meta {
+  margin-top: 2px;
+  font-family: var(--pj-font-mono);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--pj-text2);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+button.back-soon-retry {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--pj-r2);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--pj-field);
+  color: var(--pj-text);
+  font-family: var(--pj-font-ui);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--pj-dur-quick, 160ms) var(--pj-ease, ease);
+}
+
+button.back-soon-retry:hover:not(:disabled) {
+  filter: none;
+  background: var(--pj-s2);
+}
+
+button.back-soon-retry:focus-visible {
+  outline: 2px solid var(--accent-line);
+  outline-offset: 2px;
 }
 
 .back-soon .back-soon-tries {
+  margin: 0;
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 13px;
+  font-family: var(--pj-font-mono);
+  font-size: 12px;
+  color: var(--pj-text2);
+  font-variant-numeric: tabular-nums;
 }
 
 .back-soon-dots {
@@ -46,7 +126,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--pj-accent);
   opacity: 0.35;
   animation: back-soon-dot 1.2s ease-in-out infinite;
 }
@@ -57,12 +137,6 @@
 
 .back-soon-dots i:nth-child(3) {
   animation-delay: 0.4s;
-}
-
-/* The lamp breathes while it reconnects (brand.md §4, "working"). */
-.back-soon-art .fx-lamp,
-.back-soon-art .fx-beam {
-  animation: fx-work 1.6s ease-in-out infinite;
 }
 
 @keyframes back-soon-dot {
@@ -76,19 +150,21 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .back-soon-dots i,
-  .back-soon-art .fx-lamp,
-  .back-soon-art .fx-beam {
+  .back-soon-dots i {
     animation: none;
   }
 }
 
 @media (max-width: 700px) {
   .back-soon h1 {
-    font-size: 32px;
+    font-size: 34px;
   }
 
   .back-soon-art {
     max-width: 240px;
+  }
+
+  .back-soon-strip {
+    flex-wrap: wrap;
   }
 }

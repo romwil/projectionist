@@ -1,4 +1,4 @@
-/* Household message banner (design/boards/system/banner, design/specs/system.md §3).
+/* Household message banner (design/specs/tokens-v2.md, design/boards/system/banner).
    Tokens only. It flows under the top bar (not sticky), so it never sits on top
    of the offline bar and scrolls away with the page. */
 
@@ -9,29 +9,41 @@
   gap: 12px;
   min-height: 44px;
   padding: 0 32px;
-  font-family: var(--font-body);
-  font-size: 14px;
+  font-family: var(--pj-font-ui);
+  font-size: 13.5px;
   line-height: 1.35;
-  color: var(--text);
-  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
-  border-bottom: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  color: var(--pj-text);
+  background: var(--pj-s2);
+  border-bottom: 1px solid var(--pj-line);
+  box-shadow: inset 3px 0 0 var(--accent-line);
   flex-shrink: 0;
 }
 
 .household-banner-icon {
-  font-size: 20px;
-  color: var(--accent-ink);
+  font-size: 18px;
+  color: var(--pj-ink);
+  flex-shrink: 0;
 }
 
 .household-banner-text {
   margin: 0;
   padding: 10px 0;
   min-width: 0;
+  flex: 1 1 auto;
 }
 
 .household-banner-text b {
-  color: var(--accent-ink);
+  color: var(--pj-ink);
   font-weight: 700;
+}
+
+.household-banner-meta {
+  flex: 0 0 auto;
+  font-family: var(--pj-font-mono);
+  font-size: 12px;
+  color: var(--pj-text2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .household-banner-close {
@@ -44,9 +56,11 @@
   margin-right: -12px;
   padding: 0;
   border: 0;
+  border-radius: var(--pj-r2);
   background: transparent;
-  color: var(--muted);
+  color: var(--pj-text2);
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .household-banner-close .material-symbols-outlined {
@@ -54,13 +68,13 @@
 }
 
 .household-banner-close:hover {
-  color: var(--text);
+  color: var(--pj-text);
 }
 
 .household-banner-close:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-line);
   outline-offset: -4px;
-  border-radius: 8px;
+  border-radius: var(--pj-r2);
 }
 
 /* Admin and Settings pin explicit grid rows: give the banner its own row. */
@@ -69,32 +83,9 @@
   grid-template-rows: auto auto 1fr auto;
 }
 
-.admin-shell > .household-banner,
-.settings-shell > .household-banner {
-  grid-column: 1 / -1;
-  grid-row: 2;
-}
-
-.admin-shell:has(> .household-banner) > .admin-rail,
-.admin-shell:has(> .household-banner) > .admin-main,
-.settings-shell:has(> .household-banner) > .settings-rail,
-.settings-shell:has(> .household-banner) > .settings-main {
-  grid-row: 3;
-}
-
-.admin-shell:has(> .household-banner) > .app-footer,
-.settings-shell:has(> .household-banner) > .app-footer {
-  grid-row: 4;
-}
-
-@media (max-width: 700px) {
+@media (max-width: 899.98px) {
   .household-banner {
-    padding: 0 16px;
-    align-items: flex-start;
-  }
-
-  .household-banner-icon {
-    margin-top: 12px;
+    padding: 0 var(--margin-mobile);
   }
 }
 
