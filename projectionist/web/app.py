@@ -182,6 +182,7 @@ from projectionist.web.weekly_letter_routes import register_weekly_letter_routes
 from projectionist.web.mail_unsubscribe_routes import register_mail_unsubscribe_routes
 from projectionist.web.holidays_routes import register_holidays_routes
 from projectionist.web.live_channels_routes import register_live_channels_routes
+from projectionist.web.live_ota_routes import register_live_ota_routes
 from projectionist.engine.routes import register_engine_routes
 from projectionist.web.address_routes import register_address_routes
 from projectionist.web.room_routes import register_room_routes
@@ -1565,6 +1566,12 @@ register_live_channels_routes(
     settings_factory=_settings,
     db_factory=_db,
     safe_error_detail=_safe_error_detail,
+    data_dir=DATA_DIR,
+)
+register_live_ota_routes(
+    app,
+    settings_factory=_settings,
+    db_factory=_db,
     data_dir=DATA_DIR,
 )
 register_playback_routes(

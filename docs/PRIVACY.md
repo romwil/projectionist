@@ -155,6 +155,16 @@ Weather services get coordinates and place names, never who is watching. Your br
 
 A place you save is stored on your profile and reused, so it isn't looked up again.
 
+### Live Antenna (tuners)
+
+Live Antenna reads a tuner on your home network directly. Finding and playing it stays inside the house. Projectionist only calls outside services for it when the owner turns them on in Admin → Live → Antenna:
+
+| Call | What is sent | When |
+|---|---|---|
+| **SiliconDust tuner discovery** | One request to `api.hdhomerun.com/discover` (your public IP is visible to SiliconDust) | Each tuner search, only with `live_ota.cloud_discovery` on (off by default) |
+
+Tuner stream addresses and the tuner's `DeviceAuth` stay on the server; `DeviceAuth` is stored encrypted.
+
 ### Subtitles
 
 Subtitle enrichment, the owner's **Backfill subtitles**, Play, or Live may download a caption file from OpenSubtitles and keep it on the server; the lookup sends a file hash or an IMDB id, and there is no OpenSubtitles call when the key is empty.

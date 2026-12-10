@@ -1,0 +1,315 @@
+"""Live Antenna admin routes (owner only): discover, adopt, scan, lineup, settings.
+
+Everything answers 404 while ``features.live_ota_enabled`` is off. Device URLs,
+stream paths and secrets never appear in a response.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import asdict
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Literal, Optional
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+
+from projectionist.config_store import Settings, save_settings
+from projectionist.live_ota import store
+from projectionist.live_ota.discovery import DiscoveryBusy, get_discovery
+from projectionist.live_ota.addresses import AddressNotAllowed
+from projectionist.live_ota.drivers import DriverError
+from projectionist.live_ota.service import AdoptError, TunerNotFound, get_service
+from projectionist.security_audit import audit
+from projectionist.web.auth import require_role
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(tags=["live-ota"])
+
+_settings_factory: Optional[Callable[[], Settings]] = None
+_db_factory: Optional[Callable[[], Any]] = None
+DATA_DIR: Optional[Path] = None
+
+
+def _settings() -> Settings:
+    if _settings_factory is None:
+        raise RuntimeError("live_ota routes not registered")
+    return _settings_factory()
+
+
+def _db():
+    if _db_factory is None:
+        raise RuntimeError("live_ota routes not registered")
+    return _db_factory()
+
+
+def _data_dir() -> Path:
+    if DATA_DIR is None:
+        raise RuntimeError("live_ota routes not registered")
+    return Path(DATA_DIR)
+
+
+def _require_enabled() -> Settings:
+    settings = _settings()
+    if not settings.features.live_ota_enabled:
+        raise HTTPException(status_code=404, detail="Live Antenna is off.")
+    return settings
+
+
+# ── Discovery ──────────────────────────────────────────────────────────────
+
+
+class DiscoverPayload(BaseModel):
+    methods: List[Literal["broadcast", "ssdp", "sweep", "cloud"]] = Field(default_factory=list)
+    cidrs: List[str] = Field(default_factory=list, max_length=4)
+
+
+@router.post("/api/admin/live-ota/discover")
+def live_ota_discover(payload: DiscoverPayload, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    settings = _require_enabled()
+    cidrs = payload.cidrs or list(settings.live_ota.discovery_cidrs)
+    try:
+        job = get_discovery().start(
+            payload.methods, cidrs, cloud_allowed=bool(settings.live_ota.cloud_discovery)
+        )
+    except AddressNotAllowed as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    except DiscoveryBusy as error:
+        raise HTTPException(status_code=429, detail=str(error)) from error
+    if payload.cidrs and job.cidrs and job.cidrs != settings.live_ota.discovery_cidrs:
+        live_ota = asdict(settings.live_ota)
+        live_ota["discovery_cidrs"] = job.cidrs
+        save_settings(_data_dir(), Settings.from_mapping({**asdict(settings), "live_ota": live_ota}))
+    audit(_db(), "live_ota.discover", actor_id=user.id, methods=",".join(job.methods), cidrs=",".join(job.cidrs))
+    return {"job_id": job.id, **job.as_dict()}
+
+
+@router.get("/api/admin/live-ota/discover/{job_id}")
+def live_ota_discover_status(job_id: str, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    del user
+    _require_enabled()
+    job = get_discovery().get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="That search has ended.")
+    adopted = {
+        (str(t.get("device_id") or "").upper()) for t in store.list_tuners(_db()) if t.get("device_id")
+    }
+    data = job.as_dict()
+    for device in data["devices"]:
+        device["adopted"] = bool(device.get("device_id")) and device["device_id"].upper() in adopted
+    return data
+
+
+# ── Tuners ─────────────────────────────────────────────────────────────────
+
+
+class AdoptPayload(BaseModel):
+    address: str = Field(default="", max_length=255)
+    driver: Literal["", "hdhomerun", "hdhr_compatible", "m3u"] = ""
+    lineup_url: str = Field(default="", max_length=2048)
+    epg_url: str = Field(default="", max_length=2048)
+    name: str = Field(default="", max_length=80)
+
+
+class TunerPatch(BaseModel):
+    name: Optional[str] = Field(default=None, max_length=80)
+    enabled: Optional[bool] = None
+
+
+def _tuner_or_404(tuner_id: str) -> Dict[str, Any]:
+    row = store.get_tuner(_db(), tuner_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="No such tuner.")
+    return row
+
+
+@router.get("/api/admin/live-ota/tuners")
+def live_ota_tuners(user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    del user
+    _require_enabled()
+    service = get_service()
+    tuners = []
+    for row in store.list_tuners(_db()):
+        item = store.public_tuner(row)
+        scan = service.scan_job(str(row["id"]))
+        item["scan"] = scan.as_dict() if scan else None
+        tuners.append(item)
+    return {"tuners": tuners}
+
+
+@router.post("/api/admin/live-ota/tuners")
+def live_ota_adopt(payload: AdoptPayload, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    settings = _require_enabled()
+    if not payload.address and payload.driver != "m3u":
+        raise HTTPException(status_code=400, detail="Enter the tuner's address.")
+    try:
+        result = get_service().adopt(
+            _db(),
+            address=payload.address,
+            driver=payload.driver,
+            lineup_url=payload.lineup_url,
+            epg_url=payload.epg_url,
+            name=payload.name,
+            allow_public=bool(settings.live_ota.allow_public_addresses),
+            data_dir=DATA_DIR,
+        )
+    except AdoptError as error:
+        audit(_db(), "live_ota.adopt", actor_id=user.id, outcome="refused")
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    tuner: Dict[str, Any] = result["tuner"]
+    audit(_db(), "live_ota.adopt", actor_id=user.id, target_id=str(tuner.get("id")), driver=tuner.get("driver"))
+    return result
+
+
+@router.patch("/api/admin/live-ota/tuners/{tuner_id}")
+def live_ota_patch_tuner(tuner_id: str, payload: TunerPatch, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    _require_enabled()
+    _tuner_or_404(tuner_id)
+    try:
+        store.update_tuner(_db(), tuner_id, name=payload.name, enabled=payload.enabled)
+    except store.LineupError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    audit(_db(), "live_ota.tuner_update", actor_id=user.id, target_id=tuner_id)
+    return {"tuner": store.public_tuner(_tuner_or_404(tuner_id))}
+
+
+@router.delete("/api/admin/live-ota/tuners/{tuner_id}")
+def live_ota_delete_tuner(tuner_id: str, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    _require_enabled()
+    if not store.delete_tuner(_db(), tuner_id):
+        raise HTTPException(status_code=404, detail="No such tuner.")
+    audit(_db(), "live_ota.tuner_remove", actor_id=user.id, target_id=tuner_id)
+    return {"ok": True}
+
+
+@router.post("/api/admin/live-ota/tuners/{tuner_id}/scan")
+def live_ota_start_scan(tuner_id: str, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    _require_enabled()
+    _tuner_or_404(tuner_id)
+    try:
+        job = get_service().start_scan(_db(), tuner_id, data_dir=DATA_DIR)
+    except (DriverError, TunerNotFound) as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    audit(_db(), "live_ota.scan", actor_id=user.id, target_id=tuner_id)
+    return job.as_dict()
+
+
+@router.get("/api/admin/live-ota/tuners/{tuner_id}/scan")
+def live_ota_scan_status(tuner_id: str, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    del user
+    _require_enabled()
+    _tuner_or_404(tuner_id)
+    job = get_service().scan_job(tuner_id)
+    if job is None:
+        return {"tuner_id": tuner_id, "running": False, "progress": 0, "found": 0, "result": None, "error": ""}
+    return job.as_dict()
+
+
+@router.post("/api/admin/live-ota/tuners/{tuner_id}/refresh-lineup")
+def live_ota_refresh_lineup(tuner_id: str, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    settings = _require_enabled()
+    _tuner_or_404(tuner_id)
+    try:
+        counts = get_service().refresh_lineup(
+            _db(),
+            tuner_id,
+            data_dir=DATA_DIR,
+            allow_public=bool(settings.live_ota.allow_public_addresses),
+        )
+    except DriverError as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error
+    audit(_db(), "live_ota.lineup_refresh", actor_id=user.id, target_id=tuner_id)
+    return {"lineup": counts}
+
+
+# ── Lineup ─────────────────────────────────────────────────────────────────
+
+
+class ChannelEdit(BaseModel):
+    id: str = Field(max_length=120)
+    enabled: Optional[bool] = None
+    name: Optional[str] = Field(default=None, max_length=80)
+    display_number: Optional[str] = Field(default=None, max_length=16)
+    logo_url: Optional[str] = Field(default=None, max_length=500)
+    custom_order: Optional[int] = None
+    guide_channel_id: Optional[str] = Field(default=None, max_length=200)
+
+
+def _admin_channel(channel: Dict[str, Any]) -> Dict[str, Any]:
+    """Lineup row for Admin. Tuner stream paths are never included."""
+    return channel
+
+
+@router.get("/api/admin/live-ota/channels")
+def live_ota_channels(user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    del user
+    _require_enabled()
+    channels = [_admin_channel(c) for c in store.list_channels(_db())]
+    return {
+        "channels": channels,
+        "counts": {
+            "total": len(channels),
+            "on": sum(1 for c in channels if c["enabled"] and c["state"] == "ok"),
+            "missing": sum(1 for c in channels if c["state"] == "missing"),
+            "unavailable": sum(1 for c in channels if c["state"] == "unavailable"),
+        },
+    }
+
+
+@router.patch("/api/admin/live-ota/channels")
+def live_ota_patch_channels(edits: List[ChannelEdit], user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    _require_enabled()
+    if len(edits) > 500:
+        raise HTTPException(status_code=400, detail="Edit at most 500 channels at once.")
+    rows = [e.model_dump(exclude_unset=True) for e in edits]
+    try:
+        changed = store.patch_channels(_db(), rows)
+    except store.LineupError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    audit(_db(), "live_ota.lineup_edit", actor_id=user.id, channels=len(rows))
+    return {"changed": changed}
+
+
+# ── Settings ───────────────────────────────────────────────────────────────
+
+
+class LiveOtaSettingsPatch(BaseModel):
+    max_concurrent_streams: Optional[int] = Field(default=None, ge=1, le=16)
+    profile: Optional[Literal["balanced", "full_motion"]] = None
+    remote_default_quality: Optional[Literal["high", "medium", "low"]] = None
+    remote_upload_budget_mbps: Optional[int] = Field(default=None, ge=1, le=1000)
+    remote_streams_per_member: Optional[int] = Field(default=None, ge=0, le=8)
+    lan_cidrs: Optional[List[str]] = Field(default=None, max_length=16)
+    idle_stop_seconds: Optional[int] = Field(default=None, ge=10, le=600)
+    guide_order: Optional[Literal["by_number", "antenna_first", "projectionist_first"]] = None
+    psip_sweep: Optional[bool] = None
+    discovery_cidrs: Optional[List[str]] = Field(default=None, max_length=4)
+    cloud_discovery: Optional[bool] = None
+    youth_unrated: Optional[Literal["allow", "block"]] = None
+    allow_public_addresses: Optional[bool] = None
+
+
+@router.get("/api/admin/live-ota/settings")
+def live_ota_get_settings(user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    del user
+    return {"live_ota": asdict(_require_enabled().live_ota)}
+
+
+@router.patch("/api/admin/live-ota/settings")
+def live_ota_patch_settings(payload: LiveOtaSettingsPatch, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    settings = _require_enabled()
+    changes = payload.model_dump(exclude_unset=True, exclude_none=True)
+    live_ota = {**asdict(settings.live_ota), **changes}
+    updated = Settings.from_mapping({**asdict(settings), "live_ota": live_ota})
+    save_settings(_data_dir(), updated)
+    audit(_db(), "live_ota.settings", actor_id=user.id, fields=",".join(sorted(changes)))
+    return {"live_ota": asdict(updated.live_ota)}
+
+
+def register_live_ota_routes(app, *, settings_factory, db_factory, data_dir) -> None:
+    global _settings_factory, _db_factory, DATA_DIR
+    _settings_factory = settings_factory
+    _db_factory = db_factory
+    DATA_DIR = data_dir
+    app.include_router(router)
