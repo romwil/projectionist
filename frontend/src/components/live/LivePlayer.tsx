@@ -1022,7 +1022,10 @@ export default function LivePlayer({
             {osd.rating}
           </span>
         ) : null}
-        <span className="lw-osd-live">LIVE</span>
+        <span className="lw-osd-live live-tally is-on">
+          <i aria-hidden="true" />
+          LIVE
+        </span>
       </div>
 
       <div className="lw-osd-bottom">
