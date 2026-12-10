@@ -149,6 +149,6 @@ test.describe("Theme chrome", () => {
     });
     expect(upTokens.bg).toBe("#f2f2f1");
     expect(upTokens.accent).toBe("#f26a1b");
-    expect(upTokens.ink).toBe("#ae490b");
+    expect(upTokens.ink).toBe("#a04209");
   });
 });

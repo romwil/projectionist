@@ -240,12 +240,12 @@ html[data-theme="lights-up"] {
   --pj-text3: #8c857d;
   --pj-inv: #f2f2f1;
   --pj-accent: #f26a1b;
-  /* Tuned 2 steps from #b04a0c so ink holds >= 4.5:1 on --pj-s2 (#e9e8e6) as well as bg/s1. */
-  --pj-ink: #ae490b;
+  /* Tuned from #b04a0c so ink holds >= 4.5:1 on --pj-s2 (#e9e8e6) and accent-tinted badges/cards. */
+  --pj-ink: #a04209;
   --pj-onacc: #1f0d03;
   --pj-live: #c8231b;
-  /* Tuned 3 steps from #1f7a4f so ok holds >= 4.5:1 on --pj-s2 (#e9e8e6) as well as bg/s1. */
-  --pj-ok: #1c744a;
+  /* Tuned from #1f7a4f so ok holds >= 4.5:1 on --pj-s2 (#e9e8e6) and tinted status pills. */
+  --pj-ok: #16653f;
   --pj-warn: #8a5e00;
   --pj-err: #b3243c;
   --pj-glass: rgba(255, 255, 255, 0.66);
@@ -612,7 +612,7 @@ a {
   --qr-paper: #ffffff;
 }
 html[data-theme="lights-up"] {
-  --live-watching: #1c744a;
+  --live-watching: #16653f;
   --live-watching-text: #ffffff;
 }
 
@@ -630,8 +630,8 @@ html[data-theme="lights-up"] {
 html[data-theme="lights-up"] {
   --admin-dim: #74665c;
   --admin-off: #a89a8f;
-  --admin-on: #1c744a;
-  --chip-classic: #ae490b;
+  --admin-on: #16653f;
+  --chip-classic: #a04209;
   --chip-family: #237a5e;
   --chip-deepcut: #7a4bc0;
   --chip-new: #3e5bc2;

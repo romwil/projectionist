@@ -36,7 +36,7 @@ describe("accent text uses --accent-ink (VIS-003)", () => {
 
   it("Lights Up keeps the darker ink token", () => {
     const tokens = readFileSync(join(srcRoot, "styles/01-tokens.css"), "utf8");
-    assert.match(tokens, /html\[data-theme="lights-up"\][\s\S]*?--pj-ink:\s*#ae490b/i);
+    assert.match(tokens, /html\[data-theme="lights-up"\][\s\S]*?--pj-ink:\s*#a04209/i);
     assert.match(tokens, /html\[data-theme="lights-up"\][\s\S]*?--accent-ink:\s*var\(--pj-ink\)/);
   });
 
