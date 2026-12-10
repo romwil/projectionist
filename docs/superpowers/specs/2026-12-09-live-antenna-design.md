@@ -89,7 +89,7 @@ Antenna channels and Projectionist stations share one guide. A small source icon
 | Action | Behaviour on an antenna channel |
 | --- | --- |
 | Focus vs Watch | Selecting never tunes. Watch, Enter, a double-click, or a second tap tunes. |
-| Preview header and program sheet | Same layout. Art is the programme icon from the guide, else the channel logo. There is no Craft theme line; the network affiliate takes that spot (`ABC · WPVI`). |
+| Preview header and program sheet | Same layout. Art is the programme icon from the guide, else the channel logo. There is no Craft theme line; the network affiliate takes that spot (`ABC · KAAA`). |
 | Warm-up screen | Same metadata: programme title, channel, ends-at. |
 | Captions | The CC button reads the broadcast captions (608/708) carried into the stream. |
 | Share | Same popover and QR. Link is `/live/watch?channel=ota:<channel-id>`, no token. |
@@ -264,7 +264,7 @@ A table with one row per antenna channel, sortable and filterable (On, Off, Miss
 | --- | --- | --- |
 | On | Toggle | Off channels never reach viewers. |
 | Number | Yes | Default is the broadcast number. Free text such as `6.1` or `106`. The sort key is derived from it. |
-| Name | Yes | Default is the station's short name (`WPVI-HD`). |
+| Name | Yes | Default is the station's short name (`KAAA-HD`). |
 | Logo | Upload or URL | Default comes from the guide's `<icon>`, then a generated initials tile. Saved through the existing cached-art path. |
 | Guide match | Pick list | The XMLTV channel it reads. Shows the matched channel and how it was matched. |
 | Sources | Read-only | The tuner(s) carrying it, with the last signal reading. |
@@ -322,7 +322,7 @@ PSIP is on automatically for antenna tuners, so every channel gets at least a sh
 Matching runs after each refresh and after each scan. It suggests matches and never overwrites a manual one.
 
 1. **Explicit id.** The M3U `tvg-id` or a previously saved mapping.
-2. **Number and call sign.** XMLTV `<display-name>` values that equal the broadcast number (`6.1`) and contain the call sign (`WPVI`).
+2. **Number and call sign.** XMLTV `<display-name>` values that equal the broadcast number (`6.1`) and contain the call sign (`KAAA`).
 3. **Call sign only.** Strip suffixes (`-HD`, `-DT`, `-LD`) and compare.
 4. **Number only.** Used only when exactly one guide channel has that number.
 
@@ -474,7 +474,7 @@ CREATE TABLE IF NOT EXISTS ota_tuners (
 CREATE TABLE IF NOT EXISTS ota_tuner_channels (
   tuner_id        TEXT NOT NULL REFERENCES ota_tuners(id) ON DELETE CASCADE,
   guide_number    TEXT NOT NULL,             -- '6.1'
-  guide_name      TEXT,                      -- 'WPVI-HD'
+  guide_name      TEXT,                      -- 'KAAA-HD'
   stream_path     TEXT NOT NULL,             -- server-side only
   video_codec     TEXT, audio_codec TEXT, is_hd INTEGER,
   encrypted       INTEGER NOT NULL DEFAULT 0,
