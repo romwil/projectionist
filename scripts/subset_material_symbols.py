@@ -69,6 +69,9 @@ ICONS = sorted(
         "ios_share",
         "light_mode",
         "live_tv",
+        # Live · Antenna (design/specs/live-antenna.md)
+        "settings_input_antenna",
+        "dns",
         "lock",
         "more_horiz",
         "more_vert",

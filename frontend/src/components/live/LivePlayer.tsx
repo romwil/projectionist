@@ -6,6 +6,7 @@ import {
   getLiveChannelSubtitles,
   stopEnginePlayback,
   tuneLiveChannel,
+  leaveAntennaStream,
 } from "../../api/client";
 import {
   buildFlexLowerThird,
@@ -54,6 +55,8 @@ import {
 } from "../../lib/livePauseBoundary.js";
 import { livePrerollCueId, normalizePrerollPayload } from "../../lib/prerollClient.js";
 import LiveProgramHoverCard from "./LiveProgramHoverCard";
+import LiveTunersBusy, { type TunersBusyDetail } from "./LiveTunersBusy";
+import { isAntennaChannelId } from "../../lib/liveChannels.js";
 import TheaterPlayer from "../theater/TheaterPlayer";
 import PrerollStage from "../theater/PrerollStage";
 import SubtitleOverlay from "../theater/SubtitleOverlay";
@@ -96,6 +99,10 @@ export default function LivePlayer({
   onOpenGuide,
 }: LivePlayerProps) {
   const [userMuted, setUserMuted] = useState(false);
+  /** Antenna: both tuners in use — the join sheet. */
+  const [tunersBusy, setTunersBusy] = useState<TunersBusyDetail | null>(null);
+  /** Antenna: this viewer's hub ticket, given back on leave. */
+  const antennaTicketRef = useRef<{ streamId: string; token: string } | null>(null);
   const videoRef = useRef<any>(null);
   const nextHoverLeaveTimer = useRef<any>(null);
   const [nextHover, setNextHover] = useState<any>(null);
@@ -725,8 +732,18 @@ export default function LivePlayer({
     // recoveries remount HLS on the same URL (see liveHlsErrorPolicy).
     (async () => {
       let plan = flexPlaybackPlan(null);
+      const antenna = isAntennaChannelId(channelId);
+      setTunersBusy(null);
       try {
         const tuned = await tuneLiveChannel(channelId);
+        if (antenna && tuned?.session_id && tuned?.token) {
+          const ticket = { streamId: String(tuned.session_id), token: String(tuned.token) };
+          if (destroyed) {
+            leaveAntennaStream(ticket.streamId, ticket.token).catch(() => {});
+            return;
+          }
+          antennaTicketRef.current = ticket;
+        }
         if (tuned?.engine_session && tuned?.session_id) {
           if (destroyed) {
             stopEnginePlayback(String(tuned.session_id)).catch(() => {});
@@ -751,6 +768,28 @@ export default function LivePlayer({
           mediaUrl: url,
           message: String((err as any)?.message || err || "tune failed"),
         });
+        if (antenna) {
+          // Antenna has no library stream to fall back to: say why, or offer the join sheet.
+          if (destroyed) return;
+          const detail = (err as any)?.body?.detail;
+          const code = String(detail?.code || "");
+          setMediaSrc("");
+          if (code === "tuners_busy" || code === "streams_busy") {
+            setTunersBusy({
+              channelId,
+              onNow: Array.isArray(detail?.on_now) ? detail.on_now.map(String) : [],
+              watching: detail?.watching && typeof detail.watching === "object" ? detail.watching : {},
+            });
+            setStatus("idle");
+            return;
+          }
+          setStatus("error");
+          setError(
+            String(detail?.message || "").trim() ||
+              (code === "no_signal" ? "There's no signal on this channel right now." : "Antenna TV isn't reachable right now."),
+          );
+          return;
+        }
         // Best-effort — player still attempts the stream; errors surface via hls.js.
       }
       if (destroyed) return;
@@ -780,6 +819,11 @@ export default function LivePlayer({
       if (fillerSessionRef.current) {
         stopEnginePlayback(fillerSessionRef.current).catch(() => {});
         fillerSessionRef.current = "";
+      }
+      if (antennaTicketRef.current) {
+        const ticket = antennaTicketRef.current;
+        antennaTicketRef.current = null;
+        leaveAntennaStream(ticket.streamId, ticket.token).catch(() => {});
       }
       if (holdTimer) window.clearTimeout(holdTimer);
       if (recoverTimerRef.current) {
@@ -1011,7 +1055,7 @@ export default function LivePlayer({
         <span className="lw-osd-bug">
           {osd?.iconUrl ? <img className="live-osd-logo" src={osd.iconUrl} alt="" /> : null}
           <b className="live-osd-ch-num" data-testid="live-osd-number">
-            {osd?.number != null ? osd.number : "—"}
+            {osd?.numberLabel ?? (osd?.number != null ? osd.number : "—")}
           </b>
           <span className="live-osd-station" data-testid="live-osd-station">
             {osd?.name || "Channel"}
@@ -1022,7 +1066,19 @@ export default function LivePlayer({
             {osd.rating}
           </span>
         ) : null}
-        <span className="lw-osd-live">LIVE</span>
+        <span className="lw-osd-live">
+          {osd?.source === "ota" ? (
+            <span
+              className="material-symbols-outlined lw-osd-src"
+              role="img"
+              aria-label="Antenna channel"
+              data-testid="live-row-source-icon"
+            >
+              settings_input_antenna
+            </span>
+          ) : null}
+          LIVE
+        </span>
       </div>
 
       <div className="lw-osd-bottom">
@@ -1284,6 +1340,21 @@ export default function LivePlayer({
           getTimeSec={getSubtitleTimeSec}
           delaySec={subDelay}
           testId="live-subtitle-overlay"
+        />
+      ) : null}
+
+      {tunersBusy ? (
+        <LiveTunersBusy
+          detail={tunersBusy}
+          channels={channels}
+          onJoin={(id) => {
+            setTunersBusy(null);
+            onChannelChange?.(id);
+          }}
+          onClose={() => {
+            setTunersBusy(null);
+            onOpenGuide?.();
+          }}
         />
       ) : null}
 

@@ -46,6 +46,9 @@ export type LiveGuidePreviewChannel = {
   theme?: string;
   theme_line?: string;
   craft_filters?: Record<string, unknown>;
+  numberDisplay?: string | null;
+  source?: string;
+  affiliate?: string;
   [key: string]: unknown;
 };
 
@@ -145,7 +148,17 @@ export default function LiveGuidePreview({
   const year = Number(prog?.year);
   const yearLabel = Number.isFinite(year) && year > 1000 ? String(year) : "";
   const episode = formatProgramEpisodeLabel(prog);
-  const theme = guideThemeLine(ch);
+  const antenna = ch?.source === "ota";
+  const chNumber = ch ? (ch.numberDisplay ?? ch.number) : null;
+  // Antenna: the affiliate line (affiliate · call sign) replaces the Craft theme line.
+  const theme = antenna
+    ? [String(ch?.affiliate || "").trim(), String(ch?.name || "").trim()].filter(Boolean).join(" · ")
+    : guideThemeLine(ch);
+  const antennaGlyph = antenna ? (
+    <span className="material-symbols-outlined live-guide-preview-src" aria-hidden="true">
+      settings_input_antenna
+    </span>
+  ) : null;
   const stop = Number(prog?.stop ?? prog?.ends_at);
   const endsLabel = Number.isFinite(stop) ? formatWallTime(stop) : "";
   const timeRange = formatGuideProgramTimeRange(prog);
@@ -154,11 +167,11 @@ export default function LiveGuidePreview({
   const runtime = runtimeLabel(prog);
   const metaBits = [timeRange, genre, rating, runtime].filter(Boolean);
   const eyebrow = ch
-    ? `ON NOW · CHANNEL ${ch.number != null ? ch.number : "—"}`
+    ? `ON NOW · CHANNEL ${chNumber != null ? chNumber : "—"}${antenna ? " · ANTENNA" : ""}`
     : "LIVE GUIDE";
   const overview = String(prog?.overview || prog?.summary || model?.overview || "").trim();
   const progress = progressPct(prog, Date.now() / 1000);
-  const compactMeta = [ch?.number != null ? `Ch ${ch.number}` : ch?.name, timeRange].filter(Boolean).join(" · ");
+  const compactMeta = [chNumber != null ? `Ch ${chNumber}` : ch?.name, timeRange].filter(Boolean).join(" · ");
 
   if (compact) {
     return (
@@ -237,9 +250,10 @@ export default function LiveGuidePreview({
           </>
         ) : (
           <>
-            {ch?.number != null || ch?.name ? (
+            {chNumber != null || ch?.name ? (
               <span className="live-guide-preview-channel-chip">
-                {ch?.number != null ? `${ch.number} · ` : ""}
+                {antennaGlyph}
+                {chNumber != null ? `${chNumber} · ` : ""}
                 {ch?.name || "Channel"}
               </span>
             ) : null}
@@ -256,7 +270,10 @@ export default function LiveGuidePreview({
       </div>
 
       <div className="live-guide-preview-details">
-        <p className="live-guide-preview-eyebrow">{eyebrow}</p>
+        <p className="live-guide-preview-eyebrow">
+          {antennaGlyph}
+          {eyebrow}
+        </p>
         <h2 className="live-guide-preview-title">
           {title}
           {yearLabel ? <span className="live-guide-preview-year"> ({yearLabel})</span> : null}

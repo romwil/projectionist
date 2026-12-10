@@ -464,6 +464,16 @@ class StreamHub:
         with self._lock:
             return sorted(s.channel_id for s in self._streams.values() if not s.stopping)
 
+    def watching_counts(self) -> Dict[str, int]:
+        """Viewers per channel that's on: the busy sheet's ``2 watching``."""
+        with self._lock:
+            counts: Dict[str, int] = {}
+            for stream in self._streams.values():
+                if stream.stopping:
+                    continue
+                counts[stream.channel_id] = counts.get(stream.channel_id, 0) + len(stream.viewers)
+            return counts
+
     def _remote_load(self, *, exclude_token: str = "") -> float:
         total = 0.0
         for stream in self._streams.values():

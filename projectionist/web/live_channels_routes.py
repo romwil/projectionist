@@ -1751,9 +1751,18 @@ def _tune_antenna(settings: Settings, user, channel_id: str, *, request: Request
             data_dir=DATA_DIR,
         )
     except HubError as error:
+        from projectionist.live_ota.hub import peek_hub
+
+        hub = peek_hub()
+        watching = hub.watching_counts() if hub is not None and error.on_now else {}
         raise HTTPException(
             status_code=error.status_code,
-            detail={"code": error.code, "message": error.message, "on_now": error.on_now},
+            detail={
+                "code": error.code,
+                "message": error.message,
+                "on_now": error.on_now,
+                "watching": {cid: watching.get(cid, 0) for cid in error.on_now},
+            },
         ) from error
 
 

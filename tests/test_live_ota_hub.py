@@ -132,6 +132,12 @@ class HubTests(unittest.TestCase):
         with self.assertRaises(StreamsBusy):
             self.hub.tune("ota:6-1-a", [cand()], user_id="u3", quality="low")
 
+    def test_watching_counts_viewers_per_channel_on(self) -> None:
+        self.hub.tune("ota:6-1-a", [cand()], user_id="u1")
+        self.hub.tune("ota:6-1-a", [cand()], user_id="u2")
+        self.hub.tune("ota:10-1-b", [cand()], user_id="u3")
+        self.assertEqual(self.hub.watching_counts(), {"ota:6-1-a": 2, "ota:10-1-b": 1})
+
     def test_tuner_slots_and_805_retry(self) -> None:
         self.hub.limits.max_encoders = 8
         self.hub.tune("ota:a", [cand(slots=1)], user_id="u1")

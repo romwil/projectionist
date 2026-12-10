@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { getLiveChannelsGuide, getPlexMachineId } from "../api/client";
 import LiveGuide from "../components/live/LiveGuide";
 import LivePlayer from "../components/live/LivePlayer";
+import LiveSourceFilter from "../components/live/LiveSourceFilter";
 import LiveTuneShare from "../components/live/LiveTuneShare";
 import WeatherChannelPlayer from "../components/live/WeatherChannelPlayer";
 import AppShell from "../layouts/AppShell";
@@ -28,6 +29,15 @@ import {
   shouldShowGuideSkeleton,
   writeLiveGuideCache,
 } from "../lib/liveGuidePaint.js";
+import {
+  filterLiveChannels,
+  liveSourceCounts,
+  nextLiveSourceFilter,
+  readLiveSourceFilter,
+  showLiveSourceFilter,
+  writeLiveSourceFilter,
+  type LiveSourceFilter as SourceFilter,
+} from "../lib/liveSources";
 import { saveLiveStickyOsd } from "../lib/liveTuneLink.js";
 import { plexLiveTvUrl } from "../lib/titleLinks.js";
 
@@ -88,6 +98,18 @@ export default function LivePage({ popout = false }: LivePageProps) {
   /** Guide preview defaults muted (autoplay); user can unmute without leaving Guide. */
   const [previewMuted, setPreviewMuted] = useState(true);
   const [jumpSignal, setJumpSignal] = useState(0);
+  const [sourceFilter, setSourceFilterState] = useState<SourceFilter>(() => readLiveSourceFilter());
+  const setSourceFilter = useCallback((value: SourceFilter) => {
+    setSourceFilterState(value);
+    writeLiveSourceFilter(value);
+  }, []);
+  const sourceCounts = useMemo(() => liveSourceCounts(guide?.channels), [guide]);
+  const showSources = showLiveSourceFilter(sourceCounts);
+  const effectiveFilter: SourceFilter = showSources ? sourceFilter : "all";
+  const guideForGrid = useMemo(() => {
+    if (!guide || effectiveFilter === "all") return guide;
+    return { ...guide, channels: filterLiveChannels(guide.channels, effectiveFilter) };
+  }, [guide, effectiveFilter]);
 
   const loadGuide = useCallback(
     async ({ silent = false, hours = horizonHours }: { silent?: boolean; hours?: number } = {}) => {
@@ -316,7 +338,12 @@ export default function LivePage({ popout = false }: LivePageProps) {
     function onKey(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null;
       if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
-      if (event.key === "g" || event.key === "G") {
+      if ((event.key === "f" || event.key === "F") && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        if (mode === "guide" && showSources) {
+          event.preventDefault();
+          setSourceFilter(nextLiveSourceFilter(effectiveFilter));
+        }
+      } else if (event.key === "g" || event.key === "G") {
         if (mode === "watch") {
           event.preventDefault();
           goGuideMode({ fromWatch: true });
@@ -437,6 +464,10 @@ export default function LivePage({ popout = false }: LivePageProps) {
               Guide
             </Link>
           )}
+
+          {!popout && mode === "guide" && showSources ? (
+            <LiveSourceFilter value={effectiveFilter} counts={sourceCounts} onChange={setSourceFilter} />
+          ) : null}
 
           <div className="live-chrome-secondary" role="group" aria-label="Also watch">
             {mode === "guide" && !popout ? (
@@ -577,7 +608,8 @@ export default function LivePage({ popout = false }: LivePageProps) {
 
           {mode === "guide" && !popout ? (
             <LiveGuide
-              guide={guide}
+              guide={guideForGrid}
+              showSources={showSources}
               selectedChannelId={activeChannel?.id || ""}
               selectedProgramKey={selectedProgramKey}
               horizonHours={horizonHours}

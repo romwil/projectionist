@@ -1615,6 +1615,15 @@ export async function tuneLiveChannel(channelId: string) {
   });
 }
 
+/** Antenna: give the tuner back when this viewer stops watching (idempotent). */
+export async function leaveAntennaStream(streamId: string, token: string) {
+  return api(`/live-ota/streams/${encodeURIComponent(streamId)}/leave`, {
+    method: "POST",
+    body: JSON.stringify({ token }),
+    keepalive: true,
+  });
+}
+
 /** Ask the overnight copy pass to prepare this title. Does not start an encode. */
 export async function requestPreparedCopy(ratingKey: string) {
   return api("/playback/copies/requests", {
