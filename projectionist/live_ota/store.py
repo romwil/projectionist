@@ -321,13 +321,15 @@ def merge_lineup(db, tuner_id: str, channels: List[TunerChannel]) -> Dict[str, i
                 (src.get("tuner_id"), src.get("guide_number")): row for row in antenna for src in _sources(row)
             }
             for ch in channels:
-                row = by_source.get((tuner_id, ch.guide_number))
-                if not ch.logo_url or row is None or row.get("logo_url"):
+                owner_row = by_source.get((tuner_id, ch.guide_number))
+                if not ch.logo_url or owner_row is None or owner_row.get("logo_url"):
                     continue
-                if "logo_url" in json.loads(row.get("edited_fields") or "[]"):
+                if "logo_url" in json.loads(owner_row.get("edited_fields") or "[]"):
                     continue
-                conn.execute("UPDATE ota_channels SET logo_url = ? WHERE id = ?", (ch.logo_url[:500], row["id"]))
-                row["logo_url"] = ch.logo_url
+                conn.execute(
+                    "UPDATE ota_channels SET logo_url = ? WHERE id = ?", (ch.logo_url[:500], owner_row["id"])
+                )
+                owner_row["logo_url"] = ch.logo_url
 
             for ch in channels:
                 if (tuner_id, ch.guide_number) in attached:
