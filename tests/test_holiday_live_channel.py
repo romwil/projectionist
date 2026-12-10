@@ -157,6 +157,10 @@ class HolidayLiveChannelTests(unittest.TestCase):
                     mock_fdate.today.return_value = dec_9
                     result = asyncio.run(seasonal_rail.run(db, settings, lambda: False))
 
+                import json as _json0, threading as _th0
+                _after_sync = _json0.loads((root / "live_lineup.json").read_text())
+                _after_sync_starts = {k: v.get("start_time_ms") for k, v in _after_sync["channels"].items()}
+                _threads0 = [t.name for t in _th0.enumerate()]
                 # Explore rail snapshot built
                 snap = result["snapshot"]
                 self.assertEqual(snap["scope_id"], "winter-solstice")
@@ -194,6 +198,10 @@ class HolidayLiveChannelTests(unittest.TestCase):
                         "start_time_ms": _ch.get("start_time_ms"),
                         "durations": [i.get("duration_ms") for i in _ch.get("items") or []],
                         "row_now": row.get("now"),
+                        "after_sync_starts": _after_sync_starts,
+                        "threads_after_sync": _threads0,
+                        "threads_now": [t.name for t in __import__("threading").enumerate()],
+                        "guide_keys": sorted(row.keys()),
                         "hc_mod": repr(_sys.modules.get("projectionist.live_channels.holiday_channel")),
                         "sr_fn_mod": getattr(seasonal_rail.sync_holiday_live_channels_async, "__module__", None),
                         "sr_fn_globals_time": repr(seasonal_rail.sync_holiday_live_channels_async.__globals__.get("time")),
