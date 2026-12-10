@@ -201,6 +201,8 @@ test.describe("Admin · Live · Antenna (mocked)", () => {
     await page.goto("/admin/live-channels");
     await expect(page.getByTestId("admin-live-tab-antenna")).toHaveCount(0);
     const toggle = page.getByTestId("admin-antenna-switch-input");
+    const copyBox = await page.getByTestId("admin-antenna-switch").locator(".lls-row-copy").boundingBox();
+    expect(copyBox?.width ?? 0).toBeGreaterThan(200);
     await expect(toggle).not.toBeChecked();
     await page.getByTestId("admin-antenna-switch").locator("label.settings-switch").click();
     await expect.poll(() => (saved?.features as Record<string, unknown> | undefined)?.live_ota_enabled).toBe(true);
