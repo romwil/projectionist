@@ -103,6 +103,29 @@ export default function LivePlayer({
   const [tunersBusy, setTunersBusy] = useState<TunersBusyDetail | null>(null);
   /** Antenna: this viewer's hub ticket, given back on leave. */
   const antennaTicketRef = useRef<{ streamId: string; token: string } | null>(null);
+
+  // A full page navigation, tab close or reload skips React cleanup, so the tuner would
+  // stay held until the hub's idle timeout. Give it back on pagehide (keepalive fetch).
+  // A back/forward-cache restore then has no ticket: reload so the channel tunes again.
+  useEffect(() => {
+    let leftOnHide = false;
+    const onPageHide = () => {
+      const ticket = antennaTicketRef.current;
+      if (!ticket) return;
+      antennaTicketRef.current = null;
+      leftOnHide = true;
+      leaveAntennaStream(ticket.streamId, ticket.token).catch(() => {});
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted && leftOnHide) window.location.reload();
+    };
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("pageshow", onPageShow);
+    };
+  }, []);
   const videoRef = useRef<any>(null);
   const nextHoverLeaveTimer = useRef<any>(null);
   const [nextHover, setNextHover] = useState<any>(null);
