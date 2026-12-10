@@ -1,0 +1,142 @@
+/** Admin · Live · Antenna lineup helpers (design/specs/live-antenna.md). Pure, unit-tested. */
+
+export type AntennaSource = {
+  tuner_id: string;
+  tuner_name?: string;
+  guide_number?: string;
+  state: string;
+  tuner_enabled?: boolean;
+  video_codec?: string | null;
+  audio_codec?: string | null;
+  is_hd?: boolean;
+  last_signal?: number | null;
+};
+
+export type AntennaChannel = {
+  id: string;
+  display_number: string;
+  sort_key?: number[];
+  name: string;
+  callsign?: string | null;
+  affiliate?: string | null;
+  enabled: boolean;
+  state: "ok" | "missing" | "unavailable" | string;
+  sources?: AntennaSource[];
+  guide_channel_id?: string | null;
+  match_method?: string | null;
+  guide?: { provider_id: string; until: number; via: string } | null;
+};
+
+export type AntennaLineupFilter = "all" | "on" | "off" | "missing" | "no_guide";
+
+export function antennaFilterCounts(channels: AntennaChannel[]) {
+  return {
+    all: channels.length,
+    on: channels.filter((c) => c.enabled && c.state === "ok").length,
+    off: channels.filter((c) => !c.enabled).length,
+    missing: channels.filter((c) => c.state === "missing").length,
+    noGuide: channels.filter((c) => !c.guide).length,
+  };
+}
+
+export function filterAntennaLineup(channels: AntennaChannel[], filter: AntennaLineupFilter): AntennaChannel[] {
+  switch (filter) {
+    case "on":
+      return channels.filter((c) => c.enabled && c.state === "ok");
+    case "off":
+      return channels.filter((c) => !c.enabled);
+    case "missing":
+      return channels.filter((c) => c.state === "missing");
+    case "no_guide":
+      return channels.filter((c) => !c.guide);
+    default:
+      return channels;
+  }
+}
+
+const PROVIDER_NAMES: Record<string, string> = {
+  psip: "Broadcast (PSIP)",
+  schedules_direct: "Schedules Direct",
+  hdhomerun: "HDHomeRun guide",
+  xmltv: "XMLTV",
+};
+
+const MATCH_WORDS: Record<string, string> = {
+  psip: "from the signal",
+  number_callsign: "by number + call sign",
+  number: "by number",
+  callsign: "by call sign",
+  manual: "set by you",
+  suggested: "suggested",
+};
+
+/** The Guide column: provider, and how it matched (12 px muted under it). */
+export function antennaGuideLabel(channel: AntennaChannel): { provider: string; how: string } | null {
+  const guide = channel.guide;
+  if (!guide) return null;
+  const key = String(guide.provider_id || "");
+  const provider = PROVIDER_NAMES[key] || PROVIDER_NAMES[key.split(":")[0]] || key || "Guide";
+  const how = MATCH_WORDS[guide.via] || guide.via.replace(/_/g, " ");
+  return { provider, how };
+}
+
+/** Best signal across the channel's sources, 0–100, or null when never measured. */
+export function antennaSignal(channel: AntennaChannel): number | null {
+  const values = (channel.sources || [])
+    .map((s) => (s.last_signal == null ? NaN : Number(s.last_signal)))
+    .filter((v) => Number.isFinite(v));
+  return values.length ? Math.max(...values) : null;
+}
+
+const CODEC_NAMES: Record<string, string> = {
+  mpeg2: "MPEG-2",
+  mpeg2video: "MPEG-2",
+  h264: "H.264",
+  hevc: "HEVC",
+  ac3: "AC-3",
+  eac3: "E-AC-3",
+  aac: "AAC",
+  ac4: "AC-4",
+  mp2: "MP2",
+};
+
+/** `MPEG-2 · AC-3` from the first present source; `HD` tags a source marked HD. */
+export function antennaFormat(channel: AntennaChannel): string {
+  const source = (channel.sources || []).find((s) => s.state === "present") || (channel.sources || [])[0];
+  if (!source) return "—";
+  const named = (codec?: string | null) => {
+    const raw = String(codec || "").trim().toLowerCase();
+    return raw ? CODEC_NAMES[raw] || raw.toUpperCase() : "";
+  };
+  const parts = [source.is_hd ? "HD" : "", named(source.video_codec), named(source.audio_codec)].filter(Boolean);
+  return parts.length ? parts.join(" · ") : "—";
+}
+
+export function hdChannelIds(channels: AntennaChannel[]): string[] {
+  return channels
+    .filter((c) => !c.enabled && c.state === "ok" && (c.sources || []).some((s) => s.is_hd))
+    .map((c) => c.id);
+}
+
+/** Subchannels: anything past the first minor (6.2, 6.3…). */
+export function subchannelIds(channels: AntennaChannel[]): string[] {
+  return channels
+    .filter((c) => {
+      if (!c.enabled) return false;
+      const minor = Array.isArray(c.sort_key) ? Number(c.sort_key[1]) : Number(String(c.display_number).split(".")[1]);
+      return Number.isFinite(minor) && minor > 1;
+    })
+    .map((c) => c.id);
+}
+
+/** `to 6 AM tomorrow` / `through Dec 23`. */
+export function guideUntilLabel(untilEpoch: number, now = Date.now()): string {
+  const until = new Date(untilEpoch * 1000);
+  const today = new Date(now);
+  const tomorrow = new Date(now);
+  tomorrow.setDate(today.getDate() + 1);
+  const time = until.toLocaleTimeString(undefined, { hour: "numeric", minute: until.getMinutes() ? "2-digit" : undefined });
+  if (until.toDateString() === today.toDateString()) return `to ${time} today`;
+  if (until.toDateString() === tomorrow.toDateString()) return `to ${time} tomorrow`;
+  return `through ${until.toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
+}

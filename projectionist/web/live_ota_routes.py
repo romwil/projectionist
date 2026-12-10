@@ -260,6 +260,7 @@ def live_ota_channels(user=Depends(require_role("owner"))) -> Dict[str, Any]:
     del user
     _require_enabled()
     channels = [_admin_channel(c) for c in store.list_channels(_db())]
+    _attach_guide(channels)
     return {
         "channels": channels,
         "number_clashes": _number_clashes(channels),
@@ -268,8 +269,31 @@ def live_ota_channels(user=Depends(require_role("owner"))) -> Dict[str, Any]:
             "on": sum(1 for c in channels if c["enabled"] and c["state"] == "ok"),
             "missing": sum(1 for c in channels if c["state"] == "missing"),
             "unavailable": sum(1 for c in channels if c["state"] == "unavailable"),
+            "no_guide": sum(1 for c in channels if c.get("guide") is None),
         },
     }
+
+
+def _attach_guide(channels: List[Dict[str, Any]]) -> None:
+    """Each channel's guide as viewers see it: its mapped provider first, else PSIP by number."""
+    import time
+
+    from projectionist.live_ota.psip_store import PSIP_PROVIDER_ID, psip_channel_id
+
+    coverage = store.guide_coverage(_db(), now=time.time())
+    for channel in channels:
+        mapped = coverage.get(str(channel.get("guide_channel_id") or ""))
+        psip = coverage.get(psip_channel_id(str(channel.get("display_number") or "")))
+        hit = mapped or psip
+        channel["guide"] = (
+            {
+                "provider_id": hit["provider_id"],
+                "until": hit["until"],
+                "via": "psip" if hit["provider_id"] == PSIP_PROVIDER_ID else str(channel.get("match_method") or ""),
+            }
+            if hit
+            else None
+        )
 
 
 def _number_clashes(channels: List[Dict[str, Any]]) -> List[str]:

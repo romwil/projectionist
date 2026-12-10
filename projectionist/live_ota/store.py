@@ -539,3 +539,20 @@ def get_channel(db, channel_id: str) -> Optional[Dict[str, Any]]:
         if channel["id"] == channel_id:
             return channel
     return None
+
+
+def guide_coverage(db, *, now: float) -> Dict[str, Dict[str, Any]]:
+    """Per guide channel id with programmes still to come: its provider and how far it runs."""
+    with db.connect() as conn:
+        rows = _rows(
+            conn,
+            "SELECT guide_channel_id, provider_id, MAX(stop) AS until FROM ota_programs "
+            "WHERE stop > ? GROUP BY guide_channel_id, provider_id",
+            (float(now),),
+        )
+    out: Dict[str, Dict[str, Any]] = {}
+    for row in rows:
+        key = str(row["guide_channel_id"])
+        if key not in out or float(row["until"]) > float(out[key]["until"]):
+            out[key] = {"provider_id": str(row["provider_id"]), "until": float(row["until"])}
+    return out

@@ -513,6 +513,23 @@ class RouteTests(unittest.TestCase):
         self.assertNotIn("programs", on_now["channels"][0])
         admin = self.client.get("/api/admin/live-ota/channels").json()
         self.assertEqual(admin["number_clashes"], [])
+        self.assertEqual(admin["counts"]["no_guide"], admin["counts"]["total"])
+        self.assertIsNone(admin["channels"][0]["guide"])
+        # PSIP rows for the first channel's number give it a guide.
+        import time as _time
+
+        from projectionist.web import live_ota_routes
+
+        number = admin["channels"][0]["display_number"]
+        with live_ota_routes._db().connect() as conn:
+            conn.execute(
+                "INSERT INTO ota_programs (provider_id, guide_channel_id, start, stop, title) VALUES (?,?,?,?,?)",
+                ("psip", f"psip:{number}", _time.time() - 60, _time.time() + 3600, "[Program]"),
+            )
+            conn.commit()
+        admin = self.client.get("/api/admin/live-ota/channels").json()
+        self.assertEqual(admin["channels"][0]["guide"]["via"], "psip")
+        self.assertEqual(admin["counts"]["no_guide"], admin["counts"]["total"] - 1)
 
     def test_psip_sweep_now_and_status(self) -> None:
         import threading

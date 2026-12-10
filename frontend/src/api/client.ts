@@ -1624,6 +1624,71 @@ export async function leaveAntennaStream(streamId: string, token: string) {
   });
 }
 
+/* ── Admin · Live · Antenna (owner) ─────────────────────────────────────── */
+
+export async function getAntennaTuners() {
+  return api("/admin/live-ota/tuners");
+}
+
+export async function adoptAntennaTuner(body: {
+  address?: string;
+  driver?: "" | "hdhomerun" | "hdhr_compatible" | "m3u";
+  lineup_url?: string;
+  epg_url?: string;
+  name?: string;
+}) {
+  return api("/admin/live-ota/tuners", { method: "POST", body: JSON.stringify(body) });
+}
+
+export async function patchAntennaTuner(tunerId: string, body: { name?: string; enabled?: boolean }) {
+  return api(`/admin/live-ota/tuners/${encodeURIComponent(tunerId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function removeAntennaTuner(tunerId: string) {
+  return api(`/admin/live-ota/tuners/${encodeURIComponent(tunerId)}`, { method: "DELETE" });
+}
+
+export async function startAntennaScan(tunerId: string) {
+  return api(`/admin/live-ota/tuners/${encodeURIComponent(tunerId)}/scan`, { method: "POST" });
+}
+
+export async function getAntennaScan(tunerId: string) {
+  return api(`/admin/live-ota/tuners/${encodeURIComponent(tunerId)}/scan`);
+}
+
+export async function getAntennaChannels() {
+  return api("/admin/live-ota/channels");
+}
+
+export async function patchAntennaChannels(
+  edits: { id: string; enabled?: boolean; name?: string; display_number?: string }[],
+) {
+  return api("/admin/live-ota/channels", { method: "PATCH", body: JSON.stringify(edits) });
+}
+
+export async function getAntennaStreams() {
+  return api("/admin/live-ota/streams");
+}
+
+export async function startAntennaDiscovery(body: { methods?: string[]; cidrs?: string[] } = {}) {
+  return api("/admin/live-ota/discover", { method: "POST", body: JSON.stringify(body) });
+}
+
+export async function getAntennaDiscovery(jobId: string) {
+  return api(`/admin/live-ota/discover/${encodeURIComponent(jobId)}`);
+}
+
+export async function getAntennaSettings() {
+  return api("/admin/live-ota/settings");
+}
+
+export async function patchAntennaSettings(body: JsonObject) {
+  return api("/admin/live-ota/settings", { method: "PATCH", body: JSON.stringify(body) });
+}
+
 /** Ask the overnight copy pass to prepare this title. Does not start an encode. */
 export async function requestPreparedCopy(ratingKey: string) {
   return api("/playback/copies/requests", {
