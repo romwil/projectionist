@@ -1749,6 +1749,7 @@ export async function progressEnginePlayback(sessionId: string, payload: JsonObj
     body: JSON.stringify({
       time_ms: Math.max(0, Math.floor(Number(payload?.time_ms) || 0)),
       duration_ms: Math.max(0, Math.floor(Number(payload?.duration_ms) || 0)),
+      ...(payload?.state ? { state: String(payload.state).slice(0, 16) } : {}),
     }),
   });
 }
