@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## [1.52.3] — 2026-12-10
+
+Watched status reaches Plex again, and antenna tuners free up as soon as you leave.
+
+### Fixed
+
+- **Watched in Plex.** Titles you play through Projectionist's own player are marked watched in Plex again, and Plex keeps where you left off. Plays through Plex were not affected.
+- **Antenna tuner freed when you leave.** Closing the tab or going to another page while an antenna channel plays gives the tuner back straight away, instead of after 30 seconds.
+
+### Technical
+
+- Engine progress and stop routes send Plex `/:/timeline` with the member's Plex token (throttled while playing, immediate on pause and stop); sessions that fell back to a Plex transcode report through that session (#517).
+- `LivePlayer` leaves the antenna stream on `pagehide` (keepalive) and reloads on a back-forward cache restore (#514).
+
+### Verification
+
+- Unit and route tests for the engine Plex timeline; e2e for the pagehide leave; full backend suite green.
+
 ## [1.52.2] — 2026-12-10
 
 Antenna TV comes to Live: over-the-air channels in the same guide as your Projectionist channels.
