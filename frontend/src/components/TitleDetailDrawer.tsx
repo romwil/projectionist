@@ -4,6 +4,7 @@ import BulkLibraryDeleteDialog from "./BulkLibraryDeleteDialog";
 import MarkBadMediaDialog from "./MarkBadMediaDialog";
 import RecommendModal from "./RecommendModal";
 import RemovalSummaryDialog from "./RemovalSummaryDialog";
+import PosterArt from "./PosterArt";
 import TitleDetailContent from "./TitleDetailContent";
 import TitleNeighborsRails from "./TitleNeighborsRails";
 import TitleReviewModal from "./TitleReviewModal";
@@ -84,6 +85,7 @@ export default function TitleDetailDrawer({
   });
 
   const fullPageHref = titleDetailHrefFromTarget(target);
+  const preview = target?.preview || null;
   const trailerKey = String(detail?.trailer_youtube_key || "").trim();
   const busyDeleting = Boolean(interactions.deleting || interactions.removalSummary);
 
@@ -203,7 +205,7 @@ export default function TitleDetailDrawer({
           >
             <header className="title-detail-drawer-header">
               <p className="title-detail-drawer-eyebrow">
-                {detail?.media_type === "show" ? "TV Show" : "Movie"}
+                {(detail?.media_type || target?.preview?.mediaType) === "show" ? "TV Show" : "Movie"}
               </p>
               <div className="title-detail-drawer-header-actions">
                 {fullPageHref ? (
@@ -247,6 +249,35 @@ export default function TitleDetailDrawer({
             <div className="title-detail-drawer-body">
               {loading ? (
                 <div className="title-detail-drawer-loading" aria-live="polite">
+                  {preview ? (
+                    <div
+                      className="title-detail-content title-detail-content--compact title-detail-drawer-preview"
+                      data-testid="title-detail-drawer-preview"
+                    >
+                      <div className="title-detail-drawer-poster" aria-hidden="true">
+                        <PosterArt
+                          posterUrl={preview.posterUrl}
+                          title={preview.title}
+                          year={preview.year}
+                          itemId={preview.itemId}
+                        />
+                      </div>
+                      <section className="title-detail-hero">
+                        <div className="title-detail-hero-inner">
+                          {preview.year ? (
+                            <div className="title-detail-chips">
+                              <span className="title-chip">{preview.year}</span>
+                            </div>
+                          ) : null}
+                          <div className="title-detail-headline-row">
+                            <h1 className="title-detail-headline" id={titleId}>
+                              {preview.title}
+                            </h1>
+                          </div>
+                        </div>
+                      </section>
+                    </div>
+                  ) : null}
                   <div className="dash-skeleton" aria-label="Loading title">
                     <div className="dash-skeleton-bar" />
                     <div className="dash-skeleton-bar short" />

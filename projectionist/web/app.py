@@ -308,6 +308,20 @@ async def lifespan(_app: FastAPI):
     manager = get_job_manager()
     logger.info("Startup: job manager ready")
 
+    try:
+        import threading
+
+        from projectionist.library.title_member_context import warm_playability_badge_index
+
+        threading.Thread(
+            target=warm_playability_badge_index,
+            args=(DATA_DIR,),
+            name="playability-badge-warm",
+            daemon=True,
+        ).start()
+    except Exception:  # noqa: BLE001
+        logger.exception("Startup: playability badge warm failed to start (continuing)")
+
     logger.info("Startup: ensuring seed data…")
     try:
         manager.db.ensure_seed_data()

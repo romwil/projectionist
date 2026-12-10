@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useRemovalProgressSession } from "./useRemovalProgressSession.js";
+import { clearTitleDetailCache } from "../lib/titleDetailCache";
 import {
   confirmAction,
   deleteLibraryItems,
@@ -194,6 +195,8 @@ export function useTitleDetailInteractions({
       if (deleted > 0) {
         // Evict from cached Explore rails and notify any open rails/grids immediately
         // so deleted cards never linger behind the mini detail drawer or summary modal.
+        // Deleted titles must not paint from the session title cache.
+        clearTitleDetailCache();
         notifyLibraryItemsDeleted({
           ratingKeys: [ratingKey],
           tmdbIds: detail?.tmdb_id != null ? [detail.tmdb_id] : [],
