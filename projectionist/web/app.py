@@ -766,6 +766,7 @@ class FeatureFlagsPayload(BaseModel):
     ephemeral_collection_gc_dry_run: bool = False
     agent_may_mutate_personal_data: bool = False
     live_channels_enabled: bool = False
+    live_ota_enabled: bool = False
     household_profile: str = "private"
     trust_proxy_headers: bool = False
     access_requests_enabled: bool = True

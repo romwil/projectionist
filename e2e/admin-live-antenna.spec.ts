@@ -190,8 +190,20 @@ test.describe("Admin · Live · Antenna (mocked)", () => {
     await expect.poll(() => adopted).toEqual({ address: "192.0.2.40" });
   });
 
-  test("Antenna off: no tabs, today's Live page", async ({ page }) => {
+  test("Antenna off: no tabs, and the switch turns it on", async ({ page }) => {
+    let saved: Record<string, unknown> | null = null;
+    await page.route("**/api/settings", async (route: Route) => {
+      if (route.request().method() !== "PUT") return route.continue();
+      saved = route.request().postDataJSON();
+      const body = { ...(saved as Record<string, unknown>) };
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+    });
     await page.goto("/admin/live-channels");
     await expect(page.getByTestId("admin-live-tab-antenna")).toHaveCount(0);
+    const toggle = page.getByTestId("admin-antenna-switch-input");
+    await expect(toggle).not.toBeChecked();
+    await page.getByTestId("admin-antenna-switch").locator("label.settings-switch").click();
+    await expect.poll(() => (saved?.features as Record<string, unknown> | undefined)?.live_ota_enabled).toBe(true);
+    await expect(page.getByTestId("admin-live-tab-antenna")).toBeVisible();
   });
 });

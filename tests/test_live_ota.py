@@ -491,6 +491,24 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(settings.json()["live_ota"]["max_concurrent_streams"], 3)
 
 
+    def test_settings_save_turns_antenna_on_and_keeps_it(self) -> None:
+        def put(features_patch, drop_flag=False):
+            body = self.client.get("/api/settings").json()
+            features = dict(body.get("features") or {})
+            features.pop("live_ota_enabled", None) if drop_flag else None
+            features.update(features_patch)
+            body["features"] = features
+            response = self.client.put("/api/settings", json=body)
+            self.assertEqual(response.status_code, 200, response.text)
+
+        put({"live_ota_enabled": True})
+        self.assertEqual(self.client.get("/api/admin/live-ota/tuners").status_code, 200)
+        # An older client saves settings without knowing the switch: Antenna stays on.
+        put({}, drop_flag=True)
+        self.assertEqual(self.client.get("/api/admin/live-ota/tuners").status_code, 200)
+        put({"live_ota_enabled": False})
+        self.assertEqual(self.client.get("/api/admin/live-ota/tuners").status_code, 404)
+
     def test_blended_guide_and_sources(self) -> None:
         self.assertEqual(self.client.get("/api/live/sources").json()["sources"], [])
         self._enable()

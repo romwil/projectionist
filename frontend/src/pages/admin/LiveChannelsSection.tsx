@@ -73,7 +73,13 @@ export default function LiveChannelsSection(shared: LiveAdminShared) {
   const antennaOn = Boolean((shared.settings as any)?.features?.live_ota_enabled);
   const [searchParams, setSearchParams] = useSearchParams();
   const tab: LiveAdminTab = antennaOn && searchParams.get("tab") === "antenna" ? "antenna" : "channels";
-  if (!antennaOn) return <LiveChannelsTab {...shared} />;
+  if (!antennaOn)
+    return (
+      <>
+        <AntennaSwitch {...shared} />
+        <LiveChannelsTab {...shared} />
+      </>
+    );
   const pick = (next: LiveAdminTab) =>
     setSearchParams(
       (prev) => {
@@ -108,8 +114,80 @@ export default function LiveChannelsSection(shared: LiveAdminShared) {
           Antenna
         </button>
       </div>
-      {tab === "antenna" ? <LiveAntennaSection /> : <LiveChannelsTab {...shared} />}
+      {tab === "antenna" ? (
+        <>
+          <AntennaSwitch {...shared} />
+          <LiveAntennaSection />
+        </>
+      ) : (
+        <LiveChannelsTab {...shared} />
+      )}
     </>
+  );
+}
+
+/** The owner's switch for `features.live_ota_enabled`: off hides every antenna row, the filter and this tab. */
+function AntennaSwitch(shared: LiveAdminShared) {
+  const { confirm, modal } = useConfirmModal();
+  const settings = (shared.settings || {}) as { features?: Record<string, unknown> };
+  const on = Boolean(settings.features?.live_ota_enabled);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function toggle(next: boolean) {
+    if (
+      !next &&
+      !(await confirm({
+        title: "Turn off Antenna",
+        body: "Antenna channels leave the Live guide for everyone and anyone watching one is stopped. Your tuners, lineup and names are kept.",
+        confirmLabel: "Turn off",
+        danger: true,
+      }))
+    ) {
+      return;
+    }
+    setBusy(true);
+    setError("");
+    shared.updateFeatureFlags?.({ live_ota_enabled: next });
+    try {
+      await shared.persistSettings?.({ features: { ...(settings.features || {}), live_ota_enabled: next } });
+    } catch (err) {
+      shared.updateFeatureFlags?.({ live_ota_enabled: !next });
+      setError((err as { message?: string }).message || "Couldn't save.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="lls-card ant-switch-card" data-testid="admin-antenna-switch">
+      <div className="lls-row">
+        <div className="lls-row-copy">
+          <div className="lls-row-title">Antenna channels</div>
+          <div className="lls-row-desc">
+            {on
+              ? "Over-the-air channels from your tuner are in the Live guide."
+              : "Put over-the-air channels from an HDHomeRun tuner in the Live guide, beside your Projectionist channels."}
+          </div>
+          {error ? (
+            <div className="lls-row-desc" role="alert">
+              {error}
+            </div>
+          ) : null}
+        </div>
+        <label className="settings-switch">
+          <input
+            type="checkbox"
+            role="switch"
+            checked={on}
+            disabled={busy}
+            aria-label="Antenna channels in Live"
+            data-testid="admin-antenna-switch-input"
+            onChange={(event) => void toggle(event.target.checked)}
+          />
+          <span className="settings-switch-track" aria-hidden="true" />
+        </label>
+      </div>
+      {modal}
+    </div>
   );
 }
 
