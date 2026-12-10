@@ -8,6 +8,7 @@ import { ShortcutsDialogProvider } from "./components/ShortcutsDialogProvider";
 import { TitleDetailOverlayProvider } from "./components/TitleDetailOverlayProvider";
 import ToastStack from "./components/ToastStack";
 import BackSoonScreen from "./components/BackSoonScreen";
+import BrandMotionSync from "./components/BrandMotionSync";
 import WhatsNewGate from "./components/WhatsNewGate";
 import LiveStickyOsd from "./components/LiveStickyOsd";
 import InAppPlaybackHost from "./components/theater/InAppPlaybackHost";
@@ -48,6 +49,7 @@ createRoot(rootEl).render(
               <InAppPlaybackHost />
               <ToastStack />
               <BackSoonScreen />
+              <BrandMotionSync />
             </ShortcutsDialogProvider>
           </CuratorPanelProvider>
         </TitleDetailOverlayProvider>

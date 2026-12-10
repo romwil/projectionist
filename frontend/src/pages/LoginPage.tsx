@@ -359,7 +359,7 @@ export default function LoginPage() {
     <div className="au" data-testid="login-page">
       <aside className="au-l" aria-label="Projectionist" data-testid="auth-signin-brand">
         <div className={`au-art${error ? " au-art--error" : ""}`}>
-          <ProjectorIllustration width={440} />
+          <ProjectorIllustration width={440} auth />
         </div>
         <div className="au-wm">
           <span className="au-wm-mark" aria-hidden="true">

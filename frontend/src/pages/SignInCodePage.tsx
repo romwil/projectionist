@@ -221,7 +221,7 @@ export default function SignInCodePage() {
     <div className="au" data-testid="sign-in-code-page">
       <aside className="au-l" aria-label="Projectionist" data-testid="auth-code-brand">
         <div className={`au-art${hasError ? " au-art--error" : ""}`}>
-          <ProjectorIllustration width={440} />
+          <ProjectorIllustration width={440} auth />
         </div>
         <div className="au-wm">
           <span className="au-wm-mark" aria-hidden="true">

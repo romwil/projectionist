@@ -37,6 +37,7 @@ COPY frontend/public/favicon.svg \
      frontend/public/favicon.ico \
      frontend/public/favicon-16.png \
      frontend/public/favicon-32.png \
+     frontend/public/favicon-48.png \
      frontend/public/apple-touch-icon.png \
      frontend/public/og-card.png \
      frontend/public/og-card.jpg \
@@ -55,10 +56,11 @@ RUN --mount=type=cache,target=/frontend/node_modules/.vite \
     && cp -f public/manifest.webmanifest public/sw.js public/installable-cache.mjs \
         public/offline.html public/icon-192.png public/icon-512.png public/favicon.svg \
         public/icon-maskable-512.png public/favicon.ico public/favicon-16.png public/favicon-32.png \
-        public/apple-touch-icon.png public/og-card.png public/og-card.jpg dist/ \
+        public/favicon-48.png public/apple-touch-icon.png public/og-card.png public/og-card.jpg dist/ \
     && mkdir -p dist/fonts \
     && cp -rf public/fonts/. dist/fonts/ \
     && test -s dist/manifest.webmanifest \
+    && test -s dist/favicon-48.png \
     && test -s dist/icon-maskable-512.png \
     && test -s dist/sw.js \
     && test -s dist/fonts/instrument-sans-latin-400-normal.woff2 \
