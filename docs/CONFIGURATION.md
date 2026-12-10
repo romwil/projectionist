@@ -507,7 +507,13 @@ Off until `features.live_ota_enabled` is `true`. The owner manages tuners in Adm
 | `youth_unrated` | `allow` | `allow` or `block` unrated programmes for youth accounts |
 | `allow_public_addresses` | `false` | Allows a tuner or M3U stream at a non-private address |
 
-In Docker bridge mode (the shipped compose files), broadcast and SSDP discovery can't reach the LAN. The tuner search then sweeps a network range: the one you enter, or a /22 around the container's LAN address when it has one. You can always add a tuner by address.
+In Docker bridge mode (the shipped compose files), broadcast and SSDP discovery can't reach the LAN. The tuner search then sweeps a network range: the one you enter, or a /22 around the container's LAN address when it has one. You can always add a tuner by address. See [DOCKER.md](DOCKER.md#live-antenna-tuners-and-networking).
+
+**Profile.** `balanced` encodes 720p at 30 frames a second. `full_motion` keeps 60 frames a second for sports and costs roughly twice the CPU per encoder; lower `max_concurrent_streams` if you turn it on. Both can be switched from the Streams panel in Admin → Live → Antenna; new streams use the new profile.
+
+**Tvheadend.** Added by address (port `9981` is assumed) with an optional user name and password. The login is stored encrypted with the other tuner secrets and is never returned by the API. Use a Tvheadend user with streaming rights and, for scans, admin rights.
+
+**Tuner health.** Every five minutes the server checks each tuner. An owner notification goes out when a tuner has been unreachable for 15 minutes, when it comes back, when a channel has no signal (at most hourly) and when a channel scan finishes. If a tuner drops mid-stream, the stream moves to another tuner carrying the same channel (up to three times).
 
 ---
 

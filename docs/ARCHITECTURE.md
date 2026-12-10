@@ -229,7 +229,7 @@ Plex sync → SQLite upsert → TMDB enrichment (sync + idle trickle) → layere
 
 ### Playback engine (*planned*)
 
-Today library Play and Live watch use Plex HLS rewritten onto `/api/library/playback/{session}`. The planned household engine remuxes or transcodes from mapped library files into session-scoped fMP4 HLS, with captions and device profiles — see [PLAYBACK_ENGINE.md](PLAYBACK_ENGINE.md). Live’s PRD-007 freeze is lifted for schedule/lineup sources; ENG-009 may still replace the *stream* under existing stations. Tunarr/HDHomeRun orchestration stays parked. New ENG / SES / TML / TRK routes belong in their own router modules (ARCH-005), not more weight on `app.py`.
+Today library Play and Live watch use Plex HLS rewritten onto `/api/library/playback/{session}`. The planned household engine remuxes or transcodes from mapped library files into session-scoped fMP4 HLS, with captions and device profiles — see [PLAYBACK_ENGINE.md](PLAYBACK_ENGINE.md). Live’s PRD-007 freeze is lifted for schedule/lineup sources; ENG-009 may still replace the *stream* under existing stations. Tunarr orchestration and HDHomeRun *emulation* for Plex stay parked. Reading a real antenna tuner is in scope: `projectionist/live_ota/` (Live Antenna) adopts HDHomeRun, Tvheadend and M3U sources through a driver contract, runs one tuner reader per channel with one ffmpeg encoder per quality (`hub.py`), fails over to another tuner when one drops, and checks tuner health in the background (`health.py`); see [LIVE_OTA_DRIVERS.md](LIVE_OTA_DRIVERS.md). New ENG / SES / TML / TRK routes belong in their own router modules (ARCH-005), not more weight on `app.py`.
 
 ### Connectors
 

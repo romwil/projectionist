@@ -552,11 +552,13 @@ Migration 87. Live Antenna is off until `features.live_ota_enabled` is on. Desig
 
 | Table | Key | Holds |
 |---|---|---|
-| `ota_tuners` | `id` (uuid); unique `(driver, device_id)` | Adopted tuners and M3U sources: driver, model, firmware, `base_url`, tuner count, status. `secret_enc` (HDHomeRun `DeviceAuth`, M3U credentials) is encrypted with `secrets_crypto` and never returned by the API. |
+| `ota_tuners` | `id` (uuid); unique `(driver, device_id)` | Adopted tuners and M3U sources: driver, model, firmware, `base_url`, tuner count, status. Driver is `hdhomerun`, `tvheadend` or `m3u`. `secret_enc` (HDHomeRun `DeviceAuth`, Tvheadend login, M3U credentials) is encrypted with `secrets_crypto` and never returned by the API. |
 | `ota_tuner_channels` | `(tuner_id, guide_number)` | Raw scan results. `stream_path` stays on the server. `state` is `present`, `missing` (gone in the last scan) or `unavailable` (encrypted, AC-4 audio, or a public address in an M3U). |
 | `ota_channels` | `id` (`ota:<number>-<name>`) | The antenna lineup viewers see. `sources_json` lists tuner channels in priority order. `edited_fields` names the fields the owner changed, which a scan never overwrites. |
 | `ota_guide_providers` | `id` | Guide sources (phase 2). |
 | `ota_programs` | `(provider_id, guide_channel_id, start)` | Guide programmes (phase 2). |
+
+On disk, not in SQLite: channel logos live in `DATA_DIR/live_ota/logos/` (owner uploads, plus copies of logos fetched from the tuner, refreshed weekly). Tuner health (online/offline, last check, notification timers) and live stream state are held in memory and rebuilt after a restart.
 
 ---
 

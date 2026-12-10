@@ -163,7 +163,7 @@ Live Antenna reads a tuner on your home network directly. Finding and playing it
 |---|---|---|
 | **SiliconDust tuner discovery** | One request to `api.hdhomerun.com/discover` (your public IP is visible to SiliconDust) | Each tuner search, only with `live_ota.cloud_discovery` on (off by default) |
 
-Tuner stream addresses and the tuner's `DeviceAuth` stay on the server; `DeviceAuth` is stored encrypted.
+Tuner stream addresses, the tuner's `DeviceAuth` and a Tvheadend login stay on the server; the secrets are stored encrypted. Channel logos are fetched from the tuner (or a link the owner pastes) by the server and cached under `DATA_DIR`, so viewers' browsers never contact the tuner or the logo host. Tuner health notifications go to owners' inboxes only, never by email.
 
 ### Subtitles
 

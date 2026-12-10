@@ -145,7 +145,7 @@ Those discovery rails only appear when your library has enough matching metadata
 
 ### Live
 
-When the household owner turns **Live Channels** on and publishes stations, **[Live](/live)** appears in the top bar after Explore. It's cable-box TV from *your* library — Guide, Watch, and Weather in Projectionist, playing through the same library player as **Play**. Antenna / **Plex → Live TV** (if you have it) is separate Plex gear; Projectionist does not manage that tuner stack.
+When the household owner turns **Live Channels** on and publishes stations, **[Live](/live)** appears in the top bar after Explore. It's cable-box TV from *your* library — Guide, Watch, and Weather in Projectionist, playing through the same library player as **Play**. If your household has an antenna tuner, its broadcast channels are in the same guide too (see **Antenna channels** below). **Plex → Live TV** (if you have it) is separate Plex gear that Projectionist doesn't manage.
 
 #### Using the Live Guide
 
@@ -176,6 +176,21 @@ Share is the icon only — it builds a QR and a `/live/watch?channel=…` link w
 **Tuning & pause.** Channel changes and cold tunes show the same static + wry **tuning** interstitial as Play seeks. A random movie trailer plays only when a movie is starting on that station — not on every tune, not before a show, and not as the **Between programs** pad (that pad is commercials or a named slate). It plays through with no title and no skip. If the bumper never starts or freezes on the first frame, Live skips it and the lineup continues; a bumper that is already playing is not cut short. Channel controls stay above the overlay. Projectionist picks that trailer for this browser. If you pause and the scheduled program ends while you’re still paused, Projectionist asks clearly: **Rejoin live** (jump to what’s airing now) or **Finish this, then rejoin live** (keep the piece you paused, then catch wherever live has moved — Projectionist owns the schedule, so finishing stretches reality on purpose).
 
 **Weather Channel.** Tune **Weather** at the end of the Live guide (an all-day **Local forecast** block — not another movie grid). On a wide screen the boards take turns: right now, the next 12 hours, the 5-day, the almanac, headlines, and radar. A ticker adds what the board on screen is not already showing. On a tablet the same channel scales down. On a phone it is one scrolling page, with chips for Now, 5-day, Radar, Headlines, and Almanac. Youth members do not see headlines unless the owner allows them. **Change place** to search a ZIP, city and state, or city and country — the choice is saved on your profile. Until you do, you see the household default. Forecast and place search come from Open-Meteo (leaves the LAN — see Privacy). Music plays only when the owner has chosen a folder; if they haven’t, the forecast still runs and says so.
+
+#### Antenna channels
+
+When the owner connects an antenna tuner, local broadcast channels sit in the Live guide beside the Projectionist channels, with their real numbers: **6.1** sorts between station 6 and station 7.
+
+- **Telling them apart.** Each row starts with a small icon: an antenna for broadcast channels, a TV for Projectionist channels. The same icon sits beside **LIVE** while you watch.
+- **Show only some.** At the top of the guide, **All · Projectionist · Antenna** narrows the grid; each shows how many channels it has. Press `F` to switch, or open [Live with only antenna channels](/live?filter=ota). Live remembers your choice. The filter only shows when your household has both kinds.
+- **No guide yet?** A channel without guide data shows one **Live broadcast** bar. It still plays.
+- **Tuners.** Under the guide, a strip shows each tuner: free, in use (and on which channels), or offline, plus how far the guide runs. When every tuner is busy, Watch offers the channels that are already on; joining one never needs a free tuner. Anyone watching the same channel shares one tuner.
+- **Away from home.** Antenna TV plays away from home too, at a quality that suits the connection. Pick **High**, **Medium** or **Low** from the player's quality menu if it stutters.
+- **Captions.** **CC** shows the station's own captions.
+
+> **Example:** Press `F` until **Antenna** is lit, arrow to **6.1**, and press Enter. The news is on in a few seconds, at the live point. There's no pausing back or starting over: it's live TV.
+
+**Honest limits.** There's no recording (no DVR) and no start-over. If the signal drops, the player says so and tries again; if another tuner gets the same channel, Projectionist switches to it on its own. Some channels (encrypted ATSC 3.0 ones) can't play at all, so the owner can't turn them on. Youth accounts see antenna channels, but a programme rated above the account's limit doesn't play.
 
 ### Weekly taste picks
 
@@ -1042,6 +1057,44 @@ Live turns your library into always-on channels that household members watch in 
 **Break length and shuffle.** Under **Advanced → Between-show breaks**, set gap fill toward :00/:30 cuts; **0** means back-to-back. After a library sync, channels with a stored recipe refill automatically when auto-refresh is on. Shuffled channels reshuffle within their full resolved pool across days; show and collection channels fill with every episode, not a short loop. A channel with rotation padding keeps its order instead.
 
 While a Live job is running, a sticky rail says what is working and other mutating Live buttons stay off — you can still refresh status, switch tabs, and edit forms.
+
+### Antenna (owners)
+
+**Admin → Live → Antenna** connects a network tuner so its broadcast channels play in Live. Turn on **Antenna channels** in Admin → Live first; the **Antenna** tab appears. Nothing records, and nothing leaves your network unless you turn on one of the outside services below.
+
+**Set it up (about five minutes):**
+
+1. **Find a tuner.** Projectionist searches your network and lists what answers: HDHomeRun tuners, and servers that speak the HDHomeRun language (Threadfin, Dispatcharr, xTeVe). In Docker's default bridge networking the broadcast search can't see your LAN, so it sweeps a network range instead; enter yours (for example `192.168.1.0/24`) if it doesn't guess right. You can always **Add by address**, **Add an M3U source** (a playlist plus an optional XMLTV guide), or **Add Tvheadend** (address, user name and password) for USB, PCIe and DVB tuners Tvheadend runs.
+2. **Adopt.** Projectionist saves the tuner and names it; rename it under **More**.
+3. **Scan channels.** HDHomeRun and Tvheadend tuners scan for broadcast channels (3–6 minutes). A scan uses every tuner on the device, so anyone watching antenna TV on it is stopped first. You get a notification with what it found.
+4. **Choose channels.** New main and HD channels start on; subchannels (`.2`, `.3`, …) start off so a scan doesn't add a dozen shopping channels. Turn channels on or off, rename them (click the name), and give them a logo (click the logo tile: upload an image or paste a link). **Turn on all HD** and **Turn off subchannels** do it in bulk. A scan never changes your names, numbers or logos.
+5. **Add a guide.** Every antenna channel gets the station's own broadcast guide (PSIP) with no setup, usually a day or two ahead. For a fuller guide, add Schedules Direct (about 14 days, a paid subscription), the HDHomeRun guide (with a SiliconDust DVR subscription), or an XMLTV address from a grabber you run yourself. Tvheadend and M3U sources bring their own guide address.
+
+**Keep an eye on it.**
+
+- **Tuner card.** Online or offline (and since when), how many tuners are in use and on which channels, the live signal and quality on each busy tuner, and firmware updates. **More → Check now** asks the tuner straight away.
+- **Notifications.** You get a notification when a tuner has been offline for 15 minutes (and when it's back), when a channel loses its signal, and when a scan finishes. They go to your inbox (and Apprise, if you use it), never email.
+- **Failover.** If two tuners carry the same channel and one drops mid-show, the stream moves to the other without stopping anyone. An offline tuner is skipped when someone tunes.
+- **Streams.** The Streams panel lists every antenna stream: channel, tuner, who's watching (at home or away, and at which quality), how long it's been on, and ffmpeg's log, with **Stop**. It also shows encoders in use against the limit.
+- **Motion.** **Balanced** (30 frames a second) suits news and most shows. **Full motion** (60) is smoother for sports and costs about twice the CPU. New streams use the choice.
+- **Health.** [Health](/health) has an Antenna line: tuners online and how far the guide runs.
+
+**How it works.** Browsers can't play broadcast video (MPEG-2 with AC-3 audio), so every antenna stream is transcoded to H.264 on this server. One tuner read feeds everyone on that channel, and each quality in use (High 720p, Medium 540p, Low 360p) is one encoder. Software encoding takes about two CPU cores per stream, so the default is 2 encoders at once; raise `max_concurrent_streams` only if the host has the headroom. Viewers away from home share an upload budget (10 Mb/s by default) and each member can watch 2 antenna channels away at once.
+
+```json
+{
+  "live_ota": {
+    "max_concurrent_streams": 2,
+    "profile": "balanced",
+    "remote_upload_budget_mbps": 10,
+    "lan_cidrs": ["192.168.50.0/24"]
+  }
+}
+```
+
+Those keys live in `settings.json`; every one is listed in [CONFIGURATION.md](CONFIGURATION.md#live-antenna). `lan_cidrs` adds ranges that count as home (for example a second VLAN). Behind a reverse proxy or tunnel, don't cache or buffer `.m3u8` playlists ([DOCKER.md](DOCKER.md#live-antenna-tuners-and-networking)).
+
+**Honest limits (Antenna).** No DVR, no start-over, no pause beyond a few seconds. Encrypted ATSC 3.0 channels and ATSC 3.0 AC-4 audio can't play. Hardware encoding isn't used yet. Projectionist reads the tuner itself; it doesn't set up Plex Live TV or emulate an HDHomeRun for Plex. Drivers and how to add one: [LIVE_OTA_DRIVERS.md](LIVE_OTA_DRIVERS.md).
 
 **Honest limits.** Projectionist does not attach HDHomeRun / XMLTV devices to Plex or rebuild Plex Live TV tuners. Those Tunarr-era paths are sunset — see [PRODUCT.md](PRODUCT.md). If a station won’t play, rebuild its lineup from the channel’s Settings and confirm the title still has a playable Plex rating key.
 

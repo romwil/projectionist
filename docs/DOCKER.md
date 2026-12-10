@@ -203,6 +203,17 @@ Maintainer production LAN hosts, version-truth rules, Hub-first QA (Path B pull 
 
 ---
 
+## Live Antenna: tuners and networking
+
+Live Antenna (Admin → Live → Antenna) reads an HDHomeRun, a Tvheadend server or an M3U source on your home network.
+
+- **Bridge networking** (the shipped compose files and the Unraid template): broadcast and SSDP discovery can't leave the container. The tuner search sweeps a network range instead; enter yours (for example `192.0.2.0/24`) or add the tuner by address. Nothing else changes.
+- **`br0` / macvlan** (the container has its own LAN address): discovery works as on a bare host. The container still needs to reach the tuner's HTTP port (`5004` for HDHomeRun streams, `9981` for Tvheadend).
+- **CPU.** Every antenna stream is transcoded on this server. Budget about two cores per encoder at the Balanced profile and roughly double at Full motion. No GPU is used.
+- **Reverse proxies and tunnels.** Don't cache or buffer `.m3u8` playlists; they change every few seconds. Segments (`.ts`/`.m4s`) can be cached briefly. Proxy buffering on the stream path makes playback stall. Some tunnel services' terms limit video traffic; check yours before watching away from home.
+
+---
+
 ## Troubleshooting
 
 ### Unraid "Force Update" pulls 0 B / stays on an old version
