@@ -347,3 +347,11 @@
   max-width: none;
   box-sizing: border-box;
 }
+
+/* Antenna on/off switch above the Live admin views. */
+.ant-switch-card {
+  margin-bottom: 16px;
+}
+.ant-switch-card .lls-row {
+  align-items: center;
+}

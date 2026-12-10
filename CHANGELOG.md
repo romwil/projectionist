@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [1.52.1] — 2026-12-10
+
+An on/off switch for Live Antenna, found missing in QA of 1.52.0 (which was not rolled).
+
+### Highlights
+
+- **Turn Antenna on from Admin.** Admin → Live has an Antenna channels switch. Turning it off asks first and keeps your tuners, lineup and names.
+
+### Fixed
+
+- **Settings saves kept or dropped the Antenna switch.** `PUT /api/settings` now accepts `features.live_ota_enabled`, and a save that leaves it out keeps the current value, so saving any other setting no longer turns Antenna off.
+
+### Verification
+
+- New `test_settings_save_turns_antenna_on_and_keeps_it` and e2e "Antenna off: no tabs, and the switch turns it on". Unit 1,513 passed; lint 0 errors; live-ota, authz, setup, settings and client contract tests 121 passed; Admin and Live e2e 57 passed.
+- 1.52.0 on QA `:8792` with the real tuner: adopt by address (100 channels), 6.1 plays at 1280×720 with about 1 core of encode, two viewers share one tuner, both tuners in use shows the busy sheet and Join works, High and Medium run together on one tuner, and the encoder cap refuses a third encoder.
+
 ## [1.52.0] — 2026-12-10
 
 Live Antenna, phase 1: over-the-air tuner channels in the Live Guide, off by default.
