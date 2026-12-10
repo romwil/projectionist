@@ -106,4 +106,30 @@ describe("Tangerine leaves no Marquee literals (brand.md, Update 2026-12-04)", (
       .filter((file) => OLD.test(readFileSync(file, "utf8")));
     assert.deepEqual(offenders, []);
   });
+
+  it("Brand v2 fonts are self-hosted and retired display/body font names are absent from src/", () => {
+    const RETIRED_FONTS = new RegExp(["fraun" + "ces", "dm[\\s-]+sa" + "ns"].join("|"), "i");
+    const offenders = walk(join(root, "src"))
+      .filter((file) => !file.endsWith(".test.mjs"))
+      .filter((file) => RETIRED_FONTS.test(readFileSync(file, "utf8")));
+    assert.deepEqual(offenders, []);
+
+    const fontsCss = readFileSync(join(root, "src", "styles", "00-fonts.css"), "utf8");
+    for (const family of ["Big Shoulders Display", "Instrument Sans", "IBM Plex Mono", "IBM Plex Serif"]) {
+      assert.ok(fontsCss.includes(`"${family}"`), `missing @font-face for ${family}`);
+    }
+    const fontFiles = readdirSync(join(root, "public", "fonts"));
+    for (const required of [
+      "big-shoulders-display-latin-700-normal.woff2",
+      "instrument-sans-latin-400-normal.woff2",
+      "ibm-plex-mono-latin-400-normal.woff2",
+      "ibm-plex-serif-latin-400-italic.woff2",
+      "OFL-big-shoulders-display.txt",
+      "OFL-instrument-sans.txt",
+      "OFL-ibm-plex-mono.txt",
+      "OFL-ibm-plex-serif.txt",
+    ]) {
+      assert.ok(fontFiles.includes(required), `missing public/fonts/${required}`);
+    }
+  });
 });

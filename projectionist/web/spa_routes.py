@@ -7,6 +7,7 @@ same pattern as ``live_channels_routes``.
 from __future__ import annotations
 
 from pathlib import Path
+import re
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.exception_handlers import http_exception_handler
@@ -283,6 +284,29 @@ def icon_maskable_512() -> FileResponse:
     return _public_file("icon-maskable-512.png", "image/png", "public, max-age=86400")
 
 
+_SAFE_FONT_FILENAME = re.compile(r"^[A-Za-z0-9._-]+$")
+
+
+@router.get("/fonts/{filename}")
+def self_hosted_font(filename: str) -> FileResponse:
+    """VIS-014 / PRIV-009: serve self-hosted Brand v2 woff2 fonts and OFL texts."""
+    if not _SAFE_FONT_FILENAME.fullmatch(filename) or ".." in filename:
+        raise HTTPException(status_code=404, detail="Font not found")
+    lower = filename.lower()
+    if lower.endswith(".woff2"):
+        media_type = "font/woff2"
+        cache_control = "public, max-age=31536000, immutable"
+    elif lower.endswith(".txt"):
+        media_type = "text/plain; charset=utf-8"
+        cache_control = "public, max-age=86400"
+    else:
+        raise HTTPException(status_code=404, detail="Font not found")
+    path = _frontend_public_file("fonts", filename)
+    if path is None:
+        raise HTTPException(status_code=404, detail="Font not found")
+    return FileResponse(path, media_type=media_type, headers={"Cache-Control": cache_control})
+
+
 @router.get("/og-card.jpg")
 def og_card_jpg() -> FileResponse:
     return _public_file("og-card.jpg", "image/jpeg", "public, max-age=86400")
@@ -302,8 +326,8 @@ def settings_page(section: str = "") -> HTMLResponse:
     return _serve_index()
 
 
-# API, assets, and MCP keep their own 404s so a broken fetch is not hidden by HTML.
-_NON_DOCUMENT_PREFIXES = ("/api/", "/api", "/assets/", "/static/", "/mcp")
+# API, assets, fonts, and MCP keep their own 404s so a broken fetch is not hidden by HTML.
+_NON_DOCUMENT_PREFIXES = ("/api/", "/api", "/assets/", "/fonts/", "/static/", "/mcp")
 
 
 def _wants_spa_shell(request: Request) -> bool:

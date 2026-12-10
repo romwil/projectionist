@@ -90,4 +90,65 @@ test.describe("Theme chrome", () => {
     await expect(page.getByTestId("ex-section-new")).toBeVisible();
     await expect(page.getByTestId("ex-header").getByRole("link", { name: "Related titles" })).toBeVisible();
   });
+
+  test("Brand v2 tokens and self-hosted fonts load in both Lights Down and Lights Up", async ({ page }) => {
+    const fontResponses: Array<{ url: string; status: number }> = [];
+    page.on("response", (res) => {
+      if (res.url().includes("/fonts/")) {
+        fontResponses.push({ url: res.url(), status: res.status() });
+      }
+    });
+
+    await mockAuthUser(page, {
+      id: "user-1",
+      display_name: "Test User",
+      role: "owner",
+      ui_theme: "lights_down",
+      ui_font_size: "medium",
+    });
+    await page.addInitScript(() => {
+      localStorage.setItem("projectionist.ui_theme", "lights_down");
+    });
+    await page.goto("/explore");
+    await expect(page.getByTestId("explore-page")).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "lights-down");
+
+    const downTokens = await page.evaluate(async () => {
+      await document.fonts.ready;
+      const root = getComputedStyle(document.documentElement);
+      const body = getComputedStyle(document.body);
+      const loadedFamilies = Array.from(document.fonts)
+        .filter((f) => f.status === "loaded")
+        .map((f) => f.family.replace(/^["']|["']$/g, ""));
+      return {
+        bg: root.getPropertyValue("--pj-bg").trim().toLowerCase(),
+        accent: root.getPropertyValue("--pj-accent").trim().toLowerCase(),
+        bodyFont: body.fontFamily,
+        loadedFamilies: Array.from(new Set(loadedFamilies)),
+      };
+    });
+
+    expect(downTokens.bg).toBe("#15110e");
+    expect(downTokens.accent).toBe("#ff843d");
+    expect(downTokens.bodyFont).toContain("Instrument Sans");
+    expect(downTokens.loadedFamilies).toContain("Instrument Sans");
+    expect(fontResponses.length).toBeGreaterThan(0);
+    expect(fontResponses.every((r) => r.status === 200)).toBe(true);
+
+    // Switch to Lights Up and verify tokens flip
+    await page.evaluate(() => {
+      document.documentElement.setAttribute("data-theme", "lights-up");
+    });
+    const upTokens = await page.evaluate(() => {
+      const root = getComputedStyle(document.documentElement);
+      return {
+        bg: root.getPropertyValue("--pj-bg").trim().toLowerCase(),
+        accent: root.getPropertyValue("--pj-accent").trim().toLowerCase(),
+        ink: root.getPropertyValue("--pj-ink").trim().toLowerCase(),
+      };
+    });
+    expect(upTokens.bg).toBe("#f2f2f1");
+    expect(upTokens.accent).toBe("#f26a1b");
+    expect(upTokens.ink).toBe("#a04209");
+  });
 });

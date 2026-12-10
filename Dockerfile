@@ -41,6 +41,7 @@ COPY frontend/public/favicon.svg \
      frontend/public/og-card.png \
      frontend/public/og-card.jpg \
      ./public/
+COPY frontend/public/fonts ./public/fonts
 # PrivacyPage / HelpPage import @docs/*.md (alias → /docs in this stage)
 COPY docs/PRIVACY.md /docs/PRIVACY.md
 COPY docs/HELP.md /docs/HELP.md
@@ -55,9 +56,13 @@ RUN --mount=type=cache,target=/frontend/node_modules/.vite \
         public/offline.html public/icon-192.png public/icon-512.png public/favicon.svg \
         public/icon-maskable-512.png public/favicon.ico public/favicon-16.png public/favicon-32.png \
         public/apple-touch-icon.png public/og-card.png public/og-card.jpg dist/ \
+    && mkdir -p dist/fonts \
+    && cp -rf public/fonts/. dist/fonts/ \
     && test -s dist/manifest.webmanifest \
     && test -s dist/icon-maskable-512.png \
-    && test -s dist/sw.js
+    && test -s dist/sw.js \
+    && test -s dist/fonts/instrument-sans-latin-400-normal.woff2 \
+    && test -s dist/fonts/big-shoulders-display-latin-700-normal.woff2
 
 # release-notes.json is generated on the host by docker-release.sh /
 # generate-release-notes.sh before build. Copied after Vite so a notes-only

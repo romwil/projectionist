@@ -164,7 +164,7 @@
 
 .adm-msg-prev-bell {
   padding: 12px;
-  border-radius: 12px;
+  border-radius: var(--pj-r2);
   background: color-mix(in srgb, var(--accent) 10%, var(--surface-2));
   font-size: 13px;
   line-height: 1.45;

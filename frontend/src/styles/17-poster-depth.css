@@ -6,7 +6,7 @@
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  border-radius: 12px;
+  border-radius: var(--pj-r2);
   background:
     radial-gradient(circle at 30% 20%, var(--poster-light, #f4e2b0), transparent 42%),
     linear-gradient(160deg, var(--poster-a, #3a3428), var(--poster-b, #161410));

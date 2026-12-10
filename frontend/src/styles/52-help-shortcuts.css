@@ -361,7 +361,7 @@
   max-height: min(84dvh, 760px);
   display: flex;
   flex-direction: column;
-  border-radius: 16px;
+  border-radius: var(--pj-r3);
   background: var(--surface-raised);
   color: var(--text);
   box-shadow: var(--shadow-3), inset 0 0 0 1px var(--border);

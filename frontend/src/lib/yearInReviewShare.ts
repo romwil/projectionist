@@ -85,8 +85,11 @@ export async function exportYearInReviewCardPng(
   const muted = readToken(rootStyle, "--muted", "--text");
   const accent = readToken(rootStyle, "--accent");
   const accentInk = readToken(rootStyle, "--accent-ink", "--accent");
-  const fontDisplay = readToken(rootStyle, "--font-display") || "Georgia, serif";
-  const fontBody = readToken(rootStyle, "--font-body") || "system-ui, sans-serif";
+  const fontDisplay =
+    readToken(rootStyle, "--pj-font-display", "--font-display") ||
+    '"Big Shoulders Display", "Arial Narrow", sans-serif';
+  const fontBody =
+    readToken(rootStyle, "--pj-font-ui", "--font-body") || '"Instrument Sans", system-ui, sans-serif';
 
   // Background + subtle warm projector wash
   ctx.fillStyle = bg;
@@ -125,7 +128,7 @@ export async function exportYearInReviewCardPng(
   ctx.font = `700 13px ${fontBody}`;
   ctx.fillText(data.eyebrow.toUpperCase(), padX, padY + 84);
 
-  // Two-line Fraunces headline
+  // Two-line display headline
   ctx.fillStyle = text;
   ctx.font = `600 72px ${fontDisplay}`;
   const line1 = wrapLines(ctx, data.headline, width - padX * 2, 1)[0] || data.headline;

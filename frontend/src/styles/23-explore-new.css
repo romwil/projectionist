@@ -78,7 +78,7 @@
 .ex-hero {
   position: relative;
   height: 460px;
-  border-radius: var(--radius-lg, 14px);
+  border-radius: var(--pj-r3);
   overflow: hidden;
   display: flex;
   align-items: flex-end;
@@ -772,7 +772,7 @@
  * -------------------------------------------------------------------------- */
 .ex-seasonal-band {
   padding: 22px 24px;
-  border-radius: var(--radius-lg, 14px);
+  border-radius: var(--pj-r3);
   border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border));
   background:
     linear-gradient(

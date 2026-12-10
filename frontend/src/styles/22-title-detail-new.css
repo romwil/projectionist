@@ -459,7 +459,7 @@
  * -------------------------------------------------------------------------- */
 .td-curator-card {
   padding: 22px 26px;
-  border-radius: var(--radius-lg, 14px);
+  border-radius: var(--pj-r2);
   border: 1px solid var(--border);
   background: var(--surface);
   display: flex;
@@ -913,7 +913,7 @@
   z-index: 40;
   min-width: 240px;
   padding: 6px;
-  border-radius: var(--radius-md, 12px);
+  border-radius: var(--pj-r3);
   background: var(--surface-raised);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-3);

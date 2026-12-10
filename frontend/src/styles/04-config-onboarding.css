@@ -349,7 +349,7 @@
   gap: 6px;
   text-align: left;
   padding: 12px 14px;
-  border-radius: 12px;
+  border-radius: var(--pj-r2);
   border: 1px solid var(--border);
   background: var(--surface-2);
   color: var(--text);
@@ -425,7 +425,7 @@
 .persona-capabilities {
   margin-bottom: 24px;
   padding: 14px 16px;
-  border-radius: 12px;
+  border-radius: var(--pj-r2);
   border: 1px solid var(--border);
   background: var(--surface-2);
 }
@@ -493,7 +493,7 @@
 .persona-prompt-preview {
   margin: 0;
   padding: 12px 14px;
-  border-radius: 12px;
+  border-radius: var(--pj-r2);
   background: var(--surface-2);
   border: 1px solid var(--border);
   color: var(--muted);
@@ -510,7 +510,7 @@
 
 .add-action-banner {
   padding: 16px 18px;
-  border-radius: 14px;
+  border-radius: var(--pj-r2);
   border: 1px solid var(--border);
   background: var(--surface);
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
@@ -557,7 +557,7 @@
 .persona-confirm-banner {
   margin-top: 16px;
   padding: 14px 16px;
-  border-radius: 12px;
+  border-radius: var(--pj-r2);
   border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
   background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
@@ -1424,7 +1424,7 @@ button.ghost.inline-link {
 
 .title-hero {
   margin-top: 16px;
-  border-radius: 24px;
+  border-radius: var(--pj-r3);
   overflow: hidden;
   background-size: cover;
   background-position: center;
@@ -1441,7 +1441,7 @@ button.ghost.inline-link {
 
 .hero-poster {
   width: 180px;
-  border-radius: 16px;
+  border-radius: var(--pj-r2);
 }
 
 .viewport-link {

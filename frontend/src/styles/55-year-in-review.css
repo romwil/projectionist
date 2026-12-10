@@ -187,7 +187,7 @@
 
 .yir-stat {
   padding: 20px 22px;
-  border-radius: 16px;
+  border-radius: var(--pj-r2);
   background: color-mix(in srgb, var(--surface) 85%, transparent);
   box-shadow: inset 0 0 0 1px var(--border-subtle);
   min-width: 0;
@@ -326,7 +326,7 @@
 
 .yir-genre-row {
   padding: 14px 18px;
-  border-radius: 14px;
+  border-radius: var(--pj-r2);
   background: color-mix(in srgb, var(--surface) 85%, transparent);
   box-shadow: inset 0 0 0 1px var(--border-subtle);
 }
@@ -372,7 +372,7 @@
 .yir-note-panel {
   margin-top: 28px;
   padding: 24px 28px;
-  border-radius: 16px;
+  border-radius: var(--pj-r2);
   background: color-mix(in srgb, var(--surface) 85%, transparent);
   box-shadow: inset 0 0 0 1px var(--border-subtle);
   display: flex;
@@ -411,7 +411,7 @@
   flex-direction: column;
   gap: var(--space-3);
   padding: 14px;
-  border-radius: 16px;
+  border-radius: var(--pj-r2);
   background: color-mix(in srgb, var(--surface) 85%, transparent);
   box-shadow: inset 0 0 0 1px var(--border-subtle);
   min-width: 0;
@@ -556,7 +556,7 @@
 .yir-state-card {
   max-width: 720px;
   padding: 36px;
-  border-radius: 20px;
+  border-radius: var(--pj-r3);
   background: color-mix(in srgb, var(--surface) 88%, transparent);
   box-shadow: inset 0 0 0 1px var(--border-subtle);
 }
@@ -593,7 +593,7 @@
 
 .yir-skel-stat {
   height: 98px;
-  border-radius: 16px;
+  border-radius: var(--pj-r2);
 }
 
 @keyframes yir-pulse {
@@ -671,7 +671,7 @@
 
   .yir-stat {
     padding: 14px 16px;
-    border-radius: 12px;
+    border-radius: var(--pj-r2);
   }
 
   .yir-overview-posters {
