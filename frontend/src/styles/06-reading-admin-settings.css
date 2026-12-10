@@ -622,13 +622,14 @@
   display: inline-grid;
   place-items: center;
   background: var(--accent-soft);
-  font-family: var(--font-display);
-  font-weight: 600;
+  font-family: var(--pj-font-ui);
+  font-weight: 700;
 }
 
 .settings-identity-name {
   margin: 0;
-  font-family: var(--font-display);
+  font-family: var(--pj-font-ui);
+  font-weight: 600;
   font-size: var(--text-lg);
 }
 
@@ -837,7 +838,7 @@
 }
 
 .settings-code-input {
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-family: var(--pj-font-mono);
   font-size: var(--text-sm);
   line-height: 1.45;
 }

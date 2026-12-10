@@ -43,10 +43,12 @@
 }
 
 .setup-brand-name {
-  font-family: var(--font-display);
-  font-weight: 600;
+  font-family: var(--pj-font-display);
+  font-weight: 700;
   font-size: 26px;
-  line-height: 1.1;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
   color: var(--text);
 }
 
@@ -202,10 +204,11 @@
 
 .setup-h1 {
   margin: 6px 0 0;
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: clamp(28px, 3.2vw, 40px);
-  line-height: 1.08;
+  font-family: var(--pj-font-display);
+  font-weight: 700;
+  font-size: clamp(32px, 3.2vw, 42px);
+  line-height: 1;
+  letter-spacing: 0.005em;
   color: var(--text);
 }
 
@@ -228,9 +231,9 @@
 }
 
 .setup-card {
-  border-radius: var(--radius-lg);
+  border-radius: var(--pj-r2);
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  box-shadow: inset 0 0 0 1px var(--pj-line);
   padding: var(--space-5);
   margin-bottom: var(--space-4);
 }
@@ -282,11 +285,16 @@
   min-height: 40px;
   padding: 0 12px;
   border: 1px solid var(--border-field);
-  border-radius: var(--radius);
+  border-radius: var(--pj-r2);
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-body);
   font-size: var(--text-sm);
+}
+
+.setup-field input[type="url"],
+.setup-field input[type="password"] {
+  font-family: var(--pj-font-mono);
 }
 
 .setup-field input:focus-visible,
@@ -419,6 +427,7 @@
 
 .setup-lib-meta {
   margin: 2px 0 0;
+  font-family: var(--pj-font-mono);
   font-size: var(--text-xs);
   color: var(--muted);
 }
@@ -444,15 +453,16 @@
   min-width: 180px;
 }
 
-/* Pills */
+/* Status chips */
 .setup-pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   height: 24px;
-  padding: 0 10px;
-  border-radius: var(--radius-pill);
-  font-size: var(--text-xs);
+  padding: 0 9px;
+  border-radius: var(--pj-r1);
+  font-family: var(--pj-font-mono);
+  font-size: 11.5px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -815,7 +825,7 @@
     padding: 6px 10px;
     margin: 0;
     background: var(--surface-2);
-    border-radius: var(--radius-pill);
+    border-radius: var(--pj-r2);
   }
 
   .setup-step-tag,

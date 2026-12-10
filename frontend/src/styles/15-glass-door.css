@@ -45,10 +45,9 @@
   display: grid;
   gap: var(--space-4);
   padding: var(--space-7) var(--space-6);
-  border: 1px solid color-mix(in srgb, var(--border-subtle, var(--border)) 80%, transparent);
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--surface, var(--bg)) 82%, transparent);
-  backdrop-filter: blur(16px);
+  border: 1px solid var(--pj-line);
+  border-radius: var(--pj-r3);
+  background: var(--pj-s1);
   box-shadow: 0 24px 64px color-mix(in srgb, #000 35%, transparent);
 }
 
@@ -58,10 +57,16 @@
 
 .glass-door-title {
   margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--text-2xl);
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font-family: var(--pj-font-display);
+  font-size: clamp(32px, 4vw, 40px);
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: 0.005em;
+}
+
+.glass-door-mono {
+  font-family: var(--pj-font-mono);
+  font-size: 13px;
 }
 
 .glass-door-lede,
@@ -83,8 +88,8 @@
 .glass-door-choice {
   text-align: left;
   padding: var(--space-4);
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
+  border-radius: var(--pj-r2);
+  border: 1px solid var(--pj-line);
   background: transparent;
   color: inherit;
   cursor: pointer;

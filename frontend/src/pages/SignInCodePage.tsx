@@ -9,6 +9,7 @@ import {
   pollDeviceCode,
 } from "../api/client";
 import BrandLamp from "../components/BrandLamp";
+import AuthHostStrip from "../components/auth/AuthHostStrip";
 import KitIcon from "../components/kit/KitIcon";
 import ProjectorIllustration from "../components/brand/ProjectorIllustration";
 import { resolveDefaultHome } from "../lib/defaultHome";
@@ -31,6 +32,7 @@ export default function SignInCodePage() {
   const [code, setCode] = useState("");
   const [pollToken, setPollToken] = useState("");
   const [expiresAtMs, setExpiresAtMs] = useState<number>(0);
+  const [totalSeconds, setTotalSeconds] = useState<number>(300);
   const [secondsLeft, setSecondsLeft] = useState<number>(0);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
@@ -84,9 +86,15 @@ export default function SignInCodePage() {
         typeof issued.expires_at === "number" && issued.expires_at > 0
           ? issued.expires_at * 1000
           : nowMs + (issued.expires_in_seconds || 300) * 1000;
+      const initialSeconds = Math.max(1, Math.ceil((targetMs - nowMs) / 1000));
       setCode(issued.code);
       setPollToken(issued.poll_token);
       setExpiresAtMs(targetMs);
+      setTotalSeconds(
+        typeof issued.expires_in_seconds === "number" && issued.expires_in_seconds > 0
+          ? issued.expires_in_seconds
+          : initialSeconds,
+      );
       setSecondsLeft(Math.max(0, Math.ceil((targetMs - nowMs) / 1000)));
       setPhase("pending");
     } catch (err) {
@@ -216,6 +224,11 @@ export default function SignInCodePage() {
 
   const linkDisplay = hostLabel ? `${hostLabel}/link` : "/link";
   const hasError = Boolean(error) || phase === "error";
+  const isExpired = phase === "expired";
+  const expiryPct =
+    phase === "pending" && totalSeconds > 0
+      ? Math.max(0, Math.min(100, Math.round((secondsLeft / totalSeconds) * 100)))
+      : 0;
 
   return (
     <div className="au" data-testid="sign-in-code-page">
@@ -249,6 +262,7 @@ export default function SignInCodePage() {
       <main id="main" tabIndex={-1} className="au-r">
         <div className="au-card" data-testid="auth-code-card">
           <h1 className="au-h">Approve this browser</h1>
+          <AuthHostStrip />
           <p className="au-s">
             Open <strong className="auc-host">{linkDisplay}</strong> on a device that&apos;s already
             signed in, or scan the QR code below, and enter this code.
@@ -264,25 +278,43 @@ export default function SignInCodePage() {
           ) : null}
 
           <div
-            className={`auc-code${phase === "expired" ? " auc-code--expired" : ""}`}
+            className={`auc-code${isExpired ? " auc-code--expired" : ""}`}
             role="group"
-            aria-label={code ? `Sign-in code ${code}` : "Loading sign-in code"}
+            aria-label={
+              code
+                ? isExpired
+                  ? `Sign-in code ${code} expired`
+                  : `Sign-in code ${code}`
+                : "Loading sign-in code"
+            }
             data-testid="device-code-value"
             data-code={code}
+            data-expired={isExpired ? "true" : "false"}
           >
             {chars.slice(0, 3).map((ch, idx) => (
               <span className="auc-ch" key={`a-${idx}`}>
-                {phase === "loading" ? "·" : ch || "·"}
+                {phase === "loading" && !code ? "·" : ch || "·"}
               </span>
             ))}
             <span className="auc-dash" aria-hidden="true">
-              –
+              ·
             </span>
             {chars.slice(3, 6).map((ch, idx) => (
               <span className="auc-ch" key={`b-${idx}`}>
-                {phase === "loading" ? "·" : ch || "·"}
+                {phase === "loading" && !code ? "·" : ch || "·"}
               </span>
             ))}
+          </div>
+
+          <div
+            className={`auc-expiry-track${isExpired ? " auc-expiry-track--expired" : ""}`}
+            data-testid="device-code-expiry-bar"
+            aria-hidden="true"
+          >
+            <div
+              className="auc-expiry-fill"
+              style={{ width: `${expiryPct}%` }}
+            />
           </div>
 
           <div className="auc-wait" role="status" aria-live="polite" data-testid="device-code-status">

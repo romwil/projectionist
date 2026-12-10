@@ -13,7 +13,7 @@
   flex: 0 0 auto;
   width: 34px;
   height: 34px;
-  border-radius: 9px;
+  border-radius: var(--pj-r2);
   background: var(--surface-2);
   color: var(--muted);
   font-size: 18px;
@@ -30,6 +30,7 @@
 }
 
 .scheduled-tasks-table .scheduled-task-meta {
+  font-family: var(--pj-font-mono);
   font-size: 12px;
   color: var(--muted);
 }

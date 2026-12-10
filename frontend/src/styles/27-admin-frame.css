@@ -81,7 +81,7 @@
   height: 36px;
   padding: 0 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--pj-r2);
   font-size: 14px;
   font-weight: 400;
   line-height: 1.2;
@@ -138,11 +138,11 @@
 
 .admin-shell .settings-page-title {
   margin: 0 0 8px;
-  font-family: var(--font-display);
-  font-weight: 600;
+  font-family: var(--pj-font-display);
+  font-weight: 700;
   font-size: 40px;
-  line-height: 1.1;
-  letter-spacing: -0.01em;
+  line-height: 0.98;
+  letter-spacing: 0.005em;
   color: var(--text);
 }
 
@@ -178,7 +178,7 @@
     min-height: 44px;
     padding: 0 40px 0 14px;
     border: 1px solid var(--border);
-    border-radius: 10px;
+    border-radius: var(--pj-r2);
     background-color: var(--surface);
     color: var(--text);
     font: 600 15px/1.2 var(--font-body);
@@ -281,7 +281,7 @@
   min-height: 56px;
   padding: 10px 14px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--pj-r2);
   background: none;
   color: var(--text);
   text-align: left;
@@ -310,7 +310,13 @@
   font-weight: 600;
 }
 
-.hol-list-date,
+.hol-list-date {
+  font-family: var(--pj-font-mono);
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
 .hol-list-state {
   font-size: 12px;
   font-weight: 400;
@@ -378,11 +384,11 @@
 
 .hol-detail-title h2 {
   margin: 0;
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 34px;
-  line-height: 1.1;
-  letter-spacing: 0;
+  font-family: var(--pj-font-display);
+  font-weight: 700;
+  font-size: 36px;
+  line-height: 1;
+  letter-spacing: 0.005em;
   color: var(--text);
 }
 
@@ -410,7 +416,7 @@
   min-height: 36px;
   padding: 8px 14px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--pj-r2);
   background: none;
   color: color-mix(in srgb, var(--text) 76%, var(--muted));
   font: 400 14px/1.2 var(--font-body);
@@ -475,10 +481,11 @@
 
 .hol-theme-line {
   margin: 0;
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 22px;
-  line-height: 1.3;
+  font-family: var(--pj-font-voice);
+  font-style: italic;
+  font-weight: 400;
+  font-size: 20px;
+  line-height: 1.35;
   color: var(--text);
 }
 
@@ -520,11 +527,11 @@
   width: 52px;
   min-height: 32px;
   padding: 0 6px;
-  border-radius: 6px;
+  border-radius: var(--pj-r2);
   border: 1px solid var(--border-field);
   background: var(--surface);
   color: var(--text);
-  font: 400 13px/1 var(--font-body);
+  font: 400 13px/1 var(--pj-font-mono);
 }
 
 .hol-theme-actions {
@@ -538,7 +545,7 @@
 .hol-theme-actions .primary {
   min-height: 0;
   padding: 10px 16px;
-  border-radius: 10px;
+  border-radius: var(--pj-r2);
   font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
@@ -581,9 +588,9 @@
   gap: 14px;
   align-items: start;
   padding: 12px;
-  border-radius: 10px;
+  border-radius: var(--pj-r2);
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  box-shadow: inset 0 0 0 1px var(--pj-line);
 }
 
 .hol-row.is-dragging {
@@ -597,7 +604,7 @@
   padding: 0;
   margin-top: 2px;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--pj-r1);
   background:
     radial-gradient(circle, var(--admin-dim) 1.5px, transparent 2px) 0 0 / 8px 8px;
   background-position: 4px 4px;
@@ -646,6 +653,7 @@ span.hol-row-handle {
 }
 
 .hol-row-meta {
+  font-family: var(--pj-font-mono);
   font-size: 12px;
   color: var(--muted);
 }
@@ -653,7 +661,8 @@ span.hol-row-handle {
 .hol-chip {
   --chip: var(--muted);
   padding: 2px 8px;
-  border-radius: 10px;
+  border-radius: var(--pj-r1);
+  font-family: var(--pj-font-mono);
   font-size: 11px;
   font-weight: 600;
   line-height: 1.3;
@@ -715,7 +724,7 @@ span.hol-row-handle {
   min-height: 0;
   padding: 6px 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--pj-r2);
   background: color-mix(in srgb, var(--text) 6%, transparent);
   color: var(--text);
   font: 400 12px/1.3 var(--font-body);
