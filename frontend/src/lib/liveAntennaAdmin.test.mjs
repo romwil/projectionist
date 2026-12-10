@@ -7,6 +7,10 @@ import {
   antennaGuideLabel,
   antennaSignal,
   filterAntennaLineup,
+  agoLabel,
+  guideDaysLeft,
+  guideProviderStatus,
+  guideSuggestionLabel,
   hdChannelIds,
   subchannelIds,
 } from "./liveAntennaAdmin.ts";
@@ -48,5 +52,58 @@ describe("antenna lineup helpers", () => {
     assert.equal(antennaSignal(lineup[0]), 70);
     assert.equal(antennaSignal(ch("x", "1.1", { sources: [] })), null);
     assert.equal(antennaFormat(lineup[0]), "HD · H.264 · AC-3");
+  });
+});
+
+describe("guide sources", () => {
+  const now = Date.UTC(2026, 11, 10, 12, 0, 0);
+  const base = { id: "schedules_direct:1", kind: "schedules_direct", name: "Schedules Direct", enabled: true };
+
+  it("says how long ago", () => {
+    assert.equal(agoLabel(now / 1000 - 30, now), "just now");
+    assert.equal(agoLabel(now / 1000 - 7200, now), "2 h ago");
+    assert.equal(agoLabel(now / 1000 - 3 * 86400, now), "3 days ago");
+    assert.equal(agoLabel(null, now), "never");
+    assert.equal(guideDaysLeft(now / 1000 + 14.5 * 86400, now), 14);
+  });
+
+  it("shows a healthy source through its last day", () => {
+    const s = guideProviderStatus(
+      { ...base, last_status: "ok", last_refresh_at: now / 1000 - 7200, guide_until: now / 1000 + 14 * 86400 },
+      now,
+    );
+    assert.equal(s.tone, "ok");
+    assert.match(s.pill, /^Through /);
+    assert.equal(s.detail, "14 days · refreshed 2 h ago");
+  });
+
+  it("keeps the last good guide when a refresh fails", () => {
+    const s = guideProviderStatus(
+      {
+        ...base,
+        last_status: "failed",
+        last_error: "boom",
+        last_refresh_at: now / 1000 - 7200,
+        guide_until: now / 1000 + 3 * 86400,
+      },
+      now,
+    );
+    assert.equal(s.tone, "warn");
+    assert.equal(s.detail, "Guide refresh failed 2 h ago: boom · 3 days left");
+  });
+
+  it("not entitled, off, waiting", () => {
+    assert.equal(guideProviderStatus({ ...base, kind: "hdhomerun", last_status: "not_entitled" }, now).pill, "Not entitled");
+    assert.equal(guideProviderStatus({ ...base, enabled: false }, now).pill, "Off");
+    assert.equal(guideProviderStatus({ ...base }, now).pill, "Waiting");
+  });
+
+  it("labels a suggestion", () => {
+    const label = guideSuggestionLabel({
+      ...ch("x", "6.3"),
+      guide_suggestion: { provider_id: "schedules_direct:1", guide_channel_id: "1", method: "callsign" },
+    });
+    assert.deepEqual(label, { provider: "Schedules Direct", how: "suggested · call sign" });
+    assert.equal(guideSuggestionLabel(ch("y", "6.1")), null);
   });
 });

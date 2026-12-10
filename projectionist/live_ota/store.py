@@ -426,6 +426,7 @@ def list_channels(db, *, viewer: bool = False) -> List[Dict[str, Any]]:
             "enabled": bool(row["enabled"]),
             "state": state,
             "sources": sources,
+            "guide_provider_id": row["guide_provider_id"],
             "guide_channel_id": row["guide_channel_id"],
             "match_method": row["match_method"],
             "edited_fields": json.loads(row["edited_fields"] or "[]"),

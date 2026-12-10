@@ -77,10 +77,19 @@ def candidates_for(db, channel_id: str, *, data_dir: Optional[Path] = None) -> L
 
 
 def youth_blocked(user: Any, settings: Settings) -> bool:
-    """No guide ratings yet (phase 2): every programme is unrated."""
+    """True when unrated antenna programmes are hidden from this (youth) account."""
     from projectionist.youth.rating_gate import youth_gate_active
 
     return youth_gate_active(user) and settings.live_ota.youth_unrated == "block"
+
+
+def youth_rule(user: Any, settings: Settings) -> Optional[Dict[str, Any]]:
+    """``{max_rating, block_unrated}`` for a youth account, else None."""
+    from projectionist.youth.rating_gate import youth_ceiling_for, youth_gate_active
+
+    if not youth_gate_active(user):
+        return None
+    return {"max_rating": youth_ceiling_for(user, settings), "block_unrated": youth_blocked(user, settings)}
 
 
 def tune_antenna(
@@ -95,11 +104,16 @@ def tune_antenna(
     hub: Optional[StreamHub] = None,
 ) -> Dict[str, Any]:
     """The tune response ``LivePlayer`` reads, for an antenna channel."""
-    if youth_blocked(user, settings):
-        raise AntennaForbidden("Antenna channels without a rating aren't available on this account.")
     channel = store.get_channel(db, channel_id)
     if channel is None or not channel["enabled"]:
         raise TunerOffline("That channel is not in the lineup.")
+    rule = youth_rule(user, settings)
+    if rule is not None:
+        from projectionist.live_ota.youth import check_channel
+
+        reason = check_channel(db, channel, max_rating=rule["max_rating"], block_unrated=rule["block_unrated"])
+        if reason:
+            raise AntennaForbidden(reason)
     remote = not is_home_address(client_ip, settings.live_ota.lan_cidrs)
     wanted = quality if quality in QUALITIES else ("high" if not remote else settings.live_ota.remote_default_quality)
     hub = hub or get_hub(data_dir)
@@ -111,6 +125,18 @@ def tune_antenna(
         quality=wanted,
         remote=remote,
     )
+    if rule is not None:
+        from projectionist.live_ota.youth import YouthRule, youth_tokens
+
+        youth_tokens.remember(
+            ticket.token,
+            YouthRule(
+                user_id=str(getattr(user, "id", "") or ""),
+                channel_id=channel_id,
+                max_rating=rule["max_rating"],
+                block_unrated=bool(rule["block_unrated"]),
+            ),
+        )
     return {
         "ok": True,
         "channel_id": channel_id,

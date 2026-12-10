@@ -25,6 +25,12 @@ export type AntennaChannel = {
   guide_channel_id?: string | null;
   match_method?: string | null;
   guide?: { provider_id: string; until: number; via: string } | null;
+  guide_suggestion?: {
+    provider_id: string;
+    provider_name?: string;
+    guide_channel_id: string;
+    method: string;
+  } | null;
 };
 
 export type AntennaLineupFilter = "all" | "on" | "off" | "missing" | "no_guide";
@@ -59,6 +65,9 @@ const PROVIDER_NAMES: Record<string, string> = {
   schedules_direct: "Schedules Direct",
   hdhomerun: "HDHomeRun guide",
   xmltv: "XMLTV",
+  xmltv_url: "XMLTV",
+  xmltv_file: "XMLTV file",
+  m3u_epg: "M3U guide",
 };
 
 const MATCH_WORDS: Record<string, string> = {
@@ -67,6 +76,7 @@ const MATCH_WORDS: Record<string, string> = {
   number: "by number",
   callsign: "by call sign",
   manual: "set by you",
+  explicit: "saved mapping",
   suggested: "suggested",
 };
 
@@ -139,4 +149,78 @@ export function guideUntilLabel(untilEpoch: number, now = Date.now()): string {
   if (until.toDateString() === today.toDateString()) return `to ${time} today`;
   if (until.toDateString() === tomorrow.toDateString()) return `to ${time} tomorrow`;
   return `through ${until.toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
+}
+
+export type AntennaGuideProvider = {
+  id: string;
+  kind: "psip" | "schedules_direct" | "hdhomerun" | "xmltv_url" | "xmltv_file" | "m3u_epg" | string;
+  name: string;
+  priority?: number;
+  enabled: boolean;
+  config?: Record<string, unknown>;
+  has_secret?: boolean;
+  last_refresh_at?: number | null;
+  last_status?: string | null;
+  last_error?: string | null;
+  guide_until?: number | null;
+  outside_host?: string | null;
+};
+
+/** `just now` / `2 h ago` / `3 days ago`. */
+export function agoLabel(epoch: number | null | undefined, now = Date.now()): string {
+  if (!epoch) return "never";
+  const minutes = Math.max(0, Math.round((now / 1000 - epoch) / 60));
+  if (minutes < 2) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 36) return `${hours} h ago`;
+  return `${Math.round(hours / 24)} days ago`;
+}
+
+/** Whole days of guide left, floored (0 when it ends today). */
+export function guideDaysLeft(untilEpoch: number | null | undefined, now = Date.now()): number {
+  if (!untilEpoch) return 0;
+  return Math.max(0, Math.floor((untilEpoch * 1000 - now) / 86_400_000));
+}
+
+/** The provider row's pill and second line, per the Guide card on the board. */
+export function guideProviderStatus(
+  provider: AntennaGuideProvider,
+  now = Date.now(),
+): { tone: "ok" | "warn" | "mut"; pill: string; detail: string } {
+  const until = Number(provider.guide_until) || 0;
+  const fresh = until * 1000 > now;
+  const refreshed = provider.last_refresh_at ? `refreshed ${agoLabel(provider.last_refresh_at, now)}` : "";
+  if (!provider.enabled) return { tone: "mut", pill: "Off", detail: "Turned off" };
+  if (provider.last_status === "not_entitled") {
+    return { tone: "mut", pill: "Not entitled", detail: "Needs a DVR subscription" };
+  }
+  if (provider.last_status === "failed") {
+    const when = provider.last_refresh_at ? ` ${agoLabel(provider.last_refresh_at, now)}` : "";
+    const left = fresh ? ` · ${guideDaysLeft(until, now)} days left` : "";
+    return {
+      tone: "warn",
+      pill: "Refresh failed",
+      detail: `Guide refresh failed${when}: ${provider.last_error || "unknown error"}${left}`,
+    };
+  }
+  if (!provider.last_refresh_at) return { tone: "mut", pill: "Waiting", detail: "First refresh is running" };
+  if (!fresh) return { tone: "warn", pill: "No guide", detail: `No programmes yet · ${refreshed}` };
+  const days = guideDaysLeft(until, now);
+  const label = guideUntilLabel(until, now);
+  return {
+    tone: "ok",
+    pill: label.charAt(0).toUpperCase() + label.slice(1),
+    detail: `${days} ${days === 1 ? "day" : "days"} · ${refreshed}`,
+  };
+}
+
+/** `suggested · call sign` under the provider name in the Guide column. */
+export function guideSuggestionLabel(channel: AntennaChannel): { provider: string; how: string } | null {
+  const s = channel.guide_suggestion;
+  if (!s) return null;
+  const key = String(s.provider_id || "");
+  const provider = s.provider_name || PROVIDER_NAMES[key.split(":")[0]] || key;
+  const how = MATCH_WORDS[s.method] || s.method.replace(/_/g, " ");
+  return { provider, how: `suggested · ${how.replace(/^by /, "")}` };
 }
