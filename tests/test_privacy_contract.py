@@ -250,9 +250,16 @@ class NoAudioUploadTests(unittest.TestCase):
         for path in (ROOT / "projectionist").rglob("*.py"):
             text = path.read_text(encoding="utf-8")
             uploads += [f"{path.name}:{m}" for m in re.findall(r"(\w+): UploadFile", text)]
-        self.assertEqual(uploads, ["auth_routes.py:file"])
+        self.assertEqual(sorted(uploads), ["auth_routes.py:file", "live_ota_routes.py:file"])
         routes = (ROOT / "projectionist" / "web" / "auth_routes.py").read_text(encoding="utf-8")
         self.assertRegex(routes, r'@router\.(post|put)\("/api/auth/me/avatar"\)')
+        # The owner-only antenna channel logo: images only (sniffed), never audio.
+        ota = (ROOT / "projectionist" / "web" / "live_ota_routes.py").read_text(encoding="utf-8")
+        self.assertRegex(ota, r'@router\.post\("/api/admin/live-ota/channels/\{channel_id\}/logo"\)')
+        from projectionist.live_ota import logos
+
+        self.assertIsNone(logos.sniff(b"ID3\x04\x00" + b"\x00" * 64), "audio is not a logo")
+        self.assertIsNone(logos.sniff(b"RIFF\x00\x00\x00\x00WAVEfmt "), "audio is not a logo")
 
 
 class MyDataPageTests(unittest.TestCase):
