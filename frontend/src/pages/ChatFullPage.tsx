@@ -48,6 +48,7 @@ export default function ChatFullPage() {
   const renameInputRef = useRef<HTMLInputElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const consumedAskRef = useRef<string | null>(null);
+  const userInteractedRef = useRef(false);
 
   const [curatorCtx, setCuratorCtx] = useState<MyCuratorContext | null>(null);
   const [persona, setPersona] = useState<JsParam | null>(null);
@@ -168,9 +169,11 @@ export default function ChatFullPage() {
         }
 
         if (cancelled) return;
-        setActiveSession(sid);
-        setActiveSessionId(sid);
-        setMessages(initialMessages);
+        if (!userInteractedRef.current) {
+          setActiveSession(sid);
+          setActiveSessionId(sid);
+          setMessages((prev) => (prev.length > 0 ? prev : initialMessages));
+        }
       } finally {
         if (!cancelled) setLoadingThreads(false);
       }
@@ -221,6 +224,7 @@ export default function ChatFullPage() {
   const handleSelectThread = useCallback(
     async (sid: string) => {
       if (!sid) return;
+      userInteractedRef.current = true;
       abortRef.current?.abort();
       setSending(false);
       setStreamingText("");
@@ -236,6 +240,7 @@ export default function ChatFullPage() {
   );
 
   const handleNewConversation = useCallback(async () => {
+    userInteractedRef.current = true;
     abortRef.current?.abort();
     setSending(false);
     setStreamingText("");
@@ -274,6 +279,7 @@ export default function ChatFullPage() {
     async (rawText?: string) => {
       const text = String(rawText ?? draft).trim();
       if (!text || sending) return;
+      userInteractedRef.current = true;
 
       setError(null);
       setDraft("");
