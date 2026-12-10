@@ -7,7 +7,6 @@
 - **Streams panel for Antenna.** Admin → Live → Antenna lists every antenna stream: the channel, the tuner, the qualities being encoded, who is watching (at home or away, and at which quality), how long it's been on, the data coming in, whether it moved to another tuner, and ffmpeg's log, with **Stop**.
 - **Full motion.** A Balanced / Full motion switch on the Streams panel: Full motion keeps 60 frames a second for sports, at about twice the CPU. New streams use it.
 - **Channel logos.** The lineup editor shows each antenna channel's logo (or its initials) and lets you upload one or use a link. Logos from Tvheadend and M3U sources fill in on a scan without replacing yours. Viewers get the server's cached copy, so a tuner's address never reaches the browser.
-
 - **Antenna tuner health.** Admin → Live → Antenna's tuner card shows live signal for each tuner in use, firmware updates, and how long a tuner has been offline, with **Check now**. Owners get a notification when a tuner has been offline for 15 minutes (and when it's back), when a channel loses its signal, and when a channel scan finishes. Health shows an Antenna line.
 - **Failover across tuners.** When a tuner drops mid-show, the stream moves to another tuner that carries the channel without stopping the viewers; an offline tuner is skipped when tuning.
 - **Tuner strip in the Live guide.** Under the guide, each antenna tuner shows whether it's free, in use (and on which channels) or offline, with how far the guide runs.
