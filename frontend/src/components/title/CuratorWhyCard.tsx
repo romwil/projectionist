@@ -51,63 +51,66 @@ export default function CuratorWhyCard({
       aria-label={`${identity.name}, ${eyebrow}`}
       data-testid={testId}
     >
-      <div className="td-curator-head">
-        <span
-          className="td-curator-monogram"
-          style={{
-            ["--td-curator-accent" as string]: identity.accent,
-            color: contrastInkForHex(identity.accent),
-          }}
-          aria-hidden="true"
-        >
-          {identity.initial}
-        </span>
-        <p className="td-curator-byline">
-          <strong className="td-curator-name">{identity.name}</strong>
-          <span className="td-curator-sep" aria-hidden="true">
-            {" "}
-            ·{" "}
+      <div className="td-curator-rule" aria-hidden="true" />
+      <div className="td-curator-body">
+        <div className="td-curator-head">
+          <span
+            className="td-curator-monogram"
+            style={{
+              ["--td-curator-accent" as string]: identity.accent,
+              color: contrastInkForHex(identity.accent),
+            }}
+            aria-hidden="true"
+          >
+            {identity.initial}
           </span>
-          <span className="td-curator-eyebrow">{eyebrow}</span>
-        </p>
-      </div>
-
-      <p className="td-curator-sentence">
-        {segments.map((seg, idx) =>
-          seg.isSeed ? (
-            <span key={idx} className="td-curator-seed">
-              {seg.text}
+          <p className="td-curator-byline">
+            <strong className="td-curator-name">{identity.name}</strong>
+            <span className="td-curator-sep" aria-hidden="true">
+              {" "}
+              ·{" "}
             </span>
-          ) : (
-            <span key={idx}>{seg.text}</span>
-          ),
-        )}
-      </p>
+            <span className="td-curator-eyebrow">{eyebrow}</span>
+          </p>
+        </div>
 
-      <div className="td-curator-footer">
-        <Link
-          className="td-curator-ask"
-          to={chatTo}
-          data-testid={`${testId}-ask`}
-          onClick={(event) => {
-            if (
-              !event.defaultPrevented &&
-              event.button === 0 &&
-              !event.metaKey &&
-              !event.ctrlKey &&
-              !event.shiftKey &&
-              !event.altKey
-            ) {
-              event.preventDefault();
-              openCuratorPanel({ prefill: prompt });
-            }
-          }}
-        >
-          <span>Ask {identity.name} more</span>
-          <span className="material-symbols-outlined td-icon-sm" aria-hidden="true">
-            chevron_right
-          </span>
-        </Link>
+        <p className="td-curator-sentence">
+          {segments.map((seg, idx) =>
+            seg.isSeed ? (
+              <span key={idx} className="td-curator-seed">
+                {seg.text}
+              </span>
+            ) : (
+              <span key={idx}>{seg.text}</span>
+            ),
+          )}
+        </p>
+
+        <div className="td-curator-footer">
+          <Link
+            className="td-curator-ask"
+            to={chatTo}
+            data-testid={`${testId}-ask`}
+            onClick={(event) => {
+              if (
+                !event.defaultPrevented &&
+                event.button === 0 &&
+                !event.metaKey &&
+                !event.ctrlKey &&
+                !event.shiftKey &&
+                !event.altKey
+              ) {
+                event.preventDefault();
+                openCuratorPanel({ prefill: prompt });
+              }
+            }}
+          >
+            <span>Ask {identity.name} more</span>
+            <span className="material-symbols-outlined td-icon-sm" aria-hidden="true">
+              chevron_right
+            </span>
+          </Link>
+        </div>
       </div>
     </section>
   );

@@ -48,7 +48,21 @@ export default function ExploreContinueRail({ items }: ExploreContinueRailProps)
                   <img src={card.imageUrl} alt="" loading="lazy" decoding="async" />
                 ) : (
                   <div className="ex-continue-still-fallback" aria-hidden="true">
-                    <span>{card.title.slice(0, 1).toUpperCase()}</span>
+                    <svg
+                      className="poster-reels-mark"
+                      viewBox="0 0 28 32"
+                      width="20"
+                      height="22"
+                      fill="none"
+                      aria-hidden="true"
+                    >
+                      <g stroke="currentColor" strokeWidth="1.6">
+                        <circle cx="14" cy="9" r="6" />
+                        <circle cx="14" cy="9" r="1.8" fill="currentColor" stroke="none" />
+                        <circle cx="14" cy="23" r="6" />
+                        <circle cx="14" cy="23" r="1.8" fill="currentColor" stroke="none" />
+                      </g>
+                    </svg>
                   </div>
                 )}
                 <div className="ex-continue-scrim" aria-hidden="true" />
@@ -85,10 +99,10 @@ export default function ExploreContinueRail({ items }: ExploreContinueRailProps)
               <div className="ex-continue-copy">
                 {detailPath ? (
                   <TitleDetailLink item={card.item as any} className="ex-continue-title-link">
-                    <span className="ex-continue-title">{card.title}</span>
+                    <span className="ex-continue-title" title={card.title}>{card.title}</span>
                   </TitleDetailLink>
                 ) : (
-                  <span className="ex-continue-title">{card.title}</span>
+                  <span className="ex-continue-title" title={card.title}>{card.title}</span>
                 )}
                 {card.subtitle ? <p className="ex-continue-sub">{card.subtitle}</p> : null}
               </div>

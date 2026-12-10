@@ -137,9 +137,9 @@
   z-index: 20;
   min-width: 180px;
   padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface-raised, var(--surface));
+  border: 1px solid var(--pj-field);
+  border-radius: var(--pj-r3);
+  background: var(--pj-s2);
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.3);
 }
 .media-browse-popover {
@@ -404,14 +404,16 @@
   align-items: center;
   max-width: 100%;
   padding: 3px 7px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface-2);
-  color: var(--muted);
+  border: 1px solid var(--pj-line);
+  border-radius: var(--pj-r1);
+  background: var(--pj-s2);
+  color: var(--pj-text2);
+  font-family: var(--pj-font-mono);
   font-size: var(--text-xs);
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.1;
-  text-transform: capitalize;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 .media-list-watch-state.is-watched {
   border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
@@ -839,9 +841,8 @@
   display: block;
 }
 
-/* VIS-027: designed missing-art state — title + year, not a single giant
-   initial. Context rules elsewhere (dashboard/explore/related rails) still
-   set width/height/object-fit on this same class to fill their 2:3 well. */
+/* VIS-027 + Brand v2 Section 04: designed missing-art state — Surface 2,
+   1px hairline, condensed display title + mono year. */
 .poster-fallback {
   display: flex;
   flex-direction: column;
@@ -849,18 +850,18 @@
   justify-content: center;
   gap: var(--space-1);
   height: 100%;
-  padding: var(--space-2);
+  padding: 8px;
   text-align: center;
-  background: var(--surface-raised);
-  border: 1px solid var(--border-subtle);
-  color: var(--text);
+  background: var(--pj-s2);
+  border: 1px solid var(--pj-line);
+  color: var(--pj-text);
 }
 
 .poster-fallback-title {
-  font-family: var(--font-display);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  line-height: 1.25;
+  font-family: var(--pj-font-display);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.1;
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
@@ -868,8 +869,10 @@
 }
 
 .poster-fallback-year {
+  font-family: var(--pj-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--text-xs);
-  color: var(--muted);
+  color: var(--pj-text2);
 }
 
 .poster-wrap .badge {
@@ -1077,42 +1080,26 @@
 
 .browse-grid-pending-card {
   aspect-ratio: 2 / 3;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: color-mix(in srgb, var(--text) 16%, var(--surface));
+  border-radius: var(--pj-r2);
+  border: 1px solid var(--pj-line);
+  background: linear-gradient(110deg, var(--pj-s1) 30%, var(--pj-s2) 50%, var(--pj-s1) 70%);
+  background-size: 200% 100%;
+  animation: pj-poster-sheen 1.6s linear infinite;
   position: relative;
   overflow: hidden;
 }
 
 .browse-grid-pending-card::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    100deg,
-    transparent 15%,
-    color-mix(in srgb, var(--accent) 70%, transparent) 50%,
-    transparent 85%
-  );
-  transform: translateX(-120%);
-  animation: browse-grid-pending-shimmer 1.25s ease-in-out infinite;
+  content: none;
 }
 
 html[data-theme="lights-up"] .browse-grid-pending-card {
-  background: color-mix(in srgb, var(--text) 12%, var(--surface));
-  border-color: var(--border);
-}
-
-@keyframes browse-grid-pending-shimmer {
-  to {
-    transform: translateX(120%);
-  }
+  border-color: var(--pj-line);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .browse-grid-pending-card::after {
+  .browse-grid-pending-card {
     animation: none;
-    transform: none;
-    background: color-mix(in srgb, var(--accent) 28%, transparent);
+    background: var(--pj-s2);
   }
 }

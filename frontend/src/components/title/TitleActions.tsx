@@ -200,6 +200,7 @@ export default function TitleActions({
   }
 
   const resumeLabel = resume ? formatResumeButtonLabel(resume, mediaType) : "Play";
+  const resumeParts = resume && resumeLabel.includes(" · ") ? resumeLabel.split(" · ") : null;
   const resumePct = resume ? Math.max(0, Math.min(100, Number(resume.progress_pct || 0))) : 0;
   const listLabel = onList ? "On My list" : "Add to My list";
   const watchedLabel = watched ? "Marked watched" : "Mark watched";
@@ -239,7 +240,16 @@ export default function TitleActions({
             <span className="material-symbols-outlined td-btn-icon" aria-hidden="true">
               play_arrow
             </span>
-            <span className="td-btn-primary-label">{resumeLabel}</span>
+            <span className="td-btn-primary-label">
+              {resumeParts ? (
+                <>
+                  <span>{resumeParts[0]} · </span>
+                  <span className="td-btn-time">{resumeParts.slice(1).join(" · ")}</span>
+                </>
+              ) : (
+                resumeLabel
+              )}
+            </span>
             {resume && resumePct > 0 ? (
               <span className="td-resume-bar" aria-hidden="true">
                 <span className="td-resume-bar-fill" style={{ width: `${resumePct}%` }} />

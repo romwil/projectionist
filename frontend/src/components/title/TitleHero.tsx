@@ -112,7 +112,7 @@ export default function TitleHero({ detail, seasonsCount, actionsProps }: TitleH
         <div className="td-hero-copy">
           {/* Facts line: year · genres · runtime/seasons · rating badge · 4K/HDR (only if playability provides them) · TMDB X.Y */}
           <div className="td-facts" data-testid="td-facts">
-            {year ? <span className="td-fact">{year}</span> : null}
+            {year ? <span className="td-fact td-fact-mono">{year}</span> : null}
             {genres.length > 0 ? <span className="td-fact">{genres.join(", ")}</span> : null}
             {runtime ? <span className="td-fact">{runtime}</span> : null}
             {seasonsLabel ? <span className="td-fact">{seasonsLabel}</span> : null}
@@ -128,7 +128,7 @@ export default function TitleHero({ detail, seasonsCount, actionsProps }: TitleH
                 {playability.hdr || "HDR"}
               </span>
             ) : null}
-            {tmdbScore ? <span className="td-fact td-fact-score">{tmdbScore}</span> : null}
+            {tmdbScore ? <span className="td-fact td-fact-score td-fact-mono">{tmdbScore}</span> : null}
             {onSeasonLabel ? (
               <span className="td-fact td-fact-progress" data-testid="td-on-season">
                 {onSeasonLabel}
@@ -136,8 +136,12 @@ export default function TitleHero({ detail, seasonsCount, actionsProps }: TitleH
             ) : null}
           </div>
 
-          {/* Display title — NEVER includes year */}
-          <h1 className="td-title" data-testid="td-title">
+          {/* Display title — NEVER includes year; clamped at 2 lines with full title in tooltip */}
+          <h1
+            className="td-title"
+            data-testid="td-title"
+            title={String(detail?.title || "Untitled")}
+          >
             {String(detail?.title || "Untitled")}
           </h1>
 

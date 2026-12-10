@@ -25,12 +25,12 @@
 
 .et-title {
   margin: var(--space-1) 0 0;
-  font-family: var(--font-display);
-  font-size: clamp(1.85rem, 3.2vw, 2.933rem);
-  line-height: 1.08;
-  font-weight: 600;
+  font-family: var(--pj-font-display);
+  font-size: clamp(32px, 3.4vw, 48px);
+  line-height: 1.02;
+  font-weight: 700;
   letter-spacing: -0.01em;
-  color: var(--text);
+  color: var(--pj-text);
 }
 
 .et-sub {
@@ -57,22 +57,22 @@
   min-height: 34px;
   padding: 0 var(--space-3);
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--pj-r1);
   background: transparent;
-  color: var(--text);
-  font-family: var(--font-body);
+  color: var(--pj-text);
+  font-family: var(--pj-font-ui);
   font-size: var(--text-sm);
   font-weight: 500;
   line-height: 1;
   text-decoration: none;
   cursor: pointer;
   white-space: nowrap;
-  box-shadow: inset 0 0 0 1px var(--border);
+  box-shadow: inset 0 0 0 1px var(--pj-field);
   transition: background 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
 }
 
 .et-chip:hover {
-  background: var(--surface-2);
+  background: var(--pj-s2);
 }
 
 .et-chip:focus-visible {
@@ -82,12 +82,13 @@
 
 .et-chip.is-active {
   background: var(--accent-soft);
-  color: var(--accent-ink);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--pj-ink);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pj-accent) 45%, transparent);
   font-weight: 600;
 }
 
 .et-chip-count {
+  font-family: var(--pj-font-mono);
   font-variant-numeric: tabular-nums;
   opacity: 0.85;
 }
@@ -99,10 +100,10 @@
   gap: 6px;
   min-height: 34px;
   padding: 0 var(--space-3);
-  border-radius: var(--radius-pill);
+  border-radius: var(--pj-r2);
   background: transparent;
-  color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--pj-text);
+  box-shadow: inset 0 0 0 1px var(--pj-field);
   transition: background 0.15s ease, box-shadow 0.15s ease;
 }
 
@@ -205,8 +206,9 @@
 
 .et-card-meta {
   margin: 2px 0 0;
+  font-family: var(--pj-font-mono);
   font-size: var(--text-xs);
-  color: var(--muted);
+  color: var(--pj-text2);
   font-variant-numeric: tabular-nums;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -218,16 +220,25 @@
   width: 100%;
   aspect-ratio: 2 / 3;
   border-radius: var(--pj-r2);
-  background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  border: 1px solid var(--pj-line);
+  background: linear-gradient(110deg, var(--pj-s1) 30%, var(--pj-s2) 50%, var(--pj-s1) 70%);
+  background-size: 200% 100%;
+  animation: pj-poster-sheen 1.6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .et-skeleton-poster {
+    animation: none;
+    background: var(--pj-s2);
+  }
 }
 
 .et-skeleton-line {
   height: 12px;
   margin-top: var(--space-2);
   width: 78%;
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
+  border-radius: var(--pj-r1);
+  background: var(--pj-s2);
 }
 
 /* Pagination / Load more */

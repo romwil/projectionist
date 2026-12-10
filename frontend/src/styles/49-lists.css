@@ -25,12 +25,12 @@
 
 .ls-page-title {
   margin: 0;
-  font-family: var(--font-display);
-  font-weight: 400;
-  font-size: clamp(26px, 3vw, 34px);
-  line-height: 1.08;
-  letter-spacing: -0.02em;
-  color: var(--text);
+  font-family: var(--pj-font-display);
+  font-weight: 700;
+  font-size: clamp(32px, 3.2vw, 40px);
+  line-height: 1.04;
+  letter-spacing: -0.01em;
+  color: var(--pj-text);
 }
 
 .ls-bar {
@@ -46,9 +46,9 @@
   flex-wrap: wrap;
   gap: 2px;
   padding: 3px;
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-  border: 1px solid var(--border-subtle);
+  border-radius: var(--pj-r2);
+  background: var(--pj-s2);
+  border: 1px solid var(--pj-line);
   max-width: 100%;
 }
 
@@ -56,9 +56,9 @@
   min-height: 34px;
   padding: 6px 14px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--pj-r1);
   background: transparent;
-  color: var(--muted);
+  color: var(--pj-text2);
   font: inherit;
   font-size: 13px;
   font-weight: 500;
@@ -68,13 +68,13 @@
 }
 
 .ls-seg-btn:hover {
-  color: var(--text);
+  color: var(--pj-text);
 }
 
 .ls-seg-btn.is-on {
-  background: var(--surface-raised);
-  color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--border);
+  background: var(--pj-s1);
+  color: var(--pj-text);
+  box-shadow: inset 0 0 0 1px var(--pj-field);
 }
 
 .ls-seg-btn:focus-visible {
@@ -89,10 +89,10 @@
   gap: 7px;
   min-height: 38px;
   padding: 0 16px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border);
+  border-radius: var(--pj-r2);
+  border: 1px solid var(--pj-field);
   background: transparent;
-  color: var(--text);
+  color: var(--pj-text);
   font: inherit;
   font-size: 13.5px;
   font-weight: 600;
@@ -159,9 +159,9 @@
   display: flex;
   flex-direction: column;
   padding: 16px;
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  border: 1px solid var(--border-subtle);
+  border-radius: var(--pj-r2);
+  background: var(--pj-s1);
+  border: 1px solid var(--pj-line);
   text-decoration: none;
   color: inherit;
   min-width: 0;
@@ -170,8 +170,8 @@
 
 .ls-card:hover {
   transform: translateY(-2px);
-  border-color: var(--border);
-  background: var(--surface-2);
+  border-color: var(--pj-field);
+  background: var(--pj-s2);
 }
 
 .ls-card:focus-visible {
@@ -191,17 +191,18 @@
   left: 0;
   width: 75px;
   height: 112px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--pj-r2);
   overflow: hidden;
-  background: var(--surface-raised);
-  border: 1px solid var(--border-subtle);
+  background: var(--pj-s2);
+  border: 1px solid var(--pj-line);
   box-shadow: var(--shadow-3);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--muted);
-  font-family: var(--font-display);
-  font-size: 20px;
+  color: var(--pj-text2);
+  font-family: var(--pj-font-ui);
+  font-weight: 700;
+  font-size: 18px;
 }
 
 .ls-stack-item img {
@@ -236,11 +237,11 @@
 
 .ls-card-title {
   margin: 0 0 4px;
-  font-family: var(--font-display);
-  font-weight: 500;
-  font-size: 19px;
-  line-height: 1.2;
-  color: var(--text);
+  font-family: var(--pj-font-ui);
+  font-weight: 700;
+  font-size: 17px;
+  line-height: 1.25;
+  color: var(--pj-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -249,16 +250,16 @@
 .ls-card-meta {
   margin: 0;
   font-size: 12.5px;
-  color: var(--muted);
+  color: var(--pj-text2);
   line-height: 1.4;
 }
 
 .ls-empty {
   padding: 28px 20px;
-  border-radius: var(--radius-lg);
-  border: 1px dashed var(--border);
-  background: var(--surface);
-  color: var(--muted);
+  border-radius: var(--pj-r2);
+  border: 1px dashed var(--pj-field);
+  background: var(--pj-s1);
+  color: var(--pj-text2);
   font-size: 14px;
   display: flex;
   flex-wrap: wrap;
@@ -279,18 +280,20 @@
 
 .ls-section-title {
   margin: 0;
-  font-family: var(--font-display);
-  font-weight: 500;
-  font-size: 22px;
+  font-family: var(--pj-font-ui);
+  font-weight: 700;
+  font-size: 20px;
   line-height: 1.2;
-  color: var(--text);
+  letter-spacing: -0.01em;
+  color: var(--pj-text);
 }
 
 .ls-section-count {
-  font-family: var(--font-body);
+  font-family: var(--pj-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 13px;
   font-weight: 400;
-  color: var(--muted);
+  color: var(--pj-text2);
   margin-left: 8px;
 }
 
@@ -323,43 +326,24 @@
 .ls-wl-poster {
   width: 100%;
   aspect-ratio: 2 / 3;
-  border-radius: var(--radius);
-  overflow: hidden;
-  background: var(--surface-raised);
-  border: 1px solid var(--border-subtle);
+  border-radius: var(--pj-r2);
   margin-bottom: 8px;
   transition: transform 0.16s ease, border-color 0.16s ease;
 }
 
+.ls-wl-poster > * {
+  width: 100%;
+  height: 100%;
+}
+
 .ls-wl-link:hover .ls-wl-poster {
   transform: translateY(-2px);
-  border-color: var(--border);
-}
-
-.ls-wl-poster img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.ls-wl-poster-fallback {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 10px;
-  text-align: center;
-  font-family: var(--font-display);
-  font-size: 14px;
-  color: var(--muted);
 }
 
 .ls-wl-name {
   font-size: 13.5px;
   font-weight: 500;
-  color: var(--text);
+  color: var(--pj-text);
   line-height: 1.3;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -367,8 +351,10 @@
 }
 
 .ls-wl-sub {
+  font-family: var(--pj-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--pj-text2);
   margin-top: 2px;
 }
 
@@ -378,7 +364,7 @@
   right: 6px;
   width: 30px;
   height: 30px;
-  border-radius: var(--radius-round);
+  border-radius: var(--pj-r1);
   border: 1px solid color-mix(in srgb, var(--ink-on-media) 22%, transparent);
   background: var(--scrim-3);
   color: var(--ink-on-media);
@@ -465,17 +451,18 @@
   left: 0;
   width: 109px;
   height: 164px;
-  border-radius: 8px;
+  border-radius: var(--pj-r2);
   overflow: hidden;
-  background: var(--surface-raised);
-  border: 1px solid var(--border-subtle);
+  background: var(--pj-s2);
+  border: 1px solid var(--pj-line);
   box-shadow: var(--shadow-3);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--muted);
-  font-family: var(--font-display);
-  font-size: 26px;
+  color: var(--pj-text2);
+  font-family: var(--pj-font-ui);
+  font-weight: 700;
+  font-size: 22px;
 }
 
 .ld-stack-item img {
@@ -519,12 +506,12 @@
 
 .ld-title {
   margin: 0 0 10px;
-  font-family: var(--font-display);
-  font-weight: 400;
-  font-size: clamp(28px, 3.6vw, 38px);
-  line-height: 1.06;
-  letter-spacing: -0.02em;
-  color: var(--text);
+  font-family: var(--pj-font-display);
+  font-weight: 700;
+  font-size: clamp(32px, 3.6vw, 44px);
+  line-height: 1.02;
+  letter-spacing: -0.01em;
+  color: var(--pj-text);
   overflow-wrap: anywhere;
 }
 
@@ -587,10 +574,11 @@
 
 .ld-list-hd h2 {
   margin: 0;
-  font-family: var(--font-display);
-  font-weight: 500;
-  font-size: 20px;
-  color: var(--text);
+  font-family: var(--pj-font-ui);
+  font-weight: 700;
+  font-size: 19px;
+  letter-spacing: -0.01em;
+  color: var(--pj-text);
 }
 
 .ld-rows {
@@ -605,13 +593,13 @@
   gap: 14px;
   align-items: center;
   padding: 10px 12px;
-  border-radius: var(--radius);
-  border-bottom: 1px solid var(--border-subtle);
+  border-radius: var(--pj-r2);
+  border-bottom: 1px solid var(--pj-line);
   transition: background 0.12s ease;
 }
 
 .ld-row:hover {
-  background: var(--surface);
+  background: var(--pj-s1);
 }
 
 .ld-row.is-drag-over {
@@ -624,25 +612,27 @@
 }
 
 .ld-num {
+  font-family: var(--pj-font-mono);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
-  color: var(--muted);
+  color: var(--pj-text2);
   text-align: right;
 }
 
 .ld-thumb {
   width: 46px;
   height: 69px;
-  border-radius: 5px;
+  border-radius: var(--pj-r1);
   overflow: hidden;
-  background: var(--surface-raised);
-  border: 1px solid var(--border-subtle);
+  background: var(--pj-s2);
+  border: 1px solid var(--pj-line);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--muted);
-  font-family: var(--font-display);
-  font-size: 14px;
+  color: var(--pj-text2);
+  font-family: var(--pj-font-ui);
+  font-weight: 700;
+  font-size: 13px;
   flex-shrink: 0;
 }
 
@@ -682,8 +672,10 @@ a.ld-item-title:hover {
 }
 
 .ld-item-meta {
+  font-family: var(--pj-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 12.5px;
-  color: var(--muted);
+  color: var(--pj-text2);
   margin-top: 2px;
 }
 
