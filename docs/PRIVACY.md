@@ -162,8 +162,12 @@ Live Antenna reads a tuner on your home network directly. Finding and playing it
 | Call | What is sent | When |
 |---|---|---|
 | **SiliconDust tuner discovery** | One request to `api.hdhomerun.com/discover` (your public IP is visible to SiliconDust) | Each tuner search, only with `live_ota.cloud_discovery` on (off by default) |
+| **HDHomeRun guide** | The tuner's `DeviceAuth` to `api.hdhomerun.com/api/xmltv` | About once a day, only after the owner turns on the HDHomeRun guide |
+| **Schedules Direct** | Your Schedules Direct username and password hash, postal code and lineup to `json.schedulesdirect.org`; programme pictures are fetched by the server | Each guide refresh (every 6 hours) and when a picture is first shown, only after the owner adds Schedules Direct |
+| **XMLTV URL** | A plain request to the address the owner enters (often a grabber on your own network) | Each guide refresh |
+| **Programme pictures from an XMLTV guide** | A request from the server to the picture's host (never from the viewer's browser); only public hosts, or the guide's own host | When a picture is first shown; cached after |
 
-Tuner stream addresses and the tuner's `DeviceAuth` stay on the server; `DeviceAuth` is stored encrypted.
+Tuner stream addresses and the tuner's `DeviceAuth` stay on the server; `DeviceAuth`, the Schedules Direct password hash and XMLTV passwords are stored encrypted and never shown again.
 
 ### Subtitles
 
