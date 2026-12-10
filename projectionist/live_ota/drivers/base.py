@@ -7,7 +7,8 @@ merge does) and their stream URLs never leave the server.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import List, Optional, Protocol
+from typing import Generator, List, Optional, Protocol, Tuple
+from urllib.parse import unquote, urlsplit, urlunsplit
 
 import httpx
 
@@ -99,3 +100,36 @@ def json_get(client: httpx.Client, url: str) -> object:
         return response.json()
     except ValueError as error:
         raise DriverError(f"{url} did not return JSON") from error
+
+
+class ChallengeAuth(httpx.Auth):
+    """Answer whichever challenge the server sends: Digest or Basic.
+
+    Tvheadend defaults to digest and can be set to plain; the first request goes
+    without credentials so neither is sent where it isn't asked for.
+    """
+
+    def __init__(self, username: str, password: str) -> None:
+        self._basic = httpx.BasicAuth(username, password)
+        self._digest = httpx.DigestAuth(username, password)
+
+    def auth_flow(self, request: httpx.Request) -> Generator[httpx.Request, httpx.Response, None]:
+        response = yield request
+        if response.status_code != 401:
+            return
+        challenge = response.headers.get("www-authenticate", "").strip().lower()
+        if challenge.startswith("digest"):
+            yield from self._digest.auth_flow(request)
+        elif challenge.startswith("basic"):
+            yield from self._basic.auth_flow(request)
+
+
+def split_url_auth(url: str) -> Tuple[str, Optional[httpx.Auth]]:
+    """``http://user:pw@host/x`` → (``http://host/x``, auth). Stream URLs only; never logged."""
+    parts = urlsplit(url)
+    if not parts.username:
+        return url, None
+    host = parts.hostname or ""
+    netloc = f"{host}:{parts.port}" if parts.port else host
+    clean = urlunsplit((parts.scheme, netloc, parts.path, parts.query, parts.fragment))
+    return clean, ChallengeAuth(unquote(parts.username), unquote(parts.password or ""))

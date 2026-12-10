@@ -14,6 +14,7 @@ from projectionist.live_ota import store
 from projectionist.live_ota.addresses import AddressNotAllowed, check_address
 from projectionist.live_ota.drivers import DriverError, TunerDriver, default_drivers, detect
 from projectionist.live_ota.drivers.m3u import M3uDriver
+from projectionist.live_ota.drivers.tvheadend import TvheadendDriver, pack_secret
 
 logger = logging.getLogger(__name__)
 
@@ -81,11 +82,25 @@ class LiveOtaService:
         lineup_url: str = "",
         epg_url: str = "",
         name: str = "",
+        username: str = "",
+        password: str = "",
         allow_public: bool = False,
         data_dir: Optional[Path] = None,
     ) -> Dict[str, Any]:
         try:
-            if driver == "m3u":
+            if driver == "tvheadend":
+                base_url = check_address(address, allow_public=allow_public)
+                tvh = self.driver_for("tvheadend")
+                assert isinstance(tvh, TvheadendDriver)
+                try:
+                    info = tvh.probe(base_url, secret=pack_secret(username, password))
+                except DriverError as error:
+                    raise AdoptError(str(error)) from error
+                if info is None:
+                    raise AdoptError(
+                        "Tvheadend didn't answer at that address. Check the address and port (usually 9981)."
+                    )
+            elif driver == "m3u":
                 if not lineup_url:
                     raise AdoptError("Enter the playlist (M3U) address.")
                 check_address(lineup_url, allow_public=allow_public)

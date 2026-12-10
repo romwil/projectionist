@@ -107,10 +107,13 @@ def live_ota_discover_status(job_id: str, user=Depends(require_role("owner"))) -
 
 class AdoptPayload(BaseModel):
     address: str = Field(default="", max_length=255)
-    driver: Literal["", "hdhomerun", "hdhr_compatible", "m3u"] = ""
+    driver: Literal["", "hdhomerun", "hdhr_compatible", "m3u", "tvheadend"] = ""
     lineup_url: str = Field(default="", max_length=2048)
     epg_url: str = Field(default="", max_length=2048)
     name: str = Field(default="", max_length=80)
+    # Tvheadend login. Stored encrypted; never returned (``has_secret`` instead).
+    username: str = Field(default="", max_length=128)
+    password: str = Field(default="", max_length=256)
 
 
 class TunerPatch(BaseModel):
@@ -152,6 +155,8 @@ def live_ota_adopt(payload: AdoptPayload, user=Depends(require_role("owner"))) -
             lineup_url=payload.lineup_url,
             epg_url=payload.epg_url,
             name=payload.name,
+            username=payload.username,
+            password=payload.password,
             allow_public=bool(settings.live_ota.allow_public_addresses),
             data_dir=DATA_DIR,
         )

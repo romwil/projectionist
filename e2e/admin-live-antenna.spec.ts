@@ -190,6 +190,35 @@ test.describe("Admin · Live · Antenna (mocked)", () => {
     await expect.poll(() => adopted).toEqual({ address: "192.0.2.40" });
   });
 
+  test("Find a tuner: connect a Tvheadend server with a login", async ({ page }) => {
+    await mockAntenna(page, { tuners: false });
+    let adopted: Record<string, unknown> | null = null;
+    await page.route("**/api/admin/live-ota/tuners", async (route) => {
+      if (route.request().method() === "POST") {
+        adopted = JSON.parse(route.request().postData() || "{}");
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ tuner: { id: "t2", name: "Tvheadend", driver: "tvheadend", has_secret: true } }),
+        });
+      }
+      return route.fallback();
+    });
+    await page.goto("/admin/live-channels?tab=antenna");
+    const card = page.getByTestId("admin-antenna-tvheadend");
+    await expect(card).toBeVisible({ timeout: 15_000 });
+    await card.getByLabel("Server address").fill("192.0.2.60:9981");
+    await card.getByLabel("User name").fill("viewer");
+    await card.getByLabel("Password").fill("not-a-real-password");
+    await page.getByTestId("admin-antenna-tvheadend-add").click();
+    await expect.poll(() => adopted).toEqual({
+      driver: "tvheadend",
+      address: "192.0.2.60:9981",
+      username: "viewer",
+      password: "not-a-real-password",
+    });
+  });
+
   test("Antenna off: no tabs, and the switch turns it on", async ({ page }) => {
     let saved: Record<string, unknown> | null = null;
     await page.route("**/api/settings", async (route: Route) => {

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Tvheadend for Live Antenna.** Admin → Live → Antenna → Find a tuner has **Add Tvheadend**: Projectionist reads Tvheadend's channels, runs its scans and shows its inputs' signal, so USB, PCIe and DVB tuners work in Live. The login is stored encrypted. New `tvheadend` driver passes the driver contract suite; `scripts/ota-driver-check.py` reports what each driver reads from a device.
+
 ## [1.52.2] — 2026-12-10
 
 Antenna TV comes to Live: over-the-air channels in the same guide as your Projectionist channels.

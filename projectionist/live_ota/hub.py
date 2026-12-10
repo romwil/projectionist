@@ -143,7 +143,13 @@ class HttpSourceReader:
     def __init__(self, url: str) -> None:
         import httpx
 
-        self._client = httpx.Client(timeout=httpx.Timeout(NO_DATA_TIMEOUT_S, connect=3.0), follow_redirects=False)
+        from projectionist.live_ota.drivers.base import split_url_auth
+
+        # Tvheadend stream URLs carry the login; it becomes Digest/Basic auth here.
+        url, auth = split_url_auth(url)
+        self._client = httpx.Client(
+            timeout=httpx.Timeout(NO_DATA_TIMEOUT_S, connect=3.0), follow_redirects=False, auth=auth
+        )
         request = self._client.build_request("GET", url)
         self._response = self._client.send(request, stream=True)
         reason = self._response.headers.get("x-hdhomerun-error", "")

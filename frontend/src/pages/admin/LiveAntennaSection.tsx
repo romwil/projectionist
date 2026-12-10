@@ -434,7 +434,7 @@ export default function LiveAntennaSection() {
               <div className="ant-tuner" key={tuner.id}>
                 <div className="ant-tuner-h">
                   <span className="material-symbols-outlined" aria-hidden="true">
-                    {tuner.driver === "m3u" || tuner.driver === "hdhr_compatible" ? "dns" : "settings_input_antenna"}
+                    {tuner.driver === "hdhomerun" ? "settings_input_antenna" : "dns"}
                   </span>
                   <b>{tuner.name}</b>
                   <StatusPill tone={online ? "ok" : "err"}>{online ? "Online" : "Offline"}</StatusPill>
@@ -473,7 +473,7 @@ export default function LiveAntennaSection() {
                   </p>
                 ) : null}
                 <div className="ant-tuner-actions">
-                  {tuner.driver !== "m3u" ? (
+                  {tuner.driver === "hdhomerun" || tuner.driver === "tvheadend" ? (
                     <button
                       type="button"
                       className="kit-btn--ghost ant-sm"
@@ -609,6 +609,7 @@ function FindTuner({
   const [address, setAddress] = useState("");
   const [lineupUrl, setLineupUrl] = useState("");
   const [epgUrl, setEpgUrl] = useState("");
+  const [tvh, setTvh] = useState({ address: "", username: "", password: "" });
   const [error, setError] = useState("");
   const [working, setWorking] = useState("");
   const alive = useRef(true);
@@ -803,9 +804,71 @@ function FindTuner({
                   onChange={(event) => setEpgUrl(event.target.value)}
                 />
               </label>
-              <p className="lls-muted">Tvheadend, Channels DVR, Dispatcharr and others.</p>
+              <p className="lls-muted">Channels DVR, Dispatcharr, Jellyfin and others.</p>
               <button type="submit" className="kit-btn--ghost ant-sm" disabled={!lineupUrl.trim() || Boolean(working)}>
                 Add source
+              </button>
+            </form>
+          </section>
+          <section className="lls-card ant-pad-card" data-testid="admin-antenna-tvheadend">
+            <h2 className="lls-ch">Add Tvheadend</h2>
+            <form
+              className="ant-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (tvh.address.trim())
+                  adopt(
+                    {
+                      driver: "tvheadend",
+                      address: tvh.address.trim(),
+                      username: tvh.username.trim(),
+                      password: tvh.password,
+                    },
+                    "tvheadend",
+                  );
+              }}
+            >
+              <label>
+                Server address
+                <input
+                  className="lls-inp"
+                  value={tvh.address}
+                  placeholder="192.168.1.30:9981"
+                  onChange={(event) => setTvh({ ...tvh, address: event.target.value })}
+                />
+              </label>
+              <div className="ant-form-pair">
+                <label>
+                  User name
+                  <input
+                    className="lls-inp"
+                    value={tvh.username}
+                    autoComplete="off"
+                    onChange={(event) => setTvh({ ...tvh, username: event.target.value })}
+                  />
+                </label>
+                <label>
+                  Password
+                  <input
+                    className="lls-inp"
+                    type="password"
+                    value={tvh.password}
+                    autoComplete="new-password"
+                    onChange={(event) => setTvh({ ...tvh, password: event.target.value })}
+                  />
+                </label>
+              </div>
+              <p className="lls-muted">
+                For USB, PCIe and DVB tuners Tvheadend runs. Scans and signal come from Tvheadend; the login is stored
+                encrypted.
+              </p>
+              <button
+                type="submit"
+                className="kit-btn--ghost ant-sm"
+                disabled={!tvh.address.trim() || Boolean(working)}
+                data-testid="admin-antenna-tvheadend-add"
+              >
+                {working === "tvheadend" ? "Connecting…" : "Connect"}
               </button>
             </form>
           </section>

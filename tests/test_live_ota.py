@@ -183,6 +183,16 @@ class DriverContractTests(unittest.TestCase):
         self._contract(driver, url, lineup_url=url)
         self.assertEqual(driver.probe(url, lineup_url=url).epg_url, "http://10.0.0.50/xmltv.xml")
 
+    def test_tvheadend(self) -> None:
+        from fake_tvheadend import FakeTvheadend
+        from fake_tvheadend import make_app as make_tvh_app
+
+        from projectionist.live_ota.drivers import TvheadendDriver
+
+        tvh = FakeTvheadend()
+        app = make_tvh_app(tvh)
+        self._contract(TvheadendDriver(lambda: TestClient(app)), tvh.base_url)
+
     def test_detect_picks_the_right_driver(self) -> None:
         real, emu = FakeTuner(), FakeTuner(emulator=True)
         self.assertEqual(detect(real.base_url, drivers_for(real)).driver, "hdhomerun")

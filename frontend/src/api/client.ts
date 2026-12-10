@@ -1632,10 +1632,12 @@ export async function getAntennaTuners() {
 
 export async function adoptAntennaTuner(body: {
   address?: string;
-  driver?: "" | "hdhomerun" | "hdhr_compatible" | "m3u";
+  driver?: "" | "hdhomerun" | "hdhr_compatible" | "m3u" | "tvheadend";
   lineup_url?: string;
   epg_url?: string;
   name?: string;
+  username?: string;
+  password?: string;
 }) {
   return api("/admin/live-ota/tuners", { method: "POST", body: JSON.stringify(body) });
 }

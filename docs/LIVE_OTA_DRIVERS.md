@@ -4,13 +4,36 @@ Live Antenna reads broadcast channels from a tuner on the household network. A *
 
 Design: [2026-12-09-live-antenna-design.md](superpowers/specs/2026-12-09-live-antenna-design.md).
 
-## Drivers in v1
+## Drivers
 
-| Driver | Devices | Scan | Signal |
-|---|---|---|---|
-| `hdhomerun` | SiliconDust HDHomeRun (CONNECT, FLEX, EXTEND, PRIME, SERVIO, SCRIBE). Detected by a valid SiliconDust device id and `hdhomerun*` firmware. | Yes | Yes |
-| `hdhr_compatible` | Servers that answer the HDHomeRun HTTP API without being SiliconDust hardware: Threadfin, xTeVe, Dispatcharr, Tunarr, tvheadend's HDHomeRun emulation | No | No |
-| `m3u` | Any M3U playlist, with XMLTV from `url-tvg` or a separate URL: Tvheadend, Channels DVR, Jellyfin and Emby exports | No | No |
+| Driver | Devices | Scan | Signal | Added in Admin by |
+|---|---|---|---|---|
+| `hdhomerun` | SiliconDust HDHomeRun (CONNECT, FLEX, EXTEND, PRIME, SERVIO, SCRIBE). Detected by a valid SiliconDust device id and `hdhomerun*` firmware. | Yes | Yes | Find a tuner, or Add by address |
+| `hdhr_compatible` | Servers that answer the HDHomeRun HTTP API without being SiliconDust hardware: Threadfin, xTeVe, Dispatcharr, Tunarr, tvheadend's HDHomeRun emulation | No | No | Find a tuner, or Add by address |
+| `m3u` | Any M3U playlist, with XMLTV from `url-tvg` or a separate URL: Channels DVR, Jellyfin and Emby exports, Dispatcharr | No | No | Add an M3U source |
+| `tvheadend` | Tvheadend's native API, which reaches USB, PCIe and DVB tuners Projectionist can't see on the network | Yes (Tvheadend's network scan) | Yes (its inputs) | Add Tvheadend |
+
+Pick the native driver for Tvheadend when you can. Its M3U export works with `m3u`, but then there is no scan, no signal and no tuner count.
+
+### Tvheadend
+
+The `tvheadend` driver (`drivers/tvheadend.py`) talks to Tvheadend 4.2 or later on its web port, usually `9981` (added when the address has no port).
+
+| What | Tvheadend endpoint |
+|---|---|
+| Probe (name, version) | `GET /api/serverinfo` |
+| Tuner count, what each input is tuned to, signal and SNR | `GET /api/status/inputs` |
+| Channels | `GET /api/channel/grid` (enabled channels only; disabled ones are skipped) |
+| Scan | `POST /api/mpegts/network/scan` for each network, progress from `scanq_length` in `GET /api/mpegts/network/grid` |
+| Stream | `GET /stream/channel/<uuid>?profile=pass` (the untouched MPEG-TS; the hub transcodes it) |
+| Guide | `GET /xmltv/channels`, saved as the tuner's XMLTV address. Its channel ids are the channel uuids, which is each channel's `epg_id`. |
+
+- **Channels, not services.** The lineup is Tvheadend's *channels*. After a scan finds new services, map them to channels in Tvheadend (or turn on its automatic mapping), then use **Scan channels** or **Refresh lineup** in Projectionist.
+- **Numbers.** Tvheadend's `6.1`-style numbers are kept. A channel with no number gets `T<n>` so it still lists; give it a number in the lineup editor.
+- **Logos.** `icon_public_url` (Tvheadend's image cache) becomes the channel's default logo.
+- **Signal.** `signal_scale` 1 (relative) becomes a percent. Inputs that report dBm (scale 2) show no percent.
+- **Busy.** With no free input, Tvheadend answers `503`, which the hub treats like an HDHomeRun with every tuner in use and tries the next tuner.
+- **Login.** Tvheadend usually asks for a user name and password, by Digest (its default) or plain auth. The driver answers whichever the server asks for (`ChallengeAuth` in `base.py`) and sends nothing until it's asked. The login is stored encrypted as the tuner's secret and never returned by the API (`has_secret: true` instead). The stream URL that carries it is built on the server and read only by the hub (`split_url_auth`); it never reaches a browser or a log line. Give Projectionist its own Tvheadend user with **web interface** off and **streaming** and **admin** (for scans and input status) on.
 
 ## The interface
 
@@ -41,8 +64,27 @@ Rules every driver keeps:
 
 1. Add `projectionist/live_ota/drivers/<kind>.py` implementing the interface.
 2. Register it in `default_drivers()` in `drivers/__init__.py`.
-3. Add a fake device to `tests/fixtures/` (see `fake_hdhomerun.py`) and a case to `DriverContractTests` in `tests/test_live_ota.py`. The contract runs probe → lineup → stream URL → scan and status calls.
+3. Add a fake device to `tests/fixtures/` (see `fake_hdhomerun.py` and `fake_tvheadend.py`) and a case to `DriverContractTests` in `tests/test_live_ota.py`. The contract runs probe → lineup → stream URL → scan and status calls.
 4. Use placeholder call signs and private example addresses in tests and docs.
+5. If the device needs a login, keep it in `DeviceInfo.secret` (encrypted at rest) and follow the Tvheadend driver: no credentials in a stored path, nothing secret in a response.
+
+## Checking a real device
+
+`scripts/ota-driver-check.py` probes an address with every driver and prints what each one reads: identity, tuner count, the first channels, scan support and tuner status. It never starts a scan or a stream, and it prints no stream URL or secret. Contributors with other hardware can attach its output to an issue.
+
+```bash
+.venv/bin/python scripts/ota-driver-check.py 192.168.1.40
+```
+
+```bash
+.venv/bin/python scripts/ota-driver-check.py 192.168.1.30:9981 --driver tvheadend --user viewer
+```
+
+```bash
+.venv/bin/python scripts/ota-driver-check.py http://192.168.1.50/playlist.m3u --driver m3u
+```
+
+The Tvheadend form asks for the password at the prompt, so it doesn't land in shell history.
 
 ## How discovery finds devices
 

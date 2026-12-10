@@ -1,0 +1,14 @@
+/* Admin · Live · Antenna, phase 3 (design/specs/live-antenna.md "Phase 3"):
+   Tvheadend form, tuner health, Streams panel. */
+
+.ant-form-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+@media (max-width: 560px) {
+  .ant-form-pair {
+    grid-template-columns: 1fr;
+  }
+}
