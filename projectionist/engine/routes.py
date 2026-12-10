@@ -237,6 +237,8 @@ class PlaybackSessionPayload(BaseModel):
 class PlaybackProgressBody(BaseModel):
     time_ms: int = Field(default=0, ge=0)
     duration_ms: int = Field(default=0, ge=0)
+    # playing | paused | stopped | buffering; anything else counts as playing.
+    state: str = Field(default="playing", max_length=16)
 
 
 class FirstFrameBody(BaseModel):
@@ -477,6 +479,24 @@ def read_playback_session(
     return _session_body(session, user, handoff=handoff)
 
 
+def _report_to_plex(session: Any, *, state: str, time_ms: int, duration_ms: int) -> None:
+    """Engine plays have no Plex session: send Plex the timeline so it keeps watch state."""
+    from projectionist.engine.plex_report import report_engine_progress_to_plex
+
+    try:
+        report_engine_progress_to_plex(
+            session,
+            db=_db(),
+            settings=_settings(),
+            state=state,
+            time_ms=time_ms,
+            # The title's real length: a remux in progress can report only what is encoded so far.
+            duration_ms=int(getattr(session, "duration_ms", 0) or duration_ms or 0),
+        )
+    except Exception:  # noqa: BLE001 - Plex reporting must never break playback
+        logger.debug("engine Plex timeline skipped", exc_info=True)
+
+
 @router.post("/api/playback/sessions/{session_id}/progress")
 def playback_session_progress(
     session_id: str,
@@ -499,6 +519,7 @@ def playback_session_progress(
         int(payload.duration_ms),
         user_id=str(getattr(user, "id", "") or "") or session.user_id,
     )
+    _report_to_plex(session, state=payload.state, time_ms=int(payload.time_ms), duration_ms=int(payload.duration_ms))
     return {
         "ok": True,
         "session_id": session.session_id,
@@ -601,6 +622,7 @@ def close_playback_session(
             reason,
         )
     _stop_library_fallback(session, user)
+    _report_to_plex(session, state="stopped", time_ms=int(session.view_offset_ms or 0), duration_ms=0)
     return stop_engine_session(session)
 
 
