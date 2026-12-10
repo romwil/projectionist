@@ -34,10 +34,27 @@ from projectionist.mail.kit.curator import (
 from projectionist.mail.kit.images import PosterSet
 from projectionist.mail.kit.model import (
     ACCENT,
+    ACCENT_INK,
     BRAND_HEADER_CID,
     CARD,
     EMAIL_MAX_BYTES,
     IMAGE_MAX_BYTES,
+    LIGHT_ACCENT,
+    LIGHT_ACCENT_INK,
+    LIGHT_CARD,
+    LIGHT_MUTED,
+    LIGHT_ON_ACCENT,
+    LIGHT_PAGE,
+    LIGHT_PANEL,
+    LIGHT_TEXT,
+    MONO,
+    MUTED,
+    ON_ACCENT,
+    PAGE,
+    PANEL,
+    SANS,
+    TEXT,
+    VOICE,
     Curator,
     Footer,
     InlineImage,
@@ -98,8 +115,17 @@ class LayoutRuleTests(unittest.TestCase):
     def test_email_client_rules(self) -> None:
         for name, rendered in _golden_cases().items():
             html = rendered.html
-            self.assertIn('<meta name="color-scheme" content="dark">', html, name)
-            self.assertIn('<meta name="supported-color-schemes" content="dark">', html, name)
+            self.assertIn('<meta name="color-scheme" content="dark light">', html, name)
+            self.assertIn('<meta name="supported-color-schemes" content="dark light">', html, name)
+            self.assertIn("@media (prefers-color-scheme:light)", html, name)
+            self.assertIn(PAGE, html, name)
+            self.assertIn(CARD, html, name)
+            self.assertIn(LIGHT_PAGE, html, name)
+            self.assertIn(LIGHT_CARD, html, name)
+            self.assertIn(SANS, html, name)
+            self.assertIn(MONO, html, name)
+            self.assertNotIn("Fraunces", html, name)
+            self.assertNotIn("DM Sans", html, name)
             self.assertNotIn("display:flex", html, name)
             self.assertNotIn("display:grid", html, name)
             self.assertNotIn("var(--", html, name)
@@ -110,6 +136,20 @@ class LayoutRuleTests(unittest.TestCase):
                 self.assertTrue(src.startswith("cid:"), f"{name}: remote image {src}")
             self.assertTrue(rendered.text.strip(), name)
             self.assertIn(rendered.preheader.split(".")[0][:20], html, name)
+
+    def test_brand_v2_curator_voice_and_contrast(self) -> None:
+        letter = samples.sample_letter()
+        self.assertIn(f"font-family:{VOICE};font-style:italic", letter.html)
+        # Lights Down and Lights Up text pairs stay readable (WCAG AA).
+        self.assertGreaterEqual(contrast_ratio(TEXT, CARD), 4.5)
+        self.assertGreaterEqual(contrast_ratio(MUTED, CARD), 4.5)
+        self.assertGreaterEqual(contrast_ratio(ACCENT_INK, CARD), 4.5)
+        self.assertGreaterEqual(contrast_ratio(ON_ACCENT, ACCENT), 4.5)
+        self.assertGreaterEqual(contrast_ratio(LIGHT_TEXT, LIGHT_CARD), 4.5)
+        self.assertGreaterEqual(contrast_ratio(LIGHT_MUTED, LIGHT_CARD), 4.5)
+        self.assertGreaterEqual(contrast_ratio(LIGHT_ACCENT_INK, LIGHT_CARD), 4.5)
+        self.assertGreaterEqual(contrast_ratio(LIGHT_ON_ACCENT, LIGHT_ACCENT), 4.5)
+        self.assertGreaterEqual(contrast_ratio(LIGHT_TEXT, LIGHT_PANEL), 4.5)
 
     def test_each_inline_image_is_attached_and_each_attachment_is_used(self) -> None:
         letter = samples.sample_letter()
@@ -486,7 +526,7 @@ class TransportTests(unittest.TestCase):
             transport.send_mail(self._mail("resend"), to_email="a@example.com", subject="Hi", body_text="Hello there.")
         payload = client.post.call_args.kwargs["json"]
         self.assertIn("Hello there.", payload["text"])
-        self.assertIn("#121010", payload["html"])
+        self.assertIn(PAGE, payload["html"])
 
 
 class PosterBudgetTests(unittest.TestCase):
@@ -516,7 +556,7 @@ class PosterBudgetTests(unittest.TestCase):
         html = layouts.one_title(
             layouts.OneTitleData(subject="s", preheader="p", eyebrow="e", item=item, footer=Footer(why="w"))
         ).html
-        self.assertIn("#1E1A18", html)
+        self.assertIn(PANEL, html)
         self.assertIn("Sample 0", html)
 
     def test_one_fetch_per_poster_within_a_run(self) -> None:
