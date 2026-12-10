@@ -790,7 +790,7 @@ function FindTuner({
                 <input
                   className="lls-inp"
                   value={lineupUrl}
-                  placeholder="http://tvheadend.local:9981/playlist"
+                  placeholder="http://your-server:9981/playlist"
                   onChange={(event) => setLineupUrl(event.target.value)}
                 />
               </label>
