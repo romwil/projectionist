@@ -213,12 +213,17 @@ class EngineRouteTests(unittest.TestCase):
         self.assertIn("#EXT-X-ENDLIST", self.client.get(body["master_url"].rsplit("/", 1)[0] + "/av/stream.m3u8").text)
         broken = body["master_url"].replace(body["master_url"].split("/")[5], "not-the-token")
         self.assertEqual(self.client.get(broken).status_code, 404)
-        progress = self.client.post(
-            f"/api/playback/sessions/{body['session_id']}/progress",
-            json={"time_ms": 15000, "duration_ms": 600000},
-        )
+        with patch("projectionist.engine.plex_report.report_engine_progress_to_plex") as to_plex:
+            progress = self.client.post(
+                f"/api/playback/sessions/{body['session_id']}/progress",
+                json={"time_ms": 15000, "duration_ms": 600000, "state": "paused"},
+            )
         self.assertEqual(progress.status_code, 200, progress.text)
         self.assertEqual(int(self.db.library_item_by_rating_key("121986")["view_offset_ms"]), 15000)
+        # Engine plays have no Plex session: the route tells Plex itself, so Plex marks watched.
+        to_plex.assert_called_once()
+        self.assertEqual(to_plex.call_args.kwargs["state"], "paused")
+        self.assertEqual(to_plex.call_args.kwargs["time_ms"], 15000)
 
         def fake_audio(source, directory, **kwargs):
             from projectionist.engine.remux import write_master
@@ -409,8 +414,11 @@ class EngineRouteTests(unittest.TestCase):
             self.assertNotIn("\x1b", line)
 
             second = open_session()
-            bare = self.client.post(f"/api/playback/sessions/{second}/stop")
+            with patch("projectionist.engine.plex_report.report_engine_progress_to_plex") as to_plex:
+                bare = self.client.post(f"/api/playback/sessions/{second}/stop")
             self.assertEqual(bare.status_code, 200, bare.text)
+            to_plex.assert_called_once()
+            self.assertEqual(to_plex.call_args.kwargs["state"], "stopped")
 
     def test_household_webvtt_plays_through_the_engine(self) -> None:
         from projectionist.engine.captions import CAPTION_FALLBACK_REASON

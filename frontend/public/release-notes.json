@@ -1,6 +1,34 @@
 {
-  "generated_at": "2026-12-10T18:21:56Z",
+  "generated_at": "2026-12-10T21:36:32Z",
   "releases": [
+    {
+      "version": "1.52.3",
+      "date": "2026-12-10",
+      "summary": "Watched status reaches Plex again, and antenna tuners free up as soon as you leave.",
+      "highlights": [],
+      "sections": [
+        {
+          "title": "Fixed",
+          "bullets": [
+            "**Watched in Plex.** Titles you play through Projectionist's own player are marked watched in Plex again, and Plex keeps where you left off. Plays through Plex were not affected.",
+            "**Antenna tuner freed when you leave.** Closing the tab or going to another page while an antenna channel plays gives the tuner back straight away, instead of after 30 seconds."
+          ]
+        },
+        {
+          "title": "Technical",
+          "bullets": [
+            "Engine progress and stop routes send Plex `/:/timeline` with the member's Plex token (throttled while playing, immediate on pause and stop); sessions that fell back to a Plex transcode report through that session (#517).",
+            "`LivePlayer` leaves the antenna stream on `pagehide` (keepalive) and reloads on a back-forward cache restore (#514)."
+          ]
+        },
+        {
+          "title": "Verification",
+          "bullets": [
+            "Unit and route tests for the engine Plex timeline; e2e for the pagehide leave; full backend suite green."
+          ]
+        }
+      ]
+    },
     {
       "version": "1.52.2",
       "date": "2026-12-10",

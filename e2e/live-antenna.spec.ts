@@ -176,4 +176,29 @@ test.describe("Live · Antenna (mocked)", () => {
     await expect(page.getByTestId("live-tuners-busy-join").first()).toBeFocused();
     if (process.env.ANTENNA_SHOTS) await page.screenshot({ path: `${process.env.ANTENNA_SHOTS}/busy.png` });
   });
+
+  test("leaving the page gives the tuner back (pagehide)", async ({ page }) => {
+    const ch = antenna(6, 1, "WBBB");
+    await mockGuide(page, [...MIXED, ch]);
+    const leaves: Array<{ url: string; body: unknown }> = [];
+    await page.route("**/api/live-channels/tune", (route: Route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ session_id: "s-1", token: "t-1", stream_url: "/api/live-ota/streams/s-1/t-1/index.m3u8" }),
+      }),
+    );
+    await page.route("**/api/live-ota/streams/*/leave", async (route: Route) => {
+      leaves.push({ url: route.request().url(), body: route.request().postDataJSON() });
+      await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+    });
+    await page.goto(`/live?channel=${encodeURIComponent(ch.id)}&mode=watch`);
+    await expect.poll(() => page.evaluate(() => document.querySelector("video") !== null)).toBe(true);
+    // A full navigation skips React cleanup; only pagehide can return the tuner.
+    await page.waitForTimeout(500);
+    await page.goto("/explore");
+    await expect.poll(() => leaves.length).toBeGreaterThan(0);
+    expect(leaves[0].url).toContain("/api/live-ota/streams/s-1/leave");
+    expect(leaves[0].body).toEqual({ token: "t-1" });
+  });
 });
