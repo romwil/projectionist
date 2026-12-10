@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/client";
 import type { ApiError, LibraryItem } from "../api/types";
 import { readCachedTitleDetail, titleDetailCacheKey, writeCachedTitleDetail } from "../lib/titleDetailCache";
@@ -22,16 +22,13 @@ export function useTitleDetail({ mediaType, itemId, idType = "tmdb", enabled = t
   const [detail, setDetailState] = useState<LibraryItem | null>(() => readCachedTitleDetail(key));
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(Boolean(enabled && mediaType && itemId && !readCachedTitleDetail(key)));
-  const keyRef = useRef(key);
-  keyRef.current = key;
-
   const setDetail = useCallback((next: DetailUpdate) => {
     setDetailState((prev) => {
       const value = typeof next === "function" ? next(prev) : next;
-      if (value) writeCachedTitleDetail(keyRef.current, value);
+      if (value) writeCachedTitleDetail(key, value);
       return value;
     });
-  }, []);
+  }, [key]);
 
   useEffect(() => {
     if (!enabled || !mediaType || !itemId) {
