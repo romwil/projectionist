@@ -1194,6 +1194,10 @@ def _mask_settings(settings: Settings) -> Dict[str, Any]:
         if field in {"mcp_api_key", "mcp_full_api_key"}:
             payload[f"{field}_hint"] = _secret_hint(str(raw or ""))
         payload[field] = ""
+    payload["llm_configured"] = bool(
+        str(settings.llm_api_key or "").strip()
+        or str(settings.llm_provider or "").strip().lower() == "ollama"
+    )
     seerr_payload = dict(payload.get("seerr") or {})
     seerr_payload["api_key_set"] = bool(settings.seerr.api_key)
     seerr_payload["api_key"] = ""

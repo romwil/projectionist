@@ -1,6 +1,7 @@
 import MuzakFolderPanel from "../../components/admin/MuzakFolderPanel";
 import WeatherNarrationPanel from "../../components/admin/WeatherNarrationPanel";
 import SectionHelp from "../../components/SectionHelp";
+import SettingsToggle from "../../components/settings/SettingsToggle";
 import {
   deleteLiveChannelsChannel,
   getLiveChannelsCraftOptions,
@@ -18,6 +19,7 @@ import { isLiveMutatingDisabled } from "../../lib/liveChannelsJob.js";
 import {
   buildLiveLlmFillSeed,
   channelIsDefinedForLlmFill,
+  isHouseholdLlmConfigured,
   liveLlmFillChatHref,
   llmFillCoverageNudge,
   stashLiveLlmFillSeed,
@@ -106,11 +108,7 @@ export default function LiveChannelsAdvanced({
   const navigate = useNavigate();
   const { confirm, modal } = useConfirmModal();
   const liveLaunched = true;
-  const householdLlmOn = Boolean(
-    settings?.features?.llm_enabled ??
-      settings?.llm?.enabled ??
-      settings?.services?.llm?.configured,
-  );
+  const householdLlmOn = isHouseholdLlmConfigured(settings, certifications);
   const effectiveLiveTab = "setup";
   const setupSteps = liveSetupStepNumbers({
     dockerOrchestration: false,
@@ -408,15 +406,14 @@ export default function LiveChannelsAdvanced({
                           name="subtitle_language_fallback"
                         />
                       </label>
-                      <label className="config-toggle">
+                      <label className="live-channels-checkbox">
                         <input
                           type="checkbox"
-                          role="switch"
                           data-testid="live-channels-subtitles-default"
                           defaultChecked={Boolean(settings?.tunarr?.subtitles_enabled_default)}
                           name="subtitles_enabled_default"
                         />
-                        <span>New channels: show captions when available</span>
+                        New channels: show captions when available
                       </label>
                     </div>
                     <p className="wizard-note">
@@ -521,7 +518,10 @@ export default function LiveChannelsAdvanced({
       {panel === "station" ? (
         <>
                   {settingsStationId && stationCraftDraft ? (
-                  <div className="service-card" data-testid="live-channels-station-settings-card">
+                  <div
+                    className="service-card live-station-settings-card"
+                    data-testid="live-channels-station-settings-card"
+                  >
                     <div className="service-card-header">
                       <div className="service-card-title">
                         <h3>
@@ -529,6 +529,28 @@ export default function LiveChannelsAdvanced({
                           {settingsStation?.number != null ? ` · ${settingsStation.number}` : ""}
                           {settingsStation?.name ? ` · ${settingsStation.name}` : ""}
                         </h3>
+                        {stationCraftDraft.collection_title ||
+                        ["collection", "taste_cluster", "youth", "show"].includes(
+                          String(stationCraftDraft.source || ""),
+                        ) ? (
+                          <p
+                            className="live-station-source-meta"
+                            data-testid={`live-channels-station-source-${settingsStationId}`}
+                          >
+                            {stationCraftDraft.source === "collection"
+                              ? "Collection"
+                              : stationCraftDraft.source === "taste_cluster"
+                                ? "Taste"
+                                : stationCraftDraft.source === "youth"
+                                  ? "Youth safe"
+                                  : stationCraftDraft.source === "show"
+                                    ? "TV show"
+                                    : "Collection"}
+                            {stationCraftDraft.collection_title
+                              ? ` · ${stationCraftDraft.collection_title}`
+                              : ""}
+                          </p>
+                        ) : null}
                       </div>
                       <div className="service-card-actions">
                         <button
@@ -584,167 +606,160 @@ export default function LiveChannelsAdvanced({
                       className="live-channels-station-settings"
                       data-testid={`live-channels-station-settings-${settingsStationId}`}
                     >
-                      <label>
-                        Channel name
-                        <input
-                          type="text"
-                          maxLength={48}
-                          data-testid={`live-channels-station-name-${settingsStationId}`}
-                          value={stationCraftDraft.name || ""}
-                          placeholder={settingsStation?.name || "Station"}
-                          onChange={(event) =>
-                            setStationCraftDraft?.((prev: any) => ({
-                              ...prev,
-                              name: event.target.value,
-                            }))
-                          }
-                        />
-                      </label>
-                      <p className="wizard-note" data-testid={`live-channels-station-source-${settingsStationId}`}>
-                        {stationCraftDraft.source
-                          ? stationCraftDraft.source === "collection"
-                            ? "Collection"
-                            : stationCraftDraft.source === "taste_cluster"
-                              ? "Taste"
-                              : stationCraftDraft.source === "youth"
-                                ? "Youth safe"
-                                : stationCraftDraft.source === "show"
-                                  ? "TV show"
-                                  : "Motif"
-                          : "Custom station"}
-                        {stationCraftDraft.collection_title
-                          ? ` · ${stationCraftDraft.collection_title}`
-                          : ""}
-                      </p>
-                      <label className="config-toggle" data-testid={`live-channels-station-llm-fill-${settingsStationId}`}>
-                        <input
-                          type="checkbox"
-                          role="switch"
+                      <div className="live-station-primary-fields">
+                        <label className="live-station-field">
+                          <span className="live-station-field-label">Channel name</span>
+                          <input
+                            type="text"
+                            maxLength={48}
+                            data-testid={`live-channels-station-name-${settingsStationId}`}
+                            value={stationCraftDraft.name || ""}
+                            placeholder={settingsStation?.name || "Station"}
+                            onChange={(event) =>
+                              setStationCraftDraft?.((prev: any) => ({
+                                ...prev,
+                                name: event.target.value,
+                              }))
+                            }
+                          />
+                        </label>
+                        <div className="live-station-grid-2">
+                          {stationCraftDraft.source === "motif" ||
+                          stationCraftDraft.motif ||
+                          (liveCraftOptions?.motifs || []).length ? (
+                            <label className="live-station-field">
+                              <span className="live-station-field-label">Motif</span>
+                              <select
+                                data-testid={`live-channels-station-motif-${settingsStationId}`}
+                                value={stationCraftDraft.motif || ""}
+                                onChange={(event) =>
+                                  setStationCraftDraft?.((prev: any) => ({
+                                    ...prev,
+                                    motif: event.target.value,
+                                  }))
+                                }
+                              >
+                                <option value="">No motif</option>
+                                {(liveCraftOptions?.motifs || []).map((motif: any) => (
+                                  <option key={motif.value} value={motif.value}>
+                                    {motif.label || motif.value}
+                                  </option>
+                                ))}
+                                {stationCraftDraft.motif &&
+                                !(liveCraftOptions?.motifs || []).some(
+                                  (m: any) => m.value === stationCraftDraft.motif,
+                                ) ? (
+                                  <option value={stationCraftDraft.motif}>
+                                    {stationCraftDraft.motif}
+                                  </option>
+                                ) : null}
+                              </select>
+                            </label>
+                          ) : null}
+                          <label className="live-station-field">
+                            <span className="live-station-field-label">Media scope</span>
+                            <select
+                              data-testid={`live-channels-station-scope-${settingsStationId}`}
+                              value={stationCraftDraft.media_scope || "both"}
+                              onChange={(event) =>
+                                setStationCraftDraft?.((prev: any) => ({
+                                  ...prev,
+                                  media_scope: event.target.value,
+                                }))
+                              }
+                            >
+                              <option value="tv">TV</option>
+                              <option value="movies">Movies</option>
+                              <option value="both">Both</option>
+                            </select>
+                          </label>
+                        </div>
+                      </div>
+
+                      <div className="live-station-switch-block">
+                        <SettingsToggle
+                          testId={`live-channels-station-llm-fill-${settingsStationId}`}
+                          id={`live-channels-station-llm-fill-input-${settingsStationId}`}
                           checked={Boolean(stationCraftDraft.llm_fill)}
-                          disabled={!householdLlmOn || !channelIsDefinedForLlmFill({
-                            id: settingsStationId,
-                            name: stationCraftDraft.name || settingsStation?.name,
-                          })}
-                          onChange={async (event) => {
-                            const on = event.target.checked;
+                          disabled={
+                            !householdLlmOn ||
+                            !channelIsDefinedForLlmFill({
+                              id: settingsStationId,
+                              name: stationCraftDraft.name || settingsStation?.name,
+                            })
+                          }
+                          label="Curator LLM fill"
+                          help={
+                            !householdLlmOn
+                              ? "Turn on a household LLM first."
+                              : "Use the curator in Chat to shape this channel’s lineup with its craft as context."
+                          }
+                          onChange={(on) => {
                             setStationCraftDraft?.((prev: any) => ({
                               ...prev,
                               llm_fill: on,
                             }));
-                            if (!on || !settingsStationId) return;
-                            const seed = buildLiveLlmFillSeed({
-                              id: settingsStationId,
-                              name: stationCraftDraft.name || settingsStation?.name,
-                              number: settingsStation?.number,
-                              motif: stationCraftDraft.motif,
-                              craft_filters: buildCraftFiltersPayload(stationCraftDraft),
-                              programming_mode: stationCraftDraft.programming_mode,
-                              media_scope: stationCraftDraft.media_scope,
-                              source: stationCraftDraft.source,
-                              programs: settingsStation?.programs,
-                              now: settingsStation?.now,
-                              next: settingsStation?.next,
-                              llm_fill_intent: stationCraftDraft.llm_fill_intent,
-                            });
-                            stashLiveLlmFillSeed(seed);
-                            try {
-                              await patchLiveChannelsStationSettings(settingsStationId, {
-                                llm_fill: true,
-                                confirm: true,
-                              });
-                            } catch {
-                              // Still open Chat — owner can retry save.
-                            }
-                            navigate(liveLlmFillChatHref(settingsStationId));
                           }}
                         />
-                        <span>
-                          Curator LLM fill
-                          {!householdLlmOn
-                            ? " — turn on a household LLM first"
-                            : " — opens Chat with this channel’s craft as context"}
-                        </span>
-                      </label>
-                      {stationCraftDraft.llm_fill ? (
-                        <>
-                          <button
-                            type="button"
-                            className="ghost"
-                            data-testid={`live-channels-station-llm-reopen-${settingsStationId}`}
-                            onClick={() => {
-                              if (!settingsStationId) return;
-                              const seed = buildLiveLlmFillSeed({
-                                id: settingsStationId,
-                                name: stationCraftDraft.name || settingsStation?.name,
-                                number: settingsStation?.number,
-                                motif: stationCraftDraft.motif,
-                                craft_filters: buildCraftFiltersPayload(stationCraftDraft),
-                                programming_mode: stationCraftDraft.programming_mode,
-                                media_scope: stationCraftDraft.media_scope,
-                                source: stationCraftDraft.source,
-                                programs: settingsStation?.programs,
-                                now: settingsStation?.now,
-                                next: settingsStation?.next,
-                                llm_fill_intent: stationCraftDraft.llm_fill_intent,
-                              });
-                              stashLiveLlmFillSeed(seed);
-                              navigate(liveLlmFillChatHref(settingsStationId));
-                            }}
-                          >
-                            Set intent with curator
-                          </button>
-                          {llmFillCoverageNudge({
-                            llm_fill: true,
-                            llm_fill_intent: stationCraftDraft.llm_fill_intent,
-                            programs: settingsStation?.programs,
-                            now: settingsStation?.now,
-                          }) ? (
-                            <p
-                              className="muted"
-                              data-testid={`live-channels-station-llm-coverage-${settingsStationId}`}
+                        {stationCraftDraft.llm_fill ? (
+                          <div className="live-station-llm-actions">
+                            <button
+                              type="button"
+                              className="ghost"
+                              data-testid={`live-channels-station-llm-reopen-${settingsStationId}`}
+                              onClick={async () => {
+                                if (!settingsStationId) return;
+                                const seed = buildLiveLlmFillSeed({
+                                  id: settingsStationId,
+                                  name: stationCraftDraft.name || settingsStation?.name,
+                                  number: settingsStation?.number,
+                                  motif: stationCraftDraft.motif,
+                                  craft_filters: buildCraftFiltersPayload(stationCraftDraft),
+                                  programming_mode: stationCraftDraft.programming_mode,
+                                  media_scope: stationCraftDraft.media_scope,
+                                  source: stationCraftDraft.source,
+                                  programs: settingsStation?.programs,
+                                  now: settingsStation?.now,
+                                  next: settingsStation?.next,
+                                  llm_fill_intent: stationCraftDraft.llm_fill_intent,
+                                });
+                                stashLiveLlmFillSeed(seed);
+                                try {
+                                  await patchLiveChannelsStationSettings(settingsStationId, {
+                                    llm_fill: true,
+                                    llm_fill_intent: stationCraftDraft.llm_fill_intent || "",
+                                    media_scope: stationCraftDraft.media_scope || "both",
+                                  });
+                                } catch {
+                                  // Still open Chat — owner can retry save.
+                                }
+                                navigate(liveLlmFillChatHref(settingsStationId));
+                              }}
                             >
-                              {llmFillCoverageNudge({
-                                llm_fill: true,
-                                llm_fill_intent: stationCraftDraft.llm_fill_intent,
-                                programs: settingsStation?.programs,
-                                now: settingsStation?.now,
-                              })}
-                            </p>
-                          ) : null}
-                        </>
-                      ) : null}
-                      {stationCraftDraft.source === "motif" ||
-                      stationCraftDraft.motif ||
-                      (liveCraftOptions?.motifs || []).length ? (
-                        <label>
-                          Motif
-                          <select
-                            data-testid={`live-channels-station-motif-${settingsStationId}`}
-                            value={stationCraftDraft.motif || ""}
-                            onChange={(event) =>
-                              setStationCraftDraft?.((prev: any) => ({
-                                ...prev,
-                                motif: event.target.value,
-                              }))
-                            }
-                          >
-                            <option value="">No motif</option>
-                            {(liveCraftOptions?.motifs || []).map((motif: any) => (
-                              <option key={motif.value} value={motif.value}>
-                                {motif.label || motif.value}
-                              </option>
-                            ))}
-                            {stationCraftDraft.motif &&
-                            !(liveCraftOptions?.motifs || []).some(
-                              (m: any) => m.value === stationCraftDraft.motif,
-                            ) ? (
-                              <option value={stationCraftDraft.motif}>
-                                {stationCraftDraft.motif}
-                              </option>
+                              Set intent with curator
+                            </button>
+                            {llmFillCoverageNudge({
+                              llm_fill: true,
+                              llm_fill_intent: stationCraftDraft.llm_fill_intent,
+                              programs: settingsStation?.programs,
+                              now: settingsStation?.now,
+                            }) ? (
+                              <p
+                                className="live-station-help"
+                                data-testid={`live-channels-station-llm-coverage-${settingsStationId}`}
+                              >
+                                {llmFillCoverageNudge({
+                                  llm_fill: true,
+                                  llm_fill_intent: stationCraftDraft.llm_fill_intent,
+                                  programs: settingsStation?.programs,
+                                  now: settingsStation?.now,
+                                })}
+                              </p>
                             ) : null}
-                          </select>
-                        </label>
-                      ) : null}
+                          </div>
+                        ) : null}
+                      </div>
+
                       <details
                         className="live-channels-craft-filters"
                         data-testid={`live-channels-station-filters-${settingsStationId}`}
@@ -756,119 +771,107 @@ export default function LiveChannelsAdvanced({
                         )}
                       >
                         <summary>Narrow the pool</summary>
-                        <p className="wizard-note">
-                          Additive filters (AND) saved on this channel — e.g. 1970s ∩ Horror.
-                          Refill applies them to the lineup.
-                        </p>
-                        <label>
-                          Genre
-                          <select
-                            data-testid={`live-channels-station-genre-${settingsStationId}`}
-                            value={stationCraftDraft.genres?.[0] || ""}
-                            onChange={(event) =>
-                              setStationCraftDraft?.((prev: any) => ({
-                                ...prev,
-                                genres: event.target.value ? [event.target.value] : [],
-                              }))
-                            }
-                          >
-                            <option value="">Any genre</option>
-                            {(liveCraftOptions?.filter_options?.genres || []).map((row: any) => (
-                              <option key={row.value} value={row.value}>
-                                {row.label}
-                                {row.count ? ` (${row.count})` : ""}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <label>
-                          Decade
-                          <select
-                            data-testid={`live-channels-station-decade-${settingsStationId}`}
-                            value={
-                              stationCraftDraft.decade === "" ||
-                              stationCraftDraft.decade == null
-                                ? ""
-                                : String(stationCraftDraft.decade)
-                            }
-                            onChange={(event) =>
-                              setStationCraftDraft?.((prev: any) => ({
-                                ...prev,
-                                decade: event.target.value,
-                              }))
-                            }
-                          >
-                            <option value="">Any decade</option>
-                            {(liveCraftOptions?.filter_options?.decades || []).map((row: any) => (
-                              <option key={row.value} value={String(row.value)}>
-                                {row.label}
-                                {row.count ? ` (${row.count})` : ""}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <label>
-                          Theme
-                          <select
-                            data-testid={`live-channels-station-theme-${settingsStationId}`}
-                            value={stationCraftDraft.theme || ""}
-                            onChange={(event) =>
-                              setStationCraftDraft?.((prev: any) => ({
-                                ...prev,
-                                theme: event.target.value,
-                              }))
-                            }
-                          >
-                            <option value="">Any theme</option>
-                            {(liveCraftOptions?.filter_options?.themes || []).map((row: any) => (
-                              <option key={row.value} value={row.value}>
-                                {row.label}
-                                {row.count ? ` (${row.count})` : ""}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <label>
-                          Rating
-                          <select
-                            data-testid={`live-channels-station-rating-${settingsStationId}`}
-                            value={stationCraftDraft.content_rating || ""}
-                            onChange={(event) =>
-                              setStationCraftDraft?.((prev: any) => ({
-                                ...prev,
-                                content_rating: event.target.value,
-                              }))
-                            }
-                          >
-                            <option value="">Any rating</option>
-                            {(liveCraftOptions?.filter_options?.content_ratings || []).map(
-                              (row: any) => (
-                                <option key={row.value} value={row.value}>
-                                  {row.label}
-                                  {row.count ? ` (${row.count})` : ""}
-                                </option>
-                              ),
-                            )}
-                          </select>
-                        </label>
+                        <div className="live-channels-craft-filters-body">
+                          <p className="live-station-help">
+                            Additive filters (AND) saved on this channel — e.g. 1970s ∩ Horror.
+                            Rebuild lineup applies them.
+                          </p>
+                          <div className="live-station-filters-grid">
+                            <label className="live-station-field">
+                              <span className="live-station-field-label">Genre</span>
+                              <select
+                                data-testid={`live-channels-station-genre-${settingsStationId}`}
+                                value={stationCraftDraft.genres?.[0] || ""}
+                                onChange={(event) =>
+                                  setStationCraftDraft?.((prev: any) => ({
+                                    ...prev,
+                                    genres: event.target.value ? [event.target.value] : [],
+                                  }))
+                                }
+                              >
+                                <option value="">Any genre</option>
+                                {(liveCraftOptions?.filter_options?.genres || []).map((row: any) => (
+                                  <option key={row.value} value={row.value}>
+                                    {row.label}
+                                    {row.count ? ` (${row.count})` : ""}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <label className="live-station-field">
+                              <span className="live-station-field-label">Decade</span>
+                              <select
+                                data-testid={`live-channels-station-decade-${settingsStationId}`}
+                                value={
+                                  stationCraftDraft.decade === "" ||
+                                  stationCraftDraft.decade == null
+                                    ? ""
+                                    : String(stationCraftDraft.decade)
+                                }
+                                onChange={(event) =>
+                                  setStationCraftDraft?.((prev: any) => ({
+                                    ...prev,
+                                    decade: event.target.value,
+                                  }))
+                                }
+                              >
+                                <option value="">Any decade</option>
+                                {(liveCraftOptions?.filter_options?.decades || []).map((row: any) => (
+                                  <option key={row.value} value={String(row.value)}>
+                                    {row.label}
+                                    {row.count ? ` (${row.count})` : ""}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <label className="live-station-field">
+                              <span className="live-station-field-label">Theme</span>
+                              <select
+                                data-testid={`live-channels-station-theme-${settingsStationId}`}
+                                value={stationCraftDraft.theme || ""}
+                                onChange={(event) =>
+                                  setStationCraftDraft?.((prev: any) => ({
+                                    ...prev,
+                                    theme: event.target.value,
+                                  }))
+                                }
+                              >
+                                <option value="">Any theme</option>
+                                {(liveCraftOptions?.filter_options?.themes || []).map((row: any) => (
+                                  <option key={row.value} value={row.value}>
+                                    {row.label}
+                                    {row.count ? ` (${row.count})` : ""}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <label className="live-station-field">
+                              <span className="live-station-field-label">Rating</span>
+                              <select
+                                data-testid={`live-channels-station-rating-${settingsStationId}`}
+                                value={stationCraftDraft.content_rating || ""}
+                                onChange={(event) =>
+                                  setStationCraftDraft?.((prev: any) => ({
+                                    ...prev,
+                                    content_rating: event.target.value,
+                                  }))
+                                }
+                              >
+                                <option value="">Any rating</option>
+                                {(liveCraftOptions?.filter_options?.content_ratings || []).map(
+                                  (row: any) => (
+                                    <option key={row.value} value={row.value}>
+                                      {row.label}
+                                      {row.count ? ` (${row.count})` : ""}
+                                    </option>
+                                  ),
+                                )}
+                              </select>
+                            </label>
+                          </div>
+                        </div>
                       </details>
-                      <label>
-                        Media scope
-                        <select
-                          data-testid={`live-channels-station-scope-${settingsStationId}`}
-                          value={stationCraftDraft.media_scope || "both"}
-                          onChange={(event) =>
-                            setStationCraftDraft?.((prev: any) => ({
-                              ...prev,
-                              media_scope: event.target.value,
-                            }))
-                          }
-                        >
-                          <option value="tv">TV</option>
-                          <option value="movies">Movies</option>
-                          <option value="both">Both</option>
-                        </select>
-                      </label>
+
                       <QueuePadControl
                         value={stationCraftDraft}
                         onChange={(next) =>
@@ -876,86 +879,88 @@ export default function LiveChannelsAdvanced({
                         }
                         testIdPrefix={`live-channels-station-queue-pad-${settingsStationId}`}
                       />
-                      <label className="config-toggle">
-                        <input
-                          type="checkbox"
-                          role="switch"
-                          data-testid={`live-channels-station-captions-${settingsStationId}`}
+
+                      <div className="live-station-switch-block">
+                        <SettingsToggle
+                          testId={`live-channels-station-captions-${settingsStationId}`}
+                          id={`live-channels-station-captions-input-${settingsStationId}`}
                           checked={Boolean(stationCraftDraft.subtitles_enabled)}
-                          onChange={(event) =>
+                          label="Show captions when the channel has them"
+                          help="Captions still depend on the Live encode or a Plex-backed track for the title on air."
+                          onChange={(checked) =>
                             setStationCraftDraft?.((prev: any) => ({
                               ...prev,
-                              subtitles_enabled: event.target.checked,
+                              subtitles_enabled: checked,
                             }))
                           }
                         />
-                        <span>Show captions when the channel has them</span>
-                      </label>
-                      <div className="wizard-actions">
-                        <button
-                          type="button"
-                          className="ghost"
-                          data-testid={`live-channels-station-save-${settingsStationId}`}
-                          disabled={liveLocked || !settingsStationId || liveBusy === `settings-${settingsStationId}`}
-                          onClick={async () => {
-                            if (!settingsStationId || !stationCraftDraft) return;
-                            setLiveBusy?.(`settings-${settingsStationId}`);
-                            try {
-                              const nextName = String(stationCraftDraft.name || "").trim();
-                              if (!nextName) {
+                      </div>
+
+                      <div className="live-station-footer">
+                        <div className="live-station-actions">
+                          <button
+                            type="button"
+                            className="ghost"
+                            data-testid={`live-channels-station-save-${settingsStationId}`}
+                            disabled={liveLocked || !settingsStationId || liveBusy === `settings-${settingsStationId}`}
+                            onClick={async () => {
+                              if (!settingsStationId || !stationCraftDraft) return;
+                              setLiveBusy?.(`settings-${settingsStationId}`);
+                              try {
+                                const nextName = String(stationCraftDraft.name || "").trim();
+                                if (!nextName) {
+                                  setActionFeedback?.(
+                                    "live-channels",
+                                    "error",
+                                    "Station name cannot be empty.",
+                                    { block: "stations" },
+                                  );
+                                  return;
+                                }
+                                const result = await patchLiveChannelsStationSettings(settingsStationId, {
+                                  name: nextName,
+                                  media_scope: stationCraftDraft.media_scope || "both",
+                                  subtitles_enabled: Boolean(stationCraftDraft.subtitles_enabled),
+                                  motif: stationCraftDraft.motif || "",
+                                  cluster_tag: stationCraftDraft.cluster_tag || "",
+                                  craft_filters: buildCraftFiltersPayload(stationCraftDraft),
+                                  queue_pad: queuePadPayload(stationCraftDraft),
+                                  llm_fill: Boolean(stationCraftDraft.llm_fill),
+                                  llm_fill_intent: stationCraftDraft.llm_fill_intent || "",
+                                });
                                 setActionFeedback?.(
                                   "live-channels",
-                                  "error",
-                                  "Station name cannot be empty.",
+                                  "success",
+                                  result.message || "Station craft saved. Refill to apply the lineup.",
                                   { block: "stations" },
                                 );
-                                return;
+                                setLiveChannelsStatus?.(await getLiveChannelsStatus());
+                              } catch (error: unknown) {
+                                setActionFeedback?.("live-channels", "error", (error as { message?: string }).message, {
+                                  block: "stations",
+                                });
+                              } finally {
+                                setLiveBusy?.(null);
                               }
-                              const result = await patchLiveChannelsStationSettings(settingsStationId, {
-                                name: nextName,
-                                media_scope: stationCraftDraft.media_scope || "both",
-                                subtitles_enabled: Boolean(stationCraftDraft.subtitles_enabled),
-                                motif: stationCraftDraft.motif || "",
-                                cluster_tag: stationCraftDraft.cluster_tag || "",
-                                craft_filters: buildCraftFiltersPayload(stationCraftDraft),
-                                queue_pad: queuePadPayload(stationCraftDraft),
-                                llm_fill: Boolean(stationCraftDraft.llm_fill),
-                                llm_fill_intent: stationCraftDraft.llm_fill_intent || "",
-                              });
-                              setActionFeedback?.(
-                                "live-channels",
-                                "success",
-                                result.message || "Station craft saved. Refill to apply the lineup.",
-                                { block: "stations" },
-                              );
-                              setLiveChannelsStatus?.(await getLiveChannelsStatus());
-                            } catch (error: unknown) {
-                              setActionFeedback?.("live-channels", "error", (error as { message?: string }).message, {
-                                block: "stations",
-                              });
-                            } finally {
-                              setLiveBusy?.(null);
-                            }
-                          }}
-                        >
-                          {liveBusy === `settings-${settingsStationId}` ? "Saving…" : "Save changes"}
-                        </button>
-                        <button
-                          type="button"
-                          className="primary"
-                          data-testid={`live-channels-station-refill-cta-${settingsStationId}`}
-                          disabled={liveLocked || !settingsStationId || liveBusy === `refill-${settingsStationId}`}
-                          onClick={() => refillStation(settingsStationId, settingsStation?.name)}
-                        >
-                          {liveBusy === `refill-${settingsStationId}` ? "Rebuilding…" : "Rebuild lineup"}
-                        </button>
+                            }}
+                          >
+                            {liveBusy === `settings-${settingsStationId}` ? "Saving…" : "Save changes"}
+                          </button>
+                          <button
+                            type="button"
+                            className="primary"
+                            data-testid={`live-channels-station-refill-cta-${settingsStationId}`}
+                            disabled={liveLocked || !settingsStationId || liveBusy === `refill-${settingsStationId}`}
+                            onClick={() => refillStation(settingsStationId, settingsStation?.name)}
+                          >
+                            {liveBusy === `refill-${settingsStationId}` ? "Rebuilding…" : "Rebuild lineup"}
+                          </button>
+                        </div>
+                        <p className="live-station-help">
+                          Save updates the channel recipe only. Rebuild lineup applies those filters
+                          — empty when nothing matches, never the whole library.
+                        </p>
                       </div>
-                      <p className="wizard-note">
-                        Save updates the channel recipe only. Refill rebuilds the lineup
-                        from those filters — empty when nothing matches, never the whole
-                        library. Captions still depend on the Live encode or a Plex-backed
-                        track for the title on air.
-                      </p>
                     </div>
                   </div>
                   ) : null}

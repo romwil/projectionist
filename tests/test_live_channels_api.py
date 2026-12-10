@@ -1066,6 +1066,55 @@ class LiveChannelsApiTests(unittest.TestCase):
         self.assertTrue(delete.json()["deleted"])
         client.delete_channel.assert_called_once_with("ch-del")
 
+    def test_station_settings_llm_fill_preserves_scope_and_native_refill_succeeds(self) -> None:
+        self._enable()
+        from projectionist.live_channels.lineup_client import LocalLineupClient
+
+        settings = self.app_mod._settings()
+        local = LocalLineupClient(settings)
+        created = local.create_channel({"name": "Sample Action", "number": 104})
+        cid = created["id"]
+
+        # Seed media_scope="movies" and an unmatched item_hint so refill hits search_programs.
+        first = self.client.patch(
+            f"/api/admin/live-channels/channels/{cid}/settings",
+            json={
+                "confirm": True,
+                "name": "Sample Action",
+                "media_scope": "movies",
+                "motif": "action",
+            },
+        )
+        self.assertEqual(first.status_code, 200, first.text)
+        self.assertEqual(first.json()["media_scope"], "movies")
+
+        # Partial PATCH toggling llm_fill without media_scope must preserve "movies".
+        second = self.client.patch(
+            f"/api/admin/live-channels/channels/{cid}/settings",
+            json={"confirm": True, "llm_fill": True},
+        )
+        self.assertEqual(second.status_code, 200, second.text)
+        body = second.json()
+        self.assertTrue(body["llm_fill"])
+        self.assertEqual(body["media_scope"], "movies")
+
+        # Refill with an item_hint that misses the pool must not 502 with AttributeError.
+        refill = self.client.post(
+            f"/api/admin/live-channels/channels/{cid}/refill",
+            json={
+                "confirm": True,
+                "recipe": {
+                    "name": "Sample Action",
+                    "number": 104,
+                    "source": "motif",
+                    "media_scope": "movies",
+                    "item_hints": ["Missing Hint Show"],
+                },
+            },
+        )
+        self.assertEqual(refill.status_code, 200, refill.text)
+        self.assertIn("ok", refill.json())
+
 
 if __name__ == "__main__":
     unittest.main()
