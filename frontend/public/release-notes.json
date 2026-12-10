@@ -1,6 +1,33 @@
 {
-  "generated_at": "2026-12-09T22:19:16Z",
+  "generated_at": "2026-12-10T00:21:55Z",
   "releases": [
+    {
+      "version": "1.50.1",
+      "date": "2026-12-09",
+      "summary": "Fixes for automatic Plex webhooks, Holiday Live channels, Live channel settings and refills, Admin switches and icons, and immediate rail updates after deleting media.",
+      "highlights": [
+        "**Automatic Plex webhook setup.** One click in Admin → Libraries registers Projectionist's webhook directly on your Plex account with a path-scoped secret token, so new arrivals land without manual copy-paste.",
+        "**Holiday Live channels built automatically.** Turning on \"Live carries a block for this holiday\" now creates, curates, and retires the matching Holiday Live channel alongside the seasonal rail.",
+        "**Cleaner Admin controls and instant rail cleanup.** Fixed Admin switches, Weather/Lobby checkboxes, inline SVG icons, Live channel LLM fill and 502 refill errors, and deleting a title from a mini detail drawer now removes it from rails right away."
+      ],
+      "sections": [
+        {
+          "title": "Added",
+          "bullets": [
+            "**Automatic Plex webhook configuration (#485).** Registers and removes the Projectionist webhook on the owner's Plex Pass account via `plex.tv/api/v2/user/webhooks`, adds path-token authentication (`POST /api/webhooks/plex/{token}`) with log redaction, and exposes one-click setup in Admin → Libraries.",
+            "**Curated Holiday Live channel lifecycle (#486).** Automatically creates, schedules, and retires a curated Holiday Live channel when \"Live carries a block for this holiday\" is enabled on a holiday."
+          ]
+        },
+        {
+          "title": "Fixed",
+          "bullets": [
+            "**Admin switches, icons, and Weather/Lobby controls (#487).** Replaced missing Material Symbols ligature text with inline SVG icons (`KitIcon`), unified Admin switches across Holidays, Youth review, and settings, removed the duplicate Lobby toggle label, and styled Weather narration controls.",
+            "**Live channel settings LLM toggle and refill 502 (#489).** Fixed \"Curator LLM fill\" appearing disabled when a household LLM is configured, fixed `LocalLineupClient.search_programs()` returning a bare list instead of a dict (which caused HTTP 502 on channel refill), and rebuilt the channel settings drawer with proper switches and spacing.",
+            "**Mini-detail deletion rail and cache eviction (#491).** Deleting media from the mini detail drawer or poster action menu now immediately evicts the item from mounted Explore/Library/Search/Tag rails, clears `projectionist.exploreHub.v1` session cache, and invalidates the server Explore hub cache."
+          ]
+        }
+      ]
+    },
     {
       "version": "1.50.0",
       "date": "2026-12-09",

@@ -148,6 +148,9 @@ class HolidayLiveChannelTests(unittest.TestCase):
                 with patch(
                     "projectionist.live_channels.holiday_channel.date"
                 ) as mock_hdate, patch(
+                    "projectionist.live_channels.holiday_channel.time.time",
+                    return_value=now_ts,
+                ), patch(
                     "projectionist.library.feeds.date"
                 ) as mock_fdate:
                     mock_hdate.today.return_value = dec_9
