@@ -22,7 +22,7 @@
   <Requires>Plex Media Server on your LAN. Optional: Radarr, Sonarr, Tautulli, Fanart.tv, and an LLM API key or Ollama on the Unraid host.</Requires>
   <Changes>
 ### 1.52.0
-Live Antenna (off by default) plus Brand v2, faster title pages and the Plex start-at-0:00 fix
+Live Antenna: over-the-air tuner channels in Live (off by default)
 
 ### 1.51.0
 Brand v2 across web app and email kit, faster title page opening, and Plex transcode start-at-0:00 fix.
