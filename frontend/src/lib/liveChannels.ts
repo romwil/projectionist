@@ -757,8 +757,10 @@ export function guideProgramAccessibleName(...parts: unknown[]): string {
 }
 
 /** "4 Drama" — channel number then name, the prefix every guide cell is announced with. */
-export function guideChannelLabel(channel: { number?: unknown; name?: unknown } | null | undefined): string {
-  const number = channel?.number;
+export function guideChannelLabel(
+  channel: { number?: unknown; numberDisplay?: unknown; name?: unknown } | null | undefined,
+): string {
+  const number = channel?.numberDisplay ?? channel?.number;
   const name = String(channel?.name ?? "").trim();
   const num = number == null ? "" : String(number).trim();
   return [num, name].filter(Boolean).join(" ");
@@ -1034,6 +1036,8 @@ export function buildOsdModel(channel: JsParam, nowMs = Date.now(), { selectedPr
   return {
     id: String(channel.id || ""),
     number: channel.number == null ? null : Number(channel.number),
+    numberLabel: channelNumberLabel(channel),
+    source: channelSource(channel),
     name: String(channel.name || "Channel").trim() || "Channel",
     iconUrl: String(channel.icon_url || channel.iconUrl || "").trim(),
     title,
@@ -1140,7 +1144,29 @@ function normalizeGuideProgram(program: JsParam) {
     is_flex: isFlex,
     plex_rating_key: program.plex_rating_key || null,
     show_plex_rating_key: program.show_plex_rating_key || null,
+    isLiveBroadcast: Boolean(program.is_live_broadcast || program.isLiveBroadcast),
   };
+}
+
+/** Antenna channel ids start with `ota:`; everything else is a Projectionist channel. */
+export function isAntennaChannelId(channelId: unknown) {
+  return String(channelId || "").startsWith("ota:");
+}
+
+/** `ota` (antenna) or `projectionist`. Holiday and weather rows count as Projectionist. */
+export function channelSource(channel: JsParam): "ota" | "projectionist" {
+  if (!channel || typeof channel !== "object") return "projectionist";
+  if (channel.source === "ota" || isAntennaChannelId(channel.id)) return "ota";
+  return "projectionist";
+}
+
+/** Broadcast numbers keep their minor (`6.1`); Projectionist numbers stay whole. */
+export function channelNumberLabel(channel: JsParam): string | null {
+  if (!channel || typeof channel !== "object") return null;
+  const display = String(channel.number_display ?? channel.numberDisplay ?? "").trim();
+  if (display) return display;
+  if (channel.number == null || channel.number === "") return null;
+  return String(channel.number);
 }
 
 /** Synthetic last-dial station. Not a Tunarr channel. */
@@ -1225,6 +1251,10 @@ export function normalizeGuide(snapshot: JsParam) {
         name: String(channel.name || "Channel").trim() || "Channel",
         number: channel.number == null ? null : Number(channel.number),
         iconUrl: String(channel.icon_url || "").trim(),
+        source: channelSource(channel),
+        numberDisplay: channelNumberLabel(channel),
+        sortKey: Array.isArray(channel.sort_key) ? channel.sort_key.map(Number) : null,
+        affiliate: String(channel.affiliate || "").trim(),
         now: channel.now || null,
         next: channel.next || null,
         poolNotice: String(channel.pool_notice || channel.poolNotice || "").trim(),

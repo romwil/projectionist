@@ -79,6 +79,8 @@ CLIENT_ROUTES: frozenset[tuple[str, str]] = frozenset(
         ("GET", "/api/live-channels/on-now"),
         ("GET", "/api/live-channels/guide"),
         ("POST", "/api/live-channels/tune"),
+        ("GET", "/api/live/sources"),
+        ("POST", "/api/live-ota/streams/{stream_id}/leave"),
         ("GET", "/api/live/weather"),
         ("GET", "/api/live/weather/audio/{name}"),
         ("GET", "/api/live/weather/image/{image_id}"),

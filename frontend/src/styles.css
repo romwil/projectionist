@@ -23,6 +23,7 @@
 @import "./styles/17-poster-depth.css";
 @import "./styles/18-weather-boards.css";
 @import "./styles/19-live-guide.css";
+@import "./styles/67-live-antenna.css";
 @import "./styles/34-household-banner.css";
 @import "./styles/19-app-shell.css";
 @import "./styles/20-library-new.css";
@@ -58,6 +59,7 @@
 @import "./styles/32-back-soon.css";
 @import "./styles/60-admin-live-lobby-seerr.css";
 @import "./styles/65-live-channel-settings.css";
+@import "./styles/68-admin-antenna.css";
 @import "./styles/36-curator-panel.css";
 @import "./styles/53-chat-full.css";
 @import "./styles/41-auth-signin.css";

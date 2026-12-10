@@ -438,12 +438,37 @@
         "title": "JoinPayload",
         "type": "object"
       },
+      "LeavePayload": {
+        "properties": {
+          "token": {
+            "maxLength": 64,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "LeavePayload",
+        "type": "object"
+      },
       "LiveChannelsTunePayload": {
         "properties": {
           "channel_id": {
             "default": "",
             "title": "Channel Id",
             "type": "string"
+          },
+          "quality": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quality"
           }
         },
         "title": "LiveChannelsTunePayload",
@@ -3413,6 +3438,22 @@
               "title": "Hours",
               "type": "number"
             }
+          },
+          {
+            "in": "query",
+            "name": "sources",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sources"
+            }
           }
         ],
         "responses": {
@@ -3450,6 +3491,24 @@
       "get": {
         "description": "Household-readable guide snapshot (channel name + now/next). Empty-safe.\n\nOwners and members may call this. Youth accounts filter rated titles via the\nexisting rating gate when Tunarr programs carry content ratings. Dual-watch\nCTA: Projectionist /live primary, Plex Live TV secondary.",
         "operationId": "live_channels_on_now_endpoint_api_live_channels_on_now_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "sources",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sources"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -3462,6 +3521,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Live Channels On Now Endpoint",
@@ -3510,6 +3579,87 @@
           }
         },
         "summary": "Live Channels Tune Endpoint",
+        "tags": [
+          "client",
+          "live-channels"
+        ]
+      }
+    },
+    "/api/live-ota/streams/{stream_id}/leave": {
+      "post": {
+        "description": "Idempotent. Only the viewer who owns the token can end it.",
+        "operationId": "live_ota_leave_api_live_ota_streams__stream_id__leave_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "stream_id",
+            "required": true,
+            "schema": {
+              "title": "Stream Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeavePayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Live Ota Leave Api Live Ota Streams  Stream Id  Leave Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Live Ota Leave",
+        "tags": [
+          "client",
+          "live-ota"
+        ]
+      }
+    },
+    "/api/live/sources": {
+      "get": {
+        "description": "Which Live sources this household has, for the guide filter and its counts.\n\nAntenna appears only when the flag is on and at least one channel is enabled.",
+        "operationId": "live_sources_endpoint_api_live_sources_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Live Sources Endpoint Api Live Sources Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Live Sources Endpoint",
         "tags": [
           "client",
           "live-channels"

@@ -440,8 +440,11 @@ class RouteTests(unittest.TestCase):
             "PROJECTIONIST_SETUP_STATE": "active",
         }
         os.environ.update(self._env)
+        from projectionist.web.jobs import reset_job_manager_for_tests
+
         clear_session_secret_cache()
         clear_rate_limits()
+        reset_job_manager_for_tests()  # it caches the previous test's database
         import projectionist.web.app as app_mod
 
         self.app_mod = importlib.reload(app_mod)
@@ -486,6 +489,127 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(refused.status_code, 400)
         settings = self.client.patch("/api/admin/live-ota/settings", json={"max_concurrent_streams": 3})
         self.assertEqual(settings.json()["live_ota"]["max_concurrent_streams"], 3)
+
+
+    def test_blended_guide_and_sources(self) -> None:
+        self.assertEqual(self.client.get("/api/live/sources").json()["sources"], [])
+        self._enable()
+        self.client.post("/api/admin/live-ota/tuners", json={"address": self.tuner.host})
+        sources = self.client.get("/api/live/sources").json()["sources"]
+        ota = next(s for s in sources if s["id"] == "ota")
+        self.assertEqual(ota["icon"], "settings_input_antenna")
+        self.assertGreater(ota["channel_count"], 0)
+        guide = self.client.get("/api/live-channels/guide?hours=3").json()
+        self.assertTrue(guide["enabled"])
+        self.assertIn("ota", guide["sources"])
+        row = guide["channels"][0]
+        self.assertEqual(row["source"], "ota")
+        self.assertIsInstance(row["number"], int)
+        self.assertEqual(row["programs"][0]["title"], "Live broadcast")
+        only_stations = self.client.get("/api/live-channels/guide?sources=projectionist").json()
+        self.assertEqual(only_stations["channels"], [])
+        on_now = self.client.get("/api/live-channels/on-now?sources=ota").json()
+        self.assertEqual(on_now["count"], len(on_now["channels"]))
+        self.assertNotIn("programs", on_now["channels"][0])
+        admin = self.client.get("/api/admin/live-ota/channels").json()
+        self.assertEqual(admin["number_clashes"], [])
+        self.assertEqual(admin["counts"]["no_guide"], admin["counts"]["total"])
+        self.assertIsNone(admin["channels"][0]["guide"])
+        # PSIP rows for the first channel's number give it a guide.
+        import time as _time
+
+        from projectionist.web import live_ota_routes
+
+        number = admin["channels"][0]["display_number"]
+        with live_ota_routes._db().connect() as conn:
+            conn.execute(
+                "INSERT INTO ota_programs (provider_id, guide_channel_id, start, stop, title) VALUES (?,?,?,?,?)",
+                ("psip", f"psip:{number}", _time.time() - 60, _time.time() + 3600, "[Program]"),
+            )
+            conn.commit()
+        admin = self.client.get("/api/admin/live-ota/channels").json()
+        self.assertEqual(admin["channels"][0]["guide"]["via"], "psip")
+        self.assertEqual(admin["counts"]["no_guide"], admin["counts"]["total"] - 1)
+
+    def test_psip_sweep_now_and_status(self) -> None:
+        import threading
+        import time
+
+        import projectionist.live_ota.sweep as sweep_mod
+
+        self.assertEqual(self.client.post("/api/admin/live-ota/psip/sweep").status_code, 404)
+        self._enable()
+        self.client.post("/api/admin/live-ota/tuners", json={"address": self.tuner.host})
+        done = threading.Event()
+        reads: list = []
+
+        def read(url, cancel, dwell):
+            reads.append(url)
+            return None
+
+        sweep_mod._SWEEPER = sweep_mod.PsipSweeper(
+            data_dir=Path(self._tmp.name),
+            db_factory=self.app_mod._db,
+            settings_factory=self.app_mod._settings,
+            hub_factory=lambda: type("Hub", (), {"begin_sweep": lambda s, t: threading.Event(), "end_sweep": lambda s, t: done.set()})(),
+            read=read,
+        )
+        try:
+            started = self.client.post("/api/admin/live-ota/psip/sweep")
+            self.assertEqual(started.status_code, 200, started.text)
+            deadline = time.time() + 5
+            while sweep_mod._SWEEPER.state.last_sweep_at == 0 and time.time() < deadline:
+                time.sleep(0.02)
+            self.assertEqual(len(reads), 35)
+            self.assertTrue(all(":5004/auto/ch" in u for u in reads))
+            status = self.client.get("/api/admin/live-ota/streams").json()["psip_sweep"]
+            self.assertEqual(status["last_result"]["frequencies"], 35)
+            self.assertFalse(status["running"])
+        finally:
+            sweep_mod._SWEEPER = None
+
+    def test_tune_routes_ota_through_the_hub(self) -> None:
+        import projectionist.live_ota.hub as hub_mod
+
+        sys.path.insert(0, str(Path(__file__).parent))
+        from test_live_ota_hub import FakeEncoder, FakeReader
+
+        hub_mod._HUB = hub_mod.StreamHub(
+            Path(self._tmp.name) / "live_ota" / "sessions",
+            open_source=FakeReader,
+            spawn_encoder=FakeEncoder,
+            sleep=lambda _s: None,
+            start_threads=False,
+        )
+        try:
+            self._enable()
+            self.client.post("/api/admin/live-ota/tuners", json={"address": self.tuner.host})
+            channel = self.client.get("/api/admin/live-ota/channels").json()["channels"][0]["id"]
+            tuned = self.client.post("/api/live-channels/tune", json={"channel_id": channel})
+            self.assertEqual(tuned.status_code, 200, tuned.text)
+            body = tuned.json()
+            self.assertEqual(body["source"], "ota")
+            self.assertTrue(body["stream_url"].startswith(f"/api/live-ota/streams/{body['session_id']}/"))
+            self.assertNotIn("auto/v", tuned.text)
+            playlist = self.client.get(body["stream_url"])
+            self.assertEqual(playlist.status_code, 200)
+            self.assertIn("no-store", playlist.headers["cache-control"])
+            wrong = body["stream_url"].replace(body["token"], "nope")
+            self.assertEqual(self.client.get(wrong).status_code, 404)
+            streams = self.client.get("/api/admin/live-ota/streams").json()
+            self.assertEqual(streams["encoders"], 1)
+            subs = self.client.get(f"/api/live-channels/channels/{channel}/subtitles").json()
+            self.assertTrue(subs["embedded_cea608"])
+            left = self.client.post(
+                f"/api/live-ota/streams/{body['session_id']}/leave", json={"token": body["token"]}
+            )
+            self.assertTrue(left.json()["left"])
+            self.assertEqual(self.client.get(body["stream_url"]).status_code, 404)
+            self._enable(False)
+            off = self.client.post("/api/live-channels/tune", json={"channel_id": channel})
+            self.assertEqual(off.status_code, 404)
+        finally:
+            hub_mod._HUB = None
 
 
 if __name__ == "__main__":

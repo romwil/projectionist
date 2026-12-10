@@ -258,6 +258,13 @@ export const LIVE_SHORTCUT_ENTRIES: readonly ShortcutEntry[] = [
     description: "Open the guide while watching live",
   },
   {
+    id: "live-source-filter",
+    keycaps: ["F"],
+    keys: "F",
+    bindings: ["f"],
+    description: "Switch the guide between all, Projectionist and antenna channels",
+  },
+  {
     id: "live-toggle",
     keycaps: ["Space", "K"],
     keys: "Space, K",

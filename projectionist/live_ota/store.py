@@ -503,3 +503,56 @@ def device_dict(info: DeviceInfo) -> Dict[str, Any]:
     data = asdict(info)
     data["has_secret"] = bool(data.pop("secret", ""))
     return data
+
+
+def stream_candidates(db, channel_id: str) -> List[Dict[str, Any]]:
+    """Tuner rows and stream paths that can carry a channel, in the channel's priority order.
+
+    Server side only: the result includes ``stream_path`` and the tuner row (with
+    its encrypted secret). Disabled or offline tuners and missing or unavailable
+    tuner channels are left out.
+    """
+    with db.connect() as conn:
+        rows = _rows(conn, "SELECT * FROM ota_channels WHERE id = ?", (channel_id,))
+        if not rows or not rows[0]["enabled"]:
+            return []
+        out: List[Dict[str, Any]] = []
+        for src in _sources(rows[0]):
+            found = _rows(
+                conn,
+                "SELECT tc.guide_number, tc.guide_name, tc.stream_path, tc.video_codec, tc.audio_codec, "
+                "tc.is_hd, tc.state, tc.last_signal, t.* FROM ota_tuner_channels tc "
+                "JOIN ota_tuners t ON t.id = tc.tuner_id WHERE tc.tuner_id = ? AND tc.guide_number = ?",
+                (src.get("tuner_id"), src.get("guide_number")),
+            )
+            if not found:
+                continue
+            row = found[0]
+            if row["state"] != "present" or not row["enabled"] or row["status"] == "offline":
+                continue
+            out.append(row)
+        return out
+
+
+def get_channel(db, channel_id: str) -> Optional[Dict[str, Any]]:
+    for channel in list_channels(db):
+        if channel["id"] == channel_id:
+            return channel
+    return None
+
+
+def guide_coverage(db, *, now: float) -> Dict[str, Dict[str, Any]]:
+    """Per guide channel id with programmes still to come: its provider and how far it runs."""
+    with db.connect() as conn:
+        rows = _rows(
+            conn,
+            "SELECT guide_channel_id, provider_id, MAX(stop) AS until FROM ota_programs "
+            "WHERE stop > ? GROUP BY guide_channel_id, provider_id",
+            (float(now),),
+        )
+    out: Dict[str, Dict[str, Any]] = {}
+    for row in rows:
+        key = str(row["guide_channel_id"])
+        if key not in out or float(row["until"]) > float(out[key]["until"]):
+            out[key] = {"provider_id": str(row["provider_id"]), "until": float(row["until"])}
+    return out

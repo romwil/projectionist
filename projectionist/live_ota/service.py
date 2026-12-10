@@ -148,7 +148,7 @@ class LiveOtaService:
 
     # ── Scan ─────────────────────────────────────────────────────────────
 
-    def start_scan(self, db, tuner_id: str, *, data_dir: Optional[Path] = None, on_start: Optional[Callable[[], None]] = None) -> ScanJob:
+    def start_scan(self, db, tuner_id: str, *, data_dir: Optional[Path] = None, on_start: Optional[Callable[[], object]] = None) -> ScanJob:
         row, device = self._device(db, tuner_id, data_dir)
         driver = self.driver_for(str(row["driver"]))
         if not driver.supports_scan:

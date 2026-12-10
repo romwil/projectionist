@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import LiveAntennaSection from "./LiveAntennaSection";
 import StatusPill from "../../components/kit/StatusPill";
 import { useConfirmModal } from "../../hooks/useConfirmModal";
 import useLiveChannelsAdmin, { type LiveChannelsAdminArgs } from "../../hooks/useLiveChannelsAdmin";
@@ -61,7 +63,57 @@ function channelHealth(ch: Record<string, unknown>): { tone: "ok" | "warn"; labe
  * above the full LiveChannelsStudio; "New channel" and "Edit" jump straight
  * into the studio workspace.
  */
+type LiveAdminTab = "channels" | "antenna";
+
+/**
+ * Admin · Live. With Live Antenna on (`features.live_ota_enabled`), an Antenna tab sits
+ * beside Channels (design/specs/live-antenna.md); otherwise the page is unchanged.
+ */
 export default function LiveChannelsSection(shared: LiveAdminShared) {
+  const antennaOn = Boolean((shared.settings as any)?.features?.live_ota_enabled);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab: LiveAdminTab = antennaOn && searchParams.get("tab") === "antenna" ? "antenna" : "channels";
+  if (!antennaOn) return <LiveChannelsTab {...shared} />;
+  const pick = (next: LiveAdminTab) =>
+    setSearchParams(
+      (prev) => {
+        const params = new URLSearchParams(prev);
+        if (next === "antenna") params.set("tab", "antenna");
+        else params.delete("tab");
+        return params;
+      },
+      { replace: true },
+    );
+  return (
+    <>
+      <div className="lls-ptabs ant-tabs" role="tablist" aria-label="Live">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "channels"}
+          className={`lls-ptab${tab === "channels" ? " is-on" : ""}`}
+          data-testid="admin-live-tab-channels"
+          onClick={() => pick("channels")}
+        >
+          Channels
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "antenna"}
+          className={`lls-ptab${tab === "antenna" ? " is-on" : ""}`}
+          data-testid="admin-live-tab-antenna"
+          onClick={() => pick("antenna")}
+        >
+          Antenna
+        </button>
+      </div>
+      {tab === "antenna" ? <LiveAntennaSection /> : <LiveChannelsTab {...shared} />}
+    </>
+  );
+}
+
+function LiveChannelsTab(shared: LiveAdminShared) {
   const { confirm, modal } = useConfirmModal();
   const live = useLiveChannelsAdmin({
     settings: shared.settings,

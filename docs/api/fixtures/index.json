@@ -101,6 +101,11 @@
   },
   {
     "method": "GET",
+    "path": "/api/live/sources",
+    "file": "get-api-live-sources.json"
+  },
+  {
+    "method": "GET",
     "path": "/api/live/weather",
     "file": "get-api-live-weather.json"
   },
@@ -253,6 +258,11 @@
     "method": "POST",
     "path": "/api/live-channels/tune",
     "file": "post-api-live-channels-tune.json"
+  },
+  {
+    "method": "POST",
+    "path": "/api/live-ota/streams/{stream_id}/leave",
+    "file": "post-api-live-ota-streams-stream_id-leave.json"
   },
   {
     "method": "POST",

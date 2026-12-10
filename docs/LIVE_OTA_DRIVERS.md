@@ -57,3 +57,40 @@ Rules every driver keeps:
 | Add by address | Yes | No |
 
 Without a range from the owner, the sweep uses a /22 around the container's LAN address. Home networks are often wider than the /24 the host reports, so a narrower default can miss a tuner on the same LAN. In bridge mode the container's address is a Docker one, so the owner enters the range. One search runs at a time, at most once a minute.
+
+## The stream hub
+
+Drivers only hand back a stream URL. Playing it is the hub's job (`projectionist/live_ota/hub.py`):
+
+- **One tuner read per channel.** The first viewer opens one HTTP read of the device's MPEG-TS. Anyone else who tunes the same channel joins that read, so it costs no tuner and, at the same quality, no CPU.
+- **One encoder per quality in use.** Each quality (high 720p, medium 540p, low 360p) is one ffmpeg writing live fMP4 HLS with 2 s segments. CEA-608/708 captions are carried into the H.264 stream (`-a53cc 1`). Balanced deinterlaces to 30p; Full motion keeps 60p.
+- **Tuner choice.** Among tuners that carry the channel and have a free slot, the strongest signal goes first. A device that answers "all tuners in use" (HTTP 503 / `X-HDHomeRun-Error: 805`) is retried once after half a second, then the next tuner is tried.
+- **Caps.** `max_concurrent_streams` caps encoders across the server (default 2, software encode is about 2 cores each). Viewers away from home share `remote_upload_budget_mbps`; a tune that would go over steps down a quality, then is refused. Each member is limited to `remote_streams_per_member` away-from-home streams.
+- **Tokens.** Each viewer gets their own path token: `/api/live-ota/streams/{stream}/{token}/index.m3u8`. The token is the credential for the playlist and segments (like the engine's). Tune and Leave still need a signed-in member.
+- **Stopping.** A viewer who hasn't fetched for `idle_stop_seconds` is dropped. An encoder with no viewers stops, and a stream with no encoders closes its read, which frees the tuner at once. A scan on a tuner first stops that tuner's streams. Streams also end on signal loss or after 8 hours. Session folders live under `DATA_DIR/live_ota/sessions/` and are removed on stop and at start-up.
+
+## The blended guide
+
+Live's existing endpoints return both sources in one list (`projectionist/live_ota/guide.py`):
+
+- `GET /api/live/sources` lists the sources a household has (`id`, `label`, `icon`, `ready`, `channel_count`), for the guide filter. Antenna is listed only when the flag is on and a channel is enabled.
+- `GET /api/live-channels/guide` and `/on-now` take `?sources=projectionist,ota`; the default is every source. Every row gains `number_display` (`"6.1"`), `sort_key` (`[6, 1]`), `source` and `affiliate`. `number` stays an integer (the major), so clients that don't know about Antenna still sort and tune these rows.
+- Rows sort by number, so `6.1` sits between station 6 and station 7. On a tie the station comes first. `live_ota.guide_order` can put either source first. With no antenna rows, stations keep today's order.
+- Antenna programmes come from `ota_programs`; when several providers cover the same slot, the higher-priority one (lower `priority` value) wins. Any gap, or a channel with no guide at all, is filled with a `Live broadcast` bar (`is_live_broadcast: true`). The channel still plays.
+- Youth accounts use the same rating gate. Unrated antenna programmes follow `live_ota.youth_unrated` (`allow` by default; `block` hides antenna channels and refuses the tune).
+- Admin's channel list includes `number_clashes`: antenna numbers a station also uses.
+
+## Broadcast guide (PSIP)
+
+Stations send their own guide in the signal (ATSC A/65 PSIP). Projectionist reads it so every antenna channel has some guide with no setup and no internet.
+
+- **Why a sweep, not the viewer's stream.** An HDHomeRun's per-channel stream (`/auto/v<number>`) carries only that channel's video and audio. The guide tables (base PID `0x1FFB`) are only in the whole multiplex, `/auto/ch<Hz>`.
+- **The sweep** (`live_ota/sweep.py`) runs every 4 hours while Antenna and `live_ota.psip_sweep` are on and nobody is watching antenna TV. One tuner reads each broadcast frequency for up to 25 s, stopping early once no new tables arrive for 8 s.
+  - The first pass tries every US broadcast frequency (RF 2–36).
+  - After that it reads only frequencies that answered.
+  - A full pass runs again daily and after a channel scan.
+  - Only `hdhomerun` tuners are swept. Emulators and M3U sources aren't real RF tuners.
+- **Viewers always win.** A tune cancels a running sweep straight away. If the tuners are busy outside Projectionist (a DVR, the HDHomeRun app; error `805`), the sweep stops and tries again later.
+- **The parser** (`live_ota/psip.py`) reads the MGT, TVCT, EIT, ETT and STT tables. It keeps title, start and stop, the extended text as the description, and the US TV rating from the content advisory descriptor. Text sent with A/65 Huffman compression is skipped.
+- **Storage.** Programmes are saved as provider `psip` with `guide_channel_id = psip:<number>` and the lowest priority (`10000`). Any richer guide provider wins the same slot, and PSIP fills the gaps. No channel mapping is needed: the guide reads PSIP by broadcast number.
+- **Admin.** `GET /api/admin/live-ota/streams` includes `psip_sweep` (last run, frequencies known per tuner). `POST /api/admin/live-ota/psip/sweep` runs one now.
