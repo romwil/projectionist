@@ -2,6 +2,33 @@
 
 ## [Unreleased]
 
+## [1.51.0] — 2026-12-10
+
+Brand v2 across the web app and email kit, faster title page opening, and a Plex transcode start-at-0:00 fix.
+
+### Highlights
+
+- **A sharper, warmer brand look across every screen.** Projectionist now pairs self-hosted Instrument Sans, Big Shoulders Display, IBM Plex Mono, and IBM Plex Serif typography with refined dark and light tokens, crisp square marks, a blueprint projector illustration, and gentle living-reels motion that respects Reduce Motion.
+- **Refreshed Live Guide, Weather Channel, Watch player, and browse views.** Explore, Library, Search, Title detail, Episode, Person, Lists, Live Guide, Weather, Auth, Setup, Settings, and Admin now share the updated palette, radii, and editorial framing, along with calmer retry backoff and updated household emails.
+- **Title pages open faster.** Opening a movie or show from a mini detail drawer or rail now uses cached library indexes and instant preview handoff for snappier first paint.
+- **Start over and fresh plays begin cleanly at 0:00.** Fixed a Plex transcode playback issue where starting from the beginning could jump past the opening seconds.
+
+### Added
+
+- **Brand v2 tokens, self-hosted fonts, and marks (#503, #505).** Self-hosted Instrument Sans, Big Shoulders Display, IBM Plex Mono, and IBM Plex Serif WOFF2 font files under `/fonts/`, updated `tokens-v2` palette and contrast tokens, square app icons (`favicon.svg`, `favicon-48.png`, `favicon.ico`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `og-card.png`), blueprint projector illustration, and reduce-motion-aware `BrandMotionSync` living-reels motion.
+- **Auth host strip & expired sign-in code recovery (#508).** Added `AuthHostStrip` on sign-in pages and clearer recovery when a sign-in code expires.
+- **Live antenna tuner strip scaffold (#507).** Added `LiveTunerStrip` helper gated off until antenna tuners are enabled.
+
+### Changed
+
+- **Brand v2 web screens & system chrome (#506, #507, #508, #509).** Applied Brand v2 typography, colors, surfaces, radii, and spacing across the app shell, system kit, OfflineBar/BackSoonScreen retry backoff, Bell menu, What's New modal, Explore, Library, Search, Title detail, Episode, Person, Lists, Live Guide, Weather Channel, Watch player, Auth, Setup, Settings, and Admin screens.
+- **Brand v2 email kit (#502).** Updated household email templates with Brand v2 tokens, typography, radii, and header banner.
+- **Faster title detail first paint (#496).** Added badge/facet indexes, mini-detail preview handoff, and session caching so title pages open faster.
+
+### Fixed
+
+- **Plex transcode start-at-0:00 (#501).** Ensured Plex-path transcodes starting at `0` begin playback cleanly at `0:00` instead of skipping ahead.
+
 ## [1.50.1] — 2026-12-09
 
 Fixes for automatic Plex webhooks, Holiday Live channels, Live channel settings and refills, Admin switches and icons, and immediate rail updates after deleting media.
