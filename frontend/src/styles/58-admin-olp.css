@@ -14,7 +14,7 @@
   display: flex;
   flex-direction: column;
   padding: 16px 18px;
-  border-radius: 14px;
+  border-radius: var(--pj-r2);
   background: var(--surface);
   box-shadow: inset 0 0 0 1px var(--border-subtle);
   text-decoration: none;
@@ -60,7 +60,7 @@
 }
 
 .olp-card {
-  border-radius: 12px;
+  border-radius: var(--pj-r2);
   background: var(--surface);
   box-shadow: inset 0 0 0 1px var(--border-subtle);
   overflow: hidden;

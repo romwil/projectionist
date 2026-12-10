@@ -50,7 +50,7 @@ test.describe("Installable web app", () => {
     expect(manifest.shortcuts.map((item: { url: string }) => item.url)).toEqual(
       ["/search", "/explore"],
     );
-    expect(manifest.theme_color).toBe("#121010");
+    expect(manifest.theme_color).toBe("#15110e");
 
     await page.keyboard.press("Control+k");
     await expect(page).toHaveURL(/\/search/);

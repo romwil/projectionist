@@ -196,7 +196,7 @@ a.live-guide-btn--ghost {
   position: relative;
   width: 533px;
   height: 300px;
-  border-radius: 12px;
+  border-radius: var(--pj-r2);
   overflow: hidden;
   background: var(--surface-2);
 }
@@ -339,7 +339,7 @@ a.live-guide-btn--ghost {
   display: flex;
   overflow-x: auto;
   overflow-y: hidden;
-  border-radius: 12px;
+  border-radius: var(--pj-r2);
   background: var(--surface);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 6%, transparent);
   scrollbar-width: thin;
@@ -603,7 +603,7 @@ a.live-guide-btn--ghost {
   height: 300px;
   z-index: 5;
   overflow: hidden;
-  border-radius: 12px;
+  border-radius: var(--pj-r2);
   background: var(--bg);
   pointer-events: none;
 }
@@ -682,7 +682,7 @@ a.live-guide-btn--ghost {
   height: min(520px, 90vh);
   padding: 12px 20px 28px;
   box-sizing: border-box;
-  border-radius: 20px 20px 0 0;
+  border-radius: var(--pj-r3) var(--pj-r3) 0 0;
   background: var(--surface);
   box-shadow: 0 -10px 40px color-mix(in srgb, var(--bg) 60%, transparent);
   color: var(--text);
@@ -700,7 +700,7 @@ a.live-guide-btn--ghost {
   position: relative;
   flex: 0 0 190px;
   height: 190px;
-  border-radius: 12px;
+  border-radius: var(--pj-r2);
   overflow: hidden;
   background: var(--surface-2);
 }
@@ -761,7 +761,7 @@ a.live-guide-btn--ghost {
     height: auto;
     max-height: calc(100vh - 48px);
     transform: translateX(-50%);
-    border-radius: 20px;
+    border-radius: var(--pj-r3);
   }
 }
 
@@ -835,7 +835,7 @@ a.live-guide-btn--ghost {
     height: 96px;
     padding: 10px;
     box-sizing: border-box;
-    border-radius: 14px;
+    border-radius: var(--pj-r2);
     background: var(--surface);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 6%, transparent);
   }
@@ -1066,7 +1066,7 @@ html[data-theme="lights-up"] .live-guide-station.is-focused-row .live-guide-stat
   gap: 10px;
   margin: 0;
   padding: 8px 14px;
-  border-radius: 12px;
+  border-radius: var(--pj-r2);
   background: color-mix(in srgb, var(--ink-on-media) 8%, transparent);
   color: var(--ink-on-media);
   font-size: 14px;

@@ -51,7 +51,7 @@
 }
 
 .live-empty-card p {
-  font-family: var(--font-body, "DM Sans", system-ui, sans-serif);
+  font-family: var(--pj-font-ui);
   color: var(--muted);
   line-height: 1.5;
   margin: 0 0 1.25rem;
@@ -486,7 +486,7 @@
     color-mix(in srgb, var(--workspace-base) 92%, transparent)
   );
   border: 1px solid var(--live-line);
-  border-radius: 14px 14px 10px 10px;
+  border-radius: var(--pj-r3) var(--pj-r3) var(--pj-r2) var(--pj-r2);
   padding: 0.85rem 1rem max(0.85rem, env(safe-area-inset-bottom));
   box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.45);
   backdrop-filter: blur(12px);
@@ -847,7 +847,7 @@
 }
 .live-pause-boundary-title {
   margin: 0;
-  font-family: var(--font-display, "Fraunces", Georgia, serif);
+  font-family: var(--pj-font-display);
   font-size: 1.45rem;
 }
 .live-pause-boundary-copy {

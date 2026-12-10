@@ -558,7 +558,7 @@ button.app-topbar-icon:focus-visible {
 .whisper-card {
   border: 1px solid var(--border-subtle);
   background: var(--surface-2);
-  border-radius: var(--radius-md, 12px);
+  border-radius: var(--pj-r2);
   padding: var(--space-3);
   display: flex;
   flex-direction: column;
@@ -573,7 +573,7 @@ button.app-topbar-icon:focus-visible {
 
 .whisper-card-title {
   margin: 0;
-  font-family: var(--font-display, Fraunces, serif);
+  font-family: var(--pj-font-display);
   font-size: var(--text-lg);
 }
 
@@ -609,7 +609,7 @@ button.app-topbar-icon:focus-visible {
   margin-top: 12px;
   padding: 12px 14px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--pj-r2);
   background: var(--surface-elevated, var(--surface));
   display: grid;
   gap: 6px;
@@ -693,7 +693,7 @@ button.app-topbar-icon:focus-visible {
   gap: 4px;
   padding: 12px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--pj-r2);
   background: var(--surface-elevated, var(--surface));
 }
 

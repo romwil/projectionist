@@ -1405,7 +1405,7 @@
   font-size: var(--text-sm);
 }
 
-/* About — AppShell + explore reading column (theme tokens, Fraunces section heads) */
+/* About — AppShell + explore reading column (theme tokens, display section heads) */
 .help-page .help-main {
   width: min(65ch, 100%);
   margin: 0 auto;

@@ -123,8 +123,36 @@ class SpaNotFoundTests(unittest.TestCase):
         )
         maskable = [icon["src"] for icon in manifest["icons"] if icon.get("purpose") == "maskable"]
         self.assertEqual(maskable, ["/icon-maskable-512.png"])
-        self.assertEqual(manifest["theme_color"], "#121010")
-        self.assertEqual(manifest["background_color"], "#121010")
+        self.assertEqual(manifest["theme_color"], "#15110e")
+        self.assertEqual(manifest["background_color"], "#15110e")
+
+    def test_self_hosted_fonts_are_served_and_missing_fonts_stay_404(self) -> None:
+        """VIS-014 / Brand v2: self-hosted woff2 fonts and OFL texts serve cleanly from /fonts/."""
+        for path in (
+            "/fonts/instrument-sans-latin-400-normal.woff2",
+            "/fonts/big-shoulders-display-latin-700-normal.woff2",
+            "/fonts/ibm-plex-mono-latin-400-normal.woff2",
+            "/fonts/ibm-plex-serif-latin-400-italic.woff2",
+        ):
+            with self.subTest(path=path):
+                resp = self.client.get(path)
+                self.assertEqual(resp.status_code, 200)
+                self.assertEqual(resp.headers.get("content-type"), "font/woff2")
+                self.assertIn("immutable", resp.headers.get("cache-control", ""))
+                self.assertEqual(resp.content[:4], b"wOF2")
+
+        ofl = self.client.get("/fonts/OFL-instrument-sans.txt")
+        self.assertEqual(ofl.status_code, 200)
+        self.assertIn("text/plain", ofl.headers.get("content-type", ""))
+        self.assertIn("SIL Open Font License", ofl.text)
+
+        missing = self.client.get("/fonts/does-not-exist.woff2")
+        self.assertEqual(missing.status_code, 404)
+        self.assertNotIn("text/html", missing.headers.get("content-type", ""))
+
+        blocked = self.client.get("/fonts/..%2Ffavicon.svg")
+        self.assertEqual(blocked.status_code, 404)
+        self.assertNotIn("text/html", blocked.headers.get("content-type", ""))
 
 
 if __name__ == "__main__":

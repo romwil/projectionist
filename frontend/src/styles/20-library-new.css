@@ -410,7 +410,7 @@
   z-index: 2;
   height: 3px;
   overflow: hidden;
-  border-radius: 0 0 12px 12px;
+  border-radius: 0 0 var(--pj-r2) var(--pj-r2);
   background: color-mix(in srgb, var(--bg) 60%, transparent);
 }
 
@@ -435,7 +435,7 @@
 }
 
 .lib-skeleton {
-  border-radius: 12px;
+  border-radius: var(--pj-r2);
   background: var(--surface-2);
   animation: lib-pulse 1.4s ease-in-out infinite;
 }

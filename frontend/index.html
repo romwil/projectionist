@@ -31,10 +31,24 @@
       content="Your household's private movie and TV companion."
     />
     <meta name="twitter:image" content="/og-card.jpg" />
-    <meta name="theme-color" content="#121010" />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f8f4ef" />
-    <!-- VIS-014 / PRIV-009: fonts are self-hosted (src/styles/00-fonts.css).
+    <meta name="theme-color" content="#15110e" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2f2f1" />
+    <!-- VIS-014 / PRIV-009: fonts are self-hosted (/fonts/*.woff2 via src/styles/00-fonts.css).
          No fonts.googleapis.com / fonts.gstatic.com request on any route. -->
+    <link
+      rel="preload"
+      href="/fonts/instrument-sans-latin-400-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/fonts/big-shoulders-display-latin-700-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
     <script>
       (function () {
         try {

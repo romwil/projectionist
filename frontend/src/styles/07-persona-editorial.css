@@ -341,7 +341,7 @@
   margin: var(--space-4) 0;
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg, 14px);
+  border-radius: var(--pj-r2);
   color: var(--muted);
   background: var(--surface-raised, var(--surface));
 }

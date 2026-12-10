@@ -88,7 +88,7 @@
   text-align: left;
   width: 100%;
   padding: 14px;
-  border-radius: 12px;
+  border-radius: var(--pj-r2);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
@@ -207,7 +207,7 @@
 .auj-youth-card {
   padding: 16px;
   margin-bottom: 18px;
-  border-radius: 12px;
+  border-radius: var(--pj-r2);
   border: 1px solid color-mix(in srgb, var(--success) 45%, var(--border));
   background: var(--surface);
   display: grid;
@@ -330,7 +330,7 @@
   gap: 12px;
   padding: 12px 14px;
   margin-bottom: 18px;
-  border-radius: 12px;
+  border-radius: var(--pj-r2);
   border: 1px solid var(--border-subtle);
   background: var(--surface);
 }
@@ -359,7 +359,7 @@
 .auj-done-card {
   padding: 18px;
   margin-bottom: 20px;
-  border-radius: 14px;
+  border-radius: var(--pj-r2);
   border: 1px solid var(--border);
   background: var(--surface);
   display: grid;
@@ -399,7 +399,7 @@
   align-items: center;
   gap: 10px;
   padding: 16px;
-  border-radius: 12px;
+  border-radius: var(--pj-r2);
   background: var(--surface);
   border: 1px solid var(--border-subtle);
   color: var(--muted);

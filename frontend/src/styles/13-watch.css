@@ -144,7 +144,7 @@ html:has([data-theater-mode="true"]) #root {
   flex-direction: column;
   gap: 0.55rem;
   padding: 0.85rem 1rem 0.75rem;
-  border-radius: 16px 16px 12px 12px;
+  border-radius: var(--pj-r3) var(--pj-r3) var(--pj-r2) var(--pj-r2);
   background: linear-gradient(180deg, rgba(8, 9, 14, 0.35), rgba(5, 6, 10, 0.92));
   border: 1px solid rgba(230, 226, 214, 0.1);
   box-shadow: 0 -16px 48px rgba(0, 0, 0, 0.5);
@@ -325,7 +325,7 @@ html:has([data-theater-mode="true"]) #root {
   bottom: calc(100% + 0.45rem);
   min-width: 11.5rem;
   padding: 0.35rem;
-  border-radius: 12px;
+  border-radius: var(--pj-r3);
   background: rgba(10, 12, 18, 0.96);
   border: 1px solid rgba(230, 226, 214, 0.14);
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
@@ -1158,7 +1158,7 @@ html:has([data-theater-mode="true"]) #root {
   .library-watch--compact .theater-osd-inner {
     gap: 0.25rem;
     padding: 0.45rem 0.65rem 0.4rem;
-    border-radius: 12px;
+    border-radius: var(--pj-r3);
   }
 
   .library-watch--phone .theater-scrubber-row,
@@ -1265,7 +1265,7 @@ html:has([data-theater-mode="true"]) #root {
   border-radius: 0.35rem;
   background: rgba(8, 6, 2, 0.72);
   color: var(--ink-on-media);
-  font-family: var(--font-display, "Fraunces", Georgia, serif);
+  font-family: var(--pj-font-display);
   font-size: clamp(1rem, 2.4vw, 1.35rem);
   font-weight: 500;
   letter-spacing: 0.01em;
@@ -1418,7 +1418,7 @@ html[data-theme="lights-up"] .theater-cc-note {
   flex-direction: column;
   width: min(22rem, calc(100vw - 2rem));
   height: min(16rem, 46vh);
-  border-radius: 14px;
+  border-radius: var(--pj-r3);
   overflow: hidden;
   background: #050608;
   border: 1px solid rgba(230, 226, 214, 0.22);
