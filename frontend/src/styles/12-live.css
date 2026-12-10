@@ -512,8 +512,10 @@
 }
 
 .live-osd-ch-num {
-  font-family: var(--font-display);
-  font-size: 1.75rem;
+  font-family: var(--pj-font-mono);
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   line-height: 1;
   min-width: 2.5rem;
   color: var(--accent-ink);
@@ -534,10 +536,10 @@
 
 .live-osd-title {
   margin: 0.15rem 0 0;
-  font-family: var(--font-display);
-  font-size: clamp(1.1rem, 2.5vw, 1.55rem);
-  font-weight: 600;
-  line-height: 1.2;
+  font-family: var(--pj-font-display);
+  font-size: clamp(1.35rem, 2.5vw, 1.85rem);
+  font-weight: 700;
+  line-height: 1.08;
 }
 
 .live-osd-pool-notice {
@@ -555,8 +557,9 @@
 
 .live-osd-rating {
   border: 1px solid var(--live-line);
-  border-radius: 4px;
+  border-radius: var(--pj-r1);
   padding: 0.15rem 0.4rem;
+  font-family: var(--pj-font-mono);
   font-size: var(--text-xs);
   color: var(--muted);
   white-space: nowrap;
@@ -568,22 +571,23 @@
   gap: 0.55rem;
   align-items: center;
   margin-top: 0.65rem;
+  font-family: var(--pj-font-mono);
   font-size: var(--text-xs);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
 .live-osd-progress {
-  height: 0.3rem;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.1);
+  height: 0.25rem;
+  border-radius: var(--pj-r1);
+  background: rgba(255, 255, 255, 0.14);
   overflow: hidden;
 }
 
 .live-osd-progress-fill {
   display: block;
   height: 100%;
-  background: var(--accent-line);
+  background: var(--pj-accent);
   border-radius: inherit;
 }
 
@@ -1012,7 +1016,7 @@ html[data-theme="lights-up"] .live-guide-rail-label,
 html[data-theme="lights-up"] .live-guide-station-num,
 html[data-theme="lights-up"] .live-program-hover-eyebrow,
 html[data-theme="lights-up"] .live-program-hover-hint {
-  color: var(--accent-2);
+  color: var(--accent-ink);
 }
 
 html[data-theme="lights-up"] .live-page--guide .live-guide-skeleton-row {
