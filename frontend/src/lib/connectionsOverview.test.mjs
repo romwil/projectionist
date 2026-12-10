@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { SUPPORTED_KIT_ICONS } from "../components/kit/KitIcon.tsx";
 import { buildConnectionCards, connectionState } from "./connectionsOverview.ts";
 
 test("state: not set up, needs a look, connected, not tested", () => {
@@ -32,4 +33,10 @@ test("cards come in the board's order and never show a key", () => {
   assert.deepEqual(byId.mail.rows, [["Sends with", "Resend · letters@example.test"]]);
   assert.equal(byId.llm.status, "Not tested");
   assert.equal(byId.apprise.status, "Not set up");
+  for (const card of cards) {
+    assert.ok(
+      SUPPORTED_KIT_ICONS.includes(card.icon),
+      `Expected SVG KitIcon for connection card "${card.id}" (icon "${card.icon}")`,
+    );
+  }
 });

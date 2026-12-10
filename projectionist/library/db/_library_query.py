@@ -63,12 +63,15 @@ class LibraryQueryMixin:
         if not ids or not cleaned_type:
             return out
         placeholders = ", ".join("?" for _ in ids)
+        # Unary ``+`` keeps SQLite on idx_facets_item. Without it the planner picks
+        # idx_facets_lookup (facet_type, facet_value) and walks every row of that
+        # type: ~0.4 s per call on a real library, twice per Title detail.
         with self.connect() as conn:
             rows = conn.execute(
                 f"""
                 SELECT item_id, facet_value
                 FROM library_facets
-                WHERE facet_type = ?
+                WHERE +facet_type = ?
                   AND item_id IN ({placeholders})
                 ORDER BY facet_value ASC
                 """,

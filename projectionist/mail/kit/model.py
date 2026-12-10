@@ -7,30 +7,61 @@ from functools import lru_cache
 from importlib import resources
 from typing import List, Optional, Sequence, Tuple
 
-# Email can't read CSS tokens. This fixed map is 01-tokens.css, Lights Down
-# (design/specs/email.md, "Literal colours"). Nothing else is used, and this is
-# the only place a colour literal lives: when the brand palette changes, this
-# map is the one thing to swap (ACCENT_RGB is ACCENT as "r,g,b" for rgba()).
-PAGE = "#121010"
-CARD = "#171413"
-PANEL = "#1E1A18"
-RAISED = "#24201E"
-HAIRLINE = "#2A2422"
-BORDER = "#3A322E"
-TEXT = "#F2EAE3"
-MUTED = "#A5978C"
+# Email can't read CSS tokens. This fixed map is Brand v2 (design/brand/tokens-v2.css):
+# Lights Down (smoked espresso) is inline for every mail client; Lights Up (neutral
+# daylight booth) rides in a prefers-color-scheme: light media query. This is the only
+# place colour literals live: when the brand palette changes, swap this map.
+PAGE = "#15110E"
+CARD = "#1C1713"
+PANEL = "#241E19"
+RAISED = "#2D2620"
+HAIRLINE = "#342B24"
+BORDER = "#4A3F36"
+TEXT = "#EFE6DA"
+MUTED = "#A89887"
+QUIET = "#75685B"
 ACCENT = "#FF843D"
+ACCENT_INK = "#FFA066"
 ACCENT_RGB = "255,132,61"
-ON_ACCENT = "#2E1405"
-ACCENT_PANEL = "#2C1D15"
+ON_ACCENT = "#2B1204"
+ACCENT_PANEL = "#2E2017"
+LIVE = "#FF4F45"
 SUCCESS = "#7DBA98"
+WARN = "#E8B44C"
+
+# Lights Up (neutral daylight booth) overrides for @media (prefers-color-scheme: light).
+LIGHT_PAGE = "#F2F2F1"
+LIGHT_CARD = "#FFFFFF"
+LIGHT_PANEL = "#E9E8E6"
+LIGHT_RAISED = "#DCDAD6"
+LIGHT_HAIRLINE = "#DCDAD6"
+LIGHT_BORDER = "#B9B5AE"
+LIGHT_TEXT = "#1A1612"
+LIGHT_MUTED = "#5F5850"
+LIGHT_QUIET = "#8C857D"
+LIGHT_ACCENT = "#F26A1B"
+LIGHT_ACCENT_INK = "#B04A0C"
+LIGHT_ACCENT_RGB = "176,74,12"
+LIGHT_ON_ACCENT = "#1F0D03"
+LIGHT_ACCENT_PANEL = "#FBF0E8"
+LIGHT_LIVE = "#C8231B"
+LIGHT_SUCCESS = "#1F7A4F"
+LIGHT_WARN = "#8A5E00"
+
+# Brand v2 shape radii (--pj-r1 / --pj-r2 / --pj-r3).
+R_SM = 3
+R_MD = 6
+R_LG = 10
 
 # The brand header (design/brand/email-header.png, 1200x300 shown at 600x150),
 # attached to every kit email as a cid: image.
 BRAND_HEADER_CID = "brand-header@projectionist"
 
-SERIF = "'Fraunces',Georgia,'Times New Roman',serif"
-SANS = "'DM Sans',Helvetica,Arial,sans-serif"
+# Web-safe font stacks (Brand v2): Instrument Sans for UI/headings, IBM Plex Mono for
+# metadata/counts/dates, IBM Plex Serif italic (Georgia fallback) only for curator voice.
+SANS = "'Instrument Sans',Arial,sans-serif"
+MONO = "'IBM Plex Mono',Menlo,Consolas,monospace"
+VOICE = "'IBM Plex Serif',Georgia,serif"
 
 # Inline image budget (design/specs/email.md, "Posters").
 IMAGE_MAX_BYTES = 60 * 1024

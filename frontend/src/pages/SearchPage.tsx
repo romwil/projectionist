@@ -21,6 +21,10 @@ import {
 } from "../lib/beyondSearch";
 import { curatorDisplayName } from "../lib/curatorName";
 import {
+  evictDeletedItemsFromList,
+  subscribeLibraryItemsDeleted,
+} from "../lib/exploreHubCache.js";
+import {
   SEARCH_DEBOUNCE_MS,
   type SearchScopeId,
   availableSearchScopes,
@@ -119,6 +123,13 @@ export default function SearchPage() {
     setInputValue(urlQuery);
     setSettledQuery(urlQuery);
   }, [urlQuery]);
+
+  useEffect(() => {
+    return subscribeLibraryItemsDeleted((deleted) => {
+      setPrimaryItems((prev) => evictDeletedItemsFromList(prev, deleted));
+      setPlotItems((prev) => evictDeletedItemsFromList(prev, deleted));
+    });
+  }, []);
 
   // Load features, persona (for Ask <Curator>), and top genres once.
   useEffect(() => {

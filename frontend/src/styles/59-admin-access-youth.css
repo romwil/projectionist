@@ -224,6 +224,10 @@
   color: var(--muted);
 }
 
+.ay-inline-opts input[type="checkbox"] {
+  accent-color: var(--accent);
+}
+
 .ay-inline-opts select {
   height: 30px;
   padding: 0 8px;

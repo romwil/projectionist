@@ -44,6 +44,7 @@ import {
   libraryWatchTo,
   msFromScrubPct,
   playbackSrcForSeek,
+  playerStartPositionSec,
   playheadMsFromMedia,
   notePlayingBeforeHide,
   scrubPctFromMs,
@@ -139,10 +140,21 @@ test("an engine playlist lets hls.js paint WebVTT while Live stays off", () => {
 test("an engine start position reaches hls.js; without one hls.js keeps its default", () => {
   assert.equal("startPosition" in theaterHlsConfig(), false);
   assert.equal("startPosition" in theaterHlsConfig({ engine: true }), false);
+  assert.equal(theaterHlsConfig({ startPositionSec: 0 }).startPosition, 0);
   assert.equal(theaterHlsConfig({ engine: true, startPositionSec: 0 }).startPosition, 0);
   assert.equal(theaterHlsConfig({ engine: true, startPositionSec: 430 }).startPosition, 430);
   assert.equal("startPosition" in theaterHlsConfig({ startPositionSec: Number.NaN }), false);
   assert.equal("startPosition" in theaterHlsConfig({ startPositionSec: -1 }), false);
+});
+
+test("playerStartPositionSec pins engine offsets and Plex 0:00 starts, leaving Plex resumes alone", () => {
+  assert.equal(playerStartPositionSec({ engine: true, view_offset_ms: 90000 }), 90);
+  assert.equal(playerStartPositionSec({ engine: true, view_offset_ms: 0 }), 0);
+  assert.equal(playerStartPositionSec({ view_offset_ms: 0 }), 0);
+  assert.equal(playerStartPositionSec({}), 0);
+  assert.equal(playerStartPositionSec({ view_offset_ms: 754000 }), undefined);
+  assert.equal(playerStartPositionSec(null), undefined);
+  assert.equal(playerStartPositionSec(undefined), undefined);
 });
 
 test("theaterHlsConfig uses credentialed XHR (session cookies on proxy)", () => {
@@ -1091,21 +1103,22 @@ test("Start over on an engine remux starts at 0:00, not the EVENT playlist's liv
   const library = readFileSync(join(root, "../components/theater/LibraryPlayer.tsx"), "utf8");
   const theater = readFileSync(join(root, "../components/theater/TheaterPlayer.tsx"), "utf8");
 
-  // The engine session's offset (0 after Start over) is the stream's start.
-  assert.match(
-    library,
-    /startPositionSec=\{\s*session\?\.engine \? Math\.max\(0, Number\(session\.view_offset_ms\) \|\| 0\) \/ 1000 : undefined\s*\}/,
-  );
+  // Engine offsets and Plex 0:00 starts pin the stream's start via playerStartPositionSec.
+  assert.match(library, /startPositionSec=\{playerStartPositionSec\(session\)\}/);
   // hls.js gets it on the first attach; a recovery remount keeps the playhead.
   assert.match(
     theater,
     /hlsAttached && video\.currentTime > 0 \? video\.currentTime : startPositionRef\.current/,
   );
   assert.match(theater, /theaterHlsConfig\(\{ engine: playlistSubtitles, startPositionSec \}\)/);
-  // Native HLS (Safari) seeks to it on loadedmetadata.
+  // Native HLS (Safari) seeks to it on loadedmetadata and once on first playing if still past start.
   assert.match(
     theater,
     /Native HLS \(Safari\) has no startPosition[\s\S]*?video\.currentTime = start;/,
+  );
+  assert.match(
+    theater,
+    /onNativeFirstPlaying[\s\S]*?removeEventListener\("playing", onNativeFirstPlaying\)[\s\S]*?video\.currentTime - start > 1\.5[\s\S]*?video\.currentTime = start;/,
   );
 });
 

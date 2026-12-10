@@ -29,6 +29,7 @@ _TOKEN_PARAM = re.compile(r"(token=)[^&\s\"']+", re.IGNORECASE)
 _BEARER = re.compile(r"(Bearer\s+)\S+", re.IGNORECASE)
 _SK_PREFIX = re.compile(r"\bsk-[a-zA-Z0-9-]{10,}\b")
 _X_API_KEY = re.compile(r"(X-Api-Key:\s*)\S+", re.IGNORECASE)
+_PLEX_WEBHOOK_TOKEN = re.compile(r"(/api/webhooks/plex/)([^/\s?&#\"']+)", re.IGNORECASE)
 
 
 class _RedactionFilter(logging.Filter):
@@ -158,6 +159,7 @@ def sanitize_log_message(message: str) -> str:
     cleaned = _BEARER.sub(r"\1***", cleaned)
     cleaned = _SK_PREFIX.sub("sk-***", cleaned)
     cleaned = _X_API_KEY.sub(r"\1***", cleaned)
+    cleaned = _PLEX_WEBHOOK_TOKEN.sub(r"\1***", cleaned)
     return cleaned
 
 

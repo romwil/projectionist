@@ -125,7 +125,7 @@
 /* The page: header at the 30 px gutter, content up to 1150 px. */
 .admin-shell > .admin-main,
 .admin-shell[data-density="compact"] > .admin-main {
-  padding: 28px 40px 48px 30px;
+  padding: 28px 40px 72px 30px;
 }
 
 .admin-shell > .admin-main > * {
@@ -186,7 +186,7 @@
 
   .admin-shell > .admin-main,
   .admin-shell[data-density="compact"] > .admin-main {
-    padding: 20px 16px 40px;
+    padding: 20px 16px 64px;
   }
 
   .admin-shell .settings-page-title {
@@ -396,56 +396,9 @@
   align-items: center;
   gap: 10px;
   font-size: 13px;
+  font-weight: 600;
   color: var(--muted);
   cursor: pointer;
-  position: relative;
-}
-
-.hol-switch input {
-  position: absolute;
-  opacity: 0;
-  width: 40px;
-  height: 22px;
-  right: 0;
-  margin: 0;
-  cursor: pointer;
-}
-
-.hol-switch i {
-  position: relative;
-  width: 40px;
-  height: 22px;
-  border-radius: 11px;
-  background: var(--surface-raised);
-  box-shadow: inset 0 0 0 1px var(--border);
-  transition: background 0.15s ease;
-}
-
-.hol-switch i::after {
-  content: "";
-  position: absolute;
-  left: 3px;
-  top: 3px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--text);
-  transition: transform 0.15s ease;
-}
-
-.hol-switch input:checked + i {
-  background: var(--admin-on);
-  box-shadow: none;
-}
-
-.hol-switch input:checked + i::after {
-  transform: translateX(18px);
-  background: var(--ink-on-media);
-}
-
-.hol-switch input:focus-visible + i {
-  outline: 2px solid var(--accent-line);
-  outline-offset: 2px;
 }
 
 .hol-tabs {

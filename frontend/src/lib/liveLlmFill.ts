@@ -142,6 +142,40 @@ export function channelIsDefinedForLlmFill(channel: JsParam): boolean {
 }
 
 /**
+ * True when the household has a configured LLM (from GET /api/settings,
+ * GET /api/features, or verified connection certifications).
+ */
+export function isHouseholdLlmConfigured(settings: JsParam, certifications?: JsParam): boolean {
+  if (settings && typeof settings === "object") {
+    if (typeof settings.llm_configured === "boolean") {
+      return settings.llm_configured;
+    }
+    if (typeof settings.features?.llm_configured === "boolean") {
+      return settings.features.llm_configured;
+    }
+    if (typeof settings.features?.llm_enabled === "boolean") {
+      return settings.features.llm_enabled;
+    }
+    if (typeof settings.llm?.enabled === "boolean") {
+      return settings.llm.enabled;
+    }
+    if (typeof settings.services?.llm?.configured === "boolean") {
+      return settings.services.llm.configured;
+    }
+    if (
+      Boolean(settings.llm_api_key_set) ||
+      Boolean(String(settings.llm_api_key || "").trim())
+    ) {
+      return true;
+    }
+    if (String(settings.llm_provider || "").trim().toLowerCase() === "ollama") {
+      return true;
+    }
+  }
+  return Boolean(certifications?.llm?.certified);
+}
+
+/**
  * Admin nudge when LLM fill is on but coverage looks thin (no intent and few
  * non-flex titles). Owner should reopen curator chat.
  */

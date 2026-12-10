@@ -496,6 +496,7 @@ export default function TheaterPlayer({
     let hlsAttached = false;
     let attachTimer: ReturnType<typeof setTimeout> | null = null;
     let stallTimer: ReturnType<typeof setTimeout> | null = null;
+    let cleanupNativeHls: (() => void) | null = null;
     ignoreMediaPauseRef.current = true;
     onStatusRef.current?.("loading");
 
@@ -651,8 +652,21 @@ export default function TheaterPlayer({
       attachHls();
     } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
       ignoreMediaPauseRef.current = true;
-      video.src = src;
-      video.addEventListener("loadedmetadata", () => {
+      const onNativeFirstPlaying = () => {
+        video.removeEventListener("playing", onNativeFirstPlaying);
+        if (destroyed) return;
+        const start = Number(startPositionRef.current);
+        if (startPositionRef.current != null && Number.isFinite(start) && start >= 0) {
+          if (video.currentTime - start > 1.5) {
+            try {
+              video.currentTime = start;
+            } catch {
+              // Best-effort clamp if Safari still refuses to seek.
+            }
+          }
+        }
+      };
+      const onNativeLoadedMetadata = () => {
         if (!destroyed) {
           // Native HLS (Safari) has no startPosition: seek before playing.
           const start = Number(startPositionRef.current);
@@ -668,7 +682,14 @@ export default function TheaterPlayer({
           muteNativeSubs();
           startAutoplay();
         }
-      });
+      };
+      video.addEventListener("loadedmetadata", onNativeLoadedMetadata);
+      video.addEventListener("playing", onNativeFirstPlaying);
+      cleanupNativeHls = () => {
+        video.removeEventListener("loadedmetadata", onNativeLoadedMetadata);
+        video.removeEventListener("playing", onNativeFirstPlaying);
+      };
+      video.src = src;
     } else {
       onStatusRef.current?.("error");
     }
@@ -684,6 +705,7 @@ export default function TheaterPlayer({
       ignoreMediaPauseRef.current = true;
       if (attachTimer != null) window.clearTimeout(attachTimer);
       if (stallTimer != null) window.clearTimeout(stallTimer);
+      cleanupNativeHls?.();
       onAttachApiRef.current?.(null);
       video.textTracks?.removeEventListener?.("addtrack", muteNativeSubs);
       if (hlsRef.current) {

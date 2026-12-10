@@ -8,6 +8,7 @@ import {
   getFeatures,
 } from "../api/client";
 import BrandLamp from "../components/BrandLamp";
+import KitIcon from "../components/kit/KitIcon";
 import ProjectorIllustration from "../components/brand/ProjectorIllustration";
 import { resolveDefaultHome } from "../lib/defaultHome";
 import {
@@ -246,9 +247,7 @@ export default function DeviceLinkPage() {
                     data-testid="device-link-approve"
                     disabled={submitting || !isCompleteDeviceCode(code)}
                   >
-                    <span className="material-symbols-outlined" aria-hidden="true">
-                      verified_user
-                    </span>
+                    <KitIcon name="verified_user" size={18} />
                     {submitting ? "Approving…" : "Approve sign-in"}
                   </button>
                   <div className="auc-back-row">

@@ -308,6 +308,20 @@ async def lifespan(_app: FastAPI):
     manager = get_job_manager()
     logger.info("Startup: job manager ready")
 
+    try:
+        import threading
+
+        from projectionist.library.title_member_context import warm_playability_badge_index
+
+        threading.Thread(
+            target=warm_playability_badge_index,
+            args=(DATA_DIR,),
+            name="playability-badge-warm",
+            daemon=True,
+        ).start()
+    except Exception:  # noqa: BLE001
+        logger.exception("Startup: playability badge warm failed to start (continuing)")
+
     logger.info("Startup: ensuring seed data…")
     try:
         manager.db.ensure_seed_data()
@@ -1207,6 +1221,10 @@ def _mask_settings(settings: Settings) -> Dict[str, Any]:
         if field in {"mcp_api_key", "mcp_full_api_key"}:
             payload[f"{field}_hint"] = _secret_hint(str(raw or ""))
         payload[field] = ""
+    payload["llm_configured"] = bool(
+        str(settings.llm_api_key or "").strip()
+        or str(settings.llm_provider or "").strip().lower() == "ollama"
+    )
     seerr_payload = dict(payload.get("seerr") or {})
     seerr_payload["api_key_set"] = bool(settings.seerr.api_key)
     seerr_payload["api_key"] = ""
@@ -1347,7 +1365,12 @@ def _apply_youth_filters(filters, user):
     return apply_youth_gate_to_filters(filters, user=user, settings=_settings())
 
 
-register_webhook_routes(app, db_factory=_db, settings_factory=_settings)
+register_webhook_routes(
+    app,
+    db_factory=_db,
+    settings_factory=_settings,
+    data_dir_factory=lambda: DATA_DIR,
+)
 
 
 def _with_client_contract(payload: Dict[str, Any]) -> Dict[str, Any]:
@@ -1616,7 +1639,12 @@ def _scheduler_trigger_background(name: str) -> Dict[str, Any]:
     return scheduler.trigger_task_background(name)
 
 
-register_holidays_routes(app, db_factory=_db, settings_factory=_settings)
+register_holidays_routes(
+    app,
+    db_factory=_db,
+    settings_factory=_settings,
+    data_dir_factory=lambda: DATA_DIR,
+)
 register_weekly_letter_routes(app, db_factory=_db, settings_factory=_settings)
 register_household_message_routes(app, db_factory=_db, settings_factory=_settings)
 register_email_preview_routes(app, db_factory=_db, settings_factory=_settings)

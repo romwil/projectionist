@@ -13,6 +13,7 @@ import {
   validateInvite,
 } from "../api/client";
 import BrandLamp from "../components/BrandLamp";
+import KitIcon from "../components/kit/KitIcon";
 import ProjectorIllustration from "../components/brand/ProjectorIllustration";
 import { resolveDefaultHome } from "../lib/defaultHome";
 import {
@@ -401,9 +402,7 @@ export default function JoinPage() {
                   <div className="auj-inviter-meta">
                     {isYouth ? (
                       <span className="auj-badge auj-badge--youth" data-testid="join-youth-badge">
-                        <span className="material-symbols-outlined" aria-hidden="true">
-                          verified_user
-                        </span>
+                        <KitIcon name="verified_user" size={16} />
                         Youth account · Up to {invite?.youth_max_rating || "PG-13"}
                       </span>
                     ) : (
@@ -792,9 +791,7 @@ export default function JoinPage() {
                     {joined?.isYouth ? (
                       <div>
                         <span className="auj-badge auj-badge--youth">
-                          <span className="material-symbols-outlined" aria-hidden="true">
-                            verified_user
-                          </span>
+                          <KitIcon name="verified_user" size={16} />
                           Youth account · Up to {invite?.youth_max_rating || "PG-13"}
                         </span>
                       </div>

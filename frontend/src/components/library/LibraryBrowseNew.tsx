@@ -24,6 +24,10 @@ import {
   loadMediaBrowseColumns,
   saveMediaBrowseColumns,
 } from "../../lib/mediaBrowse.js";
+import {
+  evictDeletedItemsFromList,
+  subscribeLibraryItemsDeleted,
+} from "../../lib/exploreHubCache.js";
 import MediaListView from "../MediaListView";
 import { LibrarySegmented, LibrarySelect } from "./LibraryControls";
 import LibraryPosterCard from "./LibraryPosterCard";
@@ -158,6 +162,21 @@ export default function LibraryBrowseNew({ isOwner }: Props) {
     // stateKey stands in for the parsed filters (tab changes never reach here).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stateKey]);
+
+  useEffect(() => {
+    return subscribeLibraryItemsDeleted((deleted) => {
+      setResults((prev) => {
+        const nextItems = evictDeletedItemsFromList(prev.items, deleted);
+        if (nextItems === prev.items) return prev;
+        const removed = prev.items.length - nextItems.length;
+        return {
+          ...prev,
+          items: nextItems,
+          total: Math.max(nextItems.length, (Number(prev.total) || 0) - removed),
+        };
+      });
+    });
+  }, []);
 
   const loadMore = useCallback(() => {
     if (results.loading || results.loadingMore || !results.hasMore) return;

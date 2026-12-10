@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
 from pathlib import Path
 from typing import Any, Dict, Mapping, Optional, Tuple
 
@@ -318,6 +319,77 @@ def resolve_member_on_list(
     return False, None
 
 
+def _badge_from_report_row(row: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    resolution = str(row.get("resolution") or "").strip()
+    hdr_raw = str(row.get("hdr") or "").strip()
+    is_hdr = bool(row.get("video_hdr") or hdr_raw)
+    res_low = resolution.lower()
+    is_4k = ("4k" in res_low) or ("2160" in res_low)
+    if not (is_4k or is_hdr or resolution):
+        return None
+    return {
+        "is_4k": is_4k,
+        "is_hdr": is_hdr,
+        "resolution": resolution,
+        "hdr": hdr_raw or ("HDR" if is_hdr else ""),
+    }
+
+
+def _index_playability_report(report: Any) -> Dict[str, Optional[Dict[str, Any]]]:
+    """``rating_key -> badge`` from the first row for each key (profile order)."""
+    index: Dict[str, Optional[Dict[str, Any]]] = {}
+    if not isinstance(report, Mapping):
+        return index
+    for block in report.get("profiles") or []:
+        if not isinstance(block, Mapping):
+            continue
+        for row in block.get("titles") or []:
+            if not isinstance(row, Mapping):
+                continue
+            key = str(row.get("rating_key") or "").strip()
+            if key and key not in index:
+                index[key] = _badge_from_report_row(row)
+    return index
+
+
+# The playability report is tens of MB on a real library. Parsing it on every
+# Title detail request cost about a second each (twice per mini detail open), so
+# keep a small rating_key index and rebuild it only when the file changes.
+_BADGE_INDEX_LOCK = threading.Lock()
+_badge_index_cache: Optional[Tuple[str, int, int, Dict[str, Optional[Dict[str, Any]]]]] = None
+
+
+def _playability_badge_index(data_dir: Any) -> Optional[Dict[str, Optional[Dict[str, Any]]]]:
+    global _badge_index_cache
+    from projectionist.engine.playability import load_playability_report, report_path
+
+    path = report_path(Path(data_dir))
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    signature = (str(path), int(stat.st_mtime_ns), int(stat.st_size))
+    cached = _badge_index_cache
+    if cached is not None and cached[:3] == signature:
+        return cached[3]
+    with _BADGE_INDEX_LOCK:
+        cached = _badge_index_cache
+        if cached is not None and cached[:3] == signature:
+            return cached[3]
+        index = _index_playability_report(load_playability_report(Path(data_dir)))
+        _badge_index_cache = (*signature, index)
+        return index
+
+
+def warm_playability_badge_index(data_dir: Any) -> None:
+    """Build the badge index ahead of the first Title detail request. Never raises."""
+    try:
+        if data_dir:
+            _playability_badge_index(data_dir)
+    except Exception:  # noqa: BLE001 — warming is best effort
+        logger.debug("playability badge index warm failed", exc_info=True)
+
+
 def resolve_cached_playability_badges(
     data_dir: Any,
     rating_key: str,
@@ -327,39 +399,13 @@ def resolve_cached_playability_badges(
     if not key or not data_dir:
         return None
     try:
-        from projectionist.engine.playability import load_playability_report, report_path
-
-        if not report_path(Path(data_dir)).is_file():
-            return None
-        report = load_playability_report(Path(data_dir))
+        index = _playability_badge_index(data_dir)
     except Exception:
         logger.debug("resolve_cached_playability_badges failed", exc_info=True)
         return None
-    if not isinstance(report, Mapping):
+    if not index:
         return None
-
-    for block in report.get("profiles") or []:
-        if not isinstance(block, Mapping):
-            continue
-        for row in block.get("titles") or []:
-            if not isinstance(row, Mapping):
-                continue
-            if str(row.get("rating_key") or "").strip() != key:
-                continue
-            resolution = str(row.get("resolution") or "").strip()
-            hdr_raw = str(row.get("hdr") or "").strip()
-            is_hdr = bool(row.get("video_hdr") or hdr_raw)
-            res_low = resolution.lower()
-            is_4k = ("4k" in res_low) or ("2160" in res_low)
-            if not (is_4k or is_hdr or resolution):
-                return None
-            return {
-                "is_4k": is_4k,
-                "is_hdr": is_hdr,
-                "resolution": resolution,
-                "hdr": hdr_raw or ("HDR" if is_hdr else ""),
-            }
-    return None
+    return index.get(key)
 
 
 def attach_title_member_context(

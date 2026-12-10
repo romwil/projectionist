@@ -285,13 +285,26 @@ export function libraryBufferingCopy(health: JsParam) {
   return "";
 }
 
+/** Where the player should start in the attached playlist, or undefined to let hls.js choose. */
+export function playerStartPositionSec(
+  session: { engine?: boolean; view_offset_ms?: unknown } | null | undefined,
+): number | undefined {
+  if (!session) return undefined;
+  const raw = Number(session.view_offset_ms);
+  const offsetMs = Number.isFinite(raw) ? Math.max(0, raw) : 0;
+  if (session.engine) return offsetMs / 1000;
+  return offsetMs === 0 ? 0 : undefined;
+}
+
 export function theaterHlsConfig({
   engine = false,
   startPositionSec,
 }: { engine?: boolean; startPositionSec?: number } = {}) {
-  // An engine remux playlist is EVENT (no ENDLIST) while ffmpeg copies, so
-  // hls.js treats it as live and starts near the newest segment unless told
-  // where to start. That edge can be minutes in when Start over attaches.
+  // An engine remux playlist is EVENT (no ENDLIST) while ffmpeg copies, and a
+  // Plex transcode playlist grows the same way, so hls.js treats both as live
+  // and starts near the newest segment unless told where to start. That edge
+  // can be minutes in when Play or Start over attaches, so a Plex start from 0
+  // passes startPosition: 0 too.
   const start = Number(startPositionSec);
   return {
     ...(startPositionSec != null && Number.isFinite(start) && start >= 0

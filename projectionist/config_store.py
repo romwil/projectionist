@@ -49,6 +49,7 @@ ENV_TO_FIELD = {
     "LLM_EMBEDDING_MODEL": "llm_embedding_model",
     "LLM_EMBEDDING_BASE_URL": "llm_embedding_base_url",
     "PROJECTIONIST_WEBHOOK_SECRET": "webhook_secret",
+    "PROJECTIONIST_WEBHOOK_BASE_URL": "webhook_base_url",
     "PROJECTIONIST_ARRIVALS_POLL_MINUTES": "arrivals_poll_minutes",
     "PROJECTIONIST_ARRIVALS_EVENT_STREAM": "arrivals_event_stream",
     "PROJECTIONIST_MCP_API_KEY": "mcp_api_key",
@@ -963,6 +964,9 @@ class Settings:
     # Explicit allowlist: empty keeps all reported repairs owner-approved.
     auto_repair_issue_codes: list[str] = field(default_factory=list)
     webhook_secret: str = ""
+    webhook_base_url: str = ""
+    plex_webhook_registered_origin: str = ""
+    plex_webhook_registered_at: float = 0.0
     # Dual-mode MCP HTTP keys (PROJECTIONIST_MCP_* env).
     mcp_api_key: str = ""
     mcp_full_api_key: str = ""
@@ -1032,6 +1036,15 @@ class Settings:
                 "arrivals_new_episode_cards",
             }:
                 filtered[key] = _settings_flag(value, True)
+            elif key in {"webhook_base_url", "plex_webhook_registered_origin"}:
+                from projectionist.web.addresses import sanitize_stored_webhook_base_url
+
+                filtered[key] = sanitize_stored_webhook_base_url(str(value or ""))
+            elif key == "plex_webhook_registered_at":
+                try:
+                    filtered[key] = max(0.0, float(value or 0.0))
+                except (TypeError, ValueError):
+                    filtered[key] = 0.0
             elif key.endswith("_hours") or key in {"tv_page_size", "library_enrich_workers"}:
                 filtered[key] = int(value) if value is not None else value
             else:

@@ -5,6 +5,8 @@ export type ArrivalsSourceHealth = {
   count_24h: number;
   enabled?: boolean;
   configured?: boolean;
+  registered?: boolean;
+  registered_origin?: string;
 };
 
 export type ArrivalsHealthSummary = {

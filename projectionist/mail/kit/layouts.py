@@ -15,6 +15,8 @@ from projectionist.mail.kit.model import (
     HOUSE,
     MUTED,
     PERSONAL,
+    R_MD,
+    R_SM,
     Curator,
     Footer,
     HealthLine,
@@ -114,9 +116,9 @@ def _title_cell(item: Title, *, last: bool) -> c.Part:
     watch = c.text_link("Watch →", item.url)
     markup = (
         f'<td class="pj-stack" width="33%" valign="top" style="padding-right:{pad}">{poster.html}'
-        f'<div style="font-family:{c.SANS};font-size:16px;line-height:1.55;color:{c.TEXT};margin:10px 0 0">'
-        f'<span style="font-family:Georgia,serif;font-weight:600">{c.esc(item.title)}</span></div>'
-        + (f'<div style="font-family:{c.SANS};font-size:12px;line-height:1.55;color:{MUTED};margin:2px 0 6px">{c.esc(item.year)}</div>' if item.year else "")
+        f'<div class="pj-text" style="font-family:{c.SANS};font-size:15px;line-height:1.4;color:{c.TEXT};font-weight:700;margin:10px 0 0">'
+        f"{c.esc(item.title)}</div>"
+        + (f'<div class="pj-muted" style="font-family:{c.MONO};font-size:12px;line-height:1.55;color:{MUTED};margin:2px 0 6px">{c.esc(item.year)}</div>' if item.year else "")
         + reason.html
         + watch.html
         + "</td>"
@@ -128,20 +130,20 @@ def _title_cell(item: Title, *, last: bool) -> c.Part:
 
 
 def _compact_row(item: Title, *, poster_w: int = 44, poster_h: int = 66) -> c.Part:
-    poster = c.poster(item, width=poster_w, height=poster_h, radius=6)
+    poster = c.poster(item, width=poster_w, height=poster_h, radius=R_SM)
     detail = c.paragraph(item.detail, size=13, color=MUTED) if item.detail else c.Part("")
     aside = (
-        f'<td align="right" valign="middle"><div style="font-family:{c.SANS};font-size:13px;color:{MUTED}">{c.esc(item.aside)}</div></td>'
+        f'<td align="right" valign="middle"><div class="pj-muted" style="font-family:{c.MONO};font-size:12px;color:{MUTED}">{c.esc(item.aside)}</div></td>'
         if item.aside
         else ""
     )
     name = f"<b>{c.esc(item.label)}</b>"
     if item.url:
-        name = f'<a href="{c.esc(item.url)}" style="color:{c.TEXT};text-decoration:none"><b>{c.esc(item.label)}</b></a>'
+        name = f'<a class="pj-text" href="{c.esc(item.url)}" style="color:{c.TEXT};text-decoration:none"><b>{c.esc(item.label)}</b></a>'
     markup = (
         '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:10px"><tr>'
         f'<td width="{poster_w + 8}" valign="middle">{poster.html}</td>'
-        f'<td style="padding-left:12px" valign="middle"><div style="font-family:{c.SANS};font-size:15px;line-height:1.55;color:{c.TEXT}">{name}</div>{detail.html}</td>'
+        f'<td style="padding-left:12px" valign="middle"><div class="pj-text" style="font-family:{c.SANS};font-size:15px;line-height:1.55;color:{c.TEXT}">{name}</div>{detail.html}</td>'
         f"{aside}</tr></table>"
     )
     text = item.label + (f" · {item.detail}" if item.detail else "") + (f" · {item.aside}" if item.aside else "")
@@ -162,7 +164,7 @@ def letter(data: LetterData) -> Optional[RenderedEmail]:
 
     card = c.curator_card(data.curator)
     greet = c.heading(data.greeting, size=30)
-    opener = c.paragraph(data.curator.opener, color=MUTED) if data.curator.opener else c.Part("")
+    opener = c.paragraph(data.curator.opener, color=MUTED, voice=True) if data.curator.opener else c.Part("")
     rows.append(c.row(card.html + greet.html + opener.html))
     text.append("\n".join(x for x in (card.text, "", greet.text, opener.text) if x is not None))
 
@@ -204,12 +206,12 @@ def letter(data: LetterData) -> Optional[RenderedEmail]:
 
     if data.new_items or data.new_summary:
         strip = "".join(
-            f'<td style="padding-right:8px">{c.poster(item, width=96, height=144, radius=6).html}</td>'
+            f'<td style="padding-right:8px">{c.poster(item, width=96, height=144, radius=R_SM).html}</td>'
             for item in data.new_items[:5]
         )
         see = c.text_link("See them all →", data.new_url) if data.new_url else c.Part("")
         summary = (
-            f'<div style="font-family:{c.SANS};font-size:13px;line-height:1.55;color:{MUTED};margin:10px 0 0">'
+            f'<div class="pj-muted" style="font-family:{c.SANS};font-size:13px;line-height:1.55;color:{MUTED};margin:10px 0 0">'
             f"{c.esc(data.new_summary)} {see.html}</div>"
             if data.new_summary
             else ""
@@ -417,12 +419,12 @@ def one_title(data: OneTitleData) -> RenderedEmail:
         rows.append(
             c.row(
                 f'<img src="cid:{c.esc(data.backdrop_cid)}" width="536" alt="" '
-                'style="display:block;width:100%;max-width:536px;height:auto;border-radius:12px;border:0">'
+                f'style="display:block;width:100%;max-width:536px;height:auto;border-radius:{R_MD}px;border:0">'
             )
         )
 
     item = data.item
-    poster = c.poster(item, width=84, height=126, radius=8)
+    poster = c.poster(item, width=84, height=126, radius=R_SM)
     facts = c.paragraph(item.facts, size=13, color=MUTED, margin="0 0 10px") if item.facts else c.Part("")
     synopsis = c.paragraph(item.synopsis or item.reason, size=14, margin="0 0 16px") if (item.synopsis or item.reason) else c.Part("")
     play = c.button("Play in Projectionist", item.play_url or item.url)
@@ -518,7 +520,7 @@ def notice(data: NoticeData) -> RenderedEmail:
     if data.second_line:
         action_html += (
             ("&nbsp;&nbsp;" if action_html else "")
-            + f'<span style="font-family:{c.SANS};font-size:13px;color:{MUTED}">{c.esc(data.second_line)}</span>'
+            + f'<span class="pj-muted" style="font-family:{c.SANS};font-size:13px;color:{MUTED}">{c.esc(data.second_line)}</span>'
         )
         action_text.append(data.second_line)
     if action_html:

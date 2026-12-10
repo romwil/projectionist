@@ -1,6 +1,56 @@
 {
-  "generated_at": "2026-12-09T00:43:26Z",
+  "generated_at": "2026-12-10T00:21:55Z",
   "releases": [
+    {
+      "version": "1.50.1",
+      "date": "2026-12-09",
+      "summary": "Fixes for automatic Plex webhooks, Holiday Live channels, Live channel settings and refills, Admin switches and icons, and immediate rail updates after deleting media.",
+      "highlights": [
+        "**Automatic Plex webhook setup.** One click in Admin → Libraries registers Projectionist's webhook directly on your Plex account with a path-scoped secret token, so new arrivals land without manual copy-paste.",
+        "**Holiday Live channels built automatically.** Turning on \"Live carries a block for this holiday\" now creates, curates, and retires the matching Holiday Live channel alongside the seasonal rail.",
+        "**Cleaner Admin controls and instant rail cleanup.** Fixed Admin switches, Weather/Lobby checkboxes, inline SVG icons, Live channel LLM fill and 502 refill errors, and deleting a title from a mini detail drawer now removes it from rails right away."
+      ],
+      "sections": [
+        {
+          "title": "Added",
+          "bullets": [
+            "**Automatic Plex webhook configuration (#485).** Registers and removes the Projectionist webhook on the owner's Plex Pass account via `plex.tv/api/v2/user/webhooks`, adds path-token authentication (`POST /api/webhooks/plex/{token}`) with log redaction, and exposes one-click setup in Admin → Libraries.",
+            "**Curated Holiday Live channel lifecycle (#486).** Automatically creates, schedules, and retires a curated Holiday Live channel when \"Live carries a block for this holiday\" is enabled on a holiday."
+          ]
+        },
+        {
+          "title": "Fixed",
+          "bullets": [
+            "**Admin switches, icons, and Weather/Lobby controls (#487).** Replaced missing Material Symbols ligature text with inline SVG icons (`KitIcon`), unified Admin switches across Holidays, Youth review, and settings, removed the duplicate Lobby toggle label, and styled Weather narration controls.",
+            "**Live channel settings LLM toggle and refill 502 (#489).** Fixed \"Curator LLM fill\" appearing disabled when a household LLM is configured, fixed `LocalLineupClient.search_programs()` returning a bare list instead of a dict (which caused HTTP 502 on channel refill), and rebuilt the channel settings drawer with proper switches and spacing.",
+            "**Mini-detail deletion rail and cache eviction (#491).** Deleting media from the mini detail drawer or poster action menu now immediately evicts the item from mounted Explore/Library/Search/Tag rails, clears `projectionist.exploreHub.v1` session cache, and invalidates the server Explore hub cache."
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.50.0",
+      "date": "2026-12-09",
+      "summary": "A new look for Projectionist.",
+      "highlights": [
+        "**A new look for Projectionist.** Every screen now opens in the redesigned layout — calmer spacing, clearer controls, and one consistent shell across desktop, iPad, and phone.",
+        "**Your bell.** Updates, arrivals, and household activity now live together in one calm bell menu in the top bar.",
+        "**Mark watched by season.** Mark individual episodes or whole seasons watched right from a show's page with instant feedback."
+      ],
+      "sections": [
+        {
+          "title": "Changed",
+          "bullets": [
+            "**Redesigned interface launched for every member (#482, #483, #484, #488, #490).**",
+            "**Server (#482):** retired `ui_new_look` from `/api/features` and made `PATCH /api/auth/me` ignore it gracefully for one release.",
+            "**Watch player (#483):** made the redesigned player and OSD unconditional and retired the classic player controls.",
+            "**Shell & pages (#484):** removed the New look switch (`newLook.ts`, `useNewLook.ts`, `NewLookPanel.tsx`), unwrapped `[data-look=\"new\"]` CSS scoping, and renamed the redesigned pages to the plain page names while keeping all routes unchanged.",
+            "**Classic UI cleanup (#488):** deleted `components/classic/`, retired legacy status/chat chrome (`ChatWorkspace`, `StatusDock`, `UndoToast`), and removed orphaned classic stylesheets and rules.",
+            "**Tests & baselines (#490):** consolidated `*-new-look.spec.ts` Playwright specs into the plain screen specs and updated visual regression baselines to a single look."
+          ]
+        }
+      ]
+    },
     {
       "version": "1.49.1",
       "date": "2026-12-09",

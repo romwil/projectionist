@@ -86,6 +86,8 @@ const STATE_DOT: Record<string, string> = {
 export default function HolidaysPage() {
   const [items, setItems] = useState<any[]>([]);
   const [schedule, setSchedule] = useState<any[]>([]);
+  const [liveChannels, setLiveChannels] = useState<Record<string, any>>({});
+  const [liveChannelsEnabled, setLiveChannelsEnabled] = useState<boolean | null>(null);
   const [selectedId, setSelectedId] = useState<any | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [creating, setCreating] = useState(false);
@@ -108,6 +110,10 @@ export default function HolidaysPage() {
       const data = await listHolidays();
       setItems(data.items || []);
       setSchedule(data.schedule || []);
+      setLiveChannels(data.live_channels && typeof data.live_channels === "object" ? data.live_channels : {});
+      setLiveChannelsEnabled(
+        typeof data.live_channels_enabled === "boolean" ? data.live_channels_enabled : null,
+      );
       setStatus(null);
     } catch (error: unknown) {
       setStatus({ type: "error", message: (error as { message?: string }).message || "Could not load holidays." });
@@ -262,6 +268,7 @@ export default function HolidaysPage() {
 
   const shelfCount = Array.isArray(rail?.items) ? rail.items.length : 0;
   const windowRow = schedule.find((row) => row.id === selectedId);
+  const activeLiveChannel = !creating && selectedId ? liveChannels[selectedId] || null : null;
   const showForm = creating || (selected && tab !== "shelf");
 
   const datesFields = (
@@ -363,9 +370,31 @@ export default function HolidaysPage() {
         checked={Boolean(form.schedule_publish)}
         onChange={(v) => patchForm({ schedule_publish: v })}
         label="Live carries a block for this holiday"
-        help="When on, the daily seasonal task may publish this window to Explore and Live."
+        help="When on, Projectionist creates a curated Live channel for this holiday while its window is active."
         testId="holiday-schedule-toggle"
       />
+      {activeLiveChannel ? (
+        <p className="hol-hint" data-testid="holiday-live-channel-status">
+          Live channel active:{" "}
+          <strong>
+            {activeLiveChannel.number ? `Ch. ${activeLiveChannel.number} · ` : ""}
+            {activeLiveChannel.name}
+          </strong>
+          {activeLiveChannel.title_count
+            ? ` (${activeLiveChannel.title_count} ${activeLiveChannel.title_count === 1 ? "title" : "titles"})`
+            : ""}
+          {" · "}
+          <Link to="/live" data-testid="holiday-live-guide-link">
+            Open Live Guide
+          </Link>
+          .
+        </p>
+      ) : liveChannelsEnabled === false && form.schedule_publish ? (
+        <p className="hol-hint" data-testid="holiday-live-channel-status">
+          Live Channels is currently off — turn it on in{" "}
+          <Link to="/admin/live-channels">Live settings</Link> to air this holiday channel.
+        </p>
+      ) : null}
       <p className="hol-hint">
         Channel settings stay on{" "}
         <Link to="/admin/live-channels" data-testid="holiday-live-link">
@@ -475,15 +504,17 @@ export default function HolidaysPage() {
                 </span>
                 <label className="hol-switch" data-testid="holiday-enabled-toggle">
                   <span>{form.enabled ? "On" : "Off"}</span>
-                  <input
-                    id="holiday-enabled"
-                    type="checkbox"
-                    role="switch"
-                    checked={Boolean(form.enabled)}
-                    aria-label={`Show ${selected.name} on Explore`}
-                    onChange={(event) => void handleEnabled(event.target.checked)}
-                  />
-                  <i aria-hidden="true" />
+                  <span className="kit-switch">
+                    <input
+                      id="holiday-enabled"
+                      type="checkbox"
+                      role="switch"
+                      checked={Boolean(form.enabled)}
+                      aria-label={`Show ${selected.name} on Explore`}
+                      onChange={(event) => void handleEnabled(event.target.checked)}
+                    />
+                    <span className="kit-switch-track" aria-hidden="true" />
+                  </span>
                 </label>
               </div>
               <div className="hol-tabs" role="tablist" aria-label="Holiday sections">

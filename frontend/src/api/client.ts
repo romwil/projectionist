@@ -3217,6 +3217,42 @@ export async function getAdminHealthSummary() {
   return api("/admin/health/summary");
 }
 
+export type PlexWebhookStatus = {
+  plex_connected: boolean;
+  plex_pass_webhooks: boolean | null;
+  registered: boolean;
+  registered_origin: string;
+  suggested_base_url: string;
+  has_secret: boolean;
+  last_seen_at: number | null;
+  registered_at: number | null;
+  error?: string;
+};
+
+/** Owner: inspect Plex webhook registration status and suggested LAN address. */
+export async function getPlexWebhookStatus(): Promise<PlexWebhookStatus> {
+  return (await api("/admin/plex-webhook/status")) as unknown as PlexWebhookStatus;
+}
+
+/** Owner: register or update the Projectionist webhook on the owner's Plex account. */
+export async function registerPlexWebhook(baseUrl?: string): Promise<PlexWebhookStatus> {
+  const payload: JsonObject = {};
+  if (typeof baseUrl === "string" && baseUrl.trim()) {
+    payload.base_url = baseUrl.trim();
+  }
+  return (await api("/admin/plex-webhook/register", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  })) as unknown as PlexWebhookStatus;
+}
+
+/** Owner: remove only Projectionist's webhook from the owner's Plex account. */
+export async function deletePlexWebhook(): Promise<PlexWebhookStatus> {
+  return (await api("/admin/plex-webhook", {
+    method: "DELETE",
+  })) as unknown as PlexWebhookStatus;
+}
+
 /** Owner: Overview rollup — stewardship + Monday checklists, secrets card, needs attention. */
 export async function getOwnerOpsOverview() {
   return api("/admin/ops/overview");

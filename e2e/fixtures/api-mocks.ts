@@ -296,6 +296,23 @@ export async function mockCuratorApis(page: Page) {
     return;
   }
 
+  await page.route("**/api/admin/plex-webhook/status", async (route: Route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        plex_connected: false,
+        plex_pass_webhooks: null,
+        registered: false,
+        registered_origin: "",
+        suggested_base_url: "",
+        has_secret: false,
+        last_seen_at: null,
+        registered_at: null,
+      }),
+    });
+  });
+
   await page.route("**/api/chat/threads**", async (route: Route) => {
     const request = route.request();
     const url = new URL(request.url());

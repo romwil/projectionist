@@ -413,7 +413,10 @@ def snapshot_if_scheduled(
     channels_doc = doc.get("channels") if isinstance(doc.get("channels"), Mapping) else {}
     if not channels_doc:
         return None
-    from projectionist.live_channels.airing_why import enrich_channels_with_airing_why
+    from projectionist.live_channels.airing_why import (
+        enrich_channels_with_airing_why,
+        station_airing_why,
+    )
     from projectionist.live_channels.guide import (
         DUAL_WATCH_HINT,
         _channel_row_from_guide,
@@ -459,6 +462,13 @@ def snapshot_if_scheduled(
         notice = str(channel.get("library_repeat_note") or "").strip()
         if notice:
             row["pool_notice"] = notice
+        if str(channel.get("source") or "").strip().lower() == "holiday":
+            row["source"] = "holiday"
+            if channel.get("holiday_id"):
+                row["holiday_id"] = str(channel.get("holiday_id"))
+            why = station_airing_why(settings, cid, meta=channel)
+            if why:
+                row["airing_why"] = why
         rows.append(row)
     _sort_channels(rows)
     ceiling = str(youth_max_rating or "").strip()
@@ -496,29 +506,30 @@ def admin_channel_rows(settings: Any, doc: Mapping[str, Any]) -> List[Dict[str, 
         if not isinstance(channel, Mapping):
             continue
         craft = station_craft_snapshot(settings, str(cid))
-        rows.append(
-            {
-                "id": str(cid),
-                "name": channel.get("name"),
-                "number": channel.get("number"),
-                "has_continuity": False,
-                "filler_collections_count": 0,
-                "guide_flex_title": str(channel.get("guide_flex_title") or ""),
-                "media_scope": resolve_media_scope(settings, channel_id=str(cid), default="both"),
-                "subtitles_enabled": resolve_subtitles_enabled(settings, channel_id=str(cid)),
-                "source": craft.get("source") or "",
-                "motif": craft.get("motif") or "",
-                "cluster_tag": craft.get("cluster_tag") or "",
-                "collection_id": craft.get("collection_id") or "",
-                "collection_title": craft.get("collection_title") or "",
-                "programming_mode": craft.get("programming_mode") or "",
-                "craft_filters": dict(craft.get("craft_filters") or {}),
-                "youth_safe": bool(craft.get("youth_safe")),
-                "queue_pad": dict(craft.get("queue_pad") or {}),
-                "llm_fill": bool(craft.get("llm_fill")),
-                "llm_fill_intent": str(craft.get("llm_fill_intent") or "").strip(),
-            }
-        )
+        row: Dict[str, Any] = {
+            "id": str(cid),
+            "name": channel.get("name"),
+            "number": channel.get("number"),
+            "has_continuity": False,
+            "filler_collections_count": 0,
+            "guide_flex_title": str(channel.get("guide_flex_title") or ""),
+            "media_scope": resolve_media_scope(settings, channel_id=str(cid), default="both"),
+            "subtitles_enabled": resolve_subtitles_enabled(settings, channel_id=str(cid)),
+            "source": craft.get("source") or str(channel.get("source") or ""),
+            "motif": craft.get("motif") or str(channel.get("holiday_theme") or ""),
+            "cluster_tag": craft.get("cluster_tag") or "",
+            "collection_id": craft.get("collection_id") or "",
+            "collection_title": craft.get("collection_title") or "",
+            "programming_mode": craft.get("programming_mode") or "",
+            "craft_filters": dict(craft.get("craft_filters") or {}),
+            "youth_safe": bool(craft.get("youth_safe")),
+            "queue_pad": dict(craft.get("queue_pad") or {}),
+            "llm_fill": bool(craft.get("llm_fill")),
+            "llm_fill_intent": str(craft.get("llm_fill_intent") or "").strip(),
+        }
+        if channel.get("holiday_id"):
+            row["holiday_id"] = str(channel.get("holiday_id"))
+        rows.append(row)
     rows.sort(
         key=lambda row: (
             int(row["number"]) if str(row.get("number") or "").lstrip("-").isdigit() else 10**9,
