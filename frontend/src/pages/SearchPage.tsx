@@ -616,7 +616,10 @@ export default function SearchPage() {
                     </Link>
                     <div className="sr-top-match__body">
                       <div className="sr-top-match__kicker">Top match · in your library</div>
-                      <h2 className="sr-top-match__title">
+                      <h2
+                        className="sr-top-match__title"
+                        title={String(split.topMatch.title || "")}
+                      >
                         <Link
                           to={titleDetailTo(split.topMatch, location) || "/library"}
                           className="sr-top-match__title-link"

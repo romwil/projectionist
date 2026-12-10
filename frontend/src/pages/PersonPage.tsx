@@ -261,7 +261,7 @@ function PersonPageContent() {
           <p className="pp-eyebrow" data-testid="person-departments">
             {departments}
           </p>
-          <h1 className="pp-name" data-testid="person-name">
+          <h1 className="pp-name" data-testid="person-name" title={name}>
             {name}
           </h1>
           {facts.length ? (

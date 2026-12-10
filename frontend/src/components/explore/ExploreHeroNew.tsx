@@ -155,13 +155,27 @@ export default function ExploreHeroNew({
           )}
         </div>
 
-        <h2 className="ex-hero-title" data-testid="ex-hero-title">
+        <h2
+          className="ex-hero-title"
+          data-testid="ex-hero-title"
+          title={String(item?.title || "Untitled")}
+        >
           {String(item?.title || "Untitled")}
         </h2>
 
         {facts ? (
           <p className="ex-hero-facts" data-testid="ex-hero-facts">
-            {facts}
+            {facts.split(" · ").map((part, idx) => {
+              const isMono = /^(\d{4}|TMDB\s|4K|HDR|TV-|PG|R\b|G\b|NC-17|NR\b|S\d+\s*E\d+)/i.test(
+                part.trim(),
+              );
+              return (
+                <span key={`${idx}-${part}`}>
+                  {idx > 0 ? " · " : ""}
+                  <span className={isMono ? "ex-hero-fact-mono" : undefined}>{part}</span>
+                </span>
+              );
+            })}
           </p>
         ) : null}
 

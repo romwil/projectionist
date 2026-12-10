@@ -536,7 +536,7 @@ function EpisodeDetailPageContent() {
           <p className="epd-no" data-testid="episode-detail-code">
             {episodeEyebrow(season, number)}
           </p>
-          <h1 className="epd-title" data-testid="episode-detail-title">
+          <h1 className="epd-title" data-testid="episode-detail-title" title={title}>
             {title}
           </h1>
           <div className="td-facts epd-facts" data-testid="episode-detail-facts">
@@ -567,7 +567,19 @@ function EpisodeDetailPageContent() {
                 <span className="material-symbols-outlined td-btn-icon" aria-hidden="true">
                   play_arrow
                 </span>
-                <span className="td-btn-primary-label">{resumeLabel(resume)}</span>
+                <span className="td-btn-primary-label">
+                  {(() => {
+                    const label = resumeLabel(resume);
+                    if (!resume || !label.includes(" · ")) return label;
+                    const parts = label.split(" · ");
+                    return (
+                      <>
+                        <span>{parts[0]} · </span>
+                        <span className="td-btn-time">{parts.slice(1).join(" · ")}</span>
+                      </>
+                    );
+                  })()}
+                </span>
                 {resume && pct > 0 ? (
                   <span className="td-resume-bar" aria-hidden="true">
                     <span className="td-resume-bar-fill" style={{ width: `${pct}%` }} />

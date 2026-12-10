@@ -53,9 +53,11 @@
 
 .lib-tab-count {
   margin-left: 4px;
+  font-family: var(--pj-font-mono);
+  font-variant-numeric: tabular-nums;
   font-style: normal;
   font-size: var(--text-xs);
-  color: var(--muted);
+  color: var(--pj-text2);
 }
 
 /* ---- filter row ---- */
@@ -70,27 +72,27 @@
 .lib-lseg {
   display: inline-flex;
   padding: 3px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  border-radius: var(--pj-r2);
+  background: var(--pj-s2);
+  box-shadow: inset 0 0 0 1px var(--pj-line);
 }
 
 .lib-lseg-option {
   padding: 6px 14px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--pj-r1);
   background: none;
   font: inherit;
   font-size: var(--text-sm);
-  color: var(--muted);
+  color: var(--pj-text2);
   cursor: pointer;
 }
 
 .lib-lseg-option.is-on {
-  background: var(--surface-raised);
-  color: var(--text);
+  background: var(--pj-s1);
+  color: var(--pj-text);
   font-weight: 600;
-  box-shadow: inset 0 0 0 1px var(--border);
+  box-shadow: inset 0 0 0 1px var(--pj-field);
 }
 
 .lib-lseg-option:focus-visible {
@@ -103,10 +105,10 @@
   display: inline-flex;
   align-items: center;
   height: 36px;
-  border-radius: var(--radius);
-  box-shadow: inset 0 0 0 1px var(--border);
+  border-radius: var(--pj-r2);
+  box-shadow: inset 0 0 0 1px var(--pj-field);
   font-size: var(--text-sm);
-  color: var(--text);
+  color: var(--pj-text);
 }
 
 .lib-dd.is-set {
@@ -171,8 +173,10 @@
 
 .lib-count {
   margin-left: auto;
+  font-family: var(--pj-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--text-sm);
-  color: var(--muted);
+  color: var(--pj-text2);
 }
 
 .lib-sort {
@@ -180,8 +184,8 @@
   display: inline-flex;
   align-items: center;
   height: 36px;
-  border-radius: var(--radius);
-  box-shadow: inset 0 0 0 1px var(--border);
+  border-radius: var(--pj-r2);
+  box-shadow: inset 0 0 0 1px var(--pj-field);
 }
 
 .lib-sort-select {
@@ -189,23 +193,23 @@
   height: 100%;
   padding: 0 calc(var(--space-3) + 20px) 0 var(--space-4);
   border: 0;
-  border-radius: var(--radius);
+  border-radius: var(--pj-r2);
   background: transparent;
   font: inherit;
   font-size: var(--text-sm);
-  color: var(--text);
+  color: var(--pj-text);
   cursor: pointer;
 }
 
 .lib-sort-select option {
-  background: var(--surface-raised);
+  background: var(--pj-s2);
 }
 
 .lib-sort-chevron {
   position: absolute;
   right: var(--space-2);
   font-size: 18px;
-  color: var(--muted);
+  color: var(--pj-text2);
   pointer-events: none;
 }
 
@@ -225,10 +229,10 @@
   width: 36px;
   height: 36px;
   border: 0;
-  border-radius: var(--radius-round);
+  border-radius: var(--pj-r2);
   background: none;
-  color: var(--muted);
-  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--pj-text2);
+  box-shadow: inset 0 0 0 1px var(--pj-field);
   cursor: pointer;
 }
 
@@ -239,9 +243,9 @@
   z-index: var(--z-overlay);
   min-width: 180px;
   padding: var(--space-2);
-  border-radius: var(--radius-lg);
-  background: var(--surface-raised);
-  box-shadow: var(--shadow-3), inset 0 0 0 1px var(--border);
+  border-radius: var(--pj-r3);
+  background: var(--pj-s2);
+  box-shadow: var(--shadow-3), inset 0 0 0 1px var(--pj-field);
 }
 
 .lib-more-item {
@@ -251,11 +255,11 @@
   height: 40px;
   padding: 0 var(--space-3);
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--pj-r1);
   background: none;
   font: inherit;
   font-size: var(--text-md);
-  color: var(--text);
+  color: var(--pj-text);
   text-align: left;
   text-decoration: none;
   cursor: pointer;
@@ -392,10 +396,10 @@
   justify-content: center;
   width: 22px;
   height: 22px;
-  border-radius: var(--radius-round);
-  background: color-mix(in srgb, var(--bg) 80%, transparent);
-  color: var(--accent-ink);
-  box-shadow: inset 0 0 0 1px var(--border);
+  border-radius: var(--pj-r1);
+  background: color-mix(in srgb, var(--pj-bg) 82%, transparent);
+  color: var(--pj-ink);
+  box-shadow: inset 0 0 0 1px var(--pj-field);
 }
 
 .lib-card-check .material-symbols-outlined {
@@ -411,7 +415,7 @@
   height: 3px;
   overflow: hidden;
   border-radius: 0 0 var(--pj-r2) var(--pj-r2);
-  background: color-mix(in srgb, var(--bg) 60%, transparent);
+  background: color-mix(in srgb, var(--pj-bg) 60%, transparent);
 }
 
 .lib-card-progress > span {
@@ -421,6 +425,7 @@
 }
 
 .lib-card-title {
+  font-family: var(--pj-font-ui);
   font-size: var(--text-sm);
   font-weight: 600;
   line-height: 1.3;
@@ -430,25 +435,24 @@
 }
 
 .lib-card-year {
+  font-family: var(--pj-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--text-xs);
-  color: var(--muted);
+  color: var(--pj-text2);
 }
 
 .lib-skeleton {
   border-radius: var(--pj-r2);
-  background: var(--surface-2);
-  animation: lib-pulse 1.4s ease-in-out infinite;
-}
-
-@keyframes lib-pulse {
-  50% {
-    opacity: 0.55;
-  }
+  border: 1px solid var(--pj-line);
+  background: linear-gradient(110deg, var(--pj-s1) 30%, var(--pj-s2) 50%, var(--pj-s1) 70%);
+  background-size: 200% 100%;
+  animation: pj-poster-sheen 1.6s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .lib-skeleton {
     animation: none;
+    background: var(--pj-s2);
   }
 }
 
@@ -552,9 +556,9 @@
   max-height: 85vh;
   overflow-y: auto;
   padding: var(--space-5) var(--margin-mobile) calc(var(--space-6) + env(safe-area-inset-bottom, 0px));
-  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  background: var(--surface-raised);
-  box-shadow: var(--shadow-3), inset 0 0 0 1px var(--border);
+  border-radius: var(--pj-r3) var(--pj-r3) 0 0;
+  background: var(--pj-s1);
+  box-shadow: var(--shadow-3), inset 0 0 0 1px var(--pj-line);
 }
 
 .lib-sheet-head {
@@ -566,9 +570,9 @@
 
 .lib-sheet-head h2 {
   margin: 0;
-  font-family: var(--font-display);
+  font-family: var(--pj-font-ui);
   font-size: var(--text-lg);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .lib-sheet-close {
@@ -578,9 +582,9 @@
   width: 40px;
   height: 40px;
   border: 0;
-  border-radius: var(--radius-round);
+  border-radius: var(--pj-r2);
   background: none;
-  color: var(--muted);
+  color: var(--pj-text2);
   cursor: pointer;
 }
 
