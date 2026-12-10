@@ -55,9 +55,9 @@
 
 .profile-identity-name {
   margin: 0;
-  font-family: var(--font-display);
-  font-size: 22px;
-  font-weight: 600;
+  font-family: var(--pj-font-ui);
+  font-size: 20px;
+  font-weight: 700;
   color: var(--text);
 }
 
@@ -96,9 +96,9 @@
   border-radius: 50%;
   background: var(--accent-soft);
   color: var(--accent-ink);
-  font-family: var(--font-display);
-  font-size: 20px;
-  font-weight: 600;
+  font-family: var(--pj-font-ui);
+  font-size: 18px;
+  font-weight: 700;
 }
 
 .profile-curator-name {
@@ -110,7 +110,7 @@
 
 .profile-curator-note {
   margin: 12px 0 14px;
-  font-family: var(--font-display);
+  font-family: var(--pj-font-voice);
   font-style: italic;
   font-size: 14px;
   color: var(--text);

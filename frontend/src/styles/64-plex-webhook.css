@@ -2,9 +2,9 @@
 .arrivals-webhook-setup {
   margin: 0 20px 14px 68px;
   padding: 12px 14px;
-  border-radius: 10px;
+  border-radius: var(--pj-r2);
   background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  box-shadow: inset 0 0 0 1px var(--pj-line);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -67,7 +67,7 @@
 }
 
 .arrivals-webhook-feedback--error {
-  color: var(--danger-ink, #e05252);
+  color: var(--danger-ink, var(--pj-err));
 }
 
 @media (max-width: 680px) {

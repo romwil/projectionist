@@ -14,10 +14,11 @@
 .klc-head h1,
 .klc-head h2 {
   margin: 0;
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: clamp(28px, 3vw, 38px);
-  line-height: 1.08;
+  font-family: var(--pj-font-display);
+  font-weight: 700;
+  font-size: clamp(32px, 3vw, 40px);
+  line-height: 0.98;
+  letter-spacing: 0.005em;
   color: var(--text);
 }
 
@@ -112,11 +113,12 @@
   display: inline-flex;
   align-items: center;
   height: 24px;
-  padding: 0 10px;
-  border-radius: var(--radius-pill, 999px);
+  padding: 0 9px;
+  border-radius: var(--pj-r1);
   background: var(--surface-2);
   color: var(--muted);
-  font-size: 12px;
+  font-family: var(--pj-font-mono);
+  font-size: 11.5px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -132,8 +134,8 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 11px;
-  border-radius: var(--radius-pill, 999px);
+  padding: 4px 10px;
+  border-radius: var(--pj-r1);
   background: var(--surface-2);
   color: var(--text);
   font-size: 13px;
@@ -141,8 +143,9 @@
 
 .klc-tagc i {
   font-style: normal;
+  font-family: var(--pj-font-mono);
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11.5px;
 }
 
 .klc-tbl-wrap {
@@ -154,6 +157,7 @@
   width: 100%;
   border-collapse: collapse;
   font-size: 14px;
+  font-variant-numeric: tabular-nums;
 }
 
 .klc-tbl th {
@@ -164,12 +168,12 @@
   color: var(--muted);
   font-weight: 600;
   padding: 10px 18px;
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--pj-line);
 }
 
 .klc-tbl td {
   padding: 12px 18px;
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--pj-line);
   vertical-align: middle;
   color: var(--text);
 }
@@ -190,23 +194,23 @@
   gap: 10px;
   align-items: center;
   padding: 14px 20px;
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--pj-line);
 }
 
 .klc-ptabs {
   display: inline-flex;
   gap: 4px;
   padding: 3px;
-  border-radius: var(--radius-pill, 999px);
+  border-radius: var(--pj-r2);
   background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  box-shadow: inset 0 0 0 1px var(--pj-line);
 }
 
 .klc-ptabs button {
   height: 30px;
   padding: 0 13px;
   border: 0;
-  border-radius: var(--radius-pill, 999px);
+  border-radius: var(--pj-r1);
   background: transparent;
   color: var(--muted);
   font: inherit;
@@ -225,7 +229,7 @@
 .klc-sel {
   height: 36px;
   padding: 0 12px;
-  border-radius: 10px;
+  border-radius: var(--pj-r2);
   border: 1px solid var(--border-field);
   background: var(--surface-2);
   color: var(--text);
@@ -237,7 +241,7 @@
   width: 100%;
   min-height: 76px;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: var(--pj-r2);
   border: 1px solid var(--border-field);
   background: var(--surface-2);
   color: var(--text);
@@ -252,12 +256,13 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 12.5px;
+  font-family: var(--pj-font-mono);
+  font-size: 12px;
   color: var(--muted);
 }
 
 .klc-lg2 {
-  font-family: var(--font-mono);
+  font-family: var(--pj-font-mono);
   font-size: 12.5px;
   line-height: 1.8;
   list-style: none;
@@ -374,7 +379,7 @@
 
 .klc-quote {
   display: block;
-  font-family: var(--font-display);
+  font-family: var(--pj-font-voice);
   font-style: italic;
   font-size: 14.5px;
   line-height: 1.5;
@@ -394,7 +399,7 @@
 .klc-sample-quote {
   margin: 0;
   padding: 10px 20px 18px;
-  font-family: var(--font-display);
+  font-family: var(--pj-font-voice);
   font-style: italic;
   font-size: 17px;
   line-height: 1.55;
