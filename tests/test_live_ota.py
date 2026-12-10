@@ -440,8 +440,11 @@ class RouteTests(unittest.TestCase):
             "PROJECTIONIST_SETUP_STATE": "active",
         }
         os.environ.update(self._env)
+        from projectionist.web.jobs import reset_job_manager_for_tests
+
         clear_session_secret_cache()
         clear_rate_limits()
+        reset_job_manager_for_tests()  # it caches the previous test's database
         import projectionist.web.app as app_mod
 
         self.app_mod = importlib.reload(app_mod)
@@ -486,6 +489,73 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(refused.status_code, 400)
         settings = self.client.patch("/api/admin/live-ota/settings", json={"max_concurrent_streams": 3})
         self.assertEqual(settings.json()["live_ota"]["max_concurrent_streams"], 3)
+
+
+    def test_blended_guide_and_sources(self) -> None:
+        self.assertEqual(self.client.get("/api/live/sources").json()["sources"], [])
+        self._enable()
+        self.client.post("/api/admin/live-ota/tuners", json={"address": self.tuner.host})
+        sources = self.client.get("/api/live/sources").json()["sources"]
+        ota = next(s for s in sources if s["id"] == "ota")
+        self.assertEqual(ota["icon"], "settings_input_antenna")
+        self.assertGreater(ota["channel_count"], 0)
+        guide = self.client.get("/api/live-channels/guide?hours=3").json()
+        self.assertTrue(guide["enabled"])
+        self.assertIn("ota", guide["sources"])
+        row = guide["channels"][0]
+        self.assertEqual(row["source"], "ota")
+        self.assertIsInstance(row["number"], int)
+        self.assertEqual(row["programs"][0]["title"], "Live broadcast")
+        only_stations = self.client.get("/api/live-channels/guide?sources=projectionist").json()
+        self.assertEqual(only_stations["channels"], [])
+        on_now = self.client.get("/api/live-channels/on-now?sources=ota").json()
+        self.assertEqual(on_now["count"], len(on_now["channels"]))
+        self.assertNotIn("programs", on_now["channels"][0])
+        admin = self.client.get("/api/admin/live-ota/channels").json()
+        self.assertEqual(admin["number_clashes"], [])
+
+    def test_tune_routes_ota_through_the_hub(self) -> None:
+        import projectionist.live_ota.hub as hub_mod
+
+        sys.path.insert(0, str(Path(__file__).parent))
+        from test_live_ota_hub import FakeEncoder, FakeReader
+
+        hub_mod._HUB = hub_mod.StreamHub(
+            Path(self._tmp.name) / "live_ota" / "sessions",
+            open_source=FakeReader,
+            spawn_encoder=FakeEncoder,
+            sleep=lambda _s: None,
+            start_threads=False,
+        )
+        try:
+            self._enable()
+            self.client.post("/api/admin/live-ota/tuners", json={"address": self.tuner.host})
+            channel = self.client.get("/api/admin/live-ota/channels").json()["channels"][0]["id"]
+            tuned = self.client.post("/api/live-channels/tune", json={"channel_id": channel})
+            self.assertEqual(tuned.status_code, 200, tuned.text)
+            body = tuned.json()
+            self.assertEqual(body["source"], "ota")
+            self.assertTrue(body["stream_url"].startswith(f"/api/live-ota/streams/{body['session_id']}/"))
+            self.assertNotIn("auto/v", tuned.text)
+            playlist = self.client.get(body["stream_url"])
+            self.assertEqual(playlist.status_code, 200)
+            self.assertIn("no-store", playlist.headers["cache-control"])
+            wrong = body["stream_url"].replace(body["token"], "nope")
+            self.assertEqual(self.client.get(wrong).status_code, 404)
+            streams = self.client.get("/api/admin/live-ota/streams").json()
+            self.assertEqual(streams["encoders"], 1)
+            subs = self.client.get(f"/api/live-channels/channels/{channel}/subtitles").json()
+            self.assertTrue(subs["embedded_cea608"])
+            left = self.client.post(
+                f"/api/live-ota/streams/{body['session_id']}/leave", json={"token": body["token"]}
+            )
+            self.assertTrue(left.json()["left"])
+            self.assertEqual(self.client.get(body["stream_url"]).status_code, 404)
+            self._enable(False)
+            off = self.client.post("/api/live-channels/tune", json={"channel_id": channel})
+            self.assertEqual(off.status_code, 404)
+        finally:
+            hub_mod._HUB = None
 
 
 if __name__ == "__main__":

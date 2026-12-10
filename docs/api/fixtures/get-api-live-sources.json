@@ -1,0 +1,9 @@
+{
+  "body": {
+    "sources": []
+  },
+  "content_type": "application/json",
+  "method": "GET",
+  "path": "/api/live/sources",
+  "status": 200
+}

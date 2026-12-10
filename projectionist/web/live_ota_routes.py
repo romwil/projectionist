@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from projectionist.config_store import Settings, save_settings
@@ -21,7 +22,7 @@ from projectionist.live_ota.addresses import AddressNotAllowed
 from projectionist.live_ota.drivers import DriverError
 from projectionist.live_ota.service import AdoptError, TunerNotFound, get_service
 from projectionist.security_audit import audit
-from projectionist.web.auth import require_role
+from projectionist.web.auth import get_current_user_dep, require_role
 
 logger = logging.getLogger(__name__)
 
@@ -188,7 +189,15 @@ def live_ota_start_scan(tuner_id: str, user=Depends(require_role("owner"))) -> D
     _require_enabled()
     _tuner_or_404(tuner_id)
     try:
-        job = get_service().start_scan(_db(), tuner_id, data_dir=DATA_DIR)
+        from projectionist.live_ota.hub import peek_hub
+
+        hub = peek_hub()
+        job = get_service().start_scan(
+            _db(),
+            tuner_id,
+            data_dir=DATA_DIR,
+            on_start=(lambda: hub.stop_for_tuner(tuner_id)) if hub else None,
+        )
     except (DriverError, TunerNotFound) as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
     audit(_db(), "live_ota.scan", actor_id=user.id, target_id=tuner_id)
@@ -248,6 +257,7 @@ def live_ota_channels(user=Depends(require_role("owner"))) -> Dict[str, Any]:
     channels = [_admin_channel(c) for c in store.list_channels(_db())]
     return {
         "channels": channels,
+        "number_clashes": _number_clashes(channels),
         "counts": {
             "total": len(channels),
             "on": sum(1 for c in channels if c["enabled"] and c["state"] == "ok"),
@@ -255,6 +265,23 @@ def live_ota_channels(user=Depends(require_role("owner"))) -> Dict[str, Any]:
             "unavailable": sum(1 for c in channels if c["state"] == "unavailable"),
         },
     }
+
+
+def _number_clashes(channels: List[Dict[str, Any]]) -> List[str]:
+    """Antenna numbers a Projectionist station also uses (shown as a warning in the editor)."""
+    settings = _settings()
+    if not settings.features.live_channels_enabled:
+        return []
+    try:
+        from projectionist.live_channels.guide_cache import get_on_now_snapshot
+        from projectionist.live_ota.guide import number_clashes
+
+        stations = get_on_now_snapshot(settings, youth_max_rating=None, db=_db()).get("channels") or []
+        enabled = [c for c in channels if c.get("enabled")]
+        return number_clashes(stations, [{"number_display": c["display_number"]} for c in enabled])
+    except Exception:  # noqa: BLE001 - a warning only
+        logger.debug("number clash check skipped", exc_info=True)
+        return []
 
 
 @router.patch("/api/admin/live-ota/channels")
@@ -269,6 +296,80 @@ def live_ota_patch_channels(edits: List[ChannelEdit], user=Depends(require_role(
         raise HTTPException(status_code=400, detail=str(error)) from error
     audit(_db(), "live_ota.lineup_edit", actor_id=user.id, channels=len(rows))
     return {"changed": changed}
+
+
+# ── Streams (viewer media + owner panel) ───────────────────────────────────
+
+_MEDIA_TYPES = {".m3u8": "application/vnd.apple.mpegurl", ".m4s": "video/iso.segment", ".mp4": "video/mp4"}
+
+
+@router.get("/api/live-ota/streams/{stream_id}/{token}/{name}")
+def live_ota_stream_media(stream_id: str, token: str, name: str) -> FileResponse:
+    """Playlist, init and segments. The per-viewer token in the path is the credential."""
+    from projectionist.live_ota.hub import HubError, peek_hub
+
+    hub = peek_hub()
+    if hub is None or not _settings().features.live_ota_enabled:
+        raise HTTPException(status_code=404, detail="Not found.")
+    try:
+        path = hub.resolve_file(stream_id, token, name)
+    except HubError as error:
+        raise HTTPException(status_code=404, detail="Not found.") from error
+    if path.suffix == ".m3u8":
+        cache = "no-store"
+    else:
+        cache = "private, max-age=60, immutable"
+    return FileResponse(path, media_type=_MEDIA_TYPES.get(path.suffix, "application/octet-stream"), headers={"Cache-Control": cache})
+
+
+class LeavePayload(BaseModel):
+    token: str = Field(max_length=64)
+
+
+@router.post("/api/live-ota/streams/{stream_id}/leave")
+def live_ota_leave(stream_id: str, payload: LeavePayload, user=Depends(get_current_user_dep)) -> Dict[str, Any]:
+    """Idempotent. Only the viewer who owns the token can end it."""
+    from projectionist.live_ota.hub import peek_hub
+
+    hub = peek_hub()
+    if hub is None:
+        return {"ok": True, "left": False}
+    viewer = hub.viewer(stream_id, payload.token)
+    if viewer is None or viewer.user_id != str(user.id):
+        return {"ok": True, "left": False}
+    return {"ok": True, "left": hub.leave(stream_id, payload.token)}
+
+
+@router.get("/api/admin/live-ota/streams")
+def live_ota_streams(user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    del user
+    _require_enabled()
+    from projectionist.live_ota.hub import peek_hub
+
+    hub = peek_hub()
+    streams = hub.snapshot() if hub else []
+    names: Dict[str, str] = {}
+    try:
+        for row in _db().list_users():
+            names[str(row.get("id"))] = str(row.get("display_name") or "")
+    except Exception:  # noqa: BLE001 - names are a nicety
+        names = {}
+    for stream in streams:
+        for viewer in stream["viewers"]:
+            viewer["name"] = names.get(str(viewer["user_id"]), "")
+    return {"streams": streams, "encoders": sum(len(s["qualities"]) for s in streams)}
+
+
+@router.delete("/api/admin/live-ota/streams/{stream_id}")
+def live_ota_stop_stream(stream_id: str, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    _require_enabled()
+    from projectionist.live_ota.hub import peek_hub
+
+    hub = peek_hub()
+    if hub is None or not hub.stop_stream(stream_id, reason="stopped by owner"):
+        raise HTTPException(status_code=404, detail="No such stream.")
+    audit(_db(), "live_ota.stream_stop", actor_id=user.id, target_id=stream_id)
+    return {"ok": True}
 
 
 # ── Settings ───────────────────────────────────────────────────────────────

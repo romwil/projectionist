@@ -9,6 +9,7 @@
     "plex_hint": "Watch here or in Plex Live TV \u2014 same stations, both first-class.",
     "ready": false,
     "reason": "live_channels_disabled",
+    "sources": [],
     "stale": false,
     "warming": false,
     "watch_hint": "Watch here or in Plex Live TV \u2014 same stations, both first-class."

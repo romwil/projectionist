@@ -1,0 +1,11 @@
+{
+  "body": {
+    "left": false,
+    "ok": true
+  },
+  "content_type": "application/json",
+  "example_path": "/api/live-ota/streams/0000000000000000/leave",
+  "method": "POST",
+  "path": "/api/live-ota/streams/{stream_id}/leave",
+  "status": 200
+}

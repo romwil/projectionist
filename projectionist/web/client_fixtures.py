@@ -631,6 +631,14 @@ def collect_client_fixtures() -> dict[str, dict[str, Any]]:
                 "/api/live-channels/tune",
                 client.post("/api/live-channels/tune", json={"channel_id": "station-a"}),
             )
+            keep("GET", "/api/live/sources", client.get("/api/live/sources"))
+            ota_stream = "0" * 16
+            keep(
+                "POST",
+                "/api/live-ota/streams/{stream_id}/leave",
+                client.post(f"/api/live-ota/streams/{ota_stream}/leave", json={"token": "example-token"}),
+                example_path=f"/api/live-ota/streams/{ota_stream}/leave",
+            )
             weather_response = client.get("/api/live/weather")
             keep("GET", "/api/live/weather", weather_response)
             audio_name = "a" * 32 + ".opus"
