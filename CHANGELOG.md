@@ -2,9 +2,23 @@
 
 ## [Unreleased]
 
+## [1.52.2] — 2026-12-10
+
+Antenna TV comes to Live: over-the-air channels in the same guide as your Projectionist channels.
+
+### Highlights
+
+- **Antenna channels in Live.** With an HDHomeRun tuner, local broadcast channels sit in the Live guide beside your Projectionist channels, with their real channel numbers and a guide from the broadcast signal.
+- **Pick what you see.** Show All, Projectionist or Antenna channels; the guide remembers your choice, and F switches it.
+- **Watch together on one tuner.** Anyone watching the same channel shares a tuner. When every tuner is busy, you can join a channel that's already on.
+
+### Fixed
+
+- **Antenna switch layout.** The Antenna channels switch in Admin → Live no longer squeezes its description into a narrow column.
+
 ## [1.52.1] — 2026-12-10
 
-An on/off switch for Live Antenna, found missing in QA of 1.52.0 (which was not rolled).
+An on/off switch for Live Antenna in Admin → Live.
 
 ### Highlights
 

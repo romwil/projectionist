@@ -355,3 +355,8 @@
 .ant-switch-card .lls-row {
   align-items: center;
 }
+/* Admin pages stretch labels to the row; the switch keeps its own size. */
+.ant-switch-card .settings-switch {
+  flex: 0 0 auto;
+  width: auto;
+}
