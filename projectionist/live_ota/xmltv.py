@@ -188,14 +188,17 @@ def iter_xmltv(
             elif isinstance(channel, GuideChannel) and not channel.icon_url and len(path) == 3:
                 channel.icon_url = src
         elif name == "new":
-            if isinstance(state.get("programme"), GuideProgramme):
-                state["programme"].is_new = True  # type: ignore[union-attr]
+            current = state.get("programme")
+            if isinstance(current, GuideProgramme):
+                current.is_new = True
         elif name == "premiere":
-            if isinstance(state.get("programme"), GuideProgramme):
-                state["programme"].is_premiere = True  # type: ignore[union-attr]
+            current = state.get("programme")
+            if isinstance(current, GuideProgramme):
+                current.is_premiere = True
         elif name == "previously-shown":
-            if isinstance(state.get("programme"), GuideProgramme):
-                state["programme"].previously_shown = True  # type: ignore[union-attr]
+            current = state.get("programme")
+            if isinstance(current, GuideProgramme):
+                current.previously_shown = True
 
     def chars(data: str) -> None:
         text = state["text"]

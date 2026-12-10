@@ -420,9 +420,9 @@ def fetch_provider(db, row: Dict[str, Any], *, data_dir: Optional[Path] = None) 
         with path.open("rb") as handle:
             return _read_xmltv(db, row["id"], handle)
     if kind == "hdhomerun":
-        auth = _device_auth(db, config, data_dir)
+        device_auth = _device_auth(db, config, data_dir)
         try:
-            return _fetch_url(db, row["id"], f"{HDHOMERUN_GUIDE_URL}?DeviceAuth={auth}")
+            return _fetch_url(db, row["id"], f"{HDHOMERUN_GUIDE_URL}?DeviceAuth={device_auth}")
         except NotEntitled as error:
             raise NotEntitled("This tuner isn't entitled to the HDHomeRun guide (it needs a DVR subscription).") from error
     if kind == "schedules_direct":

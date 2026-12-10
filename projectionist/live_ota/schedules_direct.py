@@ -137,13 +137,13 @@ class SchedulesDirect:
                         "location": str(headend.get("location") or ""),
                     }
                 )
-        return [l for l in out if l["lineup"]]
+        return [row for row in out if row["lineup"]]
 
     def add_lineup(self, lineup: str) -> None:
         """Add the lineup to the account (Schedules Direct allows a few per account)."""
         with self._client_factory() as client:
             current = self._call(client, "GET", "/lineups")
-            have = {str(l.get("lineup") or "") for l in (current or {}).get("lineups") or []} if isinstance(current, dict) else set()
+            have = {str(item.get("lineup") or "") for item in (current or {}).get("lineups") or []} if isinstance(current, dict) else set()
             if lineup not in have:
                 self._call(client, "PUT", f"/lineups/{lineup}")
 
