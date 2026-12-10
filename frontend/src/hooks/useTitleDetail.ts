@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import type { ApiError, LibraryItem } from "../api/types";
+import { readCachedTitleDetail, titleDetailCacheKey, writeCachedTitleDetail } from "../lib/titleDetailCache";
 
 export function buildTitleDetailFetchQuery(idType?: string) {
   const params = new URLSearchParams();
@@ -9,55 +10,91 @@ export function buildTitleDetailFetchQuery(idType?: string) {
   return params;
 }
 
-/** Load title detail with fast local paint (enrich=0) then progressive TMDB enrichment. */
+type DetailUpdate = LibraryItem | null | ((prev: LibraryItem | null) => LibraryItem | null);
+
+/**
+ * Load title detail with fast local paint (enrich=0) then progressive TMDB enrichment.
+ * A title already loaded this session paints from memory at once and refreshes
+ * with a single enriched request.
+ */
 export function useTitleDetail({ mediaType, itemId, idType = "tmdb", enabled = true }: { mediaType?: string; itemId?: string | number; idType?: string; enabled?: boolean }) {
-  const [detail, setDetail] = useState<LibraryItem | null>(null);
+  const key = enabled ? titleDetailCacheKey(mediaType, itemId, idType) : "";
+  const [detail, setDetailState] = useState<LibraryItem | null>(() => readCachedTitleDetail(key));
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(Boolean(enabled && mediaType && itemId));
+  const [loading, setLoading] = useState(Boolean(enabled && mediaType && itemId && !readCachedTitleDetail(key)));
+  const keyRef = useRef(key);
+  keyRef.current = key;
+
+  const setDetail = useCallback((next: DetailUpdate) => {
+    setDetailState((prev) => {
+      const value = typeof next === "function" ? next(prev) : next;
+      if (value) writeCachedTitleDetail(keyRef.current, value);
+      return value;
+    });
+  }, []);
 
   useEffect(() => {
     if (!enabled || !mediaType || !itemId) {
-      setDetail(null);
+      setDetailState(null);
       setError("");
       setLoading(false);
       return undefined;
     }
 
-    setDetail(null);
+    const cacheKey = titleDetailCacheKey(mediaType, itemId, idType);
+    const cached = readCachedTitleDetail(cacheKey);
+    setDetailState(cached);
     setError("");
-    setLoading(true);
+    setLoading(!cached);
 
     const controller = new AbortController();
     const enrichController = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), 12_000);
 
     const params = buildTitleDetailFetchQuery(idType);
-    const query = params.toString() ? `?${params.toString()}` : "";
-
-    api<LibraryItem>(`/title/${mediaType}/${itemId}${query}`, { signal: controller.signal })
-      .then((data) => {
-        setDetail(data);
-        setLoading(false);
-        const enrichParams = new URLSearchParams(params);
-        enrichParams.set("enrich", "1");
-        api<LibraryItem>(`/title/${mediaType}/${itemId}?${enrichParams.toString()}`, {
-          signal: enrichController.signal,
+    const enrichParams = new URLSearchParams(params);
+    enrichParams.set("enrich", "1");
+    const fetchEnriched = () =>
+      api<LibraryItem>(`/title/${mediaType}/${itemId}?${enrichParams.toString()}`, {
+        signal: enrichController.signal,
+      })
+        .then((enriched) => {
+          if (!enriched) return;
+          writeCachedTitleDetail(cacheKey, enriched);
+          setDetailState(enriched);
         })
-          .then((enriched) => {
-            if (enriched) setDetail(enriched);
-          })
-          .catch(() => {});
-      })
-      .catch((err: unknown) => {
-        setLoading(false);
-        const error = err as ApiError;
-        if (error?.name === "AbortError") {
-          setError("Timed out loading this title. Try again.");
-          return;
-        }
-        setError(error.message || "Failed to load title");
-      })
-      .finally(() => window.clearTimeout(timeoutId));
+        .catch((err: unknown) => {
+          // A remembered title that is now gone: drop it rather than keep a stale page.
+          if (cached && (err as ApiError)?.status === 404) {
+            writeCachedTitleDetail(cacheKey, null);
+            setDetailState(null);
+            setError((err as ApiError).message || "Title not available");
+          }
+        });
+
+    if (cached) {
+      window.clearTimeout(timeoutId);
+      fetchEnriched();
+    } else {
+      const query = params.toString() ? `?${params.toString()}` : "";
+      api<LibraryItem>(`/title/${mediaType}/${itemId}${query}`, { signal: controller.signal })
+        .then((data) => {
+          writeCachedTitleDetail(cacheKey, data);
+          setDetailState(data);
+          setLoading(false);
+          fetchEnriched();
+        })
+        .catch((err: unknown) => {
+          setLoading(false);
+          const error = err as ApiError;
+          if (error?.name === "AbortError") {
+            setError("Timed out loading this title. Try again.");
+            return;
+          }
+          setError(error.message || "Failed to load title");
+        })
+        .finally(() => window.clearTimeout(timeoutId));
+    }
 
     return () => {
       window.clearTimeout(timeoutId);
