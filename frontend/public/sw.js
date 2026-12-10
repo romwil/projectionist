@@ -1,7 +1,7 @@
 /* Projectionist app shell. Never stores API, art, or media. */
 import { installableCacheDecision } from "./installable-cache.mjs";
 
-const SHELL_CACHE = "projectionist-shell-v2";
+const SHELL_CACHE = "projectionist-shell-v3";
 const SHELL_URLS = [
   "/offline.html",
   "/manifest.webmanifest",
@@ -11,6 +11,7 @@ const SHELL_URLS = [
   "/favicon.ico",
   "/favicon-16.png",
   "/favicon-32.png",
+  "/favicon-48.png",
   "/apple-touch-icon.png",
   "/icon-maskable-512.png",
 ];

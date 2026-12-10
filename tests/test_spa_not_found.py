@@ -102,6 +102,7 @@ class SpaNotFoundTests(unittest.TestCase):
             "/favicon.ico": ("image/x-icon", b"\x00\x00\x01\x00"),
             "/favicon-16.png": ("image/png", b"\x89PNG"),
             "/favicon-32.png": ("image/png", b"\x89PNG"),
+            "/favicon-48.png": ("image/png", b"\x89PNG"),
             "/apple-touch-icon.png": ("image/png", b"\x89PNG"),
             "/icon-192.png": ("image/png", b"\x89PNG"),
             "/icon-512.png": ("image/png", b"\x89PNG"),

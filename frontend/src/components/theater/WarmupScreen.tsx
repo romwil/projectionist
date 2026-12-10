@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { getWarmupLines } from "../../api/client.js";
+import ProjectorIllustration from "../brand/ProjectorIllustration";
 import {
   LINE_HOLD_MS,
   WARMUP_STAGE,
@@ -208,6 +209,7 @@ export default function WarmupScreen({
           ) : null}
           <div className="warmup-tint" />
           <div className="warmup-scrim" />
+          <ProjectorIllustration className="warmup-projector" width={420} />
           {humor !== "off" && !reduced ? <div className="warmup-beam" /> : null}
           <div className="warmup-grain" />
         </div>

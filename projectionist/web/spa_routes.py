@@ -274,6 +274,11 @@ def favicon_32() -> FileResponse:
     return _public_file("favicon-32.png", "image/png", "public, max-age=86400")
 
 
+@router.get("/favicon-48.png")
+def favicon_48() -> FileResponse:
+    return _public_file("favicon-48.png", "image/png", "public, max-age=86400")
+
+
 @router.get("/apple-touch-icon.png")
 def apple_touch_icon() -> FileResponse:
     return _public_file("apple-touch-icon.png", "image/png", "public, max-age=86400")

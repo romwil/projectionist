@@ -127,7 +127,7 @@ export default function DeviceLinkPage() {
     <div className="au" data-testid="device-link-page">
       <aside className="au-l" aria-label="Projectionist" data-testid="device-link-brand">
         <div className={`au-art${error ? " au-art--error" : ""}`}>
-          <ProjectorIllustration width={440} />
+          <ProjectorIllustration width={440} auth />
         </div>
         <div className="au-wm">
           <span className="au-wm-mark" aria-hidden="true">
