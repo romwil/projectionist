@@ -63,6 +63,7 @@ import {
   libraryWatchPopoutPath,
   nextEpisodeEndCardAction,
   playbackSrcForSeek,
+  playerStartPositionSec,
   playheadMsFromMedia,
   runEndCardBackToExplore,
   runNextEpisodeEndCard,
@@ -3358,9 +3359,7 @@ export default function LibraryPlayer({
         onHlsRef={handleHlsRef}
         onHlsError={handleHlsError}
         playlistSubtitles={Boolean(session?.engine)}
-        startPositionSec={
-          session?.engine ? Math.max(0, Number(session.view_offset_ms) || 0) / 1000 : undefined
-        }
+        startPositionSec={playerStartPositionSec(session)}
         resumeMutedIfBlocked={continueAtMs != null}
         onAutoplayResult={(result) => {
           pendingUnmuteRef.current = Boolean(result?.unmuteOnTap && result?.playing);
