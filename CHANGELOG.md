@@ -2,8 +2,22 @@
 
 ## [Unreleased]
 
+## [1.53.0] — 2026-12-10
+
+A full week of antenna TV guide, ratings for kids' accounts, and Tvheadend tuners.
+
+### Highlights
+
+- **A week of guide.** Antenna channels can take their guide from Schedules Direct, the HDHomeRun's own guide or an XMLTV source, so the Live guide runs a week or more ahead with programme art.
+- **Ratings for kids.** Antenna programmes rated above a kids' account's limit are hidden in the guide and stop playing if a show changes mid-stream.
+- **More tuners.** Tvheadend joins HDHomeRun, so USB and PCIe tuners work in Live, and a stream moves to another tuner if one drops.
+
 ### Added
 
+- **Guide sources for Antenna.** Admin → Live → Antenna's Guide card sets up Schedules Direct (sign in, postal code, pick the antenna lineup), the HDHomeRun guide (when the tuner is entitled) and XMLTV by link or file. Each source shows how far its guide runs and when it last refreshed; a failed refresh keeps the last good guide and says why. The broadcast guide (PSIP) stays the default.
+- **Guide matching.** Each antenna channel is matched to its guide by number and call sign; suggestions can be accepted or changed in the lineup, and your picks are never overwritten. A `live_ota_guide_refresh` task refreshes every 6 hours.
+- **Ratings in the youth gate.** Antenna programmes rated above a member's ceiling are blocked in the guide, on tune and during playback (checked every 15 seconds). Unrated programmes follow the household's unrated setting.
+- **Programme art** in the Live preview, fetched and cached by the server.
 - **Streams panel for Antenna.** Admin → Live → Antenna lists every antenna stream: the channel, the tuner, the qualities being encoded, who is watching (at home or away, and at which quality), how long it's been on, the data coming in, whether it moved to another tuner, and ffmpeg's log, with **Stop**.
 - **Full motion.** A Balanced / Full motion switch on the Streams panel: Full motion keeps 60 frames a second for sports, at about twice the CPU. New streams use it.
 - **Channel logos.** The lineup editor shows each antenna channel's logo (or its initials) and lets you upload one or use a link. Logos from Tvheadend and M3U sources fill in on a scan without replacing yours. Viewers get the server's cached copy, so a tuner's address never reaches the browser.
@@ -11,6 +25,15 @@
 - **Failover across tuners.** When a tuner drops mid-show, the stream moves to another tuner that carries the channel without stopping the viewers; an offline tuner is skipped when tuning.
 - **Tuner strip in the Live guide.** Under the guide, each antenna tuner shows whether it's free, in use (and on which channels) or offline, with how far the guide runs.
 - **Tvheadend for Live Antenna.** Admin → Live → Antenna → Find a tuner has **Add Tvheadend**: Projectionist reads Tvheadend's channels, runs its scans and shows its inputs' signal, so USB, PCIe and DVB tuners work in Live. The login is stored encrypted. New `tvheadend` driver passes the driver contract suite; `scripts/ota-driver-check.py` reports what each driver reads from a device.
+
+### Technical
+
+- Guide providers, XMLTV reader (DTD entities refused, size caps), guide matching (migration 88), Tvheadend driver with Digest/Basic login, tuner health monitor, hub failover, logo cache and upload (core #516, #515, #519, #520, #521).
+- CI runs the backend suite in four parallel shards and the browser suite in two, with combined coverage held at 74%; docs-only changes skip tests (#522).
+
+### Verification
+
+- Full backend, unit and browser suites green on the merged stack; QA on `:8792` (doctor, sign-in). Real-account guide checks (Schedules Direct, HDHomeRun entitlement, youth ratings) and failover with two tuners are to be checked in production.
 
 ## [1.52.3] — 2026-12-10
 
