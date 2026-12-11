@@ -11,8 +11,8 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 from projectionist.config_store import Settings, save_settings
@@ -280,23 +280,34 @@ def live_ota_channels(user=Depends(require_role("owner"))) -> Dict[str, Any]:
 
 
 def _attach_guide(channels: List[Dict[str, Any]]) -> None:
-    """Each channel's guide as viewers see it: its mapped provider first, else PSIP by number."""
-    import time
+    """Each channel's guide as viewers see it: the best provider with data, else PSIP by number.
 
-    from projectionist.live_ota.psip_store import PSIP_PROVIDER_ID, psip_channel_id
+    ``suggestion`` marks a match below high confidence (Accept or Change in the editor).
+    """
+    from projectionist.live_ota.matching import HIGH_CONFIDENCE, matches_for
+    from projectionist.live_ota.providers import channel_coverage
 
-    coverage = store.guide_coverage(_db(), now=time.time())
+    db = _db()
+    coverage = channel_coverage(db)
+    matches = matches_for(db)
     for channel in channels:
-        mapped = coverage.get(str(channel.get("guide_channel_id") or ""))
-        psip = coverage.get(psip_channel_id(str(channel.get("display_number") or "")))
-        hit = mapped or psip
+        hit = coverage.get(str(channel["id"]))
         channel["guide"] = (
+            {"provider_id": hit["provider_id"], "until": hit["until"], "via": hit["via"]} if hit else None
+        )
+        pending = [
+            m
+            for m in matches.get(str(channel["id"]), [])
+            if m["guide_channel_id"] and not m["locked"] and float(m["confidence"]) < HIGH_CONFIDENCE
+        ]
+        channel["guide_suggestion"] = (
             {
-                "provider_id": hit["provider_id"],
-                "until": hit["until"],
-                "via": "psip" if hit["provider_id"] == PSIP_PROVIDER_ID else str(channel.get("match_method") or ""),
+                "provider_id": pending[0]["provider_id"],
+                "provider_name": pending[0]["provider_name"],
+                "guide_channel_id": pending[0]["guide_channel_id"],
+                "method": pending[0]["method"],
             }
-            if hit
+            if pending
             else None
         )
 
@@ -350,10 +361,43 @@ def live_ota_stream_media(stream_id: str, token: str, name: str) -> FileResponse
     except HubError as error:
         raise HTTPException(status_code=404, detail="Not found.") from error
     if path.suffix == ".m3u8":
+        _youth_playlist_check(hub, stream_id, token)
         cache = "no-store"
     else:
         cache = "private, max-age=60, immutable"
     return FileResponse(path, media_type=_MEDIA_TYPES.get(path.suffix, "application/octet-stream"), headers={"Cache-Control": cache})
+
+
+_YOUTH_CHECKED: Dict[str, float] = {}
+_YOUTH_RECHECK_S = 15.0
+
+
+def _youth_playlist_check(hub, stream_id: str, token: str) -> None:
+    """A youth viewer's stream stops at the next playlist once the programme is above their limit."""
+    from projectionist.live_ota.youth import check_channel, youth_tokens
+
+    import time
+
+    rule = youth_tokens.get(token)
+    if rule is None:
+        return
+    now = time.time()
+    if now - _YOUTH_CHECKED.get(token, 0.0) < _YOUTH_RECHECK_S:
+        return
+    channel = store.get_channel(_db(), rule.channel_id)
+    reason = (
+        check_channel(_db(), channel, max_rating=rule.max_rating, block_unrated=rule.block_unrated)
+        if channel
+        else "That channel is not in the lineup."
+    )
+    if reason:
+        hub.leave(stream_id, token)
+        youth_tokens.forget(token)
+        _YOUTH_CHECKED.pop(token, None)
+        raise HTTPException(status_code=403, detail=reason)
+    if len(_YOUTH_CHECKED) > 2000:
+        _YOUTH_CHECKED.clear()
+    _YOUTH_CHECKED[token] = now
 
 
 class LeavePayload(BaseModel):
@@ -486,6 +530,517 @@ def live_ota_patch_settings(payload: LiveOtaSettingsPatch, user=Depends(require_
     save_settings(_data_dir(), updated)
     audit(_db(), "live_ota.settings", actor_id=user.id, fields=",".join(sorted(changes)))
     return {"live_ota": asdict(updated.live_ota)}
+
+
+# ── Guide providers ────────────────────────────────────────────────────────
+
+
+class ProviderPayload(BaseModel):
+    kind: Literal["schedules_direct", "hdhomerun", "xmltv_url", "xmltv_file"]
+    name: str = Field(default="", max_length=80)
+    url: str = Field(default="", max_length=2048)
+    username: str = Field(default="", max_length=200)
+    password: str = Field(default="", max_length=500)
+    postal_code: str = Field(default="", max_length=12)
+    country: str = Field(default="USA", max_length=3)
+    lineup: str = Field(default="", max_length=120)
+    lineup_name: str = Field(default="", max_length=200)
+    path: str = Field(default="", max_length=500)
+    priority: Optional[int] = Field(default=None, ge=1, le=9999)
+
+
+class ProviderPatch(BaseModel):
+    name: Optional[str] = Field(default=None, max_length=80)
+    enabled: Optional[bool] = None
+    priority: Optional[int] = Field(default=None, ge=1, le=9999)
+    url: Optional[str] = Field(default=None, max_length=2048)
+    username: Optional[str] = Field(default=None, max_length=200)
+    password: Optional[str] = Field(default=None, max_length=500)
+    lineup: Optional[str] = Field(default=None, max_length=120)
+    lineup_name: Optional[str] = Field(default=None, max_length=200)
+
+
+class LineupLookup(BaseModel):
+    username: str = Field(default="", max_length=200)
+    password: str = Field(default="", max_length=500)
+    postal_code: str = Field(max_length=12)
+    country: str = Field(default="USA", max_length=3)
+
+
+class RefreshPayload(BaseModel):
+    provider_id: Optional[str] = Field(default=None, max_length=120)
+
+
+class MatchPayload(BaseModel):
+    channel_id: str = Field(max_length=120)
+    provider_id: str = Field(max_length=120)
+    guide_channel_id: Optional[str] = Field(default=None, max_length=200)
+    reset: bool = False
+
+
+class _GuideJobs:
+    """One guide refresh at a time, run in the background; the last result stays readable."""
+
+    def __init__(self) -> None:
+        import threading
+
+        self._lock = threading.Lock()
+        self.job: Optional[Dict[str, Any]] = None
+
+    def start(self, provider_id: Optional[str]) -> Dict[str, Any]:
+        import threading
+        import time
+        import uuid
+
+        from projectionist.live_ota.providers import refresh_all
+
+        with self._lock:
+            if self.job and self.job.get("running"):
+                return dict(self.job)
+            job: Dict[str, Any] = {
+                "id": uuid.uuid4().hex[:12],
+                "running": True,
+                "provider_id": provider_id,
+                "started_at": time.time(),
+                "results": [],
+                "error": "",
+            }
+            self.job = job
+
+        def run() -> None:
+            try:
+                result = refresh_all(_db(), data_dir=DATA_DIR, provider_id=provider_id, force=True)
+                job["results"] = result.get("results") or []
+                if result.get("status") == "busy":
+                    job["error"] = "A guide refresh is already running."
+            except Exception as error:  # noqa: BLE001 - shown on the Guide card
+                logger.exception("live_ota guide refresh failed")
+                job["error"] = type(error).__name__
+            finally:
+                job["running"] = False
+                job["finished_at"] = time.time()
+
+        if _guide_jobs_sync:
+            run()
+        else:
+            threading.Thread(target=run, daemon=True, name="live-ota-guide-refresh").start()
+        return dict(job)
+
+
+_guide_jobs = _GuideJobs()
+_guide_jobs_sync = False  # tests run refreshes inline
+
+
+def _provider_or_404(provider_id: str) -> Dict[str, Any]:
+    from projectionist.live_ota.providers import get_provider
+
+    row = get_provider(_db(), provider_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="No such guide source.")
+    return row
+
+
+def _split_url_credentials(url: str) -> tuple:
+    """``https://user:pass@host/guide.xml`` → (clean url, user, pass), so the password is stored encrypted."""
+    from urllib.parse import unquote, urlsplit
+
+    parts = urlsplit(url.strip())
+    if parts.scheme not in {"http", "https"} or not parts.hostname:
+        raise HTTPException(status_code=400, detail="Enter an http or https address for the guide.")
+    host = parts.hostname
+    if ":" in host:
+        host = f"[{host}]"
+    netloc = f"{host}:{parts.port}" if parts.port else host
+    return parts._replace(netloc=netloc).geturl(), unquote(parts.username or ""), unquote(parts.password or "")
+
+
+@router.get("/api/admin/live-ota/guide/providers")
+def live_ota_guide_providers(user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    del user
+    _require_enabled()
+    from projectionist.live_ota.providers import coverage_summary, hdhomerun_available, list_providers, public_provider
+
+    db = _db()
+    return {
+        "providers": [public_provider(r) for r in list_providers(db)],
+        "hdhomerun_available": hdhomerun_available(db),
+        "coverage": coverage_summary(db),
+        "refresh": _guide_jobs.job,
+    }
+
+
+@router.post("/api/admin/live-ota/guide/providers")
+def live_ota_add_provider(payload: ProviderPayload, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    _require_enabled()
+    from projectionist.live_ota import providers as prov
+
+    db = _db()
+    config: Dict[str, Any] = {}
+    secret = ""
+    if payload.kind == "xmltv_url":
+        url, user_name, password = _split_url_credentials(payload.url)
+        config = {"url": url}
+        if payload.username or user_name:
+            config["username"] = payload.username or user_name
+        secret = payload.password or password
+    elif payload.kind == "xmltv_file":
+        if not payload.path:
+            raise HTTPException(status_code=400, detail="Upload a file, or enter a path inside the data folder.")
+        if prov._file_path(_data_dir(), payload.path) is None:
+            raise HTTPException(status_code=400, detail="The path must be inside the data folder.")
+        config = {"path": payload.path}
+    elif payload.kind == "schedules_direct":
+        if not (payload.username and payload.password and payload.lineup):
+            raise HTTPException(status_code=400, detail="Enter your Schedules Direct username and password, and pick a lineup.")
+        from projectionist.live_ota.schedules_direct import SchedulesDirectError, password_hash
+
+        secret = password_hash(payload.password)
+        try:
+            prov._schedules_direct({"username": payload.username}, secret).add_lineup(payload.lineup)
+        except SchedulesDirectError as error:
+            audit(db, "live_ota.guide_provider_add", actor_id=user.id, kind=payload.kind, outcome="refused")
+            raise HTTPException(status_code=400, detail=str(error)) from error
+        config = {
+            "username": payload.username,
+            "postal_code": payload.postal_code,
+            "country": payload.country,
+            "lineup": payload.lineup,
+            "lineup_name": payload.lineup_name,
+        }
+    elif payload.kind == "hdhomerun":
+        if not prov.hdhomerun_available(db):
+            raise HTTPException(status_code=400, detail="Adopt an HDHomeRun tuner first.")
+    try:
+        provider_id = prov.create_provider(
+            db,
+            payload.kind,
+            name=payload.name,
+            config=config,
+            secret=secret,
+            priority=payload.priority,
+            data_dir=_data_dir(),
+        )
+    except prov.ProviderError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    audit(db, "live_ota.guide_provider_add", actor_id=user.id, target_id=provider_id, kind=payload.kind)
+    job = _guide_jobs.start(provider_id)
+    return {"provider": prov.public_provider(_provider_or_404(provider_id)), "refresh": job}
+
+
+@router.post("/api/admin/live-ota/guide/providers/xmltv-file")
+async def live_ota_upload_xmltv(request: Request, name: str = "", user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    """Upload an XMLTV file (``.xml`` or ``.xml.gz``) as the request body."""
+    from starlette.concurrency import run_in_threadpool
+
+    _require_enabled()
+    from projectionist.live_ota import providers as prov
+
+    length = request.headers.get("content-length")
+    if length and length.isdigit() and int(length) > prov.MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="The file is larger than 200 MB.")
+    import uuid
+
+    provider_id = f"xmltv_file:{uuid.uuid4().hex[:8]}"
+    chunks: List[bytes] = []
+    total = 0
+    async for chunk in request.stream():
+        total += len(chunk)
+        if total > prov.MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail="The file is larger than 200 MB.")
+        chunks.append(chunk)
+    if not total:
+        raise HTTPException(status_code=400, detail="The file is empty.")
+    try:
+        relative = await run_in_threadpool(prov.save_upload, _data_dir(), provider_id, iter(chunks))
+        await run_in_threadpool(
+            lambda: prov.create_provider(
+                _db(), "xmltv_file", name=name[:80], config={"path": relative}, provider_id=provider_id, data_dir=_data_dir()
+            )
+        )
+    except prov.ProviderError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    audit(_db(), "live_ota.guide_provider_add", actor_id=user.id, target_id=provider_id, kind="xmltv_file")
+    job = await run_in_threadpool(_guide_jobs.start, provider_id)
+    return {"provider": prov.public_provider(_provider_or_404(provider_id)), "refresh": job}
+
+
+@router.patch("/api/admin/live-ota/guide/providers/{provider_id}")
+def live_ota_patch_provider(provider_id: str, payload: ProviderPatch, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    _require_enabled()
+    from projectionist.live_ota import providers as prov
+
+    row = _provider_or_404(provider_id)
+    config: Dict[str, Any] = {}
+    secret: Optional[str] = None
+    if payload.url is not None and row["kind"] == "xmltv_url":
+        url, user_name, password = _split_url_credentials(payload.url)
+        config["url"] = url
+        if user_name:
+            config["username"] = user_name
+            secret = password
+    if payload.username is not None and row["kind"] in {"xmltv_url", "schedules_direct"}:
+        config["username"] = payload.username
+    if payload.password is not None and row["kind"] in {"xmltv_url", "schedules_direct"}:
+        if row["kind"] == "schedules_direct":
+            from projectionist.live_ota.schedules_direct import password_hash
+
+            secret = password_hash(payload.password) if payload.password else None
+        else:
+            secret = payload.password
+    if row["kind"] == "schedules_direct" and payload.lineup:
+        config["lineup"] = payload.lineup
+        config["lineup_name"] = payload.lineup_name or ""
+    if row["kind"] == "psip" and (payload.enabled is not None or payload.name):
+        raise HTTPException(status_code=400, detail="The broadcast guide is turned on and off with the guide sweep setting.")
+    prov.update_provider(
+        _db(),
+        provider_id,
+        name=payload.name,
+        enabled=payload.enabled,
+        priority=payload.priority,
+        config=config or None,
+        secret=secret,
+        data_dir=_data_dir(),
+    )
+    audit(_db(), "live_ota.guide_provider_update", actor_id=user.id, target_id=provider_id)
+    return {"provider": prov.public_provider(_provider_or_404(provider_id))}
+
+
+@router.delete("/api/admin/live-ota/guide/providers/{provider_id}")
+def live_ota_delete_provider(provider_id: str, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    _require_enabled()
+    from projectionist.live_ota.providers import delete_provider
+
+    if not delete_provider(_db(), provider_id, data_dir=_data_dir()):
+        raise HTTPException(status_code=404, detail="No such guide source.")
+    audit(_db(), "live_ota.guide_provider_remove", actor_id=user.id, target_id=provider_id)
+    return {"ok": True}
+
+
+@router.post("/api/admin/live-ota/guide/providers/schedules-direct/lineups")
+def live_ota_sd_lineups(payload: LineupLookup, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    """Look up antenna lineups for a postal code before saving. Uses the saved sign-in when none is given."""
+    _require_enabled()
+    from projectionist.live_ota import providers as prov
+    from projectionist.live_ota.schedules_direct import SchedulesDirectError, password_hash
+    from projectionist.secrets_crypto import decrypt_secret
+
+    username, secret = payload.username, password_hash(payload.password) if payload.password else ""
+    if not secret:
+        saved = next((r for r in prov.list_providers(_db()) if r["kind"] == "schedules_direct"), None)
+        if saved is None or not saved.get("secret_enc"):
+            raise HTTPException(status_code=400, detail="Enter your Schedules Direct username and password.")
+        username = username or str(prov._config(saved).get("username") or "")
+        secret = decrypt_secret(saved["secret_enc"], data_dir=_data_dir())
+    try:
+        lineups = prov._schedules_direct({"username": username}, secret).antenna_lineups(
+            payload.postal_code.strip(), payload.country.strip().upper() or "USA"
+        )
+    except SchedulesDirectError as error:
+        audit(_db(), "live_ota.guide_sd_lookup", actor_id=user.id, outcome="refused")
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    audit(_db(), "live_ota.guide_sd_lookup", actor_id=user.id)
+    return {"lineups": lineups}
+
+
+@router.post("/api/admin/live-ota/guide/refresh")
+def live_ota_guide_refresh(payload: RefreshPayload, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    _require_enabled()
+    if payload.provider_id:
+        _provider_or_404(payload.provider_id)
+    job = _guide_jobs.start(payload.provider_id)
+    audit(_db(), "live_ota.guide_refresh", actor_id=user.id, target_id=payload.provider_id or "")
+    return {"job_id": job["id"], **job}
+
+
+@router.get("/api/admin/live-ota/guide/refresh")
+def live_ota_guide_refresh_status(user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    del user
+    _require_enabled()
+    return {"job": _guide_jobs.job}
+
+
+@router.get("/api/admin/live-ota/guide/matches")
+def live_ota_guide_matches(user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    """Every channel's matches per provider, plus each provider's channel list for the pick list."""
+    del user
+    _require_enabled()
+    from projectionist.live_ota.guide_store import list_guide_channels
+    from projectionist.live_ota.matching import HIGH_CONFIDENCE, matches_for
+
+    db = _db()
+    matches = matches_for(db)
+    channels = []
+    for channel in store.list_channels(db):
+        own = matches.get(channel["id"], [])
+        channels.append(
+            {
+                "id": channel["id"],
+                "display_number": channel["display_number"],
+                "name": channel["name"],
+                "enabled": channel["enabled"],
+                "matches": [
+                    {
+                        "provider_id": m["provider_id"],
+                        "provider_name": m["provider_name"],
+                        "guide_channel_id": m["guide_channel_id"],
+                        "method": m["method"],
+                        "confidence": m["confidence"],
+                        "locked": bool(m["locked"]),
+                        "suggestion": bool(m["guide_channel_id"]) and not m["locked"] and float(m["confidence"]) < HIGH_CONFIDENCE,
+                    }
+                    for m in own
+                ],
+            }
+        )
+    catalog: Dict[str, List[Dict[str, Any]]] = {}
+    for row in list_guide_channels(db):
+        catalog.setdefault(str(row["provider_id"]), []).append(
+            {
+                "guide_channel_id": row["guide_channel_id"],
+                "number": row["number"],
+                "callsign": row["callsign"],
+                "label": " · ".join(n for n in row["display_names"][:3] if n) or row["guide_channel_id"],
+            }
+        )
+    return {
+        "channels": channels,
+        "unmatched": [c["id"] for c in channels if not any(m["guide_channel_id"] for m in c["matches"])],
+        "guide_channels": catalog,
+    }
+
+
+@router.put("/api/admin/live-ota/guide/matches")
+def live_ota_set_match(payload: MatchPayload, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    """Accept a suggestion, change it, say "no guide from this source", or reset to automatic."""
+    _require_enabled()
+    from projectionist.live_ota.matching import MatchError, clear_manual_match, set_manual_match
+
+    try:
+        if payload.reset:
+            clear_manual_match(_db(), payload.channel_id, payload.provider_id)
+        else:
+            set_manual_match(_db(), payload.channel_id, payload.provider_id, payload.guide_channel_id or None)
+    except MatchError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    audit(_db(), "live_ota.guide_match", actor_id=user.id, target_id=payload.channel_id, provider=payload.provider_id)
+    return {"ok": True}
+
+
+# ── Programme art (viewers) ────────────────────────────────────────────────
+
+_ART_DIR = "live_ota/art"
+
+
+@router.get("/api/live-ota/art/{provider_id}/{guide_channel_id}/{start}")
+async def live_ota_program_art(
+    request: Request, provider_id: str, guide_channel_id: str, start: int, user=Depends(get_current_user_dep)
+) -> Response:
+    """A programme's provider image, fetched by the server and cached. The upstream URL never reaches the browser."""
+    del user
+    from starlette.concurrency import run_in_threadpool
+
+    from projectionist.web.rate_limit import enforce_rate_limit
+
+    enforce_rate_limit(request, bucket="live_ota_art", limit=600, window_seconds=60.0)
+    if not _settings().features.live_ota_enabled or len(provider_id) > 120 or len(guide_channel_id) > 200:
+        raise HTTPException(status_code=404, detail="Art not found")
+    found = await run_in_threadpool(_art_source, provider_id, guide_channel_id, start)
+    if found is None:
+        raise HTTPException(status_code=404, detail="Art not found")
+    icon_url, provider = found
+    body, media_type = await _art_bytes(icon_url, provider)
+    if not body:
+        raise HTTPException(status_code=404, detail="Art not found")
+    return Response(
+        content=body,
+        media_type=media_type,
+        headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+def _art_source(provider_id: str, guide_channel_id: str, start: int):
+    from projectionist.live_ota.providers import get_provider
+
+    with _db().connect() as conn:
+        row = conn.execute(
+            "SELECT icon_url FROM ota_programs WHERE provider_id = ? AND guide_channel_id = ? AND start >= ? AND start < ?",
+            (provider_id, guide_channel_id, float(start), float(start) + 1),
+        ).fetchone()
+    if row is None or not row["icon_url"]:
+        return None
+    provider = get_provider(_db(), provider_id)
+    if provider is None:
+        return None
+    return str(row["icon_url"]), provider
+
+
+async def _art_bytes(icon_url: str, provider: Dict[str, Any]) -> tuple:
+    import hashlib
+
+    from starlette.concurrency import run_in_threadpool
+
+    from projectionist.library.art_egress import ArtBlocked, ArtUnavailable, ArtUpstream, sniff_image
+
+    folder = _data_dir() / _ART_DIR
+    key = hashlib.sha256(icon_url.encode("utf-8")).hexdigest()
+    cached = folder / key
+    if cached.is_file():
+        body = cached.read_bytes()
+        return body, sniff_image(body)
+    try:
+        if icon_url.startswith("sd:"):
+            body = await run_in_threadpool(_sd_image, provider, icon_url[3:])
+        else:
+            body = await _fetch_public_art(icon_url, provider)
+    except (ArtBlocked, ArtUnavailable, ArtUpstream):
+        return b"", ""
+    except Exception:  # noqa: BLE001 - a missing picture falls back to the channel logo
+        logger.debug("live_ota art fetch failed", exc_info=True)
+        return b"", ""
+    media_type = sniff_image(body)
+    if not media_type:
+        return b"", ""
+    folder.mkdir(parents=True, exist_ok=True)
+    tmp = folder / f".{key}.tmp"
+    tmp.write_bytes(body)
+    tmp.replace(cached)
+    return body, media_type
+
+
+def _sd_image(provider: Dict[str, Any], uri: str) -> bytes:
+    from projectionist.live_ota import providers as prov
+    from projectionist.secrets_crypto import decrypt_secret
+
+    secret = decrypt_secret(provider.get("secret_enc"), data_dir=_data_dir()) if provider.get("secret_enc") else ""
+    body, _ = prov._schedules_direct(prov._config(provider), secret).image(uri)
+    if len(body) > 8 * 1024 * 1024:
+        return b""
+    return body
+
+
+async def _fetch_public_art(url: str, provider: Dict[str, Any]) -> bytes:
+    """Public hosts only; a LAN host only when it is the provider's own guide host (a LAN grabber's icons)."""
+    from urllib.parse import urljoin, urlsplit
+
+    from projectionist.library.art_egress import MAX_REDIRECTS, ArtBlocked, request_art
+    from projectionist.live_ota import providers as prov
+
+    own_host = urlsplit(str(prov._config(provider).get("url") or "")).hostname
+    current = url
+    for _ in range(MAX_REDIRECTS + 1):
+        parts = urlsplit(current)
+        if parts.scheme not in {"http", "https"} or not parts.hostname:
+            raise ArtBlocked("not an http image")
+        public = not (own_host and parts.hostname == own_host)
+        response = await request_art(current, {"Accept": "image/*"}, public=public)
+        if response.status_code in (301, 302, 303, 307, 308):
+            current = urljoin(current, str(response.headers.get("location") or ""))
+            continue
+        if response.status_code >= 400:
+            return b""
+        return response.body
+    raise ArtBlocked("too many redirects")
 
 
 def register_live_ota_routes(app, *, settings_factory, db_factory, data_dir) -> None:

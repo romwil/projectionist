@@ -50,21 +50,28 @@ def decorate_station_rows(channels: Iterable[Mapping[str, Any]]) -> List[Dict[st
 
 def _program_rows(db, channel: Mapping[str, Any], *, start: float, end: float) -> List[Dict[str, Any]]:
     """Programmes overlapping [start, end) for one antenna channel, providers merged by priority."""
+    from projectionist.live_ota.matching import channel_guide_ids
     from projectionist.live_ota.psip_store import psip_channel_id
 
-    # The mapped provider channel (if any), plus the station's own PSIP by broadcast number.
+    # Any provider's guide channel matched to this channel, the legacy single mapping,
+    # and the station's own PSIP by broadcast number (lowest priority).
+    pairs = channel_guide_ids(db, str(channel.get("id") or ""))
     ids = [psip_channel_id(str(channel.get("display_number") or ""))]
     if channel.get("guide_channel_id"):
         ids.insert(0, str(channel["guide_channel_id"]))
-    marks = ",".join("?" for _ in ids)
+    clauses = [f"p.guide_channel_id IN ({','.join('?' for _ in ids)})"]
+    params: List[Any] = list(ids)
+    for provider_id, guide_id in pairs:
+        clauses.append("(p.provider_id = ? AND p.guide_channel_id = ?)")
+        params.extend([provider_id, guide_id])
     with db.connect() as conn:
         conn_rows = conn.execute(
             "SELECT p.*, COALESCE(g.priority, 1000) AS provider_priority FROM ota_programs p "
             "LEFT JOIN ota_guide_providers g ON g.id = p.provider_id "
-            f"WHERE p.guide_channel_id IN ({marks}) AND p.stop > ? AND p.start < ? "
+            f"WHERE ({' OR '.join(clauses)}) AND p.stop > ? AND p.start < ? "
             "AND (g.enabled IS NULL OR g.enabled = 1) "
             "ORDER BY provider_priority, p.start",
-            (*ids, start, end),
+            (*params, start, end),
         ).fetchall()
         rows = [dict(r) for r in conn_rows]
     chosen: List[Dict[str, Any]] = []
@@ -74,6 +81,18 @@ def _program_rows(db, channel: Mapping[str, Any], *, start: float, end: float) -
         chosen.append(row)
     chosen.sort(key=lambda r: r["start"])
     return chosen
+
+
+def art_path(row: Mapping[str, Any]) -> Optional[str]:
+    """Same-origin URL for a programme's provider image (the server fetches and caches it)."""
+    if not row.get("icon_url"):
+        return None
+    from urllib.parse import quote
+
+    return (
+        f"/api/live-ota/art/{quote(str(row['provider_id']), safe='')}"
+        f"/{quote(str(row['guide_channel_id']), safe='')}/{int(float(row['start']))}"
+    )
 
 
 def _program(row: Mapping[str, Any], *, now: float) -> Optional[Dict[str, Any]]:
@@ -87,7 +106,9 @@ def _program(row: Mapping[str, Any], *, now: float) -> Optional[Dict[str, Any]]:
         return None
     item["episode_title"] = row.get("subtitle") or None
     item["overview"] = row.get("description") or None
-    item["icon_url"] = row.get("icon_url") or None
+    art = art_path(row) if row.get("provider_id") else None
+    item["icon_url"] = art
+    item["art_url"] = art
     item["episode_onscreen"] = row.get("episode_onscreen") or None
     item["is_new"] = bool(row.get("is_new"))
     item["is_live_broadcast"] = False
@@ -130,9 +151,6 @@ def antenna_rows(
     ts = float(now if now is not None else time.time())
     start = ts - 1800 if include_programs else ts
     end = ts + max(3600, int(window_seconds))
-    if youth_unrated_blocked:
-        # No guide ratings yet means every antenna programme is unrated.
-        return []
     rows: List[Dict[str, Any]] = []
     for channel in store.list_channels(db, viewer=True):
         programs = [p for p in (_program(r, now=ts) for r in _program_rows(db, channel, start=start, end=end)) if p]
@@ -157,10 +175,10 @@ def antenna_rows(
         if include_programs:
             row["programs"] = filled
         rows.append(row)
-    if youth_max_rating:
-        from projectionist.live_channels.guide import apply_youth_filter_to_on_now
+    if youth_max_rating or youth_unrated_blocked:
+        from projectionist.live_ota.youth import filter_rows
 
-        rows = apply_youth_filter_to_on_now(rows, max_rating=youth_max_rating)
+        rows = filter_rows(rows, max_rating=youth_max_rating, block_unrated=youth_unrated_blocked)
     return rows
 
 

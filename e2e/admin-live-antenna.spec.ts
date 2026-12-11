@@ -119,6 +119,54 @@ async function mockAntenna(page: Page, { tuners = true } = {}) {
   return patches;
 }
 
+/** Guide sources: Schedules Direct healthy, HDHomeRun not entitled, one XMLTV URL, plus a suggested match. */
+async function mockGuide(page: Page) {
+  const calls: { method: string; url: string; body: unknown }[] = [];
+  const json = (route: Route, body: unknown, status = 200) =>
+    route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+  const providers = [
+    { id: "psip", kind: "psip", name: "Broadcast (PSIP)", priority: 10000, enabled: true, config: {}, has_secret: false, last_refresh_at: now - 600, last_status: "ok", guide_until: now + 20 * 3600 },
+    { id: "schedules_direct:1", kind: "schedules_direct", name: "Schedules Direct", priority: 20, enabled: true, config: { username: "viewer", lineup: "USA-OTA-00000" }, has_secret: true, last_refresh_at: now - 7200, last_status: "ok", guide_until: now + 14 * 86400 + 3600, outside_host: "json.schedulesdirect.org" },
+    { id: "hdhomerun:1", kind: "hdhomerun", name: "HDHomeRun guide", priority: 30, enabled: true, config: {}, has_secret: false, last_refresh_at: now - 600, last_status: "not_entitled", last_error: "This tuner isn't entitled.", guide_until: null, outside_host: "api.hdhomerun.com" },
+  ];
+  const record = (route: Route) =>
+    calls.push({ method: route.request().method(), url: route.request().url(), body: route.request().postDataJSON?.() ?? null });
+  await page.route("**/api/admin/live-ota/guide/providers", async (route) => {
+    record(route);
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON();
+      const added = { id: "xmltv_url:1", kind: "xmltv_url", name: "XMLTV", priority: 40, enabled: true, config: { url: body.url }, has_secret: false, last_refresh_at: null, last_status: null, guide_until: null, outside_host: "192.0.2.50" };
+      providers.push(added);
+      return json(route, { provider: added, refresh: { id: "r1", running: false, results: [] } });
+    }
+    return json(route, {
+      providers,
+      hdhomerun_available: true,
+      coverage: { enabled_channels: 2, full_week: 1, short: ["6.2"], shortest_until: now + 3600 },
+      refresh: null,
+    });
+  });
+  await page.route("**/api/admin/live-ota/guide/refresh", (route) => {
+    record(route);
+    return json(route, { job_id: "r2", id: "r2", running: false, results: [] });
+  });
+  await page.route("**/api/admin/live-ota/guide/matches", (route) => {
+    record(route);
+    if (route.request().method() === "PUT") return json(route, { ok: true });
+    return json(route, {
+      channels: [],
+      unmatched: ["ota:2"],
+      guide_channels: {
+        "schedules_direct:1": [
+          { guide_channel_id: "1001", number: "6.1", callsign: "KAAA", label: "6.1 · KAAA" },
+          { guide_channel_id: "1002", number: "6.2", callsign: "KAAA", label: "6.2 · KAAA" },
+        ],
+      },
+    });
+  });
+  return calls;
+}
+
 test.describe("Admin · Live · Antenna (mocked)", () => {
   test.beforeEach(async ({ page, request }) => {
     resetMockCertifications();
@@ -165,6 +213,114 @@ test.describe("Admin · Live · Antenna (mocked)", () => {
       await page.waitForTimeout(1500);
       await page.screenshot({ path: `${process.env.ANTENNA_SHOTS}/admin.png` });
     }
+  });
+
+  test("guide card: sources, Accept a suggestion, pick a guide, add XMLTV", async ({ page }) => {
+    await mockAntenna(page);
+    const calls = await mockGuide(page);
+    await page.route("**/api/admin/live-ota/channels", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          channels: CHANNELS.map((c) =>
+            c.id === "ota:3"
+              ? {
+                  ...c,
+                  guide: { provider_id: "schedules_direct:1", until: now + 14 * 86400, via: "callsign" },
+                  guide_suggestion: { provider_id: "schedules_direct:1", provider_name: "Schedules Direct", guide_channel_id: "1003", method: "callsign" },
+                }
+              : c,
+          ),
+          number_clashes: [],
+          counts: { total: 3 },
+        }),
+      }),
+    );
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/admin/live-channels?tab=antenna");
+    const card = page.getByTestId("admin-antenna-guide-card");
+    await expect(card).toContainText("Schedules Direct", { timeout: 15_000 });
+    await expect(card).toContainText(/Through /);
+    await expect(card).toContainText("14 days · refreshed 2 h ago");
+    await expect(card).toContainText("Not entitled");
+    await expect(card).toContainText("Calls json.schedulesdirect.org");
+    await expect(page.getByTestId("admin-antenna-guide-coverage")).toContainText("A week of guide on 1 of 2 channels · short: 6.2");
+    if (process.env.ANTENNA_SHOTS) {
+      await page.waitForTimeout(1200);
+      await page.screenshot({ path: `${process.env.ANTENNA_SHOTS}/admin-guide.png` });
+    }
+
+    const lineup = page.getByTestId("admin-antenna-lineup");
+    await expect(lineup).toContainText("suggested · call sign");
+    await lineup.getByRole("button", { name: "Accept the suggested guide for 10.1" }).click();
+    await expect
+      .poll(() => calls.filter((c) => c.method === "PUT").map((c) => c.body))
+      .toEqual([{ channel_id: "ota:3", provider_id: "schedules_direct:1", guide_channel_id: "1003" }]);
+
+    await lineup.getByRole("button", { name: "Pick a guide for 6.2" }).click();
+    await lineup.getByLabel("Guide channel for 6.2").selectOption("schedules_direct:1|1002");
+    await lineup.getByRole("button", { name: "Save" }).click();
+    await expect.poll(() => calls.filter((c) => c.method === "PUT").length).toBe(2);
+    expect(calls.filter((c) => c.method === "PUT")[1].body).toEqual({
+      channel_id: "ota:2",
+      provider_id: "schedules_direct:1",
+      guide_channel_id: "1002",
+    });
+
+    await card.getByRole("button", { name: "Add", exact: true }).click();
+    const form = page.getByTestId("admin-antenna-guide-xmltv-form");
+    await form.getByLabel("Guide address").fill("http://192.0.2.50:3000/guide.xml");
+    await form.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(card).toContainText("Guide source added.");
+    const posted = calls.find((c) => c.method === "POST" && c.url.endsWith("/guide/providers"));
+    expect(posted?.body).toMatchObject({ kind: "xmltv_url", url: "http://192.0.2.50:3000/guide.xml" });
+
+    await card.getByRole("button", { name: "Refresh now" }).click();
+    await expect.poll(() => calls.some((c) => c.method === "POST" && c.url.endsWith("/guide/refresh"))).toBe(true);
+  });
+
+  test("guide card: set up Schedules Direct", async ({ page }) => {
+    await mockAntenna(page);
+    const calls: unknown[] = [];
+    await page.route("**/api/admin/live-ota/guide/providers", (route) => {
+      if (route.request().method() === "POST") {
+        calls.push(route.request().postDataJSON());
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ provider: { id: "schedules_direct:1" }, refresh: { running: false } }),
+        });
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ providers: [], hdhomerun_available: false, coverage: { enabled_channels: 0, full_week: 0, short: [] }, refresh: null }),
+      });
+    });
+    await page.route("**/api/admin/live-ota/guide/providers/schedules-direct/lineups", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ lineups: [{ lineup: "USA-OTA-00000", name: "Antenna", location: "Town" }] }),
+      }),
+    );
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/admin/live-channels?tab=antenna");
+    const card = page.getByTestId("admin-antenna-guide-card");
+    await expect(card).toContainText("Recommended", { timeout: 15_000 });
+    await expect(card).toContainText("Not available");
+    await card.getByRole("button", { name: "Set up" }).click();
+    const form = page.getByTestId("admin-antenna-guide-sd-form");
+    await form.getByLabel("Username").fill("viewer");
+    await form.getByLabel("Password").fill("not-a-real-password");
+    await form.getByLabel("Postal code").fill("00000");
+    await form.getByRole("button", { name: "Find lineups" }).click();
+    await expect(form.getByLabel(/Antenna/)).toBeChecked();
+    await form.getByRole("button", { name: "Save" }).click();
+    await expect.poll(() => calls.length).toBe(1);
+    expect(calls[0]).toMatchObject({ kind: "schedules_direct", username: "viewer", postal_code: "00000", lineup: "USA-OTA-00000" });
+    await expect(card).toContainText("Schedules Direct added.");
   });
 
   test("no tuner yet: Find a tuner, then adopt", async ({ page }) => {
