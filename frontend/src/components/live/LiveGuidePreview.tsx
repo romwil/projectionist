@@ -96,8 +96,32 @@ function progressPct(program: LiveGuidePreviewProgram | null | undefined, nowSec
   return Math.max(0, Math.min(100, ((nowSec - start) / (stop - start)) * 100));
 }
 
-function PreviewArt({ program, className = "" }: { program: LiveGuidePreviewProgram | null; className?: string }) {
+/** Antenna channel with no programme art: its logo, else its call sign on a tile. */
+function ChannelArt({ channel, className = "" }: { channel: LiveGuidePreviewChannel; className?: string }) {
+  const logo = String(channel.icon_url || channel.logo_url || "").trim();
+  const mark = String(channel.callsign || channel.name || "").trim();
+  return (
+    <div className={`live-guide-preview-art-empty live-guide-preview-chart ${className}`.trim()} aria-hidden="true">
+      {logo ? (
+        <img className="live-guide-preview-chlogo" src={logo} alt="" />
+      ) : mark ? (
+        <span className="live-guide-preview-callsign">{mark}</span>
+      ) : null}
+    </div>
+  );
+}
+
+function PreviewArt({
+  program,
+  channel = null,
+  className = "",
+}: {
+  program: LiveGuidePreviewProgram | null;
+  channel?: LiveGuidePreviewChannel | null;
+  className?: string;
+}) {
   const art = artFor(program);
+  if (!art.src && channel?.source === "ota") return <ChannelArt channel={channel} className={className} />;
   if (!art.src) return <div className={`live-guide-preview-art-empty ${className}`.trim()} aria-hidden="true" />;
   if (!art.poster) return <img className={`live-guide-preview-img ${className}`.trim()} src={art.src} alt="" />;
   return (
@@ -188,7 +212,7 @@ export default function LiveGuidePreview({
             </div>
           ) : (
             <div className="live-guide-preview-thumb">
-              <PreviewArt program={prog} />
+              <PreviewArt program={prog} channel={ch} />
               {endsLabel ? (
                 <span className="live-guide-preview-live-badge live-tally is-on">
                   <i aria-hidden="true" />
@@ -241,7 +265,7 @@ export default function LiveGuidePreview({
             {videoSlot}
           </div>
         ) : (
-          <PreviewArt program={prog} />
+          <PreviewArt program={prog} channel={ch} />
         )}
         <span className="live-guide-preview-shade" aria-hidden="true" />
         {isWatching ? (

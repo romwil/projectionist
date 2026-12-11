@@ -553,7 +553,10 @@ STORES: Tuple[PersonalStore, ...] = (
 )
 
 # Person-linked-looking columns that are not about a household account.
-NOT_PERSONAL: Mapping[Tuple[str, str], str] = {}
+NOT_PERSONAL: Mapping[Tuple[str, str], str] = {
+    # Live Antenna guide: the station names a TV guide lists for a channel, not a person's name.
+    ("ota_guide_channels", "display_names_json"): "Broadcast station names from a TV guide",
+}
 
 # Files outside the database that removal also clears.
 FILE_STORES: Tuple[Tuple[str, str], ...] = (

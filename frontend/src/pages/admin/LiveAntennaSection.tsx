@@ -17,11 +17,11 @@ import {
   startAntennaScan,
 } from "../../api/client";
 import StatusPill from "../../components/kit/StatusPill";
+import AntennaGuideCard, { AntennaGuideCell } from "./AntennaGuideCard";
 import { useConfirmModal } from "../../hooks/useConfirmModal";
 import {
   antennaFilterCounts,
   antennaFormat,
-  antennaGuideLabel,
   antennaSignal,
   filterAntennaLineup,
   guideUntilLabel,
@@ -138,6 +138,7 @@ export default function LiveAntennaSection() {
   const [setupStep, setSetupStep] = useState(0);
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
   const [menuFor, setMenuFor] = useState("");
+  const [guideProviders, setGuideProviders] = useState<{ id: string; name: string }[]>([]);
   const { confirm, modal } = useConfirmModal();
 
   const load = useCallback(async () => {
@@ -281,6 +282,14 @@ export default function LiveAntennaSection() {
     const untils = channels.filter((c) => c.guide?.via === "psip").map((c) => Number(c.guide?.until) || 0);
     return untils.length ? Math.max(...untils) : 0;
   }, [channels]);
+  // "Guide through Dec 23" on the last setup step: the shortest guide across channels that are on.
+  const guideUntil = useMemo(() => {
+    const untils = channels.filter((c) => c.enabled && c.guide).map((c) => Number(c.guide?.until) || 0);
+    return untils.length ? Math.min(...untils) : 0;
+  }, [channels]);
+  const reloadLineup = useCallback(() => {
+    load();
+  }, [load]);
 
   if (tuners === null) {
     return (
@@ -388,7 +397,6 @@ export default function LiveAntennaSection() {
                 </tr>
               ) : (
                 shown.map((channel) => {
-                  const guide = antennaGuideLabel(channel);
                   return (
                     <tr key={channel.id} className={channel.enabled ? "" : "off"} data-testid="admin-antenna-row">
                       <td>
@@ -442,14 +450,7 @@ export default function LiveAntennaSection() {
                         ) : null}
                       </td>
                       <td className="ant-gm">
-                        {guide ? (
-                          <>
-                            {guide.provider}
-                            <em>{guide.how}</em>
-                          </>
-                        ) : (
-                          <StatusPill tone="warn">No guide</StatusPill>
-                        )}
+                        <AntennaGuideCell channel={channel} providers={guideProviders} onChanged={reloadLineup} />
                       </td>
                       <td>
                         <SignalMeter value={antennaSignal(channel)} />
@@ -620,44 +621,25 @@ export default function LiveAntennaSection() {
           </div>
         </section>
 
-        <section className="lls-card" data-testid="admin-antenna-guide-card">
-          <h2 className="lls-ch">Guide</h2>
-          <div className="lls-row">
-            <div className="lls-row-copy">
-              <div className="lls-row-title">Broadcast guide (PSIP)</div>
-              <div className="lls-row-desc">
-                From the signal{psipUntil ? ` · ${guideUntilLabel(psipUntil)}` : " · read while the tuners are idle"}
+        <AntennaGuideCard
+          psipUntil={psipUntil}
+          sweep={sweep}
+          onChanged={reloadLineup}
+          onProviders={setGuideProviders}
+          footer={
+            setupStep === 4 ? (
+              <div className="ant-setup-next">
+                <p className="ant-msg" role="status">
+                  Antenna is on Live. {counts.on} channels
+                  {guideUntil ? `, guide ${guideUntilLabel(guideUntil)}` : ""}.
+                </p>
+                <button type="button" className="kit-btn--primary" onClick={() => setSetupStep(0)}>
+                  Done
+                </button>
               </div>
-            </div>
-            <StatusPill tone={sweep?.enabled === false ? "mut" : "ok"}>
-              {sweep?.running ? "Reading" : sweep?.enabled === false ? "Off" : "On"}
-            </StatusPill>
-          </div>
-          {[
-            ["Schedules Direct", "14 days of guide, with a subscription"],
-            ["HDHomeRun guide", "Needs a DVR subscription"],
-            ["XMLTV URL or file", "A grabber you run yourself"],
-          ].map(([title, desc]) => (
-            <div className="lls-row" key={title}>
-              <div className="lls-row-copy">
-                <div className="lls-row-title">{title}</div>
-                <div className="lls-row-desc">{desc}</div>
-              </div>
-              <StatusPill tone="mut">Coming soon</StatusPill>
-            </div>
-          ))}
-          {setupStep === 4 ? (
-            <div className="ant-setup-next">
-              <p className="ant-msg" role="status">
-                Antenna is on Live. {counts.on} channels
-                {psipUntil ? `, guide ${guideUntilLabel(psipUntil)}` : ""}.
-              </p>
-              <button type="button" className="kit-btn--primary" onClick={() => setSetupStep(0)}>
-                Done
-              </button>
-            </div>
-          ) : null}
-        </section>
+            ) : null
+          }
+        />
       </div>
     </div>
   );

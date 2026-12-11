@@ -848,6 +848,36 @@ def _live_ota(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
     )
 
 
+def _live_ota_guide(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Live Antenna guide: each provider's channel list, and per-provider matches to antenna channels."""
+    del db
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS ota_guide_channels (
+            provider_id TEXT NOT NULL,
+            guide_channel_id TEXT NOT NULL,
+            display_names_json TEXT NOT NULL DEFAULT '[]',
+            number TEXT,
+            callsign TEXT,
+            icon_url TEXT,
+            updated_at REAL NOT NULL,
+            PRIMARY KEY (provider_id, guide_channel_id)
+        );
+        CREATE TABLE IF NOT EXISTS ota_guide_matches (
+            channel_id TEXT NOT NULL,
+            provider_id TEXT NOT NULL,
+            guide_channel_id TEXT,
+            method TEXT NOT NULL,
+            confidence REAL NOT NULL DEFAULT 0,
+            locked INTEGER NOT NULL DEFAULT 0,
+            updated_at REAL NOT NULL,
+            PRIMARY KEY (channel_id, provider_id)
+        );
+        CREATE INDEX IF NOT EXISTS ota_programs_provider_stop ON ota_programs (provider_id, stop);
+        """
+    )
+
+
 def _build_migrations() -> List[Migration]:
     def wrap(method_name: str) -> MigrationFn:
         def _run(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
@@ -943,6 +973,7 @@ def _build_migrations() -> List[Migration]:
         (85, "notification_new_episode_kind", _notification_new_episode_kind),
         (86, "library_episodes_season_rating_key", _library_episodes_season_rating_key),
         (87, "live_ota", _live_ota),
+        (88, "live_ota_guide", _live_ota_guide),
     ]
 
 
