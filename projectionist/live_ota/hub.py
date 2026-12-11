@@ -35,6 +35,7 @@ NO_DATA_TIMEOUT_S = 5.0
 REAP_INTERVAL_S = 5.0
 HARD_STOP_S = 8 * 3600
 BUSY_RETRY_DELAY_S = 0.5
+MAX_FAILOVERS = 3
 ENCODER_QUEUE_CHUNKS = 256
 
 
@@ -143,7 +144,13 @@ class HttpSourceReader:
     def __init__(self, url: str) -> None:
         import httpx
 
-        self._client = httpx.Client(timeout=httpx.Timeout(NO_DATA_TIMEOUT_S, connect=3.0), follow_redirects=False)
+        from projectionist.live_ota.drivers.base import split_url_auth
+
+        # Tvheadend stream URLs carry the login; it becomes Digest/Basic auth here.
+        url, auth = split_url_auth(url)
+        self._client = httpx.Client(
+            timeout=httpx.Timeout(NO_DATA_TIMEOUT_S, connect=3.0), follow_redirects=False, auth=auth
+        )
         request = self._client.build_request("GET", url)
         self._response = self._client.send(request, stream=True)
         reason = self._response.headers.get("x-hdhomerun-error", "")
@@ -371,6 +378,10 @@ class LiveStream:
     stop_reason: str = ""
     bytes_in: int = 0
     last_data_at: float = 0.0
+    # Other tuners that carry the channel, for failover when this read dies.
+    candidates: List["TunerCandidate"] = field(default_factory=list)
+    failovers: int = 0
+    failing_over: bool = False
 
 
 @dataclass
@@ -415,6 +426,17 @@ class StreamHub:
         self._reaper: Optional[threading.Thread] = None
         self._stop_event = threading.Event()
         self.limits = HubLimits()
+        # Health hook: (event, info) for tuner_unreachable, no_signal, failover. Never names a member.
+        self.on_event: Optional[Callable[[str, Dict[str, object]], None]] = None
+
+    def _emit(self, event: str, **info: object) -> None:
+        hook = self.on_event
+        if hook is None:
+            return
+        try:
+            hook(event, dict(info))
+        except Exception:  # noqa: BLE001 - health never breaks playback
+            logger.exception("live_ota hub event hook failed")
 
     # ── housekeeping ─────────────────────────────────────────────────────
 
@@ -567,6 +589,7 @@ class StreamHub:
                     joined = True
                 else:
                     stream = self._register(channel_id, candidate, reader)
+                    stream.candidates = candidates
         with self._lock:
             if quality not in stream.encoders:
                 if self.encoder_count() >= self.limits.max_encoders:
@@ -629,9 +652,11 @@ class StreamHub:
                 except NoSignal as error:
                     no_signal = True
                     logger.info("live_ota: no signal on %s via %s: %s", candidate.guide_number, candidate.tuner_id, error)
+                    self._emit("no_signal", tuner_id=candidate.tuner_id, guide_number=candidate.guide_number)
                     break
                 except Exception as error:  # noqa: BLE001 - try the next tuner
                     logger.info("live_ota: tuner %s unreachable: %s", candidate.tuner_id, type(error).__name__)
+                    self._emit("tuner_unreachable", tuner_id=candidate.tuner_id)
                     break
         if busy:
             raise TunersBusy("All antenna tuners are in use.", on_now=self.channels_on())
@@ -701,20 +726,76 @@ class StreamHub:
         return buf[cut:]
 
     def _pump(self, stream: LiveStream) -> None:
-        reader = stream.reader
-        assert reader is not None
-        remainder = b""
-        reason = "ended"
-        try:
-            for chunk in reader.chunks():
-                if stream.stopping:
-                    return
-                remainder = self.feed(stream, chunk, remainder)
-        except Exception as error:  # noqa: BLE001 - signal loss, read timeout, device gone
-            reason = f"signal lost ({type(error).__name__})"
-        if not stream.stopping:
-            logger.info("live_ota stream %s on %s: %s", stream.id, stream.guide_number, reason)
+        while True:
+            reader = stream.reader
+            assert reader is not None
+            remainder = b""
+            reason = "ended"
+            try:
+                for chunk in reader.chunks():
+                    if stream.stopping:
+                        return
+                    remainder = self.feed(stream, chunk, remainder)
+            except Exception as error:  # noqa: BLE001 - signal loss, read timeout, device gone
+                reason = f"signal lost ({type(error).__name__})"
+            if stream.stopping:
+                return
+            logger.info("live_ota stream %s on %s via %s: %s", stream.id, stream.guide_number, stream.tuner_id, reason)
+            try:
+                reader.close()
+            except Exception:  # noqa: BLE001
+                pass
+            self._emit("tuner_unreachable", tuner_id=stream.tuner_id)
+            if self.failover(stream):
+                continue
+            self._emit("no_signal", tuner_id=stream.tuner_id, guide_number=stream.guide_number)
             self.stop_stream(stream.id, reason=reason)
+            return
+
+    def failover(self, stream: LiveStream) -> bool:
+        """Move a stream's read to another tuner that carries the channel. Viewers and encoders stay.
+
+        Tried when the read dies (signal loss, a tuner going offline). Up to
+        ``MAX_FAILOVERS`` per stream; strongest signal first; tuners with no
+        free slot are skipped. The encoders see one discontinuity.
+        """
+        with self._lock:
+            if stream.stopping or stream.failovers >= MAX_FAILOVERS:
+                return False
+            failed = stream.tuner_id
+            stream.failing_over = True
+            others = [
+                c
+                for c in stream.candidates
+                if c.tuner_id != failed and self.tuner_in_use(c.tuner_id) < max(1, c.tuner_slots)
+            ]
+        others.sort(key=lambda c: -(c.signal if c.signal is not None else -1))
+        try:
+            for candidate in others:
+                try:
+                    reader = self._open_source(candidate.url)
+                except (DeviceBusy, NoSignal):
+                    continue
+                except Exception as error:  # noqa: BLE001
+                    logger.info("live_ota failover: tuner %s unreachable: %s", candidate.tuner_id, type(error).__name__)
+                    self._emit("tuner_unreachable", tuner_id=candidate.tuner_id)
+                    continue
+                with self._lock:
+                    if stream.stopping:
+                        reader.close()
+                        return False
+                    stream.reader = reader
+                    stream.tuner_id = candidate.tuner_id
+                    stream.guide_number = candidate.guide_number
+                    stream.url = candidate.url
+                    stream.failovers += 1
+                    stream.last_data_at = self._clock()
+                logger.info("live_ota failover: stream %s %s → %s", stream.id, failed, candidate.tuner_id)
+                self._emit("failover", from_tuner=failed, tuner_id=candidate.tuner_id, guide_number=candidate.guide_number)
+                return True
+            return False
+        finally:
+            stream.failing_over = False
 
     # ── viewers ──────────────────────────────────────────────────────────
 
@@ -767,6 +848,8 @@ class StreamHub:
                     continue
                 if now - stream.started_at > HARD_STOP_S:
                     self.stop_stream(stream.id, reason="8 hour limit")
+                    continue
+                if stream.failing_over:
                     continue
                 if now - stream.last_data_at > NO_DATA_TIMEOUT_S * 2 and stream.bytes_in:
                     self.stop_stream(stream.id, reason="no data")
@@ -821,6 +904,7 @@ class StreamHub:
                     "tuner_id": s.tuner_id,
                     "guide_number": s.guide_number,
                     "uptime_s": int(now - s.started_at),
+                    "failovers": s.failovers,
                     "qualities": sorted(s.encoders),
                     "viewers": [
                         {"user_id": v.user_id, "quality": v.quality, "remote": v.remote}

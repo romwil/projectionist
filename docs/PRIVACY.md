@@ -167,7 +167,7 @@ Live Antenna reads a tuner on your home network directly. Finding and playing it
 | **XMLTV URL** | A plain request to the address the owner enters (often a grabber on your own network) | Each guide refresh |
 | **Programme pictures from an XMLTV guide** | A request from the server to the picture's host (never from the viewer's browser); only public hosts, or the guide's own host | When a picture is first shown; cached after |
 
-Tuner stream addresses and the tuner's `DeviceAuth` stay on the server; `DeviceAuth`, the Schedules Direct password hash and XMLTV passwords are stored encrypted and never shown again.
+Tuner stream addresses and the tuner's `DeviceAuth` stay on the server; `DeviceAuth`, a Tvheadend login, the Schedules Direct password hash and XMLTV passwords are stored encrypted and never shown again. Channel logos are fetched from the tuner (or a link the owner pastes) by the server and cached under `DATA_DIR`, so viewers' browsers never contact the tuner or the logo host. Tuner health notifications go to owners' inboxes only, never by email.
 
 ### Subtitles
 

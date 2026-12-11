@@ -25,6 +25,9 @@ export type AntennaChannel = {
   guide_channel_id?: string | null;
   match_method?: string | null;
   guide?: { provider_id: string; until: number; via: string } | null;
+  logo_url?: string | null;
+  logo_src?: string | null;
+  logo_uploaded?: boolean;
   guide_suggestion?: {
     provider_id: string;
     provider_name?: string;
@@ -149,6 +152,50 @@ export function guideUntilLabel(untilEpoch: number, now = Date.now()): string {
   if (until.toDateString() === today.toDateString()) return `to ${time} today`;
   if (until.toDateString() === tomorrow.toDateString()) return `to ${time} tomorrow`;
   return `through ${until.toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
+}
+
+/** Initials for a channel with no logo: the call sign's letters (KAAA-HD → KA), else the number. */
+export function antennaLogoInitials(channel: { name?: string | null; callsign?: string | null; display_number?: string }): string {
+  const source = String(channel.callsign || channel.name || "").replace(/-(HD|DT|LD|CD|SD|TV)\b.*/i, "");
+  const letters = source.replace(/[^A-Za-z0-9]/g, "");
+  if (letters) return letters.slice(0, 2).toUpperCase();
+  return String(channel.display_number || "?").slice(0, 3);
+}
+
+export type AntennaStreamViewer = { user_id?: string; name?: string; quality: string; remote?: boolean };
+
+export type AntennaStream = {
+  id: string;
+  channel_id: string;
+  tuner_id: string;
+  guide_number: string;
+  display_number?: string;
+  channel_name?: string;
+  tuner_name?: string;
+  uptime_s?: number;
+  qualities: string[];
+  viewers: AntennaStreamViewer[];
+  mbps_in?: number;
+  failovers?: number;
+  dropped_chunks?: number;
+  log_tail?: string[];
+};
+
+/** `1 h 05 min`, `12 min`, `40 s`. */
+export function formatStreamUptime(seconds: number | undefined): string {
+  const s = Math.max(0, Math.floor(Number(seconds || 0)));
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m} min`;
+  return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`;
+}
+
+/** Who is watching, for the owner: `Sam (High), Alex away (Medium)`. */
+export function streamViewersLabel(viewers: AntennaStreamViewer[], qualityLabel: Record<string, string>): string {
+  if (!viewers.length) return "Nobody (stopping)";
+  return viewers
+    .map((v) => `${v.name || "A member"}${v.remote ? " away" : ""} (${qualityLabel[v.quality] || v.quality})`)
+    .join(", ");
 }
 
 export type AntennaGuideProvider = {

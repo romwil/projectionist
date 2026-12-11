@@ -1632,10 +1632,12 @@ export async function getAntennaTuners() {
 
 export async function adoptAntennaTuner(body: {
   address?: string;
-  driver?: "" | "hdhomerun" | "hdhr_compatible" | "m3u";
+  driver?: "" | "hdhomerun" | "hdhr_compatible" | "m3u" | "tvheadend";
   lineup_url?: string;
   epg_url?: string;
   name?: string;
+  username?: string;
+  password?: string;
 }) {
   return api("/admin/live-ota/tuners", { method: "POST", body: JSON.stringify(body) });
 }
@@ -1664,13 +1666,47 @@ export async function getAntennaChannels() {
 }
 
 export async function patchAntennaChannels(
-  edits: { id: string; enabled?: boolean; name?: string; display_number?: string }[],
+  edits: { id: string; enabled?: boolean; name?: string; display_number?: string; logo_url?: string }[],
 ) {
   return api("/admin/live-ota/channels", { method: "PATCH", body: JSON.stringify(edits) });
 }
 
 export async function getAntennaStreams() {
   return api("/admin/live-ota/streams");
+}
+
+/** Upload an antenna channel logo (PNG, JPEG, GIF or WebP, up to 512 KB). */
+export async function uploadAntennaLogo(channelId: string, file: File) {
+  const body = new FormData();
+  body.append("file", file);
+  const response = await fetch(`${API}/admin/live-ota/channels/${encodeURIComponent(channelId)}/logo`, {
+    method: "POST",
+    credentials: "include",
+    body,
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    throwApiError(text, response.statusText, response.status);
+  }
+  return (await response.json()) as { ok: boolean; logo_src: string };
+}
+
+export async function stopAntennaStream(streamId: string) {
+  return api(`/admin/live-ota/streams/${encodeURIComponent(streamId)}`, { method: "DELETE" });
+}
+
+/** Live guide tuner strip (members): tuner use and guide depth, never viewer names. */
+export async function getLiveTuners() {
+  return api("/live/tuners");
+}
+
+/** Admin tuner card: online, last seen, firmware update, live slots and signal. */
+export async function getAntennaHealth() {
+  return api("/admin/live-ota/health");
+}
+
+export async function checkAntennaTuner(tunerId: string) {
+  return api(`/admin/live-ota/tuners/${encodeURIComponent(tunerId)}/check`, { method: "POST" });
 }
 
 export async function startAntennaDiscovery(body: { methods?: string[]; cidrs?: string[] } = {}) {

@@ -25,6 +25,7 @@ export type HealthSummary = {
   disk: { path: string; used_percent: number; free_bytes: number; total_bytes: number } | null;
   backup: { latest_at: number; size_bytes: number; kept: number } | null;
   arrivals?: ArrivalsHealthSummary | null;
+  antenna?: AntennaHealthSummary | null;
   problems: { at: number; level: string; logger: string; message: string }[];
   generated_at: number;
 };
@@ -124,4 +125,29 @@ export function arrivalsHealthLine(
   const rel = formatRelativeMinutes(arrivals.last_seen_at, nowS);
   const via = formatArrivalsSourceName(arrivals.last_source);
   return `Arrivals: last seen ${rel} via ${via}`;
+}
+
+/** Health → Antenna row (Live Antenna on, at least one tuner). */
+export type AntennaHealthSummary = {
+  tuners: number;
+  online: number;
+  guide_until?: number | null;
+  last_error?: string;
+};
+
+export function antennaHealthLine(antenna: AntennaHealthSummary | null | undefined, locale?: string): string {
+  if (!antenna || !antenna.tuners) return "";
+  const parts = [
+    antenna.online === antenna.tuners
+      ? `Antenna: ${antenna.tuners === 1 ? "tuner" : `all ${antenna.tuners} tuners`} online`
+      : `Antenna: ${antenna.online} of ${antenna.tuners} tuners online`,
+  ];
+  if (antenna.guide_until) {
+    const day = new Date(antenna.guide_until * 1000).toLocaleDateString(locale, { month: "short", day: "numeric" });
+    parts.push(`guide through ${day}`);
+  } else {
+    parts.push("no guide yet");
+  }
+  if (antenna.last_error) parts.push(antenna.last_error);
+  return parts.join(" · ");
 }

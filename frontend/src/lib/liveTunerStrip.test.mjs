@@ -6,6 +6,8 @@ import LiveTunerStrip from "../components/live/LiveTunerStrip";
 import {
   formatLiveTunerCellText,
   hasLiveTunerStripData,
+  liveTunerEpgLabel,
+  liveTunerStripFromApi,
   tunerDotVariant,
 } from "./liveTunerStrip";
 
@@ -69,4 +71,29 @@ test("tunerDotVariant and formatLiveTunerCellText handle all states", () => {
     formatLiveTunerCellText({ id: "1", label: "TUNER 1", state: "idle" }),
     "TUNER 1",
   );
+});
+
+test("server strip maps to the view model; unknown states read as idle", () => {
+  const until = Date.UTC(2026, 11, 23, 12) / 1000;
+  const data = liveTunerStripFromApi(
+    {
+      tuners: [
+        { id: "t1", label: "HDHomeRun", state: "active", detail: "1 of 2 · 6.1" },
+        { id: "t2", label: "Tvheadend", state: "weird" },
+      ],
+      epg: { until, without_guide: 2, state: "warn" },
+    },
+    "en-US",
+  );
+  assert.equal(data.tuners.length, 2);
+  assert.equal(data.tuners[1].state, "idle");
+  assert.equal(formatLiveTunerCellText(data.tuners[0]), "HDHomeRun · 1 of 2 · 6.1");
+  assert.equal(data.epg.label, "Guide through Dec 23 · 2 channels without");
+  assert.equal(data.epg.state, "warn");
+});
+
+test("no strip from the server hides the strip", () => {
+  assert.equal(liveTunerStripFromApi(null), null);
+  assert.equal(liveTunerStripFromApi({ tuners: [] }), null);
+  assert.equal(liveTunerEpgLabel({ until: null, without_guide: 1 }), "No guide yet · 1 channel without");
 });

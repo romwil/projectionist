@@ -215,6 +215,126 @@ test.describe("Admin · Live · Antenna (mocked)", () => {
     }
   });
 
+  test("tuner card: live signal per busy tuner, offline note, Check now", async ({ page }) => {
+    await mockAntenna(page);
+    let online = true;
+    let checked = 0;
+    await page.route("**/api/admin/live-ota/health", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          tuners: {
+            t1: online
+              ? {
+                  online: true,
+                  upgrade_available: "20261201",
+                  slots: [
+                    { resource: "tuner0", channel: "6.1", in_use: true, signal_strength: 92, signal_quality: 100 },
+                    { resource: "tuner1", channel: "", in_use: false },
+                  ],
+                }
+              : { online: false, offline_since: now - 1200, last_seen_at: now - 1500, slots: [] },
+          },
+        }),
+      }),
+    );
+    await page.route("**/api/admin/live-ota/tuners/t1/check", (route) => {
+      checked += 1;
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, online: false, error: "The tuner didn't answer." }) });
+    });
+    await page.goto("/admin/live-channels?tab=antenna");
+    const card = page.getByTestId("admin-antenna-tuner-card");
+    await expect(page.getByTestId("admin-antenna-slot")).toHaveCount(1, { timeout: 15_000 });
+    await expect(page.getByTestId("admin-antenna-slot")).toContainText("Signal on 6.1");
+    await expect(page.getByTestId("admin-antenna-slot")).toContainText("92% · quality 100%");
+    await expect(card).toContainText("Update 20261201");
+
+    online = false;
+    await card.getByRole("button", { name: "More" }).click();
+    await page.getByRole("menuitem", { name: "Check now" }).click();
+    await expect.poll(() => checked).toBe(1);
+    await expect(page.getByTestId("admin-antenna-offline")).toContainText("Not answering since");
+    await expect(card).toContainText("Offline");
+  });
+
+
+  test("Streams panel: who's watching, Full motion, stop; logos in the lineup", async ({ page }) => {
+    await mockAntenna(page);
+    let profile = "balanced";
+    const stopped: string[] = [];
+    const patched: unknown[] = [];
+    await page.route("**/api/admin/live-ota/streams", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          streams: [
+            {
+              id: "s1",
+              channel_id: "ota:1",
+              tuner_id: "t1",
+              guide_number: "6.1",
+              display_number: "6.1",
+              channel_name: "KAAA",
+              tuner_name: "HDHomeRun",
+              uptime_s: 3900,
+              qualities: ["high", "medium"],
+              viewers: [
+                { name: "Sam", quality: "high", remote: false },
+                { name: "Alex", quality: "medium", remote: true },
+              ],
+              mbps_in: 14.2,
+              failovers: 1,
+              log_tail: ["[hls] fake warning"],
+            },
+          ],
+          encoders: 2,
+          max_encoders: 2,
+          profile,
+          psip_sweep: { enabled: true },
+        }),
+      }),
+    );
+    await page.route("**/api/admin/live-ota/streams/s1", (route) => {
+      stopped.push(route.request().method());
+      return route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+    });
+    await page.route("**/api/admin/live-ota/settings", (route) => {
+      if (route.request().method() === "PATCH") {
+        patched.push(route.request().postDataJSON());
+        profile = "full_motion";
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ live_ota: { profile } }) });
+    });
+    await page.goto("/admin/live-channels?tab=antenna");
+    const panel = page.getByTestId("admin-antenna-streams");
+    await expect(page.getByTestId("admin-antenna-stream")).toHaveCount(1, { timeout: 15_000 });
+    await expect(panel).toContainText("2 of 2 encoders in use");
+    await expect(panel).toContainText("Sam (High), Alex away (Medium)");
+    await expect(panel).toContainText("High + Medium");
+    await expect(panel).toContainText("1 h 05 min");
+    await expect(panel).toContainText("14.2 Mb/s");
+    await expect(panel).toContainText("Moved 1×");
+    await panel.getByRole("button", { name: "Log" }).click();
+    await expect(page.getByTestId("admin-antenna-stream-log")).toContainText("fake warning");
+
+    await page.getByTestId("admin-antenna-profile-full_motion").click();
+    await expect.poll(() => patched).toEqual([{ profile: "full_motion" }]);
+    await expect(page.getByTestId("admin-antenna-profile-full_motion")).toHaveAttribute("aria-pressed", "true");
+
+    await page.getByTestId("admin-antenna-stream-stop").click();
+    await page.getByRole("button", { name: "Stop stream" }).click();
+    await expect.poll(() => stopped).toEqual(["DELETE"]);
+
+    // Lineup: an initials tile where there's no logo; its editor offers upload and a link.
+    const logo = page.getByTestId("admin-antenna-logo").first();
+    await expect(logo).toHaveText("KA");
+    await logo.click();
+    await expect(page.getByRole("dialog", { name: "Logo for 6.1" })).toContainText("Upload an image");
+  });
+
+
   test("guide card: sources, Accept a suggestion, pick a guide, add XMLTV", async ({ page }) => {
     await mockAntenna(page);
     const calls = await mockGuide(page);
@@ -344,6 +464,35 @@ test.describe("Admin · Live · Antenna (mocked)", () => {
     }
     await page.getByTestId("admin-antenna-adopt").click();
     await expect.poll(() => adopted).toEqual({ address: "192.0.2.40" });
+  });
+
+  test("Find a tuner: connect a Tvheadend server with a login", async ({ page }) => {
+    await mockAntenna(page, { tuners: false });
+    let adopted: Record<string, unknown> | null = null;
+    await page.route("**/api/admin/live-ota/tuners", async (route) => {
+      if (route.request().method() === "POST") {
+        adopted = JSON.parse(route.request().postData() || "{}");
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ tuner: { id: "t2", name: "Tvheadend", driver: "tvheadend", has_secret: true } }),
+        });
+      }
+      return route.fallback();
+    });
+    await page.goto("/admin/live-channels?tab=antenna");
+    const card = page.getByTestId("admin-antenna-tvheadend");
+    await expect(card).toBeVisible({ timeout: 15_000 });
+    await card.getByLabel("Server address").fill("192.0.2.60:9981");
+    await card.getByLabel("User name").fill("viewer");
+    await card.getByLabel("Password").fill("not-a-real-password");
+    await page.getByTestId("admin-antenna-tvheadend-add").click();
+    await expect.poll(() => adopted).toEqual({
+      driver: "tvheadend",
+      address: "192.0.2.60:9981",
+      username: "viewer",
+      password: "not-a-real-password",
+    });
   });
 
   test("Antenna off: no tabs, and the switch turns it on", async ({ page }) => {

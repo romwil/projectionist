@@ -316,6 +316,21 @@ def merge_lineup(db, tuner_id: str, channels: List[TunerChannel]) -> Dict[str, i
                 )
             taken_ids = {row["id"] for row in antenna}
 
+            # Fill a missing logo from the device (Tvheadend icons, M3U tvg-logo); never an owner's choice.
+            by_source = {
+                (src.get("tuner_id"), src.get("guide_number")): row for row in antenna for src in _sources(row)
+            }
+            for ch in channels:
+                owner_row = by_source.get((tuner_id, ch.guide_number))
+                if not ch.logo_url or owner_row is None or owner_row.get("logo_url"):
+                    continue
+                if "logo_url" in json.loads(owner_row.get("edited_fields") or "[]"):
+                    continue
+                conn.execute(
+                    "UPDATE ota_channels SET logo_url = ? WHERE id = ?", (ch.logo_url[:500], owner_row["id"])
+                )
+                owner_row["logo_url"] = ch.logo_url
+
             for ch in channels:
                 if (tuner_id, ch.guide_number) in attached:
                     continue
@@ -433,6 +448,11 @@ def list_channels(db, *, viewer: bool = False) -> List[Dict[str, Any]]:
         }
         if viewer and not (item["enabled"] and playable):
             continue
+        if viewer and item["logo_url"]:
+            # Viewers get the cached copy: device logo URLs name LAN hosts (and may need a login).
+            from projectionist.live_ota.logos import public_logo_path
+
+            item["logo_url"] = public_logo_path(item["id"], str(item["logo_url"]))
         out.append(item)
     out.sort(key=lambda c: (*c["sort_key"], c["id"]))
     return out

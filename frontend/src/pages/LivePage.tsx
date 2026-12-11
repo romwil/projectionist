@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { getLiveChannelsGuide, getPlexMachineId } from "../api/client";
+import { getLiveChannelsGuide, getLiveTuners, getPlexMachineId } from "../api/client";
 import LiveGuide from "../components/live/LiveGuide";
 import LivePlayer from "../components/live/LivePlayer";
 import LiveSourceFilter from "../components/live/LiveSourceFilter";
@@ -39,6 +39,7 @@ import {
   type LiveSourceFilter as SourceFilter,
 } from "../lib/liveSources";
 import { saveLiveStickyOsd } from "../lib/liveTuneLink.js";
+import { liveTunerStripFromApi, type LiveTunerStripData, type LiveTunersApiStrip } from "../lib/liveTunerStrip";
 import { plexLiveTvUrl } from "../lib/titleLinks.js";
 
 type LivePlatformFrameProps = {
@@ -105,6 +106,32 @@ export default function LivePage({ popout = false }: LivePageProps) {
   }, []);
   const sourceCounts = useMemo(() => liveSourceCounts(guide?.channels), [guide]);
   const showSources = showLiveSourceFilter(sourceCounts);
+  const hasAntenna = sourceCounts.ota > 0;
+  const [tunerStatus, setTunerStatus] = useState<LiveTunerStripData | null>(null);
+  useEffect(() => {
+    // Brand v2 tuner strip: real tuner use under the guide, refreshed every 30 s while it shows.
+    if (!hasAntenna || mode !== "guide") {
+      setTunerStatus(null);
+      return undefined;
+    }
+    let alive = true;
+    const load = () => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      getLiveTuners()
+        .then((data) => {
+          if (alive) setTunerStatus(liveTunerStripFromApi((data as { strip?: LiveTunersApiStrip })?.strip ?? null));
+        })
+        .catch(() => {
+          if (alive) setTunerStatus(null);
+        });
+    };
+    load();
+    const timer = window.setInterval(load, 30_000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [hasAntenna, mode]);
   const effectiveFilter: SourceFilter = showSources ? sourceFilter : "all";
   const guideForGrid = useMemo(() => {
     if (!guide || effectiveFilter === "all") return guide;
@@ -610,6 +637,7 @@ export default function LivePage({ popout = false }: LivePageProps) {
             <LiveGuide
               guide={guideForGrid}
               showSources={showSources}
+              tunerStatus={tunerStatus}
               selectedChannelId={activeChannel?.id || ""}
               selectedProgramKey={selectedProgramKey}
               horizonHours={horizonHours}

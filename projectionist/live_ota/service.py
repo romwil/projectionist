@@ -14,6 +14,7 @@ from projectionist.live_ota import store
 from projectionist.live_ota.addresses import AddressNotAllowed, check_address
 from projectionist.live_ota.drivers import DriverError, TunerDriver, default_drivers, detect
 from projectionist.live_ota.drivers.m3u import M3uDriver
+from projectionist.live_ota.drivers.tvheadend import TvheadendDriver, pack_secret
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +64,8 @@ class LiveOtaService:
         self._run_async = run_async
         self._scans: Dict[str, ScanJob] = {}
         self._lock = threading.Lock()
+        # (tuner row, merge counts or None, error): the health monitor's scan notification.
+        self.on_scan_done: Optional[Callable[[Dict[str, Any], Optional[Dict[str, int]], str], None]] = None
 
     def driver_for(self, kind: str) -> TunerDriver:
         driver = self.drivers.get(kind)
@@ -81,11 +84,25 @@ class LiveOtaService:
         lineup_url: str = "",
         epg_url: str = "",
         name: str = "",
+        username: str = "",
+        password: str = "",
         allow_public: bool = False,
         data_dir: Optional[Path] = None,
     ) -> Dict[str, Any]:
         try:
-            if driver == "m3u":
+            if driver == "tvheadend":
+                base_url = check_address(address, allow_public=allow_public)
+                tvh = self.driver_for("tvheadend")
+                assert isinstance(tvh, TvheadendDriver)
+                try:
+                    info = tvh.probe(base_url, secret=pack_secret(username, password))
+                except DriverError as error:
+                    raise AdoptError(str(error)) from error
+                if info is None:
+                    raise AdoptError(
+                        "Tvheadend didn't answer at that address. Check the address and port (usually 9981)."
+                    )
+            elif driver == "m3u":
                 if not lineup_url:
                     raise AdoptError("Enter the playlist (M3U) address.")
                 check_address(lineup_url, allow_public=allow_public)
@@ -205,6 +222,11 @@ class LiveOtaService:
             store.set_tuner_status(db, job.tuner_id, "online")
         finally:
             job.in_progress = False
+            if self.on_scan_done is not None:
+                try:
+                    self.on_scan_done(row, job.merged, job.error)
+                except Exception:  # noqa: BLE001 - a notification never fails a scan
+                    logger.exception("live_ota scan notification failed")
             logger.info(
                 "live_ota scan done: tuner=%s found=%d ms=%d",
                 job.tuner_id,

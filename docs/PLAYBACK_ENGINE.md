@@ -303,7 +303,7 @@ The fix on main, not in the 1.42.0 image: a client gets a playable engine sessio
 - **Dolby Vision profile 7** (dual-layer UHD rips) cannot be passed through to Apple devices as-is; the plan falls back to HDR10 base layer or transcode, and says which.
 - **OCR is not perfect.** Image-caption OCR can misread italics and stylized fonts. OCR’d tracks are labeled as such in the caption menu.
 - **The engine needs file access.** If Projectionist cannot read the media (no mount, no mapping), the Plex fallback plan remains the path.
-- **Live Channels** (PRD-007 freeze lifted for schedule/lineup sources): the engine may replace the *stream* under existing stations; Tunarr/HDHomeRun orchestration stays parked.
+- **Live Channels** (PRD-007 freeze lifted for schedule/lineup sources): the engine may replace the *stream* under existing stations; Tunarr orchestration and HDHomeRun emulation for Plex stay parked. Reading a real antenna tuner is in scope through Live Antenna (`projectionist/live_ota/`, [LIVE_OTA_DRIVERS.md](LIVE_OTA_DRIVERS.md)), which has its own hub and encoders.
 
 ---
 

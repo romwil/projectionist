@@ -11,7 +11,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
@@ -107,10 +107,13 @@ def live_ota_discover_status(job_id: str, user=Depends(require_role("owner"))) -
 
 class AdoptPayload(BaseModel):
     address: str = Field(default="", max_length=255)
-    driver: Literal["", "hdhomerun", "hdhr_compatible", "m3u"] = ""
+    driver: Literal["", "hdhomerun", "hdhr_compatible", "m3u", "tvheadend"] = ""
     lineup_url: str = Field(default="", max_length=2048)
     epg_url: str = Field(default="", max_length=2048)
     name: str = Field(default="", max_length=80)
+    # Tvheadend login. Stored encrypted; never returned (``has_secret`` instead).
+    username: str = Field(default="", max_length=128)
+    password: str = Field(default="", max_length=256)
 
 
 class TunerPatch(BaseModel):
@@ -152,6 +155,8 @@ def live_ota_adopt(payload: AdoptPayload, user=Depends(require_role("owner"))) -
             lineup_url=payload.lineup_url,
             epg_url=payload.epg_url,
             name=payload.name,
+            username=payload.username,
+            password=payload.password,
             allow_public=bool(settings.live_ota.allow_public_addresses),
             data_dir=DATA_DIR,
         )
@@ -251,7 +256,15 @@ class ChannelEdit(BaseModel):
 
 
 def _admin_channel(channel: Dict[str, Any]) -> Dict[str, Any]:
-    """Lineup row for Admin. Tuner stream paths are never included."""
+    """Lineup row for Admin. Tuner stream paths are never included.
+
+    ``logo_src`` is the cached copy to show; ``logo_url`` is what the owner set.
+    """
+    from projectionist.live_ota.logos import UPLOAD_PREFIX, public_logo_path
+
+    logo = str(channel.get("logo_url") or "")
+    channel["logo_src"] = public_logo_path(channel["id"], logo) if logo else None
+    channel["logo_uploaded"] = logo.startswith(UPLOAD_PREFIX)
     return channel
 
 
@@ -336,6 +349,52 @@ def live_ota_patch_channels(edits: List[ChannelEdit], user=Depends(require_role(
         raise HTTPException(status_code=400, detail=str(error)) from error
     audit(_db(), "live_ota.lineup_edit", actor_id=user.id, channels=len(rows))
     return {"changed": changed}
+
+
+# ── Logos ──────────────────────────────────────────────────────────────────
+
+
+@router.get("/api/live-ota/logos/{channel_id}")
+def live_ota_logo(channel_id: str, user=Depends(get_current_user_dep)) -> FileResponse:
+    """A channel's logo from the server's cache; the device URL never reaches the browser."""
+    del user
+    settings = _require_enabled()
+    from projectionist.live_ota.logos import LogoError, logo_file, media_type
+
+    channel = store.get_channel(_db(), channel_id)
+    if channel is None or not channel.get("logo_url"):
+        raise HTTPException(status_code=404, detail="No logo.")
+    try:
+        path = logo_file(
+            _db(), channel, _data_dir(), allow_public=bool(settings.live_ota.allow_public_addresses)
+        )
+    except LogoError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    return FileResponse(
+        path,
+        media_type=media_type(path),
+        headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+@router.post("/api/admin/live-ota/channels/{channel_id}/logo")
+async def live_ota_upload_logo(
+    channel_id: str, file: UploadFile = File(...), user=Depends(require_role("owner"))
+) -> Dict[str, Any]:
+    """Upload a channel logo (PNG, JPEG, GIF or WebP, up to 512 KB). A scan never replaces it."""
+    _require_enabled()
+    from projectionist.live_ota.logos import MAX_UPLOAD_BYTES, LogoError, public_logo_path, save_upload
+
+    if store.get_channel(_db(), channel_id) is None:
+        raise HTTPException(status_code=404, detail="No such channel.")
+    data = await file.read(MAX_UPLOAD_BYTES + 1)
+    try:
+        value = save_upload(_data_dir(), channel_id, data)
+    except LogoError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    store.patch_channels(_db(), [{"id": channel_id, "logo_url": value}])
+    audit(_db(), "live_ota.logo_upload", actor_id=user.id, target_id=channel_id)
+    return {"ok": True, "logo_src": public_logo_path(channel_id, value)}
 
 
 # ── Streams (viewer media + owner panel) ───────────────────────────────────
@@ -427,15 +486,26 @@ def live_ota_streams(user=Depends(require_role("owner"))) -> Dict[str, Any]:
             names[str(row.get("id"))] = str(row.get("display_name") or "")
     except Exception:  # noqa: BLE001 - names are a nicety
         names = {}
+    channels = {c["id"]: c for c in store.list_channels(_db())}
+    tuners = {str(t["id"]): str(t.get("name") or "") for t in store.list_tuners(_db())}
     for stream in streams:
         for viewer in stream["viewers"]:
             viewer["name"] = names.get(str(viewer["user_id"]), "")
+        channel = channels.get(stream["channel_id"]) or {}
+        stream["channel_name"] = channel.get("name") or ""
+        stream["display_number"] = channel.get("display_number") or stream["guide_number"]
+        stream["tuner_name"] = tuners.get(str(stream["tuner_id"]), "")
+        uptime = max(1, int(stream.get("uptime_s") or 0))
+        stream["mbps_in"] = round(int(stream.get("bytes_in") or 0) * 8 / uptime / 1_000_000, 1)
     from projectionist.live_ota.sweep import peek_sweeper
 
     sweeper = peek_sweeper()
+    settings = _settings()
     return {
         "streams": streams,
         "encoders": sum(len(s["qualities"]) for s in streams),
+        "max_encoders": settings.live_ota.max_concurrent_streams,
+        "profile": settings.live_ota.profile,
         "psip_sweep": sweeper.status() if sweeper else None,
     }
 
@@ -489,6 +559,100 @@ def live_ota_stop_stream(stream_id: str, user=Depends(require_role("owner"))) ->
         raise HTTPException(status_code=404, detail="No such stream.")
     audit(_db(), "live_ota.stream_stop", actor_id=user.id, target_id=stream_id)
     return {"ok": True}
+
+
+# ── Health (owner card) and the Live guide's tuner strip ──────────────────
+
+
+def _monitor():
+    from projectionist.live_ota.health import get_monitor, notify_owners
+
+    return get_monitor(
+        db_factory=_db,
+        settings_factory=_settings,
+        notify=notify_owners(_db, _settings),
+        data_dir=DATA_DIR,
+    )
+
+
+def start_health_monitor() -> None:
+    """Called from the app lifespan: tuner checks every 5 min, hub and scan events to owners."""
+    from projectionist.live_ota.hub import get_hub
+
+    monitor = _monitor()
+    get_hub(_data_dir()).on_event = monitor.on_hub_event
+    get_service().on_scan_done = monitor.on_scan_done
+    monitor.start()
+
+
+def stop_health_monitor() -> None:
+    from projectionist.live_ota.health import peek_monitor
+
+    monitor = peek_monitor()
+    if monitor is not None:
+        monitor.stop()
+
+
+def _hub_channels() -> Dict[str, List[str]]:
+    from projectionist.live_ota.hub import peek_hub
+
+    hub = peek_hub()
+    out: Dict[str, List[str]] = {}
+    for stream in hub.snapshot() if hub else []:
+        out.setdefault(str(stream["tuner_id"]), []).append(str(stream["guide_number"]))
+    return out
+
+
+@router.get("/api/admin/live-ota/health")
+def live_ota_health(user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    """Per tuner: online, last seen, offline since, firmware update, live slots and signal."""
+    del user
+    _require_enabled()
+    from projectionist.live_ota.hub import peek_hub
+
+    return {"tuners": _monitor().live_status(hub=peek_hub()), "hub_channels": _hub_channels()}
+
+
+@router.post("/api/admin/live-ota/tuners/{tuner_id}/check")
+def live_ota_check_tuner(tuner_id: str, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    """Check one tuner now (the card's Check now)."""
+    _require_enabled()
+    row = _tuner_or_404(tuner_id)
+    entry = _monitor().check_tuner(row)
+    audit(_db(), "live_ota.tuner_check", actor_id=user.id, target_id=tuner_id, online=entry.online)
+    return {"ok": True, "online": entry.online, "error": entry.error}
+
+
+def tuner_strip_payload(user: Any) -> Optional[Dict[str, Any]]:
+    """The Live guide's tuner strip for a member, or None when there's no Antenna to show."""
+    from projectionist.live_ota.antenna import youth_blocked
+    from projectionist.live_ota.health import tuner_strip
+
+    settings = _settings()
+    if not settings.features.live_ota_enabled or youth_blocked(user, settings):
+        return None
+    db = _db()
+    channels = store.list_channels(db, viewer=True)
+    if not channels:
+        return None
+    rows = store.list_tuners(db)
+    status = _monitor().live_status(rows)
+    _attach_guide(channels)
+    untils = [float(c["guide"]["until"]) for c in channels if c.get("guide")]
+    without = sum(1 for c in channels if not c.get("guide"))
+    return tuner_strip(
+        rows,
+        status,
+        hub_channels=_hub_channels(),
+        guide_until=min(untils) if untils else None,
+        without_guide=without,
+    )
+
+
+@router.get("/api/live/tuners")
+def live_tuners(user=Depends(get_current_user_dep)) -> Dict[str, Any]:
+    """Tuner use for the Live guide's strip. Members see counts and channel numbers, never names of viewers."""
+    return {"strip": tuner_strip_payload(user)}
 
 
 # ── Settings ───────────────────────────────────────────────────────────────

@@ -183,6 +183,16 @@ class DriverContractTests(unittest.TestCase):
         self._contract(driver, url, lineup_url=url)
         self.assertEqual(driver.probe(url, lineup_url=url).epg_url, "http://10.0.0.50/xmltv.xml")
 
+    def test_tvheadend(self) -> None:
+        from fake_tvheadend import FakeTvheadend
+        from fake_tvheadend import make_app as make_tvh_app
+
+        from projectionist.live_ota.drivers import TvheadendDriver
+
+        tvh = FakeTvheadend()
+        app = make_tvh_app(tvh)
+        self._contract(TvheadendDriver(lambda: TestClient(app)), tvh.base_url)
+
     def test_detect_picks_the_right_driver(self) -> None:
         real, emu = FakeTuner(), FakeTuner(emulator=True)
         self.assertEqual(detect(real.base_url, drivers_for(real)).driver, "hdhomerun")
@@ -468,6 +478,63 @@ class RouteTests(unittest.TestCase):
         data = json.loads(path.read_text()) if path.exists() else {}
         data.setdefault("features", {})["live_ota_enabled"] = on
         path.write_text(json.dumps(data))
+
+    def test_health_and_tuner_strip(self) -> None:
+        import projectionist.live_ota.health as health_mod
+
+        self.assertEqual(self.client.get("/api/live/tuners").json(), {"strip": None})
+        self._enable()
+        self.assertEqual(self.client.get("/api/admin/live-ota/health").json()["tuners"], {})
+        self.client.post("/api/admin/live-ota/tuners", json={"address": self.tuner.host})
+        health_mod._MONITOR = health_mod.TunerHealthMonitor(
+            db_factory=self.app_mod._db,
+            settings_factory=self.app_mod._settings,
+            drivers=drivers_for(self.tuner),
+            data_dir=Path(self._tmp.name),
+        )
+        try:
+            self.tuner.in_use["tuner0"] = "6.1"
+            health = self.client.get("/api/admin/live-ota/health").json()
+            (tuner_id, row), = health["tuners"].items()
+            self.assertTrue(row["online"])
+            self.assertTrue(row["slots"][0]["in_use"])
+            check = self.client.post(f"/api/admin/live-ota/tuners/{tuner_id}/check").json()
+            self.assertTrue(check["online"])
+            strip = self.client.get("/api/live/tuners").json()["strip"]
+            self.assertEqual(strip["tuners"][0]["state"], "active")
+            self.assertEqual(strip["tuners"][0]["detail"], "1 of 2 · 6.1")
+            self.assertIn("epg", strip)
+            self.assertNotIn("user", str(strip))
+        finally:
+            health_mod._MONITOR = None
+
+    def test_logo_upload_and_cached_serving(self) -> None:
+        self._enable()
+        self.client.post("/api/admin/live-ota/tuners", json={"address": self.tuner.host})
+        channel = self.client.get("/api/admin/live-ota/channels").json()["channels"][0]
+        self.assertIsNone(channel["logo_src"])
+        png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+        bad = self.client.post(
+            f"/api/admin/live-ota/channels/{channel['id']}/logo", files={"file": ("x.svg", b"<svg/>", "image/svg+xml")}
+        )
+        self.assertEqual(bad.status_code, 400)
+        up = self.client.post(f"/api/admin/live-ota/channels/{channel['id']}/logo", files={"file": ("l.png", png, "image/png")})
+        self.assertEqual(up.status_code, 200, up.text)
+        served = self.client.get(up.json()["logo_src"])
+        self.assertEqual(served.status_code, 200)
+        self.assertEqual(served.content, png)
+        self.assertEqual(served.headers["content-type"], "image/png")
+        again = self.client.get("/api/admin/live-ota/channels").json()["channels"][0]
+        self.assertTrue(again["logo_uploaded"])
+        self.assertIn("logo_url", again["edited_fields"])
+
+    def test_streams_panel_fields(self) -> None:
+        self._enable()
+        data = self.client.get("/api/admin/live-ota/streams").json()
+        self.assertEqual(data["max_encoders"], 2)
+        self.assertEqual(data["profile"], "balanced")
+        self.client.patch("/api/admin/live-ota/settings", json={"profile": "full_motion"})
+        self.assertEqual(self.client.get("/api/admin/live-ota/streams").json()["profile"], "full_motion")
 
     def test_off_by_default_then_adopt_list_and_edit(self) -> None:
         self.assertEqual(self.client.get("/api/admin/live-ota/tuners").status_code, 404)
