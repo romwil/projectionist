@@ -91,8 +91,10 @@ jobs:
       - name: Frontend unit tests
         run: cd frontend && npm run test:unit
 
-  # The backend suite, split by file across four runners. Each shard keeps
-  # its coverage data; the coverage job adds them up and holds the 74% floor.
+  # The backend suite, split by file across four runners (balanced by the
+  # times in scripts/ci-test-durations.json). One shard alone covers far less
+  # than 74%, so the floor is off here; the coverage job adds the shards up
+  # and holds it.
   backend:
     name: Backend tests (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
@@ -133,7 +135,7 @@ jobs:
           # Health timing runs in its own job so this suite's load cannot
           # push it over the 0.5s bound.
           python -m pytest $(python scripts/ci-test-shard.py ${{ matrix.shard }} 4) -v \
-            --cov=projectionist --cov-report= \
+            --cov=projectionist --cov-report= --cov-fail-under=0 \
             -k "not test_health_answers_while_a_slow_library_query_runs"
 
       - uses: actions/upload-artifact@v4
