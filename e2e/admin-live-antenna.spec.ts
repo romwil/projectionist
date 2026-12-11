@@ -258,7 +258,6 @@ test.describe("Admin · Live · Antenna (mocked)", () => {
     await expect(card).toContainText("Offline");
   });
 
-
   test("guide card: sources, Accept a suggestion, pick a guide, add XMLTV", async ({ page }) => {
     await mockAntenna(page);
     const calls = await mockGuide(page);
