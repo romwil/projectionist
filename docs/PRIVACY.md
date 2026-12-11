@@ -162,8 +162,12 @@ Live Antenna reads a tuner on your home network directly. Finding and playing it
 | Call | What is sent | When |
 |---|---|---|
 | **SiliconDust tuner discovery** | One request to `api.hdhomerun.com/discover` (your public IP is visible to SiliconDust) | Each tuner search, only with `live_ota.cloud_discovery` on (off by default) |
+| **HDHomeRun guide** | The tuner's `DeviceAuth` to `api.hdhomerun.com` (its XMLTV guide) | About once a day, only after the owner turns on the HDHomeRun guide |
+| **Schedules Direct** | Your Schedules Direct username and password hash, postal code and lineup to `json.schedulesdirect.org`; programme pictures are fetched by the server | Each guide refresh (every 6 hours) and when a picture is first shown, only after the owner adds Schedules Direct |
+| **XMLTV URL** | A plain request to the address the owner enters (often a grabber on your own network) | Each guide refresh |
+| **Programme pictures from an XMLTV guide** | A request from the server to the picture's host (never from the viewer's browser); only public hosts, or the guide's own host | When a picture is first shown; cached after |
 
-Tuner stream addresses, the tuner's `DeviceAuth` and a Tvheadend login stay on the server; the secrets are stored encrypted. Channel logos are fetched from the tuner (or a link the owner pastes) by the server and cached under `DATA_DIR`, so viewers' browsers never contact the tuner or the logo host. Tuner health notifications go to owners' inboxes only, never by email.
+Tuner stream addresses and the tuner's `DeviceAuth` stay on the server; `DeviceAuth`, a Tvheadend login, the Schedules Direct password hash and XMLTV passwords are stored encrypted and never shown again. Channel logos are fetched from the tuner (or a link the owner pastes) by the server and cached under `DATA_DIR`, so viewers' browsers never contact the tuner or the logo host. Tuner health notifications go to owners' inboxes only, never by email.
 
 ### Subtitles
 

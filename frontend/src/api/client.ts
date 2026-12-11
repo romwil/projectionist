@@ -1725,6 +1725,87 @@ export async function patchAntennaSettings(body: JsonObject) {
   return api("/admin/live-ota/settings", { method: "PATCH", body: JSON.stringify(body) });
 }
 
+/* Admin · Live · Antenna · guide sources (Schedules Direct, HDHomeRun guide, XMLTV). */
+
+export type AntennaGuideProviderBody = {
+  kind: "schedules_direct" | "hdhomerun" | "xmltv_url" | "xmltv_file";
+  name?: string;
+  url?: string;
+  username?: string;
+  password?: string;
+  postal_code?: string;
+  country?: string;
+  lineup?: string;
+  lineup_name?: string;
+  path?: string;
+};
+
+export async function getAntennaGuideProviders() {
+  return api("/admin/live-ota/guide/providers");
+}
+
+export async function addAntennaGuideProvider(body: AntennaGuideProviderBody) {
+  return api("/admin/live-ota/guide/providers", { method: "POST", body: JSON.stringify(body) });
+}
+
+/** Upload an XMLTV file (.xml or .xml.gz) as a guide source. */
+export async function uploadAntennaGuideFile(file: Blob, name = "") {
+  const query = name ? `?name=${encodeURIComponent(name)}` : "";
+  return api(`/admin/live-ota/guide/providers/xmltv-file${query}`, {
+    method: "POST",
+    body: file,
+    headers: { "Content-Type": "application/octet-stream" },
+  });
+}
+
+export async function patchAntennaGuideProvider(providerId: string, body: JsonObject) {
+  return api(`/admin/live-ota/guide/providers/${encodeURIComponent(providerId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function removeAntennaGuideProvider(providerId: string) {
+  return api(`/admin/live-ota/guide/providers/${encodeURIComponent(providerId)}`, { method: "DELETE" });
+}
+
+/** Antenna lineups for a postal code, before the Schedules Direct source is saved. */
+export async function findSchedulesDirectLineups(body: {
+  username?: string;
+  password?: string;
+  postal_code: string;
+  country?: string;
+}) {
+  return api("/admin/live-ota/guide/providers/schedules-direct/lineups", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function refreshAntennaGuide(providerId?: string) {
+  return api("/admin/live-ota/guide/refresh", {
+    method: "POST",
+    body: JSON.stringify(providerId ? { provider_id: providerId } : {}),
+  });
+}
+
+export async function getAntennaGuideRefresh() {
+  return api("/admin/live-ota/guide/refresh");
+}
+
+export async function getAntennaGuideMatches() {
+  return api("/admin/live-ota/guide/matches");
+}
+
+export async function setAntennaGuideMatch(body: {
+  channel_id: string;
+  provider_id: string;
+  guide_channel_id?: string | null;
+  reset?: boolean;
+}) {
+  return api("/admin/live-ota/guide/matches", { method: "PUT", body: JSON.stringify(body) });
+}
+
 /** Ask the overnight copy pass to prepare this title. Does not start an encode. */
 export async function requestPreparedCopy(ratingKey: string) {
   return api("/playback/copies/requests", {

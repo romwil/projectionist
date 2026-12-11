@@ -548,15 +548,17 @@ Unique on `(user_id, rating_key)`. Multi-user installs enqueue via Plex webhook
 
 ## Live Antenna (`ota_*`)
 
-Migration 87. Live Antenna is off until `features.live_ota_enabled` is on. Design: [2026-12-09-live-antenna-design.md](superpowers/specs/2026-12-09-live-antenna-design.md).
+Migrations 87 and 88 (`live_ota_guide`). Live Antenna is off until `features.live_ota_enabled` is on. Design: [2026-12-09-live-antenna-design.md](superpowers/specs/2026-12-09-live-antenna-design.md).
 
 | Table | Key | Holds |
 |---|---|---|
 | `ota_tuners` | `id` (uuid); unique `(driver, device_id)` | Adopted tuners and M3U sources: driver, model, firmware, `base_url`, tuner count, status. Driver is `hdhomerun`, `tvheadend` or `m3u`. `secret_enc` (HDHomeRun `DeviceAuth`, Tvheadend login, M3U credentials) is encrypted with `secrets_crypto` and never returned by the API. |
 | `ota_tuner_channels` | `(tuner_id, guide_number)` | Raw scan results. `stream_path` stays on the server. `state` is `present`, `missing` (gone in the last scan) or `unavailable` (encrypted, AC-4 audio, or a public address in an M3U). |
 | `ota_channels` | `id` (`ota:<number>-<name>`) | The antenna lineup viewers see. `sources_json` lists tuner channels in priority order. `edited_fields` names the fields the owner changed, which a scan never overwrites. |
-| `ota_guide_providers` | `id` | Guide sources (phase 2). |
-| `ota_programs` | `(provider_id, guide_channel_id, start)` | Guide programmes (phase 2). |
+| `ota_guide_providers` | `id` (`<kind>:<id>`; `psip` for the broadcast guide) | Guide sources: `kind` (`psip`, `schedules_direct`, `hdhomerun`, `xmltv_url`, `xmltv_file`, `m3u_epg`), `priority` (lower wins a time slot), `config_json`, `last_status` (`ok`, `failed`, `not_entitled`), `last_error`, `guide_until`. `secret_enc` (XMLTV basic-auth password, the SHA-1 of the Schedules Direct password) is encrypted and never returned. |
+| `ota_guide_channels` | `(provider_id, guide_channel_id)` | Each provider's channel list from its last refresh: display names, parsed number and call sign, icon. Feeds matching and the editor's pick list. |
+| `ota_guide_matches` | `(channel_id, provider_id)` | Which guide channel each antenna channel reads from each provider: `method` (`number_callsign`, `number`, `callsign`, `manual`), `confidence`, `locked` (an owner pick; matching never changes it; a locked row with no guide channel means "no guide from this source"). `ota_channels.guide_provider_id`/`guide_channel_id`/`match_method` mirror the best enabled provider. |
+| `ota_programs` | `(provider_id, guide_channel_id, start)` | Guide programmes from every provider. A refresh replaces a provider's upcoming rows for the channels it sent in one transaction; rows that ended over 6 hours ago are pruned. `rating` feeds the youth gate; `icon_url` is served through `/api/live-ota/art/...` (Schedules Direct art is kept as `sd:<uri>`). |
 
 On disk, not in SQLite: channel logos live in `DATA_DIR/live_ota/logos/` (owner uploads, plus copies of logos fetched from the tuner, refreshed weekly). Tuner health (online/offline, last check, notification timers) and live stream state are held in memory and rebuilt after a restart.
 

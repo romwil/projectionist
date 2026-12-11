@@ -148,6 +148,8 @@ ALLOWED_HOSTS = {
     "huggingface.co",
     # Live Antenna: SiliconDust tuner discovery, one call, only when the owner turns it on.
     "api.hdhomerun.com",
+    # Live Antenna guide: Schedules Direct, only when the owner signs in to it.
+    "json.schedulesdirect.org",
     # Links and User-Agent strings only; nothing is fetched from these.
     "github.com", "hub.docker.com",
 }
