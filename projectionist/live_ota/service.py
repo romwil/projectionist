@@ -161,6 +161,12 @@ class LiveOtaService:
                     channel.encrypted = True  # listed as unavailable; never played
         counts = store.merge_lineup(db, tuner_id, channels)
         store.set_tuner_status(db, tuner_id, "online")
+        try:
+            from projectionist.live_ota.matching import run_matching
+
+            run_matching(db)  # new channels pick up their guide without waiting for the next refresh
+        except Exception:  # noqa: BLE001 - a lineup refresh never fails on guide matching
+            logger.exception("live_ota: guide matching after the lineup refresh failed")
         return counts
 
     # ── Scan ─────────────────────────────────────────────────────────────

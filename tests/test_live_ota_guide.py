@@ -116,7 +116,12 @@ class GuideTests(unittest.TestCase):
         rows = antenna_rows(self.db, now=NOW, youth_max_rating="PG")
         self.assertNotIn(cid, [r["id"] for r in rows])
         self.assertTrue(rows, "unrated channels stay by default")
-        self.assertEqual(antenna_rows(self.db, now=NOW, youth_unrated_blocked=True), [])
+        # Unrated blocked: the TV-MA channel is over the ceiling and the rest have no guide.
+        self.assertEqual(antenna_rows(self.db, now=NOW, youth_max_rating="PG", youth_unrated_blocked=True), [])
+        # A rated programme under the ceiling still shows with unrated blocked.
+        self._map_and_add(cid, [(NOW + 1200, NOW + 3000, "Cartoons", "TV-Y")])
+        rows = antenna_rows(self.db, now=NOW + 1500, youth_max_rating="TV-PG", youth_unrated_blocked=True)
+        self.assertEqual([r["id"] for r in rows], [cid])
 
     def test_merge_order(self) -> None:
         stations = [{"id": "s7", "name": "Seven", "number": 7}, {"id": "s6", "name": "Six", "number": 6}]
