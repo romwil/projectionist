@@ -365,8 +365,11 @@ def _finalize_live_channels_publish(
             (first.get("error") if isinstance(first, dict) else "") or "publish failed"
         )[:240]
 
-    plex_sync: Dict[str, Any] = {"ok": False, "skipped": True}
-    if result.get("ok") or result.get("count_published") or result.get("count_programming_updated"):
+    plex_sync: Dict[str, Any] = {"ok": True, "skipped": True}
+    tunarr_url = str(getattr(settings.tunarr, "url", "") or "").strip()
+    if tunarr_url and (
+        result.get("ok") or result.get("count_published") or result.get("count_programming_updated")
+    ):
         _phase("plex_sync", "Refreshing Plex Live TV channel map…")
         try:
             plex_sync = refresh_plex_live_tv_channels(settings)
@@ -415,6 +418,15 @@ def _finalize_live_channels_publish(
     # Persist station_meta (collection_id / programming_mode) written during publish.
     tunarr["station_meta"] = dict(getattr(settings.tunarr, "station_meta", None) or {})
     save_settings(DATA_DIR, Settings.from_mapping({**asdict(settings), "tunarr": tunarr}))
+    try:
+        from projectionist.live_channels.guide_cache import invalidate_live_guide_cache
+        from projectionist.live_channels.status_cache import CRAFT_CACHE, invalidate_live_status_cache
+
+        invalidate_live_guide_cache()
+        invalidate_live_status_cache()
+        CRAFT_CACHE.invalidate()
+    except Exception:  # noqa: BLE001
+        pass
     result["plex_sync"] = plex_sync
     return result
 
@@ -626,6 +638,77 @@ def live_channels_from_show_endpoint(
         or "Publish started — progress updates below.",
         "mode": "show",
     }
+
+
+class LiveChannelsFromDescriptionPayload(BaseModel):
+    description: str = ""
+    name: str = ""
+    channel_number: int = 0
+    programming_mode: str = ""
+    media_scope: str = ""
+    confirm: bool = False
+
+
+@router.post("/api/admin/live-channels/channels/from-description")
+def live_channels_from_description_endpoint(
+    payload: LiveChannelsFromDescriptionPayload,
+    user=Depends(require_role("owner")),
+) -> Dict[str, Any]:
+    """Preview or create a native Live channel from a plain-text description."""
+    del user
+    settings = _settings()
+    if not settings.features.live_channels_enabled:
+        raise HTTPException(status_code=400, detail="Live Channels is not enabled")
+    description = str(payload.description or "").strip()
+    if not description:
+        raise HTTPException(status_code=400, detail="Please describe the channel you want to create.")
+
+    from projectionist.live_channels.curator_channel import (
+        create_channel_from_description,
+        propose_channel_from_description,
+    )
+
+    try:
+        if not payload.confirm:
+            proposal = propose_channel_from_description(
+                _db(),
+                settings,
+                description,
+                preferred_name=payload.name,
+                channel_number=payload.channel_number,
+                programming_mode=payload.programming_mode,
+                media_scope=payload.media_scope,
+            )
+            return {
+                "ok": True,
+                "preview": True,
+                "name": proposal["name"],
+                "number": proposal["number"],
+                "description": proposal["description"],
+                "media_scope": proposal["media_scope"],
+                "programming_mode": proposal["programming_mode"],
+                "youth_safe": proposal["youth_safe"],
+                "matched_count": proposal["matched_count"],
+                "program_count": proposal["program_count"],
+                "sample_titles": proposal["sample_titles"],
+            }
+        result = create_channel_from_description(
+            _db(),
+            settings,
+            description,
+            name=payload.name,
+            channel_number=payload.channel_number,
+            programming_mode=payload.programming_mode,
+            media_scope=payload.media_scope,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+    if result.get("ok"):
+        tunarr = asdict(settings.tunarr)
+        tunarr["station_meta"] = dict(getattr(settings.tunarr, "station_meta", None) or {})
+        save_settings(DATA_DIR, Settings.from_mapping({**asdict(settings), "tunarr": tunarr}))
+    return result
 
 
 @router.post("/api/admin/live-channels/craft-preview")
@@ -1587,13 +1670,22 @@ def _blend_sources(
     out = dict(snapshot)
     out["channels"] = merge_rows(stations, ota_rows, order=settings.live_ota.guide_order)
     out["count"] = len(out["channels"])
+    projectionist_warming = (
+        bool(snapshot.get("warming"))
+        and not stations
+        and bool(settings.features.live_channels_enabled)
+        and (wanted is None or SOURCE_PROJECTIONIST in wanted)
+    )
+    out["projectionist_warming"] = projectionist_warming
     present = []
-    if stations or (wanted is None and snapshot.get("enabled")):
+    if stations or (wanted is None and snapshot.get("enabled") and not projectionist_warming):
         present.append(SOURCE_PROJECTIONIST)
     if ota_rows:
         present.append(SOURCE_OTA)
         out["enabled"] = True
         out["ready"] = True
+    if projectionist_warming:
+        out["warming"] = True
     out["sources"] = present
     return out
 

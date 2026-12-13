@@ -311,6 +311,13 @@ def enrich_curated_lists(
                 preview_posters.append(poster_url)
             added_by_uid = raw_item.get("added_by_user_id")
             item_out = dict(raw_item)
+            if lib_row is not None:
+                if item_out.get("library_item_id") is None and lib_row.get("id") is not None:
+                    item_out["library_item_id"] = int(lib_row["id"])
+                if item_out.get("tmdb_id") is None and lib_row.get("tmdb_id") is not None:
+                    item_out["tmdb_id"] = int(lib_row["tmdb_id"])
+                if item_out.get("tvdb_id") is None and lib_row.get("tvdb_id") is not None:
+                    item_out["tvdb_id"] = int(lib_row["tvdb_id"])
             item_out.update(
                 {
                     "year": year,

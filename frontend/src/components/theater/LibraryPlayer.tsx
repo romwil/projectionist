@@ -757,6 +757,9 @@ export default function LibraryPlayer({
     async (extra = {}) => {
       const current = sessionRef.current;
       if (!current?.session_id) return;
+      // Clear synchronously before awaiting so unmount / pagehide cleanup
+      // never fires a duplicate /progress + /stop for the same session.
+      sessionRef.current = null;
       const video = videoRef.current;
       const explicitTimeMs = (extra as any).time_ms;
       const holding = explicitTimeMs == null && (isHoldingResume(current.session_id) || resumeOpenRef.current);
@@ -792,7 +795,6 @@ export default function LibraryPlayer({
       } catch {
         // Best-effort — unmount / hide still tears down local state.
       }
-      if (sessionRef.current === current) sessionRef.current = null;
     },
     [isHoldingResume, releaseResumeHold],
   );
@@ -1580,7 +1582,8 @@ export default function LibraryPlayer({
         return;
       }
       try {
-        hlsRef.current?.startLoad?.();
+        const resumeAt = Number.isFinite(video.currentTime) && video.currentTime > 0 ? video.currentTime : undefined;
+        hlsRef.current?.startLoad?.(resumeAt);
         await video.play();
         setStatus("playing");
       } catch {
@@ -2295,7 +2298,9 @@ export default function LibraryPlayer({
     }
 
     // Plex path: call audio-switch endpoint with current playhead offset.
-    // Do not interrupt video playback if Plex rejects the switch.
+    // Do not interrupt video playback if Plex rejects the switch, and ignore
+    // overlapping clicks while a switch is already in flight.
+    if (audioPreparingId) return;
     const playingMs = displayedPlayheadMs();
     const targetMs = playingMs > 0 ? Math.round(playingMs) : Math.max(0, Math.round(nowMs));
     setAudioPreparingId(track.id);
@@ -2314,11 +2319,17 @@ export default function LibraryPlayer({
       };
       sessionRef.current = nextSession;
       setSession(nextSession);
+      // Hold the frame so handlePictureReady computes seekTimelineOriginMs once
+      // the restarted copyts=1 playlist paints (never double-adding targetMs).
+      seekRestoreMsRef.current = targetMs;
+      seekRestoreAttemptedRef.current = false;
+      seekFailedRef.current = false;
       seekCommittedMsRef.current = targetMs;
-      seekTimelineOriginRef.current = targetMs;
       setNowMs(targetMs);
+      holdSeekPicture();
       seekReloadArmedRef.current = true;
       setSeekEpoch((epoch) => epoch + 1);
+      armSeekPaintTimer();
       if (persist && ratingKey) {
         persistSavedAudioTrack(memberId, ratingKey, track.id);
       }

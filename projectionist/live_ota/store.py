@@ -189,8 +189,17 @@ def update_tuner(db, tuner_id: str, *, name: Optional[str] = None, enabled: Opti
     return db.run_write(_write, label="live_ota_update_tuner")
 
 
+_TUNER_STATUS_WRITE_INTERVAL_S = 600.0
+_TUNER_STATUS_CACHE: dict[tuple[int, str], tuple[str, float]] = {}
+
+
 def set_tuner_status(db, tuner_id: str, status: str, *, scanned: bool = False) -> None:
     now = time.time()
+    cache_key = (id(db), str(tuner_id))
+    if not scanned:
+        prev = _TUNER_STATUS_CACHE.get(cache_key)
+        if prev is not None and prev[0] == status and (now - prev[1]) < _TUNER_STATUS_WRITE_INTERVAL_S:
+            return
 
     def _write() -> None:
         with db.connect() as conn:
@@ -207,6 +216,7 @@ def set_tuner_status(db, tuner_id: str, status: str, *, scanned: bool = False) -
                 )
 
     db.run_write(_write, label="live_ota_tuner_status")
+    _TUNER_STATUS_CACHE[cache_key] = (status, now)
 
 
 def delete_tuner(db, tuner_id: str) -> bool:

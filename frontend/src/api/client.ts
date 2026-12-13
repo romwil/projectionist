@@ -3113,8 +3113,8 @@ export async function runOpenSubtitlesDiagnostics(settings: JsonObject) {
   });
 }
 
-export async function getLiveChannelsStatus() {
-  return api("/admin/live-channels/status");
+export async function getLiveChannelsStatus({ fresh = false }: { fresh?: boolean } = {}) {
+  return api(fresh ? "/admin/live-channels/status?fresh=true" : "/admin/live-channels/status");
 }
 
 export async function postLiveChannelsPreflight(body: JsonObject = {}) {
@@ -3199,6 +3199,16 @@ export async function publishLiveChannelsFromShow(body: JsonObject = {}) {
     method: "POST",
     body: JSON.stringify({
       confirm: true,
+      ...body,
+    }),
+  });
+}
+
+export async function publishLiveChannelsFromDescription(body: JsonObject = {}) {
+  return api("/admin/live-channels/channels/from-description", {
+    method: "POST",
+    body: JSON.stringify({
+      confirm: false,
       ...body,
     }),
   });

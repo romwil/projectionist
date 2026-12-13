@@ -144,22 +144,67 @@ def _media_line(track: CaptionRendition, *, name: str) -> str:
     return "#EXT-X-MEDIA:" + ",".join(attrs)
 
 
+_CAPTION_SEGMENT_SECONDS = 60.0
+_VTT_CUE_TIMING = re.compile(
+    r"^(?:(\d+):)?(\d{2}):(\d{2})[.,](\d{3})\s*-->\s*(?:(\d+):)?(\d{2}):(\d{2})[.,](\d{3})"
+)
+
+
+def _vtt_seconds(hours: Optional[str], minutes: str, seconds: str, millis: str) -> float:
+    return (
+        int(hours or 0) * 3600
+        + int(minutes) * 60
+        + int(seconds)
+        + int(millis) / 1000.0
+    )
+
+
+def _parse_vtt_cues(body: str) -> list[tuple[float, float, str]]:
+    """Extract ``(start_s, end_s, cue_block)`` from a WebVTT body."""
+    normalized = body.replace("\r\n", "\n").replace("\r", "\n")
+    cues: list[tuple[float, float, str]] = []
+    for raw_block in re.split(r"\n{2,}", normalized):
+        block = raw_block.strip()
+        if not block:
+            continue
+        lines = block.split("\n")
+        timing_idx = -1
+        match = None
+        for idx, line in enumerate(lines[:2]):
+            m = _VTT_CUE_TIMING.match(line.strip())
+            if m:
+                timing_idx = idx
+                match = m
+                break
+        if match is None or timing_idx < 0:
+            continue
+        start_s = _vtt_seconds(match.group(1), match.group(2), match.group(3), match.group(4))
+        end_s = _vtt_seconds(match.group(5), match.group(6), match.group(7), match.group(8))
+        cues.append((start_s, max(end_s, start_s + 0.001), block))
+    return cues
+
+
 def write_caption_renditions(
     directory: Path,
     captions: Sequence[CaptionRendition],
     *,
     duration_ms: int,
 ) -> list[str]:
-    """Write one WebVTT and a one-segment VOD playlist per rendition.
+    """Write time-sliced WebVTT segments and a VOD playlist per rendition.
+
+    Splitting long tracks into 60-second segments prevents ``hls.js`` back-buffer
+    eviction (``backBufferLength: 30``) from repeatedly re-downloading a single
+    full-movie VTT segment. Segment 0 keeps the filename ``{track_id}.vtt``.
 
     Returns the master ``EXT-X-MEDIA`` lines. A track id that is not a plain
     token is skipped, so a rendition cannot escape ``subs/``.
     """
     lines: list[str] = []
     seconds = max(float(duration_ms or 0) / 1000.0, 1.0)
-    target = max(1, math.ceil(seconds - 1e-9))
     subs = directory / "subs"
     used_names: set[str] = set()
+    vtt_header = "WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:0,LOCAL:00:00:00.000\n\n"
+
     for track in captions:
         if not _TRACK_ID.fullmatch(track.track_id):
             continue
@@ -167,23 +212,53 @@ def write_caption_renditions(
         if "-->" not in body:
             continue
         subs.mkdir(parents=True, exist_ok=True)
-        (subs / f"{track.track_id}.vtt").write_text(
-            body if body.endswith("\n") else body + "\n", encoding="utf-8"
-        )
-        playlist = "\n".join(
-            [
-                "#EXTM3U",
-                "#EXT-X-VERSION:3",
-                f"#EXT-X-TARGETDURATION:{target}",
-                "#EXT-X-MEDIA-SEQUENCE:0",
-                "#EXT-X-PLAYLIST-TYPE:VOD",
-                f"#EXTINF:{seconds:.3f},",
-                f"{track.track_id}.vtt",
-                "#EXT-X-ENDLIST",
-                "",
+        cues = _parse_vtt_cues(body)
+        if seconds <= _CAPTION_SEGMENT_SECONDS * 1.5 or not cues:
+            target = max(1, math.ceil(seconds - 1e-9))
+            (subs / f"{track.track_id}.vtt").write_text(
+                body if body.endswith("\n") else body + "\n", encoding="utf-8"
+            )
+            playlist = "\n".join(
+                [
+                    "#EXTM3U",
+                    "#EXT-X-VERSION:3",
+                    f"#EXT-X-TARGETDURATION:{target}",
+                    "#EXT-X-MEDIA-SEQUENCE:0",
+                    "#EXT-X-PLAYLIST-TYPE:VOD",
+                    f"#EXTINF:{seconds:.3f},",
+                    f"{track.track_id}.vtt",
+                    "#EXT-X-ENDLIST",
+                    "",
+                ]
+            )
+            (subs / f"{track.track_id}.m3u8").write_text(playlist, encoding="utf-8")
+            lines.append(_media_line(track, name=_unique_name(track.name, used_names)))
+            continue
+
+        seg_count = max(1, math.ceil(seconds / _CAPTION_SEGMENT_SECONDS))
+        playlist_lines = [
+            "#EXTM3U",
+            "#EXT-X-VERSION:3",
+            f"#EXT-X-TARGETDURATION:{int(math.ceil(_CAPTION_SEGMENT_SECONDS))}",
+            "#EXT-X-MEDIA-SEQUENCE:0",
+            "#EXT-X-PLAYLIST-TYPE:VOD",
+        ]
+        for idx in range(seg_count):
+            seg_start = idx * _CAPTION_SEGMENT_SECONDS
+            seg_end = min(seconds, (idx + 1) * _CAPTION_SEGMENT_SECONDS)
+            seg_dur = max(0.001, seg_end - seg_start)
+            seg_name = f"{track.track_id}.vtt" if idx == 0 else f"{track.track_id}_{idx:04d}.vtt"
+            seg_blocks = [
+                block
+                for cue_start, cue_end, block in cues
+                if cue_end > seg_start and cue_start < seg_end
             ]
-        )
-        (subs / f"{track.track_id}.m3u8").write_text(playlist, encoding="utf-8")
+            seg_text = vtt_header + ("\n\n".join(seg_blocks) + "\n" if seg_blocks else "")
+            (subs / seg_name).write_text(seg_text, encoding="utf-8")
+            playlist_lines.append(f"#EXTINF:{seg_dur:.3f},")
+            playlist_lines.append(seg_name)
+        playlist_lines.extend(["#EXT-X-ENDLIST", ""])
+        (subs / f"{track.track_id}.m3u8").write_text("\n".join(playlist_lines), encoding="utf-8")
         lines.append(_media_line(track, name=_unique_name(track.name, used_names)))
     return lines
 

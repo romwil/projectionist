@@ -401,6 +401,7 @@ a.live-guide-btn--ghost {
   display: flex;
   overflow-x: auto;
   overflow-y: hidden;
+  overscroll-behavior-x: contain;
   border-radius: var(--pj-r1);
   background: var(--surface);
   box-shadow: inset 0 0 0 1px var(--border-subtle);
@@ -476,6 +477,9 @@ a.live-guide-btn--ghost {
 }
 .live-guide-station-notice {
   display: none;
+}
+.live-guide-station:hover {
+  background: color-mix(in srgb, var(--live-row-current) 30%, var(--surface));
 }
 .live-guide-station.is-focused-row {
   background: color-mix(in srgb, var(--live-row-current) 45%, var(--surface));

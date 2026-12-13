@@ -356,6 +356,7 @@ export default function LibraryPlayerOsd(props: LibraryPlayerOsdProps) {
                       role="radio"
                       aria-checked={selected}
                       aria-busy={preparing || undefined}
+                      disabled={Boolean(audioPreparingId)}
                       className={`pl-row${selected ? " is-selected" : ""}${preparing ? " is-preparing" : ""}`}
                       onClick={() => onSelectAudio?.(track)}
                       data-testid="library-audio-track"

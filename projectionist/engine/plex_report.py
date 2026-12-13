@@ -9,9 +9,11 @@ watched at its usual threshold, exactly as for a Plex client playing the file di
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from typing import Any, Optional
 
+from projectionist.circuit_breaker import CircuitOpenError, host_circuits
 from projectionist.library.playback import (
     FetchFn,
     PlaybackError,
@@ -23,6 +25,8 @@ from projectionist.library.playback import (
 )
 
 logger = logging.getLogger(__name__)
+_REPORT_LOCK = threading.Lock()
+_PLEX_TIMELINE_TIMEOUT_S = 3
 
 
 def report_engine_progress_to_plex(
@@ -49,10 +53,26 @@ def report_engine_progress_to_plex(
         return False
     mapped = _timeline_state(state)
     stamp = time.time() if now is None else float(now)
-    if mapped not in {"stopped", "paused"} and not should_send_progress(
-        getattr(session, "plex_reported_at", 0.0), stamp
-    ):
-        return False
+
+    url = plex_timeline_url(
+        plex_url,
+        rating_key,
+        state=mapped,
+        time_ms=max(0, int(time_ms or 0)),
+        duration_ms=max(0, int(duration_ms or 0)),
+    )
+    if fetch is None:
+        try:
+            host_circuits.before_request(url)
+        except CircuitOpenError:
+            return False
+
+    with _REPORT_LOCK:
+        if mapped not in {"stopped", "paused"} and not should_send_progress(
+            getattr(session, "plex_reported_at", 0.0), stamp
+        ):
+            return False
+        session.plex_reported_at = stamp
 
     from projectionist.library.watch_state import resolve_plex_watch_token
 
@@ -62,16 +82,8 @@ def report_engine_progress_to_plex(
     ).strip()
     if not token:
         return False
-    session.plex_reported_at = stamp
-    url = plex_timeline_url(
-        plex_url,
-        rating_key,
-        state=mapped,
-        time_ms=max(0, int(time_ms or 0)),
-        duration_ms=max(0, int(duration_ms or 0)),
-    )
     try:
-        (fetch or fetch_plex_bytes)(url, headers=plex_identity_headers(token), timeout=10)
+        (fetch or fetch_plex_bytes)(url, headers=plex_identity_headers(token), timeout=_PLEX_TIMELINE_TIMEOUT_S)
     except PlaybackError:
         logger.debug("Plex timeline for engine session failed for %s", rating_key, exc_info=True)
         return False

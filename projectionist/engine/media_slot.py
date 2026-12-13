@@ -21,6 +21,22 @@ _SLOT = threading.Lock()
 _PLAY = threading.Event()
 _HOLDER = threading.Lock()
 _HOLDER_PROC: dict[str, Optional[subprocess.Popen]] = {"proc": None}
+_PLAY_COUNT = 0
+
+
+def _enter_play() -> None:
+    global _PLAY_COUNT
+    with _HOLDER:
+        _PLAY_COUNT += 1
+        _PLAY.set()
+
+
+def _leave_play() -> None:
+    global _PLAY_COUNT
+    with _HOLDER:
+        _PLAY_COUNT = max(0, _PLAY_COUNT - 1)
+        if _PLAY_COUNT == 0:
+            _PLAY.clear()
 
 
 def is_play_active() -> bool:
@@ -151,9 +167,10 @@ def spawn_heavy(
     command = media_command(argv)
 
     def work() -> None:
-        _PLAY.set()
+        _enter_play()
         _stop_holder()
         with _SLOT:
+            process: Optional[subprocess.Popen] = None
             try:
                 if not still_wanted():
                     return
@@ -161,8 +178,9 @@ def spawn_heavy(
                     command,
                     cwd=cwd,
                     stdout=subprocess.DEVNULL,
-                    stderr=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
                 )
+                _remember(process)
                 if not attach(process):
                     _stop_quiet(process)
                     return
@@ -171,7 +189,9 @@ def spawn_heavy(
                 except OSError:
                     return
             finally:
-                _PLAY.clear()
+                if process is not None:
+                    _forget(process)
+                _leave_play()
 
     threading.Thread(target=work, name="projectionist-heavy-ffmpeg", daemon=True).start()
 

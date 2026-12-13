@@ -573,6 +573,10 @@ def sprite_ffmpeg_command(source_path: Path, output_pattern: Path, *, ffmpeg: st
         "error",
         "-nostdin",
         "-y",
+        # Decode keyframes only: 20-50x faster on 4K HEVC/10-bit files while
+        # producing crisp 10-second preview frames without 840s timeouts.
+        "-skip_frame",
+        "nokey",
         "-i",
         str(source_path),
         "-an",

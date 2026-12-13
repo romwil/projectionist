@@ -995,6 +995,12 @@ def library_item_subtitle_file_endpoint(
     try:
         text = fetch_subtitle_vtt(client, match)
     except Exception as error:  # noqa: BLE001
+        logger.warning(
+            "Subtitle proxy failed for %s/%s: %s",
+            rating_key,
+            stream_id,
+            error,
+        )
         raise HTTPException(
             status_code=502,
             detail="This subtitle track isn’t available as text.",

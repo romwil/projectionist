@@ -1233,13 +1233,57 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "create_live_channel",
+            "description": (
+                "Create a Projectionist Live TV channel from a plain-text description of what the owner wants "
+                "(e.g. 'late-night 70s kaiju & sci-fi double features' or 'cozy British baking shows'). "
+                "Owner only. Set preview=true to inspect matched library titles before publishing, or "
+                "preview=false (default) to create and schedule the channel in the Live Guide immediately."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "description": {
+                        "type": "string",
+                        "description": "Plain-text description of the channel's theme, vibe, genres, decade, or titles",
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "Optional custom channel name (derived automatically if omitted)",
+                    },
+                    "channel_number": {
+                        "type": "integer",
+                        "description": "Optional channel number (auto-assigned if omitted or 0)",
+                    },
+                    "programming_mode": {
+                        "type": "string",
+                        "enum": ["shuffle", "sequential"],
+                    },
+                    "media_scope": {
+                        "type": "string",
+                        "enum": ["both", "movies", "tv"],
+                    },
+                    "preview": {
+                        "type": "boolean",
+                        "description": "True to preview matched titles without creating the channel yet",
+                    },
+                },
+                "required": ["description"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "create_list",
             "description": (
                 "Create a Projectionist list, collection, or course (the default for any "
                 "'make me a collection/course' ask unless the user says Plex). "
                 "Set publish=true to make it a household-visible collection (owner only); "
-                "list_kind=course for a cinema course. Pass items (title, media_type, tmdb_id or "
-                "tvdb_id) to fill it in the same call. Result reports items_added / items_failed / "
+                "list_kind=course for a cinema course. Pass items (title, media_type, tmdb_id "
+                "for BOTH movies and TV shows — never put a TMDB id in tvdb_id; optional "
+                "library_item_id and tvdb_id) to fill it in the same call. Result reports "
+                "items (with verified title_url and in_library) / items_added / items_failed / "
                 "published. No confirmation token required. For a Plex-only shelf use "
                 "create_plex_collection instead."
             ),
@@ -1264,8 +1308,15 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
                             "properties": {
                                 "title": {"type": "string"},
                                 "media_type": {"type": "string", "enum": ["movie", "show"]},
-                                "tmdb_id": {"type": "integer"},
-                                "tvdb_id": {"type": "integer"},
+                                "tmdb_id": {
+                                    "type": "integer",
+                                    "description": "Primary canonical TMDB id for both movies and TV shows",
+                                },
+                                "tvdb_id": {
+                                    "type": "integer",
+                                    "description": "Optional TVDB id for TV shows only (never pass a TMDB id here)",
+                                },
+                                "library_item_id": {"type": "integer"},
                             },
                             "required": ["title", "media_type"],
                         },
@@ -1281,7 +1332,8 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
             "name": "add_to_list",
             "description": (
                 "Add a title to a named Projectionist curated list by list_id or list_name. "
-                "Requires title + media_type and tmdb_id or tvdb_id. No confirmation token."
+                "Requires title + media_type and prefers canonical tmdb_id (for both movies and shows). "
+                "Never put a TMDB id in tvdb_id. No confirmation token."
             ),
             "parameters": {
                 "type": "object",
@@ -1292,6 +1344,7 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
                     "media_type": {"type": "string", "enum": ["movie", "show"]},
                     "tmdb_id": {"type": "integer"},
                     "tvdb_id": {"type": "integer"},
+                    "library_item_id": {"type": "integer"},
                 },
                 "required": ["title", "media_type"],
             },
