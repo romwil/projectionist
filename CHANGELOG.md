@@ -2,6 +2,30 @@
 
 ## [Unreleased]
 
+## [1.53.1] — 2026-12-13
+
+Steadier Live and library playback, calmer Live Guide scrolling, plain-text Curator channels, and verified Curator list links.
+
+### Highlights
+
+- **Live starts on cue and stops re-tuning in loops.** Projectionist channels pin HLS playback to the schedule join point instead of jumping minutes ahead, and expired between-program pads back off cleanly instead of hammering tune retries.
+- **Steadier library playback.** Fixed Engine segment durations, audio-switch playhead doubling, repeated subtitle downloads, duplicate stop calls, and streaming disconnect errors; background jobs defer while playback is active.
+- **Calmer Live Guide with click-to-tune.** Cold loads no longer hide Projectionist channels behind Weather, scrolling stays put, hovering no longer swaps the top detail pane, future-show details show start–end times with **Tune**, and clicking a channel header tunes straight in.
+- **Describe a channel in plain text.** New channels populate real library titles right away (fixing empty or missing phone/iPad channels), and you can describe a channel in plain text from Live Admin or Chat.
+- **Verified Curator list links.** Curator lists resolve owned titles against your library and verify gap titles on TMDB so every entry opens a real title page, and existing broken list rows repair automatically.
+
+### Fixed
+
+- **Live playback (`LivePlayer`, `liveChannels`):** Pass `startPositionSec` for Projectionist channels (keeping OTA at broadcast live edge); exponential backoff (`5s–30s`) and edge guard on expired flex boundaries.
+- **Engine & Plex Play (`copied_hls`, `media_slot`, `remux`, `plex_report`, `LibraryPlayer`, `playback`):** Compute exact per-segment fMP4 durations from `moof/traf/{tfhd,trun}` boxes instead of cumulative `format=duration`; make `spawn_heavy()` preemptible and deadlock-free; time-slice WebVTT into 60s segments with immutable caching; move Plex timeline calls to background tasks after teardown; fix `selectAudioTrack` playhead doubling and disable audio buttons while preparing; cache initial master playlist and bound peak probes; clear `sessionRef` synchronously on stop.
+- **Runtime stability (`app`, `auth`, `mcp/http`, `live_ota/store`, `trickplay`, `scheduler`):** Convert HTTP middlewares to pure ASGI to eliminate `RuntimeError: No response returned.` on streaming disconnects; throttle unchanged OTA tuner status writes; defer `caption_prep` and `plot_neighbors` while playback is active; use `-skip_frame nokey` for 4K trickplay sprites.
+- **Live Guide (`live_channels_routes`, `LivePage`, `LiveGuide`, `LiveGuidePreview`, `LiveProgramSheet`):** Track `projectionist_warming` so cold caches never save an OTA+Weather-only guide; remove hover mutations and scroll-stealing focus/jump resets; pin top detail pane to the playing show; show **Tune** and start–end times on future shows; clicking a left-rail channel header tunes directly.
+- **Channel creation & Curator lists (`curator_channel`, `publish`, `lineup_client`, `LiveChannelsStudio`, `lists`, `migrations`):** Native SQLite resolution for all channel publish/refill paths; auto-assigned channel numbers and preserved metadata; `POST /api/admin/live-channels/channels/from-description` and `create_live_channel` Curator tool; canonical TMDB/library ID resolution in `create_list` / `add_to_list` plus schema migration 89 and `curated_list_repair`.
+
+### Verification
+
+- PR #524 CI green across all 4 backend shards, 2 browser Playwright shards, coverage floor (74%), ruff + mypy, eslint, member-copy lint, Playback fixtures, and security gates.
+
 ## [1.53.0] — 2026-12-10
 
 A full week of antenna TV guide, ratings for kids' accounts, and Tvheadend tuners.
