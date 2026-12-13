@@ -1531,16 +1531,27 @@ def start_plex_hls(
         max_video_bitrate=max_bitrate,
         video_resolution=resolution,
     )
-    body, upstream_ct, status, final_url = fetch(
+    fetched = fetch(
         url,
         headers=plex_identity_headers(session.token),
         timeout=start_timeout_seconds(session),
     )
     session.last_offset_s = max(0.0, float(offset_seconds))
-    session.initial_master_body = body or b""
-    session.initial_master_ct = str(upstream_ct or "")
-    session.initial_master_status = int(status or 200)
-    session.initial_master_url = str(final_url or url)
+    if (
+        isinstance(fetched, tuple)
+        and len(fetched) == 4
+        and isinstance(fetched[0], (bytes, bytearray))
+    ):
+        body, upstream_ct, status, final_url = fetched
+        session.initial_master_body = bytes(body) if body else b""
+        session.initial_master_ct = str(upstream_ct or "")
+        session.initial_master_status = int(status or 200)
+        session.initial_master_url = str(final_url or url)
+    else:
+        session.initial_master_body = b""
+        session.initial_master_ct = ""
+        session.initial_master_status = 0
+        session.initial_master_url = ""
 
 
 def session_public_payload(session: PlaybackSession, *, can_resume: Optional[bool] = None) -> Dict[str, Any]:
