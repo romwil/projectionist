@@ -369,28 +369,54 @@ class CuratedListsMixin:
             if owned is None:
                 raise ValueError("List not found")
             resolved_library_id = library_item_id
-            if resolved_library_id is None:
-                if media_type == "movie" and tmdb_id is not None:
-                    lib = conn.execute(
-                        "SELECT id FROM library_items WHERE media_type = 'movie' AND tmdb_id = ? LIMIT 1",
-                        (int(tmdb_id),),
+            resolved_tmdb_id = int(tmdb_id) if tmdb_id is not None else None
+            resolved_tvdb_id = int(tvdb_id) if tvdb_id is not None else None
+            lib = None
+            if resolved_library_id is not None:
+                lib = conn.execute(
+                    "SELECT id, title, tmdb_id, tvdb_id FROM library_items WHERE id = ? LIMIT 1",
+                    (int(resolved_library_id),),
+                ).fetchone()
+            if lib is None and resolved_tmdb_id is not None:
+                lib = conn.execute(
+                    "SELECT id, title, tmdb_id, tvdb_id FROM library_items WHERE media_type = ? AND tmdb_id = ? LIMIT 1",
+                    (media_type, resolved_tmdb_id),
+                ).fetchone()
+            if lib is None and media_type == "show" and resolved_tvdb_id is not None:
+                lib = conn.execute(
+                    "SELECT id, title, tmdb_id, tvdb_id FROM library_items WHERE media_type = 'show' AND tvdb_id = ? LIMIT 1",
+                    (resolved_tvdb_id,),
+                ).fetchone()
+                # Guard against LLM passing a show's TMDB id in the tvdb_id field.
+                if lib is None and resolved_tmdb_id is None:
+                    swapped = conn.execute(
+                        "SELECT id, title, tmdb_id, tvdb_id FROM library_items WHERE media_type = 'show' AND tmdb_id = ? LIMIT 1",
+                        (resolved_tvdb_id,),
                     ).fetchone()
-                    if lib is not None:
-                        resolved_library_id = int(lib["id"])
-                elif media_type == "show" and tvdb_id is not None:
-                    lib = conn.execute(
-                        "SELECT id FROM library_items WHERE media_type = 'show' AND tvdb_id = ? LIMIT 1",
-                        (int(tvdb_id),),
-                    ).fetchone()
-                    if lib is not None:
-                        resolved_library_id = int(lib["id"])
-                elif tmdb_id is not None:
-                    lib = conn.execute(
-                        "SELECT id FROM library_items WHERE media_type = ? AND tmdb_id = ? LIMIT 1",
-                        (media_type, int(tmdb_id)),
-                    ).fetchone()
-                    if lib is not None:
-                        resolved_library_id = int(lib["id"])
+                    if swapped is not None and str(swapped["title"] or "").strip().casefold() == cleaned_title.casefold():
+                        lib = swapped
+                        resolved_tmdb_id = int(swapped["tmdb_id"]) if swapped["tmdb_id"] is not None else resolved_tvdb_id
+                        resolved_tvdb_id = int(swapped["tvdb_id"]) if swapped["tvdb_id"] is not None else None
+            if lib is None and resolved_tmdb_id is None:
+                by_title = conn.execute(
+                    "SELECT id, title, tmdb_id, tvdb_id FROM library_items WHERE media_type = ? AND lower(trim(title)) = lower(?) LIMIT 2",
+                    (media_type, cleaned_title),
+                ).fetchall()
+                if len(by_title) == 1:
+                    lib = by_title[0]
+            if lib is not None:
+                resolved_library_id = int(lib["id"])
+                if resolved_tmdb_id is None and lib["tmdb_id"] is not None:
+                    resolved_tmdb_id = int(lib["tmdb_id"])
+                if resolved_tvdb_id is None and lib["tvdb_id"] is not None:
+                    resolved_tvdb_id = int(lib["tvdb_id"])
+                elif (
+                    media_type == "show"
+                    and lib["tvdb_id"] is not None
+                    and resolved_tvdb_id != int(lib["tvdb_id"])
+                    and resolved_tmdb_id == (int(lib["tmdb_id"]) if lib["tmdb_id"] is not None else None)
+                ):
+                    resolved_tvdb_id = int(lib["tvdb_id"])
             position_row = conn.execute(
                 "SELECT COALESCE(MAX(position), -1) + 1 AS next_pos FROM curated_list_items WHERE list_id = ?",
                 (list_id,),
@@ -407,8 +433,8 @@ class CuratedListsMixin:
                 (
                     item_id,
                     list_id,
-                    tmdb_id,
-                    tvdb_id,
+                    resolved_tmdb_id,
+                    resolved_tvdb_id,
                     media_type,
                     cleaned_title,
                     resolved_library_id,
@@ -430,7 +456,7 @@ class CuratedListsMixin:
                   AND COALESCE(tmdb_id, -1) = COALESCE(?, -1)
                   AND COALESCE(tvdb_id, -1) = COALESCE(?, -1)
                 """,
-                (list_id, media_type, tmdb_id, tvdb_id),
+                (list_id, media_type, resolved_tmdb_id, resolved_tvdb_id),
             ).fetchone()
         if row is None:
             raise ValueError("Could not save list item")

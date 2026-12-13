@@ -222,6 +222,16 @@ class PlaybackSession:
     copy_video: bool = False
     # Current playback quality step for this session ("original", "1080p", "720p", "480p").
     quality: str = ORIGINAL_QUALITY
+    # Cached master playlist fetched by start_plex_hls so the immediate browser
+    # GET index.m3u8 does not send a duplicate universal/start.m3u8 to Plex.
+    initial_master_body: bytes = b""
+    initial_master_ct: str = ""
+    initial_master_status: int = 0
+    initial_master_url: str = ""
+    # Cached measured peak bps for this session (measured once on initial open,
+    # never re-probed with 48 HEADs on every seek/audio switch).
+    measured_peak_bps_cache: Optional[int] = None
+    peak_probed: bool = False
 
 
 def plex_transcode_id(session: "PlaybackSession") -> str:
@@ -909,6 +919,11 @@ def _fetch_plex_bytes_once(
     except HTTPError as error:
         if hasattr(error, "read"):
             error.read()
+        logger.warning(
+            "Plex playback HTTP %s on %s",
+            error.code,
+            strip_secret_query(url),
+        )
         raise PlaybackError(
             f"Plex HTTP {error.code}",
             status_code=502,
@@ -916,12 +931,22 @@ def _fetch_plex_bytes_once(
     except TimeoutError as error:
         if start:
             host_circuits.record_failure(url, "timeout")
+        logger.warning(
+            "Plex playback timed out (%ss) on %s",
+            timeout,
+            strip_secret_query(url),
+        )
         raise PlaybackError("Plex timed out before the playlist was ready.", status_code=502) from error
     except URLError as error:
         reason = getattr(error, "reason", error)
         if start:
             detail = "timed out" if isinstance(reason, TimeoutError) else str(reason or "unreachable")
             host_circuits.record_failure(url, detail)
+        logger.warning(
+            "Plex playback URL error (%s) on %s",
+            reason,
+            strip_secret_query(url),
+        )
         raise PlaybackError("Plex is unreachable.", status_code=502) from error
 
 
@@ -1506,12 +1531,27 @@ def start_plex_hls(
         max_video_bitrate=max_bitrate,
         video_resolution=resolution,
     )
-    fetch(
+    fetched = fetch(
         url,
         headers=plex_identity_headers(session.token),
         timeout=start_timeout_seconds(session),
     )
     session.last_offset_s = max(0.0, float(offset_seconds))
+    if (
+        isinstance(fetched, tuple)
+        and len(fetched) == 4
+        and isinstance(fetched[0], (bytes, bytearray))
+    ):
+        body, upstream_ct, status, final_url = fetched
+        session.initial_master_body = bytes(body) if body else b""
+        session.initial_master_ct = str(upstream_ct or "")
+        session.initial_master_status = int(status or 200)
+        session.initial_master_url = str(final_url or url)
+    else:
+        session.initial_master_body = b""
+        session.initial_master_ct = ""
+        session.initial_master_status = 0
+        session.initial_master_url = ""
 
 
 def session_public_payload(session: PlaybackSession, *, can_resume: Optional[bool] = None) -> Dict[str, Any]:
@@ -1993,7 +2033,10 @@ def proxy_session_asset(
         rewrite_base = UNIVERSAL_HLS_MASTER
         if max_bitrate is None:
             variant_average = variant_average_bps(session.file_size, session.duration_ms)
-            measured = _master_peak_bps(session, fetch)
+            if not session.peak_probed:
+                session.peak_probed = True
+                session.measured_peak_bps_cache = _master_peak_bps(session, fetch)
+            measured = session.measured_peak_bps_cache
             if measured is None:
                 # The probe found nothing ready. Publish the container average
                 # rather than leaving Plex's own tag in place.
@@ -2002,22 +2045,36 @@ def proxy_session_asset(
                 variant_bandwidth = measured
             else:
                 variant_bandwidth = max(measured, variant_average)
+        if session.initial_master_body:
+            body = session.initial_master_body
+            upstream_ct = session.initial_master_ct
+            status = session.initial_master_status or 200
+            final_url = session.initial_master_url or url
+            session.initial_master_body = b""
+            session.initial_master_ct = ""
+            session.initial_master_status = 0
+            session.initial_master_url = ""
+            used_cached_master = True
+        else:
+            used_cached_master = False
     else:
         base = session.plex_base.rstrip("/")
         upstream = plex_fetch_path(path)
         url = f"{base}/{upstream.lstrip('/')}"
         rewrite_base = upstream
-    if path in {"index.m3u8", "master.m3u8"}:
-        fetch_timeout = start_timeout_seconds(session)
-    elif str(path).endswith(".m3u8"):
-        fetch_timeout = PLEX_PLAYLIST_TIMEOUT
-    else:
-        fetch_timeout = 30
-    body, upstream_ct, status, final_url = fetch(
-        url,
-        headers=plex_identity_headers(session.token),
-        timeout=fetch_timeout,
-    )
+        used_cached_master = False
+    if not used_cached_master:
+        if path in {"index.m3u8", "master.m3u8"}:
+            fetch_timeout = start_timeout_seconds(session)
+        elif str(path).endswith(".m3u8"):
+            fetch_timeout = PLEX_PLAYLIST_TIMEOUT
+        else:
+            fetch_timeout = 30
+        body, upstream_ct, status, final_url = fetch(
+            url,
+            headers=plex_identity_headers(session.token),
+            timeout=fetch_timeout,
+        )
     media_type = content_type_for_path(path, upstream_ct)
     if is_playlist_path(path):
         final_path = urlparse(str(final_url or "")).path.lstrip("/")

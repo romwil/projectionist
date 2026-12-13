@@ -148,13 +148,22 @@ class OpenGopSegmentTests(unittest.TestCase):
             self.assertGreaterEqual(len(segments), 1)
             playlist = (packed / "stream.m3u8").read_text(encoding="utf-8")
             self.assertIn("#EXT-X-ENDLIST", playlist)
+            extinfs = [
+                float(line.split(":", 1)[1].rstrip(","))
+                for line in playlist.splitlines()
+                if line.startswith("#EXTINF:")
+            ]
+            self.assertEqual(len(extinfs), len(segments))
             previous_end = None
-            for segment in segments:
+            for idx, segment in enumerate(segments):
                 self.assertTrue(self._starts_with_idr(packed / "init.mp4", segment))
                 start, end, err, code = self._decode(packed / "init.mp4", segment)
                 self.assertNotIn("unref short failure", err)
                 self.assertNotIn("Decoding error", err)
                 self.assertEqual(code, 0)
+                # Each #EXTINF must reflect the segment's own duration, never cumulative timestamp.
+                seg_span = max(0.1, end - start)
+                self.assertLess(abs(extinfs[idx] - seg_span), 1.0, (idx, extinfs[idx], start, end))
                 if previous_end is not None:
                     self.assertGreaterEqual(start + 0.05, previous_end - 0.2)
                     self.assertLess(start - previous_end, 0.5)

@@ -388,7 +388,13 @@ class CaptionPlaylistTests(unittest.TestCase):
             self.assertIn("#EXT-X-PLAYLIST-TYPE:VOD", playlist)
             self.assertIn("#EXT-X-ENDLIST", playlist)
             self.assertIn("cached-en.vtt", playlist)
-            self.assertIn("#EXT-X-TARGETDURATION:600", playlist)
+            self.assertIn("#EXT-X-TARGETDURATION:60", playlist)
+            total_s = sum(
+                float(line.split(":", 1)[1].rstrip(","))
+                for line in playlist.splitlines()
+                if line.startswith("#EXTINF:")
+            )
+            self.assertAlmostEqual(total_s, 600.0, places=2)
 
     def test_subtitle_playlist_uses_the_probe_duration_when_the_item_has_none(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -418,8 +424,14 @@ class CaptionPlaylistTests(unittest.TestCase):
             )
             assert session.directory is not None
             playlist = (session.directory / "subs" / "cached-en.m3u8").read_text(encoding="utf-8")
-            self.assertIn("#EXT-X-TARGETDURATION:600", playlist)
-            self.assertIn("#EXTINF:600.000,", playlist)
+            self.assertIn("#EXT-X-TARGETDURATION:60", playlist)
+            total_s = sum(
+                float(line.split(":", 1)[1].rstrip(","))
+                for line in playlist.splitlines()
+                if line.startswith("#EXTINF:")
+            )
+            self.assertAlmostEqual(total_s, 600.0, places=2)
+            self.assertEqual(playlist.count("#EXTINF:60.000,"), 10)
 
     def test_prepared_text_opens_an_engine_session(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -67,6 +67,17 @@ class LocalLineupClient:
             number = int(body.get("number") or 0)
         except (TypeError, ValueError):
             number = 0
+        if number <= 0:
+            existing_nums = {
+                int(ch.get("number") or 0)
+                for ch in (doc.get("channels") or {}).values()
+                if isinstance(ch, Mapping) and ch.get("number") is not None
+            }
+            base = int(getattr(getattr(self.settings, "tunarr", None), "channel_number_base", 100) or 100)
+            cand = base
+            while cand in existing_nums:
+                cand += 1
+            number = cand
         icon = body.get("icon")
         icon_url = ""
         if isinstance(icon, Mapping):
@@ -74,7 +85,7 @@ class LocalLineupClient:
         channel = {
             "id": cid,
             "name": name,
-            "number": number or None,
+            "number": number,
             "guide_flex_title": str(body.get("guideFlexTitle") or f"{name} · Up next"),
             "icon_url": icon_url,
             "start_time_ms": int(time.time() * 1000),
@@ -144,8 +155,15 @@ class LocalLineupClient:
                 {
                     "type": "content",
                     "duration_ms": duration,
-                    "program_id": str(raw.get("id") or ""),
+                    "program_id": str(raw.get("id") or raw.get("program_id") or ""),
                     "title": str(raw.get("title") or ""),
+                    "show_title": str(raw.get("show_title") or ""),
+                    "media_type": str(raw.get("media_type") or ("episode" if raw.get("show_title") else "movie")),
+                    "season": raw.get("season"),
+                    "episode": raw.get("episode"),
+                    "year": raw.get("year"),
+                    "overview": str(raw.get("overview") or ""),
+                    "content_rating": str(raw.get("content_rating") or ""),
                     "plex_rating_key": str(
                         raw.get("plex_rating_key")
                         or raw.get("ratingKey")

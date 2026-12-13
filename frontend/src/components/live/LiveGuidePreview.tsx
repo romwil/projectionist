@@ -3,6 +3,7 @@ import TitleDetailLink from "../TitleDetailLink";
 import {
   formatGuideProgramTimeRange,
   formatWallTime,
+  isFutureGuideProgram,
 } from "../../lib/liveChannels.js";
 import {
   GUIDE_PREVIEW_SETTLE_MS,
@@ -186,12 +187,13 @@ export default function LiveGuidePreview({
   const stop = Number(prog?.stop ?? prog?.ends_at);
   const endsLabel = Number.isFinite(stop) ? formatWallTime(stop) : "";
   const timeRange = formatGuideProgramTimeRange(prog);
+  const isFuture = isFutureGuideProgram(prog);
   const rating = String(prog?.content_rating || prog?.rating || "").trim();
   const genre = String(prog?.genre || "").trim();
   const runtime = runtimeLabel(prog);
   const metaBits = [timeRange, genre, rating, runtime].filter(Boolean);
   const eyebrow = ch
-    ? `ON NOW · CHANNEL ${chNumber != null ? chNumber : "—"}${antenna ? " · ANTENNA" : ""}`
+    ? `${isFuture ? "UPCOMING" : "ON NOW"} · CHANNEL ${chNumber != null ? chNumber : "—"}${antenna ? " · ANTENNA" : ""}`
     : "LIVE GUIDE";
   const overview = String(prog?.overview || prog?.summary || model?.overview || "").trim();
   const progress = progressPct(prog, Date.now() / 1000);
@@ -213,7 +215,7 @@ export default function LiveGuidePreview({
           ) : (
             <div className="live-guide-preview-thumb">
               <PreviewArt program={prog} channel={ch} />
-              {endsLabel ? (
+              {endsLabel && !isFuture ? (
                 <span className="live-guide-preview-live-badge live-tally is-on">
                   <i aria-hidden="true" />
                   LIVE
@@ -244,7 +246,7 @@ export default function LiveGuidePreview({
                 onClick={onWatch}
                 disabled={!ch?.id}
               >
-                ▶ Watch
+                {isFuture ? "Tune" : "▶ Watch"}
               </button>
             )}
           </div>
@@ -286,10 +288,10 @@ export default function LiveGuidePreview({
                 {ch?.name || "Channel"}
               </span>
             ) : null}
-            {endsLabel ? (
+            {endsLabel && !isFuture ? (
               <span className="live-guide-preview-live-badge live-tally is-on">
                 <i aria-hidden="true" />
-                LIVE · ends {endsLabel}
+                LIVE · {timeRange || `ends ${endsLabel}`}
               </span>
             ) : null}
             {progress > 0 ? (
@@ -343,7 +345,7 @@ export default function LiveGuidePreview({
               onClick={onWatch}
               disabled={!ch?.id}
             >
-              ▶ Watch
+              {isFuture ? "Tune" : "▶ Watch"}
             </button>
           )}
           {digIn ? (

@@ -26,6 +26,7 @@ from projectionist.agent.tools.plex import PlexToolsMixin
 from projectionist.agent.tools.reviews import ReviewsToolsMixin
 from projectionist.agent.tools.watchlist import WatchlistToolsMixin
 from projectionist.agent.tools.lists import ListsToolsMixin
+from projectionist.agent.tools.live_channels import LiveChannelsToolsMixin
 from projectionist.agent.tools.tonight import TonightToolsMixin
 
 class ToolRegistry(
@@ -37,6 +38,7 @@ class ToolRegistry(
     ReviewsToolsMixin,
     WatchlistToolsMixin,
     ListsToolsMixin,
+    LiveChannelsToolsMixin,
     TonightToolsMixin,
 ):
     def __init__(

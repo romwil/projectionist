@@ -878,6 +878,73 @@ def _live_ota_guide(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> No
     )
 
 
+def _curated_list_item_identity_repair(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Reconcile curated_list_items rows with missing tmdb_id or library_item_id against library_items.
+
+    Fixes legacy rows where an LLM stored a show's TMDB id in tvdb_id or left
+    library_item_id NULL for owned titles.
+    """
+    del db
+    tables = {str(r[0]) for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    if "curated_list_items" not in tables or "library_items" not in tables:
+        return
+    rows = conn.execute(
+        """
+        SELECT id, list_id, tmdb_id, tvdb_id, media_type, title, library_item_id
+        FROM curated_list_items
+        WHERE tmdb_id IS NULL OR library_item_id IS NULL
+        """
+    ).fetchall()
+    for row in rows:
+        item_id = str(row["id"])
+        media_type = str(row["media_type"] or "movie").strip().lower()
+        title = str(row["title"] or "").strip()
+        tmdb_id = row["tmdb_id"]
+        tvdb_id = row["tvdb_id"]
+        lib = None
+        if tmdb_id is not None:
+            lib = conn.execute(
+                "SELECT id, title, tmdb_id, tvdb_id FROM library_items WHERE media_type = ? AND tmdb_id = ? LIMIT 1",
+                (media_type, int(tmdb_id)),
+            ).fetchone()
+        if lib is None and media_type == "show" and tvdb_id is not None:
+            lib = conn.execute(
+                "SELECT id, title, tmdb_id, tvdb_id FROM library_items WHERE media_type = 'show' AND tvdb_id = ? LIMIT 1",
+                (int(tvdb_id),),
+            ).fetchone()
+            if lib is None and tmdb_id is None:
+                swapped = conn.execute(
+                    "SELECT id, title, tmdb_id, tvdb_id FROM library_items WHERE media_type = 'show' AND tmdb_id = ? LIMIT 1",
+                    (int(tvdb_id),),
+                ).fetchone()
+                if swapped is not None and str(swapped["title"] or "").strip().casefold() == title.casefold():
+                    lib = swapped
+        if lib is None and title:
+            matches = conn.execute(
+                "SELECT id, title, tmdb_id, tvdb_id FROM library_items WHERE media_type = ? AND lower(trim(title)) = lower(?) LIMIT 2",
+                (media_type, title),
+            ).fetchall()
+            if len(matches) == 1:
+                lib = matches[0]
+        if lib is None:
+            continue
+        new_tmdb = int(lib["tmdb_id"]) if lib["tmdb_id"] is not None else tmdb_id
+        new_tvdb = int(lib["tvdb_id"]) if lib["tvdb_id"] is not None else (None if new_tmdb == tvdb_id else tvdb_id)
+        new_lib_id = int(lib["id"])
+        try:
+            conn.execute(
+                """
+                UPDATE curated_list_items
+                SET tmdb_id = ?, tvdb_id = ?, library_item_id = ?
+                WHERE id = ?
+                """,
+                (new_tmdb, new_tvdb, new_lib_id, item_id),
+            )
+        except sqlite3.IntegrityError:
+            # Duplicate identity already exists in the same list — leave intact.
+            continue
+
+
 def _build_migrations() -> List[Migration]:
     def wrap(method_name: str) -> MigrationFn:
         def _run(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
@@ -974,6 +1041,7 @@ def _build_migrations() -> List[Migration]:
         (86, "library_episodes_season_rating_key", _library_episodes_season_rating_key),
         (87, "live_ota", _live_ota),
         (88, "live_ota_guide", _live_ota_guide),
+        (89, "curated_list_item_identity_repair", _curated_list_item_identity_repair),
     ]
 
 

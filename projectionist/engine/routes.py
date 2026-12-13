@@ -12,7 +12,7 @@ import subprocess
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from projectionist.config_store import Settings, save_settings
@@ -501,6 +501,7 @@ def _report_to_plex(session: Any, *, state: str, time_ms: int, duration_ms: int)
 def playback_session_progress(
     session_id: str,
     payload: PlaybackProgressBody,
+    background_tasks: BackgroundTasks,
     user=Depends(get_current_user_dep),
 ) -> dict[str, Any]:
     """Write Continue Watching for an engine session. Does not touch a Plex transcode."""
@@ -519,7 +520,13 @@ def playback_session_progress(
         int(payload.duration_ms),
         user_id=str(getattr(user, "id", "") or "") or session.user_id,
     )
-    _report_to_plex(session, state=payload.state, time_ms=int(payload.time_ms), duration_ms=int(payload.duration_ms))
+    background_tasks.add_task(
+        _report_to_plex,
+        session,
+        state=payload.state,
+        time_ms=int(payload.time_ms),
+        duration_ms=int(payload.duration_ms),
+    )
     return {
         "ok": True,
         "session_id": session.session_id,
@@ -603,6 +610,7 @@ def _log_line(text: str, *, limit: int = 200) -> str:
 @router.post("/api/playback/sessions/{session_id}/stop")
 def close_playback_session(
     session_id: str,
+    background_tasks: BackgroundTasks,
     body: Optional[StopSessionBody] = None,
     user=Depends(get_current_user_dep),
 ) -> dict[str, Any]:
@@ -622,8 +630,18 @@ def close_playback_session(
             reason,
         )
     _stop_library_fallback(session, user)
-    _report_to_plex(session, state="stopped", time_ms=int(session.view_offset_ms or 0), duration_ms=0)
-    return stop_engine_session(session)
+    stopped_offset_ms = int(session.view_offset_ms or 0)
+    # Tear down ffmpeg and drop session ownership BEFORE contacting Plex so a slow
+    # Plex timeline call never delays teardown or opens a duplicate-stop race.
+    result = stop_engine_session(session)
+    background_tasks.add_task(
+        _report_to_plex,
+        session,
+        state="stopped",
+        time_ms=stopped_offset_ms,
+        duration_ms=0,
+    )
+    return result
 
 
 @router.post("/api/playback/sessions/{session_id}/quality")
@@ -674,15 +692,20 @@ def playback_session_media(session_id: str, token: str, asset_path: str):
     except PlaybackError as error:
         raise HTTPException(status_code=error.status_code, detail=error.message) from error
     media_type = "application/octet-stream"
+    headers: dict[str, str] = {}
     if path.suffix == ".m3u8":
         media_type = "application/vnd.apple.mpegurl"
+        headers["Cache-Control"] = "no-store"
     elif path.suffix == ".m4s":
         media_type = "video/iso.segment"
+        headers["Cache-Control"] = "private, max-age=3600, immutable"
     elif path.suffix == ".mp4":
         media_type = "video/mp4"
+        headers["Cache-Control"] = "private, max-age=3600, immutable"
     elif path.suffix == ".vtt":
         media_type = "text/vtt"
-    return FileResponse(path, media_type=media_type, filename=path.name)
+        headers["Cache-Control"] = "private, max-age=3600, immutable"
+    return FileResponse(path, media_type=media_type, filename=path.name, headers=headers)
 
 
 class PlayabilityPayload(BaseModel):

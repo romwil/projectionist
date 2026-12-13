@@ -161,7 +161,9 @@ export default function LivePage({ popout = false }: LivePageProps) {
         }
         const model = appendWeatherChannel(normalizeGuide(snapshot));
         if (model?.ready) {
-          writeLiveGuideCache(model);
+          if (!model.projectionistWarming) {
+            writeLiveGuideCache(model);
+          }
           setGuide(model);
           setError("");
           setActiveChannelId((current) => current || model?.channels?.[0]?.id || "");
@@ -220,13 +222,16 @@ export default function LivePage({ popout = false }: LivePageProps) {
 
   const guideWarming = Boolean(guide?.warming);
   const guideStale = Boolean(guide?.stale);
+  const projectionistWarming = Boolean(guide?.projectionistWarming);
   useEffect(() => {
-    if (gaveUp || guide?.ready || (!guideWarming && !guideStale)) return undefined;
+    if (gaveUp) return undefined;
+    if (guide?.ready && !projectionistWarming) return undefined;
+    if (!guideWarming && !guideStale && !projectionistWarming) return undefined;
     const timer = setInterval(() => {
       loadGuide({ silent: true });
     }, 1500);
     return () => clearInterval(timer);
-  }, [gaveUp, guide?.ready, guideWarming, guideStale, loadGuide]);
+  }, [gaveUp, guide?.ready, guideWarming, guideStale, projectionistWarming, loadGuide]);
 
   useEffect(() => {
     if (popout) return;

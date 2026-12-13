@@ -24,6 +24,7 @@ import {
   liveFlexHoldMs,
   livePadHandoff,
   liveHlsErrorPolicy,
+  liveStartPositionSec,
   liveStreamUrl,
   mergeLiveCcTracks,
   recordLivePlaybackDiag,
@@ -170,10 +171,13 @@ export default function LivePlayer({
   const finishThenLiveRef = useRef(false);
   const remountLiveRef = useRef<any>(null);
   const tuneOffsetSecRef = useRef<number | null>(null);
+  const [tuneOffsetSec, setTuneOffsetSec] = useState<number>(0);
   // A pad clip plays from an engine session. Stop it when the player moves on.
   const fillerSessionRef = useRef<string>("");
   const lastFilePositionRef = useRef<number | null>(null);
   const flexPadWasOnRef = useRef(false);
+  const flexExpiredRetriesRef = useRef(0);
+  const lastFlexEdgeRef = useRef<string>("");
 
   const channelId = channel?.id || "";
   const osd = buildOsdModel(channel, osdTick, { selectedProgram });
@@ -199,6 +203,8 @@ export default function LivePlayer({
     tuneOffsetSecRef.current = null;
     lastFilePositionRef.current = null;
     flexPadWasOnRef.current = false;
+    flexExpiredRetriesRef.current = 0;
+    lastFlexEdgeRef.current = "";
   }
   const nowPlexKey = osd?.plexRatingKey || channel?.now?.plex_rating_key || "";
   const ccAiringKey = liveCaptionAiringKey(channelId, nowPlexKey, channel?.now?.start);
@@ -493,12 +499,15 @@ export default function LivePlayer({
   // in the tune effect and clear this hold, so China II never attached.
   useEffect(() => {
     if (!channelId || !osd?.isFlex) return undefined;
+    const edgeKey = `${channelId}:${String(osd.nextStart ?? "")}`;
+    if (edgeKey && lastFlexEdgeRef.current === edgeKey) return undefined;
     const wait = liveFlexHoldMs({
       nextStart: osd.nextStart,
       secondsRemaining: osd.secondsRemaining,
       nowMs: Date.now(),
     });
     const timer = window.setTimeout(() => {
+      if (edgeKey) lastFlexEdgeRef.current = edgeKey;
       setScheduleEpoch((epoch) => epoch + 1);
     }, wait);
     return () => window.clearTimeout(timer);
@@ -776,9 +785,18 @@ export default function LivePlayer({
         }
         if (destroyed) return;
         const rawOffset = Number(tuned?.offset_ms);
-        tuneOffsetSecRef.current =
+        const parsedOffsetSec =
           Number.isFinite(rawOffset) && rawOffset >= 0 ? rawOffset / 1000 : null;
-        plan = flexPlaybackPlan(tuned);
+        tuneOffsetSecRef.current = parsedOffsetSec;
+        setTuneOffsetSec(parsedOffsetSec ?? 0);
+        plan = flexPlaybackPlan(tuned, Date.now(), {
+          consecutiveExpired: flexExpiredRetriesRef.current,
+        });
+        if (plan.expired) {
+          flexExpiredRetriesRef.current += 1;
+        } else {
+          flexExpiredRetriesRef.current = 0;
+        }
         setTunedPad({ isFlex: Boolean(tuned?.is_flex), hasFiller: Boolean(plan.play) });
         setFlexSlate(plan.slate ? plan.slateCopy || flexSlateCopy({ nextTitle: osd?.nextDisplay || osd?.nextTitle || tuned?.next_title }) : "");
         if (plan.url) {
@@ -1320,6 +1338,7 @@ export default function LivePlayer({
       playMedia={tryPlayLiveVideo}
       mediaMode={mediaMode as any}
       attachKey={attachKey}
+      startPositionSec={liveStartPositionSec(channelId, tuneOffsetSec)}
       onWaiting={handleWaiting}
       onStalled={handleStalled}
       onTimeUpdate={handleTimeUpdate}

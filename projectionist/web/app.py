@@ -148,6 +148,7 @@ from projectionist.web.auth import (
     get_current_user_dep,
     handle_oidc_callback,
     link_plex_identity,
+    MultiUserApiAuthMiddleware,
     multi_user_api_auth_middleware,
     peek_plex_pin_authorized,
     poll_plex_pin_login,
@@ -577,7 +578,7 @@ app = FastAPI(
     redoc_url=_redoc_url,
 )
 app.add_middleware(GZipMiddleware, minimum_size=500)
-app.middleware("http")(multi_user_api_auth_middleware)
+app.add_middleware(MultiUserApiAuthMiddleware)
 
 
 @app.exception_handler(SettingsCorruptError)
@@ -610,81 +611,116 @@ _SECURITY_HEADERS = {
 }
 
 
-@app.middleware("http")
-async def security_headers_middleware(request: Request, call_next):
-    """Inject browser-security headers into every response.
+class _SecurityHeadersMiddleware:
+    """Inject browser-security headers into every response (pure ASGI).
 
-    Security rationale:
-      - X-Frame-Options: DENY blocks clickjacking via iframes.
-      - X-Content-Type-Options: nosniff prevents MIME-sniffing attacks.
-      - X-XSS-Protection: 0 disables the legacy XSS auditor (modern best
-        practice — rely on CSP instead).
-      - Content-Security-Policy restricts resource origins.
-      - Referrer-Policy limits URL leakage in cross-origin navigations.
-      - Permissions-Policy restricts sensitive browser APIs; microphone is
-        allowed for voice-mode functionality.
+    Pure ASGI avoids Starlette BaseHTTPMiddleware's EndOfStream/RuntimeError
+    crash when a streaming media client disconnects mid-response.
     """
-    response = await call_next(request)
-    for header, value in _SECURITY_HEADERS.items():
-        response.headers.setdefault(header, value)
-    from projectionist.web.ingress import request_is_trusted_https
 
-    if request_is_trusted_https(request):
-        response.headers.setdefault(
-            "Strict-Transport-Security",
-            "max-age=31536000; includeSubDomains",
-        )
-    from projectionist.web.private_cache import apply_private_api_cache
+    def __init__(self, app):
+        self.app = app
 
-    apply_private_api_cache(request.url.path, response.headers)
-    return response
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        from starlette.datastructures import MutableHeaders
+
+        from projectionist.web.ingress import request_is_trusted_https
+        from projectionist.web.private_cache import apply_private_api_cache
+
+        request = Request(scope)
+        is_https = request_is_trusted_https(request)
+        path = str(scope.get("path") or "")
+
+        async def _send(message):
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                for header, value in _SECURITY_HEADERS.items():
+                    headers.setdefault(header, value)
+                if is_https:
+                    headers.setdefault(
+                        "Strict-Transport-Security",
+                        "max-age=31536000; includeSubDomains",
+                    )
+                apply_private_api_cache(path, headers)
+            await send(message)
+
+        await self.app(scope, receive, _send)
 
 
-@app.middleware("http")
-async def cookie_origin_middleware(request: Request, call_next):
+class _CookieOriginMiddleware:
     """A browser on another site cannot spend the household cookie (SEC-023)."""
-    from fastapi.responses import JSONResponse
 
-    from projectionist.web.origin_check import ORIGIN_REJECTED, cookie_origin_rejected
+    def __init__(self, app):
+        self.app = app
 
-    if cookie_origin_rejected(request):
-        return JSONResponse(
-            {"detail": ORIGIN_REJECTED},
-            status_code=403,
-            headers={"Cache-Control": "private, no-store"},
-        )
-    return await call_next(request)
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        from fastapi.responses import JSONResponse
+
+        from projectionist.web.origin_check import ORIGIN_REJECTED, cookie_origin_rejected
+
+        request = Request(scope)
+        if cookie_origin_rejected(request):
+            resp = JSONResponse(
+                {"detail": ORIGIN_REJECTED},
+                status_code=403,
+                headers={"Cache-Control": "private, no-store"},
+            )
+            await resp(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
 
 
 _SWR_INVALIDATING_PREFIXES = ("/api/admin/live-channels", "/api/live-channels", "/api/settings")
 
 
-@app.middleware("http")
-async def swr_invalidation_middleware(request: Request, call_next):
-    """Mark Live / Admin SWR snapshots soft-stale after a successful mutation.
+class _SwrInvalidationMiddleware:
+    """Mark Live / Admin SWR snapshots soft-stale after a successful mutation."""
 
-    Payloads are kept (so the next read still paints instantly) and refreshed in
-    the background; clients re-poll while ``stale`` / ``warming`` is true.
-    """
-    response = await call_next(request)
-    if (
-        request.method in {"POST", "PUT", "PATCH", "DELETE"}
-        and response.status_code < 400
-        and request.url.path.startswith(_SWR_INVALIDATING_PREFIXES)
-    ):
-        try:
-            from projectionist.live_channels.guide_cache import invalidate_live_guide_cache
-            from projectionist.live_channels.status_cache import (
-                CRAFT_CACHE,
-                invalidate_live_status_cache,
-            )
+    def __init__(self, app):
+        self.app = app
 
-            invalidate_live_guide_cache()
-            invalidate_live_status_cache()
-            CRAFT_CACHE.invalidate()
-        except Exception:  # noqa: BLE001
-            logger.debug("SWR invalidation skipped", exc_info=True)
-    return response
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        method = str(scope.get("method") or "").upper()
+        path = str(scope.get("path") or "")
+        should_check = method in {"POST", "PUT", "PATCH", "DELETE"} and path.startswith(
+            _SWR_INVALIDATING_PREFIXES
+        )
+        status_code = 500
+
+        async def _send(message):
+            nonlocal status_code
+            if message["type"] == "http.response.start":
+                status_code = int(message.get("status", 500))
+            await send(message)
+
+        await self.app(scope, receive, _send)
+        if should_check and status_code < 400:
+            try:
+                from projectionist.live_channels.guide_cache import invalidate_live_guide_cache
+                from projectionist.live_channels.status_cache import (
+                    CRAFT_CACHE,
+                    invalidate_live_status_cache,
+                )
+
+                invalidate_live_guide_cache()
+                invalidate_live_status_cache()
+                CRAFT_CACHE.invalidate()
+            except Exception:  # noqa: BLE001
+                logger.debug("SWR invalidation skipped", exc_info=True)
+
+
+app.add_middleware(_SecurityHeadersMiddleware)
+app.add_middleware(_CookieOriginMiddleware)
+app.add_middleware(_SwrInvalidationMiddleware)
 
 
 from projectionist.mcp.http import install_mcp_parent_auth

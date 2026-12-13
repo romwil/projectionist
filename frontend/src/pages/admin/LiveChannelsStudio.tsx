@@ -13,10 +13,12 @@ import {
   previewLiveChannelsCraft,
   publishLiveChannelsChannel,
   publishLiveChannelsFromCollection,
+  publishLiveChannelsFromDescription,
   publishLiveChannelsFromShow,
   publishLiveChannelsStarters,
   queryLibrary,
 } from "../../api/client";
+import { clearLiveGuideCache } from "../../lib/liveGuidePaint.js";
 import { buildCraftFiltersPayload, filterLiveCollections } from "../../lib/liveChannelsCraft.js";
 import { craftSoftCapHonestyNote, liveInfrastructureFacts } from "../../lib/liveChannelsCopy.js";
 import {
@@ -38,6 +40,8 @@ import { LiveJobRail, LiveStatusCheck } from "./LiveChannelsParts";
 
 const EMPTY_DRAFT = {
   kind: "",
+  // describe (plain-text curator channel)
+  description: "",
   // show
   show: { item_id: 0, rating_key: "", title: "" },
   // collection
@@ -60,6 +64,7 @@ const EMPTY_DRAFT = {
 };
 
 function pickTitleFor(draft: any) {
+  if (draft.kind === "describe") return String(draft.name || draft.description || "").trim().slice(0, 44);
   if (draft.kind === "show") return draft.show.title;
   if (draft.kind === "collection") return draft.collection_title;
   if (draft.kind === "mood") {
@@ -71,6 +76,7 @@ function pickTitleFor(draft: any) {
 }
 
 function pickReady(draft: any, startersSelected: any) {
+  if (draft.kind === "describe") return Boolean(String(draft.description || "").trim());
   if (draft.kind === "show") return Boolean(draft.show.item_id > 0 || draft.show.rating_key);
   if (draft.kind === "collection") return Boolean(draft.collection_id);
   if (draft.kind === "mood") {
@@ -277,11 +283,41 @@ export default function LiveChannelsStudio({
     }
   }
 
-  async function refreshStatus() {
+  async function refreshStatus({ fresh = false }: { fresh?: boolean } = {}) {
     try {
-      setLiveChannelsStatus?.(await getLiveChannelsStatus());
+      setLiveChannelsStatus?.(await getLiveChannelsStatus({ fresh }));
     } catch {
       /* best effort — the page keeps the last status */
+    }
+  }
+
+  async function runDescriptionPreview() {
+    const desc = String(draft.description || "").trim();
+    if (!desc) return;
+    setPreviewBusy(true);
+    try {
+      const res = await publishLiveChannelsFromDescription({
+        description: desc,
+        name: draft.name || "",
+        confirm: false,
+      });
+      setPreview(res);
+      if (res?.name && !draft.name) {
+        setDraft((prev) => ({
+          ...prev,
+          name: prev.name || String(res.name || ""),
+          number: prev.number || String(res.number || ""),
+          media_scope: String(res.media_scope || prev.media_scope || "both"),
+          programming_mode: String(res.programming_mode || prev.programming_mode || "shuffle"),
+        }));
+      }
+    } catch (error: unknown) {
+      setPreview({
+        matched_count: 0,
+        note: ownerLiveText((error as { message?: string }).message) || "Couldn’t preview titles.",
+      });
+    } finally {
+      setPreviewBusy(false);
     }
   }
 
@@ -321,7 +357,28 @@ export default function LiveChannelsStudio({
 
       setLaunch({ phase: "lineup" });
       let result;
-      if (draft.kind === "suggest") {
+      if (draft.kind === "describe") {
+        setLiveBusy?.("publish");
+        try {
+          const number = Number(draft.number);
+          result = await publishLiveChannelsFromDescription({
+            description: String(draft.description || "").trim(),
+            name: draft.name || "",
+            channel_number: Number.isFinite(number) ? number : 0,
+            programming_mode: draft.programming_mode || "",
+            media_scope: draft.media_scope || "",
+            confirm: true,
+          });
+          setActionFeedback?.(
+            "live-channels",
+            result?.ok ? "success" : "error",
+            ownerLiveText(result?.note || result?.error || (result?.ok ? `“${result?.name || name}” is built.` : "Couldn’t build channel.")),
+            { block: "craft" },
+          );
+        } finally {
+          setLiveBusy?.(null);
+        }
+      } else if (draft.kind === "suggest") {
         setLiveBusy?.("publish");
         try {
           const recipes = (liveStarters?.proposals || [])
@@ -383,22 +440,27 @@ export default function LiveChannelsStudio({
       }
 
       if (!publishSucceeded(result)) {
-        setLaunch({ phase: "lineup", error: "The lineup didn’t finish. Details are above." });
+        setLaunch({ phase: "lineup", error: ownerLiveText(result?.error || "The lineup didn’t finish. Details are above.") });
         return;
       }
 
-      setLaunch({ phase: "plex" });
-      try {
-        if (!liveAttach?.needs_lan_url) await postLiveChannelsPlexAttachGuide();
-      } catch (error: unknown) {
-        setActionFeedback?.(
-          "live-channels",
-          "error",
-          `Your channel is built, but Plex didn’t pick it up yet: ${ownerLiveText((error as { message?: string }).message)}`,
-          { block: "craft" },
-        );
+      // Clear any cached Live Guide snapshot so phone/iPad/desktop see the new channel immediately.
+      clearLiveGuideCache();
+      const hasLegacyTunarr = Boolean(String(settings?.tunarr?.url || "").trim());
+      if (hasLegacyTunarr) {
+        setLaunch({ phase: "plex" });
+        try {
+          if (!liveAttach?.needs_lan_url) await postLiveChannelsPlexAttachGuide();
+        } catch (error: unknown) {
+          setActionFeedback?.(
+            "live-channels",
+            "error",
+            `Your channel is built, but Plex didn’t pick it up yet: ${ownerLiveText((error as { message?: string }).message)}`,
+            { block: "craft" },
+          );
+        }
       }
-      await refreshStatus();
+      await refreshStatus({ fresh: true });
       try {
         setLiveCraftOptions?.(await getLiveChannelsCraftOptions());
       } catch {
@@ -603,6 +665,46 @@ export default function LiveChannelsStudio({
                       </button>
                     ))}
                   </div>
+
+                  {draft.kind === "describe" ? (
+                    <div className="live-create-detail" data-testid="live-create-describe">
+                      <label>
+                        <span>Describe your channel</span>
+                        <textarea
+                          rows={3}
+                          value={draft.description}
+                          placeholder="e.g. Late-night 70s sci-fi & kaiju double features, or cozy British baking shows"
+                          data-testid="live-create-description-input"
+                          onChange={(event) => patchDraft({ description: event.target.value })}
+                        />
+                      </label>
+                      <div className="live-create-actions">
+                        <button
+                          type="button"
+                          className="ghost"
+                          disabled={previewBusy || !String(draft.description || "").trim()}
+                          data-testid="live-create-description-preview"
+                          onClick={runDescriptionPreview}
+                        >
+                          {previewBusy ? "Finding titles…" : "Preview matched titles"}
+                        </button>
+                      </div>
+                      {preview ? (
+                        <div className="live-studio-fresh" data-testid="live-create-description-results">
+                          <p>
+                            {preview.matched_count > 0
+                              ? `Matched ${preview.matched_count} title(s) (${preview.program_count || preview.matched_count} scheduled)${preview.name ? ` · Suggested name: “${preview.name}”` : ""}`
+                              : preview.note || "No library titles matched yet — try a broader description."}
+                          </p>
+                          {Array.isArray(preview.sample_titles) && preview.sample_titles.length > 0 ? (
+                            <p className="live-studio-hint">
+                              {preview.sample_titles.join(" · ")}
+                            </p>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
 
                   {draft.kind === "show" ? (
                     <div className="live-create-detail" data-testid="live-create-show">

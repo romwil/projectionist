@@ -51,3 +51,34 @@ def test_a_play_starts_while_a_background_probe_would_still_be_running(tmp_path:
     assert release.wait(2), "the background probe was not stopped for the play"
     worker.join(2)
     assert _PLAYLIST_WAIT_S == 30.0
+
+
+def test_newer_spawn_heavy_preempts_earlier_heavy_encode(tmp_path: Path) -> None:
+    first_started = tmp_path / "first"
+    second_started = tmp_path / "second"
+    spawn_heavy(
+        [
+            sys.executable,
+            "-c",
+            f"import time; open({str(first_started)!r}, 'w').write('1'); time.sleep(30)",
+        ],
+        cwd=str(tmp_path),
+        still_wanted=lambda: True,
+        attach=lambda _proc: True,
+    )
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline and not first_started.is_file():
+        time.sleep(0.02)
+    assert first_started.is_file()
+
+    t0 = time.monotonic()
+    spawn_heavy(
+        [sys.executable, "-c", f"open({str(second_started)!r}, 'w').write('2')"],
+        cwd=str(tmp_path),
+        still_wanted=lambda: True,
+        attach=lambda _proc: True,
+    )
+    while time.monotonic() - t0 < 4 and not second_started.is_file():
+        time.sleep(0.02)
+    assert second_started.is_file(), "second spawn_heavy did not preempt first heavy encode"
+    assert time.monotonic() - t0 < 4

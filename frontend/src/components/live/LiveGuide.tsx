@@ -141,6 +141,8 @@ export default function LiveGuide({
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const hoverLeaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const keyboardNavRef = useRef(false);
+  const initialJumpDoneRef = useRef(false);
   const [focusRow, setFocusRow] = useState(0);
   const [focusCol, setFocusCol] = useState(0);
   const [focusKey, setFocusKey] = useState("");
@@ -205,11 +207,13 @@ export default function LiveGuide({
   }, [selectedChannelId, channels]);
 
   useEffect(() => {
+    if (!keyboardNavRef.current) return;
+    keyboardNavRef.current = false;
     const root = gridRef.current;
     const active = typeof document !== "undefined" ? document.activeElement : null;
     if (!root || !active || !root.contains(active) || !active.classList.contains("live-guide-cell")) return;
     const next = root.querySelector<HTMLElement>(`[data-guide-cell="${focusRow}:${focusCol}"]`);
-    if (next && next !== active) next.focus();
+    if (next && next !== active) next.focus({ preventScroll: false });
   }, [focusRow, focusCol]);
 
   const nowLineLeft = scale.xForTime(nowMs / 1000);
@@ -232,11 +236,15 @@ export default function LiveGuide({
   }, [nowLineLeft]);
 
   useEffect(() => {
-    // First paint: put now ~1/5 in.
+    // Only jump to now on initial mount, explicit Jump to now, or layout density change —
+    // never snap scrollLeft back to Now when extending the horizon or refreshing in place.
+    if (!guide?.ready) return undefined;
+    if (initialJumpDoneRef.current && jumpSignal === 0) return undefined;
+    initialJumpDoneRef.current = true;
     const t = requestAnimationFrame(() => jumpToNow());
     return () => cancelAnimationFrame(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- on mount, a new window, or the header's Jump to now
-  }, [guide?.windowStart, jumpSignal, PX_PER_HOUR]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- on initial ready, explicit jumpSignal, or density change
+  }, [guide?.ready, jumpSignal, PX_PER_HOUR]);
 
   useEffect(() => {
     const scroller = scrollRef.current;
@@ -289,13 +297,24 @@ export default function LiveGuide({
     onTune?.(channel.id, program);
   }
 
-  function focusStation(row: number) {
+  function tuneStation(row: number) {
     const channel = channels[row];
     if (!channel) return;
+    const nowSec = nowMs / 1000;
+    const programs = channel.programs || [];
+    const current =
+      programs.find((p) => {
+        const s = Number(p.start);
+        const e = Number(p.stop ?? (p as any).ends_at);
+        return Number.isFinite(s) && Number.isFinite(e) && s <= nowSec && e > nowSec;
+      }) ||
+      programs[0] ||
+      null;
     setFocusRow(row);
     setFocusCol(0);
-    setFocusKey(guideFocusKey(channel.id, channel.programs?.[0] || null, 0));
+    setFocusKey(guideFocusKey(channel.id, current, 0));
     onSelectChannel?.(channel.id);
+    onTune?.(channel.id, current);
   }
 
   function openSheet(channel: LiveGuideChannel, program: LiveGuideProgram) {
@@ -366,18 +385,22 @@ export default function LiveGuide({
     const key = event.key;
     if (key === "ArrowUp") {
       event.preventDefault();
+      keyboardNavRef.current = true;
       setFocusCommitted(true);
       setFocusRow((row) => Math.max(0, row - 1));
     } else if (key === "ArrowDown") {
       event.preventDefault();
+      keyboardNavRef.current = true;
       setFocusCommitted(true);
       setFocusRow((row) => Math.min(channels.length - 1, row + 1));
     } else if (key === "ArrowLeft") {
       event.preventDefault();
+      keyboardNavRef.current = true;
       setFocusCommitted(true);
       setFocusCol((col) => Math.max(0, col - 1));
     } else if (key === "ArrowRight") {
       event.preventDefault();
+      keyboardNavRef.current = true;
       setFocusCommitted(true);
       const maxCol = Math.max(0, (channels[focusRow]?.programs?.length || 1) - 1);
       setFocusCol((col) => Math.min(maxCol, col + 1));
@@ -435,10 +458,33 @@ export default function LiveGuide({
     "--guide-rail-px": `${showSources ? (compact ? 100 : 200) : geometry.railPx}px`,
   } as CSSProperties;
 
-  const previewWatching =
-    watching &&
-    Boolean(watchingChannelId) &&
-    focusedChannel?.id === watchingChannelId;
+  const nowSecForPreview = nowMs / 1000;
+  const playingChannel =
+    watching && watchingChannelId
+      ? channels.find((c) => c.id === watchingChannelId) || null
+      : null;
+  const playingProgram = playingChannel
+    ? playingChannel.programs?.find((p) => {
+        const s = Number(p.start);
+        const e = Number(p.stop ?? (p as any).ends_at);
+        return Number.isFinite(s) && Number.isFinite(e) && s <= nowSecForPreview && e > nowSecForPreview;
+      }) ||
+      (playingChannel as any).now ||
+      playingChannel.programs?.[0] ||
+      null
+    : null;
+  // Top detail pane only changes for a playing show — never on hover over other guide entries.
+  const previewChannel = playingChannel || channels[0] || null;
+  const previewProgram = playingChannel
+    ? playingProgram
+    : previewChannel?.programs?.find((p) => {
+        const s = Number(p.start);
+        const e = Number(p.stop ?? (p as any).ends_at);
+        return Number.isFinite(s) && Number.isFinite(e) && s <= nowSecForPreview && e > nowSecForPreview;
+      }) ||
+      previewChannel?.programs?.[0] ||
+      null;
+  const previewWatching = Boolean(playingChannel);
 
   return (
     <div
@@ -453,18 +499,18 @@ export default function LiveGuide({
       style={guideStyle}
     >
       <LiveGuidePreview
-        channel={focusedChannel}
-        program={focusedProgram}
+        channel={previewChannel}
+        program={previewProgram}
         watching={previewWatching}
         videoSlot={previewWatching ? videoSlot : null}
         compact={compact}
         viewportWidth={viewportWidth}
         onWatch={() => {
-          if (focusedChannel) onTune?.(focusedChannel.id, focusedProgram || null);
+          if (previewChannel) onTune?.(previewChannel.id, previewProgram || null);
         }}
         onBackFullscreen={onBackFullscreen}
         onDetails={() => {
-          if (focusedChannel && focusedProgram) openSheet(focusedChannel, focusedProgram);
+          if (previewChannel && previewProgram) openSheet(previewChannel, previewProgram);
         }}
       />
 
@@ -491,12 +537,12 @@ export default function LiveGuide({
               className={`live-guide-station${channel.kind === "weather" ? " live-guide-station--weather" : ""}${
                 channel.id === selectedChannelId || row === focusRow ? " is-active" : ""
               }${row === focusRow ? " is-focused-row" : ""}`}
-              onClick={() => focusStation(row)}
+              onClick={() => tuneStation(row)}
               onKeyDown={(event) => {
                 if (event.key === "Enter" || event.key === " ") event.stopPropagation();
               }}
-              aria-label={`Select ${showSources ? (channel.source === "ota" ? "Antenna channel " : "Projectionist channel ") : ""}${guideChannelLabel(channel)}${channel.poolNotice ? `. ${channel.poolNotice}` : ""}`}
-              title={channel.poolNotice || undefined}
+              aria-label={`Tune to ${showSources ? (channel.source === "ota" ? "Antenna channel " : "Projectionist channel ") : ""}${guideChannelLabel(channel)}${channel.poolNotice ? `. ${channel.poolNotice}` : ""}`}
+              title={channel.poolNotice || `Tune to ${guideChannelLabel(channel)}`}
               data-testid="live-guide-station"
             >
               {showSources ? <LiveSourceIcon source={channel.source} /> : null}
@@ -635,13 +681,7 @@ export default function LiveGuide({
                           onCellActivate(row, col, program, { forceTune: true });
                         }}
                         onMouseEnter={(event) => {
-                          if (!compact) {
-                            // Preview settle only — do not commit focus for second-tap tune.
-                            setFocusRow(row);
-                            setFocusCol(col);
-                            onSelectChannel?.(channel.id);
-                            onFocusProgram?.(channel.id, program);
-                          }
+                          // Never mutate focus/selectedChannel/top preview on hover.
                           placeHover(program, event);
                         }}
                         onMouseLeave={scheduleHoverLeave}

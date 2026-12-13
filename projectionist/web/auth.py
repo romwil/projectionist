@@ -614,12 +614,12 @@ def resolve_request_user(
     return _user_from_session(request, db), None
 
 
-async def multi_user_api_auth_middleware(request: Request, call_next):
-    """Household perimeter: setup passcode, SETUP_MODE, WAN, then session gate."""
+async def _perimeter_rejection_response(request: Request) -> Optional[Response]:
+    """Return an early rejection/lock Response if the perimeter blocks ``request``, else None."""
     path = request.url.path
     method = request.method
     if path.startswith("/mcp"):
-        return await call_next(request)
+        return None
 
     # Health and ready never open the perimeter database. A contended library
     # file waits up to SQLITE_BUSY_TIMEOUT_MS (30s); health stays a liveness
@@ -627,7 +627,7 @@ async def multi_user_api_auth_middleware(request: Request, call_next):
     # lock must not 404 ready: a fresh container still has to report whether
     # the database answers (CI smoke, PERF-007). Neither body is household data.
     if method == "GET" and path in {"/api/health", "/api/ready"}:
-        return await call_next(request)
+        return None
 
     from starlette.concurrency import run_in_threadpool
 
@@ -645,11 +645,11 @@ async def multi_user_api_auth_middleware(request: Request, call_next):
         except Exception:
             logger.exception("auth middleware: database unavailable")
             if path == "/api/features":
-                return await call_next(request)
+                return None
             return JSONResponse({"detail": "Service unavailable"}, status_code=503)
         if not passed:
             if method == "POST" and path == "/api/setup/unlock":
-                return await call_next(request)
+                return None
             if is_setup_lock_document(method, path):
                 return HTMLResponse(
                     lock_page_html(configured=passcode_configured()),
@@ -662,7 +662,7 @@ async def multi_user_api_auth_middleware(request: Request, call_next):
     # database connection once the install is past the setup lock. Ready does
     # its own 100 ms read-only probe in the handler.
     if (method == "GET" and path == "/api/ready") or not path.startswith("/api/"):
-        return await call_next(request)
+        return None
 
     from projectionist.web.ingress import WAN_INTERLOCK_DETAIL, wan_interlock_blocks
     from projectionist.web.jobs import get_job_manager
@@ -681,18 +681,18 @@ async def multi_user_api_auth_middleware(request: Request, call_next):
     except Exception:
         logger.exception("auth middleware: database unavailable")
         if path == "/api/features":
-            return await call_next(request)
+            return None
         return JSONResponse({"detail": "Service unavailable"}, status_code=503)
 
     if setup:
         if not path.startswith("/api/"):
-            return await call_next(request)
+            return None
         if wan_interlock_blocks(request, multi_user_enabled=False):
             if path in {"/api/health", "/api/ready", "/api/features"}:
-                return await call_next(request)
+                return None
             return JSONResponse({"detail": WAN_INTERLOCK_DETAIL}, status_code=403)
         if is_setup_public_path(method, path, request):
-            return await call_next(request)
+            return None
         return JSONResponse({"detail": "Not found"}, status_code=404)
 
     if setup_endpoint_locked(path):
@@ -702,7 +702,7 @@ async def multi_user_api_auth_middleware(request: Request, call_next):
         return JSONResponse({"detail": "Not found"}, status_code=404)
 
     if not path.startswith("/api/"):
-        return await call_next(request)
+        return None
 
     try:
         settings = await run_in_threadpool(_settings)
@@ -711,12 +711,12 @@ async def multi_user_api_auth_middleware(request: Request, call_next):
     if not settings.features.multi_user_enabled:
         if wan_interlock_blocks(request, multi_user_enabled=False):
             if path in {"/api/health", "/api/ready", "/api/features"}:
-                return await call_next(request)
+                return None
             return JSONResponse({"detail": WAN_INTERLOCK_DETAIL}, status_code=403)
-        return await call_next(request)
+        return None
 
     if is_public_handshake(method, path):
-        return await call_next(request)
+        return None
 
     user, failure = await run_in_threadpool(resolve_request_user, request, db)
     if user is None:
@@ -726,6 +726,32 @@ async def multi_user_api_auth_middleware(request: Request, call_next):
             {"detail": failure or "Authentication required"},
             status_code=401,
         )
+    return None
+
+
+class MultiUserApiAuthMiddleware:
+    """Pure ASGI household perimeter middleware (avoids BaseHTTPMiddleware disconnect crashes)."""
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        request = Request(scope)
+        rejected = await _perimeter_rejection_response(request)
+        if rejected is not None:
+            await rejected(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
+
+
+async def multi_user_api_auth_middleware(request: Request, call_next):
+    """Household perimeter: setup passcode, SETUP_MODE, WAN, then session gate."""
+    rejected = await _perimeter_rejection_response(request)
+    if rejected is not None:
+        return rejected
     return await call_next(request)
 
 

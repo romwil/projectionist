@@ -55,4 +55,33 @@ describe("live guide paint", () => {
     assert.equal(guideStallError({ guide: warming, gaveUp: true, error: "" }), LIVE_GUIDE_STALL_MESSAGE);
     assert.equal(guideStallError({ guide: readyGuide, gaveUp: true, error: "nope" }), "");
   });
+
+  it("refuses to cache or return an OTA + Weather-only guide while Projectionist is warming", () => {
+    const storage = memoryStorage();
+    writeLiveGuideCache(
+      {
+        ready: true,
+        projectionistWarming: true,
+        channels: [{ id: "ota:6-1", source: "ota", name: "WPVI" }],
+      },
+      storage,
+    );
+    assert.equal(readLiveGuideCache(storage), null);
+
+    // Also reject a previously-cached snapshot where Weather is the only Projectionist channel.
+    storage.setItem(
+      "projectionist.liveGuide.v1",
+      JSON.stringify({
+        savedAt: Date.now(),
+        guide: {
+          ready: true,
+          channels: [
+            { id: "ota:6-1", source: "ota", name: "WPVI" },
+            { id: "weather", kind: "weather", name: "Weather" },
+          ],
+        },
+      }),
+    );
+    assert.equal(readLiveGuideCache(storage), null);
+  });
 });

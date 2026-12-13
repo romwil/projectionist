@@ -88,7 +88,7 @@ describe("Live guide names the channel in every cell (A11Y-001)", () => {
       assert.doesNotMatch(chunk, /tabindex="(?!-1)/i, chunk.slice(0, 120));
     }
     // The station rail is exposed; selecting a station does not tune (select ≠ tune).
-    assert.match(html, /aria-label="Select 12 Youth Safe"/);
+    assert.match(html, /aria-label="Tune to 12 Youth Safe"/);
   });
 
   it("the guide container is a named, focusable grid", () => {

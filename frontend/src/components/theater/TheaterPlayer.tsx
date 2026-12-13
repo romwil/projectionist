@@ -592,7 +592,8 @@ export default function TheaterPlayer({
         if (handled) return;
         if (!data.fatal) return;
         if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-          hls.startLoad();
+          const resumeAt = Number.isFinite(video.currentTime) && video.currentTime > 0 ? video.currentTime : undefined;
+          hls.startLoad(resumeAt);
           return;
         }
         if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {

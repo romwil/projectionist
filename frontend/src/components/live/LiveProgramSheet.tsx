@@ -1,7 +1,7 @@
 import { useEffect, type MouseEvent, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import TitleDetailLink from "../TitleDetailLink";
-import { formatGuideProgramTimeRange } from "../../lib/liveChannels.js";
+import { formatGuideProgramTimeRange, isFutureGuideProgram } from "../../lib/liveChannels.js";
 import { guideThemeLine } from "../../lib/liveGuideUx.js";
 import {
   buildProgramHoverModel,
@@ -63,6 +63,7 @@ export default function LiveProgramSheet({
   ).trim();
   const theme = guideThemeLine(channel);
   const timeRange = formatGuideProgramTimeRange(program);
+  const isFuture = isFutureGuideProgram(program);
 
   return createPortal(
     <div
@@ -91,7 +92,9 @@ export default function LiveProgramSheet({
           {title}
           {yearLabel ? <span className="live-guide-preview-year"> ({yearLabel})</span> : null}
         </h2>
-        <p className="live-program-sheet-meta">{[episode, timeRange].filter(Boolean).join(" · ")}</p>
+        <p className="live-program-sheet-meta" data-testid="live-program-sheet-time">
+          {[episode, timeRange].filter(Boolean).join(" · ")}
+        </p>
         {overview ? <p className="live-program-sheet-synopsis">{overview}</p> : null}
         {theme ? <p className="live-program-sheet-theme">{theme}</p> : null}
         <div className="live-program-sheet-actions">
@@ -101,7 +104,7 @@ export default function LiveProgramSheet({
             data-testid="live-program-sheet-watch"
             onClick={onWatch}
           >
-            ▶ Watch
+            {isFuture ? "Tune" : "▶ Watch"}
           </button>
           {digIn ? (
             <TitleLink item={digIn} className="live-guide-btn live-guide-btn--ghost">
