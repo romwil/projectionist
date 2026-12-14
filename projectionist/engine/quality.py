@@ -288,22 +288,49 @@ def quality_step_by_id(quality_id: str) -> Optional[QualityStep]:
     return _PLAYBACK_STEP_MAP.get(key)
 
 
+# A same-resolution step counts as "below" the source when the source's
+# average bitrate is this many times the step's bitrate (a 33 Mbps 1080p
+# remux can step down to 1080p · 8 Mbps; a 9 Mbps 1080p encode cannot).
+SAME_RESOLUTION_BITRATE_FACTOR = 1.25
+
+
+def source_bitrate_kbps_from(*, file_size: int = 0, duration_ms: int = 0, bitrate_bps: int = 0) -> int:
+    """Average source bitrate in kbps from a container bitrate or size/duration."""
+    if int(bitrate_bps or 0) > 0:
+        return int(bitrate_bps) // 1000
+    size = int(file_size or 0)
+    duration = int(duration_ms or 0)
+    if size <= 0 or duration <= 0:
+        return 0
+    return int(size * 8 / (duration / 1000.0) / 1000)
+
+
 def is_step_below_source(
     step: QualityStep,
     *,
     source_width: int = 0,
     source_height: int = 0,
+    source_bitrate_kbps: int = 0,
 ) -> bool:
-    """True when ``step`` sits strictly below the source picture dimensions."""
+    """True when ``step`` sits below the source: smaller picture, or the same
+    picture at a much lower bitrate than a high-bitrate source."""
     wide = _pixels(source_width)
     tall = _pixels(source_height)
     if wide <= 0 and tall <= 0:
         return True
     if wide > 0 and tall > 0:
-        return tall > step.height or wide > step.width
-    if tall > 0:
-        return tall > step.height
-    return wide > step.width
+        smaller = tall > step.height or wide > step.width
+        same = tall == step.height or wide == step.width
+    elif tall > 0:
+        smaller = tall > step.height
+        same = tall == step.height
+    else:
+        smaller = wide > step.width
+        same = wide == step.width
+    if smaller:
+        return True
+    kbps = int(source_bitrate_kbps or 0)
+    return bool(same and kbps > step.bitrate_kbps * SAME_RESOLUTION_BITRATE_FACTOR)
 
 
 def effective_quality_step(
@@ -311,6 +338,7 @@ def effective_quality_step(
     *,
     source_width: int = 0,
     source_height: int = 0,
+    source_bitrate_kbps: int = 0,
 ) -> Optional[QualityStep]:
     """Resolve ``requested`` against the source size; returns ``None`` for Original."""
     parsed = parse_playback_quality(requested)
@@ -319,7 +347,12 @@ def effective_quality_step(
     step = _PLAYBACK_STEP_MAP.get(parsed)
     if step is None:
         return None
-    if not is_step_below_source(step, source_width=source_width, source_height=source_height):
+    if not is_step_below_source(
+        step,
+        source_width=source_width,
+        source_height=source_height,
+        source_bitrate_kbps=source_bitrate_kbps,
+    ):
         return None
     return step
 
@@ -328,6 +361,7 @@ def available_quality_steps(
     *,
     source_width: int = 0,
     source_height: int = 0,
+    source_bitrate_kbps: int = 0,
 ) -> list[dict[str, Any]]:
     """Original followed by every quality step strictly below the source resolution."""
     wide = _pixels(source_width)
@@ -344,7 +378,12 @@ def available_quality_steps(
         }
     ]
     for step in PLAYBACK_QUALITY_STEPS:
-        if is_step_below_source(step, source_width=wide, source_height=tall):
+        if is_step_below_source(
+            step,
+            source_width=wide,
+            source_height=tall,
+            source_bitrate_kbps=source_bitrate_kbps,
+        ):
             steps.append(step.as_public())
     return steps
 
@@ -406,6 +445,7 @@ def build_quality_metadata(
     source_height: int = 0,
     source_hdr: str = "",
     delivery: str = "remux",
+    source_bitrate_kbps: int = 0,
 ) -> dict[str, Any]:
     """Shared quality payload for both Plex playback and EngineSession responses."""
     normalized = normalize_playback_quality(current)
@@ -413,6 +453,7 @@ def build_quality_metadata(
         normalized,
         source_width=source_width,
         source_height=source_height,
+        source_bitrate_kbps=source_bitrate_kbps,
     )
     current_id = step.id if step is not None else ORIGINAL_QUALITY
     source = source_quality_summary(
@@ -430,6 +471,7 @@ def build_quality_metadata(
     steps = available_quality_steps(
         source_width=source_width,
         source_height=source_height,
+        source_bitrate_kbps=source_bitrate_kbps,
     )
     summary = quality_display_summary(
         current=current_id,
@@ -442,4 +484,7 @@ def build_quality_metadata(
         "delivery": delivery_mode,
         "summary": summary,
         "steps": steps,
+        # The web client reads these names; keep both until every client moves.
+        "available": steps,
+        "source_summary": source,
     }

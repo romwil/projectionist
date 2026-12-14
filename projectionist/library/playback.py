@@ -15,7 +15,7 @@ import uuid
 from pathlib import Path
 from dataclasses import dataclass, field
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qsl, quote, urlencode, urljoin, urlparse
 from urllib.request import Request, urlopen
@@ -32,6 +32,7 @@ from projectionist.engine.quality import (
     build_quality_metadata,
     effective_quality_step,
     parse_playback_quality,
+    source_bitrate_kbps_from,
 )
 from projectionist.library.cached_art import art_route
 from projectionist.library.watch_state import resolve_plex_watch_token
@@ -950,6 +951,61 @@ def _fetch_plex_bytes_once(
         raise PlaybackError("Plex is unreachable.", status_code=502) from error
 
 
+def open_plex_stream(
+    url: str,
+    *,
+    headers: Optional[Mapping[str, str]] = None,
+    timeout: int = 30,
+    chunk_size: int = 64 * 1024,
+) -> Tuple[Iterator[bytes], str, int]:
+    """Open an upstream Plex media segment and stream it in chunks.
+
+    Segments of high-bitrate remuxes run 30–40 MB; reading the whole body
+    before replying held the first byte back until Plex finished sending.
+    Errors opening the connection raise ``PlaybackError`` here, before the
+    response starts, so the client still gets a proper status.
+    """
+    request = Request(url, method="GET")
+    for key, value in (headers or {}).items():
+        if value:
+            request.add_header(key, value)
+    try:
+        response = urlopen(request, timeout=max(5, int(timeout or 30)))
+    except HTTPError as error:
+        if hasattr(error, "read"):
+            error.read()
+        logger.warning("Plex playback HTTP %s on %s", error.code, strip_secret_query(url))
+        raise PlaybackError(f"Plex HTTP {error.code}", status_code=502) from error
+    except TimeoutError as error:
+        logger.warning("Plex playback timed out (%ss) on %s", timeout, strip_secret_query(url))
+        raise PlaybackError("Plex timed out sending this segment.", status_code=502) from error
+    except URLError as error:
+        logger.warning(
+            "Plex playback URL error (%s) on %s",
+            getattr(error, "reason", error),
+            strip_secret_query(url),
+        )
+        raise PlaybackError("Plex is unreachable.", status_code=502) from error
+    content_type = str(response.headers.get("Content-Type") or "")
+    status = int(getattr(response, "status", 200) or 200)
+
+    def _chunks() -> Iterator[bytes]:
+        try:
+            while True:
+                chunk = response.read(chunk_size)
+                if not chunk:
+                    break
+                yield chunk
+        except (TimeoutError, OSError) as error:
+            # Mid-body failures can't change the status any more; log and end
+            # the body so the player retries the segment.
+            logger.warning("Plex segment stream ended early on %s: %s", strip_secret_query(url), error)
+        finally:
+            response.close()
+
+    return _chunks(), content_type, status
+
+
 def fetch_plex_content_length(
     url: str,
     *,
@@ -1483,12 +1539,19 @@ def ping_plex_session(session: PlaybackSession, *, fetch: Optional[FetchFn] = No
         logger.debug("Plex universal/ping failed for %s", session.session_id, exc_info=True)
 
 
+def _session_source_kbps(session: PlaybackSession) -> int:
+    return source_bitrate_kbps_from(
+        file_size=int(session.file_size or 0), duration_ms=int(session.duration_ms or 0)
+    )
+
+
 def _session_quality_params(session: PlaybackSession) -> Tuple[Optional[int], str, bool]:
     """Return ``(max_video_bitrate, video_resolution, copy_video)`` for this session."""
     step = effective_quality_step(
         session.quality,
         source_width=session.video_width,
         source_height=session.video_height,
+        source_bitrate_kbps=_session_source_kbps(session),
     )
     if step is not None:
         return step.bitrate_kbps, step.resolution, False
@@ -1501,12 +1564,14 @@ def session_quality_payload(session: PlaybackSession) -> Dict[str, Any]:
         session.quality,
         source_width=session.video_width,
         source_height=session.video_height,
+        source_bitrate_kbps=_session_source_kbps(session),
     )
     delivery = "transcode" if step is not None else ("remux" if session.copy_video else "transcode")
     return build_quality_metadata(
         current=session.quality,
         source_width=session.video_width,
         source_height=session.video_height,
+        source_bitrate_kbps=_session_source_kbps(session),
         source_hdr=session.video_hdr,
         delivery=delivery,
     )
@@ -1791,6 +1856,7 @@ def seek_playback(
             parsed_quality,
             source_width=session.video_width,
             source_height=session.video_height,
+            source_bitrate_kbps=_session_source_kbps(session),
         )
         next_quality = step.id if step is not None else ORIGINAL_QUALITY
     if subtitle_stream_id is not _KEEP_SUBTITLES:
@@ -2013,6 +2079,8 @@ def proxy_session_asset(
     *,
     fetch: Optional[FetchFn] = None,
 ) -> Dict[str, Any]:
+    # Media segments stream straight through unless a test injects ``fetch``.
+    stream_media = fetch is None
     fetch = fetch or fetch_plex_bytes
     path = validate_playback_path(relative_path)
     variant_bandwidth = None
@@ -2063,6 +2131,18 @@ def proxy_session_asset(
         url = f"{base}/{upstream.lstrip('/')}"
         rewrite_base = upstream
         used_cached_master = False
+    if not used_cached_master and stream_media and not is_playlist_path(path):
+        chunks, upstream_ct, status = open_plex_stream(
+            url,
+            headers=plex_identity_headers(session.token),
+            timeout=30,
+        )
+        return {
+            "stream": chunks,
+            "media_type": content_type_for_path(path, upstream_ct),
+            "status": status,
+            "path": path,
+        }
     if not used_cached_master:
         if path in {"index.m3u8", "master.m3u8"}:
             fetch_timeout = start_timeout_seconds(session)

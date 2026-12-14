@@ -103,6 +103,10 @@ def caption_fallback_reason(
         return ""
     if title_language_is_household(title_language, settings) is True:
         return ""
+    if audio_is_household_language(asset, settings):
+        # A foreign-origin title dubbed (or shot) in the household language
+        # doesn't need captions to be watchable; don't push it to Plex.
+        return ""
     if not _has_caption_source(asset, data_dir):
         return ""
     ready = renditions
@@ -120,6 +124,21 @@ def caption_fallback_reason(
     if text_streams(asset):
         return CAPTION_PENDING_REASON
     return CAPTION_FALLBACK_REASON
+
+
+def audio_is_household_language(asset: MediaAsset, settings: Any) -> bool:
+    """True when the default (else first) audio track is in the household language."""
+    probe = asset.probe
+    if probe is None:
+        return False
+    audios = [stream for stream in probe.streams if stream.codec_type == "audio"]
+    if not audios:
+        return False
+    chosen = next((stream for stream in audios if getattr(stream, "default", False)), audios[0])
+    language = str(getattr(chosen, "language", "") or "").strip()
+    if not language or language.lower() in {"und", "unk", "zxx", "mis", "mul"}:
+        return False
+    return title_language_is_household(language, settings) is True
 
 
 def _has_caption_source(asset: MediaAsset, data_dir: Path) -> bool:

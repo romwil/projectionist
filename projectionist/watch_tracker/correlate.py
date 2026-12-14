@@ -64,25 +64,141 @@ def rebuild_watch_derivations(
 ) -> Dict[str, Any]:
     """Regenerate sessions/completions for a scoped window from immutable events."""
 
-    def _write() -> Dict[str, Any]:
-        with db.connect() as conn:
-            query = """
-                SELECT * FROM watch_events
-                WHERE duplicate_of_event_id IS NULL
-            """
-            params: List[Any] = []
-            if user_id:
-                query += " AND user_id = ?"
-                params.append(user_id)
-            if source_user_key:
-                query += " AND source_user_key = ?"
-                params.append(source_user_key)
-            if since_ms is not None:
-                query += " AND occurred_at_ms >= ?"
-                params.append(int(since_ms))
-            rows = list(conn.execute(query, tuple(params)).fetchall())
-            rows.sort(key=_event_sort_key)
+    # Read and correlate outside the write lock: on a large history this took
+    # 18–44 s and held SQLite's single writer, stalling playback writes.
+    with db.connect() as conn:
+        query = """
+            SELECT * FROM watch_events
+            WHERE duplicate_of_event_id IS NULL
+        """
+        params: List[Any] = []
+        if user_id:
+            query += " AND user_id = ?"
+            params.append(user_id)
+        if source_user_key:
+            query += " AND source_user_key = ?"
+            params.append(source_user_key)
+        if since_ms is not None:
+            query += " AND occurred_at_ms >= ?"
+            params.append(int(since_ms))
+        rows = list(conn.execute(query, tuple(params)).fetchall())
+        rows.sort(key=_event_sort_key)
 
+        built_sessions: List[Tuple[Dict[str, Any], List[Any]]] = []
+        current: Optional[Dict[str, Any]] = None
+        current_events: List[Any] = []
+
+        def flush() -> None:
+            nonlocal current, current_events
+            if current is None or not current_events:
+                current = None
+                current_events = []
+                return
+            built_sessions.append((current, list(current_events)))
+            current = None
+            current_events = []
+
+        for row in rows:
+            if current is None:
+                current = _new_session_state(row)
+                current_events = [row]
+                continue
+            if _can_merge(current, row):
+                _merge_into(current, row)
+                current_events.append(row)
+            else:
+                flush()
+                current = _new_session_state(row)
+                current_events = [row]
+        flush()
+
+        session_rows: List[Tuple[Any, ...]] = []
+        event_rows: List[Tuple[Any, ...]] = []
+        completion_rows: List[Tuple[Any, ...]] = []
+        sessions_built = 0
+        completions_built = 0
+        last_completion: Dict[Tuple[str, str, str], Dict[str, Any]] = {}
+        for state, session_events in built_sessions:
+            first = session_events[0]
+            last = session_events[-1]
+            session_id = _stable_id(
+                "session",
+                algorithm_version,
+                state["server_machine_id"],
+                state["source_user_key"],
+                state["rating_key"],
+                first["id"],
+                last["id"],
+            )
+            created_at = min(float(event["ingested_at"]) for event in session_events)
+            updated_at = max(float(event["ingested_at"]) for event in session_events)
+            session_rows.append(
+                (
+                    session_id,
+                    state.get("user_id"),
+                    state["source_user_key"],
+                    state["rating_key"],
+                    state.get("parent_rating_key"),
+                    state["media_type"],
+                    state["started_at_ms"],
+                    state.get("ended_at_ms"),
+                    state.get("start_progress_ms"),
+                    state.get("max_progress_ms"),
+                    state.get("duration_ms"),
+                    str(first["id"]),
+                    str(last["id"]),
+                    state.get("primary_client_key"),
+                    state.get("client_count", 1),
+                    len(session_events),
+                    state.get("terminal_reason"),
+                    algorithm_version,
+                    created_at,
+                    updated_at,
+                )
+            )
+            for ordinal, ev in enumerate(session_events):
+                event_rows.append((session_id, str(ev["id"]), ordinal))
+            sessions_built += 1
+            completion = _derive_completion(state, session_events)
+            completion_key = (
+                state["server_machine_id"],
+                state["source_user_key"],
+                state["rating_key"],
+            )
+            prior = last_completion.get(completion_key)
+            if completion and prior and _is_implausible_recompletion(
+                state, completion, prior
+            ):
+                completion = None
+            if completion:
+                completion_id = _stable_id(
+                    "completion", algorithm_version, session_id, completion["evidence_event_id"]
+                )
+                completion_rows.append(
+                    (
+                        completion_id,
+                        session_id,
+                        state.get("user_id"),
+                        state["rating_key"],
+                        state.get("parent_rating_key"),
+                        state["media_type"],
+                        completion["completed_at_ms"],
+                        completion["confidence"],
+                        completion["basis"],
+                        COMPLETION_THRESHOLD_PCT,
+                        completion["evidence_event_id"],
+                        algorithm_version,
+                        updated_at,
+                    )
+                )
+                completions_built += 1
+                last_completion[completion_key] = {
+                    "completed_at_ms": completion["completed_at_ms"],
+                    "duration_ms": state.get("duration_ms"),
+                }
+
+    def _write() -> None:
+        with db.connect() as conn:
             # Clear prior derivations for the same scope (supersede via delete in v1 window).
             if user_id or source_user_key or since_ms is not None:
                 del_sessions = "DELETE FROM watch_sessions WHERE 1=1"
@@ -102,53 +218,8 @@ def rebuild_watch_derivations(
                 conn.execute("DELETE FROM watch_session_events")
                 conn.execute("DELETE FROM watch_completions")
                 conn.execute("DELETE FROM watch_sessions")
-
-            built_sessions: List[Tuple[Dict[str, Any], List[Any]]] = []
-            current: Optional[Dict[str, Any]] = None
-            current_events: List[Any] = []
-
-            def flush() -> None:
-                nonlocal current, current_events
-                if current is None or not current_events:
-                    current = None
-                    current_events = []
-                    return
-                built_sessions.append((current, list(current_events)))
-                current = None
-                current_events = []
-
-            for row in rows:
-                if current is None:
-                    current = _new_session_state(row)
-                    current_events = [row]
-                    continue
-                if _can_merge(current, row):
-                    _merge_into(current, row)
-                    current_events.append(row)
-                else:
-                    flush()
-                    current = _new_session_state(row)
-                    current_events = [row]
-            flush()
-
-            sessions_built = 0
-            completions_built = 0
-            last_completion: Dict[Tuple[str, str, str], Dict[str, Any]] = {}
-            for state, session_events in built_sessions:
-                first = session_events[0]
-                last = session_events[-1]
-                session_id = _stable_id(
-                    "session",
-                    algorithm_version,
-                    state["server_machine_id"],
-                    state["source_user_key"],
-                    state["rating_key"],
-                    first["id"],
-                    last["id"],
-                )
-                created_at = min(float(event["ingested_at"]) for event in session_events)
-                updated_at = max(float(event["ingested_at"]) for event in session_events)
-                conn.execute(
+            if session_rows:
+                conn.executemany(
                     """
                     INSERT INTO watch_sessions (
                         id, user_id, source_user_key, rating_key, parent_rating_key,
@@ -158,91 +229,33 @@ def rebuild_watch_derivations(
                         algorithm_version, created_at, updated_at
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
-                    (
-                        session_id,
-                        state.get("user_id"),
-                        state["source_user_key"],
-                        state["rating_key"],
-                        state.get("parent_rating_key"),
-                        state["media_type"],
-                        state["started_at_ms"],
-                        state.get("ended_at_ms"),
-                        state.get("start_progress_ms"),
-                        state.get("max_progress_ms"),
-                        state.get("duration_ms"),
-                        str(first["id"]),
-                        str(last["id"]),
-                        state.get("primary_client_key"),
-                        state.get("client_count", 1),
-                        len(session_events),
-                        state.get("terminal_reason"),
-                        algorithm_version,
-                        created_at,
-                        updated_at,
-                    ),
+                    session_rows,
                 )
-                for ordinal, ev in enumerate(session_events):
-                    conn.execute(
-                        """
-                        INSERT INTO watch_session_events (session_id, event_id, ordinal)
-                        VALUES (?, ?, ?)
-                        """,
-                        (session_id, str(ev["id"]), ordinal),
-                    )
-                sessions_built += 1
-                completion = _derive_completion(state, session_events)
-                completion_key = (
-                    state["server_machine_id"],
-                    state["source_user_key"],
-                    state["rating_key"],
+            if event_rows:
+                conn.executemany(
+                    "INSERT INTO watch_session_events (session_id, event_id, ordinal) VALUES (?, ?, ?)",
+                    event_rows,
                 )
-                prior = last_completion.get(completion_key)
-                if completion and prior and _is_implausible_recompletion(
-                    state, completion, prior
-                ):
-                    completion = None
-                if completion:
-                    completion_id = _stable_id(
-                        "completion", algorithm_version, session_id, completion["evidence_event_id"]
-                    )
-                    conn.execute(
-                        """
-                        INSERT INTO watch_completions (
-                            id, session_id, user_id, rating_key, parent_rating_key,
-                            media_type, completed_at_ms, confidence, basis, threshold_pct,
-                            evidence_event_id, superseded_by_completion_id,
-                            algorithm_version, created_at
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
-                        """,
-                        (
-                            completion_id,
-                            session_id,
-                            state.get("user_id"),
-                            state["rating_key"],
-                            state.get("parent_rating_key"),
-                            state["media_type"],
-                            completion["completed_at_ms"],
-                            completion["confidence"],
-                            completion["basis"],
-                            COMPLETION_THRESHOLD_PCT,
-                            completion["evidence_event_id"],
-                            algorithm_version,
-                            updated_at,
-                        ),
-                    )
-                    completions_built += 1
-                    last_completion[completion_key] = {
-                        "completed_at_ms": completion["completed_at_ms"],
-                        "duration_ms": state.get("duration_ms"),
-                    }
-            return {
-                "sessions": sessions_built,
-                "completions": completions_built,
-                "events": len(rows),
-                "algorithm_version": algorithm_version,
-            }
+            if completion_rows:
+                conn.executemany(
+                    """
+                    INSERT INTO watch_completions (
+                        id, session_id, user_id, rating_key, parent_rating_key,
+                        media_type, completed_at_ms, confidence, basis, threshold_pct,
+                        evidence_event_id, superseded_by_completion_id,
+                        algorithm_version, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
+                    """,
+                    completion_rows,
+                )
 
-    result = db.run_write(_write, label="rebuild_watch_derivations")
+    db.run_write(_write, label="rebuild_watch_derivations")
+    result = {
+        "sessions": sessions_built,
+        "completions": completions_built,
+        "events": len(rows),
+        "algorithm_version": algorithm_version,
+    }
     # Member progress (Continue Watching, resume) follows member-attributed sessions only.
     try:
         from projectionist.library.member_progress import sync_from_watch_sessions

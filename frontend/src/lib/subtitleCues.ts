@@ -153,6 +153,9 @@ export function cleanCueText(raw: unknown) {
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&amp;/g, "&")
+    // Older proxies escaped formatting tags; once decoded they must not show
+    // as literal "<i>" in the overlay.
+    .replace(/<\/?(?:i|b|u|s|c|v|font|ruby|rt|lang)(?:[.\s][^>]*)?>/gi, "")
     .replace(/\\N/g, "\n")
     .split("\n")
     .map((line) => line.trim())

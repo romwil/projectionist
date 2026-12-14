@@ -548,12 +548,36 @@ def download_preferred_subtitles(
     }
 
 
+_ASS_FORMAT_TAGS = {
+    r"{\i1}": "<i>", r"{\i0}": "</i>",
+    r"{\b1}": "<b>", r"{\b0}": "</b>",
+    r"{\u1}": "<u>", r"{\u0}": "</u>",
+}
+_ASS_OVERRIDE_RE = re.compile(r"\{\\[^}]*\}")
+_ESCAPED_FORMAT_TAG_RE = re.compile(r"&lt;(/?)([ibu])&gt;")
+
+
+def _cue_line_safe(line: str) -> str:
+    """Escape a cue line, keeping only bare <i>, <b>, <u> (open and close).
+
+    WebVTT renders those three as italic, bold and underline; anything else
+    (``<script>``, ``<img …>``, ``<font …>``, tags with attributes) stays
+    escaped text. ASS ``{\\i1}``-style toggles become the matching tag; other
+    ASS overrides (``{\\an8}`` …) are dropped.
+    """
+    for ass, tag in _ASS_FORMAT_TAGS.items():
+        line = line.replace(ass, tag)
+    line = _ASS_OVERRIDE_RE.sub("", line)
+    escaped = html.escape(line, quote=False)
+    return _ESCAPED_FORMAT_TAG_RE.sub(r"<\1\2>", escaped)
+
+
 def neutralize_subtitle_cues(vtt: str) -> str:
     """Escape cue text so a subtitle file cannot carry HTML or script.
 
     Timing lines, the WEBVTT header, and NOTE/STYLE/REGION blocks stay as
-    WebVTT syntax. Cue payload is escaped. A player that paints cue text
-    as HTML then shows the characters, not a tag.
+    WebVTT syntax. Cue payload is escaped except bare ``<i>``/``<b>``/``<u>``,
+    so native WebVTT renderers show italics instead of literal tags.
     """
     out: List[str] = []
     for line in str(vtt or "").split("\n"):
@@ -566,7 +590,7 @@ def neutralize_subtitle_cues(vtt: str) -> str:
         ):
             out.append(line)
             continue
-        out.append(html.escape(line, quote=False))
+        out.append(_cue_line_safe(line))
     rendered = "\n".join(out)
     if not rendered.endswith("\n"):
         rendered += "\n"

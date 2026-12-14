@@ -18,7 +18,11 @@ from projectionist.engine.profiles import (
     transcode_profile_for_quality,
 )
 from projectionist.engine.probe import MediaStream, ProbeResult
-from projectionist.engine.quality import ORIGINAL_QUALITY, effective_quality_step
+from projectionist.engine.quality import (
+    ORIGINAL_QUALITY,
+    effective_quality_step,
+    source_bitrate_kbps_from,
+)
 from projectionist.engine.source import (
     MediaAsset,
     PlexMediaSource,
@@ -324,6 +328,11 @@ def plan_playback(
         quality,
         source_width=int(video.width or 0),
         source_height=int(video.height or 0),
+        source_bitrate_kbps=source_bitrate_kbps_from(
+            bitrate_bps=int(getattr(probe, "bitrate", 0) or 0),
+            file_size=int(getattr(probe, "size", 0) or 0),
+            duration_ms=int(float(getattr(probe, "duration_s", 0) or 0) * 1000),
+        ),
     )
     if quality_step is not None and remux_ok:
         transcode_profile = transcode_profile_for_quality(profile, quality_step)

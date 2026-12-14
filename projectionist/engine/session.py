@@ -29,6 +29,7 @@ from projectionist.engine.quality import (
     build_quality_metadata,
     effective_quality_step,
     parse_playback_quality,
+    source_bitrate_kbps_from,
     title_is_replaced,
 )
 from projectionist.engine.remux import start_quality_transcode, start_remux
@@ -59,6 +60,17 @@ MEDIA_TOKEN_TTL_SECONDS = 6 * 60 * 60
 OPT_IN_REASON = (
     "This client did not opt in to an engine session, so playback stays on the library path."
 )
+
+
+def _probe_source_kbps(probe: Any) -> int:
+    """Average source bitrate (kbps) from an ffprobe result, or 0."""
+    if probe is None:
+        return 0
+    return source_bitrate_kbps_from(
+        bitrate_bps=int(getattr(probe, "bitrate", 0) or 0),
+        file_size=int(getattr(probe, "size", 0) or 0),
+        duration_ms=int(float(getattr(probe, "duration_s", 0) or 0) * 1000),
+    )
 
 
 def declined_engine_session(rating_key: str) -> dict[str, Any]:
@@ -201,6 +213,7 @@ class EngineSession:
             source_height=height,
             source_hdr=hdr,
             delivery=delivery,
+            source_bitrate_kbps=_probe_source_kbps(self.probe),
         )
 
     def public(self) -> dict[str, Any]:
@@ -970,6 +983,7 @@ def switch_engine_session_quality(
         parsed_quality,
         source_width=source_width,
         source_height=source_height,
+        source_bitrate_kbps=_probe_source_kbps(session.probe),
     )
     target_quality = step.id if step is not None else ORIGINAL_QUALITY
     offset = max(0, int(session.view_offset_ms if offset_ms is None else offset_ms))

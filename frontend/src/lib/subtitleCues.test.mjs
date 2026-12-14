@@ -152,6 +152,8 @@ test("silenceNativeTextTracks disables every TextTrack mode", () => {
 test("cleanCueText never leaves HTML or ASS overrides", () => {
   assert.equal(cleanCueText("<script>x</script>{\\an8}Hi &amp; bye"), "xHi & bye");
   assert.equal(cleanCueText("a\\Nb"), "a\nb");
+  assert.equal(cleanCueText("&lt;i&gt;Hi&lt;/i&gt; there"), "Hi there");
+  assert.equal(cleanCueText("&lt;script&gt;x&lt;/script&gt; 3 &lt; 4"), "<script>x</script> 3 < 4");
 });
 
 test("subtitle delay steps in 0.1 s increments without float drift, clamps, and formats", () => {

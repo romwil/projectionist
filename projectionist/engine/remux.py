@@ -251,7 +251,10 @@ def write_caption_renditions(
             seg_blocks = [
                 block
                 for cue_start, cue_end, block in cues
-                if cue_end > seg_start and cue_start < seg_end
+                # Each cue lives in exactly one segment (the one it starts in);
+                # a cue straddling a boundary used to land in both, and Safari's
+                # native renderer drew it twice.
+                if cue_start >= seg_start and (cue_start < seg_end or idx == seg_count - 1)
             ]
             seg_text = vtt_header + ("\n\n".join(seg_blocks) + "\n" if seg_blocks else "")
             (subs / seg_name).write_text(seg_text, encoding="utf-8")
