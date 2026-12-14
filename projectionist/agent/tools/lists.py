@@ -188,27 +188,181 @@ class ListsToolsMixin:
             None,
         )
 
-    def _resolve_curated_list_id(self, args: Mapping[str, Any]) -> tuple[Optional[str], Optional[str]]:
+    def _viewer(self) -> Any:
+        from types import SimpleNamespace
+
+        return SimpleNamespace(id=self.user_id or "", role=self.user_role or "member")
+
+    def _visible_lists(self, *, include_items: bool = False) -> List[Dict[str, Any]]:
+        """Every list this member can see: their own, shared with them, curator
+        lists and household-published collections/courses (same rules as /lists)."""
+        from projectionist.web.lists_helpers import enrich_curated_lists
+
         user_id = self.user_id if self.settings.features.multi_user_enabled else None
+        raw: List[Dict[str, Any]] = list(self.db.list_visible_curated_lists(user_id=user_id))
+        seen = {str(row["id"]) for row in raw}
+        for row in self.db.list_published_lists():
+            if str(row["id"]) not in seen:
+                raw.append(row)
+                seen.add(str(row["id"]))
+        if include_items:
+            raw = [
+                self.db.get_curated_list_by_id(str(row["id"]), include_items=True) or row
+                for row in raw
+            ]
+        enriched = enrich_curated_lists(
+            self.db, raw, user=self._viewer(), settings=self.settings, include_items=include_items
+        )
+        return list(enriched)
+
+    def _resolve_curated_list_id(self, args: Mapping[str, Any]) -> tuple[Optional[str], Optional[str]]:
+        """Find a visible list by id, exact name, or a unique partial name."""
         list_id = str(args.get("list_id") or "").strip() or None
         list_name = str(args.get("list_name") or "").strip() or None
+        if not list_id and not list_name:
+            return None, "list_id or list_name is required"
+        visible = self._visible_lists()
         if list_id:
-            found = self.db.get_curated_list(list_id, user_id=user_id)
-            if found is None:
-                return None, "List not found"
-            return str(found["id"]), None
-        if list_name:
-            for candidate in self.db.list_curated_lists(user_id=user_id):
-                if str(candidate["name"]).strip().lower() == list_name.lower():
-                    return str(candidate["id"]), None
-            return None, "List not found"
-        return None, "list_id or list_name is required"
+            for row in visible:
+                if str(row["id"]) == list_id:
+                    return list_id, None
+            return None, "List not found (call list_lists to see the lists this member can open)"
+        wanted = (list_name or "").lower()
+        exact = [row for row in visible if str(row.get("name") or "").strip().lower() == wanted]
+        if exact:
+            mine = [row for row in exact if row.get("source") == "mine"]
+            return str((mine or exact)[0]["id"]), None
+        partial = [row for row in visible if wanted in str(row.get("name") or "").lower()]
+        if len(partial) == 1:
+            return str(partial[0]["id"]), None
+        if partial:
+            names = ", ".join(str(row.get("name")) for row in partial[:6])
+            return None, f"Several lists match '{list_name}': {names}. Use list_id."
+        return None, "List not found (call list_lists to see the lists this member can open)"
+
+    def _editable_list(self, list_id: str) -> tuple[Optional[str], Dict[str, str], Optional[str]]:
+        """Edit target for ``list_id``: copy-on-edit for curator lists, editor shares
+        allowed, view-only refused. Returns ``(target_id, item_id_map, error)``."""
+        from fastapi import HTTPException
+
+        from projectionist.web.lists_helpers import require_editable_list
+
+        try:
+            target, _access, id_map = require_editable_list(
+                self.db, list_id, user=self._viewer(), settings=self.settings
+            )
+        except HTTPException as error:
+            return None, {}, str(error.detail)
+        return str(target["id"]), id_map, None
+
+    def _edit_target(self, args: Mapping[str, Any]) -> tuple[Optional[str], Dict[str, str], Optional[str]]:
+        """Resolve a visible list by id/name, then its edit target (copy-on-edit)."""
+        list_id, error = self._resolve_curated_list_id(args)
+        if error or not list_id:
+            return None, {}, error or "List not found"
+        return self._editable_list(list_id)
+
+    def _match_list_item(
+        self, list_id: str, args: Mapping[str, Any], id_map: Mapping[str, str]
+    ) -> Optional[Dict[str, Any]]:
+        """Find an item on ``list_id`` by item_id (through a copy's id map), tmdb_id or title."""
+        from projectionist.library.search import _title_key
+
+        full = self.db.get_curated_list_by_id(list_id, include_items=True) or {}
+        items = list(full.get("items") or [])
+        item_id = str(args.get("item_id") or "").strip()
+        item_id = id_map.get(item_id, item_id)
+        if item_id:
+            hit = next((item for item in items if str(item["id"]) == item_id), None)
+            if hit is not None:
+                return hit
+        tmdb_id = args.get("tmdb_id")
+        if tmdb_id is not None:
+            media_type = str(args.get("media_type") or "").strip()
+            hit = next(
+                (
+                    item
+                    for item in items
+                    if item.get("tmdb_id") == int(tmdb_id)
+                    and (not media_type or item.get("media_type") == media_type)
+                ),
+                None,
+            )
+            if hit is not None:
+                return hit
+        title = _title_key(str(args.get("title") or ""))
+        if title:
+            return next(
+                (item for item in items if _title_key(str(item.get("title") or "")) == title), None
+            )
+        return None
 
     async def _tool_list_lists(self, args: Mapping[str, Any]) -> str:
-        del args
-        user_id = self.user_id if self.settings.features.multi_user_enabled else None
-        items = self.db.list_curated_lists(user_id=user_id)
-        return json.dumps({"items": items, "count": len(items)})
+        kind = str((args or {}).get("list_kind") or "").strip().lower()
+        rows = self._visible_lists()
+        out = []
+        for row in rows:
+            if kind and str(row.get("list_kind") or "list") != kind:
+                continue
+            entry = {
+                "id": row["id"],
+                "name": row.get("name"),
+                "description": row.get("description") or "",
+                "list_kind": row.get("list_kind") or "list",
+                "source": row.get("source"),
+                "visibility": row.get("visibility") or "private",
+                "can_edit": bool(row.get("can_edit")),
+                "item_count": row.get("item_count", 0),
+                "owner": (row.get("owner") or {}).get("name"),
+            }
+            if row.get("watched_count") is not None:
+                entry["watched_count"] = row.get("watched_count")
+            out.append(entry)
+        return json.dumps({"items": out, "count": len(out)})
+
+    async def _tool_get_list(self, args: Mapping[str, Any]) -> str:
+        list_id, error = self._resolve_curated_list_id(args)
+        if error or not list_id:
+            return json.dumps({"error": error or "List not found"})
+        raw = self.db.get_curated_list_by_id(list_id, include_items=True)
+        if raw is None:
+            return json.dumps({"error": "List not found"})
+        from projectionist.web.lists_helpers import enrich_curated_lists
+
+        row = enrich_curated_lists(
+            self.db, [raw], user=self._viewer(), settings=self.settings, include_items=True
+        )[0]
+        items = []
+        for item in row.get("items") or []:
+            entry = {
+                "item_id": item["id"],
+                "title": item.get("title"),
+                "year": item.get("year"),
+                "media_type": item.get("media_type"),
+                "tmdb_id": item.get("tmdb_id"),
+                "rating_key": item.get("rating_key"),
+                "in_library": bool(item.get("in_library")),
+                "title_url": _item_title_url(item),
+            }
+            for key in ("note", "group_title", "group_subtitle", "watch_state"):
+                if item.get(key):
+                    entry[key] = item[key]
+            items.append(entry)
+        payload = {
+            "id": row["id"],
+            "name": row.get("name"),
+            "description": row.get("description") or "",
+            "list_kind": row.get("list_kind") or "list",
+            "source": row.get("source"),
+            "visibility": row.get("visibility") or "private",
+            "can_edit": bool(row.get("can_edit")),
+            "item_count": len(items),
+            "items": items,
+        }
+        for key in ("watched_count", "in_progress_count", "next_item_id"):
+            if row.get(key) is not None:
+                payload[key] = row[key]
+        return json.dumps(payload)
 
     async def _tool_create_list(self, args: Mapping[str, Any]) -> str:
         denied = self._deny_personal_mutation_if_gated()
@@ -325,12 +479,14 @@ class ListsToolsMixin:
         denied = self._deny_personal_mutation_if_gated()
         if denied:
             return denied
-        list_id, error = self._resolve_curated_list_id(args)
-        if error:
-            return json.dumps({"error": error})
+        list_id, _id_map, error = self._edit_target(args)
+        if error or not list_id:
+            return json.dumps({"error": error or "List not found"})
         resolved, err = self._resolve_list_item_identity(args)
         if err or resolved is None:
             return json.dumps({"error": err or "title and tmdb_id are required"})
+        if self._match_list_item(list_id, {"tmdb_id": resolved["tmdb_id"], "media_type": resolved["media_type"]}, {}):
+            return json.dumps({"error": f"{resolved['title']} is already on this list", "list_id": list_id})
         user_id = self.user_id if self.settings.features.multi_user_enabled else None
         try:
             item = self.db.add_curated_list_item(
@@ -342,13 +498,15 @@ class ListsToolsMixin:
                 media_type=resolved["media_type"],
                 title=resolved["title"],
                 library_item_id=resolved["library_item_id"],
+                added_by_user_id=self.user_id or None,
+                skip_owner_check=True,
                 **_item_extras(args),
             )
         except ValueError as add_err:
             return json.dumps({"error": str(add_err)})
         item["in_library"] = bool(item.get("library_item_id") is not None)
         item["title_url"] = _item_title_url(item)
-        list_row = self.db.get_curated_list(str(list_id), user_id=user_id)
+        list_row = self.db.get_curated_list_by_id(str(list_id))
         list_name = str(list_row["name"]) if list_row and list_row.get("name") else "list"
         self.record_action_result(
             action_type="add_to_list",
@@ -361,7 +519,7 @@ class ListsToolsMixin:
                 "url": f"/lists?list={list_id}",
             },
         )
-        return json.dumps({"item": item})
+        return json.dumps({"item": item, "list_id": list_id})
 
     async def _tool_update_list_item(self, args: Mapping[str, Any]) -> str:
         """Change one item's study note and/or course module.
@@ -372,50 +530,17 @@ class ListsToolsMixin:
         denied = self._deny_personal_mutation_if_gated()
         if denied:
             return denied
-        from types import SimpleNamespace
-
-        from fastapi import HTTPException
-
-        from projectionist.web.lists_helpers import require_editable_list
-
         note = args.get("note")
         group_title = args.get("group_title")
         group_subtitle = args.get("group_subtitle")
         if note is None and group_title is None and group_subtitle is None:
             return json.dumps({"error": "note, group_title or group_subtitle is required"})
-        list_id = str(args.get("list_id") or "").strip()
-        if not list_id:
-            found_id, error = self._resolve_curated_list_id(args)
-            if error or not found_id:
-                return json.dumps({"error": error or "List not found"})
-            list_id = found_id
-        viewer = SimpleNamespace(id=self.user_id, role=self.user_role)
-        try:
-            target, _access, id_map = require_editable_list(
-                self.db, list_id, user=viewer, settings=self.settings
-            )
-        except HTTPException as error:
-            return json.dumps({"error": str(error.detail)})
-        target_id = str(target["id"])
-        full = self.db.get_curated_list_by_id(target_id, include_items=True) or {}
-        items = list(full.get("items") or [])
-        item_id = str(args.get("item_id") or "").strip()
-        item_id = id_map.get(item_id, item_id)
-        match = None
-        if item_id:
-            match = next((item for item in items if str(item["id"]) == item_id), None)
-        if match is None:
-            title = str(args.get("title") or "").strip().lower()
-            tmdb_id = args.get("tmdb_id")
-            match = next(
-                (
-                    item
-                    for item in items
-                    if (tmdb_id is not None and item.get("tmdb_id") == int(tmdb_id))
-                    or (title and str(item.get("title") or "").strip().lower() == title)
-                ),
-                None,
-            )
+        original_id, _ = self._resolve_curated_list_id(args)
+        target_id, id_map, error = self._edit_target(args)
+        if error or not target_id:
+            return json.dumps({"error": error or "List not found"})
+        full = self.db.get_curated_list_by_id(target_id) or {}
+        match = self._match_list_item(target_id, args, id_map)
         if match is None:
             return json.dumps({"error": "That title is not on this list"})
         try:
@@ -442,29 +567,23 @@ class ListsToolsMixin:
                 "url": f"/lists?list={target_id}",
             },
         )
-        return json.dumps({"item": updated, "list_id": target_id, "copied": target_id != list_id})
+        return json.dumps(
+            {"item": updated, "list_id": target_id, "copied": target_id != original_id}
+        )
 
     async def _tool_remove_from_list(self, args: Mapping[str, Any]) -> str:
         denied = self._deny_personal_mutation_if_gated()
         if denied:
             return denied
-        list_id, error = self._resolve_curated_list_id(args)
-        if error:
-            return json.dumps({"error": error})
-        user_id = self.user_id if self.settings.features.multi_user_enabled else None
-        item_id = str(args.get("item_id") or "").strip() or None
-        item = self.db.find_curated_list_item(
-            str(list_id),
-            user_id=user_id,
-            item_id=item_id,
-            tmdb_id=int(args["tmdb_id"]) if args.get("tmdb_id") is not None else None,
-            tvdb_id=int(args["tvdb_id"]) if args.get("tvdb_id") is not None else None,
-            media_type=str(args.get("media_type") or "") or None,
-            title=str(args.get("title") or "").strip() or None,
-        )
+        list_id, id_map, error = self._edit_target(args)
+        if error or not list_id:
+            return json.dumps({"error": error or "List not found"})
+        item = self._match_list_item(list_id, args, id_map)
         if item is None:
-            return json.dumps({"error": "List item not found"})
-        removed = self.db.delete_curated_list_item(str(list_id), str(item["id"]), user_id=user_id)
+            return json.dumps({"error": "That title is not on this list"})
+        removed = self.db.delete_curated_list_item(
+            str(list_id), str(item["id"]), user_id=self.user_id or None, skip_owner_check=True
+        )
         if removed:
             self.record_action_result(
                 action_type="remove_from_list",
@@ -477,5 +596,5 @@ class ListsToolsMixin:
                     "url": f"/lists?list={list_id}",
                 },
             )
-        return json.dumps({"removed": removed, "item": item})
+        return json.dumps({"removed": removed, "item": item, "list_id": list_id})
 

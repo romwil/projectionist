@@ -1221,12 +1221,40 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
         "function": {
             "name": "list_lists",
             "description": (
-                "List the user's named Projectionist curated lists (local shelves; not Plex Lists). "
-                "Returns id, name, description, and item_count."
+                "Every Projectionist list, collection and course this member can open: their "
+                "own, ones shared with them, curator lists (including ones you made) and "
+                "household collections. Not Plex collections. Returns id, name, list_kind, "
+                "source (mine/shared/curator/household), can_edit and item_count. To see the "
+                "titles on one, call get_list."
             ),
             "parameters": {
                 "type": "object",
-                "properties": {},
+                "properties": {
+                    "list_kind": {
+                        "type": "string",
+                        "enum": ["list", "playlist", "course"],
+                        "description": "Only this kind.",
+                    },
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_list",
+            "description": (
+                "Open one Projectionist list, collection or course and return its titles "
+                "(item_id, title, year, tmdb_id, in_library, note, module) plus, for courses, "
+                "the member's own progress. Find it by list_id or name (partial names work). "
+                "Use this before saying what is or isn't on a list."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "list_id": {"type": "string"},
+                    "list_name": {"type": "string"},
+                },
             },
         },
     },
@@ -1439,13 +1467,37 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
         "type": "function",
         "function": {
             "name": "list_plex_collections",
-            "description": "List Plex collections in the user's movie or TV library section.",
+            "description": (
+                "List Plex collections (names only) in the movie and TV library sections. "
+                "Leave media_type out to see both. To see what is inside one, call "
+                "get_plex_collection_items."
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "media_type": {"type": "string", "enum": ["movie", "show"]},
                 },
-                "required": ["media_type"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_plex_collection_items",
+            "description": (
+                "The titles inside one Plex collection, with year, tmdb_id and whether each "
+                "is in the library. Name the collection (partial names work) or pass its "
+                "rating_key from list_plex_collections. Use this before saying a title is or "
+                "isn't in a collection."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "collection": {"type": "string", "description": "Collection name."},
+                    "collection_rating_key": {"type": "string"},
+                    "media_type": {"type": "string", "enum": ["movie", "show"]},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 200},
+                },
             },
         },
     },
