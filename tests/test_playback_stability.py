@@ -28,15 +28,35 @@ def _ids(steps):
 
 class QualityLadderTests(unittest.TestCase):
     def test_high_bitrate_1080p_offers_1080p_step(self) -> None:
-        steps = available_quality_steps(source_width=1920, source_height=1080, source_bitrate_kbps=33_000)
-        self.assertEqual(_ids(steps), ["original", "1080p", "720p", "480p"])
+        steps = available_quality_steps(
+            source_width=1920, source_height=1080, source_bitrate_kbps=33_000
+        )
+        self.assertEqual(
+            _ids(steps),
+            [
+                "original",
+                "1080p-20",
+                "1080p-12",
+                "1080p-10",
+                "1080p",
+                "720p",
+                "720p-3",
+                "720p-2",
+                "480p",
+                "328p",
+            ],
+        )
 
     def test_ordinary_1080p_does_not_offer_same_resolution_step(self) -> None:
-        steps = available_quality_steps(source_width=1920, source_height=1080, source_bitrate_kbps=9_000)
-        self.assertEqual(_ids(steps), ["original", "720p", "480p"])
+        steps = available_quality_steps(
+            source_width=1920, source_height=1080, source_bitrate_kbps=9_000
+        )
+        self.assertEqual(_ids(steps), ["original", "720p", "720p-3", "720p-2", "480p", "328p"])
 
     def test_metadata_carries_both_key_sets(self) -> None:
-        meta = build_quality_metadata(source_width=1920, source_height=1080, source_bitrate_kbps=33_000)
+        meta = build_quality_metadata(
+            source_width=1920, source_height=1080, source_bitrate_kbps=33_000
+        )
         self.assertEqual(meta["available"], meta["steps"])
         self.assertEqual(meta["source_summary"], meta["source"])
         self.assertIn("1080p", _ids(meta["available"]))
@@ -103,9 +123,15 @@ def _asset(audio_language: str, *, default: bool = True) -> MediaAsset:
             streams=[
                 MediaStream(index=0, codec_type="video", codec="h264", width=1920, height=1080),
                 MediaStream(
-                    index=1, codec_type="audio", codec="pcm", language=audio_language, default=default
+                    index=1,
+                    codec_type="audio",
+                    codec="pcm",
+                    language=audio_language,
+                    default=default,
                 ),
-                MediaStream(index=2, codec_type="subtitle", codec="hdmv_pgs_subtitle", language="eng"),
+                MediaStream(
+                    index=2, codec_type="subtitle", codec="hdmv_pgs_subtitle", language="eng"
+                ),
             ],
         ),
     )
@@ -123,7 +149,11 @@ class CaptionFallbackTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             reason = caption_fallback_reason(
-                _asset("eng"), title_language="ja", settings=Settings(), data_dir=Path(tmp), renditions=[]
+                _asset("eng"),
+                title_language="ja",
+                settings=Settings(),
+                data_dir=Path(tmp),
+                renditions=[],
             )
         self.assertEqual(reason, "")
 
@@ -134,17 +164,22 @@ class CueFormattingTests(unittest.TestCase):
         return out.split("\n")[3]
 
     def test_keeps_bare_formatting_tags(self) -> None:
-        self.assertEqual(self._cue("<i>Hello</i> <b>there</b> <u>you</u>"), "<i>Hello</i> <b>there</b> <u>you</u>")
+        self.assertEqual(
+            self._cue("<i>Hello</i> <b>there</b> <u>you</u>"),
+            "<i>Hello</i> <b>there</b> <u>you</u>",
+        )
 
     def test_ass_toggles_become_tags_and_overrides_drop(self) -> None:
         self.assertEqual(self._cue("{\\an8}{\\i1}Up top{\\i0}"), "<i>Up top</i>")
 
     def test_escapes_everything_else(self) -> None:
-        line = self._cue('<script>x</script><img src=x onerror=1><i class="a">y</i> & <font color=red>z</font>')
+        line = self._cue(
+            '<script>x</script><img src=x onerror=1><i class="a">y</i> & <font color=red>z</font>'
+        )
         self.assertNotIn("<script", line)
         self.assertNotIn("<img", line)
         self.assertNotIn("<font", line)
-        self.assertNotIn('<i class', line)
+        self.assertNotIn("<i class", line)
         self.assertIn("&amp;", line)
 
 
@@ -156,7 +191,9 @@ class CaptionSegmentTests(unittest.TestCase):
             "00:00:59.000 --> 00:01:02.000\nStraddles\n\n"
             "00:01:30.000 --> 00:01:32.000\nLater\n"
         )
-        rendition = CaptionRendition(track_id="en0", language="en", name="English", default=True, webvtt=vtt)
+        rendition = CaptionRendition(
+            track_id="en0", language="en", name="English", default=True, webvtt=vtt
+        )
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
             write_caption_renditions(directory, [rendition], duration_ms=600_000)
@@ -167,3 +204,32 @@ class CaptionSegmentTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FullLadderTests(unittest.TestCase):
+    def test_labels_match_plex_steps(self) -> None:
+        steps = available_quality_steps(
+            source_width=1920, source_height=1080, source_bitrate_kbps=34_100
+        )
+        self.assertEqual(
+            [s["label"] for s in steps[1:]],
+            [
+                "1080p · 20 Mbps",
+                "1080p · 12 Mbps",
+                "1080p · 10 Mbps",
+                "1080p · 8 Mbps",
+                "720p · 4 Mbps",
+                "720p · 3 Mbps",
+                "720p · 2 Mbps",
+                "480p · 1.5 Mbps",
+                "328p · 0.7 Mbps",
+            ],
+        )
+
+    def test_original_row_carries_the_source_bitrate(self) -> None:
+        steps = available_quality_steps(
+            source_width=1920, source_height=1080, source_bitrate_kbps=34_100
+        )
+        self.assertEqual(steps[0]["bitrate_kbps"], 34_100)
+        unknown = available_quality_steps(source_width=1920, source_height=1080)
+        self.assertIsNone(unknown[0]["bitrate_kbps"])

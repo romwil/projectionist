@@ -43,35 +43,33 @@ class QualityStep:
         }
 
 
-# Ordered highest to lowest below Original.
+def _step(step_id: str, height_label: str, width: int, height: int, kbps: int) -> QualityStep:
+    mbps = f"{kbps / 1000:g}"
+    return QualityStep(
+        id=step_id,
+        short_label=height_label,
+        label=f"{height_label} · {mbps} Mbps",
+        width=width,
+        height=height,
+        bitrate_kbps=kbps,
+        resolution=f"{width}x{height}",
+    )
+
+
+# Ordered highest to lowest below Original: the same ladder Plex offers, so a
+# fast home network can step from a 30+ Mbps remux to 20 or 12 Mbps rather
+# than straight to 8. The ids "1080p", "720p" and "480p" are the original
+# three steps (saved defaults and old clients use them).
 PLAYBACK_QUALITY_STEPS: tuple[QualityStep, ...] = (
-    QualityStep(
-        id="1080p",
-        short_label="1080p",
-        label="1080p · 8 Mbps",
-        width=1920,
-        height=1080,
-        bitrate_kbps=8000,
-        resolution="1920x1080",
-    ),
-    QualityStep(
-        id="720p",
-        short_label="720p",
-        label="720p · 4 Mbps",
-        width=1280,
-        height=720,
-        bitrate_kbps=4000,
-        resolution="1280x720",
-    ),
-    QualityStep(
-        id="480p",
-        short_label="480p",
-        label="480p · 1.5 Mbps",
-        width=854,
-        height=480,
-        bitrate_kbps=1500,
-        resolution="854x480",
-    ),
+    _step("1080p-20", "1080p", 1920, 1080, 20000),
+    _step("1080p-12", "1080p", 1920, 1080, 12000),
+    _step("1080p-10", "1080p", 1920, 1080, 10000),
+    _step("1080p", "1080p", 1920, 1080, 8000),
+    _step("720p", "720p", 1280, 720, 4000),
+    _step("720p-3", "720p", 1280, 720, 3000),
+    _step("720p-2", "720p", 1280, 720, 2000),
+    _step("480p", "480p", 854, 480, 1500),
+    _step("328p", "328p", 576, 328, 700),
 )
 
 _PLAYBACK_STEP_MAP: dict[str, QualityStep] = {step.id: step for step in PLAYBACK_QUALITY_STEPS}
@@ -373,7 +371,8 @@ def available_quality_steps(
             "label": "Original",
             "short_label": "Original",
             "height": tall if tall > 0 else None,
-            "bitrate_kbps": None,
+            # The source's average bitrate, so the menu can say "34.1 Mbps".
+            "bitrate_kbps": int(source_bitrate_kbps) if int(source_bitrate_kbps or 0) > 0 else None,
             "resolution": original_resolution,
         }
     ]

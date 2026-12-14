@@ -238,3 +238,18 @@ export function createAutoStallTracker({
     },
   };
 }
+
+/** "34.1 Mbps · 1080p" for the Original row (either part may be missing). */
+export function originalQualityMeta(
+  original: { bitrate_kbps?: number | null } | null | undefined,
+  sourceSummary?: string | null,
+): string {
+  const kbps = Number(original?.bitrate_kbps) || 0;
+  const parts: string[] = [];
+  if (kbps > 0) {
+    const mbps = kbps / 1000;
+    parts.push(`${mbps >= 10 ? mbps.toFixed(1) : mbps.toFixed(mbps < 1 ? 2 : 1)} Mbps`);
+  }
+  if (sourceSummary) parts.push(String(sourceSummary));
+  return parts.join(" · ");
+}

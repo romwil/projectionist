@@ -22,6 +22,7 @@ import type { CuratorPanelContext } from "../../lib/curatorPanel";
 import type { SubtitleStyle, WatchTitleBlock } from "../../lib/watchNew";
 import type { PlaybackQualityMetadata } from "../../api/types";
 import { formatAudioTrackLabel } from "../../lib/audioTracks";
+import { originalQualityMeta } from "../../lib/qualityMenu";
 import type { AudioTrack } from "../../lib/audioTracks";
 import { clampTooltipLeftPct } from "../../lib/trickplay";
 import type { TrickplayPreview } from "../../lib/trickplay";
@@ -786,9 +787,10 @@ export default function LibraryPlayerOsd(props: LibraryPlayerOsdProps) {
                                 {selected ? <Icon name="check" /> : null}
                               </span>
                               <span className="pl-quality-option-label">{step.label}</span>
-                              {step.id === "original" && quality.source_summary ? (
+                              {step.id === "original" &&
+                              originalQualityMeta(step, quality.source_summary) ? (
                                 <span className="pl-quality-option-meta">
-                                  {quality.source_summary}
+                                  {originalQualityMeta(step, quality.source_summary)}
                                 </span>
                               ) : null}
                             </button>
