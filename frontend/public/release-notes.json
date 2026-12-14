@@ -1,6 +1,36 @@
 {
-  "generated_at": "2026-12-13T18:17:41Z",
+  "generated_at": "2026-12-14T04:38:19Z",
   "releases": [
+    {
+      "version": "1.53.2",
+      "date": "2026-12-13",
+      "summary": "Curator replies that read properly and can be saved, a Confirm button that's back, and smoother high-bitrate playback with real subtitle formatting.",
+      "highlights": [
+        "**Curator replies read properly.** Markdown (headings, bold, lists, rules) renders in full-page chat and the side panel. Every reply has Copy and a Save, share, print or export menu, and a Saved link in chat opens your saved replies.",
+        "**No more cut-off answers.** Long replies (course syllabi, big lists) have room to finish; if one is still cut short, it says so and offers **Continue**.",
+        "**Confirm is back.** When the Curator proposes something (a Plex collection, an add, a removal), the Confirm card appears under its reply again.",
+        "**Chat is a tab.** Full-page chat sits in the top bar next to Search; **Ask the curator** stays the quick side panel.",
+        "**The Curator finds what you own.** Title lookups ignore punctuation and accents, and a year picks the right release, so a title called \"Name: Subtitle!\" is found when you ask for \"Name, Subtitle\".",
+        "**A real quality ladder.** High-bitrate files offer lower steps at the same resolution, the Quality menu shows every step, and **Auto** steps down more than once when the network struggles (including on fragment timeouts).",
+        "**Smoother high-bitrate playback.** Plex segments stream through as they arrive instead of being buffered whole first.",
+        "**Subtitles keep their formatting.** Italics (often an off-screen speaker), bold and underline show as formatting, never as literal tags, in the overlay and in Safari's own captions. One caption layer at a time on iPad.",
+        "**The running time stays put.** The scrubber shows the title's full length from the start instead of growing as playback continues."
+      ],
+      "sections": [
+        {
+          "title": "Fixed",
+          "bullets": [
+            "**Chat (`providers`, `curator`, `ChatFullPage`, `CuratorPanel`, `CuratorReplyActions`, `CuratorPendingActions`, `ShellTopbar`):** Anthropic output ceiling raised to 16,000 tokens; `max_tokens` stops map to `finish_reason: length` and flag the final text block `truncated`; replies render through `MessageText`; `pending_tokens` drive the Confirm card again.",
+            "**Library search (`search`):** title comparison without accents, punctuation, `&`/`and` or a leading \"The\"; a trailing year in the query filters exact matches (±1 year).",
+            "**Quality (`engine/quality`, `library/playback`, `engine/session`, `planner`, `qualityMenu`):** the payload carries `available`/`source_summary` with `steps`/`source`; same-resolution steps count as lower when the source bitrate is over 1.25× the step; Auto has a 30 s settle between step-downs.",
+            "**Streaming (`library/playback`, `playback_routes`):** `open_plex_stream()` streams non-playlist segments in 64 KB chunks and closes upstream on disconnect.",
+            "**Subtitles (`library/subtitles`, `subtitleCues`, `SubtitleOverlay`, `LibraryPlayer`, `remux`, `engine/captions`):** bare `<i>`/`<b>`/`<u>` and ASS toggles survive escaping; the overlay renders cue formatting as spans; native renditions are silenced only when an overlay or burn-in track is picked; each WebVTT cue goes in one segment; household-language audio no longer sends a title to Plex just for captions.",
+            "**Duration (`LibraryPlayer`, `theaterPlayer`):** `stableDurationMs()` keeps the session runtime instead of overwriting it with a growing `video.duration`.",
+            "**Watch tracker (`watch_tracker/correlate`):** correlation reads outside the write lock; the lock covers only the short delete-and-insert."
+          ]
+        }
+      ]
+    },
     {
       "version": "1.53.1",
       "date": "2026-12-13",
