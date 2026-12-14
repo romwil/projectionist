@@ -39,11 +39,18 @@ def _probe(container: str, streams: list[MediaStream]) -> ProbeResult:
 
 
 def _av(
-    container: str, video: str, audio: str, *, subs: list[MediaStream] | None = None
+    container: str,
+    video: str,
+    audio: str,
+    *,
+    subs: list[MediaStream] | None = None,
+    audio_language: str = "eng",
 ) -> list[MediaStream]:
     rows = [
         MediaStream(index=0, codec_type="video", codec=video, level="41", width=1920, height=1080),
-        MediaStream(index=1, codec_type="audio", codec=audio, language="eng", channels=2),
+        MediaStream(
+            index=1, codec_type="audio", codec=audio, language=audio_language, channels=2
+        ),
     ]
     rows.extend(subs or [])
     return rows
@@ -58,6 +65,7 @@ def _asset(
     subs: list[MediaStream] | None = None,
     readable: bool = True,
     reason: str = "",
+    audio_language: str = "eng",
 ) -> MediaAsset:
     return MediaAsset(
         rating_key=key,
@@ -65,7 +73,11 @@ def _asset(
         local_path=f"/also/secret/{key}.{container}",
         readable=readable,
         reason=reason,
-        probe=_probe(container, _av(container, video, audio, subs=subs)) if readable else None,
+        probe=(
+            _probe(container, _av(container, video, audio, subs=subs, audio_language=audio_language))
+            if readable
+            else None
+        ),
     )
 
 
@@ -99,8 +111,8 @@ class PlayabilityReportTests(unittest.TestCase):
         assets = {
             "direct": _asset("direct", "mp4", "h264", "aac"),
             "remux": _asset("remux", "mkv", "h264", "aac"),
-            "pending": _asset("pending", "mkv", "h264", "aac", subs=[_text_sub()]),
-            "picture": _asset("picture", "mkv", "h264", "aac", subs=[_picture_sub()]),
+            "pending": _asset("pending", "mkv", "h264", "aac", subs=[_text_sub()], audio_language="jpn"),
+            "picture": _asset("picture", "mkv", "h264", "aac", subs=[_picture_sub()], audio_language="jpn"),
             "audio": _asset("audio", "mkv", "h264", "eac3"),
             "video": _asset("video", "mkv", "hevc", "aac"),
             "missing": _asset(
@@ -1072,8 +1084,8 @@ class PlayabilityRouteTests(unittest.TestCase):
         self.assets = {
             "direct": _asset("direct", "mp4", "h264", "aac"),
             "remux": _asset("remux", "mkv", "h264", "aac"),
-            "pending": _asset("pending", "mkv", "h264", "aac", subs=[_text_sub()]),
-            "picture": _asset("picture", "mkv", "h264", "aac", subs=[_picture_sub()]),
+            "pending": _asset("pending", "mkv", "h264", "aac", subs=[_text_sub()], audio_language="jpn"),
+            "picture": _asset("picture", "mkv", "h264", "aac", subs=[_picture_sub()], audio_language="jpn"),
         }
 
     def tearDown(self) -> None:

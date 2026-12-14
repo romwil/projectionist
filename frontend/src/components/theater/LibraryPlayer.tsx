@@ -66,6 +66,7 @@ import {
   playbackSrcForSeek,
   playerStartPositionSec,
   playheadMsFromMedia,
+  stableDurationMs,
   runEndCardBackToExplore,
   runNextEpisodeEndCard,
   msFromScrubPct,
@@ -604,7 +605,10 @@ export default function LibraryPlayer({
   // a soft track (overlay) or burn-in, silence the native renditions and keep
   // them silenced, or both draw at once (one top, one bottom).
   useEffect(() => {
-    if (!session?.engine || !subPresentation.disableAllNative) return undefined;
+    // Only when another system draws captions; in "off" the engine's own
+    // renditions are the caption path and hls.js/the member control them.
+    const stacking = subPresentation.mode !== "off" && subPresentation.disableAllNative;
+    if (!session?.engine || !stacking) return undefined;
     const video = videoRef.current;
     if (!video) return undefined;
     const silence = () => {
@@ -626,7 +630,14 @@ export default function LibraryPlayer({
       video.removeEventListener("loadedmetadata", silence);
       video.removeEventListener("playing", silence);
     };
-  }, [session?.engine, session?.session_id, subPresentation.disableAllNative, activeSub, seekEpoch]);
+  }, [
+    session?.engine,
+    session?.session_id,
+    subPresentation.mode,
+    subPresentation.disableAllNative,
+    activeSub,
+    seekEpoch,
+  ]);
 
   useEffect(() => {
     if (session?.engine) return undefined;
@@ -3423,7 +3434,14 @@ export default function LibraryPlayer({
               }),
             );
           }
-          if (video.duration) setDurationMs(Math.round(video.duration * 1000));
+          setDurationMs((current) =>
+            stableDurationMs({
+              knownMs: sessionRef.current?.duration_ms,
+              mediaDurationSec: video.duration,
+              originMs: seekTimelineOriginRef.current,
+              currentMs: current,
+            }),
+          );
           const ranges = bufferedRanges(video);
           setBufferedEndS(ranges[ranges.length - 1]?.end || 0);
           if (!scrubbingRef.current && !holding) sendProgress("playing", video);

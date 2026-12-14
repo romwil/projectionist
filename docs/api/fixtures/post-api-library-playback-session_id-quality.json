@@ -38,9 +38,44 @@
     "plex_watch_url": "https://app.plex.tv/desktop/#!/server/machine-1/details?key=%2Flibrary%2Fmetadata%2Fmovie-1",
     "poster_url": "https://image.tmdb.org/t/p/w500/heat.jpg",
     "quality": {
+      "available": [
+        {
+          "bitrate_kbps": null,
+          "height": null,
+          "id": "original",
+          "label": "Original",
+          "resolution": "",
+          "short_label": "Original"
+        },
+        {
+          "bitrate_kbps": 8000,
+          "height": 1080,
+          "id": "1080p",
+          "label": "1080p \u00b7 8 Mbps",
+          "resolution": "1920x1080",
+          "short_label": "1080p"
+        },
+        {
+          "bitrate_kbps": 4000,
+          "height": 720,
+          "id": "720p",
+          "label": "720p \u00b7 4 Mbps",
+          "resolution": "1280x720",
+          "short_label": "720p"
+        },
+        {
+          "bitrate_kbps": 1500,
+          "height": 480,
+          "id": "480p",
+          "label": "480p \u00b7 1.5 Mbps",
+          "resolution": "854x480",
+          "short_label": "480p"
+        }
+      ],
       "current": "720p",
       "delivery": "transcode",
       "source": "",
+      "source_summary": "",
       "steps": [
         {
           "bitrate_kbps": null,

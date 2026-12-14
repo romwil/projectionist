@@ -103,10 +103,6 @@ def caption_fallback_reason(
         return ""
     if title_language_is_household(title_language, settings) is True:
         return ""
-    if audio_is_household_language(asset, settings):
-        # A foreign-origin title dubbed (or shot) in the household language
-        # doesn't need captions to be watchable; don't push it to Plex.
-        return ""
     if not _has_caption_source(asset, data_dir):
         return ""
     ready = renditions
@@ -118,6 +114,11 @@ def caption_fallback_reason(
             data_dir=data_dir,
         )
     if ready:
+        return ""
+    if audio_is_household_language(asset, settings):
+        # A foreign-origin title dubbed (or shot) in the household language
+        # doesn't need captions to be watchable: stay on the engine rather
+        # than falling back to Plex. (Captions above are still prepared.)
         return ""
     from projectionist.engine.caption_prep import text_streams
 

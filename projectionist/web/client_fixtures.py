@@ -119,6 +119,12 @@ def _uuid4() -> UUID:
     return UUID("00000000-0000-4000-8000-000000000001")
 
 
+def _fake_stream(url: str, *, headers: Any = None, timeout: int = 30, chunk_size: int = 64 * 1024):
+    """Streaming twin of ``_fake_fetch`` for media segments."""
+    body, content_type, status, _final = _fake_fetch(url, headers=headers, timeout=timeout)
+    return iter([body]), content_type, status
+
+
 def _fake_fetch(url: str, *, headers: Any = None, timeout: int = 30, method: str = "GET"):
     _ = (headers, timeout, method)
     if str(url).endswith(".ts"):
@@ -242,6 +248,7 @@ def collect_client_fixtures() -> dict[str, dict[str, Any]]:
                 return_value="machine-1",
             ),
             patch("projectionist.library.playback.fetch_plex_bytes", side_effect=_fake_fetch),
+            patch("projectionist.library.playback.open_plex_stream", side_effect=_fake_stream),
             patch(
                 "projectionist.library.playback.read_playback_media_info",
                 return_value={
