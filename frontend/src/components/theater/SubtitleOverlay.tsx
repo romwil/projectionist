@@ -1,5 +1,9 @@
-import { useEffect, useState } from "react";
-import { activeCueText, subtitleLookupTimeSec } from "../../lib/subtitleCues.js";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
+import {
+  activeCueText,
+  parseSubtitleCueSpans,
+  subtitleLookupTimeSec,
+} from "../../lib/subtitleCues.js";
 
 export type SubtitleCue = {
   start: number;
@@ -19,6 +23,18 @@ const lookupTimeSec = subtitleLookupTimeSec as (opts?: {
   currentTimeSec?: number | null;
   delaySec?: number;
 }) => number;
+
+/** Cue markup as React nodes: italics, bold and underline kept, never innerHTML. */
+function renderCue(markup: string): ReactNode {
+  return parseSubtitleCueSpans(markup).map((span, index) => {
+    if (span.lineBreak) return <br key={`br-${index}`} />;
+    let node: ReactNode = span.text;
+    if (span.underline) node = <u>{node}</u>;
+    if (span.bold) node = <strong>{node}</strong>;
+    if (span.italic) node = <em>{node}</em>;
+    return <Fragment key={index}>{node}</Fragment>;
+  });
+}
 
 /**
  * Renders the active cue over the stage. `getTimeSec` returns media seconds
@@ -48,7 +64,7 @@ export default function SubtitleOverlay({
   if (!cues?.length || !text) return null;
   return (
     <div className="subtitle-overlay" data-testid={testId} aria-live="off">
-      <span className="subtitle-overlay-text">{text}</span>
+      <span className="subtitle-overlay-text">{renderCue(text)}</span>
     </div>
   );
 }

@@ -5,6 +5,8 @@ import {
   activeCueText,
   clampSubtitleDelay,
   cleanCueText,
+  cuePlainText,
+  parseSubtitleCueSpans,
   createHoldRepeat,
   formatSubtitleDelay,
   formatSubtitleFpsNote,
@@ -56,10 +58,10 @@ test("parseCueTimestamp handles hours, minutes-only and comma decimals", () => {
   assert.ok(Number.isNaN(parseCueTimestamp("nope")));
 });
 
-test("parseVtt strips markup, ignores cue settings, keeps numeric-only text", () => {
+test("parseVtt keeps formatting, ignores cue settings, keeps numeric-only text", () => {
   const cues = parseVtt(VTT);
   assert.equal(cues.length, 3);
-  assert.equal(cues[0].text, "Hello there");
+  assert.equal(cues[0].text, "Hello <i>there</i>");
   assert.equal(cues[1].text, "General Kenobi\nsecond line");
   assert.equal(cues[2].text, "42");
   assert.equal(cues[2].start, 3600);
@@ -68,7 +70,7 @@ test("parseVtt strips markup, ignores cue settings, keeps numeric-only text", ()
 test("activeCueText finds cues and prefers the latest-started overlap", () => {
   const cues = parseVtt(VTT);
   assert.equal(activeCueText(cues, 0.5), "");
-  assert.equal(activeCueText(cues, 1.5), "Hello there");
+  assert.equal(activeCueText(cues, 1.5), "Hello <i>there</i>");
   assert.equal(activeCueText(cues, 2.75), "General Kenobi\nsecond line");
   assert.equal(activeCueText(cues, 3.5), "General Kenobi\nsecond line");
   assert.equal(activeCueText(cues, 4.0), "");
@@ -149,11 +151,31 @@ test("silenceNativeTextTracks disables every TextTrack mode", () => {
   assert.equal(silenceNativeTextTracks(null), 0);
 });
 
-test("cleanCueText never leaves HTML or ASS overrides", () => {
-  assert.equal(cleanCueText("<script>x</script>{\\an8}Hi &amp; bye"), "xHi & bye");
+test("cleanCueText keeps formatting and never leaves other HTML or ASS overrides", () => {
+  assert.equal(cleanCueText("<script>x</script>{\\an8}Hi &amp; bye"), "xHi &amp; bye");
   assert.equal(cleanCueText("a\\Nb"), "a\nb");
-  assert.equal(cleanCueText("&lt;i&gt;Hi&lt;/i&gt; there"), "Hi there");
-  assert.equal(cleanCueText("&lt;script&gt;x&lt;/script&gt; 3 &lt; 4"), "<script>x</script> 3 < 4");
+  // Older proxies escaped formatting tags: they become formatting again.
+  assert.equal(cleanCueText("&lt;i&gt;Hi&lt;/i&gt; there"), "<i>Hi</i> there");
+  // Escaped non-formatting stays literal text.
+  assert.equal(
+    cuePlainText(cleanCueText("&lt;script&gt;x&lt;/script&gt; 3 &lt; 4")),
+    "<script>x</script> 3 < 4",
+  );
+  assert.equal(cleanCueText("{\\i1}Off screen{\\i0} on"), "<i>Off screen</i> on");
+  assert.equal(cleanCueText('<font color="#fff"><b>Loud</b></font> <em>soft</em>'), "<b>Loud</b> <i>soft</i>");
+  assert.equal(cleanCueText("<v Narrator>Long ago<br/>far away"), "Long ago\nfar away");
+});
+
+test("parseSubtitleCueSpans renders italics across lines, bold, and literal brackets safely", () => {
+  assert.deepEqual(parseSubtitleCueSpans(cleanCueText("<i>off-screen voice\ncontinues</i>")), [
+    { text: "off-screen voice", italic: true, bold: false, underline: false },
+    { text: "", lineBreak: true },
+    { text: "continues", italic: true, bold: false, underline: false },
+  ]);
+  assert.deepEqual(parseSubtitleCueSpans(cleanCueText("<b>3 &lt; 4</b> & <img src=x>")), [
+    { text: "3 < 4", italic: false, bold: true, underline: false },
+    { text: " &", italic: false, bold: false, underline: false },
+  ]);
 });
 
 test("subtitle delay steps in 0.1 s increments without float drift, clamps, and formats", () => {
