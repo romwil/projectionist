@@ -878,6 +878,20 @@ def _live_ota_guide(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> No
     )
 
 
+def _curated_list_item_modules(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Course modules: each list item can carry a module title and subtitle."""
+    del db
+    cols = {str(row[1]) for row in conn.execute("PRAGMA table_info(curated_list_items)")}
+    if "group_title" not in cols:
+        conn.execute(
+            "ALTER TABLE curated_list_items ADD COLUMN group_title TEXT NOT NULL DEFAULT ''"
+        )
+    if "group_subtitle" not in cols:
+        conn.execute(
+            "ALTER TABLE curated_list_items ADD COLUMN group_subtitle TEXT NOT NULL DEFAULT ''"
+        )
+
+
 def _curated_list_item_identity_repair(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
     """Reconcile curated_list_items rows with missing tmdb_id or library_item_id against library_items.
 
@@ -1042,6 +1056,7 @@ def _build_migrations() -> List[Migration]:
         (87, "live_ota", _live_ota),
         (88, "live_ota_guide", _live_ota_guide),
         (89, "curated_list_item_identity_repair", _curated_list_item_identity_repair),
+        (90, "curated_list_item_modules", _curated_list_item_modules),
     ]
 
 

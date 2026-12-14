@@ -347,6 +347,38 @@ def known_keys(db: Any, user_id: Any) -> set:
     return {str(row["rating_key"]) for row in rows}
 
 
+def progress_for_keys(db: Any, user_id: Any, rating_keys: Sequence[Any]) -> Dict[str, Dict[str, Any]]:
+    """This member's progress rows for ``rating_keys``, keyed by rating key."""
+    uid = _clean(user_id)
+    keys = sorted({str(key).strip() for key in rating_keys if str(key or "").strip()})
+    if not uid or not keys:
+        return {}
+    out: Dict[str, Dict[str, Any]] = {}
+    with db.connect() as conn:
+        ensure_table(conn)
+        for start in range(0, len(keys), 500):
+            chunk = keys[start : start + 500]
+            placeholders = ",".join("?" for _ in chunk)
+            rows = conn.execute(
+                f"SELECT * FROM user_title_progress WHERE user_id = ? AND rating_key IN ({placeholders})",
+                (uid, *chunk),
+            ).fetchall()
+            for row in rows:
+                out[str(row["rating_key"])] = dict(row)
+    return out
+
+
+def watch_state_for(row: Optional[Dict[str, Any]]) -> str:
+    """``watched`` / ``in_progress`` / ``unwatched`` from a progress row."""
+    if not row:
+        return "unwatched"
+    if int(row.get("completed") or 0):
+        return "watched"
+    if int(row.get("offset_ms") or 0) > 0:
+        return "in_progress"
+    return "unwatched"
+
+
 def get_progress(db: Any, user_id: Any, rating_key: Any) -> Optional[Dict[str, Any]]:
     uid = _clean(user_id)
     key = str(rating_key or "").strip()

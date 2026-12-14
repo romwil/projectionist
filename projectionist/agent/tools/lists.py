@@ -43,6 +43,16 @@ def _item_title_url(item: Mapping[str, Any]) -> str:
     return ""
 
 
+
+
+def _item_extras(entry: Mapping[str, Any]) -> Dict[str, str]:
+    """Optional study note and course module carried on a list item."""
+    return {
+        "note": str(entry.get("note") or "")[:4000],
+        "group_title": str(entry.get("group_title") or "")[:200],
+        "group_subtitle": str(entry.get("group_subtitle") or "")[:300],
+    }
+
 class ListsToolsMixin:
     def _resolve_list_item_identity(
         self,
@@ -255,6 +265,7 @@ class ListsToolsMixin:
                     media_type=resolved["media_type"],
                     title=resolved["title"],
                     library_item_id=resolved["library_item_id"],
+                    **_item_extras(entry),
                 )
                 saved["in_library"] = bool(saved.get("library_item_id") is not None)
                 saved["title_url"] = _item_title_url(saved)
@@ -331,6 +342,7 @@ class ListsToolsMixin:
                 media_type=resolved["media_type"],
                 title=resolved["title"],
                 library_item_id=resolved["library_item_id"],
+                **_item_extras(args),
             )
         except ValueError as add_err:
             return json.dumps({"error": str(add_err)})
@@ -350,6 +362,87 @@ class ListsToolsMixin:
             },
         )
         return json.dumps({"item": item})
+
+    async def _tool_update_list_item(self, args: Mapping[str, Any]) -> str:
+        """Change one item's study note and/or course module.
+
+        Same edit rules as the list page: a curator list is copied into the
+        member's own list on first edit; view-only lists are refused.
+        """
+        denied = self._deny_personal_mutation_if_gated()
+        if denied:
+            return denied
+        from types import SimpleNamespace
+
+        from fastapi import HTTPException
+
+        from projectionist.web.lists_helpers import require_editable_list
+
+        note = args.get("note")
+        group_title = args.get("group_title")
+        group_subtitle = args.get("group_subtitle")
+        if note is None and group_title is None and group_subtitle is None:
+            return json.dumps({"error": "note, group_title or group_subtitle is required"})
+        list_id = str(args.get("list_id") or "").strip()
+        if not list_id:
+            found_id, error = self._resolve_curated_list_id(args)
+            if error or not found_id:
+                return json.dumps({"error": error or "List not found"})
+            list_id = found_id
+        viewer = SimpleNamespace(id=self.user_id, role=self.user_role)
+        try:
+            target, _access, id_map = require_editable_list(
+                self.db, list_id, user=viewer, settings=self.settings
+            )
+        except HTTPException as error:
+            return json.dumps({"error": str(error.detail)})
+        target_id = str(target["id"])
+        full = self.db.get_curated_list_by_id(target_id, include_items=True) or {}
+        items = list(full.get("items") or [])
+        item_id = str(args.get("item_id") or "").strip()
+        item_id = id_map.get(item_id, item_id)
+        match = None
+        if item_id:
+            match = next((item for item in items if str(item["id"]) == item_id), None)
+        if match is None:
+            title = str(args.get("title") or "").strip().lower()
+            tmdb_id = args.get("tmdb_id")
+            match = next(
+                (
+                    item
+                    for item in items
+                    if (tmdb_id is not None and item.get("tmdb_id") == int(tmdb_id))
+                    or (title and str(item.get("title") or "").strip().lower() == title)
+                ),
+                None,
+            )
+        if match is None:
+            return json.dumps({"error": "That title is not on this list"})
+        try:
+            updated = self.db.update_curated_list_item(
+                target_id,
+                str(match["id"]),
+                note=str(note)[:4000] if note is not None else None,
+                group_title=str(group_title)[:200] if group_title is not None else None,
+                group_subtitle=str(group_subtitle)[:300] if group_subtitle is not None else None,
+                skip_owner_check=True,
+            )
+        except ValueError as error:
+            return json.dumps({"error": str(error)})
+        if updated is None:
+            return json.dumps({"error": "List item not found"})
+        self.record_action_result(
+            action_type="update_list_item",
+            status="ok",
+            label=f"Updated {updated['title']} in {full.get('name') or 'your list'}",
+            target={
+                "type": "list",
+                "id": target_id,
+                "label": "Open list",
+                "url": f"/lists?list={target_id}",
+            },
+        )
+        return json.dumps({"item": updated, "list_id": target_id, "copied": target_id != list_id})
 
     async def _tool_remove_from_list(self, args: Mapping[str, Any]) -> str:
         denied = self._deny_personal_mutation_if_gated()

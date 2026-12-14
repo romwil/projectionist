@@ -3766,7 +3766,12 @@ def update_curated_list_item(
     from projectionist.web.lists_helpers import enrich_curated_lists, require_editable_list
 
     settings = _settings()
-    if payload.note is None and payload.position is None:
+    if (
+        payload.note is None
+        and payload.position is None
+        and payload.group_title is None
+        and payload.group_subtitle is None
+    ):
         raise HTTPException(status_code=400, detail="No item fields to update")
     db = _db()
     target, _access, id_map = require_editable_list(db, list_id, user=user, settings=settings)
@@ -3778,6 +3783,8 @@ def update_curated_list_item(
             resolved_item_id,
             note=payload.note,
             position=payload.position,
+            group_title=payload.group_title,
+            group_subtitle=payload.group_subtitle,
             skip_owner_check=True,
         )
     except ValueError as error:

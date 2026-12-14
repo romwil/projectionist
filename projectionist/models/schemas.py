@@ -410,6 +410,9 @@ class CuratedListItem(BaseModel):
     library_item_id: Optional[int] = None
     position: int = 0
     note: str = ""
+    # Course module this title belongs to ("" = no module).
+    group_title: str = ""
+    group_subtitle: str = ""
     added_by_user_id: Optional[str] = None
     added_by_name: Optional[str] = None
     year: Optional[int] = None
@@ -419,6 +422,9 @@ class CuratedListItem(BaseModel):
     rating_key: Optional[str] = None
     in_library: bool = False
     content_rating: Optional[str] = None
+    # The requesting member's own progress (courses): watched / in_progress / unwatched.
+    watch_state: Optional[str] = None
+    view_offset_ms: Optional[int] = None
     created_at: float
 
 
@@ -433,6 +439,10 @@ class CuratedList(BaseModel):
     created_at: float
     updated_at: float
     item_count: int = 0
+    # Courses: the requesting member's progress (None for other kinds).
+    watched_count: Optional[int] = None
+    in_progress_count: Optional[int] = None
+    next_item_id: Optional[str] = None
     owner: Optional[CuratedListOwner] = None
     shared_with: List[CuratedListShare] = Field(default_factory=list)
     source: Literal["mine", "shared", "curator"] = "mine"
@@ -470,8 +480,10 @@ class CuratedListItemCreate(BaseModel):
 
 
 class CuratedListItemUpdate(BaseModel):
-    note: Optional[str] = Field(default=None, max_length=2000)
+    note: Optional[str] = Field(default=None, max_length=4000)
     position: Optional[int] = Field(default=None, ge=0, le=10000)
+    group_title: Optional[str] = Field(default=None, max_length=200)
+    group_subtitle: Optional[str] = Field(default=None, max_length=300)
 
 
 class CuratedListCollectionResponse(BaseModel):
