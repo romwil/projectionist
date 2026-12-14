@@ -2009,7 +2009,12 @@ export default function LibraryPlayer({
 
   const handleHlsError = useCallback(
     (data: any) => {
-      if (data?.details === "bufferStalledError") {
+      // A slow network shows up as fragment timeouts before the buffer stalls.
+      if (
+        data?.details === "bufferStalledError" ||
+        data?.details === "fragLoadTimeOut" ||
+        data?.details === "fragLoadError"
+      ) {
         recordAutoStallRef.current();
       }
       if (handleEngineHlsError(data)) return true;
