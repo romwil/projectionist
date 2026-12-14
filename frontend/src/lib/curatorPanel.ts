@@ -153,6 +153,15 @@ export function extractMessageText(message: ChatMessage | null | undefined): str
   return String(message.content || "").trim();
 }
 
+/** True when the server flagged the reply as cut off at the model's output ceiling. */
+export function isMessageTruncated(message: ChatMessage | null | undefined): boolean {
+  if (!message || !Array.isArray(message.blocks)) return false;
+  return message.blocks.some((b) => b?.type === "text" && b?.truncated === true);
+}
+
+/** Prompt sent when the member taps Continue on a cut-off reply. */
+export const CONTINUE_PROMPT = "Please continue exactly where you left off.";
+
 /** Inline title cards extracted from a ChatMessage's blocks. */
 export function extractMessageCards(message: ChatMessage | null | undefined): LibraryItem[] {
   if (!message || !Array.isArray(message.blocks)) return [];

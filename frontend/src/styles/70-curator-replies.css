@@ -1,0 +1,194 @@
+/* Curator replies: Markdown body + Copy / Save / Share / Continue row.
+   Shared by full-page chat (.cf-*) and the Curator side panel (.cp-*). */
+
+.cf-msg-md {
+  white-space: normal;
+}
+
+.cf-msg-md > :first-child {
+  margin-top: 0;
+}
+
+.cf-msg-md > :last-child {
+  margin-bottom: 0;
+}
+
+.cf-msg-md p,
+.cf-msg-md ul,
+.cf-msg-md ol {
+  margin: 0 0 0.75em;
+}
+
+.cf-msg-md ul,
+.cf-msg-md ol {
+  padding-left: 1.25em;
+}
+
+.cf-msg-md li + li {
+  margin-top: 0.25em;
+}
+
+.cf-msg-md h1,
+.cf-msg-md h2,
+.cf-msg-md h3,
+.cf-msg-md h4 {
+  margin: 1em 0 0.4em;
+  font-family: var(--font-display, inherit);
+  line-height: 1.2;
+}
+
+.cf-msg-md h1 {
+  font-size: 1.35em;
+}
+.cf-msg-md h2 {
+  font-size: 1.2em;
+}
+.cf-msg-md h3,
+.cf-msg-md h4 {
+  font-size: 1.05em;
+}
+
+.cf-msg-md hr {
+  border: 0;
+  border-top: 1px solid var(--border, currentColor);
+  opacity: 0.4;
+  margin: 1em 0;
+}
+
+.cf-msg-md a {
+  color: var(--accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.cf-msg-md blockquote {
+  margin: 0 0 0.75em;
+  padding-left: 0.75em;
+  border-left: 2px solid var(--accent);
+  opacity: 0.9;
+}
+
+.cf-msg-md code {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.92em;
+}
+
+.curator-reply-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.curator-reply-buttons {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 0.7;
+}
+
+.curator-reply-buttons:hover,
+.curator-reply-buttons:focus-within {
+  opacity: 1;
+}
+
+.curator-reply-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.curator-reply-btn:hover {
+  background: var(--surface-2);
+}
+
+.curator-reply-btn .material-symbols-outlined {
+  font-size: 18px;
+}
+
+.curator-reply-cut {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 0.9em;
+  opacity: 0.85;
+}
+
+.curator-reply-continue {
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--accent-ink);
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+.cf-saved-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  color: inherit;
+  text-decoration: none;
+  opacity: 0.8;
+}
+
+.cf-saved-link:hover {
+  opacity: 1;
+}
+
+/* Confirm card: a proposal waiting on the member's go-ahead. */
+.curator-pending {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.curator-pending-copy,
+.curator-pending-result {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.curator-pending-result {
+  margin: 0;
+  color: var(--text);
+}
+.curator-pending-buttons {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.curator-pending-confirm,
+.curator-pending-skip {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.curator-pending-confirm {
+  border: 0;
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.curator-pending-skip {
+  border: 1px solid var(--border-field);
+  background: transparent;
+  color: var(--text);
+}
+.curator-pending-confirm:disabled,
+.curator-pending-skip:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
