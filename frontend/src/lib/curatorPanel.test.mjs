@@ -129,3 +129,12 @@ describe("curatorPanel helpers", () => {
     assert.equal(cardWatchlistKey(cards[0]), "rk:rk-9");
   });
 });
+
+describe("isMessageTruncated", () => {
+  it("is true only when a text block is flagged truncated", async () => {
+    const { isMessageTruncated } = await import("./curatorPanel.ts");
+    assert.equal(isMessageTruncated({ role: "assistant", blocks: [{ type: "text", content: "a", truncated: true }] }), true);
+    assert.equal(isMessageTruncated({ role: "assistant", blocks: [{ type: "text", content: "a" }] }), false);
+    assert.equal(isMessageTruncated(null), false);
+  });
+});
