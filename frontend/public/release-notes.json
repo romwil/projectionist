@@ -1,6 +1,34 @@
 {
-  "generated_at": "2026-12-13T18:17:41Z",
+  "generated_at": "2026-12-14T02:41:44Z",
   "releases": [
+    {
+      "version": "1.53.2",
+      "date": "2026-12-13",
+      "summary": "Working quality step-down menu (including 1080p · 8 Mbps for Blu-ray remuxes), true chunked HLS streaming, formatted single-layer subtitles, and non-blocking watch-history correlation.",
+      "highlights": [
+        "**Quality menu & Auto step-down actually work now.** Fixed a key mismatch (`steps` vs `available`) that hid every step below Original and prevented Auto from stepping down on stalls; high-bitrate 1080p Blu-ray remuxes now offer **1080p · 8 Mbps** (plus 720p and 480p), and Auto can step down across multiple tiers on continued stalls.",
+        "**Lower-latency HLS segment streaming.** Plex HLS segments now stream in 64 KB chunks directly to the browser instead of buffering entire 30–40 MB segments in memory first.",
+        "**Properly formatted, single-layer subtitles.** Cue formatting (`<i>`, `<b>`, `<u>`, `<br>`, ASS styles) renders cleanly instead of showing raw tags, and native Safari text tracks stay silenced whenever the Projectionist overlay is active so iPad never stacks duplicate captions.",
+        "**No more 20–40s SQLite write stalls during playback.** `rebuild_watch_derivations` now reads and correlates watch events outside the write serializer and commits in one fast batch."
+      ],
+      "sections": [
+        {
+          "title": "Fixed",
+          "bullets": [
+            "**Quality ladder & Auto (`qualityMenu.ts`, `quality.py`, `playback.py`, `session.py`, `LibraryPlayer.tsx`):** Read `steps`/`available` and `source`/`source_summary` symmetrically; include `1080p · 8 Mbps` when a 1080p source bitrate exceeds `1.25×` target (e.g. 33 Mbps Blu-ray remuxes); allow multi-step Auto step-downs with a 25s settle cooldown and trigger on `fragLoadTimeOut`/`fragLoadError`.",
+            "**Streaming proxy (`playback.py`, `playback_routes.py`):** Added `open_plex_media_stream` to stream non-playlist binary segments (`.ts`/`.m4s`/`.mp4`) directly in 64 KB chunks without full-segment RAM buffering.",
+            "**Subtitles (`subtitleCues.ts`, `SubtitleOverlay.tsx`, `LibraryPlayer.tsx`, `TheaterPlayer.tsx`):** Added XSS-safe `parseSubtitleCueSpans` to render italics/bold/underline/line breaks and strip unsupported tags; removed the Engine bypass on `silenceNativeTextTracks` and added `textTracks` `change` listeners so iPad Safari never double-draws native + overlay captions.",
+            "**SQLite contention (`watch_tracker/correlate.py`):** Moved `SELECT * FROM watch_events` and Python session correlation outside `db.run_write`, committing via `executemany`."
+          ]
+        },
+        {
+          "title": "Verification",
+          "bullets": [
+            "Frontend lint (0 errors), 1,528 frontend unit tests (including `qualityMenu` `steps`/`source` parity and `parseSubtitleCueSpans`), production build, `ruff`, `mypy` (105 files), `lint:member-copy`, and backend playback/quality/caption/fixture suites passing."
+          ]
+        }
+      ]
+    },
     {
       "version": "1.53.1",
       "date": "2026-12-13",

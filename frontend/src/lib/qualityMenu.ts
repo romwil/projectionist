@@ -100,10 +100,14 @@ export function normalizeQualityMetadata(
   if (raw && typeof raw === "object") {
     const obj = raw as Record<string, unknown>;
     const current = String(obj.current || "original").trim().toLowerCase() || "original";
-    const sourceSummary = String(obj.source_summary || "").trim();
+    const sourceSummary = String(obj.source_summary ?? obj.source ?? "").trim();
     const delivery = String(obj.delivery || fallbackDelivery || "remux").trim().toLowerCase();
-    const availableRaw = Array.isArray(obj.available) ? obj.available : [];
-    const available: PlaybackQualityStep[] = availableRaw
+    const rawSteps = Array.isArray(obj.available)
+      ? obj.available
+      : Array.isArray(obj.steps)
+        ? obj.steps
+        : [];
+    const available: PlaybackQualityStep[] = rawSteps
       .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
       .map((item) => {
         const id = String(item.id || "").trim().toLowerCase();

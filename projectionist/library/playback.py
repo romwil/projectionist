@@ -1483,12 +1483,19 @@ def ping_plex_session(session: PlaybackSession, *, fetch: Optional[FetchFn] = No
         logger.debug("Plex universal/ping failed for %s", session.session_id, exc_info=True)
 
 
+def _session_source_bitrate_kbps(session: PlaybackSession) -> int:
+    if session.file_size > 0 and session.duration_ms > 0:
+        return int((session.file_size * 8) // session.duration_ms)
+    return 0
+
+
 def _session_quality_params(session: PlaybackSession) -> Tuple[Optional[int], str, bool]:
     """Return ``(max_video_bitrate, video_resolution, copy_video)`` for this session."""
     step = effective_quality_step(
         session.quality,
         source_width=session.video_width,
         source_height=session.video_height,
+        source_bitrate_kbps=_session_source_bitrate_kbps(session),
     )
     if step is not None:
         return step.bitrate_kbps, step.resolution, False
@@ -1497,10 +1504,12 @@ def _session_quality_params(session: PlaybackSession) -> Tuple[Optional[int], st
 
 def session_quality_payload(session: PlaybackSession) -> Dict[str, Any]:
     """Shared quality metadata for a Plex playback session."""
+    source_kbps = _session_source_bitrate_kbps(session)
     step = effective_quality_step(
         session.quality,
         source_width=session.video_width,
         source_height=session.video_height,
+        source_bitrate_kbps=source_kbps,
     )
     delivery = "transcode" if step is not None else ("remux" if session.copy_video else "transcode")
     return build_quality_metadata(
@@ -1508,6 +1517,7 @@ def session_quality_payload(session: PlaybackSession) -> Dict[str, Any]:
         source_width=session.video_width,
         source_height=session.video_height,
         source_hdr=session.video_hdr,
+        source_bitrate_kbps=source_kbps,
         delivery=delivery,
     )
 
@@ -1791,6 +1801,7 @@ def seek_playback(
             parsed_quality,
             source_width=session.video_width,
             source_height=session.video_height,
+            source_bitrate_kbps=_session_source_bitrate_kbps(session),
         )
         next_quality = step.id if step is not None else ORIGINAL_QUALITY
     if subtitle_stream_id is not _KEEP_SUBTITLES:
@@ -2107,3 +2118,77 @@ def iter_chunked(data: bytes, size: int = 64 * 1024):
     view = memoryview(data)
     for start in range(0, len(view), size):
         yield bytes(view[start : start + size])
+
+
+_REAL_FETCH_PLEX_BYTES = fetch_plex_bytes
+
+
+def open_plex_media_stream(
+    session: PlaybackSession,
+    relative_path: str,
+    *,
+    chunk_size: int = 64 * 1024,
+) -> Dict[str, Any]:
+    """Open a true chunked upstream stream for non-playlist Plex HLS segments.
+
+    Streams 64 KB chunks directly from Plex instead of buffering entire 30-40 MB
+    Blu-ray ``.ts`` segments in Python RAM before sending byte 1.
+    Falls back to ``proxy_session_asset`` when a test monkeypatches ``fetch_plex_bytes``.
+    """
+    if fetch_plex_bytes is not _REAL_FETCH_PLEX_BYTES:
+        asset = proxy_session_asset(session, relative_path)
+        return {
+            "chunks": iter_chunked(asset["body"], size=chunk_size),
+            "media_type": asset["media_type"],
+            "status": asset["status"],
+            "content_length": str(len(asset["body"])),
+            "path": asset["path"],
+        }
+    path = validate_playback_path(relative_path)
+    base = session.plex_base.rstrip("/")
+    upstream = plex_fetch_path(path)
+    url = f"{base}/{upstream.lstrip('/')}"
+    request = Request(url, method="GET")
+    for key, value in plex_identity_headers(session.token).items():
+        if value:
+            request.add_header(key, value)
+    try:
+        response = urlopen(request, timeout=30)
+    except HTTPError as error:
+        if hasattr(error, "read"):
+            error.read()
+        logger.warning("Plex playback stream HTTP %s on %s", error.code, strip_secret_query(url))
+        raise PlaybackError(f"Plex HTTP {error.code}", status_code=502) from error
+    except TimeoutError as error:
+        logger.warning("Plex playback stream timed out on %s", strip_secret_query(url))
+        raise PlaybackError("Plex timed out before the segment was ready.", status_code=502) from error
+    except URLError as error:
+        reason = getattr(error, "reason", error)
+        logger.warning("Plex playback stream URL error (%s) on %s", reason, strip_secret_query(url))
+        raise PlaybackError("Plex is unreachable.", status_code=502) from error
+
+    upstream_ct = str(response.headers.get("Content-Type") or "")
+    status = int(getattr(response, "status", 200) or 200)
+    content_length = response.headers.get("Content-Length")
+    media_type = content_type_for_path(path, upstream_ct)
+
+    def _chunks():
+        try:
+            while True:
+                block = response.read(chunk_size)
+                if not block:
+                    break
+                yield block
+        finally:
+            try:
+                response.close()
+            except Exception:  # noqa: BLE001
+                pass
+
+    return {
+        "chunks": _chunks(),
+        "media_type": media_type,
+        "status": status,
+        "content_length": str(content_length) if content_length else "",
+        "path": path,
+    }

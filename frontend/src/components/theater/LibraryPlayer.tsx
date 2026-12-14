@@ -326,7 +326,7 @@ export default function LibraryPlayer({
   const autoQualityRef = useRef(autoQuality);
   autoQualityRef.current = autoQuality;
   const qualitySwitchingRef = useRef(false);
-  const autoSteppedDownRef = useRef(false);
+  const autoStepCooldownUntilRef = useRef(0);
   const stallTrackerRef = useRef(createAutoStallTracker());
   const recordAutoStallRef = useRef<() => void>(() => {});
   const [resumeOpen, setResumeOpen] = useState(false);
@@ -460,7 +460,7 @@ export default function LibraryPlayer({
     setQualitySwitching(false);
     setQualityError("");
     qualitySwitchingRef.current = false;
-    autoSteppedDownRef.current = false;
+    autoStepCooldownUntilRef.current = 0;
     stallTrackerRef.current.reset();
   }
 
@@ -597,20 +597,34 @@ export default function LibraryPlayer({
   }, [session?.engine, session?.session_id]);
 
   useEffect(() => {
-    if (session?.engine) return undefined;
     const video = videoRef.current;
     const hls = hlsRef.current;
+    if (!subPresentation.disableAllNative) return undefined;
     if (hls && typeof hls.subtitleTrack === "number") {
       hls.subtitleTrack = -1;
     }
-    if (subPresentation.disableAllNative) silenceNativeTextTracks(video);
-    return undefined;
+    if (!video) return undefined;
+    const silence = () => {
+      if (hlsRef.current && typeof hlsRef.current.subtitleTrack === "number") {
+        hlsRef.current.subtitleTrack = -1;
+      }
+      silenceNativeTextTracks(video);
+    };
+    silence();
+    const tracks = video.textTracks;
+    tracks?.addEventListener?.("addtrack", silence);
+    tracks?.addEventListener?.("change", silence);
+    return () => {
+      tracks?.removeEventListener?.("addtrack", silence);
+      tracks?.removeEventListener?.("change", silence);
+    };
   }, [
     subPresentation.disableAllNative,
     activeSub,
     seekEpoch,
     session?.engine,
     session?.stream_url,
+    videoEl,
   ]);
 
   useEffect(() => {
@@ -1966,7 +1980,11 @@ export default function LibraryPlayer({
 
   const handleHlsError = useCallback(
     (data: any) => {
-      if (data?.details === "bufferStalledError") {
+      if (
+        data?.details === "bufferStalledError" ||
+        data?.details === "fragLoadTimeOut" ||
+        data?.details === "fragLoadError"
+      ) {
         recordAutoStallRef.current();
       }
       if (handleEngineHlsError(data)) return true;
@@ -2097,7 +2115,7 @@ export default function LibraryPlayer({
       return true;
     } catch (err) {
       if (fromAuto) {
-        autoSteppedDownRef.current = false;
+        autoStepCooldownUntilRef.current = 0;
       }
       setQualityError(
         (err as any)?.message || "Could not change quality. Keeping current quality.",
@@ -2114,7 +2132,7 @@ export default function LibraryPlayer({
     const current = sessionRef.current;
     if (!current?.session_id || qualitySwitchingRef.current) return;
     setAutoQuality(false);
-    autoSteppedDownRef.current = false;
+    autoStepCooldownUntilRef.current = 0;
     stallTrackerRef.current.reset();
     const currentQuality = String(current.quality?.current || "original").toLowerCase();
     if (currentQuality === qualityId) {
@@ -2129,7 +2147,7 @@ export default function LibraryPlayer({
     if (qualitySwitchingRef.current) return;
     writeAutoQualityPreference(true);
     setAutoQuality(true);
-    autoSteppedDownRef.current = false;
+    autoStepCooldownUntilRef.current = 0;
     stallTrackerRef.current.reset();
     setQualityError("");
     const current = sessionRef.current;
@@ -2140,7 +2158,12 @@ export default function LibraryPlayer({
   }
 
   recordAutoStallRef.current = () => {
-    if (!autoQualityRef.current || autoSteppedDownRef.current || qualitySwitchingRef.current) {
+    const now = Date.now();
+    if (
+      !autoQualityRef.current ||
+      qualitySwitchingRef.current ||
+      now < autoStepCooldownUntilRef.current
+    ) {
       return;
     }
     const current = sessionRef.current;
@@ -2155,7 +2178,7 @@ export default function LibraryPlayer({
     ) {
       return;
     }
-    const triggered = stallTrackerRef.current.recordStall(Date.now());
+    const triggered = stallTrackerRef.current.recordStall(now);
     if (!triggered) return;
     const meta = normalizeQualityMetadata(
       current.quality,
@@ -2163,7 +2186,9 @@ export default function LibraryPlayer({
     );
     const lower = nextLowerQualityStep(meta);
     if (!lower) return;
-    autoSteppedDownRef.current = true;
+    // Allow further step-downs (e.g. Original -> 1080p -> 720p -> 480p) after a 25s settle window.
+    autoStepCooldownUntilRef.current = now + 25_000;
+    stallTrackerRef.current.reset();
     void switchPlaybackQuality(lower.id, { fromAuto: true });
   };
 

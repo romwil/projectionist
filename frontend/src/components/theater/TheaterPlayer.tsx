@@ -646,6 +646,7 @@ export default function TheaterPlayer({
     };
 
     video.textTracks?.addEventListener?.("addtrack", muteNativeSubs);
+    video.textTracks?.addEventListener?.("change", muteNativeSubs);
 
     if (mediaMode === "progressive") {
       attachProgressive();
@@ -709,6 +710,7 @@ export default function TheaterPlayer({
       cleanupNativeHls?.();
       onAttachApiRef.current?.(null);
       video.textTracks?.removeEventListener?.("addtrack", muteNativeSubs);
+      video.textTracks?.removeEventListener?.("change", muteNativeSubs);
       if (hlsRef.current) {
         hlsRef.current.destroy();
         hlsRef.current = null;

@@ -195,11 +195,17 @@ class EngineSession:
             delivery = "remux"
         else:
             delivery = "transcode"
+        source_bitrate_kbps = 0
+        if self.probe is not None and int(getattr(self.probe, "bitrate", 0) or 0) > 0:
+            source_bitrate_kbps = int(int(self.probe.bitrate or 0) // 1000)
+        elif self.probe is not None and int(getattr(self.probe, "size", 0) or 0) > 0 and self.duration_ms > 0:
+            source_bitrate_kbps = int((int(self.probe.size) * 8) // self.duration_ms)
         return build_quality_metadata(
             current=self.quality,
             source_width=width,
             source_height=height,
             source_hdr=hdr,
+            source_bitrate_kbps=source_bitrate_kbps,
             delivery=delivery,
         )
 
@@ -966,10 +972,17 @@ def switch_engine_session_quality(
                 source_height = int(stream.height or 0)
                 break
 
+    source_bitrate_kbps = 0
+    if session.probe is not None and int(getattr(session.probe, "bitrate", 0) or 0) > 0:
+        source_bitrate_kbps = int(int(session.probe.bitrate or 0) // 1000)
+    elif session.probe is not None and int(getattr(session.probe, "size", 0) or 0) > 0 and session.duration_ms > 0:
+        source_bitrate_kbps = int((int(session.probe.size) * 8) // session.duration_ms)
+
     step = effective_quality_step(
         parsed_quality,
         source_width=source_width,
         source_height=source_height,
+        source_bitrate_kbps=source_bitrate_kbps,
     )
     target_quality = step.id if step is not None else ORIGINAL_QUALITY
     offset = max(0, int(session.view_offset_ms if offset_ms is None else offset_ms))

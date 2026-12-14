@@ -17,6 +17,8 @@ from projectionist.library.playback import (
     change_playback_quality,
     get_session,
     iter_chunked,
+    is_playlist_path,
+    open_plex_media_stream,
     ping_plex_session,
     proxy_session_asset,
     report_progress,
@@ -336,6 +338,20 @@ def library_playback_path(
 def _playback_stream_response(session_id: str, relative_path: str, *, user):
     try:
         session = get_session(validate_session_id(session_id), user_id=_user_id(user))
+        if not is_playlist_path(relative_path):
+            stream = open_plex_media_stream(session, relative_path)
+            headers = {
+                "Cache-Control": "no-store",
+                "Access-Control-Expose-Headers": "Content-Type",
+            }
+            if stream.get("content_length"):
+                headers["Content-Length"] = str(stream["content_length"])
+            return StreamingResponse(
+                stream["chunks"],
+                media_type=str(stream.get("media_type") or "application/octet-stream"),
+                status_code=int(stream.get("status") or 200),
+                headers=headers,
+            )
         asset = proxy_session_asset(session, relative_path)
     except PlaybackError as error:
         _raise_playback(error, "Library stream unavailable")

@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   activeCueText,
+  parseSubtitleCueSpans,
   clampSubtitleDelay,
   cleanCueText,
   createHoldRepeat,
@@ -74,6 +75,24 @@ test("activeCueText finds cues and prefers the latest-started overlap", () => {
   assert.equal(activeCueText(cues, 4.0), "");
   assert.equal(activeCueText([], 1), "");
   assert.equal(activeCueText(cues, Number.NaN), "");
+});
+
+test("parseSubtitleCueSpans renders italics/bold/breaks safely and strips unsupported tags", () => {
+  const spans = parseSubtitleCueSpans("<i>but fortunately confined\nto the dock section of the city.</i>");
+  assert.deepEqual(spans, [
+    { text: "but fortunately confined", italic: true, bold: false, underline: false },
+    { text: "", lineBreak: true },
+    { text: "to the dock section of the city.", italic: true, bold: false, underline: false },
+  ]);
+
+  const mixed = parseSubtitleCueSpans('{\\an8}<font color="#fff"><b>Base &amp;</b> {\\i1}plane{\\i0}</font><br/>ok');
+  assert.deepEqual(mixed, [
+    { text: "Base &", italic: false, bold: true, underline: false },
+    { text: " ", italic: false, bold: false, underline: false },
+    { text: "plane", italic: true, bold: false, underline: false },
+    { text: "", lineBreak: true },
+    { text: "ok", italic: false, bold: false, underline: false },
+  ]);
 });
 
 test("subtitleLookupTimeSec applies seek origin and sync delay", () => {

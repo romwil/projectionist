@@ -268,6 +268,93 @@ export function silenceNativeTextTracks(video: JsParam) {
   return n;
 }
 
+export type SubtitleCueSpan = {
+  text: string;
+  italic?: boolean;
+  bold?: boolean;
+  underline?: boolean;
+  lineBreak?: boolean;
+};
+
+const SUBTITLE_ENTITY_MAP: Record<string, string> = {
+  "&amp;": "&",
+  "&lt;": "<",
+  "&gt;": ">",
+  "&quot;": '"',
+  "&#39;": "'",
+  "&apos;": "'",
+  "&nbsp;": " ",
+};
+
+function decodeSubtitleEntities(raw: string): string {
+  return raw.replace(/&(?:amp|lt|gt|quot|#39|apos|nbsp);/gi, (m) => SUBTITLE_ENTITY_MAP[m.toLowerCase()] ?? m);
+}
+
+/**
+ * Parse WebVTT/SRT inline formatting (<i>, <b>, <u>, <br>, ASS {\i1}) into
+ * XSS-safe structured spans for React rendering. Strips unknown tags (<font>,
+ * <c.xxx>, <v ...>, timestamps, ASS positioning {\an8}) without using innerHTML.
+ */
+export function parseSubtitleCueSpans(raw: unknown): SubtitleCueSpan[] {
+  const input = String(raw ?? "")
+    .replace(/\r\n?/g, "\n")
+    // Convert ASS italic/bold/underline toggles to HTML-like tags and strip other {\...} blocks.
+    .replace(/\{\\i1\}/gi, "<i>")
+    .replace(/\{\\i0\}/gi, "</i>")
+    .replace(/\{\\b1\}/gi, "<b>")
+    .replace(/\{\\b0\}/gi, "</b>")
+    .replace(/\{\\u1\}/gi, "<u>")
+    .replace(/\{\\u0\}/gi, "</u>")
+    .replace(/\{\\[^}]*\}/g, "");
+  if (!input) return [];
+
+  const spans: SubtitleCueSpan[] = [];
+  let italic = 0;
+  let bold = 0;
+  let underline = 0;
+  const tokenRe = /<(\/?)([a-zA-Z0-9:.]+)[^>]*>|\n/g;
+  let lastIndex = 0;
+
+  const pushText = (chunk: string) => {
+    const decoded = decodeSubtitleEntities(chunk);
+    if (!decoded) return;
+    spans.push({
+      text: decoded,
+      italic: italic > 0,
+      bold: bold > 0,
+      underline: underline > 0,
+    });
+  };
+
+  let match: RegExpExecArray | null;
+  while ((match = tokenRe.exec(input)) !== null) {
+    if (match.index > lastIndex) {
+      pushText(input.slice(lastIndex, match.index));
+    }
+    if (match[0] === "\n") {
+      spans.push({ text: "", lineBreak: true });
+    } else {
+      const closing = match[1] === "/";
+      const tag = match[2].toLowerCase();
+      if (tag === "br") {
+        spans.push({ text: "", lineBreak: true });
+      } else if (tag === "i" || tag === "em") {
+        italic = closing ? Math.max(0, italic - 1) : italic + 1;
+      } else if (tag === "b" || tag === "strong") {
+        bold = closing ? Math.max(0, bold - 1) : bold + 1;
+      } else if (tag === "u") {
+        underline = closing ? Math.max(0, underline - 1) : underline + 1;
+      }
+      // Unsupported tags (<font>, <c.color>, <v Speaker>, <00:01:02.000>) are stripped cleanly.
+    }
+    lastIndex = tokenRe.lastIndex;
+  }
+  if (lastIndex < input.length) {
+    pushText(input.slice(lastIndex));
+  }
+  return spans;
+}
+
 /**
  * Text of the active cue at ``timeSec``.
  * Overlapping cues: keep the latest-started line so SDH stacks do not paint

@@ -53,6 +53,26 @@ test("normalizeQualityMetadata keeps summary and steps and supplies fallback", (
   assert.equal(fallback.current, "original");
   assert.equal(fallback.summary, "Original · remux");
   assert.equal(fallback.available.length, 1);
+
+  // Backend build_quality_metadata emits `steps` and `source` (plus `available` / `source_summary`).
+  const fromBackendShape = normalizeQualityMetadata({
+    current: "original",
+    source: "1080p",
+    delivery: "remux",
+    summary: "Original · 1080p · remux",
+    steps: [
+      { id: "original", label: "Original", short_label: "Original" },
+      { id: "1080p", label: "1080p · 8 Mbps", short_label: "1080p", height: 1080, bitrate_kbps: 8000 },
+      { id: "720p", label: "720p · 4 Mbps", short_label: "720p", height: 720, bitrate_kbps: 4000 },
+      { id: "480p", label: "480p · 1.5 Mbps", short_label: "480p", height: 480, bitrate_kbps: 1500 },
+    ],
+  });
+  assert.equal(fromBackendShape.source_summary, "1080p");
+  assert.deepEqual(
+    fromBackendShape.available.map((s) => s.id),
+    ["original", "1080p", "720p", "480p"],
+  );
+  assert.equal(nextLowerQualityStep(fromBackendShape)?.id, "1080p");
 });
 
 test("nextLowerQualityStep walks the ladder down to the floor", () => {
