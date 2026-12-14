@@ -7,6 +7,7 @@ import json
 import os
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -488,7 +489,9 @@ class EngineRouteTests(unittest.TestCase):
                 "duration_ms": 600_000,
             }
         )
+        # A Japanese-language film with Japanese audio needs captions.
         probe = _probe()
+        probe.streams[1] = replace(probe.streams[1], language="jpn")
         probe.streams.append(
             MediaStream(
                 index=4,
@@ -793,7 +796,9 @@ class EngineRouteTests(unittest.TestCase):
                 "duration_ms": 600_000,
             }
         )
+        # A Japanese-language film with Japanese audio needs captions.
         probe = _probe()
+        probe.streams[1] = replace(probe.streams[1], language="jpn")
         probe.streams.append(
             MediaStream(index=2, codec_type="subtitle", codec="subrip", language="eng", subtitle_kind="text")
         )

@@ -344,7 +344,7 @@ def _playback_stream_response(session_id: str, relative_path: str, *, user):
         _raise_playback(error, "Library stream unavailable")
         raise
     return StreamingResponse(
-        iter_chunked(asset["body"]),
+        asset["stream"] if asset.get("stream") is not None else iter_chunked(asset["body"]),
         media_type=str(asset.get("media_type") or "application/octet-stream"),
         status_code=int(asset.get("status") or 200),
         headers={

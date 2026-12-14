@@ -61,6 +61,7 @@ def _fake_asset(
     level: str = "",
     audio: str = "aac",
     local_path: str = "",
+    bitrate: int = 24_000_000,
 ) -> MediaAsset:
     resolved_level = level or ("153" if codec == "hevc" else "41")
     return MediaAsset(
@@ -72,7 +73,7 @@ def _fake_asset(
             container="mkv",
             format_name="matroska",
             duration_s=5400.0,
-            bitrate=24_000_000,
+            bitrate=bitrate,
             size=16_000_000_000,
             streams=[
                 MediaStream(
@@ -179,9 +180,15 @@ class SharedQualityModelTests(unittest.TestCase):
         self.assertEqual(planned["transcode_profile"]["max_bitrate_kbps"], 4000)
 
         # Step at/above source resolution stays on Original plan (no upscaling).
-        asset_1080 = _fake_asset(width=1920, height=1080, hdr="", codec="h264")
+        # A 1080p source near the 8 Mbps step has nothing to gain from it.
+        asset_1080 = _fake_asset(width=1920, height=1080, hdr="", codec="h264", bitrate=9_000_000)
         same = plan_playback(asset_1080, APPLE_TV_4K, quality="1080p")
         self.assertEqual(same["plan"], "remux")
+        # A high-bitrate 1080p remux (33 Mbps) can drop to 1080p · 8 Mbps.
+        remux = _fake_asset(width=1920, height=1080, hdr="", codec="h264", bitrate=33_000_000)
+        dropped = plan_playback(remux, APPLE_TV_4K, quality="1080p")
+        self.assertEqual(dropped["plan"], "transcode")
+        self.assertEqual(dropped["quality_step"], "1080p")
 
 
 class PlexQualitySwitchTests(unittest.TestCase):
