@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import type { ChatMessage } from "../api/types";
 import { extractMessageText, isMessageTruncated } from "../lib/curatorPanel";
+import { GENERIC_CURATOR_NAME } from "../lib/curatorName";
 import { toast } from "../lib/toast";
 import ShareActionMenu from "./ShareActionMenu";
 
@@ -23,7 +24,7 @@ type CuratorReplyActionsProps = {
 export default function CuratorReplyActions({
   message,
   sessionId,
-  curatorName = "Curator",
+  curatorName = GENERIC_CURATOR_NAME,
   allowSave = true,
   onContinue,
   disabled = false,
