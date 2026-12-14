@@ -1,0 +1,66 @@
+/* Subtitle color and background (Watch). Cue colours are picture content, not
+   brand: they follow broadcast caption conventions. Applies to the overlay and
+   to the browser's own captions (::cue, honoured by Safari and Chrome). */
+
+.library-watch {
+  --pl-sub-ink: var(--ink-on-media);
+  --pl-sub-box: rgba(0, 0, 0, 0.62);
+  --pl-sub-edge: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+.library-watch[data-sub-color="yellow"] {
+  --pl-sub-ink: #ffe14d;
+}
+.library-watch[data-sub-color="cyan"] {
+  --pl-sub-ink: #7fe8ff;
+}
+.library-watch[data-sub-color="green"] {
+  --pl-sub-ink: #8cf59a;
+}
+.library-watch[data-sub-bg="solid"] {
+  --pl-sub-box: rgba(0, 0, 0, 0.92);
+}
+.library-watch[data-sub-bg="outline"] {
+  --pl-sub-box: transparent;
+  --pl-sub-edge: 0 0 3px rgba(0, 0, 0, 0.95), 0 0 6px rgba(0, 0, 0, 0.9),
+    0 2px 2px rgba(0, 0, 0, 0.95);
+}
+
+.library-watch .subtitle-overlay-text {
+  color: var(--pl-sub-ink);
+  background: var(--pl-sub-box);
+  text-shadow: var(--pl-sub-edge);
+}
+
+.library-watch video::cue {
+  color: var(--pl-sub-ink);
+  background: var(--pl-sub-box);
+  text-shadow: var(--pl-sub-edge);
+}
+
+.pl-sub-swatch {
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  margin-right: 0.35em;
+  border-radius: 50%;
+  border: 1px solid var(--border-field);
+  vertical-align: -0.05em;
+}
+.pl-sub-swatch[data-sub-swatch="white"] {
+  background: var(--ink-on-media);
+}
+.pl-sub-swatch[data-sub-swatch="yellow"] {
+  background: #ffe14d;
+}
+.pl-sub-swatch[data-sub-swatch="cyan"] {
+  background: #7fe8ff;
+}
+.pl-sub-swatch[data-sub-swatch="green"] {
+  background: #8cf59a;
+}
+
+/* Four style groups now: wrap them two by two in the panel. */
+.library-watch .pl-style {
+  flex-wrap: wrap;
+  row-gap: 14px;
+}

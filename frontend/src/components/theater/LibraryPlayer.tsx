@@ -3499,6 +3499,8 @@ export default function LibraryPlayer({
       data-end-card={movieEndCard ? "movie" : undefined}
       data-sub-size={subStyle.size}
       data-sub-position={subStyle.position}
+      data-sub-color={subStyle.color}
+      data-sub-bg={subStyle.background}
       onPointerDown={() => {
         if (!stillWatchingOpenRef.current) resetAutoplayStreak();
       }}

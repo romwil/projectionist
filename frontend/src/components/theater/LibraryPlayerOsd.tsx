@@ -20,6 +20,7 @@ import {
 } from "../../lib/watchNew";
 import type { CuratorPanelContext } from "../../lib/curatorPanel";
 import type { SubtitleStyle, WatchTitleBlock } from "../../lib/watchNew";
+import { SUBTITLE_BACKGROUNDS, SUBTITLE_COLORS } from "../../lib/watchNew";
 import type { PlaybackQualityMetadata } from "../../api/types";
 import { formatAudioTrackLabel } from "../../lib/audioTracks";
 import { originalQualityMeta } from "../../lib/qualityMenu";
@@ -556,6 +557,43 @@ export default function LibraryPlayerOsd(props: LibraryPlayerOsdProps) {
                     data-testid={`pl-position-${position}`}
                   >
                     {position === "bottom" ? "Bottom" : "Top"}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="pl-panel-label">Color</p>
+              <div className="pl-seg" role="radiogroup" aria-label="Subtitle color">
+                {SUBTITLE_COLORS.map((color) => (
+                  <button
+                    key={color}
+                    type="button"
+                    role="radio"
+                    aria-checked={subStyle.color === color}
+                    className={subStyle.color === color ? "is-selected" : ""}
+                    onClick={() => onSubStyle({ color })}
+                    data-testid={`pl-color-${color}`}
+                  >
+                    <span className="pl-sub-swatch" data-sub-swatch={color} aria-hidden="true" />
+                    {color.charAt(0).toUpperCase() + color.slice(1)}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="pl-panel-label">Background</p>
+              <div className="pl-seg" role="radiogroup" aria-label="Subtitle background">
+                {SUBTITLE_BACKGROUNDS.map((background) => (
+                  <button
+                    key={background}
+                    type="button"
+                    role="radio"
+                    aria-checked={subStyle.background === background}
+                    className={subStyle.background === background ? "is-selected" : ""}
+                    onClick={() => onSubStyle({ background })}
+                    data-testid={`pl-bg-${background}`}
+                  >
+                    {background === "box" ? "Box" : background === "solid" ? "Solid" : "Outline"}
                   </button>
                 ))}
               </div>
