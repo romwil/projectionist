@@ -30,7 +30,7 @@ import type { TrickplayPreview } from "../../lib/trickplay";
 import type { SubtitleTrack } from "./SubtitlePicker";
 import WatchCuratorPanel from "./WatchCuratorPanel";
 
-export type WatchOsdPanel = "" | "subs" | "settings" | "more" | "curator";
+export type WatchOsdPanel = "" | "subs" | "settings" | "more" | "curator" | "info";
 
 export type LibraryPlayerOsdProps = {
   title: WatchTitleBlock;
@@ -67,6 +67,8 @@ export type LibraryPlayerOsdProps = {
   onMarkWatched?: () => void;
   markedWatched?: boolean;
   onReport?: () => void;
+  /** Owner only: opens Media info. */
+  onMediaInfo?: () => void;
   audioTracks?: AudioTrack[];
   activeAudioId?: string;
   audioPreparingId?: string;
@@ -153,6 +155,7 @@ export default function LibraryPlayerOsd(props: LibraryPlayerOsdProps) {
     onMarkWatched,
     markedWatched,
     onReport,
+    onMediaInfo,
     audioTracks = [],
     activeAudioId = "",
     audioPreparingId = "",
@@ -290,6 +293,16 @@ export default function LibraryPlayerOsd(props: LibraryPlayerOsdProps) {
                       data-testid="pl-mark-watched"
                     >
                       {markedWatched ? "Marked watched" : "Mark watched"}
+                    </button>
+                  ) : null}
+                  {onMediaInfo ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={onMediaInfo}
+                      data-testid="pl-media-info-open"
+                    >
+                      Media info
                     </button>
                   ) : null}
                   {onReport ? (

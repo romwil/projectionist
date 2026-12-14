@@ -124,6 +124,28 @@ class EngineRouteTests(unittest.TestCase):
         self.assertEqual(body["identity"]["imdb_id"], "tt0103596")
         self.assertEqual(body["streams"][0]["codec"], "h264")
 
+    def test_owner_media_details_include_the_file(self) -> None:
+        self.client.put(
+            "/api/playback/path-mappings",
+            json={
+                "mappings": [
+                    {"plex_prefix": "/data/media/movies", "container_prefix": str(self.data_dir)}
+                ]
+            },
+        )
+        with patch(
+            "projectionist.engine.routes.plex_part_paths",
+            return_value=["/data/media/movies/film.mkv"],
+        ), patch("projectionist.engine.source.probe_file", return_value=_probe()):
+            resp = self.client.get("/api/playback/media/121986/details")
+        self.assertEqual(resp.status_code, 200, resp.text)
+        body = resp.json()
+        self.assertEqual(body["file"]["name"], "film.mkv")
+        self.assertEqual(body["file"]["size_bytes"], 337_500_000)
+        self.assertEqual(body["file"]["bitrate_bps"], 4_500_000)
+        self.assertNotIn("server-token", resp.text)
+        self.assertEqual(body["streams"][0]["codec"], "h264")
+
     def test_bad_mapping_is_rejected(self) -> None:
         resp = self.client.put(
             "/api/playback/path-mappings",

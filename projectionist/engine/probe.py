@@ -67,6 +67,12 @@ class MediaStream:
     bit_depth: int = 0
     title: str = ""
     default: bool = False
+    frame_rate: float = 0.0
+    pix_fmt: str = ""
+    chroma: str = ""
+    coded_width: int = 0
+    coded_height: int = 0
+    sample_rate: int = 0
     # True once a probe or a Plex stream attribute actually answered. An empty
     # ``hdr`` with this flag is "no HDR". An empty ``hdr`` without it is unknown.
     hdr_known: bool = False
@@ -190,6 +196,32 @@ def _stream_default(stream: dict[str, Any]) -> bool:
     return bool(_int(disp.get("default")))
 
 
+def _frame_rate(stream: Mapping[str, Any]) -> float:
+    """``24000/1001`` → 23.976 (avg first, then the stream's base rate)."""
+    for key in ("avg_frame_rate", "r_frame_rate"):
+        raw = str(stream.get(key) or "")
+        if "/" in raw:
+            num, _, den = raw.partition("/")
+            try:
+                value = float(num) / float(den) if float(den) else 0.0
+            except ValueError:
+                value = 0.0
+        else:
+            value = _float(raw)
+        if 0 < value < 1000:
+            return round(value, 3)
+    return 0.0
+
+
+def _chroma(pix_fmt: str) -> str:
+    """Chroma subsampling from a pixel format (``yuv420p10le`` → ``4:2:0``)."""
+    text = str(pix_fmt or "").lower()
+    for marker, label in (("420", "4:2:0"), ("422", "4:2:2"), ("444", "4:4:4"), ("411", "4:1:1")):
+        if marker in text:
+            return label
+    return ""
+
+
 def parse_ffprobe(payload: dict[str, Any]) -> ProbeResult:
     raw_fmt = payload.get("format")
     fmt: dict[str, Any] = raw_fmt if isinstance(raw_fmt, dict) else {}
@@ -220,6 +252,12 @@ def parse_ffprobe(payload: dict[str, Any]) -> ProbeResult:
                 bit_depth=_bit_depth(raw) if codec_type == "video" else 0,
                 title=_stream_title(raw),
                 default=_stream_default(raw),
+                frame_rate=_frame_rate(raw) if codec_type == "video" else 0.0,
+                pix_fmt=str(raw.get("pix_fmt") or "") if codec_type == "video" else "",
+                chroma=_chroma(str(raw.get("pix_fmt") or "")) if codec_type == "video" else "",
+                coded_width=_int(raw.get("coded_width")) if codec_type == "video" else 0,
+                coded_height=_int(raw.get("coded_height")) if codec_type == "video" else 0,
+                sample_rate=_int(raw.get("sample_rate")) if codec_type == "audio" else 0,
                 hdr_known=codec_type == "video",
                 bit_depth_known=codec_type == "video",
             )
