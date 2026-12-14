@@ -229,6 +229,64 @@ class BackfillTests(_TaskBase):
         self.assertEqual(len(recorder.calls), 1)
         self.assertEqual(task.load_backfill(self.db)["state"], task.STATE_STOPPED)
 
+    def test_stopped_state_also_halts_backfill_loop(self) -> None:
+        def on_call(count: int, _key: str):
+            if count == 1:
+                current = task.load_backfill(self.db)
+                task.save_backfill(self.db, {**current, "state": task.STATE_STOPPED})
+            return None
+
+        recorder = _Recorder(on_call)
+        task.save_backfill(self.db, {"state": task.STATE_RUNNING})
+        with patch.object(task, "ensure_household_subtitle", new=recorder):
+            result = asyncio.run(task.run(self.db, Settings(), lambda: False))
+        self.assertTrue(result["stopped"])
+        self.assertEqual(len(recorder.calls), 1)
+        self.assertEqual(task.load_backfill(self.db)["state"], task.STATE_STOPPED)
+
+    def test_resumed_backfill_blocks_concurrent_same_task_execution(self) -> None:
+        import threading
+
+        task.save_backfill(self.db, {"state": task.STATE_RUNNING, "processed": 0})
+        scheduler = self._scheduler()
+        defn = scheduler._definitions[task.TASK_NAME]
+        entered = threading.Event()
+        release = threading.Event()
+        calls: list[str] = []
+
+        def fake_ensure(_settings, key, *, db=None, **_kwargs):
+            calls.append(str(key))
+            if len(calls) == 1:
+                entered.set()
+                release.wait(timeout=5.0)
+            subtitle_state.record_cached(db, key, "en", source="plex")
+            return {"track": {"id": "cached-en"}, "reason": "copied_from_plex", "opensubtitles_called": False}
+
+        async def _exercise() -> None:
+            self.assertTrue(task.resume_backfill_if_active(scheduler))
+            for _ in range(100):
+                if entered.is_set():
+                    break
+                await asyncio.sleep(0.02)
+            self.assertTrue(entered.is_set())
+            self.assertEqual(scheduler._running_task, task.TASK_NAME)
+
+            rival = await scheduler._execute_task(defn)
+            self.assertEqual(rival["status"], "busy")
+            self.assertEqual(rival["running"], task.TASK_NAME)
+            self.assertEqual(scheduler._running_task, task.TASK_NAME)
+
+            release.set()
+            while scheduler._busy_task_name() is not None or scheduler._manual_tasks:
+                await asyncio.sleep(0.02)
+
+        with patch.object(task, "ensure_household_subtitle", side_effect=fake_ensure):
+            asyncio.run(_exercise())
+
+        self.assertIsNone(scheduler._running_task)
+        self.assertEqual(len(calls), len(self.keys))
+        self.assertEqual(task.load_backfill(self.db)["state"], task.STATE_DONE)
+
     def test_second_confirm_does_not_start_a_second_run(self) -> None:
         scheduler = self._scheduler()
 

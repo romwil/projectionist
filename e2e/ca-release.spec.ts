@@ -24,22 +24,27 @@ test.describe("CA release mocked flows", () => {
     await mockFeatures(page, { llm_configured: true });
     await page.goto("/");
     await expect(page).toHaveURL(/\/explore$/);
-    await expect(page.getByTestId("explore-hub-links")).toBeVisible();
+    await expect(page.getByTestId("explore-page")).toBeVisible();
   });
 
   test("without a chat provider Explore still explains the missing model", async ({ page }) => {
     await mockFeatures(page, { llm_configured: false });
     await page.goto("/");
     await expect(page).toHaveURL(/\/explore$/);
-    await expect(page.getByTestId("explore-no-llm-banner")).toContainText(
-      "No chat provider is connected yet",
+    await expect(page.getByTestId("ex-owner-llm-notice")).toContainText(
+      "Connect a language model in Admin",
     );
   });
 
-  test("chat shows a sync toast while a library job is running", async ({ page }) => {
+  test("the bell's Activity shows a running library sync", async ({ page }) => {
+    // design/specs/system.md §1: running work moved from StatusDock into the bell panel.
     await mockLibrarySyncJobs(page, [runningLibrarySyncJob()]);
     await page.goto("/chat");
-    await expect(page.getByText(/Scanning Plex movies/i)).toBeVisible();
+    await page.getByTestId("topbar-inbox-button").click();
+    await page.getByTestId("bell-tab-activity").click();
+    await expect(
+      page.getByTestId("bell-job-running").filter({ hasText: /Scanning Plex movies/i }),
+    ).toBeVisible();
   });
 
   test("config library sync card shows friendly phase label and percent", async ({

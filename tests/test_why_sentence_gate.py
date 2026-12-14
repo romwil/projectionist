@@ -38,7 +38,7 @@ BROKEN_REASONS = (
     "both stories turn on a taking place",
     "worked on",
 )
-# Live For you junk sampled on Automat prod 1.40.1 (2026-11-19).
+# Live For you junk sampled on production 1.40.1 (2026-11-19).
 LIVE_1401_JUNK_TERMS = (
     "million worldwide",
     "third installment",
@@ -197,7 +197,7 @@ class RankedLinkTests(unittest.TestCase):
 
     def test_golden_bad_pairs_have_no_share_sentence(self) -> None:
         pairs = (
-            ("Beetlejuice", 1988, "Saving Private Ryan", 1998, "video games"),
+            ("Example Seed Film", 1988, "Example Peer Film", 1998, "video games"),
             ("Family Guy", 1999, "Madden", 2026, "a super bowl"),
             ("Left", 1990, "Right", 1991, "a small town"),
             ("Commercial", 2001, "Spot", 2002, "commercial"),
@@ -283,7 +283,7 @@ class RankedLinkTests(unittest.TestCase):
         self.assertNotIn("share", explanation["sentence"].casefold())
 
     def test_shared_lead_is_named(self) -> None:
-        seed = _title(self.db, rating_key="cast-seed", tmdb_id=801, title="Beetlejuice", year=1988)
+        seed = _title(self.db, rating_key="cast-seed", tmdb_id=801, title="Example Seed Film", year=1988)
         peer = _title(self.db, rating_key="cast-peer", tmdb_id=802, title="Batman", year=1989)
         credit = [
             {
@@ -299,7 +299,7 @@ class RankedLinkTests(unittest.TestCase):
         explanation = watched_bridge(
             self.db,
             {"id": peer, "title": "Batman", "year": 1989},
-            {"id": seed, "title": "Beetlejuice", "year": 1988, "seed_source": "completion"},
+            {"id": seed, "title": "Example Seed Film", "year": 1988, "seed_source": "completion"},
         )
         assert explanation is not None
         self.assertEqual(explanation["evidence"]["link_kind"], "shared_cast")

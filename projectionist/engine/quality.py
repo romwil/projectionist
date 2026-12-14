@@ -12,10 +12,80 @@ This module does not start an encode and does not copy the library.
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping, Optional, Sequence
 
 DEFAULT_QUALITY_CEILING = "1080p"
+ORIGINAL_QUALITY = "original"
+
+
+@dataclass(frozen=True)
+class QualityStep:
+    """One playback quality step below Original."""
+
+    id: str
+    short_label: str
+    label: str
+    width: int
+    height: int
+    bitrate_kbps: int
+    resolution: str
+
+    def as_public(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "label": self.label,
+            "short_label": self.short_label,
+            "height": self.height,
+            "bitrate_kbps": self.bitrate_kbps,
+            "resolution": self.resolution,
+        }
+
+
+# Ordered highest to lowest below Original.
+PLAYBACK_QUALITY_STEPS: tuple[QualityStep, ...] = (
+    QualityStep(
+        id="1080p",
+        short_label="1080p",
+        label="1080p · 8 Mbps",
+        width=1920,
+        height=1080,
+        bitrate_kbps=8000,
+        resolution="1920x1080",
+    ),
+    QualityStep(
+        id="720p",
+        short_label="720p",
+        label="720p · 4 Mbps",
+        width=1280,
+        height=720,
+        bitrate_kbps=4000,
+        resolution="1280x720",
+    ),
+    QualityStep(
+        id="480p",
+        short_label="480p",
+        label="480p · 1.5 Mbps",
+        width=854,
+        height=480,
+        bitrate_kbps=1500,
+        resolution="854x480",
+    ),
+)
+
+_PLAYBACK_STEP_MAP: dict[str, QualityStep] = {step.id: step for step in PLAYBACK_QUALITY_STEPS}
+_PLAYBACK_QUALITY_ALIASES: dict[str, str] = {
+    "original": ORIGINAL_QUALITY,
+    "source": ORIGINAL_QUALITY,
+    "1080": "1080p",
+    "1080p": "1080p",
+    "720": "720p",
+    "720p": "720p",
+    "480": "480p",
+    "480p": "480p",
+}
+_HDR_TAGS = {"hdr", "hdr10", "hlg", "dolby-vision", "dv"}
 
 # Pixel box for each named ceiling. A title is above the ceiling when its
 # picture is wider or taller than this box. Matching the box is within it.
@@ -191,3 +261,185 @@ def _unique_titles(report: Mapping[str, Any]) -> dict[str, Mapping[str, Any]]:
 
 def _replaced_path(data_dir: Path) -> Path:
     return Path(data_dir) / "engine" / _REPLACED_NAME
+
+
+def parse_playback_quality(value: Any) -> str:
+    """Validate a playback quality id (``original``, ``1080p``, ``720p``, ``480p``)."""
+    text = str(value or "").strip().lower()
+    mapped = _PLAYBACK_QUALITY_ALIASES.get(text)
+    if mapped is None:
+        raise ValueError("Quality must be original, 1080p, 720p, or 480p.")
+    return mapped
+
+
+def normalize_playback_quality(value: Any) -> str:
+    """Normalize a stored/optional playback quality id, defaulting to ``original``."""
+    try:
+        return parse_playback_quality(value)
+    except ValueError:
+        return ORIGINAL_QUALITY
+
+
+def quality_step_by_id(quality_id: str) -> Optional[QualityStep]:
+    """Return the capped ``QualityStep`` for an id, or ``None`` for ``original``."""
+    key = normalize_playback_quality(quality_id)
+    if key == ORIGINAL_QUALITY:
+        return None
+    return _PLAYBACK_STEP_MAP.get(key)
+
+
+def is_step_below_source(
+    step: QualityStep,
+    *,
+    source_width: int = 0,
+    source_height: int = 0,
+) -> bool:
+    """True when ``step`` sits strictly below the source picture dimensions."""
+    wide = _pixels(source_width)
+    tall = _pixels(source_height)
+    if wide <= 0 and tall <= 0:
+        return True
+    if wide > 0 and tall > 0:
+        return tall > step.height or wide > step.width
+    if tall > 0:
+        return tall > step.height
+    return wide > step.width
+
+
+def effective_quality_step(
+    requested: Any,
+    *,
+    source_width: int = 0,
+    source_height: int = 0,
+) -> Optional[QualityStep]:
+    """Resolve ``requested`` against the source size; returns ``None`` for Original."""
+    parsed = parse_playback_quality(requested)
+    if parsed == ORIGINAL_QUALITY:
+        return None
+    step = _PLAYBACK_STEP_MAP.get(parsed)
+    if step is None:
+        return None
+    if not is_step_below_source(step, source_width=source_width, source_height=source_height):
+        return None
+    return step
+
+
+def available_quality_steps(
+    *,
+    source_width: int = 0,
+    source_height: int = 0,
+) -> list[dict[str, Any]]:
+    """Original followed by every quality step strictly below the source resolution."""
+    wide = _pixels(source_width)
+    tall = _pixels(source_height)
+    original_resolution = f"{wide}x{tall}" if wide > 0 and tall > 0 else ""
+    steps: list[dict[str, Any]] = [
+        {
+            "id": ORIGINAL_QUALITY,
+            "label": "Original",
+            "short_label": "Original",
+            "height": tall if tall > 0 else None,
+            "bitrate_kbps": None,
+            "resolution": original_resolution,
+        }
+    ]
+    for step in PLAYBACK_QUALITY_STEPS:
+        if is_step_below_source(step, source_width=wide, source_height=tall):
+            steps.append(step.as_public())
+    return steps
+
+
+def source_quality_summary(
+    *,
+    width: int = 0,
+    height: int = 0,
+    hdr: str = "",
+) -> str:
+    """Short human-readable source label such as ``4K HDR`` or ``1080p``."""
+    wide = _pixels(width)
+    tall = _pixels(height)
+    tier = ""
+    if tall >= 2000 or wide >= 3200:
+        tier = "4K"
+    elif tall >= 1000 or wide >= 1800:
+        tier = "1080p"
+    elif tall >= 680 or wide >= 1200:
+        tier = "720p"
+    elif tall >= 400 or wide >= 640:
+        tier = "480p"
+    elif tall > 0:
+        tier = f"{tall}p"
+    is_hdr = str(hdr or "").strip().lower() in _HDR_TAGS
+    if tier and is_hdr:
+        return f"{tier} HDR"
+    if tier:
+        return tier
+    return "HDR" if is_hdr else ""
+
+
+def quality_display_summary(
+    *,
+    current: str,
+    source: str = "",
+    delivery: str = "",
+) -> str:
+    """Build the Settings -> Quality summary line, e.g. ``Original · 4K HDR · remux``."""
+    step = quality_step_by_id(current)
+    clean_delivery = str(delivery or "").strip().lower()
+    if step is None:
+        parts = ["Original"]
+        if source:
+            parts.append(source)
+        if clean_delivery:
+            parts.append(clean_delivery)
+        return " · ".join(parts)
+    parts = [step.label]
+    if clean_delivery:
+        parts.append(clean_delivery)
+    return " · ".join(parts)
+
+
+def build_quality_metadata(
+    *,
+    current: str = ORIGINAL_QUALITY,
+    source_width: int = 0,
+    source_height: int = 0,
+    source_hdr: str = "",
+    delivery: str = "remux",
+) -> dict[str, Any]:
+    """Shared quality payload for both Plex playback and EngineSession responses."""
+    normalized = normalize_playback_quality(current)
+    step = effective_quality_step(
+        normalized,
+        source_width=source_width,
+        source_height=source_height,
+    )
+    current_id = step.id if step is not None else ORIGINAL_QUALITY
+    source = source_quality_summary(
+        width=source_width,
+        height=source_height,
+        hdr=source_hdr,
+    )
+    raw_delivery = str(delivery or "").strip().lower()
+    if current_id != ORIGINAL_QUALITY:
+        delivery_mode = "transcode"
+    elif raw_delivery in {"direct", "remux", "transcode"}:
+        delivery_mode = raw_delivery
+    else:
+        delivery_mode = "remux"
+    steps = available_quality_steps(
+        source_width=source_width,
+        source_height=source_height,
+    )
+    summary = quality_display_summary(
+        current=current_id,
+        source=source,
+        delivery=delivery_mode,
+    )
+    return {
+        "current": current_id,
+        "source": source,
+        "delivery": delivery_mode,
+        "summary": summary,
+        "steps": steps,
+    }

@@ -41,6 +41,7 @@ from projectionist.library.feeds import (
     feed_revisit_these,
     feed_seasonal_spotlight,
     feed_unfinished,
+    member_plex_client,
 )
 from projectionist.library.health import compute_library_health
 from projectionist.library.query import library_overview
@@ -100,12 +101,14 @@ def _remember_hub_context(
     settings: Settings,
     *,
     rail_limit: int,
+    user_id: Optional[str] = None,
 ) -> None:
     with _CONTEXT_LOCK:
         _CONTEXTS[cache_key] = {
             "db_path": str(getattr(db, "path", "") or ""),
             "settings": settings,
             "rail_limit": _cap_rail_limit(rail_limit),
+            "user_id": str(user_id or ""),
         }
 
 
@@ -223,18 +226,6 @@ def _disk_store(db: Database, cache_key: str, payload: Dict[str, Any]) -> None:
         logger.debug("explore hub disk store failed", exc_info=True)
 
 
-def _plex_client(settings: Settings) -> Optional[PlexClient]:
-    if not settings.plex_url or not settings.plex_token:
-        return None
-    return PlexClient(
-        settings.plex_url,
-        settings.plex_token,
-        movie_section=settings.plex_movie_section or None,
-        tv_section=settings.plex_tv_section or None,
-        timeout=HUB_PLEX_TIMEOUT_SECONDS,
-    )
-
-
 def _coerce_rail(existing: Mapping[str, Any], builder: Callable[[], Any], *, key: str) -> Dict[str, Any]:
     """Run one rail. A failure becomes an honest empty rail, not a hung hub."""
     try:
@@ -329,13 +320,18 @@ def _slow_rail_builders(
     db: Database,
     *,
     capped: int,
-    plex: Optional[PlexClient],
+    member_plex: Optional[PlexClient],
+    user_id: Optional[str] = None,
     is_youth: bool = False,
 ) -> tuple[tuple[str, Callable[[], Any]], ...]:
-    # Plex on-deck is the server account's viewing, not the youth member's.
-    on_deck = None if is_youth else plex
+    # Continue Watching is this member's own progress; Plex on-deck only on their
+    # own Plex account (never the server token), and never for Youth.
+    on_deck = None if is_youth else member_plex
     return (
-        ("continue_watching", lambda: feed_continue_watching(db, limit=capped, plex_client=on_deck)),
+        (
+            "continue_watching",
+            lambda: feed_continue_watching(db, user_id=user_id, limit=capped, plex_client=on_deck),
+        ),
         ("on_this_day", lambda: feed_on_this_day(db, limit=capped)),
         ("director_spotlight", lambda: feed_director_spotlight(db, limit=capped)),
         ("genre_spotlight", lambda: feed_genre_spotlight(db, limit=capped)),
@@ -383,7 +379,7 @@ def build_explore_hub(
     that omit ``on_partial`` (explicit refresh) still receive the finished payload.
     """
     capped = _cap_rail_limit(rail_limit)
-    plex = _plex_client(settings)
+    member_plex = member_plex_client(db, settings, user_id, timeout=HUB_PLEX_TIMEOUT_SECONDS)
     multi_user = bool(getattr(getattr(settings, "features", None), "multi_user_enabled", False))
     youth_max_rating = None
     if is_youth:
@@ -412,7 +408,9 @@ def build_explore_hub(
     payload["generated_at"] = int(time.time())
     _emit_partial(payload, on_partial)
 
-    for key, builder in _slow_rail_builders(db, capped=capped, plex=plex, is_youth=is_youth):
+    for key, builder in _slow_rail_builders(
+        db, capped=capped, member_plex=member_plex, user_id=user_id, is_youth=is_youth
+    ):
         rails[key] = _coerce_rail(rails[key], builder, key=key)
         payload["generated_at"] = int(time.time())
         _emit_partial(payload, on_partial)
@@ -430,6 +428,7 @@ def _public_copy(
     warming: bool = False,
     db: Optional[Database] = None,
     youth_settings: Optional[Settings] = None,
+    user_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     out = copy.deepcopy(payload)
     out["cached"] = cached
@@ -443,7 +442,7 @@ def _public_copy(
         if isinstance(rail, dict):
             # In-app progress wins over a fresh hub snapshot so Continue Watching
             # does not sit on the on-deck row from before this play.
-            rail = apply_known_continue_watching(db, rail)
+            rail = apply_known_continue_watching(db, rail, user_id=user_id)
             if youth_settings is not None:
                 rail = _youth_gate_rail(rail, youth_settings)
             rails["continue_watching"] = rail
@@ -519,9 +518,10 @@ def _refresh_continue_watching_cache(cache_key: str, db: Database, ctx: Mapping[
         return
     rail_limit = _cap_rail_limit(int(ctx.get("rail_limit") or EXPLORE_RAIL_LIMIT))
     is_youth = cache_key.startswith("youth=1|")
-    plex = None if is_youth else _plex_client(settings)
-    rail = feed_continue_watching(db, limit=rail_limit, plex_client=plex)
-    rail = apply_known_continue_watching(db, rail)
+    user_id = str(ctx.get("user_id") or "") or None
+    plex = None if is_youth else member_plex_client(db, settings, user_id, timeout=HUB_PLEX_TIMEOUT_SECONDS)
+    rail = feed_continue_watching(db, user_id=user_id, limit=rail_limit, plex_client=plex)
+    rail = apply_known_continue_watching(db, rail, user_id=user_id)
     if is_youth:
         rail = _youth_gate_rail(rail, settings)
     with _LOCK:
@@ -580,7 +580,7 @@ def get_explore_hub(
     """Return Explore hub via stale-while-revalidate (never block on soft-expired)."""
     cache_key = f"youth={int(bool(is_youth))}|uid={user_id or ''}|limit={rail_limit}"
     youth_settings = settings if is_youth else None
-    _remember_hub_context(cache_key, db, settings, rail_limit=rail_limit)
+    _remember_hub_context(cache_key, db, settings, rail_limit=rail_limit, user_id=user_id)
 
     if bypass_cache:
         payload = build_explore_hub(
@@ -592,13 +592,13 @@ def get_explore_hub(
         )
         _cache_set(cache_key, payload)
         _disk_store(db, cache_key, payload)
-        return _public_copy(payload, cached=False, stale=False, warming=False, db=db, youth_settings=youth_settings)
+        return _public_copy(payload, cached=False, stale=False, warming=False, db=db, youth_settings=youth_settings, user_id=user_id)
 
     entry = _cache_get_entry(cache_key)
     if entry is not None:
         fresh, _within_hard, payload = entry
         if fresh and not payload.get("warming"):
-            return _public_copy(payload, cached=True, stale=False, warming=False, db=db, youth_settings=youth_settings)
+            return _public_copy(payload, cached=True, stale=False, warming=False, db=db, youth_settings=youth_settings, user_id=user_id)
         _schedule_refresh(
             cache_key,
             db,
@@ -614,6 +614,7 @@ def get_explore_hub(
             warming=bool(payload.get("warming")),
             db=db,
             youth_settings=youth_settings,
+            user_id=user_id,
         )
 
     disk = _disk_load(db, cache_key)
@@ -627,7 +628,7 @@ def get_explore_hub(
             user_id=user_id,
             rail_limit=rail_limit,
         )
-        return _public_copy(disk, cached=True, stale=True, warming=False, db=db, youth_settings=youth_settings)
+        return _public_copy(disk, cached=True, stale=True, warming=False, db=db, youth_settings=youth_settings, user_id=user_id)
 
     # Cold miss — local shelves go out on this response. Plex, spotlights, and
     # the seasonal scan fill the same cache entry in the background.
@@ -655,7 +656,7 @@ def get_explore_hub(
         user_id=user_id,
         rail_limit=rail_limit,
     )
-    return _public_copy(partial, cached=False, stale=True, warming=True, db=db, youth_settings=youth_settings)
+    return _public_copy(partial, cached=False, stale=True, warming=True, db=db, youth_settings=youth_settings, user_id=user_id)
 
 
 def explore_hub_cache_stats() -> Mapping[str, Any]:

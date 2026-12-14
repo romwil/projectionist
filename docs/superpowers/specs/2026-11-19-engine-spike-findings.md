@@ -10,7 +10,7 @@
 |-------|-------|
 | Title | *3 Ninjas* (1992) |
 | Plex rating key | `121986` |
-| Source | `/data/media/movies/3 Ninjas (1992)/3 Ninjas (1992).mkv` (Automat library) |
+| Source | `/data/media/movies/3 Ninjas (1992)/3 Ninjas (1992).mkv` (the maintainer host library) |
 | Video | H.264 High, 1920×1080, ~23.98 fps |
 | Audio | AC-3 stereo 192 kb/s (English) |
 | Embedded text sub | SubRip (not used in the HLS package) |
@@ -33,7 +33,7 @@ ffmpeg -y -ss 0 -t 600 -i "3 Ninjas (1992).mkv" \
 
 Household SRT → single WebVTT file + a one-segment VOD subtitle playlist; master playlist wires `TYPE=SUBTITLES` (`GROUP-ID="subs"`). Helper: `scripts/spike-engine-remux.sh` on the spike branch.
 
-**Remux cost:** ~179× realtime on Automat (I/O bound). Segment boundaries followed keyframes (~10 s typical), not the nominal `hls_time 6`.
+**Remux cost:** ~179× realtime on the maintainer host (I/O bound). Segment boundaries followed keyframes (~10 s typical), not the nominal `hls_time 6`.
 
 ## How it was served
 
@@ -62,7 +62,7 @@ macOS AVPlayer (same framework family) matched the tvOS result: play, seek, Engl
 - Clip length 10 min, not the full title.
 - Desktop Safari UI automation (Apple Events JS) was off; Safari-class behavior is from **Playwright WebKit** + **AVPlayer**, not a hooked Safari.app window.
 - Chrome failure is codec (AC-3), not fMP4/HLS packaging. An AAC (or transcoded) audio rendition would be the ENG-006 path.
-- QA sidecar (`:8792`) had no media mounts / empty subtitle cache; spike used **prod** library paths + subtitle cache read-only, remuxed into a local package. Prod and smartmap were not stopped.
+- QA sidecar (`:8792`) had no media mounts / empty subtitle cache; spike used **prod** library paths + subtitle cache read-only, remuxed into a local package. Prod and the :8790 app were not stopped.
 
 ## Decisions this spike informs (ENG-001…004)
 

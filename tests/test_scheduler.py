@@ -265,5 +265,85 @@ class APIEndpointTests(unittest.TestCase):
             self.assertIn("error", result)
 
 
+class ReentrancyGuardTests(unittest.TestCase):
+    """Single-flight ownership prevents duplicate runs of the same task."""
+
+    def test_same_task_reentrancy_and_run_loop_are_blocked_while_active(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db = _make_db(tmp)
+            scheduler = IdleScheduler(db, Path(tmp), idle_threshold_minutes=0)
+            started = asyncio.Event()
+            release = asyncio.Event()
+            run_count = 0
+
+            async def _gated_task(
+                _db: Database, _settings: Settings, _should_stop: Callable[[], bool]
+            ) -> Dict[str, Any]:
+                nonlocal run_count
+                run_count += 1
+                started.set()
+                await release.wait()
+                return {"status": "completed", "run": run_count}
+
+            defn = TaskDefinition(
+                name="work_task", run_interval_seconds=60, run_fn=_gated_task
+            )
+            scheduler.register(defn)
+
+            async def _exercise() -> None:
+                bg = scheduler.trigger_task_background("work_task")
+                self.assertEqual(bg["status"], "started")
+                # Before the background runner even enters _execute_task, the
+                # synchronous reservation must block a rival _execute_task call.
+                early_rival = await scheduler._execute_task(defn)
+                self.assertEqual(early_rival["status"], "busy")
+                self.assertEqual(scheduler._busy_task_name(), "work_task")
+
+                await asyncio.wait_for(started.wait(), timeout=2.0)
+                self.assertEqual(scheduler._running_task, "work_task")
+                self.assertEqual(run_count, 1)
+
+                # Calling _execute_task for the SAME task name while active must
+                # return busy, skip run_fn, and leave _running_task intact.
+                rival = await scheduler._execute_task(defn)
+                self.assertEqual(rival["status"], "busy")
+                self.assertEqual(rival["running"], "work_task")
+                self.assertEqual(scheduler._running_task, "work_task")
+                self.assertEqual(run_count, 1)
+
+                # A _run_loop tick with the same task stale must also skip it.
+                with patch("projectionist.scheduler.engine.SCHEDULER_INITIAL_DELAY_SECONDS", 0), patch(
+                    "projectionist.scheduler.engine.SCHEDULER_POLL_SECONDS", 0.01
+                ), patch(
+                    "projectionist.scheduler.bootstrap.run_idle_bootstrap",
+                    new=AsyncMock(return_value={"status": "already_completed"}),
+                ):
+                    loop_task = asyncio.create_task(scheduler._run_loop())
+                    await asyncio.sleep(0.05)
+                    scheduler._shutdown = True
+                    await asyncio.wait_for(loop_task, timeout=2.0)
+
+                self.assertEqual(run_count, 1)
+                self.assertEqual(scheduler._running_task, "work_task")
+
+                # Release the active run; state clears and a subsequent run works.
+                scheduler._shutdown = False
+                release.set()
+                while scheduler._busy_task_name() is not None:
+                    await asyncio.sleep(0.01)
+
+                self.assertIsNone(scheduler._running_task)
+                self.assertIsNone(scheduler._running_token)
+                self.assertIsNone(scheduler._pending_trigger)
+                self.assertIsNone(scheduler._pending_token)
+
+                follow_up = await scheduler.trigger_task("work_task")
+                self.assertEqual(follow_up["status"], "completed")
+                self.assertEqual(run_count, 2)
+                self.assertIsNone(scheduler._running_task)
+
+            asyncio.run(_exercise())
+
+
 if __name__ == "__main__":
     unittest.main()

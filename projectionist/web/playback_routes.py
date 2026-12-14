@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -13,6 +14,7 @@ from projectionist.config_store import Settings
 from projectionist.library.playback import (
     PlaybackError,
     YouthBlockedError,
+    change_playback_quality,
     get_session,
     iter_chunked,
     ping_plex_session,
@@ -21,6 +23,7 @@ from projectionist.library.playback import (
     seek_playback,
     start_playback,
     stop_playback,
+    switch_playback_audio,
     validate_rating_key,
     validate_session_id,
 )
@@ -33,6 +36,15 @@ router = APIRouter(tags=["library-playback"])
 _settings_factory: Optional[Callable[[], Settings]] = None
 _db_factory: Optional[Callable[[], Any]] = None
 _safe_error_detail_fn: Optional[Callable[..., str]] = None
+_data_dir: Optional[Path] = None
+
+
+def _dir() -> Path:
+    if _data_dir is not None:
+        return Path(_data_dir)
+    from projectionist.logging_config import resolve_data_dir
+
+    return Path(resolve_data_dir())
 
 
 def _settings() -> Settings:
@@ -100,6 +112,16 @@ class PlaybackSubtitlesPayload(BaseModel):
     offset_ms: int = Field(default=0, ge=0)
 
 
+class PlaybackQualityPayload(BaseModel):
+    quality: str = "original"
+    offset_ms: int = Field(default=0, ge=0)
+
+
+class PlaybackAudioPayload(BaseModel):
+    audio_stream_id: str = Field(default="", min_length=1, max_length=64)
+    offset_ms: int = Field(default=0, ge=0)
+
+
 class PlaybackProgressPayload(BaseModel):
     state: str = "playing"
     time_ms: int = Field(default=0, ge=0)
@@ -128,6 +150,14 @@ def library_playback_start(
             profile=payload.profile,
         )
         _record_play_start(key, payload.rec, user)
+        try:
+            from projectionist.engine.trickplay import note_trickplay_titles
+
+            played_key = str(session.get("rating_key") or key)
+            enabled = bool(getattr(getattr(_settings(), "engine", None), "trickplay_enabled", True))
+            note_trickplay_titles([played_key], data_dir=_dir(), reason="play", enabled=enabled)
+        except Exception:  # noqa: BLE001
+            logger.debug("trickplay enqueue on library play skipped", exc_info=True)
         return session
     except (PlaybackError, YouthBlockedError) as error:
         _raise_playback(error, "Could not start playback")
@@ -175,6 +205,52 @@ def library_playback_subtitles(
         raise
     except Exception as error:  # noqa: BLE001
         _raise_playback(error, "Could not change captions")
+        raise
+
+
+@router.post("/api/library/playback/{session_id}/quality")
+def library_playback_quality(
+    session_id: str,
+    payload: PlaybackQualityPayload,
+    user=Depends(get_current_user_dep),
+) -> Dict[str, Any]:
+    """Restart the Plex transcode at ``offset_ms`` with a chosen quality ceiling."""
+    try:
+        session = get_session(validate_session_id(session_id), user_id=_user_id(user))
+        return change_playback_quality(
+            session,
+            payload.quality,
+            int(payload.offset_ms or 0),
+            db=_db(),
+        )
+    except PlaybackError as error:
+        _raise_playback(error, "Could not change quality")
+        raise
+    except Exception as error:  # noqa: BLE001
+        _raise_playback(error, "Could not change quality")
+        raise
+
+
+@router.post("/api/library/playback/{session_id}/audio")
+def library_playback_audio(
+    session_id: str,
+    payload: PlaybackAudioPayload,
+    user=Depends(get_current_user_dep),
+) -> Dict[str, Any]:
+    """Switch the Plex audio track and restart the universal session at ``offset_ms``."""
+    try:
+        session = get_session(validate_session_id(session_id), user_id=_user_id(user))
+        return switch_playback_audio(
+            session,
+            payload.audio_stream_id,
+            int(payload.offset_ms or 0),
+            db=_db(),
+        )
+    except PlaybackError as error:
+        _raise_playback(error, "Could not change audio track")
+        raise
+    except Exception as error:  # noqa: BLE001
+        _raise_playback(error, "Could not change audio track")
         raise
 
 
@@ -284,10 +360,12 @@ def register_playback_routes(
     settings_factory: Callable[[], Settings],
     db_factory: Callable[[], Any],
     safe_error_detail: Callable[..., str],
+    data_dir: Optional[Path] = None,
 ) -> None:
     """Attach library playback routes to the FastAPI app."""
-    global _settings_factory, _db_factory, _safe_error_detail_fn
+    global _settings_factory, _db_factory, _safe_error_detail_fn, _data_dir
     _settings_factory = settings_factory
     _db_factory = db_factory
     _safe_error_detail_fn = safe_error_detail
+    _data_dir = Path(data_dir) if data_dir is not None else None
     app.include_router(router)

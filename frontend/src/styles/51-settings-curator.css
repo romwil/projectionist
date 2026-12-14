@@ -1,0 +1,297 @@
+/* ── Settings → Your curator (design/specs/settings-admin.md) ───────────
+   Built from the Settings/Admin kit parts. Tokens only — zero hard-coded
+   color literals so Lights Down and Lights Up both match cleanly. */
+
+.cur-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* ── Current curator spotlight card ────────────────────────────────────── */
+.cur-current {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cur-current-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.cur-current-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.cur-current-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.cur-current-name {
+  margin: 0;
+  font-family: var(--pj-font-ui);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--text);
+}
+
+.cur-current-tagline {
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.cur-current-personality {
+  margin: 6px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.cur-sample-quote {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--pj-r2);
+  background: var(--surface-2);
+  border-left: 2px solid var(--accent-line);
+  font-family: var(--pj-font-voice);
+  font-style: italic;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.cur-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.cur-actions .material-symbols-outlined {
+  font-size: 18px;
+}
+
+/* ── Avatar initial badge with semantic token tones ────────────────────── */
+.cur-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: var(--pj-font-ui);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.cur-avatar--lg {
+  width: 52px;
+  height: 52px;
+  font-size: 22px;
+}
+
+.cur-tone--accent {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.cur-tone--success {
+  border-color: color-mix(in srgb, var(--success) 55%, var(--border));
+  background: color-mix(in srgb, var(--success) 16%, var(--surface-2));
+  color: var(--text);
+}
+
+.cur-tone--warning {
+  border-color: color-mix(in srgb, var(--warning) 55%, var(--border));
+  background: color-mix(in srgb, var(--warning) 16%, var(--surface-2));
+  color: var(--text);
+}
+
+.cur-tone--rose {
+  border-color: color-mix(in srgb, var(--danger) 55%, var(--border));
+  background: color-mix(in srgb, var(--danger) 14%, var(--surface-2));
+  color: var(--text);
+}
+
+.cur-tone--slate {
+  border-color: var(--border-field);
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+/* ── Youth read-only notice ────────────────────────────────────────────── */
+.cur-youth-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  border-left: 3px solid var(--success);
+}
+
+.cur-youth-icon {
+  flex: 0 0 auto;
+  font-size: 20px;
+  color: var(--success);
+  margin-top: 2px;
+}
+
+.cur-youth-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cur-youth-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cur-youth-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.cur-youth-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* ── Roster grid of curator cards ──────────────────────────────────────── */
+.cur-roster-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.cur-option {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  font-family: var(--font-body);
+  color: var(--text);
+  background: var(--bg);
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.cur-option:hover:not(:disabled) {
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border-field);
+}
+
+.cur-option:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.cur-option--selected {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.cur-option--selected:hover:not(:disabled) {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.cur-option:disabled {
+  cursor: default;
+}
+
+.cur-option--locked:not(.cur-option--selected) {
+  opacity: 0.84;
+}
+
+.cur-option-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.cur-option-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.cur-option-name {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text);
+}
+
+.cur-option-tagline {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  line-height: 1.3;
+  color: var(--muted);
+}
+
+.cur-option-personality {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.cur-option--selected .cur-option-personality {
+  color: var(--text);
+}
+
+.cur-option-sample {
+  margin: 0;
+  font-family: var(--pj-font-voice);
+  font-style: italic;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.cur-option--selected .cur-option-sample {
+  color: var(--text);
+}
+
+/* ── Responsive phone layout (390 px safe, zero horizontal overflow) ───── */
+@media (max-width: 760px) {
+  .cur-roster-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cur-current-head {
+    flex-wrap: wrap;
+  }
+
+  .cur-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

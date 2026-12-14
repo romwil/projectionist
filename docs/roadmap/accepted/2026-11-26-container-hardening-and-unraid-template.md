@@ -25,7 +25,7 @@ Production mounts the **Docker socket** (seen in the 1.46.2 rollback `docker ins
    - Overview, Support, Project and Icon URLs; a template version that follows releases;
    - CI validates the XML and checks it matches `docker-compose.unraid.yml` (same mounts, no socket, ro library).
    - A short `docs/UNRAID.md`: install, update, the GPU passthrough options, and a "safe defaults" explanation.
-7. **Production adopts the template** through the sequenced change plan (with the IP move to 10.10.1.57). The current container's settings are captured first, with rollback to the current run config.
+7. **Production adopts the template** through the sequenced change plan (with the IP move to <planned-ip>). The current container's settings are captured first, with rollback to the current run config.
 
 ## Done when
 

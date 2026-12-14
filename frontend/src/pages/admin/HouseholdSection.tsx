@@ -1,4 +1,5 @@
 import InlineAlert from "../../components/InlineAlert";
+import MembersTable from "./MembersTable";
 
 /**
  * Admin Household section — multi-user login toggles + user management.
@@ -52,8 +53,29 @@ export default function HouseholdSection({
   handleUserSyncSeerr,
   handleUserResetPassword,
 }: HouseholdSectionProps) {
+  const canManage =
+    featureFlags?.user?.role === "owner" || !featureFlags?.features?.multi_user_enabled;
   return (
-    <section className="config-section" data-testid="multi-user-settings">
+    <>
+      {canManage ? (
+        <MembersTable
+          managedUsers={managedUsers || []}
+          usersLoading={Boolean(usersLoading)}
+          selfId={featureFlags?.user?.id}
+          youthRating={settings?.youth?.max_content_rating || "PG-13"}
+          alert={actionAlert?.area === "users" ? actionAlert : null}
+          handlers={{
+            handleUserRoleChange,
+            handleUserDisableToggle,
+            handleYouthModeToggle,
+            handleAutoconfirmAddsToggle,
+            handleUserRemove,
+            handleUserSyncSeerr,
+            handleUserResetPassword,
+          }}
+        />
+      ) : null}
+      <section className="config-section" data-testid="multi-user-settings">
       <h2>Household login (optional)</h2>
       <p className="wizard-note">
         When enabled, people open Projectionist via <strong>Sign in with Plex</strong> (plex.tv PIN
@@ -274,149 +296,8 @@ export default function HouseholdSection({
             </p>
           </div>
           {featureFlags?.user?.role === "owner" || !featureFlags?.features?.multi_user_enabled ? (
-            <div className="user-management" data-testid="user-management">
-              <h3>Household users</h3>
-              {usersLoading ? <p className="wizard-note">Loading users…</p> : null}
-              {!usersLoading && managedUsers.length === 0 ? (
-                <p className="wizard-note" data-testid="users-empty-state">
-                  Household members appear after Sign in with Plex
-                </p>
-              ) : null}
-              {managedUsers.length ? (
-                <div className="user-management-table-wrap">
-                  <table className="user-management-table" data-testid="users-table">
-                    <thead>
-                      <tr>
-                        <th scope="col">Name</th>
-                        <th scope="col">Email</th>
-                        <th scope="col">Role</th>
-                        <th scope="col">Youth mode</th>
-                        <th scope="col">Radarr / Sonarr adds</th>
-                        <th scope="col">Seerr</th>
-                        <th scope="col">Status</th>
-                        <th scope="col">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {managedUsers.map((entry: any) => {
-                        const isSelf = entry.id === featureFlags?.user?.id;
-                        const seerrLinked = Boolean(entry.seerr_linked ?? entry.seerr_user_id);
-                        return (
-                          <tr
-                            key={entry.id}
-                            className={entry.disabled ? "user-row-disabled" : undefined}
-                            data-testid={`user-row-${entry.id}`}
-                          >
-                            <td>
-                              <strong>{entry.display_name || "—"}</strong>
-                            </td>
-                            <td>{entry.email || "—"}</td>
-                            <td>
-                              <select
-                                aria-label={`Role for ${entry.display_name || entry.id}`}
-                                value={entry.role}
-                                disabled={isSelf && entry.role === "owner"}
-                                onChange={(event) =>
-                                  handleUserRoleChange?.(entry.id, event.target.value)
-                                }
-                              >
-                                <option value="owner">Owner</option>
-                                <option value="member">Member</option>
-                              </select>
-                            </td>
-                            <td>
-                              <button
-                                type="button"
-                                className="ghost"
-                                data-testid={`user-youth-mode-${entry.id}`}
-                                disabled={isSelf}
-                                onClick={() => handleYouthModeToggle?.(entry)}
-                              >
-                                {entry.is_youth ? "Youth mode on" : "Set Youth mode"}
-                              </button>
-                            </td>
-                            <td data-testid={`user-adds-${entry.id}`}>
-                              {entry.role === "owner" ? (
-                                <span className="wizard-note">Owner adds</span>
-                              ) : entry.is_youth ? (
-                                <span className="wizard-note">Not for Youth</span>
-                              ) : (
-                                <label className="config-toggle">
-                                  <input
-                                    type="checkbox"
-                                    data-testid={`user-autoconfirm-adds-${entry.id}`}
-                                    aria-label={`Let ${entry.display_name || entry.id} add to Radarr and Sonarr without your confirm`}
-                                    checked={Boolean(entry.autoconfirm_adds)}
-                                    onChange={() => handleAutoconfirmAddsToggle?.(entry)}
-                                  />
-                                  <span>Without my confirm</span>
-                                </label>
-                              )}
-                            </td>
-                            <td>
-                              {seerrLinked ? (
-                                <span className="user-status-pill linked">
-                                  Linked{entry.seerr_user_id ? ` #${entry.seerr_user_id}` : ""}
-                                </span>
-                              ) : (
-                                <span className="user-status-pill">Not linked</span>
-                              )}
-                            </td>
-                            <td>
-                              <span
-                                className={`user-status-pill ${entry.disabled ? "disabled" : "active"}`}
-                              >
-                                {entry.disabled ? "Disabled" : "Active"}
-                              </span>
-                            </td>
-                            <td>
-                              <div className="user-management-actions">
-                                <button
-                                  type="button"
-                                  className="ghost"
-                                  data-testid={`user-disable-${entry.id}`}
-                                  disabled={isSelf}
-                                  onClick={() => handleUserDisableToggle?.(entry)}
-                                >
-                                  {entry.disabled ? "Enable" : "Disable"}
-                                </button>
-                                <button
-                                  type="button"
-                                  className="ghost"
-                                  data-testid={`user-sync-seerr-${entry.id}`}
-                                  onClick={() => handleUserSyncSeerr?.(entry)}
-                                >
-                                  Sync Seerr
-                                </button>
-                                {entry.auth_method === "local" ? (
-                                  <button
-                                    type="button"
-                                    className="ghost"
-                                    data-testid={`user-reset-password-${entry.id}`}
-                                    onClick={() => handleUserResetPassword?.(entry)}
-                                  >
-                                    Reset password
-                                  </button>
-                                ) : null}
-                                <button
-                                  type="button"
-                                  className="ghost danger"
-                                  data-testid={`user-remove-${entry.id}`}
-                                  disabled={isSelf}
-                                  onClick={() => handleUserRemove?.(entry)}
-                                >
-                                  Remove
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              ) : null}
-              {actionAlert?.area === "users" || actionAlert?.area === "multi-user" ? (
+            <div className="user-management-feedback">
+              {actionAlert?.area === "multi-user" ? (
                 <InlineAlert
                   type={actionAlert.type}
                   message={actionAlert.message}
@@ -439,13 +320,13 @@ export default function HouseholdSection({
                 })
                   .then(() =>
                     setActionFeedback?.(
-                      "users",
+                      "multi-user",
                       "success",
                       `Youth max rating set to ${max_content_rating}. Unrated titles stay hidden.`,
                     ),
                   )
                   .catch((error: any) =>
-                    setActionFeedback?.("users", "error", (error as { message?: string }).message),
+                    setActionFeedback?.("multi-user", "error", (error as { message?: string }).message),
                   );
               }}
               data-testid="youth-max-rating"
@@ -472,7 +353,7 @@ export default function HouseholdSection({
                 persistSettings({ youth: { ...(settings.youth || {}), memory_enabled } })
                   .then(() =>
                     setActionFeedback?.(
-                      "users",
+                      "multi-user",
                       "success",
                       memory_enabled
                         ? "Youth memory is on. New curator notes for Youth accounts can be reviewed in Admin → Youth."
@@ -480,7 +361,7 @@ export default function HouseholdSection({
                     ),
                   )
                   .catch((error: any) =>
-                    setActionFeedback?.("users", "error", (error as { message?: string }).message),
+                    setActionFeedback?.("multi-user", "error", (error as { message?: string }).message),
                   );
               }}
             />
@@ -502,7 +383,7 @@ export default function HouseholdSection({
                 persistSettings({ youth: { ...(settings.youth || {}), chat_route } })
                   .then(() =>
                     setActionFeedback?.(
-                      "users",
+                      "multi-user",
                       "success",
                       chat_route === "local"
                         ? "Youth chat uses your local model once its address and name are filled in."
@@ -510,7 +391,7 @@ export default function HouseholdSection({
                     ),
                   )
                   .catch((error: any) =>
-                    setActionFeedback?.("users", "error", (error as { message?: string }).message),
+                    setActionFeedback?.("multi-user", "error", (error as { message?: string }).message),
                   );
               }}
             >
@@ -534,7 +415,7 @@ export default function HouseholdSection({
                   onBlur={() =>
                     persistSettings({ youth: { ...(settings.youth || {}) } }).catch((error: any) =>
                       setActionFeedback?.(
-                        "users",
+                        "multi-user",
                         "error",
                         (error as { message?: string }).message,
                       ),
@@ -553,7 +434,7 @@ export default function HouseholdSection({
                   onBlur={() =>
                     persistSettings({ youth: { ...(settings.youth || {}) } }).catch((error: any) =>
                       setActionFeedback?.(
-                        "users",
+                        "multi-user",
                         "error",
                         (error as { message?: string }).message,
                       ),
@@ -571,6 +452,7 @@ export default function HouseholdSection({
           ) : null}
         </>
       ) : null}
-    </section>
+      </section>
+    </>
   );
 }

@@ -102,7 +102,7 @@ No other output changes.
 
 ## Manual check (QA :8792)
 
-1. Engine-path title with saved progress over 2 minutes (e.g. Handmade `185344`). Open → resume prompt → **Start over**. Network shows **no** new `POST /api/playback/sessions` and no stop call. Video starts at 0:00 (after the bumper for movies) and plays 3 minutes with no hitching.
+1. Engine-path title with saved progress over 2 minutes (e.g. a movie `<rating-key>`). Open → resume prompt → **Start over**. Network shows **no** new `POST /api/playback/sessions` and no stop call. Video starts at 0:00 (after the bumper for movies) and plays 3 minutes with no hitching.
 2. Host: during step 1, only **one** ffmpeg process runs for that title. Read-only check: `docker exec -u 1000 projectionist-qa sh -c 'pgrep -a ffmpeg'` (use the QA container's name).
 3. Same title, **Resume** → plays from the saved spot (unchanged).
 4. Plex-path title (one that needs a transcode) → Start over still works.

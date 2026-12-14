@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional
 
 from projectionist.config_store import Settings
 from projectionist.library.db import Database
+from projectionist.mail.kit.build import one_title_email
 from projectionist.notifications.recommendation_reasons import pick_linked_unwatched
 from projectionist.notifications.service import deliver_notification
 from projectionist.youth.rating_gate import youth_gate_active
@@ -191,6 +192,17 @@ def deliver_enthusiast_nudges(
             poster_url=pick.get("poster_url"),
             related_id=related,
             email_subject=content["subject"],
+            render=lambda user=user, pick=pick, content=content: one_title_email(
+                db,
+                settings,
+                user,
+                kind="nudge",
+                eyebrow="You have to see this",
+                item=pick,
+                subject=content["subject"],
+                why=str(pick.get("why") or "").strip(),
+                footer_why="You asked for the occasional nudge about a title worth your time.",
+            ),
         )
         if result.get("notification"):
             delivered += 1

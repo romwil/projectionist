@@ -33,7 +33,7 @@ test("language control links to a relative language landing", () => {
   const meta = languageBrowseMeta("en");
   assert.equal(meta.path, "/explore?language=en");
   assert.equal(languageLandingPath("en"), "/explore?language=en");
-  assert.equal(meta.path.includes("automat.vip"), false);
+  assert.equal(meta.path.includes("://"), false);
 });
 
 test("language landing queries original language for All, Movies, and TV", () => {
@@ -91,7 +91,7 @@ test("toolbar updates keep the relative language param", () => {
   const params = buildLanguageLandingSearch("en", baseBrowse, { media_type: "movie", offset: 0 });
   assert.equal(params.get("language"), "en");
   assert.equal(params.get("media_type"), "movie");
-  assert.equal(params.toString().includes("automat.vip"), false);
+  assert.equal(params.toString().includes("://"), false);
 
   const cleared = buildLanguageLandingSearch("en", baseBrowse, { language: "" });
   assert.equal(cleared.get("language"), "");
@@ -129,5 +129,5 @@ test("language landing renders shared browse controls instead of the Explore hub
   assert.doesNotMatch(explore, /original_language/);
   assert.match(detail, /testId="title-language-link"/);
   assert.match(detail, /to=\{languageMeta\.path\}/);
-  assert.doesNotMatch(landing, /automat\.vip/);
+  assert.doesNotMatch(landing, /https?:\/\//);
 });

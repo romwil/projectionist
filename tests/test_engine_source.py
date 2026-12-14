@@ -293,7 +293,7 @@ class PlexLookupReasonTests(unittest.TestCase):
         )
         self.assertIn(
             "timed out",
-            plex_lookup_reason(RuntimeError("Circuit open for 10.10.1.200:32400; retry in 36s")).lower(),
+            plex_lookup_reason(RuntimeError("Circuit open for 192.168.1.200:32400; retry in 36s")).lower(),
         )
         self.assertNotIn("did not report a file", plex_lookup_reason(TimeoutError("timed out")).lower())
 
@@ -573,8 +573,8 @@ class EngineMediaResolverTests(unittest.TestCase):
         from projectionist.library.episode_investigate import path_map as path_map_mod
 
         settings = Settings(movies_root="/movies", plex_url="http://plex.test:32400", plex_token="t")
-        plex_path = "/data/movies/Handmade (2020)/Handmade.mkv"
-        expected = "/movies/Handmade (2020)/Handmade.mkv"
+        plex_path = "/data/movies/Example Film (2020)/Example Film.mkv"
+        expected = "/movies/Example Film (2020)/Example Film.mkv"
 
         def fake_is_file(candidate: Path) -> bool:
             return str(candidate) == expected

@@ -20,8 +20,12 @@ Bitmap tracks are skipped. An empty or malformed body is never cached.
 
 from __future__ import annotations
 
+import json
 import logging
+import math
+import os
 import re
+import tempfile
 import threading
 import time
 import urllib.parse
@@ -38,6 +42,51 @@ logger = logging.getLogger(__name__)
 
 SUBTITLES_DIRNAME = "subtitles"
 CACHED_STREAM_PREFIX = "cached-"
+SUBTITLE_SOURCES = ("embedded", "sidecar", "opensubtitles", "plex")
+_SUBTITLE_SOURCE_ALIASES = {
+    "embedded": "embedded",
+    "container": "embedded",
+    "internal": "embedded",
+    "sidecar": "sidecar",
+    "local": "sidecar",
+    "external_file": "sidecar",
+    "file": "sidecar",
+    "opensubtitles": "opensubtitles",
+    "opensubtitles.com": "opensubtitles",
+    "opensubtitles.org": "opensubtitles",
+    "cached": "opensubtitles",
+    "backfill": "opensubtitles",
+    "downloaded": "opensubtitles",
+    "plex": "plex",
+    "plex_copy": "plex",
+    "plex_search": "plex",
+    "agent": "plex",
+}
+
+
+def normalize_subtitle_source(raw: Any, *, default: str = "plex") -> str:
+    """Normalize a subtitle provenance value to one of ``SUBTITLE_SOURCES``."""
+    text = str(raw or "").strip().lower()
+    if not text:
+        return default
+    if text in _SUBTITLE_SOURCE_ALIASES:
+        return _SUBTITLE_SOURCE_ALIASES[text]
+    if "opensubtitles" in text:
+        return "opensubtitles"
+    return default
+
+
+def normalize_fps_adjusted(raw: Any) -> Optional[float]:
+    """Return a finite positive FPS adjustment float when present, else ``None``."""
+    if raw is None or isinstance(raw, bool):
+        return None
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(value) or value <= 0:
+        return None
+    return value
 OPENSUBTITLES_API = "https://api.opensubtitles.com/api/v1"
 OPENSUBTITLES_USER_AGENT = "Projectionist v1"
 #: Each OpenSubtitles HTTP call.
@@ -133,6 +182,70 @@ def cache_path(rating_key: Any, language: str, *, data_dir: Optional[Path] = Non
     return resolve_subtitles_root(data_dir) / key / f"{lang}.srt"
 
 
+def cache_meta_path(
+    rating_key: Any, language: str, *, data_dir: Optional[Path] = None
+) -> Optional[Path]:
+    key = _safe_key(rating_key)
+    lang = _safe_key(iso2(language))
+    if not key or not lang:
+        return None
+    return resolve_subtitles_root(data_dir) / key / f"{lang}.meta.json"
+
+
+def read_cached_meta(
+    rating_key: Any, language: str, *, data_dir: Optional[Path] = None
+) -> Dict[str, Any]:
+    path = cache_meta_path(rating_key, language, data_dir=data_dir)
+    if path is None or not path.is_file():
+        return {}
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8", errors="replace"))
+    except (OSError, ValueError):
+        return {}
+    return dict(raw) if isinstance(raw, Mapping) else {}
+
+
+def _write_cached_meta(
+    rating_key: Any,
+    language: str,
+    *,
+    source: str,
+    hash_match: bool,
+    fps_adjusted: Optional[float],
+    data_dir: Optional[Path] = None,
+) -> Optional[Path]:
+    meta_path = cache_meta_path(rating_key, language, data_dir=data_dir)
+    if meta_path is None:
+        return None
+    payload = {
+        "source": normalize_subtitle_source(source, default="opensubtitles"),
+        "hash_match": bool(hash_match),
+        "fps_adjusted": normalize_fps_adjusted(fps_adjusted),
+    }
+    meta_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_name: Optional[str] = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=meta_path.parent,
+            prefix=f".{meta_path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as handle:
+            tmp_name = handle.name
+            json.dump(payload, handle, sort_keys=True)
+        os.replace(tmp_name, meta_path)
+    except BaseException:
+        if tmp_name is not None:
+            try:
+                os.unlink(tmp_name)
+            except FileNotFoundError:
+                pass
+        raise
+    return meta_path
+
+
 def is_usable_subtitle_text(text: Any) -> bool:
     """A body we would draw: has timed cues and visible text, not an HTML error page."""
     body = str(text or "").strip()
@@ -175,7 +288,14 @@ def read_cached(
 
 
 def write_cached(
-    rating_key: Any, language: str, text: str, *, data_dir: Optional[Path] = None
+    rating_key: Any,
+    language: str,
+    text: str,
+    *,
+    data_dir: Optional[Path] = None,
+    source: Optional[str] = None,
+    hash_match: Optional[bool] = None,
+    fps_adjusted: Optional[float] = None,
 ) -> Optional[Path]:
     if not is_usable_subtitle_text(text):
         return None
@@ -183,9 +303,36 @@ def write_cached(
     if path is None:
         return None
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".srt.tmp")
-    tmp.write_text(text.replace("\r\n", "\n").replace("\r", "\n"), encoding="utf-8")
-    tmp.replace(path)
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    tmp_name: Optional[str] = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=path.parent,
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as handle:
+            tmp_name = handle.name
+            handle.write(normalized)
+        os.replace(tmp_name, path)
+    except BaseException:
+        if tmp_name is not None:
+            try:
+                os.unlink(tmp_name)
+            except FileNotFoundError:
+                pass
+        raise
+    if source is not None or hash_match is not None or fps_adjusted is not None:
+        _write_cached_meta(
+            rating_key,
+            language,
+            source=normalize_subtitle_source(source, default="opensubtitles"),
+            hash_match=bool(hash_match),
+            fps_adjusted=normalize_fps_adjusted(fps_adjusted),
+            data_dir=data_dir,
+        )
     return path
 
 
@@ -219,10 +366,33 @@ def _language_label(code: str) -> str:
     return _LANGUAGE_NAMES.get(code, code.upper())
 
 
-def cached_track_row(rating_key: Any, language: str) -> Dict[str, Any]:
+def cached_track_row(
+    rating_key: Any,
+    language: str,
+    *,
+    data_dir: Optional[Path] = None,
+    source: Optional[str] = None,
+    hash_match: Optional[bool] = None,
+    fps_adjusted: Optional[float] = None,
+) -> Dict[str, Any]:
     code = iso2(language)
     sid = cached_stream_id(code)
     name = _language_label(code)
+    meta = (
+        read_cached_meta(rating_key, code, data_dir=data_dir)
+        if (source is None or hash_match is None or fps_adjusted is None)
+        else {}
+    )
+    resolved_source = normalize_subtitle_source(
+        source if source is not None else meta.get("source"),
+        default="opensubtitles",
+    )
+    resolved_hash_match = bool(
+        hash_match if hash_match is not None else meta.get("hash_match", False)
+    )
+    resolved_fps_adjusted = normalize_fps_adjusted(
+        fps_adjusted if fps_adjusted is not None else meta.get("fps_adjusted")
+    )
     return {
         "id": sid,
         "language": name,
@@ -241,6 +411,9 @@ def cached_track_row(rating_key: Any, language: str) -> Dict[str, Any]:
         "cached": True,
         "renderable": True,
         "image": False,
+        "source": resolved_source,
+        "hash_match": resolved_hash_match,
+        "fps_adjusted": resolved_fps_adjusted,
         "proxy_url": (
             f"/api/library/items/{urllib.parse.quote(str(rating_key), safe='')}"
             f"/subtitles/{urllib.parse.quote(sid, safe='')}/file"
@@ -255,7 +428,7 @@ def cached_track_rows(
     hit = read_cached(rating_key, household_languages(settings), data_dir=data_dir)
     if hit is None:
         return []
-    return [cached_track_row(rating_key, hit[0])]
+    return [cached_track_row(rating_key, hit[0], data_dir=data_dir)]
 
 
 def cached_subtitle_vtt(
@@ -690,19 +863,21 @@ def opensubtitles_queries(ctx: Mapping[str, Any], moviehash: str = "") -> List[D
     return queries
 
 
-def pick_opensubtitles_file(
+def pick_opensubtitles_match(
     rows: Sequence[Mapping[str, Any]], languages: Sequence[str], *, prefer_sdh: bool = False
-) -> Optional[Tuple[str, Any]]:
-    """``(language, file_id)`` for the best text hit, household language order."""
+) -> Optional[Tuple[str, Any, bool]]:
+    """``(language, file_id, hash_match)`` for the best text hit, household language order."""
     for code in languages:
         wanted = iso2(code)
-        ranked: List[Tuple[tuple, Any]] = []
+        ranked: List[Tuple[tuple, Any, bool]] = []
         for row in rows:
-            attrs = row.get("attributes") if isinstance(row.get("attributes"), Mapping) else {}
+            raw_attrs = row.get("attributes")
+            attrs: Mapping[str, Any] = raw_attrs if isinstance(raw_attrs, Mapping) else {}
             if iso2(attrs.get("language")) != wanted:
                 continue
             if attrs.get("foreign_parts_only"):
                 continue
+            hash_match = bool(attrs.get("moviehash_match"))
             for item in attrs.get("files") or []:
                 if not isinstance(item, Mapping) or item.get("file_id") is None:
                     continue
@@ -712,16 +887,26 @@ def pick_opensubtitles_file(
                     continue
                 sdh = bool(attrs.get("hearing_impaired"))
                 score = (
-                    1 if attrs.get("moviehash_match") else 0,
+                    1 if hash_match else 0,
                     1 if (prefer_sdh and sdh) else 0,
                     0 if sdh else 1,
                     int(attrs.get("download_count") or 0),
                 )
-                ranked.append((score, item["file_id"]))
+                ranked.append((score, item["file_id"], hash_match))
         if ranked:
-            ranked.sort(key=lambda pair: pair[0], reverse=True)
-            return wanted, ranked[0][1]
+            ranked.sort(key=lambda triple: triple[0], reverse=True)
+            return wanted, ranked[0][1], ranked[0][2]
     return None
+
+
+def pick_opensubtitles_file(
+    rows: Sequence[Mapping[str, Any]], languages: Sequence[str], *, prefer_sdh: bool = False
+) -> Optional[Tuple[str, Any]]:
+    """``(language, file_id)`` for the best text hit, household language order."""
+    picked = pick_opensubtitles_match(rows, languages, prefer_sdh=prefer_sdh)
+    if picked is None:
+        return None
+    return picked[0], picked[1]
 
 
 def _media_moviehash(settings: Any, client: Any, rating_key: str) -> str:
@@ -764,10 +949,10 @@ def _opensubtitles_lookup(
         except Exception as error:  # noqa: BLE001
             last_error = str(error)[:200]
             continue
-        pick = pick_opensubtitles_file(rows, languages, prefer_sdh=prefer_sdh)
+        pick = pick_opensubtitles_match(rows, languages, prefer_sdh=prefer_sdh)
         if pick is None:
             continue
-        language, file_id = pick
+        language, file_id, hash_match = pick
         try:
             body, remaining, reset_at = client.download(file_id)
         except OpenSubtitlesQuota:
@@ -782,11 +967,21 @@ def _opensubtitles_lookup(
         return {
             "text": text,
             "language": language,
+            "hash_match": bool(hash_match),
+            "fps_adjusted": None,
             "remaining": remaining,
             "reset_at": reset_at,
             "error": "",
         }
-    return {"text": "", "language": "", "remaining": None, "reset_at": None, "error": last_error}
+    return {
+        "text": "",
+        "language": "",
+        "hash_match": False,
+        "fps_adjusted": None,
+        "remaining": None,
+        "reset_at": None,
+        "error": last_error,
+    }
 
 
 def _run_with_timeout(fn: Callable[[], Dict[str, Any]], timeout: float) -> Dict[str, Any]:
@@ -892,7 +1087,7 @@ def ensure_household_subtitle(
             language=hit[0],
             source="cache",
             configured=configured,
-            track=cached_track_row(key, hit[0]),
+            track=cached_track_row(key, hit[0], data_dir=data_dir),
         )
 
     client = plex_client if plex_client is not None else plex_client_from_settings(settings)
@@ -905,7 +1100,18 @@ def ensure_household_subtitle(
             plex_error = str(error)[:200]
         for code, row in _plex_text_candidates(streams, languages, prefer_sdh=prefer_sdh):
             text = _fetch_plex_text(client, row)
-            if text and write_cached(key, code, text, data_dir=data_dir):
+            row_source = normalize_subtitle_source(row.get("source"), default="plex")
+            row_hash_match = bool(row.get("hash_match"))
+            row_fps_adjusted = normalize_fps_adjusted(row.get("fps_adjusted"))
+            if text and write_cached(
+                key,
+                code,
+                text,
+                data_dir=data_dir,
+                source=row_source,
+                hash_match=row_hash_match,
+                fps_adjusted=row_fps_adjusted,
+            ):
                 if db is not None:
                     subtitle_state.record_cached(db, key, state_lang, source="plex", now=now)
                 return _result(
@@ -915,7 +1121,14 @@ def ensure_household_subtitle(
                     language=code,
                     source="plex",
                     configured=configured,
-                    track=cached_track_row(key, code),
+                    track=cached_track_row(
+                        key,
+                        code,
+                        data_dir=data_dir,
+                        source=row_source,
+                        hash_match=row_hash_match,
+                        fps_adjusted=row_fps_adjusted,
+                    ),
                 )
 
     if not configured:
@@ -977,7 +1190,17 @@ def ensure_household_subtitle(
     text = str(found.get("text") or "")
     if text:
         code = str(found.get("language") or state_lang)
-        if write_cached(key, code, text, data_dir=data_dir):
+        hash_match = bool(found.get("hash_match"))
+        fps_adjusted = normalize_fps_adjusted(found.get("fps_adjusted"))
+        if write_cached(
+            key,
+            code,
+            text,
+            data_dir=data_dir,
+            source="opensubtitles",
+            hash_match=hash_match,
+            fps_adjusted=fps_adjusted,
+        ):
             if db is not None:
                 subtitle_state.record_cached(db, key, state_lang, source="opensubtitles", now=now)
             result = _result(
@@ -988,7 +1211,14 @@ def ensure_household_subtitle(
                 source="opensubtitles",
                 configured=True,
                 called=True,
-                track=cached_track_row(key, code),
+                track=cached_track_row(
+                    key,
+                    code,
+                    data_dir=data_dir,
+                    source="opensubtitles",
+                    hash_match=hash_match,
+                    fps_adjusted=fps_adjusted,
+                ),
             )
             remaining = found.get("remaining")
             if remaining is not None and int(remaining) <= 0:

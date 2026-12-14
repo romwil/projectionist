@@ -1,19 +1,25 @@
 import { useEffect, useRef, useState } from "react";
-import { Navigate, useLocation } from "react-router-dom";
+import { Link, Navigate, useLocation } from "react-router-dom";
 import {
   changePassword,
   getAuthMe,
+  getCurators,
   getEngagementSummary,
   getFeatures,
   linkPlexAccount,
+  getPersona,
   patchAuthMe,
   pollPlexPinLogin,
   signOutEverywhere,
   startPlexPinLogin,
   uploadAuthAvatar,
+  type CuratorsRosterResponse,
 } from "../../api/client";
 import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
 import SettingsPanel from "../../components/settings/SettingsPanel";
+import KitRow from "../../components/kit/KitRow";
+import { resolveProfileCuratorView } from "../../lib/curatorSettings";
+import { toast } from "../../lib/toast";
 import { householdPlaybackRedirect } from "../../lib/householdPlaybackRedirect.js";
 import WeatherLocationPicker from "../../components/weather/WeatherLocationPicker";
 import UserAvatar from "../../components/UserAvatar";
@@ -35,9 +41,9 @@ const FONT_OPTIONS = [
 ];
 
 const THEME_OPTIONS = [
-  { value: "lights_up", label: "Lights Up" },
   { value: "lights_down", label: "Lights Down" },
-  { value: "system", label: "Match system" },
+  { value: "lights_up", label: "Lights Up" },
+  { value: "system", label: "Match the device" },
 ];
 
 export default function ProfilePage() {
@@ -73,6 +79,25 @@ export default function ProfilePage() {
   const [defaultPage, setDefaultPage] = useState("explore");
   const [llmConfigured, setLlmConfigured] = useState(true);
   const [engagement, setEngagement] = useState<any>({ loading: true, data: null, error: "" });
+  const [curator, setCurator] = useState<{ curator_name?: string; persona_identity?: string } | null>(null);
+  const [curatorRoster, setCuratorRoster] = useState<CuratorsRosterResponse | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getPersona()
+      .then((row: any) => {
+        if (!cancelled) setCurator(row || null);
+      })
+      .catch(() => {});
+    getCurators()
+      .then((roster) => {
+        if (!cancelled) setCuratorRoster(roster || null);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     getAuthMe()
@@ -200,29 +225,43 @@ export default function ProfilePage() {
     }
   }
 
-  async function handleSave(event: any) {
-    event.preventDefault();
+  async function savePreferredName() {
+    const next = preferredName.trim();
+    if (!user || next === String(user.preferred_name || "").trim()) return;
     setSaving(true);
-    setStatus(null);
     try {
-      const result = await patchAuthMe({
-        preferred_name: preferredName,
-        ui_font_size: fontSize,
-        ui_theme: uiTheme,
-      });
+      const result = await patchAuthMe({ preferred_name: next });
       setUser(result.user);
       setPreferredName(result.user?.preferred_name || "");
-      const nextFont = normalizeUiFontSize(result.user?.ui_font_size);
-      setFontSize(nextFont);
-      applyUiFontSize(nextFont);
+      toast({ id: "settings-saved", text: "Saved", tone: "success", testId: "settings-saved-toast" });
+    } catch (error: unknown) {
+      toast({ text: (error as { message?: string }).message || "Could not save your name.", tone: "error" });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  /** Look and text size save on their own (settings-admin.md: no Save buttons). */
+  async function saveLook(patch: { ui_theme?: string; ui_font_size?: string }) {
+    if (patch.ui_theme) {
+      setUiTheme(patch.ui_theme);
+      applyUiTheme(patch.ui_theme);
+    }
+    if (patch.ui_font_size) {
+      setFontSize(patch.ui_font_size);
+      applyUiFontSize(patch.ui_font_size);
+    }
+    try {
+      const result = await patchAuthMe(patch);
       const nextTheme = normalizeUiTheme(result.user?.ui_theme);
       setUiTheme(nextTheme);
       applyUiTheme(nextTheme);
-      setStatus({ type: "success", message: "Profile saved." });
+      const nextFont = normalizeUiFontSize(result.user?.ui_font_size);
+      setFontSize(nextFont);
+      applyUiFontSize(nextFont);
+      toast({ id: "settings-saved", text: "Saved", tone: "success", testId: "settings-saved-toast" });
     } catch (error: unknown) {
-      setStatus({ type: "error", message: (error as { message?: string }).message || "Could not save." });
-    } finally {
-      setSaving(false);
+      toast({ text: (error as { message?: string }).message || "Could not save.", tone: "error" });
     }
   }
 
@@ -321,31 +360,43 @@ export default function ProfilePage() {
     );
   }
 
+  const roleLabel = user.role === "owner" ? "Owner" : user.is_youth ? "Youth" : "Member";
+  const signInLabel = user.plex_linked || user.plex_username ? "Plex linked" : user.email || "";
+  const profileCurator = resolveProfileCuratorView({
+    user,
+    roster: curatorRoster,
+    householdPersona: curator,
+  });
+
   return (
     <div className="settings-stack" data-testid="settings-profile">
       <SettingsPageHeader title="Profile" testId="settings-profile-header">
-        How you appear to Projectionist. Preferred name is what the curator calls you in chat.
+        Your name, look and sign-in.
       </SettingsPageHeader>
 
-      <SettingsPanel title="Identity" testId="settings-profile-identity">
-        <div className="settings-identity">
-          <UserAvatar
-            user={user}
-            className="settings-avatar"
-            fallbackClassName="settings-avatar settings-avatar-fallback"
-            cacheBust={avatarBust}
-          />
-          <div>
-            <p className="settings-identity-name">{user.display_name}</p>
-            {user.email ? <p className="settings-identity-meta">{user.email}</p> : null}
-            <p className="settings-identity-meta">Role · {user.role}</p>
-            {user.is_youth ? (
-              <p className="settings-identity-meta" data-testid="youth-mode-badge">
-                Youth mode · the owner can review curator notes saved since Youth mode started. Older
-                memory stays private.
-              </p>
-            ) : null}
-            <div className="settings-avatar-actions">
+      <div className="profile-grid">
+        <div className="profile-main">
+          <section className="kit-card kit-card--rows" aria-label="You">
+            <div className="kit-row profile-identity" data-testid="settings-profile-identity">
+              <UserAvatar
+                user={user}
+                className="settings-avatar"
+                fallbackClassName="settings-avatar settings-avatar-fallback"
+                cacheBust={avatarBust}
+              />
+              <div className="kit-row-copy">
+                <p className="profile-identity-name">{user.display_name}</p>
+                <p className="kit-row-desc">
+                  {roleLabel}
+                  {signInLabel ? ` · ${signInLabel}` : ""}
+                </p>
+                {user.is_youth ? (
+                  <p className="kit-row-desc" data-testid="youth-mode-badge">
+                    Youth mode · the owner can review curator notes saved since Youth mode started. Older
+                    memory stays private.
+                  </p>
+                ) : null}
+              </div>
               <input
                 ref={avatarInputRef}
                 type="file"
@@ -359,176 +410,172 @@ export default function ProfilePage() {
                 className="ghost"
                 data-testid="avatar-upload-button"
                 disabled={uploadingAvatar}
+                title="JPEG, PNG, WebP or GIF, up to 2 MB"
                 onClick={() => avatarInputRef.current?.click()}
               >
-                {uploadingAvatar ? "Uploading…" : "Upload photo"}
+                {uploadingAvatar ? "Uploading…" : "Change photo"}
               </button>
-              <span className="field-help">
-                JPEG, PNG, WebP, or GIF · max 2MB. Overrides a broken Plex avatar.
-              </span>
             </div>
-          </div>
-        </div>
-      </SettingsPanel>
 
-      <form className="settings-form" onSubmit={handleSave}>
-        <SettingsPanel title="Chat name" testId="settings-profile-name">
-          <label>
-            <span>Preferred name</span>
-            <input
-              type="text"
-              data-testid="preferred-name-input"
-              value={preferredName}
-              maxLength={80}
-              placeholder={user.display_name || "How should we address you?"}
-              onChange={(event) => setPreferredName(event.target.value)}
-            />
-            <span className="field-help">
-              Falls back to your Plex display name when empty. Separate from server admin identity.
-            </span>
-          </label>
-        </SettingsPanel>
+            <KitRow
+              title="Name"
+              description="How the household and your curator see you"
+              testId="settings-profile-name"
+            >
+              <input
+                type="text"
+                className="profile-name-input"
+                aria-label="Name"
+                data-testid="preferred-name-input"
+                value={preferredName}
+                maxLength={80}
+                placeholder={user.display_name || "How should we address you?"}
+                onChange={(event) => setPreferredName(event.target.value)}
+                onBlur={() => void savePreferredName()}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") (event.target as HTMLInputElement).blur();
+                }}
+              />
+            </KitRow>
 
-        <SettingsPanel
-          title="Weather place"
-          lead="Used by the Weather Channel. The household default applies until you save a place."
-          testId="settings-weather-place"
-        >
-          <WeatherLocationPicker
-            savedPlace={user.weather_place || ""}
-            source={user.weather_place && user.weather_lat != null ? "profile" : "household"}
-            householdPlace=""
-            onSaved={(next) => {
-              if (next) setUser((prev: any) => ({ ...(prev || {}), ...next }));
-            }}
-          />
-        </SettingsPanel>
+            <KitRow
+              title="Look"
+              description="Lights Down is the dark theater; Lights Up for daytime"
+              testId="ui-theme-fieldset"
+            >
+              <div className="kit-segment" role="radiogroup" aria-label="Look">
+                {THEME_OPTIONS.map((option) => (
+                  <label key={option.value} className="kit-chip">
+                    <input
+                      type="radio"
+                      name="ui-theme"
+                      value={option.value}
+                      checked={uiTheme === option.value}
+                      data-testid={`ui-theme-${option.value}`}
+                      onChange={() => void saveLook({ ui_theme: option.value })}
+                    />
+                    {option.label}
+                  </label>
+                ))}
+              </div>
+            </KitRow>
 
-        <SettingsPanel
-          title="Appearance"
-          lead="Lights Up is gallery paper; Lights Down is the cinema chamber. Match system follows your OS preference."
-          testId="ui-theme-fieldset"
-        >
-          <div
-            className="settings-ui-theme-options"
-            role="radiogroup"
-            aria-label="Appearance theme"
+            <KitRow title="Text size" description="Scales text across Projectionist" testId="font-size-fieldset">
+              <div className="kit-segment" role="radiogroup" aria-label="Text size">
+                {FONT_OPTIONS.map((option) => (
+                  <label key={option.value} className="kit-chip">
+                    <input
+                      type="radio"
+                      name="ui-font-size"
+                      value={option.value}
+                      checked={fontSize === option.value}
+                      data-testid={`font-size-${option.value}`}
+                      onChange={() => void saveLook({ ui_font_size: option.value })}
+                    />
+                    {option.label}
+                  </label>
+                ))}
+              </div>
+            </KitRow>
+
+            <KitRow
+              title="Opens to"
+              description={
+                llmConfigured
+                  ? "Where Projectionist opens after you sign in"
+                  : "Where Projectionist opens after you sign in. Chat needs a language model first."
+              }
+              testId="default-page-fieldset"
+            >
+              <div className="kit-segment" role="radiogroup" aria-label="Default page">
+                {[
+                  { value: "auto", label: "Auto" },
+                  { value: "chat", label: "Chat" },
+                  { value: "explore", label: "Explore" },
+                ].map((option) => (
+                  <label key={option.value} className="kit-chip">
+                    <input
+                      type="radio"
+                      name="default-page"
+                      value={option.value}
+                      checked={defaultPage === option.value}
+                      data-testid={`default-page-${option.value}`}
+                      onChange={() => handleDefaultPageChange(option.value)}
+                    />
+                    {option.label}
+                  </label>
+                ))}
+              </div>
+            </KitRow>
+
+            <KitRow
+              title="Pause when in the background"
+              description="Pause the picture when you switch away from Projectionist. This browser only."
+              testId="playback-prefs-fieldset"
+            >
+              <label className="kit-switch">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  aria-label="Pause when in the background"
+                  checked={pauseWhenBackgrounded}
+                  data-testid="pause-when-backgrounded"
+                  onChange={(event) => {
+                    const next = event.target.checked;
+                    setPauseWhenBackgrounded(next);
+                    persistPauseWhenBackgrounded(next);
+                    toast({ id: "settings-saved", text: "Saved", tone: "success", testId: "settings-saved-toast" });
+                  }}
+                />
+                <span className="kit-switch-track" aria-hidden="true" />
+              </label>
+            </KitRow>
+          </section>
+
+          <SettingsPanel
+            title="Weather place"
+            lead="Used by the Weather Channel. The household default applies until you save a place."
+            testId="settings-weather-place"
           >
-            {THEME_OPTIONS.map((option) => (
-              <label
-                key={option.value}
-                className={`settings-theme-option ${uiTheme === option.value ? "selected" : ""}`}
-              >
-                <input
-                  type="radio"
-                  name="ui-theme"
-                  value={option.value}
-                  checked={uiTheme === option.value}
-                  data-testid={`ui-theme-${option.value}`}
-                  onChange={() => {
-                    setUiTheme(option.value);
-                    applyUiTheme(option.value);
-                  }}
-                />
-                <span>{option.label}</span>
-              </label>
-            ))}
-          </div>
-        </SettingsPanel>
-
-        <SettingsPanel
-          title="Default page"
-          lead={
-            llmConfigured
-              ? "Where Projectionist opens after you sign in. Explore is the product default."
-              : "Where Projectionist opens after you sign in. Explore is home; Chat needs a language model before it can answer."
-          }
-          testId="default-page-fieldset"
-        >
-          <div className="settings-default-page-options" role="radiogroup" aria-label="Default page">
-            {[
-              { value: "auto", label: "Auto", help: "Explore (product default)" },
-              { value: "chat", label: "Chat" },
-              { value: "explore", label: "Explore" },
-            ].map((option) => (
-              <label
-                key={option.value}
-                className={`settings-theme-option ${defaultPage === option.value ? "selected" : ""}`}
-              >
-                <input
-                  type="radio"
-                  name="default-page"
-                  value={option.value}
-                  checked={defaultPage === option.value}
-                  data-testid={`default-page-${option.value}`}
-                  onChange={() => handleDefaultPageChange(option.value)}
-                />
-                <span>
-                  {option.label}
-                  {option.help ? <span className="field-help"> · {option.help}</span> : null}
-                </span>
-              </label>
-            ))}
-          </div>
-        </SettingsPanel>
-
-        <SettingsPanel
-          title="Text size"
-          lead="Scales UI text across Projectionist. Default is medium."
-          testId="font-size-fieldset"
-        >
-          <div className="settings-font-size-options" role="radiogroup" aria-label="Text size">
-            {FONT_OPTIONS.map((option) => (
-              <label
-                key={option.value}
-                className={`settings-font-option ${fontSize === option.value ? "selected" : ""}`}
-              >
-                <input
-                  type="radio"
-                  name="ui-font-size"
-                  value={option.value}
-                  checked={fontSize === option.value}
-                  data-testid={`font-size-${option.value}`}
-                  onChange={() => {
-                    setFontSize(option.value);
-                    applyUiFontSize(option.value);
-                  }}
-                />
-                <span>{option.label}</span>
-              </label>
-            ))}
-          </div>
-        </SettingsPanel>
-
-        <SettingsPanel
-          title="Playback"
-          lead="Play keeps going when you switch Mac Spaces or hide the tab. Turn this on only if you want the reel to pause whenever Projectionist is in the background."
-          testId="playback-prefs-fieldset"
-        >
-          <label className="settings-toggle-row">
-            <input
-              type="checkbox"
-              checked={pauseWhenBackgrounded}
-              data-testid="pause-when-backgrounded"
-              onChange={(event) => {
-                const next = event.target.checked;
-                setPauseWhenBackgrounded(next);
-                persistPauseWhenBackgrounded(next);
+            <WeatherLocationPicker
+              savedPlace={user.weather_place || ""}
+              source={user.weather_place && user.weather_lat != null ? "profile" : "household"}
+              householdPlace=""
+              onSaved={(next) => {
+                if (next) setUser((prev: any) => ({ ...(prev || {}), ...next }));
               }}
             />
-            <span>Pause when backgrounded</span>
-          </label>
-          <span className="field-help">
-            Stored in this browser only (`projectionist.pause_when_backgrounded`). Off by default.
-          </span>
-        </SettingsPanel>
-
-        <div className="settings-actions">
-          <button type="submit" data-testid="preferred-name-save" disabled={saving}>
-            {saving ? "Saving…" : "Save profile"}
-          </button>
+          </SettingsPanel>
         </div>
-      </form>
+
+        <aside className="profile-aside">
+          <section className="kit-card profile-curator" data-testid="settings-profile-curator">
+            <p className="profile-aside-label">Your curator</p>
+            <div className="profile-curator-head">
+              <span
+                className={`profile-curator-initial cur-tone--${profileCurator.tone}`}
+                aria-hidden="true"
+              >
+                {profileCurator.initial}
+              </span>
+              <div>
+                <p className="profile-curator-name">{profileCurator.name}</p>
+                {profileCurator.subtitle ? (
+                  <p className="kit-row-desc">{profileCurator.subtitle}</p>
+                ) : null}
+              </div>
+            </div>
+            <p className="profile-curator-note">{profileCurator.note}</p>
+            <Link
+              to="/settings/curator"
+              className="ghost profile-curator-change"
+              data-testid="profile-curator-change"
+            >
+              {user.is_youth ? "View curator" : "Change curator"}
+            </Link>
+          </section>
+        </aside>
+      </div>
 
       {status ? (
         <p

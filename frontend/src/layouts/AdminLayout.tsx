@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, NavLink, Navigate, Outlet, useNavigate } from "react-router-dom";
+import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { listMediaIssues, listNotifications } from "../api/client";
 import { applyAuthSnapshot, loadAuthSnapshot } from "../lib/authGate.js";
 import PrimaryTopbar from "../components/PrimaryTopbar";
@@ -41,6 +41,8 @@ export default function AdminLayout() {
   const [allowed, setAllowed] = useState(false);
   const [wizardMode, setWizardMode] = useState(false);
   const [appNavOpen, setAppNavOpen] = useState(false);
+  // Below 1024px the sidebar becomes a select-style menu at the top (design/specs/admin.md).
+  const location = useLocation();
   const [openIssues, setOpenIssues] = useState<number | null>(null);
   const [inboxUnreadCount, setInboxUnreadCount] = useState(0);
   const [uiTheme, setUiTheme] = useState(() => loadStoredUiTheme());
@@ -109,6 +111,11 @@ export default function AdminLayout() {
   }, [uiTheme]);
 
   const badgeValue = { openIssues };
+  const groups = adminNavGroups({ multiUserEnabled, seerrEnabled }) as AdminNavGroup[];
+  const currentLink = groups
+    .flatMap((group) => group.links)
+    .filter((link) => location.pathname === link.to || location.pathname.startsWith(`${link.to}/`))
+    .sort((a, b) => b.to.length - a.to.length)[0];
 
   if (!ready) {
     return (
@@ -160,13 +167,33 @@ export default function AdminLayout() {
             onThemeChange={setUiTheme}
             adminBadges={badgeValue as never} // PrimaryTopbar still infers adminBadges as null
           />
+          <header className="admin-section-menu" data-testid="admin-section-menu">
+            <label htmlFor="admin-section-select" className="sr-only">
+              Admin section
+            </label>
+            <select
+              id="admin-section-select"
+              value={currentLink?.to || ""}
+              data-testid="admin-section-select"
+              onChange={(event) => {
+                if (event.target.value) navigate(event.target.value);
+              }}
+            >
+              {currentLink ? null : <option value="">Admin</option>}
+              {groups.map((group) => (
+                <optgroup key={group.id} label={group.label}>
+                  {group.links.map((item) => (
+                    <option key={item.id} value={item.to}>
+                      {item.label}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </header>
           <aside className="admin-rail" id="admin-nav" data-testid="admin-rail">
-            <div className="admin-rail-brand">
-              <p className="eyebrow">Projectionist</p>
-              <h1 className="admin-rail-title">Admin</h1>
-            </div>
             <nav className="admin-rail-nav" aria-label="Admin sections">
-              {(adminNavGroups({ multiUserEnabled, seerrEnabled }) as AdminNavGroup[]).map((group, groupIndex) => (
+              {groups.map((group) => (
                 <section
                   key={group.id}
                   className={`admin-rail-group admin-rail-group-${group.id.replace(/^heading-/, "")}`}
@@ -175,9 +202,6 @@ export default function AdminLayout() {
                     ? { "aria-label": group.label }
                     : { "aria-labelledby": `admin-rail-${group.id}` })}
                 >
-                  {groupIndex > 0 ? (
-                    <hr className="admin-rail-group-rule" data-testid={`admin-nav-rule-${group.id}`} />
-                  ) : null}
                   <div className="admin-rail-group-band">
                     {group.hideHeading ? null : (
                       <p
@@ -203,12 +227,7 @@ export default function AdminLayout() {
                             }
                             data-testid={`admin-nav-${item.id}`}
                           >
-                            <span className="admin-rail-link-text">
-                              <span>{item.label}</span>
-                              {item.subtitle ? (
-                                <span className="admin-rail-link-subtitle">{item.subtitle}</span>
-                              ) : null}
-                            </span>
+                            <span className="admin-rail-link-text">{item.label}</span>
                             {showBadge ? (
                               <span
                                 className="admin-rail-badge"
@@ -223,11 +242,6 @@ export default function AdminLayout() {
                       })}
                     </div>
                   </div>
-                  {group.subtitle ? (
-                    <p className="admin-rail-group-note" data-testid={`admin-nav-${group.id}-note`}>
-                      {group.subtitle}
-                    </p>
-                  ) : null}
                 </section>
               ))}
             </nav>

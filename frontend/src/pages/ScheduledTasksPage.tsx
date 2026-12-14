@@ -46,6 +46,7 @@ import {
 } from "../lib/scheduledTasks.js";
 import { TASK_VIEWS, resolveTaskView, taskCatchupShortlist } from "../lib/ownerOps.js";
 import { useConfirmModal } from "../hooks/useConfirmModal";
+import StatusPill, { type StatusTone } from "../components/kit/StatusPill";
 
 const POLL_IDLE_MS = 5000;
 const POLL_ACTIVE_MS = 1200;
@@ -62,6 +63,47 @@ function readStoredSortMode() {
     /* private mode */
   }
   return TASK_SORT_MODES.next_run;
+}
+
+const TASK_ICONS: Array<[RegExp, string]> = [
+  [/sync|scan|index/, "sync"],
+  [/live|channel|lineup/, "live_tv"],
+  [/subtitle/, "subtitles"],
+  [/letter|newsletter|digest|mail|whisper/, "mail"],
+  [/backup/, "backup"],
+  [/thumb|poster|artwork|image/, "image"],
+  [/knowledge|taxonomy|tag|keyword/, "auto_awesome"],
+];
+
+/** The task's icon in the table (design/boards/settings-admin/admin-tasks). */
+function taskIcon(name: string): string {
+  const key = String(name || "").toLowerCase();
+  for (const [pattern, icon] of TASK_ICONS) if (pattern.test(key)) return icon;
+  return "schedule";
+}
+
+/** The status pill: Running, OK, Off, or what went wrong. */
+function taskPill(task: any): { tone: StatusTone; label: string } {
+  if (isTaskRunning(task)) return { tone: "warn", label: "Running" };
+  if (task.quarantine?.is_quarantined) {
+    return { tone: "err", label: shortTaskError(task.quarantine?.last_error) || "Paused after errors" };
+  }
+  if (!task.enabled) return { tone: "mut", label: "Off" };
+  const status = String(task.last_status || "").toLowerCase();
+  if (status === "failed" || status === "error") {
+    return { tone: "err", label: shortTaskError(task.last_error || task.last_run_summary_line) || "Didn't finish" };
+  }
+  if (!status) return { tone: "mut", label: "Not run yet" };
+  return { tone: "ok", label: summarizeLastStatus(task.last_status) };
+}
+
+function shortTaskError(raw: unknown): string {
+  const line = String(raw || "")
+    .split("\n")
+    .map((part) => part.trim())
+    .find(Boolean);
+  if (!line || /traceback/i.test(line)) return "";
+  return line.length > 48 ? `${line.slice(0, 47)}…` : line;
 }
 
 export default function ScheduledTasksPage() {
@@ -626,10 +668,12 @@ export default function ScheduledTasksPage() {
 
   return (
     <div className="scheduled-tasks-page" data-testid="scheduled-tasks-page">
-      <header className="dash-header">
+      <header className="dash-header settings-page-header">
         <div>
-          <p className="eyebrow">Admin</p>
-          <h2 className="dash-title">Scheduled Tasks</h2>
+          <h2 className="settings-page-title">Tasks</h2>
+          <p className="settings-page-lead">
+            What runs in the background, when, and how it went. The same list as Activity in the bell.
+          </p>
           <p className="status status-secondary">
             Idle scheduler {idle ? "is idle" : "is waiting for idle"}
             {running ? ` · running ${taskDisplayName(running)}` : ""}
@@ -760,36 +804,21 @@ export default function ScheduledTasksPage() {
               {sortHint}
             </p>
             <div className="user-management-table-wrap scheduled-tasks-table-wrap">
-              <table
-                className="user-management-table scheduled-tasks-table"
-                data-testid="scheduled-tasks-table"
-              >
-                <colgroup>
-                  <col className="scheduled-tasks-col-task" />
-                  <col className="scheduled-tasks-col-cadence" />
-                  <col className="scheduled-tasks-col-status" />
-                  <col className="scheduled-tasks-col-next" />
-                  <col className="scheduled-tasks-col-last" />
-                  <col className="scheduled-tasks-col-duration" />
-                  <col className="scheduled-tasks-col-actions" />
-                </colgroup>
+              <table className="kit-table scheduled-tasks-table" data-testid="scheduled-tasks-table">
                 <thead>
                   <tr>
                     <th>Task</th>
-                    <th>Cadence</th>
-                    <th>Status</th>
-                    <th>Next run</th>
                     <th>Last run</th>
-                    <th>Duration</th>
+                    <th>Status</th>
                     <th>
-                      <span className="sr-only">Actions</span>
+                      <span className="sr-only">Action</span>
                     </th>
                   </tr>
                 </thead>
                 <tbody>
                   {!visibleItems.length ? (
                     <tr data-testid="tasks-catchup-empty">
-                      <td colSpan={7} className="scheduled-task-meta">
+                      <td colSpan={4} className="scheduled-task-meta">
                         Nothing to catch up on. Every task ran cleanly — open All tasks for the full schedule.
                       </td>
                     </tr>
@@ -801,10 +830,9 @@ export default function ScheduledTasksPage() {
                     const nextRunLabel = formatTaskNextRun(task, nowTick);
                     const lastRunLabel = formatTaskLastRun(task);
                     const lastRunDetail = formatTaskLastRunDetail(task);
-                    const lastRunTitle = lastRunDetail
-                      ? `${lastRunLabel} · ${lastRunDetail}`
-                      : lastRunLabel;
-                    const enableLabel = task.enabled ? "Disable" : "Enable";
+                    const pill = taskPill(task);
+                    const running = isTaskRunning(task);
+                    const quarantined = Boolean(task.quarantine?.is_quarantined);
                     return (
                       <tr
                         key={task.name}
@@ -813,93 +841,51 @@ export default function ScheduledTasksPage() {
                         onClick={() => handleSelect(task.name)}
                       >
                         <td>
-                          <div className="scheduled-task-name">{taskDisplayName(task.name)}</div>
-                          <details
-                            className="config-advanced-details scheduled-task-id-details"
-                            data-testid={`scheduled-task-id-${task.name}`}
-                            onClick={(event) => event.stopPropagation()}
-                          >
-                            <summary>Advanced</summary>
-                            <code className="scheduled-task-id" title={task.name}>
-                              {task.name}
-                            </code>
-                          </details>
-                        </td>
-                        <td>{formatInterval(task.run_interval_seconds)}</td>
-                        <td>
-                          <span className={`scheduled-task-pill tone-${tone}`}>
-                            {isTaskRunning(task)
-                              ? "Running"
-                              : task.quarantine?.is_quarantined
-                                ? "Quarantined"
-                                : task.enabled
-                                  ? summarizeLastStatus(task.last_status)
-                                  : "Disabled"}
-                          </span>
-                        </td>
-                        <td data-testid={`task-next-run-${task.name}`}>
-                          <span className="scheduled-task-cell-truncate" title={nextRunLabel}>
-                            {nextRunLabel}
-                          </span>
+                          <div className="scheduled-task-cell">
+                            <span className="scheduled-task-icon material-symbols-outlined" aria-hidden="true">
+                              {pill.tone === "err" ? "error" : taskIcon(task.name)}
+                            </span>
+                            <div className="scheduled-task-copy">
+                              <div className="scheduled-task-name">{taskDisplayName(task.name)}</div>
+                              <div className="scheduled-task-meta" title={`Next: ${nextRunLabel}`}>
+                                {formatInterval(task.run_interval_seconds)}
+                              </div>
+                            </div>
+                          </div>
                         </td>
                         <td data-testid={`task-last-run-${task.name}`}>
-                          <div className="scheduled-task-cell-truncate" title={lastRunTitle}>
-                            {lastRunLabel}
+                          <div className="scheduled-task-cell-truncate" title={lastRunDetail || lastRunLabel}>
+                            {running ? "Running" : lastRunLabel}
                           </div>
-                          {lastRunDetail ? (
-                            <div className="scheduled-task-meta scheduled-task-cell-truncate" title={lastRunDetail}>
-                              {lastRunDetail}
-                            </div>
-                          ) : null}
                         </td>
-                        <td>{formatDurationMs(task.last_duration_ms)}</td>
                         <td>
-                          <div
-                            className="scheduled-task-row-actions"
-                            onClick={(event) => event.stopPropagation()}
-                          >
+                          <StatusPill tone={pill.tone}>{pill.label}</StatusPill>
+                        </td>
+                        <td className="scheduled-task-action" onClick={(event) => event.stopPropagation()}>
+                          {running ? null : quarantined || pill.tone === "err" ? (
                             <button
                               type="button"
-                              className="scheduled-task-icon-btn"
-                              disabled={busy || isTaskRunning(task) || Boolean(running)}
+                              className="ghost"
+                              disabled={busy || Boolean(running)}
+                              data-testid={`reset-task-${task.name}`}
+                              onClick={() =>
+                                quarantined ? handleResetQuarantine(task.name) : handleRun(task.name)
+                              }
+                            >
+                              Retry
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="ghost"
+                              disabled={busy || Boolean(running) || !task.enabled}
                               data-testid={`run-task-${task.name}`}
                               aria-label={`Run now: ${taskDisplayName(task.name)}`}
-                              title="Run now"
                               onClick={() => handleRun(task.name)}
                             >
-                              <span className="material-symbols-outlined" aria-hidden="true">
-                                play_arrow
-                              </span>
+                              Run now
                             </button>
-                            <button
-                              type="button"
-                              className="scheduled-task-icon-btn"
-                              disabled={busy}
-                              data-testid={`toggle-task-${task.name}`}
-                              aria-label={`${enableLabel}: ${taskDisplayName(task.name)}`}
-                              title={enableLabel}
-                              onClick={() => handleToggleEnabled(task)}
-                            >
-                              <span className="material-symbols-outlined" aria-hidden="true">
-                                {task.enabled ? "toggle_on" : "toggle_off"}
-                              </span>
-                            </button>
-                            {task.quarantine?.is_quarantined ? (
-                              <button
-                                type="button"
-                                className="scheduled-task-icon-btn"
-                                disabled={busy}
-                                data-testid={`reset-task-${task.name}`}
-                                aria-label={`Reset quarantine: ${taskDisplayName(task.name)}`}
-                                title="Reset quarantine"
-                                onClick={() => handleResetQuarantine(task.name)}
-                              >
-                                <span className="material-symbols-outlined" aria-hidden="true">
-                                  restart_alt
-                                </span>
-                              </button>
-                            ) : null}
-                          </div>
+                          )}
                         </td>
                       </tr>
                     );

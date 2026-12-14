@@ -27,7 +27,7 @@ Prerolls already play before films. Those 10–60 seconds are free time: the ser
 ## Done when
 
 - With prerolls on, a film plays the preroll and starts with no visible wait on web and Apple TV.
-- *Marriage Story* on the library path starts at preroll end, or within a few seconds of it, instead of timing out.
+- *Example 4K Film* on the library path starts at preroll end, or within a few seconds of it, instead of timing out.
 - Back during the preroll leaves no ffmpeg or Plex transcode running (checked in Plex's sessions and the process list).
 - Session records show `ready_at_handoff` for a QA sample.
 - The fixture test covers preroll + film hand-off with a slowed source.

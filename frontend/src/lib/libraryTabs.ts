@@ -46,3 +46,27 @@ export function libraryShelvesDetailPath(listId: string) {
 export function libraryCollectionsDetailPath(listId: string) {
   return `/library/collections/${encodeURIComponent(String(listId))}`;
 }
+
+/**
+ * "New look" Library tabs (design/specs/library.md). Browse opens first and
+ * Saved curator responses is a tab, not a link. Old links keep working:
+ * `?tab=watchlist` still lands on My list, and `/library/saved` stays a page.
+ */
+export const LIBRARY_TABS_NEW = [
+  { id: "browse", label: "Browse", testId: "library-tab-browse" },
+  { id: "watchlist", label: "My list", testId: "library-tab-watchlist" },
+  { id: "shelves", label: "Shelves", testId: "library-tab-shelves" },
+  { id: "collections", label: "Collections", testId: "library-tab-collections" },
+  { id: "saved", label: "Saved", testId: "library-tab-saved" },
+];
+
+export const DEFAULT_LIBRARY_TAB_NEW = "browse";
+
+const TAB_IDS_NEW = new Set(LIBRARY_TABS_NEW.map((tab) => tab.id));
+
+export function parseLibraryTabNew(searchParams: JsParam) {
+  const raw = String(searchParams?.get?.(LIBRARY_TAB_PARAM) || "")
+    .trim()
+    .toLowerCase();
+  return TAB_IDS_NEW.has(raw) ? raw : DEFAULT_LIBRARY_TAB_NEW;
+}

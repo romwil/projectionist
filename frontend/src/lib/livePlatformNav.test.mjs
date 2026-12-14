@@ -15,7 +15,8 @@ describe("live platform nav", () => {
   it("mounts in-app /live in AppShell so guide uses the shared primary nav", () => {
     const page = source("pages/LivePage.tsx");
     const shell = source("layouts/AppShell.tsx");
-    const topbar = source("components/PrimaryTopbar.tsx");
+    const topbar = source("components/ShellTopbar.tsx");
+    const primaryTopbar = source("components/PrimaryTopbar.tsx");
 
     assert.match(page, /import AppShell from "\.\.\/layouts\/AppShell"/);
     assert.match(page, /function LivePlatformFrame/);
@@ -26,7 +27,9 @@ describe("live platform nav", () => {
     assert.doesNotMatch(page, /data-testid="live-back-chat"/);
 
     assert.match(shell, /<PrimaryTopbar/);
-    assert.match(topbar, /buildPrimaryNavItems/);
+    assert.match(primaryTopbar, /<ShellTopbar/);
+    assert.doesNotMatch(primaryTopbar, /useNewLook|ClassicTopbar/);
+    assert.match(topbar, /buildShellNav/);
     assert.match(topbar, /data-testid="projectionist-brand"|<ProjectionistBrand/);
     assert.match(topbar, /data-testid="app-topbar-peers"/);
 
@@ -37,10 +40,11 @@ describe("live platform nav", () => {
       liveChannelsReady: true,
     });
     const byId = Object.fromEntries(peers.map((item) => [item.id, item]));
-    assert.equal(byId.chat.testId, "topbar-chat-link");
+    assert.equal(byId.chat.testId, "topbar-ask-link");
     assert.equal(byId.explore.testId, "topbar-explore-link");
     assert.equal(byId.search.testId, "topbar-search-link");
-    assert.equal(byId.chat.label, "Chat");
+    assert.equal(byId.chat.label, "Ask the curator");
+    assert.equal(byId.live.testId, "topbar-live-link");
     assert.equal(byId.explore.label, "Explore");
   });
 });

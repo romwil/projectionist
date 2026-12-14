@@ -1,6 +1,6 @@
 # Product map
 
-Living product truth for Projectionist — positioning, surface map, SWOT, sequenced priorities, and parked Tunarr-era non-goals. Baseline tip: Automat **1.40.1** (trust residuals on **1.40.0** Admin + YIR). Do not reopen Tunarr dual-watch, Phase 6 gift queue, or Tunarr/HDHomeRun orchestration. Live schedule and lineup sources are open again (PRD-007 freeze lifted).
+Living product truth for Projectionist — positioning, surface map, SWOT, sequenced priorities, and parked Tunarr-era non-goals. Baseline tip: production **1.40.1** (trust residuals on **1.40.0** Admin + YIR). Do not reopen Tunarr dual-watch, Phase 6 gift queue, or Tunarr/HDHomeRun orchestration. Live schedule and lineup sources are open again (PRD-007 freeze lifted).
 
 Related: [HELP.md](HELP.md) · [MEDIA_INTELLIGENCE.md](MEDIA_INTELLIGENCE.md) · [DELIGHT-WISHLIST.md](DELIGHT-WISHLIST.md) · [RELEASE.md](RELEASE.md) · [README](../README.md) · [roadmap board](roadmap/README.md) · [EXPERIENCE.md](EXPERIENCE.md)
 
@@ -12,7 +12,7 @@ Related: [HELP.md](HELP.md) · [MEDIA_INTELLIGENCE.md](MEDIA_INTELLIGENCE.md) ·
 
 Runtime watch surfaces: **library Play** (`/watch`) and **native Live** (`/live` + `DATA_DIR/live_lineup.json`). Tunarr is not the Live engine (removed from the running path in **1.37.51+**). Plex Live TV / OTA is the owner's Plex setup — Projectionist does not manage that tuner stack.
 
-**Version truth:** Automat LAN `http://10.10.1.202:8788` is prod version / health / admin UI. `https://projectionist.automat.vip` is member-facing CDN/proxy — **not** version truth. Interactive UI QA is `:8792` only. Never stop smartmap `:8790` or prod `:8788` for QA. Do not resurrect Tunarr orchestration, HDHomeRun attach, or Phase 6 gift-queue tables. See [AUTOMAT.md](ops/AUTOMAT.md).
+**Version truth:** Production LAN `http://<host>:8788` is prod version / health / admin UI. `https://<public-hostname>` is member-facing CDN/proxy — **not** version truth. Interactive UI QA is `:8792` only. Never stop the `:8790` app or prod `:8788` for QA. Do not resurrect Tunarr orchestration, HDHomeRun attach, or Phase 6 gift-queue tables. See [HOST.md](ops/HOST.md).
 
 ---
 

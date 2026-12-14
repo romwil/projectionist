@@ -82,7 +82,7 @@ class PlexEpisodeParsingTests(unittest.TestCase):
 
     def test_parse_video_reads_guid_children_for_external_ids(self) -> None:
         xml = """
-        <Video ratingKey="218935" guid="plex://movie/5d7768374de0ee001fccc04a"
+        <Video ratingKey="900003" guid="plex://movie/5d7768374de0ee001fccc04a"
                title="The 'Burbs" year="1989">
           <Guid id="imdb://tt0096734" />
           <Guid id="tmdb://11974" />

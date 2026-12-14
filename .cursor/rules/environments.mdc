@@ -1,0 +1,41 @@
+---
+description: Maintainer environments (production, QA sidecar, mocked e2e) and the Hub-pull-only production rollout
+alwaysApply: true
+---
+
+# Maintainer environments
+
+Host names, addresses and the public hostname of a maintainer's own install are private and are not in this repo.
+Scripts and agents read them from the environment. Generic notes: [docs/ops/HOST.md](../../docs/ops/HOST.md).
+
+| Variable | Meaning |
+|----------|---------|
+| `PROJECTIONIST_PROD_URL` | Production on the LAN, for example `http://<host>:8788`. Version, health and admin UI truth |
+| `QA_BASE_URL` | The QA sidecar, for example `http://<host>:8792`. Ephemeral, Hub pull only (Path B) |
+| `PROJECTIONIST_DEPLOY_HOST` | The SSH alias of the host that runs the containers |
+
+## Ports (do not invert)
+
+| Port | Use |
+|------|-----|
+| `:8788` | Production. Never test against it |
+| `:8790` | Reserved for another app on the maintainer host. Never bind or stop it |
+| `:8791` / `:8795` | Production / QA lobby theater |
+| `:8792` | QA sidecar, when a campaign is running |
+| `:8799` | Mocked Playwright e2e (see [e2e-port-8788.mdc](e2e-port-8788.mdc)) |
+
+- `localhost:8788` is often an SSH tunnel to production. Never point e2e at it.
+- The public hostname is a proxy. It is not version truth. Check `$PROJECTIONIST_PROD_URL/api/health`.
+
+## Production rollout (only when asked)
+
+```bash
+ssh "$PROJECTIONIST_DEPLOY_HOST" 'cd /mnt/user/appdata/projectionist && ./rollout.sh X.Y.Z'
+curl -s "$PROJECTIONIST_PROD_URL/api/health"
+```
+
+`rollout.sh` is Hub pull-only (synced from `scripts/unraid-rollout.sh`). Never a host `docker build` for production.
+
+## UI verification
+
+Interactive UI QA: [interactive-ui-qa skill](../skills/interactive-ui-qa/SKILL.md) on `$QA_BASE_URL` only. Release order: [release.mdc](release.mdc).

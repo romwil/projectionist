@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useRemovalProgressSession } from "./useRemovalProgressSession.js";
+import { clearTitleDetailCache } from "../lib/titleDetailCache";
 import {
   confirmAction,
   deleteLibraryItems,
@@ -25,6 +26,7 @@ import {
   libraryItemRatingKey,
 } from "../lib/bulkLibraryDelete.js";
 import { canMarkTitleWatched, isTitleWatched } from "../lib/titleDetailExtras.js";
+import { notifyLibraryItemsDeleted } from "../lib/exploreHubCache.js";
 import type {JsonObject, LibraryItem, JsParam} from "../api/types";
 
 function formatLibraryDeleteFailure(errorText: JsParam) {
@@ -191,6 +193,15 @@ export function useTitleDetailInteractions({
       const payload = { notice, detail, result };
       setDeleting(false);
       if (deleted > 0) {
+        // Evict from cached Explore rails and notify any open rails/grids immediately
+        // so deleted cards never linger behind the mini detail drawer or summary modal.
+        // Deleted titles must not paint from the session title cache.
+        clearTitleDetailCache();
+        notifyLibraryItemsDeleted({
+          ratingKeys: [ratingKey],
+          tmdbIds: detail?.tmdb_id != null ? [detail.tmdb_id] : [],
+          mediaType: detail?.media_type,
+        });
         // Refresh lists immediately so Storage Intelligence / browse do not keep
         // stale rows while the removal summary is still open.
         onDeleteSuccess?.(payload);
@@ -257,8 +268,19 @@ export function useTitleDetailInteractions({
     const ratingKey = libraryItemRatingKey(detail);
     if (!ratingKey || watchStatus === "loading") return;
     const nextWatched = !isTitleWatched(detail);
+    const previousViewCount = detail?.view_count;
+    const previousLastViewedAt = detail?.last_viewed_at;
     setWatchStatus("loading");
     setWatchMessage("");
+    setDetail((prev) =>
+      prev
+        ? {
+            ...prev,
+            view_count: nextWatched ? Math.max(1, Number(prev.view_count || 0)) : 0,
+            last_viewed_at: nextWatched ? Math.floor(Date.now() / 1000) : null,
+          }
+        : prev,
+    );
     try {
       const result = await setLibraryItemWatched(ratingKey, nextWatched);
       setDetail((prev) =>
@@ -271,18 +293,17 @@ export function useTitleDetailInteractions({
           : prev,
       );
       setWatchStatus("success");
-      const plexNote =
-        result.plex_synced === false
-          ? result.plex_reason === "plex_not_configured"
-            ? " (local only — Plex not configured)"
-            : result.plex_reason === "plex_error"
-              ? " (local saved; Plex sync failed)"
-              : " (local only)"
-          : "";
-      setWatchMessage(
-        nextWatched ? `Marked as watched${plexNote}.` : `Marked as unwatched${plexNote}.`,
-      );
+      setWatchMessage(nextWatched ? "Marked as watched." : "Marked as unwatched.");
     } catch (err) {
+      setDetail((prev) =>
+        prev
+          ? {
+              ...prev,
+              view_count: previousViewCount,
+              last_viewed_at: previousLastViewedAt,
+            }
+          : prev,
+      );
       setWatchStatus("error");
       setWatchMessage(formatApiError(err) || "Could not update watched state.");
     }

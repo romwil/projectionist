@@ -51,6 +51,12 @@ export function installableCacheDecision(rawUrl, method = "GET", pageOrigin = ""
     || path === "/favicon.svg"
     || path === "/icon-192.png"
     || path === "/icon-512.png"
+    || path === "/favicon.ico"
+    || path === "/favicon-16.png"
+    || path === "/favicon-32.png"
+    || path === "/favicon-48.png"
+    || path === "/apple-touch-icon.png"
+    || path === "/icon-maskable-512.png"
     || STATIC_EXTENSIONS.some((ext) => path.endsWith(ext))
   ) {
     return "static";

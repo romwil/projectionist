@@ -1,0 +1,772 @@
+/* Settings and Admin kit (design/specs/settings-admin.md, boards in
+   design/boards/settings-admin/). The parts every Settings and Admin page is built
+   from: page header, cards (`adm-card`), rows (`adm-row`), switches (`sw`), fields
+   (`fld`), chips (`chip2`), buttons (`btnp` / `btng`), status pills and tables.
+   Existing pages use SettingsPanel / config-panel / SettingsToggle and plain
+   .primary / .ghost buttons, so this maps those onto the board's parts inside
+   both frames. Tokens only. */
+
+/* ── The Settings frame matches the Admin frame (admin.md) ─────────────── */
+.settings-shell {
+  background: var(--bg);
+}
+
+.settings-shell > .settings-rail {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  min-height: calc(100vh - var(--shell-bar-h));
+  width: 220px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 24px 14px;
+  background: color-mix(in srgb, var(--surface) 55%, var(--bg));
+  border-right: 1px solid var(--border-subtle);
+  box-shadow: none;
+}
+
+.settings-shell .settings-rail-brand {
+  display: none;
+}
+
+.settings-shell .settings-rail-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.settings-shell .settings-rail-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-shell .settings-rail-group + .settings-rail-group {
+  margin-top: 22px;
+}
+
+.settings-shell .settings-rail-heading {
+  margin: 0 0 6px;
+  padding: 0 10px;
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.settings-shell .settings-rail-link {
+  display: flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--pj-r2);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.2;
+  color: var(--text);
+  background: none;
+  text-decoration: none;
+}
+
+.settings-shell .settings-rail-link:hover {
+  background: var(--surface-2);
+}
+
+.settings-shell .settings-rail-link.settings-rail-link-active,
+.settings-shell .settings-rail-link.settings-rail-link-active:hover {
+  color: var(--accent-ink);
+  font-weight: 600;
+  background: var(--accent-soft);
+}
+
+.settings-shell .settings-rail-footer {
+  margin-top: 24px;
+  padding: 0 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.settings-shell > .settings-main {
+  padding: 32px 40px 48px 30px;
+}
+
+.settings-shell > .settings-main > * {
+  max-width: 1150px;
+}
+
+/* Page header (Settings and Admin): display H1 and a one-line description (adm-h1, adm-sub). */
+:is(.admin-shell, .settings-shell) .settings-page-header {
+  margin: 0 0 28px;
+}
+
+:is(.admin-shell, .settings-shell) .settings-page-title {
+  margin: 0 0 8px;
+  font-family: var(--pj-font-display);
+  font-weight: 700;
+  font-size: 40px;
+  line-height: 0.98;
+  letter-spacing: 0.005em;
+  color: var(--text);
+}
+
+:is(.admin-shell, .settings-shell) .settings-page-lead {
+  margin: 0;
+  max-width: 80ch;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+/* ── Cards (adm-card) ──────────────────────────────────────────────────── */
+:is(.admin-shell, .settings-shell) .config-panel,
+:is(.admin-shell, .settings-shell) .settings-panel,
+.kit-card {
+  padding: 18px;
+  border: 0;
+  border-radius: var(--pj-r2);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+:is(.admin-shell, .settings-shell) .config-panel-header {
+  margin-bottom: 14px;
+}
+
+:is(.admin-shell, .settings-shell) .config-panel-header :is(h2, h3) {
+  margin: 0 0 4px;
+  font-family: var(--font-body);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--text);
+}
+
+:is(.admin-shell, .settings-shell) .config-panel-lead {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+:is(.admin-shell, .settings-shell) .config-panel-footer {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* ── Rows (adm-row) ────────────────────────────────────────────────────── */
+.kit-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 18px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.kit-row:first-child {
+  border-top: 0;
+}
+
+.kit-row-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.kit-row-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.kit-row-desc {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.kit-card.kit-card--rows {
+  padding: 0;
+}
+
+/* ── Switches (sw): label on the left, a 40×24 switch on the right ─────── */
+:is(.admin-shell, .settings-shell) .settings-switch {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+:is(.admin-shell, .settings-shell) .settings-switch--compact {
+  display: inline-flex;
+  width: auto;
+  gap: 0;
+}
+
+:is(.admin-shell, .settings-shell) .settings-toggle-field--compact {
+  display: inline-flex;
+  align-items: center;
+}
+
+:is(.admin-shell, .settings-shell) .settings-switch-label {
+  flex: 1;
+  min-width: 0;
+}
+
+:is(.admin-shell, .settings-shell) .settings-switch-track {
+  width: 40px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--pj-r-pill);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+:is(.admin-shell, .settings-shell) .settings-switch-track::after {
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  background: var(--muted);
+  box-shadow: none;
+}
+
+:is(.admin-shell, .settings-shell) .settings-switch input:checked + .settings-switch-track {
+  background: var(--accent);
+  box-shadow: none;
+}
+
+:is(.admin-shell, .settings-shell) .settings-switch input:checked + .settings-switch-track::after {
+  transform: translateX(16px);
+  background: var(--accent-text);
+}
+
+:is(.admin-shell, .settings-shell) .settings-switch input:focus-visible + .settings-switch-track {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+:is(.admin-shell, .settings-shell) .settings-switch input:disabled + .settings-switch-track {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Unified Settings Kit switch — supports both <label class="kit-switch"> + checkbox
+   and <button role="switch" class="kit-switch"> controls across Settings & Admin. */
+.kit-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  cursor: pointer;
+}
+
+.kit-switch input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.kit-switch-track {
+  position: relative;
+  width: 40px;
+  height: 24px;
+  border-radius: var(--pj-r-pill);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border);
+  transition: background 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+}
+
+.kit-switch-track::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.kit-switch input:checked + .kit-switch-track {
+  background: var(--accent);
+  box-shadow: none;
+}
+
+.kit-switch input:checked + .kit-switch-track::after {
+  transform: translateX(16px);
+  background: var(--accent-text);
+}
+
+.kit-switch input:focus-visible + .kit-switch-track {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.kit-switch input:disabled + .kit-switch-track {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+button.kit-switch {
+  width: 40px;
+  height: 24px;
+  min-width: 40px;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--pj-r-pill);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border);
+  transition: background 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+}
+
+button.kit-switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+button.kit-switch[aria-checked="true"],
+button.kit-switch.is-on {
+  background: var(--accent);
+  box-shadow: none;
+}
+
+button.kit-switch[aria-checked="true"]::after,
+button.kit-switch.is-on::after {
+  transform: translateX(16px);
+  background: var(--accent-text);
+}
+
+button.kit-switch:hover:not(:disabled) {
+  filter: none;
+  box-shadow: inset 0 0 0 1px var(--muted);
+}
+
+button.kit-switch[aria-checked="true"]:hover:not(:disabled),
+button.kit-switch.is-on:hover:not(:disabled) {
+  box-shadow: none;
+  filter: brightness(1.06);
+}
+
+button.kit-switch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button.kit-switch:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  filter: none;
+}
+
+.kit-icon {
+  display: inline-block;
+  flex: 0 0 auto;
+  vertical-align: middle;
+}
+
+:is(.admin-shell, .settings-shell) .settings-toggle-help {
+  padding-left: 0;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+:is(.admin-shell, .settings-shell) .settings-toggle-field + .settings-toggle-field {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* ── Buttons (btnp / btng) ─────────────────────────────────────────────── */
+:is(.admin-shell, .settings-shell) :is(.admin-main, .settings-main) button.primary,
+:is(.admin-shell, .settings-shell) :is(.admin-main, .settings-main) a.primary,
+.kit-btn--primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: var(--pj-r2);
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 700;
+  font-size: 14px;
+  box-shadow: none;
+}
+
+:is(.admin-shell, .settings-shell) :is(.admin-main, .settings-main) button.ghost,
+:is(.admin-shell, .settings-shell) :is(.admin-main, .settings-main) a.ghost,
+.kit-btn--ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--pj-r2);
+  background: transparent;
+  color: var(--text);
+  font-weight: 500;
+  font-size: 14px;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+:is(.admin-shell, .settings-shell) :is(.admin-main, .settings-main) button.ghost:hover,
+.kit-btn--ghost:hover {
+  background: var(--surface-2);
+}
+
+:is(.admin-shell, .settings-shell) :is(.admin-main, .settings-main) button.ghost.danger {
+  color: var(--danger);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 45%, transparent);
+}
+
+:is(.admin-shell, .settings-shell) :is(.admin-main, .settings-main) :is(button.primary, button.ghost):disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ── Fields (fld) ──────────────────────────────────────────────────────── */
+:is(.admin-shell, .settings-shell)
+  :is(.admin-main, .settings-main)
+  :is(
+    input[type="text"],
+    input[type="email"],
+    input[type="url"],
+    input[type="password"],
+    input[type="number"],
+    input[type="search"],
+    input:not([type]),
+    select,
+    textarea
+  ),
+.kit-input {
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--pj-r2);
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--border-field);
+  color: var(--text);
+  font: 400 14px/1.4 var(--font-body);
+}
+
+:is(.admin-shell, .settings-shell)
+  :is(.admin-main, .settings-main)
+  :is(input[type="url"], input[type="password"], input[type="number"]) {
+  font-family: var(--pj-font-mono);
+}
+
+:is(.admin-shell, .settings-shell) :is(.admin-main, .settings-main) textarea,
+textarea.kit-input {
+  min-height: 96px;
+  padding: 10px 12px;
+  line-height: 1.5;
+}
+
+:is(.admin-shell, .settings-shell)
+  :is(.admin-main, .settings-main)
+  :is(input, select, textarea):focus-visible,
+.kit-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+
+.kit-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.kit-field-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.kit-field-hint {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ── Chips (chip2) ─────────────────────────────────────────────────────── */
+.kit-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--pj-r1);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--text);
+  font: 400 13px/1.2 var(--font-body);
+  cursor: pointer;
+}
+
+.kit-chip[aria-pressed="true"],
+.kit-chip[aria-checked="true"],
+.kit-chip.is-on {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+  font-weight: 600;
+}
+
+.kit-chip .material-symbols-outlined {
+  font-size: 16px;
+}
+
+/* ── Status badges (pill ok | warn | err | mut) ────────────────────────── */
+.kit-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--pj-r1);
+  font-family: var(--pj-font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.kit-pill-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.kit-pill--ok {
+  background: color-mix(in srgb, var(--success) 14%, transparent);
+  color: var(--success);
+}
+
+.kit-pill--warn {
+  background: color-mix(in srgb, var(--warning) 14%, transparent);
+  color: var(--warning);
+}
+
+.kit-pill--err {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+}
+
+.kit-pill--mut {
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+/* ── Tables (tbl) ──────────────────────────────────────────────────────── */
+.kit-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.kit-table th {
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--pj-line);
+  text-align: left;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.kit-table td {
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--pj-line);
+  vertical-align: middle;
+}
+
+.kit-table tr:last-child td {
+  border-bottom: 0;
+}
+
+/* ── Admin pages built before the kit: config-section / toggle / field ─── */
+.admin-shell .admin-main .config-section {
+  margin-top: 20px;
+  padding: 18px;
+  border: 0;
+  border-radius: var(--pj-r2);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.admin-shell .admin-main .config-section:first-of-type {
+  margin-top: 0;
+}
+
+.admin-shell .admin-main .config-section > h2,
+.admin-shell .admin-main .config-section .collapsible-header h2 {
+  margin: 0 0 6px;
+  font-family: var(--font-body);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--text);
+}
+
+.admin-shell .admin-main .config-section h3 {
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.admin-shell .admin-main .wizard-note {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.admin-shell .admin-main .config-toggle {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  padding: 14px 0;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.admin-shell .admin-main .config-toggle input[type="checkbox"] {
+  appearance: none;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 24px;
+  margin: 0;
+  border-radius: var(--pj-r-pill);
+  background:
+    radial-gradient(circle 9px at 12px 50%, var(--muted) 96%, transparent 100%),
+    var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border);
+  cursor: pointer;
+}
+
+.admin-shell .admin-main .config-toggle input[type="checkbox"]:checked {
+  background:
+    radial-gradient(circle 9px at 28px 50%, var(--accent-text) 96%, transparent 100%),
+    var(--accent);
+  box-shadow: none;
+}
+
+.admin-shell .admin-main .config-toggle input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.admin-shell .admin-main .config-toggle input[type="checkbox"]:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.admin-shell .admin-main .config-field {
+  max-width: 28rem;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.admin-shell .admin-main .config-field :is(input, select, textarea) {
+  font-weight: 400;
+}
+
+.admin-shell .admin-main .config-field .field-help {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.admin-shell .admin-main :is(.user-management-table, table.admin-table) {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.admin-shell .admin-main :is(.user-management-table, table.admin-table) th {
+  padding: 10px 18px 10px 0;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.admin-shell .admin-main :is(.user-management-table, table.admin-table) td {
+  padding: 12px 18px 12px 0;
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: middle;
+}
+
+.admin-shell .admin-main :is(.user-management-table, table.admin-table) tr:last-child td {
+  border-bottom: 0;
+}
+
+/* Phones and touch: 16 px inputs (no zoom on focus) and 44 px tap targets. */
+@media (max-width: 899.98px), (pointer: coarse) {
+  :is(.admin-shell, .settings-shell)
+    :is(.admin-main, .settings-main)
+    :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea),
+  .kit-input {
+    min-height: var(--tap-min, 44px);
+    font-size: 16px;
+  }
+
+  :is(.admin-shell, .settings-shell) :is(.admin-main, .settings-main) :is(button.primary, button.ghost, a.primary, a.ghost),
+  .kit-btn--primary,
+  .kit-btn--ghost,
+  .kit-chip {
+    min-height: var(--tap-min, 44px);
+  }
+}
+
+@media (max-width: 1024px) {
+  .settings-shell > .settings-main {
+    padding: 20px 16px 40px;
+  }
+
+  :is(.admin-shell, .settings-shell) .settings-page-title {
+    font-size: 32px;
+  }
+}

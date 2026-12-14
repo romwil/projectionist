@@ -101,3 +101,12 @@ jobs:
 
       - name: Shipped packaging does not mount a socket
         run: python3 scripts/security/check-no-docker-socket.py
+
+  public-tree:
+    name: Public tree
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: No screenshot images under e2e/visual and no stray private addresses
+        run: python3 scripts/security/check-public-tree.py

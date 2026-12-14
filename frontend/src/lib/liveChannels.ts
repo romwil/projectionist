@@ -92,6 +92,32 @@ export function liveStreamUrl(channelId: string) {
   return `/api/live-channels/stream/${id}/index.m3u8`;
 }
 
+/** Backoff schedule (ms) when a flex tune arrives with an already-expired `ends_at`. */
+export const FLEX_EXPIRED_BACKOFF_MS = [5_000, 10_000, 20_000, 30_000];
+
+export function flexExpiredBackoffMs(consecutiveExpired = 0): number {
+  const n = Math.max(0, Math.floor(Number(consecutiveExpired) || 0));
+  const idx = Math.min(n, FLEX_EXPIRED_BACKOFF_MS.length - 1);
+  return FLEX_EXPIRED_BACKOFF_MS[idx];
+}
+
+/**
+ * Initial HLS start position for Live playback.
+ * Projectionist channels play from a server-offset Plex/engine playlist with no
+ * `#EXT-X-ENDLIST`; passing `0` keeps `hls.js` at the first segment of that
+ * offset playlist instead of jumping minutes forward to the transcode live edge.
+ * Antenna (OTA) broadcasts omit `startPosition` to join the live broadcast edge.
+ */
+export function liveStartPositionSec(
+  channelId: unknown,
+  offsetSec: number | null | undefined = 0,
+): number | undefined {
+  const id = String(channelId || "").trim();
+  if (!id || isAntennaChannelId(id)) return undefined;
+  const n = Number(offsetSec);
+  return Number.isFinite(n) && n >= 0 ? n : 0;
+}
+
 /**
  * What to put in the live video element after tune.
  * A flex pad keeps its Up next chrome (`holdMs`) and still plays when tune
@@ -99,14 +125,30 @@ export function liveStreamUrl(channelId: string) {
  * pretend the default channel playlist is that filler.
  * @param {object|null|undefined} tuned
  * @param {number} [nowMs]
+ * @param {{ consecutiveExpired?: number }} [opts]
  */
-export function flexPlaybackPlan(tuned: JsParam, nowMs = Date.now()) {
+export function flexPlaybackPlan(
+  tuned: JsParam,
+  nowMs = Date.now(),
+  { consecutiveExpired = 0 }: { consecutiveExpired?: number } = {},
+) {
   const url = String(tuned?.stream_url || "").trim();
   const isFlex = Boolean(tuned?.is_flex);
   let holdMs = 0;
+  let expired = false;
   if (isFlex) {
     const endsAt = Number(tuned?.ends_at);
-    holdMs = Number.isFinite(endsAt) ? Math.max(1000, endsAt * 1000 - nowMs) : 15000;
+    if (Number.isFinite(endsAt)) {
+      const remainingMs = endsAt * 1000 - nowMs;
+      if (remainingMs <= 1000) {
+        expired = true;
+        holdMs = flexExpiredBackoffMs(consecutiveExpired);
+      } else {
+        holdMs = remainingMs;
+      }
+    } else {
+      holdMs = 15000;
+    }
   }
   const kind = String(tuned?.playback_kind || "").trim().toLowerCase();
   const hostPreroll = isLivePrerollAssetUrl(url);
@@ -119,6 +161,7 @@ export function flexPlaybackPlan(tuned: JsParam, nowMs = Date.now()) {
   return {
     url,
     holdMs,
+    expired,
     progressive,
     play,
     slate,
@@ -303,30 +346,6 @@ export function shouldBumpOsdFromPointerMove(prev: JsParam, next: JsParam) {
     return { bump: false, pos: prev };
   }
   return { bump: true, pos: { x, y } };
-}
-
-/**
- * Force a compositor refresh after a large container resize (Guide preview ↔ Watch).
- * Browsers can keep audio/progress while the video layer stays blank until nudged.
- * Uses opacity (not transform) so it still works when CSS already promotes the layer.
- * @param {HTMLVideoElement|null|undefined} video
- */
-export function nudgeLiveVideoPaint(video: JsParam) {
-  if (!video || typeof video !== "object") return false;
-  const el = video as HTMLVideoElement;
-  if (typeof el.getBoundingClientRect !== "function") return false;
-  try {
-    const prev = el.style.opacity;
-    el.style.opacity = "0.999";
-    void el.offsetWidth;
-    el.style.opacity = prev || "";
-    if (typeof el.requestVideoFrameCallback === "function") {
-      el.requestVideoFrameCallback(() => {});
-    }
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -756,6 +775,13 @@ export function formatProgramTimeRange(
   return `${clockFaceLabel(start)}–${clockFaceLabel(stop)}`;
 }
 
+/** True when a guide programme has not started yet (strictly in the future). */
+export function isFutureGuideProgram(program: JsParam, nowSec = Date.now() / 1000): boolean {
+  if (!program || typeof program !== "object") return false;
+  const start = finiteEpoch(program.start ?? program.started_at);
+  return start != null && start > Number(nowSec);
+}
+
 /**
  * Guide-cell from–to label from the programme's schedule start and stop.
  * Does not invent a time when either bound is missing.
@@ -781,8 +807,10 @@ export function guideProgramAccessibleName(...parts: unknown[]): string {
 }
 
 /** "4 Drama" — channel number then name, the prefix every guide cell is announced with. */
-export function guideChannelLabel(channel: { number?: unknown; name?: unknown } | null | undefined): string {
-  const number = channel?.number;
+export function guideChannelLabel(
+  channel: { number?: unknown; numberDisplay?: unknown; name?: unknown } | null | undefined,
+): string {
+  const number = channel?.numberDisplay ?? channel?.number;
   const name = String(channel?.name ?? "").trim();
   const num = number == null ? "" : String(number).trim();
   return [num, name].filter(Boolean).join(" ");
@@ -1058,6 +1086,8 @@ export function buildOsdModel(channel: JsParam, nowMs = Date.now(), { selectedPr
   return {
     id: String(channel.id || ""),
     number: channel.number == null ? null : Number(channel.number),
+    numberLabel: channelNumberLabel(channel),
+    source: channelSource(channel),
     name: String(channel.name || "Channel").trim() || "Channel",
     iconUrl: String(channel.icon_url || channel.iconUrl || "").trim(),
     title,
@@ -1164,7 +1194,29 @@ function normalizeGuideProgram(program: JsParam) {
     is_flex: isFlex,
     plex_rating_key: program.plex_rating_key || null,
     show_plex_rating_key: program.show_plex_rating_key || null,
+    isLiveBroadcast: Boolean(program.is_live_broadcast || program.isLiveBroadcast),
   };
+}
+
+/** Antenna channel ids start with `ota:`; everything else is a Projectionist channel. */
+export function isAntennaChannelId(channelId: unknown) {
+  return String(channelId || "").startsWith("ota:");
+}
+
+/** `ota` (antenna) or `projectionist`. Holiday and weather rows count as Projectionist. */
+export function channelSource(channel: JsParam): "ota" | "projectionist" {
+  if (!channel || typeof channel !== "object") return "projectionist";
+  if (channel.source === "ota" || isAntennaChannelId(channel.id)) return "ota";
+  return "projectionist";
+}
+
+/** Broadcast numbers keep their minor (`6.1`); Projectionist numbers stay whole. */
+export function channelNumberLabel(channel: JsParam): string | null {
+  if (!channel || typeof channel !== "object") return null;
+  const display = String(channel.number_display ?? channel.numberDisplay ?? "").trim();
+  if (display) return display;
+  if (channel.number == null || channel.number === "") return null;
+  return String(channel.number);
 }
 
 /** Synthetic last-dial station. Not a Tunarr channel. */
@@ -1176,7 +1228,7 @@ export const WEATHER_CHANNEL_ID = "weather";
  * @param {ReturnType<typeof normalizeGuide>} guide
  */
 export function appendWeatherChannel(guide: JsParam) {
-  if (!guide?.ready || !Array.isArray(guide.channels) || !guide.channels.length) return guide;
+  if (!guide?.ready || guide?.projectionistWarming || !Array.isArray(guide.channels) || !guide.channels.length) return guide;
   if (guide.channels.some((channel: JsParam) => channel?.id === WEATHER_CHANNEL_ID || channel?.kind === "weather")) {
     return guide;
   }
@@ -1249,6 +1301,10 @@ export function normalizeGuide(snapshot: JsParam) {
         name: String(channel.name || "Channel").trim() || "Channel",
         number: channel.number == null ? null : Number(channel.number),
         iconUrl: String(channel.icon_url || "").trim(),
+        source: channelSource(channel),
+        numberDisplay: channelNumberLabel(channel),
+        sortKey: Array.isArray(channel.sort_key) ? channel.sort_key.map(Number) : null,
+        affiliate: String(channel.affiliate || "").trim(),
         now: channel.now || null,
         next: channel.next || null,
         poolNotice: String(channel.pool_notice || channel.poolNotice || "").trim(),
@@ -1264,6 +1320,7 @@ export function normalizeGuide(snapshot: JsParam) {
     warming: Boolean(snapshot.warming),
     stale: Boolean(snapshot.stale),
     reason: String(snapshot.reason || ""),
+    projectionistWarming: Boolean(snapshot.projectionist_warming),
     generatedAt,
     windowStart: generatedAt,
     windowEnd: generatedAt + windowSeconds,

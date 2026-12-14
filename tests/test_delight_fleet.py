@@ -314,8 +314,8 @@ class ProductTruthDocsTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         product = (root / "docs" / "PRODUCT.md").read_text(encoding="utf-8")
         mcp = (root / "docs" / "MCP.md").read_text(encoding="utf-8")
-        self.assertIn("10.10.1.202:8788", product)
-        self.assertIn("projectionist.automat.vip", product)
+        self.assertIn("<host>:8788", product)
+        self.assertIn("<public-hostname>", product)
         self.assertIn("**not** version truth", product)
         self.assertIn("not version truth", mcp)
         self.assertIn("8792", product)

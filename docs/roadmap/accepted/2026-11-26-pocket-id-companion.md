@@ -10,7 +10,7 @@
 
 - Isolation: the sign-in service is separate from the app that parses media and calls LLMs.
 - Upstream patches arrive on Pocket ID's own release cadence.
-- Passkeys are bound to Pocket ID's own origin (e.g. `id.automat.vip`), and one passkey can serve the household's other self-hosted apps too.
+- Passkeys are bound to Pocket ID's own origin (e.g. `id.<your-domain>`), and one passkey can serve the household's other self-hosted apps too.
 
 ### Integration (Projectionist side)
 
@@ -30,7 +30,7 @@
 7. **Templates:**
    - ship a recommended Pocket ID Unraid template next to ours (official image, PUID/PGID, data volume, TRUST_PROXY, app URL), plus `docs/POCKET-ID.md` (hostname, Cloudflare edge rules for `id.` too, backups of its data volume, the encryption key);
    - a compose example running both side by side.
-8. **Scope of the front door and the pentest:** `id.automat.vip` becomes a public surface too. Add it to the Cloudflare change plan (its own edge rules) and to the pentest v2 staging scope (`qa-id.` or a staging Pocket ID).
+8. **Scope of the front door and the pentest:** `id.<your-domain>` becomes a public surface too. Add it to the Cloudflare change plan (its own edge rules) and to the pentest v2 staging scope (`qa-id.` or a staging Pocket ID).
 
 ## Order inside the identity lane (replaces the earlier order)
 

@@ -1,3 +1,4 @@
+import ConnectionsOverview from "./ConnectionsOverview";
 import InlineAlert from "../../components/InlineAlert";
 import {
   LLM_MODEL_DEFAULTS,
@@ -100,7 +101,14 @@ export default function ConnectionsSection({
     ) : null;
   return (
     <>
-      <section className="config-section">
+      <ConnectionsOverview
+        settings={settings}
+        certifications={certifications || {}}
+        testResults={testResults || {}}
+        testing={testing}
+        runTest={runTest}
+      />
+      <section className="config-section" id="connections-llm">
         <h2>Language model</h2>
         <p className="wizard-note">The AI that powers chat recommendations. Bring your own key or run Ollama locally.</p>
         <div className="connections-field-grid" data-testid="connections-llm-fields">
@@ -197,7 +205,7 @@ export default function ConnectionsSection({
         })()}
       </section>
 
-      <section className="config-section">
+      <section className="config-section" id="connections-stack">
         <h2>Plex, Radarr &amp; Sonarr</h2>
         <p className="wizard-note">
           Library and download stack. Plex is required; Radarr and Sonarr unlock add/remove after you confirm in chat.
@@ -308,7 +316,7 @@ export default function ConnectionsSection({
         {areaAlert("folders")}
       </section>
 
-      <section className="config-section">
+      <section className="config-section" id="connections-optional">
         <h2>Optional enrichments</h2>
         <p className="wizard-note">
           TMDB improves discovery and artwork. Wikipedia research is available without a key; OMDb and TVDB are optional

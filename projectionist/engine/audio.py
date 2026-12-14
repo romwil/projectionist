@@ -8,7 +8,9 @@ until it exits. A Play probe does not take that slot.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
+import subprocess
 from typing import Callable, Optional, Sequence
 
 from projectionist.engine.captions import CaptionRendition
@@ -16,6 +18,197 @@ from projectionist.engine.planner import canonical_codec
 from projectionist.engine.probe import ProbeResult
 from projectionist.engine.profiles import DeviceProfile
 from projectionist.engine.remux import write_master
+
+_LANGUAGE_NAMES: dict[str, str] = {
+    "en": "English",
+    "eng": "English",
+    "es": "Spanish",
+    "spa": "Spanish",
+    "fr": "French",
+    "fre": "French",
+    "fra": "French",
+    "de": "German",
+    "ger": "German",
+    "deu": "German",
+    "it": "Italian",
+    "ita": "Italian",
+    "pt": "Portuguese",
+    "por": "Portuguese",
+    "ja": "Japanese",
+    "jpn": "Japanese",
+    "ko": "Korean",
+    "kor": "Korean",
+    "zh": "Chinese",
+    "chi": "Chinese",
+    "zho": "Chinese",
+    "ru": "Russian",
+    "rus": "Russian",
+    "ar": "Arabic",
+    "ara": "Arabic",
+    "hi": "Hindi",
+    "hin": "Hindi",
+    "nl": "Dutch",
+    "dut": "Dutch",
+    "nld": "Dutch",
+    "sv": "Swedish",
+    "swe": "Swedish",
+    "no": "Norwegian",
+    "nor": "Norwegian",
+    "da": "Danish",
+    "dan": "Danish",
+    "fi": "Finnish",
+    "fin": "Finnish",
+    "pl": "Polish",
+    "pol": "Polish",
+    "tr": "Turkish",
+    "tur": "Turkish",
+    "el": "Greek",
+    "gre": "Greek",
+    "ell": "Greek",
+    "he": "Hebrew",
+    "heb": "Hebrew",
+    "th": "Thai",
+    "tha": "Thai",
+    "vi": "Vietnamese",
+    "vie": "Vietnamese",
+    "cs": "Czech",
+    "cze": "Czech",
+    "ces": "Czech",
+    "hu": "Hungarian",
+    "hun": "Hungarian",
+    "ro": "Romanian",
+    "rum": "Romanian",
+    "ron": "Romanian",
+    "uk": "Ukrainian",
+    "ukr": "Ukrainian",
+    "id": "Indonesian",
+    "ind": "Indonesian",
+}
+
+
+def language_display_name(code: str) -> str:
+    cleaned = str(code or "").strip().lower()
+    if not cleaned:
+        return ""
+    if cleaned in _LANGUAGE_NAMES:
+        return _LANGUAGE_NAMES[cleaned]
+    primary = cleaned.split("-", 1)[0]
+    if primary in _LANGUAGE_NAMES:
+        return _LANGUAGE_NAMES[primary]
+    return cleaned.upper() if len(cleaned) <= 3 else cleaned.title()
+
+
+def channel_display_label(channels: int, channel_layout: str = "") -> str:
+    layout = str(channel_layout or "").strip().lower()
+    if "7.1" in layout or channels >= 8:
+        return "7.1"
+    if "5.1" in layout or channels == 6:
+        return "5.1"
+    if "2.1" in layout:
+        return "2.1"
+    if channels == 2 or "stereo" in layout:
+        return "Stereo"
+    if channels == 1 or "mono" in layout:
+        return "Mono"
+    if channels > 0:
+        return f"{channels}ch"
+    return ""
+
+
+@dataclass
+class AudioRendition:
+    """One selectable audio track in an engine HLS session."""
+
+    track_id: str
+    index: int
+    audio_ordinal: int
+    language: str = ""
+    language_code: str = ""
+    channels: int = 0
+    channel_layout: str = ""
+    codec: str = ""
+    title: str = ""
+    default: bool = False
+    needs_transcode: bool = False
+    output_codec: str = ""
+    output_channels: int = 0
+
+    @property
+    def name(self) -> str:
+        lang = self.language or "Audio"
+        ch = channel_display_label(self.channels, self.channel_layout)
+        parts = [lang]
+        if ch:
+            parts.append(ch)
+        if "commentary" in self.title.lower():
+            parts.append("Commentary")
+        return " · ".join(parts)
+
+    @property
+    def uri(self) -> str:
+        return f"audio/{self.track_id}/stream.m3u8"
+
+
+def build_audio_renditions(
+    probe: Optional[ProbeResult],
+    profile: DeviceProfile,
+) -> list[AudioRendition]:
+    """Build all audio renditions for ``probe`` against ``profile``."""
+    if probe is None:
+        return []
+    audios = [stream for stream in probe.streams if stream.codec_type == "audio"]
+    if not audios:
+        return []
+    playable_codecs = {canonical_codec(name) for name in profile.audio}
+    encode_codec = audio_encode_codec(profile)
+    max_channels = int(getattr(profile, "max_channels", 0) or 0)
+    any_default = any(bool(getattr(stream, "default", False)) for stream in audios)
+    renditions: list[AudioRendition] = []
+    for ordinal, stream in enumerate(audios):
+        codec = canonical_codec(stream.codec)
+        needs_transcode = bool(codec) and codec not in playable_codecs
+        out_codec = encode_codec if needs_transcode and encode_codec else codec
+        channels = int(stream.channels or 0)
+        out_channels = (
+            aac_channel_count(channels, max_channels=max_channels)
+            if needs_transcode and out_codec == "aac"
+            else channels
+        )
+        lang_code = str(stream.language or "").strip().lower()
+        renditions.append(
+            AudioRendition(
+                track_id=str(stream.index),
+                index=int(stream.index),
+                audio_ordinal=ordinal,
+                language=language_display_name(lang_code),
+                language_code=lang_code,
+                channels=channels,
+                channel_layout=str(stream.channel_layout or "").strip(),
+                codec=codec,
+                title=str(getattr(stream, "title", "") or "").strip(),
+                default=bool(getattr(stream, "default", False)) if any_default else ordinal == 0,
+                needs_transcode=needs_transcode,
+                output_codec=out_codec,
+                output_channels=out_channels,
+            )
+        )
+    return renditions
+
+
+def pick_initial_audio_rendition(renditions: Sequence[AudioRendition]) -> Optional[AudioRendition]:
+    """Initial audio track: default if playable, else first playable, else default/first."""
+    if not renditions:
+        return None
+    for item in renditions:
+        if item.default and not item.needs_transcode:
+            return item
+    for item in renditions:
+        if not item.needs_transcode:
+            return item
+    for item in renditions:
+        if item.default:
+            return item
+    return renditions[0]
 
 # Encoder name, then the bitrate flags that encoder accepts. No video encoder.
 _ENCODERS: dict[str, tuple[str, ...]] = {
@@ -77,6 +270,7 @@ def audio_transcode_command(
     channels: int = 0,
     max_channels: int = 0,
     output: str = "hls",
+    offset_s: float = 0.0,
 ) -> list[str]:
     """Copy video, encode audio, package fMP4 HLS. Never a video encoder.
 
@@ -85,9 +279,11 @@ def audio_transcode_command(
     segments and no playlist.
     """
     encoder = _ENCODERS[audio_codec]
+    seek_args = ["-ss", f"{float(offset_s):.3f}"] if float(offset_s or 0.0) > 0 else []
     command = [
         ffmpeg,
         "-y",
+        *seek_args,
         "-i",
         str(source),
         "-map",
@@ -159,6 +355,7 @@ def start_audio_transcode(
     still_wanted: Optional[Callable[[], bool]] = None,
     attach: Optional[Callable[..., bool]] = None,
     max_channels: int = 0,
+    offset_s: float = 0.0,
 ) -> None:
     """Write the master playlist and start the audio transcode.
 
@@ -194,6 +391,7 @@ def start_audio_transcode(
         audio_codec,
         channels=source_channels,
         max_channels=max_channels,
+        offset_s=offset_s,
     )
     if runner is not None:
         from projectionist.engine.media_slot import run_media_tool
@@ -220,8 +418,135 @@ def start_audio_transcode(
             channels=source_channels,
             max_channels=max_channels,
             video_codec=video_codec,
+            offset_s=offset_s,
         ),
         cwd=str(av),
         still_wanted=still_wanted or (lambda: True),
         attach=attach or (lambda _process: True),
     )
+
+
+def audio_rendition_command(
+    ffmpeg: str,
+    source: Path,
+    rendition: AudioRendition,
+    *,
+    max_channels: int = 0,
+    offset_s: float = 0.0,
+) -> list[str]:
+    """Package one audio stream into audio-only fMP4 HLS (copy or on-demand encode)."""
+    seek_args = ["-ss", f"{float(offset_s):.3f}"] if float(offset_s or 0.0) > 0 else []
+    command = [
+        ffmpeg,
+        "-nostats",
+        "-loglevel",
+        "error",
+        "-y",
+        *seek_args,
+        "-i",
+        str(source),
+        "-map",
+        f"0:a:{int(rendition.audio_ordinal)}",
+        "-vn",
+    ]
+    if rendition.needs_transcode:
+        codec = rendition.output_codec or "aac"
+        if codec not in _ENCODERS:
+            raise ValueError(f"cannot encode {codec}")
+        command.extend(["-c:a", *_ENCODERS[codec]])
+        if codec == "aac":
+            command.extend(_aac_layout_flags(rendition.channels, max_channels=max_channels))
+    else:
+        command.extend(["-c:a", "copy"])
+    command.extend(
+        [
+            "-f",
+            "hls",
+            "-hls_time",
+            "6",
+            "-hls_playlist_type",
+            "event",
+            "-hls_segment_type",
+            "fmp4",
+            "-hls_fmp4_init_filename",
+            "init.mp4",
+            "-hls_segment_filename",
+            "seg_%04d.m4s",
+            "stream.m3u8",
+        ]
+    )
+    return command
+
+
+def start_audio_rendition(
+    source: Path,
+    directory: Path,
+    rendition: AudioRendition,
+    *,
+    runner: Optional[Callable[..., object]] = None,
+    ffmpeg: Optional[str] = None,
+    still_wanted: Optional[Callable[[], bool]] = None,
+    attach: Optional[Callable[..., bool]] = None,
+    max_channels: int = 0,
+    offset_s: float = 0.0,
+) -> Optional[subprocess.Popen]:
+    """Start one audio-only HLS rendition on demand under ``directory/audio/{track_id}``."""
+    out_dir = directory / "audio" / rendition.track_id
+    out_dir.mkdir(parents=True, exist_ok=True)
+    binary = ffmpeg
+    if not binary and runner is None:
+        from projectionist.library.episode_investigate.capabilities import resolve_ffmpeg
+
+        binary = resolve_ffmpeg()
+    argv = audio_rendition_command(
+        binary or "ffmpeg",
+        source,
+        rendition,
+        max_channels=max_channels,
+        offset_s=offset_s,
+    )
+    if runner is not None:
+        if rendition.needs_transcode:
+            from projectionist.engine.media_slot import run_media_tool
+
+            proc = run_media_tool(argv, runner, cwd=out_dir)
+        else:
+            proc = runner(argv, cwd=out_dir)
+        if proc is not None and attach is not None:
+            if not attach(proc):
+                terminate = getattr(proc, "terminate", None)
+                if callable(terminate):
+                    try:
+                        terminate()
+                    except OSError:
+                        pass
+                return None
+        return proc  # type: ignore[return-value]
+    if not binary:
+        raise FileNotFoundError("ffmpeg is not available")
+    if rendition.needs_transcode:
+        from projectionist.engine.media_slot import spawn_heavy
+
+        spawn_heavy(
+            argv,
+            cwd=str(out_dir),
+            still_wanted=still_wanted or (lambda: True),
+            attach=attach or (lambda _process: True),
+        )
+        return None
+    log = open(out_dir / "ffmpeg.log", "ab")
+    process = subprocess.Popen(
+        argv,
+        cwd=out_dir,
+        stdout=subprocess.DEVNULL,
+        stderr=log,
+    )
+    log.close()
+    if attach is not None:
+        if not attach(process):
+            try:
+                process.terminate()
+            except OSError:
+                pass
+            return None
+    return process

@@ -12,8 +12,13 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any, Optional
 
-from projectionist.engine.profiles import DeviceProfile, VideoCapability
+from projectionist.engine.profiles import (
+    DeviceProfile,
+    VideoCapability,
+    transcode_profile_for_quality,
+)
 from projectionist.engine.probe import MediaStream, ProbeResult
+from projectionist.engine.quality import ORIGINAL_QUALITY, effective_quality_step
 from projectionist.engine.source import (
     MediaAsset,
     PlexMediaSource,
@@ -184,6 +189,9 @@ def caption_inventory(probe: Optional[ProbeResult]) -> list[dict[str, object]]:
                 "kind": kind,
                 "lang": stream.language,
                 "ready": kind == "text",
+                "source": "embedded",
+                "hash_match": False,
+                "fps_adjusted": None,
             }
         )
     return rows
@@ -222,6 +230,7 @@ def plan_playback(
     failed_tries: Optional[set[tuple[str, str]]] = None,
     ready_copy: Optional[MediaAsset] = None,
     replaced: bool = False,
+    quality: str = ORIGINAL_QUALITY,
 ) -> dict[str, object]:
     """Record a plan, the profile answer that chose it, and a reason. Never a file path.
 
@@ -310,6 +319,23 @@ def plan_playback(
     remux_ok = "hls-fmp4" in profile.containers
     answer = {"video": video_text, "audio": audio_text}
     base = {**base, "profile_answer": answer}
+
+    quality_step = effective_quality_step(
+        quality,
+        source_width=int(video.width or 0),
+        source_height=int(video.height or 0),
+    )
+    if quality_step is not None and remux_ok:
+        transcode_profile = transcode_profile_for_quality(profile, quality_step)
+        return {
+            **base,
+            "plan": "transcode",
+            "quality_step": quality_step.id,
+            "transcode_profile": transcode_profile.as_public(),
+            "reason": (
+                f"Transcoding {video_label} to {quality_step.label} for {profile.id}"
+            ),
+        }
 
     if video_ok and audio_ok and direct_ok:
         return {

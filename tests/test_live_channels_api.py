@@ -523,7 +523,7 @@ class LiveChannelsApiTests(unittest.TestCase):
 
 
     def test_plex_attach_guide(self) -> None:
-        self._enable(public_url="http://10.10.1.202:18765")
+        self._enable(public_url="http://192.168.1.202:18765")
         with patch(
             "projectionist.live_channels.plex_attach.attach_tunarr_xmltv_to_plex",
             return_value={
@@ -542,7 +542,7 @@ class LiveChannelsApiTests(unittest.TestCase):
         self.assertEqual(body["dvr_key"], "12")
 
     def test_plex_attach_guide_fails_on_short_map(self) -> None:
-        self._enable(public_url="http://10.10.1.202:18765")
+        self._enable(public_url="http://192.168.1.202:18765")
         with patch(
             "projectionist.live_channels.plex_attach.attach_tunarr_xmltv_to_plex",
             return_value={
@@ -560,7 +560,7 @@ class LiveChannelsApiTests(unittest.TestCase):
         self.assertIn("4/6", resp.json()["detail"])
 
     def test_plex_repair(self) -> None:
-        self._enable(public_url="http://10.10.1.202:18765")
+        self._enable(public_url="http://192.168.1.202:18765")
         with patch(
             "projectionist.live_channels.plex_attach.repair_plex_tunarr_livetv",
             return_value={
@@ -582,7 +582,7 @@ class LiveChannelsApiTests(unittest.TestCase):
     def test_plex_refresh_conflicts_when_job_busy(self) -> None:
         from projectionist.live_channels.job import KIND_PLEX_REFRESH, owned_store
 
-        self._enable(public_url="http://10.10.1.202:18765")
+        self._enable(public_url="http://192.168.1.202:18765")
         store = owned_store()
         self.assertTrue(store.begin(KIND_PLEX_REFRESH))
         resp = self.client.post("/api/admin/live-channels/plex-attach-guide")
@@ -592,7 +592,7 @@ class LiveChannelsApiTests(unittest.TestCase):
     def test_plex_attach_guide_clears_busy_when_attach_raises(self) -> None:
         from projectionist.live_channels.job import KIND_PLEX_REFRESH, begin_owned_job, owned_store
 
-        self._enable(public_url="http://10.10.1.202:18765")
+        self._enable(public_url="http://192.168.1.202:18765")
         with patch(
             "projectionist.live_channels.plex_attach.attach_tunarr_xmltv_to_plex",
             side_effect=RuntimeError("plex dvr exploded"),
@@ -608,7 +608,7 @@ class LiveChannelsApiTests(unittest.TestCase):
     def test_plex_repair_clears_busy_when_repair_raises(self) -> None:
         from projectionist.live_channels.job import KIND_PLEX_REBUILD, begin_owned_job, owned_store
 
-        self._enable(public_url="http://10.10.1.202:18765")
+        self._enable(public_url="http://192.168.1.202:18765")
         with patch(
             "projectionist.live_channels.plex_attach.repair_plex_tunarr_livetv",
             side_effect=RuntimeError("tuner rebuild exploded"),
@@ -633,7 +633,7 @@ class LiveChannelsApiTests(unittest.TestCase):
     def test_plex_attach_uses_public_url_not_docker_internal(self) -> None:
         self._enable(
             url="http://host.docker.internal:8000",
-            public_url="http://10.10.1.202:8000",
+            public_url="http://192.168.1.202:8000",
         )
         with patch(
             "projectionist.live_channels.plex_attach.probe_tuner_discovery",
@@ -650,8 +650,8 @@ class LiveChannelsApiTests(unittest.TestCase):
             resp = self.client.get("/api/admin/live-channels/plex-attach")
         self.assertEqual(resp.status_code, 200, resp.text)
         body = resp.json()
-        self.assertEqual(body["tuner_url"], "http://10.10.1.202:8000/")
-        self.assertEqual(body["guide_url"], "http://10.10.1.202:8000/api/xmltv.xml")
+        self.assertEqual(body["tuner_url"], "http://192.168.1.202:8000/")
+        self.assertEqual(body["guide_url"], "http://192.168.1.202:8000/api/xmltv.xml")
         self.assertNotIn("host.docker.internal", body["tuner_url"])
         self.assertFalse(body.get("docker_only_url"))
 
@@ -1065,6 +1065,55 @@ class LiveChannelsApiTests(unittest.TestCase):
         self.assertEqual(delete.status_code, 200, delete.text)
         self.assertTrue(delete.json()["deleted"])
         client.delete_channel.assert_called_once_with("ch-del")
+
+    def test_station_settings_llm_fill_preserves_scope_and_native_refill_succeeds(self) -> None:
+        self._enable()
+        from projectionist.live_channels.lineup_client import LocalLineupClient
+
+        settings = self.app_mod._settings()
+        local = LocalLineupClient(settings)
+        created = local.create_channel({"name": "Sample Action", "number": 104})
+        cid = created["id"]
+
+        # Seed media_scope="movies" and an unmatched item_hint so refill hits search_programs.
+        first = self.client.patch(
+            f"/api/admin/live-channels/channels/{cid}/settings",
+            json={
+                "confirm": True,
+                "name": "Sample Action",
+                "media_scope": "movies",
+                "motif": "action",
+            },
+        )
+        self.assertEqual(first.status_code, 200, first.text)
+        self.assertEqual(first.json()["media_scope"], "movies")
+
+        # Partial PATCH toggling llm_fill without media_scope must preserve "movies".
+        second = self.client.patch(
+            f"/api/admin/live-channels/channels/{cid}/settings",
+            json={"confirm": True, "llm_fill": True},
+        )
+        self.assertEqual(second.status_code, 200, second.text)
+        body = second.json()
+        self.assertTrue(body["llm_fill"])
+        self.assertEqual(body["media_scope"], "movies")
+
+        # Refill with an item_hint that misses the pool must not 502 with AttributeError.
+        refill = self.client.post(
+            f"/api/admin/live-channels/channels/{cid}/refill",
+            json={
+                "confirm": True,
+                "recipe": {
+                    "name": "Sample Action",
+                    "number": 104,
+                    "source": "motif",
+                    "media_scope": "movies",
+                    "item_hints": ["Missing Hint Show"],
+                },
+            },
+        )
+        self.assertEqual(refill.status_code, 200, refill.text)
+        self.assertIn("ok", refill.json())
 
 
 if __name__ == "__main__":

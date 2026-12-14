@@ -13,8 +13,13 @@ import {
   pingLibraryPlayback,
   progressLibraryPlayback,
   seekLibraryPlayback,
+  setEnginePlaybackAudio,
+  setEnginePlaybackQuality,
+  setLibraryPlaybackAudio,
+  setLibraryPlaybackQuality,
   setLibraryPlaybackSubtitles,
   requestPreparedCopy,
+  setLibraryItemWatched,
   startLibraryPlayback,
   stopEnginePlayback,
   stopLibraryPlayback,
@@ -24,22 +29,32 @@ import {
   chooseWebPlayback,
   detectBrowserPlaybackProfile,
   enginePlaybackClock,
+  engineSessionForPlayer,
+  evaluateEngineResumeHold,
   settleEngineFirstFrame,
 } from "../../lib/enginePlayback";
+import {
+  createAutoStallTracker,
+  formatQualityStepDownToast,
+  nextLowerQualityStep,
+  normalizeQualityMetadata,
+  readAutoQualityPreference,
+  writeAutoQualityPreference,
+} from "../../lib/qualityMenu";
+import { toast } from "../../lib/toast";
 import { isCompactPlayViewport, isPhonePlayViewport } from "../../lib/chatLayout.js";
 import { useTitleDetail } from "../../hooks/useTitleDetail";
 import EndCardRatingPrompt from "./EndCardRatingPrompt";
 import { rememberContinueWatchingProgress } from "../../lib/exploreHubCache.js";
 import { playerBarActions, shrinkOntoPage } from "../../lib/inAppPip.js";
+import { hasNativePipSupport, isVideoInPiP, togglePictureInPicture } from "../../lib/pipCapability";
 import {
   SEEK_FAILED_MESSAGE,
   SEEK_PICTURE_TIMEOUT_MS,
   SEEK_RESTART_DEBOUNCE_MS,
-  SKIP_SECONDS,
   bufferedRanges,
   capturePlaybackHoldFrame,
   createScrubCommit,
-  longSkipFits,
   canLocalSeekTo,
   canResumeAttachedStream,
   clampTime,
@@ -48,6 +63,7 @@ import {
   libraryWatchPopoutPath,
   nextEpisodeEndCardAction,
   playbackSrcForSeek,
+  playerStartPositionSec,
   playheadMsFromMedia,
   runEndCardBackToExplore,
   runNextEpisodeEndCard,
@@ -63,10 +79,8 @@ import {
   shouldSendProgress,
   skipDeltaForZone,
   centerPlayHoldAfterOsdHide,
-  playerClosePlacement,
   dispatchLibraryPlayKey,
   isPlayShortcutBlockedTarget,
-  theaterKeyAction,
   toggleTheaterFullscreen,
 } from "../../lib/theaterPlayer.js";
 import { clearPlaybackMediaSession, syncPlaybackMediaSession } from "../../lib/mediaSession.js";
@@ -77,25 +91,108 @@ import {
   persistPlayBlackFrame,
 } from "../../lib/uiPrefs.js";
 import {
+  SUBTITLE_DELAY_STEP_SEC,
   SUBTITLE_EMPTY_TRACKS,
   SUBTITLE_NO_TEXT_TRACKS,
+  loadSubtitleDelay,
+  persistSubtitleDelay,
   playCaptionsDefaultIndex,
   resolvePlaySubtitleTracks,
   resolveSubtitlePresentation,
   silenceNativeTextTracks,
+  stepSubtitleDelay,
 } from "../../lib/subtitleCues.js";
+import {
+  loadSavedAudioTrack,
+  matchHlsAudioTrackIndex,
+  normalizeAudioTracks,
+  persistSavedAudioTrack,
+} from "../../lib/audioTracks";
+import type { AudioTrack } from "../../lib/audioTracks";
 import SubtitleOverlay from "./SubtitleOverlay";
 import useSubtitleCues from "./useSubtitleCues.js";
 import { normalizePrerollPayload, shouldPlayMoviePreroll } from "../../lib/prerollClient.js";
 import TheaterPlayer from "./TheaterPlayer";
-import LibraryPlayerOsd from "./LibraryPlayerOsd";
+import LibraryPlayerOsd, { type WatchOsdPanel } from "./LibraryPlayerOsd";
+import { useTrickplay } from "./useTrickplay";
+import ReportMediaIssueModal from "../ReportMediaIssueModal";
+import { normalizePlaybackPrefs } from "../../api/playbackPrefs";
+import type { PlaybackPrefs } from "../../api/types";
+import { loadAuthSnapshot, peekAuthSnapshot } from "../../lib/authGate.js";
+import { isEditableShortcutTarget } from "../../lib/shortcutsKeymap";
+import { ROUTES } from "../../lib/backNav.js";
+import { libraryEpisodePath, titleDetailPath } from "../../lib/titleLinks";
+import {
+  buildWatchCuratorContext,
+  isWatchCuratorSheetViewport,
+  watchCuratorPlaybackDecision,
+} from "../../lib/watchCurator";
+import {
+  WATCH_SKIP_SECONDS,
+  clampVolume,
+  createShiftHold,
+  formatWatchDuration,
+  isStillWatchingContinueKey,
+  loadAutoplayStreak,
+  loadSubtitleStyle,
+  movieEndCardDestinations,
+  persistAutoplayStreak,
+  persistSubtitleStyle,
+  resolveAutoplayCountdownSeconds,
+  shouldPromptStillWatching,
+  shouldShowNewMovieEndCard,
+  skipIntroVisible,
+  speedLabel,
+  stepPlaybackSpeed,
+  toggleDoubleSpeed,
+  upNextCreditsMs,
+  upNextEpisodeCode,
+  upNextState,
+  watchKeyAction,
+  watchTitleBlock,
+} from "../../lib/watchNew";
+import type { SubtitleStyle } from "../../lib/watchNew";
 import PrerollStage from "./PrerollStage";
 import WarmupScreen from "./WarmupScreen";
 import {
   filmReadyForHandoff,
+  runtimeLabel,
   shouldPreloadDuringPreroll,
   warmupShouldShow,
 } from "../../lib/warmupScreen.js";
+
+/** Signed-in profile, for per-profile subtitle Size and Position. */
+function watchProfileId() {
+  const snap: any = peekAuthSnapshot();
+  return snap?.user?.id ?? "";
+}
+
+/** Latest buffered timestamp on a media element, used for native HLS flow tracking. */
+function readVideoBufferedEnd(video: HTMLVideoElement | null | undefined): number {
+  try {
+    if (video?.buffered && video.buffered.length > 0) {
+      const end = Number(video.buffered.end(video.buffered.length - 1));
+      return Number.isFinite(end) && end > 0 ? end : 0;
+    }
+  } catch {
+    // Ignore transient TimeRanges errors while the media element detaches.
+  }
+  return 0;
+}
+
+function playbackPrefsFromSnap(snap: any): PlaybackPrefs {
+  const user = snap?.user;
+  const isYouth = Boolean(snap?.isYouth ?? user?.is_youth);
+  return normalizePlaybackPrefs(user?.playback, isYouth);
+}
+
+function watchShowKey(session: any): string {
+  return (
+    String(session?.show_rating_key || session?.show_title || "")
+      .trim()
+      .toLowerCase() || "episode"
+  );
+}
 
 function displayHeadline(session: any) {
   if (!session) return "Play";
@@ -186,12 +283,15 @@ export default function LibraryPlayer({
   const seekRestartPendingMsRef = useRef<any>(null);
   const seekPaintTimerRef = useRef<any>(null);
   const pictureHoldRef = useRef(false);
+  const resumeHoldRef = useRef<{ sessionId: string; targetMs: number } | null>(null);
+  const cancelResumeHoldRef = useRef<(() => void) | null>(null);
+  const resumeOpenRef = useRef(false);
   const engineFallbackRef = useRef(false);
   const plexRecoverRef = useRef(0);
   const engineCreatedAtRef = useRef(0);
   const engineReadyAtRef = useRef(0);
   const engineClockSessionRef = useRef("");
-  const engineProgressRef = useRef({ bytes: 0, playhead: -1, changedAt: 0 });
+  const engineProgressRef = useRef({ bytes: 0, buffered: 0, playhead: -1, changedAt: 0 });
   const seekReloadArmedRef = useRef(false);
   const seekRestoreMsRef = useRef<any>(null);
   const seekRestoreAttemptedRef = useRef(false);
@@ -210,20 +310,29 @@ export default function LibraryPlayer({
     floatedRef.current = floated;
     onPlayheadRef.current = onPlayhead;
     continueAtMsRef.current = continueAtMs;
+    resumeOpenRef.current = resumeOpen;
   });
   /** Latest skip/toggle so the window key listener does not close over a stale render. */
   const playKeyRef = useRef<any>({ skipBy: () => {}, togglePlayback: () => {} });
   const [session, setSession] = useState<any>(null);
+  const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
   const [status, setStatus] = useState("idle");
   const [error, setError] = useState("");
+  const [autoQuality, setAutoQuality] = useState<boolean>(() =>
+    readAutoQualityPreference({ phone: isPhonePlayViewport() }),
+  );
+  const [qualitySwitching, setQualitySwitching] = useState(false);
+  const [qualityError, setQualityError] = useState("");
+  const autoQualityRef = useRef(autoQuality);
+  autoQualityRef.current = autoQuality;
+  const qualitySwitchingRef = useRef(false);
+  const autoSteppedDownRef = useRef(false);
+  const stallTrackerRef = useRef(createAutoStallTracker());
+  const recordAutoStallRef = useRef<() => void>(() => {});
   const [resumeOpen, setResumeOpen] = useState(false);
   const [ended, setEnded] = useState(false);
   const [endNote, setEndNote] = useState("");
   // UX-012/PRD-007: ask for a rating on the movie end card (never on pause).
-  const [ratingSkipped, setRatingSkipped] = useState(false);
-  useEffect(() => {
-    if (!ended) setRatingSkipped(false);
-  }, [ended]);
   const isEndedMovie = ended && session?.media_type === "movie";
   const { detail: endedMovieDetail } = useTitleDetail({
     mediaType: "movie",
@@ -235,6 +344,45 @@ export default function LibraryPlayer({
   const [skipChip, setSkipChip] = useState("");
   const [ccOpen, setCcOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [topMoreOpen, setTopMoreOpen] = useState(false);
+  const [curatorOpen, setCuratorOpen] = useState(false);
+  const [curatorSheet, setCuratorSheet] = useState(() => isWatchCuratorSheetViewport());
+  const curatorAutoPausedRef = useRef(false);
+  const [llmConfigured, setLlmConfigured] = useState(true);
+  const [volume, setVolume] = useState(1);
+  const [muted, setMuted] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const [shiftHeld, setShiftHeld] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [subStyle, setSubStyle] = useState<SubtitleStyle>(() => loadSubtitleStyle(watchProfileId()));
+  const [findingMore, setFindingMore] = useState(false);
+  const [markedWatched, setMarkedWatched] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [upNextDismissed, setUpNextDismissed] = useState(false);
+  const [upNextStillFailed, setUpNextStillFailed] = useState(false);
+  const [upNextSince, setUpNextSince] = useState(0);
+  const [upNextTick, setUpNextTick] = useState(0);
+  const [stillWatchingOpen, setStillWatchingOpen] = useState(false);
+  const stillWatchingOpenRef = useRef(stillWatchingOpen);
+  stillWatchingOpenRef.current = stillWatchingOpen;
+  const stillWatchingTriggeredRef = useRef(false);
+  const [autoplayStreak, setAutoplayStreak] = useState<number>(() =>
+    location.state?.autoplayed
+      ? Math.max(0, Math.floor(Number(location.state?.autoplayStreak) || 0))
+      : 0,
+  );
+  const autoplayStreakRef = useRef(autoplayStreak);
+  autoplayStreakRef.current = autoplayStreak;
+  const userInteractedRef = useRef(false);
+  const [playbackPrefs, setPlaybackPrefs] = useState<PlaybackPrefs>(() =>
+    playbackPrefsFromSnap(peekAuthSnapshot()),
+  );
+  const [playbackPrefsLoaded, setPlaybackPrefsLoaded] = useState<boolean>(() =>
+    Boolean(peekAuthSnapshot()),
+  );
+  const [skipFlash, setSkipFlash] = useState("");
+  const upNextFiredRef = useRef(false);
+  const lastSubRef = useRef<any>(null);
   const [blackFrame, setBlackFrame] = useState(() => loadPlayBlackFrame());
   const [nowMs, setNowMs] = useState(0);
   const [durationMs, setDurationMs] = useState(0);
@@ -243,13 +391,8 @@ export default function LibraryPlayer({
   const [bufferedEndS, setBufferedEndS] = useState(0);
   const [phone, setPhone] = useState(() => isPhonePlayViewport());
   const [compact, setCompact] = useState(() => isCompactPlayViewport());
-  const [longSkip, setLongSkip] = useState(() =>
-    longSkipFits({
-      width: typeof window !== "undefined" ? window.innerWidth : 0,
-      height: typeof window !== "undefined" ? window.innerHeight : 0,
-    }),
-  );
   const [pipSupported, setPipSupported] = useState(false);
+  const [pipActive, setPipActive] = useState(false);
   const [startBusy, setStartBusy] = useState(false);
   /** True while scrub/skip is waiting on a Plex session restart. */
   const [seeking, setSeeking] = useState(false);
@@ -275,6 +418,24 @@ export default function LibraryPlayer({
     // Same player instance, new episode. Clear the end card before paint so the
     // next watch route can attach a stream instead of sitting on a dead card.
     setPlayerKey(key);
+    setSpeed(1);
+    setShiftHeld(false);
+    setTopMoreOpen(false);
+    setMarkedWatched(false);
+    setUpNextDismissed(false);
+    setUpNextStillFailed(false);
+    setUpNextSince(0);
+    upNextFiredRef.current = false;
+    setStillWatchingOpen(false);
+    stillWatchingTriggeredRef.current = false;
+    userInteractedRef.current = false;
+    const incomingStreak = location.state?.autoplayed
+      ? Math.max(0, Math.floor(Number(location.state?.autoplayStreak) || 0))
+      : 0;
+    autoplayStreakRef.current = incomingStreak;
+    setAutoplayStreak(incomingStreak);
+    setNowMs(0);
+    setDurationMs(0);
     setEnded(false);
     setEndNote("");
     setError("");
@@ -293,17 +454,124 @@ export default function LibraryPlayer({
     engineCreatedAtRef.current = 0;
     engineReadyAtRef.current = 0;
     engineClockSessionRef.current = "";
+    engineProgressRef.current = { bytes: 0, buffered: 0, playhead: -1, changedAt: 0 };
     seekTimelineOriginRef.current = 0;
+    setAutoQuality(readAutoQualityPreference({ phone: isPhonePlayViewport() }));
+    setQualitySwitching(false);
+    setQualityError("");
+    qualitySwitchingRef.current = false;
+    autoSteppedDownRef.current = false;
+    stallTrackerRef.current.reset();
   }
 
   // One subtitle model: real Plex tracks (embedded + sidecar) for the item being played,
   // fetched through the authenticated proxy and drawn by Projectionist.
   const subtitleKey = String(session?.rating_key || "").trim();
+  const [profileId, setProfileId] = useState<string>(() => String(watchProfileId() || "").trim());
+  const profileIdRef = useRef(profileId);
+  profileIdRef.current = profileId;
+  const subtitleKeyRef = useRef(subtitleKey);
+  subtitleKeyRef.current = subtitleKey;
   const [subTracks, setSubTracks] = useState<any[]>([]);
   const [subListNote, setSubListNote] = useState("");
   const [activeSub, setActiveSub] = useState(-1);
-  const [subDelay, setSubDelay] = useState(0);
+  const [subDelay, setSubDelay] = useState(() => loadSubtitleDelay(profileId, subtitleKey));
   const [burnInTracks, setBurnInTracks] = useState<any[]>([]);
+  const audioTracks = normalizeAudioTracks(session?.audio_tracks, session?.selected_audio_stream_id);
+  const activeAudioId =
+    String(session?.selected_audio_stream_id || "").trim() ||
+    audioTracks.find((track) => track.selected)?.id ||
+    "";
+  const [audioPreparingId, setAudioPreparingId] = useState("");
+  const [audioError, setAudioError] = useState("");
+  const audioSwitchSeqRef = useRef(0);
+  const audioPollTimerRef = useRef<any>(null);
+  const audioRestoredRef = useRef("");
+  const pendingHlsAudioTrackRef = useRef<AudioTrack | null>(null);
+
+  const clearAudioPoll = useCallback(() => {
+    if (audioPollTimerRef.current) {
+      window.clearTimeout(audioPollTimerRef.current);
+      audioPollTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => () => clearAudioPoll(), [clearAudioPoll]);
+
+  useEffect(() => {
+    clearAudioPoll();
+    setAudioPreparingId("");
+    setAudioError("");
+    pendingHlsAudioTrackRef.current = null;
+  }, [session?.session_id, clearAudioPoll]);
+
+  const showKey = watchShowKey(session);
+  const showKeyRef = useRef(showKey);
+  showKeyRef.current = showKey;
+
+  const resetAutoplayStreak = useCallback(() => {
+    userInteractedRef.current = true;
+    autoplayStreakRef.current = 0;
+    setAutoplayStreak(0);
+    const memberId = profileIdRef.current || String(watchProfileId() || "").trim();
+    persistAutoplayStreak(memberId, showKeyRef.current, 0);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadAuthSnapshot()
+      .then((snap: any) => {
+        if (cancelled) return;
+        const nextId = String(snap?.user?.id ?? "").trim();
+        setProfileId(nextId);
+        setPlaybackPrefs(playbackPrefsFromSnap(snap));
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setPlaybackPrefsLoaded(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!session || session.media_type !== "episode") return;
+    const memberId = profileIdRef.current || String(watchProfileId() || "").trim();
+    if (userInteractedRef.current) {
+      persistAutoplayStreak(memberId, showKey, 0);
+      return;
+    }
+    if (location.state?.autoplayed) {
+      const fromState = Math.max(0, Math.floor(Number(location.state?.autoplayStreak) || 0));
+      const resolved = fromState > 0 ? fromState : loadAutoplayStreak(memberId, showKey);
+      autoplayStreakRef.current = resolved;
+      setAutoplayStreak(resolved);
+      persistAutoplayStreak(memberId, showKey, resolved);
+    } else {
+      autoplayStreakRef.current = 0;
+      setAutoplayStreak(0);
+      persistAutoplayStreak(memberId, showKey, 0);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- sync streak when loaded episode changes
+  }, [session?.rating_key, session?.media_type, profileId, showKey]);
+
+  useEffect(() => {
+    setSubDelay(loadSubtitleDelay(profileId, subtitleKey));
+  }, [profileId, subtitleKey]);
+
+  const handleSubDelayChange = useCallback((value: number) => {
+    const memberId = profileIdRef.current || String(watchProfileId() || "").trim();
+    const next = persistSubtitleDelay(memberId, subtitleKeyRef.current, value);
+    setSubDelay(next);
+  }, []);
+
+  const stepSubDelay = useCallback((delta: number) => {
+    const memberId = profileIdRef.current || String(watchProfileId() || "").trim();
+    setSubDelay((prev) =>
+      persistSubtitleDelay(memberId, subtitleKeyRef.current, stepSubtitleDelay(prev, delta)),
+    );
+  }, []);
   const activeSubTrack = subTracks.find((track) => track.index === activeSub) || null;
   const activeBurnIn = burnInTracks.find((track) => track.index === activeSub) || null;
   const subs = useSubtitleCues(activeBurnIn ? "" : activeSubTrack?.proxyUrl || "");
@@ -347,7 +615,6 @@ export default function LibraryPlayer({
 
   useEffect(() => {
     setActiveSub(-1);
-    setSubDelay(0);
     setSubTracks([]);
     setBurnInTracks([]);
     setSubListNote("");
@@ -438,8 +705,12 @@ export default function LibraryPlayer({
     }
     if (!track.renderable) return;
     setActiveSub(track.index);
-    if (wasBurnIn && current?.session_id) {
-      void restartPlaybackCaptions(null, offsetMs);
+    if (wasBurnIn) {
+      const memberId = profileIdRef.current || String(watchProfileId() || "").trim();
+      setSubDelay(loadSubtitleDelay(memberId, subtitleKeyRef.current));
+      if (current?.session_id) {
+        void restartPlaybackCaptions(null, offsetMs);
+      }
     }
   }
 
@@ -447,12 +718,12 @@ export default function LibraryPlayer({
     const syncViewport = () => {
       setPhone(isPhonePlayViewport());
       setCompact(isCompactPlayViewport());
-      setLongSkip(longSkipFits({ width: window.innerWidth, height: window.innerHeight }));
+      setCuratorSheet(isWatchCuratorSheetViewport());
     };
     const onResize = () => syncViewport();
     window.addEventListener("resize", onResize);
     window.addEventListener("orientationchange", onResize);
-    setPipSupported(Boolean(document.pictureInPictureEnabled));
+    setPipSupported(hasNativePipSupport(videoRef.current, document));
     syncViewport();
     return () => {
       window.removeEventListener("resize", onResize);
@@ -469,71 +740,200 @@ export default function LibraryPlayer({
     };
   }, []);
 
-  const stopSession = useCallback(async (extra = {}) => {
-    const current = sessionRef.current;
-    if (!current?.session_id) return;
-    const video = videoRef.current;
-    try {
-      const timeMs =
-        (extra as any).time_ms ??
-        playheadMsFromMedia({
-          currentTimeSec: video?.currentTime || 0,
-          originMs: seekTimelineOriginRef.current,
-        });
-      const durationMs = (extra as any).duration_ms ?? Math.round((video?.duration || 0) * 1000);
-      if (current.engine) {
-        await progressEnginePlayback(current.session_id, {
-          time_ms: timeMs,
-          duration_ms: durationMs,
-        });
-        await stopEnginePlayback(current.session_id);
-      } else {
-        await stopLibraryPlayback(current.session_id, {
-          time_ms: timeMs,
-          duration_ms: durationMs,
-        });
-      }
-      rememberPlayedProgress(current, timeMs, durationMs);
-    } catch {
-      // Best-effort — unmount / hide still tears down local state.
-    }
-    if (sessionRef.current === current) sessionRef.current = null;
+  const isHoldingResume = useCallback((sessionId?: string | null) => {
+    const hold = resumeHoldRef.current;
+    if (!hold) return false;
+    return !sessionId || hold.sessionId === String(sessionId);
   }, []);
+
+  const releaseResumeHold = useCallback(() => {
+    const cancel = cancelResumeHoldRef.current;
+    cancelResumeHoldRef.current = null;
+    resumeHoldRef.current = null;
+    cancel?.();
+  }, []);
+
+  const stopSession = useCallback(
+    async (extra = {}) => {
+      const current = sessionRef.current;
+      if (!current?.session_id) return;
+      // Clear synchronously before awaiting so unmount / pagehide cleanup
+      // never fires a duplicate /progress + /stop for the same session.
+      sessionRef.current = null;
+      const video = videoRef.current;
+      const explicitTimeMs = (extra as any).time_ms;
+      const holding = explicitTimeMs == null && (isHoldingResume(current.session_id) || resumeOpenRef.current);
+      releaseResumeHold();
+      try {
+        const timeMs =
+          explicitTimeMs ??
+          playheadMsFromMedia({
+            currentTimeSec: video?.currentTime || 0,
+            originMs: seekTimelineOriginRef.current,
+          });
+        const durationMs = (extra as any).duration_ms ?? Math.round((video?.duration || 0) * 1000);
+        if (current.engine) {
+          // While waiting for a growing remux to reach the saved resume point (or
+          // before the user chooses Resume vs Start over), video.currentTime is 0.
+          // Do not overwrite the saved view_offset_ms on teardown.
+          if (!holding) {
+            await progressEnginePlayback(current.session_id, {
+              time_ms: timeMs,
+              duration_ms: durationMs,
+            });
+          }
+          await stopEnginePlayback(current.session_id);
+        } else {
+          await stopLibraryPlayback(current.session_id, {
+            time_ms: holding ? Number(current.view_offset_ms) || timeMs : timeMs,
+            duration_ms: durationMs,
+          });
+        }
+        if (!holding) {
+          rememberPlayedProgress(current, timeMs, durationMs);
+        }
+      } catch {
+        // Best-effort — unmount / hide still tears down local state.
+      }
+    },
+    [isHoldingResume, releaseResumeHold],
+  );
 
   useEffect(() => {
-    if (!session?.engine || resumeOpen) return undefined;
+    if (!session?.engine || resumeOpen) {
+      cancelResumeHoldRef.current?.();
+      cancelResumeHoldRef.current = null;
+      if (!session?.engine) resumeHoldRef.current = null;
+      return undefined;
+    }
     const target = Number(session.view_offset_ms) || 0;
-    if (target < 1500) return undefined;
+    const sessionId = String(session.session_id || "");
+    if (target < 1500 || !sessionId) {
+      releaseResumeHold();
+      return undefined;
+    }
     const video = videoRef.current;
-    if (!video) return undefined;
-    const apply = () => {
-      try {
-        video.currentTime = target / 1000;
-      } catch {
-        // The playlist will accept the seek once metadata arrives.
+    if (!video) {
+      resumeHoldRef.current = { sessionId, targetMs: target };
+      return undefined;
+    }
+    const targetSec = target / 1000;
+    const knownDurationSec = Number(session.duration_ms) > 0 ? Number(session.duration_ms) / 1000 : null;
+    // The engine's remux writes a growing (event) playlist. A seek past what it
+    // has written so far is clamped to its end, so a resume at 40 minutes could
+    // land minutes early. Hold the picture until the playlist reaches the
+    // resume point (or finishes / stalls / times out), then seek
+    // (e2e/playback-fixtures.spec.ts, subtitle sync).
+    resumeHoldRef.current = { sessionId, targetMs: target };
+    let done = false;
+    const startedAt = Date.now();
+    let lastGrowthAt = startedAt;
+    let bestSeekableEnd = -1;
+    const events = ["loadedmetadata", "durationchange", "progress", "timeupdate"];
+    const readSeekableEnd = (): number | null => {
+      const ranges = video.seekable;
+      if (!ranges || !ranges.length) return null;
+      const end = ranges.end(ranges.length - 1);
+      return Number.isFinite(end) ? end : null;
+    };
+    const isPlaylistEnded = (seekableEndSec: number | null): boolean => {
+      if (video.ended) return true;
+      const hls = hlsRef.current;
+      const idx =
+        hls && typeof hls.currentLevel === "number" && hls.currentLevel >= 0 ? hls.currentLevel : 0;
+      const details = hls?.levels?.[idx]?.details;
+      if (details && details.live === false) return true;
+      const isHls = String(session?.stream_url || "").includes(".m3u8");
+      if (!isHls && !hls && seekableEndSec != null && seekableEndSec > 0) return true;
+      return false;
+    };
+    let timerId: number | null = null;
+    const stopListeners = () => {
+      done = true;
+      for (const name of events) video.removeEventListener(name, apply);
+      if (timerId != null) {
+        window.clearInterval(timerId);
+        timerId = null;
+      }
+      if (cancelResumeHoldRef.current === stopListeners) {
+        cancelResumeHoldRef.current = null;
       }
     };
-    if (video.readyState >= 1) apply();
-    else video.addEventListener("loadedmetadata", apply);
-    return () => video.removeEventListener("loadedmetadata", apply);
-  }, [session?.engine, session?.session_id, session?.view_offset_ms, resumeOpen]);
-
-  const applyEngineFallback = useCallback((next: any) => {
-    if (!next?.stream_url) {
-      setError("This title couldn’t start in Projectionist.");
-      setStatus("error");
-      return;
+    cancelResumeHoldRef.current = stopListeners;
+    function apply() {
+      if (done) return;
+      const now = Date.now();
+      const seekableEndSec = readSeekableEnd();
+      if (seekableEndSec != null && seekableEndSec > bestSeekableEnd + 0.05) {
+        bestSeekableEnd = seekableEndSec;
+        lastGrowthAt = now;
+      }
+      const decision = evaluateEngineResumeHold({
+        targetSec,
+        seekableEndSec,
+        playlistEnded: isPlaylistEnded(seekableEndSec),
+        durationSec: knownDurationSec,
+        stalledMs: now - lastGrowthAt,
+        elapsedMs: now - startedAt,
+      });
+      if (decision.action === "hold") {
+        if (video.readyState >= 1 && !video.paused) video.pause();
+        return;
+      }
+      if (decision.reason === "covered" && video.readyState < 1) {
+        return;
+      }
+      stopListeners();
+      resumeHoldRef.current = null;
+      if (decision.seekToSec > 0 || decision.reason === "covered") {
+        try {
+          video.currentTime = decision.seekToSec;
+        } catch {
+          // Rare: browser rejects seek before metadata; let playback continue.
+        }
+        setNowMs(
+          playheadMsFromMedia({
+            currentTimeSec: decision.seekToSec,
+            originMs: seekTimelineOriginRef.current,
+          }),
+        );
+      }
+      void video.play().catch(() => {});
     }
-    sessionRef.current = next;
-    seekTimelineOriginRef.current = 0;
-    seekCommittedMsRef.current = null;
-    setSeekEpoch(0);
-    setSession(next);
-    setDurationMs(Number(next.duration_ms) || 0);
-    setNowMs(Number(next.view_offset_ms) || 0);
-    setError("");
-    setStatus("ready");
-  }, []);
+    for (const name of events) video.addEventListener(name, apply);
+    timerId = window.setInterval(apply, 500);
+    apply();
+    return stopListeners;
+  }, [
+    releaseResumeHold,
+    resumeOpen,
+    session?.duration_ms,
+    session?.engine,
+    session?.session_id,
+    session?.stream_url,
+    session?.view_offset_ms,
+  ]);
+
+  const applyEngineFallback = useCallback(
+    (next: any) => {
+      releaseResumeHold();
+      if (!next?.stream_url) {
+        setError("This title couldn’t start in Projectionist.");
+        setStatus("error");
+        return;
+      }
+      sessionRef.current = next;
+      seekTimelineOriginRef.current = 0;
+      seekCommittedMsRef.current = null;
+      setSeekEpoch(0);
+      setSession(next);
+      setDurationMs(Number(next.duration_ms) || 0);
+      setNowMs(Number(next.view_offset_ms) || 0);
+      setError("");
+      setStatus("ready");
+    },
+    [releaseResumeHold],
+  );
 
   const tryFrameNotedRef = useRef("");
   const noteTryFrame = useCallback(async (arrived: boolean) => {
@@ -548,42 +948,63 @@ export default function LibraryPlayer({
     }
   }, []);
 
-  const engineClock = useCallback((fatalError = "") => {
-    const current = sessionRef.current;
-    const video = videoRef.current;
-    const sessionId = String(current?.session_id || "");
-    if (sessionId && engineClockSessionRef.current !== sessionId) {
-      engineClockSessionRef.current = sessionId;
-      engineCreatedAtRef.current = Date.now();
-      engineReadyAtRef.current = 0;
-      engineProgressRef.current = { bytes: 0, playhead: -1, changedAt: Date.now() };
-    }
-    const phase = String(current?.state || "");
-    if (phase === "ready" && !engineReadyAtRef.current) engineReadyAtRef.current = Date.now();
-    const progress = engineProgressRef.current;
-    const loaded = Number(hlsRef.current?.__bytesLoaded || 0);
-    const playhead = Number(video?.currentTime);
-    const playheadSeconds = Number.isFinite(playhead) ? playhead : 0;
-    const bytesMoved = loaded > progress.bytes;
-    const playheadMoved =
-      progress.playhead >= 0 && Math.abs(playheadSeconds - progress.playhead) > 0.05;
-    if (progress.playhead < 0 || bytesMoved || playheadMoved) {
-      progress.changedAt = Date.now();
-    }
-    progress.bytes = loaded;
-    progress.playhead = playheadSeconds;
-    return enginePlaybackClock({
-      state: phase,
-      sinceCreatedMs: engineCreatedAtRef.current ? Date.now() - engineCreatedAtRef.current : 0,
-      sinceReadyMs: engineReadyAtRef.current ? Date.now() - engineReadyAtRef.current : 0,
-      videoWidth: video?.videoWidth || 0,
-      readyState: video?.readyState || 0,
-      fatalError,
-      segmentBytes: loaded,
-      playheadSeconds,
-      quietMs: Date.now() - progress.changedAt,
-    });
-  }, []);
+  const engineClock = useCallback(
+    (fatalError = "") => {
+      const current = sessionRef.current;
+      const video = videoRef.current;
+      const sessionId = String(current?.session_id || "");
+      if (!fatalError && isHoldingResume(sessionId)) {
+        return { fallback: false, reason: "" };
+      }
+      const now = Date.now();
+      const loaded = Number(hlsRef.current?.__bytesLoaded || 0);
+      const bufferedEnd = readVideoBufferedEnd(video);
+      if (sessionId && engineClockSessionRef.current !== sessionId) {
+        engineClockSessionRef.current = sessionId;
+        engineCreatedAtRef.current = now;
+        engineReadyAtRef.current = 0;
+        engineProgressRef.current = { bytes: 0, buffered: 0, playhead: -1, changedAt: now };
+      }
+      const phase = String(current?.state || "");
+      if (phase === "preparing" || phase === "starting") {
+        engineProgressRef.current.changedAt = now;
+      } else if (phase === "ready" && !engineReadyAtRef.current) {
+        engineReadyAtRef.current = now;
+        engineProgressRef.current = {
+          bytes: loaded,
+          buffered: bufferedEnd,
+          playhead: -1,
+          changedAt: now,
+        };
+      }
+      const progress = engineProgressRef.current;
+      const playhead = Number(video?.currentTime);
+      const playheadSeconds = Number.isFinite(playhead) ? playhead : 0;
+      const bytesMoved = loaded > progress.bytes;
+      const bufferedMoved = bufferedEnd > progress.buffered + 0.05;
+      const playheadMoved =
+        progress.playhead >= 0 && Math.abs(playheadSeconds - progress.playhead) > 0.05;
+      if (progress.playhead < 0 || bytesMoved || bufferedMoved || playheadMoved) {
+        progress.changedAt = now;
+      }
+      progress.bytes = loaded;
+      progress.buffered = bufferedEnd;
+      progress.playhead = playheadSeconds;
+      return enginePlaybackClock({
+        state: phase,
+        sinceCreatedMs: engineCreatedAtRef.current ? now - engineCreatedAtRef.current : 0,
+        sinceReadyMs: engineReadyAtRef.current ? now - engineReadyAtRef.current : 0,
+        videoWidth: video?.videoWidth || 0,
+        readyState: video?.readyState || 0,
+        fatalError,
+        segmentBytes: loaded,
+        bufferedSeconds: bufferedEnd,
+        playheadSeconds,
+        quietMs: now - progress.changedAt,
+      });
+    },
+    [isHoldingResume],
+  );
 
   const runEngineFirstFrameFallback = useCallback(
     async (decision: { fallback?: boolean; reason?: string }) => {
@@ -619,13 +1040,27 @@ export default function LibraryPlayer({
     );
     if (!attached) return undefined;
     const sessionId = String(session?.session_id || "");
+    const effectNow = Date.now();
+    const initialLoaded = Number(hlsRef.current?.__bytesLoaded || 0);
+    const initialBuffered = readVideoBufferedEnd(videoRef.current);
     if (sessionId && engineClockSessionRef.current !== sessionId) {
       engineClockSessionRef.current = sessionId;
-      engineCreatedAtRef.current = Date.now();
-      engineReadyAtRef.current = session?.state === "ready" ? Date.now() : 0;
-      engineProgressRef.current = { bytes: 0, playhead: -1, changedAt: Date.now() };
+      engineCreatedAtRef.current = effectNow;
+      engineReadyAtRef.current = session?.state === "ready" ? effectNow : 0;
+      engineProgressRef.current = {
+        bytes: initialLoaded,
+        buffered: initialBuffered,
+        playhead: -1,
+        changedAt: effectNow,
+      };
     } else if (session?.state === "ready" && !engineReadyAtRef.current) {
-      engineReadyAtRef.current = Date.now();
+      engineReadyAtRef.current = effectNow;
+      engineProgressRef.current = {
+        bytes: initialLoaded,
+        buffered: initialBuffered,
+        playhead: -1,
+        changedAt: effectNow,
+      };
     }
     let watched: any = null;
     let polling = false;
@@ -638,7 +1073,11 @@ export default function LibraryPlayer({
       polling = true;
       try {
         const current = sessionRef.current;
-        if (current?.engine && current.state === "preparing" && current.session_id) {
+        if (
+          current?.engine &&
+          (current.state === "preparing" || current.state === "starting") &&
+          current.session_id
+        ) {
           try {
             const fresh = await readEnginePlayback(current.session_id);
             const next = String(fresh?.state || "");
@@ -647,9 +1086,32 @@ export default function LibraryPlayer({
               sessionRef.current?.session_id === current.session_id &&
               next !== current.state
             ) {
-              sessionRef.current = { ...sessionRef.current, state: next };
+              const nextStreamUrl = fresh.playlist_url || fresh.master_url || sessionRef.current.stream_url;
+              if (next === "ready" && !engineReadyAtRef.current) {
+                const readyNow = Date.now();
+                engineReadyAtRef.current = readyNow;
+                engineProgressRef.current = {
+                  bytes: Number(hlsRef.current?.__bytesLoaded || 0),
+                  buffered: readVideoBufferedEnd(videoRef.current),
+                  playhead: -1,
+                  changedAt: readyNow,
+                };
+              }
+              sessionRef.current = {
+                ...sessionRef.current,
+                state: next,
+                stream_url: nextStreamUrl,
+                quality: fresh.quality ?? sessionRef.current.quality,
+              };
               setSession((prev: any) =>
-                prev && prev.session_id === current.session_id ? { ...prev, state: next } : prev,
+                prev && prev.session_id === current.session_id
+                  ? {
+                      ...prev,
+                      state: next,
+                      stream_url: fresh.playlist_url || fresh.master_url || prev.stream_url,
+                      quality: fresh.quality ?? prev.quality,
+                    }
+                  : prev,
               );
             }
           } catch {
@@ -821,22 +1283,54 @@ export default function LibraryPlayer({
     [],
   );
 
-  const handleHlsRef = useCallback((hls: any) => {
-    hlsRef.current = hls;
-    if (!hls || hls.__bytesHook) return;
-    hls.__bytesHook = true;
-    hls.__bytesLoaded = 0;
-    hls.on?.("hlsFragLoaded", (_event: any, data: any) => {
-      const stats = data?.frag?.stats || {};
-      const amount = Number(stats.total || stats.loaded || 0);
-      if (Number.isFinite(amount) && amount > 0) {
-        hls.__bytesLoaded = Number(hls.__bytesLoaded || 0) + amount;
-      }
-    });
+  const applyHlsAudioTrack = useCallback((track: AudioTrack, tracks: AudioTrack[]) => {
+    const hls = hlsRef.current;
+    if (!hls) {
+      pendingHlsAudioTrackRef.current = track;
+      return;
+    }
+    const idx = matchHlsAudioTrackIndex(hls.audioTracks, track, tracks);
+    if (idx >= 0) {
+      hls.audioTrack = idx;
+      pendingHlsAudioTrackRef.current = null;
+    } else {
+      pendingHlsAudioTrackRef.current = track;
+    }
   }, []);
+
+  const handleHlsRef = useCallback(
+    (hls: any) => {
+      hlsRef.current = hls;
+      if (!hls || hls.__bytesHook) return;
+      hls.__bytesHook = true;
+      hls.__bytesLoaded = 0;
+      hls.on?.("hlsFragLoaded", (_event: any, data: any) => {
+        const stats = data?.frag?.stats || {};
+        const amount = Number(stats.total || stats.loaded || 0);
+        if (Number.isFinite(amount) && amount > 0) {
+          hls.__bytesLoaded = Number(hls.__bytesLoaded || 0) + amount;
+        }
+      });
+      const syncPendingAudio = () => {
+        const pending = pendingHlsAudioTrackRef.current;
+        const current = sessionRef.current;
+        if (!pending || !current?.engine) return;
+        const list = normalizeAudioTracks(current.audio_tracks, current.selected_audio_stream_id);
+        const idx = matchHlsAudioTrackIndex(hls.audioTracks, pending, list);
+        if (idx >= 0) {
+          hls.audioTrack = idx;
+          pendingHlsAudioTrackRef.current = null;
+        }
+      };
+      hls.on?.("hlsAudioTracksUpdated", syncPendingAudio);
+      hls.on?.("hlsManifestParsed", syncPendingAudio);
+    },
+    [],
+  );
 
   const handleVideoRef = useCallback((el: any) => {
     videoRef.current = el;
+    setVideoEl(el || null);
   }, []);
 
   const begin = useCallback(
@@ -844,6 +1338,7 @@ export default function LibraryPlayer({
       if (!key || startingRef.current) return;
       const open = sessionRef.current;
       if (startOver && open?.engine && open.session_id && open.stream_url) {
+        releaseResumeHold();
         const restarted = { ...open, view_offset_ms: 0, can_resume: false };
         sessionRef.current = restarted;
         setSession(restarted);
@@ -877,6 +1372,11 @@ export default function LibraryPlayer({
         return;
       }
       if (!startOver && sessionRef.current?.stream_url) {
+        const openSession = sessionRef.current;
+        const target = Number(openSession?.view_offset_ms) || 0;
+        if (openSession?.engine && openSession?.session_id && target >= 1500) {
+          resumeHoldRef.current = { sessionId: String(openSession.session_id), targetMs: target };
+        }
         setResumeOpen(false);
         setEnded(false);
         setStatus("ready");
@@ -905,8 +1405,12 @@ export default function LibraryPlayer({
           }
           sessionRef.current = null;
         }
+        const featuresData = await getFeatures().catch(() => null);
+        if (typeof featuresData?.features?.llm_configured === "boolean") {
+          setLlmConfigured(featuresData.features.llm_configured);
+        }
         const payload = await chooseWebPlayback({
-          features: await getFeatures().catch(() => null),
+          features: featuresData,
           openEngine: async () =>
             openEnginePlayback(key, {
               profile: await detectBrowserPlaybackProfile(),
@@ -949,7 +1453,7 @@ export default function LibraryPlayer({
         setStartBusy(false);
       }
     },
-    [key],
+    [key, releaseResumeHold],
   );
 
   useEffect(() => {
@@ -960,8 +1464,12 @@ export default function LibraryPlayer({
     (async () => {
       if (cancelled) return;
       try {
+        const featuresData = await getFeatures().catch(() => null);
+        if (!cancelled && typeof featuresData?.features?.llm_configured === "boolean") {
+          setLlmConfigured(featuresData.features.llm_configured);
+        }
         const payload = await chooseWebPlayback({
-          features: await getFeatures().catch(() => null),
+          features: featuresData,
           openEngine: async () =>
             openEnginePlayback(key, {
               profile: await detectBrowserPlaybackProfile(),
@@ -1074,7 +1582,8 @@ export default function LibraryPlayer({
         return;
       }
       try {
-        hlsRef.current?.startLoad?.();
+        const resumeAt = Number.isFinite(video.currentTime) && video.currentTime > 0 ? video.currentTime : undefined;
+        hlsRef.current?.startLoad?.(resumeAt);
         await video.play();
         setStatus("playing");
       } catch {
@@ -1126,9 +1635,13 @@ export default function LibraryPlayer({
       // Flush shrunk playhead whenever we leave the foreground.
       if (floatedRef.current) {
         const video = videoRef.current;
+        const current = sessionRef.current;
+        const holding = isHoldingResume(current?.session_id) || resumeOpenRef.current;
         onPlayheadRef.current?.({
-          offsetMs: Math.round((video?.currentTime || 0) * 1000),
-          title: displayTitle(sessionRef.current),
+          offsetMs: holding
+            ? resumeHoldRef.current?.targetMs ?? (Number(current?.view_offset_ms) || 0)
+            : Math.round((video?.currentTime || 0) * 1000),
+          title: displayTitle(current),
           flush: true,
         });
       }
@@ -1168,9 +1681,14 @@ export default function LibraryPlayer({
 
   useEffect(() => {
     function onWindowKey(event: any) {
+      if (stillWatchingOpenRef.current) return;
       // Focused player (and its scrubber) already receive keydown on the stage.
       const root = document.querySelector("[data-testid='library-player']");
       if (root?.contains(event.target)) return;
+      if (!isPlayShortcutBlockedTarget(event.target) && !isEditableShortcutTarget(event.target)) {
+        if (isStillWatchingContinueKey(event)) playKeyRef.current.resetAutoplayStreak?.();
+      }
+      if (playKeyRef.current.handleSubtitleTimingKey?.(event)) return;
       dispatchLibraryPlayKey(event, playKeyRef.current);
     }
     window.addEventListener("keydown", onWindowKey);
@@ -1236,6 +1754,7 @@ export default function LibraryPlayer({
   async function sendProgress(state: any, video: any) {
     const current = sessionRef.current;
     if (!current?.session_id) return;
+    if (isHoldingResume(current.session_id) || resumeOpenRef.current) return;
     const now = Date.now();
     if (
       state !== "stopped" &&
@@ -1263,6 +1782,7 @@ export default function LibraryPlayer({
   }
 
   function applyLocalSkip(deltaSeconds: any) {
+    releaseResumeHold();
     const video = videoRef.current;
     if (!video) return;
     const next = clampTime(
@@ -1364,12 +1884,18 @@ export default function LibraryPlayer({
     clearSeekPaintTimer();
     const current = sessionRef.current;
     const restore = seekRestoreMsRef.current;
-    if (!seekRestoreAttemptedRef.current && current?.session_id && restore != null) {
+    if (
+      !seekRestoreAttemptedRef.current &&
+      current?.session_id &&
+      !current?.engine &&
+      restore != null
+    ) {
       seekRestoreAttemptedRef.current = true;
       try {
         const next = await seekLibraryPlayback(current.session_id, restore);
-        sessionRef.current = next;
-        setSession(next);
+        const merged = { ...current, ...next };
+        sessionRef.current = merged;
+        setSession(merged);
         setNowMs(restore);
         seekCommittedMsRef.current = restore;
         seekReloadArmedRef.current = true;
@@ -1440,6 +1966,9 @@ export default function LibraryPlayer({
 
   const handleHlsError = useCallback(
     (data: any) => {
+      if (data?.details === "bufferStalledError") {
+        recordAutoStallRef.current();
+      }
       if (handleEngineHlsError(data)) return true;
       const current = sessionRef.current;
       if (!data?.fatal || !current?.session_id || current.engine) return false;
@@ -1483,6 +2012,362 @@ export default function LibraryPlayer({
     }
   }
 
+  const qualityMetadata = session
+    ? normalizeQualityMetadata(session.quality, session.engine ? session.plan || "remux" : "remux")
+    : null;
+
+  /** Switch Plex or Engine quality at the current playhead, keeping subtitles and position intact. */
+  async function switchPlaybackQuality(
+    qualityId: string,
+    { fromAuto = false, offsetOverrideMs = null }: { fromAuto?: boolean; offsetOverrideMs?: number | null } = {},
+  ): Promise<boolean> {
+    const current = sessionRef.current;
+    if (!current?.session_id || qualitySwitchingRef.current) return false;
+    const target = Math.max(
+      0,
+      Math.floor(
+        offsetOverrideMs != null ? Number(offsetOverrideMs) || 0 : displayedPlayheadMs(),
+      ),
+    );
+    qualitySwitchingRef.current = true;
+    setQualitySwitching(true);
+    setQualityError("");
+    try {
+      let next: any;
+      if (current.engine) {
+        const raw = await setEnginePlaybackQuality(current.session_id, {
+          quality: qualityId,
+          offsetMs: target,
+        });
+        next = engineSessionForPlayer(raw) || {
+          ...current,
+          ...raw,
+          engine: true,
+          stream_url: raw?.playlist_url || raw?.master_url || current.stream_url,
+        };
+        next = {
+          ...current,
+          ...next,
+          engine: true,
+          view_offset_ms: 0,
+          start_offset_ms: Number(raw?.start_offset_ms ?? target),
+          stream_url: raw?.playlist_url || raw?.master_url || next.stream_url,
+        };
+      } else {
+        const raw = await setLibraryPlaybackQuality(current.session_id, {
+          quality: qualityId,
+          offsetMs: target,
+        });
+        next = { ...current, ...raw };
+      }
+
+      if (!pictureHoldRef.current) {
+        seekRestoreMsRef.current = target;
+        seekRestoreAttemptedRef.current = false;
+        seekFailedRef.current = false;
+        seekReloadArmedRef.current = false;
+        holdSeekPicture();
+      }
+      seekCommittedMsRef.current = target;
+      seekTimelineOriginRef.current = target;
+      setSeeking(true);
+      sessionRef.current = next;
+      setSession(next);
+      setNowMs(target);
+      seekReloadArmedRef.current = true;
+      setSeekEpoch((epoch) => epoch + 1);
+      armSeekPaintTimer();
+      stallTrackerRef.current.reset();
+
+      if (fromAuto) {
+        const nextMeta = normalizeQualityMetadata(next.quality, next.plan || "transcode");
+        const step =
+          nextMeta.available.find((s) => s.id === qualityId) || {
+            id: qualityId,
+            label: qualityId,
+            short_label: qualityId,
+          };
+        toast({
+          id: "watch-quality-stepdown",
+          text: formatQualityStepDownToast(step),
+          tone: "info",
+          testId: "pl-quality-toast",
+        });
+      }
+      return true;
+    } catch (err) {
+      if (fromAuto) {
+        autoSteppedDownRef.current = false;
+      }
+      setQualityError(
+        (err as any)?.message || "Could not change quality. Keeping current quality.",
+      );
+      return false;
+    } finally {
+      qualitySwitchingRef.current = false;
+      setQualitySwitching(false);
+    }
+  }
+
+  /** Manual quality selection lasts for this playback session only (does not overwrite Auto pref). */
+  function selectQualityOption(qualityId: string) {
+    const current = sessionRef.current;
+    if (!current?.session_id || qualitySwitchingRef.current) return;
+    setAutoQuality(false);
+    autoSteppedDownRef.current = false;
+    stallTrackerRef.current.reset();
+    const currentQuality = String(current.quality?.current || "original").toLowerCase();
+    if (currentQuality === qualityId) {
+      setQualityError("");
+      return;
+    }
+    void switchPlaybackQuality(qualityId, { fromAuto: false });
+  }
+
+  /** Selecting Auto persists across sessions and resets stall step-down state. */
+  function selectAutoQuality() {
+    if (qualitySwitchingRef.current) return;
+    writeAutoQualityPreference(true);
+    setAutoQuality(true);
+    autoSteppedDownRef.current = false;
+    stallTrackerRef.current.reset();
+    setQualityError("");
+    const current = sessionRef.current;
+    const currentQuality = String(current?.quality?.current || "original").toLowerCase();
+    if (current?.session_id && currentQuality !== "original") {
+      void switchPlaybackQuality("original", { fromAuto: false });
+    }
+  }
+
+  recordAutoStallRef.current = () => {
+    if (!autoQualityRef.current || autoSteppedDownRef.current || qualitySwitchingRef.current) {
+      return;
+    }
+    const current = sessionRef.current;
+    if (
+      !current?.session_id ||
+      !current.stream_url ||
+      pictureHoldRef.current ||
+      resumeOpenRef.current ||
+      ended ||
+      error ||
+      preroll
+    ) {
+      return;
+    }
+    const triggered = stallTrackerRef.current.recordStall(Date.now());
+    if (!triggered) return;
+    const meta = normalizeQualityMetadata(
+      current.quality,
+      current.engine ? current.plan || "remux" : "remux",
+    );
+    const lower = nextLowerQualityStep(meta);
+    if (!lower) return;
+    autoSteppedDownRef.current = true;
+    void switchPlaybackQuality(lower.id, { fromAuto: true });
+  };
+
+  useEffect(() => {
+    if (!videoEl || !autoQuality) return undefined;
+    const onStallEvent = () => {
+      recordAutoStallRef.current();
+    };
+    videoEl.addEventListener("waiting", onStallEvent);
+    videoEl.addEventListener("stalled", onStallEvent);
+    return () => {
+      videoEl.removeEventListener("waiting", onStallEvent);
+      videoEl.removeEventListener("stalled", onStallEvent);
+    };
+  }, [videoEl, autoQuality]);
+
+  /** Switch audio track on Engine (hls.js without video restart) or Plex (fresh transcode at offset). */
+  async function selectAudioTrack(track: AudioTrack, { persist = true }: { persist?: boolean } = {}) {
+    const current = sessionRef.current;
+    if (!current?.session_id || !track?.id) return;
+    const currentTracks = normalizeAudioTracks(current.audio_tracks, current.selected_audio_stream_id);
+    const currentSelected =
+      String(current.selected_audio_stream_id || "").trim() ||
+      currentTracks.find((item) => item.selected)?.id ||
+      "";
+    if (track.id === currentSelected && !audioPreparingId) {
+      setAudioError("");
+      return;
+    }
+
+    const seq = ++audioSwitchSeqRef.current;
+    clearAudioPoll();
+    setAudioError("");
+    const memberId = profileIdRef.current || String(watchProfileId() || "").trim();
+    const ratingKey = subtitleKeyRef.current || String(current.rating_key || "").trim();
+
+    if (current.engine) {
+      const commitReadyEngineTrack = (freshSession: any) => {
+        const merged = {
+          ...sessionRef.current,
+          ...freshSession,
+          engine: true,
+          view_offset_ms: sessionRef.current?.view_offset_ms ?? freshSession?.view_offset_ms ?? 0,
+          stream_url: sessionRef.current?.stream_url || freshSession?.master_url || "",
+          selected_audio_stream_id: track.id,
+        };
+        const updatedTracks = normalizeAudioTracks(merged.audio_tracks, track.id);
+        merged.audio_tracks = updatedTracks;
+        sessionRef.current = merged;
+        setSession(merged);
+        applyHlsAudioTrack(track, updatedTracks);
+        if (persist && ratingKey) {
+          persistSavedAudioTrack(memberId, ratingKey, track.id);
+        }
+        setAudioPreparingId("");
+      };
+
+      setAudioPreparingId(track.id);
+      try {
+        const resp = await setEnginePlaybackAudio(current.session_id, { audioStreamId: track.id });
+        if (seq !== audioSwitchSeqRef.current || sessionRef.current?.session_id !== current.session_id) {
+          return;
+        }
+        const respTracks = normalizeAudioTracks(resp?.audio_tracks, track.id);
+        const targetState = respTracks.find((item) => item.id === track.id);
+        const statusNow = String(
+          targetState?.status || (targetState?.ready === false ? "preparing" : "ready"),
+        );
+        if (statusNow === "error") {
+          setAudioPreparingId("");
+          setAudioError("Couldn't prepare that audio track. Continuing with current audio.");
+          return;
+        }
+        if (statusNow === "ready") {
+          commitReadyEngineTrack(resp);
+          return;
+        }
+        setSession((prev: any) =>
+          prev && prev.session_id === current.session_id
+            ? {
+                ...prev,
+                audio_tracks: respTracks.map((item) => ({
+                  ...item,
+                  selected: item.id === currentSelected,
+                })),
+              }
+            : prev,
+        );
+        const deadline = Date.now() + 60_000;
+        const pollUntilReady = async () => {
+          if (seq !== audioSwitchSeqRef.current || sessionRef.current?.session_id !== current.session_id) {
+            return;
+          }
+          try {
+            const fresh = await readEnginePlayback(current.session_id);
+            if (seq !== audioSwitchSeqRef.current || sessionRef.current?.session_id !== current.session_id) {
+              return;
+            }
+            const freshTracks = normalizeAudioTracks(fresh?.audio_tracks, track.id);
+            const polled = freshTracks.find((item) => item.id === track.id);
+            const polledStatus = String(polled?.status || (polled?.ready ? "ready" : "preparing"));
+            if (polledStatus === "ready") {
+              commitReadyEngineTrack(fresh);
+              return;
+            }
+            if (polledStatus === "error" || Date.now() >= deadline) {
+              setAudioPreparingId("");
+              setAudioError("Couldn't prepare that audio track. Continuing with current audio.");
+              return;
+            }
+          } catch (pollErr) {
+            if (seq !== audioSwitchSeqRef.current) return;
+            setAudioPreparingId("");
+            setAudioError(
+              (pollErr as any)?.message || "Couldn't switch audio track. Continuing with current audio.",
+            );
+            return;
+          }
+          audioPollTimerRef.current = window.setTimeout(() => {
+            void pollUntilReady();
+          }, 350);
+        };
+        audioPollTimerRef.current = window.setTimeout(() => {
+          void pollUntilReady();
+        }, 350);
+      } catch (err) {
+        if (seq !== audioSwitchSeqRef.current) return;
+        setAudioPreparingId("");
+        setAudioError((err as any)?.message || "Couldn't switch audio track. Continuing with current audio.");
+      }
+      return;
+    }
+
+    // Plex path: call audio-switch endpoint with current playhead offset.
+    // Do not interrupt video playback if Plex rejects the switch, and ignore
+    // overlapping clicks while a switch is already in flight.
+    if (audioPreparingId) return;
+    const playingMs = displayedPlayheadMs();
+    const targetMs = playingMs > 0 ? Math.round(playingMs) : Math.max(0, Math.round(nowMs));
+    setAudioPreparingId(track.id);
+    try {
+      const next = await setLibraryPlaybackAudio(current.session_id, {
+        audioStreamId: track.id,
+        offsetMs: targetMs,
+      });
+      if (seq !== audioSwitchSeqRef.current || sessionRef.current?.session_id !== current.session_id) {
+        return;
+      }
+      const nextSession = {
+        ...current,
+        ...next,
+        selected_audio_stream_id: String(next?.selected_audio_stream_id || track.id),
+      };
+      sessionRef.current = nextSession;
+      setSession(nextSession);
+      // Hold the frame so handlePictureReady computes seekTimelineOriginMs once
+      // the restarted copyts=1 playlist paints (never double-adding targetMs).
+      seekRestoreMsRef.current = targetMs;
+      seekRestoreAttemptedRef.current = false;
+      seekFailedRef.current = false;
+      seekCommittedMsRef.current = targetMs;
+      setNowMs(targetMs);
+      holdSeekPicture();
+      seekReloadArmedRef.current = true;
+      setSeekEpoch((epoch) => epoch + 1);
+      armSeekPaintTimer();
+      if (persist && ratingKey) {
+        persistSavedAudioTrack(memberId, ratingKey, track.id);
+      }
+      setAudioPreparingId("");
+    } catch (err) {
+      if (seq !== audioSwitchSeqRef.current) return;
+      setAudioPreparingId("");
+      setAudioError((err as any)?.message || "Couldn't switch audio track. Continuing with current audio.");
+    }
+  }
+
+  // Remembered audio track per member per title: restore once when the session opens.
+  useEffect(() => {
+    const sid = String(session?.session_id || "").trim();
+    const rk = String(session?.rating_key || "").trim();
+    if (!sid || !rk || status !== "ready") return;
+    const memberId = profileId || String(watchProfileId() || "").trim();
+    const restoreKey = `${sid}:${memberId}`;
+    if (audioRestoredRef.current === restoreKey) return;
+    const tracks = normalizeAudioTracks(session?.audio_tracks, session?.selected_audio_stream_id);
+    if (tracks.length < 2) {
+      audioRestoredRef.current = restoreKey;
+      return;
+    }
+    audioRestoredRef.current = restoreKey;
+    const savedId = loadSavedAudioTrack(memberId, rk);
+    if (!savedId) return;
+    const currentSelected =
+      String(session?.selected_audio_stream_id || "").trim() ||
+      tracks.find((item) => item.selected)?.id ||
+      "";
+    if (savedId === currentSelected) return;
+    const match = tracks.find((item) => item.id === savedId);
+    if (match) {
+      void selectAudioTrack(match, { persist: false });
+    }
+  }, [session?.session_id, session?.rating_key, profileId, status]);
+
   /** Local currentTime when the engine playlist can seek, or when the point is buffered. */
   function seekToOffsetMs(offsetMs: any) {
     const video = videoRef.current;
@@ -1490,14 +2375,22 @@ export default function LibraryPlayer({
     const target = clampTime(offsetMs / 1000, durationS);
     const targetMs = Math.round(target * 1000);
     if (sessionRef.current?.engine && video) {
+      releaseResumeHold();
+      const originSec = seekTimelineOriginRef.current / 1000;
+      if (originSec > 0 && target < originSec) {
+        const currentQuality = String(sessionRef.current?.quality?.current || "original");
+        void switchPlaybackQuality(currentQuality, { fromAuto: false, offsetOverrideMs: targetMs });
+        return;
+      }
+      const mediaTarget = Math.max(0, target - originSec);
       try {
-        video.currentTime = target;
+        video.currentTime = mediaTarget;
       } catch {
         // Metadata may not be ready yet. The VOD playlist still seeks once it is.
       }
       setNowMs(
         playheadMsFromMedia({
-          currentTimeSec: target,
+          currentTimeSec: mediaTarget,
           originMs: seekTimelineOriginRef.current,
         }),
       );
@@ -1530,6 +2423,7 @@ export default function LibraryPlayer({
   }
 
   function skipBy(deltaSeconds: any, { preferLocal = true } = {}) {
+    resetAutoplayStreak();
     const video = videoRef.current;
     const titleDuration = durationMs > 0 ? durationMs / 1000 : 0;
     const duration = titleDuration || video?.duration || 0;
@@ -1539,7 +2433,7 @@ export default function LibraryPlayer({
     const targetDisplay = clampTime(displayNow + deltaSeconds, duration);
     const targetMedia = Math.max(0, targetDisplay - originSec);
     const inBuffer = canLocalSeekTo(video, targetMedia);
-    if (preferLocal && video && (Math.abs(deltaSeconds) <= SKIP_SECONDS || inBuffer)) {
+    if (preferLocal && video && (Math.abs(deltaSeconds) <= WATCH_SKIP_SECONDS || inBuffer)) {
       applyLocalSkip(deltaSeconds);
       return;
     }
@@ -1574,6 +2468,7 @@ export default function LibraryPlayer({
   }
 
   function beginScrub(event: any) {
+    resetAutoplayStreak();
     // Do not setPointerCapture. On iPad Safari, capturing the range input
     // steals the gesture and pointerup never arrives, so the scrub flag stays
     // set and playback stops updating.
@@ -1596,6 +2491,7 @@ export default function LibraryPlayer({
   }
 
   async function togglePlayback() {
+    resetAutoplayStreak();
     if (pictureHoldRef.current) return;
     if (status === "loading" || status === "error" || resumeOpen) return;
     const video = videoRef.current;
@@ -1606,6 +2502,9 @@ export default function LibraryPlayer({
       return;
     }
     if (video.paused) {
+      if (isHoldingResume(sessionRef.current?.session_id)) {
+        releaseResumeHold();
+      }
       try {
         await video.play();
         setStatus("playing");
@@ -1619,20 +2518,40 @@ export default function LibraryPlayer({
     }
   }
 
-  playKeyRef.current = { skipBy, togglePlayback, onFullscreen: toggleFullscreen };
-
-  async function enterPiP() {
-    const video = videoRef.current;
-    if (!video?.requestPictureInPicture) return;
-    try {
-      if (document.pictureInPictureElement) {
-        await document.exitPictureInPicture();
-      } else {
-        await video.requestPictureInPicture();
-      }
-    } catch {
-      // PiP can be blocked; fullscreen remains.
+  function handleSubtitleTimingKey(event: any): boolean {
+    if (!event || isEditableShortcutTarget(event.target)) return false;
+    if (event.metaKey || event.ctrlKey || event.altKey) return false;
+    if (!ccOpen || activeSub === -1 || activeBurnIn) return false;
+    if (event.key === "[") {
+      event.preventDefault();
+      stepSubDelay(-SUBTITLE_DELAY_STEP_SEC);
+      return true;
     }
+    if (event.key === "]") {
+      event.preventDefault();
+      stepSubDelay(SUBTITLE_DELAY_STEP_SEC);
+      return true;
+    }
+    return false;
+  }
+
+  playKeyRef.current = {
+    skipBy,
+    togglePlayback,
+    onFullscreen: toggleFullscreen,
+    skipSeconds: WATCH_SKIP_SECONDS,
+    handleSubtitleTimingKey,
+    resetAutoplayStreak,
+  };
+
+  function enterPiP() {
+    togglePictureInPicture({
+      video: videoRef.current,
+      doc: document,
+      onShrink: shrinkOntoPageClick,
+      onUnavailable: (message) =>
+        toast({ id: "watch-pip-unavailable", text: message, tone: "info" }),
+    });
   }
 
   function openPopout() {
@@ -1657,6 +2576,7 @@ export default function LibraryPlayer({
   }
 
   function leaveWatch() {
+    resetAutoplayStreak();
     setMoreOpen(false);
     stopSession();
     if (popout) {
@@ -1672,6 +2592,7 @@ export default function LibraryPlayer({
   }
 
   function handleStageActivate(_event: any, _zone: any) {
+    if (ended) return;
     const video = videoRef.current;
     if (pendingUnmuteRef.current && video?.muted) {
       delete video.dataset?.shrunkHoldMute;
@@ -1687,52 +2608,119 @@ export default function LibraryPlayer({
     const delta = skipDeltaForZone(zone);
     if (delta) {
       skipBy(delta);
+      setSkipFlash(delta < 0 ? "replay_30" : "forward_30");
+      window.setTimeout(() => setSkipFlash(""), 700);
       return;
     }
     toggleFullscreen();
   }
 
-  function handleKeyDown(event: any, { toggleFullscreen: fs, video }: any) {
-    if (isPlayShortcutBlockedTarget(event.target)) return;
-    if (dispatchLibraryPlayKey(event, { skipBy, togglePlayback })) return;
-    const action = theaterKeyAction(event.key);
+  function setPlaybackSpeed(rate: number) {
+    setSpeed(rate);
+    const video = videoRef.current;
+    if (video && !shiftHeld) {
+      try {
+        video.playbackRate = rate;
+      } catch {
+        // Some HLS paths ignore playbackRate.
+      }
+    }
+  }
+
+  function setPlayerVolume(value: number) {
+    const video = videoRef.current;
+    const next = clampVolume(value);
+    if (video) {
+      video.volume = next;
+      video.muted = next === 0;
+    }
+    setVolume(next);
+    setMuted(next === 0);
+  }
+
+  function togglePlayerMute() {
+    const video = videoRef.current;
+    if (!video) return;
+    video.muted = !video.muted;
+    if (!video.muted && video.volume === 0) video.volume = 0.5;
+    setMuted(video.muted);
+    setVolume(video.volume);
+  }
+
+  /** C: subtitles on/off, back on with the last-used track. */
+  function toggleSubtitlesQuick() {
+    if (activeSub !== -1) {
+      lastSubRef.current = activeSub;
+      selectSubtitle({ index: -1 });
+      return;
+    }
+    const all = [...subTracks, ...burnInTracks];
+    const track =
+      all.find((item) => item.index === lastSubRef.current) ||
+      subTracks.find((item) => item.renderable !== false) ||
+      null;
+    if (track) selectSubtitle(track);
+    else setCcOpen(true);
+  }
+
+  function closeWatchPanel() {
+    if (curatorOpen || topMoreOpen || moreOpen || ccOpen) {
+      setWatchPanel("");
+      return true;
+    }
+    return false;
+  }
+
+  function handleWatchKey(event: any, { toggleFullscreen: fs, bumpOsd }: any) {
+    if (event?.defaultPrevented) return;
+    const action = watchKeyAction(event);
     if (!action) return;
-    if (action === "mute") {
+    if (action.type === "subtitleDelay") {
+      if (!ccOpen || activeSub === -1 || activeBurnIn) return;
       event.preventDefault();
-      if (video) video.muted = !video.muted;
-    } else if (action === "captions") {
+      stepSubDelay(action.delta);
+      return;
+    }
+    if (action.type === "escape") {
       event.preventDefault();
-      setCcOpen((open) => !open);
-      setMoreOpen(false);
-    } else if (action === "escape") {
-      event.preventDefault();
-      if (moreOpen) {
-        setMoreOpen(false);
-        return;
-      }
-      if (ccOpen) {
-        setCcOpen(false);
-        return;
-      }
+      if (closeWatchPanel()) return;
       if (isDocumentFullscreen()) {
         const root = document.querySelector("[data-testid='library-player']");
         toggleTheaterFullscreen(root, { video: videoRef.current });
         return;
       }
-      {
-        const root = document.querySelector("[data-testid='library-player']");
-        if (
-          root?.classList.contains("theater-player--immersive") ||
-          videoRef.current?.webkitDisplayingFullscreen
-        ) {
-          toggleTheaterFullscreen(root, { video: videoRef.current });
-          return;
-        }
-      }
       leaveWatch();
-    } else if (action === "fullscreen") {
-      fs?.();
+      return;
     }
+    if (movieEndCard) return;
+    event.preventDefault();
+    if (action.type === "toggle") {
+      if (!event.repeat) togglePlayback();
+    } else if (action.type === "skip") {
+      skipBy(action.seconds);
+    } else if (action.type === "volume") {
+      setPlayerVolume((muted ? 0 : volume) + action.delta);
+      bumpOsd?.();
+    } else if (action.type === "mute") {
+      togglePlayerMute();
+    } else if (action.type === "captions") {
+      toggleSubtitlesQuick();
+    } else if (action.type === "fullscreen") {
+      fs?.();
+    } else if (action.type === "speed2x") {
+      setPlaybackSpeed(toggleDoubleSpeed(speed));
+    } else if (action.type === "speedStep") {
+      setPlaybackSpeed(stepPlaybackSpeed(speed, action.direction));
+    } else if (action.type === "next") {
+      if (nextDecision.action === "play") playNextEpisode();
+    }
+  }
+
+  function handleKeyDown(event: any, { toggleFullscreen: fs, bumpOsd }: any) {
+    if (stillWatchingOpenRef.current) return;
+    if (isPlayShortcutBlockedTarget(event.target) || isEditableShortcutTarget(event.target)) return;
+    if (isStillWatchingContinueKey(event)) resetAutoplayStreak();
+    handleWatchKey(event, { toggleFullscreen: fs, bumpOsd });
   }
 
   const plexHref = session?.plex_watch_url || "";
@@ -1740,87 +2728,592 @@ export default function LibraryPlayer({
   const nextDecision = nextEpisodeEndCardAction(next, key);
   const endCardMessage = endNote || (nextDecision.action === "message" ? nextDecision.message : "");
 
-  function playNextEpisode() {
+  function playNextEpisode(options: { autoplayed?: boolean } = {}) {
+    const isAuto = Boolean(options.autoplayed);
+    const memberId = profileIdRef.current || String(watchProfileId() || "").trim();
+    const nextStreak = isAuto ? autoplayStreakRef.current + 1 : 0;
+    if (!isAuto) {
+      userInteractedRef.current = true;
+    }
+    autoplayStreakRef.current = nextStreak;
+    setAutoplayStreak(nextStreak);
+    persistAutoplayStreak(memberId, showKeyRef.current, nextStreak);
     runNextEpisodeEndCard(next, key, {
-      navigate: (path: any) => navigate(path, { state: { autoplayNext: true } }),
+      navigate: (path: any) =>
+        navigate(path, {
+          state: {
+            autoplayNext: true,
+            autoplayed: isAuto,
+            autoplayStreak: nextStreak,
+          },
+        }),
       onMessage: setEndNote,
     });
   }
 
   function backToExplore() {
+    resetAutoplayStreak();
     stopSession();
     runEndCardBackToExplore({ navigate });
   }
-  const showOsd = !resumeOpen && !ended;
+  const movieEndCard = shouldShowNewMovieEndCard({
+    ended,
+    mediaType: session?.media_type,
+    hasError: Boolean(endNote && error),
+  });
+  const movieEndDetail = movieEndCard
+    ? {
+        title: endedMovieDetail?.title || session?.title || "",
+        year: endedMovieDetail?.year ?? session?.year ?? null,
+        poster_url: endedMovieDetail?.poster_url || session?.poster_url || "",
+        rating_key:
+          endedMovieDetail?.rating_key ||
+          endedMovieDetail?.plex_rating_key ||
+          session?.rating_key ||
+          null,
+        plex_rating_key: endedMovieDetail?.plex_rating_key || session?.rating_key || null,
+        tmdb_id: endedMovieDetail?.tmdb_id ?? session?.tmdb_id ?? null,
+        tvdb_id: endedMovieDetail?.tvdb_id ?? null,
+        user_stars: endedMovieDetail?.user_stars ?? null,
+      }
+    : null;
+  const movieEndNav = movieEndCard ? movieEndCardDestinations(movieEndDetail) : null;
+
+  function openMovieMoreLikeThis() {
+    setMoreOpen(false);
+    stopSession();
+    if (movieEndNav?.moreLikeThisPath) {
+      navigate(movieEndNav.moreLikeThisPath);
+      return;
+    }
+    navigate(ROUTES.relatedTitles);
+  }
+
+  function openMovieTitleDetail() {
+    setMoreOpen(false);
+    stopSession();
+    if (movieEndNav?.titlePath) {
+      navigate(movieEndNav.titlePath);
+      return;
+    }
+    if (popout) {
+      window.close();
+      return;
+    }
+    navigate(-1);
+  }
+
+  const showOsd = !resumeOpen && !ended && !stillWatchingOpen;
   const playing = status === "playing";
   const showCenterPlay =
     showOsd && !playing && !error && status !== "loading" && Boolean(session) && centerPlayOn;
   const pausedFrameClean =
-    Boolean(session) && status === "paused" && !osdOpen && !centerPlayOn && !resumeOpen && !ended;
-  const closePlace = playerClosePlacement();
+    Boolean(session) &&
+    status === "paused" &&
+    !osdOpen &&
+    !centerPlayOn &&
+    !resumeOpen &&
+    !ended &&
+    !stillWatchingOpen;
   const durationS = durationMs / 1000 || 0;
   const bufferedPct = durationS ? Math.round((bufferedEndS / durationS) * 100) : 0;
   const playheadPct = scrubPctFromMs(nowMs, durationMs);
   const sliderPct = scrubPct != null ? scrubPct : playheadPct;
-  const headline = displayHeadline(session);
-  const metaLine = displayMeta(session);
-  const forceOsd = moreOpen || ccOpen;
+  const forceOsd = moreOpen || ccOpen || topMoreOpen || curatorOpen;
+  const autoplayEnabled = playbackPrefs.autoplay_next;
+  const countdownSeconds = resolveAutoplayCountdownSeconds(playbackPrefs.autoplay_countdown_s);
+  const introMarker = session?.markers?.intro ?? null;
+  const creditsMs = upNextCreditsMs(session?.markers);
+  const upNext = upNextState({
+    nowMs,
+    durationMs,
+    hasNext: nextDecision.action === "play",
+    creditsMs,
+  });
+  const willPromptStillWatching =
+    playbackPrefsLoaded &&
+    autoplayEnabled &&
+    shouldPromptStillWatching({
+      streak: autoplayStreak,
+      stillWatchingAfter: playbackPrefs.still_watching_after,
+    });
+  const upNextCard =
+    upNext.card &&
+    !upNextDismissed &&
+    !ended &&
+    !resumeOpen &&
+    !error &&
+    !stillWatchingOpen &&
+    !willPromptStillWatching;
+  const shouldOpenStillWatching =
+    upNext.card &&
+    !upNextDismissed &&
+    !ended &&
+    !resumeOpen &&
+    !error &&
+    !stillWatchingOpen &&
+    !stillWatchingTriggeredRef.current &&
+    willPromptStillWatching;
+  const showSkipIntro =
+    !ended &&
+    !resumeOpen &&
+    !error &&
+    !upNextCard &&
+    !stillWatchingOpen &&
+    skipIntroVisible({ nowMs, intro: introMarker });
+  const upNextLeft = upNextSince
+    ? Math.max(0, countdownSeconds - Math.floor((Date.now() - upNextSince + upNextTick * 0) / 1000))
+    : countdownSeconds;
+  const nextEp = next && typeof next === "object" ? next : null;
+  const nextNumber = upNextEpisodeCode(nextEp);
+  const nextRuntime = formatWatchDuration(nextEp?.duration_ms);
+  const nextSummary = String(nextEp?.summary || "").trim();
+  const nextThumb = !upNextStillFailed ? String(nextEp?.thumb || "").trim() : "";
+  const watchPanel: WatchOsdPanel = curatorOpen
+    ? "curator"
+    : ccOpen
+      ? "subs"
+      : moreOpen
+        ? "settings"
+        : topMoreOpen
+          ? "more"
+          : "";
+  const titleHref = !session?.rating_key
+    ? ""
+    : session.media_type === "episode"
+      ? libraryEpisodePath(String(session.rating_key))
+      : titleDetailPath({ media_type: "movie", rating_key: session.rating_key, tmdb_id: session.tmdb_id }) || "";
+
+  function setWatchPanel(next: WatchOsdPanel) {
+    const openingCurator = next === "curator" && !curatorOpen;
+    const closingCurator = curatorOpen && next !== "curator";
+    if (openingCurator) {
+      const video = videoRef.current;
+      const wasPlaying = Boolean(video ? !video.paused : status === "playing");
+      const decision = watchCuratorPlaybackDecision({
+        opening: true,
+        isSheet: curatorSheet,
+        wasPlaying,
+      });
+      curatorAutoPausedRef.current = decision.rememberPlaying;
+      if (decision.action === "pause") {
+        if (video && !video.paused) {
+          video.pause();
+          sendProgress("paused", video);
+        }
+        setStatus("paused");
+      }
+    } else if (closingCurator) {
+      const video = videoRef.current;
+      const decision = watchCuratorPlaybackDecision({
+        opening: false,
+        isSheet: curatorSheet,
+        wasPlaying: curatorAutoPausedRef.current,
+      });
+      curatorAutoPausedRef.current = decision.rememberPlaying;
+      if (decision.action === "resume" && video && video.paused) {
+        if (isHoldingResume(sessionRef.current?.session_id)) {
+          releaseResumeHold();
+        }
+        video
+          .play?.()
+          .then(() => setStatus("playing"))
+          .catch(() => {});
+      }
+    }
+    setCcOpen(next === "subs");
+    setMoreOpen(next === "settings");
+    setTopMoreOpen(next === "more");
+    setCuratorOpen(next === "curator");
+  }
+
+  function leaveWatchTo(href: string) {
+    curatorAutoPausedRef.current = false;
+    setCuratorOpen(false);
+    setCcOpen(false);
+    setMoreOpen(false);
+    setTopMoreOpen(false);
+    stopSession();
+    navigate(href);
+  }
+
+  async function findMoreSubtitles() {
+    if (!subtitleKey || findingMore) return;
+    setFindingMore(true);
+    try {
+      const result: any = await downloadLibraryItemSubtitles(subtitleKey);
+      const listed: any = await getLibraryItemSubtitles(subtitleKey);
+      const resolved = resolvePlaySubtitleTracks({
+        listedStreams: listed?.streams,
+        downloadedStreams: Array.isArray(result?.streams) ? result.streams : null,
+        preferredLanguages: listed?.preferred_languages || ["en"],
+      });
+      setSubTracks(resolved.tracks);
+      setBurnInTracks(resolved.burnInTracks);
+      if (resolved.empty && !resolved.burnInTracks.length) {
+        setSubListNote(String(result?.message || "") || SUBTITLE_EMPTY_TRACKS);
+      } else {
+        setSubListNote(result?.ok === false ? String(result?.message || "") : "");
+      }
+    } catch {
+      setSubListNote("Couldn’t find more subtitles right now.");
+    } finally {
+      setFindingMore(false);
+    }
+  }
+
+  async function markWatchedNow() {
+    if (!session?.rating_key || markedWatched) return;
+    try {
+      await setLibraryItemWatched(String(session.rating_key), true);
+      setMarkedWatched(true);
+    } catch {
+      setMarkedWatched(false);
+    }
+  }
+
+  function playNextNow() {
+    upNextFiredRef.current = true;
+    setUpNextDismissed(true);
+    playNextEpisode({ autoplayed: false });
+  }
+
+  function continueFromStillWatching() {
+    resetAutoplayStreak();
+    setStillWatchingOpen(false);
+    if (nextDecision.action === "play") {
+      playNextNow();
+      return;
+    }
+    const video = videoRef.current;
+    if (video && video.paused) {
+      video
+        .play?.()
+        .then(() => setStatus("playing"))
+        .catch(() => {});
+    }
+  }
+
+  function leaveFromStillWatching() {
+    resetAutoplayStreak();
+    setStillWatchingOpen(false);
+    if (!popout && titleHref) {
+      setMoreOpen(false);
+      stopSession();
+      navigate(titleHref);
+      return;
+    }
+    leaveWatch();
+  }
+
+  function skipIntro() {
+    const endMs = Number(introMarker?.end_ms);
+    if (!Number.isFinite(endMs) || !(endMs > 0)) return;
+    const video = videoRef.current;
+    const titleDurationS = durationMs > 0 ? durationMs / 1000 : video?.duration || 0;
+    const targetSec = titleDurationS > 0 ? clampTime(endMs / 1000, titleDurationS) : endMs / 1000;
+    const targetMs = Math.round(targetSec * 1000);
+    if (sessionRef.current?.engine && video) {
+      releaseResumeHold();
+      try {
+        video.currentTime = targetSec;
+      } catch {
+        // Metadata may not be ready yet.
+      }
+      setNowMs(
+        playheadMsFromMedia({
+          currentTimeSec: targetSec,
+          originMs: seekTimelineOriginRef.current,
+        }),
+      );
+      return;
+    }
+    const originSec = seekTimelineOriginRef.current / 1000;
+    const targetMedia = Math.max(0, targetSec - originSec);
+    if (video && canLocalSeekTo(video, targetMedia) && !seekReloadArmedRef.current) {
+      if (seekRestartTimerRef.current) {
+        window.clearTimeout(seekRestartTimerRef.current);
+        seekRestartTimerRef.current = null;
+        seekRestartPendingMsRef.current = null;
+      }
+      if (pictureHoldRef.current) {
+        releaseSeekPicture();
+        setSeeking(false);
+      }
+      try {
+        video.currentTime = targetMedia;
+      } catch {
+        // Some browsers reject currentTime before metadata.
+      }
+      setNowMs(
+        playheadMsFromMedia({
+          currentTimeSec: targetMedia,
+          originMs: seekTimelineOriginRef.current,
+        }),
+      );
+      return;
+    }
+    if (seekRestartTimerRef.current) {
+      window.clearTimeout(seekRestartTimerRef.current);
+      seekRestartTimerRef.current = null;
+      seekRestartPendingMsRef.current = null;
+    }
+    if (!pictureHoldRef.current) {
+      const playingMs = displayedPlayheadMs();
+      seekRestoreMsRef.current = playingMs > 0 ? playingMs : Math.max(0, Math.round(nowMs));
+      seekRestoreAttemptedRef.current = false;
+      seekFailedRef.current = false;
+      seekReloadArmedRef.current = false;
+      holdSeekPicture();
+    }
+    void applySeekRestartNow(targetMs);
+  }
+
+  function pictureInPictureOrShrink() {
+    enterPiP();
+  }
   const barActions = playerBarActions({
     presentation: floated ? "pip" : "stage",
     popoutWindow: popout,
     phone,
   });
 
+  const trickplay = useTrickplay(session?.session_id, nowMs);
+
   const osd = showOsd ? (
     <LibraryPlayerOsd
+      title={watchTitleBlock(session, durationMs)}
       popout={popout}
-      headline={headline}
-      metaLine={metaLine}
+      phone={phone}
       nowMs={nowMs}
       durationMs={durationMs}
       bufferedPct={bufferedPct}
       sliderPct={sliderPct}
-      longSkip={longSkip}
       playing={playing}
-      ccOpen={ccOpen}
-      moreOpen={moreOpen}
-      barActions={barActions}
-      closePlace={closePlace}
+      panel={watchPanel}
+      onPanel={setWatchPanel}
+      curatorSheet={curatorSheet}
+      curatorContext={buildWatchCuratorContext(session, nowMs)}
+      llmConfigured={llmConfigured}
+      onNavigateHref={leaveWatchTo}
+      volume={volume}
+      muted={muted}
+      onVolume={setPlayerVolume}
+      onToggleMute={togglePlayerMute}
+      speed={shiftHeld ? 2 : speed}
+      onSpeed={setPlaybackSpeed}
+      fullscreen={isFullscreen}
       pipSupported={pipSupported}
+      pipActive={pipActive}
+      shrinkOntoPage={Boolean(barActions.shrinkOntoPage)}
+      popOutOfWindow={Boolean(barActions.popOutOfWindow)}
       plexHref={plexHref}
       blackFrame={blackFrame}
+      showNextPill={upNext.pill}
+      onNext={playNextNow}
+      titleHref={titleHref}
+      onMarkWatched={session?.rating_key ? () => void markWatchedNow() : undefined}
+      markedWatched={markedWatched}
+      onReport={
+        session?.rating_key
+          ? () => {
+              setTopMoreOpen(false);
+              setReportOpen(true);
+            }
+          : undefined
+      }
       subTracks={subTracks}
       burnInTracks={burnInTracks}
       activeSub={activeSub}
-      activeSubTrack={activeSubTrack}
-      subs={subs}
+      audioTracks={audioTracks}
+      activeAudioId={activeAudioId}
+      audioPreparingId={audioPreparingId}
+      audioError={audioError}
+      onSelectAudio={(track) => void selectAudioTrack(track)}
+      subsState={activeSubTrack ? subs.state : "idle"}
+      subsError={subs.error}
       subListNote={subListNote}
       subDelay={subDelay}
-      activeBurnIn={activeBurnIn}
+      activeBurnIn={Boolean(activeBurnIn)}
+      subStyle={subStyle}
+      onSubStyle={(patch) => setSubStyle(persistSubtitleStyle(watchProfileId(), patch))}
+      onFindMore={subtitleKey ? () => void findMoreSubtitles() : undefined}
+      findingMore={findingMore}
       onSkipBy={skipBy}
       onTogglePlayback={togglePlayback}
-      onBeginScrub={beginScrub}
+      onBeginScrub={beginScrub as any}
       onEndScrub={endScrub}
       onScrubInput={onScrubInput}
-      onToggleCc={() => {
-        setCcOpen((open) => !open);
-        setMoreOpen(false);
-      }}
-      onShrink={shrinkOntoPageClick}
       onFullscreen={toggleFullscreen}
+      onPictureInPicture={pictureInPictureOrShrink}
       onLeaveWatch={leaveWatch}
-      onToggleMore={() => {
-        setMoreOpen((open) => !open);
-        setCcOpen(false);
-      }}
-      onCloseMore={() => setMoreOpen(false)}
-      onEnterPiP={enterPiP}
       onOpenPopout={openPopout}
       onToggleBlackFrame={() => setBlackFrame(persistPlayBlackFrame(!blackFrame))}
       onSelectSubtitle={selectSubtitle}
-      onDelayChange={setSubDelay}
+      onDelayChange={handleSubDelayChange}
+      trickplayPreview={trickplay.getPreview}
+      quality={qualityMetadata}
+      autoQuality={autoQuality}
+      qualitySwitching={qualitySwitching}
+      qualityError={qualityError}
+      onSelectQuality={selectQualityOption}
+      onSelectAutoQuality={selectAutoQuality}
     />
   ) : null;
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const rate = shiftHeld ? 2 : speed;
+    try {
+      video.defaultPlaybackRate = speed;
+      video.playbackRate = rate;
+      video.preservesPitch = true;
+    } catch {
+      // Some HLS paths ignore playbackRate.
+    }
+  }, [speed, shiftHeld, seekEpoch, session?.stream_url, status]);
+
+  useEffect(() => {
+    const hold = createShiftHold({
+      onStart: () => {
+        const video = videoRef.current;
+        if (video && !video.paused) setShiftHeld(true);
+      },
+      onEnd: () => setShiftHeld(false),
+    });
+    const onDown = (event: KeyboardEvent) => {
+      if (isPlayShortcutBlockedTarget(event.target) || isEditableShortcutTarget(event.target)) {
+        return;
+      }
+      hold.keyDown(event);
+    };
+    const onUp = (event: KeyboardEvent) => hold.keyUp(event);
+    const onBlur = () => hold.blur();
+    window.addEventListener("keydown", onDown, true);
+    window.addEventListener("keyup", onUp, true);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      hold.blur();
+      window.removeEventListener("keydown", onDown, true);
+      window.removeEventListener("keyup", onUp, true);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, []);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return undefined;
+    const sync = () => {
+      setVolume(video.volume);
+      setMuted(video.muted);
+    };
+    sync();
+    video.addEventListener("volumechange", sync);
+    return () => video.removeEventListener("volumechange", sync);
+  }, [session?.stream_url, seekEpoch, status]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    const syncPip = () => {
+      setPipSupported(hasNativePipSupport(video, document));
+      setPipActive(isVideoInPiP(video, document));
+    };
+    syncPip();
+    if (!video) return undefined;
+    video.addEventListener("enterpictureinpicture", syncPip);
+    video.addEventListener("leavepictureinpicture", syncPip);
+    video.addEventListener("webkitpresentationmodechanged", syncPip as EventListener);
+    video.addEventListener("loadedmetadata", syncPip);
+    return () => {
+      video.removeEventListener("enterpictureinpicture", syncPip);
+      video.removeEventListener("leavepictureinpicture", syncPip);
+      video.removeEventListener("webkitpresentationmodechanged", syncPip as EventListener);
+      video.removeEventListener("loadedmetadata", syncPip);
+    };
+  }, [session?.stream_url, seekEpoch, status]);
+
+  useEffect(() => {
+    const sync = () => setIsFullscreen(isDocumentFullscreen());
+    document.addEventListener("fullscreenchange", sync);
+    document.addEventListener("webkitfullscreenchange", sync);
+    return () => {
+      document.removeEventListener("fullscreenchange", sync);
+      document.removeEventListener("webkitfullscreenchange", sync);
+    };
+  }, []);
+
+  // After N consecutive autoplayed episodes with no user input, pause and ask
+  // "Still watching?" instead of auto-advancing again.
+  useEffect(() => {
+    if (!shouldOpenStillWatching) return;
+    stillWatchingTriggeredRef.current = true;
+    setStillWatchingOpen(true);
+    const video = videoRef.current;
+    if (video && !video.paused) {
+      try {
+        video.pause();
+      } catch {
+        // ignore
+      }
+      sendProgress("paused", video);
+    }
+    setStatus("paused");
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- sendProgress reads refs
+  }, [shouldOpenStillWatching]);
+
+  const continueFromStillWatchingRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    continueFromStillWatchingRef.current = continueFromStillWatching;
+  });
+
+  useEffect(() => {
+    if (!stillWatchingOpen) return undefined;
+    const onStillWatchingKey = (event: KeyboardEvent) => {
+      if (isEditableShortcutTarget(event.target)) return;
+      if (!isStillWatchingContinueKey(event)) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target?.closest("[data-testid='pl-still-watching-back']") &&
+        (event.key === "Enter" || event.key === " ")
+      ) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      continueFromStillWatchingRef.current();
+    };
+    window.addEventListener("keydown", onStillWatchingKey, true);
+    return () => window.removeEventListener("keydown", onStillWatchingKey, true);
+  }, [stillWatchingOpen]);
+
+  // The countdown's own timer plays the next episode at zero. Firing from a
+  // render-derived effect missed zero now and then (the ring read 0 and nothing
+  // happened), so the timer that drives the ring also decides when it ends.
+  const playNextEpisodeRef = useRef<(options?: { autoplayed?: boolean }) => void>(() => {});
+  useEffect(() => {
+    playNextEpisodeRef.current = playNextEpisode;
+  });
+  useEffect(() => {
+    if (!upNextCard || !autoplayEnabled || !playbackPrefsLoaded) {
+      setUpNextSince(0);
+      return undefined;
+    }
+    let started = 0;
+    const id = window.setInterval(() => {
+      if (!started) started = Date.now();
+      setUpNextSince((since) => since || started);
+      setUpNextTick((tick) => tick + 1);
+      if (!upNextFiredRef.current && Date.now() - started >= countdownSeconds * 1000) {
+        upNextFiredRef.current = true;
+        playNextEpisodeRef.current({ autoplayed: true });
+      }
+    }, 250);
+    return () => {
+      window.clearInterval(id);
+      setUpNextSince(0);
+    };
+  }, [upNextCard, autoplayEnabled, playbackPrefsLoaded, countdownSeconds]);
 
   return (
     <div
@@ -1828,8 +3321,14 @@ export default function LibraryPlayer({
       data-play-phone={phone ? "true" : "false"}
       data-play-compact={compact ? "true" : "false"}
       data-play-frame={blackFrame ? "black" : "art"}
-      data-long-skip={longSkip ? "true" : "false"}
       data-center-play={showCenterPlay ? "visible" : "hidden"}
+      data-up-next={stillWatchingOpen ? "still-watching" : upNextCard ? "card" : undefined}
+      data-end-card={movieEndCard ? "movie" : undefined}
+      data-sub-size={subStyle.size}
+      data-sub-position={subStyle.position}
+      onPointerDown={() => {
+        if (!stillWatchingOpenRef.current) resetAutoplayStreak();
+      }}
     >
       <TheaterPlayer
         src={(() => {
@@ -1842,7 +3341,7 @@ export default function LibraryPlayer({
           const waitingOnEngine = Boolean(session?.engine && !ready && session?.plan !== "library");
           if (
             resumeOpen ||
-            ended ||
+            (ended && !movieEndCard) ||
             !session?.stream_url ||
             (preroll && !preload) ||
             (waitingOnEngine && !preload)
@@ -1858,7 +3357,7 @@ export default function LibraryPlayer({
         blackFrame={blackFrame}
         testId="library-player"
         videoTestId="library-player-video"
-        loading={status === "loading" && !resumeOpen && !preroll}
+        loading={status === "loading" && !resumeOpen && !preroll && !ended}
         pictureHold={pictureHold}
         holdFrame={holdFrame}
         onPictureReady={handlePictureReady}
@@ -1871,16 +3370,15 @@ export default function LibraryPlayer({
         onHlsRef={handleHlsRef}
         onHlsError={handleHlsError}
         playlistSubtitles={Boolean(session?.engine)}
-        startPositionSec={
-          session?.engine ? Math.max(0, Number(session.view_offset_ms) || 0) / 1000 : undefined
-        }
+        startPositionSec={playerStartPositionSec(session)}
         resumeMutedIfBlocked={continueAtMs != null}
         onAutoplayResult={(result) => {
           pendingUnmuteRef.current = Boolean(result?.unmuteOnTap && result?.playing);
         }}
         onTimeUpdate={(video) => {
           if ((video.videoWidth || 0) > 0) setPictureOn(true);
-          if (!scrubbingRef.current && !pictureHoldRef.current) {
+          const holding = isHoldingResume(sessionRef.current?.session_id) || resumeOpenRef.current;
+          if (!scrubbingRef.current && !pictureHoldRef.current && !holding) {
             setNowMs(
               playheadMsFromMedia({
                 currentTimeSec: video.currentTime || 0,
@@ -1891,8 +3389,8 @@ export default function LibraryPlayer({
           if (video.duration) setDurationMs(Math.round(video.duration * 1000));
           const ranges = bufferedRanges(video);
           setBufferedEndS(ranges[ranges.length - 1]?.end || 0);
-          if (!scrubbingRef.current) sendProgress("playing", video);
-          if (floatedRef.current) {
+          if (!scrubbingRef.current && !holding) sendProgress("playing", video);
+          if (floatedRef.current && !holding) {
             onPlayheadRef.current?.({
               offsetMs: Math.round((video.currentTime || 0) * 1000),
               title: displayTitle(sessionRef.current),
@@ -1900,8 +3398,14 @@ export default function LibraryPlayer({
           }
         }}
         onEnded={() => {
+          if (stillWatchingOpenRef.current) {
+            sendProgress("stopped", videoRef.current);
+            return;
+          }
           setEnded(true);
           setMoreOpen(false);
+          setCuratorOpen(false);
+          curatorAutoPausedRef.current = false;
           sendProgress("stopped", videoRef.current);
         }}
         onStageActivate={handleStageActivate}
@@ -1961,13 +3465,16 @@ export default function LibraryPlayer({
             }}
           />
         ) : null}
-        {warmupShouldShow({
+        {!ended &&
+        warmupShouldShow({
           elapsedMs: waitSince ? Date.now() - waitSince : 0,
           hasPicture: pictureOn || status === "playing",
           prerollPlaying: Boolean(preroll || resumeOpen),
         }) ? (
           <WarmupScreen
             title={session ? displayTitle(session) : ""}
+            year={session?.year ? String(session.year) : ""}
+            runtime={runtimeLabel(session?.duration_ms)}
             posterUrl={session?.poster_url || ""}
             backdropUrl={session?.backdrop_url || ""}
             step={session?.step || (session?.state === "preparing" ? "probing" : "")}
@@ -2001,6 +3508,177 @@ export default function LibraryPlayer({
           </div>
         ) : null}
 
+        {shiftHeld || speed !== 1 ? (
+          <span className="pl-speed-chip" data-testid="pl-speed-chip">
+            {speedLabel(shiftHeld ? 2 : speed)}
+          </span>
+        ) : null}
+
+        {skipFlash ? (
+          <div className="pl-flash" role="status" data-testid="pl-skip-flash">
+            <span className="material-symbols-outlined" aria-hidden="true">
+              {skipFlash}
+            </span>
+            <span className="visually-hidden">
+              {skipFlash === "replay_30" ? "Back 30 seconds" : "Forward 30 seconds"}
+            </span>
+          </div>
+        ) : null}
+
+        {showSkipIntro ? (
+          <button
+            type="button"
+            className="pl-skip-intro"
+            onClick={skipIntro}
+            data-testid="pl-skip-intro"
+            data-theater-chrome="true"
+          >
+            <span className="material-symbols-outlined" aria-hidden="true">
+              skip_next
+            </span>
+            Skip intro
+          </button>
+        ) : null}
+
+        {upNextCard ? (
+          <aside className="pl-upnext" data-testid="pl-up-next" data-theater-chrome="true">
+            <div className={`pl-upnext-still${nextThumb ? " pl-upnext-still--has-img" : ""}`}>
+              {nextThumb ? (
+                <img
+                  className="pl-upnext-still-img"
+                  src={nextThumb}
+                  alt=""
+                  loading="eager"
+                  decoding="async"
+                  onError={() => setUpNextStillFailed(true)}
+                  data-testid="pl-up-next-still"
+                />
+              ) : null}
+              {autoplayEnabled && playbackPrefsLoaded ? (
+                <span
+                  className="pl-ring"
+                  style={{ ["--pl-ring" as any]: `${(upNextLeft / countdownSeconds) * 100}%` }}
+                  aria-label={`Next episode in ${upNextLeft} seconds`}
+                  data-testid="pl-up-next-count"
+                >
+                  <span>{upNextLeft}</span>
+                </span>
+              ) : (
+                <span className="pl-upnext-static-badge" aria-hidden="true">
+                  <span className="material-symbols-outlined">skip_next</span>
+                </span>
+              )}
+            </div>
+            <div className="pl-upnext-body">
+              <div className="pl-upnext-kicker-row">
+                <p className="pl-upnext-kicker" data-testid="pl-up-next-kicker">
+                  Up next{nextNumber ? ` · ${nextNumber}` : ""}
+                </p>
+                {nextRuntime ? (
+                  <span className="pl-upnext-runtime" data-testid="pl-up-next-runtime">
+                    {nextRuntime}
+                  </span>
+                ) : null}
+              </div>
+              <p className="pl-upnext-title">{String(nextEp?.title || "Next episode")}</p>
+              {nextSummary ? (
+                <p className="pl-upnext-summary" data-testid="pl-up-next-summary">
+                  {nextSummary}
+                </p>
+              ) : null}
+              <div className="pl-upnext-actions">
+                <button type="button" className="td-btn-primary" onClick={playNextNow} data-testid="pl-play-now">
+                  <span className="material-symbols-outlined" aria-hidden="true">
+                    play_arrow
+                  </span>
+                  Play now
+                </button>
+                <button
+                  type="button"
+                  className="td-btn-ghost"
+                  onClick={() => {
+                    resetAutoplayStreak();
+                    setUpNextDismissed(true);
+                  }}
+                  data-testid="pl-watch-credits"
+                >
+                  Watch credits
+                </button>
+              </div>
+            </div>
+          </aside>
+        ) : null}
+
+        {stillWatchingOpen ? (
+          <aside
+            className="pl-upnext pl-still-watching"
+            role="dialog"
+            aria-modal="false"
+            aria-labelledby="pl-still-watching-title"
+            data-testid="pl-still-watching"
+            data-theater-chrome="true"
+            onClick={(event) => {
+              const target = event.target as HTMLElement | null;
+              if (target?.closest("[data-testid='pl-still-watching-back']")) return;
+              continueFromStillWatching();
+            }}
+          >
+            <div className="pl-upnext-still">
+              <span className="pl-still-watching-badge" aria-hidden="true">
+                <span className="material-symbols-outlined">pause</span>
+              </span>
+            </div>
+            <div className="pl-upnext-body">
+              <p className="pl-upnext-kicker">
+                Up next{nextNumber ? ` · ${nextNumber}` : ""}
+              </p>
+              <h2 id="pl-still-watching-title" className="pl-upnext-title">
+                Still watching?
+              </h2>
+              <p className="pl-still-watching-sub">
+                {nextEp?.title
+                  ? `Paused before ${String(nextEp.title)}. Press any key or tap to keep going.`
+                  : "Playback paused after several episodes in a row. Press any key or tap to keep going."}
+              </p>
+              <div className="pl-upnext-actions">
+                <button
+                  type="button"
+                  className="td-btn-primary"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    continueFromStillWatching();
+                  }}
+                  data-testid="pl-still-watching-continue"
+                >
+                  <span className="material-symbols-outlined" aria-hidden="true">
+                    play_arrow
+                  </span>
+                  Continue watching
+                </button>
+                <button
+                  type="button"
+                  className="td-btn-ghost"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    leaveFromStillWatching();
+                  }}
+                  data-testid="pl-still-watching-back"
+                >
+                  Back to title
+                </button>
+              </div>
+            </div>
+          </aside>
+        ) : null}
+
+        {reportOpen ? (
+          <ReportMediaIssueModal
+            open={reportOpen}
+            item={{ rating_key: session?.rating_key, title: session?.title, media_type: session?.media_type }}
+            onClose={() => setReportOpen(false)}
+          />
+        ) : null}
+
         {resumeOpen ? (
           <div className="theater-resume-gate" data-testid="library-resume-gate">
             <div className="theater-resume-copy">
@@ -2032,68 +3710,70 @@ export default function LibraryPlayer({
         ) : null}
 
         {ended ? (
-          <div
-            className="theater-end-card"
-            data-testid="library-end-card"
-            data-theater-chrome="true"
-          >
-            <p className="theater-end-kicker">That’s the reel</p>
-            {endCardMessage ? (
-              <p
-                className="theater-end-note"
-                role="status"
-                data-testid="library-next-episode-message"
-              >
-                {endCardMessage}
-              </p>
-            ) : null}
-            {isEndedMovie && endedMovieDetail && !ratingSkipped ? (
-              <EndCardRatingPrompt
-                detail={endedMovieDetail}
-                onSkip={() => setRatingSkipped(true)}
-              />
-            ) : null}
-            <div className="theater-resume-actions">
-              {endNote && error ? (
-                <button
-                  type="button"
-                  className="title-cta title-cta-primary"
-                  disabled={startBusy}
-                  onClick={() => begin({ startOver: false })}
+          movieEndCard ? (
+            <EndCardRatingPrompt
+              detail={movieEndDetail}
+              onMoreLikeThis={openMovieMoreLikeThis}
+              onBackToTitle={openMovieTitleDetail}
+            />
+          ) : (
+            <div
+              className="theater-end-card"
+              data-testid="library-end-card"
+              data-theater-chrome="true"
+            >
+              <p className="theater-end-kicker">That’s the reel</p>
+              {endCardMessage ? (
+                <p
+                  className="theater-end-note"
+                  role="status"
+                  data-testid="library-next-episode-message"
                 >
-                  Try again
-                </button>
-              ) : nextDecision.action === "play" ? (
-                <button
-                  type="button"
-                  className="title-cta title-cta-primary"
-                  onClick={playNextEpisode}
-                  data-testid="library-next-episode"
-                >
-                  Next episode
-                </button>
+                  {endCardMessage}
+                </p>
               ) : null}
-              {nextDecision.action !== "play" || (endNote && error) ? (
+              <div className="theater-resume-actions">
+                {endNote && error ? (
+                  <button
+                    type="button"
+                    className="title-cta title-cta-primary"
+                    disabled={startBusy}
+                    onClick={() => begin({ startOver: false })}
+                  >
+                    Try again
+                  </button>
+                ) : nextDecision.action === "play" ? (
+                  <button
+                    type="button"
+                    className="title-cta title-cta-primary"
+                    onClick={() => playNextEpisode({ autoplayed: false })}
+                    data-testid="library-next-episode"
+                  >
+                    Next episode
+                  </button>
+                ) : null}
+                {nextDecision.action !== "play" || (endNote && error) ? (
+                  <button
+                    type="button"
+                    className={
+                      endNote && error ? "title-cta title-cta-ghost" : "title-cta title-cta-primary"
+                    }
+                    onClick={leaveWatch}
+                  >
+                    Back to title
+                  </button>
+                ) : null}
                 <button
                   type="button"
-                  className={
-                    endNote && error ? "title-cta title-cta-ghost" : "title-cta title-cta-primary"
-                  }
-                  onClick={leaveWatch}
+                  className="title-cta title-cta-ghost"
+                  onClick={backToExplore}
+                  data-testid="library-back-to-explore"
                 >
-                  Back to title
+                  Back to Explore
                 </button>
-              ) : null}
-              <button
-                type="button"
-                className="title-cta title-cta-ghost"
-                onClick={backToExplore}
-                data-testid="library-back-to-explore"
-              >
-                Back to Explore
-              </button>
+              </div>
             </div>
-          </div>
+          )
         ) : null}
 
         {error && !(ended && endNote) ? (

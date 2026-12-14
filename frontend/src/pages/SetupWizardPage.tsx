@@ -10,6 +10,7 @@ import {
   testTmdb,
 } from "../api/client";
 import GlassDoor from "../components/GlassDoor";
+import FirstRunSetupView from "../components/FirstRunSetupView";
 import InlineAlert from "../components/InlineAlert";
 import { resolveDefaultHome } from "../lib/defaultHome";
 import {
@@ -21,6 +22,7 @@ import {
 
 export default function SetupWizardPage() {
   const navigate = useNavigate();
+  const [mode, setMode] = useState<"checking" | "bootstrap" | "first-run">("checking");
   const [step, setStep] = useState(1);
   const [handshake, setHandshake] = useState<any | null>(null);
   const [error, setError] = useState("");
@@ -40,27 +42,55 @@ export default function SetupWizardPage() {
   const [enterTarget, setEnterTarget] = useState("/chat");
 
   useEffect(() => {
-    getFeatures()
-      .then((feat) => {
-        if (feat?.setup_state === "active") {
-          navigate("/login", { replace: true });
+    let cancelled = false;
+    async function init() {
+      try {
+        const feat = await getFeatures();
+        if (cancelled) return;
+        if (feat?.setup_state === "setup") {
+          setMode("bootstrap");
+          const data = await getSetupHandshake();
+          if (cancelled || !data) return;
+          setHandshake(data);
+          const pre = data.preselect_profile === "public" ? "public" : "private";
+          setProfile(pre);
+          setInviteOnly(setupInviteOnlyDefault(pre));
+          if (pre === "public") {
+            setAccessRequests(true);
+            setTrustProxy(Boolean(data.trusted_proxy));
+          }
           return;
         }
-        return getSetupHandshake();
-      })
-      .then((data) => {
-        if (!data) return;
-        setHandshake(data);
-        const pre = data.preselect_profile === "public" ? "public" : "private";
-        setProfile(pre);
-        setInviteOnly(setupInviteOnlyDefault(pre));
-        if (pre === "public") {
-          setAccessRequests(true);
-          setTrustProxy(Boolean(data.trusted_proxy));
+        const multiUser = Boolean(feat?.features?.multi_user_enabled);
+        if (multiUser) {
+          const me = await getAuthMe().catch(() => null);
+          if (cancelled) return;
+          if (!me?.user) {
+            navigate("/login", { replace: true, state: { from: "/setup" } });
+            return;
+          }
+          if (String(me.user.role || "").toLowerCase() !== "owner") {
+            navigate("/explore", { replace: true });
+            return;
+          }
         }
-      })
-      .catch((err) => setError(formatApiError(err)));
+        setMode("first-run");
+      } catch (err) {
+        if (!cancelled) {
+          setMode("bootstrap");
+          setError(formatApiError(err));
+        }
+      }
+    }
+    void init();
+    return () => {
+      cancelled = true;
+    };
   }, [navigate]);
+
+  if (mode === "first-run") {
+    return <FirstRunSetupView />;
+  }
 
   const halt = Boolean(handshake?.halt);
   const snapshot = handshake?.snapshot || {};
@@ -206,6 +236,7 @@ export default function SetupWizardPage() {
                   <label className="login-field">
                     <span>Household domain</span>
                     <input
+                      className="glass-door-mono"
                       data-testid="setup-domain"
                       value={domain}
                       onChange={(e) => setDomain(e.target.value)}
@@ -244,11 +275,11 @@ export default function SetupWizardPage() {
               </label>
               <details className="glass-door-advanced" data-testid="setup-advanced">
                 <summary>Advanced network & topology</summary>
-                <p className="login-help">
+                <p className="login-help glass-door-mono">
                   Bind {snapshot.bind_host}:{snapshot.bind_port} · peer class {handshake?.peer_class || "unknown"} ·
                   classification {handshake?.classification}
                 </p>
-                <p className="login-help">
+                <p className="login-help glass-door-mono">
                   Forwarded proto {snapshot.forwarded_proto_present ? "present" : "absent"}, forwarded-for{" "}
                   {snapshot.forwarded_for_present ? "present" : "absent"}, trusted proxy{" "}
                   {snapshot.trusted_proxy_mode ? "on" : "off"}.
@@ -269,6 +300,7 @@ export default function SetupWizardPage() {
               <label className="login-field">
                 <span>Plex server URL</span>
                 <input
+                  className="glass-door-mono"
                   data-testid="setup-plex-url"
                   value={plexUrl}
                   onChange={(e) => setPlexUrl(e.target.value)}
@@ -280,6 +312,7 @@ export default function SetupWizardPage() {
                 <span>Plex token</span>
                 <input
                   type="password"
+                  className="glass-door-mono"
                   data-testid="setup-plex-token"
                   value={plexToken}
                   onChange={(e) => setPlexToken(e.target.value)}

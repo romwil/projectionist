@@ -61,8 +61,13 @@ export function ownerLiveText(value: unknown) {
 /** Operator words that must not appear in owner-facing Live copy. */
 export const LIVE_OWNER_JARGON = /tunarr|xmltv|docker|chrisbenincasa|hdhr|\bpms\b|meili/i;
 
-/** The four ways to start a channel — each maps to one publish API. */
+/** The ways to start a channel — each maps to one publish API. */
 export const CHANNEL_KINDS = [
+  {
+    id: "describe",
+    title: "Describe a channel",
+    blurb: "Describe what you want in plain text and let the curator build it from your library.",
+  },
   {
     id: "show",
     title: "A show, nonstop",

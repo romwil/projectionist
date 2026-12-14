@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { getLiveChannelsGuide, getPlexMachineId } from "../api/client";
+import { getLiveChannelsGuide, getLiveTuners, getPlexMachineId } from "../api/client";
 import LiveGuide from "../components/live/LiveGuide";
 import LivePlayer from "../components/live/LivePlayer";
+import LiveSourceFilter from "../components/live/LiveSourceFilter";
 import LiveTuneShare from "../components/live/LiveTuneShare";
 import WeatherChannelPlayer from "../components/live/WeatherChannelPlayer";
 import AppShell from "../layouts/AppShell";
@@ -28,7 +29,17 @@ import {
   shouldShowGuideSkeleton,
   writeLiveGuideCache,
 } from "../lib/liveGuidePaint.js";
+import {
+  filterLiveChannels,
+  liveSourceCounts,
+  nextLiveSourceFilter,
+  readLiveSourceFilter,
+  showLiveSourceFilter,
+  writeLiveSourceFilter,
+  type LiveSourceFilter as SourceFilter,
+} from "../lib/liveSources";
 import { saveLiveStickyOsd } from "../lib/liveTuneLink.js";
+import { liveTunerStripFromApi, type LiveTunerStripData, type LiveTunersApiStrip } from "../lib/liveTunerStrip";
 import { plexLiveTvUrl } from "../lib/titleLinks.js";
 
 type LivePlatformFrameProps = {
@@ -87,6 +98,45 @@ export default function LivePage({ popout = false }: LivePageProps) {
   const [plexUrl, setPlexUrl] = useState(plexLiveTvUrl());
   /** Guide preview defaults muted (autoplay); user can unmute without leaving Guide. */
   const [previewMuted, setPreviewMuted] = useState(true);
+  const [jumpSignal, setJumpSignal] = useState(0);
+  const [sourceFilter, setSourceFilterState] = useState<SourceFilter>(() => readLiveSourceFilter());
+  const setSourceFilter = useCallback((value: SourceFilter) => {
+    setSourceFilterState(value);
+    writeLiveSourceFilter(value);
+  }, []);
+  const sourceCounts = useMemo(() => liveSourceCounts(guide?.channels), [guide]);
+  const showSources = showLiveSourceFilter(sourceCounts);
+  const hasAntenna = sourceCounts.ota > 0;
+  const [tunerStatus, setTunerStatus] = useState<LiveTunerStripData | null>(null);
+  useEffect(() => {
+    // Brand v2 tuner strip: real tuner use under the guide, refreshed every 30 s while it shows.
+    if (!hasAntenna || mode !== "guide") {
+      setTunerStatus(null);
+      return undefined;
+    }
+    let alive = true;
+    const load = () => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      getLiveTuners()
+        .then((data) => {
+          if (alive) setTunerStatus(liveTunerStripFromApi((data as { strip?: LiveTunersApiStrip })?.strip ?? null));
+        })
+        .catch(() => {
+          if (alive) setTunerStatus(null);
+        });
+    };
+    load();
+    const timer = window.setInterval(load, 30_000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [hasAntenna, mode]);
+  const effectiveFilter: SourceFilter = showSources ? sourceFilter : "all";
+  const guideForGrid = useMemo(() => {
+    if (!guide || effectiveFilter === "all") return guide;
+    return { ...guide, channels: filterLiveChannels(guide.channels, effectiveFilter) };
+  }, [guide, effectiveFilter]);
 
   const loadGuide = useCallback(
     async ({ silent = false, hours = horizonHours }: { silent?: boolean; hours?: number } = {}) => {
@@ -111,7 +161,9 @@ export default function LivePage({ popout = false }: LivePageProps) {
         }
         const model = appendWeatherChannel(normalizeGuide(snapshot));
         if (model?.ready) {
-          writeLiveGuideCache(model);
+          if (!model.projectionistWarming) {
+            writeLiveGuideCache(model);
+          }
           setGuide(model);
           setError("");
           setActiveChannelId((current) => current || model?.channels?.[0]?.id || "");
@@ -170,13 +222,16 @@ export default function LivePage({ popout = false }: LivePageProps) {
 
   const guideWarming = Boolean(guide?.warming);
   const guideStale = Boolean(guide?.stale);
+  const projectionistWarming = Boolean(guide?.projectionistWarming);
   useEffect(() => {
-    if (gaveUp || guide?.ready || (!guideWarming && !guideStale)) return undefined;
+    if (gaveUp) return undefined;
+    if (guide?.ready && !projectionistWarming) return undefined;
+    if (!guideWarming && !guideStale && !projectionistWarming) return undefined;
     const timer = setInterval(() => {
       loadGuide({ silent: true });
     }, 1500);
     return () => clearInterval(timer);
-  }, [gaveUp, guide?.ready, guideWarming, guideStale, loadGuide]);
+  }, [gaveUp, guide?.ready, guideWarming, guideStale, projectionistWarming, loadGuide]);
 
   useEffect(() => {
     if (popout) return;
@@ -315,7 +370,12 @@ export default function LivePage({ popout = false }: LivePageProps) {
     function onKey(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null;
       if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
-      if (event.key === "g" || event.key === "G") {
+      if ((event.key === "f" || event.key === "F") && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        if (mode === "guide" && showSources) {
+          event.preventDefault();
+          setSourceFilter(nextLiveSourceFilter(effectiveFilter));
+        }
+      } else if (event.key === "g" || event.key === "G") {
         if (mode === "watch") {
           event.preventDefault();
           goGuideMode({ fromWatch: true });
@@ -437,7 +497,30 @@ export default function LivePage({ popout = false }: LivePageProps) {
             </Link>
           )}
 
+          {!popout && mode === "guide" && showSources ? (
+            <LiveSourceFilter value={effectiveFilter} counts={sourceCounts} onChange={setSourceFilter} />
+          ) : null}
+
           <div className="live-chrome-secondary" role="group" aria-label="Also watch">
+            {mode === "guide" && !popout ? (
+              <button
+                type="button"
+                className="live-chrome-text-btn"
+                data-testid="live-header-jump-now"
+                onClick={() => setJumpSignal((n) => n + 1)}
+              >
+                Jump to now
+              </button>
+            ) : null}
+            {!popout ? (
+              <Link
+                to="/remote"
+                className="live-chrome-text-btn"
+                data-testid="live-open-remote"
+              >
+                Remote
+              </Link>
+            ) : null}
             {!popout ? (
               <LiveTuneShare
                 channelId={activeChannel?.id || activeChannelId}
@@ -445,7 +528,7 @@ export default function LivePage({ popout = false }: LivePageProps) {
                 iconOnly
               />
             ) : null}
-            {!popout ? (
+            {!popout && mode === "watch" ? (
               <button
                 type="button"
                 className="live-chrome-icon-btn"
@@ -462,6 +545,7 @@ export default function LivePage({ popout = false }: LivePageProps) {
               </button>
             ) : null}
 
+            {mode === "watch" ? (
             <a
               className="live-chrome-icon-btn"
               href={plexUrl}
@@ -476,6 +560,7 @@ export default function LivePage({ popout = false }: LivePageProps) {
                 live_tv
               </span>
             </a>
+            ) : null}
           </div>
         </div>
       </header>
@@ -497,6 +582,7 @@ export default function LivePage({ popout = false }: LivePageProps) {
         </div>
       ) : weatherMode ? (
         <WeatherChannelPlayer
+          channelNumber={channels.find((channel: any) => channel?.kind === "weather")?.number ?? null}
           onClose={() => {
             setSearchParams((prev) => {
               const next = new URLSearchParams(prev);
@@ -520,7 +606,7 @@ export default function LivePage({ popout = false }: LivePageProps) {
             >
               {guideFromWatch ? (
                 <span className="live-guide-preview-watching-badge" data-testid="live-watching-badge">
-                  WATCHING
+                  ● WATCHING · LIVE VIDEO
                 </span>
               ) : null}
               {guideFromWatch ? (
@@ -535,6 +621,7 @@ export default function LivePage({ popout = false }: LivePageProps) {
                   <span className="material-symbols-outlined" aria-hidden="true">
                     {previewMuted ? "volume_off" : "volume_up"}
                   </span>
+                  <span className="live-preview-mute-label">{previewMuted ? "muted in guide" : "sound on"}</span>
                 </button>
               ) : null}
               <LivePlayer
@@ -546,13 +633,16 @@ export default function LivePage({ popout = false }: LivePageProps) {
                 className={guideFromWatch ? "live-player--guide-preview" : ""}
                 muted={guideFromWatch ? previewMuted : false}
                 previewLayout={guideFromWatch}
+                onOpenGuide={!popout && !guideFromWatch ? () => goGuideMode({ fromWatch: true }) : undefined}
               />
             </div>
           ) : null}
 
           {mode === "guide" && !popout ? (
             <LiveGuide
-              guide={guide}
+              guide={guideForGrid}
+              showSources={showSources}
+              tunerStatus={tunerStatus}
               selectedChannelId={activeChannel?.id || ""}
               selectedProgramKey={selectedProgramKey}
               horizonHours={horizonHours}
@@ -563,6 +653,7 @@ export default function LivePage({ popout = false }: LivePageProps) {
               watching={guideFromWatch}
               watchingChannelId={sessionChannelId}
               onBackFullscreen={goFullscreenWatch}
+              jumpSignal={jumpSignal}
             />
           ) : null}
         </>

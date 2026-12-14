@@ -1,6 +1,6 @@
 /**
  * SELECT ≠ TUNE: first activation focuses; Watch tunes.
- * Mocked e2e on :8799 — does not touch Automat :8788/:8790.
+ * Mocked e2e on :8799 — does not touch the maintainer host :8788/:8790.
  */
 import { expect, test } from "@playwright/test";
 import {
@@ -24,6 +24,8 @@ test.describe("Live Guide select ≠ tune", () => {
     await page.goto("/live?mode=guide");
     const guide = page.getByTestId("live-guide");
     await expect(guide).toBeVisible({ timeout: 20_000 });
+    // Tuner strip stays hidden when no antenna tuner telemetry is present.
+    await expect(page.getByTestId("live-tuner-strip")).toHaveCount(0);
 
     const cell = page.getByTestId("live-guide-cell").first();
     await expect(cell).toBeVisible();
@@ -79,5 +81,70 @@ test.describe("Live Guide select ≠ tune", () => {
     await expect(livePage).toHaveAttribute("data-mode", "watch");
     await expect(page.getByTestId("live-player-video")).toHaveAttribute("data-e2e-video", videoId);
     await expect(page.getByTestId("live-player-slot")).not.toHaveAttribute("data-preview", "true");
+  });
+
+  test("hover does not swap top pane, future mini-detail shows Tune + times, and station header tunes", async ({ page }) => {
+    const now = Math.floor(Date.now() / 1000);
+    const t0 = Math.floor(now / 1800) * 1800;
+    await page.route("**/api/live-channels/guide**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          enabled: true,
+          ready: true,
+          generated_at: now,
+          window_seconds: 6 * 3600,
+          channels: [
+            {
+              id: "ch-101",
+              name: "Sci-Fi",
+              number: 101,
+              programs: [
+                { title: "Solaris", start: t0 - 600, stop: t0 + 3000 },
+                { title: "Future Odyssey", start: t0 + 3000, stop: t0 + 7200 },
+              ],
+            },
+            {
+              id: "ch-102",
+              name: "Noir",
+              number: 102,
+              programs: [
+                { title: "The Third Man", start: t0 - 600, stop: t0 + 3000 },
+              ],
+            },
+          ],
+        }),
+      });
+    });
+
+    await page.goto("/live?mode=guide");
+    await expect(page.getByTestId("live-guide")).toBeVisible({ timeout: 20_000 });
+    const previewTitle = page.locator(".live-guide-preview-title");
+    await expect(previewTitle).toContainText("Solaris");
+
+    // Hovering another show must NOT change the top detail pane.
+    const noirCell = page.getByTestId("live-guide-cell").filter({ hasText: "The Third Man" });
+    await noirCell.hover();
+    await page.waitForTimeout(300);
+    await expect(previewTitle).toContainText("Solaris");
+
+    // Opening mini detail on a future show shows "Tune" (not "Watch") + start/end time range.
+    const futureCell = page.getByTestId("live-guide-cell").filter({ hasText: "Future Odyssey" });
+    await futureCell.click();
+    await page.keyboard.press("i");
+    const sheet = page.getByTestId("live-program-sheet");
+    await expect(sheet).toBeVisible();
+    await expect(page.getByTestId("live-program-sheet-watch")).toHaveText("Tune");
+    await expect(page.getByTestId("live-program-sheet-time")).toContainText("–");
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+
+    // Clicking a channel header on the left tunes directly to that channel.
+    const noirStation = page.getByTestId("live-guide-station").filter({ hasText: "Noir" });
+    await noirStation.click();
+    await expect(page.getByTestId("live-page")).toHaveAttribute("data-mode", "watch", {
+      timeout: 10_000,
+    });
   });
 });

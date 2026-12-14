@@ -1,0 +1,165 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  buildRediscoverCards,
+  collectionTabFeedRequest,
+  feedPageHasMore,
+  mergeRailItems,
+  NEW_COLLECTION_PAGE,
+  filterNewCollectionItems,
+  formatHeroFactsLine,
+  formatTonightEyebrow,
+  mergeContinueItems,
+  selectTonightHeroCandidates,
+} from "./exploreNew.ts";
+
+test("formatTonightEyebrow formats weekday cleanly", () => {
+  // 2026-12-03 is a Thursday
+  assert.equal(formatTonightEyebrow(new Date(2026, 11, 3, 19, 0, 0)), "Tonight · Thursday");
+});
+
+test("selectTonightHeroCandidates prioritizes curated specific reasons, then first-run, then no-llm", () => {
+  const curated = selectTonightHeroCandidates({
+    forYou: [
+      { title: "Plain Pick", tmdb_id: 1 },
+      {
+        title: "Harbor Watch",
+        tmdb_id: 2,
+        reason: { sentence: "You watched Salt Fog; Harbor Watch shares the coast.", seed_title: "Salt Fog" },
+      },
+    ],
+    pickForMe: [{ title: "Signal Tower", tmdb_id: 3 }],
+    recentlyAdded: [],
+    llmConfigured: true,
+  });
+  assert.equal(curated.mode, "curated");
+  assert.equal(curated.candidates[0].item.title, "Harbor Watch");
+  assert.equal(curated.candidates[0].seedTitle, "Salt Fog");
+
+  const firstRun = selectTonightHeroCandidates({
+    forYou: [],
+    pickForMe: [],
+    recentlyAdded: [
+      { title: "Quiet Pier", tmdb_id: 10, rating: 7.2 },
+      { title: "Lantern Bay", tmdb_id: 11, rating: 8.6 },
+    ],
+    llmConfigured: true,
+  });
+  assert.equal(firstRun.mode, "first-run");
+  assert.equal(firstRun.candidates[0].item.title, "Lantern Bay");
+  assert.equal(firstRun.candidates[0].reasonSentence, "");
+
+  const noLlm = selectTonightHeroCandidates({
+    forYou: [{ title: "Harbor Watch", tmdb_id: 2, why: "Should be stripped" }],
+    pickForMe: [{ title: "Signal Tower", tmdb_id: 3 }],
+    recentlyAdded: [],
+    llmConfigured: false,
+  });
+  assert.equal(noLlm.mode, "no-llm");
+  assert.equal(noLlm.candidates[0].item.title, "Signal Tower");
+  assert.equal(noLlm.candidates[0].reasonSentence, "");
+});
+
+test("mergeContinueItems merges progress items and member new episodes with badges", () => {
+  const merged = mergeContinueItems(
+    [
+      {
+        title: "Harbor Watch",
+        rating_key: "rk-1",
+        view_offset_ms: 1_800_000,
+        duration_ms: 5_400_000,
+      },
+    ],
+    [
+      {
+        card_kind: "new_episode",
+        show_title: "Signal Tower",
+        episode_rating_key: "rk-ep-205",
+        season_number: 2,
+        episode_number: 5,
+        episode_title: "Low Tide",
+      },
+    ],
+  );
+  assert.equal(merged.length, 2);
+  assert.equal(merged[0].isNewEpisode, false);
+  assert.equal(merged[0].progressPct, 33);
+  assert.equal(merged[0].subtitle, "1:00:00 left");
+  assert.equal(merged[1].isNewEpisode, true);
+  assert.equal(merged[1].playRatingKey, "rk-ep-205");
+  assert.equal(merged[1].subtitle, "S2 E5 · Low Tide");
+
+  // Empty member new-episodes feed yields no New episode cards.
+  const noNew = mergeContinueItems(
+    [
+      {
+        title: "Harbor Watch",
+        rating_key: "rk-1",
+        view_offset_ms: 1_800_000,
+        duration_ms: 5_400_000,
+      },
+    ],
+    [],
+  );
+  assert.equal(noNew.length, 1);
+  assert.equal(noNew[0].isNewEpisode, false);
+});
+
+test("filterNewCollectionItems supports all, movie, show, and recent_releases", () => {
+  const added = [
+    { title: "M1", media_type: "movie" },
+    { title: "S1", media_type: "show" },
+  ];
+  const recent = [{ title: "R1", media_type: "movie" }];
+  assert.equal(filterNewCollectionItems(added, recent, "all").length, 2);
+  assert.equal(filterNewCollectionItems(added, recent, "movie").length, 1);
+  assert.equal(filterNewCollectionItems(added, recent, "show").length, 1);
+  assert.deepEqual(filterNewCollectionItems(added, recent, "recent_releases"), recent);
+});
+
+test("buildRediscoverCards omits empty sources", () => {
+  const cards = buildRediscoverCards({
+    revisit: [{ title: "Salt Fog", year: 2020, why: "A favorite from last winter." }],
+    onThisDay: [],
+    afterglow: [{ title: "Breakwater", year: 2018 }],
+  });
+  assert.equal(cards.length, 2);
+  assert.equal(cards[0].kicker, "REVISIT");
+  assert.equal(cards[1].kicker, "AFTERGLOW");
+});
+
+test("formatHeroFactsLine formats facts without star icon", () => {
+  assert.equal(
+    formatHeroFactsLine({
+      year: 2022,
+      genres: ["Mystery", "Drama", "Thriller"],
+      runtime_minutes: 128,
+      content_rating: "PG-13",
+      rating: 8.1,
+    }),
+    "2022 · Mystery, Drama · 2h 8m · PG-13 · TMDB 8.1",
+  );
+});
+
+test("each New in the collection tab pages its own feed", () => {
+  assert.deepEqual(collectionTabFeedRequest("show", 20), {
+    feed: "recently-added", days: 30, mediaType: "show", offset: 20, limit: NEW_COLLECTION_PAGE,
+  });
+  assert.equal(collectionTabFeedRequest("movie", 0).mediaType, "movie");
+  assert.equal(collectionTabFeedRequest("all", 0).mediaType, undefined);
+  assert.deepEqual(collectionTabFeedRequest("recent_releases", 0), {
+    feed: "recent-releases", days: 90, offset: 0, limit: NEW_COLLECTION_PAGE,
+  });
+});
+
+test("mergeRailItems appends only new titles, in order", () => {
+  const a = [{ rating_key: "1" }, { rating_key: "2" }];
+  const b = [{ rating_key: "2" }, { rating_key: "3" }];
+  assert.deepEqual(mergeRailItems(a, b).map((i) => i.rating_key), ["1", "2", "3"]);
+});
+
+test("feedPageHasMore reads has_more, then total", () => {
+  assert.equal(feedPageHasMore({ has_more: false, items: [1] }, 0), false);
+  assert.equal(feedPageHasMore({ total: 25, items: new Array(20) }, 0), true);
+  assert.equal(feedPageHasMore({ total: 25, items: new Array(5) }, 20), false);
+});

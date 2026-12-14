@@ -14,7 +14,9 @@ def register_setup_routes(app):
     import projectionist.web.app as app_mod
     from projectionist import security_audit as sa
     from projectionist.web.setup import (
+        merge_live_settings_payload,
         merge_youth_settings_payload,
+        preserve_arrivals_settings,
         preserve_engine_settings,
         preserve_mcp_remote,
         preserve_network_settings,
@@ -200,6 +202,10 @@ def register_setup_routes(app):
             plex_token=payload.plex_token,
         )
         set_session_cookie(response, str(result["user"]["id"]), request, db=_db())
+        if result.get("plex_bound"):
+            from projectionist.web.webhooks import auto_configure_plex_webhook
+
+            auto_configure_plex_webhook(_settings(), DATA_DIR, request=request)
         return result
 
     @router.get("/api/setup/wizard")
@@ -258,11 +264,20 @@ def register_setup_routes(app):
         merged = merge_secret_fields(payload.model_dump(), existing)
         merge_theater_settings_payload(payload, existing, merged)
         merge_youth_settings_payload(payload, existing, merged)
+        merge_live_settings_payload(payload, existing, merged)
         preserve_omitted_ask_delete_confirmation(payload, existing, merged)
+        preserve_arrivals_settings(payload, existing, merged)
         preserve_engine_settings(payload, existing, merged)
         preserve_network_settings(payload, existing, merged)
         preserve_require_totp(payload, existing, merged)
         preserve_mcp_remote(payload, existing, merged)
+        # Live Antenna's switch is owned by Admin → Live; a save that leaves it out keeps it.
+        _features_sent = getattr(getattr(payload, "features", None), "model_fields_set", set()) or set()
+        if "live_ota_enabled" not in _features_sent:
+            if isinstance(merged.get("features"), dict):
+                merged["features"]["live_ota_enabled"] = bool(
+                    getattr(existing.features, "live_ota_enabled", False)
+                )
         settings = _normalize_mcp_image_sizes(
             normalize_path_settings(normalize_settings_llm(Settings.from_mapping(merged)))
         )
@@ -333,6 +348,16 @@ def register_setup_routes(app):
 
             if not has_real_owner(_db()):
                 set_owner_claim_cookie(response, issue_owner_claim(_db()), request)
+        plex_fields_provided = (
+            ("plex_token" in payload.model_fields_set and bool(str(payload.plex_token or "").strip()))
+            or (settings.plex_url != existing.plex_url)
+            or (settings.plex_token != existing.plex_token)
+        )
+        if plex_fields_provided and settings.plex_url and settings.plex_token:
+            from projectionist.web.webhooks import auto_configure_plex_webhook
+
+            auto_configure_plex_webhook(settings, DATA_DIR, request=request)
+            settings = _settings()
         return _mask_settings(settings)
 
     class AskDeleteConfirmationPayload(BaseModel):
@@ -642,5 +667,97 @@ def register_setup_routes(app):
             }
             for s in client.list_sections()
         ]
+
+    class SetupLibrarySelectionPayload(BaseModel):
+        key: str = Field(default="", max_length=64)
+        title: str = Field(min_length=1, max_length=200)
+        role: str = Field(default="movies", max_length=32)
+        youth_safe: bool = False
+        item_count: Optional[int] = None
+        path: str = Field(default="", max_length=512)
+
+    class FirstRunSetupPayload(BaseModel):
+        step: Optional[str] = Field(default=None, max_length=32)
+        skip: bool = False
+        complete: Optional[bool] = None
+        dismiss_reminder: Optional[bool] = None
+        plex_url: Optional[str] = Field(default=None, max_length=512)
+        plex_token: Optional[str] = Field(default=None, max_length=512)
+        movie_section: Optional[str] = Field(default=None, max_length=200)
+        tv_section: Optional[str] = Field(default=None, max_length=200)
+        kids_section: Optional[str] = Field(default=None, max_length=200)
+        selected_libraries: Optional[List[SetupLibrarySelectionPayload]] = None
+        curator_name: Optional[str] = Field(default=None, max_length=120)
+        tmdb_api_key: Optional[str] = Field(default=None, max_length=512)
+        invite_reviewed: Optional[bool] = None
+
+    def _run_first_run_setup_update(
+        payload: FirstRunSetupPayload,
+        user: Any,
+        *,
+        request: Optional[Request] = None,
+        step_override: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        from projectionist.web.first_run_setup import apply_first_run_setup_update
+
+        selected = (
+            [item.model_dump() for item in payload.selected_libraries]
+            if payload.selected_libraries is not None
+            else None
+        )
+        try:
+            state = apply_first_run_setup_update(
+                db=_db(),
+                settings=_settings(),
+                data_dir=app_mod.DATA_DIR,
+                actor_id=str(getattr(user, "id", "") or "") or None,
+                step=step_override if step_override is not None else payload.step,
+                skip=bool(payload.skip),
+                complete=payload.complete,
+                dismiss_reminder=payload.dismiss_reminder,
+                plex_url=payload.plex_url,
+                plex_token=payload.plex_token,
+                movie_section=payload.movie_section,
+                tv_section=payload.tv_section,
+                kids_section=payload.kids_section,
+                selected_libraries=selected,
+                curator_name=payload.curator_name,
+                tmdb_api_key=payload.tmdb_api_key,
+                invite_reviewed=payload.invite_reviewed,
+            )
+        except ValueError as err:
+            raise HTTPException(status_code=400, detail=str(err)) from err
+        if (payload.plex_url or payload.plex_token) and _settings().plex_url and _settings().plex_token:
+            from projectionist.web.webhooks import auto_configure_plex_webhook
+
+            auto_configure_plex_webhook(_settings(), app_mod.DATA_DIR, request=request)
+        return state
+
+    @router.get("/api/setup")
+    def get_first_run_setup(user=Depends(require_role("owner"))) -> Dict[str, Any]:
+        """Owner-only first-run setup state machine (11h, design/specs/auth.md §4)."""
+        del user
+        from projectionist.web.first_run_setup import build_first_run_setup_state
+
+        return build_first_run_setup_state(_settings(), _db())
+
+    @router.post("/api/setup")
+    def post_first_run_setup(
+        payload: FirstRunSetupPayload,
+        request: Request,
+        user=Depends(require_role("owner")),
+    ) -> Dict[str, Any]:
+        """Save first-run setup step choices, complete setup, or dismiss the reminder."""
+        return _run_first_run_setup_update(payload, user, request=request)
+
+    @router.post("/api/setup/{step}")
+    def post_first_run_setup_step(
+        step: str,
+        payload: FirstRunSetupPayload,
+        request: Request,
+        user=Depends(require_role("owner")),
+    ) -> Dict[str, Any]:
+        """Advance or skip one first-run setup step (plex, libraries, invite, done)."""
+        return _run_first_run_setup_update(payload, user, request=request, step_override=step)
 
     app.include_router(router)

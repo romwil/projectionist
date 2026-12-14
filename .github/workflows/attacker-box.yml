@@ -26,4 +26,5 @@ jobs:
           # Repository variables, set later by Will. Empty means do not run.
           PENTEST_STAGING_APPROVED: ${{ vars.PENTEST_STAGING_APPROVED }}
           PENTEST_STAGING_EDGE: ${{ vars.PENTEST_STAGING_EDGE }}
+          PENTEST_ALLOWED_EDGE: ${{ vars.PENTEST_ALLOWED_EDGE }}
         run: bash scripts/security/pentest/attacker-box.sh

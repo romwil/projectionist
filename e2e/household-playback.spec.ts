@@ -179,7 +179,7 @@ test.describe("Household playback", () => {
     await expect(page.getByTestId("household-playback")).toBeVisible();
     await expect(page.getByTestId("play-through-household-note")).toBeVisible();
 
-    await page.goto("/settings/playback");
+    await page.goto("/settings/profile/playback");
     await expect(page).toHaveURL(/\/admin\/playback$/);
   });
 

@@ -153,10 +153,19 @@ def email_muted_kinds(user: Any) -> Set[str]:
 
 def apply_unsubscribe(db: Database, target: UnsubscribeTarget) -> str:
     """Turn off one program for one person. Returns the program label."""
+    from projectionist.notifications.prefs import DELIVERY_KIND_TO_PREF_KIND
+
     flag = _OPT_IN_FLAGS.get(target.kind)
+    pref_kind = DELIVERY_KIND_TO_PREF_KIND.get(target.kind)
 
     def _write() -> None:
         with db.connect() as conn:
+            if pref_kind and pref_kind != "security":
+                conn.execute(
+                    "UPDATE user_notification_prefs SET email = 0, updated_at = ? "
+                    "WHERE user_id = ? AND kind = ?",
+                    (time.time(), target.user_id, pref_kind),
+                )
             if flag:
                 conn.execute(f"UPDATE users SET {flag} = 0 WHERE id = ?", (target.user_id,))
                 return

@@ -62,7 +62,90 @@ export const EXPLORE_SECTIONS: Record<string, any> = {
     /** Server feed order (release/first-air date DESC). */
     defaultSortLabel: "Release date",
   },
+  /*
+   * The Explore rails' "See all" pages. These feeds take only a
+   * limit, so the page loads up to UNPAGED_FEED_MAX and pages on the client.
+   */
+  "continue-watching": {
+    id: "continue-watching",
+    title: "Continue watching",
+    subtitle: "Pick up where you left off",
+    supportsMediaType: false,
+    feed: "continue-watching",
+    unpaged: true,
+    defaultSortLabel: "Last watched",
+  },
+  "for-you": {
+    id: "for-you",
+    title: "For you",
+    subtitle: "Picked from what you've watched",
+    supportsMediaType: false,
+    feed: "for-you",
+    unpaged: true,
+    defaultSortLabel: "Best match",
+  },
+  unfinished: {
+    id: "unfinished",
+    title: "Unfinished",
+    subtitle: "Started, then set aside",
+    supportsMediaType: false,
+    feed: "unfinished",
+    unpaged: true,
+    defaultSortLabel: "Last watched",
+  },
+  "revisit-these": {
+    id: "revisit-these",
+    title: "Revisit these",
+    subtitle: "Shows you left partway through",
+    supportsMediaType: false,
+    feed: "revisit-these",
+    unpaged: true,
+    defaultSortLabel: "Default",
+  },
+  "on-this-day": {
+    id: "on-this-day",
+    title: "On this day",
+    subtitle: "Released on today's date",
+    supportsMediaType: false,
+    feed: "on-this-day",
+    unpaged: true,
+    defaultSortLabel: "Default",
+  },
+  afterglow: {
+    id: "afterglow",
+    title: "Afterglow",
+    subtitle: "Companions to what you watched recently",
+    supportsMediaType: false,
+    feed: "afterglow",
+    unpaged: true,
+    defaultSortLabel: "Default",
+  },
 };
+
+/** The most a "See all" page loads from a feed that takes only a limit. */
+export const UNPAGED_FEED_MAX = 60;
+
+/**
+ * Wrap a limit-only feed loader so the section page can page it: load up to
+ * UNPAGED_FEED_MAX once per call and return the requested slice with a total.
+ */
+export function pagedFromUnpaged(load: (opts: { limit: number }) => Promise<any>) {
+  return async ({ limit, offset }: { limit?: number; offset?: number } = {}) => {
+    const payload = await load({ limit: UNPAGED_FEED_MAX });
+    const all = Array.isArray(payload?.items) ? payload.items : [];
+    const size = Number(limit) > 0 ? Number(limit) : all.length;
+    const start = Math.max(0, Number(offset) || 0);
+    const items = all.slice(start, start + size);
+    return {
+      ...payload,
+      items,
+      total: all.length,
+      offset: start,
+      limit: size,
+      has_more: start + items.length < all.length,
+    };
+  };
+}
 
 export function getExploreSectionConfig(sectionId: JsParam) {
   const key = String(sectionId || "").trim();

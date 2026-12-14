@@ -153,7 +153,7 @@ export function formatOnNowLine(channel: JsParam) {
  * Channels to render in On now panels.
  *
  * Explore uses ``compact`` for denser chrome, but must still list every airing
- * station (Automat often has 6+). Keep a high safety ceiling only — never the
+ * station (a real household often has 6+). Keep a high safety ceiling only — never the
  * old hard cap of 4 “starter” rows.
  *
  * @param {Array|null|undefined} channels

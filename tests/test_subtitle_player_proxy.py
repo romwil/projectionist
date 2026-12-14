@@ -522,6 +522,179 @@ class HouseholdSubtitleCacheTests(unittest.TestCase):
         self.assertFalse(payload["can_download"])
         self.assertTrue(payload["is_flex"])
 
+    def test_write_cached_is_safe_under_concurrent_threads(self) -> None:
+        import threading
+        from concurrent.futures import ThreadPoolExecutor
+
+        from projectionist.library.subtitle_cache import (
+            cache_path,
+            is_usable_subtitle_text,
+            write_cached,
+        )
+
+        threads = 8
+        iterations = 25
+        barrier = threading.Barrier(threads)
+
+        def _worker(worker_id: int) -> None:
+            barrier.wait()
+            for step in range(iterations):
+                body = (
+                    f"1\r\n00:00:01,000 --> 00:00:02,500\r\n"
+                    f"Worker {worker_id} iteration {step}\r\n"
+                )
+                written = write_cached("1001", "en", body, data_dir=self.data_dir)
+                self.assertIsNotNone(written)
+
+        with ThreadPoolExecutor(max_workers=threads) as pool:
+            futures = [pool.submit(_worker, idx) for idx in range(threads)]
+            for future in futures:
+                future.result()
+
+        target = cache_path("1001", "en", data_dir=self.data_dir)
+        self.assertIsNotNone(target)
+        self.assertTrue(target.is_file())
+        content = target.read_text(encoding="utf-8")
+        self.assertTrue(is_usable_subtitle_text(content))
+        self.assertNotIn("\r", content)
+        leftovers = list(target.parent.glob("*.tmp"))
+        self.assertEqual(leftovers, [])
+
+    def test_write_cached_cleans_up_temp_file_on_replace_error(self) -> None:
+        from projectionist.library import subtitle_cache
+
+        body = "1\n00:00:01,000 --> 00:00:02,000\nLine one\n"
+        with patch.object(subtitle_cache.os, "replace", side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                subtitle_cache.write_cached("1002", "en", body, data_dir=self.data_dir)
+        target_dir = self.data_dir / "subtitles" / "1002"
+        self.assertTrue(target_dir.is_dir())
+        self.assertEqual(list(target_dir.glob("*.tmp")), [])
+        self.assertFalse((target_dir / "en.srt").exists())
+
+    def test_opensubtitles_download_persists_hash_match_and_source(self) -> None:
+        from projectionist.library.subtitle_cache import (
+            cached_track_rows,
+            ensure_household_subtitle,
+        )
+
+        class _FakeOpenSubtitles:
+            def search(self, params):
+                del params
+                return [
+                    {
+                        "attributes": {
+                            "language": "en",
+                            "moviehash_match": True,
+                            "hearing_impaired": False,
+                            "download_count": 42,
+                            "files": [{"file_id": 555, "file_name": "sample.srt"}],
+                        }
+                    }
+                ]
+
+            def download(self, file_id):
+                assert file_id == 555
+                return GOOD_SRT, 199, None
+
+        plex = _FakePlex(streams=[])
+        result = ensure_household_subtitle(
+            _KeySettings(),
+            "100",
+            db=self.db,
+            data_dir=self.data_dir,
+            plex_client=plex,
+            opensubtitles=_FakeOpenSubtitles(),
+        )
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["track"]["source"], "opensubtitles")
+        self.assertTrue(result["track"]["hash_match"])
+        self.assertIsNone(result["track"]["fps_adjusted"])
+
+        rows = cached_track_rows("100", _KeySettings(), data_dir=self.data_dir)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["source"], "opensubtitles")
+        self.assertTrue(rows[0]["hash_match"])
+        self.assertIsNone(rows[0]["fps_adjusted"])
+
+    def test_plex_copy_preserves_embedded_and_sidecar_source_and_fps(self) -> None:
+        from projectionist.library.subtitle_cache import (
+            cached_track_row,
+            ensure_household_subtitle,
+            write_cached,
+        )
+
+        embedded = PlexSubtitleStream(
+            id="8101",
+            language="English",
+            language_code="eng",
+            format="srt",
+            key="",
+            has_index=True,
+        )
+        plex = _FakePlex(streams=[embedded])
+        result = ensure_household_subtitle(
+            _KeySettings(key=""),
+            "810",
+            data_dir=self.data_dir,
+            plex_client=plex,
+        )
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["track"]["source"], "embedded")
+        self.assertFalse(result["track"]["hash_match"])
+
+        sidecar = PlexSubtitleStream(
+            id="8102",
+            language="English",
+            language_code="eng",
+            format="srt",
+            key="/library/streams/8102",
+            external=True,
+        )
+        plex_sidecar = _FakePlex(streams=[sidecar])
+        result_sidecar = ensure_household_subtitle(
+            _KeySettings(key=""),
+            "811",
+            data_dir=self.data_dir,
+            plex_client=plex_sidecar,
+        )
+        self.assertTrue(result_sidecar["ok"])
+        self.assertEqual(result_sidecar["track"]["source"], "sidecar")
+        self.assertFalse(result_sidecar["track"]["hash_match"])
+
+        write_cached(
+            "812",
+            "en",
+            GOOD_SRT.decode("utf-8"),
+            data_dir=self.data_dir,
+            source="opensubtitles",
+            hash_match=False,
+            fps_adjusted=25.0,
+        )
+        row = cached_track_row("812", "en", data_dir=self.data_dir)
+        self.assertEqual(row["source"], "opensubtitles")
+        self.assertFalse(row["hash_match"])
+        self.assertEqual(row["fps_adjusted"], 25.0)
+
+    def test_list_item_subtitles_and_live_payload_carry_provenance(self) -> None:
+        client = PlexClient("http://plex.test:32400", "SECRET-TOKEN")
+        with patch("projectionist.library.subtitles.plex_client_from_settings", return_value=client), patch.object(
+            client, "list_subtitle_streams", return_value=[EMBEDDED, SIDECAR]
+        ):
+            listed = list_item_subtitles(_Settings(), "123", data_dir=self.data_dir)
+            live = live_subtitles_payload(
+                _Settings(),
+                channel_id="104",
+                now_program={"title": "Sample Film", "plex_rating_key": "123"},
+                data_dir=self.data_dir,
+            )
+        self.assertEqual([r["source"] for r in listed["streams"]], ["embedded", "sidecar"])
+        self.assertEqual([r["hash_match"] for r in listed["streams"]], [False, False])
+        self.assertEqual([r["fps_adjusted"] for r in listed["streams"]], [None, None])
+        self.assertEqual([r["source"] for r in live["plex_streams"]], ["embedded", "sidecar"])
+        self.assertEqual([r["hash_match"] for r in live["plex_streams"]], [False, False])
+        self.assertEqual([r["fps_adjusted"] for r in live["plex_streams"]], [None, None])
+
 
 if __name__ == "__main__":
     unittest.main()

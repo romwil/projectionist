@@ -1,10 +1,10 @@
-# Unraid GraphQL API — Automat reference
+# Unraid GraphQL API — maintainer host reference
 
-What you can actually automate on the Automat Unraid host from the LAN: **read telemetry** (array, disks, CPU/RAM, Docker containers, shares, VMs, notifications) and **start/stop individual containers**. This is a maintainer ops note for future Automat scripts — **not** a new Projectionist service, and **not** a Hand of Franklin clone.
+What you can actually automate on the maintainer's Unraid host from the LAN: **read telemetry** (array, disks, CPU/RAM, Docker containers, shares, VMs, notifications) and **start/stop individual containers**. This is a maintainer ops note for future the maintainer host scripts — **not** a new Projectionist service, and **not** a Hand of Franklin clone.
 
-Audience: developers and Cursor agents with LAN reach to Automat. Member-facing docs stay in [wiki/Unraid.md](../wiki/Unraid.md).
+Audience: developers and Cursor agents with LAN reach to the maintainer host. Member-facing docs stay in [wiki/Unraid.md](../wiki/Unraid.md).
 
-Jump to: [What it can do](#what-it-can-do) · [What it cannot](#what-it-cannot-do) · [Connect](#connect-endpoint--auth) · [Queries that worked](#queries-that-worked) · [Mutations that worked](#mutations-that-worked) · [Logs](#container-logs) · [Automat notes](#automat-specific-notes) · [See also](#see-also)
+Jump to: [What it can do](#what-it-can-do) · [What it cannot](#what-it-cannot-do) · [Connect](#connect-endpoint--auth) · [Queries that worked](#queries-that-worked) · [Mutations that worked](#mutations-that-worked) · [Logs](#container-logs) · [the maintainer host notes](#maintainer-host-notes) · [See also](#see-also)
 
 ---
 
@@ -14,7 +14,7 @@ From a LAN client with an API key, you can:
 
 - **Poll host health** every ~15s: hostname, Unraid version, uptime, CPU %, RAM used/total, array state and capacity, per-disk temp/status/spin, parity-check status.
 - **List Docker containers** (id, names, state, status, image, ports, autoStart, labels) and **start / stop** a container by GraphQL `PrefixedID`.
-- **Restart a container** as stop → wait ~2s → start (no `restart` mutation on the Automat-era schema).
+- **Restart a container** as stop → wait ~2s → start (no `restart` mutation on the then-current schema).
 - **Read shares, VMs, plugins, flash USB identity, unread notifications.**
 - **Tail container logs** via GraphQL `docker.logs` when present, else host `logFiles` / `logFile` (`*-json.log`), else Docker Engine on `/var/run/docker.sock`.
 
@@ -30,24 +30,24 @@ The Unraid GraphQL API is **container-level Docker**, not host Docker settings a
 |----------------|----------------------------|
 | **Enable Docker** (Settings → Docker → Enable Docker = Yes) | No mutation. That switch lives in Unraid’s Docker service config, not `DockerMutations`. |
 | **Edit `docker.cfg`** (`/boot/config/docker.cfg` on the USB flash) | Flash/config files are not a GraphQL resource. Use the Unraid GUI or SSH to the host. |
-| **rsync / copy trees** (QA Path A, appdata sync, media) | Not an Unraid API. Use host SSH/`rsync` as in [AUTOMAT.md](AUTOMAT.md). |
+| **rsync / copy trees** (QA Path A, appdata sync, media) | Not an Unraid API. Use host SSH/`rsync` as in [HOST.md](HOST.md). |
 | **Re-enable Docker after it was disabled** | When Docker is **disabled**, the engine is down. Every container dies — including anything you were using to call the API. GraphQL Docker resolvers fail because there is no daemon. Recovery is the GUI on **`:8081`** (or SSH), not another GraphQL call. |
 | **Start/stop the array, add/remove disks, run parity** | `Mutation.array` / `parityCheck` exist in the official schema. They were **not** used in production here (high impact). Do not invent them for Projectionist QA. |
-| **VM power, image pull, CA update, flash backup** | Present or arriving in newer Unraid API versions. **Not** proven on Automat. Introspect live schema before relying on them. |
+| **VM power, image pull, CA update, flash backup** | Present or arriving in newer Unraid API versions. **Not** proven on the maintainer host. Introspect live schema before relying on them. |
 
-**Honest limit:** if someone turns Docker off on Automat, GraphQL cannot turn it back on. You need the Unraid web GUI or a host shell.
+**Honest limit:** if someone turns Docker off on the maintainer host, GraphQL cannot turn it back on. You need the Unraid web GUI or a host shell.
 
 ---
 
 ## Connect: endpoint + auth
 
-### Automat URLs
+### Maintainer host URLs
 
 | What | URL | Notes |
 |------|-----|--------|
-| **Unraid web GUI** | `http://10.10.1.202:8081` | Automat moved the GUI off `:80`. Not Projectionist. |
-| **GraphQL** | `http://10.10.1.202:8081/graphql` | Same host/port as the GUI, path `/graphql`. |
-| Official sandbox (stock Unraid) | `http://YOUR_SERVER_IP/graphql` | Stock GUI is `:80`. Automat is **`:8081`**, so do not drop the port. |
+| **Unraid web GUI** | `http://<host>:8081` | The maintainer host moved the GUI off `:80`. Not Projectionist. |
+| **GraphQL** | `http://<host>:8081/graphql` | Same host/port as the GUI, path `/graphql`. |
+| Official sandbox (stock Unraid) | `http://YOUR_SERVER_IP/graphql` | Stock GUI is `:80`. The maintainer host is **`:8081`**, so do not drop the port. |
 
 If a POST returns HTML instead of JSON, the URL is wrong (missing `/graphql`, wrong port) or you hit the GUI.
 
@@ -59,11 +59,11 @@ These names were used by the homelab dashboard that proved this path. Reuse them
 
 | Variable | Required | Meaning |
 |----------|----------|---------|
-| `UNRAID_IP` | Yes | Unraid host IP. Automat: `10.10.1.202`. |
+| `UNRAID_IP` | Yes | Unraid host IP. The maintainer host: `<host>`. |
 | `UNRAID_KEY` | Yes | GraphQL API key. Sent as header `x-api-key`. |
 | `UNRAID_GRAPHQL` | No | Full GraphQL URL. Default `http://$UNRAID_IP:8081/graphql`. |
 | `UNRAID_GRAPHQL_PORT` | No | Port used only when `UNRAID_GRAPHQL` is unset. Default `8081`. |
-| `UNRAID_WEBUI` | No | Base URL for “open Unraid” links (no trailing slash). Automat: `http://10.10.1.202:8081`. |
+| `UNRAID_WEBUI` | No | Base URL for “open Unraid” links (no trailing slash). The maintainer host: `http://<host>:8081`. |
 
 Auth header (every request):
 
@@ -75,8 +75,8 @@ Content-Type: application/json
 ### Worked example
 
 ```bash
-# Automat LAN — list containers (read). Replace the key; do not commit it.
-curl -s http://10.10.1.202:8081/graphql \
+# production LAN — list containers (read). Replace the key; do not commit it.
+curl -s http://<host>:8081/graphql \
   -H "Content-Type: application/json" \
   -H "x-api-key: YOUR_UNRAID_API_KEY" \
   -d '{"query":"{ docker { containers { id names state status } } }"}'
@@ -143,7 +143,7 @@ query VaultTelemetryDocker {
 }
 ```
 
-There is **no** `lanIpPorts` / `webUiUrl` on the Automat-era `DockerContainer` type. Build LAN port strings from `ports`. Map Web UI URLs yourself (container name → `http://host:port`). Labels may arrive as a JSON object or a JSON string.
+There is **no** `lanIpPorts` / `webUiUrl` on the then-current `DockerContainer` type. Build LAN port strings from `ports`. Map Web UI URLs yourself (container name → `http://host:port`). Labels may arrive as a JSON object or a JSON string.
 
 **Also polled successfully (own queries):**
 
@@ -161,7 +161,7 @@ There is **no** `lanIpPorts` / `webUiUrl` on the Automat-era `DockerContainer` t
 
 ## Mutations that worked
 
-`DockerMutations` on the Automat-era schema: **`start(id)`** and **`stop(id)`** only (`UPDATE_ANY` on `DOCKER`). `id` is a `PrefixedID` (often `docker:<hex>`). Return `{ id }` is enough.
+`DockerMutations` on the then-current schema: **`start(id)`** and **`stop(id)`** only (`UPDATE_ANY` on `DOCKER`). `id` is a `PrefixedID` (often `docker:<hex>`). Return `{ id }` is enough.
 
 ```graphql
 mutation {
@@ -174,7 +174,7 @@ mutation {
 Safer with a variable:
 
 ```bash
-curl -s http://10.10.1.202:8081/graphql \
+curl -s http://<host>:8081/graphql \
   -H "Content-Type: application/json" \
   -H "x-api-key: YOUR_UNRAID_API_KEY" \
   -d '{"query":"mutation ($id: PrefixedID!) { docker { start(id: $id) { id } } }","variables":{"id":"docker:YOUR_CONTAINER_ID"}}'
@@ -182,9 +182,9 @@ curl -s http://10.10.1.202:8081/graphql \
 
 **Restart:** `stop` → sleep 2s → `start`. A failed stop must not proceed to start.
 
-**Pause / unpause:** the dashboard *attempted* `docker { pause(id) }` / `unpause`. The schema snapshot on disk only documented `start`/`stop`. Newer Unraid API source adds `restart`, `pause`, `unpause`, and container update mutations — introspect before using them. Prefer proven `start`/`stop` for Automat.
+**Pause / unpause:** the dashboard *attempted* `docker { pause(id) }` / `unpause`. The schema snapshot on disk only documented `start`/`stop`. Newer Unraid API source adds `restart`, `pause`, `unpause`, and container update mutations — introspect before using them. Prefer proven `start`/`stop` for the maintainer host.
 
-**Never** GraphQL-stop production **`projectionist`** (`:8788`) or **`smartmap`** (`:8790`). QA sidecar `projectionist-qa` on `:8792` is the only Projectionist container that may be stopped when idle. See [AUTOMAT.md](AUTOMAT.md).
+**Never** GraphQL-stop production **`projectionist`** (`:8788`) or the `:8790` app (`:8790`). QA sidecar `projectionist-qa` on `:8792` is the only Projectionist container that may be stopped when idle. See [HOST.md](HOST.md).
 
 ---
 
@@ -216,12 +216,12 @@ Unix socket HTTP. Response is the multiplexed stdout/stderr stream (8-byte frame
 
 ---
 
-## Automat-specific notes
+## Maintainer host notes
 
 - **GUI + GraphQL share `:8081`.** PeaNUT is `:8080` on the same host; do not confuse them.
-- **Port contract (do not invert):** `:8788` = prod Projectionist. `:8790` = smartmap. `:8792` = maintainer QA when it exists. GraphQL start/stop of **`projectionist`** or **`smartmap`** is a production incident, not a convenience.
-- **QA Path A rsync** (`/mnt/user/appdata/projectionist-qa-build/`) is host `rsync` + `docker build`. It is unrelated to this API. CA proof remains Hub pull (Path B) — [AUTOMAT.md](AUTOMAT.md).
-- **Sandboxed schema vs live:** Unraid 7.2+ ships the API in the OS ([docs](https://docs.unraid.net/API/)). Field names move. Introspect `http://10.10.1.202:8081/graphql` (sandbox on) rather than copying a dumped `schema.graphql`.
+- **Port contract (do not invert):** `:8788` = prod Projectionist. `:8790` = another app on the host. `:8792` = maintainer QA when it exists. GraphQL start/stop of **`projectionist`** or the `:8790` app is a production incident, not a convenience.
+- **QA Path A rsync** (`/mnt/user/appdata/projectionist-qa-build/`) is host `rsync` + `docker build`. It is unrelated to this API. CA proof remains Hub pull (Path B) — [HOST.md](HOST.md).
+- **Sandboxed schema vs live:** Unraid 7.2+ ships the API in the OS ([docs](https://docs.unraid.net/API/)). Field names move. Introspect `http://<host>:8081/graphql` (sandbox on) rather than copying a dumped `schema.graphql`.
 - **Keys are host secrets.** Keep them in a gitignored env file or a password manager — never in this repo, never in the Hand of Franklin tree if it is still mounted.
 
 ---
@@ -236,6 +236,6 @@ Official coverage and sandbox: [Unraid API](https://docs.unraid.net/API/) · [Ho
 
 ## See also
 
-- [AUTOMAT.md](AUTOMAT.md) — LAN hosts, rollout, **never stop `:8788` / `:8790`**
+- [HOST.md](HOST.md) — LAN hosts, rollout, **never stop `:8788` / `:8790`**
 - [DOCKER.md](../DOCKER.md) · [wiki/Unraid.md](../wiki/Unraid.md) — generic Unraid install / Force Update
-- `.cursor/rules/automat-environments.mdc` — always-on agent summary of Automat hosts
+- `.cursor/rules/environments.mdc` — always-on agent summary of the maintainer hosts

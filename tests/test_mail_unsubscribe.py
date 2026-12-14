@@ -184,11 +184,11 @@ class MailUnsubscribeTests(unittest.TestCase):
                 kind="recommendation",
                 title="Sam thinks you'd like Heat",
             )
-        kwargs = sent.call_args.kwargs
-        self.assertTrue(kwargs["one_click"])
-        url = urlparse(kwargs["list_unsubscribe"])
+        email = sent.call_args.kwargs["rendered"]
+        self.assertTrue(email.one_click)
+        url = urlparse(email.list_unsubscribe)
         self.assertEqual(f"{url.scheme}://{url.netloc}{url.path}", f"https://movies.example{UNSUBSCRIBE_PATH}")
-        self.assertIn(kwargs["list_unsubscribe"], kwargs["body_text"])
+        self.assertIn(email.list_unsubscribe, email.text)
         target = resolve_unsubscribe_token(self.db, parse_qs(url.query)["t"][0])
         self.assertEqual((target.user_id, target.kind), ("local-alex", "recommendation"))
 

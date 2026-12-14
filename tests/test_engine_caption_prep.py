@@ -271,7 +271,7 @@ class CaptionPrepTests(unittest.TestCase):
                 {"rating_key": "show-old", "media_type": "show", "title": "Old Show", "added_at": old}
             )
             db.upsert_library_item(
-                {"rating_key": "134335", "media_type": "movie", "title": "Mulholland Drive", "added_at": old}
+                {"rating_key": "900002", "media_type": "movie", "title": "Example HEVC Film", "added_at": old}
             )
             db.upsert_library_episode(
                 {

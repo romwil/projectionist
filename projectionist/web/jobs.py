@@ -165,6 +165,75 @@ class JobManager:
         with self._lock:
             return self._jobs.get(job_id)
 
+    def record_watched_sync_failure(
+        self,
+        *,
+        rating_key: str,
+        title: str,
+        watched: bool,
+        user_id: Optional[str],
+        error: str,
+    ) -> Job:
+        """Record a failed background Plex watched sync so Activity shows Retry."""
+        now = time.time()
+        clean_key = str(rating_key or "").strip()
+        clean_user = str(user_id or "").strip() or None
+        clean_title = str(title or "").strip() or "Title"
+        clean_error = str(error or "").strip()[:200] or "Could not sync watched state to Plex."
+        with self._lock:
+            stale_ids = [
+                jid
+                for jid, existing in self._jobs.items()
+                if existing.job_type == "plex_watched_sync"
+                and existing.summary.get("rating_key") == clean_key
+                and existing.summary.get("user_id") == clean_user
+            ]
+            for jid in stale_ids:
+                self._jobs.pop(jid, None)
+            job_id = uuid.uuid4().hex[:12]
+            job = Job(
+                id=job_id,
+                job_type="plex_watched_sync",
+                status="failed",
+                created_at=now,
+                started_at=now,
+                finished_at=now,
+                error=clean_error,
+                summary={
+                    "rating_key": clean_key,
+                    "title": clean_title,
+                    "watched": bool(watched),
+                    "user_id": clean_user,
+                },
+                progress=JobProgress(phase="failed", current=0, total=1, message=clean_error),
+            )
+            self._jobs[job_id] = job
+            self._persist_locked()
+            return job
+
+    def clear_watched_sync_failure(
+        self,
+        *,
+        rating_key: str,
+        user_id: Optional[str],
+    ) -> None:
+        """Remove any prior failed Plex watched sync job once sync succeeds."""
+        clean_key = str(rating_key or "").strip()
+        clean_user = str(user_id or "").strip() or None
+        with self._lock:
+            stale_ids = [
+                jid
+                for jid, existing in self._jobs.items()
+                if existing.job_type == "plex_watched_sync"
+                and existing.summary.get("rating_key") == clean_key
+                and existing.summary.get("user_id") == clean_user
+            ]
+            if not stale_ids:
+                return
+            for jid in stale_ids:
+                self._jobs.pop(jid, None)
+            self._persist_locked()
+
     def start_sync(self, settings: Settings) -> Job:
         with self._lock:
             existing = next(
@@ -378,6 +447,21 @@ class JobManager:
                 kick_caption_prep()
             except Exception:  # noqa: BLE001 — a scan still finishes if caption prep cannot queue
                 logger.debug("caption prep after library sync failed", exc_info=True)
+            try:
+                from projectionist.engine.trickplay import (
+                    enqueue_recent_arrivals as enqueue_trickplay_arrivals,
+                )
+
+                trickplay_on = bool(
+                    getattr(getattr(settings, "engine", None), "trickplay_enabled", True)
+                )
+                enqueue_trickplay_arrivals(
+                    self.db,
+                    data_dir=self.data_dir,
+                    enabled=trickplay_on,
+                )
+            except Exception:  # noqa: BLE001 — a scan still finishes if trickplay cannot queue
+                logger.debug("trickplay enqueue after library sync failed", exc_info=True)
         except Exception as error:  # noqa: BLE001
             logger.exception("Library sync failed job_id=%s: %s", job_id, error)
             self._progress_log_at.pop(job_id, None)

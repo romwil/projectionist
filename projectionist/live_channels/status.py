@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import logging
 import xml.etree.ElementTree as ET
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 from urllib.request import Request, urlopen
 
+from projectionist.live_channels.filler import settings_filler_binds
 from projectionist.live_channels.guide import build_on_now_snapshot
 from projectionist.live_channels.plex_attach import (
     probe_existing_plex_livetv,
@@ -14,6 +16,8 @@ from projectionist.live_channels.plex_attach import (
     xmltv_url,
 )
 from projectionist.live_channels.plex_pass import check_plex_pass
+
+logger = logging.getLogger(__name__)
 
 
 def _live_job_snapshot() -> Dict[str, Any]:
@@ -642,6 +646,23 @@ def build_live_channels_status(settings: Any) -> Dict[str, Any]:
         continuity = continuity_installation_status(client, settings)
     except Exception as error:  # noqa: BLE001
         continuity = {"ok": False, "error": str(error)[:200], "checks": []}
+    try:
+        from projectionist.live_channels.filler_pool import filler_pool_health
+        from projectionist.live_channels.native_schedule import resolve_data_dir
+
+        local_pool = filler_pool_health(settings, resolve_data_dir(settings))
+        continuity["local_pool"] = local_pool
+        continuity.setdefault("checks", []).append(
+            {
+                "id": "filler_pool_visible",
+                "ok": bool(local_pool.get("ok")),
+                "soft": False,
+                "label": "Filler clips Projectionist can play",
+                "message": str(local_pool.get("message") or ""),
+            }
+        )
+    except Exception as error:  # noqa: BLE001
+        logger.debug("local filler pool status failed: %s", error)
 
     icon_probe: Dict[str, Any] = {"ok": False, "url": "", "message": ""}
     try:
@@ -707,7 +728,7 @@ def build_live_channels_status(settings: Any) -> Dict[str, Any]:
             "channel_number_base": int(getattr(tunarr, "channel_number_base", 100) or 100)
             if tunarr
             else 100,
-            "filler_binds": list(getattr(tunarr, "filler_binds", None) or []) if tunarr else [],
+            "filler_binds": settings_filler_binds(settings),
             "media_binds": list(getattr(tunarr, "media_binds", None) or []) if tunarr else [],
             "pad_flex_max_minutes": int(
                 getattr(tunarr, "pad_flex_max_minutes", 15) or 15

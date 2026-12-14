@@ -24,7 +24,16 @@ from pathlib import Path
 
 DURATION_S = 48
 CUE = "FIXTURE CUE NORTH WINDOW"
-REVISION = 1
+REVISION = 2
+
+# Subtitle sync (docs/roadmap/accepted/2026-12-02-subtitle-sync.md): a 66-minute
+# clip whose picture carries its own frame number as a 20-bit barcode in the top
+# 40 rows (block b of 16 px is white when bit b of the frame number is set), at
+# 24 fps with a keyframe every 10 s like real files, and an SRT whose cue every
+# 100 ms prints the time it belongs to ("TC 024005" = 2400.5 s).
+TIMECODE_DURATION_S = 3960
+TIMECODE_FPS = 24
+TIMECODE_CUE_MS = 100
 
 # kind is what the Playwright test maps to a planned tier.
 TITLES = (
@@ -70,6 +79,16 @@ TITLES = (
         "title": "H.264 E-AC-3",
         "kind": "eac3",
         "original_language": "en",
+    },
+    {
+        "rating_key": "fx-timecode",
+        "file": "timecode.mkv",
+        "title": "Timecode",
+        "kind": "timecode",
+        "original_language": "ja",
+        "subtitle": "timecode.srt",
+        "duration_s": TIMECODE_DURATION_S,
+        "fps": TIMECODE_FPS,
     },
     {
         "rating_key": "fx-mpeg2",
@@ -121,6 +140,7 @@ def main() -> int:
         "h264-dts.mkv": lambda dest: _h264_dts(ffmpeg, dest),
         "h264-eac3.mkv": lambda dest: _h264_eac3(ffmpeg, dest),
         "mpeg2.ts": lambda dest: _mpeg2(ffmpeg, dest),
+        "timecode.mkv": lambda dest: _timecode(ffmpeg, dest, root),
     }
     described: list[dict] = []
     for title in TITLES:
@@ -158,7 +178,7 @@ def _fresh(root: Path) -> bool:
     for title in TITLES:
         if not (root / str(title["file"])).is_file():
             return False
-    return (root / "cue.srt").is_file()
+    return (root / "cue.srt").is_file() and (root / "timecode.srt").is_file()
 
 
 def _write_cue(root: Path) -> Path:
@@ -239,6 +259,39 @@ def _h264_flac(ffmpeg: str, dest: Path, cue: Path) -> str:
         ]
     )
     _run(cmd)
+    return ""
+
+
+def _srt_time(ms: int) -> str:
+    hours, rest = divmod(ms, 3_600_000)
+    minutes, rest = divmod(rest, 60_000)
+    seconds, millis = divmod(rest, 1000)
+    return f"{hours:02d}:{minutes:02d}:{seconds:02d},{millis:03d}"
+
+
+def _timecode(ffmpeg: str, dest: Path, root: Path) -> str:
+    """The subtitle-sync clip: frame-number barcode picture plus a cue every 100 ms."""
+    lines = []
+    step = TIMECODE_CUE_MS
+    for index, start in enumerate(range(0, TIMECODE_DURATION_S * 1000, step), start=1):
+        lines.append(f"{index}\n{_srt_time(start)} --> {_srt_time(start + step)}\nTC {start // 100:06d}\n")
+    (root / "timecode.srt").write_text("\n".join(lines), encoding="utf-8")
+    barcode = (
+        f"color=c=gray:size=320x180:rate={TIMECODE_FPS}:duration={TIMECODE_DURATION_S},format=gray,"
+        "geq=lum='if(lt(Y\\,40)\\,255*mod(trunc(N/pow(2\\,trunc(X/16)))\\,2)\\,64)'"
+    )
+    _run(
+        [
+            ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
+            "-f", "lavfi", "-i", barcode,
+            "-f", "lavfi", "-i", f"sine=frequency=440:sample_rate=48000:duration={TIMECODE_DURATION_S}",
+            "-map", "0:v:0", "-map", "1:a:0",
+            "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-crf", "18",
+            "-g", str(TIMECODE_FPS * 10), "-keyint_min", str(TIMECODE_FPS * 10), "-sc_threshold", "0",
+            "-c:a", "aac", "-ac", "2", "-b:a", "48k",
+            "-t", str(TIMECODE_DURATION_S), str(dest),
+        ]
+    )
     return ""
 
 

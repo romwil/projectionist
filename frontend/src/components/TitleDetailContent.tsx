@@ -358,7 +358,11 @@ export default function TitleDetailContent({
             ) : null}
           </div>
           <div className="title-detail-headline-row">
-            <h1 className="title-detail-headline" id={headlineId}>
+            <h1
+              className="title-detail-headline"
+              id={headlineId}
+              title={String(detail.title || "")}
+            >
               {detail.title}
             </h1>
             {contentRating ? (

@@ -85,12 +85,12 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(ceiling["plan"], "remux")
 
         above = _av("mkv", "hevc", "aac", level="189")
-        above.rating_key = "134335"
+        above.rating_key = "900002"
         above.probe.streams[0].bit_depth = 10
         tried = plan_playback(above, CHROME)
         self.assertEqual(tried["plan"], "try")
         self.assertIn("hevc level is above profile hevc 6.2", str(tried["profile_answer"]["video"]))
-        again = plan_playback(above, CHROME, failed_tries={("134335", "chrome")})
+        again = plan_playback(above, CHROME, failed_tries={("900002", "chrome")})
         self.assertEqual(again["plan"], "source-transcode")
         self.assertNotEqual(again["plan"], "try")
         self.assertEqual(again["source_reason"], "level")
@@ -210,7 +210,7 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(above_bits["source_reason"], "bit_depth")
 
     def test_web_profile_remuxes_flac_only_when_the_browser_lists_it(self) -> None:
-        # Adventures of Zatoichi is H.264 + FLAC. A reported FLAC answer remuxes.
+        # Example Subtitled Film is H.264 + FLAC. A reported FLAC answer remuxes.
         # A browser that does not report it stays audio-only, not a fake remux.
         film = _av("mkv", "h264", "flac", level="41")
         refused = plan_playback(film, _web([VideoCapability("h264", "5.2")], ["aac"]))
@@ -270,13 +270,13 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(plan["plan"], "remux")
         self.assertEqual(plan["profile_answer"]["audio"], "eac3")
 
-    def test_mulholland_drive_first_plan_is_a_try(self) -> None:
+    def test_hevc_film_first_plan_is_a_try(self) -> None:
         """Probed facts: HEVC Main 10, level 186 (6.2), 10-bit, HDR10, 1920×1032.
 
         Above the advertised HEVC level is a remux try, not a transcode and not
         a claim that the picture is playable. DTS-HD MA still needs audio work.
         """
-        film = _mulholland_drive()
+        film = _hevc_film()
         video = film.probe.streams[0]
         self.assertEqual(video.profile, "Main 10")
         self.assertEqual(video.level, "186")
@@ -297,14 +297,14 @@ class PlannerTests(unittest.TestCase):
         self.assertNotIn("/secret", str(safari))
 
     def test_a_remembered_failure_is_not_tried_again(self) -> None:
-        film = _mulholland_drive()
-        again = plan_playback(film, SAFARI, failed_tries={("134335", "safari")})
+        film = _hevc_film()
+        again = plan_playback(film, SAFARI, failed_tries={("900002", "safari")})
         self.assertEqual(again["plan"], "source-transcode")
         self.assertNotEqual(again["plan"], "try")
         self.assertFalse(again["playable"])
         self.assertEqual(again["source_reason"], "level")
         self.assertIn("did not show a picture", str(again["reason"]))
-        other_device = plan_playback(film, APPLE_TV_4K, failed_tries={("134335", "safari")})
+        other_device = plan_playback(film, APPLE_TV_4K, failed_tries={("900002", "safari")})
         self.assertEqual(other_device["plan"], "try")
 
     def test_a_device_that_does_not_report_hdr_does_not_get_an_hdr_try(self) -> None:
@@ -327,7 +327,7 @@ class PlannerTests(unittest.TestCase):
                 MediaStream(index=1, codec_type="audio", codec="aac", channels=2, language="eng"),
             ],
         )
-        film.rating_key = "134335"
+        film.rating_key = "900002"
         silent = plan_playback(film, SAFARI)
         self.assertNotEqual(silent["plan"], "try")
         self.assertEqual(silent["plan"], "remux")
@@ -354,8 +354,8 @@ class PlannerTests(unittest.TestCase):
         self.assertNotIn("/plex", str(plan))
 
 
-def _mulholland_drive() -> MediaAsset:
-    """Rating key 134335. Duration 8840299 ms. The picture is above HEVC 5.1."""
+def _hevc_film() -> MediaAsset:
+    """Rating key 900002. Duration 8840299 ms. The picture is above HEVC 5.1."""
     asset = _asset(
         "mkv",
         [
@@ -381,7 +381,7 @@ def _mulholland_drive() -> MediaAsset:
             ),
         ],
     )
-    asset.rating_key = "134335"
+    asset.rating_key = "900002"
     asset.probe.duration_s = 8840.299
     return asset
 

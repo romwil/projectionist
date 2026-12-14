@@ -242,7 +242,15 @@ def rebuild_watch_derivations(
                 "algorithm_version": algorithm_version,
             }
 
-    return db.run_write(_write, label="rebuild_watch_derivations")
+    result = db.run_write(_write, label="rebuild_watch_derivations")
+    # Member progress (Continue Watching, resume) follows member-attributed sessions only.
+    try:
+        from projectionist.library.member_progress import sync_from_watch_sessions
+
+        sync_from_watch_sessions(db, user_ids=[user_id] if user_id else None)
+    except Exception:  # noqa: BLE001 — derivations must still finish
+        logger.warning("Member progress sync from watch sessions failed", exc_info=True)
+    return result
 
 
 def _new_session_state(row: Any) -> Dict[str, Any]:

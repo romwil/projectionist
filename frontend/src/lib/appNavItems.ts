@@ -1,7 +1,9 @@
 /**
- * AppNav (hamburger drawer) destinations.
+ * AppNav (hamburger drawer) destinations, on leaf pages (title, person, tag)
+ * that keep their own header until their redo. Pages with the app shell use
+ * the top bar and the account menu instead.
  *
- * The drawer mirrors the toolbar: a **Navigate** block of the same role-gated
+ * The drawer mirrors the shell: a **Navigate** block of the same role-gated
  * primary peers `PrimaryTopbar` shows, then a **More** block of secondary
  * destinations that never earn a toolbar icon. Both blocks come from one model
  * (`primaryNav.js` + the constants below) so role gating cannot drift.
@@ -22,7 +24,6 @@ export const APP_NAV_CORE_ITEMS = [
     testId: "app-nav-related-titles",
   },
   { id: "tags", to: ROUTES.tags, label: "Tags", testId: "app-nav-tags" },
-  { id: "library", to: ROUTES.library, label: "Library", testId: "app-nav-library" },
 ];
 
 export const YOUTH_NAV_ITEMS = [

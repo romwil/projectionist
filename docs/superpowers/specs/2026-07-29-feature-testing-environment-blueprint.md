@@ -334,7 +334,7 @@ Status updated as Phase 2 executed in-repo (2026-07-29).
 |------|------|
 | 8788 | Prod / Docker / tunnel trap — **never** default e2e or Interactive UI QA |
 | 8799 | Mocked Playwright (`scripts/start-e2e-server.mjs`) |
-| 8790 | Maintainer QA sidecar `projectionist-qa` on `automat` (`http://10.10.1.202:8790`) |
+| 8790 | Maintainer QA sidecar `projectionist-qa` on `$PROJECTIONIST_DEPLOY_HOST` (`http://<host>:8790`) |
 
 Cursor rules: `.cursor/rules/e2e-port-8788.mdc`, Interactive UI QA skill hard-refuse of `:8788`.
 

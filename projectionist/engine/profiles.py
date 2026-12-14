@@ -6,8 +6,34 @@ shortcut for ``GET /api/playback/plan``.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Mapping, Optional
+
+from projectionist.engine.quality import QualityStep
+
+
+@dataclass(frozen=True)
+class TranscodeProfile:
+    """Target H.264/audio ceiling derived from a device profile and a quality step."""
+
+    step_id: str
+    max_width: int
+    max_height: int
+    max_bitrate_kbps: int
+    video_codec: str = "h264"
+    audio_codec: str = "aac"
+    max_channels: int = 0
+
+    def as_public(self) -> dict[str, Any]:
+        return {
+            "step_id": self.step_id,
+            "video_codec": self.video_codec,
+            "max_width": self.max_width,
+            "max_height": self.max_height,
+            "max_bitrate_kbps": self.max_bitrate_kbps,
+            "audio_codec": self.audio_codec,
+            "max_channels": self.max_channels,
+        }
 
 
 @dataclass
@@ -132,3 +158,41 @@ def named_profile(name: str) -> Optional[DeviceProfile]:
 
 def known_profile_ids() -> list[str]:
     return list(_NAMED)
+
+
+_TRANSCODE_AUDIO_ORDER = ("aac", "ac3", "eac3", "opus", "mp3")
+
+
+def transcode_profile_for_quality(
+    profile: Optional[DeviceProfile],
+    step: QualityStep,
+) -> TranscodeProfile:
+    """Derive a quality-capped transcode profile for ``profile`` and ``step``."""
+    audio_codec = "aac"
+    max_channels = 0
+    if profile is not None:
+        supported = [str(c or "").strip().lower() for c in profile.audio]
+        for candidate in _TRANSCODE_AUDIO_ORDER:
+            if candidate in supported:
+                audio_codec = candidate
+                break
+        max_channels = int(profile.max_channels or 0)
+    return TranscodeProfile(
+        step_id=step.id,
+        max_width=step.width,
+        max_height=step.height,
+        max_bitrate_kbps=step.bitrate_kbps,
+        video_codec="h264",
+        audio_codec=audio_codec,
+        max_channels=max_channels,
+    )
+
+
+def profile_with_quality(
+    profile: DeviceProfile,
+    step: Optional[QualityStep],
+) -> DeviceProfile:
+    """Return a profile copy capped to ``step``'s bitrate when ``step`` is set."""
+    if step is None:
+        return profile
+    return replace(profile, max_bitrate_kbps=step.bitrate_kbps)

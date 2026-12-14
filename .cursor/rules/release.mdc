@@ -17,8 +17,8 @@ A version is **not released** until Hub has `romwil/projectionist:X.Y.Z`. Order:
 1. **Prepare** on a PR branch (semver + CHANGELOG + tests; no direct `main` push). For dot/patch ships, run `./scripts/patch-release.sh` after the CHANGELOG section exists (see [docs/RELEASE.md](../../docs/RELEASE.md) § Dot release).
 2. **Hub** — `./scripts/docker-release.sh X.Y.Z`
 3. **GitHub** — merge PR → `main`. `docker-release.sh` creates and pushes `vX.Y.Z` only after the changelog heading is on that commit, then `gh release create`
-4. **CA proof** — pull Hub tag (Path B); **not** Path A host `docker build` on Automat
-5. **Prod** — only when asked: `ssh automat 'cd /mnt/user/appdata/projectionist && ./rollout.sh X.Y.Z'` (Hub pull-only; see [automat-environments.mdc](automat-environments.mdc) — not Mac mount, not `root@10.10.1.202`)
+4. **CA proof** — pull Hub tag (Path B); **not** Path A host `docker build` on the maintainer host
+5. **Prod** — only when asked: `ssh "$PROJECTIONIST_DEPLOY_HOST" 'cd /mnt/user/appdata/projectionist && ./rollout.sh X.Y.Z'` (Hub pull-only; see [environments.mdc](environments.mdc) — not Mac mount, not `root@<host>`)
 
 
 ## Hard rules
@@ -55,7 +55,7 @@ A version is **not released** until Hub has `romwil/projectionist:X.Y.Z`. Order:
   alternate registries or skip the script’s Unraid-compatible manifest flags.
 - After a successful Hub publish, **spin down maintainer QA** (`projectionist-qa` on `:8792`)
   unless an active QA/test campaign is in progress. Never stop prod `projectionist` / `:8788`.
-  Never stop smartmap / `:8790` to free a port. QA must not bind `:8790`.
+  Never stop the `:8790` app to free a port. QA must not bind `:8790`.
   Runbook: `/Volumes/appdata/projectionist-qa-scripts/qa-runs/QA-LIFECYCLE.md`.
 
 Checklist, anti-patterns, exact test commands, `gh release` notes shape, and failure

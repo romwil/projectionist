@@ -23,8 +23,31 @@ export const GUIDE_HORIZON_CAP_HOURS = 12;
 /** Preview / hover settle before swapping art (R2). */
 export const GUIDE_PREVIEW_SETTLE_MS = 150;
 
-/** Compact layout breakpoint — matches design (< 900 px). */
-export const GUIDE_COMPACT_MAX_PX = 899;
+/** Compact layout breakpoint: the phone boards below 768 px (design/specs/live-guide.md). */
+export const GUIDE_COMPACT_MAX_PX = 767;
+
+/**
+ * Board geometry (design/boards/live-guide). The scale is fixed per layout: extra
+ * width shows more time, it never enlarges cells.
+ * iPad/desktop: 166 px per 30 min, 52 px rows, 170 px channel column.
+ * Phone: 140 px per 30 min, 58 px rows, 92 px channel column.
+ */
+export const GUIDE_GEOMETRY = {
+  wide: { pxPerHour: 332, rowPx: 52, railPx: 170 },
+  compact: { pxPerHour: 280, rowPx: 58, railPx: 92 },
+} as const;
+
+/** Cells sit 2 px inside their time span (4 px between neighbours, 2 px above and below). */
+export const GUIDE_CELL_INSET_PX = 2;
+
+export type GuideCellSize = "full" | "title" | "sliver";
+
+/** ≥ 120 px: title + time; 64–119 px: title only; < 64 px: a solid sliver with a tooltip. */
+export function guideCellSize(widthPx: number): GuideCellSize {
+  const w = Number(widthPx);
+  if (!Number.isFinite(w) || w < 64) return "sliver";
+  return w >= 120 ? "full" : "title";
+}
 
 /** Scroll near-edge threshold as a fraction of scrollWidth before extending. */
 export const GUIDE_EXTEND_EDGE_RATIO = 0.82;
@@ -198,4 +221,31 @@ export function guideFocusKey(channelId: unknown, program: JsParam, col = 0): st
   const start = program?.start ?? program?.started_at ?? col;
   const title = String(program?.title || "").trim();
   return `${id}:${start}:${title}`;
+}
+
+/**
+ * How much of a wheel/trackpad step over the guide the page should take.
+ * A mostly-vertical swipe the grid can't scroll any further (it only scrolls
+ * sideways, or it's at its top/bottom) goes to the page; otherwise 0 and the
+ * grid scrolls natively. Without this, a Mac trackpad swipe latched onto the
+ * sideways-scrolling grid and the page above could only be reached by keys.
+ */
+export function guideWheelPageDelta({
+  deltaX,
+  deltaY,
+  scrollTop,
+  scrollHeight,
+  clientHeight,
+}: {
+  deltaX: number;
+  deltaY: number;
+  scrollTop: number;
+  scrollHeight: number;
+  clientHeight: number;
+}): number {
+  if (!deltaY || Math.abs(deltaY) <= Math.abs(deltaX)) return 0;
+  const maxTop = Math.max(0, scrollHeight - clientHeight);
+  if (deltaY < 0 && scrollTop > 0) return 0;
+  if (deltaY > 0 && scrollTop < maxTop - 1) return 0;
+  return deltaY;
 }

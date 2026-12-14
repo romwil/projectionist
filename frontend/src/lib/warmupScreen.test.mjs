@@ -79,3 +79,22 @@ test("reduced motion holds one art face", () => {
   assert.equal(artFace(8_000, false), "poster");
   assert.equal(artFace(8_000, true), "backdrop");
 });
+
+test("warm-up stage letterboxes 1920×1080 and turns into a page on phones", async () => {
+  const { WARMUP_STAGE, warmupStageFit } = await import("./warmupScreen.ts");
+  assert.deepEqual(warmupStageFit(1920, 1080), { page: false, scale: 1, x: 0, y: 0 });
+  const mac = warmupStageFit(1440, 900);
+  assert.equal(mac.scale, 0.75);
+  assert.equal(mac.x, 0);
+  assert.equal(mac.y, (900 - WARMUP_STAGE.height * 0.75) / 2);
+  assert.equal(warmupStageFit(390, 844).page, true);
+  assert.equal(warmupStageFit(768, 1024).page, false);
+});
+
+test("warm-up runtime reads like the board", async () => {
+  const { runtimeLabel } = await import("./warmupScreen.ts");
+  assert.equal(runtimeLabel(170 * 60_000), "2h 50m");
+  assert.equal(runtimeLabel(65 * 60_000), "1h 05m");
+  assert.equal(runtimeLabel(48 * 60_000), "48m");
+  assert.equal(runtimeLabel(0), "");
+});

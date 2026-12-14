@@ -48,10 +48,10 @@ describe("ownerLiveText", () => {
 });
 
 describe("create flow", () => {
-  it("offers four owner-language ways to start a channel", () => {
+  it("offers owner-language ways to start a channel including plain-text description", () => {
     assert.deepEqual(
       CHANNEL_KINDS.map((k) => k.id),
-      ["show", "collection", "mood", "suggest"],
+      ["describe", "show", "collection", "mood", "suggest"],
     );
     for (const kind of CHANNEL_KINDS) {
       assert.doesNotMatch(`${kind.title} ${kind.blurb}`, LIVE_OWNER_JARGON);

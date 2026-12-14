@@ -46,6 +46,7 @@ def register_all(scheduler: IdleScheduler) -> None:
         caption_prep,
         copies,
         playability_report,
+        trickplay_thumbs,
         summary_motifs,
         taste_refresh,
         title_relations_refresh,
@@ -54,6 +55,7 @@ def register_all(scheduler: IdleScheduler) -> None:
         member_weekly_rail,
         owner_monthly_curation,
         arrival_notifications,
+        arrival_poll,
         enthusiast_nudge,
         whisper_inbox,
         seasonal_rail,
@@ -61,6 +63,7 @@ def register_all(scheduler: IdleScheduler) -> None:
         weekly_letter,
         year_in_review,
         live_guide_week,
+        live_ota_guide_refresh,
     )
 
     semantic_embeddings.register(scheduler)
@@ -78,6 +81,7 @@ def register_all(scheduler: IdleScheduler) -> None:
     caption_prep.register(scheduler)
     playability_report.register(scheduler)
     copies.register(scheduler)
+    trickplay_thumbs.register(scheduler)
     plot_neighbors.register(scheduler)
     summary_motifs.register(scheduler)
     llm_logline_enrichment.register(scheduler)
@@ -90,6 +94,7 @@ def register_all(scheduler: IdleScheduler) -> None:
     member_weekly_rail.register(scheduler)
     owner_monthly_curation.register(scheduler)
     arrival_notifications.register(scheduler)
+    arrival_poll.register(scheduler)
     enthusiast_nudge.register(scheduler)
     whisper_inbox.register(scheduler)
     seasonal_rail.register(scheduler)
@@ -97,5 +102,6 @@ def register_all(scheduler: IdleScheduler) -> None:
     weekly_letter.register(scheduler)
     year_in_review.register(scheduler)
     live_guide_week.register(scheduler)
+    live_ota_guide_refresh.register(scheduler)
 
     scheduler.retire_tasks(RETIRED_TASKS)

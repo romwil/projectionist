@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 // Playback fixtures use the mocked e2e port, 8799. Never 8788 (often a tunnel
-// to production), and never the household QA or smartmap ports.
+// to production), and never the household QA port or :8790.
 const port = process.env.E2E_PORT || "8799";
 if (port === "8788" || port === "8790" || port === "8792") {
   throw new Error(`Refusing E2E_PORT ${port}. Playback fixtures use 8799.`);

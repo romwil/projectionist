@@ -98,7 +98,7 @@ export default function useLiveChannelsAdmin({
       liveCraft.media_scope,
     ],
   );
-  const fillerBinds = settings?.tunarr?.filler_binds || [];
+  const fillerBinds = settings?.live?.filler_binds || [];
   useEffect(() => {
     if (!settings?.features?.live_channels_enabled) {
       setLiveChannelsStatus(null);

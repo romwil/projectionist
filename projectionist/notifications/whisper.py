@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 from projectionist.config_store import Settings
 from projectionist.library.db import Database
+from projectionist.mail.kit.build import one_title_email
 from projectionist.notifications.good_news import persona_from_db
 from projectionist.notifications.recommendation_reasons import pick_linked_unwatched
 from projectionist.notifications.service import deliver_notification
@@ -241,6 +242,17 @@ def _deliver_one(
         related_id=related,
         email_subject=f"{member_name} — a whisper about {pick.get('title') or 'a title'}",
         force_inbox=True,
+        render=lambda: one_title_email(
+            db,
+            settings,
+            user,
+            kind=WHISPER_KIND,
+            eyebrow=f"A whisper for {member_name}",
+            item=pick,
+            subject=f"{member_name} — a whisper about {pick.get('title') or 'a title'}",
+            why=why,
+            footer_why="You are getting this because whispers are on in your notification settings.",
+        ),
     )
     return {"notification": result.get("notification"), "created": bool(result.get("notification"))}
 

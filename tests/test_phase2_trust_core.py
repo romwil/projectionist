@@ -470,7 +470,7 @@ class YouthSurfaceTests(unittest.TestCase):
         payload = {"rails": {"continue_watching": rail}}
         with patch(
             "projectionist.library.continue_watching_progress.apply_known_continue_watching",
-            side_effect=lambda _db, r: r,
+            side_effect=lambda _db, r, **_kw: r,
         ):
             youth = explore_hub._public_copy(
                 payload, cached=True, stale=False, db=self.db, youth_settings=self.settings
@@ -486,11 +486,13 @@ class YouthSurfaceTests(unittest.TestCase):
         with patch.object(
             explore_hub,
             "feed_continue_watching",
-            side_effect=lambda _db, limit, plex_client: seen.append(plex_client) or {},
+            side_effect=lambda _db, user_id, limit, plex_client: seen.append(plex_client) or {},
         ):
             for is_youth in (True, False):
                 builders = dict(
-                    explore_hub._slow_rail_builders(self.db, capped=5, plex=plex, is_youth=is_youth)
+                    explore_hub._slow_rail_builders(
+                        self.db, capped=5, member_plex=plex, user_id="member-a", is_youth=is_youth
+                    )
                 )
                 builders["continue_watching"]()
         self.assertEqual(seen, [None, plex])

@@ -51,18 +51,20 @@ A GitHub merge, local Unraid `docker build`, or host-built QA image is **not** a
 Canonical path: **Hub publish** (`./scripts/docker-release.sh X.Y.Z`) → **PR merge + tag** → **CA proof via Hub pull (Path B)** → **prod `rollout.sh` (pull-only)** when asked. Dot/patch prep: `./scripts/patch-release.sh` after CHANGELOG (see `docs/RELEASE.md`).
 Details: [docs/RELEASE.md](docs/RELEASE.md). Rule: `.cursor/rules/release.mdc`.
 
-### Automat maintainer LAN (version / health / UI truth)
-When checking the live Automat Unraid stack, use LAN hosts — **not** the public hostname:
+### Maintainer LAN (version / health / UI truth)
+When checking the maintainer's live Unraid stack, use LAN hosts — **not** the public hostname:
 
 | Role | URL |
 |------|-----|
-| Prod | `http://10.10.1.202:8788` |
-| smartmap | `http://10.10.1.202:8790` (never stop for QA) |
-| QA sidecar | `http://10.10.1.202:8792` (ephemeral; never bind `:8790`) |
+| Prod | `$PROJECTIONIST_PROD_URL` (`http://<host>:8788`) |
+| Another app | `http://<host>:8790` (never stop for QA) |
+| QA sidecar | `$QA_BASE_URL` (`http://<host>:8792`; ephemeral; never bind `:8790`) |
 
-Do **not** treat `https://projectionist.automat.vip` (or ad-hoc SSH tunnels / `localhost:8788` tunnels)
+The host name, addresses and public hostname are private (kept outside this repo); read them from the environment.
+
+Do **not** treat `https://<public-hostname>` (or ad-hoc SSH tunnels / `localhost:8788` tunnels)
 as authoritative for version or admin UI. Prod promote (when asked):  
-`ssh automat 'cd /mnt/user/appdata/projectionist && ./rollout.sh X.Y.Z'` — not the Mac SMB mount
-(no `docker.sock`), not `root@10.10.1.202`. Full runbook: [docs/ops/AUTOMAT.md](docs/ops/AUTOMAT.md).
-Agent rule: `.cursor/rules/automat-environments.mdc`. Interactive UI QA → `:8792` only
+`ssh "$PROJECTIONIST_DEPLOY_HOST" 'cd /mnt/user/appdata/projectionist && ./rollout.sh X.Y.Z'` — not the Mac SMB mount
+(no `docker.sock`), not `root@<host>`. Full runbook: [docs/ops/HOST.md](docs/ops/HOST.md).
+Agent rule: `.cursor/rules/environments.mdc`. Interactive UI QA → `:8792` only
 (`.cursor/skills/interactive-ui-qa/SKILL.md`).

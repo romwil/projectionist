@@ -622,13 +622,14 @@
   display: inline-grid;
   place-items: center;
   background: var(--accent-soft);
-  font-family: var(--font-display);
-  font-weight: 600;
+  font-family: var(--pj-font-ui);
+  font-weight: 700;
 }
 
 .settings-identity-name {
   margin: 0;
-  font-family: var(--font-display);
+  font-family: var(--pj-font-ui);
+  font-weight: 600;
   font-size: var(--text-lg);
 }
 
@@ -837,7 +838,7 @@
 }
 
 .settings-code-input {
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-family: var(--pj-font-mono);
   font-size: var(--text-sm);
   line-height: 1.45;
 }
@@ -1145,7 +1146,7 @@
 }
 
 .apprise-scheme-card:focus-visible {
-  outline: 2px solid var(--accent-ink);
+  outline: 2px solid var(--accent-line);
   outline-offset: 2px;
 }
 
@@ -1256,8 +1257,8 @@
 }
 
 .settings-switch input:checked + .settings-switch-track {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-line);
+  border-color: var(--accent-line);
 }
 
 .settings-switch input:checked + .settings-switch-track::after {
@@ -1265,7 +1266,7 @@
 }
 
 .settings-switch input:focus-visible + .settings-switch-track {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-line);
   outline-offset: 2px;
 }
 
@@ -1369,7 +1370,7 @@
 }
 
 .lists-index-item-active {
-  border-color: var(--accent);
+  border-color: var(--accent-line);
   background: rgba(243, 239, 230, 0.04);
 }
 
@@ -1405,7 +1406,7 @@
   font-size: var(--text-sm);
 }
 
-/* About — AppShell + explore reading column (theme tokens, Fraunces section heads) */
+/* About — AppShell + explore reading column (theme tokens, display section heads) */
 .help-page .help-main {
   width: min(65ch, 100%);
   margin: 0 auto;
@@ -1956,7 +1957,7 @@
 }
 
 .investigate-show-input-row input[type="search"]:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline: 2px solid color-mix(in srgb, var(--accent-line) 70%, transparent);
   outline-offset: 2px;
 }
 
@@ -2293,4 +2294,63 @@
   gap: var(--space-2);
   align-items: center;
   margin-bottom: var(--space-4);
+}
+
+/* Email previews (Settings → Notifications, Admin → Mail) */
+.email-preview {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.email-preview-head {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.email-preview-subject {
+  margin: 0;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.email-preview-preheader {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.email-preview-widths {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.email-preview-widths .is-active {
+  border-color: var(--accent-line);
+}
+
+.email-preview-frame {
+  width: 100%;
+  height: 40rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 0.75rem);
+  background: var(--bg);
+}
+
+.email-preview-frame.is-desktop {
+  max-width: 640px;
+}
+
+.email-preview-frame.is-phone {
+  max-width: 390px;
+}
+
+.email-preview-text {
+  white-space: pre-wrap;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.email-preview-item {
+  margin-top: var(--space-5);
 }

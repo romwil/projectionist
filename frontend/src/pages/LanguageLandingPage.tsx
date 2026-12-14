@@ -19,6 +19,11 @@ import { useRemovalProgressSession } from "../hooks/useRemovalProgressSession.js
 import AppShell from "../layouts/AppShell";
 import { ROUTES } from "../lib/backNav.js";
 import {
+  evictDeletedItemsFromList,
+  notifyLibraryItemsDeleted,
+  subscribeLibraryItemsDeleted,
+} from "../lib/exploreHubCache.js";
+import {
   BULK_DELETE_EMPTY_SELECTION_MESSAGE,
   formatBulkLibraryDeleteResultMessage,
   libraryBrowseItemKey,
@@ -117,6 +122,22 @@ export default function LanguageLandingPage() {
     setDeleteOpen(false);
     setDeleteError("");
   }
+
+  useEffect(() => {
+    return subscribeLibraryItemsDeleted((deleted) => {
+      setState((prev) => {
+        const nextItems = evictDeletedItemsFromList(prev.items, deleted);
+        if (nextItems === prev.items) return prev;
+        const removed = prev.items.length - nextItems.length;
+        return {
+          ...prev,
+          items: nextItems,
+          total: Math.max(nextItems.length, (Number(prev.total) || 0) - removed),
+          returned: nextItems.length,
+        };
+      });
+    });
+  }, []);
 
   useEffect(() => {
     if (request.kind !== "query") return undefined;
@@ -295,6 +316,7 @@ export default function LanguageLandingPage() {
       );
       const drop = okKeys.size ? okKeys : mode === "full" ? okKeys : new Set(ratingKeys);
       if (drop.size) {
+        notifyLibraryItemsDeleted({ ratingKeys: Array.from(drop, String) });
         setState((prev) => {
           const nextItems = prev.items.filter((item) => {
             const key = String((item as any)?.rating_key || (item as any)?.plex_rating_key || "").trim();

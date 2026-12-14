@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from projectionist.agent.tools._helpers import (
     Any,
     Dict,
@@ -9,10 +11,173 @@ from projectionist.agent.tools._helpers import (
     Mapping,
     Optional,
     json,
+    logger,
     uuid,
 )
 
+_TITLE_CLEAN_RE = re.compile(r"[^a-z0-9]+")
+
+
+def _norm_title(value: Any) -> str:
+    return _TITLE_CLEAN_RE.sub(" ", str(value or "").casefold()).strip()
+
+
+def _parse_pos_int(raw: Any) -> Optional[int]:
+    if raw is None or raw == "":
+        return None
+    try:
+        n = int(raw)
+        return n if n > 0 else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _item_title_url(item: Mapping[str, Any]) -> str:
+    media_type = "show" if str(item.get("media_type") or "").lower() == "show" else "movie"
+    tmdb_id = _parse_pos_int(item.get("tmdb_id"))
+    if tmdb_id is not None:
+        return f"/title/{media_type}/{tmdb_id}"
+    tvdb_id = _parse_pos_int(item.get("tvdb_id"))
+    if media_type == "show" and tvdb_id is not None:
+        return f"/title/show/{tvdb_id}?id_type=tvdb"
+    return ""
+
+
 class ListsToolsMixin:
+    def _resolve_list_item_identity(
+        self,
+        entry: Mapping[str, Any],
+    ) -> tuple[Optional[Dict[str, Any]], Optional[str]]:
+        """Resolve canonical ``tmdb_id``, ``tvdb_id``, and ``library_item_id`` for a list entry.
+
+        Prevents LLM hallucinations (e.g. putting a show's TMDB id into ``tvdb_id``
+        or guessing wrong TVDB ids for gaps) from saving unlinked ghost rows.
+        """
+        title = str(entry.get("title") or "").strip()
+        media_type = str(entry.get("media_type") or "movie").strip().lower()
+        if media_type in {"tv", "series"}:
+            media_type = "show"
+        if not title:
+            return None, "title is required"
+        if media_type not in {"movie", "show"}:
+            return None, "media_type must be movie or show"
+
+        raw_lib_id = _parse_pos_int(entry.get("library_item_id"))
+        raw_tmdb = _parse_pos_int(entry.get("tmdb_id"))
+        raw_tvdb = _parse_pos_int(entry.get("tvdb_id"))
+        norm_wanted = _norm_title(title)
+
+        lib_row = None
+        with self.db.connect() as conn:
+            if raw_lib_id is not None:
+                cand = conn.execute(
+                    "SELECT id, title, media_type, tmdb_id, tvdb_id FROM library_items WHERE id = ? LIMIT 1",
+                    (raw_lib_id,),
+                ).fetchone()
+                if cand is not None and str(cand["media_type"] or "").lower() == media_type:
+                    lib_row = cand
+            if lib_row is None and raw_tmdb is not None:
+                cand = conn.execute(
+                    "SELECT id, title, media_type, tmdb_id, tvdb_id FROM library_items WHERE media_type = ? AND tmdb_id = ? LIMIT 1",
+                    (media_type, raw_tmdb),
+                ).fetchone()
+                if cand is not None:
+                    lib_row = cand
+            if lib_row is None and media_type == "show" and raw_tvdb is not None:
+                cand = conn.execute(
+                    "SELECT id, title, media_type, tmdb_id, tvdb_id FROM library_items WHERE media_type = 'show' AND tvdb_id = ? LIMIT 1",
+                    (raw_tvdb,),
+                ).fetchone()
+                if cand is not None:
+                    lib_row = cand
+                elif raw_tmdb is None:
+                    # Common LLM mistake: putting a show's TMDB id in tvdb_id.
+                    swapped = conn.execute(
+                        "SELECT id, title, media_type, tmdb_id, tvdb_id FROM library_items WHERE media_type = 'show' AND tmdb_id = ? LIMIT 1",
+                        (raw_tvdb,),
+                    ).fetchone()
+                    if swapped is not None and _norm_title(swapped["title"]) == norm_wanted:
+                        lib_row = swapped
+            if lib_row is None:
+                exact_rows = conn.execute(
+                    "SELECT id, title, media_type, tmdb_id, tvdb_id FROM library_items WHERE media_type = ? AND lower(trim(title)) = lower(?) LIMIT 2",
+                    (media_type, title),
+                ).fetchall()
+                if len(exact_rows) == 1:
+                    lib_row = exact_rows[0]
+
+        if lib_row is not None:
+            resolved_tmdb = _parse_pos_int(lib_row["tmdb_id"]) or raw_tmdb
+            resolved_tvdb = _parse_pos_int(lib_row["tvdb_id"])
+            if resolved_tvdb is None and raw_tvdb is not None and raw_tvdb != resolved_tmdb:
+                resolved_tvdb = raw_tvdb
+            if resolved_tmdb is None and resolved_tvdb is None:
+                return None, f"Library title '{title}' has no tmdb_id or tvdb_id"
+            return (
+                {
+                    "title": str(lib_row["title"] or title).strip() or title,
+                    "media_type": media_type,
+                    "tmdb_id": resolved_tmdb,
+                    "tvdb_id": resolved_tvdb,
+                    "library_item_id": int(lib_row["id"]),
+                    "in_library": True,
+                },
+                None,
+            )
+
+        # Not in library (gap item): resolve canonical tmdb_id via TMDB when configured.
+        tmdb_key = str(getattr(self.settings, "tmdb_api_key", "") or "").strip()
+        resolved_tmdb = raw_tmdb
+        resolved_tvdb = raw_tvdb
+        if tmdb_key and resolved_tmdb is None:
+            try:
+                from projectionist.connectors.tmdb import TMDBClient
+
+                client = TMDBClient(tmdb_key, timeout=8)
+                results = (
+                    client.search_tv(title)
+                    if media_type == "show"
+                    else client.search_movie(title)
+                )
+                best = None
+                for cand in results or []:
+                    cand_title = str(cand.get("name" if media_type == "show" else "title") or "").strip()
+                    if _norm_title(cand_title) == norm_wanted:
+                        best = cand
+                        break
+                if best is None and results:
+                    best = results[0]
+                if best and _parse_pos_int(best.get("id")) is not None:
+                    resolved_tmdb = _parse_pos_int(best.get("id"))
+                    # Discard unverified LLM tvdb_id guess when TMDB resolved the gap cleanly;
+                    # pull real tvdb_id from external_ids when available.
+                    resolved_tvdb = None
+                    if media_type == "show" and resolved_tmdb is not None:
+                        try:
+                            details = client.tv_details(resolved_tmdb)
+                            ext = details.get("external_ids") if isinstance(details, Mapping) else None
+                            if isinstance(ext, Mapping):
+                                resolved_tvdb = _parse_pos_int(ext.get("tvdb_id"))
+                        except Exception:  # noqa: BLE001
+                            pass
+            except Exception:  # noqa: BLE001
+                logger.debug("TMDB resolution for list item '%s' failed", title, exc_info=True)
+
+        if resolved_tmdb is None and resolved_tvdb is None:
+            return None, "title and verified tmdb_id or tvdb_id are required"
+
+        return (
+            {
+                "title": title,
+                "media_type": media_type,
+                "tmdb_id": resolved_tmdb,
+                "tvdb_id": resolved_tvdb,
+                "library_item_id": None,
+                "in_library": False,
+            },
+            None,
+        )
+
     def _resolve_curated_list_id(self, args: Mapping[str, Any]) -> tuple[Optional[str], Optional[str]]:
         user_id = self.user_id if self.settings.features.multi_user_enabled else None
         list_id = str(args.get("list_id") or "").strip() or None
@@ -76,26 +241,26 @@ class ListsToolsMixin:
         failed: List[Dict[str, Any]] = []
         for raw in raw_items:
             entry = raw if isinstance(raw, Mapping) else {}
-            title = str(entry.get("title") or "").strip()
-            tmdb_id = entry.get("tmdb_id")
-            tvdb_id = entry.get("tvdb_id")
-            if not title or (tmdb_id is None and tvdb_id is None):
-                failed.append({"title": title, "error": "title and tmdb_id or tvdb_id are required"})
+            resolved, err = self._resolve_list_item_identity(entry)
+            if err or resolved is None:
+                failed.append({"title": str(entry.get("title") or "").strip(), "error": err or "unresolved item"})
                 continue
             try:
-                added.append(
-                    self.db.add_curated_list_item(
-                        item_id=str(uuid.uuid4()),
-                        list_id=list_id,
-                        user_id=user_id,
-                        tmdb_id=int(tmdb_id) if tmdb_id is not None else None,
-                        tvdb_id=int(tvdb_id) if tvdb_id is not None else None,
-                        media_type=str(entry.get("media_type") or "movie"),
-                        title=title,
-                    )
+                saved = self.db.add_curated_list_item(
+                    item_id=str(uuid.uuid4()),
+                    list_id=list_id,
+                    user_id=user_id,
+                    tmdb_id=resolved["tmdb_id"],
+                    tvdb_id=resolved["tvdb_id"],
+                    media_type=resolved["media_type"],
+                    title=resolved["title"],
+                    library_item_id=resolved["library_item_id"],
                 )
+                saved["in_library"] = bool(saved.get("library_item_id") is not None)
+                saved["title_url"] = _item_title_url(saved)
+                added.append(saved)
             except (ValueError, TypeError) as error:
-                failed.append({"title": title, "error": str(error)})
+                failed.append({"title": resolved["title"], "error": str(error)})
 
         published = False
         publish_error: Optional[str] = None
@@ -118,6 +283,7 @@ class ListsToolsMixin:
             "scope": "projectionist",
             "published": published,
             "items_added": len(added),
+            "items": added,
         }
         if failed:
             payload["items_failed"] = failed
@@ -131,6 +297,17 @@ class ListsToolsMixin:
                 f"{len(failed)} of {len(raw_items)} item(s) could not be added; "
                 "tell the user which ones."
             )
+        self.record_action_result(
+            action_type="create_list",
+            status="ok",
+            label=f"Created list {name}",
+            target={
+                "type": "list",
+                "id": list_id,
+                "label": "Open list",
+                "url": f"/lists?list={list_id}",
+            },
+        )
         return json.dumps(payload)
 
     async def _tool_add_to_list(self, args: Mapping[str, Any]) -> str:
@@ -140,27 +317,38 @@ class ListsToolsMixin:
         list_id, error = self._resolve_curated_list_id(args)
         if error:
             return json.dumps({"error": error})
-        title = str(args.get("title") or "").strip()
-        media_type = str(args.get("media_type") or "movie")
-        tmdb_id = args.get("tmdb_id")
-        tvdb_id = args.get("tvdb_id")
-        if not title:
-            return json.dumps({"error": "title is required"})
-        if tmdb_id is None and tvdb_id is None:
-            return json.dumps({"error": "tmdb_id or tvdb_id is required"})
+        resolved, err = self._resolve_list_item_identity(args)
+        if err or resolved is None:
+            return json.dumps({"error": err or "title and tmdb_id are required"})
         user_id = self.user_id if self.settings.features.multi_user_enabled else None
         try:
             item = self.db.add_curated_list_item(
                 item_id=str(uuid.uuid4()),
                 list_id=str(list_id),
                 user_id=user_id,
-                tmdb_id=int(tmdb_id) if tmdb_id is not None else None,
-                tvdb_id=int(tvdb_id) if tvdb_id is not None else None,
-                media_type=media_type,
-                title=title,
+                tmdb_id=resolved["tmdb_id"],
+                tvdb_id=resolved["tvdb_id"],
+                media_type=resolved["media_type"],
+                title=resolved["title"],
+                library_item_id=resolved["library_item_id"],
             )
-        except ValueError as err:
-            return json.dumps({"error": str(err)})
+        except ValueError as add_err:
+            return json.dumps({"error": str(add_err)})
+        item["in_library"] = bool(item.get("library_item_id") is not None)
+        item["title_url"] = _item_title_url(item)
+        list_row = self.db.get_curated_list(str(list_id), user_id=user_id)
+        list_name = str(list_row["name"]) if list_row and list_row.get("name") else "list"
+        self.record_action_result(
+            action_type="add_to_list",
+            status="ok",
+            label=f"Added {resolved['title']} to {list_name}",
+            target={
+                "type": "list",
+                "id": str(list_id),
+                "label": "Open list",
+                "url": f"/lists?list={list_id}",
+            },
+        )
         return json.dumps({"item": item})
 
     async def _tool_remove_from_list(self, args: Mapping[str, Any]) -> str:
@@ -184,5 +372,17 @@ class ListsToolsMixin:
         if item is None:
             return json.dumps({"error": "List item not found"})
         removed = self.db.delete_curated_list_item(str(list_id), str(item["id"]), user_id=user_id)
+        if removed:
+            self.record_action_result(
+                action_type="remove_from_list",
+                status="ok",
+                label=f"Removed {item.get('title') or 'title'} from list",
+                target={
+                    "type": "list",
+                    "id": str(list_id),
+                    "label": "Open list",
+                    "url": f"/lists?list={list_id}",
+                },
+            )
         return json.dumps({"removed": removed, "item": item})
 

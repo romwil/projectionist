@@ -11,6 +11,8 @@ from typing import Any, Dict
 
 from projectionist.config_store import Settings
 from projectionist.library.db import Database
+from projectionist.mail.kit.build import notice_email
+from projectionist.mail.links import front_door
 from projectionist.notifications.service import deliver_notification
 
 logger = logging.getLogger(__name__)
@@ -86,6 +88,19 @@ def maybe_deliver_live_channels_ready_nudge(
                 payload=payload,
                 related_id=RELATED_ID,
                 email_subject=title,
+                render=lambda user=user: notice_email(
+                    db,
+                    settings,
+                    user,
+                    kind="nudge",
+                    subject=title,
+                    eyebrow="Live",
+                    headline=title,
+                    sentence=body,
+                    button_label="Open Live",
+                    button_url=front_door(settings, "/live"),
+                    why="You asked for the occasional nudge from your household.",
+                ),
             )
         except Exception:  # noqa: BLE001
             logger.debug("Live Channels ready nudge failed for %s", user_id, exc_info=True)

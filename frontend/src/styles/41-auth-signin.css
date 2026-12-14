@@ -1,0 +1,645 @@
+/* Sign in screen (design/boards/auth/auth-sign-in, design/specs/auth.md §1).
+   Tokens only — zero colour literals so Lights Down and Lights Up both match. */
+
+.au {
+  min-height: 100vh;
+  display: flex;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+}
+
+/* ---- left showcase column (≥1100px) ---- */
+.au-l {
+  position: relative;
+  width: min(640px, 46vw);
+  flex: 0 0 auto;
+  padding: var(--space-7) var(--space-7) 72px;
+  background: radial-gradient(70% 80% at 40% 55%, var(--surface-2), var(--bg));
+  border-right: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 18px;
+}
+
+.au-art {
+  width: min(440px, 100%);
+  display: flex;
+  justify-content: center;
+}
+
+.au-art .projector-illustration {
+  width: 100% !important;
+  max-width: 440px;
+}
+
+/* Lamp strike once on load, then sputter at rest (brand.md §4, auth.md §1). */
+.au-art .fx-lamp {
+  animation:
+    fx-strike 1.3s linear both,
+    fx-lamp-sputter 7.3s linear 1.3s infinite;
+}
+
+.au-art .fx-beam {
+  animation:
+    fx-strike 1.3s linear both,
+    fx-beam-sputter 7.3s linear 1.3s infinite;
+}
+
+.au-art--error .fx-lamp,
+.au-art--error .fx-beam {
+  animation: none;
+}
+
+.au-art--error .fx-beam {
+  opacity: 0.18;
+}
+
+/* Keep the projector casing crisp on Lights Up gallery paper. */
+html[data-theme="lights-up"] .au-art .brand-illustration rect[style*="stroke"],
+html[data-theme="lights-up"] .au-art .brand-illustration circle[style*="stroke"] {
+  fill: var(--surface);
+}
+
+.au-wm {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--pj-font-display);
+  font-weight: 700;
+  font-size: 42px;
+  line-height: 0.96;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+
+.au-wm-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  font-size: 40px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.au-tag {
+  margin: 0;
+  font-size: 16px;
+  color: var(--muted);
+  max-width: 36ch;
+  text-align: center;
+  line-height: 1.55;
+}
+
+.au-srv {
+  position: absolute;
+  left: var(--space-6);
+  right: var(--space-6);
+  bottom: 28px;
+  margin: 0;
+  text-align: center;
+  font-family: var(--pj-font-mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.au-srv-ok {
+  color: var(--success);
+  font-weight: 600;
+}
+
+.au-srv-err {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+/* ---- right sign-in card column ---- */
+.au-r {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-7) var(--space-6);
+  background: var(--bg);
+}
+
+.au-card {
+  width: min(440px, 100%);
+}
+
+.au-h {
+  margin: 0;
+  font-family: var(--pj-font-display);
+  font-weight: 700;
+  font-size: 44px;
+  line-height: 0.96;
+  letter-spacing: 0.005em;
+  color: var(--text);
+}
+
+/* Brand v2 Specimen A host status strip (reachability, RTT latency, version) */
+.au-host-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  border-radius: var(--pj-r1);
+  background: var(--pj-s2);
+  border: 1px solid var(--pj-line);
+  font-family: var(--pj-font-mono);
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--pj-text2);
+  font-variant-numeric: tabular-nums;
+}
+
+.au-host-strip-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.au-host-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 8px;
+}
+
+.au-host-dot--ok {
+  background: var(--pj-ok);
+}
+
+.au-host-dot--wait {
+  background: var(--pj-warn);
+}
+
+.au-host-dot--err {
+  background: var(--pj-err);
+}
+
+.au-s {
+  margin: 12px 0 24px;
+  font-size: 15px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+/* Errors appear in the card as a danger-outlined row, never as a browser alert. */
+.au-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  border-radius: var(--pj-r2);
+  border: 1px solid var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.au-error .material-symbols-outlined {
+  color: var(--danger);
+  font-size: 20px;
+  margin-top: 1px;
+}
+
+.au-error-text {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---- sign-in method buttons ---- */
+.au-method {
+  margin-bottom: 12px;
+}
+
+.au-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 50px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: var(--pj-r2);
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.25;
+  cursor: pointer;
+  text-decoration: none;
+  transition:
+    background-color 140ms ease,
+    box-shadow 140ms ease,
+    filter 140ms ease;
+}
+
+.au-btn .material-symbols-outlined {
+  font-size: 22px;
+}
+
+.au-btn--primary {
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.au-btn--primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.au-btn--ghost {
+  background: var(--surface-2);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.au-btn--ghost:hover:not(:disabled) {
+  background: var(--surface-raised);
+  filter: none;
+}
+
+.au-btn--ghost .au-btn-accent-icon {
+  color: var(--accent-ink);
+}
+
+.au-btn:focus-visible {
+  outline: 2px solid var(--accent-line);
+  outline-offset: 2px;
+}
+
+.au-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  filter: none;
+}
+
+/* ---- discreet Plex token recovery disclosure ---- */
+.au-adv {
+  margin-top: 6px;
+}
+
+.au-adv-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.au-adv-toggle:hover:not(:disabled) {
+  color: var(--text);
+  filter: none;
+}
+
+/* ---- expandable subforms (local login, Plex wait/token, invite, access request) ---- */
+.au-subform {
+  margin-top: 10px;
+  margin-bottom: 12px;
+  padding: 16px;
+  border-radius: var(--pj-r2);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  display: grid;
+  gap: 12px;
+}
+
+.au-subform-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.au-subform-title {
+  margin: 0;
+  font-family: var(--pj-font-ui);
+  font-weight: 600;
+  font-size: 16px;
+  color: var(--text);
+}
+
+.au-subform-help {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.au-subform-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.au-subform-fields {
+  display: grid;
+  gap: 12px;
+}
+
+.au-subform .au-btn {
+  min-height: var(--tap-min);
+}
+
+.au-text-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.au-text-btn:hover:not(:disabled) {
+  background: var(--surface-2);
+  filter: none;
+}
+
+.au-link-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 13.5px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.au-link-btn:hover {
+  filter: brightness(1.06);
+}
+
+.au-status {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+
+.au-status--ok {
+  border: 1px solid var(--success);
+  background: color-mix(in srgb, var(--success) 12%, var(--surface));
+  color: var(--text);
+}
+
+.au-status--err {
+  border: 1px solid var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+  color: var(--text);
+}
+
+.au-totp-secret {
+  margin: 4px 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--text);
+  word-break: break-all;
+}
+
+.au-totp-codes {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+/* ---- OR divider + secondary rows ---- */
+.au-or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 18px 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.au-or::before,
+.au-or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border-subtle);
+}
+
+.au-ln {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 14px 6px;
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-body);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.au-ln:hover {
+  background: color-mix(in srgb, var(--surface-2) 65%, transparent);
+  filter: none;
+}
+
+.au-ln:focus-visible {
+  outline: 2px solid var(--accent-line);
+  outline-offset: -2px;
+  border-radius: var(--radius-sm);
+}
+
+.au-ln > .material-symbols-outlined:first-child {
+  color: var(--accent-ink);
+  font-size: 22px;
+}
+
+.au-ln-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.au-ln-copy strong {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.au-ln-copy span {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.au-ln .au-chev {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 20px;
+}
+
+/* ---- quiet legal & help footer ---- */
+.au-foot {
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.au-foot a {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.au-foot a:hover {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---- reduced motion ---- */
+@media (prefers-reduced-motion: reduce) {
+  .au-art .fx-lamp,
+  .au-art .fx-beam {
+    animation: none;
+  }
+}
+
+/* ---- compact band under 1100px (auth.md §1) ---- */
+@media (max-width: 1099.98px) {
+  .au {
+    flex-direction: column;
+  }
+
+  .au-l {
+    width: 100%;
+    max-width: none;
+    min-height: 160px;
+    padding: var(--space-4) var(--margin-mobile);
+    border-right: 0;
+    border-bottom: 1px solid var(--border-subtle);
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: var(--space-4);
+  }
+
+  .au-art {
+    width: 132px;
+    flex: 0 0 auto;
+  }
+
+  .au-art .projector-illustration {
+    max-width: 132px;
+  }
+
+  .au-wm {
+    font-size: 28px;
+    gap: 10px;
+  }
+
+  .au-wm-mark {
+    width: 30px;
+    height: 30px;
+    font-size: 30px;
+  }
+
+  .au-tag {
+    display: none;
+  }
+
+  .au-srv {
+    position: static;
+    width: 100%;
+    font-size: 12px;
+  }
+
+  .au-r {
+    align-items: flex-start;
+    padding: var(--space-6) var(--margin-mobile) var(--space-7);
+  }
+
+  .au-h {
+    font-size: 32px;
+  }
+
+  .au-s {
+    margin: 6px 0 22px;
+  }
+}
+
+@media (max-width: 479.98px) {
+  .au-l {
+    min-height: 148px;
+    gap: var(--space-3);
+  }
+
+  .au-art {
+    width: 104px;
+  }
+
+  .au-art .projector-illustration {
+    max-width: 104px;
+  }
+
+  .au-wm {
+    font-size: 24px;
+  }
+
+  .au-wm-mark {
+    width: 26px;
+    height: 26px;
+    font-size: 26px;
+  }
+}

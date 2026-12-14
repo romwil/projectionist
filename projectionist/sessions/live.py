@@ -99,6 +99,7 @@ def apply_command(session: SharedSession, role: str, payload: dict[str, Any]) ->
         choice = str(payload.get("id") or "").strip()
         if not choice or len(choice) > 40:
             raise SharedSessionError("Captions need a track id, or off.")
+        session.captions_track = choice
         return _event(session, "track", captions=choice)
     end_shared_session(session)
     return {
@@ -108,3 +109,13 @@ def apply_command(session: SharedSession, role: str, payload: dict[str, Any]) ->
         "state": "ended",
         "level": session.level,
     }
+
+
+def sync_session_playhead(session: SharedSession, *, now_ms: int | None = None) -> int:
+    """Fold elapsed playing time into ``session.position_ms`` before a relative command."""
+    current_ms = server_time_ms() if now_ms is None else int(now_ms)
+    origin_ms = int(session.updated_at * 1000)
+    pos = estimate_playhead(session.position_ms, origin_ms, current_ms, session.state)
+    if session.state == "playing" and pos != session.position_ms:
+        update_shared_session(session, position_ms=pos)
+    return pos

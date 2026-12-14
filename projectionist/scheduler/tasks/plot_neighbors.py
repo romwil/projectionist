@@ -74,6 +74,11 @@ async def run(
     db: Database, settings: Settings, should_stop: Callable[[], bool]
 ) -> Dict[str, Any]:
     del settings
+    from projectionist.engine.media_slot import is_play_active
+    from projectionist.library.playback import active_library_sessions
+
+    if is_play_active() or active_library_sessions():
+        return {"status": "deferred", "processed": 0, "reason": "playback_active"}
     augmenter = PlotNeighborsAugmentation(db)
     stage_stats, interrupted = await stage_kinship_demand(augmenter, should_stop)
     if interrupted:

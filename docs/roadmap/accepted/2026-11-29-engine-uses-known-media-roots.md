@@ -51,7 +51,7 @@ The engine already caches the resolved location per title (`write_location`), so
 - No mappings, raw path missing, resolver returns an existing file → asset is readable, `local_path` is the resolved file.
 - Explicit mapping still wins when its file exists.
 - Resolver returns `None` → still `"No path mapping for this file"` (unchanged message).
-- `resolve_engine_media_path`, with Plex location `/data/movies`, `movies_root=/movies`, and a fake `is_file`, finds `/movies/Handmade (2020)/Handmade.mkv` for `/data/movies/Handmade (2020)/Handmade.mkv`.
+- `resolve_engine_media_path`, with Plex location `/data/movies`, `movies_root=/movies`, and a fake `is_file`, finds `/movies/Example Film (2020)/Example Film.mkv` for `/data/movies/Example Film (2020)/Example Film.mkv`.
 
 ## Change 2 — stop the remux from freezing (must ship with Change 1)
 
@@ -74,11 +74,11 @@ Run as the app user, and print paths only:
 ```
 docker exec -u 1000 projectionist sh -c 'ls -d /movies /tv /media /data 2>/dev/null; echo TV=$PROJECTIONIST_TV_MEDIA MOVIES=$PROJECTIONIST_MOVIE_MEDIA'
 ```
-Then, as the owner in the browser, open `/api/engine/titles/185344` (or the owner engine "describe title" view). Note `source_path` (Plex's path) and `reason`. The new resolver must turn that `source_path` into one of the folders listed above. If it can't, report both paths before changing code.
+Then, as the owner in the browser, open `/api/engine/titles/<rating-key>` (or the owner engine "describe title" view). Note `source_path` (Plex's path) and `reason`. The new resolver must turn that `source_path` into one of the folders listed above. If it can't, report both paths before changing code.
 
 ## Manual check (QA :8792)
 
-1. Handmade (`185344`) and Smartypants S3E13 (`238667`): the session plan is `direct` or `remux`, not Plex fallback. Network shows `/api/playback/sessions/…` segments, not `/api/library/playback/…`.
+1. a movie (`<rating-key>`) and an episode (`<rating-key>`): the session plan is `direct` or `remux`, not Plex fallback. Network shows `/api/playback/sessions/…` segments, not `/api/library/playback/…`.
 2. Play one feature film for 10 minutes: no stall. `ffmpeg.log` in the session folder stays small.
 3. A title that needs a real transcode (HEVC 10-bit or DTS-only) still falls back to Plex cleanly.
 

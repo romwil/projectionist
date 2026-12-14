@@ -22,7 +22,7 @@ from projectionist.live_channels.guide_horizon import (
 )
 
 
-# Measured on Automat prod, 2026-10-04. XMLTV programmingHours was 12.
+# Measured on a production install, 2026-10-04. XMLTV programmingHours was 12.
 _MEASURED_NOW = datetime(2026, 10, 4, 21, 4, 39, tzinfo=timezone.utc)
 _MEASURED_END = datetime(2026, 10, 5, 9, 0, 0, tzinfo=timezone.utc)
 # Sci-Fi channel duration that evening (ms) — about 7.9 days of lineup.

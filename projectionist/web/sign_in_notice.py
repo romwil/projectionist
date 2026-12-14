@@ -16,8 +16,8 @@ from pathlib import Path
 from typing import Any, Optional
 
 from projectionist.mail import mail_configured, send_mail
-from projectionist.mail.links import app_base_url, lifecycle_footer, text_to_html
-from projectionist.mail.unsubscribe import unsubscribe_url
+from projectionist.mail.kit.build import notice_email
+from projectionist.mail.links import front_door
 from projectionist.notifications.service import (
     deliver_notification,
     resolve_notification_email,
@@ -156,7 +156,7 @@ def _deliver(db: Any, request: Any, *, user_id: str, label: str, kind: str) -> N
         return
     holder = db._row_to_user(row)
     name = str(holder.get("preferred_name") or holder.get("display_name") or "Someone").strip()
-    where = "from outside the house" if request is not None and request_is_external(request) else "on the home network"
+    where = "from outside the house" if request is not None and request_is_external(request) else "from inside the house"
     body = f"{name} signed in on {label}, {where}."
     payload = {"event": "sign_in", "kind": kind, "path": "/settings/apple-tv"}
     emailed: set[str] = set()
@@ -172,7 +172,9 @@ def _deliver(db: Any, request: Any, *, user_id: str, label: str, kind: str) -> N
             body=body,
             payload=payload,
             from_user_id=user_id,
+            security=True,
             force_inbox=True,
+            render=lambda: _sign_in_email(settings, name=name, label=label, where=where),
         )
         if result.get("emailed"):
             emailed.add(str(owner["id"]))
@@ -182,19 +184,32 @@ def _deliver(db: Any, request: Any, *, user_id: str, label: str, kind: str) -> N
     if not to_email or not mail_configured(settings):
         return
     try:
-        one_click = unsubscribe_url(app_base_url(settings), db, user_id, "account")
+        send_mail(
+            settings,
+            to_email=to_email,
+            rendered=_sign_in_email(settings, name=name, label=label, where=where, holder=True),
+        )
     except Exception:
-        logger.warning("Sign-in notice has no unsubscribe link", exc_info=True)
-        one_click = None
-    footer = lifecycle_footer(settings, unsubscribe_url=one_click)
-    send_mail(
+        logger.warning("Sign-in notice email could not be sent", exc_info=True)
+
+
+def _sign_in_email(settings: Any, *, name: str, label: str, where: str, holder: bool = False) -> Any:
+    """The security notice: no unsubscribe, a link to review devices."""
+    when = time.strftime("%B %-d, %-I:%M %p UTC", time.gmtime())
+    return notice_email(
+        None,
         settings,
-        to_email=to_email,
+        None,
+        kind="account",
         subject=SIGN_IN_TITLE,
-        body_text=f"{body}\n\n{footer.text}",
-        body_html=text_to_html(body) + footer.html,
-        list_unsubscribe=footer.list_unsubscribe,
-        one_click=footer.one_click,
+        eyebrow="Security",
+        headline="New sign-in on your account" if holder else f"{name} signed in on a new device",
+        sentence=f"{name} signed in on {label}, {where}.",
+        facts=[("Device", label), ("Where", where), ("When", when)],
+        button_label="Review devices",
+        button_url=front_door(settings, "/settings/apple-tv"),
+        second_line="If this was not you, review your devices and sign out anything you don't recognise.",
+        security=True,
     )
 
 

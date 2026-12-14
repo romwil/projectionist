@@ -413,7 +413,10 @@ def snapshot_if_scheduled(
     channels_doc = doc.get("channels") if isinstance(doc.get("channels"), Mapping) else {}
     if not channels_doc:
         return None
-    from projectionist.live_channels.airing_why import enrich_channels_with_airing_why
+    from projectionist.live_channels.airing_why import (
+        enrich_channels_with_airing_why,
+        station_airing_why,
+    )
     from projectionist.live_channels.guide import (
         DUAL_WATCH_HINT,
         _channel_row_from_guide,
@@ -459,6 +462,13 @@ def snapshot_if_scheduled(
         notice = str(channel.get("library_repeat_note") or "").strip()
         if notice:
             row["pool_notice"] = notice
+        if str(channel.get("source") or "").strip().lower() == "holiday":
+            row["source"] = "holiday"
+            if channel.get("holiday_id"):
+                row["holiday_id"] = str(channel.get("holiday_id"))
+            why = station_airing_why(settings, cid, meta=channel)
+            if why:
+                row["airing_why"] = why
         rows.append(row)
     _sort_channels(rows)
     ceiling = str(youth_max_rating or "").strip()
@@ -496,29 +506,30 @@ def admin_channel_rows(settings: Any, doc: Mapping[str, Any]) -> List[Dict[str, 
         if not isinstance(channel, Mapping):
             continue
         craft = station_craft_snapshot(settings, str(cid))
-        rows.append(
-            {
-                "id": str(cid),
-                "name": channel.get("name"),
-                "number": channel.get("number"),
-                "has_continuity": False,
-                "filler_collections_count": 0,
-                "guide_flex_title": str(channel.get("guide_flex_title") or ""),
-                "media_scope": resolve_media_scope(settings, channel_id=str(cid), default="both"),
-                "subtitles_enabled": resolve_subtitles_enabled(settings, channel_id=str(cid)),
-                "source": craft.get("source") or "",
-                "motif": craft.get("motif") or "",
-                "cluster_tag": craft.get("cluster_tag") or "",
-                "collection_id": craft.get("collection_id") or "",
-                "collection_title": craft.get("collection_title") or "",
-                "programming_mode": craft.get("programming_mode") or "",
-                "craft_filters": dict(craft.get("craft_filters") or {}),
-                "youth_safe": bool(craft.get("youth_safe")),
-                "queue_pad": dict(craft.get("queue_pad") or {}),
-                "llm_fill": bool(craft.get("llm_fill")),
-                "llm_fill_intent": str(craft.get("llm_fill_intent") or "").strip(),
-            }
-        )
+        row: Dict[str, Any] = {
+            "id": str(cid),
+            "name": channel.get("name"),
+            "number": channel.get("number"),
+            "has_continuity": False,
+            "filler_collections_count": 0,
+            "guide_flex_title": str(channel.get("guide_flex_title") or ""),
+            "media_scope": resolve_media_scope(settings, channel_id=str(cid), default="both"),
+            "subtitles_enabled": resolve_subtitles_enabled(settings, channel_id=str(cid)),
+            "source": craft.get("source") or str(channel.get("source") or ""),
+            "motif": craft.get("motif") or str(channel.get("holiday_theme") or ""),
+            "cluster_tag": craft.get("cluster_tag") or "",
+            "collection_id": craft.get("collection_id") or "",
+            "collection_title": craft.get("collection_title") or "",
+            "programming_mode": craft.get("programming_mode") or "",
+            "craft_filters": dict(craft.get("craft_filters") or {}),
+            "youth_safe": bool(craft.get("youth_safe")),
+            "queue_pad": dict(craft.get("queue_pad") or {}),
+            "llm_fill": bool(craft.get("llm_fill")),
+            "llm_fill_intent": str(craft.get("llm_fill_intent") or "").strip(),
+        }
+        if channel.get("holiday_id"):
+            row["holiday_id"] = str(channel.get("holiday_id"))
+        rows.append(row)
     rows.sort(
         key=lambda row: (
             int(row["number"]) if str(row.get("number") or "").lstrip("-").isdigit() else 10**9,
@@ -646,6 +657,53 @@ def _filler_keys_from_tunarr(data_dir: Path, channel_id: str) -> List[str]:
     return keys
 
 
+def _local_filler_source(
+    settings: Any,
+    user: Any,
+    channel_id: str,
+    current: Mapping[str, Any],
+    ts: float,
+) -> Optional[Dict[str, Any]]:
+    """Next clip from the owner's filler folders, played through the engine."""
+    from projectionist.live_channels.filler_session import start_filler_clip
+
+    try:
+        pad_seed = float(current.get("start") or current.get("started_at") or ts)
+    except (TypeError, ValueError):
+        pad_seed = ts
+    remaining_ms: Optional[int] = None
+    try:
+        remaining_ms = int((float(current.get("ends_at") or current.get("stop")) - ts) * 1000)
+    except (TypeError, ValueError):
+        remaining_ms = None
+    try:
+        started = start_filler_clip(
+            settings,
+            user,
+            channel_id,
+            pad_seed=pad_seed,
+            remaining_ms=remaining_ms,
+            now=ts,
+            data_dir=resolve_data_dir(settings),
+        )
+    except Exception as error:  # noqa: BLE001 - a broken pool falls through to the slate
+        logger.warning("live filler pool failed for %s: %s", channel_id, error)
+        return None
+    if not started:
+        return None
+    return {**started, "offset_ms": 0, "filler": True}
+
+
+def _stop_local_filler(user_id: str, channel_id: str) -> None:
+    """A programme is starting: the pad's clip session is done."""
+    from projectionist.live_channels.filler_session import stop_filler_sessions
+
+    try:
+        stop_filler_sessions(user_id, channel_id)
+    except Exception:  # noqa: BLE001
+        logger.debug("live filler session stop failed", exc_info=True)
+
+
 def play_source_for_channel(
     db: Any,
     settings: Any,
@@ -701,7 +759,12 @@ def play_source_for_channel(
     }
     if notice:
         base["pool_notice"] = notice
+    user_id = str(getattr(user, "id", "") or "")
     if current.get("is_flex"):
+        local = _local_filler_source(settings, user, str(channel_id), current, ts)
+        if local is not None:
+            base.update(local)
+            return base
         keys = filler_rating_keys(channel)
         for key in _filler_keys_from_tunarr(resolve_data_dir(settings), str(channel_id)):
             if key not in keys:
@@ -755,6 +818,7 @@ def play_source_for_channel(
         else:
             base["slate_copy"] = BETWEEN_PROGRAMS_TITLE
         return base
+    _stop_local_filler(user_id, str(channel_id))
     rating_key = str(current.get("plex_rating_key") or "").strip()
     if not rating_key:
         base.update(

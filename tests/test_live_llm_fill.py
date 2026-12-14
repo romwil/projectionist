@@ -51,6 +51,77 @@ class LiveLlmFillMetaTests(unittest.TestCase):
         self.assertIn("Genre and decade", note)
         self.assertIn("off-theme", note)
 
+    def test_local_lineup_client_search_programs_returns_results_mapping(self) -> None:
+        from projectionist.live_channels.lineup_client import LocalLineupClient
+
+        client = LocalLineupClient()
+        res = client.search_programs("sample query", limit=10)
+        self.assertIsInstance(res, dict)
+        self.assertEqual(res.get("results"), [])
+
+    def test_collect_programs_handles_local_client_and_list_search_payload(self) -> None:
+        from projectionist.live_channels.lineup_client import LocalLineupClient
+        from projectionist.live_channels.publish_programming import (
+            collect_programs_for_recipe,
+        )
+        from projectionist.live_channels.recipes import ChannelRecipe
+
+        catalog = [
+            {
+                "id": "prog-1",
+                "duration": 5_400_000,
+                "title": "Sample Classic",
+                "type": "movie",
+                "genres": ["Action"],
+                "plex_keys": ("rk-1",),
+            }
+        ]
+        recipe = ChannelRecipe(
+            name="Sample Action",
+            number=104,
+            source="motif",
+            motif="action",
+            media_scope="movies",
+            item_hints=["Unmatched Hint Title", "Sample Classic"],
+        )
+
+        # Regression: LocalLineupClient.search_programs() must not raise AttributeError.
+        picked = collect_programs_for_recipe(
+            LocalLineupClient(),
+            recipe,
+            catalog=catalog,
+        )
+        self.assertEqual([p["title"] for p in picked], ["Sample Classic"])
+
+        # Defensive: a client whose search_programs returns a bare list still succeeds.
+        class _ListSearchClient(LocalLineupClient):
+            def search_programs(self, *args, **kwargs):  # type: ignore[override]
+                return []
+
+        picked_list = collect_programs_for_recipe(
+            _ListSearchClient(),
+            recipe,
+            catalog=catalog,
+        )
+        self.assertEqual([p["title"] for p in picked_list], ["Sample Classic"])
+
+    def test_mask_settings_exposes_llm_configured(self) -> None:
+        from projectionist.config_store import Settings
+        from projectionist.web.app import _mask_settings
+
+        no_llm = _mask_settings(Settings(llm_provider="anthropic", llm_api_key=""))
+        self.assertFalse(no_llm["llm_configured"])
+
+        keyed_llm = _mask_settings(
+            Settings(llm_provider="anthropic", llm_api_key="sk-test-placeholder")
+        )
+        self.assertTrue(keyed_llm["llm_configured"])
+        self.assertTrue(keyed_llm["llm_api_key_set"])
+        self.assertEqual(keyed_llm["llm_api_key"], "")
+
+        ollama_llm = _mask_settings(Settings(llm_provider="ollama", llm_api_key=""))
+        self.assertTrue(ollama_llm["llm_configured"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -474,6 +474,9 @@ def attach_user_watch_summaries(
     if not uid:
         return payload
     cache: Dict[tuple[str, str], Dict[str, Any]] = {}
+    from projectionist.library.member_progress import resume_offset_ms
+
+    offsets: Dict[str, int] = {}
 
     def _walk(value: Any) -> Any:
         if isinstance(value, list):
@@ -509,6 +512,12 @@ def attach_user_watch_summaries(
             if "view_count" in value:
                 value["plex_played_event_count"] = int(value.get("view_count") or 0)
             value.update(summary)
+            # Progress on a card or title page is this member's own, never the
+            # household's (Continue Watching cards already carry the member's).
+            if "view_offset_ms" in value and value.get("card_kind") != "continue_watching":
+                if rating_key not in offsets:
+                    offsets[rating_key] = 0 if media_type == "show" else resume_offset_ms(db, uid, rating_key)
+                value["view_offset_ms"] = offsets[rating_key]
             if str(summary.get("tracker_coverage") or "none") != "none":
                 if "sittings_observed" in summary:
                     value["play_sessions"] = int(summary.get("sittings_observed") or 0)

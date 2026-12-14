@@ -9,7 +9,7 @@ import uuid
 from typing import Any, Callable, Dict, List, Mapping, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sse_starlette.sse import EventSourceResponse
 
 from projectionist.agent.curator import CuratorAgent, stream_agent
@@ -94,13 +94,34 @@ def _resolve_lens_id(lens_id: Optional[str]) -> str:
 
 class ThreadCreatePayload(BaseModel):
     thread_title: Optional[str] = None
+    title: Optional[str] = None
     lens_id: Optional[str] = None
     context_hash: Optional[str] = None
     persona_id: Optional[str] = None
 
+    def resolved_title(self) -> Optional[str]:
+        raw = self.thread_title if self.thread_title is not None else self.title
+        if raw is None:
+            return None
+        cleaned = raw.strip()
+        return cleaned or None
+
 
 class ThreadUpdatePayload(BaseModel):
-    thread_title: str = Field(min_length=1, max_length=200)
+    thread_title: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    title: Optional[str] = Field(default=None, min_length=1, max_length=200)
+
+    @model_validator(mode="after")
+    def _require_non_empty_title(self) -> "ThreadUpdatePayload":
+        raw = self.thread_title if self.thread_title is not None else self.title
+        if raw is None or not raw.strip():
+            raise ValueError("title or thread_title is required")
+        return self
+
+    def resolved_title(self) -> str:
+        raw = self.thread_title if self.thread_title is not None else self.title
+        assert raw is not None
+        return raw.strip()
 
 
 def _message_text_excerpt(blocks: List[Mapping[str, Any]], *, limit: int = 500) -> str:
@@ -195,7 +216,7 @@ async def chat(request: Request, payload: ChatRequest, user=Depends(get_current_
             seerr_user_id=user.seerr_user_id,
             user_role=user.role,
             is_youth=is_youth,
-        ).run(session_id, payload.message)
+        ).run(session_id, payload.message, page_context=payload.context)
         message = result.get("message") if isinstance(result, dict) else None
         _record_chat_turn(
             **turn,
@@ -237,7 +258,7 @@ def create_chat_thread(
         session_id,
         lens_id=lens_id,
         context_hash=context_hash,
-        thread_title=payload.thread_title,
+        thread_title=payload.resolved_title(),
         user_id=_scoped_user_id(user),
         persona_id=payload.persona_id,
     )
@@ -280,7 +301,7 @@ def update_chat_thread(
     ) is None:
         raise HTTPException(status_code=404, detail="Thread not found")
     try:
-        return _db().update_thread_title(session_id, payload.thread_title)
+        return _db().update_thread_title(session_id, payload.resolved_title())
     except ValueError as error:
         raise HTTPException(
             status_code=404,
@@ -381,7 +402,11 @@ def list_thread_feedback(
     user=Depends(get_current_user_dep),
 ) -> Dict[str, Any]:
     db = _db()
-    thread = db.get_chat_thread(session_id)
+    thread = db.get_chat_thread(
+        session_id,
+        user_id=_scoped_user_id(user),
+        include_orphans=_include_orphan_threads(user),
+    )
     if not thread:
         raise HTTPException(status_code=404, detail="Thread not found")
     items = db.list_message_feedback(session_id, user_id=user.id)
@@ -442,6 +467,7 @@ async def chat_stream(
                 user_role=user.role,
                 persona_id=payload.persona_id,
                 is_youth=bool(getattr(user, "is_youth", False)),
+                page_context=payload.context,
             ):
                 data = json.loads(chunk)
                 event_type = data.get("type", "message")

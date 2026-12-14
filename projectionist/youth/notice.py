@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 YOUTH_ON_TITLE = "Youth mode is on for your account"
 
 
-def youth_on_notice_body(settings: Any, *, owner_name: str) -> str:
+def youth_on_notice_parts(settings: Any, *, owner_name: str) -> list:
     rating = resolve_youth_max_rating(settings)
     who = owner_name.strip() or "The household owner"
     parts = [
@@ -39,7 +39,11 @@ def youth_on_notice_body(settings: Any, *, owner_name: str) -> str:
     else:
         parts.append("Chat with the curator is off for Youth accounts, so nothing is sent to an AI model.")
     parts.append("If this looks wrong, talk to the person who runs this server.")
-    return " ".join(parts)
+    return parts
+
+
+def youth_on_notice_body(settings: Any, *, owner_name: str) -> str:
+    return " ".join(youth_on_notice_parts(settings, owner_name=owner_name))
 
 
 def notify_youth_mode_on(db: Any, settings: Any, *, target_id: str, actor_id: str) -> bool:
@@ -65,8 +69,30 @@ def notify_youth_mode_on(db: Any, settings: Any, *, target_id: str, actor_id: st
             payload={"event": "youth_mode_on", "path": "/settings/profile"},
             from_user_id=actor_id,
             force_inbox=True,
+            render=lambda: _youth_email(db, settings, target_id=target_id, owner_name=owner_name),
         )
     except Exception:  # noqa: BLE001
         logger.warning("Youth mode notice could not be delivered", exc_info=True)
         return False
     return bool(result.get("notification"))
+
+
+def _youth_email(db: Any, settings: Any, *, target_id: str, owner_name: str) -> Any:
+    from projectionist.mail.kit.build import notice_email, user_for
+    from projectionist.mail.links import front_door
+
+    parts = youth_on_notice_parts(settings, owner_name=owner_name)
+    return notice_email(
+        db,
+        settings,
+        user_for(db, target_id),
+        kind="account",
+        subject=YOUTH_ON_TITLE,
+        eyebrow="Your account",
+        headline=YOUTH_ON_TITLE,
+        sentence=parts[0],
+        body_lines=parts[1:],
+        button_label="See your profile",
+        button_url=front_door(settings, "/settings/profile"),
+        why="This is a change to your own account.",
+    )

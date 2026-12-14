@@ -21,6 +21,19 @@ from urllib.parse import parse_qsl, quote, urlencode, urljoin, urlparse
 from urllib.request import Request, urlopen
 
 from projectionist.circuit_breaker import CircuitOpenError, host_circuits, is_transcode_start_url
+from projectionist.connectors.plex import (
+    empty_markers,
+    parse_markers_json,
+    parse_plex_markers,
+    serialize_markers_json,
+)
+from projectionist.engine.quality import (
+    ORIGINAL_QUALITY,
+    build_quality_metadata,
+    effective_quality_step,
+    parse_playback_quality,
+)
+from projectionist.library.cached_art import art_route
 from projectionist.library.watch_state import resolve_plex_watch_token
 from projectionist.youth.rating_gate import (
     content_rating_allowed,
@@ -47,7 +60,7 @@ UNIVERSAL_HLS_MASTER = f"{UNIVERSAL_HLS_DIR}/start.m3u8"
 PLEX_PLAYLIST_TIMEOUT = 120
 # 4K is about four times the pixels of 1080p, and HEVC Main 10 asks Plex to
 # decode 10-bit in software. The 120s wait was sized for a cold HEVC start
-# that had already passed 30s. Marriage Story is HEVC Main 10 at 3600×2160,
+# that had already passed 30s. Example 4K Film is HEVC Main 10 at 3600×2160,
 # and that start still outlives 120s when another transcode is already
 # running. One more doubling covers that class and still ends a stuck start
 # inside four minutes. Segments stay at 30s.
@@ -90,6 +103,7 @@ FetchFn = Callable[..., Tuple[bytes, str, int, str]]
 
 # Sentinel: regular seeks keep the current burn-in stream (or none).
 _KEEP_SUBTITLES = object()
+_KEEP_QUALITY = object()
 
 
 def normalize_burn_in_stream_id(raw: Any) -> Optional[str]:
@@ -102,6 +116,59 @@ def normalize_burn_in_stream_id(raw: Any) -> Optional[str]:
     if not text.isdigit():
         raise PlaybackError("That subtitle track is not valid.")
     return text
+
+
+def normalize_audio_stream_id(raw: Any) -> str:
+    """Plex audio stream id for part selection."""
+    text = str(raw if raw is not None else "").strip()
+    if not text or not text.isdigit():
+        raise PlaybackError("That audio track is not valid.")
+    return text
+
+
+def _normalize_audio_tracks(
+    raw_tracks: Optional[Sequence[Mapping[str, Any]]],
+) -> Tuple[List[Dict[str, Any]], str]:
+    tracks: List[Dict[str, Any]] = []
+    for raw in raw_tracks or ():
+        if not isinstance(raw, Mapping):
+            continue
+        stream_id = str(raw.get("id") or "").strip()
+        if not stream_id:
+            continue
+        try:
+            channels = int(raw.get("channels") or 0)
+        except (TypeError, ValueError):
+            channels = 0
+        tracks.append(
+            {
+                "id": stream_id,
+                "language": str(raw.get("language") or "").strip(),
+                "language_code": str(raw.get("language_code") or "").strip().lower(),
+                "channels": max(0, channels),
+                "channel_layout": str(raw.get("channel_layout") or "").strip(),
+                "codec": str(raw.get("codec") or "").strip().lower(),
+                "title": str(raw.get("title") or "").strip(),
+                "display_title": str(raw.get("display_title") or "").strip(),
+                "default": bool(raw.get("default")),
+                "selected": bool(raw.get("selected")),
+            }
+        )
+    selected_id = ""
+    for track in tracks:
+        if track["selected"]:
+            selected_id = str(track["id"])
+            break
+    if not selected_id:
+        for track in tracks:
+            if track["default"]:
+                selected_id = str(track["id"])
+                break
+    if not selected_id and tracks:
+        selected_id = str(tracks[0]["id"])
+    for track in tracks:
+        track["selected"] = str(track["id"]) == selected_id
+    return tracks, selected_id
 
 
 @dataclass
@@ -125,12 +192,18 @@ class PlaybackSession:
     content_rating: str = ""
     show_rating_key: str = ""
     next_episode: Optional[Dict[str, Any]] = None
+    markers: Dict[str, Optional[Dict[str, int]]] = field(default_factory=empty_markers)
     plex_watch_url: str = ""
     last_progress_at: float = 0.0
     created_at: float = field(default_factory=time.time)
     last_offset_s: float = 0.0
     # Last-resort PGS/VobSub burn-in. Overlay text never shares this session.
     subtitle_stream_id: Optional[str] = None
+    # Active media part, Plex BIF index state, and audio streams (streamType=2).
+    part_id: str = ""
+    plex_indexes: str = ""
+    audio_tracks: List[Dict[str, Any]] = field(default_factory=list)
+    selected_audio_stream_id: str = ""
     # Container size of the file being played. With duration_ms this is the
     # real media bitrate used to advertise the master variant.
     file_size: int = 0
@@ -141,11 +214,24 @@ class PlaybackSession:
     video_bit_depth: int = 0
     video_width: int = 0
     video_height: int = 0
+    video_hdr: str = ""
     # Codecs the browser said it can play, sent to Plex on the library path.
     # Empty keeps Plex's own profile. ``copy_video`` asks for a direct stream
     # of the picture instead of a video transcode.
     video_codecs: str = ""
     copy_video: bool = False
+    # Current playback quality step for this session ("original", "1080p", "720p", "480p").
+    quality: str = ORIGINAL_QUALITY
+    # Cached master playlist fetched by start_plex_hls so the immediate browser
+    # GET index.m3u8 does not send a duplicate universal/start.m3u8 to Plex.
+    initial_master_body: bytes = b""
+    initial_master_ct: str = ""
+    initial_master_status: int = 0
+    initial_master_url: str = ""
+    # Cached measured peak bps for this session (measured once on initial open,
+    # never re-probed with 48 HEADs on every seek/audio switch).
+    measured_peak_bps_cache: Optional[int] = None
+    peak_probed: bool = False
 
 
 def plex_transcode_id(session: "PlaybackSession") -> str:
@@ -309,42 +395,45 @@ def _episode_by_rating_key(db: Any, rating_key: str) -> Optional[Any]:
         ).fetchone()
 
 
-def _pick_show_episode(db: Any, show_item_id: int) -> Optional[Any]:
-    with db.connect() as conn:
-        on_deck = conn.execute(
-            """
-            SELECT * FROM library_episodes
-            WHERE show_item_id = ?
-              AND view_offset_ms IS NOT NULL
-              AND view_offset_ms > 0
-            ORDER BY COALESCE(last_viewed_at, 0) DESC, season_number ASC, episode_number ASC
-            LIMIT 1
-            """,
-            (int(show_item_id),),
-        ).fetchone()
-        if on_deck is not None:
-            return on_deck
-        unwatched = conn.execute(
-            """
-            SELECT * FROM library_episodes
-            WHERE show_item_id = ?
-              AND (view_count IS NULL OR view_count = 0)
-            ORDER BY season_number ASC, episode_number ASC
-            LIMIT 1
-            """,
-            (int(show_item_id),),
-        ).fetchone()
-        if unwatched is not None:
-            return unwatched
-        return conn.execute(
-            """
-            SELECT * FROM library_episodes
-            WHERE show_item_id = ?
-            ORDER BY season_number ASC, episode_number ASC
-            LIMIT 1
-            """,
-            (int(show_item_id),),
-        ).fetchone()
+_SUMMARY_ABBREV = frozenset(
+    {"mr", "mrs", "ms", "dr", "prof", "sr", "jr", "st", "vs", "etc", "fig", "no", "inc", "ltd"}
+)
+_SENTENCE_END_RE = re.compile(r"[.!?]+(?=\s|$)")
+
+
+def first_sentence_summary(raw: Any, *, max_len: int = 140) -> str:
+    """Return the first sentence of a summary, truncated cleanly to ``<= max_len`` chars."""
+    text = " ".join(str(raw or "").split())
+    if not text:
+        return ""
+    limit = max(1, int(max_len))
+    sentence = text
+    for match in _SENTENCE_END_RE.finditer(text):
+        end = match.end()
+        punct = match.group(0)
+        if punct == ".":
+            prefix = text[: match.start()].rstrip()
+            last_word = (
+                prefix.rsplit(None, 1)[-1].lower().strip("\"'([{") if prefix else ""
+            )
+            if (
+                last_word in _SUMMARY_ABBREV
+                or (len(last_word) == 1 and last_word.isalpha())
+                or "." in last_word
+            ):
+                continue
+        sentence = text[:end].strip()
+        break
+    if len(sentence) <= limit:
+        return sentence
+    if limit == 1:
+        return "…"
+    cut = sentence[: limit - 1]
+    if " " in cut:
+        trimmed = cut.rsplit(" ", 1)[0].rstrip(" ,;:-—–")
+        if trimmed:
+            return f"{trimmed}…"
+    return f"{cut.rstrip()}…"
 
 
 def _next_episode(db: Any, show_item_id: int, season: Optional[int], episode: Optional[int]) -> Optional[Dict[str, Any]]:
@@ -353,7 +442,8 @@ def _next_episode(db: Any, show_item_id: int, season: Optional[int], episode: Op
     with db.connect() as conn:
         row = conn.execute(
             """
-            SELECT rating_key, title, season_number, episode_number
+            SELECT rating_key, title, season_number, episode_number,
+                   duration_ms, runtime_minutes, summary
             FROM library_episodes
             WHERE show_item_id = ?
               AND (
@@ -367,11 +457,19 @@ def _next_episode(db: Any, show_item_id: int, season: Optional[int], episode: Op
         ).fetchone()
     if row is None:
         return None
+    next_key = str(row["rating_key"] or "").strip()
+    duration_ms = _row_int(row, "duration_ms")
+    if duration_ms is None or duration_ms <= 0:
+        runtime = _row_int(row, "runtime_minutes")
+        duration_ms = runtime * 60 * 1000 if runtime and runtime > 0 else None
     return {
-        "rating_key": str(row["rating_key"] or ""),
+        "rating_key": next_key,
         "title": str(row["title"] or ""),
         "season": _row_int(row, "season_number"),
         "episode": _row_int(row, "episode_number"),
+        "thumb": art_route("episode", "rating_key", next_key, "thumb") if next_key else None,
+        "duration_ms": duration_ms,
+        "summary": first_sentence_summary(_row_str(row, "summary")),
     }
 
 
@@ -387,6 +485,7 @@ def _playable_from_episode(
     if duration <= 0:
         runtime = _row_int(row, "runtime_minutes") or 0
         duration = runtime * 60 * 1000
+    markers_json = _row_str(row, "markers_json")
     return {
         "rating_key": _row_str(row, "rating_key"),
         "media_type": "episode",
@@ -401,11 +500,39 @@ def _playable_from_episode(
         "poster_url": poster_url or _row_str(row, "show_poster_url"),
         "show_item_id": _row_int(row, "show_item_id") or 0,
         "show_rating_key": show_rating_key or _row_str(row, "show_rating_key"),
+        "thumb_url": _row_str(row, "thumb_url"),
+        "markers_json": markers_json,
+        "markers": parse_markers_json(markers_json),
     }
 
 
-def resolve_playable_item(db: Any, rating_key: str) -> Dict[str, Any]:
-    """Resolve a movie / episode / show key to a playable movie or episode."""
+def resolve_playable_item(db: Any, rating_key: str, *, user_id: Optional[str] = None) -> Dict[str, Any]:
+    """Resolve a movie / episode / show key to a playable movie or episode.
+
+    The resume offset and a show's episode are this member's own
+    (``member_progress``); with no member, nothing resumes.
+    """
+    playable = _resolve_playable_item(db, rating_key, user_id=user_id)
+    from projectionist.library.member_progress import resume_offset_ms
+
+    playable["view_offset_ms"] = resume_offset_ms(db, user_id, playable.get("rating_key"))
+    if playable.get("media_type") == "episode":
+        show_item_id = int(playable.get("show_item_id") or 0)
+        if show_item_id:
+            playable["next_episode"] = _next_episode(
+                db, show_item_id, playable.get("season"), playable.get("episode")
+            )
+        else:
+            playable["next_episode"] = None
+        if "markers" not in playable:
+            playable["markers"] = parse_markers_json(playable.get("markers_json"))
+    else:
+        playable.setdefault("next_episode", None)
+        playable.setdefault("markers", empty_markers())
+    return playable
+
+
+def _resolve_playable_item(db: Any, rating_key: str, *, user_id: Optional[str]) -> Dict[str, Any]:
     key = validate_rating_key(rating_key)
     item = db.library_item_by_rating_key(key)
     if item is not None:
@@ -432,7 +559,9 @@ def resolve_playable_item(db: Any, rating_key: str) -> Dict[str, Any]:
         if media_type == "episode":
             return _playable_from_episode(item)
         if media_type == "show":
-            episode = _pick_show_episode(db, int(item["id"]))
+            from projectionist.library.member_progress import show_episode_for_member
+
+            episode = show_episode_for_member(db, user_id, int(item["id"]))
             if episode is None:
                 raise PlaybackError("This show doesn’t have a playable episode yet.")
             playable = _playable_from_episode(
@@ -525,6 +654,8 @@ def universal_start_url(
     subtitle_stream_id: Optional[str] = None,
     video_codecs: str = "",
     copy_video: bool = False,
+    max_video_bitrate: Optional[int] = None,
+    video_resolution: str = "",
 ) -> str:
     base = str(plex_base or "").strip().rstrip("/")
     burn_id = normalize_burn_in_stream_id(subtitle_stream_id)
@@ -555,7 +686,19 @@ def universal_start_url(
     codecs = str(video_codecs or "").strip()
     if codecs:
         params["videoCodec"] = codecs
-    if copy_video:
+    capped_bitrate = 0
+    if max_video_bitrate is not None:
+        try:
+            capped_bitrate = int(max_video_bitrate)
+        except (TypeError, ValueError):
+            capped_bitrate = 0
+    capped_resolution = str(video_resolution or "").strip()
+    if capped_bitrate > 0:
+        params["maxVideoBitrate"] = str(capped_bitrate)
+        params["autoAdjustQuality"] = "0"
+        if capped_resolution:
+            params["videoResolution"] = capped_resolution
+    elif copy_video:
         # A high ceiling keeps Plex from transcoding a 4K picture the browser
         # can already decode. Audio still transcodes when directStreamAudio
         # cannot copy it.
@@ -621,6 +764,7 @@ def _apply_video_facts(session: PlaybackSession, facts: Mapping[str, Any]) -> No
     session.video_codec = str(facts.get("codec") or "")
     session.video_profile = str(facts.get("profile") or "")
     session.video_level = str(facts.get("level") or "")
+    session.video_hdr = str(facts.get("hdr") or "")
     try:
         session.video_bit_depth = int(facts.get("bit_depth") or 0)
         session.video_width = int(facts.get("width") or 0)
@@ -631,6 +775,34 @@ def _apply_video_facts(session: PlaybackSession, facts: Mapping[str, Any]) -> No
         session.video_height = 0
 
 
+def read_playback_metadata(plex_url: str, token: str, rating_key: str) -> Dict[str, Any]:
+    """Video stream, markers, thumb path, part id, indexes, and audio tracks Plex stored."""
+    from projectionist.connectors.plex import PlexClient
+
+    try:
+        return PlexClient(plex_url, token, timeout=8).playback_metadata(rating_key)
+    except Exception:
+        logger.debug("Could not read playback metadata for %s", rating_key, exc_info=True)
+        return {
+            "video": {},
+            "markers": None,
+            "thumb": "",
+            "part_id": "",
+            "indexes": "",
+            "audio_tracks": [],
+        }
+
+
+def read_playback_media_info(plex_url: str, token: str, rating_key: str) -> Dict[str, Any]:
+    """Video facts, active part id, markers, and audio tracks Plex already analyzed.
+
+    A failure here leaves the start on the ordinary timeout with no audio list.
+    The caller holds the transcode-start scope so this lookup's timeout does
+    not open the shared host circuit.
+    """
+    return read_playback_metadata(plex_url, token, rating_key)
+
+
 def read_playback_video(plex_url: str, token: str, rating_key: str) -> Dict[str, Any]:
     """Video stream Plex already analyzed for this rating key, or empty.
 
@@ -638,13 +810,65 @@ def read_playback_video(plex_url: str, token: str, rating_key: str) -> Dict[str,
     the transcode-start scope so this lookup's timeout does not open the
     shared host circuit.
     """
-    from projectionist.connectors.plex import PlexClient
+    return dict(read_playback_media_info(plex_url, token, rating_key).get("video") or {})
 
+
+def cache_episode_playback_metadata(
+    db: Any,
+    rating_key: str,
+    *,
+    markers: Optional[Mapping[str, Any]] = None,
+    thumb_url: str = "",
+) -> None:
+    """Best-effort write-through of markers / thumb onto ``library_episodes``."""
+    updater = getattr(db, "update_episode_playback_metadata", None)
+    if updater is None:
+        return
     try:
-        return PlexClient(plex_url, token, timeout=8).video_stream(rating_key)
+        updater(
+            rating_key,
+            markers_json=serialize_markers_json(markers) if markers is not None else None,
+            thumb_url=str(thumb_url or "").strip() or None,
+        )
     except Exception:
-        logger.debug("Could not read video facts for %s", rating_key, exc_info=True)
-        return {}
+        logger.debug("Could not cache episode markers for %s", rating_key, exc_info=True)
+
+
+def resolve_episode_markers(
+    db: Any,
+    settings: Any,
+    playable: Mapping[str, Any],
+    *,
+    fetch_metadata: Optional[Callable[[str, str, str], Dict[str, Any]]] = None,
+) -> Dict[str, Optional[Dict[str, int]]]:
+    """Return cached markers for an episode, lazily fetching from Plex once if missing."""
+    if str(playable.get("media_type") or "").lower() != "episode":
+        return parse_plex_markers(playable.get("markers"))
+    cached_raw = str(playable.get("markers_json") or "").strip()
+    if cached_raw:
+        return parse_markers_json(cached_raw)
+    plex_url = str(getattr(settings, "plex_url", "") or "").strip()
+    plex_token = str(getattr(settings, "plex_token", "") or "").strip()
+    rating_key = str(playable.get("rating_key") or "").strip()
+    if not plex_url or not plex_token or not rating_key:
+        return parse_plex_markers(playable.get("markers"))
+    reader = fetch_metadata or read_playback_metadata
+    try:
+        meta = reader(plex_url, plex_token, rating_key) or {}
+    except Exception:
+        logger.debug("Lazy marker lookup failed for %s", rating_key, exc_info=True)
+        return empty_markers()
+    raw_markers = meta.get("markers")
+    if raw_markers is None:
+        return empty_markers()
+    markers = parse_plex_markers(raw_markers)
+    cache_episode_playback_metadata(
+        db,
+        rating_key,
+        markers=markers,
+        thumb_url=str(meta.get("thumb") or ""),
+    )
+    return markers
 
 
 def fetch_plex_bytes(
@@ -695,6 +919,11 @@ def _fetch_plex_bytes_once(
     except HTTPError as error:
         if hasattr(error, "read"):
             error.read()
+        logger.warning(
+            "Plex playback HTTP %s on %s",
+            error.code,
+            strip_secret_query(url),
+        )
         raise PlaybackError(
             f"Plex HTTP {error.code}",
             status_code=502,
@@ -702,12 +931,22 @@ def _fetch_plex_bytes_once(
     except TimeoutError as error:
         if start:
             host_circuits.record_failure(url, "timeout")
+        logger.warning(
+            "Plex playback timed out (%ss) on %s",
+            timeout,
+            strip_secret_query(url),
+        )
         raise PlaybackError("Plex timed out before the playlist was ready.", status_code=502) from error
     except URLError as error:
         reason = getattr(error, "reason", error)
         if start:
             detail = "timed out" if isinstance(reason, TimeoutError) else str(reason or "unreachable")
             host_circuits.record_failure(url, detail)
+        logger.warning(
+            "Plex playback URL error (%s) on %s",
+            reason,
+            strip_secret_query(url),
+        )
         raise PlaybackError("Plex is unreachable.", status_code=502) from error
 
 
@@ -762,7 +1001,7 @@ def _segment_url(playlist_url: str, ref: str) -> str:
 
 
 # Plex has built only an opening slice of a VOD playlist when the master is
-# requested. On Purgatory (567 segments) a HEAD of every segment took about
+# requested. On Example Direct Film (567 segments) a HEAD of every segment took about
 # 18 seconds, and about 520 of them were not on disk yet. The largest segment
 # that did exist was index 38 (8,252,260 bytes). The first 48 cover that
 # segment and return in about two seconds.
@@ -1063,6 +1302,13 @@ def get_session(session_id: str, *, user_id: str) -> PlaybackSession:
         return session
 
 
+def active_library_sessions(*, now: Optional[float] = None) -> List[PlaybackSession]:
+    """Non-expired library Plex playback sessions currently open in this process."""
+    with _lock:
+        _purge_expired_locked(now=now)
+        return list(_sessions.values())
+
+
 def forget_session(session_id: str) -> None:
     with _lock:
         _sessions.pop(str(session_id or "").strip(), None)
@@ -1080,10 +1326,28 @@ def _put_session(session: PlaybackSession) -> None:
         _sessions[session.session_id] = session
 
 
-def update_local_view_offset(db: Any, rating_key: str, offset_ms: int, duration_ms: int = 0) -> None:
+def update_local_view_offset(
+    db: Any,
+    rating_key: str,
+    offset_ms: int,
+    duration_ms: int = 0,
+    *,
+    user_id: Optional[str] = None,
+) -> None:
+    """Record progress for this member (Continue Watching, resume, next episode).
+
+    The shared ``view_offset_ms`` columns are still written for household stats,
+    but no member-facing feature reads them.
+    """
     key = str(rating_key or "").strip()
     if not key:
         return
+    try:
+        from projectionist.library.member_progress import record_progress
+
+        record_progress(db, user_id, key, offset_ms, duration_ms)
+    except Exception:  # noqa: BLE001 — playback must keep going
+        logger.warning("Member progress write failed for %s", key, exc_info=True)
     now = time.time()
     offset = max(0, int(offset_ms or 0))
     duration = max(0, int(duration_ms or 0))
@@ -1136,6 +1400,7 @@ def update_local_view_offset(db: Any, rating_key: str, offset_ms: int, duration_
             0 if finished else offset,
             duration,
             finished=finished,
+            user_id=user_id,
         )
     except Exception:  # noqa: BLE001 — playback progress must still persist
         logger.debug("continue watching progress note failed", exc_info=True)
@@ -1218,6 +1483,35 @@ def ping_plex_session(session: PlaybackSession, *, fetch: Optional[FetchFn] = No
         logger.debug("Plex universal/ping failed for %s", session.session_id, exc_info=True)
 
 
+def _session_quality_params(session: PlaybackSession) -> Tuple[Optional[int], str, bool]:
+    """Return ``(max_video_bitrate, video_resolution, copy_video)`` for this session."""
+    step = effective_quality_step(
+        session.quality,
+        source_width=session.video_width,
+        source_height=session.video_height,
+    )
+    if step is not None:
+        return step.bitrate_kbps, step.resolution, False
+    return None, "", bool(session.copy_video)
+
+
+def session_quality_payload(session: PlaybackSession) -> Dict[str, Any]:
+    """Shared quality metadata for a Plex playback session."""
+    step = effective_quality_step(
+        session.quality,
+        source_width=session.video_width,
+        source_height=session.video_height,
+    )
+    delivery = "transcode" if step is not None else ("remux" if session.copy_video else "transcode")
+    return build_quality_metadata(
+        current=session.quality,
+        source_width=session.video_width,
+        source_height=session.video_height,
+        source_hdr=session.video_hdr,
+        delivery=delivery,
+    )
+
+
 def start_plex_hls(
     session: PlaybackSession,
     *,
@@ -1225,6 +1519,7 @@ def start_plex_hls(
     fetch: Optional[FetchFn] = None,
 ) -> None:
     fetch = fetch or fetch_plex_bytes
+    max_bitrate, resolution, copy_video = _session_quality_params(session)
     url = universal_start_url(
         session.plex_base,
         session.rating_key,
@@ -1232,14 +1527,31 @@ def start_plex_hls(
         offset_seconds=offset_seconds,
         subtitle_stream_id=session.subtitle_stream_id,
         video_codecs=session.video_codecs,
-        copy_video=session.copy_video,
+        copy_video=copy_video,
+        max_video_bitrate=max_bitrate,
+        video_resolution=resolution,
     )
-    fetch(
+    fetched = fetch(
         url,
         headers=plex_identity_headers(session.token),
         timeout=start_timeout_seconds(session),
     )
     session.last_offset_s = max(0.0, float(offset_seconds))
+    if (
+        isinstance(fetched, tuple)
+        and len(fetched) == 4
+        and isinstance(fetched[0], (bytes, bytearray))
+    ):
+        body, upstream_ct, status, final_url = fetched
+        session.initial_master_body = bytes(body) if body else b""
+        session.initial_master_ct = str(upstream_ct or "")
+        session.initial_master_status = int(status or 200)
+        session.initial_master_url = str(final_url or url)
+    else:
+        session.initial_master_body = b""
+        session.initial_master_ct = ""
+        session.initial_master_status = 0
+        session.initial_master_url = ""
 
 
 def session_public_payload(session: PlaybackSession, *, can_resume: Optional[bool] = None) -> Dict[str, Any]:
@@ -1257,11 +1569,15 @@ def session_public_payload(session: PlaybackSession, *, can_resume: Optional[boo
         "media_type": session.media_type or "",
         "can_resume": resume,
         "next_episode": session.next_episode,
+        "markers": session.markers,
         "poster_url": session.poster_url,
         "rating_key": session.rating_key,
         "show_rating_key": session.show_rating_key,
         "plex_watch_url": session.plex_watch_url,
         "subtitle_stream_id": session.subtitle_stream_id or "",
+        "quality": session_quality_payload(session),
+        "audio_tracks": [dict(track) for track in session.audio_tracks],
+        "selected_audio_stream_id": session.selected_audio_stream_id or "",
     }
 
 
@@ -1290,9 +1606,11 @@ def start_playback(
     fetch: Optional[FetchFn] = None,
     profile: Any = None,
     video_facts: Optional[Mapping[str, Any]] = None,
+    audio_tracks: Optional[Sequence[Mapping[str, Any]]] = None,
+    part_id: str = "",
 ) -> Dict[str, Any]:
     fetch = fetch or fetch_plex_bytes
-    playable = resolve_playable_item(db, rating_key)
+    playable = resolve_playable_item(db, rating_key, user_id=str(getattr(user, "id", "") or "") or None)
     assert_youth_allowed(user, settings, playable)
     plex_url = str(getattr(settings, "plex_url", "") or "").strip()
     if not plex_url:
@@ -1309,7 +1627,7 @@ def start_playback(
     # Live join passes the elapsed point in the file. That is not a resume of
     # the viewer's Continue Watching offset.
     live_join = offset_ms is not None
-    if live_join:
+    if offset_ms is not None:
         offset_ms = max(0, int(offset_ms))
     else:
         offset_ms = effective_start_offset_ms(
@@ -1317,9 +1635,9 @@ def start_playback(
             start_over=start_over,
         )
     session_id = str(uuid.uuid4())
-    next_ep = None
+    next_ep = playable.get("next_episode")
     show_item_id = int(playable.get("show_item_id") or 0)
-    if playable.get("media_type") == "episode" and show_item_id:
+    if next_ep is None and playable.get("media_type") == "episode" and show_item_id:
         next_ep = _next_episode(db, show_item_id, playable.get("season"), playable.get("episode"))
 
     from projectionist.connectors.plex import plex_watch_url as plex_web_watch_url
@@ -1335,8 +1653,35 @@ def start_playback(
         except Exception:  # noqa: BLE001
             machine_id = ""
         facts = dict(video_facts or {})
-        if not facts and fetch is fetch_plex_bytes:
-            facts = read_playback_video(plex_url, token, str(playable["rating_key"]))
+        resolved_part_id = str(part_id or "").strip()
+        plex_indexes = ""
+        raw_audio_tracks: Optional[Sequence[Mapping[str, Any]]] = audio_tracks
+        markers = parse_plex_markers(playable.get("markers"))
+        cached_markers_raw = str(playable.get("markers_json") or "").strip()
+        if (
+            not facts or raw_audio_tracks is None or not resolved_part_id
+        ) and fetch is fetch_plex_bytes:
+            media_info = read_playback_media_info(plex_url, token, str(playable["rating_key"]))
+            if not facts:
+                facts = dict(media_info.get("video") or {})
+            if not resolved_part_id:
+                resolved_part_id = str(media_info.get("part_id") or "").strip()
+            plex_indexes = str(media_info.get("indexes") or "").strip().lower()
+            if raw_audio_tracks is None:
+                raw_audio_tracks = list(media_info.get("audio_tracks") or [])
+            if media_info.get("markers") is not None:
+                markers = parse_plex_markers(media_info.get("markers"))
+                if playable.get("media_type") == "episode" and (
+                    not cached_markers_raw
+                    or (media_info.get("thumb") and not playable.get("thumb_url"))
+                ):
+                    cache_episode_playback_metadata(
+                        db,
+                        str(playable["rating_key"]),
+                        markers=markers,
+                        thumb_url=str(media_info.get("thumb") or ""),
+                    )
+        normalized_audio, selected_audio_id = _normalize_audio_tracks(raw_audio_tracks)
         session = PlaybackSession(
             session_id=session_id,
             plex_session_id=session_id,
@@ -1357,8 +1702,13 @@ def start_playback(
             content_rating=str(playable.get("content_rating") or ""),
             show_rating_key=str(playable.get("show_rating_key") or ""),
             next_episode=next_ep,
+            markers=markers,
             plex_watch_url=plex_web_watch_url(machine_id, str(playable["rating_key"])),
             last_offset_s=offset_ms / 1000.0,
+            part_id=resolved_part_id,
+            plex_indexes=plex_indexes,
+            audio_tracks=normalized_audio,
+            selected_audio_stream_id=selected_audio_id,
         )
         _apply_video_facts(session, facts)
         codecs, copy_video = direct_stream_choice(
@@ -1380,6 +1730,29 @@ def start_playback(
     )
 
 
+def set_plex_part_audio_stream(
+    session: PlaybackSession,
+    audio_stream_id: str,
+    *,
+    fetch: Optional[FetchFn] = None,
+) -> None:
+    """Tell Plex to select ``audio_stream_id`` on the active media part."""
+    fetch = fetch or fetch_plex_bytes
+    part_id = str(session.part_id or "").strip()
+    if not part_id or not part_id.isdigit():
+        raise PlaybackError("Audio track switching isn’t available for this title.", status_code=400)
+    stream_id = normalize_audio_stream_id(audio_stream_id)
+    base = session.plex_base.rstrip("/")
+    query = urlencode({"audioStreamID": stream_id, "allParts": "1"})
+    url = f"{base}/library/parts/{quote(part_id, safe='')}?{query}"
+    fetch(
+        url,
+        headers=plex_identity_headers(session.token),
+        timeout=15,
+        method="PUT",
+    )
+
+
 def seek_playback(
     session: PlaybackSession,
     offset_ms: int,
@@ -1387,24 +1760,42 @@ def seek_playback(
     fetch: Optional[FetchFn] = None,
     db: Any = None,
     subtitle_stream_id: Any = _KEEP_SUBTITLES,
+    quality: Any = _KEEP_QUALITY,
+    on_before_restore: Optional[Callable[[], None]] = None,
 ) -> Dict[str, Any]:
     """Stop the current transcode and open a new one at ``offset_ms``.
 
     The public playlist URL does not change (same session id). Callers must
-    reload that URL. If the new transcode fails, the previous offset (and
-    burn-in stream) is started again so the session is still playable.
+    reload that URL. If the new transcode fails, the previous offset,
+    quality step, and burn-in stream are started again so the session is
+    still playable.
 
     Pass ``subtitle_stream_id`` to burn that Plex stream into the new
     transcode, or ``None`` to restore ``subtitles=none``. Omit it to keep
-    the current burn-in setting through a seek.
+    the current burn-in setting through a seek. Pass ``quality`` to switch
+    between ``original`` and a capped step below the source resolution.
     """
     fetch = fetch or fetch_plex_bytes
     offset = max(0, int(offset_ms or 0))
     previous_ms = int(session.view_offset_ms or 0)
     previous_s = float(session.last_offset_s or 0.0)
     previous_sub = session.subtitle_stream_id
+    previous_quality = session.quality
+    next_quality = previous_quality
+    if quality is not _KEEP_QUALITY:
+        try:
+            parsed_quality = parse_playback_quality(quality)
+        except ValueError as err:
+            raise PlaybackError(str(err), status_code=400) from err
+        step = effective_quality_step(
+            parsed_quality,
+            source_width=session.video_width,
+            source_height=session.video_height,
+        )
+        next_quality = step.id if step is not None else ORIGINAL_QUALITY
     if subtitle_stream_id is not _KEEP_SUBTITLES:
         session.subtitle_stream_id = normalize_burn_in_stream_id(subtitle_stream_id)
+    session.quality = next_quality
     stop_plex_session(session, fetch=fetch)
     session.plex_session_id = str(uuid.uuid4())
     session.view_offset_ms = offset
@@ -1413,6 +1804,12 @@ def seek_playback(
     except Exception:
         session.view_offset_ms = previous_ms
         session.subtitle_stream_id = previous_sub
+        session.quality = previous_quality
+        if on_before_restore is not None:
+            try:
+                on_before_restore()
+            except Exception:
+                logger.debug("Plex seek restore callback failed for %s", session.session_id, exc_info=True)
         try:
             session.plex_session_id = str(uuid.uuid4())
             start_plex_hls(session, offset_seconds=previous_s, fetch=fetch)
@@ -1425,11 +1822,86 @@ def seek_playback(
                 session.rating_key,
                 previous_ms,
                 int(session.duration_ms or 0),
+                user_id=session.user_id,
             )
         raise
     _put_session(session)
     if db is not None:
-        update_local_view_offset(db, session.rating_key, offset, int(session.duration_ms or 0))
+        update_local_view_offset(db, session.rating_key, offset, int(session.duration_ms or 0), user_id=session.user_id)
+    return session_public_payload(session, can_resume=False)
+
+
+def change_playback_quality(
+    session: PlaybackSession,
+    quality: str,
+    offset_ms: int,
+    *,
+    fetch: Optional[FetchFn] = None,
+    db: Any = None,
+) -> Dict[str, Any]:
+    """Switch quality step at ``offset_ms`` while preserving subtitles, audio, and session ownership."""
+    return seek_playback(
+        session,
+        offset_ms,
+        fetch=fetch,
+        db=db,
+        subtitle_stream_id=_KEEP_SUBTITLES,
+        quality=quality,
+    )
+
+
+def switch_playback_audio(
+    session: PlaybackSession,
+    audio_stream_id: str,
+    offset_ms: int,
+    *,
+    fetch: Optional[FetchFn] = None,
+    db: Any = None,
+) -> Dict[str, Any]:
+    """Select ``audio_stream_id`` on Plex and restart the universal session.
+
+    If Plex rejects the part selection, returns the error without stopping or
+    mutating the active playing session so the client keeps playing.
+    """
+    fetch = fetch or fetch_plex_bytes
+    stream_id = normalize_audio_stream_id(audio_stream_id)
+    if session.audio_tracks:
+        known_ids = {str(track.get("id") or "") for track in session.audio_tracks}
+        if stream_id not in known_ids:
+            raise PlaybackError("That audio track is not available for this title.", status_code=400)
+    if not session.part_id and fetch is fetch_plex_bytes:
+        media_info = read_playback_media_info(session.plex_base, session.token, session.rating_key)
+        resolved_part = str(media_info.get("part_id") or "").strip()
+        if resolved_part:
+            session.part_id = resolved_part
+        if not session.audio_tracks and media_info.get("audio_tracks"):
+            tracks, selected_id = _normalize_audio_tracks(media_info.get("audio_tracks"))
+            session.audio_tracks = tracks
+            if not session.selected_audio_stream_id:
+                session.selected_audio_stream_id = selected_id
+    previous_audio_id = session.selected_audio_stream_id
+
+    # Step 1: select the audio stream on Plex BEFORE stopping the active transcode.
+    # If this fails, the currently playing session stays completely intact.
+    set_plex_part_audio_stream(session, stream_id, fetch=fetch)
+
+    def _restore_previous_audio() -> None:
+        if previous_audio_id and previous_audio_id != stream_id and session.part_id:
+            set_plex_part_audio_stream(session, previous_audio_id, fetch=fetch)
+
+    # Step 2: restart via the existing fresh-session-per-seek path (preserving
+    # subtitle_stream_id, quality, and keeping only one Plex transcode open).
+    seek_playback(
+        session,
+        offset_ms,
+        fetch=fetch,
+        db=db,
+        on_before_restore=_restore_previous_audio,
+    )
+    session.selected_audio_stream_id = stream_id
+    for track in session.audio_tracks:
+        track["selected"] = str(track.get("id") or "") == stream_id
+    _put_session(session)
     return session_public_payload(session, can_resume=False)
 
 
@@ -1469,6 +1941,7 @@ def report_progress(
         session.rating_key,
         session.view_offset_ms,
         int(session.duration_ms or 0),
+        user_id=session.user_id,
     )
     _put_session(session)
     return {"ok": True, "throttled": False}
@@ -1500,6 +1973,7 @@ def stop_playback(
         session.rating_key,
         int(session.view_offset_ms or 0),
         int(session.duration_ms or 0),
+        user_id=session.user_id,
     )
     forget_session(session.session_id)
     return {"ok": True}
@@ -1544,41 +2018,63 @@ def proxy_session_asset(
     variant_bandwidth = None
     variant_average = None
     if path in {"index.m3u8", "master.m3u8"}:
+        max_bitrate, resolution, copy_video = _session_quality_params(session)
         url = universal_start_url(
             session.plex_base,
             session.rating_key,
             session_id=plex_transcode_id(session),
             offset_seconds=session.last_offset_s,
+            subtitle_stream_id=session.subtitle_stream_id,
             video_codecs=session.video_codecs,
-            copy_video=session.copy_video,
+            copy_video=copy_video,
+            max_video_bitrate=max_bitrate,
+            video_resolution=resolution,
         )
         rewrite_base = UNIVERSAL_HLS_MASTER
-        variant_average = variant_average_bps(session.file_size, session.duration_ms)
-        measured = _master_peak_bps(session, fetch)
-        if measured is None:
-            # The probe found nothing ready. Publish the container average
-            # rather than leaving Plex's own tag in place.
-            variant_bandwidth = variant_average
-        elif variant_average is None:
-            variant_bandwidth = measured
+        if max_bitrate is None:
+            variant_average = variant_average_bps(session.file_size, session.duration_ms)
+            if not session.peak_probed:
+                session.peak_probed = True
+                session.measured_peak_bps_cache = _master_peak_bps(session, fetch)
+            measured = session.measured_peak_bps_cache
+            if measured is None:
+                # The probe found nothing ready. Publish the container average
+                # rather than leaving Plex's own tag in place.
+                variant_bandwidth = variant_average
+            elif variant_average is None:
+                variant_bandwidth = measured
+            else:
+                variant_bandwidth = max(measured, variant_average)
+        if session.initial_master_body:
+            body = session.initial_master_body
+            upstream_ct = session.initial_master_ct
+            status = session.initial_master_status or 200
+            final_url = session.initial_master_url or url
+            session.initial_master_body = b""
+            session.initial_master_ct = ""
+            session.initial_master_status = 0
+            session.initial_master_url = ""
+            used_cached_master = True
         else:
-            variant_bandwidth = max(measured, variant_average)
+            used_cached_master = False
     else:
         base = session.plex_base.rstrip("/")
         upstream = plex_fetch_path(path)
         url = f"{base}/{upstream.lstrip('/')}"
         rewrite_base = upstream
-    if path in {"index.m3u8", "master.m3u8"}:
-        fetch_timeout = start_timeout_seconds(session)
-    elif str(path).endswith(".m3u8"):
-        fetch_timeout = PLEX_PLAYLIST_TIMEOUT
-    else:
-        fetch_timeout = 30
-    body, upstream_ct, status, final_url = fetch(
-        url,
-        headers=plex_identity_headers(session.token),
-        timeout=fetch_timeout,
-    )
+        used_cached_master = False
+    if not used_cached_master:
+        if path in {"index.m3u8", "master.m3u8"}:
+            fetch_timeout = start_timeout_seconds(session)
+        elif str(path).endswith(".m3u8"):
+            fetch_timeout = PLEX_PLAYLIST_TIMEOUT
+        else:
+            fetch_timeout = 30
+        body, upstream_ct, status, final_url = fetch(
+            url,
+            headers=plex_identity_headers(session.token),
+            timeout=fetch_timeout,
+        )
     media_type = content_type_for_path(path, upstream_ct)
     if is_playlist_path(path):
         final_path = urlparse(str(final_url or "")).path.lstrip("/")

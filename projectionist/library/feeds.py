@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 import random
 import time
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 from projectionist.connectors.plex import PlexClient, PlexOnDeckItem
@@ -1043,6 +1043,221 @@ def feed_recently_added_episodes(
     }
 
 
+_AIR_DATE_SLACK_SECONDS = 86400
+
+
+def _parse_aired_timestamp(raw: Any) -> Optional[int]:
+    """Parse an episode ``aired_at`` TEXT value into UTC epoch seconds.
+
+    Returns ``None`` when missing, blank, or unparseable so callers never guess.
+    """
+    if raw is None:
+        return None
+    if isinstance(raw, (int, float)):
+        return int(raw)
+    text = str(raw).strip()
+    if not text:
+        return None
+    if text.isdigit():
+        return int(text)
+    try:
+        if len(text) == 10:
+            parsed = date.fromisoformat(text)
+            return int(
+                datetime(
+                    parsed.year,
+                    parsed.month,
+                    parsed.day,
+                    tzinfo=timezone.utc,
+                ).timestamp()
+            )
+        dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return int(dt.timestamp())
+    except ValueError:
+        return None
+
+
+def feed_new_episodes_for_member(
+    db: Database,
+    *,
+    user_id: Optional[str],
+    limit: int = DEFAULT_FEED_LIMIT,
+    days: int = 30,
+    offset: int = 0,
+    now: Optional[int] = None,
+) -> Dict[str, Any]:
+    """Member-scoped New episode feed: at most one newly aired episode per show.
+
+    For member M and show S, a card exists only when:
+    1. M has finished at least one episode of S (``user_title_progress.completed = 1``).
+    2. Candidate E is the first episode after M's last finished episode in
+       ``(season_number, episode_number)`` order, and M has neither finished E
+       nor started open progress on E.
+    3. E has a known ``aired_at`` on or after ``last_viewed_at - 1 day``.
+    4. E arrived within ``days`` (``added_at`` window).
+    5. Missing ``aired_at`` produces no card and is counted in ``note``.
+    """
+    from projectionist.library.member_progress import ensure_table
+
+    capped = _cap_limit(limit, max_limit=MAX_PAGE_LIMIT)
+    off = _cap_offset(offset)
+    window = _cap_days(days)
+    uid = str(user_id or "").strip()
+    if not uid:
+        return {
+            "feed": "new-episodes",
+            "days": window,
+            "items": [],
+            "total": 0,
+            "offset": off,
+            "limit": capped,
+            "has_more": False,
+            "note": None,
+        }
+
+    now_ts = int(time.time()) if now is None else int(now)
+    cutoff = now_ts - window * 86400
+    matched: List[tuple[int, str, Dict[str, Any]]] = []
+    skipped_no_air_date = 0
+
+    with db.connect() as conn:
+        ensure_table(conn)
+        finished_rows = conn.execute(
+            """
+            SELECT
+                e.show_item_id,
+                e.season_number,
+                e.episode_number,
+                p.last_viewed_at
+            FROM user_title_progress p
+            JOIN library_episodes e ON e.rating_key = p.rating_key
+            JOIN library_items s ON s.id = e.show_item_id
+            WHERE p.user_id = ?
+              AND p.completed = 1
+              AND s.media_type = 'show'
+              AND e.season_number IS NOT NULL
+              AND e.episode_number IS NOT NULL
+            ORDER BY
+                e.show_item_id ASC,
+                e.season_number DESC,
+                e.episode_number DESC,
+                p.last_viewed_at DESC
+            """,
+            (uid,),
+        ).fetchall()
+
+        last_finished_by_show: Dict[int, tuple[int, int, int]] = {}
+        for row in finished_rows:
+            show_id = int(row["show_item_id"])
+            if show_id in last_finished_by_show:
+                continue
+            last_finished_by_show[show_id] = (
+                int(row["season_number"]),
+                int(row["episode_number"]),
+                int(row["last_viewed_at"] or 0),
+            )
+
+        if last_finished_by_show:
+            progress_rows = conn.execute(
+                """
+                SELECT rating_key, completed, offset_ms
+                FROM user_title_progress
+                WHERE user_id = ?
+                """,
+                (uid,),
+            ).fetchall()
+            progress_by_key = {
+                str(r["rating_key"]): (int(r["completed"] or 0), int(r["offset_ms"] or 0))
+                for r in progress_rows
+            }
+
+            for show_id, (last_season, last_episode, last_viewed_at) in last_finished_by_show.items():
+                candidate = conn.execute(
+                    """
+                    SELECT
+                        s.*,
+                        e.rating_key AS episode_rating_key,
+                        e.title AS episode_title,
+                        e.season_number AS episode_season,
+                        e.episode_number AS episode_number,
+                        e.aired_at AS episode_aired_at,
+                        COALESCE(e.added_at, s.added_at) AS episode_added_at
+                    FROM library_episodes e
+                    JOIN library_items s ON s.id = e.show_item_id
+                    WHERE e.show_item_id = ?
+                      AND s.media_type = 'show'
+                      AND e.season_number IS NOT NULL
+                      AND e.episode_number IS NOT NULL
+                      AND (e.season_number > ? OR (e.season_number = ? AND e.episode_number > ?))
+                    ORDER BY e.season_number ASC, e.episode_number ASC
+                    LIMIT 1
+                    """,
+                    (show_id, last_season, last_season, last_episode),
+                ).fetchone()
+                if candidate is None:
+                    continue
+
+                play_key = str(candidate["episode_rating_key"] or "").strip()
+                prog = progress_by_key.get(play_key)
+                if prog is not None and (prog[0] == 1 or prog[1] > 0):
+                    continue
+
+                added_raw = candidate["episode_added_at"]
+                added_ts = int(added_raw) if added_raw is not None else None
+                if added_ts is None or added_ts < cutoff:
+                    continue
+
+                aired_ts = _parse_aired_timestamp(candidate["episode_aired_at"])
+                if aired_ts is None:
+                    skipped_no_air_date += 1
+                    continue
+
+                if last_viewed_at <= 0 or aired_ts < last_viewed_at - _AIR_DATE_SLACK_SECONDS:
+                    continue
+
+                season = int(candidate["episode_season"])
+                episode_num = int(candidate["episode_number"])
+                episode_title = str(candidate["episode_title"] or "")
+                label = _episode_arrival_label(
+                    season_number=season,
+                    episode_number=episode_num,
+                    episode_title=episode_title,
+                )
+                extra: Dict[str, Any] = {
+                    "card_kind": "new_episode",
+                    "episode_label": label,
+                    "continue_episode_title": episode_title or None,
+                    "continue_season": season,
+                    "continue_episode": episode_num,
+                    "added_at": added_ts,
+                }
+                if play_key:
+                    extra["play_rating_key"] = play_key
+                matched.append(
+                    (added_ts, str(candidate["title"] or ""), _feed_item(candidate, **extra))
+                )
+
+    matched.sort(key=lambda entry: (-entry[0], entry[1].casefold()))
+    total = len(matched)
+    items = [entry[2] for entry in matched[off : off + capped]]
+    note: Optional[str] = None
+    if skipped_no_air_date:
+        noun = "episode" if skipped_no_air_date == 1 else "episodes"
+        note = f"{skipped_no_air_date} {noun} skipped: no air date"
+    return {
+        "feed": "new-episodes",
+        "days": window,
+        "items": items,
+        "total": total,
+        "offset": off,
+        "limit": capped,
+        "has_more": off + len(items) < total,
+        "note": note,
+    }
+
+
 def feed_revisit_these(
     db: Database,
     *,
@@ -1665,94 +1880,108 @@ def _items_from_plex_on_deck(
     return items
 
 
-def _local_continue_watching(db: Database, *, limit: int) -> List[Dict[str, Any]]:
-    """Fallback: local in-progress movies + partially watched shows."""
+def _local_continue_watching(db: Database, *, user_id: Optional[str], limit: int) -> List[Dict[str, Any]]:
+    """This member's own unfinished titles (``member_progress``), newest first.
+
+    Never the household-wide ``view_offset_ms`` columns: with no member, nothing.
+    """
+    from projectionist.library.member_progress import in_progress
+
     items: List[Dict[str, Any]] = []
-    with db.connect() as conn:
-        movie_rows = conn.execute(
-            """
-            SELECT *
-            FROM library_items
-            WHERE media_type = 'movie'
-              AND COALESCE(view_count, 0) = 0
-              AND view_offset_ms IS NOT NULL
-              AND view_offset_ms > 0
-            ORDER BY COALESCE(last_viewed_at, 0) DESC, title ASC
-            LIMIT ?
-            """,
-            (limit,),
-        ).fetchall()
-        for row in movie_rows:
+    for progress in in_progress(db, user_id, limit=limit):
+        play_key = str(progress.get("rating_key") or "")
+        if progress.get("media_type") == "episode":
+            show_key = str(progress.get("show_rating_key") or "")
+            row = db.library_item_by_rating_key(show_key) if show_key else None
+            if row is None:
+                continue
+            episode = None
+            with db.connect() as conn:
+                episode = conn.execute(
+                    "SELECT title FROM library_episodes WHERE rating_key = ?", (play_key,)
+                ).fetchone()
+            resume = _continue_watching_resume_label(
+                media_type="episode",
+                view_offset_ms=int(progress.get("offset_ms") or 0),
+                duration_ms=int(progress.get("duration_ms") or 0) or None,
+                season_number=progress.get("season_number"),
+                episode_number=progress.get("episode_number"),
+                episode_title=str(episode["title"] or "") if episode is not None else "",
+            )
+            item = _feed_item(
+                row,
+                in_library=True,
+                card_kind="continue_watching",
+                resume_label=resume,
+                watch_state="partial",
+                view_offset_ms=int(progress.get("offset_ms") or 0),
+                duration_ms=int(progress.get("duration_ms") or 0) or None,
+                play_rating_key=play_key,
+                continue_season=progress.get("season_number"),
+                continue_episode=progress.get("episode_number"),
+                continue_episode_title=str(episode["title"] or "") if episode is not None else "",
+            )
+        else:
+            row = db.library_item_by_rating_key(play_key)
+            if row is None:
+                continue
             resume = _continue_watching_resume_label(
                 media_type="movie",
-                view_offset_ms=int(row["view_offset_ms"] or 0) if "view_offset_ms" in row.keys() else None,
-                duration_ms=int(row["duration_ms"] or 0) if "duration_ms" in row.keys() and row["duration_ms"] is not None else None,
+                view_offset_ms=int(progress.get("offset_ms") or 0),
+                duration_ms=int(progress.get("duration_ms") or 0) or None,
             )
-            items.append(
-                _feed_item(
-                    row,
-                    in_library=True,
-                    card_kind="continue_watching",
-                    resume_label=resume,
-                    watch_state="partial",
-                    play_rating_key=str(row["rating_key"] or ""),
-                )
+            item = _feed_item(
+                row,
+                in_library=True,
+                card_kind="continue_watching",
+                resume_label=resume,
+                watch_state="partial",
+                view_offset_ms=int(progress.get("offset_ms") or 0),
+                duration_ms=int(progress.get("duration_ms") or 0) or None,
+                play_rating_key=play_key,
             )
-        remaining = max(0, limit - len(items))
-        if remaining:
-            show_rows = conn.execute(
-                """
-                SELECT *
-                FROM library_items
-                WHERE media_type = 'show'
-                  AND total_episode_count > 0
-                  AND unwatched_episode_count > 0
-                  AND unwatched_episode_count < total_episode_count
-                ORDER BY COALESCE(last_viewed_at, last_episode_watched_at, 0) DESC, title ASC
-                LIMIT ?
-                """,
-                (remaining,),
-            ).fetchall()
-            for row in show_rows:
-                items.append(
-                    _feed_item(
-                        row,
-                        in_library=True,
-                        card_kind="continue_watching",
-                        resume_label="Resume",
-                        watch_state="partial",
-                        play_rating_key=str(row["rating_key"] or ""),
-                    )
-                )
+        items.append(item)
     return items
 
 
 def feed_continue_watching(
     db: Database,
     *,
+    user_id: Optional[str] = None,
     limit: int = DEFAULT_FEED_LIMIT,
     plex_client: Optional["PlexClient"] = None,
 ) -> Dict[str, Any]:
-    """Continue Watching rail — Plex on-deck when available, else local progress.
+    """Continue Watching for one member: their own progress only.
 
-    This is **not** live session / now-playing polling. On-deck is Plex's
-    in-progress shelf (``/library/onDeck``).
+    ``plex_client`` must use **this member's own** Plex account token (Sign in
+    with Plex); its on-deck merges after local progress. Never pass a client
+    built on the server token: that shelf is the server account's viewing.
+    This is **not** live session / now-playing polling.
     """
     capped = _cap_limit(limit)
-    source = "local"
-    items: List[Dict[str, Any]] = []
+    items = _local_continue_watching(db, user_id=user_id, limit=capped)
+    source = "member"
     plex_error = None
-    if plex_client is not None:
+    if plex_client is not None and len(items) < capped:
         try:
+            from projectionist.library.member_progress import known_keys
+
             on_deck = plex_client.on_deck(limit=capped)
-            items = _items_from_plex_on_deck(db, on_deck, limit=capped)
-            source = "plex_on_deck"
+            seen = {str(item.get("rating_key") or "") for item in items}
+            # This member's own record wins: a title they finished or reset here
+            # doesn't come back from Plex's shelf while Plex catches up.
+            mine = known_keys(db, user_id)
+            for extra in _items_from_plex_on_deck(db, on_deck, limit=capped):
+                if str(extra.get("rating_key") or "") in seen:
+                    continue
+                if str(extra.get("play_rating_key") or extra.get("rating_key") or "") in mine:
+                    continue
+                items.append(extra)
+                if len(items) >= capped:
+                    break
+            source = "member_and_plex_account"
         except Exception as error:  # noqa: BLE001 — degrade to local
             plex_error = str(error)
-            items = []
-    if not items:
-        items = _local_continue_watching(db, limit=capped)
-        source = "local" if not plex_error else "local_after_plex_error"
     note = None
     if not items:
         note = (
@@ -1772,6 +2001,43 @@ def feed_continue_watching(
             "note": note,
             "plex_error": plex_error,
         },
+        user_id=user_id,
+    )
+
+
+def member_plex_client(
+    db: Database,
+    settings: Any,
+    user_id: Optional[str],
+    *,
+    timeout: Optional[int] = None,
+) -> Optional["PlexClient"]:
+    """A Plex client on **this member's own** account token, or ``None``.
+
+    Members who didn't sign in with Plex have no Plex shelf; the server token
+    is never used for a member's Continue Watching.
+    """
+    uid = str(user_id or "").strip()
+    if not uid or not str(getattr(settings, "plex_url", "") or "").strip():
+        return None
+    try:
+        from projectionist.watchlist.plex_sync import resolve_account_token
+
+        resolved = resolve_account_token(db, settings, user_id=uid)
+    except Exception:  # noqa: BLE001
+        return None
+    token = str(resolved.get("token") or "").strip()
+    if not token or resolved.get("source") != "plex_token_enc":
+        return None
+    from projectionist.connectors.plex import PlexClient
+
+    extra: Dict[str, Any] = {"timeout": int(timeout)} if timeout else {}
+    return PlexClient(
+        settings.plex_url,
+        token,
+        movie_section=getattr(settings, "plex_movie_section", None) or None,
+        tv_section=getattr(settings, "plex_tv_section", None) or None,
+        **extra,
     )
 
 

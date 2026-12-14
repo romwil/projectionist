@@ -86,28 +86,22 @@ export function StarRatingPicker({
             <span className={`review-star-glyph ${fill}`} aria-hidden="true">
               ★
             </span>
-            <button
-              type="button"
+            <span
               className="review-star-hit left"
               data-testid={`review-star-${half}`}
-              aria-label={`${half} stars`}
-              aria-pressed={current === half}
-              disabled={disabled}
-              tabIndex={-1}
-              onMouseEnter={() => setHover(half)}
-              onFocus={() => setHover(half)}
+              aria-hidden="true"
+              onMouseEnter={() => {
+                if (!disabled) setHover(half);
+              }}
               onClick={() => commit(half)}
             />
-            <button
-              type="button"
+            <span
               className="review-star-hit right"
               data-testid={`review-star-${full}`}
-              aria-label={`${full} star${full === 1 ? "" : "s"}`}
-              aria-pressed={current === full}
-              disabled={disabled}
-              tabIndex={-1}
-              onMouseEnter={() => setHover(full)}
-              onFocus={() => setHover(full)}
+              aria-hidden="true"
+              onMouseEnter={() => {
+                if (!disabled) setHover(full);
+              }}
               onClick={() => commit(full)}
             />
           </span>

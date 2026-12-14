@@ -23,8 +23,10 @@ import threading
 import time
 from dataclasses import dataclass
 from urllib.parse import quote, urlencode
+
+from projectionist.web.playback_prefs import default_playback_prefs, resolve_playback_prefs
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Literal, Optional
+from typing import Any, Callable, Dict, List, Literal, Optional, Tuple
 
 import httpx
 from fastapi import Depends, HTTPException, Request, Response
@@ -57,6 +59,7 @@ PUBLIC_HANDSHAKE_EXACT = frozenset(
     {
         ("GET", "/api/health"),
         ("GET", "/api/features"),
+        ("GET", "/api/curators"),
         ("POST", "/api/access-requests"),
         ("GET", "/api/invites/validate"),
         ("POST", "/api/invites/redeem/local"),
@@ -72,14 +75,20 @@ PUBLIC_HANDSHAKE_EXACT = frozenset(
         ("POST", "/api/mail/unsubscribe"),
         ("POST", "/api/devices/pair/issue"),
         ("POST", "/api/devices/pair/rotate"),
+        ("POST", "/api/auth/device-code"),
     }
 )
 # Pending poll is a capability URL (unguessable id), same shape as the Plex PIN poll.
 DEVICE_PAIR_PENDING_PATH = re.compile(r"^/api/devices/pair/pending/[A-Za-z0-9_-]+$")
+# Browser code sign-in poll uses a 192-bit poll token in the path (never the 6-char code).
+DEVICE_CODE_POLL_PATH = re.compile(r"^/api/auth/device-code/[A-Za-z0-9_-]+$")
 # Playlist and segment URLs carry the session token in the path. Opening a
 # session still needs a member credential. A missing or wrong token is 404
 # from the route, not an anonymous library read.
 ENGINE_SESSION_MEDIA_PATH = re.compile(r"^/api/playback/sessions/[^/]+/[^/]+/.+")
+# Live Antenna playlists and segments: the per-viewer path token is the credential
+# (same rule as the engine). Leave (POST) and tune still need a member session.
+LIVE_OTA_STREAM_MEDIA_PATH = re.compile(r"^/api/live-ota/streams/[^/]+/[^/]+/[^/]+$")
 PLEX_PIN_POLL_PATH = re.compile(r"^/api/auth/plex/pin/\d+$")
 PLEX_PIN_NONCE_COOKIE = "plex_pin_nonce"
 PLEX_PIN_NONCE_HEADER = "x-projectionist-pin-nonce"
@@ -139,12 +148,16 @@ class CurrentUser:
     auth_method: str = "plex"
     default_page: str = "explore"
     play_through_just_for_me: bool = False
+    playback: Optional[Dict[str, Any]] = None
+    default_persona_id: Optional[str] = None
 
     def to_dict(self) -> dict[str, object]:
         return {
             "id": self.id,
             "display_name": self.display_name,
             "preferred_name": self.preferred_name,
+            "default_persona_id": self.default_persona_id,
+            "curator_id": self.default_persona_id,
             "role": self.role,
             "email": self.email,
             "plex_user_id": self.plex_user_id,
@@ -167,6 +180,11 @@ class CurrentUser:
             "auth_method": self.auth_method,
             "default_page": self.default_page,
             "play_through_just_for_me": self.play_through_just_for_me,
+            "playback": (
+                dict(self.playback)
+                if self.playback is not None
+                else default_playback_prefs(is_youth=self.is_youth)
+            ),
         }
 
 
@@ -243,6 +261,13 @@ def row_to_current_user(row) -> CurrentUser:
     play_through_just_for_me = (
         "play_through_just_for_me" in keys and bool(int(row["play_through_just_for_me"] or 0))
     )
+    playback = resolve_playback_prefs(
+        row["playback_prefs_json"] if "playback_prefs_json" in keys else None,
+        is_youth=is_youth,
+    )
+    default_persona_id = None
+    if "default_persona_id" in keys and row["default_persona_id"] is not None:
+        default_persona_id = str(row["default_persona_id"]).strip() or None
     user_id = str(row["id"])
     return CurrentUser(
         id=user_id,
@@ -270,6 +295,8 @@ def row_to_current_user(row) -> CurrentUser:
         weather_lat=weather_lat,
         weather_lon=weather_lon,
         play_through_just_for_me=play_through_just_for_me,
+        playback=playback,
+        default_persona_id=default_persona_id,
     )
 
 
@@ -485,7 +512,11 @@ def is_public_handshake(method: str, path: str) -> bool:
         return True
     if key[0] == "GET" and DEVICE_PAIR_PENDING_PATH.match(cleaned):
         return True
+    if key[0] == "GET" and DEVICE_CODE_POLL_PATH.match(cleaned):
+        return True
     if key[0] == "GET" and ENGINE_SESSION_MEDIA_PATH.match(cleaned):
+        return True
+    if key[0] == "GET" and LIVE_OTA_STREAM_MEDIA_PATH.match(cleaned):
         return True
     if cleaned.startswith("/api/webhooks/"):
         return True
@@ -583,12 +614,12 @@ def resolve_request_user(
     return _user_from_session(request, db), None
 
 
-async def multi_user_api_auth_middleware(request: Request, call_next):
-    """Household perimeter: setup passcode, SETUP_MODE, WAN, then session gate."""
+async def _perimeter_rejection_response(request: Request) -> Optional[Response]:
+    """Return an early rejection/lock Response if the perimeter blocks ``request``, else None."""
     path = request.url.path
     method = request.method
     if path.startswith("/mcp"):
-        return await call_next(request)
+        return None
 
     # Health and ready never open the perimeter database. A contended library
     # file waits up to SQLITE_BUSY_TIMEOUT_MS (30s); health stays a liveness
@@ -596,7 +627,7 @@ async def multi_user_api_auth_middleware(request: Request, call_next):
     # lock must not 404 ready: a fresh container still has to report whether
     # the database answers (CI smoke, PERF-007). Neither body is household data.
     if method == "GET" and path in {"/api/health", "/api/ready"}:
-        return await call_next(request)
+        return None
 
     from starlette.concurrency import run_in_threadpool
 
@@ -614,11 +645,11 @@ async def multi_user_api_auth_middleware(request: Request, call_next):
         except Exception:
             logger.exception("auth middleware: database unavailable")
             if path == "/api/features":
-                return await call_next(request)
+                return None
             return JSONResponse({"detail": "Service unavailable"}, status_code=503)
         if not passed:
             if method == "POST" and path == "/api/setup/unlock":
-                return await call_next(request)
+                return None
             if is_setup_lock_document(method, path):
                 return HTMLResponse(
                     lock_page_html(configured=passcode_configured()),
@@ -631,7 +662,7 @@ async def multi_user_api_auth_middleware(request: Request, call_next):
     # database connection once the install is past the setup lock. Ready does
     # its own 100 ms read-only probe in the handler.
     if (method == "GET" and path == "/api/ready") or not path.startswith("/api/"):
-        return await call_next(request)
+        return None
 
     from projectionist.web.ingress import WAN_INTERLOCK_DETAIL, wan_interlock_blocks
     from projectionist.web.jobs import get_job_manager
@@ -650,18 +681,18 @@ async def multi_user_api_auth_middleware(request: Request, call_next):
     except Exception:
         logger.exception("auth middleware: database unavailable")
         if path == "/api/features":
-            return await call_next(request)
+            return None
         return JSONResponse({"detail": "Service unavailable"}, status_code=503)
 
     if setup:
         if not path.startswith("/api/"):
-            return await call_next(request)
+            return None
         if wan_interlock_blocks(request, multi_user_enabled=False):
             if path in {"/api/health", "/api/ready", "/api/features"}:
-                return await call_next(request)
+                return None
             return JSONResponse({"detail": WAN_INTERLOCK_DETAIL}, status_code=403)
         if is_setup_public_path(method, path, request):
-            return await call_next(request)
+            return None
         return JSONResponse({"detail": "Not found"}, status_code=404)
 
     if setup_endpoint_locked(path):
@@ -671,7 +702,7 @@ async def multi_user_api_auth_middleware(request: Request, call_next):
         return JSONResponse({"detail": "Not found"}, status_code=404)
 
     if not path.startswith("/api/"):
-        return await call_next(request)
+        return None
 
     try:
         settings = await run_in_threadpool(_settings)
@@ -680,12 +711,12 @@ async def multi_user_api_auth_middleware(request: Request, call_next):
     if not settings.features.multi_user_enabled:
         if wan_interlock_blocks(request, multi_user_enabled=False):
             if path in {"/api/health", "/api/ready", "/api/features"}:
-                return await call_next(request)
+                return None
             return JSONResponse({"detail": WAN_INTERLOCK_DETAIL}, status_code=403)
-        return await call_next(request)
+        return None
 
     if is_public_handshake(method, path):
-        return await call_next(request)
+        return None
 
     user, failure = await run_in_threadpool(resolve_request_user, request, db)
     if user is None:
@@ -695,6 +726,32 @@ async def multi_user_api_auth_middleware(request: Request, call_next):
             {"detail": failure or "Authentication required"},
             status_code=401,
         )
+    return None
+
+
+class MultiUserApiAuthMiddleware:
+    """Pure ASGI household perimeter middleware (avoids BaseHTTPMiddleware disconnect crashes)."""
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        request = Request(scope)
+        rejected = await _perimeter_rejection_response(request)
+        if rejected is not None:
+            await rejected(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
+
+
+async def multi_user_api_auth_middleware(request: Request, call_next):
+    """Household perimeter: setup passcode, SETUP_MODE, WAN, then session gate."""
+    rejected = await _perimeter_rejection_response(request)
+    if rejected is not None:
+        return rejected
     return await call_next(request)
 
 
@@ -798,6 +855,25 @@ def _presented_pin_nonce(request: Request) -> str:
     return header or cookie
 
 
+def _clean_join_prefs(
+    *,
+    preferred_name: Optional[str] = None,
+    curator_id: Optional[str] = None,
+    ui_theme: Optional[str] = None,
+) -> Dict[str, str]:
+    prefs: Dict[str, str] = {}
+    pref = str(preferred_name or "").strip()[:80]
+    if pref:
+        prefs["preferred_name"] = pref
+    cur = str(curator_id or "").strip()[:64]
+    if cur:
+        prefs["curator_id"] = cur
+    theme = str(ui_theme or "").strip().lower()
+    if theme in {"lights_up", "lights_down", "system"}:
+        prefs["ui_theme"] = theme
+    return prefs
+
+
 def _bind_pin_nonce(
     pin_id: int,
     response: Response,
@@ -805,6 +881,7 @@ def _bind_pin_nonce(
     *,
     invite_token: Optional[str] = None,
     native: Optional[Dict[str, str]] = None,
+    join_prefs: Optional[Dict[str, str]] = None,
 ) -> str:
     """Bind a server-generated nonce. Native callers get it back in the body, not a cookie."""
     _purge_expired_pin_bindings()
@@ -817,6 +894,8 @@ def _bind_pin_nonce(
     cleaned_invite = str(invite_token or "").strip()
     if cleaned_invite:
         binding["invite_token"] = cleaned_invite
+    if join_prefs:
+        binding["join_prefs"] = dict(join_prefs)
     if native is not None:
         binding["native"] = {"kind": native["kind"], "label": native["label"]}
     with _pin_bindings_lock:
@@ -835,8 +914,10 @@ def _bind_pin_nonce(
     return nonce
 
 
-def _require_pin_nonce(pin_id: int, request: Request, *, consume: bool = False) -> Optional[str]:
-    """Validate PIN nonce; return optional invite_token stored on the binding."""
+def _require_pin_binding(
+    pin_id: int, request: Request, *, consume: bool = False
+) -> Tuple[Optional[str], Dict[str, str]]:
+    """Validate PIN nonce; return optional (invite_token, join_prefs) stored on the binding."""
     nonce = _presented_pin_nonce(request)
     if not nonce:
         raise HTTPException(status_code=401, detail="Plex PIN session cookie missing")
@@ -850,8 +931,16 @@ def _require_pin_nonce(pin_id: int, request: Request, *, consume: bool = False) 
         if binding.get("consumed"):
             raise HTTPException(status_code=409, detail="Plex PIN already consumed")
         invite_token = str(binding.get("invite_token") or "").strip() or None
+        raw_prefs = binding.get("join_prefs")
+        join_prefs = dict(raw_prefs) if isinstance(raw_prefs, dict) else {}
         if consume:
             binding["consumed"] = True
+    return invite_token, join_prefs
+
+
+def _require_pin_nonce(pin_id: int, request: Request, *, consume: bool = False) -> Optional[str]:
+    """Validate PIN nonce; return optional invite_token stored on the binding."""
+    invite_token, _prefs = _require_pin_binding(pin_id, request, consume=consume)
     return invite_token
 
 
@@ -894,6 +983,9 @@ def start_plex_pin_login(
     *,
     invite_token: Optional[str] = None,
     native: Optional[Dict[str, str]] = None,
+    preferred_name: Optional[str] = None,
+    curator_id: Optional[str] = None,
+    ui_theme: Optional[str] = None,
 ) -> dict[str, object]:
     """Create a plex.tv PIN and auth URL for Overseerr-style sign-in."""
     enforce_rate_limit(request, bucket="auth_plex_pin_start", limit=10, window_seconds=60)
@@ -904,8 +996,18 @@ def start_plex_pin_login(
         raise HTTPException(
             status_code=502, detail=f"Could not start Plex login: {error}"
         ) from error
+    join_prefs = _clean_join_prefs(
+        preferred_name=preferred_name,
+        curator_id=curator_id,
+        ui_theme=ui_theme,
+    )
     nonce = _bind_pin_nonce(
-        int(pin["id"]), response, request, invite_token=invite_token, native=native
+        int(pin["id"]),
+        response,
+        request,
+        invite_token=invite_token,
+        native=native,
+        join_prefs=join_prefs or None,
     )
     payload: Dict[str, object] = {
         "id": pin["id"],
@@ -1022,13 +1124,16 @@ def poll_plex_pin_login(pin_id: int, request: Request, db: Database) -> Optional
     auth_token = _pin_auth_token(pin)
     if not auth_token:
         return None
-    invite_token = _require_pin_nonce(pin_id, request, consume=True)
+    invite_token, join_prefs = _require_pin_binding(pin_id, request, consume=True)
     user = authenticate_plex_user(
         auth_token,
         db,
         invite_token=invite_token,
         defer_followups=True,
         request=request,
+        preferred_name=join_prefs.get("preferred_name"),
+        curator_id=join_prefs.get("curator_id"),
+        ui_theme=join_prefs.get("ui_theme"),
     )
     schedule_plex_login_followups(db, user.id)
     return user
@@ -1172,6 +1277,9 @@ def authenticate_plex_user(
     invite_token: Optional[str] = None,
     defer_followups: bool = False,
     request: Optional[Request] = None,
+    preferred_name: Optional[str] = None,
+    curator_id: Optional[str] = None,
+    ui_theme: Optional[str] = None,
 ) -> CurrentUser:
     settings = _ensure_plex_login_enabled()
 
@@ -1269,6 +1377,9 @@ def authenticate_plex_user(
                 avatar_url=stored_avatar,
                 seerr_user_id=seerr_user_id,
                 seerr_permissions=seerr_permissions,
+                preferred_name=preferred_name,
+                curator_id=curator_id,
+                ui_theme=ui_theme,
             )
             user_row = provisioned["user"]
         except ValueError as error:
@@ -1304,6 +1415,7 @@ def authenticate_plex_user(
         seerr_user_id=user_row.get("seerr_user_id"),
         avatar_url=resolved_avatar,
         is_youth=bool(user_row.get("is_youth", False)),
+        default_persona_id=user_row.get("default_persona_id"),
     )
 
 
@@ -1623,6 +1735,9 @@ def row_to_current_user_from_dict(d: dict) -> CurrentUser:
             if str(d.get("default_page") or "").strip().lower() == "chat"
             else "explore"
         ),
+        default_persona_id=(
+            str(d.get("default_persona_id") or d.get("curator_id") or "").strip() or None
+        ),
     )
 
 
@@ -1720,6 +1835,9 @@ def start_oidc_authorize(
     native: Optional[Dict[str, str]] = None,
     code_challenge: Optional[str] = None,
     code_challenge_method: Optional[str] = None,
+    preferred_name: Optional[str] = None,
+    curator_id: Optional[str] = None,
+    ui_theme: Optional[str] = None,
 ) -> dict[str, str]:
     """Build the OIDC authorization redirect URL with a CSRF state parameter."""
     enforce_rate_limit(request, bucket="auth_oidc_start", limit=10, window_seconds=60)
@@ -1748,6 +1866,13 @@ def start_oidc_authorize(
     cleaned_invite = str(invite_token or "").strip()
     if cleaned_invite:
         state_payload["invite_token"] = cleaned_invite
+    join_prefs = _clean_join_prefs(
+        preferred_name=preferred_name,
+        curator_id=curator_id,
+        ui_theme=ui_theme,
+    )
+    if join_prefs:
+        state_payload["join_prefs"] = join_prefs
     if native is not None:
         method = str(code_challenge_method or "").strip() or "S256"
         challenge = str(code_challenge or "").strip()
@@ -1948,6 +2073,8 @@ def _complete_oidc_login(
         raise HTTPException(status_code=403, detail=str(error)) from error
 
     if invite_for_new is not None:
+        raw_prefs = state_data.get("join_prefs")
+        join_prefs = raw_prefs if isinstance(raw_prefs, dict) else {}
         try:
             provisioned = provision_from_invite(
                 db,
@@ -1958,6 +2085,9 @@ def _complete_oidc_login(
                 display_name=display_name,
                 email=email_str,
                 oidc_sub=sub,
+                preferred_name=join_prefs.get("preferred_name"),
+                curator_id=join_prefs.get("curator_id"),
+                ui_theme=join_prefs.get("ui_theme"),
             )
             return row_to_current_user_from_dict(provisioned["user"])
         except ValueError as error:

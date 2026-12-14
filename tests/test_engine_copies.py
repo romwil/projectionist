@@ -236,13 +236,13 @@ class CopyPlannerTests(unittest.TestCase):
         )
 
         with tempfile.TemporaryDirectory() as tmp:
-            saved = remember_copy_request(Path(tmp), "134335")
-            self.assertEqual(saved, ["134335"])
-            self.assertEqual(load_copy_requests(Path(tmp)), ["134335"])
+            saved = remember_copy_request(Path(tmp), "900002")
+            self.assertEqual(saved, ["900002"])
+            self.assertEqual(load_copy_requests(Path(tmp)), ["900002"])
         titles = apply_copy_requests(
             [{"rating_key": "other", "above_1080p": True, "watch_count": 9, "file_size": 10}],
-            ["134335"],
+            ["900002"],
         )
         ordered = titles_within_budget(titles, budget_bytes=1000)
-        self.assertEqual(ordered[0]["rating_key"], "134335")
+        self.assertEqual(ordered[0]["rating_key"], "900002")
         self.assertTrue(ordered[0]["requested"])

@@ -1,0 +1,504 @@
+/* Person redesign (`pp-*`). Tokens only. */
+
+.pp-root,
+.pp-state {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 0 var(--space-7) var(--space-8);
+}
+
+.pp-root,
+.pp-state {
+  color: var(--text);
+}
+
+.pp-state {
+  padding-top: var(--space-7);
+}
+
+/* 1. Head: portrait | identity | curator */
+.pp-head {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr) 360px;
+  gap: var(--space-8);
+  align-items: start;
+  margin-top: var(--space-7);
+}
+
+.pp-face {
+  position: relative;
+  width: 220px;
+  height: 220px;
+  border-radius: var(--radius-round);
+  overflow: hidden;
+  background: var(--surface-2);
+  box-shadow:
+    var(--shadow-3),
+    inset 0 0 0 1px var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pp-face-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pp-face-initials {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 64px;
+  color: var(--muted);
+}
+
+.pp-eyebrow {
+  margin: 0;
+  font-size: var(--text-xs);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  font-weight: 600;
+  color: var(--accent-ink);
+}
+
+.pp-name {
+  font-family: var(--pj-font-display);
+  font-weight: 700;
+  font-size: 52px;
+  line-height: 1.02;
+  letter-spacing: -0.01em;
+  margin: var(--space-2) 0 var(--space-3);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.pp-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.pp-sep {
+  opacity: 0.5;
+  margin-right: var(--space-3);
+}
+
+.pp-bio {
+  margin-top: var(--space-4);
+  max-width: 64ch;
+}
+
+.pp-bio-text {
+  margin: 0;
+  font-size: var(--text-md);
+  line-height: 1.6;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.pp-bio-text.is-open {
+  display: block;
+  -webkit-line-clamp: unset;
+}
+
+.pp-bio-more,
+.pp-more {
+  border: 0;
+  background: none;
+  padding: var(--space-1) 0;
+  color: var(--accent-ink);
+  font: inherit;
+  font-weight: 600;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.pp-stats {
+  display: flex;
+  gap: var(--space-6);
+  margin: var(--space-5) 0 0;
+}
+
+.pp-stat {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.pp-stat-value {
+  margin: 0;
+  font-family: var(--pj-font-display);
+  font-weight: 700;
+  font-size: 36px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-stat-label {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.pp-aside {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.pp-actions {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.pp-play {
+  min-height: 44px;
+}
+
+.pp-actions .td-icon-btn {
+  width: 44px;
+  height: 44px;
+}
+
+.pp-notice:empty {
+  display: none;
+}
+
+.pp-notice {
+  margin: var(--space-5) 0 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+/* 2. In your library */
+.pp-sechead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  margin: var(--space-8) 0 var(--space-4);
+}
+
+.pp-sectitle {
+  margin: 0;
+  font-family: var(--pj-font-ui);
+  font-weight: 700;
+  font-size: var(--text-lg);
+  letter-spacing: -0.01em;
+}
+
+.pp-count {
+  font-family: var(--pj-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  font-size: var(--text-sm);
+  color: var(--pj-text2);
+}
+
+.pp-tabs {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.pp-tab {
+  padding: 6px 12px;
+  border: 0;
+  border-radius: var(--pj-r1);
+  background: transparent;
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--pj-text2);
+  box-shadow: inset 0 0 0 1px var(--pj-field);
+  cursor: pointer;
+}
+
+.pp-tab.is-on {
+  background: var(--text);
+  color: var(--bg);
+  box-shadow: none;
+  font-weight: 600;
+}
+
+.pp-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: var(--space-6) var(--card-gap, var(--space-4));
+}
+
+.pp-card {
+  min-width: 0;
+}
+
+.pp-card-link {
+  display: flex;
+  flex-direction: column;
+  color: inherit;
+  text-decoration: none;
+}
+
+.pp-poster {
+  position: relative;
+  display: block;
+  aspect-ratio: 2 / 3;
+}
+
+.pp-poster .poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.pp-watched {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  z-index: 2;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--pj-r1);
+  background: color-mix(in srgb, var(--pj-bg) 78%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--pj-ink);
+  box-shadow: inset 0 0 0 1px var(--pj-field);
+}
+
+.pp-watched .material-symbols-outlined {
+  font-size: 18px;
+}
+
+.pp-card-title {
+  font-weight: 600;
+  font-size: var(--text-sm);
+  margin-top: var(--space-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pp-card-role {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pp-empty {
+  margin: 0;
+}
+
+/* 3. Search beyond card */
+.pp-beyond {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  padding: var(--space-5) var(--space-6);
+  border-radius: var(--pj-r2);
+  background: var(--pj-s1);
+  box-shadow: inset 0 0 0 1px var(--pj-line);
+  margin-top: var(--space-7);
+}
+
+.pp-beyond-icon {
+  font-size: 28px;
+  color: var(--accent-ink);
+}
+
+.pp-beyond-title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.pp-beyond-sub {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.pp-beyond-btn {
+  margin-left: auto;
+  min-height: 40px;
+  white-space: nowrap;
+}
+
+/* 4. Beyond your collection: dimmed posters (a modifier, same Poster) */
+.pp-card--out .pp-poster .poster {
+  opacity: 0.55;
+  filter: saturate(0.6);
+}
+
+.pp-add {
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--text-xs);
+  color: var(--accent-ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pp-add .material-symbols-outlined {
+  font-size: 16px;
+}
+
+.pp-queue-state,
+.pp-add-error {
+  display: block;
+  margin-top: 6px;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+/* Tablet */
+@media (max-width: 1194px) {
+  .pp-head {
+    grid-template-columns: 160px minmax(0, 1fr);
+  }
+
+  .pp-face {
+    width: 160px;
+    height: 160px;
+  }
+
+  .pp-aside {
+    grid-column: 1 / -1;
+  }
+
+  .pp-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+/* Phone */
+@media (max-width: 700px) {
+  .pp-root,
+  .pp-state {
+    padding-left: var(--space-4);
+    padding-right: var(--space-4);
+    padding-bottom: var(--space-7);
+  }
+
+  .pp-head {
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: var(--space-4);
+    margin-top: var(--space-5);
+  }
+
+  .pp-face {
+    width: 96px;
+    height: 96px;
+  }
+
+  .pp-face-initials {
+    font-size: 32px;
+  }
+
+  .pp-name {
+    font-size: 32px;
+  }
+
+  .pp-bio,
+  .pp-stats {
+    grid-column: 1 / -1;
+  }
+
+  .pp-identity {
+    display: contents;
+  }
+
+  .pp-eyebrow,
+  .pp-name,
+  .pp-facts {
+    grid-column: 2;
+  }
+
+  .pp-face {
+    grid-row: 1 / span 3;
+  }
+
+  .pp-bio-text {
+    -webkit-line-clamp: 3;
+  }
+
+  .pp-name {
+    margin: 0;
+  }
+
+  .pp-stats {
+    gap: var(--space-5);
+    margin-top: 0;
+  }
+
+  .pp-sechead {
+    margin-top: var(--space-7);
+  }
+
+  .pp-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-4) var(--space-3);
+  }
+
+  .pp-beyond {
+    flex-wrap: wrap;
+    padding: var(--space-4) var(--space-5);
+  }
+
+  .pp-beyond-btn {
+    margin-left: 0;
+    width: 100%;
+  }
+}
+
+/* Curator card, per Brand v2 Specimen B: 3px tungsten rule, Surface 1, serif italic quote. */
+.pp-curator.td-curator-card {
+  padding: 16px 18px;
+  border: 1px solid var(--pj-line);
+  border-radius: var(--pj-r2);
+  background: var(--pj-s1);
+}
+
+.pp-curator .td-curator-head {
+  gap: 10px;
+}
+
+.pp-curator .td-curator-monogram {
+  width: 30px;
+  height: 30px;
+  font-size: 0.85rem;
+}
+
+.pp-curator .td-curator-byline {
+  font-size: var(--text-xs);
+  color: var(--pj-text2);
+}
+
+.pp-curator .td-curator-sentence {
+  font-family: var(--pj-font-voice);
+  font-style: italic;
+  font-size: 17px;
+  line-height: 1.5;
+  margin-top: 2px;
+}
+
+.pp-curator .td-curator-footer {
+  display: none;
+}

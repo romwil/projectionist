@@ -7,17 +7,18 @@ import { describe, it } from "node:test";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 describe("kebab action flash", () => {
-  it("styles a high-contrast menu-action-flash toast", () => {
-    const css = readFileSync(join(root, "styles/07-persona-editorial.css"), "utf8");
-    assert.match(css, /\.menu-action-flash\s*\{/);
-    assert.match(css, /font-weight:\s*600/);
-    assert.match(css, /color:\s*var\(--text\)/);
+  it("confirmations use the one toast (system.md §2), not a menu flash", () => {
+    const css = readFileSync(join(root, "styles/30-toast.css"), "utf8");
+    assert.match(css, /\.toast\s*\{[^}]*background:\s*var\(--surface-raised\)/s);
+    assert.match(css, /\.toast\s*\{[^}]*color:\s*var\(--text\)/s);
+    const old = readFileSync(join(root, "styles/07-persona-editorial.css"), "utf8");
+    assert.doesNotMatch(old, /\.menu-action-flash\s*\{/);
   });
 
   it("ShareActionMenu flashes confirmation outside the open menu", () => {
     const src = readFileSync(join(root, "components/ShareActionMenu.tsx"), "utf8");
     const flashHelper = readFileSync(join(root, "lib/householdSocial.ts"), "utf8");
-    assert.match(src, /data-testid="share-action-flash"/);
+    assert.match(src, /testId: "share-action-flash"/);
     assert.match(src, /libraryShareFlash\("copy"\)/);
     assert.match(flashHelper, /Private household library link copied\./);
     assert.match(src, /showFlash\(/);
@@ -27,7 +28,7 @@ describe("kebab action flash", () => {
 
   it("PosterActionMenu uses the same flash toast pattern", () => {
     const src = readFileSync(join(root, "components/PosterActionMenu.tsx"), "utf8");
-    assert.match(src, /data-testid="poster-action-flash"/);
+    assert.match(src, /testId: "poster-action-flash"/);
     assert.match(src, /flashStatus\(/);
     assert.doesNotMatch(src, /poster-action-status/);
   });

@@ -12,7 +12,11 @@ import {
  */
 
 const SLOT_S = 1800;
-const PX_PER_SLOT = 110; // PX_PER_HOUR (220) / 2 in LiveGuide.jsx
+// design/specs/live-guide.md: 166 px per 30 minutes on iPad and desktop (GUIDE_GEOMETRY.wide).
+const PX_PER_SLOT = 166;
+const PX_PER_HOUR = PX_PER_SLOT * 2;
+// Cells sit 2 px inside their time span (GUIDE_CELL_INSET_PX): 4 px between neighbours.
+const INSET = 2;
 
 /** Deliberately off the half-hour (generated_at = :19:37 past) to catch unsnapped windows. */
 function offGridNow(): number {
@@ -109,24 +113,28 @@ test.describe("Live Guide alignment (mocked)", () => {
     const cells = guide.getByTestId("live-guide-cell");
     const film = cells.filter({ hasText: "2001: A Space Odyssey" });
     const filmBox = (await film.boundingBox())!;
-    expect(filmBox.x - rowsBox.x).toBeCloseTo(((t0 + 5400 - t0) / SLOT_S) * PX_PER_SLOT, 0);
-    expect(filmBox.width).toBeCloseTo(4 * PX_PER_SLOT, 0);
+    expect(filmBox.x - rowsBox.x).toBeCloseTo(((t0 + 5400 - t0) / SLOT_S) * PX_PER_SLOT + INSET, 0);
+    expect(filmBox.width).toBeCloseTo(4 * PX_PER_SLOT - 2 * INSET, 0);
 
-    // 3. Cells that start exactly on a tick sit on that tick's header edge.
+    // 3. Cells that start exactly on a tick sit on that tick's header edge (plus the 2 px inset).
     const scorpion = (await cells.filter({ hasText: "Scorpion" }).boundingBox())!;
     const tick2 = (await ticks.nth(2).boundingBox())!; // t0 + 1h
     const tick3 = (await ticks.nth(3).boundingBox())!; // t0 + 1h30 (the 2h film)
-    expect(Math.abs(scorpion.x - tick2.x)).toBeLessThanOrEqual(1);
-    expect(Math.abs(filmBox.x - tick3.x)).toBeLessThanOrEqual(1);
-    expect(scorpion.width).toBeCloseTo(2 * PX_PER_SLOT, 0);
+    expect(Math.abs(scorpion.x - INSET - tick2.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(filmBox.x - INSET - tick3.x)).toBeLessThanOrEqual(1);
+    expect(scorpion.width).toBeCloseTo(2 * PX_PER_SLOT - 2 * INSET, 0);
 
-    // 4. Short block keeps its true width (5 min = 18.33px), not a 48px minimum.
-    const bumper = (await cells.filter({ hasText: "Short bumper" }).boundingBox())!;
-    expect(bumper.width).toBeLessThan(25);
+    // 4. Short block keeps its true width (5 min = 27.7 px less the inset), not a minimum;
+    // under 64 px it is a sliver: no text, title in the tooltip (live-guide.md).
+    const bumper = guide.locator('[data-testid="live-guide-cell"][title^="Short bumper"]');
+    const bumperBox = (await bumper.boundingBox())!;
+    expect(bumperBox.width).toBeCloseTo((300 / 3600) * PX_PER_HOUR - 2 * INSET, 0);
+    await expect(bumper).toHaveAttribute("data-size", "sliver");
+    await expect(bumper).toHaveText("");
 
     // 5. Now-line sits at generated_at on the same scale and spans every row incl. Weather.
     const nowLine = (await page.getByTestId("live-guide-now-line").boundingBox())!;
-    const expectedNowX = ((generatedAt - t0) / 3600) * 220;
+    const expectedNowX = ((generatedAt - t0) / 3600) * PX_PER_HOUR;
     expect(nowLine.x + nowLine.width / 2 - rowsBox.x).toBeCloseTo(expectedNowX, 0);
     expect(nowLine.y).toBeLessThanOrEqual(rowsBox.y + 1);
     expect(nowLine.height).toBeGreaterThanOrEqual(rowsBox.height - 1);
@@ -134,8 +142,8 @@ test.describe("Live Guide alignment (mocked)", () => {
     // 6. Weather block spans the aligned grid (left edge = first tick, right = last).
     const weather = guide.getByTestId("live-guide-row").last().getByTestId("live-guide-cell");
     const weatherBox = (await weather.boundingBox())!;
-    expect(weatherBox.x - rowsBox.x).toBeCloseTo(0, 0);
-    expect(weatherBox.width).toBeCloseTo(rowsBox.width, 0);
+    expect(weatherBox.x - rowsBox.x).toBeCloseTo(INSET, 0);
+    expect(weatherBox.width).toBeCloseTo(rowsBox.width - 2 * INSET, 0);
 
     // 7. Rail stations stay level with their grid rows (even with a 60-char channel name).
     const stations = guide.getByTestId("live-guide-station");
@@ -170,7 +178,7 @@ test.describe("Live Guide alignment (mocked)", () => {
       cell: (await cell.boundingBox())!.x,
     };
     await guide.locator(".live-guide-scroll").evaluate((el) => {
-      el.scrollLeft = 300;
+      el.scrollLeft += 300;
     });
     const after = {
       tick: (await tick.boundingBox())!.x,

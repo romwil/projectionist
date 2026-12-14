@@ -4,7 +4,7 @@ This is a **pre-backlog brief**. It is what a BA would hand engineering *before*
 
 Shipping status lives in [CHANGELOG.md](../CHANGELOG.md) and [PRODUCT.md](PRODUCT.md). Knowledge mechanics live in [MEDIA_INTELLIGENCE.md](MEDIA_INTELLIGENCE.md). MCP contract lives in [MCP.md](MCP.md).
 
-**Baseline:** Automat prod is **1.37.60** shipped (For you junk-copy refuse + iPad 2× selection). Do not list those as future work. Do not reopen parked Phase 6 leftovers or Tunarr-era doors — they sit in the [Archive](#archive).
+**Baseline:** production is **1.37.60** shipped (For you junk-copy refuse + iPad 2× selection). Do not list those as future work. Do not reopen parked Phase 6 leftovers or Tunarr-era doors — they sit in the [Archive](#archive).
 
 SQLite WAL. Optional Plex / Radarr / Sonarr / TMDB / LLM. MCP: `python -m projectionist.mcp.server` (tools only; no resources). Dual keys: privacy = read-only public schema; full = internal fields + confirm-gated *arr. Private user memory never leaves either plane.
 
@@ -80,17 +80,17 @@ Household accounts today are **owner** or **member** (Youth is a flag on a membe
 
 ### Human
 
-**Household viewer.** iPad Safari, phone, or laptop on the Automat LAN (or a tunneled household session). Signed-in member. Night path is Explore → For you / Continue Watching → `/watch`. They can Play in-library titles that have a Plex `rating_key`, pin a watchlist, open Chat, open Inbox. They cannot mutate *arr. Youth-gated members are a separate persona below.
+**Household viewer.** iPad Safari, phone, or laptop on the production LAN (or a tunneled household session). Signed-in member. Night path is Explore → For you / Continue Watching → `/watch`. They can Play in-library titles that have a Plex `rating_key`, pin a watchlist, open Chat, open Inbox. They cannot mutate *arr. Youth-gated members are a separate persona below.
 
 **Youth member.** Same house, distinct big-poster shell (1.23.0). Fail-closed rating gate: unrated hidden; ratings above the owner max hidden. Pick for me and youth-safe Live already exist. Empty For you is success when the only bridges are adult titles.
 
-**Curator / admin / maintainer.** Owner on Automat LAN `http://10.10.1.202:8788`. Admin → Health / Ops / Newsletters / Live Channels / Library knowledge / Scheduled Tasks. VIP CDN and SSH tunnels are not version truth. Monday ritual is ~20 minutes.
+**Curator / admin / maintainer.** Owner on production LAN `http://<host>:8788`. Admin → Health / Ops / Newsletters / Live Channels / Library knowledge / Scheduled Tasks. VIP CDN and SSH tunnels are not version truth. Monday ritual is ~20 minutes.
 
 **Theater / Lobby kiosk.** LAN-only `:8791` lightbox. Now-playing from Plex sessions; idle recently-added / released / trending. PRODUCT parks kiosk polish unless the house relies on it.
 
 **Live TV grazer.** `/live` Guide / Watch / Weather. Native lineup `DATA_DIR/live_lineup.json`. Playback is library Play (Plex HLS), not a broadcast container. Antenna / Plex Live TV is the owner’s Plex gear — Projectionist does not run that tuner.
 
-**Cursor / repo agent.** This git repo + Automat LAN reads. [AGENTS.md](../AGENTS.md), codegraph, [PRODUCT.md](PRODUCT.md). Interactive UI QA on `:8792` only — never prod `:8788`, never smartmap `:8790`.
+**Cursor / repo agent.** This git repo + production LAN reads. [AGENTS.md](../AGENTS.md), codegraph, [PRODUCT.md](PRODUCT.md). Interactive UI QA on `:8792` only — never prod `:8788`, never the `:8790` app.
 
 ### MCP
 
@@ -338,13 +338,13 @@ Same house, narrower door. Distinct layout already shipped. Invite-only join is 
 
 ## Curator / admin / maintainer
 
-Automat LAN is truth (`http://10.10.1.202:8788`). Monday ritual, Ops newsletters, Investigate / rematch, Native Live craft.
+Production LAN is truth (`http://<host>:8788`). Monday ritual, Ops newsletters, Investigate / rematch, Native Live craft.
 
 ### CA-01 Named kinship on titles people opened
 
 - **Persona.** Curator / owner with ~20 minutes on Monday.
 - **Job / situation.** Admin Dashboard Monday pass (`OwnerHealthHero`): Named kinship → open issues → purge pressure → Scheduled Tasks. Coverage: `GET /api/library/knowledge-coverage`.
-- **Current behavior.** `with_explainable_neighbors_pct` is the Named kinship KPI (share of **all** library titles with ≥1 explainable neighbor). `with_neighbors_pct` is Similar cache (cosine). Hash embeddings labeled via `embedding_model` / `embedding_is_hash_fallback`. Automat 1.37.58 snapshot ~72.9% — PRODUCT says the target is higher on *opened* titles, not a fake 100%. The payload does **not** split opened vs cold titles. `kinship_miss` (`telemetry_events.event_type=kinship_miss`) already prefers idle batches (1.37.57) when More Like This / Related / bridge has zero peers.
+- **Current behavior.** `with_explainable_neighbors_pct` is the Named kinship KPI (share of **all** library titles with ≥1 explainable neighbor). `with_neighbors_pct` is Similar cache (cosine). Hash embeddings labeled via `embedding_model` / `embedding_is_hash_fallback`. The maintainer host 1.37.58 snapshot ~72.9% — PRODUCT says the target is higher on *opened* titles, not a fake 100%. The payload does **not** split opened vs cold titles. `kinship_miss` (`telemetry_events.event_type=kinship_miss`) already prefers idle batches (1.37.57) when More Like This / Related / bridge has zero peers.
 - **Desired behavior.** Monday pass still leads with Named kinship. Add a second observable: **Named kinship on opened titles** — percent of titles that recorded a `kinship_miss` or a title-detail / More Like This view in the last 7 days that now have `item_neighbors.explainable=1`. Display next to the global %. Copy: Similar cache % is not “useful relatedness.” Catch-up is the lever.
 - **Honesty gate.** Do not report 100% kinship as a goal. Hash-fallback stays labeled. Hit counts are demand, not a grade.
 - **Data it already has.** `with_explainable_neighbors_pct`; `kinship_miss` rows (`hit_count`, `entity_id`); knowledge-coverage payload.
@@ -376,7 +376,7 @@ Automat LAN is truth (`http://10.10.1.202:8788`). Monday ritual, Ops newsletters
 - **Job / situation.** Admin → Ops → Newsletters (`/admin/newsletters`). `POST /api/admin/weekly-newsletter/generate`. Transport: SMTP / Resend / Apprise only.
 - **Current behavior.** `build_member_newsletter` already runs new-this-week titles through `specific_bridge` / `watched_library_rows`. No why → title omitted. Empty reason block is the honest sentence in XC-01. House letter (`weekly_letter.py`, kind `digest`) is a different artifact (unwatched hours, dead weight, disk) — not For you.
 - **Desired behavior.** Keep the bridge gate. Each recommended title’s body line **is** `explanation.sentence` after XC-02 (show name, not episode title as watched work). Availability: in-library Play only when a `rating_key` exists; otherwise omit or mark requestable. Recently added ≠ premiered.
-- **Honesty gate.** No seed → no recommendation paragraph. No Netflix. No Wikipedia glue. iPad Safari sticky-bar / footer footgun stays documented in the Automat runbook — do not “fix” mail by adding a second send path.
+- **Honesty gate.** No seed → no recommendation paragraph. No Netflix. No Wikipedia glue. iPad Safari sticky-bar / footer footgun stays documented in the maintainer host runbook — do not “fix” mail by adding a second send path.
 - **Data it already has.** Digest new-this-week; watch ledger; XC-01 builder.
 - **Data it would need.** None beyond XC-01/XC-02.
 - **Success.** Generated letter for a member who finished *House* contains either a bridge sentence naming *House (2004)* and a plot/crew/collection link, or the empty honest block — never *“an ordinary people”* and never *Not Cancer* as a watched title.
@@ -699,7 +699,7 @@ Not on MCP: `find_similar_titles`, `list_relations`, `walk_relations`, `titles_b
 - **Honesty gate.** Do not invent Unknown Airing as a real title. Do not attach or rebuild a Plex tuner. Flex stays flex.
 - **Data it already has.** `live_lineup.json`; Guide now/next helpers.
 - **Data it would need.** A thin MCP wrap of the native guide read.
-- **Success.** Tool on a running Automat lineup names the real now title for channel 101. With the file removed, `lineup_missing` — no synthetic programmes.
+- **Success.** Tool on a running the maintainer host lineup names the real now title for channel 101. With the file removed, `lineup_missing` — no synthetic programmes.
 - **Out of scope.** MCP publish/shuffle. HDHomeRun. 2×.
 - **Depends on / unblocks.** LV-01 (pool notice), LV-02 (flex flag).
 
@@ -714,9 +714,9 @@ Operators of the product who also change it. Delight them as operators, not as a
 - **Persona.** Cursor / repo agent.
 - **Job / situation.** Implementing from this file or PRODUCT.
 - **Current behavior.** PRODUCT / HELP / MEDIA_INTELLIGENCE tell the 1.37.59 story. This file no longer presents Phases 3–6 as current work.
-- **Desired behavior.** Agents do not resurrect Tunarr, guest tour, Phase 6 gift queue, IdleScheduler rewrite, or Postgres. LAN `:8788` is version truth; `projectionist.automat.vip` is not. QA UI on `:8792` only.
-- **Honesty gate.** Do not treat CDN/tunnels as version. Do not stop smartmap `:8790` or prod `:8788` for QA.
-- **Data it already has.** PRODUCT, AUTOMAT, AGENTS.md.
+- **Desired behavior.** Agents do not resurrect Tunarr, guest tour, Phase 6 gift queue, IdleScheduler rewrite, or Postgres. LAN `:8788` is version truth; `<public-hostname>` is not. QA UI on `:8792` only.
+- **Honesty gate.** Do not treat CDN/tunnels as version. Do not stop the `:8790` app or prod `:8788` for QA.
+- **Data it already has.** PRODUCT, ops/HOST, AGENTS.md.
 - **Data it would need.** None.
 - **Success.** A PR spawned from this wishlist does not add Tunarr orchestration, HDHomeRun attach, or a gift-queue table.
 - **Out of scope.** New in-app chat voices as a “delight program.”
@@ -746,13 +746,13 @@ A note that cannot be specified against real code/data stays here: question, evi
 ### RS-01 Closed-loop miss → staged augmentation
 
 - **Question.** Should `kinship_miss` ever auto-promote into staged augmentations (MEDIA_INTELLIGENCE “next horizon”), or is idle prefer (1.37.57) enough?
-- **Evidence.** After CA-02 exists: miss hit_counts vs how often idle annotation actually fills More Like This within 24h on Automat. Owner time spent on empty shelves Mondays.
+- **Evidence.** After CA-02 exists: miss hit_counts vs how often idle annotation actually fills More Like This within 24h on the maintainer host. Owner time spent on empty shelves Mondays.
 - **Decision unlocked.** Whether to schedule closed-loop work. Default until then: **no**. Not an IdleScheduler rewrite.
 
 ### RS-02 Episode knowledge graph
 
 - **Question.** After XC-02, is show+episode overlay still too coarse for TV For you (peers matching the wrong episode story)?
-- **Evidence.** Sample 20 Automat episode completions: overlay peers vs owner judgment. Count false peers caused by show-level plot remaining in `plot_blob`.
+- **Evidence.** Sample 20 the maintainer host episode completions: overlay peers vs owner judgment. Count false peers caused by show-level plot remaining in `plot_blob`.
 - **Decision unlocked.** Per-episode embeddings / `item_neighbors` (MEDIA_INTELLIGENCE parked). Default: **do not build** until XC-02 ships and still fails.
 
 ### RS-03 Mood chips over MCP
@@ -764,7 +764,7 @@ A note that cannot be specified against real code/data stays here: question, evi
 ### RS-04 Does this house use Lobby `:8791`?
 
 - **Question.** Is the kiosk on in daily use?
-- **Evidence.** Owner confirmation; whether `:8791` is up on Automat; whether anyone looks at it.
+- **Evidence.** Owner confirmation; whether `:8791` is up on the maintainer host; whether anyone looks at it.
 - **Decision unlocked.** If no, LB-01 stays “don’t lie” only — no For you-idle. PRODUCT already parks a polish campaign.
 
 ### RS-05 Watch together without a session poll
@@ -856,4 +856,4 @@ Older Cursor plans `persona_delight_top_10_a8ebd6a0` and `unified_gaps_and_delig
 - [MCP.md](MCP.md) — dual keys, tool list, H3 confirm scope
 - [HELP.md](HELP.md) — household + owner how-to
 - [DESIGN.md](DESIGN.md) — product principles
-- [docs/ops/AUTOMAT.md](ops/AUTOMAT.md) — prod `:8788`, smartmap `:8790`, QA `:8792`
+- [docs/ops/HOST.md](ops/HOST.md) — prod `:8788`, the `:8790` app, QA `:8792`

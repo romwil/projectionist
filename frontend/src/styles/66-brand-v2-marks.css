@@ -1,0 +1,289 @@
+/* Brand v2 marks, lockup, blueprint projector illustration, and living motion.
+   Source of truth: design/specs/brand.md ("Update 2026-12-09") and
+   design/boards/brand/tokens-specimens.html (§04). */
+
+/* ---- Top-bar lockup & auth wordmark ---- */
+.shell-brand {
+  gap: 10px;
+}
+
+.shell-brand .brand-mark,
+.shell-brand .projectionist-brand-lamp {
+  width: 28px;
+  height: 28px;
+  font-size: 28px;
+  line-height: 1;
+}
+
+.shell-brand .projectionist-brand-wordmark {
+  font-family: var(--pj-font-display);
+  font-weight: 700;
+  font-size: 26px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+/* Wordmark drops under 600 px wide, leaving the 28 px stacked-reels mark. */
+@media (max-width: 599.98px) {
+  .shell-brand .projectionist-brand-wordmark {
+    display: none;
+  }
+}
+
+.au-wm {
+  font-family: var(--pj-font-display);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+/* ---- Stacked-reels marks (BrandLamp = mark-small.svg, BrandProjector = mark.svg) ---- */
+.brand-lamp-svg .brand-ink {
+  fill: var(--pj-text, #efe6da);
+}
+
+.brand-lamp-svg .brand-cut {
+  fill: var(--pj-bg, #15110e);
+}
+
+.brand-lamp-svg .brand-stroke {
+  stroke: var(--pj-text, #efe6da);
+}
+
+.brand-lamp-svg .lensring,
+.brand-lamp-svg .bm-lamp {
+  fill: var(--pj-accent, #ff843d);
+}
+
+.brand-lamp-svg .brand-beam-path {
+  fill: var(--pj-accent, #ff843d);
+  opacity: 0.7;
+}
+
+.brand-lamp-svg.is-error .lensring,
+.brand-lamp-svg.is-error .bm-lamp {
+  fill: var(--pj-err, var(--danger));
+}
+
+.brand-lamp-svg.brand-mark-static .fx-lamp,
+.brand-lamp-svg.brand-mark-static .fx-beam {
+  animation: none !important;
+}
+
+/* ---- Blueprint booth projector hero illustration ---- */
+.projector-illustration .brand-illustration {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.projector-illustration .brand-illustration .s05 {
+  stroke: var(--pj-text, #efe6da);
+  stroke-width: 0.6;
+  fill: none;
+}
+
+.projector-illustration .brand-illustration .s1 {
+  stroke: var(--pj-text, #efe6da);
+  stroke-width: 1.1;
+  fill: none;
+}
+
+.projector-illustration .brand-illustration .s15 {
+  stroke: var(--pj-text, #efe6da);
+  stroke-width: 1.6;
+  fill: none;
+}
+
+.projector-illustration .brand-illustration .s2 {
+  stroke: var(--pj-text, #efe6da);
+  stroke-width: 2.2;
+  fill: none;
+}
+
+.projector-illustration .brand-illustration .fb {
+  fill: var(--pj-bg, #15110e);
+}
+
+.projector-illustration .brand-illustration .op5 {
+  opacity: 0.55;
+}
+
+.projector-illustration .brand-illustration .cl {
+  stroke: var(--pj-text, #efe6da);
+  stroke-width: 0.6;
+  fill: none;
+  opacity: 0.55;
+  stroke-dasharray: 14 4 2 4;
+}
+
+/* Auth / sign-in scale weight (tokens-specimens.html §04) */
+.projector-illustration.auth .brand-illustration .s05 {
+  display: none;
+}
+
+.projector-illustration.auth .brand-illustration .ht {
+  opacity: 0.22;
+}
+
+.projector-illustration.auth .brand-illustration .s2 {
+  stroke-width: 3;
+}
+
+.projector-illustration.auth .brand-illustration .s15 {
+  stroke-width: 2.1;
+}
+
+.projector-illustration.auth .brand-illustration .s1 {
+  stroke-width: 1.4;
+}
+
+.projector-illustration.auth .brand-illustration .cl {
+  opacity: 0.3;
+}
+
+/* ---- Living reels, film feed, and lamp motion ---- */
+@keyframes pj-reel-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes pj-film-feed {
+  to {
+    stroke-dashoffset: -22;
+  }
+}
+
+/* Reels turn at idle pace (40 s top, 28 s bottom) on >= 48 px marks and hero art. */
+.projector-illustration .reel,
+.brand-projector .reel {
+  animation: pj-reel-spin var(--pj-reel-idle, 40s) linear infinite;
+}
+
+.projector-illustration .reel-bot,
+.brand-projector .reel-bot {
+  animation-duration: calc(var(--pj-reel-idle, 40s) * 0.7);
+}
+
+/* Film path feeds through the gate at idle pace (4 s). */
+.projector-illustration .film {
+  animation: pj-film-feed var(--pj-film, 4s) linear infinite;
+}
+
+/* Lamp sputter on hero blueprint projector; auth keeps strike-then-sputter. */
+.projector-illustration .fx-lamp {
+  animation: fx-lamp-sputter var(--pj-lamp-sputter, 7.3s) linear var(--pj-lamp-strike, 1300ms) infinite;
+}
+
+.projector-illustration .fx-beam {
+  animation: fx-beam-sputter var(--pj-lamp-sputter, 7.3s) linear var(--pj-lamp-strike, 1300ms) infinite;
+}
+
+.projector-illustration.auth .fx-lamp,
+.au-art .projector-illustration .fx-lamp {
+  animation:
+    fx-strike var(--pj-lamp-strike, 1300ms) linear both,
+    fx-lamp-sputter var(--pj-lamp-sputter, 7.3s) linear var(--pj-lamp-strike, 1300ms) infinite;
+}
+
+.projector-illustration.auth .fx-beam,
+.au-art .projector-illustration .fx-beam {
+  animation:
+    fx-strike var(--pj-lamp-strike, 1300ms) linear both,
+    fx-beam-sputter var(--pj-lamp-sputter, 7.3s) linear var(--pj-lamp-strike, 1300ms) infinite;
+}
+
+.au-art--error .projector-illustration .fx-lamp,
+.au-art--error .projector-illustration .fx-beam {
+  animation: none;
+}
+
+.au-art--error .projector-illustration .fx-beam {
+  opacity: 0.18;
+}
+
+/* Busy: real client-side activity running (BellMenu jobs/tasks or bulk progress). */
+html[data-busy="true"] .projector-illustration .reel,
+html[data-busy="true"] .brand-projector .reel {
+  animation-duration: var(--pj-reel-busy, 6s);
+}
+
+html[data-busy="true"] .projector-illustration .reel-bot,
+html[data-busy="true"] .brand-projector .reel-bot {
+  animation-duration: calc(var(--pj-reel-busy, 6s) * 0.7);
+}
+
+html[data-busy="true"] .projector-illustration .film {
+  animation-duration: var(--pj-film-busy, 0.9s);
+}
+
+/* Server unreachable / offline bar showing: lamp dims to 40%, reels & film still. */
+html[data-offline="true"] .brand-lamp-svg .fx-lamp,
+html[data-offline="true"] .brand-lamp-svg .fx-beam,
+html[data-offline="true"] .projector-illustration .fx-lamp,
+html[data-offline="true"] .projector-illustration .fx-beam,
+html[data-offline="true"] .back-soon-art .fx-lamp,
+html[data-offline="true"] .back-soon-art .fx-beam {
+  animation: none !important;
+  opacity: 0.4;
+}
+
+html[data-offline="true"] .projector-illustration .reel,
+html[data-offline="true"] .projector-illustration .film,
+html[data-offline="true"] .brand-projector .reel {
+  animation: none !important;
+}
+
+/* Playback warm-up screen placement (scoped here to stay parallel-safe with watch CSS). */
+.warmup-art .warmup-projector {
+  position: absolute;
+  right: 84px;
+  bottom: 120px;
+  width: 440px !important;
+  max-width: 42%;
+  opacity: 0.24;
+  pointer-events: none;
+}
+
+.warmup-art .warmup-projector .reel {
+  animation-duration: var(--pj-reel-busy, 6s);
+}
+
+.warmup-art .warmup-projector .reel-bot {
+  animation-duration: calc(var(--pj-reel-busy, 6s) * 0.7);
+}
+
+.warmup-art .warmup-projector .film {
+  animation-duration: var(--pj-film-busy, 0.9s);
+}
+
+.warmup-screen--page .warmup-art .warmup-projector {
+  right: -20px;
+  bottom: 72px;
+  width: 240px !important;
+  max-width: 65%;
+  opacity: 0.16;
+}
+
+.warmup-screen--still .warmup-art .warmup-projector .reel,
+.warmup-screen--still .warmup-art .warmup-projector .film,
+.warmup-screen--still .warmup-art .warmup-projector .fx-lamp,
+.warmup-screen--still .warmup-art .warmup-projector .fx-beam {
+  animation: none !important;
+}
+
+/* Reduced motion: every brand animation stops completely; lamp stays steady. */
+@media (prefers-reduced-motion: reduce) {
+  .brand-lamp-svg .fx-lamp,
+  .brand-lamp-svg .fx-beam,
+  .brand-projector .reel,
+  .projector-illustration .reel,
+  .projector-illustration .film,
+  .projector-illustration .fx-lamp,
+  .projector-illustration .fx-beam {
+    animation: none !important;
+  }
+}

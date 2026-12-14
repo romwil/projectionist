@@ -934,12 +934,33 @@ def publish_recipes(
             settings=settings,
             stats=stats,
         )
-        prog_body = programming_body_for_recipe(
-            recipe,
-            programs=programs,
-            pad_lineups=True,
-            max_flex_ms=max_flex_ms,
-        )
+        from projectionist.live_channels.lineup_client import LocalLineupClient
+
+        prog_body = None
+        if not programs and isinstance(client, LocalLineupClient):
+            from projectionist.live_channels.curator_channel import (
+                build_native_lineup_body,
+                resolve_native_programs_for_recipe,
+            )
+
+            native_programs = resolve_native_programs_for_recipe(recipe, settings=settings)
+            if native_programs:
+                programs = native_programs
+                stats["matched"] = len(native_programs)
+                stats["match_total"] = len(native_programs)
+                stats["full_run"] = recipe.source in {"show", "collection"}
+                prog_body = build_native_lineup_body(
+                    native_programs,
+                    programming_mode=recipe.programming_mode,
+                    max_flex_ms=max_flex_ms,
+                )
+        if prog_body is None:
+            prog_body = programming_body_for_recipe(
+                recipe,
+                programs=programs,
+                pad_lineups=True,
+                max_flex_ms=max_flex_ms,
+            )
         programming = (
             client.set_channel_programming(channel_id, prog_body)
             if prog_body is not None
@@ -1668,12 +1689,32 @@ def refill_channel_lineup(
         settings=settings,
         stats=stats,
     )
-    prog_body = programming_body_for_recipe(
-        recipe,
-        programs=programs,
-        pad_lineups=pad_lineups,
-        max_flex_ms=pad_flex_max_ms(settings),
-    )
+    from projectionist.live_channels.lineup_client import LocalLineupClient
+
+    prog_body = None
+    if not programs and isinstance(client, LocalLineupClient):
+        from projectionist.live_channels.curator_channel import (
+            build_native_lineup_body,
+            resolve_native_programs_for_recipe,
+        )
+
+        native_programs = resolve_native_programs_for_recipe(recipe, settings=settings)
+        if native_programs:
+            programs = native_programs
+            stats["matched"] = len(native_programs)
+            stats["match_total"] = len(native_programs)
+            prog_body = build_native_lineup_body(
+                native_programs,
+                programming_mode=recipe.programming_mode,
+                max_flex_ms=pad_flex_max_ms(settings) if pad_lineups else 0,
+            )
+    if prog_body is None:
+        prog_body = programming_body_for_recipe(
+            recipe,
+            programs=programs,
+            pad_lineups=pad_lineups,
+            max_flex_ms=pad_flex_max_ms(settings),
+        )
     programming = (
         client.set_channel_programming(cid, prog_body) if prog_body is not None else {}
     )

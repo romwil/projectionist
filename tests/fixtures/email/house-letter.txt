@@ -1,0 +1,22 @@
+PROJECTIONIST · 2026-W49
+
+A letter about the house
+The house watched 14 hours this week, most of it on weekends.
+
+14 hours watched · 3 members active · 6 new arrivals
+
+MOST WATCHED
+Sample Film One (1999) · 4 plays
+Sample Film Two (2004) · 3 plays
+
+STORAGE
+The library uses 62% of its disk, about 3 TB free.
+
+HEALTH
+✓ Library sync ran last night.
+! 2 open issues to look at. https://projectionist-sample/admin/health
+
+You turned on the weekly house letter. Change it in Admin → Ops → Newsletters.
+Open Projectionist: https://projectionist-sample/
+Email settings: https://projectionist-sample/settings/notifications
+Unsubscribe: https://projectionist-sample/api/mail/unsubscribe/sample-token

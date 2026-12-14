@@ -457,6 +457,32 @@ def _append_persona_consult_blocks(blocks: List[Dict[str, Any]], registry: ToolR
             blocks.append(block)
 
 
+def _append_action_result_blocks(blocks: List[Dict[str, Any]], registry: ToolRegistry) -> None:
+    """Surface structured curator tool outcomes as persisted ``action_result`` blocks."""
+    actions = getattr(registry, "action_results", None)
+    if not isinstance(actions, list) or not actions:
+        return
+    for action in actions:
+        if isinstance(action, Mapping) and action.get("type"):
+            blocks.append({"type": "action_result", "action": dict(action)})
+
+
+def _attach_action_results(
+    message: Dict[str, Any],
+    envelope: Dict[str, Any],
+    blocks: List[Dict[str, Any]],
+) -> None:
+    """Attach structured ``actions`` / ``action`` on both the message and outer payload."""
+    from projectionist.library.db._chat import extract_action_results_from_blocks
+
+    actions = extract_action_results_from_blocks(blocks)
+    if actions:
+        message["actions"] = actions
+        message["action"] = actions[0]
+        envelope["actions"] = actions
+        envelope["action"] = actions[0]
+
+
 def _sanitize_chat_blocks(blocks: List[Dict[str, Any]], registry: ToolRegistry) -> List[Dict[str, Any]]:
     """Persist and return member-safe message blocks without local media metadata."""
     return sanitize(blocks, audience="member", settings=registry.settings)
@@ -565,7 +591,13 @@ class CuratorAgent:
             session_id=session_id,
         )
 
-    async def run(self, session_id: str, user_message: str) -> Dict[str, Any]:
+    async def run(
+        self,
+        session_id: str,
+        user_message: str,
+        *,
+        page_context: Optional[Any] = None,
+    ) -> Dict[str, Any]:
         self.db.ensure_chat_session(session_id, self.lens_id, user_id=self.user_id)
         thread_persona_id = self.db.get_thread_persona_id(session_id)
         registry = self._registry(persona_id=thread_persona_id, session_id=session_id)
@@ -617,6 +649,8 @@ class CuratorAgent:
                     user_role=self.user_role,
                     is_youth=self.is_youth,
                     memory_paused=curator_memory_paused(self.settings, is_youth=self.is_youth),
+                    page_context=page_context,
+                    settings=self.settings,
                 ),
             }
         ]
@@ -756,6 +790,7 @@ class CuratorAgent:
                 blocks, registry, final_text=text, user_message=user_message
             )
         _append_persona_consult_blocks(blocks, registry)
+        _append_action_result_blocks(blocks, registry)
         _append_review_prompt_blocks(blocks, registry)
         _append_review_conflict_blocks(blocks, registry)
         _append_suggested_reply_block(blocks, registry)
@@ -773,18 +808,21 @@ class CuratorAgent:
         mark_persona_consults_promised(session_id, blocks)
         context_label = _sync_thread_context_label(self.db, session_id, registry.turn_audit_label)
 
-        return {
+        message_payload: Dict[str, Any] = {
+            "id": assistant_id,
+            "role": "assistant",
+            "blocks": blocks,
+            "lens_id": self.lens_id,
+        }
+        result_payload: Dict[str, Any] = {
             "session_id": session_id,
             "lens_id": self.lens_id,
-            "message": {
-                "id": assistant_id,
-                "role": "assistant",
-                "blocks": blocks,
-                "lens_id": self.lens_id,
-            },
+            "message": message_payload,
             "pending_tokens": registry.pending_tokens,
             "context_label": context_label,
         }
+        _attach_action_results(message_payload, result_payload, blocks)
+        return result_payload
 
 
 def _parse_tool_arguments(raw: Any) -> tuple[Dict[str, Any], Optional[str]]:
@@ -839,6 +877,7 @@ async def stream_agent(
     user_role: Optional[str] = None,
     persona_id: Optional[str] = None,
     is_youth: bool = False,
+    page_context: Optional[Any] = None,
 ) -> AsyncIterator[str]:
     """Stream agent responses with true token-by-token LLM streaming.
 
@@ -906,6 +945,8 @@ async def stream_agent(
                 user_role=user_role,
                 is_youth=is_youth,
                 memory_paused=curator_memory_paused(settings, is_youth=is_youth),
+                page_context=page_context,
+                settings=settings,
             ),
         },
     ]
@@ -1162,6 +1203,7 @@ async def stream_agent(
         )
 
     _append_persona_consult_blocks(blocks, registry)
+    _append_action_result_blocks(blocks, registry)
     _append_review_prompt_blocks(blocks, registry)
     _append_review_conflict_blocks(blocks, registry)
     _append_suggested_reply_block(blocks, registry)
@@ -1184,18 +1226,21 @@ async def stream_agent(
 
     mark_persona_consults_promised(session_id, blocks)
 
-    yield json.dumps({
+    stream_message: Dict[str, Any] = {
+        "id": assistant_id,
+        "role": "assistant",
+        "blocks": blocks,
+        "lens_id": resolved_lens,
+    }
+    done_payload: Dict[str, Any] = {
         "type": "done",
-        "message": {
-            "id": assistant_id,
-            "role": "assistant",
-            "blocks": blocks,
-            "lens_id": resolved_lens,
-        },
+        "message": stream_message,
         "pending_tokens": registry.pending_tokens,
         "lens_id": resolved_lens,
         "context_label": context_label,
-    }) + "\n"
+    }
+    _attach_action_results(stream_message, done_payload, blocks)
+    yield json.dumps(done_payload) + "\n"
 
 
 def _sync_thread_context_label(
@@ -1258,6 +1303,7 @@ async def _emit_buffered(
             blocks, registry, final_text=text, user_message=user_message
         )
     _append_persona_consult_blocks(blocks, registry)
+    _append_action_result_blocks(blocks, registry)
     _append_review_prompt_blocks(blocks, registry)
     _append_review_conflict_blocks(blocks, registry)
     _append_suggested_reply_block(blocks, registry)
@@ -1280,15 +1326,18 @@ async def _emit_buffered(
 
     mark_persona_consults_promised(session_id, blocks)
 
-    yield json.dumps({
+    buffered_message: Dict[str, Any] = {
+        "id": assistant_id,
+        "role": "assistant",
+        "blocks": blocks,
+        "lens_id": lens_id,
+    }
+    buffered_done: Dict[str, Any] = {
         "type": "done",
-        "message": {
-            "id": assistant_id,
-            "role": "assistant",
-            "blocks": blocks,
-            "lens_id": lens_id,
-        },
+        "message": buffered_message,
         "pending_tokens": registry.pending_tokens,
         "lens_id": lens_id,
         "context_label": context_label,
-    }) + "\n"
+    }
+    _attach_action_results(buffered_message, buffered_done, blocks)
+    yield json.dumps(buffered_done) + "\n"

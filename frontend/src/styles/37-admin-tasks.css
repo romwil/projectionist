@@ -1,0 +1,49 @@
+/* ── Admin → Tasks (design/boards/settings-admin/admin-tasks) ──────────── */
+.scheduled-tasks-table .scheduled-task-cell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.scheduled-tasks-table .scheduled-task-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--pj-r2);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 18px;
+}
+
+.scheduled-tasks-table .tone-error .scheduled-task-icon,
+.scheduled-tasks-table .scheduled-task-row:has(.kit-pill--err) .scheduled-task-icon {
+  color: var(--danger);
+}
+
+.scheduled-tasks-table .scheduled-task-name {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.scheduled-tasks-table .scheduled-task-meta {
+  font-family: var(--pj-font-mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.scheduled-tasks-table .scheduled-task-action {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.scheduled-tasks-table .scheduled-task-row {
+  cursor: pointer;
+}
+
+.scheduled-tasks-table .scheduled-task-row.is-selected td {
+  background: var(--accent-soft);
+}

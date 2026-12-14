@@ -10,6 +10,8 @@ import {
   feedPaginationSummary,
   formatTotalRuntimeMinutes,
   getExploreSectionConfig,
+  pagedFromUnpaged,
+  UNPAGED_FEED_MAX,
   normalizeFeed,
   normalizeMediaTypeFilter,
   normalizeMotifFacets,
@@ -360,4 +362,37 @@ test("ownerEmptyStateCta deep-links owners to Scheduled Tasks for cold caches", 
     ownerEmptyStateCta("No titles match the selected motifs.", { isOwner: true }),
     null,
   );
+});
+
+test("every Explore rail has a See all section", () => {
+  for (const id of [
+    "recently-added",
+    "recent-releases",
+    "continue-watching",
+    "for-you",
+    "unfinished",
+    "revisit-these",
+    "on-this-day",
+    "afterglow",
+  ]) {
+    assert.equal(getExploreSectionConfig(id)?.id, id, id);
+  }
+});
+
+test("pagedFromUnpaged loads the feed once and returns the requested page", async () => {
+  const calls = [];
+  const items = Array.from({ length: 30 }, (_, i) => ({ id: i }));
+  const load = pagedFromUnpaged(async (opts) => {
+    calls.push(opts);
+    return { items, note: "kept" };
+  });
+  const page2 = await load({ limit: 12, offset: 12 });
+  assert.deepEqual(calls, [{ limit: UNPAGED_FEED_MAX }]);
+  assert.deepEqual(page2.items.map((item) => item.id), [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]);
+  assert.equal(page2.total, 30);
+  assert.equal(page2.has_more, true);
+  assert.equal(page2.note, "kept");
+  const last = await load({ limit: 12, offset: 24 });
+  assert.equal(last.items.length, 6);
+  assert.equal(last.has_more, false);
 });

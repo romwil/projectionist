@@ -113,17 +113,39 @@ class PlaybackResolveTests(unittest.TestCase):
         self._tmpdir.cleanup()
 
     def test_movie_plays_as_is(self) -> None:
-        item = resolve_playable_item(self.db, "movie-1")
+        from projectionist.library.member_progress import record_progress
+
+        record_progress(self.db, "member-a", "movie-1", 10_000, 10_200_000)
+        item = resolve_playable_item(self.db, "movie-1", user_id="member-a")
         self.assertEqual(item["media_type"], "movie")
         self.assertEqual(item["rating_key"], "movie-1")
         self.assertEqual(item["view_offset_ms"], 10_000)
+        # The household column (10_000 in the fixture) is never another member's resume.
+        other = resolve_playable_item(self.db, "movie-1", user_id="member-b")
+        self.assertEqual(other["view_offset_ms"], 0)
 
     def test_show_resolves_to_on_deck_episode(self) -> None:
-        item = resolve_playable_item(self.db, "show-1")
+        from projectionist.library.member_progress import record_progress
+
+        record_progress(self.db, "member-a", "ep-2", 180_000, 3_600_000)
+        item = resolve_playable_item(self.db, "show-1", user_id="member-a")
         self.assertEqual(item["media_type"], "episode")
         self.assertEqual(item["rating_key"], "ep-2")
         self.assertEqual(item["title"], "The Detail")
         self.assertEqual(item["season"], 1)
+        self.assertEqual(item["view_offset_ms"], 180_000)
+        # Another member starts at their own first unfinished episode.
+        other = resolve_playable_item(self.db, "show-1", user_id="member-b")
+        self.assertEqual(other["rating_key"], "ep-1")
+        self.assertEqual(other["view_offset_ms"], 0)
+
+    def test_show_next_episode_follows_the_members_last_finished(self) -> None:
+        from projectionist.library.member_progress import record_progress
+
+        record_progress(self.db, "member-a", "ep-1", 3_500_000, 3_600_000)
+        item = resolve_playable_item(self.db, "show-1", user_id="member-a")
+        self.assertEqual(item["rating_key"], "ep-2")
+        self.assertEqual(item["view_offset_ms"], 0)
 
     def test_episode_key_plays_and_next_exists(self) -> None:
         item = resolve_playable_item(self.db, "ep-2")
@@ -174,11 +196,11 @@ class PlaylistRewriteTests(unittest.TestCase):
         out = rewrite_plex_hls_playlist(
             body,
             session_id="sess-9",
-            plex_base="http://10.10.1.9:32400",
+            plex_base="http://192.168.1.9:32400",
             playlist_path="video/session/base/index.m3u8",
         )
         self.assertIn("/api/library/playback/sess-9/", out)
-        self.assertNotIn("10.10.1.9", out)
+        self.assertNotIn("192.168.1.9", out)
 
     def test_relative_session_uri_resolves_under_universal(self) -> None:
         """Plex masters emit session/… relatives; bare index.m3u8 must not root them."""
@@ -246,7 +268,7 @@ class PlaylistRewriteTests(unittest.TestCase):
         session = PlaybackSession(
             session_id="sess-bw",
             user_id="owner",
-            rating_key="238445",
+            rating_key="900001",
             plex_base="http://plex.test:32400",
             token="tok",
             duration_ms=10_000,
@@ -301,7 +323,7 @@ class PlaylistRewriteTests(unittest.TestCase):
         session = PlaybackSession(
             session_id="sess-avg",
             user_id="owner",
-            rating_key="238445",
+            rating_key="900001",
             plex_base="http://plex.test:32400",
             token="tok",
             duration_ms=10_000,
@@ -659,6 +681,9 @@ class PlaybackStartMockTests(unittest.TestCase):
                 "duration_ms": 10_200_000,
             }
         )
+        from projectionist.library.member_progress import record_progress
+
+        record_progress(self.db, "owner", "movie-1", 180_000, 10_200_000)
         calls: list[str] = []
 
         def fake_fetch(url, **_kwargs):
@@ -677,7 +702,7 @@ class PlaybackStartMockTests(unittest.TestCase):
         self.assertTrue(any("offset=180&" in url for url in calls if "start.m3u8" in url))
 
     def test_a_4k_start_is_not_cut_off_at_thirty_seconds(self) -> None:
-        """Mulholland Drive's HEVC software transcode exceeded the 30s urlopen
+        """Example HEVC Film's HEVC software transcode exceeded the 30s urlopen
         and the start returned 502 timed out. The same limit is in 1.43.1.
         """
         settings = Settings(plex_url="http://plex.test:32400", plex_token="server-token")

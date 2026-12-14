@@ -8,6 +8,8 @@ from typing import Any, Dict, List, Optional
 from projectionist.config_store import Settings
 from projectionist.invites import create_household_invite
 from projectionist.library.db import Database
+from projectionist.mail.kit.build import notice_email
+from projectionist.mail.links import front_door
 from projectionist.notifications.service import deliver_notification
 
 logger = logging.getLogger(__name__)
@@ -45,6 +47,20 @@ def notify_owners_of_access_request(
                     },
                     related_id=str(request_row["id"]),
                     email_subject=f"Access request from {name}",
+                    render=lambda owner=owner: notice_email(
+                        db,
+                        settings,
+                        owner,
+                        kind="access-request",
+                        subject=f"Access request from {name}",
+                        eyebrow="Access request",
+                        headline=f"{name} asked to join your household",
+                        sentence=str(request_row.get("message") or "").strip() or f"{name} would like an invite.",
+                        facts=[("Email", str(request_row["email"]))] if request_row.get("email") else [],
+                        button_label="Review the request",
+                        button_url=front_door(settings, "/admin/household"),
+                        why="You are an owner of this household.",
+                    ),
                 )
             )
         except Exception:  # noqa: BLE001

@@ -140,7 +140,7 @@ export default function ConfirmModal({
 
   return createPortal(
     <div
-      className="recommend-modal-backdrop"
+      className="recommend-modal-backdrop confirm-modal-backdrop"
       data-testid="confirm-modal"
       onClick={onCancel}
     >
@@ -155,7 +155,9 @@ export default function ConfirmModal({
       >
         <header className="recommend-modal-header">
           <div>
-            <h2 id={titleId}>{title}</h2>
+            <h2 id={titleId} className="confirm-modal-title">
+              {title}
+            </h2>
           </div>
         </header>
         {body ? (
@@ -186,10 +188,10 @@ export default function ConfirmModal({
             />
           </label>
         ) : null}
-        <div className="recommend-modal-actions">
+        <div className="recommend-modal-actions confirm-modal-actions">
           <button
             type="button"
-            className="ghost"
+            className="ghost confirm-modal-secondary"
             data-testid="confirm-modal-cancel"
             onClick={onCancel}
           >
@@ -197,7 +199,7 @@ export default function ConfirmModal({
           </button>
           <button
             type="button"
-            className={danger ? "primary danger" : "primary"}
+            className={danger ? "primary danger confirm-modal-primary" : "primary confirm-modal-primary"}
             data-testid="confirm-modal-confirm"
             disabled={!promptReady}
             onClick={handleConfirm}

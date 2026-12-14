@@ -163,7 +163,7 @@ class AudioTranscodeTests(unittest.TestCase):
                 seen["cmd"] = list(cmd)
                 Path(cwd, "stream.m3u8").write_text("#EXTM3U\n#EXT-X-ENDLIST\n", encoding="utf-8")
 
-            session = self._open(asset, chrome, runner, title="30 Days of Night")
+            session = self._open(asset, chrome, runner, title="Example Stall Film")
             args = _ffmpeg_args(list(seen["cmd"]))
             playlist = args[args.index("-hls_playlist_type") + 1]
             self.assertEqual(playlist, "event")
@@ -212,7 +212,7 @@ class AudioTranscodeTests(unittest.TestCase):
             media = Path(tmp) / "film.mkv"
             media.write_bytes(b"mkv")
             asset = _asset("hevc", "dts", level="186", bit_depth=10)
-            asset.rating_key = "134335"
+            asset.rating_key = "900002"
             asset.local_path = str(media)
             seen: dict[str, object] = {}
 
@@ -220,7 +220,7 @@ class AudioTranscodeTests(unittest.TestCase):
                 seen["cmd"] = list(cmd)
                 Path(cwd, "stream.m3u8").write_text("#EXTM3U\n#EXT-X-ENDLIST\n", encoding="utf-8")
 
-            session = self._open(asset, SAFARI, runner, title="Mulholland Drive")
+            session = self._open(asset, SAFARI, runner, title="Example HEVC Film")
             joined = " ".join(_ffmpeg_args(list(seen["cmd"])))
             self.assertEqual(session.plan, "try")
             self.assertTrue(session.playable)
@@ -233,7 +233,7 @@ class AudioTranscodeTests(unittest.TestCase):
 
             record_first_frame(
                 Path(tmp),
-                rating_key="134335",
+                rating_key="900002",
                 profile_id=SAFARI.id,
                 arrived=False,
             )
@@ -242,7 +242,7 @@ class AudioTranscodeTests(unittest.TestCase):
                 del cmd, cwd
                 raise AssertionError("a remembered miss must not start another audio transcode")
 
-            again = self._open(asset, SAFARI, refused, title="Mulholland Drive")
+            again = self._open(asset, SAFARI, refused, title="Example HEVC Film")
             self.assertEqual(again.plan, "source-transcode")
             self.assertFalse(again.playable)
             self.assertEqual(again.master_url(), "")

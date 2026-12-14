@@ -124,7 +124,7 @@ def install_fixture_library(db: Any, data_dir: Path) -> int:
         key = str(entry.get("rating_key") or "").strip()
         if key not in source._titles:
             raise FixtureMediaError("Fixture catalog title failed the file check")
-        duration_s = int(catalog.get("duration_s") or 0)
+        duration_s = int(entry.get("duration_s") or catalog.get("duration_s") or 0)
         db.upsert_library_item(
             {
                 "rating_key": key,

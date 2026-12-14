@@ -452,11 +452,11 @@
     "segments": [
       {
         "id": "current",
-        "label": "Current conditions"
+        "label": "Right now"
       },
       {
         "id": "overview",
-        "label": "The overview"
+        "label": "The day ahead"
       },
       {
         "id": "hourly",
@@ -464,7 +464,7 @@
       },
       {
         "id": "five_day",
-        "label": "5-day forecast"
+        "label": "5-day outlook"
       },
       {
         "id": "almanac",
@@ -472,7 +472,7 @@
       },
       {
         "id": "seasonal",
-        "label": "Seasonal"
+        "label": "The season"
       }
     ],
     "voiceover": "Here in your area, it's partly cloudy right now at 45 degrees. It feels like 39. Wind SW at 11 miles an hour."

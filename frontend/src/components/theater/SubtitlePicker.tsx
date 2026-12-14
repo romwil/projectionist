@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
 import {
   formatSubtitleDelay,
+  formatSubtitleSource,
   stepSubtitleDelay,
   SUBTITLE_BURN_IN_NOTE,
   SUBTITLE_DELAY_STEP_SEC,
 } from "../../lib/subtitleCues.js";
+import { useHoldRepeatDelay } from "./useHoldRepeatDelay";
 
 export type SubtitleTrack = {
   index: number | string;
@@ -19,6 +21,11 @@ export type SubtitleTrack = {
   unavailableReason?: string;
   selected?: boolean;
   forced?: boolean;
+  source?: string;
+  hashMatch?: boolean;
+  hash_match?: boolean;
+  fpsAdjusted?: number | null;
+  fps_adjusted?: number | null;
 };
 
 export type SubtitlePickerProps = {
@@ -62,6 +69,7 @@ export default function SubtitlePicker({
   const burnIn = Array.isArray(burnInTracks) ? burnInTracks : [];
   const burnInActive = Boolean(burnIn.find((track) => track.index === activeId));
   const showSync = activeId !== -1 && !burnInActive && typeof onDelayChange === "function";
+  const { bindStepButton } = useHoldRepeatDelay(delaySec, onDelayChange, showSync, stepSubtitleDelay);
   const hasChoices = pickable.length + burnIn.length > 0;
   const burnInNote = burnIn.length ? SUBTITLE_BURN_IN_NOTE : "";
   return (
@@ -75,17 +83,21 @@ export default function SubtitlePicker({
         Off
       </button>
       {leading}
-      {pickable.map((track) => (
-        <button
-          key={track.index}
-          type="button"
-          className={`ghost live-cc-option${activeId === track.index ? " is-active" : ""}`}
-          onClick={() => onSelect?.(track)}
-          data-testid={`${testId}-track`}
-        >
-          {track.label}
-        </button>
-      ))}
+      {pickable.map((track) => {
+        const provenance = formatSubtitleSource(track);
+        return (
+          <button
+            key={track.index}
+            type="button"
+            className={`ghost live-cc-option${activeId === track.index ? " is-active" : ""}`}
+            onClick={() => onSelect?.(track)}
+            title={provenance.title || undefined}
+            data-testid={`${testId}-track`}
+          >
+            {track.label}
+          </button>
+        );
+      })}
       {burnIn.map((track) => (
         <button
           key={track.index}
@@ -102,17 +114,17 @@ export default function SubtitlePicker({
           <button
             type="button"
             className="ghost live-cc-option"
-            onClick={() => onDelayChange(stepSubtitleDelay(delaySec, -SUBTITLE_DELAY_STEP_SEC))}
+            {...bindStepButton(-SUBTITLE_DELAY_STEP_SEC)}
             aria-label="Show subtitles earlier"
             data-testid={`${testId}-sync-earlier`}
           >
             ◂
           </button>
-          <span className="subtitle-sync-value">{formatSubtitleDelay(delaySec)}</span>
+          <span className="subtitle-sync-value" aria-live="polite">{formatSubtitleDelay(delaySec)}</span>
           <button
             type="button"
             className="ghost live-cc-option"
-            onClick={() => onDelayChange(stepSubtitleDelay(delaySec, SUBTITLE_DELAY_STEP_SEC))}
+            {...bindStepButton(SUBTITLE_DELAY_STEP_SEC)}
             aria-label="Show subtitles later"
             data-testid={`${testId}-sync-later`}
           >

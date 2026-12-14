@@ -1,70 +1,112 @@
+import { useId, type KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { useFocusTrap } from "../hooks/useFocusTrap";
-
-const SHORTCUTS = [
-  { keys: "/", description: "Focus the composer" },
-  { keys: "Enter", description: "Send the message" },
-  { keys: "Shift + Enter", description: "Insert a newline" },
-  { keys: "⌘/Ctrl + N", description: "Start a new conversation" },
-  { keys: "Esc", description: "Close the title results overlay" },
-  { keys: "?", description: "Show this keyboard shortcut help" },
-];
+import ShortcutsTable from "./ShortcutsTable";
 
 type KeyboardHelpModalProps = {
   open?: boolean;
-  onClose?: (...args: any[]) => void;
-  plexCollectionsEnabled?: boolean;
+  onClose?: () => void;
 };
 
-export default function KeyboardHelpModal({
-  open,
-  onClose,
-  plexCollectionsEnabled = false,
-}: KeyboardHelpModalProps) {
-  // A11Y-009: focus moves in on open, Tab cycles inside, Escape closes, and
-  // focus returns to whatever opened it (the `?` shortcut / help trigger).
-  const dialogRef = useFocusTrap<HTMLDivElement>({ open: Boolean(open), onClose });
+/**
+ * Global `?` keyboard shortcuts dialog.
+ * Styled to the 11g system dialog kit and rendered from the single-source-of-truth
+ * `shortcutsKeymap.ts` table via `ShortcutsTable`.
+ */
+export default function KeyboardHelpModal({ open = false, onClose }: KeyboardHelpModalProps) {
+  const titleId = useId();
+  const descId = useId();
+  const dialogRef = useFocusTrap<HTMLDivElement>({
+    open: Boolean(open),
+    onClose,
+  });
 
-  if (!open) return null;
+  if (!open || typeof document === "undefined") return null;
 
-  return (
-    <div className="keyboard-help-backdrop" data-testid="keyboard-help-modal" onClick={onClose}>
+  function handlePanelKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    // Keep transport keys (Space/K/arrows) pressed inside the dialog from leaking
+    // to a background player listener.
+    if (event.key !== "Escape" && event.key !== "Tab") {
+      event.stopPropagation();
+    }
+  }
+
+  return createPortal(
+    <div
+      className="kh-backdrop"
+      data-testid="keyboard-help-modal"
+      role="presentation"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose?.();
+      }}
+    >
       <div
         ref={dialogRef}
         tabIndex={-1}
-        className="keyboard-help-panel"
+        className="kh-dialog"
         role="dialog"
         aria-modal="true"
-        aria-labelledby="keyboard-help-title"
+        aria-labelledby={titleId}
+        aria-describedby={descId}
+        onKeyDown={handlePanelKeyDown}
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="keyboard-help-header">
-          <h2 id="keyboard-help-title">Keyboard shortcuts</h2>
-          <button type="button" className="ghost keyboard-help-close" onClick={onClose} aria-label="Close">
-            ✕
+        <header className="kh-header">
+          <div>
+            <h2 id={titleId} className="kh-title">
+              Keyboard shortcuts
+            </h2>
+            <p id={descId} className="kh-subtitle">
+              Press <kbd className="hp-kbd">?</kbd> anywhere to open this list, or{" "}
+              <kbd className="hp-kbd">Esc</kbd> to close.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="kh-close"
+            onClick={onClose}
+            aria-label="Close keyboard shortcuts"
+            data-testid="keyboard-help-close"
+          >
+            <span className="material-symbols-outlined" aria-hidden="true">
+              close
+            </span>
           </button>
+        </header>
+
+        <div
+          className="kh-body"
+          tabIndex={0}
+          role="region"
+          aria-label="Keyboard shortcuts list"
+        >
+          <ShortcutsTable compact headingLevel="h3" />
         </div>
-        <ul className="keyboard-help-list">
-          {SHORTCUTS.map((entry) => (
-            <li key={entry.keys}>
-              <kbd>{entry.keys}</kbd>
-              <span>{entry.description}</span>
-            </li>
-          ))}
-        </ul>
-        <p className="keyboard-help-footnote">
-          Slash commands: `/help`, `/stats`, `/sync`, `/purge`{plexCollectionsEnabled ? ", `/collections`" : ""}
-        </p>
-        <p className="keyboard-help-footnote keyboard-help-privacy">
-          <Link to="/help" data-testid="keyboard-help-guide-link">
-            Help guide
+
+        <footer className="kh-footer">
+          <Link
+            to="/help#keyboard-shortcuts"
+            className="kh-footer-link"
+            data-testid="keyboard-help-guide-link"
+            onClick={onClose}
+          >
+            Open Help &amp; shortcuts
           </Link>
-          {" · "}
-          <Link to="/privacy" data-testid="keyboard-help-privacy-link">
-            Privacy &amp; data use
+          <span className="kh-footer-sep" aria-hidden="true">
+            ·
+          </span>
+          <Link
+            to="/privacy"
+            className="kh-footer-link"
+            data-testid="keyboard-help-privacy-link"
+            onClick={onClose}
+          >
+            Privacy &amp; your data
           </Link>
-        </p>
+        </footer>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

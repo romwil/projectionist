@@ -1,6 +1,9 @@
-/** /join copy (GRO-009): say how this invite signs in, and never mention Plex when Plex is off. */
+/** /join helpers & copy (GRO-009, 11h Join onboarding). */
+
+import type { JoinInviteInfo, PublicCurator } from "../api/client";
 
 export type JoinMethods = { plex: boolean; oidc: boolean; local: boolean };
+export type JoinStep = 1 | 2 | 3;
 
 export function joinMethods(installMethods: string[], inviteMethods: string[] | undefined): JoinMethods {
   const allowed = inviteMethods || [];
@@ -48,4 +51,55 @@ export function joinLede({
   }
   if (methods.local) return "Choose a username and password to join.";
   return "This invite has no sign-in method turned on. Ask the person who invited you.";
+}
+
+/** Pick the initial curator ID from the invite (locked for Youth) or roster default. */
+export function resolveInitialCuratorId({
+  invite,
+  curators,
+  defaultCuratorId,
+  defaultYouthCuratorId,
+}: {
+  invite: Pick<JoinInviteInfo, "is_youth" | "curator_id" | "curator"> | null;
+  curators: Pick<PublicCurator, "id" | "youth_friendly">[];
+  defaultCuratorId?: string;
+  defaultYouthCuratorId?: string;
+}): string {
+  const fromInvite = (invite?.curator_id || invite?.curator?.id || "").trim();
+  if (invite?.is_youth) {
+    if (fromInvite) return fromInvite;
+    if (defaultYouthCuratorId) return defaultYouthCuratorId;
+    const firstYouth = curators.find((c) => c.youth_friendly);
+    return firstYouth?.id || "enthusiastic-scout";
+  }
+  if (fromInvite && curators.some((c) => c.id === fromInvite)) {
+    return fromInvite;
+  }
+  if (defaultCuratorId && curators.some((c) => c.id === defaultCuratorId)) {
+    return defaultCuratorId;
+  }
+  return curators[0]?.id || defaultCuratorId || "classic-curator";
+}
+
+/** Short human-readable invite expiry date, or empty string if missing. */
+export function formatInviteExpiry(expiresAt: number | null | undefined): string {
+  if (typeof expiresAt !== "number" || !Number.isFinite(expiresAt) || expiresAt <= 0) {
+    return "";
+  }
+  const date = new Date(expiresAt * 1000);
+  if (Number.isNaN(date.getTime())) return "";
+  try {
+    return new Intl.DateTimeFormat("en-US", {
+      month: "short",
+      day: "numeric",
+    }).format(date);
+  } catch {
+    return "";
+  }
+}
+
+export function joinStepLabel(step: JoinStep, isYouth: boolean): string {
+  if (step === 1) return isYouth ? "Your account" : "Pick your curator";
+  if (step === 2) return "Sign in";
+  return "Ready";
 }

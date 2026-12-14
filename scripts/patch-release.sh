@@ -356,7 +356,7 @@ Dot release ${TARGET_VERSION} — tree prep done. Ship checklist:
   □ When user asks to ship:
       1. ./scripts/docker-release.sh ${TARGET_VERSION}
       2. Merge PR → main → docker-release.sh creates v${TARGET_VERSION} after the changelog heading check → gh release create
-      3. CA proof: pull Hub tag (Path B) — not Automat host build (Path A)
+      3. CA proof: pull Hub tag (Path B) — not a host build (Path A)
       4. Prod if asked: cd …/appdata/projectionist && ./rollout.sh ${TARGET_VERSION}
       5. Spin down projectionist-qa (:8790) unless QA campaign active
 

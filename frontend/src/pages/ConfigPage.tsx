@@ -96,7 +96,10 @@ const SECTION_TITLES: Record<string, string> = {
 };
 
 const SECTION_LEADS: Record<string, string> = {
-  libraries: "Sync, Arr jobs, repair, and Plex mapping in one hub.",
+  overview: "What needs you, and how the household is doing.",
+  connections: "The services Projectionist talks to. Keys are stored encrypted and never shown again.",
+  libraries: "Which Plex libraries Projectionist uses, and how to keep them tidy.",
+  household: "Everyone in the household, their curator, and what they can see.",
   advanced: "Integrations & keys",
 };
 
@@ -844,6 +847,13 @@ export default function ConfigPage() {
     setSettings((prev: JsParam) => ({
       ...prev,
       tunarr: { ...(prev?.tunarr || {}), ...patch },
+    }));
+  }
+
+  function updateLiveSettings(patch: JsParam) {
+    setSettings((prev: JsParam) => ({
+      ...prev,
+      live: { ...(prev?.live || {}), ...patch },
     }));
   }
 
@@ -2117,6 +2127,7 @@ export default function ConfigPage() {
             settings={settings}
             sections={sections}
             featureFlags={featureFlags}
+            appVersion={appVersion}
             setShowWizard={setShowWizard}
             handleExportMyTaste={handleExportMyTaste}
             exportingTaste={exportingTaste}
@@ -2223,6 +2234,7 @@ export default function ConfigPage() {
             settings={settings}
             persistSettings={persistSettings}
             updateTunarrSettings={updateTunarrSettings}
+            updateLiveSettings={updateLiveSettings}
             updateFeatureFlags={updateFeatureFlags}
             setSettings={setSettings}
             testing={testing}

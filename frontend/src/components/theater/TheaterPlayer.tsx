@@ -3,6 +3,7 @@ import Hls from "hls.js";
 import type { ErrorData } from "hls.js";
 import { LIVE_STALL_ESCALATE_MS, LIVE_STALL_NOTICE_MS } from "../../lib/liveChannels.js";
 import { FOCUSABLE_SELECTOR } from "../../lib/focusContract";
+import { isEditableShortcutTarget } from "../../lib/shortcutsKeymap";
 import BufferingIndicator from "./BufferingIndicator";
 import TuningInterstitial from "./TuningInterstitial";
 import {
@@ -495,6 +496,7 @@ export default function TheaterPlayer({
     let hlsAttached = false;
     let attachTimer: ReturnType<typeof setTimeout> | null = null;
     let stallTimer: ReturnType<typeof setTimeout> | null = null;
+    let cleanupNativeHls: (() => void) | null = null;
     ignoreMediaPauseRef.current = true;
     onStatusRef.current?.("loading");
 
@@ -590,7 +592,8 @@ export default function TheaterPlayer({
         if (handled) return;
         if (!data.fatal) return;
         if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-          hls.startLoad();
+          const resumeAt = Number.isFinite(video.currentTime) && video.currentTime > 0 ? video.currentTime : undefined;
+          hls.startLoad(resumeAt);
           return;
         }
         if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
@@ -650,8 +653,21 @@ export default function TheaterPlayer({
       attachHls();
     } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
       ignoreMediaPauseRef.current = true;
-      video.src = src;
-      video.addEventListener("loadedmetadata", () => {
+      const onNativeFirstPlaying = () => {
+        video.removeEventListener("playing", onNativeFirstPlaying);
+        if (destroyed) return;
+        const start = Number(startPositionRef.current);
+        if (startPositionRef.current != null && Number.isFinite(start) && start >= 0) {
+          if (video.currentTime - start > 1.5) {
+            try {
+              video.currentTime = start;
+            } catch {
+              // Best-effort clamp if Safari still refuses to seek.
+            }
+          }
+        }
+      };
+      const onNativeLoadedMetadata = () => {
         if (!destroyed) {
           // Native HLS (Safari) has no startPosition: seek before playing.
           const start = Number(startPositionRef.current);
@@ -667,7 +683,14 @@ export default function TheaterPlayer({
           muteNativeSubs();
           startAutoplay();
         }
-      });
+      };
+      video.addEventListener("loadedmetadata", onNativeLoadedMetadata);
+      video.addEventListener("playing", onNativeFirstPlaying);
+      cleanupNativeHls = () => {
+        video.removeEventListener("loadedmetadata", onNativeLoadedMetadata);
+        video.removeEventListener("playing", onNativeFirstPlaying);
+      };
+      video.src = src;
     } else {
       onStatusRef.current?.("error");
     }
@@ -683,6 +706,7 @@ export default function TheaterPlayer({
       ignoreMediaPauseRef.current = true;
       if (attachTimer != null) window.clearTimeout(attachTimer);
       if (stallTimer != null) window.clearTimeout(stallTimer);
+      cleanupNativeHls?.();
       onAttachApiRef.current?.(null);
       video.textTracks?.removeEventListener?.("addtrack", muteNativeSubs);
       if (hlsRef.current) {
@@ -786,6 +810,7 @@ export default function TheaterPlayer({
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (isEditableShortcutTarget(event.target)) return;
     const key = event.key;
     if (key === "f" || key === "F") {
       event.preventDefault();

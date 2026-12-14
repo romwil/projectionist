@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   formatGuideCellTime,
+  guideWheelPageDelta,
   guideEmptyRowSentence,
   guideThemeLine,
   isHairlineGuideFiller,
@@ -103,5 +104,24 @@ describe("select ≠ tune", () => {
       }),
       true,
     );
+  });
+});
+
+describe("guideWheelPageDelta", () => {
+  const flat = { scrollTop: 0, scrollHeight: 500, clientHeight: 500 };
+  it("hands a mostly-vertical swipe to the page when the grid can't scroll vertically", () => {
+    assert.equal(guideWheelPageDelta({ deltaX: 6, deltaY: -300, ...flat }), -300);
+    assert.equal(guideWheelPageDelta({ deltaX: -4, deltaY: 120, ...flat }), 120);
+  });
+  it("leaves sideways swipes to the grid", () => {
+    assert.equal(guideWheelPageDelta({ deltaX: 200, deltaY: 40, ...flat }), 0);
+    assert.equal(guideWheelPageDelta({ deltaX: 50, deltaY: 0, ...flat }), 0);
+  });
+  it("lets a vertically scrollable grid scroll until its edge", () => {
+    const tall = { scrollHeight: 1500, clientHeight: 500 };
+    assert.equal(guideWheelPageDelta({ deltaX: 0, deltaY: -100, scrollTop: 300, ...tall }), 0);
+    assert.equal(guideWheelPageDelta({ deltaX: 0, deltaY: 100, scrollTop: 300, ...tall }), 0);
+    assert.equal(guideWheelPageDelta({ deltaX: 0, deltaY: -100, scrollTop: 0, ...tall }), -100);
+    assert.equal(guideWheelPageDelta({ deltaX: 0, deltaY: 100, scrollTop: 1000, ...tall }), 100);
   });
 });

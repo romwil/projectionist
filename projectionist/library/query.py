@@ -30,6 +30,7 @@ OVERVIEW_CACHE_KEY = "library_overview"
 SortField = Literal[
     "title",
     "year",
+    "popular",
     "view_count",
     "file_size",
     "vote_average",
@@ -40,6 +41,18 @@ SortField = Literal[
     "unwatched_episode_count",
     "total_episode_count",
 ]
+
+# Shared predicate for an unwatched library item (Plex state).
+UNWATCHED_ITEM_SQL = (
+    "("
+    "(total_episode_count > 0 AND unwatched_episode_count >= total_episode_count) "
+    "OR ("
+    "(total_episode_count IS NULL OR total_episode_count = 0) "
+    "AND (view_count IS NULL OR view_count = 0) "
+    "AND (view_offset_ms IS NULL OR view_offset_ms = 0)"
+    ")"
+    ")"
+)
 
 # Freshest episode arrival for a show; movies fall back to title added_at.
 EPISODE_ADDED_AT_EXPR = (
@@ -72,6 +85,11 @@ class LibraryFilters:
     genres: List[str] = field(default_factory=list)
     directors: List[str] = field(default_factory=list)
     cast: List[str] = field(default_factory=list)
+    studios: List[str] = field(default_factory=list)
+    person_name: Optional[str] = None
+    person_tmdb_id: Optional[int] = None
+    mood_genres: List[str] = field(default_factory=list)
+    mood_terms: List[str] = field(default_factory=list)
     keywords: List[str] = field(default_factory=list)
     motifs: List[str] = field(default_factory=list)
     themes: List[str] = field(default_factory=list)
@@ -89,6 +107,7 @@ class LibraryFilters:
     # any = ranked OR across tokens (softens empty AND walls when keywords/plot match).
     plot_match_mode: Literal["hybrid", "motifs", "any"] = "hybrid"
     unwatched_only: bool = False
+    unseen_user_id: Optional[str] = None
     min_view_count: Optional[int] = None
     max_view_count: Optional[int] = None
     stale_days: Optional[int] = None
@@ -111,6 +130,8 @@ class LibraryFilters:
     min_total_episodes: Optional[int] = None
     max_total_episodes: Optional[int] = None
     in_progress_only: bool = False
+    # Fully watched: a movie played, or a show with every episode watched.
+    watched_only: bool = False
     sort: SortField = "title"
     sort_dir: Literal["asc", "desc"] | None = None
     offset: int = 0
@@ -234,6 +255,7 @@ def filters_from_mapping(data: Mapping[str, Any]) -> LibraryFilters:
         min_total_episodes=_optional_int(data.get("min_total_episodes")),
         max_total_episodes=_optional_int(data.get("max_total_episodes")),
         in_progress_only=bool(data.get("in_progress_only")),
+        watched_only=bool(data.get("watched_only")),
         sort=sort,  # type: ignore[arg-type]
         sort_dir=sort_dir,
         offset=int(data.get("offset") or 0),
@@ -368,6 +390,14 @@ def build_facet_match_details(
             )
         ):
             matches.append("In progress")
+    if filters.watched_only:
+        total_eps = int(item.get("total_episode_count") or 0)
+        unwatched_eps = item.get("unwatched_episode_count")
+        if (
+            (total_eps > 0 and unwatched_eps is not None and int(unwatched_eps) == 0)
+            or (total_eps == 0 and int(item.get("view_count") or 0) > 0)
+        ):
+            matches.append("Watched")
     if filters.semantic_query:
         matches.append(f"Mood: {filters.semantic_query}")
     if filters.query:
@@ -548,6 +578,20 @@ def _effective_added_from(filters: LibraryFilters) -> Optional[int]:
     return added_from
 
 
+def unseen_sql_for_user(user_id: Optional[str] = None) -> Tuple[str, List[Any]]:
+    """SQL predicate matching unwatched titles for a user (Plex + local completions)."""
+    uid = str(user_id or "").strip()
+    if not uid:
+        return UNWATCHED_ITEM_SQL, []
+    return (
+        f"({UNWATCHED_ITEM_SQL} AND NOT EXISTS ("
+        "SELECT 1 FROM watch_completions wc "
+        "WHERE wc.user_id = ? AND wc.rating_key = library_items.rating_key "
+        "AND wc.superseded_by_completion_id IS NULL"
+        "))"
+    ), [uid]
+
+
 def _build_where(filters: LibraryFilters) -> Tuple[str, List[Any]]:
     clauses: List[str] = ["1=1"]
     params: List[Any] = []
@@ -572,16 +616,9 @@ def _build_where(filters: LibraryFilters) -> Tuple[str, List[Any]]:
         )
         params.append(filters.fts_query)
     if filters.unwatched_only:
-        clauses.append(
-            "("
-            "(total_episode_count > 0 AND unwatched_episode_count >= total_episode_count) "
-            "OR ("
-            "(total_episode_count IS NULL OR total_episode_count = 0) "
-            "AND (view_count IS NULL OR view_count = 0) "
-            "AND (view_offset_ms IS NULL OR view_offset_ms = 0)"
-            ")"
-            ")"
-        )
+        unseen_sql, unseen_params = unseen_sql_for_user(filters.unseen_user_id)
+        clauses.append(unseen_sql)
+        params.extend(unseen_params)
     if filters.min_view_count is not None:
         clauses.append(f"({EFFECTIVE_VIEW_COUNT_SQL}) >= ?")
         params.append(filters.min_view_count)
@@ -625,6 +662,67 @@ def _build_where(filters: LibraryFilters) -> Tuple[str, List[Any]]:
         facet_sql, facet_params = _facet_subquery("actor", filters.cast)
         clauses.append(facet_sql)
         params.extend(facet_params)
+    if filters.studios:
+        studio_clauses: List[str] = []
+        for studio in filters.studios:
+            cleaned = str(studio or "").strip().lower()
+            if not cleaned:
+                continue
+            quoted = f'%"{cleaned}"%'
+            studio_clauses.append(
+                "(lower(COALESCE(production_companies, '')) LIKE ? "
+                "OR lower(COALESCE(networks, '')) LIKE ?)"
+            )
+            params.extend([quoted, quoted])
+        if studio_clauses:
+            clauses.append(f"({' OR '.join(studio_clauses)})")
+    if filters.person_name or filters.person_tmdb_id is not None:
+        person_clauses: List[str] = []
+        if filters.person_name:
+            name_lower = filters.person_name.strip().lower()
+            quoted_name = f'%"{name_lower}"%'
+            person_clauses.append(
+                "id IN (SELECT item_id FROM library_facets "
+                "WHERE facet_type IN ('director', 'actor') AND lower(facet_value) = ?)"
+            )
+            params.append(name_lower)
+            person_clauses.append("lower(COALESCE(directors, '')) LIKE ?")
+            params.append(quoted_name)
+            person_clauses.append('lower(COALESCE("cast", \'\')) LIKE ?')
+            params.append(quoted_name)
+            person_clauses.append(
+                "id IN (SELECT c.item_id FROM credits c "
+                "JOIN people p ON p.id = c.person_id WHERE lower(p.name) = ?)"
+            )
+            params.append(name_lower)
+        if filters.person_tmdb_id is not None:
+            person_clauses.append(
+                "id IN (SELECT c.item_id FROM credits c "
+                "JOIN people p ON p.id = c.person_id WHERE p.tmdb_person_id = ?)"
+            )
+            params.append(int(filters.person_tmdb_id))
+        if person_clauses:
+            clauses.append(f"({' OR '.join(person_clauses)})")
+    if filters.mood_genres or filters.mood_terms:
+        mood_parts: List[str] = []
+        if filters.mood_genres:
+            facet_sql, facet_params = _facet_subquery("genre", filters.mood_genres)
+            mood_parts.append(f"({facet_sql})")
+            params.extend(facet_params)
+            for genre in filters.mood_genres:
+                cleaned_genre = str(genre or "").strip().lower()
+                if cleaned_genre:
+                    mood_parts.append("lower(COALESCE(genres, '')) LIKE ?")
+                    params.append(f"%{cleaned_genre}%")
+        for term in filters.mood_terms:
+            cleaned_term = str(term or "").strip()
+            if not cleaned_term:
+                continue
+            signal_sql, signal_params = _plot_signal_subquery(cleaned_term)
+            mood_parts.append(f"({signal_sql})")
+            params.extend(signal_params)
+        if mood_parts:
+            clauses.append(f"({' OR '.join(mood_parts)})")
     if filters.keywords:
         # Multiple keywords are AND (each tag must match) for tag browse filters.
         for keyword in filters.keywords:
@@ -728,6 +826,15 @@ def _build_where(filters: LibraryFilters) -> Tuple[str, List[Any]]:
             "AND view_offset_ms > 0)"
             ")"
         )
+    if filters.watched_only:
+        clauses.append(
+            "("
+            "(total_episode_count > 0 AND unwatched_episode_count IS NOT NULL "
+            "AND unwatched_episode_count = 0) "
+            "OR ((total_episode_count IS NULL OR total_episode_count = 0) "
+            "AND view_count > 0)"
+            ")"
+        )
 
     return " AND ".join(clauses), params
 
@@ -755,6 +862,7 @@ def _sort_clause(sort: SortField, sort_dir: Literal["asc", "desc"] | None = None
         prefix = f"{sort} IS NULL, " if sort in nullable else ""
         return f"{prefix}{sort} {direction}, title ASC"
     mapping = {
+        "popular": f"({EFFECTIVE_VIEW_COUNT_SQL}) DESC, vote_average IS NULL, vote_average DESC, title ASC",
         "year": "year IS NULL, year DESC, title ASC",
         "view_count": f"({EFFECTIVE_VIEW_COUNT_SQL}) DESC, title ASC",
         "file_size": "file_size DESC, title ASC",

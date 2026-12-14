@@ -1,13 +1,15 @@
 {
   "name": "projectionist",
   "private": true,
-  "version": "1.47.6",
+  "version": "1.53.1",
   "license": "AGPL-3.0-only",
   "scripts": {
     "test": "python -m pytest && npm run test:frontend && npm run test:e2e",
     "test:frontend": "cd frontend && npm install && npm run test:unit && npm run build",
     "test:e2e": "playwright test",
     "test:e2e:playback": "playwright test -c playwright.playback.config.ts",
+    "test:visual": "playwright test -c playwright.visual.config.ts",
+    "test:visual:update": "playwright test -c playwright.visual.config.ts --update-snapshots",
     "test:release-perf": "playwright test e2e/release-perf.spec.ts --project=chromium",
     "test:e2e:live": "E2E_MOCK_APIS=0 playwright test",
     "test:e2e:live-stack": "PROJECTIONIST_E2E_LIVE=1 E2E_MOCK_APIS=0 playwright test e2e/live.spec.ts",
@@ -15,7 +17,7 @@
     "lint:member-copy": "node scripts/lint-member-copy.mjs"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.14.0",
-    "@playwright/test": "^1.49.1"
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.2"
   }
 }

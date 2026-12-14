@@ -64,13 +64,20 @@ PAIR_CODE_TTL_SECONDS = 5 * 60
 PAIR_CODE_TTL_MINUTES = 5
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 CODE_LENGTH = 8
+BROWSER_CODE_LENGTH = 6
 DEFAULT_LABEL = "Apple TV"
+BROWSER_DEFAULT_LABEL = "Browser"
 CREDENTIAL_PREFIX = "cxd_"
 
 ISSUE_AGAIN_DETAIL = "This code is no longer valid. Show a new one."
 CLAIM_INVALID_DETAIL = "That code is not valid. Ask the TV for a new one."
 CLAIM_EXPIRED_DETAIL = "That code expired. Ask the TV for a new one."
 CLAIM_USED_DETAIL = "That code was already used."
+BROWSER_EXPIRED_DETAIL = "This sign-in code has expired. Request a new code."
+BROWSER_INVALID_DETAIL = (
+    "That code is not valid. Check the code on the other screen or request a new one."
+)
+BROWSER_USED_DETAIL = "That code was already used."
 DEVICE_REVOKED_DETAIL = "This Apple TV was removed. Enter a new code in Projectionist."
 THROW_UNPAIRED_DETAIL = "That Apple TV is not paired."
 THROW_REVOKED_DETAIL = (
@@ -87,6 +94,7 @@ REVOKE_FORBIDDEN_DETAIL = (
 ALREADY_REVOKED_DETAIL = "That Apple TV was already removed."
 
 _PENDING_ID = re.compile(r"^[A-Za-z0-9_-]{16,80}$")
+_BROWSER_POLL_TOKEN = re.compile(r"^[A-Za-z0-9_-]{24,80}$")
 _DEVICE_ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 
@@ -121,10 +129,20 @@ def format_code(normalized: str) -> str:
     return f"{normalized[:4]}-{normalized[4:]}"
 
 
-def clean_label(raw: Optional[str]) -> str:
+def browser_code_is_well_formed(normalized: str) -> bool:
+    if len(normalized) != BROWSER_CODE_LENGTH:
+        return False
+    return all(ch in CODE_ALPHABET for ch in normalized)
+
+
+def format_browser_code(normalized: str) -> str:
+    return f"{normalized[:3]}-{normalized[3:]}"
+
+
+def clean_label(raw: Optional[str], *, default: str = DEFAULT_LABEL) -> str:
     text = " ".join(str(raw or "").split())
     if not text:
-        return DEFAULT_LABEL
+        return default
     return text[:40]
 
 
@@ -132,9 +150,13 @@ def _issue_again() -> Dict[str, Any]:
     return {"http": 410, "body": {"status": "issue_again", "detail": ISSUE_AGAIN_DETAIL}}
 
 
-def _new_code(conn: Any) -> str:
+def _browser_expired() -> Dict[str, Any]:
+    return {"http": 410, "body": {"status": "expired", "detail": BROWSER_EXPIRED_DETAIL}}
+
+
+def _new_code(conn: Any, length: int = CODE_LENGTH) -> str:
     for _ in range(8):
-        raw = "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LENGTH))
+        raw = "".join(secrets.choice(CODE_ALPHABET) for _ in range(length))
         digest = hash_secret(raw)
         taken = conn.execute(
             "SELECT 1 FROM device_pair_pending WHERE code_hash = ?",
@@ -146,12 +168,14 @@ def _new_code(conn: Any) -> str:
 
 
 def _purge_stale_pending(conn: Any, now: float) -> None:
+    cutoff = now - 3600
     conn.execute(
         """
         DELETE FROM device_pair_pending
-        WHERE claimed_at IS NULL AND expires_at < ?
+        WHERE (claimed_at IS NULL AND expires_at < ?)
+           OR (consumed_at IS NOT NULL AND consumed_at < ?)
         """,
-        (now - 3600,),
+        (cutoff, cutoff),
     )
 
 
@@ -198,7 +222,7 @@ def rotate_pair(db: Any, pending_id: str) -> Dict[str, Any]:
         with db.connect() as conn:
             begin_immediate(conn)
             row = conn.execute(
-                "SELECT claimed_at, label FROM device_pair_pending WHERE id = ?",
+                "SELECT claimed_at, label FROM device_pair_pending WHERE id = ? AND purpose = 'tv'",
                 (pending,),
             ).fetchone()
             if row is None or row["claimed_at"] is not None:
@@ -208,7 +232,7 @@ def rotate_pair(db: Any, pending_id: str) -> Dict[str, Any]:
                 """
                 UPDATE device_pair_pending
                 SET code_hash = ?, expires_at = ?, created_at = ?
-                WHERE id = ? AND claimed_at IS NULL
+                WHERE id = ? AND purpose = 'tv' AND claimed_at IS NULL
                 """,
                 (hash_secret(raw), expires_at, now, pending),
             )
@@ -237,7 +261,7 @@ def poll_pending(db: Any, pending_id: str) -> Dict[str, Any]:
         with db.connect() as conn:
             begin_immediate(conn)
             row = conn.execute(
-                "SELECT * FROM device_pair_pending WHERE id = ?",
+                "SELECT * FROM device_pair_pending WHERE id = ? AND purpose = 'tv'",
                 (pending,),
             ).fetchone()
             if row is None:
@@ -299,7 +323,7 @@ def claim_pair(db: Any, *, code: str, user_id: str, label: Optional[str] = None)
         with db.connect() as conn:
             begin_immediate(conn)
             row = conn.execute(
-                "SELECT * FROM device_pair_pending WHERE code_hash = ?",
+                "SELECT * FROM device_pair_pending WHERE code_hash = ? AND purpose = 'tv'",
                 (digest,),
             ).fetchone()
             if row is None:
@@ -345,6 +369,141 @@ def claim_pair(db: Any, *, code: str, user_id: str, label: Optional[str] = None)
             }
 
     return db.run_write(_write, label="device_pair_claim")
+
+
+def issue_browser_code(db: Any, *, label: Optional[str] = None) -> Dict[str, Any]:
+    """Start an unsigned browser code sign-in.
+
+    Returns a short 6-character code (``XXX-XXX``) to display and an
+    unguessable 192-bit ``poll_token`` for polling status. Never returns
+    a session token or user information.
+    """
+    cleaned = clean_label(label, default=BROWSER_DEFAULT_LABEL)
+    now = _now()
+    expires_at = now + PAIR_CODE_TTL_SECONDS
+    poll_token = secrets.token_urlsafe(24)
+
+    def _write() -> Dict[str, Any]:
+        with db.connect() as conn:
+            begin_immediate(conn)
+            _purge_stale_pending(conn, now)
+            raw = _new_code(conn, length=BROWSER_CODE_LENGTH)
+            formatted = format_browser_code(raw)
+            conn.execute(
+                """
+                INSERT INTO device_pair_pending (
+                    id, code_hash, expires_at, created_at, label, purpose
+                ) VALUES (?, ?, ?, ?, ?, 'browser')
+                """,
+                (poll_token, hash_secret(raw), expires_at, now, cleaned),
+            )
+            return {
+                "poll_token": poll_token,
+                "code": formatted,
+                "qr_url": f"/link?code={formatted}",
+                "expires_in_seconds": PAIR_CODE_TTL_SECONDS,
+                "expires_at": int(expires_at),
+                "status": "pending",
+            }
+
+    return db.run_write(_write, label="browser_code_issue")
+
+
+def approve_browser_code(db: Any, *, code: str, user_id: str) -> Dict[str, Any]:
+    """Approve a waiting browser code for ``user_id``. Single-use, 5-minute TTL."""
+    normalized = normalize_code(code)
+    if not browser_code_is_well_formed(normalized):
+        raise DevicePairError(BROWSER_INVALID_DETAIL, status_code=400)
+    digest = hash_secret(normalized)
+    now = _now()
+
+    def _write() -> Dict[str, Any]:
+        with db.connect() as conn:
+            begin_immediate(conn)
+            row = conn.execute(
+                "SELECT * FROM device_pair_pending WHERE code_hash = ? AND purpose = 'browser'",
+                (digest,),
+            ).fetchone()
+            if row is None:
+                raise DevicePairError(BROWSER_INVALID_DETAIL, status_code=400)
+            if row["claimed_at"] is not None:
+                raise DevicePairError(BROWSER_USED_DETAIL, status_code=409)
+            if float(row["expires_at"]) <= now:
+                raise DevicePairError(BROWSER_EXPIRED_DETAIL, status_code=400)
+            cursor = conn.execute(
+                """
+                UPDATE device_pair_pending
+                SET claimed_at = ?, user_id = ?
+                WHERE id = ? AND purpose = 'browser' AND claimed_at IS NULL AND expires_at > ?
+                """,
+                (now, user_id, str(row["id"]), now),
+            )
+            if int(cursor.rowcount or 0) != 1:
+                raise DevicePairError(BROWSER_USED_DETAIL, status_code=409)
+            return {
+                "status": "approved",
+                "label": str(row["label"] or BROWSER_DEFAULT_LABEL),
+            }
+
+    return db.run_write(_write, label="browser_code_approve")
+
+
+def poll_browser_code(db: Any, poll_token: str) -> Dict[str, Any]:
+    """Poll a browser code using its high-entropy ``poll_token``.
+
+    Consumes an approved row atomically once so a session cookie can only
+    be issued to the single caller holding ``poll_token``. Unknown, expired,
+    malformed, and already-consumed tokens all return the same 410 body.
+    """
+    token = str(poll_token or "").strip()
+    if not _BROWSER_POLL_TOKEN.match(token):
+        return _browser_expired()
+    now = _now()
+
+    def _write() -> Dict[str, Any]:
+        with db.connect() as conn:
+            begin_immediate(conn)
+            row = conn.execute(
+                "SELECT * FROM device_pair_pending WHERE id = ? AND purpose = 'browser'",
+                (token,),
+            ).fetchone()
+            if row is None or row["consumed_at"] is not None:
+                return _browser_expired()
+            if row["claimed_at"] is None:
+                if float(row["expires_at"]) <= now:
+                    return _browser_expired()
+                remaining = max(1, int(float(row["expires_at"]) - now))
+                return {
+                    "http": 200,
+                    "body": {
+                        "status": "pending",
+                        "expires_at": int(row["expires_at"]),
+                        "expires_in_seconds": remaining,
+                    },
+                }
+            # Allow a short grace window if approval landed just before expiry.
+            claim_deadline = max(float(row["expires_at"]), float(row["claimed_at"]) + 60.0)
+            if now > claim_deadline:
+                return _browser_expired()
+            cursor = conn.execute(
+                """
+                UPDATE device_pair_pending
+                SET consumed_at = ?
+                WHERE id = ? AND purpose = 'browser' AND consumed_at IS NULL
+                """,
+                (now, token),
+            )
+            if int(cursor.rowcount or 0) != 1:
+                return _browser_expired()
+            return {
+                "http": 200,
+                "body": {
+                    "status": "approved",
+                    "user_id": str(row["user_id"] or ""),
+                },
+            }
+
+    return db.run_write(_write, label="browser_code_poll")
 
 
 def credential_status(db: Any, token: str) -> tuple[str, Optional[str]]:

@@ -1,6 +1,6 @@
 """Durable coverage for Plex watch identity mapping + attribution repair.
 
-Encodes the Automat prod failure mode: auth stores plex.tv ``id`` on
+Encodes a production failure mode: auth stores plex.tv ``id`` on
 ``users.plex_user_id``, while PMS history/session keys for the server owner use
 the local ``/accounts`` id (commonly ``1``). Shared-library accounts usually
 already use plex.tv ids as their PMS account ids and stay unmapped until they

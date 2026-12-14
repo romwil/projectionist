@@ -3,14 +3,10 @@ import {
   classifyLiveStreamHealth,
   stepLiveStreamHealthUi,
 } from "./liveChannels.js";
+import { WATCH_LONG_SKIP_SECONDS, WATCH_SKIP_SECONDS } from "./shortcutsKeymap";
 
 /** Shared in-app theater helpers — skip zones, resume, progress, HLS attach. */
 
-export const SKIP_SECONDS = 15;
-/** Extra skip shown only when the Play bar is landscape and wide enough. */
-export const SKIP_LONG_SECONDS = 30;
-/** iPad-class landscape. Phone landscape stays on ±15 so the bar does not wrap over the slider. */
-export const LONG_SKIP_MIN_WIDTH = 1000;
 export const RESUME_THRESHOLD_MS = 2 * 60 * 1000;
 export const PROGRESS_THROTTLE_MS = 10_000;
 export const DOUBLE_TAP_MS = 300;
@@ -60,8 +56,8 @@ export function skipZoneFromClientX(clientX: unknown, width: unknown) {
 }
 
 export function skipDeltaForZone(zone: JsParam) {
-  if (zone === "left") return -SKIP_SECONDS;
-  if (zone === "right") return SKIP_SECONDS;
+  if (zone === "left") return -WATCH_LONG_SKIP_SECONDS;
+  if (zone === "right") return WATCH_LONG_SKIP_SECONDS;
   return 0;
 }
 
@@ -103,11 +99,6 @@ export function bottomThirdTapResult({ visibleAtPointerDown = false, idleMs = OS
 export function centerPlayHoldAfterOsdHide({ paused = false, idleMs = OSD_IDLE_MS }: JsParam = {}) {
   if (!paused) return { visible: false, hideAfterMs: 0 };
   return { visible: true, hideAfterMs: idleMs };
-}
-
-/** Close leaves the player from the bar. Back stays out of More. */
-export function playerClosePlacement() {
-  return { onBar: true, inMoreMenu: false, label: "Close" };
 }
 
 export function shouldResumeFromOffset(viewOffsetMs: number) {
@@ -294,13 +285,26 @@ export function libraryBufferingCopy(health: JsParam) {
   return "";
 }
 
+/** Where the player should start in the attached playlist, or undefined to let hls.js choose. */
+export function playerStartPositionSec(
+  session: { engine?: boolean; view_offset_ms?: unknown } | null | undefined,
+): number | undefined {
+  if (!session) return undefined;
+  const raw = Number(session.view_offset_ms);
+  const offsetMs = Number.isFinite(raw) ? Math.max(0, raw) : 0;
+  if (session.engine) return offsetMs / 1000;
+  return offsetMs === 0 ? 0 : undefined;
+}
+
 export function theaterHlsConfig({
   engine = false,
   startPositionSec,
 }: { engine?: boolean; startPositionSec?: number } = {}) {
-  // An engine remux playlist is EVENT (no ENDLIST) while ffmpeg copies, so
-  // hls.js treats it as live and starts near the newest segment unless told
-  // where to start. That edge can be minutes in when Start over attaches.
+  // An engine remux playlist is EVENT (no ENDLIST) while ffmpeg copies, and a
+  // Plex transcode playlist grows the same way, so hls.js treats both as live
+  // and starts near the newest segment unless told where to start. That edge
+  // can be minutes in when Play or Start over attaches, so a Plex start from 0
+  // passes startPosition: 0 too.
   const start = Number(startPositionSec);
   return {
     ...(startPositionSec != null && Number.isFinite(start) && start >= 0
@@ -351,17 +355,6 @@ export function msFromScrubPct(pct: JsParam, durationMs: number) {
   const p = Number(pct);
   if (!Number.isFinite(p)) return 0;
   return Math.round((Math.max(0, Math.min(SCRUB_MAX, p)) / SCRUB_MAX) * d);
-}
-
-/**
- * True when ±30 skip buttons fit the Play bar: landscape and at least iPad width.
- * Portrait and phone landscape stay on ±15.
- */
-export function longSkipFits(viewport: JsParam) {
-  const width = Number(viewport?.width);
-  const height = Number(viewport?.height);
-  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return false;
-  return width > height && width >= LONG_SKIP_MIN_WIDTH;
 }
 
 /**
@@ -511,7 +504,7 @@ export function capturePlaybackHoldFrame(video: JsParam) {
 /**
  * Map a keydown key to a theater action.
  * Includes YouTube-style J/K/L, Minecraft-style A/S/D (case-insensitive),
- * ArrowLeft/ArrowRight (±SKIP_SECONDS, same as the −15/+15 buttons), and Space.
+ * ArrowLeft/ArrowRight (±WATCH_SKIP_SECONDS, same as the −10/+10 buttons), and Space.
  * @returns {"toggle"|"skipBack"|"skipForward"|"mute"|"captions"|"fullscreen"|"escape"|null}
  */
 export function theaterKeyAction(key: string) {
@@ -536,21 +529,24 @@ export function isPlayShortcutBlockedTarget(target: JsParam) {
 
 /**
  * Library `/watch` transport keys. Calls the same `skipBy` as the on-screen
- * −15/+15 buttons (ArrowLeft/A/J back, ArrowRight/D/L forward) and the same
+ * −10/+10 buttons (ArrowLeft/A/J back, ArrowRight/D/L forward) and the same
  * toggle as the Pause/Play button (Space/S/K). Does not touch ±30.
  * Scrubber range inputs are blocked so Left/Right keep native slider behavior.
  * Returns true when the event was consumed (including Space key-repeat, which
  * is swallowed so the page does not scroll).
  */
-export function dispatchLibraryPlayKey(event: JsParam, { skipBy, togglePlayback, onFullscreen }: JsParam = {}) {
+export function dispatchLibraryPlayKey(
+  event: JsParam,
+  { skipBy, togglePlayback, onFullscreen, skipSeconds = WATCH_SKIP_SECONDS }: JsParam = {},
+) {
   if (!event || isPlayShortcutBlockedTarget(event.target)) return false;
   const action = theaterKeyAction(event.key);
   if (action !== "toggle" && action !== "skipBack" && action !== "skipForward" && action !== "fullscreen") return false;
   event.preventDefault?.();
   if (event.repeat && action === "toggle") return true;
   if (action === "toggle") togglePlayback?.();
-  else if (action === "skipBack") skipBy?.(-SKIP_SECONDS);
-  else if (action === "skipForward") skipBy?.(SKIP_SECONDS);
+  else if (action === "skipBack") skipBy?.(-skipSeconds);
+  else if (action === "skipForward") skipBy?.(skipSeconds);
   else onFullscreen?.();
   return true;
 }

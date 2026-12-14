@@ -1,0 +1,191 @@
+{
+  "media_type": "episode",
+  "episode": {
+    "id": 905,
+    "show_title": "Harbor Lights",
+    "rating_key": "plex-ep-1",
+    "season_number": 2,
+    "episode_number": 5,
+    "title": "Tide Table 5",
+    "runtime_minutes": 58,
+    "view_count": 0,
+    "unwatched": false,
+    "file_size": 3328599654.4,
+    "aired_at": "2003-07-13",
+    "summary": "A harbor pilot finds the tide tables have been quietly rewritten. Her brother insists nothing changed, and a ferry that should not exist keeps arriving on time."
+  },
+  "show": {
+    "id": 40,
+    "title": "Harbor Lights",
+    "rating_key": "show-40",
+    "tmdb_id": 4040,
+    "tvdb_id": null,
+    "poster_url": "",
+    "backdrop_url": "",
+    "content_rating": "TV-MA",
+    "genres": [
+      "Crime",
+      "Drama"
+    ],
+    "year": 2002
+  },
+  "prev_episode": {
+    "rating_key": "ep-24",
+    "title": "Tide Table 4",
+    "season_number": 2,
+    "episode_number": 4,
+    "still_url": null
+  },
+  "next_episode": {
+    "rating_key": "ep-26",
+    "title": "Tide Table 6",
+    "season_number": 2,
+    "episode_number": 6,
+    "still_url": null
+  },
+  "season_number": 2,
+  "episode_number": 5,
+  "progress": {
+    "offset_ms": 2400000,
+    "duration_ms": 3480000,
+    "completed": false
+  },
+  "plex_machine_id": "srv-demo",
+  "watched": false,
+  "resume": {
+    "offset_ms": 2400000,
+    "duration_ms": 3480000,
+    "minutes_left": 18
+  },
+  "still_url": null,
+  "guest_stars": [
+    {
+      "name": "Guest 1",
+      "tmdb_person_id": 801,
+      "character": "Role",
+      "profile_url": ""
+    },
+    {
+      "name": "Guest 2",
+      "tmdb_person_id": 802,
+      "character": "Role",
+      "profile_url": ""
+    },
+    {
+      "name": "Guest 3",
+      "tmdb_person_id": 803,
+      "character": "Role",
+      "profile_url": ""
+    },
+    {
+      "name": "Guest 4",
+      "tmdb_person_id": 804,
+      "character": "Role",
+      "profile_url": ""
+    },
+    {
+      "name": "Guest 5",
+      "tmdb_person_id": 805,
+      "character": "Role",
+      "profile_url": ""
+    },
+    {
+      "name": "Guest 6",
+      "tmdb_person_id": 806,
+      "character": "Role",
+      "profile_url": ""
+    }
+  ],
+  "writers": [
+    {
+      "name": "Jo Writer",
+      "tmdb_person_id": 810
+    }
+  ],
+  "directors": [
+    {
+      "name": "Lee Director",
+      "tmdb_person_id": 811
+    }
+  ],
+  "season_episodes": [
+    {
+      "rating_key": "ep-23",
+      "title": "Tide Table 3",
+      "episode_number": 3,
+      "runtime_minutes": 58,
+      "still_url": null,
+      "progress": {
+        "completed": true,
+        "offset_ms": 0,
+        "duration_ms": 0
+      },
+      "current": false
+    },
+    {
+      "rating_key": "ep-24",
+      "title": "Tide Table 4",
+      "episode_number": 4,
+      "runtime_minutes": 58,
+      "still_url": null,
+      "progress": {
+        "completed": true,
+        "offset_ms": 0,
+        "duration_ms": 0
+      },
+      "current": false
+    },
+    {
+      "rating_key": "plex-ep-1",
+      "title": "Tide Table 5",
+      "episode_number": 5,
+      "runtime_minutes": 58,
+      "still_url": null,
+      "progress": {
+        "offset_ms": 2400000,
+        "duration_ms": 3480000,
+        "completed": false
+      },
+      "current": true
+    },
+    {
+      "rating_key": "ep-26",
+      "title": "Tide Table 6",
+      "episode_number": 6,
+      "runtime_minutes": 58,
+      "still_url": null,
+      "progress": {
+        "offset_ms": 0,
+        "duration_ms": 0,
+        "completed": false
+      },
+      "current": false
+    },
+    {
+      "rating_key": "ep-27",
+      "title": "Tide Table 7",
+      "episode_number": 7,
+      "runtime_minutes": 58,
+      "still_url": null,
+      "progress": {
+        "offset_ms": 0,
+        "duration_ms": 0,
+        "completed": false
+      },
+      "current": false
+    },
+    {
+      "rating_key": "ep-28",
+      "title": "Tide Table 8",
+      "episode_number": 8,
+      "runtime_minutes": 58,
+      "still_url": null,
+      "progress": {
+        "offset_ms": 0,
+        "duration_ms": 0,
+        "completed": false
+      },
+      "current": false
+    }
+  ]
+}

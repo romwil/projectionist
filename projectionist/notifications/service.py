@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import logging
 import uuid
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from projectionist import authz
 from projectionist.config_store import Settings
 from projectionist.library.db import Database
 from projectionist.library.db._notifications import NOTIFICATION_KINDS
 from projectionist.mail import MailSendError, mail_configured, send_mail
-from projectionist.mail.links import app_base_url, lifecycle_footer, text_to_html
+from projectionist.mail.links import app_base_url, front_door, kit_footer
+from projectionist.mail.kit.layouts import plain_message
+from projectionist.mail.kit.model import RenderedEmail
 from projectionist.mail.unsubscribe import unsubscribe_url
 from projectionist.notifications.apprise_transport import (
     AppriseSendError,
@@ -39,11 +41,36 @@ def resolve_notification_email(user: Dict[str, Any]) -> Optional[str]:
     return None
 
 
-def user_wants_channel(user: Dict[str, Any], *, kind: str, channel: str) -> bool:
+def user_wants_channel(
+    user: Dict[str, Any],
+    *,
+    kind: str,
+    channel: str,
+    prefs: Optional[Dict[str, Dict[str, bool]]] = None,
+    security: bool = False,
+) -> bool:
+    from projectionist.notifications.prefs import DELIVERY_KIND_TO_PREF_KIND
+
     cleaned_kind = str(kind or "").strip().lower()
     cleaned_channel = str(channel or "").strip().lower()
     if cleaned_kind not in NOTIFICATION_KINDS:
         return False
+
+    pref_kind = "security" if security else DELIVERY_KIND_TO_PREF_KIND.get(cleaned_kind)
+    if prefs and pref_kind and pref_kind in prefs:
+        entry = prefs[pref_kind]
+        if pref_kind == "security" and cleaned_channel in ("inbox", "email"):
+            return True
+        if cleaned_channel == "inbox":
+            return bool(entry.get("app"))
+        if cleaned_channel == "email":
+            if cleaned_kind in set(user.get("email_muted_kinds") or ()):
+                return False
+            return bool(entry.get("email"))
+        if cleaned_channel == "apprise":
+            return bool(entry.get("push"))
+        return False
+
     # Enthusiast nudges are opt-in even when inbox/email channels are otherwise on.
     if cleaned_kind == "nudge" and not user.get("nudge_opt_in"):
         return False
@@ -90,18 +117,36 @@ def deliver_notification(
     related_id: Optional[str] = None,
     email_subject: Optional[str] = None,
     outbound_body: Optional[str] = None,
+    rendered: Optional[RenderedEmail] = None,
+    render: Optional[Callable[[], Optional[RenderedEmail]]] = None,
+    security: bool = False,
     force_email: bool = False,
     force_apprise: bool = False,
     force_inbox: bool = False,
+    allow_email: bool = True,
+    allow_apprise: bool = True,
 ) -> Dict[str, Any]:
     """Create an inbox notification and optionally email / Apprise the member.
 
-    Email and Apprise use ``outbound_body`` when given (else ``body``) and always
-    end with a link back to the inbox and a way to stop these messages.
+    ``allow_email`` / ``allow_apprise`` False keep that channel off whatever the
+    member's settings say (the sender chose not to use it).
+
+    With ``rendered`` (a kit email) the email is that email, and Apprise uses its
+    title, lines and front-door link. ``render`` builds that email lazily, only
+    when the member is actually emailed or pushed (posters are not fetched for
+    an inbox-only delivery). Without either, ``outbound_body`` (else
+    ``body``) goes out in the kit's plain message layout with a footer that
+    links back in and lets the reader stop these messages. In-app inbox items
+    are the same either way.
     """
     user = _user_dict(db, user_id)
     if user is None:
         raise ValueError(f"User not found: {user_id}")
+
+    from projectionist.notifications.prefs import get_saved_notification_prefs
+
+    saved_prefs = get_saved_notification_prefs(db, user_id)
+    is_security = bool(security or (rendered is not None and rendered.security))
 
     result: Dict[str, Any] = {
         "notification": None,
@@ -110,7 +155,9 @@ def deliver_notification(
         "apprised": False,
         "apprise_error": None,
     }
-    if force_inbox or user_wants_channel(user, kind=kind, channel="inbox"):
+    if force_inbox or user_wants_channel(
+        user, kind=kind, channel="inbox", prefs=saved_prefs, security=is_security
+    ):
         result["notification"] = db.create_notification(
             notification_id=str(uuid.uuid4()),
             user_id=user_id,
@@ -130,32 +177,82 @@ def deliver_notification(
 
     message = str(outbound_body or body or title).strip()
 
-    should_email = force_email or user_wants_channel(user, kind=kind, channel="email")
+    built: Dict[str, Optional[RenderedEmail]] = {}
+
+    def kit_email() -> Optional[RenderedEmail]:
+        if rendered is not None:
+            return rendered
+        if render is None:
+            return None
+        if "email" not in built:
+            try:
+                built["email"] = render()
+            except Exception:  # noqa: BLE001
+                logger.warning("Kit email could not be built for %s; sending the plain message", kind, exc_info=True)
+                built["email"] = None
+        return built["email"]
+
+    should_email = allow_email and (
+        force_email
+        or user_wants_channel(
+            user, kind=kind, channel="email", prefs=saved_prefs, security=is_security
+        )
+    )
     if should_email and mail_configured(settings):
         to_email = resolve_notification_email(user)
         if to_email:
+            email = kit_email()
+            if email is None:
+                if is_security:
+                    footer = kit_footer(
+                        settings,
+                        why="Security notices can't be turned off.",
+                        security=True,
+                    )
+                    email = plain_message(
+                        subject=email_subject or title,
+                        text=message,
+                        links=footer.links,
+                        why=footer.why,
+                        security=True,
+                    )
+                else:
+                    try:
+                        one_click_url = unsubscribe_url(app_base_url(settings), db, user_id, kind)
+                    except Exception:  # noqa: BLE001
+                        logger.warning("One-click unsubscribe link unavailable; using the settings link", exc_info=True)
+                        one_click_url = None
+                    footer = kit_footer(settings, why="Sent by your household's Projectionist.", unsubscribe_url=one_click_url)
+                    email = plain_message(
+                        subject=email_subject or title,
+                        text=message,
+                        links=footer.links,
+                        why=footer.why,
+                        unsubscribe_url=footer.unsubscribe_url,
+                        one_click=footer.one_click,
+                    )
             try:
-                one_click_url = unsubscribe_url(app_base_url(settings), db, user_id, kind)
-            except Exception:  # noqa: BLE001
-                logger.warning("One-click unsubscribe link unavailable; using the settings link", exc_info=True)
-                one_click_url = None
-            footer = lifecycle_footer(settings, unsubscribe_url=one_click_url)
-            try:
-                send_mail(
-                    settings,
-                    to_email=to_email,
-                    subject=email_subject or title,
-                    body_text=f"{message}\n\n{footer.text}",
-                    body_html=text_to_html(message) + footer.html,
-                    list_unsubscribe=footer.list_unsubscribe,
-                    one_click=footer.one_click,
-                )
+                send_mail(settings, to_email=to_email, rendered=email)
                 result["emailed"] = True
             except MailSendError as exc:
                 logger.warning("Notification email failed for %s: %s", user_id, exc)
                 result["email_error"] = str(exc)
 
-    should_apprise = force_apprise or user_wants_channel(user, kind=kind, channel="apprise")
+    should_apprise = allow_apprise and (
+        force_apprise
+        or user_wants_channel(
+            user, kind=kind, channel="apprise", prefs=saved_prefs, security=is_security
+        )
+    )
+    rendered_for_push: Optional[RenderedEmail] = None
+    if should_apprise:
+        rendered_for_push = kit_email()
+        push_is_security = bool(is_security or (rendered_for_push is not None and rendered_for_push.security))
+        if push_is_security and not bool(
+            getattr(settings.apprise, "security_notices", False)
+        ):
+            # Security notices go by email only unless the owner turned Apprise on for them.
+            should_apprise = False
     if should_apprise:
         user_urls = str(user.get("apprise_urls") or "").strip()
         if not authz.acts_as_owner(settings, user.get("role")):
@@ -171,19 +268,46 @@ def deliver_notification(
         if include_install:
             install_config = str(getattr(settings.apprise, "config", "") or "").strip()
         if targets or install_config:
+            push_title, push_body, attachments = apprise_message(
+                settings, rendered=rendered_for_push, title=email_subject or title, message=message
+            )
             try:
                 send_apprise(
                     settings,
-                    title=email_subject or title,
-                    body=f"{message}\n\n{lifecycle_footer(settings, noun='alerts').text}",
+                    title=push_title,
+                    body=push_body,
                     urls=targets,
                     config_body=install_config or None,
+                    attachments=attachments,
                 )
                 result["apprised"] = True
             except AppriseSendError as exc:
                 logger.warning("Notification Apprise failed for %s: %s", user_id, exc)
                 result["apprise_error"] = str(exc)
     return result
+
+
+def apprise_message(
+    settings: Settings,
+    *,
+    rendered: Optional[RenderedEmail],
+    title: str,
+    message: str,
+) -> tuple[str, str, list[tuple[bytes, str]]]:
+    """Apprise title, body (at most three short lines, then the front-door link) and poster.
+
+    The only link is the household's front door.
+    """
+    if rendered is not None and rendered.push_title:
+        lines = [line.strip() for line in rendered.push_lines if line and line.strip()][:3]
+        link = rendered.push_link if rendered.push_link.startswith(app_base_url(settings) or "\0") else ""
+        link = link or front_door(settings, "/inbox")
+        body = "\n".join(lines + ([link] if link else []))
+        attachments = [(image.data, image.content_type) for image in rendered.images if image.cid.startswith("poster-")][:1]
+        return rendered.push_title, body, attachments
+    lines = [line.strip() for line in message.splitlines() if line.strip()][:3]
+    link = front_door(settings, "/inbox")
+    return f"Projectionist: {title}", "\n".join(lines + ([link] if link else [])), []
 
 
 def fan_out_notifications(

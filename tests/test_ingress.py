@@ -50,7 +50,7 @@ class SetupPostureTests(unittest.TestCase):
         self.assertEqual(
             setup_posture(
                 bind_host="0.0.0.0",
-                peer=ipaddress.ip_address("10.10.1.50"),
+                peer=ipaddress.ip_address("192.168.1.150"),
                 trusted_proxy=False,
             ),
             "lan",
@@ -215,7 +215,7 @@ class WanInterlockTests(unittest.TestCase):
     def test_forwarded_for_does_not_hide_a_public_peer(self) -> None:
         request = self._request(
             "8.8.8.8",
-            headers=[(b"x-forwarded-for", b"10.10.1.50")],
+            headers=[(b"x-forwarded-for", b"192.168.1.150")],
         )
         with unittest.mock.patch(
             "projectionist.web.ingress.trust_proxy_headers",

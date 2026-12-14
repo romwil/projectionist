@@ -609,8 +609,11 @@ def _should_rebuild_cycle(settings: Any, channel_id: str, channel: Mapping[str, 
     """Expand a one-title loop, or a multi-title cycle that still repeats adjacent keys.
 
     A single-show nonstop recipe may keep the same rating key in back-to-back
-    slots. Collection / theme stations may not.
+    slots. Collection / theme stations may not. Holiday channels are owned by
+    the holiday calendar sync and are never overwritten here.
     """
+    if str(channel.get("source") or "").strip().lower() == "holiday":
+        return False
     if _is_single_title(channel):
         return True
     if _is_nonstop_show(settings, channel_id):

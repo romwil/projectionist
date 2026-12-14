@@ -1,7 +1,7 @@
 /** When a start is still quiet, the warm-up screen takes over. */
 
 export const WARMUP_AFTER_MS = 800;
-export const LINE_HOLD_MS = 4_000;
+export const LINE_HOLD_MS = 3_500;
 export const ART_HOLD_MS = 8_000;
 export const CHOICE_AFTER_MS = 45_000;
 export const PREROLL_PRELOAD_LEAD_S = 5;
@@ -97,4 +97,37 @@ export function filmReadyForHandoff(session: { state?: string; plan?: string; en
   if (session.plan === "library") return true;
   if (session.engine === false) return true;
   return session.state === "ready";
+}
+
+/** The warm-up board's stage (design/boards/warmup/warmup-1920). */
+export const WARMUP_STAGE = { width: 1920, height: 1080 } as const;
+/** Below this width the warm-up is a phone page, not a scaled stage. */
+export const WARMUP_PAGE_MAX_PX = 767;
+
+/** Scale and offset that letterbox the 1920×1080 stage in the screen; `page` on phones. */
+export function warmupStageFit(
+  width: number,
+  height: number,
+): { page: boolean; scale: number; x: number; y: number } {
+  const w = Number(width);
+  const h = Number(height);
+  if (!(w > 0) || !(h > 0)) return { page: false, scale: 0, x: 0, y: 0 };
+  if (w <= WARMUP_PAGE_MAX_PX) return { page: true, scale: 1, x: 0, y: 0 };
+  const scale = Math.min(w / WARMUP_STAGE.width, h / WARMUP_STAGE.height);
+  return {
+    page: false,
+    scale,
+    x: (w - WARMUP_STAGE.width * scale) / 2,
+    y: (h - WARMUP_STAGE.height * scale) / 2,
+  };
+}
+
+/** 10_200_000 ms → "2h 50m"; under an hour "48m". */
+export function runtimeLabel(durationMs: unknown): string {
+  const ms = Number(durationMs);
+  if (!Number.isFinite(ms) || ms < 60_000) return "";
+  const minutes = Math.round(ms / 60_000);
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return h ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m`;
 }

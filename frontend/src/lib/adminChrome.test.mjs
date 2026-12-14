@@ -42,8 +42,11 @@ describe("admin chrome — Live Channels type and buttons", () => {
   });
 
   it("uses one primary per region on Holidays, Tasks, Lobby, and member send slots", () => {
-    assert.match(holidaysPage, /className="primary"[^>]*data-testid="holidays-add"/);
-    assert.match(holidaysPage, /className="ghost"[\s\S]*?data-testid="holidays-restore-defaults"/);
+    // Holidays (design/specs/admin.md): "+ Add your own" is a text link in the list header,
+    // and the one primary on the page is Save / Create in the detail.
+    assert.match(holidaysPage, /className="hol-link"[^>]*data-testid="holidays-add"/);
+    assert.match(holidaysPage, /className="hol-list-restore"[\s\S]*?data-testid="holidays-restore-defaults"/);
+    assert.match(holidaysPage, /className="primary"[^>]*data-testid="holiday-save"/);
     assert.match(tasksPage, /className="primary"[\s\S]*?data-testid="warm-explore-preset"/);
     assert.match(tasksPage, /className="primary"[\s\S]*?data-testid="task-detail-run-now"/);
     assert.match(lobbyPage, /className="btn-link"[\s\S]*?data-testid="lobby-open-kiosk"/);

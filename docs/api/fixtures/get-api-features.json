@@ -24,6 +24,7 @@
       "approvals": 0,
       "cached_art": 1,
       "caption_tracks": 0,
+      "device_code": 1,
       "device_pairing": 1,
       "holiday_shelves": 1,
       "household_addresses": 1,
@@ -95,6 +96,7 @@
       "link_on_login": true,
       "require_linked_user_for_requests": false
     },
+    "setup_reminder": false,
     "setup_state": "active",
     "sign_in": {
       "access_requests_open": true,

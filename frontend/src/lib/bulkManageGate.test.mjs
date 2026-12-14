@@ -10,9 +10,8 @@ import { bulkManageControls } from "./bulkLibraryDelete.ts";
 
 const src = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-// UX-005: Search (LibraryBrowsePage) and Browse (section + language landings).
+// UX-005: Browse (section + language landings).
 const PAGES = [
-  ["pages/LibraryBrowsePage.tsx", "library-browse"],
   ["pages/ExploreSectionPage.tsx", "explore-section"],
   ["pages/LanguageLandingPage.tsx", "language-landing"],
 ];

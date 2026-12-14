@@ -188,7 +188,9 @@ class IdleScheduler:
         self._shutdown = False
         self._running_task: Optional[str] = None
         self._running_started_at: Optional[float] = None
+        self._running_token: Optional[object] = None
         self._pending_trigger: Optional[str] = None
+        self._pending_token: Optional[object] = None
         self._manual_tasks: set[asyncio.Task[Any]] = set()
         self._run_log = TaskRunLogStore()
         self._task: Optional[asyncio.Task[None]] = None
@@ -647,21 +649,28 @@ class IdleScheduler:
                 "running": busy,
             }
 
+        reservation_token = object()
         self._pending_trigger = name
+        self._pending_token = reservation_token
 
         async def _runner() -> None:
             try:
-                await self._execute_task(defn, force=True)
+                await self._execute_task(
+                    defn, force=True, reservation_token=reservation_token
+                )
             except Exception:
                 logger.exception("Background trigger for task '%s' crashed", name)
             finally:
-                if self._pending_trigger == name:
+                if self._pending_token is reservation_token:
                     self._pending_trigger = None
+                    self._pending_token = None
 
         try:
             loop = asyncio.get_running_loop()
         except RuntimeError:
-            self._pending_trigger = None
+            if self._pending_token is reservation_token:
+                self._pending_trigger = None
+                self._pending_token = None
             return {"error": "No event loop available to start background task"}
 
         task = loop.create_task(_runner(), name=f"manual-task-{name}")
@@ -960,6 +969,7 @@ class IdleScheduler:
         *,
         force: bool = False,
         trigger: Optional[str] = None,
+        reservation_token: Optional[object] = None,
     ) -> Dict[str, Any]:
         """Run a single task with timeout watchdog and failure tracking.
 
@@ -973,16 +983,30 @@ class IdleScheduler:
         after ``QUARANTINE_THRESHOLD`` consecutive failures the task is quarantined.
         """
         assert defn.run_fn is not None
-        if self._running_task is not None and self._running_task != defn.name:
+        if self._running_task is not None:
             return {
                 "name": defn.name,
                 "status": "busy",
                 "error": f"Task '{self._running_task}' is already running",
                 "running": self._running_task,
             }
+        if self._pending_trigger is not None and (
+            reservation_token is None or self._pending_token is not reservation_token
+        ):
+            return {
+                "name": defn.name,
+                "status": "busy",
+                "error": f"Task '{self._pending_trigger}' is already running",
+                "running": self._pending_trigger,
+            }
 
+        run_token = reservation_token if reservation_token is not None else object()
         self._running_task = defn.name
         self._running_started_at = time.time()
+        self._running_token = run_token
+        if reservation_token is not None and self._pending_token is reservation_token:
+            self._pending_trigger = None
+            self._pending_token = None
         if trigger is None:
             trigger = "manual" if force else "schedule"
         run_id = self._run_log.start_run(defn.name, trigger=trigger)
@@ -1152,8 +1176,10 @@ class IdleScheduler:
             }
         finally:
             self._run_log.reset_emitter(emitter_token)
-            self._running_task = None
-            self._running_started_at = None
+            if self._running_token is run_token:
+                self._running_task = None
+                self._running_started_at = None
+                self._running_token = None
 
     def _finalize_run(
         self,
@@ -1364,10 +1390,14 @@ class IdleScheduler:
 
         while not self._shutdown:
             try:
-                if self.is_idle():
+                if self.is_idle() and self._busy_task_name() is None:
                     stale = self._stale_tasks()
                     for defn in stale:
-                        if self._shutdown or not self.is_idle():
+                        if (
+                            self._shutdown
+                            or not self.is_idle()
+                            or self._busy_task_name() is not None
+                        ):
                             break
                         await self._execute_task(defn)
             except asyncio.CancelledError:

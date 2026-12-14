@@ -1,9 +1,151 @@
-import { useSearchParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { getAdminHealthSummary } from "../api/client";
+import KitRow from "../components/kit/KitRow";
+import StatusPill from "../components/kit/StatusPill";
+import {
+  antennaHealthLine,
+  arrivalsHealthLine,
+  formatBackupWhen,
+  formatBytes,
+  formatProblemTime,
+  formatUptime,
+  playingSentence,
+  problemLevelLabel,
+  type HealthSummary,
+} from "../lib/healthSummary";
 import { HEALTH_TABS, resolveHealthTab } from "../lib/healthTabs.js";
 import DashboardPage from "./DashboardPage";
 import LlmUsagePage from "./LlmUsagePage";
 import MediaIssuesPanel from "./MediaIssuesPanel";
 import SecurityAuditPanel from "./SecurityAuditPanel";
+
+const SUMMARY_REFRESH_MS = 30_000;
+
+function HealthSummaryCards() {
+  const [summary, setSummary] = useState<HealthSummary | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      getAdminHealthSummary()
+        .then((body) => {
+          const next = body as unknown as HealthSummary;
+          if (!alive) return;
+          setSummary(next);
+          setFailed(false);
+        })
+        .catch(() => {
+          if (alive) setFailed(true);
+        });
+    void load();
+    const timer = window.setInterval(load, SUMMARY_REFRESH_MS);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  if (!summary) {
+    return failed ? (
+      <p className="status status-secondary" data-testid="health-summary-error">
+        The health summary did not load. The tabs below still work.
+      </p>
+    ) : null;
+  }
+
+  const { server, playing, disk, backup, arrivals, problems } = summary;
+  return (
+    <>
+      <div className="health-cards" data-testid="health-cards">
+        <div className="health-card" data-testid="health-card-server">
+          <div className="health-card-label">Server</div>
+          <div className="health-card-value">{server.version}</div>
+          <div className="health-card-sub">
+            {server.status === "healthy" ? (
+              <StatusPill tone="ok">Healthy</StatusPill>
+            ) : (
+              <StatusPill tone="warn">Needs a look</StatusPill>
+            )}{" "}
+            · {formatUptime(server.uptime_s)}
+          </div>
+        </div>
+        <div className="health-card" data-testid="health-card-playing">
+          <div className="health-card-label">Playing now</div>
+          <div className="health-card-value">{playing.total}</div>
+          <div className="health-card-sub">{playingSentence(playing)}</div>
+        </div>
+        <div className="health-card" data-testid="health-card-disk">
+          <div className="health-card-label">Disk</div>
+          <div className="health-card-value">{disk ? `${disk.used_percent} %` : "—"}</div>
+          <div className="health-card-sub">
+            {disk ? `${formatBytes(disk.free_bytes)} free on ${disk.path}` : "No disk to read"}
+          </div>
+          {disk ? (
+            <div className="health-card-meter" aria-hidden="true">
+              <i style={{ width: `${Math.min(100, Math.max(0, disk.used_percent))}%` }} />
+            </div>
+          ) : null}
+        </div>
+        <div className="health-card" data-testid="health-card-backup">
+          <div className="health-card-label">Last backup</div>
+          <div className="health-card-value">{backup ? formatBackupWhen(backup.latest_at) : "None yet"}</div>
+          <div className="health-card-sub">
+            {backup ? `${formatBytes(backup.size_bytes)} · ${backup.kept} kept` : "The nightly backup has not run"}
+          </div>
+        </div>
+      </div>
+
+      {arrivals ? (
+        <div className="health-arrivals-line" data-testid="health-arrivals-line">
+          <span>{arrivalsHealthLine(arrivals, summary.generated_at)}</span>
+          {arrivals.stale ? (
+            <StatusPill tone="warn" testId="health-arrivals-warn">
+              Quiet
+            </StatusPill>
+          ) : null}
+        </div>
+      ) : null}
+
+      {summary.antenna ? (
+        <div className="health-arrivals-line" data-testid="health-antenna-line">
+          <span>{antennaHealthLine(summary.antenna)}</span>
+          {summary.antenna.online < summary.antenna.tuners ? (
+            <StatusPill tone="warn" testId="health-antenna-warn">
+              Tuner offline
+            </StatusPill>
+          ) : null}
+        </div>
+      ) : null}
+
+      <section className="kit-card kit-card--rows health-problems" data-testid="health-problems">
+        <KitRow title="Recent problems" description="The last 24 hours, newest first">
+          <Link className="ghost" to="/admin/logs" data-testid="health-open-logs">
+            Open logs
+          </Link>
+        </KitRow>
+        {problems.length ? (
+          <div className="health-log" data-testid="health-problem-lines">
+            {problems.map((line, index) => {
+              const label = problemLevelLabel(line.level);
+              return (
+                <div key={`${line.at}-${index}`} className="health-log-line">
+                  {formatProblemTime(line.at)}{" "}
+                  {label === "ERROR" ? <b>ERROR</b> : <em>WARN</em>} {line.logger}: {line.message}
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="health-log health-log-empty" data-testid="health-problems-empty">
+            Nothing went wrong in the last 24 hours.
+          </p>
+        )}
+      </section>
+    </>
+  );
+}
 
 export default function HealthPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -20,15 +162,12 @@ export default function HealthPage() {
 
   return (
     <div className="admin-page health-page" data-testid="health-page">
-      <header className="admin-page-header health-page-header">
-        <div>
-          <p className="eyebrow">Platform</p>
-          <h1>Health</h1>
-          <p className="muted">
-            Library sync intelligence, LLM spend, open media issues, and the security log — one place for ongoing ops.
-          </p>
-        </div>
+      <header className="settings-page-header health-page-header">
+        <h1 className="settings-page-title">Health</h1>
+        <p className="settings-page-lead">How the server is doing right now.</p>
       </header>
+
+      <HealthSummaryCards />
 
       <div
         className="explore-media-tabs health-tabs"

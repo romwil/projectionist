@@ -6,6 +6,7 @@ fetches under the SEC-013 policy. Clients never receive the upstream URL.
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any, Mapping, Optional
 from urllib.parse import quote, urlencode
 
@@ -19,7 +20,7 @@ from projectionist.library.art_egress import (
 from projectionist.theater.poster_cache import get_poster_cache
 
 ART_CACHE_NAME = "library-art-cache"
-_KINDS = frozenset({"poster", "backdrop"})
+_KINDS = frozenset({"poster", "backdrop", "thumb"})
 _MEDIA_TYPES = frozenset({"movie", "show"})
 
 
@@ -157,13 +158,97 @@ def _row_dict(row: Any) -> Optional[dict[str, Any]]:
         return None
 
 
+def _episode_art_row(db: Any, rating_key: str) -> Optional[dict[str, Any]]:
+    try:
+        with db.connect() as conn:
+            row = conn.execute(
+                """
+                SELECT e.rating_key, e.thumb_url, e.season_number, e.episode_number,
+                       s.tmdb_id AS show_tmdb_id,
+                       s.content_rating AS show_content_rating,
+                       s.poster_url AS show_poster_url,
+                       s.backdrop_url AS show_backdrop_url
+                FROM library_episodes e
+                LEFT JOIN library_items s ON s.id = e.show_item_id
+                WHERE e.rating_key = ?
+                LIMIT 1
+                """,
+                (rating_key,),
+            ).fetchone()
+    except Exception:  # noqa: BLE001 — older schemas or stubs without library_episodes
+        return None
+    found = _row_dict(row)
+    if found is None:
+        return None
+    return {
+        "media_type": "episode",
+        "rating_key": str(found.get("rating_key") or rating_key),
+        "thumb_url": str(found.get("thumb_url") or "").strip(),
+        "season_number": found.get("season_number"),
+        "episode_number": found.get("episode_number"),
+        "show_tmdb_id": _positive_int(found.get("show_tmdb_id")) or None,
+        "poster_url": str(found.get("show_poster_url") or "").strip(),
+        "backdrop_url": str(found.get("show_backdrop_url") or "").strip(),
+        "content_rating": str(found.get("show_content_rating") or "").strip(),
+    }
+
+
+def _tmdb_episode_still_url(
+    settings: Any,
+    show_tmdb_id: Any,
+    season_number: Any,
+    episode_number: Any,
+) -> Optional[str]:
+    """Best-effort TMDB episode still URL when Plex lacks an episode thumb."""
+    tmdb_key = str(getattr(settings, "tmdb_api_key", "") or "").strip() if settings is not None else ""
+    tmdb_id = _positive_int(show_tmdb_id)
+    if not tmdb_key or not tmdb_id or season_number is None or episode_number is None:
+        return None
+    try:
+        season_num = int(season_number)
+        ep_num = int(episode_number)
+    except (TypeError, ValueError):
+        return None
+    try:
+        from projectionist.connectors.tmdb import TMDBClient
+
+        payload = TMDBClient(tmdb_key, timeout=6).tv_season_details(tmdb_id, season_num)
+    except Exception:  # noqa: BLE001 — fallback must never raise
+        return None
+    for entry in (payload or {}).get("episodes") or []:
+        if not isinstance(entry, Mapping):
+            continue
+        try:
+            if int(entry.get("episode_number")) != ep_num:
+                continue
+        except (TypeError, ValueError):
+            continue
+        still_path = str(entry.get("still_path") or "").strip()
+        if still_path.startswith("/"):
+            return f"https://image.tmdb.org/t/p/w500{still_path}"
+    return None
+
+
+def _safe_episode_thumb_fallback(rating_key: str) -> str:
+    key = str(rating_key or "").strip()
+    if not key or ".." in key or "/" in key or "\\" in key or "?" in key or "#" in key:
+        return ""
+    return f"/library/metadata/{quote(key, safe='')}/thumb"
+
+
 def resolve_art_row(
     db: Any, media_type: str, item_id: str, id_type: str
 ) -> Optional[dict[str, Any]]:
     kind = str(media_type or "").strip().lower()
     ident = str(item_id or "").strip()
     which = str(id_type or "").strip().lower()
-    if kind not in _MEDIA_TYPES or not ident:
+    if not ident:
+        return None
+    if kind == "episode":
+        if which != "rating_key":
+            return None
+        return _episode_art_row(db, ident)
+    if kind not in _MEDIA_TYPES:
         return None
     row = None
     if which == "rating_key":
@@ -195,7 +280,7 @@ async def load_cached_art(
     user: Any,
     data_dir: Any,
 ) -> tuple[bytes, str, str]:
-    """Return ``(body, media_type, etag)`` for one poster or backdrop."""
+    """Return ``(body, media_type, etag)`` for one poster, backdrop, or episode still."""
     art_kind = str(kind or "").strip().lower()
     if art_kind not in _KINDS:
         raise ArtNotFound()
@@ -206,10 +291,47 @@ async def load_cached_art(
 
     if not title_allowed_for_user(row, user=user, settings=settings):
         raise ArtNotFound()
-    field = "poster_url" if art_kind == "poster" else "backdrop_url"
-    plan = plan_art_fetch(str(row.get(field) or ""), settings)
-    if plan is None:
+    if art_kind == "thumb":
+        if str(media_type or "").strip().lower() != "episode":
+            raise ArtNotFound()
+        raw_url = str(row.get("thumb_url") or "").strip() or _safe_episode_thumb_fallback(
+            str(row.get("rating_key") or item_id)
+        )
+    else:
+        field = "poster_url" if art_kind == "poster" else "backdrop_url"
+        raw_url = str(row.get(field) or "")
+    plan = plan_art_fetch(raw_url, settings)
+    can_try_tmdb_still = (
+        art_kind == "thumb"
+        and bool(str(getattr(settings, "tmdb_api_key", "") or "").strip())
+        and row.get("show_tmdb_id") is not None
+        and row.get("season_number") is not None
+        and row.get("episode_number") is not None
+    )
+    if plan is None and not can_try_tmdb_still:
         raise ArtNotFound()
+
+    async def _fetch_primary_or_fallback() -> tuple[bytes, str, str]:
+        if plan is not None:
+            try:
+                body, media = await fetch_art(plan, settings)
+                return body, media, plan.url
+            except (ArtBlocked, ArtUnavailable):
+                if not can_try_tmdb_still:
+                    raise
+        if can_try_tmdb_still:
+            fallback_url = await asyncio.to_thread(
+                _tmdb_episode_still_url,
+                settings,
+                row.get("show_tmdb_id"),
+                row.get("season_number"),
+                row.get("episode_number"),
+            )
+            fallback_plan = plan_art_fetch(fallback_url or "", settings)
+            if fallback_plan is not None:
+                body, media = await fetch_art(fallback_plan, settings)
+                return body, media, fallback_plan.url
+        raise ArtUnavailable("no art available")
 
     cache_key = f"{id_type}:{media_type}:{item_id}:{art_kind}"
     cache = get_poster_cache(data_dir, cache_name=ART_CACHE_NAME) if data_dir is not None else None
@@ -225,19 +347,19 @@ async def load_cached_art(
             if again is not None:
                 return again
             try:
-                body, media = await fetch_art(plan, settings)
+                body, media, source_url = await _fetch_primary_or_fallback()
             except (ArtBlocked, ArtUnavailable) as exc:
                 cache.remember_miss(cache_key)
                 raise ArtNotFound() from exc
             except ArtUpstream:
                 raise
-            return cache.put(cache_key, body, media, source=plan.url)
+            return cache.put(cache_key, body, media, source=source_url)
 
         stored = await cache.single_flight(cache_key, _load)
         return stored.body, stored.content_type, stored.etag
 
     try:
-        body, media = await fetch_art(plan, settings)
+        body, media, _source_url = await _fetch_primary_or_fallback()
     except (ArtBlocked, ArtUnavailable) as exc:
         raise ArtNotFound() from exc
     from projectionist.theater.poster_cache import content_etag

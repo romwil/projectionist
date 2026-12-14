@@ -88,7 +88,7 @@ describe("Live guide names the channel in every cell (A11Y-001)", () => {
       assert.doesNotMatch(chunk, /tabindex="(?!-1)/i, chunk.slice(0, 120));
     }
     // The station rail is exposed; selecting a station does not tune (select ≠ tune).
-    assert.match(html, /aria-label="Select 12 Youth Safe"/);
+    assert.match(html, /aria-label="Tune to 12 Youth Safe"/);
   });
 
   it("the guide container is a named, focusable grid", () => {
@@ -104,7 +104,10 @@ describe("Live guide names the channel in every cell (A11Y-001)", () => {
 });
 
 describe("Live guide focus rings and type floor (A11Y-004, VIS-004)", () => {
-  const css = readFileSync(join(src, "styles", "12-live.css"), "utf8");
+  // The guide's own rules moved to 19-live-guide.css with the board rebuild.
+  const css = ["12-live.css", "19-live-guide.css"]
+    .map((file) => readFileSync(join(src, "styles", file), "utf8"))
+    .join("\n");
 
   it("guide container, cells, and player draw an outline on :focus-visible", () => {
     for (const selector of [".live-guide:focus-visible", ".live-guide-cell:focus-visible", ".live-player:focus-visible"]) {

@@ -143,8 +143,8 @@ test.describe("Web rooms", () => {
     await page.routeWebSocket("**/api/sessions/sess-1/live", () => {});
 
     await page.goto("/title/movie/78");
-    await expect(page.getByTestId("title-detail-play")).toBeVisible();
-    await page.getByTestId("play-in-button").click();
+    await expect(page.getByTestId("td-play-btn")).toBeVisible();
+    await page.getByTestId("td-more-btn").click();
     await page.getByTestId("play-in-room-1").click();
     await expect(page).toHaveURL(/\/remote\/sess-1/);
     await expect(page.getByTestId("session-remote-room")).toHaveText(

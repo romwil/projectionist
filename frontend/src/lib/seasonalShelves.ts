@@ -150,7 +150,84 @@ export function observanceListState(
   return "Coming up";
 }
 
-/** Summary under the holiday name: dates, shelf size, Live block. */
+/** "2026-12-25" → "Dec 25". */
+export function shortDay(iso?: string | null) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ""));
+  if (!match) return "";
+  const month = MONTHS[Number(match[2]) - 1];
+  return month ? `${month} ${Number(match[3])}` : "";
+}
+
+function isoDay(date: Date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+type ObservanceRow = {
+  id?: string;
+  enabled?: boolean;
+  grounding_date?: string | null;
+  post_shoulder_days?: number | null;
+  name?: string;
+};
+type ScheduleRow = { id?: string; active_now?: boolean; grounding_date?: string };
+
+/**
+ * The next time an observance comes round: this year's date, or next year's
+ * once this year's window (the day plus its days after) has passed.
+ */
+export function nextOccurrence(item: ObservanceRow | null | undefined, today: Date = new Date()) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(item?.grounding_date || ""));
+  if (!match) return "";
+  const after = Math.max(0, Number(item?.post_shoulder_days) || 0);
+  const day = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  const end = new Date(day);
+  end.setDate(end.getDate() + after);
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  while (end < start) {
+    day.setFullYear(day.getFullYear() + 1);
+    end.setFullYear(end.getFullYear() + 1);
+  }
+  return isoDay(day);
+}
+
+/**
+ * The Observances list in the board's order: on Explore now, then what's
+ * coming up soonest first, then the ones switched off.
+ */
+export function sortObservances<T extends ObservanceRow>(
+  items: T[] | null | undefined,
+  schedule: ScheduleRow[] | null | undefined,
+  today: Date = new Date(),
+) {
+  const rank = (item: T) => {
+    const state = observanceListState(item, schedule);
+    return state === "On Explore now" ? 0 : state === "Coming up" ? 1 : 2;
+  };
+  return [...(items || [])]
+    .map((item) => ({ item, rank: rank(item), next: nextOccurrence(item, today) }))
+    .sort(
+      (a, b) =>
+        a.rank - b.rank ||
+        (a.next || "9999").localeCompare(b.next || "9999") ||
+        String(a.item.name || "").localeCompare(String(b.item.name || "")),
+    )
+    .map((row) => row.item);
+}
+
+/** Which observance opens first: the first one on Explore or coming up. */
+export function defaultObservanceId(
+  sorted: ObservanceRow[] | null | undefined,
+  schedule: ScheduleRow[] | null | undefined,
+) {
+  const rows = sorted || [];
+  const live = rows.find((item) => observanceListState(item, schedule) !== "Off");
+  return (live || rows[0])?.id ?? null;
+}
+
+/** Summary under the holiday name: "On Explore Dec 4 – Dec 29 · shelf of 10 · Live block on". */
 export function holidaySummary({
   item,
   schedule,
@@ -162,11 +239,44 @@ export function holidaySummary({
 } = {}) {
   const row = (schedule || []).find((entry) => entry?.id === item?.id);
   const dates = row?.window_start
-    ? `${row.window_start} – ${row.window_end || row.window_start}`
-    : String(item?.grounding_date_label || "Dates follow the calendar");
-  const size = shelfCount === 1 ? "1 on the shelf" : `${shelfCount} on the shelf`;
+    ? `On Explore ${shortDay(row.window_start)} – ${shortDay(row.window_end || row.window_start)}`
+    : `On Explore around ${String(item?.grounding_date_label || "its date")}`;
+  const size = `shelf of ${Math.max(0, Number(shelfCount) || 0)}`;
   const live = item?.schedule_publish === false ? "Live block off" : "Live block on";
   return `${dates} · ${size} · ${live}`;
+}
+
+const MIX_WORDS: Record<string, [string, string]> = {
+  Classic: ["classic", "classics"],
+  Family: ["family", "family"],
+  "New this year": ["new this year", "new this year"],
+  "Deep cut": ["deep cut", "deep cuts"],
+  "After bedtime": ["after bedtime", "after bedtime"],
+};
+
+/** "Mix: 3 classics · 3 family · 1 new this year · 2 deep cuts · 1 after bedtime" (zeros left out). */
+export function mixLine(mix: Record<string, number> | null | undefined) {
+  const parts = Object.keys(MIX_WORDS)
+    .map((role) => {
+      const count = Math.max(0, Number(mix?.[role]) || 0);
+      if (!count) return "";
+      const [one, many] = MIX_WORDS[role];
+      return `${count} ${count === 1 ? one : many}`;
+    })
+    .filter(Boolean);
+  return parts.length ? `Mix: ${parts.join(" · ")}` : "Mix: the curator's choice";
+}
+
+/** Chip class for a pick's role ("Deep cut" → "deepcut"). */
+export function shelfRoleChip(role?: string | null) {
+  const map: Record<string, string> = {
+    Classic: "classic",
+    Family: "family",
+    "Deep cut": "deepcut",
+    "New this year": "new",
+    "After bedtime": "bedtime",
+  };
+  return map[String(role || "").trim()] || "";
 }
 
 export function shelfPickRole(role?: string | null) {

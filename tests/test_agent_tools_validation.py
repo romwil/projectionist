@@ -37,7 +37,7 @@ class TestFindCollectionGapsValues(unittest.IsolatedAsyncioTestCase):
         ]
         mock_tmdb.discover_movies.return_value = [
             {"id": 101, "title": "Schindler's List", "release_date": "1993-12-15", "vote_average": 8.9},
-            {"id": 102, "title": "Saving Private Ryan", "release_date": "1998-07-24", "vote_average": 8.6},
+            {"id": 102, "title": "Example Peer Film", "release_date": "1998-07-24", "vote_average": 8.6},
             {"id": 103, "title": "Jurassic Park", "release_date": "1993-06-11", "vote_average": 8.1},
             {"id": 104, "title": "E.T.", "release_date": "1982-06-11", "vote_average": 7.9},
             {"id": 105, "title": "Jaws", "release_date": "1975-06-20", "vote_average": 8.0},
@@ -59,7 +59,7 @@ class TestFindCollectionGapsValues(unittest.IsolatedAsyncioTestCase):
             returned_ids = {item["tmdb_id"] for item in result["items"]}
             self.assertEqual(returned_ids, {102, 105})
             returned_titles = {item["title"] for item in result["items"]}
-            self.assertEqual(returned_titles, {"Saving Private Ryan", "Jaws"})
+            self.assertEqual(returned_titles, {"Example Peer Film", "Jaws"})
 
     @patch("projectionist.agent.tools.TMDBClient")
     async def test_gaps_returns_empty_when_all_owned(self, mock_tmdb_cls):

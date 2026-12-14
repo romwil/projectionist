@@ -541,11 +541,40 @@ class FeedHelperTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             db = Database(Path(tmp) / "test.db")
             settings = Settings(plex_url="http://plex.test:32400", plex_token="token")
-            with patch.object(hub_mod, "PlexClient", _FakePlex):
-                payload = hub_mod.build_explore_hub(db, settings, rail_limit=4)
+            own = {"token": "member-token", "source": "plex_token_enc"}
+            with patch("projectionist.connectors.plex.PlexClient", _FakePlex), patch(
+                "projectionist.watchlist.plex_sync.resolve_account_token", return_value=own
+            ):
+                payload = hub_mod.build_explore_hub(db, settings, user_id="member-a", rail_limit=4)
             self.assertIn("continue_watching", payload["rails"])
             self.assertLessEqual(created["timeout"], hub_mod.HUB_PLEX_TIMEOUT_SECONDS)
             self.assertGreater(created["timeout"], 0)
+
+    def test_member_continue_watching_never_uses_the_server_token(self) -> None:
+        """Plex's shelf only on the member's own Plex account; the server token never."""
+        from projectionist.library import explore_hub as hub_mod
+        from projectionist.library.feeds import member_plex_client
+
+        created: list[str] = []
+
+        class _FakePlex:
+            def __init__(self, _url, token, **_kwargs) -> None:
+                created.append(token)
+
+            def on_deck(self, **_kwargs):
+                return []
+
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Database(Path(tmp) / "test.db")
+            settings = Settings(plex_url="http://plex.test:32400", plex_token="server-token")
+            server = {"token": "server-token", "source": "server_plex_token"}
+            with patch("projectionist.connectors.plex.PlexClient", _FakePlex), patch(
+                "projectionist.watchlist.plex_sync.resolve_account_token", return_value=server
+            ):
+                self.assertIsNone(member_plex_client(db, settings, "member-a"))
+                hub_mod.build_explore_hub(db, settings, user_id="member-a", rail_limit=4)
+                self.assertIsNone(member_plex_client(db, settings, None))
+            self.assertNotIn("server-token", created)
 
     def test_hub_survives_legacy_db_missing_episode_added_at(self) -> None:
         """Prod footgun: migration 10 ran before 1.37.11 stuffed added_at into phase4."""
@@ -775,9 +804,16 @@ class FeedHelperTests(unittest.TestCase):
                     "last_viewed_at": now,
                 }
             )
-            payload = feed_continue_watching(db, limit=12)
+            # Progress is the member's own; the shared view_offset_ms above is never read.
+            from projectionist.library.member_progress import record_progress
+
+            self.assertEqual(feed_continue_watching(db, user_id="member-a", limit=12)["items"], [])
+            record_progress(db, "member-a", "cw-movie", 1_200_000, 6_000_000)
+            record_progress(db, "member-a", "done-movie", 5_900_000, 6_000_000)
+            payload = feed_continue_watching(db, user_id="member-a", limit=12)
+            self.assertEqual(feed_continue_watching(db, user_id="member-b", limit=12)["items"], [])
             self.assertEqual(payload["feed"], "continue-watching")
-            self.assertEqual(payload["source"], "local")
+            self.assertEqual(payload["source"], "member")
             self.assertEqual(len(payload["items"]), 1)
             self.assertEqual(payload["items"][0]["title"], "Half Watched")
             self.assertEqual(payload["items"][0]["card_kind"], "continue_watching")
@@ -834,8 +870,9 @@ class FeedHelperTests(unittest.TestCase):
                         ),
                     ]
 
-            payload = feed_continue_watching(db, limit=12, plex_client=FakePlex())
-            self.assertEqual(payload["source"], "plex_on_deck")
+            # FakePlex stands for the member's own Plex account.
+            payload = feed_continue_watching(db, user_id="member-a", limit=12, plex_client=FakePlex())
+            self.assertEqual(payload["source"], "member_and_plex_account")
             self.assertEqual(len(payload["items"]), 2)
             self.assertEqual(payload["items"][0]["title"], "The Wire")
             self.assertEqual(payload["items"][0]["play_rating_key"], "ep-9")
@@ -881,15 +918,16 @@ class FeedHelperTests(unittest.TestCase):
                     seen["limit"] = limit
                     return deck[:limit]
 
-            short = feed_continue_watching(db, limit=12, plex_client=FakePlex())
+            short = feed_continue_watching(db, user_id="member-a", limit=12, plex_client=FakePlex())
             self.assertEqual(len(short["items"]), 12)
 
             payload = feed_continue_watching(
                 db,
+                user_id="member-a",
                 limit=EXPLORE_RAIL_LIMIT,
                 plex_client=FakePlex(),
             )
-            self.assertEqual(payload["source"], "plex_on_deck")
+            self.assertEqual(payload["source"], "member_and_plex_account")
             self.assertEqual(seen["limit"], EXPLORE_RAIL_LIMIT)
             self.assertGreater(seen["limit"], 12)
             self.assertEqual(len(payload["items"]), 20)
@@ -906,8 +944,8 @@ class FeedHelperTests(unittest.TestCase):
             from projectionist.library import explore_hub as hub_mod
 
             settings = Settings(plex_url="http://plex.test:32400", plex_token="token")
-            with patch.object(hub_mod, "PlexClient", _HubPlex):
-                hub = build_explore_hub(db, settings)
+            with patch.object(hub_mod, "member_plex_client", lambda *_a, **_k: _HubPlex()):
+                hub = build_explore_hub(db, settings, user_id="member-a")
             self.assertNotIn("tonight_table", hub["rails"])
             self.assertEqual(list(hub["rails"])[-1], "afterglow")
             self.assertEqual(hub["rail_limit"], EXPLORE_RAIL_LIMIT)

@@ -1,6 +1,465 @@
 {
-  "generated_at": "2026-12-01T17:57:38Z",
+  "generated_at": "2026-12-13T18:17:41Z",
   "releases": [
+    {
+      "version": "1.53.1",
+      "date": "2026-12-13",
+      "summary": "Steadier Live and library playback, calmer Live Guide scrolling, plain-text Curator channels, and verified Curator list links.",
+      "highlights": [
+        "**Live starts on cue and stops re-tuning in loops.** Projectionist channels pin HLS playback to the schedule join point instead of jumping minutes ahead, and expired between-program pads back off cleanly instead of hammering tune retries.",
+        "**Steadier library playback.** Fixed Engine segment durations, audio-switch playhead doubling, repeated subtitle downloads, duplicate stop calls, and streaming disconnect errors; background jobs defer while playback is active.",
+        "**Calmer Live Guide with click-to-tune.** Cold loads no longer hide Projectionist channels behind Weather, scrolling stays put, hovering no longer swaps the top detail pane, future-show details show start–end times with **Tune**, and clicking a channel header tunes straight in.",
+        "**Describe a channel in plain text.** New channels populate real library titles right away (fixing empty or missing phone/iPad channels), and you can describe a channel in plain text from Live Admin or Chat.",
+        "**Verified Curator list links.** Curator lists resolve owned titles against your library and verify gap titles on TMDB so every entry opens a real title page, and existing broken list rows repair automatically."
+      ],
+      "sections": [
+        {
+          "title": "Fixed",
+          "bullets": [
+            "**Live playback (`LivePlayer`, `liveChannels`):** Pass `startPositionSec` for Projectionist channels (keeping OTA at broadcast live edge); exponential backoff (`5s–30s`) and edge guard on expired flex boundaries.",
+            "**Engine & Plex Play (`copied_hls`, `media_slot`, `remux`, `plex_report`, `LibraryPlayer`, `playback`):** Compute exact per-segment fMP4 durations from `moof/traf/{tfhd,trun}` boxes instead of cumulative `format=duration`; make `spawn_heavy()` preemptible and deadlock-free; time-slice WebVTT into 60s segments with immutable caching; move Plex timeline calls to background tasks after teardown; fix `selectAudioTrack` playhead doubling and disable audio buttons while preparing; cache initial master playlist and bound peak probes; clear `sessionRef` synchronously on stop.",
+            "**Runtime stability (`app`, `auth`, `mcp/http`, `live_ota/store`, `trickplay`, `scheduler`):** Convert HTTP middlewares to pure ASGI to eliminate `RuntimeError: No response returned.` on streaming disconnects; throttle unchanged OTA tuner status writes; defer `caption_prep` and `plot_neighbors` while playback is active; use `-skip_frame nokey` for 4K trickplay sprites.",
+            "**Live Guide (`live_channels_routes`, `LivePage`, `LiveGuide`, `LiveGuidePreview`, `LiveProgramSheet`):** Track `projectionist_warming` so cold caches never save an OTA+Weather-only guide; remove hover mutations and scroll-stealing focus/jump resets; pin top detail pane to the playing show; show **Tune** and start–end times on future shows; clicking a left-rail channel header tunes directly.",
+            "**Channel creation & Curator lists (`curator_channel`, `publish`, `lineup_client`, `LiveChannelsStudio`, `lists`, `migrations`):** Native SQLite resolution for all channel publish/refill paths; auto-assigned channel numbers and preserved metadata; `POST /api/admin/live-channels/channels/from-description` and `create_live_channel` Curator tool; canonical TMDB/library ID resolution in `create_list` / `add_to_list` plus schema migration 89 and `curated_list_repair`."
+          ]
+        },
+        {
+          "title": "Verification",
+          "bullets": [
+            "PR #524 CI green across all 4 backend shards, 2 browser Playwright shards, coverage floor (74%), ruff + mypy, eslint, member-copy lint, Playback fixtures, and security gates."
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.53.0",
+      "date": "2026-12-10",
+      "summary": "A full week of antenna TV guide, ratings for kids' accounts, and Tvheadend tuners.",
+      "highlights": [
+        "**A week of guide.** Antenna channels can take their guide from Schedules Direct, the HDHomeRun's own guide or an XMLTV source, so the Live guide runs a week or more ahead with programme art.",
+        "**Ratings for kids.** Antenna programmes rated above a kids' account's limit are hidden in the guide and stop playing if a show changes mid-stream.",
+        "**More tuners.** Tvheadend joins HDHomeRun, so USB and PCIe tuners work in Live, and a stream moves to another tuner if one drops."
+      ],
+      "sections": [
+        {
+          "title": "Added",
+          "bullets": [
+            "**Guide sources for Antenna.** Admin → Live → Antenna's Guide card sets up Schedules Direct (sign in, postal code, pick the antenna lineup), the HDHomeRun guide (when the tuner is entitled) and XMLTV by link or file. Each source shows how far its guide runs and when it last refreshed; a failed refresh keeps the last good guide and says why. The broadcast guide (PSIP) stays the default.",
+            "**Guide matching.** Each antenna channel is matched to its guide by number and call sign; suggestions can be accepted or changed in the lineup, and your picks are never overwritten. A `live_ota_guide_refresh` task refreshes every 6 hours.",
+            "**Ratings in the youth gate.** Antenna programmes rated above a member's ceiling are blocked in the guide, on tune and during playback (checked every 15 seconds). Unrated programmes follow the household's unrated setting.",
+            "**Programme art** in the Live preview, fetched and cached by the server.",
+            "**Streams panel for Antenna.** Admin → Live → Antenna lists every antenna stream: the channel, the tuner, the qualities being encoded, who is watching (at home or away, and at which quality), how long it's been on, the data coming in, whether it moved to another tuner, and ffmpeg's log, with **Stop**.",
+            "**Full motion.** A Balanced / Full motion switch on the Streams panel: Full motion keeps 60 frames a second for sports, at about twice the CPU. New streams use it.",
+            "**Channel logos.** The lineup editor shows each antenna channel's logo (or its initials) and lets you upload one or use a link. Logos from Tvheadend and M3U sources fill in on a scan without replacing yours. Viewers get the server's cached copy, so a tuner's address never reaches the browser.",
+            "**Antenna tuner health.** Admin → Live → Antenna's tuner card shows live signal for each tuner in use, firmware updates, and how long a tuner has been offline, with **Check now**. Owners get a notification when a tuner has been offline for 15 minutes (and when it's back), when a channel loses its signal, and when a channel scan finishes. Health shows an Antenna line.",
+            "**Failover across tuners.** When a tuner drops mid-show, the stream moves to another tuner that carries the channel without stopping the viewers; an offline tuner is skipped when tuning.",
+            "**Tuner strip in the Live guide.** Under the guide, each antenna tuner shows whether it's free, in use (and on which channels) or offline, with how far the guide runs.",
+            "**Tvheadend for Live Antenna.** Admin → Live → Antenna → Find a tuner has **Add Tvheadend**: Projectionist reads Tvheadend's channels, runs its scans and shows its inputs' signal, so USB, PCIe and DVB tuners work in Live. The login is stored encrypted. New `tvheadend` driver passes the driver contract suite; `scripts/ota-driver-check.py` reports what each driver reads from a device."
+          ]
+        },
+        {
+          "title": "Technical",
+          "bullets": [
+            "Guide providers, XMLTV reader (DTD entities refused, size caps), guide matching (migration 88), Tvheadend driver with Digest/Basic login, tuner health monitor, hub failover, logo cache and upload (core #516, #515, #519, #520, #521).",
+            "CI runs the backend suite in four parallel shards and the browser suite in two, with combined coverage held at 74%; docs-only changes skip tests (#522)."
+          ]
+        },
+        {
+          "title": "Verification",
+          "bullets": [
+            "Full backend, unit and browser suites green on the merged stack; QA on `:8792` (doctor, sign-in). Real-account guide checks (Schedules Direct, HDHomeRun entitlement, youth ratings) and failover with two tuners are to be checked in production."
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.52.3",
+      "date": "2026-12-10",
+      "summary": "Watched status reaches Plex again, and antenna tuners free up as soon as you leave.",
+      "highlights": [],
+      "sections": [
+        {
+          "title": "Fixed",
+          "bullets": [
+            "**Watched in Plex.** Titles you play through Projectionist's own player are marked watched in Plex again, and Plex keeps where you left off. Plays through Plex were not affected.",
+            "**Antenna tuner freed when you leave.** Closing the tab or going to another page while an antenna channel plays gives the tuner back straight away, instead of after 30 seconds."
+          ]
+        },
+        {
+          "title": "Technical",
+          "bullets": [
+            "Engine progress and stop routes send Plex `/:/timeline` with the member's Plex token (throttled while playing, immediate on pause and stop); sessions that fell back to a Plex transcode report through that session (#517).",
+            "`LivePlayer` leaves the antenna stream on `pagehide` (keepalive) and reloads on a back-forward cache restore (#514)."
+          ]
+        },
+        {
+          "title": "Verification",
+          "bullets": [
+            "Unit and route tests for the engine Plex timeline; e2e for the pagehide leave; full backend suite green."
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.52.2",
+      "date": "2026-12-10",
+      "summary": "Antenna TV comes to Live: over-the-air channels in the same guide as your Projectionist channels.",
+      "highlights": [
+        "**Antenna channels in Live.** With an HDHomeRun tuner, local broadcast channels sit in the Live guide beside your Projectionist channels, with their real channel numbers and a guide from the broadcast signal.",
+        "**Pick what you see.** Show All, Projectionist or Antenna channels; the guide remembers your choice, and F switches it.",
+        "**Watch together on one tuner.** Anyone watching the same channel shares a tuner. When every tuner is busy, you can join a channel that's already on."
+      ],
+      "sections": [
+        {
+          "title": "Fixed",
+          "bullets": [
+            "**Antenna switch layout.** The Antenna channels switch in Admin → Live no longer squeezes its description into a narrow column."
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.52.1",
+      "date": "2026-12-10",
+      "summary": "An on/off switch for Live Antenna in Admin → Live.",
+      "highlights": [
+        "**Turn Antenna on from Admin.** Admin → Live has an Antenna channels switch. Turning it off asks first and keeps your tuners, lineup and names."
+      ],
+      "sections": [
+        {
+          "title": "Fixed",
+          "bullets": [
+            "**Settings saves kept or dropped the Antenna switch.** `PUT /api/settings` now accepts `features.live_ota_enabled`, and a save that leaves it out keeps the current value, so saving any other setting no longer turns Antenna off."
+          ]
+        },
+        {
+          "title": "Verification",
+          "bullets": [
+            "New `test_settings_save_turns_antenna_on_and_keeps_it` and e2e \"Antenna off: no tabs, and the switch turns it on\". Unit 1,513 passed; lint 0 errors; live-ota, authz, setup, settings and client contract tests 121 passed; Admin and Live e2e 57 passed.",
+            "1.52.0 on QA `:8792` with the real tuner: adopt by address (100 channels), 6.1 plays at 1280×720 with about 1 core of encode, two viewers share one tuner, both tuners in use shows the busy sheet and Join works, High and Medium run together on one tuner, and the encoder cap refuses a third encoder."
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.52.0",
+      "date": "2026-12-10",
+      "summary": "Live Antenna, phase 1: over-the-air tuner channels in the Live Guide, off by default.",
+      "highlights": [
+        "**Live Antenna, ready to try.** Households with an HDHomeRun tuner can put over-the-air channels in the Live Guide beside Projectionist channels, with broadcast numbers, a source filter, and a guide from the broadcast signal. It is off by default; an owner turns it on and sets it up in Admin → Live → Antenna.",
+        "**Owners see what an antenna is doing.** Admin → Live → Antenna shows each tuner's status, how many tuners and channels are in use, signal, and which channels have a guide."
+      ],
+      "sections": [
+        {
+          "title": "Added",
+          "bullets": [
+            "**Live Antenna hub and blended guide (#495).** One tuner feed shared by everyone watching the same channel, per-viewer stream tokens, tuner and stream limits with a clear \"all tuners busy\" answer, broadcast (PSIP) guide sweep, and antenna rows blended into `/api/live-channels/guide` with `source`, `number_display`, `sort_key` and `affiliate`. Behind `features.live_ota_enabled`.",
+            "**Live Guide and player for antenna channels (#499).** All · Projectionist · Antenna source filter (shown only when both have channels, remembered per member, `F` to cycle), source icons and broadcast numbers, \"Live broadcast\" cells for channels without a guide, the tuners-busy sheet with Join, and the player hands its tuner back when you stop.",
+            "**Admin → Live → Antenna (#500).** Find and adopt a tuner, scan, lineup editor (filters, bulk on/off, rename, guide match, signal, format), tuner card, and guide status. `GET /api/admin/live-ota/channels` adds `guide` per channel and `counts.no_guide`."
+          ]
+        },
+        {
+          "title": "Verification",
+          "bullets": [
+            "CI on #500 (carrying #495 and #499) green: full pytest with coverage over 74%, frontend unit and build, Playwright e2e, Public tree, gitleaks, semgrep, docker-smoke.",
+            "Security review of the antenna auth and stream routes: no exploitable issues (comment on #500)."
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.51.0",
+      "date": "2026-12-10",
+      "summary": "Brand v2 across the web app and email kit, faster title page opening, and a Plex transcode start-at-0:00 fix.",
+      "highlights": [
+        "**A sharper, warmer brand look across every screen.** Projectionist now pairs self-hosted Instrument Sans, Big Shoulders Display, IBM Plex Mono, and IBM Plex Serif typography with refined dark and light tokens, crisp square marks, a blueprint projector illustration, and gentle living-reels motion that respects Reduce Motion.",
+        "**Refreshed Live Guide, Weather Channel, Watch player, and browse views.** Explore, Library, Search, Title detail, Episode, Person, Lists, Live Guide, Weather, Auth, Setup, Settings, and Admin now share the updated palette, radii, and editorial framing, along with calmer retry backoff and updated household emails.",
+        "**Title pages open faster.** Opening a movie or show from a mini detail drawer or rail now uses cached library indexes and instant preview handoff for snappier first paint.",
+        "**Start over and fresh plays begin cleanly at 0:00.** Fixed a Plex transcode playback issue where starting from the beginning could jump past the opening seconds."
+      ],
+      "sections": [
+        {
+          "title": "Added",
+          "bullets": [
+            "**Brand v2 tokens, self-hosted fonts, and marks (#503, #505).** Self-hosted Instrument Sans, Big Shoulders Display, IBM Plex Mono, and IBM Plex Serif WOFF2 font files under `/fonts/`, updated `tokens-v2` palette and contrast tokens, square app icons (`favicon.svg`, `favicon-48.png`, `favicon.ico`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `og-card.png`), blueprint projector illustration, and reduce-motion-aware `BrandMotionSync` living-reels motion.",
+            "**Auth host strip & expired sign-in code recovery (#508).** Added `AuthHostStrip` on sign-in pages and clearer recovery when a sign-in code expires.",
+            "**Live antenna tuner strip scaffold (#507).** Added `LiveTunerStrip` helper gated off until antenna tuners are enabled."
+          ]
+        },
+        {
+          "title": "Changed",
+          "bullets": [
+            "**Brand v2 web screens & system chrome (#506, #507, #508, #509).** Applied Brand v2 typography, colors, surfaces, radii, and spacing across the app shell, system kit, OfflineBar/BackSoonScreen retry backoff, Bell menu, What's New modal, Explore, Library, Search, Title detail, Episode, Person, Lists, Live Guide, Weather Channel, Watch player, Auth, Setup, Settings, and Admin screens.",
+            "**Brand v2 email kit (#502).** Updated household email templates with Brand v2 tokens, typography, radii, and header banner.",
+            "**Faster title detail first paint (#496).** Added badge/facet indexes, mini-detail preview handoff, and session caching so title pages open faster."
+          ]
+        },
+        {
+          "title": "Fixed",
+          "bullets": [
+            "**Plex transcode start-at-0:00 (#501).** Ensured Plex-path transcodes starting at `0` begin playback cleanly at `0:00` instead of skipping ahead."
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.50.1",
+      "date": "2026-12-09",
+      "summary": "Fixes for automatic Plex webhooks, Holiday Live channels, Live channel settings and refills, Admin switches and icons, and immediate rail updates after deleting media.",
+      "highlights": [
+        "**Automatic Plex webhook setup.** One click in Admin → Libraries registers Projectionist's webhook directly on your Plex account with a path-scoped secret token, so new arrivals land without manual copy-paste.",
+        "**Holiday Live channels built automatically.** Turning on \"Live carries a block for this holiday\" now creates, curates, and retires the matching Holiday Live channel alongside the seasonal rail.",
+        "**Cleaner Admin controls and instant rail cleanup.** Fixed Admin switches, Weather/Lobby checkboxes, inline SVG icons, Live channel LLM fill and 502 refill errors, and deleting a title from a mini detail drawer now removes it from rails right away."
+      ],
+      "sections": [
+        {
+          "title": "Added",
+          "bullets": [
+            "**Automatic Plex webhook configuration (#485).** Registers and removes the Projectionist webhook on the owner's Plex Pass account via `plex.tv/api/v2/user/webhooks`, adds path-token authentication (`POST /api/webhooks/plex/{token}`) with log redaction, and exposes one-click setup in Admin → Libraries.",
+            "**Curated Holiday Live channel lifecycle (#486).** Automatically creates, schedules, and retires a curated Holiday Live channel when \"Live carries a block for this holiday\" is enabled on a holiday."
+          ]
+        },
+        {
+          "title": "Fixed",
+          "bullets": [
+            "**Admin switches, icons, and Weather/Lobby controls (#487).** Replaced missing Material Symbols ligature text with inline SVG icons (`KitIcon`), unified Admin switches across Holidays, Youth review, and settings, removed the duplicate Lobby toggle label, and styled Weather narration controls.",
+            "**Live channel settings LLM toggle and refill 502 (#489).** Fixed \"Curator LLM fill\" appearing disabled when a household LLM is configured, fixed `LocalLineupClient.search_programs()` returning a bare list instead of a dict (which caused HTTP 502 on channel refill), and rebuilt the channel settings drawer with proper switches and spacing.",
+            "**Mini-detail deletion rail and cache eviction (#491).** Deleting media from the mini detail drawer or poster action menu now immediately evicts the item from mounted Explore/Library/Search/Tag rails, clears `projectionist.exploreHub.v1` session cache, and invalidates the server Explore hub cache."
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.50.0",
+      "date": "2026-12-09",
+      "summary": "A new look for Projectionist.",
+      "highlights": [
+        "**A new look for Projectionist.** Every screen now opens in the redesigned layout — calmer spacing, clearer controls, and one consistent shell across desktop, iPad, and phone.",
+        "**Your bell.** Updates, arrivals, and household activity now live together in one calm bell menu in the top bar.",
+        "**Mark watched by season.** Mark individual episodes or whole seasons watched right from a show's page with instant feedback."
+      ],
+      "sections": [
+        {
+          "title": "Changed",
+          "bullets": [
+            "**Redesigned interface launched for every member (#482, #483, #484, #488, #490).**",
+            "**Server (#482):** retired `ui_new_look` from `/api/features` and made `PATCH /api/auth/me` ignore it gracefully for one release.",
+            "**Watch player (#483):** made the redesigned player and OSD unconditional and retired the classic player controls.",
+            "**Shell & pages (#484):** removed the New look switch (`newLook.ts`, `useNewLook.ts`, `NewLookPanel.tsx`), unwrapped `[data-look=\"new\"]` CSS scoping, and renamed the redesigned pages to the plain page names while keeping all routes unchanged.",
+            "**Classic UI cleanup (#488):** deleted `components/classic/`, retired legacy status/chat chrome (`ChatWorkspace`, `StatusDock`, `UndoToast`), and removed orphaned classic stylesheets and rules.",
+            "**Tests & baselines (#490):** consolidated `*-new-look.spec.ts` Playwright specs into the plain screen specs and updated visual regression baselines to a single look."
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.49.1",
+      "date": "2026-12-09",
+      "summary": "Rebuilt Admin screens, all six Year in review cards, per-member New episode cards backed by a unified arrivals pipeline, faster watch-state updates, iPad Picture in Picture, and Title detail polish.",
+      "highlights": [
+        "**Every Admin screen rebuilt to match the new design.** Overview, Libraries, Household playback, Access requests, Youth review, Live channels, Lobby & Weather, Seerr, Library knowledge, Logs, Curators, Mail & alerts, Newsletters, and Advanced now share the same calm card layout, clear status pills, and mobile-friendly spacing.",
+        "**All six Year in review cards.** Browse Overview, Top five, Genre shift, Live nights, Household together (without leaking other members' solo titles), and Next year recommendations with one-tap list creation, skipping cards that have no data yet.",
+        "**New episodes you actually have not seen.** Explore shows New episode cards only when you are caught up and a fresh episode arrives, powered by a unified arrivals pipeline combining Plex polling, webhooks, the live event stream, and Sonarr/Radarr imports.",
+        "**Smoother daily watching on phones, iPads, and desktop.** Mark individual episodes or whole seasons watched with instant feedback, tap once to resume on touch devices, use Picture in Picture on iPad, see air dates and episode stills on Title detail, and jump straight from curator chat picks to their title page."
+      ],
+      "sections": [
+        {
+          "title": "Added",
+          "bullets": [
+            "**Unified arrivals pipeline and per-member New episode feed (#460, #461, #466–#468, #470, #472).**",
+            "**Per-member New episode feed (#460, #470):** surfaces episodes that aired after the member's last finished episode and arrived within 30 days, replacing the household-wide feed on Explore.",
+            "**Four-source arrivals pipeline (#461, #466, #467, #468):** deduplicated `arrival_events` table fed by a 15-minute Plex poll, Plex `library.new` webhook, Plex WebSocket event stream, and Sonarr/Radarr import polling.",
+            "**Arrivals surfacing (#472):** notification bell arrival cards, Admin Health status line, and an Admin Arrivals card.",
+            "**Whole-season and episode mark-watched (#469).** Mark individual episodes or entire seasons watched/unwatched directly from Title detail and Episode views, backed by cached `season_rating_key` metadata.",
+            "**Season and episode air dates (#471).** Shows original air dates on seasons and episodes in Title detail and Episode detail.",
+            "**Year in review six-card showcase (#480).** Completed all six Year in review cards (Overview, Top five with rank numerals, Genre shift with rising-genre highlight, Live nights, Household together, and Next year with three-card recommendations and \"Add all three to a list\"), skipping cards without backing data."
+          ]
+        },
+        {
+          "title": "Changed",
+          "bullets": [
+            "**Admin screens rebuilt to design boards (#475–#479).**",
+            "**Overview, Libraries, and Household playback (#475).**",
+            "**Access requests and Youth review (#476).**",
+            "**Live channels, Lobby & Weather, and Seerr (#477).**",
+            "**Library knowledge, Logs, and Curators (#478).**",
+            "**Mail & alerts, Newsletters, and Advanced (#479)** with confirmation dialogs on destructive actions.",
+            "**Instant watch-state updates (#464).** Mark watched returns immediately and syncs Plex watch state in the background.",
+            "**Title detail polish (#474).** Refined rating stars, episode stills, Resume CTA, consistent runtime rounding, and WCAG AA contrast on watched rows.",
+            "**One-tap touch resume (#463).** Rails play on a single tap on touch devices instead of requiring a double tap.",
+            "**Curator chat picks link to title pages (#459).** Clicking a pick card poster or title in Chat navigates straight to its Title detail page."
+          ]
+        },
+        {
+          "title": "Fixed",
+          "bullets": [
+            "**Engine post-ready stall clock (#458).** Reset the post-ready stall clock after slow stream preparation so direct/remux playback does not trip a false fallback.",
+            "**Picture in Picture on iPad (#465).** Fixed iPad Safari PiP invocation and surfaced clear feedback when PiP is unavailable instead of failing silently.",
+            "**Docker Debian ffmpeg update (#462).** Updated container Debian ffmpeg to `7:7.1.6-0+deb13u1` for CVE-2026-135736.",
+            "**Admin members e2e UTC midnight flake (#473).** Pinned the Playwright clock in `admin-members.spec.ts`."
+          ]
+        },
+        {
+          "title": "Verification",
+          "bullets": [
+            "Backend version, OpenAPI snapshot, client fixture, and unit tests (`pytest`), frontend ESLint (0 errors), unit tests, production SPA build, release perf check, and Playwright end-to-end suites on #458–#480 and this release."
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.49.0",
+      "date": "2026-12-05",
+      "summary": "A Tangerine brand tune, rebuilt Weather Channel and Live Guide, a shared system kit for everyone, redesigned sign-in, settings, admin, and discovery screens, and the full Watch player capability suite.",
+      "highlights": [
+        "**Full Watch player controls and trickplay.** Switch audio tracks without losing your place, pick playback quality (with automatic cellular step-down), scrub with preview thumbnails, skip intros, adjust subtitles in 0.1 s steps, ask your curator from inside the player, and control per-profile autoplay with \"Still watching?\" prompts.",
+        "**Rebuilt Weather Channel, Live Guide, and playback Warm-up.** The Weather Channel renders on a 1920×1080 broadcast stage on wide screens and a scrolling page on phones; the Live Guide brings compact rows, preview art, and clear glyphs; playback Warm-up shares the same stage grammar.",
+        "**A consistent system kit for everyone.** Shared icons, unified toasts, accessible menus and dialogs, a notification bell panel with pinned household messages, an Ask the curator side panel, What's new, offline and 404 states, and Back in a moment apply across the app.",
+        "**Redesigned onboarding, settings, admin, lists, and companion surfaces.** Sign in, code sign-in, join onboarding with curator selection, first-run setup, Settings, Admin, Lists & Watchlist, Explore tag pages, full-page Chat, Help & shortcuts, phone Remote, and Year in review all adopt the new visual system behind the owner-only \"New look\" preview."
+      ],
+      "sections": [
+        {
+          "title": "Added",
+          "bullets": [
+            "**Watch player server capabilities (#447, #449–#456).**",
+            "**Subtitle timing & source metadata (#447, #449):** 0.1 s subtitle timing nudge with hold-to-repeat and `[` / `]` shortcuts remembered per member per title, plus track source metadata (`embedded`, `sidecar`, `opensubtitles`, `plex`), hash-match, and frame-rate adjustment flags.",
+            "**Up next, intro/credits markers, and Skip intro (#450):** episode stills, summaries, and duration on the Up next card, Plex intro and credits markers cached per episode, Up next opening at the credits marker, and a Skip intro pill while inside an intro.",
+            "**Per-profile autoplay & \"Still watching?\" (#451):** per-profile `autoplay_next` and `autoplay_countdown_s` preferences (defaulting off for Youth profiles) and a \"Still watching?\" pause card after three consecutive autoplayed episodes.",
+            "**Audio track switching (#452):** list and switch audio tracks across both Plex universal sessions and engine HLS alternate renditions while preserving position, subtitle selection, and timing.",
+            "**Quality menu & cellular Auto step-down (#453):** pick Original or lower bitrate ceilings on both Plex and engine playback paths, plus an Auto mode for cellular connections that steps down after repeated stalls.",
+            "**Movie end card (#454):** redesigned rating prompt matching the Up next family with top-left credits shrink, More like this, and Back to the title actions.",
+            "**In-player Ask the curator (#455):** 420 px desktop side drawer and pausing mobile bottom sheet wired to the current title and playhead position.",
+            "**Scrubber thumbnails / trickplay (#456):** Plex BIF parsing and caching alongside an idle-guarded ffmpeg sprite generator for engine playback, exposed through a unified thumbnail index and frame endpoint with Admin coverage and toggle controls.",
+            "**System kit and household messaging (#418–#425, #433, #440).** Shared icon set (#418), unified toast queue (#419), menus and dialogs (#420), Back in a moment screen (#421), notification bell panel (#422) with pinned household-message card (#440), 404 and offline banner (#423), What's new modal (#424), household messages (#425), and the Ask the curator side panel (#433).",
+            "**Auth, onboarding, and first-run setup (#432, #436, #437, #439).** Redesigned Sign in (#432), device code sign-in and `/link` flow (#436), Join onboarding with a curator picker (#437), and the First-run setup wizard with setup reminders (#439).",
+            "**Settings and Admin screens (#415, #426–#431, #434, #435, #438, #442).** Admin frame and Holidays & seasons (#415), shared Settings/Admin kit (#426), Profile (#427), Tasks (#428), Health (#429), Members (#430), Connections (#431), Notifications matrix (#434), Admin Messages composer (#435), Playback defaults and remaining unboarded Settings/Admin pages (#438), and Settings → Your curator (#442).",
+            "**Lists, discovery, and companion views (#441, #443–#446, #448).** Lists & Watchlist (#441), Explore tag pages (#443), Help & shortcuts (#444), full-page Chat (#445), phone Remote (#446), and Year in review (#448)."
+          ]
+        },
+        {
+          "title": "Changed",
+          "bullets": [
+            "**Tangerine brand tune (#405).** Tuned the Marquee palette to Tangerine with a wedge-of-light accent across Lights Down and Lights Up tokens.",
+            "**Rebuilt Weather Channel, Live Guide, and playback Warm-up (#406–#409).** Weather Channel broadcast stage (1920×1080) and phone scrolling layout (#406, #408), Live Guide with 52 px rows, preview art, and glyph icons (#407), and updated playback Warm-up screen (#409).",
+            "**Board compliance polish across redesigned screens (#410–#414, #416, #417).** Alignment and detail refinements across Explore (#410), Library (#411), Search (#412), Title detail (#413), Person (#414), Episode (#416), and Email templates (#417)."
+          ]
+        },
+        {
+          "title": "Fixed",
+          "bullets": [
+            "**Scheduler subtitle temp-file race (#402).** Prevented concurrent scheduler runs from colliding on temporary subtitle working files.",
+            "**Explore links and Live playback fixes (#403).** Fixed broken Explore navigation links and Live guide/watch edge cases.",
+            "**Up next countdown timing (#404).** Corrected countdown pacing and cleanup when transitioning between episodes."
+          ]
+        },
+        {
+          "title": "Verification",
+          "bullets": [
+            "Backend version, OpenAPI snapshot, client fixture, and unit tests (`pytest`), frontend ESLint (0 errors), unit tests, production SPA build, and Playwright end-to-end suites on #402–#456 and this release."
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.48.1",
+      "date": "2026-12-03",
+      "summary": "A quick patch fix for Library filtering in the redesigned \"New look\" experience.",
+      "highlights": [
+        "**Rapid Library filter changes stick reliably.** Picking multiple filters in quick succession (such as Type, Watch status, and Genre) in the \"New look\" Library no longer drops an earlier selection."
+      ],
+      "sections": [
+        {
+          "title": "Fixed",
+          "bullets": [
+            "**Prevented rapid filter changes from clobbering each other in Library (New look) (#400).** Under React Router v7 transitions, quick consecutive filter selections read a stale `searchParams` snapshot before the previous URL update committed. `LibraryBrowseNew` now composes filter updates and Clear filters actions against the live URL query string so every selection sticks."
+          ]
+        },
+        {
+          "title": "Verification",
+          "bullets": [
+            "Backend version, OpenAPI, and client-fixture tests (`pytest`), frontend ESLint (0 errors), unit tests, production SPA build, and repeated Playwright `library-new-look` runs on #400 and this release."
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.48.0",
+      "date": "2026-12-03",
+      "summary": "A new Marquee look across Projectionist, an opt-in \"New look\" preview of the redesigned app, per-member Continue Watching, local Live filler clips, redesigned emails, and tighter playback sync.",
+      "highlights": [
+        "**A new Marquee look everywhere.** Warm charcoal and projector-lamp orange in Lights Down, cream paper and deeper orange in Lights Up, a booth projector mark whose lamp responds to the app, updated app icons, and a matching header on every email.",
+        "**Try the redesigned app with the \"New look\" switch.** Owners can turn on the new app shell and redesigned Explore, Library, Search, Title detail, Episode, Person, and Watch player screens from Settings → Profile (off by default, per profile).",
+        "**Continue Watching and resume are yours alone.** Each member's shelf, resume point, and next episode come only from what they watched.",
+        "**Redesigned household emails and local Live filler.** Weekly letters name each pick in each member's chosen curator voice, with previews in Settings and Admin; Live stations can play local filler clips between programs, and Guide → Watch fills the screen again."
+      ],
+      "sections": [
+        {
+          "title": "Added",
+          "bullets": [
+            "**A \"New look\" switch.** The owner can try the redesigned Projectionist from Settings → Profile; it is off by default and per profile. With it on, the new app shell (four labelled tabs, Ask the curator, one account menu) replaces the top bar, and every redesigned screen follows the same switch. With it off, nothing changes. Turn it off from the account menu.",
+            "**Redesigned screens behind the \"New look\" switch.** Explore, Library (with a server-backed Watched filter), Search (titles, plot matches, and on-demand Search beyond), Title detail (with per-member curator voice, reason, resume, and watchlist context), Episode detail (per-member progress, season strip, and credits), Person (per-member watched state, where to start, and Search beyond), and Watch player controls (icon-led controls and Up next countdown).",
+            "**Live filler from local clips.** Projectionist owns the pool of local filler clips and plays them through the engine between scheduled programs, cleaning up scratch files and retrying unplayable files automatically.",
+            "**Redesigned email kit and previews.** Weekly letters, house letters, one-title picks, and access or security notices each use a tailored layout with inline brand headers and previews in Settings → Notifications and Admin → Mail."
+          ]
+        },
+        {
+          "title": "Changed",
+          "bullets": [
+            "**A new look for the Projectionist brand.** The palette moves from amber on black to Marquee: a warm near-black with a projector-lamp orange in Lights Down, and cream paper with a deeper orange in Lights Up. Every screen changes colour; layouts stay as they were apart from the new marks. The top bar now carries a small booth projector whose lamp strikes once when the app opens, flickers now and then like a real lamp, breathes while the curator works and turns red on an error (and stays still with reduced motion). Sign-in, join and setup show the full projector. New favicon and app icons, including a proper maskable icon for installed apps, and every email opens with the new brand header.",
+            "**Filler folders have their own setting.** Admin → Live → Filler folders is saved as `live.filler_binds`, no longer under `tunarr`, so a clean-up of the old broadcast settings cannot take it. Existing folders move over automatically the first time settings load; nothing is deleted. For one release the old `tunarr.filler_binds` is kept equal to the new list so a roll back to an earlier version keeps your folders. `PROJECTIONIST_TUNARR_FILLER_BINDS` is deprecated: it still overrides the Admin list when set, with a warning in the log. The host mount variable `PROJECTIONIST_FILLER_BINDS` is unchanged."
+          ]
+        },
+        {
+          "title": "Fixed",
+          "bullets": [
+            "**Resuming a long title in Projectionist lands where you left off.** On a title still being prepared, a resume could start minutes early (wherever preparation had reached) and then save that spot as your progress. Play now waits until it can show the right moment, and subtitle sync is covered by an automated timecode fixture.",
+            "**Live Watch fills the screen again.** After Guide → Watch (Watch, Back to fullscreen, Esc, or a direct link), the picture could stay hidden while the sound played. The player now fills the stage every time.",
+            "**Continue Watching and resume are yours alone.** Your Continue Watching, where a title resumes and which episode a show starts on now come only from what you watched. Before, every member saw one shared shelf (the server account's Plex shelf, or the household's progress), so one member could see another's viewing. Plex's own shelf is used only when you signed in with your own Plex account.",
+            "**The weekly letter names its picks.** Each pick shows its title and year next to its reason; before, the letter said it had picked a few and listed only the reasons.",
+            "**Each member hears their own curator in the weekly letter.** A member who chose a voice gets that voice; everyone else gets the household curator, as before."
+          ]
+        },
+        {
+          "title": "Verification",
+          "bullets": [
+            "Backend tests (`pytest`), frontend unit tests, ESLint (0 errors), production SPA build, and Playwright end-to-end suites (including new-look specs, email kit golden renders, subtitle-sync timecode fixture, and brand token checks) on #376–#398 and this release."
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.47.7",
+      "date": "2026-12-01",
+      "summary": "Saved keys stay put, a new OpenSubtitles key starts with its own limit, and react-router is patched.",
+      "highlights": [
+        "**A key saved in Admin is no longer overwritten by one set on the host.**",
+        "**Switching OpenSubtitles keys clears the old key's download-limit pause**, so a paid package works right away.",
+        "**react-router 7.18.7** for today's security advisories."
+      ],
+      "sections": [
+        {
+          "title": "Security",
+          "bullets": [
+            "**react-router 7.18.7** (from 6.30.6) for GHSA-wrjc-x8rr-h8h6, GHSA-337j-9hxr-rhxg and GHSA-7m2v-44vx-v55w (open redirects via `<Link>`/`useNavigate` and `redirect()`, and an SSR hydration issue). No 6.x release carries the fixes. The web app uses `BrowserRouter` without data loaders or SSR, and needed no code changes."
+          ]
+        },
+        {
+          "title": "Fixed",
+          "bullets": [
+            "**A new OpenSubtitles key is not held back by the old key's limit.** When OpenSubtitles reports a download limit, subtitle enrichment pauses until it resets. That pause was global, so after switching to a key with a paid API package, the job still skipped with \"OpenSubtitles quota\" until midnight UTC. The pause now records a one-way tag of the key and account that hit the limit, and applies only while those stay the same. A pause stored before this change is ignored.",
+            "**A key set on the host no longer overwrites the key saved in Admin.** Every settings writer loads the merged settings, where the host environment wins for secrets, and saves the whole object. So any save while, say, `PROJECTIONIST_OPENSUBTITLES_API_KEY` was set copied that key over the one saved in Connections (production, 2026-12-01: clearing the OpenSubtitles username replaced the saved Light key with the host's free key). `Settings.save` now keeps the file's own value for a secret that still equals its environment value. A new value typed while the environment is set is still saved.",
+            "**Each settings.json write names its writer.** The log says which code wrote the file and which fields changed (names only, never values), and warns when a write clears a saved secret."
+          ]
+        },
+        {
+          "title": "Verification",
+          "bullets": [
+            "`tests/test_settings_write_guard.py`, `tests/test_subtitle_enrichment.py` (quota pause per key); `npm audit --audit-level=high --omit=dev` clean; browser e2e and playback fixtures on react-router 7.",
+            "CI on #371, #372, #373 and this release."
+          ]
+        }
+      ]
+    },
     {
       "version": "1.47.6",
       "date": "2026-12-01",
@@ -148,7 +607,7 @@
           "bullets": [
             "`tests/test_plex_seek_session.py`, engine source/resolver + remux nostats tests.",
             "Frontend unit + build; CI on the fix PRs and this release PR.",
-            "Path B QA on `:8792` for seek/pause and engine plan on 185344 / 238667.",
+            "Path B QA on `:8792` for seek/pause and engine plan on one movie and one episode.",
             "Hub image `romwil/projectionist:1.47.2`; `pj roll 1.47.2` when asked."
           ]
         }
@@ -179,7 +638,7 @@
             "Playwright: `e2e/live-guide-select-vs-tune.spec.ts` (Guide-from-Watch same video + preview unmute).",
             "`./scripts/patch-release.sh 1.47.1` lockstep + `frontend/public/release-notes.json`.",
             "CI on the release pull request.",
-            "Hub image `romwil/projectionist:1.47.1`; Automat prod `rollout.sh` (heavy Path B UI QA skipped per ship request)."
+            "Hub image `romwil/projectionist:1.47.1`; production `rollout.sh` (heavy Path B UI QA skipped per ship request)."
           ]
         }
       ]
@@ -220,7 +679,7 @@
             "Backend: `tests/test_live_llm_fill.py`.",
             "`./scripts/patch-release.sh 1.47.0` lockstep + `frontend/public/release-notes.json`.",
             "CI on the release pull request.",
-            "Hub image `romwil/projectionist:1.47.0`; Path B QA on `:8792` before Automat prod `rollout.sh`."
+            "Hub image `romwil/projectionist:1.47.0`; Path B QA on `:8792` before production `rollout.sh`."
           ]
         }
       ]
@@ -263,7 +722,7 @@
             "`./scripts/patch-release.sh 1.46.5` lockstep + `frontend/public/release-notes.json`.",
             "`docs/api/fixtures/get-api-health.json` records 1.46.5.",
             "CI on the release pull request.",
-            "Hub image `romwil/projectionist:1.46.5`; Path B QA on `:8792` before Automat prod `rollout.sh`."
+            "Hub image `romwil/projectionist:1.46.5`; Path B QA on `:8792` before production `rollout.sh`."
           ]
         }
       ]
@@ -629,7 +1088,7 @@
         {
           "title": "Fixed",
           "bullets": [
-            "A remux publishes an event playlist while ffmpeg is still running, and the media playlist request waits during that run. A playlist that never appears, or a process that has already exited, is still a 404. In 1.45.0, Chrome HEVC remuxes (*Beetlejuice*, *The Blue Angels*, *Marriage Story*) asked for `av/stream.m3u8` before a VOD playlist existed and got 404."
+            "A remux publishes an event playlist while ffmpeg is still running, and the media playlist request waits during that run. A playlist that never appears, or a process that has already exited, is still a 404. In 1.45.0, Chrome HEVC remuxes (three test titles) asked for `av/stream.m3u8` before a VOD playlist existed and got 404."
           ]
         },
         {
@@ -747,7 +1206,7 @@
         {
           "title": "Fixed",
           "bullets": [
-            "A plan the engine cannot serve yet (`full`, and `audio` until that tier exists) starts library playback in the web player. *Mulholland Drive* is HEVC level 6.2, which is a `full` plan for a browser that reports HEVC 5.1, so Play uses the Plex path.",
+            "A plan the engine cannot serve yet (`full`, and `audio` until that tier exists) starts library playback in the web player. *Example HEVC Film* is HEVC level 6.2, which is a `full` plan for a browser that reports HEVC 5.1, so Play uses the Plex path.",
             "HEVC level comparison uses one scale. ffprobe `level_idc` 153, the string `153.0`, and the browser level `5.1` are the same level. 186 is 6.2, above 5.1.",
             "A Plex timeout or an open circuit says “Plex timed out before it reported a file for this title.” An empty Part list still says “Plex did not report a file for this title.”",
             "A stopped playability walk, a partial caption file, and a browser check that did not name a level are not treated as a finished play."
@@ -1521,7 +1980,7 @@
             "Backend focused pytest — 162 passed (`tests/test_household_bridges.py`, `tests/test_surprising_plot_kinship.py`, `tests/test_taste_clusters.py`, `tests/test_taste_engagement.py`, `tests/test_library_db.py`, `tests/test_year_in_review_history.py`, `tests/test_tautulli_watch_history.py`, `tests/test_watch_history.py`, `tests/test_year_in_review.py`, `tests/test_continue_watching_after_play.py`, `tests/test_library_playback.py`, `tests/test_version.py`) with `--no-cov`.",
             "Broader `pytest tests/` — 2671 passed, 43 skipped, coverage 76.52% (floor 74%) on `feat/honesty-chrome-1.37.64` before the pending-preservation fix; the one failure (`test_first_hub_response_paints_local_rails_while_slow_rails_hang`) plus Continue Watching cases re-ran green after that fix (7 passed).",
             "Frontend unit 42/42 on ConfirmModal, taste weights, explore hub cache, Year in Review, weekly newsletter, and sonarr missing. Full `src/lib/*.test.mjs` 1089 passed; 2 failures are pre-existing esbuild imports in a sparse worktree (`browseGridPending`, `removalProgress`) and exist on origin/main without `node_modules`.",
-            "`tests/test_version.py` after `./scripts/patch-release.sh 1.37.64`. Lockstep + Hub + Automat in this ship."
+            "`tests/test_version.py` after `./scripts/patch-release.sh 1.37.64`. Lockstep + Hub + the maintainer host in this ship."
           ]
         }
       ]
@@ -1555,7 +2014,7 @@
           "bullets": [
             "Backend focused `pytest` — 82 passed (`tests/test_library_playback.py`, `tests/test_live_native_schedule.py`, `tests/test_library_query.py`, `tests/test_external_search_api.py`, `tests/test_version.py`) with `--no-cov`. Burn-in `subtitles=burn` + `subtitleStreamID`; flex prefers filler over preroll; Type All is untyped; exact-title pin. PRs #162 (`e32d0ab`), #163 (`23e9c3a`), and #164 (`c43bae4`) merged to `main` at `5a51b9b`.",
             "Frontend unit 1074/1074 (`subtitleCues`, `theaterPlayer`, `prerollClient`, `mediaBrowse` among the suite).",
-            "`tests/test_version.py` after `./scripts/patch-release.sh 1.37.63`. Lockstep + Hub + Automat in this ship."
+            "`tests/test_version.py` after `./scripts/patch-release.sh 1.37.63`. Lockstep + Hub + the maintainer host in this ship."
           ]
         }
       ]
@@ -1582,7 +2041,7 @@
           "bullets": [
             "Backend focused `pytest` — 77 passed (`tests/test_surprising_plot_kinship.py`, `tests/test_household_bridges.py`, `tests/test_explore_wave3.py`, `tests/test_version.py`) with `--no-cov`. Trivia plot links refused; For you omits junk cards; Similar vs Surprising identities differ or Surprising is empty. PRs #159 (`10e8a69`) and #160 (`a05c2e2`) merged to `main` at `2842daa`.",
             "Frontend unit 20/20 (`titleLine`, `liveProgramDetail`, `relationUx`).",
-            "`tests/test_version.py` after `./scripts/patch-release.sh 1.37.62`. Lockstep + Hub + Automat in this ship."
+            "`tests/test_version.py` after `./scripts/patch-release.sh 1.37.62`. Lockstep + Hub + the maintainer host in this ship."
           ]
         }
       ]
@@ -1624,7 +2083,7 @@
           "bullets": [
             "Backend focused `pytest` — 73 passed (`tests/test_household_bridges.py`, `tests/test_tonight_watch.py`, `tests/test_delight_mouths.py`, `tests/test_kinship_opened.py`, `tests/test_live_schedule_cycles.py`, `tests/test_mcp_live_guide.py`, `tests/test_delight_fleet.py`, `tests/test_surprising_plot_kinship.py`) with `--no-cov`. House display, tonight = For you, chat/poster/youth sentences, Monday miss list, Live honesty + `live_guide`, gap-only *arr propose + newsletter preview.",
             "Frontend unit 71/71 (`recommendationReason`, `relationUx`, `quickPick`, `liveChannels`, `livePauseBoundary`, `ownerNowPlaying`).",
-            "`tests/test_version.py` — 5 passed. PRs #152–#157 merged to `main` at `abf04ca`. Lockstep + Hub + Automat in this ship."
+            "`tests/test_version.py` — 5 passed. PRs #152–#157 merged to `main` at `abf04ca`. Lockstep + Hub + the maintainer host in this ship."
           ]
         }
       ]
@@ -2638,7 +3097,7 @@
             "Embedded Plex subtitle text-track fetch is mocked only — no live Plex proof for embedded tracks yet.",
             "`tests/test_swr_first_paint.py` — cold skeleton < 250ms with a 0.5–0.6s forced rebuild; stale served < 250ms with Tunarr / rails / dashboards hanging; durable restart paint; single-flight; unreachable Tunarr keeps the last good guide; Journey GET performs no engagement writes; Plex failure negative cache.",
             "Local repro with an unroutable Tunarr: guide 8.07s → 0.8s (first-ever hit; 4ms after), on-now 8.0s → 0.76s, Admin Live status 16.0s → 7ms (durable) / 1.0s cold, My Journey 421ms → 28ms (6ms warm).",
-            "Automat prod data (5.5k titles, 288k credits, 170k people), builders timed inside the 1.37.24 container: knowledge coverage 3.2s and library health 1.2s (both on app-shell `/library/stats` / Admin before); Journey directors 2.9s + cinematographers 0.56s + composers 0.6s per visit; Admin Live status 0.7–1.3s even when Tunarr is healthy; Live guide 0.08s healthy (the hang is Tunarr slow/cold plus threadpool / GIL contention from the above). New Journey director lookup: 2.9s → 0.16s, and the whole rails build now runs off the request path.",
+            "Production data (a real household library), builders timed inside the 1.37.24 container: knowledge coverage 3.2s and library health 1.2s (both on app-shell `/library/stats` / Admin before); Journey directors 2.9s + cinematographers 0.56s + composers 0.6s per visit; Admin Live status 0.7–1.3s even when Tunarr is healthy; Live guide 0.08s healthy (the hang is Tunarr slow/cold plus threadpool / GIL contention from the above). New Journey director lookup: 2.9s → 0.16s, and the whole rails build now runs off the request path.",
             "Frontend lint: 0 errors. Backend `ruff check .` and `mypy`: clean.",
             "`pytest tests/test_agent_collection_create.py` — childless Directory, empty body recovery, retryable token, registry-failure warning, published course with items, malformed arguments.",
             "`node --test src/lib/chatStreamClient.test.mjs` — stream closed with no terminal event surfaces an error; normal `done` and server `error` do not double-report.",
@@ -2788,7 +3247,7 @@
           "title": "Added",
           "bullets": [
             "`TuningInterstitial` for Play seek/start waits and Live tune-in.",
-            "Preroll API (`GET /api/preroll/next`, progressive `/api/preroll/asset/{id}`) scanning `/preroll` (`PROJECTIONIST_PREROLL_MEDIA`, Automat default `/mnt/user/data/media/preroll`). Compose + `rollout.sh` + Unraid template bind the folder.",
+            "Preroll API (`GET /api/preroll/next`, progressive `/api/preroll/asset/{id}`) scanning `/preroll` (`PROJECTIONIST_PREROLL_MEDIA`, the maintainer host default `/mnt/user/data/media/preroll`). Compose + `rollout.sh` + Unraid template bind the folder.",
             "Live pause-boundary dialog (rejoin vs finish-then-catch-live).",
             "Weather Channel (`/live?channel=weather`) via Open-Meteo + browser TTS; muzak from preroll audio when present.",
             "Playback start payload includes `media_type` so movie prerolls stay off episodes."
@@ -2891,7 +3350,7 @@
       "summary": "Play’s scrubber ignored drag-to-seek, and Unraid compose/rollout dropped ACRCloud / OpenSubtitles keys so Identify and Investigate hash lanes stayed dark after kit sync.",
       "highlights": [
         "**Drag the Play scrubber to seek.** On `/watch`, pulling the progress thumb jumps to that spot — buffered ranges seek in-place; the rest restart the Plex stream at the new offset.",
-        "**Identify and OpenSubtitles keys survive rollout.** Compose and `rollout.sh` forward ACRCloud and OpenSubtitles env into the container so Automat kit `.env` actually reaches the app."
+        "**Identify and OpenSubtitles keys survive rollout.** Compose and `rollout.sh` forward ACRCloud and OpenSubtitles env into the container so the maintainer host kit `.env` actually reaches the app."
       ],
       "sections": [
         {
@@ -2913,7 +3372,7 @@
     {
       "version": "1.37.16",
       "date": "2026-09-29",
-      "summary": "Investigate Season 16 all-Uncertain runs showed vision confirming the show from generic dive stills without an episode vote, while OpenSubtitles/Identify were off on Automat.",
+      "summary": "Investigate Season 16 all-Uncertain runs showed vision confirming the show from generic dive stills without an episode vote, while OpenSubtitles/Identify were off on the maintainer host.",
       "highlights": [
         "**Better stills for episode ID.** Investigate grabs five frames (cold open, early act, mid, late act, pre-credits) instead of three mid-show samples that often catch useless B-roll on docu series.",
         "**Vision must pick an episode or say it can’t.** The vision prompt gets the series catalog and must propose SxxExx from that list — or leave season/episode null with an honest miss.",
@@ -2940,7 +3399,7 @@
           "title": "Verification",
           "bullets": [
             "Focused: `FusionTests`, `VisionParseTests`, `FfmpegTests`; `frontend/src/lib/episodeInvestigate.test.mjs`.",
-            "Automat kit `.env` had no OpenSubtitles/ACRCloud keys (hash + Identify lanes skipped); local checkout `.env` has both — offer to copy keys to kit without committing secrets."
+            "The maintainer host kit `.env` had no OpenSubtitles/ACRCloud keys (hash + Identify lanes skipped); local checkout `.env` has both — offer to copy keys to kit without committing secrets."
           ]
         }
       ]
@@ -2977,7 +3436,7 @@
           "title": "Verification",
           "bullets": [
             "Focused: `tests/test_episode_investigate.py::FusionTests` (+ CatalogSonarr); `tests/test_investigate_routes.py` seasons route; `frontend/src/lib/episodeInvestigate.test.mjs`.",
-            "Automat: Sonarr Expedition Unknown has files through Season 17 (paths under `/tv/...` readable); Season 18 returns 0 files — Season 17 Investigate inventory returns 6 files."
+            "The maintainer host: Sonarr Expedition Unknown has files through Season 17 (paths under `/tv/...` readable); Season 18 returns 0 files — Season 17 Investigate inventory returns 6 files."
           ]
         }
       ]
@@ -2985,7 +3444,7 @@
     {
       "version": "1.37.14",
       "date": "2026-09-28",
-      "summary": "Explore’s home hub crashed on long-lived Automat DBs after 1.37.11 — every rail showed Internal Server Error because migration 10 had already run before `library_episodes.added_at` was stuffed into phase4.",
+      "summary": "Explore’s home hub crashed on long-lived the maintainer host DBs after 1.37.11 — every rail showed Internal Server Error because migration 10 had already run before `library_episodes.added_at` was stuffed into phase4.",
       "highlights": [
         "**Explore shelves load again.** Continue Watching, Tonight’s table, Unfinished, Afterglow, and the fresh-episodes rail stop 500’ing on upgraded installs.",
         "**No resync required.** Opening 1.37.14 applies a one-shot column migration; existing episode rows keep working (fresh arrivals fill in on the next library sync)."
@@ -3002,7 +3461,7 @@
           "title": "Verification",
           "bullets": [
             "Focused: `tests/test_explore_wave3.py` — `test_hub_survives_legacy_db_missing_episode_added_at`.",
-            "LAN: `GET /api/library/feeds/hub` 200 after Automat `rollout.sh 1.37.14`; `/explore` rails render."
+            "LAN: `GET /api/library/feeds/hub` 200 after the maintainer host `rollout.sh 1.37.14`; `/explore` rails render."
           ]
         }
       ]
@@ -3396,7 +3855,7 @@
           "bullets": [
             "Identify settings and **Test Identify** on Admin → Libraries, with `IDENTIFY_LEAVES_LAN` (`IDENTIFY_CLIP_SECONDS` = 12). Test honesty is `renamed: false` (P4-MED-03).",
             "In-app library Play: `POST /api/library/playback/start` plus session playlist/seek/progress/stop proxy. Shared `TheaterPlayer`, `LibraryPlayer`, `/watch/:ratingKey` (pop-out alias). Phone 390 uses double-tap ±15s, 44px safe-area OSD, fullscreen + PiP (no `plex://` primary, no pop-out).",
-            "Maintainer ops: `scripts/unraid-docker-directory-migrate.sh` (GUI Docker-off, cache-pool directory data-root, never Enable Docker / never stop projectionist or smartmap) and `docs/ops/UNRAID-API.md` (GraphQL telemetry and container start/stop only)."
+            "Maintainer ops: `scripts/unraid-docker-directory-migrate.sh` (GUI Docker-off, cache-pool directory data-root, never Enable Docker / never stop projectionist or the :8790 app) and `docs/ops/UNRAID-API.md` (GraphQL telemetry and container start/stop only)."
           ]
         },
         {
@@ -3415,7 +3874,7 @@
       "date": "2026-09-25",
       "summary": "TV and movie libraries are inside the container, read-write, so Investigate can see the files and Apply can rename them.",
       "highlights": [
-        "**TV and movie libraries are bind-mounted read-write.** The container sees `/tv` and `/movies` (and the same host path on Unraid) so Investigate can read files and Apply can rename them on disk. Automat defaults: `/mnt/user/data/media/tv` and `/mnt/user/data/media/movies`.",
+        "**TV and movie libraries are bind-mounted read-write.** The container sees `/tv` and `/movies` (and the same host path on Unraid) so Investigate can read files and Apply can rename them on disk. The maintainer host defaults: `/mnt/user/data/media/tv` and `/mnt/user/data/media/movies`.",
         "**Investigate maps Sonarr paths before it grabs stills.** `/tv/Show/...` is tried as-is, then the Sonarr root is rewritten onto configured TV/Sonarr roots and Plex library locations. The first existing file wins. Rows that still cannot be read fail instead of completing Uncertain with no stills."
       ],
       "sections": [
@@ -3448,7 +3907,7 @@
       "date": "2026-09-25",
       "summary": "Investigate stills ship inside the image, review is a table you can scan, idle Ready 0% is gone, and first-boot plus chat stay on the LAN allowlist.",
       "highlights": [
-        "**Investigate stills work in the container.** New images ship `ffmpeg` and `ffprobe` on PATH, so Automat no longer needs a host binary. `FFMPEG_PATH` / `FFPROBE_PATH` still override.",
+        "**Investigate stills work in the container.** New images ship `ffmpeg` and `ffprobe` on PATH, so the maintainer host no longer needs a host binary. `FFMPEG_PATH` / `FFPROBE_PATH` still override.",
         "**Investigate review stays scannable.** Eighty episode rows are a compact table, not stacked cards. Finished jobs say the run ended. Idle Apply no longer shows a mystery Ready 0% card. If this container has no ffmpeg, the summary says so — not “install a host binary.”",
         "**First-boot stays on the LAN.** If the database is down, household APIs no longer fail open. Setup from a public or Docker-NAT address cannot probe Plex/TMDB or create the owner unless `PROJECTIONIST_OWNER_PASSWORD` is already on the host.",
         "**Chat links stay on the allowlist.** Assistant markdown only follows http(s), in-app title and library paths, and hash jumps. Other schemes show as plain text. Streaming chat now POSTs the message in the body, capped at 8,000 characters."
@@ -3742,7 +4201,7 @@
           "bullets": [
             "Backend: 2,115 passed, 6 skipped; 76.30% coverage (74% required).",
             "Frontend unit: 715 passed; ESLint 0 errors (135 warnings pre-existing); production Vite build passed.",
-            "Interactive UI QA delta on `:8790` (Path A visual campaign): Stations infra, job rail (simulated busy — no Automat Plex Refresh/Rebuild), Setup copy, Overview echo, Lights Up + Lights Down. Verdict PASS. Report: `qa-runs/2026-09-12-owner-live-channels-delta.md`."
+            "Interactive UI QA delta on `:8790` (Path A visual campaign): Stations infra, job rail (simulated busy — no the maintainer host Plex Refresh/Rebuild), Setup copy, Overview echo, Lights Up + Lights Down. Verdict PASS. Report: `qa-runs/2026-09-12-owner-live-channels-delta.md`."
           ]
         }
       ]
@@ -3832,7 +4291,7 @@
         {
           "title": "Fixed",
           "bullets": [
-            "Closed-loop `coverage_deficit` emits batch into a single write-serializer job (one transaction, one prune) instead of N jobs that queued waits up to ~13s on Automat.",
+            "Closed-loop `coverage_deficit` emits batch into a single write-serializer job (one transaction, one prune) instead of N jobs that queued waits up to ~13s on the maintainer host.",
             "Synopsis backlog signals run after enrichment with a cap of 5, so they no longer contend with `set_long_synopsis` in the same tick."
           ]
         },
@@ -3920,7 +4379,7 @@
           "title": "Changed",
           "bullets": [
             "`scripts/patch-release.sh` — dot-release helper with `--dry-run`, `--check`, `--run-tests`, and `--xml-summary`.",
-            "Release runbooks: `docs/RELEASE.md`, `docs/ops/AUTOMAT.md`, `.cursor/rules/release.mdc`, `AGENTS.md`."
+            "Release runbooks: `docs/RELEASE.md`, `docs/ops/HOST.md`, `.cursor/rules/release.mdc`, `AGENTS.md`."
           ]
         },
         {
@@ -4181,7 +4640,7 @@
         {
           "title": "Changed",
           "bullets": [
-            "Docs: `docs/DATA_MODEL.md` identity mapping; `docs/ops/AUTOMAT.md` repair ops note."
+            "Docs: `docs/DATA_MODEL.md` identity mapping; `docs/ops/HOST.md` repair ops note."
           ]
         },
         {
@@ -4191,7 +4650,7 @@
             "Frontend unit: 674 passed, 0 failed.",
             "ESLint: 0 errors (warnings pre-existing); production Vite build passed.",
             "Focused: `tests/test_watch_identity_mapping.py` + watch history/tracker/live sessions.",
-            "Prod DB copy dry-run (Automat): 2026 completions before 671 NULL / 0 attributed → after 571 NULL / **100** attributed to owner (`source_user_key=1`); remaining NULL are unlinked shared accounts."
+            "Prod DB copy dry-run (the maintainer host): 2026 completions before 671 NULL / 0 attributed → after 571 NULL / **100** attributed to owner (`source_user_key=1`); remaining NULL are unlinked shared accounts."
           ]
         }
       ]
@@ -5024,7 +5483,7 @@
           "bullets": [
             "Focused: `OnNowGuideTests` overlap/past-EOF + `PlayheadAlignAndWarmTests` — passed.",
             "`.venv/bin/python -m pytest tests/test_version.py --no-cov` — lockstep **1.29.47**.",
-            "Automat LAN (`http://10.10.1.202:8788`): channel 104 OSD at live edge; Watch plays past program boundaries."
+            "Production LAN (`http://<host>:8788`): channel 104 OSD at live edge; Watch plays past program boundaries."
           ]
         }
       ]
@@ -5329,7 +5788,7 @@
           ]
         },
         {
-          "title": "Ops (Automat)",
+          "title": "Ops (the maintainer host)",
           "bullets": [
             "Channel id `59bc2df4-eca9-4ab8-9012-c42ffec358be` (#105): snapped `startTime` into the live window; HLS 1920×1080 Gilligan content restored (lineup not wiped).",
             "Kung Fu Theater #104 snapped similarly."
@@ -5403,7 +5862,7 @@
           ]
         },
         {
-          "title": "Ops (Automat)",
+          "title": "Ops (the maintainer host)",
           "bullets": [
             "Reloaded Plex DVR 12 guide (`Mapped 6/6`); snapped Kung Fu Theater `#104` startTime back into the live window (was Aug 5 / then 38m ahead after a flex force-align).",
             "Channel logos still default Tunarr mark until per-station art is published (`station_meta` / collection icons)."
@@ -5418,7 +5877,7 @@
             "`cd frontend && npm run lint` — 0 errors (pre-existing warnings OK).",
             "`cd frontend && npm run build` — passed.",
             "`pytest tests/test_version.py` — lockstep **1.29.36**.",
-            "Automat: Tunarr CPU ~2000% → &lt;10% after restart + hot patch; Plex DVR 12 Mapped 6/6 + reloadGuide; health `ok`."
+            "The maintainer host: Tunarr CPU ~2000% → &lt;10% after restart + hot patch; Plex DVR 12 Mapped 6/6 + reloadGuide; health `ok`."
           ]
         }
       ]
@@ -5447,7 +5906,7 @@
             "`cd frontend && npm run lint` — 0 errors (pre-existing warnings OK).",
             "`cd frontend && npm run build` — passed.",
             "`pytest tests/test_version.py` — lockstep **1.29.35**.",
-            "Automat LAN (`http://10.10.1.202:8788`): `/live` Watch shows non-zero `videoWidth` after hard-refresh."
+            "Production LAN (`http://<host>:8788`): `/live` Watch shows non-zero `videoWidth` after hard-refresh."
           ]
         }
       ]
@@ -5511,7 +5970,7 @@
             "`cd frontend && npm run lint` — 0 errors (pre-existing warnings OK).",
             "`cd frontend && npm run build` — passed.",
             "`pytest tests/test_version.py` — lockstep **1.29.33**.",
-            "Automat LAN (`http://10.10.1.202:8788`): `/live` proxy masters have no `AUDIO=` after deploy."
+            "Production LAN (`http://<host>:8788`): `/live` proxy masters have no `AUDIO=` after deploy."
           ]
         }
       ]
@@ -5544,7 +6003,7 @@
             "`cd frontend && npm run lint` — 0 errors (pre-existing warnings OK).",
             "`cd frontend && npm run build` — passed.",
             "`pytest tests/test_version.py` — lockstep **1.29.32**.",
-            "Automat LAN (`http://10.10.1.202:8788`): `/live` Watch on channels 100–105 shows picture + audio after deploy."
+            "Production LAN (`http://<host>:8788`): `/live` Watch on channels 100–105 shows picture + audio after deploy."
           ]
         }
       ]
@@ -5649,7 +6108,7 @@
       "date": "2026-07-31",
       "summary": "Live Channels Repair hardening on top of 1.29.28: timeout-tolerant Tunarr DVR delete so Repair cannot wedge PMS, plus honest status while `/livetv/dvrs` is briefly busy.",
       "highlights": [
-        "**Repair won’t hang Plex.** Stale Tunarr XMLTV DVR delete uses a timeout-tolerant path (Automat: DELETE no longer blocks Admin for 120s).",
+        "**Repair won’t hang Plex.** Stale Tunarr XMLTV DVR delete uses a timeout-tolerant path (the maintainer host: DELETE no longer blocks Admin for 120s).",
         "**Status stays readable.** If PMS is briefly busy listing DVRs, Admin still shows Tunarr HDHR + device presence."
       ],
       "sections": [
@@ -5683,7 +6142,7 @@
           "title": "Fixed",
           "bullets": [
             "`rewrite_hls_playlist` treated root-relative Tunarr URIs as playlist-relative, producing `/api/…/stream/channels/{id}/stream/channels/{id}/…` upstream 502s.",
-            "Guide `_program_title` ignored nested Tunarr `program` / `show` titles (Automat `TvGuideProgram` shape), dropping all content bands.",
+            "Guide `_program_title` ignored nested Tunarr `program` / `show` titles (the maintainer host `TvGuideProgram` shape), dropping all content bands.",
             "Flex `guideFlexTitle` (“{Station} · Up next”) was shown as the on-air title even when the next slot was real content.",
             "HLS.js now sends session cookies (`xhrSetup` `withCredentials`) on playlist/segment fetches."
           ]
@@ -6045,7 +6504,7 @@
         {
           "title": "Fixed",
           "bullets": [
-            "Automat root cause (Plex container + Tunarr logs): cold HDHR `.ts` returned 0 bytes when ffmpeg sought deep mid-program (Chaos was **267 minutes** into Bonhoeffer — past EOF) → Tunarr `Stream not ready yet` / `No master playlist` → Plex `[TranscodeOutputStream] Session appears to have died` / “This live TV session has ended.”",
+            "The maintainer host root cause (Plex container + Tunarr logs): cold HDHR `.ts` returned 0 bytes when ffmpeg sought deep mid-program (Chaos was **267 minutes** into Bonhoeffer — past EOF) → Tunarr `Stream not ready yet` / `No master playlist` → Plex `[TranscodeOutputStream] Session appears to have died` / “This live TV session has ended.”",
             "Publish warm only fetched the master `.m3u8` once (often without `#EXTINF`); now polls the media playlist and pulls MPEG-TS bytes.",
             "Channel playheads left mid-program after long idle made every first tune a slow `-ss` seek; prepare/publish/attach/lifecycle now start-over when cold + deep (or past EOF)."
           ]
@@ -6063,7 +6522,7 @@
             "`.venv/bin/python -m pytest tests/` — 1524 passed, 6 skipped; coverage **76.9%** (≥74%).",
             "`cd frontend && npm run test:unit` — 514 passed; `npm run lint` — 0 errors; `npm run build` — pass.",
             "`pytest tests/test_version.py` — lockstep **1.29.18**.",
-            "Automat: after align+warm, Plex container curl of ch 100–103 `.ts` → HTTP 200 ~2.5 MB / 10s each; elapsed into programs ~2m (was 36m / 57m / 267m / 65m).",
+            "The maintainer host: after align+warm, Plex container curl of ch 100–103 `.ts` → HTTP 200 ~2.5 MB / 10s each; elapsed into programs ~2m (was 36m / 57m / 267m / 65m).",
             "Tunarr log evidence pre-fix: `Stream not ready yet. Retry` + `No master playlist` on Chaos/Mystery during owner failure window; Plex log: `Grabber/C10x…` then `Session appears to have died from under us`."
           ]
         }
@@ -6312,13 +6771,13 @@
         {
           "title": "Fixed",
           "bullets": [
-            "Root cause on Automat: Tunarr Plex libraries were all `enabled: false` → `totalPrograms: 0` → stream timeout / Plex “session has ended”; XMLTV was flex-only so the guide grid looked empty."
+            "Root cause on the maintainer host: Tunarr Plex libraries were all `enabled: false` → `totalPrograms: 0` → stream timeout / Plex “session has ended”; XMLTV was flex-only so the guide grid looked empty."
           ]
         },
         {
           "title": "Verification",
           "bullets": [
-            "Live Automat: enabled Movies/TV libraries, filled Mystery/Sci-Fi/Chaos with 30–40 programs, MPEG-TS stream returned bytes; re-attached XMLTV on Plex DVR 12 (`mapped_3_channels`, `reload_guide`).",
+            "Live the maintainer host: enabled Movies/TV libraries, filled Mystery/Sci-Fi/Chaos with 30–40 programs, MPEG-TS stream returned bytes; re-attached XMLTV on Plex DVR 12 (`mapped_3_channels`, `reload_guide`).",
             "`pytest tests/test_live_channels.py tests/test_live_channels_api.py tests/test_tunarr_client.py` — 72 passed; `test_version` lockstep at **1.29.11**."
           ]
         }
@@ -6350,7 +6809,7 @@
         {
           "title": "Verification",
           "bullets": [
-            "Live Automat probe: Tunarr on DVR 12 with XMLTV; OTA remains DVR 8 cloud Local Broadcast; attach idempotent reuse + 3 channels mapped.",
+            "Live the maintainer host probe: Tunarr on DVR 12 with XMLTV; OTA remains DVR 8 cloud Local Broadcast; attach idempotent reuse + 3 channels mapped.",
             "Backend live-channels attach unit/API tests green; `test_version` lockstep holds at **1.29.10**."
           ]
         }
@@ -6387,7 +6846,7 @@
       "date": "2026-07-30",
       "summary": "Plex Live TV attach steps match the real Tuner Setup UI: first screen is discovery + ZIP gate only; Tunarr XMLTV is attached later — not a Verizon/Fios cable lineup.",
       "highlights": [
-        "**Select Tunarr on Tuner Setup.** If Plex lists Tunarr (for example `10.10.1.202:18765`), pick that card — no custom IP when it appears.",
+        "**Select Tunarr on Tuner Setup.** If Plex lists Tunarr (for example `<host>:18765`), pick that card — no custom IP when it appears.",
         "**ZIP only unlocks Next.** Postal code on the first screen is a Plex DVR wizard gate — enter any US ZIP to proceed; it is not your Tunarr guide.",
         "**XMLTV comes later.** Paste Tunarr’s XMLTV URL after Next / in later guide setup (or Live TV & DVR → add XMLTV). Do not finish “Add another EPG data lineup” with Verizon Fios for Tunarr stations."
       ],
@@ -6450,7 +6909,7 @@
       "date": "2026-07-30",
       "summary": "Plex Live TV attach gets LAN-reachable Tunarr URLs (never `host.docker.internal`), managed Tunarr picks obscure free host ports instead of assuming 8000, and wiring Plex as a Tunarr media source sends the fields Tunarr 1.3.x requires.",
       "highlights": [
-        "**Plex paste URLs stay on your LAN.** “Show Plex steps” offers a household-reachable Tunarr address (for example `http://10.10.1.202:18765/`) instead of Docker-only sibling DNS that Plex cannot resolve.",
+        "**Plex paste URLs stay on your LAN.** “Show Plex steps” offers a household-reachable Tunarr address (for example `http://<host>:18765/`) instead of Docker-only sibling DNS that Plex cannot resolve.",
         "**Managed Tunarr avoids busy ports.** New engine creates probe Docker published ports and bind near **18765** / **15004** instead of assuming classic 8000 / 5004 on Unraid.",
         "**Media source wire succeeds.** Publishing starters can create the Plex media source in Tunarr with the required `userId`, `username`, and `pathReplacements` fields."
       ],
@@ -6484,7 +6943,7 @@
           "bullets": [
             "Backend live-channels suites cover media-source body, attach URL preference, docker-only paste refusal, and free-port probe/fallback.",
             "`test_version` lockstep holds at **1.29.6**.",
-            "Live Automat: Projectionist **1.29.6** health; Tunarr left for owner Start engine."
+            "Live the maintainer host: Projectionist **1.29.6** health; Tunarr left for owner Start engine."
           ]
         }
       ]
@@ -6519,7 +6978,7 @@
           "title": "Verification",
           "bullets": [
             "Backend `pytest` Tunarr client + live-channels suites green (payload shape, logs API, publish path).",
-            "Live Tunarr 1.3.9 on Automat: create Mystery/Sci-Fi/Chaos succeeded with fixed payload; sparse body still returns HTTP 400.",
+            "Live Tunarr 1.3.9 on the maintainer host: create Mystery/Sci-Fi/Chaos succeeded with fixed payload; sparse body still returns HTTP 400.",
             "`test_version` lockstep holds at **1.29.5** across `_version.py`, root + frontend `package.json` / lockfiles, `pyproject.toml`, README badge, and both Unraid XML templates. `frontend/public/release-notes.json` regenerated via `scripts/generate-release-notes.sh`."
           ]
         }
@@ -7133,7 +7592,7 @@
         {
           "title": "Changed",
           "bullets": [
-            "Maintainer multi-role GUI / QA sidecar tooling is **local-only** again: compose, seed script, Playwright QA config/specs, and `.env.qa.example` are gitignored and removed from the shared tree. Mocked CI e2e (`npm run test:e2e`) stays. Personal runbooks live on the host (e.g. automat `curatorx-qa-scripts`).",
+            "Maintainer multi-role GUI / QA sidecar tooling is **local-only** again: compose, seed script, Playwright QA config/specs, and `.env.qa.example` are gitignored and removed from the shared tree. Mocked CI e2e (`npm run test:e2e`) stays. Personal runbooks live on the host (e.g. `curatorx-qa-scripts`).",
             "**Admin hamburger adapts on `/admin/*`.** Owners see Admin section links in the AppNav drawer (with normal secondary items underneath); outside Admin the drawer stays the usual secondary menu. The yellow mobile “Admin menu” control is retired — narrow viewports use the hamburger; desktop keeps the Admin rail."
           ]
         },

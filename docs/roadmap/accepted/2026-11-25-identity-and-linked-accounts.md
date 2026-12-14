@@ -65,7 +65,7 @@ Today a member's identity *is* their Plex account. Their security depends on the
 ## Processing note (agent, 2026-11-26)
 - Created: SEC-028, SEC-029, SEC-030, SEC-031, SEC-032, SEC-033, SEC-034.
 - Order: SEC-028, then SEC-029, then SEC-030, then the app door (SEC-036) after container hardening (SEC-035), then SEC-031 onward.
-- SEC-031 is built-in passkeys (`py_webauthn`) and TOTP (`pyotp`) in an isolated identity module. The companion-container copy in `2026-11-26-pocket-id-companion.md` is superseded. No Pocket ID container. No `id.automat.vip`. Generic OIDC stays.
+- SEC-031 is built-in passkeys (`py_webauthn`) and TOTP (`pyotp`) in an isolated identity module. The companion-container copy in `2026-11-26-pocket-id-companion.md` is superseded. No Pocket ID container. No `id.<your-domain>`. Generic OIDC stays.
 - Each identity pull request waits for an explicit approval comment before it merges.
 - Outbox: `docs/roadmap/outbox/2026-11-26-SEC-031-identity.md` (platform needs only).
 - Needs the person: an approval comment on each identity pull request before merge.

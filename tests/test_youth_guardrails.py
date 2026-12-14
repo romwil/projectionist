@@ -81,7 +81,7 @@ class YouthChatRouteTests(unittest.TestCase):
             "http://localhost:11434/v1",
             "http://127.0.0.1:1234/v1",
             "http://192.168.1.20:11434/v1",
-            "http://10.10.1.202:11434/v1",
+            "http://192.168.1.202:11434/v1",
             "http://ollama:11434/v1",
             "http://nas.local:11434/v1",
             "http://llm.home.arpa/v1",

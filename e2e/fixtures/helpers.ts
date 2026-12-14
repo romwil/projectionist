@@ -1,4 +1,4 @@
-import type { APIRequestContext } from "@playwright/test";
+import { expect, type APIRequestContext, type Page } from "@playwright/test";
 
 function e2eBaseURL() {
   // Keep in sync with playwright.config.ts — default 8799, never 8788 (SSH tunnel trap).
@@ -46,4 +46,11 @@ export async function completeOnboardingViaApi(request: APIRequestContext) {
       sonarr_url: "http://sonarr.local",
     },
   });
+}
+
+/** Open the app shell's account menu (avatar → Profile & settings, Admin, Lights, Sign out). */
+export async function openAccountMenu(page: Page) {
+  await page.getByTestId("account-menu-button").click();
+  await expect(page.getByTestId("account-menu")).toBeVisible();
+  return page.getByTestId("account-menu");
 }

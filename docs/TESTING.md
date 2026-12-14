@@ -151,7 +151,7 @@ E2E_PORT=8799 npm run test:e2e
 | `e2e/mobile-native.spec.ts` | Playwright **mobile** project (Chromium + iPhone 12 viewport 390×844): member living-room + admin chrome (sticky composer, 44px taps, no 100vw overflow, title sheet, Live, notifications, Overview / Libraries / Live Channels). Mocked on **8799** only |
 | `e2e/playback-fixtures.spec.ts` | Google Chrome playback of generated clips through the fixture media source. Not part of `npm run test:e2e`. See [Playback fixtures](testing/playback-fixtures.md) |
 
-Playwright projects: `chromium` (Desktop Chrome, ignores `mobile-native.spec.ts`) and `mobile` (Chromium + iPhone 12 390×844, only `e2e/mobile-native.spec.ts`). Interactive UI QA phone IDs live under tag `mobile` in `.cursor/skills/interactive-ui-qa/reference.md` (dual-role member + owner). QA sidecar is **`:8792`** (ephemeral); never point these suites at prod `:8788` or smartmap `:8790`.
+Playwright projects: `chromium` (Desktop Chrome, ignores `mobile-native.spec.ts`) and `mobile` (Chromium + iPhone 12 390×844, only `e2e/mobile-native.spec.ts`). Interactive UI QA phone IDs live under tag `mobile` in `.cursor/skills/interactive-ui-qa/reference.md` (dual-role member + owner). QA sidecar is **`:8792`** (ephemeral); never point these suites at prod `:8788` or the `:8790` app.
 
 Playback fixtures (`npm run test:e2e:playback`) are a separate Playwright config on the same **8799** port. They generate clips with ffmpeg and play them in Google Chrome. HEVC and Safari stay on the manual checklist in [playback-fixtures.md](testing/playback-fixtures.md). Pull requests that touch playback run that job. The default `npm run test:e2e` ignores that spec.
 
@@ -209,7 +209,7 @@ CURATORX_E2E_LIVE=1 E2E_MOCK_APIS=0 E2E_BASE_URL=http://127.0.0.1:8788 npm run t
 
 Without `CURATORX_E2E_LIVE=1`, `e2e/live.spec.ts` skips so default `npm run test:e2e` stays green offline.
 
-Multi-role GUI / auth-ON sidecar tooling is **maintainer-local only** (not in this repo). Keep personal runbooks on the host deploy kit under `projectionist-qa-scripts` on `automat` (`:8792` only — never prod `:8788`, never smartmap `:8790`):
+Multi-role GUI / auth-ON sidecar tooling is **maintainer-local only** (not in this repo). Keep personal runbooks on the host deploy kit under `projectionist-qa-scripts` on `$PROJECTIONIST_DEPLOY_HOST` (`:8792` only — never prod `:8788`, never the `:8790` app):
 
 | Host path | Contents |
 |-----------|----------|
@@ -232,6 +232,10 @@ npm test
 This executes `python -m unittest discover`, `frontend` production build, and Playwright.
 
 For CA release readiness without Playwright (or when no browser deps are installed), prefer the **CA / release unit tests** section above.
+
+## Screenshot baseline (maintainer-only)
+
+Maintainer-only, stored privately. The screenshot baseline for the UI redo (`npm run test:visual` to compare, `npm run test:visual:update` to refresh) reads its images from `VISUAL_BASELINE_DIR`, which defaults to `../projectionist-program/visual/baseline`. The images are never committed to this repo: `e2e/visual/baseline/` is ignored, and CI fails on any image under `e2e/visual/` (`scripts/security/check-public-tree.py`). Without the private folder, `npm run test:visual` stops and says so. Contributors can still run `npm run test:visual:update` to make a local baseline of their own.
 
 ## Maintenance
 

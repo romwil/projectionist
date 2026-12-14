@@ -65,6 +65,8 @@ class MediaStream:
     hdr: str = ""
     subtitle_kind: str = ""
     bit_depth: int = 0
+    title: str = ""
+    default: bool = False
     # True once a probe or a Plex stream attribute actually answered. An empty
     # ``hdr`` with this flag is "no HDR". An empty ``hdr`` without it is unknown.
     hdr_known: bool = False
@@ -176,6 +178,18 @@ def _language(stream: dict[str, Any]) -> str:
     return raw
 
 
+def _stream_title(stream: dict[str, Any]) -> str:
+    raw_tags = stream.get("tags")
+    tags: dict[str, Any] = raw_tags if isinstance(raw_tags, dict) else {}
+    return str(tags.get("title") or stream.get("title") or "").strip()
+
+
+def _stream_default(stream: dict[str, Any]) -> bool:
+    raw_disp = stream.get("disposition")
+    disp: dict[str, Any] = raw_disp if isinstance(raw_disp, dict) else {}
+    return bool(_int(disp.get("default")))
+
+
 def parse_ffprobe(payload: dict[str, Any]) -> ProbeResult:
     raw_fmt = payload.get("format")
     fmt: dict[str, Any] = raw_fmt if isinstance(raw_fmt, dict) else {}
@@ -204,6 +218,8 @@ def parse_ffprobe(payload: dict[str, Any]) -> ProbeResult:
                 hdr=_hdr(raw) if codec_type == "video" else "",
                 subtitle_kind=subtitle_kind(codec) if codec_type == "subtitle" else "",
                 bit_depth=_bit_depth(raw) if codec_type == "video" else 0,
+                title=_stream_title(raw),
+                default=_stream_default(raw),
                 hdr_known=codec_type == "video",
                 bit_depth_known=codec_type == "video",
             )

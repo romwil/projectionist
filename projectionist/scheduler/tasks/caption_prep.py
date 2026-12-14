@@ -31,6 +31,11 @@ async def run(
     if os.environ.get("PYTEST_CURRENT_TEST"):
         # Page-view tests must not open Plex or ffmpeg from this task.
         return {"status": "skipped", "processed": 0, "has_more": False, "batch_size": BATCH_SIZE}
+    from projectionist.engine.media_slot import is_play_active
+    from projectionist.library.playback import active_library_sessions
+
+    if is_play_active() or active_library_sessions():
+        return {"status": "deferred", "processed": 0, "has_more": True, "batch_size": BATCH_SIZE}
     from projectionist.logging_config import resolve_data_dir
 
     data_dir = getattr(run, "data_dir", None) or resolve_data_dir()

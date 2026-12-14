@@ -1,0 +1,134 @@
+/* ── Segmented choices (chip2 radios) and a standalone switch ──────────── */
+.kit-segment {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.kit-segment .kit-chip {
+  position: relative;
+}
+
+.kit-segment .kit-chip input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.kit-segment .kit-chip:has(input:checked) {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+  font-weight: 600;
+}
+
+.kit-segment .kit-chip:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* .kit-switch styles live canonically in 35-settings-kit.css. */
+
+/* ── Settings → Profile (design/boards/settings-admin/settings-profile) ─ */
+.profile-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 24px;
+  align-items: start;
+}
+
+.profile-main {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.profile-identity .settings-avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.profile-identity-name {
+  margin: 0;
+  font-family: var(--pj-font-ui);
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.profile-name-input {
+  width: 260px;
+  max-width: 100%;
+}
+
+.profile-aside {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.profile-aside-label {
+  margin: 0 0 12px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.profile-curator-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.profile-curator-initial {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-family: var(--pj-font-ui);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.profile-curator-name {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.profile-curator-note {
+  margin: 12px 0 14px;
+  font-family: var(--pj-font-voice);
+  font-style: italic;
+  font-size: 14px;
+  color: var(--text);
+}
+
+@media (max-width: 1100px) {
+  .profile-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 700px) {
+  .profile-identity,
+  .profile-grid .kit-row {
+    flex-wrap: wrap;
+  }
+
+  .profile-name-input {
+    width: 100%;
+  }
+}

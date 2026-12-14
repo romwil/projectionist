@@ -11,7 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from projectionist.config_store import FeatureFlags, Settings, TunarrSettings, load_merged_settings, save_settings
+from projectionist.config_store import FeatureFlags, LiveSettings, Settings, TunarrSettings, load_merged_settings, save_settings
 from projectionist.library.db import BOOTSTRAP_OWNER_ID, Database
 from projectionist.live_channels.guide import (
     DUAL_WATCH_HINT,
@@ -1383,12 +1383,12 @@ class PreflightAndPublishTests(unittest.TestCase):
             xmltv_url,
         )
 
-        guide = xmltv_url("http://10.10.1.202:18765")
-        self.assertEqual(guide, "http://10.10.1.202:18765/api/xmltv.xml")
+        guide = xmltv_url("http://192.168.1.202:18765")
+        self.assertEqual(guide, "http://192.168.1.202:18765/api/xmltv.xml")
         self.assertEqual(
             xmltv_lineup_uri(guide),
             "lineup://tv.plex.providers.epg.xmltv/"
-            "http://10.10.1.202:18765/api/xmltv.xml#Projectionist",
+            "http://192.168.1.202:18765/api/xmltv.xml#Projectionist",
         )
 
     def test_prune_dead_grabber_devices_skips_ota_and_tunarr(self) -> None:
@@ -1400,13 +1400,13 @@ class PreflightAndPublishTests(unittest.TestCase):
             """
             <MediaContainer size="3">
               <Device key="1" uuid="device://tv.plex.grabbers.hdhomerun/106010D2"
-                uri="http://10.10.3.164:80" deviceId="106010D2" status="alive"
+                uri="http://192.168.3.164:80" deviceId="106010D2" status="alive"
                 make="Silicondust" title="OTA"/>
               <Device key="10" uuid="device://tv.plex.grabbers.hdhomerun/"
-                uri="http://10.10.1.202:7007/api/channels.m3u" deviceId=""
+                uri="http://192.168.1.202:7007/api/channels.m3u" deviceId=""
                 status="dead" make="Unknown" title=""/>
               <Device key="11" uuid="device://tv.plex.grabbers.hdhomerun/Tunarr"
-                uri="http://10.10.1.202:18765" deviceId="Tunarr" status="alive"
+                uri="http://192.168.1.202:18765" deviceId="Tunarr" status="alive"
                 make="Tunarr - Silicondust" title="Projectionist"/>
             </MediaContainer>
             """
@@ -1425,7 +1425,7 @@ class PreflightAndPublishTests(unittest.TestCase):
         settings = Settings(
             plex_url="http://plex.test:32400",
             plex_token="tok",
-            tunarr=TunarrSettings(public_url="http://10.10.1.202:18765"),
+            tunarr=TunarrSettings(public_url="http://192.168.1.202:18765"),
         )
         with patch(
             "projectionist.live_channels.plex_attach._plex_xml",
@@ -1446,7 +1446,7 @@ class PreflightAndPublishTests(unittest.TestCase):
             """
             <MediaContainer>
               <Device key="11" uuid="device://tv.plex.grabbers.hdhomerun/Tunarr"
-                uri="http://10.10.1.202:18765" deviceId="Tunarr" title="Projectionist"
+                uri="http://192.168.1.202:18765" deviceId="Tunarr" title="Projectionist"
                 make="Tunarr - Silicondust" status="alive" state="enabled"/>
             </MediaContainer>
             """
@@ -1459,7 +1459,7 @@ class PreflightAndPublishTests(unittest.TestCase):
                 <Device key="1" uuid="device://tv.plex.grabbers.hdhomerun/OTA" deviceId="OTA"/>
               </Dvr>
               <Dvr key="12"
-                lineup="lineup://tv.plex.providers.epg.xmltv/http://10.10.1.202:18765/api/xmltv.xml#Projectionist"
+                lineup="lineup://tv.plex.providers.epg.xmltv/http://192.168.1.202:18765/api/xmltv.xml#Projectionist"
                 epgIdentifier="tv.plex.providers.epg.xmltv:12">
                 <Device key="11" uuid="device://tv.plex.grabbers.hdhomerun/Tunarr" deviceId="Tunarr"/>
               </Dvr>
@@ -1495,7 +1495,7 @@ class PreflightAndPublishTests(unittest.TestCase):
             plex_token="token",
             tunarr=TunarrSettings(
                 url="http://host.docker.internal:18765",
-                public_url="http://10.10.1.202:18765",
+                public_url="http://192.168.1.202:18765",
             ),
         )
         mock_client = MagicMock()
@@ -1533,7 +1533,7 @@ class PreflightAndPublishTests(unittest.TestCase):
             """
             <MediaContainer>
               <Device key="11" uuid="device://tv.plex.grabbers.hdhomerun/Tunarr"
-                uri="http://10.10.1.202:18765" deviceId="Tunarr" title="Projectionist"
+                uri="http://192.168.1.202:18765" deviceId="Tunarr" title="Projectionist"
                 make="Tunarr - Silicondust" status="dead" state="enabled"/>
             </MediaContainer>
             """
@@ -1542,7 +1542,7 @@ class PreflightAndPublishTests(unittest.TestCase):
             """
             <MediaContainer>
               <Device key="13" uuid="device://tv.plex.grabbers.hdhomerun/Tunarr"
-                uri="http://10.10.1.202:18765" deviceId="Tunarr" title="Projectionist"
+                uri="http://192.168.1.202:18765" deviceId="Tunarr" title="Projectionist"
                 make="Tunarr - Silicondust" status="alive" state="enabled"/>
             </MediaContainer>
             """
@@ -1555,7 +1555,7 @@ class PreflightAndPublishTests(unittest.TestCase):
                 <Device key="1" uuid="device://tv.plex.grabbers.hdhomerun/OTA" deviceId="OTA"/>
               </Dvr>
               <Dvr key="12"
-                lineup="lineup://tv.plex.providers.epg.xmltv/http://10.10.1.202:18765/api/xmltv.xml#Projectionist"
+                lineup="lineup://tv.plex.providers.epg.xmltv/http://192.168.1.202:18765/api/xmltv.xml#Projectionist"
                 epgIdentifier="tv.plex.providers.epg.xmltv:12">
                 <Device key="11" uuid="device://tv.plex.grabbers.hdhomerun/Tunarr" deviceId="Tunarr"/>
               </Dvr>
@@ -1599,7 +1599,7 @@ class PreflightAndPublishTests(unittest.TestCase):
             plex_token="token",
             tunarr=TunarrSettings(
                 url="http://host.docker.internal:18765",
-                public_url="http://10.10.1.202:18765",
+                public_url="http://192.168.1.202:18765",
             ),
         )
         mock_client = MagicMock()
@@ -1622,11 +1622,11 @@ class PreflightAndPublishTests(unittest.TestCase):
         ), patch("projectionist.connectors.plex.PlexClient", return_value=mock_client):
             result = attach_tunarr_xmltv_to_plex(settings)
         self.assertTrue(result["ok"], result)
-        self.assertEqual(result["xmltv_url"], "http://10.10.1.202:18765/api/xmltv.xml")
+        self.assertEqual(result["xmltv_url"], "http://192.168.1.202:18765/api/xmltv.xml")
         self.assertEqual(
             result["lineup"],
             "lineup://tv.plex.providers.epg.xmltv/"
-            "http://10.10.1.202:18765/api/xmltv.xml#Projectionist",
+            "http://192.168.1.202:18765/api/xmltv.xml#Projectionist",
         )
         self.assertEqual(result["dvr_key"], "12")
         self.assertIn("reregistered_device", result["steps"])
@@ -1646,7 +1646,7 @@ class PreflightAndPublishTests(unittest.TestCase):
             """
             <MediaContainer>
               <Device key="11" uuid="device://tv.plex.grabbers.hdhomerun/Tunarr"
-                uri="http://10.10.1.202:18765" deviceId="Tunarr" title="Projectionist"
+                uri="http://192.168.1.202:18765" deviceId="Tunarr" title="Projectionist"
                 make="Tunarr - Silicondust" status="alive" state="enabled"/>
             </MediaContainer>
             """
@@ -1655,7 +1655,7 @@ class PreflightAndPublishTests(unittest.TestCase):
             """
             <MediaContainer>
               <Dvr key="12"
-                lineup="lineup://tv.plex.providers.epg.xmltv/http://10.10.1.202:18765/api/xmltv.xml#Projectionist">
+                lineup="lineup://tv.plex.providers.epg.xmltv/http://192.168.1.202:18765/api/xmltv.xml#Projectionist">
                 <Device key="11" uuid="device://tv.plex.grabbers.hdhomerun/Tunarr"/>
               </Dvr>
             </MediaContainer>
@@ -1692,7 +1692,7 @@ class PreflightAndPublishTests(unittest.TestCase):
         settings = Settings(
             plex_url="http://plex.test:32400",
             plex_token="token",
-            tunarr=TunarrSettings(public_url="http://10.10.1.202:18765"),
+            tunarr=TunarrSettings(public_url="http://192.168.1.202:18765"),
         )
         mock_client = MagicMock()
         mock_client.base_url = "http://plex.test:32400"
@@ -1729,7 +1729,7 @@ class PreflightAndPublishTests(unittest.TestCase):
             """
             <MediaContainer>
               <Device key="11" uuid="device://tv.plex.grabbers.hdhomerun/Tunarr"
-                uri="http://10.10.1.202:18765" deviceId="Tunarr" title="Projectionist"
+                uri="http://192.168.1.202:18765" deviceId="Tunarr" title="Projectionist"
                 make="Tunarr - Silicondust" status="alive" state="enabled"/>
             </MediaContainer>
             """
@@ -1751,7 +1751,7 @@ class PreflightAndPublishTests(unittest.TestCase):
                     """
                     <MediaContainer>
                       <Dvr key="12"
-                        lineup="lineup://tv.plex.providers.epg.xmltv/http://10.10.1.202:18765/api/xmltv.xml#Projectionist">
+                        lineup="lineup://tv.plex.providers.epg.xmltv/http://192.168.1.202:18765/api/xmltv.xml#Projectionist">
                         <Device key="11" uuid="device://tv.plex.grabbers.hdhomerun/Tunarr"/>
                       </Dvr>
                     </MediaContainer>
@@ -1770,7 +1770,7 @@ class PreflightAndPublishTests(unittest.TestCase):
         settings = Settings(
             plex_url="http://plex.test:32400",
             plex_token="token",
-            tunarr=TunarrSettings(public_url="http://10.10.1.202:18765"),
+            tunarr=TunarrSettings(public_url="http://192.168.1.202:18765"),
         )
         mock_client = MagicMock()
         mock_client.base_url = "http://plex.test:32400"
@@ -1807,7 +1807,7 @@ class PreflightAndPublishTests(unittest.TestCase):
             """
             <MediaContainer>
               <Device key="11" uuid="device://tv.plex.grabbers.hdhomerun/Tunarr"
-                uri="http://10.10.1.202:18765" deviceId="Tunarr" title="Projectionist"
+                uri="http://192.168.1.202:18765" deviceId="Tunarr" title="Projectionist"
                 make="Tunarr - Silicondust" status="alive" state="enabled"/>
             </MediaContainer>
             """
@@ -1816,7 +1816,7 @@ class PreflightAndPublishTests(unittest.TestCase):
             """
             <MediaContainer>
               <Dvr key="12"
-                lineup="lineup://tv.plex.providers.epg.xmltv/http://10.10.1.202:18765/api/xmltv.xml#Projectionist">
+                lineup="lineup://tv.plex.providers.epg.xmltv/http://192.168.1.202:18765/api/xmltv.xml#Projectionist">
                 <Device key="11" uuid="device://tv.plex.grabbers.hdhomerun/Tunarr"/>
                 <ChannelMapping channelKey="C100.1" deviceIdentifier="100" lineupIdentifier="100" enabled="1"/>
                 <ChannelMapping channelKey="C101.1" deviceIdentifier="101" lineupIdentifier="101" enabled="1"/>
@@ -1878,7 +1878,7 @@ class PreflightAndPublishTests(unittest.TestCase):
         settings = Settings(
             plex_url="http://plex.test:32400",
             plex_token="token",
-            tunarr=TunarrSettings(public_url="http://10.10.1.202:18765"),
+            tunarr=TunarrSettings(public_url="http://192.168.1.202:18765"),
         )
         mock_client = MagicMock()
         mock_client.base_url = "http://plex.test:32400"
@@ -1914,7 +1914,7 @@ class PreflightAndPublishTests(unittest.TestCase):
         settings = Settings(
             plex_url="http://plex.test:32400",
             plex_token="token",
-            tunarr=TunarrSettings(public_url="http://10.10.1.202:18765"),
+            tunarr=TunarrSettings(public_url="http://192.168.1.202:18765"),
         )
         empty = ET.fromstring("<MediaContainer/>")
         with patch(
@@ -1951,7 +1951,7 @@ class PreflightAndPublishTests(unittest.TestCase):
             """
             <MediaContainer>
               <Device key="11" uuid="device://tv.plex.grabbers.hdhomerun/Tunarr"
-                uri="http://10.10.1.202:18765" deviceId="Tunarr" title="Projectionist"
+                uri="http://192.168.1.202:18765" deviceId="Tunarr" title="Projectionist"
                 make="Tunarr - Silicondust" status="dead" state="enabled"/>
             </MediaContainer>
             """
@@ -1959,7 +1959,7 @@ class PreflightAndPublishTests(unittest.TestCase):
         settings = Settings(
             plex_url="http://plex.test:32400",
             plex_token="token",
-            tunarr=TunarrSettings(public_url="http://10.10.1.202:18765"),
+            tunarr=TunarrSettings(public_url="http://192.168.1.202:18765"),
         )
         mock_client = MagicMock()
         mock_client.base_url = "http://plex.test:32400"
@@ -2002,11 +2002,11 @@ class PreflightAndPublishTests(unittest.TestCase):
         settings = Settings(
             tunarr=TunarrSettings(
                 url="http://host.docker.internal:8000",
-                public_url="http://10.10.1.202:8000",
+                public_url="http://192.168.1.202:8000",
             )
         )
         facing = resolve_plex_facing_tunarr_base(settings)
-        self.assertEqual(facing["base_url"], "http://10.10.1.202:8000")
+        self.assertEqual(facing["base_url"], "http://192.168.1.202:8000")
         self.assertEqual(facing["source"], "settings.public_url")
         self.assertFalse(facing["docker_only"])
 
@@ -2014,9 +2014,9 @@ class PreflightAndPublishTests(unittest.TestCase):
             settings,
             existing_livetv={"status": "none", "ok": True, "device_count": 0, "message": ""},
         )
-        self.assertEqual(attach["tuner_url"], "http://10.10.1.202:8000/")
-        self.assertEqual(attach["guide_url"], "http://10.10.1.202:8000/api/xmltv.xml")
-        self.assertEqual(attach["manual_address"], "10.10.1.202:8000")
+        self.assertEqual(attach["tuner_url"], "http://192.168.1.202:8000/")
+        self.assertEqual(attach["guide_url"], "http://192.168.1.202:8000/api/xmltv.xml")
+        self.assertEqual(attach["manual_address"], "192.168.1.202:8000")
         self.assertNotIn("host.docker.internal", attach["tuner_url"])
         self.assertEqual(attach["tunarr_api_url"], "http://host.docker.internal:8000")
         self.assertFalse(attach["needs_lan_url"])
@@ -2068,10 +2068,10 @@ class PreflightAndPublishTests(unittest.TestCase):
         )
         facing = resolve_plex_facing_tunarr_base(
             settings,
-            request_host="10.10.1.202:8788",
+            request_host="192.168.1.202:8788",
             environ={},
         )
-        self.assertEqual(facing["base_url"], "http://10.10.1.202:8000")
+        self.assertEqual(facing["base_url"], "http://192.168.1.202:8000")
         self.assertEqual(facing["source"], "derived_lan_host")
         self.assertFalse(facing["docker_only"])
 
@@ -2080,9 +2080,9 @@ class PreflightAndPublishTests(unittest.TestCase):
 
         url = derive_managed_public_url(
             host_port=8000,
-            environ={"PROJECTIONIST_HOST_IP": "10.10.1.202"},
+            environ={"PROJECTIONIST_HOST_IP": "192.168.1.202"},
         )
-        self.assertEqual(url, "http://10.10.1.202:8000")
+        self.assertEqual(url, "http://192.168.1.202:8000")
         self.assertEqual(
             derive_managed_public_url(
                 host_port=8000,
@@ -2095,13 +2095,13 @@ class PreflightAndPublishTests(unittest.TestCase):
         from projectionist.live_channels.publish import plex_media_source_body
 
         body = plex_media_source_body(
-            plex_url="http://10.10.1.200:32400/",
+            plex_url="http://192.168.1.200:32400/",
             plex_token="tok",
             username="HomePlex",
             user_id="machine-1",
         )
         self.assertEqual(body["type"], "plex")
-        self.assertEqual(body["uri"], "http://10.10.1.200:32400")
+        self.assertEqual(body["uri"], "http://192.168.1.200:32400")
         self.assertEqual(body["accessToken"], "tok")
         self.assertEqual(body["userId"], "machine-1")
         self.assertEqual(body["username"], "HomePlex")
@@ -2197,14 +2197,14 @@ class PreflightAndPublishTests(unittest.TestCase):
             raw = request.get_full_url()
             paths.append(urllib.parse.urlparse(raw).path)
             raise urllib.error.HTTPError(
-                "http://10.66.12.200:32400/redacted",
+                "http://192.168.66.200:32400/redacted",
                 404,
                 "Not Found",
                 None,
                 io.BytesIO(html),
             )
 
-        settings = Settings(plex_url="http://10.66.12.200:32400", plex_token=token)
+        settings = Settings(plex_url="http://192.168.66.200:32400", plex_token=token)
         with patch(
             "projectionist.connectors.http.urllib.request.urlopen",
             side_effect=fake_open,
@@ -2255,7 +2255,7 @@ class PreflightAndPublishTests(unittest.TestCase):
             paths.append(urllib.parse.urlparse(request.get_full_url()).path)
             return _XmlResponse(listed)
 
-        settings = Settings(plex_url="http://10.66.12.200:32400", plex_token="unit-test-plex-token")
+        settings = Settings(plex_url="http://192.168.66.200:32400", plex_token="unit-test-plex-token")
         with patch(
             "projectionist.connectors.http.urllib.request.urlopen",
             side_effect=fake_open,
@@ -2306,7 +2306,7 @@ class PreflightAndPublishTests(unittest.TestCase):
                 return _XmlResponse(detail)
             return _XmlResponse(listed)
 
-        settings = Settings(plex_url="http://10.66.12.200:32400", plex_token="unit-test-plex-token")
+        settings = Settings(plex_url="http://192.168.66.200:32400", plex_token="unit-test-plex-token")
         with patch(
             "projectionist.connectors.http.urllib.request.urlopen",
             side_effect=fake_open,
@@ -2406,18 +2406,18 @@ class PreflightAndPublishTests(unittest.TestCase):
         stock = channel_create_body(
             recipe,
             transcode_config_id="ce5cfbdb-603d-47cd-85ff-6ddbe51f33c4",
-            icon_url="http://10.10.1.202:18765/images/tunarr.png",
+            icon_url="http://192.168.1.202:18765/images/tunarr.png",
         )
         self.assertEqual(stock["channel"]["icon"]["path"], "")
         self.assertIs(stock["channel"]["icon"]["useDefaultIconFallback"], False)
         with_icon = channel_create_body(
             recipe,
             transcode_config_id="ce5cfbdb-603d-47cd-85ff-6ddbe51f33c4",
-            icon_url="http://10.10.1.202:8788/posters/mystery.jpg",
+            icon_url="http://192.168.1.202:8788/posters/mystery.jpg",
         )
         self.assertEqual(
             with_icon["channel"]["icon"]["path"],
-            "http://10.10.1.202:8788/posters/mystery.jpg",
+            "http://192.168.1.202:8788/posters/mystery.jpg",
         )
         self.assertEqual(with_icon["channel"]["icon"]["width"], 256)
         self.assertIs(with_icon["channel"]["icon"]["useDefaultIconFallback"], False)
@@ -2891,7 +2891,7 @@ class PlayheadAlignAndWarmTests(unittest.TestCase):
             "startTime": now_ms - (3 * 60 * 60 * 1000),
             "duration": 10_000_000,
             "transcodeConfigId": "tc-1",
-            "icon": {"path": "http://10.10.1.202:18765/images/tunarr.png"},
+            "icon": {"path": "http://192.168.1.202:18765/images/tunarr.png"},
             "offline": {"mode": "pic"},
         }
         client = MagicMock()
@@ -2926,7 +2926,7 @@ class PlayheadAlignAndWarmTests(unittest.TestCase):
             "startTime": now_ms + (6 * 60 * 1000),  # 6 minutes ahead
             "duration": duration,
             "transcodeConfigId": "tc-1",
-            "icon": {"path": "http://10.10.1.202:18765/images/tunarr.png"},
+            "icon": {"path": "http://192.168.1.202:18765/images/tunarr.png"},
             "offline": {"mode": "pic"},
         }
         client = MagicMock()
@@ -3003,7 +3003,7 @@ class PlayheadAlignAndWarmTests(unittest.TestCase):
                 "duration": 100_000_000,
                 "transcodeConfigId": "tc-1",
                 "icon": {
-                    "path": "http://10.10.1.202:18765/images/tunarr.png",
+                    "path": "http://192.168.1.202:18765/images/tunarr.png",
                     "width": 256,
                     "duration": 0,
                     "position": "bottom-right",
@@ -3043,7 +3043,7 @@ class PlayheadAlignAndWarmTests(unittest.TestCase):
                 "startTime": channel_start,
                 "duration": 100_000_000,
                 "transcodeConfigId": "tc-1",
-                "icon": {"path": "http://10.10.1.202:18765/images/tunarr.png"},
+                "icon": {"path": "http://192.168.1.202:18765/images/tunarr.png"},
                 "offline": {"mode": "pic"},
             }
         ]
@@ -3094,7 +3094,7 @@ class PlayheadAlignAndWarmTests(unittest.TestCase):
                 "startTime": now_ms - (10 * 60 * 60 * 1000),
                 "duration": 100_000_000,
                 "transcodeConfigId": "tc-1",
-                "icon": {"path": "http://10.10.1.202:18765/images/tunarr.png"},
+                "icon": {"path": "http://192.168.1.202:18765/images/tunarr.png"},
                 "offline": {"mode": "pic"},
             }
         ]
@@ -3415,7 +3415,7 @@ class ContinuityFillerTests(unittest.TestCase):
         ]
         client.create_filler_list.return_value = {"id": "fl-1"}
         settings = Settings(
-            tunarr=TunarrSettings(
+            live=LiveSettings(
                 filler_binds=["/mnt/a:/data/filler/a:ro", "/mnt/b:/data/filler/b:ro"]
             )
         )
@@ -3811,7 +3811,7 @@ class CollectionIdMatchTests(unittest.TestCase):
         )
         self.assertIn("soft cap", soft_note.lower())
         self.assertTrue(
-            is_default_tunarr_icon("http://10.10.1.202:18765/images/tunarr.png")
+            is_default_tunarr_icon("http://192.168.1.202:18765/images/tunarr.png")
         )
         self.assertEqual(resolve_channel_icon_url(None), "")
         self.assertEqual(
@@ -3843,7 +3843,7 @@ class CollectionIdMatchTests(unittest.TestCase):
                 "name": "Noir",
                 "number": 100,
                 "transcodeConfigId": "tc-1",
-                "icon": {"path": "http://10.10.1.202:18765/images/tunarr.png"},
+                "icon": {"path": "http://192.168.1.202:18765/images/tunarr.png"},
             }
         ]
         result = apply_station_icons(client, settings=None)
@@ -3863,7 +3863,7 @@ class CollectionIdMatchTests(unittest.TestCase):
         self.assertTrue(channel_icon_hides_plex_label({"path": ""}))
         self.assertTrue(
             channel_icon_hides_plex_label(
-                {"path": "http://10.10.1.202:18765/images/tunarr.png"}
+                {"path": "http://192.168.1.202:18765/images/tunarr.png"}
             )
         )
         self.assertTrue(
@@ -3881,7 +3881,7 @@ class CollectionIdMatchTests(unittest.TestCase):
         )
         self.assertFalse(
             channel_icon_hides_plex_label(
-                {"path": "http://10.10.1.202:8788/posters/mystery.jpg"}
+                {"path": "http://192.168.1.202:8788/posters/mystery.jpg"}
             )
         )
 
@@ -3900,7 +3900,7 @@ class CollectionIdMatchTests(unittest.TestCase):
                 "number": 101,
                 "transcodeConfigId": "tc-1",
                 "icon": {
-                    "path": "http://10.10.1.202:8788/posters/scifi.jpg",
+                    "path": "http://192.168.1.202:8788/posters/scifi.jpg",
                     "width": 256,
                     "duration": 0,
                     "position": "bottom-right",

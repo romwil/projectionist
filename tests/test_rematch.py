@@ -292,7 +292,7 @@ class RematchStudioTests(unittest.TestCase):
 
     def test_humanize_strips_radarr_json_dump(self) -> None:
         raw = (
-            "HTTP 400 from http://10.10.1.210/api/v3/movie: "
+            "HTTP 400 from http://192.168.1.210/api/v3/movie: "
             + json.dumps(
                 [
                     {

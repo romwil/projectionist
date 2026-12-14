@@ -58,7 +58,8 @@ export const LIVE_CHANNELS_PATH = "/live";
 export { isWatchPartyRecommendation, recommendationIntent };
 
 export function recommendationIdentity(item: LibraryItem | null | undefined) {
-  const type = item?.media_type === "show" ? "show" : "movie";
+  const rawType = String(item?.media_type || "").trim().toLowerCase();
+  const type = rawType === "show" || rawType === "tv" || rawType === "series" ? "show" : "movie";
   const externalId = item?.tmdb_id || item?.tvdb_id || item?.rating_key || item?.plex_rating_key;
   return externalId
     ? `${type}:${externalId}`
@@ -183,7 +184,9 @@ export function digestPicks(item: LibraryItem | null | undefined, { limit = 8 }:
     if ((tmdbId == null || Number.isNaN(tmdbId)) && !ratingKey && (tvdbId == null || Number.isNaN(tvdbId))) {
       continue;
     }
-    const mediaType = entry.media_type === "show" ? "show" : "movie";
+    const rawType = String(entry.media_type || "").trim().toLowerCase();
+    const mediaType =
+      rawType === "show" || rawType === "tv" || rawType === "series" ? "show" : "movie";
     const poster = String(entry.poster_url || entry.poster_path || "").trim() || null;
     const year = entry.year != null && entry.year !== "" ? Number(entry.year) : null;
     picks.push({

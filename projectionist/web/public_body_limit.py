@@ -17,6 +17,7 @@ PUBLIC_BODY_CLAMP_PATHS = frozenset(
         "/api/mail/unsubscribe",
         "/api/devices/pair/issue",
         "/api/devices/pair/rotate",
+        "/api/auth/device-code",
     }
 )
 PUBLIC_BODY_MAX_BYTES = 64 * 1024

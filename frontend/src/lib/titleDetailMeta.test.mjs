@@ -30,7 +30,7 @@ describe("titleDetailMeta", () => {
       path: "/explore?language=hi",
     });
     assert.equal(languageBrowseMeta("en").path.startsWith("/explore?language="), true);
-    assert.equal(languageBrowseMeta("en").path.includes("automat.vip"), false);
+    assert.equal(languageBrowseMeta("en").path.includes("://"), false);
     assert.equal(languageBrowseMeta(""), null);
     assert.equal(languageBrowseMeta(null), null);
   });

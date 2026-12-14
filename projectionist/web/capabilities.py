@@ -22,6 +22,7 @@ def client_capabilities() -> dict[str, int]:
     """Capability names a client may read on every ``GET /api/features``."""
     return {
         "device_pairing": 1,
+        "device_code": 1,  # 11h browser sign-in with a short code and /link approval
         "throw": 1,
         "playback_engine": 1,  # ENG-003 session API, VOD fMP4 remux
         "preroll_warm_start": 1,  # ENG-015 prepare the film while a preroll plays

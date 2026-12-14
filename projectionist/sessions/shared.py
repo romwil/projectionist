@@ -56,6 +56,10 @@ class SharedSession:
     held_for_ceiling: bool = False
     youth_guest_ids: list[str] = field(default_factory=list)
     ceiling_holds_until_next_title: bool = False
+    captions_track: str = "off"
+    volume: int = 100
+    muted: bool = False
+    last_nav_command: str = ""
 
     def public(self) -> dict[str, Any]:
         """What a participant may read. The join code stays off this object."""

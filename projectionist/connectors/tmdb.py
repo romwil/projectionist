@@ -73,6 +73,14 @@ class TMDBClient:
         )
         return payload if isinstance(payload, dict) else {}
 
+    def tv_season_details(self, tmdb_id: int, season_number: int) -> Mapping[str, Any]:
+        """One season: each episode's still, overview, guest stars and crew."""
+        payload = request_json(
+            self._url(f"/tv/{int(tmdb_id)}/season/{int(season_number)}"),
+            timeout=self.timeout,
+        )
+        return payload if isinstance(payload, dict) else {}
+
     def person_details(
         self,
         person_id: int,

@@ -34,10 +34,9 @@ test.describe("On now + Live guide (mocked)", () => {
     await expect(page.getByTestId("live-page")).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId("primary-topbar")).toBeVisible();
     await expect(page.getByTestId("projectionist-brand")).toBeVisible();
-    await expect(page.getByTestId("topbar-chat-link")).toBeVisible();
+    await expect(page.getByTestId("topbar-ask-link")).toBeVisible();
     await expect(page.getByTestId("topbar-explore-link")).toBeVisible();
     await expect(page.getByTestId("topbar-search-link")).toBeVisible();
-    await expect(page.getByTestId("app-nav-toggle")).toBeVisible();
     await expect(page.getByTestId("live-mode-guide")).toBeVisible();
     await expect(page.getByTestId("live-mode-watch")).toBeVisible();
     await expect(page.getByTestId("live-guide")).toBeVisible({ timeout: 15_000 });
@@ -59,15 +58,14 @@ test.describe("On now + Live guide (mocked)", () => {
     await expect(page.getByTestId("projectionist-brand")).toBeVisible();
     await expect(page.getByTestId("live-mode-guide")).toBeVisible();
     await expect(page.getByTestId("live-mode-watch")).toBeVisible();
-    await expect(page.getByTestId("topbar-chat-link")).toBeHidden();
-    await page.getByTestId("app-nav-toggle").click();
-    await expect(page.getByTestId("app-nav-chat")).toBeVisible();
-    await expect(page.getByTestId("app-nav-explore")).toBeVisible();
-    await expect(page.getByTestId("app-nav-search")).toBeVisible();
+    await expect(page.getByTestId("primary-bottom-nav")).toBeVisible();
+    await expect(page.getByTestId("bottom-nav-explore")).toBeVisible();
+    await expect(page.getByTestId("bottom-nav-search")).toBeVisible();
+    await expect(page.getByTestId("bottom-nav-chat")).toBeVisible();
     await fitsViewport();
 
     await page.setViewportSize({ width: 1024, height: 768 });
-    await expect(page.getByTestId("topbar-chat-link")).toBeVisible();
+    await expect(page.getByTestId("topbar-ask-link")).toBeVisible();
     await expect(page.getByTestId("topbar-explore-link")).toBeVisible();
     await expect(page.getByTestId("live-mode-guide")).toBeVisible();
     await fitsViewport();
@@ -76,7 +74,7 @@ test.describe("On now + Live guide (mocked)", () => {
     await expect(page.getByTestId("projectionist-brand")).toBeVisible();
     await expect(page.getByTestId("live-mode-guide")).toBeVisible();
     await expect(page.getByTestId("live-mode-watch")).toBeVisible();
-    await expect(page.getByTestId("app-nav-toggle")).toBeVisible();
+    await expect(page.getByTestId("primary-bottom-nav")).toBeVisible();
     await fitsViewport();
   });
 });

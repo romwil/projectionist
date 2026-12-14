@@ -1,0 +1,185 @@
+/* Menus and confirm dialogs (design/specs/tokens-v2.md, boards/system/toasts-menu + dialog). */
+
+/* ---- Menus: poster "…", share, account ---- */
+.poster-action-popover,
+.share-action-popover {
+  width: 240px;
+  min-width: 240px;
+  gap: 0;
+  padding: 6px;
+  border: 0;
+  border-radius: var(--pj-r3);
+  background: var(--pj-s1);
+  box-shadow: var(--pj-e2-shadow), inset 0 0 0 1px var(--pj-line);
+}
+
+.poster-action-popover .poster-action-item,
+.share-action-popover button {
+  gap: 12px;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: var(--pj-r2);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.poster-action-popover .poster-action-item .material-symbols-outlined,
+.share-action-popover .material-symbols-outlined,
+.account-menu-item .material-symbols-outlined {
+  font-size: 19px;
+  color: var(--pj-text2);
+}
+
+.poster-action-popover .poster-action-item:hover,
+.poster-action-popover .poster-action-item:focus-visible,
+.share-action-popover button:hover,
+.share-action-popover button:focus-visible {
+  background: var(--pj-s2);
+}
+
+.poster-action-owner {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--pj-line);
+}
+
+.poster-action-label {
+  display: block;
+  padding: 4px 10px 6px;
+  font-family: var(--pj-font-ui);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--pj-text2);
+}
+
+.account-menu-item {
+  gap: 12px;
+  height: 38px;
+  padding: 0 10px;
+  border-radius: var(--pj-r2);
+  font-size: 14px;
+}
+
+.account-menu-sep {
+  height: 1px;
+  margin: 5px 8px;
+  border: 0;
+  background: var(--pj-line);
+}
+
+[data-tone="danger"].poster-action-item,
+[data-tone="danger"].account-menu-item,
+[data-tone="danger"] .material-symbols-outlined {
+  color: var(--pj-err);
+}
+
+/* Touch keeps the 44 px target. */
+@media (pointer: coarse) {
+  .poster-action-popover .poster-action-item,
+  .share-action-popover button,
+  .account-menu-item {
+    min-height: var(--tap-min);
+  }
+}
+
+/* ---- Confirm dialogs ---- */
+.confirm-modal-backdrop {
+  z-index: var(--z-overlay);
+  background: var(--pj-scrim);
+}
+
+.recommend-modal.confirm-modal {
+  width: min(440px, 100%);
+  padding: 22px 24px;
+  border: 0;
+  border-radius: var(--pj-r3);
+  background: var(--pj-s1);
+  box-shadow: var(--pj-e2-shadow), inset 0 0 0 1px var(--pj-line);
+}
+
+.confirm-modal .recommend-modal-header {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.confirm-modal-title {
+  margin: 0;
+  font-family: var(--pj-font-ui);
+  font-weight: 700;
+  font-size: 20px;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: var(--pj-text);
+}
+
+.confirm-modal .confirm-modal-copy {
+  margin: 10px 0 20px;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--pj-text2);
+}
+
+.confirm-modal .confirm-modal-field {
+  margin: -6px 0 20px;
+}
+
+.confirm-modal .confirm-modal-field input {
+  border-radius: var(--pj-r2);
+  border: 1px solid var(--border-field);
+  background: var(--pj-bg);
+  color: var(--pj-text);
+}
+
+.confirm-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin: 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--pj-line);
+}
+
+.confirm-modal-actions .confirm-modal-secondary,
+.confirm-modal-actions .confirm-modal-primary {
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  border: 0;
+  border-radius: var(--pj-r2);
+  font-family: var(--pj-font-ui);
+  font-size: 14px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.confirm-modal-actions .confirm-modal-secondary {
+  padding: 0 16px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--pj-field);
+  color: var(--pj-text);
+  font-weight: 600;
+}
+
+.confirm-modal-actions .confirm-modal-secondary:hover:not(:disabled) {
+  background: var(--pj-s2);
+}
+
+.confirm-modal-actions .confirm-modal-primary {
+  padding: 0 18px;
+  background: var(--pj-accent);
+  color: var(--pj-onacc);
+  font-weight: 700;
+}
+
+.confirm-modal-actions .confirm-modal-primary.danger {
+  background: var(--pj-err);
+  color: var(--on-danger);
+}
+
+.confirm-modal-actions .confirm-modal-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

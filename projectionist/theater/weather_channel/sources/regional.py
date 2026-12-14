@@ -86,6 +86,8 @@ def parse_regional(cities: List[Dict[str, Any]], body: Any) -> List[Dict[str, An
             {
                 "name": city["name"],
                 "region": city["region"],
+                "latitude": city["latitude"],
+                "longitude": city["longitude"],
                 "temp": int(round(float(temp))),
                 "code": code,
                 "sky": wmo_label(code),

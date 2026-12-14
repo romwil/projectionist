@@ -23,6 +23,7 @@ from tests.owner_claim_helpers import grant_owner_claim
 
 SHIPPED = {
     "device_pairing": 1,
+    "device_code": 1,
     "throw": 1,
     "playback_engine": 1,
     "preroll_warm_start": 1,

@@ -68,35 +68,35 @@ Statuses: `deferred` | `in_progress` | `blocked` | `done`
 
 - **Status:** `done` (core path; residual polish OK)
 - **Why / note:** Owner Admin Live Channels guided checklist landed 2026-07-29: enable → preflight → lifecycle → publish starters → Plex attach (`POST …/preflight`, `…/lifecycle`, starters propose/publish, `GET …/plex-attach`, status health strip). Plex Pass still owner-confirm (intentional). **Not** first-run `WIZARD_STEPS` setup integration.
-- **Suggested next phase:** Residual gaps in **New discoveries** (program IDs, docs, e2e flag type, Automat pilot).
+- **Suggested next phase:** Residual gaps in **New discoveries** (program IDs, docs, e2e flag type, the maintainer host pilot).
 - **Owner surface:** wizard / frontend Config + backend routes
 
 ### Publish recipes → Tunarr programming (full path)
 
 - **Status:** `done` (channel create + publish APIs + starter pack + `schedule_slots` client) / residual (richer taste→ID + publish-mode wiring)
 - **Why / note:** Orchestrator exists (`live_channels/publish.py`): `POST …/starters/publish`, `POST …/channels/from-collection`, `last_publish_at` / `last_error` persistence, Plex media-source wire best-effort. Scanned program-ID fill landed **1.29.11**. `TunarrClient.schedule_slots` exists (`POST /channels/{id}/schedule-slots`). Residual: publish path still prefers content/manual fill over full shuffle/Chaos schedule-slots recipes; motif matching remains keyword-heuristic.
-- **Suggested next phase:** Wire schedule-slots into shuffle/Chaos publish when Automat OpenAPI confirms; tighter motif/genre filters.
+- **Suggested next phase:** Wire schedule-slots into shuffle/Chaos publish when the maintainer host OpenAPI confirms; tighter motif/genre filters.
 - **Owner surface:** backend
 
 ### Full Docker / Unraid orchestration (exposed pull/start/stop)
 
-- **Status:** `done` (owner API + Engine path) / `deferred` (Automat hardening)
-- **Why / note:** `TunarrDockerLifecycle` + `POST /api/admin/live-channels/lifecycle` (`pull` / `start` / `stop` / `ensure_running`) gated by orchestration settings/env; disable keeps volume. Unraid CA template exposes optional **Docker Socket** path (empty Default / `Required="false"` — off by default); owners enable host `/var/run/docker.sock` for managed Tunarr. Unraid CA / compose keep the socket opt-in (empty Default). Automat prod rollout may mount `/var/run/docker.sock` when the owner asks (`MOUNT_DOCKER_SOCK=1` in appdata `.env` / `rollout.sh`). Remaining Unraid volume/network hardening and measured resource numbers still wait on Phase 0.
+- **Status:** `done` (owner API + Engine path) / `deferred` (the maintainer host hardening)
+- **Why / note:** `TunarrDockerLifecycle` + `POST /api/admin/live-channels/lifecycle` (`pull` / `start` / `stop` / `ensure_running`) gated by orchestration settings/env; disable keeps volume. Unraid CA template exposes optional **Docker Socket** path (empty Default / `Required="false"` — off by default); owners enable host `/var/run/docker.sock` for managed Tunarr. Unraid CA / compose keep the socket opt-in (empty Default). Production rollout may mount `/var/run/docker.sock` when the owner asks (`MOUNT_DOCKER_SOCK=1` in appdata `.env` / `rollout.sh`). Remaining Unraid volume/network hardening and measured resource numbers still wait on Phase 0.
 - **Suggested next phase:** Phase 0 ops pilot before declaring managed Docker “certified” on host.
 - **Owner surface:** backend / ops
 
 ### Household on-now Dashboard / inbox nudges
 
 - **Status:** `done` (core path + P0 residual trust)
-- **Why / note:** Household delight landed 2026-07-29: `GET /api/live-channels/on-now` + `OnNowPanel` on Dashboard/Explore; ready nudge via `related_id=live-channels-ready`. **Closed residuals:** disable→re-enable clears ready-nudge dedupe; mocked e2e On now + `/live` guide smoke (`e2e/on-now-live-guide.spec.ts`). Tunarr guide field shapes still best-effort pending Automat pilot. **Do not regress this status** when updating wizard/publish docs.
-- **Suggested next phase:** Guide field-shape validation on Automat pilot.
+- **Why / note:** Household delight landed 2026-07-29: `GET /api/live-channels/on-now` + `OnNowPanel` on Dashboard/Explore; ready nudge via `related_id=live-channels-ready`. **Closed residuals:** disable→re-enable clears ready-nudge dedupe; mocked e2e On now + `/live` guide smoke (`e2e/on-now-live-guide.spec.ts`). Tunarr guide field shapes still best-effort pending the maintainer host pilot. **Do not regress this status** when updating wizard/publish docs.
+- **Suggested next phase:** Guide field-shape validation on the maintainer host pilot.
 - **Owner surface:** household / frontend Dashboard + notifications
 
 ### OTA / existing Live TV coexistence (multi-tuner)
 
 - **Status:** `done` (attach copy + soft detect + channel-number auto-avoid)
-- **Why / note:** Plex supports multiple tuners. Attach checklist matches real Plex UI: Tuner Setup = discovery + ZIP gate; EPG Location never offers XMLTV (first screen or channel-mapping) — finish wizard with a temporary ZIP-code lineup. Tunarr streams work; guide titles stay wrong until XMLTV is attached via a working path. Automat-verified: Device Settings / DVR Settings / EPG dropdown have no XMLTV paste for HDHomeRun-style devices on this Plex build — do not claim DVR Settings → XMLTV. Soft probe via `/livetv/dvrs` and `/livetv/tuners` surfaces “Existing Live TV setup detected…” when PMS answers; failures stay `unknown`. **Channel-number collision auto-avoid:** craft/publish skip occupied OTA majors beyond the 100+ floor (`collect_plex_occupied_channel_numbers` + `next_channel_number(..., occupied=)`). **API attach landed in 1.29.10** (`POST …/plex-attach-guide`).
-- **Suggested next phase:** Automat pilot with real OTA + Tunarr to validate occupied-number probe shapes.
+- **Why / note:** Plex supports multiple tuners. Attach checklist matches real Plex UI: Tuner Setup = discovery + ZIP gate; EPG Location never offers XMLTV (first screen or channel-mapping) — finish wizard with a temporary ZIP-code lineup. Tunarr streams work; guide titles stay wrong until XMLTV is attached via a working path. Verified on the maintainer host: Device Settings / DVR Settings / EPG dropdown have no XMLTV paste for HDHomeRun-style devices on this Plex build — do not claim DVR Settings → XMLTV. Soft probe via `/livetv/dvrs` and `/livetv/tuners` surfaces “Existing Live TV setup detected…” when PMS answers; failures stay `unknown`. **Channel-number collision auto-avoid:** craft/publish skip occupied OTA majors beyond the 100+ floor (`collect_plex_occupied_channel_numbers` + `next_channel_number(..., occupied=)`). **API attach landed in 1.29.10** (`POST …/plex-attach-guide`).
+- **Suggested next phase:** the maintainer host pilot with real OTA + Tunarr to validate occupied-number probe shapes.
 - **Owner surface:** Admin → Live Channels → Plex attach
 
 ### Reliable Plex Pass / Live TV entitlement detection
@@ -109,7 +109,7 @@ Statuses: `deferred` | `in_progress` | `blocked` | `done`
 ### Tunarr always-transcodes + ~1GB image / GPU needs
 
 - **Status:** `deferred` (constraint / discovery)
-- **Why / note:** Spec + preflight soft-warn: ~1GB amd64 image, always-transcode, soft-transcode OK for one stream; GPU optional soft check only (`preflight.py` gpu check always `ok: true` with messaging). Ops pilot (Automat) still unchecked for measured RAM/CPU.
+- **Why / note:** Spec + preflight soft-warn: ~1GB amd64 image, always-transcode, soft-transcode OK for one stream; GPU optional soft check only (`preflight.py` gpu check always `ok: true` with messaging). Ops pilot (the maintainer host) still unchecked for measured RAM/CPU.
 - **Suggested next phase:** Phase 0 ops pilot numbers → keep preflight copy honest; no hard block for v1.
 - **Owner surface:** ops / wizard
 
@@ -123,7 +123,7 @@ Statuses: `deferred` | `in_progress` | `blocked` | `done`
 ### OpenAPI stability / pin `1.3.x` + contract tests
 
 - **Status:** `deferred`
-- **Why / note:** Default image tag pinned to `chrisbenincasa/tunarr:1.3.9` (verified on Docker Hub; Automat settings match). Client unit tests exist; **no** OpenAPI contract/snapshot tests. Digest pin + OpenAPI gap list still tied to Automat Phase 0 (still unchecked).
+- **Why / note:** Default image tag pinned to `chrisbenincasa/tunarr:1.3.9` (verified on Docker Hub; the maintainer host settings match). Client unit tests exist; **no** OpenAPI contract/snapshot tests. Digest pin + OpenAPI gap list still tied to the maintainer host Phase 0 (still unchecked).
 - **Suggested next phase:** Phase 0 pilot → pin exact tag → add contract tests against recorded fixtures.
 - **Owner surface:** backend / ops
 
@@ -134,10 +134,10 @@ Statuses: `deferred` | `in_progress` | `blocked` | `done`
 - **Suggested next phase:** None for zero-click; keep copy honest in HELP.
 - **Owner surface:** wizard
 
-### Automat Unraid ops pilot
+### Maintainer Unraid ops pilot
 
 - **Status:** `deferred` / `blocked` (host access)
-- **Why / note:** Plan Task 0 unchecked: pin Tunarr on Automat, 2 channels → Plex, measure image/RAM/CPU, confirm OpenAPI coverage and HDHR/XMLTV acceptance. Deferred until maintainer runs pilot; host runbooks stay off the product tree.
+- **Why / note:** Plan Task 0 unchecked: pin Tunarr on the maintainer host, 2 channels → Plex, measure image/RAM/CPU, confirm OpenAPI coverage and HDHR/XMLTV acceptance. Deferred until maintainer runs pilot; host runbooks stay off the product tree.
 - **Suggested next phase:** Phase 0 before declaring managed Docker “done.”
 - **Owner surface:** ops
 
@@ -189,7 +189,7 @@ From the spec — park here so they are not forgotten if capacity allows after c
 
 ### 2026-07-30 — Cold HLS / deep playhead → Plex “session has ended” (1.29.18)
 
-- **Status:** `done` (Automat evidence + code in **1.29.18**)
+- **Status:** `done` (the maintainer host evidence + code in **1.29.18**)
 - **Why / note:** Guide titles were real (Flight 7500 / Alien³ / Bonhoeffer / Alice) but Plex play failed. From Plex container, cold Chaos `.ts` timed out at **0 bytes**; Tunarr logs showed `Stream not ready yet` / `No master playlist` while ffmpeg used huge mid-program `-ss` (Chaos **267m** into Bonhoeffer — past EOF). Plex: `Session appears to have died from under us`. **Fix:** `prepare_channels_for_playback` start-over when cold+deep or past EOF, aggressive media-playlist + MPEG-TS warm, keepalive scheduler (~3 min), hooked on publish / lifecycle / attach-guide + `POST …/prepare-playback`. After align+warm, all four channels delivered ~2.5 MB/10s from Plex container.
 - **Suggested next phase:** Optional XMLTV programme-icon host rewrite (still `127.0.0.1` for posters; channel icons already LAN). Desktop Direct Stream remains Tunarr#718 secondary tip.
 - **Owner surface:** Plex Live TV / publish / attach / Admin prepare-playback
@@ -198,7 +198,7 @@ From the spec — park here so they are not forgotten if capacity allows after c
 
 - **Status:** `done` (client method) / residual (publish wiring)
 - **Why / note:** `TunarrClient.schedule_slots` now calls `POST /channels/{id}/schedule-slots`. Module docstring mapping for shuffle/Chaos is accurate for the client. Residual: Live Channels publish still fills via scanned program IDs / manual content more than full random-slot schedule recipes.
-- **Suggested next phase:** Wire schedule-slots into shuffle/Chaos publish after Automat OpenAPI confirmation.
+- **Suggested next phase:** Wire schedule-slots into shuffle/Chaos publish after the maintainer host OpenAPI confirmation.
 - **Owner surface:** backend
 
 ### 2026-07-29 — Package docstring lag
@@ -215,7 +215,7 @@ Household on-now / Dashboard / Explore / ready nudge is largely **done** (`GET /
 #### No e2e for on-now
 
 - **Status:** `done` (mocked Playwright; **1.29.x** / Phase E stretch CHANGELOG)
-- **Why / note:** `e2e/on-now-live-guide.spec.ts` + `mockLiveChannelsHousehold` + `FeatureFlags.live_channels_*` defaults shipped. Matches the household on-now “do not regress” note above. Live Tunarr field-shape certification is still Automat Phase 0 (separate bullet).
+- **Why / note:** `e2e/on-now-live-guide.spec.ts` + `mockLiveChannelsHousehold` + `FeatureFlags.live_channels_*` defaults shipped. Matches the household on-now “do not regress” note above. Live Tunarr field-shape certification is still the maintainer host Phase 0 (separate bullet).
 - **Suggested next phase:** Optional wizard e2e when Admin Live craft needs UI coverage.
 - **Owner surface:** household / e2e
 
@@ -229,8 +229,8 @@ Household on-now / Dashboard / Explore / ready nudge is largely **done** (`GET /
 #### Tunarr guide field shapes best-effort
 
 - **Status:** `deferred` / `blocked` (live Tunarr)
-- **Why / note:** On-now parsing is best-effort against assumed guide shapes; needs live Tunarr validation on Automat pilot before treating guide mapping as certified.
-- **Suggested next phase:** Phase 0 Automat pilot → adjust parsers / fixtures.
+- **Why / note:** On-now parsing is best-effort against assumed guide shapes; needs live Tunarr validation on the maintainer host pilot before treating guide mapping as certified.
+- **Suggested next phase:** Phase 0 the maintainer host pilot → adjust parsers / fixtures.
 - **Owner surface:** backend / ops
 
 #### HELP / CHANGELOG for Live Channels
@@ -247,7 +247,7 @@ Wizard agent completed guided Admin enable + publish APIs. Remaining gaps called
 #### Full Tunarr programming still empty/manual until scanned program IDs
 
 - **Status:** `done` (core path in **1.29.11**) / residual (richer taste→ID matching, TV-library wait)
-- **Why / note:** Automat root cause: wired Plex media source left libraries `enabled: false` → empty lineups → Plex “session has ended” + empty guide. **1.29.11** enables Movies/TV, kicks scan, fills `content` lineup rows from scanned program IDs (keyword/name fallback), defaults `fill_programming=true`, and surfaces `guide_index` in Admin status. Residual: TV scan may still be queued at first publish; taste/motif matching is keyword-heuristic not full Tunarr schedule-slots.
+- **Why / note:** the maintainer host root cause: wired Plex media source left libraries `enabled: false` → empty lineups → Plex “session has ended” + empty guide. **1.29.11** enables Movies/TV, kicks scan, fills `content` lineup rows from scanned program IDs (keyword/name fallback), defaults `fill_programming=true`, and surfaces `guide_index` in Admin status. Residual: TV scan may still be queued at first publish; taste/motif matching is keyword-heuristic not full Tunarr schedule-slots.
 - **Suggested next phase:** Wire `schedule_slots` into shuffle/Chaos publish + tighter motif/genre filters; wait-for-scan UX.
 - **Owner surface:** backend / publish / Admin status
 
@@ -258,11 +258,11 @@ Wizard agent completed guided Admin enable + publish APIs. Remaining gaps called
 - **Suggested next phase:** Release notes when Phase 1–2 Live UX ships.
 - **Owner surface:** docs
 
-#### Exact Tunarr 1.3.x pin + OpenAPI gap list tied to Automat Phase 0
+#### Exact Tunarr 1.3.x pin + OpenAPI gap list tied to the maintainer host Phase 0
 
 - **Status:** `deferred` / `blocked` (host access)
-- **Why / note:** Default image tag is now `chrisbenincasa/tunarr:1.3.9` (Hub-verified; Automat pinned the same). Digest pin, measured RAM/CPU, HDHR/XMLTV acceptance, and durable OpenAPI gap backlog still require Automat Phase 0 pilot (Task 0) for full closure.
-- **Suggested next phase:** Phase 0 Automat ops pilot → pin + contract fixtures.
+- **Why / note:** Default image tag is now `chrisbenincasa/tunarr:1.3.9` (Hub-verified; the maintainer host pinned the same). Digest pin, measured RAM/CPU, HDHR/XMLTV acceptance, and durable OpenAPI gap backlog still require the maintainer host Phase 0 pilot (Task 0) for full closure.
+- **Suggested next phase:** Phase 0 the maintainer host ops pilot → pin + contract fixtures.
 - **Owner surface:** ops / backend
 
 #### e2e `FeatureFlags` type lacks `live_channels_enabled`
@@ -272,24 +272,24 @@ Wizard agent completed guided Admin enable + publish APIs. Remaining gaps called
 - **Suggested next phase:** Optional wizard e2e when Admin Live craft needs UI coverage.
 - **Owner surface:** e2e / frontend
 
-### 2026-07-29 — Plex UI has no XMLTV paste for HDHomeRun/Tunarr (Automat)
+### 2026-07-29 — Plex UI has no XMLTV paste for HDHomeRun/Tunarr (the maintainer host)
 
 - **Status:** `done` (API attach **1.29.10**; later attach/repair honesty through **1.35.x**)
-- **Why / note:** Owner screenshots on Automat confirm Device Settings, DVR Settings, and Tuner Setup EPG Location have **no** XMLTV URL field for the Tunarr HDHomeRun-style device — only commercial ZIP lineups in the wizard. 1.29.9 owner tip (“DVR Settings → add/switch XMLTV”) was false; 1.29.10 corrects attach/HELP/Config copy and lands Admin Attach via PMS API (separate XMLTV DVR; OTA cloud DVR preserved). Verified on Automat (DVR 8 cloud + DVR 12 XMLTV). Later releases added dead-tuner reregister and job-rail honesty — do not treat attach as unshipped.
+- **Why / note:** Owner screenshots on the maintainer host confirm Device Settings, DVR Settings, and Tuner Setup EPG Location have **no** XMLTV URL field for the Tunarr HDHomeRun-style device — only commercial ZIP lineups in the wizard. 1.29.9 owner tip (“DVR Settings → add/switch XMLTV”) was false; 1.29.10 corrects attach/HELP/Config copy and lands Admin Attach via PMS API (separate XMLTV DVR; OTA cloud DVR preserved). Verified on the maintainer host (DVR 8 cloud + DVR 12 XMLTV). Later releases added dead-tuner reregister and job-rail honesty — do not treat attach as unshipped.
 - **Suggested next phase:** None for zero-click (still impossible). Residual: never Repair Plex from QA agents; Refresh stays the default.
 - **Owner surface:** Admin → Live Channels → Plex attach / HELP
 
 ### 2026-07-30 — HDHR tune empty despite real guide titles
 
-- **Status:** `done` (Automat hotfix + code in **1.29.14**)
+- **Status:** `done` (the maintainer host hotfix + code in **1.29.14**)
 - **Why / note:** Guide/XMLTV showed real titles (Detective Dee / 2001 / etc.) but Plex play failed with “This live TV session has ended.” Root cause: Tunarr container had only `/config` — no `/data/media` mount matching Plex file paths. Cold `.ts` tune returned HTTP 200 with 0 bytes (`No master playlist found` → concat exit → session close) while ffmpeg tried mid-program `-ss` over `http://plex/library/parts/...`. Warm streams worked once HLS segments existed. **Fix:** mount host media at the same path Plex reports (`/mnt/user/data/media:/data/media:ro`); Projectionist `tunarr.media_binds` / `PROJECTIONIST_TUNARR_MEDIA_BINDS` + recreate-on-missing-binds. Residual: Plex **desktop** apps may still hit Tunarr#718 Direct Stream quirk — prefer web client or disable Direct Stream if needed.
 - **Suggested next phase:** Optional GPU `/dev/dri` for soft-transcode; document client workaround in HELP.
 - **Owner surface:** ops / docker lifecycle / Plex Live TV
 
 ### 2026-07-30 — Owner still “session has ended” after media binds (follow-up)
 
-- **Status:** `done` (Automat hotfix + code in **1.29.15**)
-- **Why / note:** Post-bind, Tunarr MPEG-TS from Plex container was healthy (~2–5 MB / 18–25s on `:18765`). Owner failures were compounded by (1) Tunarr `plexStream.streamPath` still `network` (now forced `direct` when binds exist), (2) a **dead enabled** leftover grabber at `http://10.10.1.202:7007/api/channels.m3u` (empty deviceId) causing “3 Sources” / duplicate plexomat noise — deleted via `DELETE /media/grabbers/devices/10` (OTA + Tunarr kept), (3) Tunarr 1.3.9 HDHR is on the **HTTP** port (mapped `18765`), not container `5004`/`15004` (nothing listens there), (4) Plex grabber logs still show Tunarr#718-class Direct Stream / matroska AAC extradata deaths on desktop — HELP documents web client or disable Direct Stream.
+- **Status:** `done` (the maintainer host hotfix + code in **1.29.15**)
+- **Why / note:** Post-bind, Tunarr MPEG-TS from Plex container was healthy (~2–5 MB / 18–25s on `:18765`). Owner failures were compounded by (1) Tunarr `plexStream.streamPath` still `network` (now forced `direct` when binds exist), (2) a **dead enabled** leftover grabber at `http://<host>:7007/api/channels.m3u` (empty deviceId) causing “3 Sources” / duplicate plexomat noise — deleted via `DELETE /media/grabbers/devices/10` (OTA + Tunarr kept), (3) Tunarr 1.3.9 HDHR is on the **HTTP** port (mapped `18765`), not container `5004`/`15004` (nothing listens there), (4) Plex grabber logs still show Tunarr#718-class Direct Stream / matroska AAC extradata deaths on desktop — HELP documents web client or disable Direct Stream.
 - **Suggested next phase:** Optional stop publishing unused `5004→15004` remap; GPU soft-transcode.
 - **Owner surface:** ops / plex_attach prune / Tunarr plex-settings / HELP
 
@@ -299,7 +299,7 @@ Wizard agent completed guided Admin enable + publish APIs. Remaining gaps called
 
 - **Status:** `done`
 - **Why / note:** Tunarr `TvGuideProgram` (`GET /channels/{id}/now_playing`, guide lineups) exposes `start` / `stop` / `duration` (ms) and optional `isPaused` / `timeRemaining` — **no** dedicated percent field. Projectionist now derives `started_at` / `ends_at` / `seconds_elapsed` / `seconds_remaining` / `percent` on on-now program objects; Admin status adds `airing[]` + `sessions` (`GET /sessions`) + `guide_status`. Household On now card and Admin health strip surface progress; Plex remains the watch surface.
-- **Suggested next phase:** Validate field shapes on Automat pilot (same as guide residuals).
+- **Suggested next phase:** Validate field shapes on the maintainer host pilot (same as guide residuals).
 - **Owner surface:** backend / household / Admin Config
 
 #### Media-source library sync/scan progress not on public REST

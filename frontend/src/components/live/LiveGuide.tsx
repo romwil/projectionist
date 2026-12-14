@@ -27,21 +27,27 @@ import {
   jumpToNowScrollLeft,
   nextGuideHorizonHours,
   shouldTuneOnCellActivate,
+  GUIDE_CELL_INSET_PX,
   GUIDE_COMPACT_MAX_PX,
+  GUIDE_GEOMETRY,
   GUIDE_HORIZON_INITIAL_HOURS,
+  guideCellSize,
+  guideWheelPageDelta,
 } from "../../lib/liveGuideUx.js";
 import {
   formatProgramEpisodeLabel,
   programTitle,
 } from "../../lib/liveProgramDetail.js";
 import LiveGuidePreview from "./LiveGuidePreview";
+import { LiveSourceIcon } from "./LiveSourceFilter";
 import LiveProgramSheet from "./LiveProgramSheet";
+import LiveTunerStrip from "./LiveTunerStrip";
 import LiveProgramHoverCard, {
   type LiveProgramHoverAnchor,
   type LiveProgramHoverKind,
 } from "./LiveProgramHoverCard";
+import type { LiveTunerStripData } from "../../lib/liveTunerStrip";
 
-const PX_PER_HOUR = 220;
 const LONG_PRESS_MS = 480;
 
 export type LiveGuideProgram = {
@@ -59,6 +65,11 @@ export type LiveGuideChannel = {
   id: string;
   name?: string;
   number?: number | string | null;
+  /** Broadcast number with its minor (`6.1`); Projectionist numbers stay whole. */
+  numberDisplay?: string | null;
+  /** `ota` (antenna) or `projectionist`. */
+  source?: string;
+  affiliate?: string;
   kind?: string;
   poolNotice?: string;
   programs?: LiveGuideProgram[];
@@ -91,6 +102,12 @@ export type LiveGuideProps = {
   watchingChannelId?: string;
   videoSlot?: ReactNode;
   onBackFullscreen?: () => void;
+  /** Bump to scroll the grid back to now (the page header's "Jump to now"). */
+  jumpSignal?: number;
+  /** Both sources have channels: source icons and the wider channel column (live-antenna boards). */
+  showSources?: boolean;
+  /** Optional real antenna tuner telemetry; hidden when absent. */
+  tunerStatus?: LiveTunerStripData | null;
 };
 
 type GuideHover = {
@@ -116,11 +133,16 @@ export default function LiveGuide({
   watchingChannelId = "",
   videoSlot = null,
   onBackFullscreen,
+  jumpSignal = 0,
+  showSources = false,
+  tunerStatus = null,
 }: LiveGuideProps) {
   const gridRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const hoverLeaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const keyboardNavRef = useRef(false);
+  const initialJumpDoneRef = useRef(false);
   const [focusRow, setFocusRow] = useState(0);
   const [focusCol, setFocusCol] = useState(0);
   const [focusKey, setFocusKey] = useState("");
@@ -136,6 +158,8 @@ export default function LiveGuide({
     typeof window !== "undefined" ? window.innerWidth : 1200,
   );
   const compact = isGuideCompact(viewportWidth);
+  const geometry = compact ? GUIDE_GEOMETRY.compact : GUIDE_GEOMETRY.wide;
+  const PX_PER_HOUR = geometry.pxPerHour;
 
   function cancelHoverLeave() {
     if (hoverLeaveTimer.current) {
@@ -167,7 +191,7 @@ export default function LiveGuide({
   const windowEnd = guide?.windowEnd ?? windowStart + horizonHours * 3600;
   const scale = useMemo(
     () => guideTimeScale(windowStart, windowEnd, PX_PER_HOUR),
-    [windowStart, windowEnd],
+    [windowStart, windowEnd, PX_PER_HOUR],
   );
   const gridWidth = scale.width;
 
@@ -183,11 +207,13 @@ export default function LiveGuide({
   }, [selectedChannelId, channels]);
 
   useEffect(() => {
+    if (!keyboardNavRef.current) return;
+    keyboardNavRef.current = false;
     const root = gridRef.current;
     const active = typeof document !== "undefined" ? document.activeElement : null;
     if (!root || !active || !root.contains(active) || !active.classList.contains("live-guide-cell")) return;
     const next = root.querySelector<HTMLElement>(`[data-guide-cell="${focusRow}:${focusCol}"]`);
-    if (next && next !== active) next.focus();
+    if (next && next !== active) next.focus({ preventScroll: false });
   }, [focusRow, focusCol]);
 
   const nowLineLeft = scale.xForTime(nowMs / 1000);
@@ -210,11 +236,36 @@ export default function LiveGuide({
   }, [nowLineLeft]);
 
   useEffect(() => {
-    // First paint: put now ~1/5 in.
+    // Only jump to now on initial mount, explicit Jump to now, or layout density change —
+    // never snap scrollLeft back to Now when extending the horizon or refreshing in place.
+    if (!guide?.ready) return undefined;
+    if (initialJumpDoneRef.current && jumpSignal === 0) return undefined;
+    initialJumpDoneRef.current = true;
     const t = requestAnimationFrame(() => jumpToNow());
     return () => cancelAnimationFrame(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only on mount / window change
-  }, [guide?.windowStart]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- on initial ready, explicit jumpSignal, or density change
+  }, [guide?.ready, jumpSignal, PX_PER_HOUR]);
+
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    if (!scroller) return undefined;
+    const onWheel = (event: WheelEvent) => {
+      if (event.ctrlKey) return; // pinch-zoom
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? window.innerHeight : 1;
+      const dy = guideWheelPageDelta({
+        deltaX: event.deltaX,
+        deltaY: event.deltaY,
+        scrollTop: scroller.scrollTop,
+        scrollHeight: scroller.scrollHeight,
+        clientHeight: scroller.clientHeight,
+      });
+      if (!dy) return;
+      event.preventDefault();
+      window.scrollBy({ top: dy * unit, left: 0, behavior: "instant" as ScrollBehavior });
+    };
+    scroller.addEventListener("wheel", onWheel, { passive: false });
+    return () => scroller.removeEventListener("wheel", onWheel);
+  }, []);
 
   function onScrollExtend() {
     const scroller = scrollRef.current;
@@ -246,13 +297,24 @@ export default function LiveGuide({
     onTune?.(channel.id, program);
   }
 
-  function focusStation(row: number) {
+  function tuneStation(row: number) {
     const channel = channels[row];
     if (!channel) return;
+    const nowSec = nowMs / 1000;
+    const programs = channel.programs || [];
+    const current =
+      programs.find((p) => {
+        const s = Number(p.start);
+        const e = Number(p.stop ?? (p as any).ends_at);
+        return Number.isFinite(s) && Number.isFinite(e) && s <= nowSec && e > nowSec;
+      }) ||
+      programs[0] ||
+      null;
     setFocusRow(row);
     setFocusCol(0);
-    setFocusKey(guideFocusKey(channel.id, channel.programs?.[0] || null, 0));
+    setFocusKey(guideFocusKey(channel.id, current, 0));
     onSelectChannel?.(channel.id);
+    onTune?.(channel.id, current);
   }
 
   function openSheet(channel: LiveGuideChannel, program: LiveGuideProgram) {
@@ -323,18 +385,22 @@ export default function LiveGuide({
     const key = event.key;
     if (key === "ArrowUp") {
       event.preventDefault();
+      keyboardNavRef.current = true;
       setFocusCommitted(true);
       setFocusRow((row) => Math.max(0, row - 1));
     } else if (key === "ArrowDown") {
       event.preventDefault();
+      keyboardNavRef.current = true;
       setFocusCommitted(true);
       setFocusRow((row) => Math.min(channels.length - 1, row + 1));
     } else if (key === "ArrowLeft") {
       event.preventDefault();
+      keyboardNavRef.current = true;
       setFocusCommitted(true);
       setFocusCol((col) => Math.max(0, col - 1));
     } else if (key === "ArrowRight") {
       event.preventDefault();
+      keyboardNavRef.current = true;
       setFocusCommitted(true);
       const maxCol = Math.max(0, (channels[focusRow]?.programs?.length || 1) - 1);
       setFocusCol((col) => Math.min(maxCol, col + 1));
@@ -387,11 +453,38 @@ export default function LiveGuide({
     "--guide-slot-px": `${scale.pxPerSlot}px`,
     "--guide-hour-px": `${scale.pxPerHour}px`,
   } as CSSProperties;
+  const guideStyle = {
+    "--guide-row-px": `${geometry.rowPx}px`,
+    "--guide-rail-px": `${showSources ? (compact ? 100 : 200) : geometry.railPx}px`,
+  } as CSSProperties;
 
-  const previewWatching =
-    watching &&
-    Boolean(watchingChannelId) &&
-    focusedChannel?.id === watchingChannelId;
+  const nowSecForPreview = nowMs / 1000;
+  const playingChannel =
+    watching && watchingChannelId
+      ? channels.find((c) => c.id === watchingChannelId) || null
+      : null;
+  const playingProgram = playingChannel
+    ? playingChannel.programs?.find((p) => {
+        const s = Number(p.start);
+        const e = Number(p.stop ?? (p as any).ends_at);
+        return Number.isFinite(s) && Number.isFinite(e) && s <= nowSecForPreview && e > nowSecForPreview;
+      }) ||
+      (playingChannel as any).now ||
+      playingChannel.programs?.[0] ||
+      null
+    : null;
+  // Top detail pane only changes for a playing show — never on hover over other guide entries.
+  const previewChannel = playingChannel || channels[0] || null;
+  const previewProgram = playingChannel
+    ? playingProgram
+    : previewChannel?.programs?.find((p) => {
+        const s = Number(p.start);
+        const e = Number(p.stop ?? (p as any).ends_at);
+        return Number.isFinite(s) && Number.isFinite(e) && s <= nowSecForPreview && e > nowSecForPreview;
+      }) ||
+      previewChannel?.programs?.[0] ||
+      null;
+  const previewWatching = Boolean(playingChannel);
 
   return (
     <div
@@ -403,33 +496,23 @@ export default function LiveGuide({
       tabIndex={0}
       ref={gridRef}
       onKeyDown={onKeyDown}
+      style={guideStyle}
     >
       <LiveGuidePreview
-        channel={focusedChannel}
-        program={focusedProgram}
+        channel={previewChannel}
+        program={previewProgram}
         watching={previewWatching}
         videoSlot={previewWatching ? videoSlot : null}
         compact={compact}
         viewportWidth={viewportWidth}
         onWatch={() => {
-          if (focusedChannel) onTune?.(focusedChannel.id, focusedProgram || null);
+          if (previewChannel) onTune?.(previewChannel.id, previewProgram || null);
         }}
         onBackFullscreen={onBackFullscreen}
         onDetails={() => {
-          if (focusedChannel && focusedProgram) openSheet(focusedChannel, focusedProgram);
+          if (previewChannel && previewProgram) openSheet(previewChannel, previewProgram);
         }}
       />
-
-      <div className="live-guide-toolbar">
-        <button
-          type="button"
-          className="ghost live-guide-jump"
-          data-testid="live-guide-jump-now"
-          onClick={jumpToNow}
-        >
-          Jump to now
-        </button>
-      </div>
 
       <div
         className="live-guide-scroll"
@@ -438,10 +521,15 @@ export default function LiveGuide({
         data-testid="live-guide-scroll"
       >
         <div className="live-guide-rail">
-          <div className="live-guide-rail-corner" aria-hidden="true">
-            <span className="live-brand-mark">Projectionist</span>
-            <span className="live-guide-rail-label">Live</span>
-          </div>
+          <button
+            type="button"
+            className="live-guide-rail-corner"
+            data-testid="live-guide-jump-now"
+            aria-label="Jump to now"
+            onClick={jumpToNow}
+          >
+            Now ▸
+          </button>
           {channels.map((channel, row) => (
             <button
               key={channel.id}
@@ -449,16 +537,24 @@ export default function LiveGuide({
               className={`live-guide-station${channel.kind === "weather" ? " live-guide-station--weather" : ""}${
                 channel.id === selectedChannelId || row === focusRow ? " is-active" : ""
               }${row === focusRow ? " is-focused-row" : ""}`}
-              onClick={() => focusStation(row)}
+              onClick={() => tuneStation(row)}
               onKeyDown={(event) => {
                 if (event.key === "Enter" || event.key === " ") event.stopPropagation();
               }}
-              aria-label={`Select ${guideChannelLabel(channel)}${channel.poolNotice ? `. ${channel.poolNotice}` : ""}`}
-              title={channel.poolNotice || undefined}
+              aria-label={`Tune to ${showSources ? (channel.source === "ota" ? "Antenna channel " : "Projectionist channel ") : ""}${guideChannelLabel(channel)}${channel.poolNotice ? `. ${channel.poolNotice}` : ""}`}
+              title={channel.poolNotice || `Tune to ${guideChannelLabel(channel)}`}
               data-testid="live-guide-station"
             >
-              <span className="live-guide-station-num">{channel.number ?? "—"}</span>
-              <span className="live-guide-station-name">{channel.name}</span>
+              {showSources ? <LiveSourceIcon source={channel.source} /> : null}
+              <span className="live-guide-station-num">{channel.numberDisplay ?? channel.number ?? "—"}</span>
+              <span className="live-guide-station-name">
+                {channel.name}
+                {watching && channel.id === watchingChannelId ? (
+                  <span className="live-guide-station-playing" data-testid="live-guide-station-playing">
+                    ● playing
+                  </span>
+                ) : null}
+              </span>
               {channel.poolNotice ? (
                 <span className="live-guide-station-notice" data-testid="live-guide-pool-notice">
                   {channel.poolNotice}
@@ -479,6 +575,16 @@ export default function LiveGuide({
                 {formatWallTime(mark)}
               </span>
             ))}
+            {nowLineLeft >= 0 && nowLineLeft <= gridWidth ? (
+              <span
+                className="live-guide-now-pill"
+                // Centred on the now line, but never tucked under the channel column.
+                style={{ left: `${Math.max(nowLineLeft, 30)}px` }}
+                data-testid="live-guide-now-pill"
+              >
+                {formatWallTime(nowMs / 1000)}
+              </span>
+            ) : null}
           </div>
 
           <div className="live-guide-rows" style={rowsStyle} data-testid="live-guide-rows">
@@ -506,12 +612,21 @@ export default function LiveGuide({
                     </p>
                   ) : null}
                   {programs.map((program, col) => {
-                    const style = programCellStyle(
+                    const span = programCellStyle(
                       program,
                       scale.gridStart,
                       scale.gridEnd,
                       PX_PER_HOUR,
-                    );
+                    ) as { left?: string; width?: string; display?: string };
+                    const spanWidth = parseFloat(String(span.width ?? "0")) || 0;
+                    // The board draws each cell 2 px inside its time span.
+                    const style: CSSProperties = span.display
+                      ? { display: "none" }
+                      : {
+                          left: `${(parseFloat(String(span.left)) || 0) + GUIDE_CELL_INSET_PX}px`,
+                          width: `${Math.max(1, spanWidth - 2 * GUIDE_CELL_INSET_PX)}px`,
+                        };
+                    const size = guideCellSize(spanWidth);
                     const title = programTitle(program) || program.title;
                     const episodeLabel =
                       formatProgramEpisodeLabel(program) || program.episode || "";
@@ -525,7 +640,23 @@ export default function LiveGuide({
                       nowMs,
                       windowStartSec: scale.gridStart,
                     });
-                    const hairline = isHairlineGuideFiller(program);
+                    const pad = Boolean(program.isFlex || program.is_flex);
+                    const noGuide = Boolean(program.isLiveBroadcast);
+                    const hairline = !noGuide && (pad || isHairlineGuideFiller(program));
+                    const startSec = Number(program.start);
+                    const stopSec = Number(program.stop ?? program.ends_at);
+                    const nowSec = nowMs / 1000;
+                    const isAiringNow =
+                      Number.isFinite(startSec) &&
+                      Number.isFinite(stopSec) &&
+                      startSec <= nowSec &&
+                      stopSec > nowSec;
+                    const isCurrent =
+                      !hairline &&
+                      isAiringNow &&
+                      (watching && watchingChannelId
+                        ? channel.id === watchingChannelId
+                        : row === focusRow);
                     return (
                       <button
                         key={key}
@@ -533,7 +664,11 @@ export default function LiveGuide({
                         role="gridcell"
                         className={`live-guide-cell${focused ? " is-focused" : ""}${
                           key === selectedProgramKey ? " is-selected" : ""
-                        }${program.isFlex ? " is-flex" : ""}${hairline ? " is-hairline" : ""}`}
+                        }${isCurrent ? " is-current" : ""}${pad ? " is-flex" : ""}${
+                          hairline ? " is-hairline" : ""
+                        }${noGuide ? " is-no-guide" : ""}${
+                          timeRange.startsWith("◂") ? " is-ongoing" : ""
+                        } is-${size}`}
                         style={style}
                         onClick={() =>
                           onCellActivate(row, col, program, {
@@ -546,13 +681,7 @@ export default function LiveGuide({
                           onCellActivate(row, col, program, { forceTune: true });
                         }}
                         onMouseEnter={(event) => {
-                          if (!compact) {
-                            // Preview settle only — do not commit focus for second-tap tune.
-                            setFocusRow(row);
-                            setFocusCol(col);
-                            onSelectChannel?.(channel.id);
-                            onFocusProgram?.(channel.id, program);
-                          }
+                          // Never mutate focus/selectedChannel/top preview on hover.
                           placeHover(program, event);
                         }}
                         onMouseLeave={scheduleHoverLeave}
@@ -579,36 +708,66 @@ export default function LiveGuide({
                             longPressTimer.current = null;
                           }
                         }}
-                        data-testid="live-guide-cell"
+                        data-testid={noGuide ? "live-cell-no-guide" : "live-guide-cell"}
                         data-guide-cell={`${row}:${col}`}
                         data-hairline={hairline ? "true" : undefined}
+                        data-current={isCurrent ? "true" : undefined}
+                        data-size={size}
                         aria-label={accessibleName || undefined}
                         title={
-                          hairline
-                            ? "Between programs"
-                            : episodeLabel
-                              ? `${title} — ${episodeLabel}`
-                              : title
+                          noGuide
+                            ? "Live broadcast · No guide for this channel"
+                            : hairline
+                            ? "Filler"
+                            : [title, episodeLabel, timeRange].filter(Boolean).join(" · ")
                         }
                       >
-                        {hairline ? (
-                          <span className="live-guide-cell-hairline" aria-hidden="true" />
-                        ) : (
+                        {noGuide ? (
+                          size === "sliver" ? null : (
+                            <>
+                              <span className="live-guide-cell-title">Live broadcast</span>
+                              {size === "full" ? (
+                                <span className="live-guide-cell-time">
+                                  {compact ? "No guide" : "No guide for this channel"}
+                                </span>
+                              ) : null}
+                            </>
+                          )
+                        ) : hairline ? (
                           <>
-                            <span className="live-guide-cell-title">{title}</span>
-                            {timeRange ? (
+                            <span className="live-guide-cell-hairline" aria-hidden="true" />
+                            {spanWidth >= 64 ? (
+                              <span className="live-guide-cell-pad-label">Filler</span>
+                            ) : null}
+                          </>
+                        ) : size === "sliver" ? null : (
+                          <>
+                            <span className="live-guide-cell-head">
+                              <span className="live-guide-cell-title">{title}</span>
+                              {isCurrent && size === "full" && spanWidth >= 140 ? (
+                                <span
+                                  className="live-tally is-on"
+                                  data-testid="live-guide-cell-tally"
+                                >
+                                  <i aria-hidden="true" />
+                                  LIVE
+                                </span>
+                              ) : null}
+                            </span>
+                            {size === "full" && timeRange ? (
                               <span className="live-guide-cell-time" data-testid="live-guide-cell-time">
                                 {timeRange}
                               </span>
                             ) : null}
-                            {episodeLabel ? (
-                              <span className="live-guide-cell-ep">{episodeLabel}</span>
-                            ) : null}
-                            {program.rating ? (
-                              <span className="live-guide-cell-rating">{program.rating}</span>
-                            ) : null}
-                            {focused ? (
-                              <span className="live-guide-cell-info" aria-hidden="true">
+                            {focused && size === "full" ? (
+                              <span
+                                className="live-guide-cell-info"
+                                aria-hidden="true"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  openSheet(channel, program);
+                                }}
+                              >
                                 i
                               </span>
                             ) : null}
@@ -623,6 +782,8 @@ export default function LiveGuide({
           </div>
         </div>
       </div>
+
+      <LiveTunerStrip data={tunerStatus} />
 
       {compact ? (
         <LiveProgramHoverCard

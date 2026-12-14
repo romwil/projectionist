@@ -88,15 +88,15 @@ const MOCK_ON_THIS_DAY_ITEM = {
 };
 
 const MOCK_EXPLORE_OVERVIEW = {
-  total: 5276,
-  movies: 4474,
-  shows: 802,
+  total: 5000,
+  movies: 4200,
+  shows: 800,
   decades: [{ decade: "1970s", decade_start: 1970, count: 142 }],
   top_genres: [{ genre: "Drama", count: 1868 }],
 };
 
 const MOCK_EXPLORE_HEALTH = {
-  total: 5276,
+  total: 5000,
   unwatched_pct: 41.2,
   stale_adds: 88,
   rating_coverage_pct: 22.5,
@@ -295,6 +295,23 @@ export async function mockCuratorApis(page: Page) {
   if (process.env.E2E_MOCK_APIS === "0") {
     return;
   }
+
+  await page.route("**/api/admin/plex-webhook/status", async (route: Route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        plex_connected: false,
+        plex_pass_webhooks: null,
+        registered: false,
+        registered_origin: "",
+        suggested_base_url: "",
+        has_secret: false,
+        last_seen_at: null,
+        registered_at: null,
+      }),
+    });
+  });
 
   await page.route("**/api/chat/threads**", async (route: Route) => {
     const request = route.request();
@@ -768,7 +785,7 @@ export async function mockCuratorApis(page: Page) {
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({
-        total: 5276,
+        total: 5000,
         unwatched_pct: 41.2,
         stale_adds: 88,
         rating_coverage_pct: 22.5,
@@ -801,9 +818,9 @@ export async function mockCuratorApis(page: Page) {
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({
-        total: 5276,
-        movies: 4474,
-        shows: 802,
+        total: 5000,
+        movies: 4200,
+        shows: 800,
         decades: [{ decade: "1970s", decade_start: 1970, count: 142 }],
         top_genres: [{ genre: "Drama", count: 1868 }],
       }),
@@ -1062,6 +1079,14 @@ type MockFeaturesOptions = FeatureFlags & {
   local_login_enabled?: boolean;
   oidc_provider_name?: string;
   auth_mode?: string;
+  /** Top-level `/api/features` capabilities map (e.g. `{ device_code: 1 }`). */
+  capabilities?: Record<string, number>;
+  /** Top-level `/api/features` setup_state (`active` | `setup`). */
+  setup_state?: string;
+  /** Top-level `/api/features` setup_reminder flag for unfinished owner setups. */
+  setup_reminder?: boolean;
+  /** The signed-in profile as /api/features reports it (e.g. `{ role: "owner" }`). */
+  user?: Record<string, unknown>;
 };
 
 export async function mockFeatures(page: Page, features: MockFeaturesOptions = {}) {
@@ -1072,6 +1097,10 @@ export async function mockFeatures(page: Page, features: MockFeaturesOptions = {
     local_login_enabled: localLoginOverride,
     oidc_provider_name: oidcProviderName,
     auth_mode: authModeOverride,
+    capabilities: capabilitiesOverride,
+    setup_state: setupStateOverride,
+    setup_reminder: setupReminderOverride,
+    user: featuresUser,
     ...featureFlags
   } = features;
   const localLogin = Boolean(localLoginOverride);
@@ -1110,6 +1139,10 @@ export async function mockFeatures(page: Page, features: MockFeaturesOptions = {
           oidc_provider_name: oidcProviderName || "SSO",
         },
         seerr: { link_on_login: true, require_linked_user_for_requests: false },
+        ...(capabilitiesOverride ? { capabilities: capabilitiesOverride } : {}),
+        ...(setupStateOverride ? { setup_state: setupStateOverride } : {}),
+        ...(setupReminderOverride !== undefined ? { setup_reminder: setupReminderOverride } : {}),
+        ...(featuresUser ? { user: featuresUser } : {}),
       }),
     });
   });
@@ -1232,9 +1265,9 @@ export async function mockLiveChannelsHousehold(
           alerts: { supported: true, items: [] },
         },
         segments: [
-          { id: "current", label: "Current conditions" },
+          { id: "current", label: "Right now" },
           { id: "hourly", label: "Next 12 hours" },
-          { id: "five_day", label: "5-day forecast" },
+          { id: "five_day", label: "5-day outlook" },
         ],
         local_on_the_8s: ["current", "overview", "hourly"],
         scripts: { current: [{ text: "Test forecast.", source: "template", audio_url: "" }] },

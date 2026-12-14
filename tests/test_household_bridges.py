@@ -1484,9 +1484,45 @@ class HouseholdBridgeTests(unittest.TestCase):
             now=now,
             user_ids=[member["id"]],
         )
-        self.assertEqual(sent["delivered"], 0)
+        # Email-kit spec: a quiet week still sends when the library has something new to show
+        # (the letter then says it was a quiet week). Only a week with nothing at all is skipped.
+        # The point of this test stands: the junk sentence is in neither the inbox item nor the email.
+        self.assertEqual(sent["delivered"], 1)
         self.assertEqual(sent["emailed"], 0)
-        self.assertGreaterEqual(sent["skipped_empty"], 1)
+        self.assertEqual(sent["skipped_empty"], 0)
+        inbox = self.db.list_notifications_for_user(member["id"])
+        inbox_blob = " ".join(f"{row.get('title')} {row.get('body')}" for row in inbox).lower()
+        from projectionist.mail.kit.build import member_letter_email
+
+        member_row = {"id": member["id"], "preferred_name": "Quiet", "display_name": "Quiet"}
+        content = build_member_newsletter(self.db, user=member_row, now=now)
+        self.assertEqual(content["linked"], [])
+        kit = member_letter_email(
+            self.db, Settings(), member_row,
+            linked=content["linked"], new_titles=content["new_titles"], new_count=content["new_count"],
+            now=now, fetch_posters=False,
+        )
+        self.assertIsNotNone(kit)
+        self.assertIn("quiet week", kit.html.lower())
+        for junk in ("both stories turn on", "american children", "taking place"):
+            self.assertNotIn(junk, inbox_blob)
+            self.assertNotIn(junk, kit.html.lower())
+            self.assertNotIn(junk, kit.text.lower())
+
+        # Nothing new, nothing to pick up, no picks (an empty library): nothing is sent.
+        with tempfile.TemporaryDirectory() as tmp:
+            bare = Database(Path(tmp) / "bare.db")
+            empty = bare.create_local_user(
+                user_id="empty-member",
+                display_name="Empty",
+                password_hash="x",
+                role="member",
+                email="empty@example.com",
+            )
+            bare.update_user_profile(empty["id"], newsletter_opt_in=True, notify_channel_inbox=True)
+            skipped = deliver_weekly_newsletters(bare, Settings(), now=now, user_ids=[empty["id"]])
+        self.assertEqual(skipped["delivered"], 0)
+        self.assertGreaterEqual(skipped["skipped_empty"], 1)
 
     def test_family_guy_is_one_pick_per_issue(self) -> None:
         """Episode seeds of one show explain at most one line in the issue."""
@@ -1526,9 +1562,8 @@ class HouseholdBridgeTests(unittest.TestCase):
             now=now,
         )
         self.assertFalse(letter["quiet"])
-        reason_lines = [
-            line for line in letter["body"].splitlines() if line.startswith("You ")
-        ]
+        # Each pick line is "<title> (<year>): <reason>".
+        reason_lines = [line for line in letter["body"].splitlines() if ": You " in line]
         self.assertEqual(len(reason_lines), 1)
         self.assertEqual(reason_lines[0].lower().count("family guy"), 1)
         self.assertNotIn("both stories turn on", letter["body"].lower())

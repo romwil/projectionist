@@ -61,7 +61,7 @@ export default function AppShell({
   requireAuth = true,
   chrome,
   showPrimaryNav,
-  inboxUnreadCount = 0,
+  inboxUnreadCount,
   blockUntilAuth = false,
   mainLandmark = false,
 }: AppShellProps) {
@@ -165,8 +165,8 @@ export default function AppShell({
             <div className="app-shell-page-bar" data-testid="app-shell-page-bar">
               {title != null ? (
                 <div className="app-shell-page-titles">
+                  {shellEyebrow ? <p className="app-shell-page-eyebrow">{shellEyebrow}</p> : null}
                   <h1>{title}</h1>
-                  {shellEyebrow ? <p className="app-topbar-eyebrow">{shellEyebrow}</p> : null}
                 </div>
               ) : (
                 <div />

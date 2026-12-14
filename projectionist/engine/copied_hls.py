@@ -49,9 +49,10 @@ def copied_hls_command(
     channels: int = 0,
     max_channels: int = 0,
     video_codec: str = "h264",
+    offset_s: float = 0.0,
 ) -> list[str]:
     """Argv spawn_heavy runs. ffmpeg itself is the child of this module."""
-    return [
+    cmd = [
         sys.executable,
         "-m",
         "projectionist.engine.copied_hls",
@@ -68,6 +69,9 @@ def copied_hls_command(
         "--video-codec",
         str(video_codec or "h264"),
     ]
+    if float(offset_s or 0.0) > 0:
+        cmd.extend(["--offset-s", f"{float(offset_s):.3f}"])
+    return cmd
 
 
 def fragment_starts_on_idr(payload: bytes, codec: str = "h264") -> bool:
@@ -129,26 +133,186 @@ def _iter_boxes(stream: BinaryIO | Any) -> Iterator[bytes]:
         yield box
 
 
+def _iter_subboxes(data: bytes, start: int = 0, end: Optional[int] = None) -> Iterator[tuple[bytes, int, int]]:
+    """Yield ``(box_type, payload_start, box_end)`` for MP4 boxes in ``data``."""
+    limit = len(data) if end is None else min(len(data), end)
+    pos = start
+    while pos + 8 <= limit:
+        size = int.from_bytes(data[pos : pos + 4], "big")
+        btype = data[pos + 4 : pos + 8]
+        header = 8
+        if size == 1:
+            if pos + 16 > limit:
+                return
+            size = int.from_bytes(data[pos + 8 : pos + 16], "big")
+            header = 16
+        elif size == 0:
+            size = limit - pos
+        if size < header or pos + size > limit:
+            return
+        yield btype, pos + header, pos + size
+        pos += size
+
+
+def _parse_init_track_info(init_bytes: bytes) -> tuple[Optional[int], int, int]:
+    """Return ``(video_track_id, timescale, trex_default_sample_duration)`` from ``init.mp4``."""
+    video_track_id: Optional[int] = None
+    video_timescale = 0
+    trex_defaults: dict[int, int] = {}
+
+    for btype, pstart, pend in _iter_subboxes(init_bytes):
+        if btype != b"moov":
+            continue
+        for ctype, cpstart, cpend in _iter_subboxes(init_bytes, pstart, pend):
+            if ctype == b"trak":
+                tid: Optional[int] = None
+                timescale = 0
+                handler = b""
+                for ttype, tpstart, tpend in _iter_subboxes(init_bytes, cpstart, cpend):
+                    if ttype == b"tkhd" and tpend - tpstart >= 20:
+                        version = init_bytes[tpstart]
+                        if version == 1 and tpend - tpstart >= 28:
+                            tid = int.from_bytes(init_bytes[tpstart + 20 : tpstart + 24], "big")
+                        elif version == 0:
+                            tid = int.from_bytes(init_bytes[tpstart + 12 : tpstart + 16], "big")
+                    elif ttype == b"mdia":
+                        for mtype, mpstart, mpend in _iter_subboxes(init_bytes, tpstart, tpend):
+                            if mtype == b"mdhd" and mpend - mpstart >= 20:
+                                version = init_bytes[mpstart]
+                                if version == 1 and mpend - mpstart >= 24:
+                                    timescale = int.from_bytes(init_bytes[mpstart + 20 : mpstart + 24], "big")
+                                elif version == 0:
+                                    timescale = int.from_bytes(init_bytes[mpstart + 12 : mpstart + 16], "big")
+                            elif mtype == b"hdlr" and mpend - mpstart >= 12:
+                                handler = init_bytes[mpstart + 8 : mpstart + 12]
+                if handler == b"vide" and tid is not None and timescale > 0:
+                    video_track_id = tid
+                    video_timescale = timescale
+            elif ctype == b"mvex":
+                for mtype, mpstart, mpend in _iter_subboxes(init_bytes, cpstart, cpend):
+                    if mtype == b"trex" and mpend - mpstart >= 16:
+                        tid = int.from_bytes(init_bytes[mpstart + 4 : mpstart + 8], "big")
+                        default_dur = int.from_bytes(init_bytes[mpstart + 12 : mpstart + 16], "big")
+                        trex_defaults[tid] = default_dur
+
+    default_dur = trex_defaults.get(video_track_id or -1, 0)
+    return video_track_id, video_timescale, default_dur
+
+
+def _fmp4_segment_duration_seconds(init_bytes: bytes, segment_bytes: bytes) -> Optional[float]:
+    """Compute exact segment duration from fMP4 ``moof/traf/{tfhd,trun}`` boxes.
+
+    Unlike ``ffprobe -show_entries format=duration`` (which returns cumulative
+    ``tfdt + segment_duration`` for fragmented MP4 segments), summing ``trun``
+    sample durations gives the segment's own duration in microseconds without
+    spawning a subprocess.
+    """
+    track_id, timescale, trex_default = _parse_init_track_info(init_bytes)
+    if track_id is None or timescale <= 0:
+        return None
+    total_ticks = 0
+    found_trun = False
+    for btype, pstart, pend in _iter_subboxes(segment_bytes):
+        if btype != b"moof":
+            continue
+        for ctype, cpstart, cpend in _iter_subboxes(segment_bytes, pstart, pend):
+            if ctype != b"traf":
+                continue
+            traf_tid: Optional[int] = None
+            default_sample_dur = trex_default
+            trun_boxes: list[tuple[int, int]] = []
+            for ttype, tpstart, tpend in _iter_subboxes(segment_bytes, cpstart, cpend):
+                if ttype == b"tfhd" and tpend - tpstart >= 8:
+                    flags = int.from_bytes(segment_bytes[tpstart + 1 : tpstart + 4], "big")
+                    traf_tid = int.from_bytes(segment_bytes[tpstart + 4 : tpstart + 8], "big")
+                    off = tpstart + 8
+                    if flags & 0x000001:
+                        off += 8  # base-data-offset
+                    if flags & 0x000002:
+                        off += 4  # sample-description-index
+                    if flags & 0x000008 and off + 4 <= tpend:
+                        default_sample_dur = int.from_bytes(segment_bytes[off : off + 4], "big")
+                elif ttype == b"trun" and tpend - tpstart >= 8:
+                    trun_boxes.append((tpstart, tpend))
+            if traf_tid != track_id:
+                continue
+            for tpstart, tpend in trun_boxes:
+                flags = int.from_bytes(segment_bytes[tpstart + 1 : tpstart + 4], "big")
+                sample_count = int.from_bytes(segment_bytes[tpstart + 4 : tpstart + 8], "big")
+                off = tpstart + 8
+                if flags & 0x000001:
+                    off += 4  # data-offset
+                if flags & 0x000004:
+                    off += 4  # first-sample-flags
+                has_dur = bool(flags & 0x000100)
+                has_size = bool(flags & 0x000200)
+                has_flags = bool(flags & 0x000400)
+                has_cto = bool(flags & 0x000800)
+                if not has_dur:
+                    total_ticks += sample_count * default_sample_dur
+                    found_trun = True
+                    continue
+                entry_extra = (4 if has_size else 0) + (4 if has_flags else 0) + (4 if has_cto else 0)
+                for _ in range(sample_count):
+                    if off + 4 > tpend:
+                        break
+                    total_ticks += int.from_bytes(segment_bytes[off : off + 4], "big")
+                    off += 4 + entry_extra
+                found_trun = True
+    if not found_trun or total_ticks <= 0:
+        return None
+    return max(0.001, total_ticks / float(timescale))
+
+
 def _duration_seconds(ffprobe: str, init: Path, segment: Path) -> float:
+    try:
+        init_bytes = init.read_bytes()
+        segment_bytes = segment.read_bytes()
+    except OSError:
+        return 6.0
+    parsed = _fmp4_segment_duration_seconds(init_bytes, segment_bytes)
+    if parsed is not None:
+        return parsed
+
     combo = segment.with_suffix(".probe.mp4")
     try:
-        combo.write_bytes(init.read_bytes() + segment.read_bytes())
+        combo.write_bytes(init_bytes + segment_bytes)
         result = subprocess.run(
             [
                 ffprobe,
                 "-v",
                 "error",
+                "-select_streams",
+                "v:0",
                 "-show_entries",
-                "format=duration",
+                "packet=pts_time,duration_time",
                 "-of",
-                "default=nw=1:nk=1",
+                "csv=p=0",
                 str(combo),
             ],
             capture_output=True,
             text=True,
             check=False,
         )
-        return max(0.001, float((result.stdout or "").strip() or "0"))
+        pts_values: list[float] = []
+        end_values: list[float] = []
+        dur_sum = 0.0
+        for raw_line in (result.stdout or "").splitlines():
+            parts = [p.strip() for p in raw_line.split(",")]
+            pts = float(parts[0]) if len(parts) >= 1 and parts[0] not in {"", "N/A"} else None
+            dur = float(parts[1]) if len(parts) >= 2 and parts[1] not in {"", "N/A"} else None
+            if dur is not None and dur > 0:
+                dur_sum += dur
+            if pts is not None:
+                pts_values.append(pts)
+                end_values.append(pts + (dur if dur is not None and dur > 0 else 0.0))
+        if pts_values and end_values:
+            span = max(end_values) - min(pts_values)
+            if span > 0:
+                return max(0.001, span)
+        if dur_sum > 0:
+            return max(0.001, dur_sum)
+        return 6.0
     except (OSError, ValueError):
         return 6.0
     finally:
@@ -267,6 +431,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--channels", type=int, default=0)
     parser.add_argument("--max-channels", type=int, default=0)
     parser.add_argument("--video-codec", default="h264")
+    parser.add_argument("--offset-s", type=float, default=0.0)
     args = parser.parse_args(argv)
     from projectionist.engine.audio import audio_transcode_command
 
@@ -277,6 +442,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         channels=args.channels,
         max_channels=args.max_channels,
         output="frag",
+        offset_s=args.offset_s,
     )
     if command:
         command = [command[0], "-nostats"] + list(command[1:])

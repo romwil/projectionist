@@ -94,15 +94,47 @@ def parse_filler_binds(value: Any) -> List[str]:
     return out
 
 
+_LEGACY_FILLER_ENV_WARNED = False
+
+
+def settings_filler_binds(settings: Any = None) -> List[str]:
+    """The owner's saved filler folders: ``live.filler_binds``, else the legacy ``tunarr`` copy."""
+    if settings is None:
+        return []
+    live = getattr(settings, "live", None)
+    if live is not None and hasattr(live, "filler_binds"):
+        saved = getattr(live, "filler_binds", None)
+        if saved is not None:
+            return parse_filler_binds(saved)
+    tunarr = getattr(settings, "tunarr", None)
+    return parse_filler_binds(getattr(tunarr, "filler_binds", None) if tunarr else None)
+
+
 def resolve_filler_binds(settings: Any = None) -> List[str]:
-    """Filler programming binds for Tunarr (settings nest and/or env)."""
+    """Filler folders for Live, in order of precedence.
+
+    1. ``PROJECTIONIST_TUNARR_FILLER_BINDS`` — deprecated, still honoured when
+       set (it always won), and logged once. There is no replacement variable:
+       Admin → Live → Filler folders (``live.filler_binds``) is the setting.
+    2. ``live.filler_binds`` in settings (falling back to the legacy
+       ``tunarr.filler_binds`` for settings objects that predate the move).
+
+    This is not the host Docker mount variable ``PROJECTIONIST_FILLER_BINDS``,
+    which only feeds ``-v`` in ``unraid-rollout.sh`` and is never read here.
+    """
+    global _LEGACY_FILLER_ENV_WARNED
     from projectionist.envcompat import branded_env
 
     env_raw = branded_env("TUNARR_FILLER_BINDS")
     if env_raw is not None and str(env_raw).strip() != "":
+        if not _LEGACY_FILLER_ENV_WARNED:
+            _LEGACY_FILLER_ENV_WARNED = True
+            logger.warning(
+                "PROJECTIONIST_TUNARR_FILLER_BINDS is deprecated and overrides Admin → Live → "
+                "Filler folders. Unset it and use the Admin list."
+            )
         return parse_filler_binds(env_raw)
-    tunarr = getattr(settings, "tunarr", None) if settings is not None else None
-    return parse_filler_binds(getattr(tunarr, "filler_binds", None) if tunarr else None)
+    return settings_filler_binds(settings)
 
 
 def filler_container_paths(binds: Sequence[str]) -> List[str]:

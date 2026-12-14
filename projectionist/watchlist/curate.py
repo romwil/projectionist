@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from projectionist.library.db import Database
 
@@ -42,6 +42,8 @@ def enrich_watchlist_pins(db: Database, pins: List[Mapping[str, Any]]) -> List[D
                 item["poster_url"] = str(row["poster_url"])
             if item.get("year") is None and row.get("year") is not None:
                 item["year"] = int(row["year"])
+            if row.get("content_rating"):
+                item["content_rating"] = str(row["content_rating"])
         item["view_count"] = view_count
         item["watched"] = view_count > 0
         enriched.append(item)
@@ -89,7 +91,7 @@ def _row_for_pin(
 
 
 def _bulk_library_lookup(
-    db: Database, pins: List[Mapping[str, Any]]
+    db: Database, pins: Sequence[Mapping[str, Any]]
 ) -> Dict[Tuple[str, str, int], Dict[str, Any]]:
     movie_tmdbs: List[int] = []
     show_tvdbs: List[int] = []
@@ -118,7 +120,7 @@ def _bulk_library_lookup(
             placeholders = ",".join("?" * len(movie_tmdbs))
             rows = conn.execute(
                 f"""
-                SELECT media_type, tmdb_id, tvdb_id, rating_key, view_count, poster_url, year
+                SELECT media_type, tmdb_id, tvdb_id, rating_key, view_count, poster_url, year, content_rating, runtime_minutes
                 FROM library_items
                 WHERE media_type = 'movie' AND tmdb_id IN ({placeholders})
                 """,
@@ -132,7 +134,7 @@ def _bulk_library_lookup(
             placeholders = ",".join("?" * len(show_tvdbs))
             rows = conn.execute(
                 f"""
-                SELECT media_type, tmdb_id, tvdb_id, rating_key, view_count, poster_url, year
+                SELECT media_type, tmdb_id, tvdb_id, rating_key, view_count, poster_url, year, content_rating, runtime_minutes
                 FROM library_items
                 WHERE media_type = 'show' AND tvdb_id IN ({placeholders})
                 """,
@@ -146,7 +148,7 @@ def _bulk_library_lookup(
             placeholders = ",".join("?" * len(show_tmdbs))
             rows = conn.execute(
                 f"""
-                SELECT media_type, tmdb_id, tvdb_id, rating_key, view_count, poster_url, year
+                SELECT media_type, tmdb_id, tvdb_id, rating_key, view_count, poster_url, year, content_rating, runtime_minutes
                 FROM library_items
                 WHERE media_type = 'show' AND tmdb_id IN ({placeholders})
                 """,

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { getFeatures, joinRoom, listRooms, renameRoom } from "../../api/client";
 import type { JsonObject } from "../../api/types";
 import Button from "../../components/Button";
@@ -155,6 +155,13 @@ export default function RoomsPage() {
             >
               Join
             </Button>
+            <Link
+              to={`/rooms/${encodeURIComponent(room.id)}/remote`}
+              className="btn btn-secondary btn-sm"
+              data-testid={`room-remote-${room.id}`}
+            >
+              Remote
+            </Link>
           </div>
         ))}
       </SettingsPanel>

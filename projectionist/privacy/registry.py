@@ -129,6 +129,14 @@ STORES: Tuple[PersonalStore, ...] = (
         anonymize_cols=("from_user_id",),
     ),
     PersonalStore(
+        table="household_messages",
+        label="Household messages you sent (your name is removed, the note stays until it expires)",
+        match=_direct("from_user_id"),
+        subject_cols=("from_user_id",),
+        on_delete="anonymize",
+        anonymize_cols=("from_user_id",),
+    ),
+    PersonalStore(
         table="persona_templates",
         label="Curator voices you shared with the household (your name is removed)",
         match="owner_user_id = ? AND visibility != 'private'",
@@ -193,6 +201,13 @@ STORES: Tuple[PersonalStore, ...] = (
         ),
     ),
     # --- Private memory and chat (the "memory" purge) -------------------------
+    PersonalStore(
+        table="user_title_progress",
+        label="Continue Watching and resume points",
+        match=_direct("user_id"),
+        subject_cols=("user_id",),
+        erase="memory",
+    ),
     PersonalStore(
         table="watch_completions",
         label="Plex viewing: finished titles",
@@ -306,10 +321,26 @@ STORES: Tuple[PersonalStore, ...] = (
         erase="activity",
     ),
     PersonalStore(
+        table="curated_list_shares",
+        label="Lists shared with you or from your lists",
+        match="member_id = ? OR list_id IN (SELECT id FROM curated_lists WHERE user_id = ?)",
+        subject_cols=("member_id",),
+        erase="activity",
+    ),
+    PersonalStore(
         table="curated_list_items",
         label="Titles on your lists",
         match="list_id IN (SELECT id FROM curated_lists WHERE user_id = ?)",
         erase="activity",
+    ),
+    PersonalStore(
+        table="curated_list_items",
+        label="Titles you added to shared lists (your name is removed)",
+        match=_direct("added_by_user_id"),
+        subject_cols=("added_by_user_id",),
+        export=False,
+        on_delete="anonymize",
+        anonymize_cols=("added_by_user_id",),
     ),
     PersonalStore(
         table="curated_lists",
@@ -362,12 +393,12 @@ STORES: Tuple[PersonalStore, ...] = (
     ),
     PersonalStore(
         table="device_pair_pending",
-        label="Apple TV sign-in codes waiting to be claimed",
+        label="Device and browser sign-in codes waiting to be claimed",
         match=_direct("user_id"),
         subject_cols=("user_id",),
         erase="activity",
         secret_cols=("code_hash", "credential_hash", "credential_secret"),
-        covers_cols=("device_id", "label"),
+        covers_cols=("device_id", "label", "purpose", "consumed_at"),
     ),
     PersonalStore(
         table="paired_devices",
@@ -390,6 +421,21 @@ STORES: Tuple[PersonalStore, ...] = (
     PersonalStore(
         table="user_notifications",
         label="Inbox: newsletters, nudges, whispers, and alerts",
+        match=_direct("user_id"),
+        subject_cols=("user_id",),
+        erase="activity",
+    ),
+    PersonalStore(
+        table="user_notification_prefs",
+        label="Notification channel preferences",
+        match=_direct("user_id"),
+        subject_cols=("user_id",),
+        covers_cols=("email",),
+        erase="activity",
+    ),
+    PersonalStore(
+        table="household_message_dismissals",
+        label="Household message banners you closed",
         match=_direct("user_id"),
         subject_cols=("user_id",),
         erase="activity",
@@ -507,7 +553,10 @@ STORES: Tuple[PersonalStore, ...] = (
 )
 
 # Person-linked-looking columns that are not about a household account.
-NOT_PERSONAL: Mapping[Tuple[str, str], str] = {}
+NOT_PERSONAL: Mapping[Tuple[str, str], str] = {
+    # Live Antenna guide: the station names a TV guide lists for a channel, not a person's name.
+    ("ota_guide_channels", "display_names_json"): "Broadcast station names from a TV guide",
+}
 
 # Files outside the database that removal also clears.
 FILE_STORES: Tuple[Tuple[str, str], ...] = (

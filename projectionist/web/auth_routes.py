@@ -325,8 +325,54 @@ def register_auth_routes(app):
             updates["default_page"] = payload.default_page
         if "email_muted_kinds" in fields_set:
             updates["email_muted_kinds"] = payload.email_muted_kinds or []
+        # ui_new_look is accepted on AuthMeUpdatePayload and intentionally ignored
+        # for one release (1.50.0) so older clients do not 400.
         if "play_through_just_for_me" in fields_set:
             updates["play_through_just_for_me"] = bool(payload.play_through_just_for_me)
+        if "playback" in fields_set and payload.playback is not None:
+            pb_fields = (
+                getattr(payload.playback, "model_fields_set", None)
+                or getattr(payload.playback, "__fields_set__", None)
+                or set()
+            )
+            pb_patch = {
+                key: getattr(payload.playback, key)
+                for key in pb_fields
+                if getattr(payload.playback, key) is not None
+            }
+            if pb_patch:
+                updates["playback"] = pb_patch
+        if "curator_id" in fields_set or "default_persona_id" in fields_set:
+            if (
+                "curator_id" in fields_set
+                and "default_persona_id" in fields_set
+                and str(payload.curator_id or "").strip()
+                != str(payload.default_persona_id or "").strip()
+            ):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Conflicting curator_id and default_persona_id values.",
+                )
+            requested_curator = (
+                payload.curator_id
+                if "curator_id" in fields_set
+                else payload.default_persona_id
+            )
+            from projectionist.persona.curators import (
+                CuratorLockedError,
+                CuratorSelectionError,
+                validate_member_curator_update,
+            )
+
+            try:
+                updates["default_persona_id"] = validate_member_curator_update(
+                    requested_curator,
+                    is_youth=bool(user.is_youth),
+                )
+            except CuratorLockedError as error:
+                raise HTTPException(status_code=403, detail=str(error)) from error
+            except CuratorSelectionError as error:
+                raise HTTPException(status_code=400, detail=str(error)) from error
         if payload.clear_weather_location:
             updates["weather_location"] = None
         elif any(key in fields_set for key in ("weather_place", "weather_lat", "weather_lon")):
@@ -450,6 +496,11 @@ def register_auth_routes(app):
     class PlexPinStartPayload(BaseModel):
         client: Optional[Dict[str, Any]] = None
         invite_token: Optional[str] = None
+        preferred_name: Optional[str] = Field(default=None, max_length=80)
+        curator_id: Optional[str] = Field(default=None, max_length=64)
+        ui_theme: Optional[str] = Field(
+            default=None, pattern="^(lights_up|lights_down|system)$"
+        )
 
     @router.post("/api/auth/plex/pin")
     def auth_plex_pin_start(
@@ -463,7 +514,13 @@ def register_auth_routes(app):
         native = _client_or_400(body.client)
         token = str(body.invite_token or invite_token or "").strip() or None
         started = start_plex_pin_login(
-            request, response, invite_token=token, native=native
+            request,
+            response,
+            invite_token=token,
+            native=native,
+            preferred_name=body.preferred_name,
+            curator_id=body.curator_id,
+            ui_theme=body.ui_theme,
         )
         if native is not None:
             response.headers["Cache-Control"] = "no-store"
@@ -661,9 +718,18 @@ def register_auth_routes(app):
     def auth_oidc_authorize(
         request: Request,
         invite_token: Optional[str] = None,
+        preferred_name: Optional[str] = None,
+        curator_id: Optional[str] = None,
+        ui_theme: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Start OIDC login — returns the provider authorization URL."""
-        return start_oidc_authorize(request, invite_token=invite_token)
+        return start_oidc_authorize(
+            request,
+            invite_token=invite_token,
+            preferred_name=preferred_name,
+            curator_id=curator_id,
+            ui_theme=ui_theme,
+        )
 
     class OidcNativeAuthorizePayload(BaseModel):
         client: Dict[str, Any]
@@ -863,6 +929,26 @@ def register_auth_routes(app):
         return {"request": {"id": row["id"], "status": row["status"], "created_at": row["created_at"]}}
 
 
+    @router.get("/api/curators")
+    def list_curators_endpoint(
+        request: Request,
+        youth_only: bool = Query(default=False),
+    ) -> Dict[str, Any]:
+        """Public: static built-in curator roster for invite onboarding (no private household data)."""
+        enforce_rate_limit(request, bucket="curators_list", limit=60, window_seconds=60)
+        from projectionist.persona.curators import (
+            DEFAULT_CURATOR_ID,
+            DEFAULT_YOUTH_CURATOR_ID,
+            list_public_curators,
+        )
+
+        return {
+            "curators": list_public_curators(youth_only=youth_only),
+            "default_curator_id": DEFAULT_CURATOR_ID,
+            "default_youth_curator_id": DEFAULT_YOUTH_CURATOR_ID,
+        }
+
+
     @router.get("/api/invites/validate")
     def validate_invite_endpoint(token: str, request: Request) -> Dict[str, Any]:
         """Public: validate a join token before redeem UI offers sign-in methods."""
@@ -872,6 +958,7 @@ def register_auth_routes(app):
             lookup_pending_invite,
             public_validate_view,
         )
+        from projectionist.youth.rating_gate import resolve_youth_max_rating
 
         try:
             invite = lookup_pending_invite(_db(), token)
@@ -881,6 +968,7 @@ def register_auth_routes(app):
             "invite": public_validate_view(
                 invite,
                 inviter_display_name=_inviter_name(_db(), str(invite.get("created_by") or "")),
+                youth_max_rating=resolve_youth_max_rating(_settings()),
             ),
             "valid": True,
         }
@@ -896,6 +984,7 @@ def register_auth_routes(app):
         enforce_rate_limit(request, bucket="invite_redeem_local", limit=10, window_seconds=60)
         native = _client_or_400(payload.client)
         from projectionist.invites import redeem_local_invite
+        from projectionist.persona.curators import CuratorSelectionError
         from projectionist.web.account_throttle import (
             GENERIC_INVITE_DETAIL,
             account_throttle,
@@ -915,8 +1004,11 @@ def register_auth_routes(app):
                 raw_token=payload.token,
                 username=payload.username,
                 password=payload.password,
+                preferred_name=payload.preferred_name,
+                curator_id=payload.curator_id,
+                ui_theme=payload.ui_theme,
             )
-        except WeakPasswordError as error:
+        except (WeakPasswordError, CuratorSelectionError) as error:
             raise HTTPException(status_code=400, detail=str(error)) from error
         except (InviteConflict, ValueError) as error:
             _note_invite_failure(_db(), key=token_key)
@@ -1052,6 +1144,7 @@ def register_auth_routes(app):
                 email=payload.email,
                 expected_plex_user_id=payload.expected_plex_user_id,
                 expected_oidc_sub=payload.expected_oidc_sub,
+                curator_id=payload.curator_id,
                 expires_in_seconds=payload.expires_in_seconds or (7 * 24 * 3600),
                 base_url=base_url,
                 send_email=True,
@@ -1317,5 +1410,120 @@ def register_auth_routes(app):
         updated = sync_user_seerr_from_token(user_id, payload.auth_token, _db())
         return {"user": updated}
 
+    class DeviceCodeIssuePayload(BaseModel):
+        label: Optional[str] = Field(default=None, max_length=60)
+
+    class DeviceCodeApprovePayload(BaseModel):
+        code: str = Field(..., min_length=1, max_length=32)
+
+    @router.post("/api/auth/device-code")
+    def auth_device_code_issue(
+        request: Request,
+        payload: Optional[DeviceCodeIssuePayload] = Body(default=None),
+    ) -> JSONResponse:
+        """Start an unsigned browser code sign-in (11h).
+
+        Returns a short 6-character code (XXX-XXX) and a 192-bit poll_token.
+        Never issues a session or reveals household account data.
+        """
+        enforce_rate_limit(
+            request, bucket="auth_device_code_issue", limit=20, window_seconds=60
+        )
+        from projectionist.devices.pairing import DevicePairError, issue_browser_code
+
+        label = payload.label if payload is not None else None
+        try:
+            issued = issue_browser_code(_db(), label=label)
+        except DevicePairError as error:
+            raise HTTPException(
+                status_code=error.status_code, detail=error.detail
+            ) from error
+        return JSONResponse(
+            status_code=200,
+            content=issued,
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @router.post("/api/auth/device-code/approve")
+    def auth_device_code_approve(
+        request: Request,
+        payload: DeviceCodeApprovePayload,
+        user=Depends(get_current_user_dep),
+    ) -> JSONResponse:
+        """Signed-in member approves a waiting browser code from /link."""
+        enforce_rate_limit(
+            request, bucket="auth_device_code_approve", limit=20, window_seconds=60
+        )
+        from projectionist.devices.pairing import (
+            DevicePairError,
+            approve_browser_code,
+        )
+
+        try:
+            approved = approve_browser_code(
+                _db(), code=payload.code, user_id=str(user.id)
+            )
+        except DevicePairError as error:
+            raise HTTPException(
+                status_code=error.status_code, detail=error.detail
+            ) from error
+        sa.audit(
+            _db(),
+            sa.SIGN_IN,
+            actor_id=user.id,
+            method="device_code_approve",
+        )
+        return JSONResponse(
+            status_code=200,
+            content=approved,
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @router.get("/api/auth/device-code/{poll_token}")
+    def auth_device_code_poll(
+        poll_token: str,
+        request: Request,
+    ) -> JSONResponse:
+        """Poll a browser code using its 192-bit poll_token.
+
+        Once approved by a signed-in member, establishes the waiting browser's
+        session cookie once and consumes the code so it cannot be replayed.
+        """
+        enforce_rate_limit(
+            request, bucket="auth_device_code_poll", limit=120, window_seconds=60
+        )
+        from projectionist.devices.pairing import (
+            BROWSER_EXPIRED_DETAIL,
+            poll_browser_code,
+        )
+        from projectionist.web.auth import _user_is_disabled, row_to_current_user
+
+        db = _db()
+        result = poll_browser_code(db, poll_token)
+        body = dict(result["body"])
+        status_code = int(result["http"])
+        if status_code != 200 or body.get("status") != "approved":
+            return JSONResponse(
+                status_code=status_code,
+                content=body,
+                headers={"Cache-Control": "no-store"},
+            )
+        user_id = str(body.pop("user_id", "") or "")
+        row = db.get_user(user_id) if user_id else None
+        if row is None or _user_is_disabled(row):
+            return JSONResponse(
+                status_code=410,
+                content={"status": "expired", "detail": BROWSER_EXPIRED_DETAIL},
+                headers={"Cache-Control": "no-store"},
+            )
+        user = row_to_current_user(row)
+        sa.audit(db, sa.SIGN_IN, actor_id=user.id, method="device_code")
+        resp = JSONResponse(
+            status_code=200,
+            content={"status": "approved", "authenticated": True, "user": user.to_dict()},
+            headers={"Cache-Control": "no-store"},
+        )
+        set_session_cookie(resp, user.id, request, db=db)
+        return resp
 
     app.include_router(router)

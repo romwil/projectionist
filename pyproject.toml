@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "projectionist"
-version = "1.47.6"
+version = "1.53.1"
 description = "Projectionist is a private movie-and-TV companion for your Plex household: ask for something to watch, browse your library by mood and connection, and keep everyone's picks their own."
 readme = "README.md"
 license = { text = "AGPL-3.0-only" }
@@ -87,6 +87,7 @@ include = ["projectionist*"]
 "projectionist.web" = ["static/**/*"]
 "projectionist.engine" = ["warmup_lines.json"]
 "projectionist.facets" = ["data/*.json"]
+"projectionist.mail.kit" = ["email-header.png"]
 "projectionist.theater.weather_channel" = ["data/*.json"]
 
 # ---------------------------------------------------------------------------
@@ -167,6 +168,8 @@ warn_unused_ignores = false
 warn_return_any = false
 files = [
     "projectionist/_version.py",
+    "projectionist/live_ota",
+    "projectionist/web/live_ota_routes.py",
     "projectionist/logging_config.py",
     "projectionist/config_store.py",
     "projectionist/engine",

@@ -386,6 +386,10 @@ class NativeSignInTests(unittest.TestCase):
             "expires_at",
             "is_youth",
             "allowed_methods",
+            "curator_id",
+            "curator",
+            "curator_locked",
+            "youth_max_rating",
         })
 
         redeemed = bare.post(

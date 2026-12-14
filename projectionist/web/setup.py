@@ -936,6 +936,30 @@ def preserve_network_settings(
             merged["network"] = asdict(network)
 
 
+def merge_live_settings_payload(
+    payload: Any,
+    existing: Settings,
+    merged: Dict[str, Any],
+) -> None:
+    """Decide the filler folders a settings PUT saves.
+
+    A client that sends ``live`` wins (the web app always does). An older
+    client sends only ``tunarr.filler_binds``; that is accepted as the new
+    value so a stale tab still saves what the owner typed. A PUT that names
+    neither keeps the saved folders.
+    """
+    fields_set = getattr(payload, "model_fields_set", set())
+    if "live" in fields_set:
+        return
+    tunarr_payload = getattr(payload, "tunarr", None)
+    tunarr_fields = getattr(tunarr_payload, "model_fields_set", set()) or set()
+    if "tunarr" in fields_set and "filler_binds" in tunarr_fields:
+        merged["live"] = {"filler_binds": list(tunarr_payload.filler_binds or [])}
+        return
+    live = getattr(existing, "live", None)
+    merged["live"] = {"filler_binds": list(getattr(live, "filler_binds", None) or [])}
+
+
 def preserve_engine_settings(
     payload: Any,
     existing: Settings,
@@ -969,6 +993,32 @@ def preserve_omitted_ask_delete_confirmation(
     if "ask_delete_confirmation" not in fields_set:
         merged["ask_delete_confirmation"] = bool(
             getattr(existing, "ask_delete_confirmation", True)
+        )
+
+
+def preserve_arrivals_settings(
+    payload: Any,
+    existing: Settings,
+    merged: Dict[str, Any],
+) -> None:
+    """Keep saved arrival source toggles and poll cadence when omitted on partial PUT."""
+    fields_set = getattr(payload, "model_fields_set", set())
+    if "arrivals_poll_minutes" not in fields_set:
+        merged["arrivals_poll_minutes"] = int(getattr(existing, "arrivals_poll_minutes", 15))
+    for flag in (
+        "arrivals_poll_enabled",
+        "arrivals_event_stream",
+        "arrivals_arr_poll_enabled",
+        "arrivals_new_episode_cards",
+    ):
+        if flag not in fields_set:
+            merged[flag] = bool(getattr(existing, flag, True))
+    for str_field in ("webhook_base_url", "plex_webhook_registered_origin"):
+        if str_field not in fields_set:
+            merged[str_field] = str(getattr(existing, str_field, "") or "")
+    if "plex_webhook_registered_at" not in fields_set:
+        merged["plex_webhook_registered_at"] = float(
+            getattr(existing, "plex_webhook_registered_at", 0.0) or 0.0
         )
 
 

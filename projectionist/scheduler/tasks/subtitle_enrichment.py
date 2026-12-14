@@ -240,13 +240,19 @@ async def run(
             if should_stop():
                 interrupted = True
                 break
-            if backfill_active and load_backfill(db).get("state") == STATE_STOPPING:
+            if backfill_active and load_backfill(db).get("state") in {STATE_STOPPING, STATE_STOPPED}:
                 stopped = True
                 break
             if os_called_last:
                 await _sleep(REQUEST_PAUSE_SECONDS)
                 if should_stop():
                     interrupted = True
+                    break
+                if backfill_active and load_backfill(db).get("state") in {
+                    STATE_STOPPING,
+                    STATE_STOPPED,
+                }:
+                    stopped = True
                     break
             seen.add(key)
             result = ensure_household_subtitle(settings, key, db=db)

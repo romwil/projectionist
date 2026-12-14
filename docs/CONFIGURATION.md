@@ -41,8 +41,8 @@ Canonical branded variables use the `PROJECTIONIST_*` prefix.
 | OMDb API key | `OMDB_API_KEY` | Required only when synopsis source is `omdb` (or `auto` fallback). Free OMDb key. |
 
 | Tautulli URL / key | `TAUTULLI_URL`, `TAUTULLI_API_KEY` | Watch stats for purge scoring |
-| TV library path | `PROJECTIONIST_TV_MEDIA` (wins when set) or `TV_ROOT` | Container-visible TV root (`tv_root`). Unraid/Automat host default `/mnt/user/data/media/tv`, bind-mounted **read-write** at `/tv` (and the same host path). Investigate Apply renames episode files — never `:ro`. |
-| Movie library path | `PROJECTIONIST_MOVIE_MEDIA` (wins when set) or `MOVIES_ROOT` | Container-visible movie root (`movies_root`). Unraid/Automat host default `/mnt/user/data/media/movies`, bind-mounted **read-write** at `/movies`. Paths are not secrets. |
+| TV library path | `PROJECTIONIST_TV_MEDIA` (wins when set) or `TV_ROOT` | Container-visible TV root (`tv_root`). Unraid host default `/mnt/user/data/media/tv`, bind-mounted **read-write** at `/tv` (and the same host path). Investigate Apply renames episode files — never `:ro`. |
+| Movie library path | `PROJECTIONIST_MOVIE_MEDIA` (wins when set) or `MOVIES_ROOT` | Container-visible movie root (`movies_root`). Unraid host default `/mnt/user/data/media/movies`, bind-mounted **read-write** at `/movies`. Paths are not secrets. |
 | Radarr root folder | `RADARR_ROOT_FOLDER` | Default path for movie adds |
 | Sonarr root folder | `SONARR_ROOT_FOLDER` | Default path for series adds |
 | Quality profile IDs | `RADARR_QUALITY_PROFILE_ID`, `SONARR_QUALITY_PROFILE_ID` | *arr quality profiles |
@@ -114,7 +114,7 @@ Default values (also in `config/settings.example.json`):
 | `features.seerr_enabled` | `false` | Activates Seerr connector for household discovery and requests |
 | `features.live_channels_enabled` | `false` | Native Live Channels (household `/live` from the library lineup); owner toggle in Admin → Live Channels |
 | `tunarr.url` | `""` | BYO Tunarr base URL for Projectionist→Tunarr API; may be `host.docker.internal` for sibling containers |
-| `tunarr.public_url` | `""` | LAN-reachable Tunarr base for **Plex** Live TV attach paste URLs (never `host.docker.internal`). Example: `http://10.10.1.202:18765` |
+| `tunarr.public_url` | `""` | LAN-reachable Tunarr base for **Plex** Live TV attach paste URLs (never `host.docker.internal`). Example: `http://<host>:18765` |
 | `tunarr.host_port` | `0` | Preferred host port for managed Tunarr HTTP (default candidate **18765**; probed for freeness). `0` = built-in default |
 | `tunarr.hdhr_port` | `0` | Preferred host port for Tunarr HDHR remap (default candidate **15004**; probed). Container still listens on 5004 internally |
 | `tunarr.docker_orchestration` | `false` | Allow pull/start/stop of a Tunarr sibling when a Docker socket is present |
@@ -133,14 +133,15 @@ Default values (also in `config/settings.example.json`):
 | `PROJECTIONIST_TUNARR_HDHR_PORT` | Preferred managed Tunarr HDHR host port (probed; default start **15004**) |
 | `PROJECTIONIST_TUNARR_IMAGE` | When set, wins over `tunarr.image_tag` (deploy pin) |
 | `PROJECTIONIST_TUNARR_MEDIA_BINDS` | Comma-separated Docker binds for Tunarr media (e.g. `/mnt/user/data/media:/data/media:ro`). Must match Plex on-disk paths inside Tunarr so ffmpeg can seek local files; without this, cold Live TV tunes often end immediately in Plex |
-| `PROJECTIONIST_TUNARR_FILLER_BINDS` | Comma-separated host folders (or `host:container:ro` binds) of short programming for Live Channels continuity. Bare host paths auto-map under `/data/filler/<basename>`. Wins over `tunarr.filler_binds` in settings when set |
+| `PROJECTIONIST_TUNARR_FILLER_BINDS` | **Deprecated.** Filler folders are now `live.filler_binds`, edited in Admin → Live → Filler folders. When this variable is set it still overrides the Admin list (and logs a warning once); unset it. There is no replacement variable. It is not the host mount variable `PROJECTIONIST_FILLER_BINDS` (below) |
+| `PROJECTIONIST_FILLER_BINDS` | **Host only.** Read by `scripts/unraid-rollout.sh` (`host:container:ro`, comma-separated) and turned into read-only `-v` mounts. The app never reads it. The container path must match a folder listed in Admin → Live → Filler folders |
 | `PROJECTIONIST_DOCKER_ORCHESTRATION` | When set (`1`/`true`/`yes`/`on`), wins over `tunarr.docker_orchestration` |
 | `PROJECTIONIST_HOST_DATA_DIR` (alias `HOST_DATA_DIR`) | Host path of the Config volume for managed Tunarr Docker binds (e.g. `/mnt/user/appdata/projectionist/config`). Required when docker.sock is mounted so Tunarr is not created at host `/config/tunarr` |
 | `PROJECTIONIST_HOST_IP` / `HOST_IP` | Optional LAN IP used to derive Plex attach URLs when `tunarr.public_url` is unset and Admin is opened via a Docker-only host |
 
-**Managed Tunarr ports:** new creates do **not** assume host `8000` (heavily reused on Unraid). Projectionist starts candidates at **18765** (HTTP) and **15004** (HDHR remap), checks Docker published ports, and walks upward until free. Existing containers keep their published mapping (e.g. an Automat Tunarr already on `8000` is left alone). Plex attach uses the **actual** published HTTP port in `public_url`.
+**Managed Tunarr ports:** new creates do **not** assume host `8000` (heavily reused on Unraid). Projectionist starts candidates at **18765** (HTTP) and **15004** (HDHR remap), checks Docker published ports, and walks upward until free. Existing containers keep their published mapping (e.g. a maintainer host Tunarr already on `8000` is left alone). Plex attach uses the **actual** published HTTP port in `public_url`.
 
-**Plex attach URLs:** the Admin checklist prefers `tunarr.public_url`, then a LAN-safe `tunarr.url`, then the browser `Host` / `PROJECTIONIST_PUBLIC_URL` / host IP with Tunarr’s **published** port. Projectionist may keep `http://host.docker.internal:<port>` for its own API calls; that hostname must never be pasted into Plex. Example LAN paste: `http://10.10.1.202:18765/` (tuner) and `…/api/xmltv.xml` (guide) — or whatever port was allocated.
+**Plex attach URLs:** the Admin checklist prefers `tunarr.public_url`, then a LAN-safe `tunarr.url`, then the browser `Host` / `PROJECTIONIST_PUBLIC_URL` / host IP with Tunarr’s **published** port. Projectionist may keep `http://host.docker.internal:<port>` for its own API calls; that hostname must never be pasted into Plex. Example LAN paste: `http://<host>:18765/` (tuner) and `…/api/xmltv.xml` (guide) — or whatever port was allocated.
 
 **Published guide length:** that XMLTV file is seven days (`programmingHours` **168**), not Tunarr’s short default window. Scheduler task `live_guide_week` (also once at startup) rolls the next week when fewer than two days remain, refills a station from its saved lineup only when that station’s cycle is shorter than a week, and asks Plex to re-read the guide. It does not recreate the tuner. After an upgrade, use **Refresh Plex map** once (not **Rebuild tuner in Plex**).
 
@@ -483,6 +484,38 @@ Curator name can also be stored in `curator_system_config` via `PUT /api/system-
 | Chat scope | `lens_id` on sessions/messages | Pass `lens_id` on `POST /api/chat` |
 
 Default lens: **`general`**.
+
+---
+
+## Live Antenna
+
+Off until `features.live_ota_enabled` is `true`. The owner manages tuners in Admin → Live → Antenna. Settings live in the `live_ota` block of `settings.json` (no environment variables); out-of-range values are clamped at load.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `max_concurrent_streams` | `2` | Live encoders across all channels and qualities (1–16) |
+| `profile` | `balanced` | `balanced` (720p30) or `full_motion` (60p) |
+| `remote_default_quality` | `medium` | Starting quality away from home: `high`, `medium`, `low` |
+| `remote_upload_budget_mbps` | `10` | Total bitrate for away-from-home streams |
+| `remote_streams_per_member` | `2` | Away-from-home antenna streams per member |
+| `lan_cidrs` | `[]` | Extra ranges that count as home, on top of private ranges |
+| `idle_stop_seconds` | `30` | Free a tuner after this long with no viewer (10–600) |
+| `guide_order` | `by_number` | `by_number`, `antenna_first`, `projectionist_first` |
+| `psip_sweep` | `true` | Collect broadcast guide data on idle tuners |
+| `discovery_cidrs` | `[]` | Remembered network ranges for the tuner search (each a /22 or smaller) |
+| `cloud_discovery` | `false` | Allows one call to SiliconDust's discovery service |
+| `youth_unrated` | `allow` | `allow` or `block` unrated programmes for youth accounts |
+| `allow_public_addresses` | `false` | Allows a tuner or M3U stream at a non-private address |
+
+**Guide sources.** The broadcast guide (PSIP) is always on for antenna tuners. In Admin → Live → Antenna → Guide the owner can add Schedules Direct (username, password and postal code, then an antenna lineup; recommended), the HDHomeRun guide (offered when an adopted HDHomeRun has a guide sign-in; a 403 shows as Not entitled), and XMLTV by URL (`.xml` or `.xml.gz`, optional basic auth) or by uploaded file (up to 200 MB, kept under `DATA_DIR/live_ota/guide/`). An M3U source with a guide URL gets its own guide source automatically. Scheduler task `live_ota_guide_refresh` refreshes every source every 6 hours and soon after startup (the HDHomeRun guide every 20–28 hours, as SiliconDust asks), then matches guide channels to antenna channels by number and call sign. Each fetch has a 60 s timeout and a 200 MB cap; a failed refresh keeps the last good guide. With `youth_unrated: block`, programmes with no rating, and channels with no guide, are hidden from youth accounts; a rating above the member's ceiling is always blocked.
+
+In Docker bridge mode (the shipped compose files), broadcast and SSDP discovery can't reach the LAN. The tuner search then sweeps a network range: the one you enter, or a /22 around the container's LAN address when it has one. You can always add a tuner by address. See [DOCKER.md](DOCKER.md#live-antenna-tuners-and-networking).
+
+**Profile.** `balanced` encodes 720p at 30 frames a second. `full_motion` keeps 60 frames a second for sports and costs roughly twice the CPU per encoder; lower `max_concurrent_streams` if you turn it on. Both can be switched from the Streams panel in Admin → Live → Antenna; new streams use the new profile.
+
+**Tvheadend.** Added by address (port `9981` is assumed) with an optional user name and password. The login is stored encrypted with the other tuner secrets and is never returned by the API. Use a Tvheadend user with streaming rights and, for scans, admin rights.
+
+**Tuner health.** Every five minutes the server checks each tuner. An owner notification goes out when a tuner has been unreachable for 15 minutes, when it comes back, when a channel has no signal (at most hourly) and when a channel scan finishes. If a tuner drops mid-stream, the stream moves to another tuner carrying the same channel (up to three times).
 
 ---
 

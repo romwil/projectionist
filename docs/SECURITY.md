@@ -47,8 +47,9 @@ There is **no** `/api/auth/` prefix leak. Ingress matches **explicit method+path
 |--------|------|--------|
 | `GET` | `/api/health` | Liveness |
 | `GET` | `/api/features` | Stripped flags (no guest/tour). Also `api_contract` and `capabilities` — names and numbers only, no household secrets |
+| `GET` | `/api/curators` | Static built-in curator presets for invite onboarding (no database read, no household or member data). Rate limited |
 | `POST` | `/api/access-requests` | Queue only; **3 / IP / hour**; honeypot below |
-| `GET` | `/api/invites/validate` | HMAC-verified token; fail closed. Returns the inviter’s display name, role, expiry, Youth flag, and allowed methods — not another member’s email |
+| `GET` | `/api/invites/validate` | HMAC-verified token; fail closed. Returns the inviter’s display name, role, expiry, Youth flag, allowed methods, assigned curator, and Youth rating ceiling — not another member’s email |
 | `POST` | `/api/invites/redeem/local` | Local fallback on the same invite. A `client` object returns a device credential instead of a cookie |
 | `POST` | `/api/auth/local/login` | Existing local users only. A `client` object returns a device credential instead of a cookie |
 | `POST` | `/api/auth/plex/pin` | Start PIN. Browser gets a nonce cookie. A `client` object gets `pin_nonce` in the body and no cookie |
@@ -64,6 +65,8 @@ There is **no** `/api/auth/` prefix leak. Ingress matches **explicit method+path
 | `POST` | `/api/devices/pair/issue` | Apple TV sign-in code. Short code, expiry, pending id. No library data, no device credential. Rate limited |
 | `POST` | `/api/devices/pair/rotate` | New code for a pending id. The previous code dies. Unknown or already claimed: tell the TV to issue again |
 | `GET` | `/api/devices/pair/pending/{id}` | Pattern match, like the Plex PIN poll. Pending, or the device credential **once** after claim. Not a library read |
+| `POST` | `/api/auth/device-code` | Browser code sign-in. Short 6-character code (5-minute TTL) plus a 192-bit poll token. No session or account data. Rate limited |
+| `GET` | `/api/auth/device-code/{poll_token}` | Pattern match. Pending, or sets the browser session cookie **once** after a signed-in member approves the code at `/link`. Unknown, expired, or spent tokens all answer 410 |
 | `GET` | `/api/playback/sessions/{id}/{token}/…` | Pattern match. The token in the path is the credential for that session's playlist and segments. Opening the session, progress, and stop still need a member credential. A missing or wrong token is **404**, not a library listing |
 
 Not public: `GET /api/auth/me`, `POST /api/auth/local/register`, `GET /api/guest/tour` (404), whole `/api/auth/` prefix, setup wizard endpoints after ACTIVE_MODE (404). `/api/webhooks/*` stays **secret-gated** (S8). `/mcp` stays **API-key-gated** — do not publish MCP on the WAN hostname.
@@ -146,7 +149,7 @@ See [MCP.md](MCP.md) and [PRIVACY.md](PRIVACY.md).
 7. Restrict who can mount/read the `/config` volume (encrypted secrets + session secret + recovery-key hash).
 8. Keep **`PROJECTIONIST_EXPOSE_OPENAPI` unset** in production.
 9. After ACTIVE_MODE, setup endpoints **404**. Recovery is owner login + Admin, or `PROJECTIONIST_OWNER_USERNAME` + `PROJECTIONIST_OWNER_PASSWORD` and a restart (the username must match the existing owner) — not the wizard. See [Owner recovery](HELP.md#owner-recovery).
-10. Automat LAN hosts and QA vs prod: [ops/AUTOMAT.md](ops/AUTOMAT.md).
+10. Production LAN hosts and QA vs prod: [ops/HOST.md](ops/HOST.md).
 
 ## Rotating secrets & keys
 
@@ -253,7 +256,7 @@ The same list can live in `{DATA_DIR}/settings.json` under `network.trusted_prox
 
 ### Gate status, checked 2026-11-26
 
-Read against `origin/main` at `d410cccb`. Every front-door gate is already in that tree. Nothing in this check was missing, so this pass does not add a second implementation. These gates stay. They are the community baseline and defense in depth for any exposed install. Cloudflare Access stays on `projectionist.automat.vip`. This table is not a step toward turning Access off.
+Read against `origin/main` at `d410cccb`. Every front-door gate is already in that tree. Nothing in this check was missing, so this pass does not add a second implementation. These gates stay. They are the community baseline and defense in depth for any exposed install. Cloudflare Access stays on `<public-hostname>`. This table is not a step toward turning Access off.
 
 | Drop item | What it is | Where it lives | Status |
 |-----------|------------|----------------|--------|

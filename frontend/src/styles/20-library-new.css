@@ -1,0 +1,645 @@
+/* Library under "New look" (design/specs/library.md, boards/library/).
+   Classes are prefixed lib-. Colours are tokens only. Posters are the shipped
+   Poster component; the lift below mirrors 17-poster-depth.css for the cell. */
+
+.lib-body {
+  padding: 0 var(--space-7) var(--space-8);
+}
+
+/* ---- tabs ---- */
+.lib-tabs {
+  display: flex;
+  gap: var(--space-6);
+  margin-bottom: var(--space-5);
+  border-bottom: 1px solid var(--border-subtle);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.lib-tab {
+  position: relative;
+  flex: 0 0 auto;
+  min-height: var(--tap-min, 44px);
+  padding: 0 0 var(--space-3);
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--text-md);
+  font-weight: 500;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.lib-tab.is-on {
+  color: var(--text);
+}
+
+.lib-tab.is-on::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.lib-tab:focus-visible {
+  outline: 2px solid var(--accent-line);
+  outline-offset: 4px;
+  border-radius: var(--radius-sm);
+}
+
+.lib-tab-count {
+  margin-left: 4px;
+  font-family: var(--pj-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-style: normal;
+  font-size: var(--text-xs);
+  color: var(--pj-text2);
+}
+
+/* ---- filter row ---- */
+.lib-fbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-6);
+}
+
+.lib-lseg {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: var(--pj-r2);
+  background: var(--pj-s2);
+  box-shadow: inset 0 0 0 1px var(--pj-line);
+}
+
+.lib-lseg-option {
+  padding: 6px 14px;
+  border: 0;
+  border-radius: var(--pj-r1);
+  background: none;
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--pj-text2);
+  cursor: pointer;
+}
+
+.lib-lseg-option.is-on {
+  background: var(--pj-s1);
+  color: var(--pj-text);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--pj-field);
+}
+
+.lib-lseg-option:focus-visible {
+  outline: 2px solid var(--accent-line);
+  outline-offset: 1px;
+}
+
+.lib-dd {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  border-radius: var(--pj-r2);
+  box-shadow: inset 0 0 0 1px var(--pj-field);
+  font-size: var(--text-sm);
+  color: var(--pj-text);
+}
+
+.lib-dd.is-set {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+  color: var(--accent-ink);
+}
+
+.lib-dd-face {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+  padding: 0 var(--space-3) 0 var(--space-4);
+  pointer-events: none;
+}
+
+.lib-dd.is-set .lib-dd-face {
+  padding-right: 0;
+}
+
+.lib-dd-chevron {
+  font-size: 18px;
+  color: var(--muted);
+}
+
+/* The real <select> sits over the face so the click, keyboard and screen
+   reader behaviour are the platform's own. */
+.lib-dd-native {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface-raised);
+}
+
+.lib-dd:focus-within {
+  outline: 2px solid var(--accent-line);
+  outline-offset: 2px;
+}
+
+.lib-dd-clear {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 100%;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.lib-dd-clear .material-symbols-outlined {
+  font-size: 18px;
+}
+
+.lib-count {
+  margin-left: auto;
+  font-family: var(--pj-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-sm);
+  color: var(--pj-text2);
+}
+
+.lib-sort {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  border-radius: var(--pj-r2);
+  box-shadow: inset 0 0 0 1px var(--pj-field);
+}
+
+.lib-sort-select {
+  appearance: none;
+  height: 100%;
+  padding: 0 calc(var(--space-3) + 20px) 0 var(--space-4);
+  border: 0;
+  border-radius: var(--pj-r2);
+  background: transparent;
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--pj-text);
+  cursor: pointer;
+}
+
+.lib-sort-select option {
+  background: var(--pj-s2);
+}
+
+.lib-sort-chevron {
+  position: absolute;
+  right: var(--space-2);
+  font-size: 18px;
+  color: var(--pj-text2);
+  pointer-events: none;
+}
+
+.lib-sort:focus-within {
+  outline: 2px solid var(--accent-line);
+  outline-offset: 2px;
+}
+
+.lib-more {
+  position: relative;
+}
+
+.lib-more-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: var(--pj-r2);
+  background: none;
+  color: var(--pj-text2);
+  box-shadow: inset 0 0 0 1px var(--pj-field);
+  cursor: pointer;
+}
+
+.lib-more-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--space-2));
+  z-index: var(--z-overlay);
+  min-width: 180px;
+  padding: var(--space-2);
+  border-radius: var(--pj-r3);
+  background: var(--pj-s2);
+  box-shadow: var(--shadow-3), inset 0 0 0 1px var(--pj-field);
+}
+
+.lib-more-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 40px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--pj-r1);
+  background: none;
+  font: inherit;
+  font-size: var(--text-md);
+  color: var(--pj-text);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.lib-more-item:hover,
+.lib-more-item:focus-visible {
+  background: var(--surface-2);
+}
+
+.lib-more-columns {
+  margin: var(--space-2) 0;
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.lib-more-heading {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.lib-more-column-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 30px;
+  font-size: var(--text-sm);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.lib-results-anchor {
+  scroll-margin-top: calc(var(--shell-bar-h) + var(--space-4));
+}
+
+/* ---- grid ---- */
+.lib-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: var(--space-6) var(--card-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (max-width: 1320px) {
+  .lib-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .lib-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  .lib-body {
+    padding: 0 var(--margin-mobile) var(--space-8);
+  }
+
+  .lib-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-5) var(--space-3);
+  }
+}
+
+.lib-card {
+  min-width: 0;
+}
+
+.lib-card-link {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.lib-card-art {
+  position: relative;
+  display: block;
+  aspect-ratio: 2 / 3;
+  margin-bottom: var(--space-2);
+}
+
+.lib-card-art .poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lib-card-link:hover .poster,
+  .lib-card-link:focus-visible .poster {
+    transform: translateY(-4px) scale(1.04);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.45),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+      0 16px 36px rgba(0, 0, 0, 0.4);
+  }
+}
+
+.lib-card-link:focus-visible {
+  outline: none;
+}
+
+.lib-card-link:focus-visible .poster {
+  outline: 2px solid var(--accent-line);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lib-card-link:hover .poster,
+  .lib-card-link:focus-visible .poster {
+    transform: none;
+  }
+}
+
+.lib-card-check {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--pj-r1);
+  background: color-mix(in srgb, var(--pj-bg) 82%, transparent);
+  color: var(--pj-ink);
+  box-shadow: inset 0 0 0 1px var(--pj-field);
+}
+
+.lib-card-check .material-symbols-outlined {
+  font-size: 16px;
+}
+
+.lib-card-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 0 0 var(--pj-r2) var(--pj-r2);
+  background: color-mix(in srgb, var(--pj-bg) 60%, transparent);
+}
+
+.lib-card-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--accent-line);
+}
+
+.lib-card-title {
+  font-family: var(--pj-font-ui);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lib-card-year {
+  font-family: var(--pj-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-xs);
+  color: var(--pj-text2);
+}
+
+.lib-skeleton {
+  border-radius: var(--pj-r2);
+  border: 1px solid var(--pj-line);
+  background: linear-gradient(110deg, var(--pj-s1) 30%, var(--pj-s2) 50%, var(--pj-s1) 70%);
+  background-size: 200% 100%;
+  animation: pj-poster-sheen 1.6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lib-skeleton {
+    animation: none;
+    background: var(--pj-s2);
+  }
+}
+
+/* ---- empty, error, load more ---- */
+.lib-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  padding: var(--space-7) 0;
+  font-size: var(--text-lg);
+}
+
+.lib-empty p,
+.lib-error {
+  margin: 0;
+}
+
+.lib-error {
+  color: var(--danger);
+}
+
+.lib-empty-clear,
+.lib-load-more,
+.lib-sheet-clear {
+  height: 40px;
+  padding: 0 var(--space-5);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--border);
+  cursor: pointer;
+}
+
+.lib-more-row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: var(--space-7);
+}
+
+.lib-sentinel {
+  width: 100%;
+  height: 1px;
+}
+
+/* ---- phone ---- */
+.lib-filters-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 40px;
+  padding: 0 var(--space-3) 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--border);
+  cursor: pointer;
+}
+
+.lib-filters-button.is-set {
+  color: var(--accent-ink);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.lib-filters-button .material-symbols-outlined {
+  font-size: 18px;
+}
+
+.lib-meta-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: calc(-1 * var(--space-2)) 0 var(--space-5);
+}
+
+.lib-meta-line .lib-count {
+  margin-left: 0;
+}
+
+.lib-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-overlay);
+  display: flex;
+  align-items: flex-end;
+  background: var(--scrim-3);
+}
+
+.lib-sheet {
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 85vh;
+  overflow-y: auto;
+  padding: var(--space-5) var(--margin-mobile) calc(var(--space-6) + env(safe-area-inset-bottom, 0px));
+  border-radius: var(--pj-r3) var(--pj-r3) 0 0;
+  background: var(--pj-s1);
+  box-shadow: var(--shadow-3), inset 0 0 0 1px var(--pj-line);
+}
+
+.lib-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-4);
+}
+
+.lib-sheet-head h2 {
+  margin: 0;
+  font-family: var(--pj-font-ui);
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+
+.lib-sheet-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: var(--pj-r2);
+  background: none;
+  color: var(--pj-text2);
+  cursor: pointer;
+}
+
+.lib-sheet-label {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.lib-sheet .lib-lseg {
+  display: flex;
+}
+
+.lib-sheet .lib-lseg-option {
+  flex: 1 1 0;
+  padding-inline: var(--space-2);
+}
+
+.lib-sheet-dropdowns {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
+  margin: var(--space-5) 0;
+}
+
+.lib-sheet-dropdowns .lib-dd {
+  height: 44px;
+}
+
+.lib-sheet-dropdowns .lib-dd-face {
+  flex: 1;
+}
+
+.lib-sheet-actions {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.lib-sheet-clear:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.lib-sheet-done {
+  flex: 1;
+  height: 44px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--accent-text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}

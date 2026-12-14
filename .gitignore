@@ -42,7 +42,7 @@ stitch_curatorx_design_system/
 
 # Maintainer-local GUI QA (not shared)
 # Multi-role auth-ON sidecar / Playwright role matrix — keep on disk or on
-# automat curatorx-qa-scripts; do not commit.
+# maintainer host QA scripts; do not commit.
 .env.qa
 .env.qa.example
 docker-compose.qa.yml
@@ -56,7 +56,7 @@ e2e/.auth/
 # Interactive UI QA run reports live on the host under
 # curatorx-qa-scripts/qa-runs/ — ignore if mirrored into this tree.
 qa-runs/
-# Maintainer live QA pentest kit (canonical: projectionist-qa-scripts/pentest on automat).
+# Maintainer live QA pentest kit (canonical: projectionist-qa-scripts/pentest on the maintainer host).
 scripts/security/pentest/qa-live/
 .worktrees/
 
@@ -66,3 +66,6 @@ docs/reviews/
 
 # Local scratch / spikes — never commit
 tmp/
+
+# Screenshot baseline: maintainer-only, stored privately (VISUAL_BASELINE_DIR). Never commit images here.
+e2e/visual/baseline/

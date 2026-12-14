@@ -4,7 +4,7 @@ export const HOUSEHOLD_PLAYBACK_PATH = "/admin/playback";
 
 const PROFILE_PATHS = new Set(["/settings/profile"]);
 
-const PROFILE_ROUTES = new Set(["/settings/playback", "/settings/profile/playback"]);
+const PROFILE_ROUTES = new Set(["/settings/profile/playback"]);
 
 /** Hash id → admin destination. `#playback` opens the section itself. */
 const PROFILE_HASHES: Record<string, string> = {

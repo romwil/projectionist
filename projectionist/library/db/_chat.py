@@ -29,6 +29,19 @@ class ChatThreadOwnershipError(PermissionError):
     """Raised when a caller tries to reuse a chat thread owned by another user."""
 
 
+def extract_action_results_from_blocks(blocks: Any) -> List[Dict[str, Any]]:
+    """Return structured curator action results persisted inside message blocks."""
+    if not isinstance(blocks, list):
+        return []
+    actions: List[Dict[str, Any]] = []
+    for block in blocks:
+        if isinstance(block, Mapping) and block.get("type") == "action_result":
+            action = block.get("action")
+            if isinstance(action, Mapping) and action.get("type"):
+                actions.append(dict(action))
+    return actions
+
+
 class ChatThreadsMixin:
     def _preview_from_blocks(self, blocks_json: Optional[str]) -> str:
         if not blocks_json:
@@ -47,9 +60,11 @@ class ChatThreadsMixin:
     def _row_to_thread_summary(self, row: sqlite3.Row, *, message_count: int = 0, preview: str = "") -> Dict[str, Any]:
         persona_id = row["persona_id"] if "persona_id" in row.keys() else None
         context_label = row["context_label"] if "context_label" in row.keys() else "General Exploration"
+        title = str(row["thread_title"] or self.DEFAULT_THREAD_TITLE)
         return {
             "id": str(row["id"]),
-            "thread_title": str(row["thread_title"] or self.DEFAULT_THREAD_TITLE),
+            "title": title,
+            "thread_title": title,
             "context_hash": str(row["context_hash"] or DEFAULT_CONTEXT_HASH),
             "context_label": str(context_label or "General Exploration"),
             "lens_id": str(row["lens_id"] or DEFAULT_LENS_ID),
@@ -392,16 +407,20 @@ class ChatThreadsMixin:
                     "SELECT * FROM chat_messages WHERE session_id = ? ORDER BY created_at DESC LIMIT ?",
                     (session_id, limit),
                 ).fetchall()
-            messages = []
+            messages: List[Mapping[str, Any]] = []
             for row in reversed(rows):
-                messages.append(
-                    {
-                        "id": row["id"],
-                        "role": row["role"],
-                        "blocks": json.loads(row["blocks_json"]),
-                        "created_at": row["created_at"],
-                        "lens_id": row["lens_id"] if "lens_id" in row.keys() else DEFAULT_LENS_ID,
-                    }
-                )
+                blocks = json.loads(row["blocks_json"])
+                msg: Dict[str, Any] = {
+                    "id": row["id"],
+                    "role": row["role"],
+                    "blocks": blocks,
+                    "created_at": row["created_at"],
+                    "lens_id": row["lens_id"] if "lens_id" in row.keys() else DEFAULT_LENS_ID,
+                }
+                actions = extract_action_results_from_blocks(blocks)
+                if actions:
+                    msg["actions"] = actions
+                    msg["action"] = actions[0]
+                messages.append(msg)
             return messages
 

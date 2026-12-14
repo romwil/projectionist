@@ -73,6 +73,25 @@ def is_our_subtitle_proxy_url(url: Any) -> bool:
     return bool(_OUR_SUBTITLE_PROXY_RE.match(str(url or "").strip()))
 
 
+def _ensure_subtitle_provenance(row: Dict[str, Any]) -> None:
+    from projectionist.connectors.plex import classify_plex_subtitle_source
+    from projectionist.library.subtitle_cache import normalize_fps_adjusted
+
+    row["source"] = classify_plex_subtitle_source(
+        source=str(row.get("source") or ""),
+        provider_title=str(row.get("provider_title") or ""),
+        key=str(row.get("key") or ""),
+        display_title=str(row.get("display_title") or row.get("label") or ""),
+        title=str(row.get("title") or ""),
+        external=bool(row.get("external")),
+        searchable=bool(row.get("searchable")),
+        has_index=bool(row.get("has_index")),
+        cached=bool(row.get("cached")) or str(row.get("id") or "").startswith("cached-"),
+    )
+    row["hash_match"] = bool(row.get("hash_match"))
+    row["fps_adjusted"] = normalize_fps_adjusted(row.get("fps_adjusted"))
+
+
 def sanitize_live_plex_streams(streams: Sequence[Any] | None) -> List[Dict[str, Any]]:
     """Keep only our proxy URLs. Overlay/PGS keys are not loadable text."""
     out: List[Dict[str, Any]] = []
@@ -88,6 +107,7 @@ def sanitize_live_plex_streams(streams: Sequence[Any] | None) -> List[Dict[str, 
         else:
             item["proxy_url"] = url
             item["renderable"] = True
+        _ensure_subtitle_provenance(item)
         out.append(item)
     return out
 
@@ -249,6 +269,7 @@ def decorate_subtitle_row(rating_key: str, row: Dict[str, Any]) -> Dict[str, Any
     out["unavailable_reason"] = (
         "" if out["proxy_url"] else (IMAGE_SUBTITLE_NOTE if not renderable else "No file path for this track.")
     )
+    _ensure_subtitle_provenance(out)
     return out
 
 

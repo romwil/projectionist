@@ -1,6 +1,6 @@
 # Live Channels job rail (approach B) Implementation Plan
 
-> **For agentic workers:** User approved **B**. Design review is done — implement. Do not rewrite into wizard C. Do not Repair Automat prod.
+> **For agentic workers:** User approved **B**. Design review is done — implement. Do not rewrite into wizard C. Do not Repair production.
 
 **Goal:** One serialized Live job object + sticky rail, honest Plex map health, and Refresh (never DELETE) vs Rebuild (only delete path) as C-reusable primitives.
 
@@ -50,6 +50,6 @@
 
 ### Task 4: Docs + QA IDs
 
-**Files:** CHANGELOG 1.35.0, `docs/HELP.md`, AUTOMAT if it names Repair-as-delete, `.cursor/skills/interactive-ui-qa/reference.md` Live Channels IDs.
+**Files:** CHANGELOG 1.35.0, `docs/HELP.md`, the host runbook if it names Repair-as-delete, `.cursor/skills/interactive-ui-qa/reference.md` Live Channels IDs.
 
 ### Task 5: Gates → QA `:8790` visual → Hub-first 1.35.0 → prod rollout → tear down QA

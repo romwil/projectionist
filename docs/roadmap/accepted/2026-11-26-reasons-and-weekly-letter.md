@@ -5,7 +5,7 @@
 ## The bug (fix first)
 
 For you, the inbox and the newsletter all use `recommendation_reasons.watched_bridge` → `plot_kinship.member_facing_why`. When the only link is a **shared plot phrase**, it prints "They share {phrase}". Real output on production:
-- "You watched Beetlejuice (1988); Saving Private Ryan (1998) — they share video games."
+- "You watched Example Seed Film (1988); Example Peer Film (1998) — they share video games."
 - "You finished an episode of Family Guy (1999); Madden (2026) — they share a super bowl."
 - "…they share a small town" / "…commercial" / "…a live variety".
 

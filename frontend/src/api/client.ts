@@ -1,16 +1,41 @@
 import { createId } from "../lib/id.js";
+import { isServerDownStatus, noteServerTrouble } from "../lib/serverHealth.js";
 import { formatApiError, parseApiErrorBody } from "../lib/apiError.js";
 import type {
   ApiError,
   AuthMe,
   ChatMessage,
+  ChatPageContext,
   ChatThread,
   ExploreHubPayload,
   Features,
+  FirstRunLibrarySelection,
+  FirstRunSetupState,
+  FirstRunSetupStep,
+  FirstRunSetupUpdatePayload,
   Job,
   JsonObject,
   JsParam,
+  NotificationChannelRow,
+  NotificationPrefChannel,
+  NotificationPrefKind,
+  NotificationPrefsMatrix,
+  NotificationPrefsResponse,
   QueryParams,
+  SetupLibraryRole,
+  TestPushResponse,
+  WeeklyLetterPreviewResponse,
+  YearInReviewCards,
+  YearInReviewGenreEntry,
+  YearInReviewGenreShiftCard,
+  YearInReviewHouseholdCard,
+  YearInReviewLiveNightsCard,
+  YearInReviewNextYearCard,
+  YearInReviewOverviewCard,
+  YearInReviewRecommendation,
+  YearInReviewResponse,
+  YearInReviewTitleEntry,
+  YearInReviewTopTitlesCard,
 } from "./types";
 
 export type {
@@ -20,9 +45,34 @@ export type {
   ChatBlock,
   ChatContext,
   ChatMessage,
+  ChatPageContext,
+  ChatPageContextType,
   ChatThread,
+  FirstRunLibrarySelection,
+  FirstRunSetupState,
+  FirstRunSetupStep,
+  FirstRunSetupUpdatePayload,
   Persona,
+  SetupLibraryRole,
   ExploreHubPayload,
+  NotificationChannelRow,
+  NotificationPrefChannel,
+  NotificationPrefKind,
+  NotificationPrefsMatrix,
+  NotificationPrefsResponse,
+  TestPushResponse,
+  WeeklyLetterPreviewResponse,
+  YearInReviewCards,
+  YearInReviewGenreEntry,
+  YearInReviewGenreShiftCard,
+  YearInReviewHouseholdCard,
+  YearInReviewLiveNightsCard,
+  YearInReviewNextYearCard,
+  YearInReviewOverviewCard,
+  YearInReviewRecommendation,
+  YearInReviewResponse,
+  YearInReviewTitleEntry,
+  YearInReviewTopTitlesCard,
   FeatureFlags,
   Features,
   HubRail,
@@ -57,12 +107,20 @@ function throwApiError(text: string, statusText: string, status: number): never 
 }
 
 export async function api<T = JsonObject>(path: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${API}${path}`, {
-    credentials: "include",
-    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
-    ...options,
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API}${path}`, {
+      credentials: "include",
+      headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+      ...options,
+    });
+  } catch (error) {
+    // A network error (not an abort) may mean the server is gone: "Back in a moment" checks.
+    if (!(error instanceof DOMException && error.name === "AbortError")) noteServerTrouble();
+    throw error;
+  }
   if (!response.ok) {
+    if (isServerDownStatus(response.status)) noteServerTrouble();
     const text = await response.text();
     throwApiError(text, response.statusText, response.status);
   }
@@ -88,19 +146,35 @@ export function setActiveSession(nextSessionId: string | null | undefined) {
   }
 }
 
-export async function listThreads() {
-  return api<ChatThread[]>("/chat/threads");
+function normalizeChatThread(raw: JsonObject): ChatThread {
+  const sid = String(raw.session_id || raw.id || "");
+  const title =
+    String(raw.title || raw.thread_title || "New conversation").trim() || "New conversation";
+  return {
+    ...raw,
+    id: sid,
+    session_id: sid,
+    title,
+    thread_title: String(raw.thread_title || title),
+  };
 }
 
-export async function createThread(payload: JsonObject = {}) {
-  return api("/chat/threads", {
+export async function listThreads(): Promise<ChatThread[]> {
+  const res = await api<ChatThread[] | { threads?: ChatThread[] }>("/chat/threads");
+  const list = Array.isArray(res) ? res : Array.isArray(res?.threads) ? res.threads : [];
+  return list.map((item) => normalizeChatThread(item));
+}
+
+export async function createThread(payload: JsonObject = {}): Promise<ChatThread> {
+  const res = await api<ChatThread>("/chat/threads", {
     method: "POST",
     body: JSON.stringify(payload),
   });
+  return normalizeChatThread(res || {});
 }
 
 export async function getThreadMessages(sessionId: string) {
-  return api<{ messages?: ChatMessage[] }>(
+  return api<{ session_id?: string; messages?: ChatMessage[]; thread?: ChatThread }>(
     `/chat/threads/${encodeURIComponent(sessionId)}/messages`,
   );
 }
@@ -139,6 +213,32 @@ export async function getSetupHandshake() {
 
 export async function commitSetup(payload: JsonObject) {
   return api("/setup/commit", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+/** Owner: read the first-run setup state machine (11h, design/specs/auth.md §4). */
+export async function getFirstRunSetup(): Promise<FirstRunSetupState> {
+  return api<FirstRunSetupState>("/setup");
+}
+
+/** Owner: save first-run setup choices, mark setup complete, or dismiss the reminder. */
+export async function saveFirstRunSetup(
+  payload: FirstRunSetupUpdatePayload,
+): Promise<FirstRunSetupState> {
+  return api<FirstRunSetupState>("/setup", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+/** Owner: save or skip a single first-run setup step (plex | libraries | invite | done). */
+export async function saveFirstRunSetupStep(
+  step: FirstRunSetupStep,
+  payload: FirstRunSetupUpdatePayload = {},
+): Promise<FirstRunSetupState> {
+  return api<FirstRunSetupState>(`/setup/${encodeURIComponent(step)}`, {
     method: "POST",
     body: JSON.stringify(payload),
   });
@@ -248,6 +348,73 @@ export async function markNotificationsRead(payload: JsonObject) {
   });
 }
 
+/** Household messages live for this member (design/specs/system.md §3). */
+export async function listHouseholdMessages() {
+  return api<{ items: HouseholdMessage[] }>("/household-messages");
+}
+
+/** Close the banner for this member; the bell keeps the note. */
+export async function dismissHouseholdMessage(messageId: string) {
+  return api(`/household-messages/${encodeURIComponent(messageId)}/dismiss`, { method: "POST" });
+}
+
+/** Owner: messages sent before, newest first. */
+export async function listSentHouseholdMessages() {
+  return api<{ items: SentHouseholdMessage[] }>("/admin/household-messages");
+}
+
+/** Owner: send a note to everyone, the adults, or chosen members. */
+export async function sendHouseholdMessage(payload: {
+  body: string;
+  audience: "everyone" | "adults" | "members";
+  member_ids?: string[];
+  banner?: boolean;
+  email?: boolean;
+  push?: boolean;
+  days?: number;
+}) {
+  return api<{ message: SentHouseholdMessage }>("/admin/household-messages", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+/** Owner: take a message back from every inbox, bell and banner. */
+export async function withdrawHouseholdMessage(messageId: string) {
+  return api<{ message: SentHouseholdMessage }>(
+    `/admin/household-messages/${encodeURIComponent(messageId)}/withdraw`,
+    { method: "POST" },
+  );
+}
+
+export type SentHouseholdMessage = {
+  id: string;
+  body: string;
+  from_user_id: string | null;
+  audience: "everyone" | "adults" | "members";
+  member_ids: string[];
+  banner: boolean;
+  email: boolean;
+  push: boolean;
+  created_at: number;
+  expires_at: number;
+  withdrawn_at: number | null;
+  recipients?: number;
+  read_count?: number;
+  status?: "live" | "expired" | "withdrawn";
+};
+
+export type HouseholdMessage = {
+  id: string;
+  notification_id: string;
+  body: string;
+  from_name: string;
+  created_at: number;
+  expires_at: number;
+  read: boolean;
+  banner: boolean;
+};
+
 export async function bindNotificationThread(notificationId: string, sessionId: string) {
   return api(`/notifications/${encodeURIComponent(notificationId)}/thread`, {
     method: "POST",
@@ -284,6 +451,54 @@ export async function testMailSend(payload: JsonObject = {}) {
   });
 }
 
+/** Owner: each email layout rendered with sample data. */
+export async function getMailPreviews() {
+  return api("/admin/mail/previews");
+}
+
+/** Owner: send one sample layout to yourself. */
+export async function sendMailPreviewTest(payload: JsonObject) {
+  return api("/admin/mail/previews/send-test", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+/** Member: this week's letter as it would arrive. */
+export async function getMyLetterPreview() {
+  return api("/me/email/letter-preview");
+}
+
+/** Member: weekly letter preview via the settings contract route. */
+export async function getWeeklyLetterPreview(): Promise<WeeklyLetterPreviewResponse> {
+  return api<WeeklyLetterPreviewResponse>("/me/weekly-letter/preview");
+}
+
+/** Member: per-kind × channel notification preferences matrix. */
+export async function getNotificationPrefs(): Promise<NotificationPrefsResponse> {
+  return api<NotificationPrefsResponse>("/me/notification-prefs");
+}
+
+/** Member: update one or more entries in the notification preferences matrix. */
+export async function putNotificationPrefs(
+  prefs: Partial<Record<NotificationPrefKind, Partial<NotificationChannelRow>>>,
+): Promise<NotificationPrefsResponse> {
+  return api<NotificationPrefsResponse>("/me/notification-prefs", {
+    method: "PUT",
+    body: JSON.stringify({ prefs }),
+  });
+}
+
+/** Member: send a test push notification through configured Apprise destinations. */
+export async function sendTestPush(): Promise<TestPushResponse> {
+  return api<TestPushResponse>("/me/test-push", { method: "POST" });
+}
+
+/** Member: send this week's letter to yourself. */
+export async function sendMyLetterTest() {
+  return api("/me/email/letter-test", { method: "POST" });
+}
+
 export async function testAppriseSend(payload: JsonObject = {}) {
   return api("/admin/apprise/test", {
     method: "POST",
@@ -315,8 +530,8 @@ export async function cancelWeeklyNewsletter() {
   return api("/admin/weekly-newsletter/cancel", { method: "POST" });
 }
 
-/** Member: fetch own Year in Review reel for a calendar year. */
-export async function getYearInReview(year: number) {
+/** Member: fetch own Year in Review reel + 6-card showcase for a calendar year. */
+export async function getYearInReview(year: number): Promise<YearInReviewResponse> {
   return api(`/year-in-review/${encodeURIComponent(year)}`);
 }
 
@@ -385,10 +600,136 @@ export async function cancelSonarrMissing() {
   return api("/admin/sonarr/missing/cancel", { method: "POST" });
 }
 
-export async function startPlexPinLogin({ inviteToken }: { inviteToken?: string } = {}) {
+export interface JoinPreferences {
+  preferredName?: string;
+  curatorId?: string;
+  uiTheme?: "lights_up" | "lights_down" | "system";
+}
+
+export interface PublicCurator {
+  id: string;
+  name: string;
+  preset_name: string;
+  tagline: string;
+  personality: string;
+  voice: string;
+  sample_note: string;
+  youth_friendly: boolean;
+  avatar: string;
+  avatar_key: string;
+  accent_tone: string;
+}
+
+export interface CuratorsRosterResponse {
+  curators: PublicCurator[];
+  default_curator_id: string;
+  default_youth_curator_id: string;
+}
+
+export interface JoinInviteInfo {
+  inviter_display_name: string;
+  role: string;
+  expires_at: number;
+  is_youth: boolean;
+  allowed_methods: string[];
+  curator_id?: string | null;
+  curator?: PublicCurator | null;
+  curator_locked?: boolean;
+  youth_max_rating?: string | null;
+}
+
+export interface ValidateInviteResponse {
+  valid: boolean;
+  invite: JoinInviteInfo;
+}
+
+export async function getCurators({
+  youthOnly,
+}: { youthOnly?: boolean } = {}): Promise<CuratorsRosterResponse> {
+  const search = new URLSearchParams();
+  if (youthOnly) search.set("youth_only", "true");
+  return api(`/curators${search.toString() ? `?${search}` : ""}`);
+}
+
+export async function startPlexPinLogin({
+  inviteToken,
+  preferredName,
+  curatorId,
+  uiTheme,
+}: { inviteToken?: string } & JoinPreferences = {}) {
   const search = new URLSearchParams();
   if (inviteToken) search.set("invite_token", inviteToken);
-  return api(`/auth/plex/pin${search.toString() ? `?${search}` : ""}`, { method: "POST" });
+  const body: JsonObject = {};
+  if (inviteToken) body.invite_token = inviteToken;
+  if (preferredName?.trim()) body.preferred_name = preferredName.trim();
+  if (curatorId?.trim()) body.curator_id = curatorId.trim();
+  if (uiTheme) body.ui_theme = uiTheme;
+  const hasBody = Object.keys(body).length > 0;
+  return api(`/auth/plex/pin${search.toString() ? `?${search}` : ""}`, {
+    method: "POST",
+    ...(hasBody ? { body: JSON.stringify(body) } : {}),
+  });
+}
+
+export interface DeviceCodeIssueResponse {
+  poll_token: string;
+  code: string;
+  qr_url: string;
+  expires_in_seconds: number;
+  expires_at: number;
+  status: "pending";
+}
+
+export type DeviceCodePollResponse =
+  | { status: "pending"; expires_at: number; expires_in_seconds: number }
+  | { status: "approved"; authenticated: true; user: Record<string, unknown> }
+  | { status: "expired"; detail?: string };
+
+export interface DeviceCodeApproveResponse {
+  status: "approved";
+  label: string;
+}
+
+/** Issue a short-lived 6-character code and poll token for browser code sign-in (11h). */
+export async function issueDeviceCode(label?: string): Promise<DeviceCodeIssueResponse> {
+  return api("/auth/device-code", {
+    method: "POST",
+    body: JSON.stringify(label ? { label } : {}),
+  });
+}
+
+/** Poll a pending browser sign-in code. HTTP 410 is returned as { status: "expired" }. */
+export async function pollDeviceCode(pollToken: string): Promise<DeviceCodePollResponse> {
+  const res = await fetch(`${API}/auth/device-code/${encodeURIComponent(pollToken)}`, {
+    method: "GET",
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  let payload: any = null;
+  try {
+    payload = await res.json();
+  } catch {
+    payload = null;
+  }
+  if (res.status === 410) {
+    return {
+      status: "expired",
+      detail: typeof payload?.detail === "string" ? payload.detail : undefined,
+    };
+  }
+  if (!res.ok) {
+    if (isServerDownStatus(res.status)) noteServerTrouble();
+    throwApiError(JSON.stringify(payload || {}), res.statusText, res.status);
+  }
+  return payload as DeviceCodePollResponse;
+}
+
+/** Signed-in member approves a waiting browser sign-in code from /link. */
+export async function approveDeviceCode(code: string): Promise<DeviceCodeApproveResponse> {
+  return api("/auth/device-code/approve", {
+    method: "POST",
+    body: JSON.stringify({ code }),
+  });
 }
 
 export async function pollPlexPinLogin(pinId: string, { peek }: { peek?: boolean } = {}) {
@@ -438,9 +779,17 @@ export async function loginWithLocal(
   });
 }
 
-export async function startOidcLogin({ inviteToken }: { inviteToken?: string } = {}) {
+export async function startOidcLogin({
+  inviteToken,
+  preferredName,
+  curatorId,
+  uiTheme,
+}: { inviteToken?: string } & JoinPreferences = {}) {
   const search = new URLSearchParams();
   if (inviteToken) search.set("invite_token", inviteToken);
+  if (preferredName?.trim()) search.set("preferred_name", preferredName.trim());
+  if (curatorId?.trim()) search.set("curator_id", curatorId.trim());
+  if (uiTheme) search.set("ui_theme", uiTheme);
   return api(`/auth/oidc/authorize${search.toString() ? `?${search}` : ""}`);
 }
 
@@ -626,15 +975,23 @@ export async function dismissReviewPrompt(promptId: string | number) {
   });
 }
 
-export async function updateThreadTitle(sessionId: string, threadTitle: JsonObject) {
-  return api(`/chat/threads/${encodeURIComponent(sessionId)}`, {
+export async function updateThreadTitle(
+  sessionId: string,
+  threadTitle: string | JsonObject,
+): Promise<ChatThread> {
+  const body =
+    typeof threadTitle === "string"
+      ? { title: threadTitle, thread_title: threadTitle }
+      : { thread_title: threadTitle };
+  const res = await api<ChatThread>(`/chat/threads/${encodeURIComponent(sessionId)}`, {
     method: "PATCH",
-    body: JSON.stringify({ thread_title: threadTitle }),
+    body: JSON.stringify(body),
   });
+  return normalizeChatThread(res || {});
 }
 
-export async function deleteThread(sessionId: string) {
-  return api(`/chat/threads/${encodeURIComponent(sessionId)}`, {
+export async function deleteThread(sessionId: string): Promise<{ deleted?: boolean }> {
+  return api<{ deleted?: boolean }>(`/chat/threads/${encodeURIComponent(sessionId)}`, {
     method: "DELETE",
   });
 }
@@ -764,8 +1121,70 @@ export async function runWatchlistSync(payload: JsonObject = { direction: "both"
   });
 }
 
-export async function listCuratedLists() {
-  return api("/lists");
+export type CuratedListSource = "mine" | "shared" | "curator";
+
+export interface CuratedListOwner {
+  id: string;
+  name: string;
+}
+
+export interface CuratedListShare {
+  member_id: string;
+  name: string;
+  can_edit: boolean;
+  created_at?: number;
+}
+
+export interface CuratedListItem {
+  id: string;
+  list_id: string;
+  media_type: "movie" | "show" | string;
+  tmdb_id?: number | null;
+  title: string;
+  position: number;
+  note: string;
+  created_at?: number;
+  added_by_user_id?: string | null;
+  added_by_name?: string;
+  year?: number | null;
+  runtime_min?: number | null;
+  duration_ms?: number | null;
+  poster_url?: string;
+  rating_key?: string | null;
+  in_library?: boolean;
+  content_rating?: string;
+}
+
+export interface CuratedList {
+  id: string;
+  user_id: string;
+  name: string;
+  description: string;
+  list_kind: "playlist" | "course" | string;
+  visibility: "private" | "household" | string;
+  owner?: CuratedListOwner | null;
+  shared_with?: CuratedListShare[];
+  source?: CuratedListSource | string;
+  curator_name?: string;
+  copied_from_list_id?: string | null;
+  can_edit?: boolean;
+  is_owner?: boolean;
+  total_runtime_ms?: number;
+  total_runtime_min?: number;
+  preview_posters?: string[];
+  created_at?: number;
+  updated_at?: number;
+  item_count?: number;
+  items?: CuratedListItem[];
+}
+
+export async function listCuratedLists(params: { source?: string } = {}) {
+  const query = new URLSearchParams();
+  if (params.source && params.source !== "all") {
+    query.set("source", params.source);
+  }
+  const suffix = query.toString() ? `?${query}` : "";
+  return api(`/lists${suffix}`);
 }
 
 export async function createCuratedList(payload: JsonObject) {
@@ -818,6 +1237,32 @@ export async function updateCuratedListItem(
       body: JSON.stringify(payload),
     },
   );
+}
+
+/** Persist a new item order for a curated list (owners, editors, or copy-on-edit for curator lists). */
+export async function reorderCuratedListItems(listId: string, itemIds: string[]) {
+  return api(`/lists/${encodeURIComponent(listId)}/items/order`, {
+    method: "PATCH",
+    body: JSON.stringify({ item_ids: itemIds }),
+  });
+}
+
+/** Owner-only: share a list with a household member or update their edit permission. */
+export async function shareCuratedList(
+  listId: string,
+  payload: { member_id: string; can_edit: boolean },
+) {
+  return api(`/lists/${encodeURIComponent(listId)}/share`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+/** Owner-only: revoke a household member's share on a list. */
+export async function unshareCuratedList(listId: string, memberId: string) {
+  return api(`/lists/${encodeURIComponent(listId)}/share/${encodeURIComponent(memberId)}`, {
+    method: "DELETE",
+  });
 }
 
 /** Owner-only: publish a list to household members or make it private again. */
@@ -882,15 +1327,30 @@ export async function revokeInvite(inviteId: string | number) {
   });
 }
 
-export async function validateInvite(token: string) {
+export async function validateInvite(token: string): Promise<ValidateInviteResponse> {
   const search = new URLSearchParams({ token });
   return api(`/invites/validate?${search}`);
 }
 
-export async function redeemInviteLocal({ token, username, password }: JsonObject) {
+export async function redeemInviteLocal({
+  token,
+  username,
+  password,
+  preferredName,
+  curatorId,
+  uiTheme,
+}: {
+  token: string;
+  username: string;
+  password: string;
+} & JoinPreferences) {
+  const body: JsonObject = { token, username, password };
+  if (preferredName?.trim()) body.preferred_name = preferredName.trim();
+  if (curatorId?.trim()) body.curator_id = curatorId.trim();
+  if (uiTheme) body.ui_theme = uiTheme;
   return api("/invites/redeem/local", {
     method: "POST",
-    body: JSON.stringify({ token, username, password }),
+    body: JSON.stringify(body),
   });
 }
 
@@ -939,6 +1399,17 @@ export async function dismissPlotNeighbor(itemId: string | number, neighborId: s
 
 export async function getKnowledgeOpsSummary() {
   return api("/admin/knowledge-ops/summary");
+}
+
+export async function getKnowledgeOpsTrickplay() {
+  return api("/admin/knowledge-ops/trickplay");
+}
+
+export async function setKnowledgeOpsTrickplay(enabled: boolean) {
+  return api("/admin/knowledge-ops/trickplay", {
+    method: "PUT",
+    body: JSON.stringify({ enabled: Boolean(enabled) }),
+  });
 }
 
 export async function getKnowledgeOpsFunnel({ min_hit_count }: JsonObject = {}) {
@@ -1144,6 +1615,197 @@ export async function tuneLiveChannel(channelId: string) {
   });
 }
 
+/** Antenna: give the tuner back when this viewer stops watching (idempotent). */
+export async function leaveAntennaStream(streamId: string, token: string) {
+  return api(`/live-ota/streams/${encodeURIComponent(streamId)}/leave`, {
+    method: "POST",
+    body: JSON.stringify({ token }),
+    keepalive: true,
+  });
+}
+
+/* ── Admin · Live · Antenna (owner) ─────────────────────────────────────── */
+
+export async function getAntennaTuners() {
+  return api("/admin/live-ota/tuners");
+}
+
+export async function adoptAntennaTuner(body: {
+  address?: string;
+  driver?: "" | "hdhomerun" | "hdhr_compatible" | "m3u" | "tvheadend";
+  lineup_url?: string;
+  epg_url?: string;
+  name?: string;
+  username?: string;
+  password?: string;
+}) {
+  return api("/admin/live-ota/tuners", { method: "POST", body: JSON.stringify(body) });
+}
+
+export async function patchAntennaTuner(tunerId: string, body: { name?: string; enabled?: boolean }) {
+  return api(`/admin/live-ota/tuners/${encodeURIComponent(tunerId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function removeAntennaTuner(tunerId: string) {
+  return api(`/admin/live-ota/tuners/${encodeURIComponent(tunerId)}`, { method: "DELETE" });
+}
+
+export async function startAntennaScan(tunerId: string) {
+  return api(`/admin/live-ota/tuners/${encodeURIComponent(tunerId)}/scan`, { method: "POST" });
+}
+
+export async function getAntennaScan(tunerId: string) {
+  return api(`/admin/live-ota/tuners/${encodeURIComponent(tunerId)}/scan`);
+}
+
+export async function getAntennaChannels() {
+  return api("/admin/live-ota/channels");
+}
+
+export async function patchAntennaChannels(
+  edits: { id: string; enabled?: boolean; name?: string; display_number?: string; logo_url?: string }[],
+) {
+  return api("/admin/live-ota/channels", { method: "PATCH", body: JSON.stringify(edits) });
+}
+
+export async function getAntennaStreams() {
+  return api("/admin/live-ota/streams");
+}
+
+/** Upload an antenna channel logo (PNG, JPEG, GIF or WebP, up to 512 KB). */
+export async function uploadAntennaLogo(channelId: string, file: File) {
+  const body = new FormData();
+  body.append("file", file);
+  const response = await fetch(`${API}/admin/live-ota/channels/${encodeURIComponent(channelId)}/logo`, {
+    method: "POST",
+    credentials: "include",
+    body,
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    throwApiError(text, response.statusText, response.status);
+  }
+  return (await response.json()) as { ok: boolean; logo_src: string };
+}
+
+export async function stopAntennaStream(streamId: string) {
+  return api(`/admin/live-ota/streams/${encodeURIComponent(streamId)}`, { method: "DELETE" });
+}
+
+/** Live guide tuner strip (members): tuner use and guide depth, never viewer names. */
+export async function getLiveTuners() {
+  return api("/live/tuners");
+}
+
+/** Admin tuner card: online, last seen, firmware update, live slots and signal. */
+export async function getAntennaHealth() {
+  return api("/admin/live-ota/health");
+}
+
+export async function checkAntennaTuner(tunerId: string) {
+  return api(`/admin/live-ota/tuners/${encodeURIComponent(tunerId)}/check`, { method: "POST" });
+}
+
+export async function startAntennaDiscovery(body: { methods?: string[]; cidrs?: string[] } = {}) {
+  return api("/admin/live-ota/discover", { method: "POST", body: JSON.stringify(body) });
+}
+
+export async function getAntennaDiscovery(jobId: string) {
+  return api(`/admin/live-ota/discover/${encodeURIComponent(jobId)}`);
+}
+
+export async function getAntennaSettings() {
+  return api("/admin/live-ota/settings");
+}
+
+export async function patchAntennaSettings(body: JsonObject) {
+  return api("/admin/live-ota/settings", { method: "PATCH", body: JSON.stringify(body) });
+}
+
+/* Admin · Live · Antenna · guide sources (Schedules Direct, HDHomeRun guide, XMLTV). */
+
+export type AntennaGuideProviderBody = {
+  kind: "schedules_direct" | "hdhomerun" | "xmltv_url" | "xmltv_file";
+  name?: string;
+  url?: string;
+  username?: string;
+  password?: string;
+  postal_code?: string;
+  country?: string;
+  lineup?: string;
+  lineup_name?: string;
+  path?: string;
+};
+
+export async function getAntennaGuideProviders() {
+  return api("/admin/live-ota/guide/providers");
+}
+
+export async function addAntennaGuideProvider(body: AntennaGuideProviderBody) {
+  return api("/admin/live-ota/guide/providers", { method: "POST", body: JSON.stringify(body) });
+}
+
+/** Upload an XMLTV file (.xml or .xml.gz) as a guide source. */
+export async function uploadAntennaGuideFile(file: Blob, name = "") {
+  const query = name ? `?name=${encodeURIComponent(name)}` : "";
+  return api(`/admin/live-ota/guide/providers/xmltv-file${query}`, {
+    method: "POST",
+    body: file,
+    headers: { "Content-Type": "application/octet-stream" },
+  });
+}
+
+export async function patchAntennaGuideProvider(providerId: string, body: JsonObject) {
+  return api(`/admin/live-ota/guide/providers/${encodeURIComponent(providerId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function removeAntennaGuideProvider(providerId: string) {
+  return api(`/admin/live-ota/guide/providers/${encodeURIComponent(providerId)}`, { method: "DELETE" });
+}
+
+/** Antenna lineups for a postal code, before the Schedules Direct source is saved. */
+export async function findSchedulesDirectLineups(body: {
+  username?: string;
+  password?: string;
+  postal_code: string;
+  country?: string;
+}) {
+  return api("/admin/live-ota/guide/providers/schedules-direct/lineups", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function refreshAntennaGuide(providerId?: string) {
+  return api("/admin/live-ota/guide/refresh", {
+    method: "POST",
+    body: JSON.stringify(providerId ? { provider_id: providerId } : {}),
+  });
+}
+
+export async function getAntennaGuideRefresh() {
+  return api("/admin/live-ota/guide/refresh");
+}
+
+export async function getAntennaGuideMatches() {
+  return api("/admin/live-ota/guide/matches");
+}
+
+export async function setAntennaGuideMatch(body: {
+  channel_id: string;
+  provider_id: string;
+  guide_channel_id?: string | null;
+  reset?: boolean;
+}) {
+  return api("/admin/live-ota/guide/matches", { method: "PUT", body: JSON.stringify(body) });
+}
+
 /** Ask the overnight copy pass to prepare this title. Does not start an encode. */
 export async function requestPreparedCopy(ratingKey: string) {
   return api("/playback/copies/requests", {
@@ -1202,6 +1864,7 @@ export async function progressEnginePlayback(sessionId: string, payload: JsonObj
     body: JSON.stringify({
       time_ms: Math.max(0, Math.floor(Number(payload?.time_ms) || 0)),
       duration_ms: Math.max(0, Math.floor(Number(payload?.duration_ms) || 0)),
+      ...(payload?.state ? { state: String(payload.state).slice(0, 16) } : {}),
     }),
   });
 }
@@ -1218,6 +1881,37 @@ export async function stopEnginePlayback(sessionId: string, { reason = "" } = {}
   return api(`/playback/sessions/${encodeURIComponent(sessionId)}/stop`, {
     method: "POST",
     body: JSON.stringify(reason ? { reason: String(reason).slice(0, 500) } : {}),
+  });
+}
+
+export async function getPlaybackThumbs(sessionId: string) {
+  return api(`/playback/${encodeURIComponent(sessionId)}/thumbs`);
+}
+
+/** Switch playback quality on an engine session at the current playhead offset. */
+export async function setEnginePlaybackQuality(
+  sessionId: string,
+  { quality = "original", offsetMs = 0 }: { quality?: string; offsetMs?: number } = {},
+) {
+  return api(`/playback/sessions/${encodeURIComponent(sessionId)}/quality`, {
+    method: "POST",
+    body: JSON.stringify({
+      quality: String(quality || "original"),
+      offset_ms: Math.max(0, Math.floor(Number(offsetMs) || 0)),
+    }),
+  });
+}
+
+/** Select an audio track on an active engine session (starts on-demand transcode if needed). */
+export async function setEnginePlaybackAudio(
+  sessionId: string,
+  { audioStreamId }: { audioStreamId: string },
+) {
+  return api(`/playback/sessions/${encodeURIComponent(sessionId)}/audio`, {
+    method: "POST",
+    body: JSON.stringify({
+      audio_stream_id: String(audioStreamId || "").trim(),
+    }),
   });
 }
 
@@ -1317,6 +2011,20 @@ export async function pingLibraryPlayback(sessionId: string) {
   return api(`/library/playback/${encodeURIComponent(sessionId)}/ping`, { method: "POST" });
 }
 
+/** Restart the Plex transcode with a chosen quality ceiling at the current offset. */
+export async function setLibraryPlaybackQuality(
+  sessionId: string,
+  { quality = "original", offsetMs = 0 }: { quality?: string; offsetMs?: number } = {},
+) {
+  return api(`/library/playback/${encodeURIComponent(sessionId)}/quality`, {
+    method: "POST",
+    body: JSON.stringify({
+      quality: String(quality || "original"),
+      offset_ms: Math.max(0, Math.floor(Number(offsetMs) || 0)),
+    }),
+  });
+}
+
 /** Restart the Plex transcode with a burn-in stream, or Off (`subtitles=none`). */
 export async function setLibraryPlaybackSubtitles(
   sessionId: string,
@@ -1327,6 +2035,20 @@ export async function setLibraryPlaybackSubtitles(
     method: "POST",
     body: JSON.stringify({
       subtitle_stream_id: raw || null,
+      offset_ms: Math.max(0, Math.floor(Number(offsetMs) || 0)),
+    }),
+  });
+}
+
+/** Switch Plex audio stream on the active media part and restart transcode at offsetMs. */
+export async function setLibraryPlaybackAudio(
+  sessionId: string,
+  { audioStreamId, offsetMs = 0 }: { audioStreamId: string; offsetMs?: number },
+) {
+  return api(`/library/playback/${encodeURIComponent(sessionId)}/audio`, {
+    method: "POST",
+    body: JSON.stringify({
+      audio_stream_id: String(audioStreamId || "").trim(),
       offset_ms: Math.max(0, Math.floor(Number(offsetMs) || 0)),
     }),
   });
@@ -1456,17 +2178,24 @@ export async function listJobs() {
 }
 
 export async function sendChat(
-  message: JsonObject,
+  message: string | JsonObject,
   lensId?: string,
   {
     timeoutMs = CHAT_TIMEOUT_MS,
     sessionId: explicitSessionId,
     personaId,
-  }: { timeoutMs?: number; sessionId?: string; personaId?: string } = {},
+    context,
+  }: {
+    timeoutMs?: number;
+    sessionId?: string;
+    personaId?: string;
+    context?: ChatPageContext | null;
+  } = {},
 ) {
   const body: JsonObject = { message, session_id: explicitSessionId || sessionId() };
   if (lensId) body.lens_id = lensId;
   if (personaId) body.persona_id = personaId;
+  if (context && context.type && context.id) body.context = context;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -1499,6 +2228,7 @@ export async function sendChatStream(
   {
     sessionId: sid,
     personaId,
+    context,
     onToken,
     onToolCall,
     onDone,
@@ -1507,6 +2237,7 @@ export async function sendChatStream(
   }: {
     sessionId?: string;
     personaId?: string;
+    context?: ChatPageContext | null;
     onToken?: (payload: JsonObject) => void;
     onToolCall?: (payload: JsonObject) => void;
     onDone?: (payload: JsonObject) => void;
@@ -1516,6 +2247,7 @@ export async function sendChatStream(
 ) {
   const body: JsonObject = { message, session_id: sid || sessionId() };
   if (personaId) body.persona_id = personaId;
+  if (context && context.type && context.id) body.context = context;
 
   const response = await fetch(`${API}/chat/stream`, {
     method: "POST",
@@ -1803,6 +2535,19 @@ export async function getExploreFeedRecentlyAddedEpisodes({
   return api(`/library/feeds/recently-added-episodes?${params}`);
 }
 
+export async function getExploreFeedNewEpisodes({
+  limit = 12,
+  days = 30,
+  offset = 0,
+}: JsonObject = {}) {
+  const params = new URLSearchParams({
+    limit: String(limit),
+    days: String(days),
+    offset: String(offset),
+  });
+  return api(`/library/feeds/new-episodes?${params}`);
+}
+
 export async function getExploreFeedRecentlyAdded({
   limit = 12,
   days = 30,
@@ -1982,6 +2727,11 @@ export async function getLibraryFacets(facetType: string, limit: number = 50, q:
 
 export async function getPerson(tmdbPersonId?: string | number | null) {
   return api(`/person/${encodeURIComponent(String(tmdbPersonId ?? ""))}`);
+}
+
+/** A person's credits that are not in the library. Runs only on Search beyond. */
+export async function getPersonBeyond(tmdbPersonId?: string | number | null) {
+  return api(`/person/${encodeURIComponent(String(tmdbPersonId ?? ""))}/beyond`);
 }
 
 export async function resolvePerson(name: string) {
@@ -2164,6 +2914,35 @@ export async function setLibraryItemWatched(ratingKey: string, watched: boolean 
   });
 }
 
+export interface LibraryItemsWatchedBulkRequest {
+  rating_keys?: string[];
+  season_rating_key?: string | null;
+  show_rating_key?: string | null;
+  show_id?: number | null;
+  season_number?: number | null;
+  up_to_rating_key?: string | null;
+  up_to_season_number?: number | null;
+  watched?: boolean;
+}
+
+/** Mark episodes, a whole season, a show, or everything up to an episode watched/unwatched in one call. */
+export async function setLibraryItemsWatchedBulk(body: LibraryItemsWatchedBulkRequest) {
+  const payload: JsonObject = { watched: body.watched !== false };
+  if (Array.isArray(body.rating_keys) && body.rating_keys.length > 0) {
+    payload.rating_keys = body.rating_keys;
+  }
+  if (body.season_rating_key) payload.season_rating_key = body.season_rating_key;
+  if (body.show_rating_key) payload.show_rating_key = body.show_rating_key;
+  if (body.show_id != null) payload.show_id = body.show_id;
+  if (body.season_number != null) payload.season_number = body.season_number;
+  if (body.up_to_rating_key) payload.up_to_rating_key = body.up_to_rating_key;
+  if (body.up_to_season_number != null) payload.up_to_season_number = body.up_to_season_number;
+  return api("/library/items/watched/bulk", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
 export async function dismissPurgeCandidates(ratingKeys: string[]) {
   return api("/library/purge-candidates/dismiss", {
     method: "POST",
@@ -2185,13 +2964,51 @@ export async function getShowWatchSummary(ratingKey: string) {
   return api(`/watch-tracker/shows/${encodeURIComponent(ratingKey)}/summary`);
 }
 
+export interface ShowSeasonEpisode {
+  id: number | null;
+  show_title?: string;
+  rating_key: string | null;
+  season_number: number | null;
+  episode_number: number | null;
+  title: string;
+  runtime_minutes: number | null;
+  view_count: number;
+  unwatched: boolean;
+  file_size: number;
+  aired_at?: string | null;
+  air_date?: string | null;
+}
+
+export interface ShowSeason {
+  season_number: number | null;
+  episode_count: number;
+  watched_count: number;
+  file_size_bytes: number;
+  air_date_first?: string | null;
+  air_date_last?: string | null;
+  episodes: ShowSeasonEpisode[];
+}
+
+export interface ShowSeasonsPayload {
+  show_id: number | null;
+  show_title: string;
+  rating_key?: string | null;
+  tmdb_id?: number | null;
+  tvdb_id?: number | null;
+  total_seasons: number;
+  total_episodes: number;
+  file_size_bytes: number;
+  truncated: boolean;
+  seasons: ShowSeason[];
+}
+
 /** Seasons + nested episodes for a library show (title detail). */
 export async function getShowSeasons({
   showId = null,
   tmdbId = null,
   tvdbId = null,
   show = "",
-}: JsonObject = {}) {
+}: JsonObject = {}): Promise<ShowSeasonsPayload> {
   const params = new URLSearchParams();
   if (showId != null && showId !== "") params.set("show_id", String(showId));
   if (tmdbId != null && tmdbId !== "") params.set("tmdb_id", String(tmdbId));
@@ -2296,8 +3113,8 @@ export async function runOpenSubtitlesDiagnostics(settings: JsonObject) {
   });
 }
 
-export async function getLiveChannelsStatus() {
-  return api("/admin/live-channels/status");
+export async function getLiveChannelsStatus({ fresh = false }: { fresh?: boolean } = {}) {
+  return api(fresh ? "/admin/live-channels/status?fresh=true" : "/admin/live-channels/status");
 }
 
 export async function postLiveChannelsPreflight(body: JsonObject = {}) {
@@ -2387,6 +3204,16 @@ export async function publishLiveChannelsFromShow(body: JsonObject = {}) {
   });
 }
 
+export async function publishLiveChannelsFromDescription(body: JsonObject = {}) {
+  return api("/admin/live-channels/channels/from-description", {
+    method: "POST",
+    body: JSON.stringify({
+      confirm: false,
+      ...body,
+    }),
+  });
+}
+
 export async function getLiveChannelsPublishStatus() {
   return api("/admin/live-channels/publish/status");
 }
@@ -2425,11 +3252,16 @@ export async function downloadLiveChannelSubtitles(channelId: string, body: Json
   });
 }
 
-export async function getLibraryItemSubtitles(ratingKey: string) {
+export async function getLibraryItemSubtitles(
+  ratingKey: string,
+): Promise<import("./types").LibrarySubtitlesResponse> {
   return api(`/library/items/${encodeURIComponent(ratingKey)}/subtitles`);
 }
 
-export async function downloadLibraryItemSubtitles(ratingKey: string, body: JsonObject = {}) {
+export async function downloadLibraryItemSubtitles(
+  ratingKey: string,
+  body: JsonObject = {},
+): Promise<import("./types").LibrarySubtitlesResponse> {
   return api(`/library/items/${encodeURIComponent(ratingKey)}/subtitles/download`, {
     method: "POST",
     body: JSON.stringify({
@@ -2506,6 +3338,47 @@ export async function confirmAction(token: string, confirmed = true) {
 
 export async function listScheduledTasks() {
   return api("/admin/scheduled-tasks");
+}
+
+/** Owner: Admin → Health stat cards and Recent problems. */
+export async function getAdminHealthSummary() {
+  return api("/admin/health/summary");
+}
+
+export type PlexWebhookStatus = {
+  plex_connected: boolean;
+  plex_pass_webhooks: boolean | null;
+  registered: boolean;
+  registered_origin: string;
+  suggested_base_url: string;
+  has_secret: boolean;
+  last_seen_at: number | null;
+  registered_at: number | null;
+  error?: string;
+};
+
+/** Owner: inspect Plex webhook registration status and suggested LAN address. */
+export async function getPlexWebhookStatus(): Promise<PlexWebhookStatus> {
+  return (await api("/admin/plex-webhook/status")) as unknown as PlexWebhookStatus;
+}
+
+/** Owner: register or update the Projectionist webhook on the owner's Plex account. */
+export async function registerPlexWebhook(baseUrl?: string): Promise<PlexWebhookStatus> {
+  const payload: JsonObject = {};
+  if (typeof baseUrl === "string" && baseUrl.trim()) {
+    payload.base_url = baseUrl.trim();
+  }
+  return (await api("/admin/plex-webhook/register", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  })) as unknown as PlexWebhookStatus;
+}
+
+/** Owner: remove only Projectionist's webhook from the owner's Plex account. */
+export async function deletePlexWebhook(): Promise<PlexWebhookStatus> {
+  return (await api("/admin/plex-webhook", {
+    method: "DELETE",
+  })) as unknown as PlexWebhookStatus;
 }
 
 /** Owner: Overview rollup — stewardship + Monday checklists, secrets card, needs attention. */
@@ -2779,8 +3652,102 @@ export async function throwToAppleTv(deviceId: string, payload: JsonObject) {
   });
 }
 
+export type RoomStatus = "playing" | "paused" | "idle" | "offline";
+
+export type RoomNowPlaying = {
+  title: string;
+  rating_key: string;
+  media_type?: string;
+  year?: number | null;
+  subtitle?: string | null;
+  show_title?: string | null;
+  season_number?: number | null;
+  episode_number?: number | null;
+  episode_title?: string | null;
+  poster_url?: string | null;
+  position_ms: number;
+  duration_ms: number;
+  server_time_ms?: number;
+  state?: string;
+  subtitles_on?: boolean;
+  volume?: number;
+  muted?: boolean;
+};
+
+export type RoomInfo = {
+  id: string;
+  name: string;
+  kind: string;
+  status: RoomStatus;
+  session_id?: string | null;
+  started_by?: string | null;
+  can_control?: boolean;
+  now_playing?: RoomNowPlaying | null;
+};
+
+export type RoomCommandName =
+  | "play"
+  | "pause"
+  | "toggle"
+  | "seek"
+  | "seek_delta"
+  | "seek-10"
+  | "seek+10"
+  | "skip"
+  | "up"
+  | "down"
+  | "left"
+  | "right"
+  | "ok"
+  | "back"
+  | "subtitles"
+  | "volume_up"
+  | "volume_down"
+  | "mute"
+  | "volume"
+  | "next"
+  | "stop";
+
+export type RoomCommandPayload = {
+  command: RoomCommandName;
+  ms?: number;
+  position_ms?: number;
+  delta_ms?: number;
+  seconds?: number;
+  s?: number;
+  level?: number;
+  value?: number;
+  muted?: boolean;
+  enabled?: boolean;
+  id?: string;
+};
+
+export type RoomCommandResponse = {
+  ok: boolean;
+  room_id?: string;
+  session_id?: string | null;
+  command?: string;
+  status?: RoomStatus;
+  state?: string;
+  position_ms?: number;
+  server_time_ms?: number;
+  subtitles_on?: boolean;
+  volume?: number;
+  muted?: boolean;
+  now_playing?: RoomNowPlaying | null;
+  detail?: string;
+  code?: string;
+};
+
 export async function listRooms() {
-  return api<{ rooms?: JsonObject[] }>("/rooms");
+  return api<{ rooms?: RoomInfo[] }>("/rooms");
+}
+
+export async function postRoomCommand(roomId: string, payload: RoomCommandPayload) {
+  return api<RoomCommandResponse>(`/rooms/${encodeURIComponent(roomId)}/command`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }
 
 export async function renameRoom(roomId: string, name: string) {
@@ -2856,3 +3823,15 @@ export async function decideSessionApproval(approvalId: string, decision: "appro
     body: JSON.stringify({ decision }),
   });
 }
+
+export { getExploreTag } from "./exploreTags";
+export type {
+  ExploreTagCounts,
+  ExploreTagItem,
+  ExploreTagKind,
+  ExploreTagMediaType,
+  ExploreTagNearby,
+  ExploreTagParams,
+  ExploreTagResponse,
+  ExploreTagSort,
+} from "./exploreTags";

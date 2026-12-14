@@ -197,6 +197,14 @@ def register_owner_ops_routes(app) -> None:
             raise HTTPException(status_code=400, detail=str(error)) from error
 
 
+    @router.get("/api/admin/health/summary")
+    def get_admin_health_summary(user=Depends(require_role("owner"))) -> Dict[str, Any]:
+        """Admin → Health stat cards and Recent problems (owner only)."""
+        del user
+        from projectionist.web.health_summary import build_health_summary
+
+        return build_health_summary(app_mod._settings(), app_mod.DATA_DIR, db=app_mod._db())
+
     @router.get("/api/admin/logs/stream")
     async def stream_admin_logs(
         request: Request,

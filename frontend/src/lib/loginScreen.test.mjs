@@ -4,10 +4,15 @@ import { describe, it } from "node:test";
 import {
   AUTH_METHOD_ORDER,
   LOGIN_PRODUCT_STATEMENT,
+  hasDeviceCodeSignIn,
   loginDoorDecision,
   loginLede,
+  parseInviteInput,
   plexAdvancedCopy,
   resolveAuthMethods,
+  resolveSignInMethods,
+  shouldExpandLocalForm,
+  signInSubtitle,
 } from "./loginScreen.ts";
 
 describe("resolveAuthMethods", () => {
@@ -30,6 +35,85 @@ describe("resolveAuthMethods", () => {
 
   it("keeps the canonical order constant", () => {
     assert.deepEqual(AUTH_METHOD_ORDER, ["plex", "oidc", "local"]);
+  });
+});
+
+describe("resolveSignInMethods", () => {
+  it("puts passkey ahead of plex, oidc, and local when advertised", () => {
+    assert.deepEqual(resolveSignInMethods(["local", "plex", "passkey", "oidc"]), [
+      "passkey",
+      "plex",
+      "oidc",
+      "local",
+    ]);
+  });
+
+  it("omits passkey when the server does not advertise it", () => {
+    assert.deepEqual(resolveSignInMethods(["local", "plex"]), ["plex", "local"]);
+  });
+});
+
+describe("signInSubtitle", () => {
+  it("uses passkey-first copy when passkeys are enabled", () => {
+    assert.match(signInSubtitle(["passkey", "plex"]), /passkey is the quickest/i);
+  });
+
+  it("mentions Plex when Plex is enabled without passkey", () => {
+    const sub = signInSubtitle(["plex", "local"]);
+    assert.match(sub, /Welcome back/i);
+    assert.match(sub, /Plex/i);
+    assert.doesNotMatch(sub, /multi-user/i);
+  });
+
+  it("stays generic when neither passkey nor Plex is enabled", () => {
+    const sub = signInSubtitle(["local"]);
+    assert.match(sub, /Welcome back/i);
+    assert.doesNotMatch(sub, /Plex/i);
+  });
+});
+
+describe("hasDeviceCodeSignIn", () => {
+  it("returns false when no device-code capability is advertised", () => {
+    assert.equal(hasDeviceCodeSignIn(null), false);
+    assert.equal(hasDeviceCodeSignIn({ auth_methods: ["plex"], capabilities: {} }), false);
+  });
+
+  it("detects device_code capability or sign_in flag", () => {
+    assert.equal(hasDeviceCodeSignIn({ capabilities: { device_code: 1 } }), true);
+    assert.equal(hasDeviceCodeSignIn({ sign_in: { device_code_enabled: true } }), true);
+    assert.equal(hasDeviceCodeSignIn({ auth_methods: ["plex", "device_code"] }), true);
+  });
+});
+
+describe("shouldExpandLocalForm", () => {
+  it("expands immediately only for local-only households", () => {
+    assert.equal(shouldExpandLocalForm(["local"]), true);
+    assert.equal(shouldExpandLocalForm(["plex", "local"]), false);
+    assert.equal(shouldExpandLocalForm(["passkey", "local"]), false);
+    assert.equal(shouldExpandLocalForm(["plex"]), false);
+  });
+});
+
+describe("parseInviteInput", () => {
+  it("extracts token from a full join link", () => {
+    assert.equal(
+      parseInviteInput("https://films.example.test/join?token=abc-123_XYZ"),
+      "abc-123_XYZ",
+    );
+  });
+
+  it("extracts token from a relative path or query string", () => {
+    assert.equal(parseInviteInput("/join?token=tok42"), "tok42");
+    assert.equal(parseInviteInput("?token=tok43"), "tok43");
+    assert.equal(parseInviteInput("token=tok44"), "tok44");
+  });
+
+  it("accepts a raw invite token and rejects malformed paths", () => {
+    assert.equal(parseInviteInput("  rawToken99  "), "rawToken99");
+    assert.equal(parseInviteInput("https://films.example.test/join"), "");
+    assert.equal(parseInviteInput("not a valid token"), "");
+    assert.equal(parseInviteInput("/join/no-query"), "");
+    assert.equal(parseInviteInput(""), "");
   });
 });
 

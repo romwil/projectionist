@@ -1,4 +1,9 @@
-import type {JsonObject, LibraryItem, JsParam} from "../api/types";
+import type { JsonObject, LibraryItem, JsParam } from "../api/types";
+export {
+  formatResumeButtonLabel,
+  resolveShowPrimaryResume,
+  runtimeMinutesFromMs,
+} from "./titleDetailNew";
 /**
  * Locked title/media CTA grammar — icons, terms, and order.
  * Source of truth for copy: docs/DESIGN.md “Playback & Title surfaces”.

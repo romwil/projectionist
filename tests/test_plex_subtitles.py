@@ -30,7 +30,7 @@ class PlexStreamCatalogTests(unittest.TestCase):
 
         element = ET.fromstring(
             """
-            <Video ratingKey="134335" title="Mulholland Drive">
+            <Video ratingKey="900002" title="Example HEVC Film">
               <Media container="mkv">
                 <Part>
                   <Stream streamType="1" codec="hevc" profile="Main 10" level="186" bitDepth="10" index="0" />
@@ -42,7 +42,7 @@ class PlexStreamCatalogTests(unittest.TestCase):
             """
         )
         row = title_streams_from_element(element)
-        self.assertEqual(row["rating_key"], "134335")
+        self.assertEqual(row["rating_key"], "900002")
         self.assertEqual(row["container"], "mkv")
         self.assertEqual(row["streams"][0]["level"], "186")
         self.assertEqual(row["streams"][0]["bit_depth"], 10)
@@ -142,6 +142,76 @@ class PlexSubtitleClientTests(unittest.TestCase):
         self.assertTrue(streams[0].external)
         self.assertIn("SDH", streams[0].to_dict()["label"])
         self.assertTrue(streams[1].forced)
+
+    def test_subtitle_source_classification_from_plex_xml(self) -> None:
+        xml = """
+        <MediaContainer>
+          <Video ratingKey="42" type="movie" title="Sample Film">
+            <Media>
+              <Part>
+                <Stream id="101" streamType="3" index="2" language="English" languageCode="eng"
+                        displayTitle="English (SRT)" format="srt" />
+                <Stream id="102" streamType="3" language="English" languageCode="eng"
+                        displayTitle="English (SRT External)" format="srt"
+                        key="/library/streams/102" external="1" />
+                <Stream id="103" streamType="3" language="Spanish" languageCode="spa"
+                        displayTitle="Spanish (SRT External)" format="srt"
+                        key="/library/streams/103" />
+                <Stream id="104" streamType="3" language="French" languageCode="fra"
+                        displayTitle="French" format="srt"
+                        key="/library/streams/104" external="1"
+                        providerTitle="OpenSubtitles.com" hashMatch="1" fpsAdjusted="25" />
+                <Stream id="105" streamType="3" language="German" languageCode="deu"
+                        displayTitle="German" format="srt"
+                        key="/library/streams/105" external="1" providerTitle="Plex" />
+                <Stream id="106" streamType="3" language="Italian" languageCode="ita"
+                        displayTitle="Italian" format="srt" key="/library/streams/106" />
+              </Part>
+            </Media>
+          </Video>
+        </MediaContainer>
+        """
+        client = self._client()
+        with patch.object(client, "_request_xml", return_value=ET.fromstring(xml)):
+            streams = [s.to_dict() for s in client.list_subtitle_streams("42")]
+        by_id = {row["id"]: row for row in streams}
+        self.assertEqual(by_id["101"]["source"], "embedded")
+        self.assertFalse(by_id["101"]["hash_match"])
+        self.assertIsNone(by_id["101"]["fps_adjusted"])
+
+        self.assertEqual(by_id["102"]["source"], "sidecar")
+        self.assertFalse(by_id["102"]["hash_match"])
+        self.assertIsNone(by_id["102"]["fps_adjusted"])
+
+        self.assertEqual(by_id["103"]["source"], "sidecar")
+
+        self.assertEqual(by_id["104"]["source"], "opensubtitles")
+        self.assertTrue(by_id["104"]["hash_match"])
+        self.assertEqual(by_id["104"]["fps_adjusted"], 25.0)
+
+        self.assertEqual(by_id["105"]["source"], "plex")
+        self.assertFalse(by_id["105"]["hash_match"])
+
+        self.assertEqual(by_id["106"]["source"], "plex")
+        self.assertFalse(by_id["106"]["hash_match"])
+        self.assertIsNone(by_id["106"]["fps_adjusted"])
+
+    def test_search_subtitles_classifies_opensubtitles_and_plex(self) -> None:
+        xml = """
+        <MediaContainer>
+          <Stream id="201" key="provider://opensubtitles/201" languageCode="en"
+                  format="srt" providerTitle="OpenSubtitles.com" moviehashMatch="1" />
+          <Stream id="202" key="provider://plex/202" languageCode="en"
+                  format="srt" providerTitle="Plex" />
+        </MediaContainer>
+        """
+        client = self._client()
+        with patch.object(client, "_request_xml", return_value=ET.fromstring(xml)):
+            streams = [s.to_dict() for s in client.search_subtitles("42")]
+        self.assertEqual(streams[0]["source"], "opensubtitles")
+        self.assertTrue(streams[0]["hash_match"])
+        self.assertEqual(streams[1]["source"], "plex")
+        self.assertFalse(streams[1]["hash_match"])
 
     def test_search_and_download_hit_pms_paths(self) -> None:
         client = self._client()

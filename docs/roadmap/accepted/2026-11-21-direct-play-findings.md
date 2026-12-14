@@ -22,12 +22,12 @@
 - **Find the 401's root cause** before fixing it. Which credential does the engine playlist expect, which does AVPlayer send, and do the header-free session-token URLs (needed for AirPlay and picture-in-picture) work for device credentials? Add a test with a device credential.
 - **Fallback covers the start of playback.** If the engine playlist fails before the first frame, the server-side path lets the client retry on the library session. Coordinate with the iOS drop of the same date.
 
-**Done when:** the Apple TV simulator against QA plays *Purgatory* with the switch on and with it off, and the server tests cover the client opt-in.
+**Done when:** the Apple TV simulator against QA plays *Example Direct Film* with the switch on and with it off, and the server tests cover the client opt-in.
 
 ## 2. The web device profile comes from the browser, not a fixed list
 
 **Seen:**
-- HEVC (*Mulholland Drive*) was refused for all web browsers.
+- HEVC (*Example HEVC Film*) was refused for all web browsers.
 - E-AC-3 remuxed for Safari but needed an audio transcode for Chrome.
 
 **Fix:**
@@ -35,11 +35,11 @@
 - Safari on Apple hardware generally plays HEVC in fMP4 HLS. Chrome's HEVC support depends on the platform's hardware decoder. Let the checks decide rather than assuming either way.
 - The planner records which profile answer drove the plan.
 
-**Done when:** *Mulholland Drive* plans `remux` in Safari on a Mac that reports HEVC support, and still falls back where it isn't supported.
+**Done when:** *Example HEVC Film* plans `remux` in Safari on a Mac that reports HEVC support, and still falls back where it isn't supported.
 
 ## 3. Text captions are ready before Play, not during it (ENG-004 scope)
 
-**Seen:** *Adventures of Zatoichi* (MKV with English SubRip) fell back to Plex because WebVTT wasn't ready within 20 seconds. Extracting a subtitle stream from a large MKV can mean reading most of the file.
+**Seen:** *Example Subtitled Film* (MKV with English SubRip) fell back to Plex because WebVTT wasn't ready within 20 seconds. Extracting a subtitle stream from a large MKV can mean reading most of the file.
 
 **Fix:**
 - Extract text subtitle streams to WebVTT ahead of time with the jobs engine. Good triggers:
@@ -49,7 +49,7 @@
 - Cache the results next to the household subtitle cache.
 - At play time, a ready track goes straight into the session. One that isn't ready keeps today's fallback, and the extraction keeps running so the next play is direct.
 
-**Done when:** *Zatoichi* plays through the engine with English captions on a second play, and the playability report (ENG-011) counts "captions pending" separately from "captions need OCR".
+**Done when:** *Example Subtitled Film* plays through the engine with English captions on a second play, and the playability report (ENG-011) counts "captions pending" separately from "captions need OCR".
 
 ## 4. Picture captions
 

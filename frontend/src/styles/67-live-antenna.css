@@ -1,0 +1,264 @@
+/* Live · Antenna (design/specs/live-antenna.md, design/boards/live-antenna/).
+   Only what the antenna boards add to the approved Live Guide. */
+
+/* Source filter: `.lg-src` on the board. */
+.live-src-filter {
+  display: inline-flex;
+  /* Sits right after Guide/Watch; the rest of the header stays on the right. */
+  margin-left: 6px;
+  margin-right: auto;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.live-src-filter button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.live-src-filter .live-src-icon {
+  font-size: 17px;
+}
+.live-src-filter i {
+  font-style: normal;
+  font-size: 12px;
+  opacity: 0.75;
+}
+.live-src-filter button.is-on {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.live-src-filter button:focus-visible {
+  outline: 2px solid var(--accent-line);
+  outline-offset: 1px;
+}
+html[data-theme="lights-up"] .live-src-filter {
+  background: var(--surface-2);
+}
+
+/* Channel column with source icons (rail is 200 px, set by LiveGuide). */
+.live-guide-station .live-src-row-icon {
+  flex: 0 0 18px;
+  font-size: 18px;
+  color: var(--muted);
+}
+.live-guide-station:has(.live-src-row-icon) .live-guide-station-num {
+  flex: 0 0 34px;
+  width: 34px;
+  font-variant-numeric: tabular-nums;
+}
+.live-guide-station:has(.live-src-row-icon) .live-guide-station-name {
+  max-width: 112px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* No guide for a channel: one dashed cell across the window. It still tunes. */
+.live-guide-cell.is-no-guide,
+.live-guide-cell.is-no-guide:hover {
+  background: transparent;
+  box-shadow: none;
+  outline: 1px dashed var(--border);
+  outline-offset: -1px;
+}
+.live-guide-cell.is-no-guide.is-focused {
+  outline: 2px solid var(--accent-line);
+}
+
+/* Preview chip, eyebrow and Watch OSD: the antenna glyph. */
+.live-guide-preview-src,
+.lw-osd-src {
+  font-size: 15px;
+  line-height: 1;
+  vertical-align: -3px;
+  margin-right: 5px;
+}
+
+/* Both tuners busy: centred dialog on iPad and desktop (SysDialog pattern). */
+.live-busy-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.live-busy-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+}
+.live-busy-sheet {
+  position: relative;
+  width: min(440px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 24px 20px 20px;
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+}
+.live-busy-handle {
+  display: none;
+}
+.live-busy-sheet h2 {
+  margin: 4px 0 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 24px;
+  line-height: 1.1;
+}
+.live-busy-sheet p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: color-mix(in srgb, var(--text) 90%, transparent);
+}
+.live-busy-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+.live-busy-no {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 58px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--accent-ink);
+  font-variant-numeric: tabular-nums;
+}
+.live-busy-no .material-symbols-outlined {
+  font-size: 15px;
+  color: var(--muted);
+}
+.live-busy-tx {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.live-busy-tx b {
+  font-size: 14.5px;
+  font-weight: 600;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.live-busy-tx span {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.live-busy-join,
+.live-busy-back {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.live-busy-join {
+  padding: 8px 4px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent-ink);
+}
+.live-busy-back {
+  align-self: center;
+  padding: 10px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.live-busy-join:focus-visible,
+.live-busy-back:focus-visible {
+  outline: 2px solid var(--accent-line);
+  border-radius: 8px;
+}
+
+@media (max-width: 767px) {
+  /* Phone: the filter is its own full-width row under the top bar, a 44 px 3-column
+     segmented control. The header grows by that row, so the preview strip and grid
+     move down with it. */
+  .live-page--guide .live-chrome:has(.live-src-filter) {
+    flex-wrap: wrap;
+    height: auto;
+    padding-bottom: 4px;
+  }
+  .live-page--guide .live-chrome-actions:has(.live-src-filter) {
+    display: contents;
+  }
+  .live-page--guide .live-chrome:has(.live-src-filter) .live-mode-toggle {
+    margin-left: auto;
+  }
+  .live-src-filter {
+    order: 10;
+    flex: 1 0 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    height: 44px;
+    margin: 4px 0 0;
+    box-sizing: border-box;
+  }
+  .live-src-filter .live-src-label.has-icon {
+    display: none;
+  }
+
+  /* Phone rail (100 px): icon and number on one line, the name below at 11.5 px. */
+  .live-guide-station:has(.live-src-row-icon) {
+    display: grid;
+    grid-template-columns: 15px 1fr;
+    column-gap: 4px;
+    align-content: center;
+  }
+  .live-guide-station .live-src-row-icon {
+    font-size: 15px;
+  }
+  .live-guide-station:has(.live-src-row-icon) .live-guide-station-num {
+    width: auto;
+  }
+  .live-guide-station:has(.live-src-row-icon) .live-guide-station-name {
+    grid-column: 1 / -1;
+    max-width: none;
+    font-size: 11.5px;
+  }
+
+  /* Both tuners busy: a bottom sheet with the handle. */
+  .live-busy-layer {
+    align-items: flex-end;
+  }
+  .live-busy-sheet {
+    width: 100%;
+    padding: 12px 20px 28px;
+    padding-bottom: max(28px, env(safe-area-inset-bottom));
+    border-radius: 20px 20px 0 0;
+    box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.6);
+  }
+  .live-busy-handle {
+    display: block;
+    align-self: center;
+    width: 40px;
+    height: 5px;
+    border-radius: 3px;
+    background: var(--border);
+  }
+}

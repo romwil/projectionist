@@ -10,7 +10,7 @@
 #
 # Canonical copy lives in the repo as scripts/unraid-rollout.sh — keep the
 # host copy in sync after upgrades. Host appdata is rollout kit + ./config only
-# (see docs/ops/AUTOMAT.md — do not git clone the full repo into appdata):
+# (see docs/ops/HOST.md — do not git clone the full repo into appdata):
 #   cp scripts/unraid-rollout.sh /mnt/user/appdata/projectionist/rollout.sh
 #   cp docker-compose.unraid.yml /mnt/user/appdata/projectionist/docker-compose.yml
 #   cp scripts/unraid.env.example /mnt/user/appdata/projectionist/.env.example
@@ -76,10 +76,15 @@ THEATER_HOST_PORT="${THEATER_HOST_PORT:-8791}"
 CONTAINER_NAME="${CONTAINER_NAME:-projectionist}"
 IMAGE="romwil/projectionist:${IMAGE_TAG}"
 CONFIG_DIR="$SCRIPT_DIR/config"
-# Host media libraries — rw so Investigate Apply can rename files. Automat defaults.
+# Host media libraries — rw so Investigate Apply can rename files. The maintainer host defaults.
 TV_MEDIA="${PROJECTIONIST_TV_MEDIA:-/mnt/user/data/media/tv}"
 MOVIE_MEDIA="${PROJECTIONIST_MOVIE_MEDIA:-/mnt/user/data/media/movies}"
 PREROLL_MEDIA="${PROJECTIONIST_PREROLL_MEDIA:-/mnt/user/data/media/preroll}"
+# Live filler folders (read-only): comma-separated host:container[:ro] binds. The
+# container path is what Admin -> Live -> Filler folders names (/data/filler/<folder>).
+# Mount only: the app never reads this variable.
+# Empty = no mount, and Live falls back to the Between programs slate.
+FILLER_BINDS="${PROJECTIONIST_FILLER_BINDS:-}"
 _REQUESTED_DOCKER_SOCK="${DOCKER_SOCK:-}"
 DOCKER_SOCK=""
 HEALTH_URL="http://127.0.0.1:${HOST_PORT}/api/health"
@@ -187,6 +192,26 @@ run_plain_docker() {
   _mount_media_rw "$TV_MEDIA" /tv "TV library"
   _mount_media_rw "$MOVIE_MEDIA" /movies "Movie library"
   _mount_media_rw "$PREROLL_MEDIA" /preroll "Preroll bumpers"
+  local _bind _host _rest
+  local -a _filler_list=()
+  IFS=',' read -r -a _filler_list <<< "$FILLER_BINDS"
+  for _bind in ${_filler_list[@]+"${_filler_list[@]}"}; do
+    _bind="${_bind// /}"
+    [[ -n "$_bind" ]] || continue
+    _host="${_bind%%:*}"
+    _rest="${_bind#*:}"
+    if [[ "$_rest" == "$_bind" || "$_rest" != /* ]]; then
+      log "WARN: filler bind '${_bind}' is not host:container — skipped."
+      continue
+    fi
+    if [[ ! -d "$_host" ]]; then
+      log "WARN: filler host path missing ($_host) — skipping bind."
+      continue
+    fi
+    [[ "${_rest#/}" == *:* ]] || _bind="${_bind}:ro"
+    log "Mounting filler folder $_bind"
+    run_args+=(-v "$_bind")
+  done
   run_args+=(
     -e "PROJECTIONIST_TV_MEDIA=${TV_MEDIA}"
     -e "PROJECTIONIST_MOVIE_MEDIA=${MOVIE_MEDIA}"
@@ -441,6 +466,7 @@ log "Config bind: $CONFIG_DIR → /config (preserved)"
 log "TV library (rw): $TV_MEDIA → /tv (and same-path when host dir exists)"
 log "Movie library (rw): $MOVIE_MEDIA → /movies (and same-path when host dir exists)"
 log "Preroll bumpers (rw): $PREROLL_MEDIA → /preroll (and same-path when host dir exists)"
+log "Live filler folders (ro): ${FILLER_BINDS:-none}"
 
 # Baseline: the smoke must pass on the CURRENT image before we replace it.
 # If it fails here, the check is broken — not the release we were about to pull.

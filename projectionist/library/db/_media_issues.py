@@ -150,6 +150,14 @@ class MediaIssuesMixin:
             if "published_at" in keys and row["published_at"] is not None
             else None
         )
+        curator_name = (
+            str(row["curator_name"] or "") if "curator_name" in keys else ""
+        )
+        copied_from_list_id = (
+            str(row["copied_from_list_id"])
+            if "copied_from_list_id" in keys and row["copied_from_list_id"] is not None
+            else None
+        )
         return {
             "id": str(row["id"]),
             "user_id": str(row["user_id"]) if row["user_id"] is not None else None,
@@ -161,6 +169,8 @@ class MediaIssuesMixin:
             "created_at": float(row["created_at"]),
             "updated_at": float(row["updated_at"]),
             "item_count": item_count,
+            "curator_name": curator_name,
+            "copied_from_list_id": copied_from_list_id,
         }
 
     @staticmethod
@@ -169,6 +179,9 @@ class MediaIssuesMixin:
         library_item_id = None
         if "library_item_id" in keys and row["library_item_id"] is not None:
             library_item_id = int(row["library_item_id"])
+        added_by_user_id = None
+        if "added_by_user_id" in keys and row["added_by_user_id"] is not None:
+            added_by_user_id = str(row["added_by_user_id"])
         return {
             "id": str(row["id"]),
             "list_id": str(row["list_id"]),
@@ -179,5 +192,6 @@ class MediaIssuesMixin:
             "library_item_id": library_item_id,
             "position": int(row["position"] or 0),
             "note": str(row["note"] or "") if "note" in keys else "",
+            "added_by_user_id": added_by_user_id,
             "created_at": float(row["created_at"]),
         }

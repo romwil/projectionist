@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import json
 import os
 import tempfile
 import unittest
@@ -817,6 +818,415 @@ class YearInReviewChapterPolishTests(unittest.TestCase):
         assert chapter is not None
         self.assertIn("Projectionist", chapter["body"])
         self.assertIn("no Plex library stars synced yet", chapter["body"])
+
+
+class YearInReviewSixCardContractTests(unittest.TestCase):
+    """6-card contract, strict per-member privacy, Youth filter, and Dec-1 availability."""
+
+    def setUp(self) -> None:
+        self._tmpdir = tempfile.TemporaryDirectory()
+        os.environ["DATA_DIR"] = self._tmpdir.name
+        os.environ["PROJECTIONIST_SKIP_DOTENV"] = "1"
+        os.environ["LLM_PROVIDER"] = "ollama"
+        os.environ["PROJECTIONIST_SESSION_SECRET"] = "test-yir-cards-secret"
+        os.environ["PROJECTIONIST_ALLOW_OPEN_JOIN"] = "1"
+        clear_session_secret_cache()
+        clear_rate_limits()
+        clear_pin_bindings()
+        import projectionist.web.jobs as jobs
+
+        jobs._manager = None
+        reset_admin_jobs()
+        import projectionist.web.app as app_mod
+
+        importlib.reload(app_mod)
+        self.app_mod = app_mod
+        self.client = TestClient(app_mod.app)
+
+    def tearDown(self) -> None:
+        import projectionist.web.jobs as jobs
+
+        jobs._manager = None
+        clear_session_secret_cache()
+        clear_rate_limits()
+        clear_pin_bindings()
+        for key in (
+            "PROJECTIONIST_SKIP_DOTENV",
+            "LLM_PROVIDER",
+            "PROJECTIONIST_SESSION_SECRET",
+            "PROJECTIONIST_ALLOW_OPEN_JOIN",
+            "DATA_DIR",
+        ):
+            os.environ.pop(key, None)
+        self._tmpdir.cleanup()
+
+    def _enable_multi_user(self) -> None:
+        resp = self.client.put(
+            "/api/settings",
+            json={
+                "features": {"multi_user_enabled": True, "open_auto_provision": True},
+                "auth": {"mode": "plex", "plex_login_enabled": True},
+            },
+        )
+        self.assertEqual(resp.status_code, 200, resp.text)
+
+    def _login_as(self, plex_id: int, title: str) -> str:
+        from projectionist.web.auth import has_real_owner
+        from tests.owner_claim_helpers import grant_owner_claim
+
+        db = self.app_mod._db()
+        if not has_real_owner(db):
+            grant_owner_claim(self.client)
+        with patch(
+            "projectionist.web.auth.fetch_plex_account",
+            return_value={"id": plex_id, "title": title, "email": f"{title.lower()}@example.com"},
+        ):
+            resp = self.client.post("/api/auth/plex", json={"auth_token": f"tok-{plex_id}"})
+        self.assertEqual(resp.status_code, 200, resp.text)
+        return str(resp.json()["user"]["id"])
+
+    def _seed_library_item(
+        self,
+        *,
+        rating_key: str,
+        title: str,
+        year: int,
+        genres: list[str],
+        content_rating: str = "PG-13",
+        runtime_minutes: int = 110,
+        vote_average: float = 7.8,
+        poster_url: str = "https://image.tmdb.org/t/p/w500/sample.jpg",
+    ) -> None:
+        db = self.app_mod._db()
+        db.upsert_library_item(
+            {
+                "rating_key": rating_key,
+                "media_type": "movie",
+                "title": title,
+                "year": year,
+                "runtime_minutes": runtime_minutes,
+                "genres": genres,
+                "content_rating": content_rating,
+                "vote_average": vote_average,
+                "poster_url": poster_url,
+            }
+        )
+
+    def _seed_watch(
+        self,
+        *,
+        plex_user_id: str,
+        user_id: str,
+        rating_key: str,
+        occurred_at_ms: int,
+        event_id: str,
+        duration_ms: int = 6_600_000,
+    ) -> None:
+        db = self.app_mod._db()
+        ingest_watch_events(
+            db,
+            [
+                WatchEventInput(
+                    source="plex_history",
+                    source_event_id=event_id,
+                    source_event_kind="history_played",
+                    server_machine_id="srv",
+                    source_user_key=plex_user_id,
+                    rating_key=rating_key,
+                    media_type="movie",
+                    occurred_at_ms=occurred_at_ms,
+                    duration_ms=duration_ms,
+                    terminal=True,
+                )
+            ],
+        )
+        rebuild_watch_derivations(db, user_id=user_id)
+
+    def test_six_cards_and_strict_household_privacy(self) -> None:
+        """Card 5 reports household totals while strictly hiding other members' titles."""
+        self._enable_multi_user()
+        member_a_id = self._login_as(1001, "Alex")
+        member_b_id = self._login_as(1002, "Jordan")
+
+        year = 2025
+        start_2025, _ = year_bounds_ms(year)
+        start_2024, _ = year_bounds_ms(year - 1)
+        shared_evening = start_2025 + 40 * 86_400_000 + 21 * 3_600_000
+
+        # Member A library + watches (2024 Drama, 2025 Sci-Fi shift)
+        self._seed_library_item(
+            rating_key="a-2024-1",
+            title="Quiet Meadow",
+            year=1998,
+            genres=["Drama"],
+            runtime_minutes=120,
+        )
+        self._seed_library_item(
+            rating_key="a-2025-1",
+            title="Solar Drift",
+            year=1999,
+            genres=["Sci-Fi", "Mystery"],
+            runtime_minutes=120,
+        )
+        self._seed_library_item(
+            rating_key="a-2025-2",
+            title="Velvet Orbit",
+            year=1999,
+            genres=["Sci-Fi"],
+            runtime_minutes=105,
+        )
+        # Member B private title watched on the same night as Member A
+        self._seed_library_item(
+            rating_key="member-b-secret-rk",
+            title="Private Vault Film",
+            year=2021,
+            genres=["Horror"],
+            runtime_minutes=180,
+        )
+        # Unseen recommendation candidate matching Member A's Sci-Fi streak
+        self._seed_library_item(
+            rating_key="unseen-rec-1",
+            title="Paper Lanterns",
+            year=2022,
+            genres=["Sci-Fi", "Adventure"],
+            runtime_minutes=112,
+            vote_average=8.6,
+        )
+
+        self._seed_watch(
+            plex_user_id="1001",
+            user_id=member_a_id,
+            rating_key="a-2024-1",
+            occurred_at_ms=start_2024 + 10 * 86_400_000,
+            event_id="ev-a-2024-1",
+        )
+        self._seed_watch(
+            plex_user_id="1001",
+            user_id=member_a_id,
+            rating_key="a-2025-1",
+            occurred_at_ms=shared_evening,
+            event_id="ev-a-2025-1",
+        )
+        self._seed_watch(
+            plex_user_id="1001",
+            user_id=member_a_id,
+            rating_key="a-2025-2",
+            occurred_at_ms=shared_evening + 86_400_000,
+            event_id="ev-a-2025-2",
+        )
+        self._seed_watch(
+            plex_user_id="1002",
+            user_id=member_b_id,
+            rating_key="member-b-secret-rk",
+            occurred_at_ms=shared_evening + 1_800_000,
+            event_id="ev-b-2025-1",
+            duration_ms=10_800_000,
+        )
+
+        # Log back in as Member A and request Year in Review
+        self._login_as(1001, "Alex")
+        resp = self.client.get(f"/api/year-in-review/{year}")
+        self.assertEqual(resp.status_code, 200, resp.text)
+        body = resp.json()
+
+        self.assertEqual(body["status"], "ready")
+        self.assertTrue(body["available"])
+        cards = body["cards"]
+        self.assertIsNotNone(cards)
+
+        # Card 1: Overview
+        overview = cards["overview"]
+        self.assertGreater(overview["hours_watched"], 0)
+        self.assertEqual(overview["titles_finished"], 2)
+        self.assertEqual(overview["favorite_year"], 1999)
+        self.assertEqual(overview["live_nights"], 0)
+        self.assertTrue(overview["curator_quote"])
+        self.assertTrue(overview["curator_name"])
+        self.assertGreaterEqual(len(overview["top_posters"]), 2)
+        for poster in overview["top_posters"]:
+            self.assertTrue(
+                str(poster["poster_url"]).startswith("/api/library/art/"),
+                f"Expected cached-art URL, got {poster['poster_url']}",
+            )
+
+        # Card 2: Top titles
+        top_titles = cards["top_titles"]["items"]
+        top_keys = {item["rating_key"] for item in top_titles}
+        self.assertEqual(top_keys, {"a-2025-1", "a-2025-2"})
+
+        # Card 3: Genre shift
+        genre_shift = cards["genre_shift"]
+        self.assertEqual(genre_shift["top_genre"], "Sci-Fi")
+        self.assertEqual(genre_shift["previous_top_genre"], "Drama")
+        self.assertIn("Drama", genre_shift["genre_change"])
+
+        # Card 4: Live nights graceful fallback
+        live_nights = cards["live_nights"]
+        self.assertEqual(live_nights["live_nights"], 0)
+        self.assertTrue(live_nights["note"])
+
+        # Card 5: Household together aggregates WITHOUT leaking Member B titles
+        household = cards["household_together"]
+        self.assertGreaterEqual(household["household_titles_count"], 3)
+        self.assertGreater(household["household_hours"], overview["hours_watched"])
+        self.assertGreaterEqual(household["together_nights"], 1)
+        self.assertNotIn("titles", household)
+        self.assertNotIn("items", household)
+        self.assertNotIn("members", household)
+
+        # Card 6: Next year recommendations (excludes Member A's watched titles)
+        rec_titles = {item["title"] for item in cards["next_year"]["recommendations"]}
+        self.assertIn("Paper Lanterns", rec_titles)
+        self.assertNotIn("Solar Drift", rec_titles)
+        self.assertNotIn("Velvet Orbit", rec_titles)
+        for rec in cards["next_year"]["recommendations"]:
+            self.assertTrue(str(rec["poster_url"]).startswith("/api/library/art/"))
+
+        # Privacy assertion across the ENTIRE response payload: Member B's watched title
+        # must NEVER appear in Card 5 or anywhere else in Member A's response (except
+        # that Member B's movie happens to be in the shared library so let's verify Card 1-5
+        # and reel never mention it; note unseen library items CAN be recommended if in library,
+        # so check Card 1-5 + reel explicitly AND verify Member B's identity never appears anywhere).
+        serialized_all = json.dumps(body)
+        self.assertNotIn("Jordan", serialized_all)
+        self.assertNotIn(member_b_id, serialized_all)
+        non_rec_payload = json.dumps(
+            {
+                "overview": cards["overview"],
+                "top_titles": cards["top_titles"],
+                "genre_shift": cards["genre_shift"],
+                "live_nights": cards["live_nights"],
+                "household_together": cards["household_together"],
+                "reel": body.get("reel"),
+            }
+        )
+        self.assertNotIn("Private Vault Film", non_rec_payload)
+        self.assertNotIn("member-b-secret-rk", non_rec_payload)
+
+    def test_youth_filter_blocks_mature_titles_across_all_cards(self) -> None:
+        """Youth accounts never see R/NC-17 or unrated titles in overview, top titles, recs, or reel."""
+        self._enable_multi_user()
+        self._login_as(2001, "Owner")
+        youth_id = self._login_as(2002, "Junior")
+        db = self.app_mod._db()
+        with db.connect() as conn:
+            conn.execute(
+                "UPDATE users SET is_youth = 1 WHERE id = ?",
+                (youth_id,),
+            )
+
+        year = 2025
+        start_ms, _ = year_bounds_ms(year)
+        self._seed_library_item(
+            rating_key="safe-watched",
+            title="Maple Trail",
+            year=2020,
+            genres=["Adventure"],
+            content_rating="PG",
+        )
+        self._seed_library_item(
+            rating_key="mature-watched",
+            title="Restricted Crimson",
+            year=2021,
+            genres=["Thriller"],
+            content_rating="R",
+        )
+        self._seed_library_item(
+            rating_key="safe-unseen",
+            title="Cloud Harbor",
+            year=2023,
+            genres=["Adventure"],
+            content_rating="PG",
+            vote_average=8.2,
+        )
+        self._seed_library_item(
+            rating_key="mature-unseen",
+            title="Forbidden Vault",
+            year=2023,
+            genres=["Adventure"],
+            content_rating="R",
+            vote_average=9.5,
+        )
+        self._seed_watch(
+            plex_user_id="2002",
+            user_id=youth_id,
+            rating_key="safe-watched",
+            occurred_at_ms=start_ms + 5 * 86_400_000,
+            event_id="ev-y-1",
+        )
+        self._seed_watch(
+            plex_user_id="2002",
+            user_id=youth_id,
+            rating_key="mature-watched",
+            occurred_at_ms=start_ms + 6 * 86_400_000,
+            event_id="ev-y-2",
+        )
+
+        self._login_as(2002, "Junior")
+        resp = self.client.get(f"/api/year-in-review/{year}")
+        self.assertEqual(resp.status_code, 200, resp.text)
+        body = resp.json()
+        raw = json.dumps(body)
+        self.assertNotIn("Restricted Crimson", raw)
+        self.assertNotIn("Forbidden Vault", raw)
+        self.assertNotIn("mature-watched", raw)
+        self.assertNotIn("mature-unseen", raw)
+        self.assertIn("Maple Trail", raw)
+        self.assertIn("Cloud Harbor", raw)
+
+    def test_pre_december_availability_and_empty_past_year(self) -> None:
+        """Current year reports not_open_yet before Dec 1; past empty year returns empty cleanly."""
+        from datetime import datetime, timezone
+        from projectionist.year_in_review.cards import year_availability
+
+        before_dec = year_availability(2026, now=datetime(2026, 10, 15, tzinfo=timezone.utc))
+        self.assertFalse(before_dec["available"])
+        self.assertEqual(before_dec["opens_on"], "2026-12-01")
+
+        on_dec = year_availability(2026, now=datetime(2026, 12, 1, tzinfo=timezone.utc))
+        self.assertTrue(on_dec["available"])
+
+        past = year_availability(2025, now=datetime(2026, 2, 1, tzinfo=timezone.utc))
+        self.assertTrue(past["available"])
+
+        # API pre-Dec-1 notice for current year when no snapshot exists
+        with patch(
+            "projectionist.year_in_review.cards.year_availability",
+            return_value={
+                "available": False,
+                "opens_on": "2026-12-01",
+                "reason": "Opens December 1, 2026.",
+            },
+        ):
+            resp = self.client.get("/api/year-in-review/2026")
+        self.assertEqual(resp.status_code, 200, resp.text)
+        data = resp.json()
+        self.assertEqual(data["status"], "not_open_yet")
+        self.assertFalse(data["available"])
+        self.assertEqual(data["opens_on"], "2026-12-01")
+
+        # Empty past year returns graceful empty status
+        resp_empty = self.client.get("/api/year-in-review/2023")
+        self.assertEqual(resp_empty.status_code, 200, resp_empty.text)
+        empty_data = resp_empty.json()
+        self.assertEqual(empty_data["status"], "empty")
+        self.assertTrue(empty_data["available"])
+        self.assertIsNone(empty_data["cards"])
+
+    def test_guest_role_is_forbidden(self) -> None:
+        """Guests cannot access household members' Year in Review."""
+        from types import SimpleNamespace
+
+        self._enable_multi_user()
+        self._login_as(3001, "Owner")
+        self.app_mod.app.dependency_overrides[self.app_mod.get_current_user_dep] = (
+            lambda: SimpleNamespace(id="guest-1", display_name="Guest", role="guest")
+        )
+        try:
+            resp = self.client.get("/api/year-in-review/2025")
+        finally:
+            self.app_mod.app.dependency_overrides.clear()
+        self.assertEqual(resp.status_code, 403)
 
 
 if __name__ == "__main__":

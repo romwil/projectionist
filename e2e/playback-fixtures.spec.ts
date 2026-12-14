@@ -10,7 +10,8 @@ import path from "node:path";
  */
 
 const fixtureDir =
-  process.env.PROJECTIONIST_FIXTURE_MEDIA_DIR || path.join("e2e", ".playback-fixtures");
+  process.env.PROJECTIONIST_FIXTURE_MEDIA_DIR ||
+  path.join("e2e", ".playback-fixtures");
 
 type CatalogTitle = {
   rating_key: string;
@@ -30,12 +31,16 @@ type ChromeProfile = {
 };
 
 function catalog(): Catalog {
-  return JSON.parse(fs.readFileSync(path.join(fixtureDir, "catalog.json"), "utf8")) as Catalog;
+  return JSON.parse(
+    fs.readFileSync(path.join(fixtureDir, "catalog.json"), "utf8"),
+  ) as Catalog;
 }
 
 /** Planner outcome for these generated clips on the profile Chrome just sent. */
 function expectedTier(kind: string, profile: ChromeProfile): string {
-  const video = new Set((profile.video || []).map((row) => String(row.codec || "")));
+  const video = new Set(
+    (profile.video || []).map((row) => String(row.codec || "")),
+  );
   const audio = new Set(profile.audio || []);
   if (kind === "mpeg2" || !video.has("h264")) return "source-transcode";
   if (kind === "mp4-aac") return "direct";
@@ -43,6 +48,7 @@ function expectedTier(kind: string, profile: ChromeProfile): string {
   if (kind === "flac") return audio.has("flac") ? "remux" : "audio";
   if (kind === "truehd" || kind === "dts") return "audio";
   if (kind === "eac3") return audio.has("eac3") ? "remux" : "audio";
+  if (kind === "timecode") return "remux";
   throw new Error(`unknown fixture kind ${kind}`);
 }
 
@@ -76,18 +82,26 @@ test("H.264/AAC MP4 planned tier, first frame within 10 seconds, playhead past 3
 }) => {
   const plexStarts: string[] = [];
   page.on("request", (request) => {
-    if (request.url().includes("/api/library/playback/start")) plexStarts.push(request.url());
+    if (request.url().includes("/api/library/playback/start"))
+      plexStarts.push(request.url());
   });
   const started = Date.now();
   const sessionResponse = page.waitForResponse(
     (response) =>
-      response.request().method() === "POST" && response.url().endsWith("/api/playback/sessions"),
+      response.request().method() === "POST" &&
+      response.url().endsWith("/api/playback/sessions"),
   );
   const frameAt = page
-    .waitForFunction(() => {
-      const videos = [...document.querySelectorAll("video")];
-      return videos.some((video) => video.videoWidth > 0 && video.readyState >= 2);
-    }, null, { timeout: 10_000 })
+    .waitForFunction(
+      () => {
+        const videos = [...document.querySelectorAll("video")];
+        return videos.some(
+          (video) => video.videoWidth > 0 && video.readyState >= 2,
+        );
+      },
+      null,
+      { timeout: 10_000 },
+    )
     .then(() => Date.now());
   await page.goto("/watch/fx-h264-aac-mp4", { waitUntil: "commit" });
   const response = await sessionResponse;
@@ -98,11 +112,15 @@ test("H.264/AAC MP4 planned tier, first frame within 10 seconds, playhead past 3
   expect(tier, "planned tier is direct").toBe("direct");
   expect(body.playable, "planned tier direct is playable").toBe(true);
   const painted = await frameAt;
-  expect(painted - started, "first frame within 10 seconds").toBeLessThanOrEqual(10_000);
+  expect(
+    painted - started,
+    "first frame within 10 seconds",
+  ).toBeLessThanOrEqual(10_000);
   await page.evaluate(() => {
     const videos = [...document.querySelectorAll("video")];
     const video =
-      videos.find((item) => item.videoWidth > 0) || videos.find((item) => item.currentSrc || item.src);
+      videos.find((item) => item.videoWidth > 0) ||
+      videos.find((item) => item.currentSrc || item.src);
     if (!video) return;
     video.playbackRate = 4;
     if (video.paused) void video.play();
@@ -145,7 +163,12 @@ test("H.264/AAC MP4 planned tier, first frame within 10 seconds, playhead past 3
     (mark) => {
       const videos = [...document.querySelectorAll("video")];
       const video = videos.find((item) => item.videoWidth > 0) || videos[0];
-      return Boolean(video && video.currentTime > Number(mark) + 0.2 && video.videoWidth > 0 && !video.paused);
+      return Boolean(
+        video &&
+        video.currentTime > Number(mark) + 0.2 &&
+        video.videoWidth > 0 &&
+        !video.paused,
+      );
     },
     atSeek,
     { timeout: 10_000 },
@@ -154,7 +177,10 @@ test("H.264/AAC MP4 planned tier, first frame within 10 seconds, playhead past 3
 });
 
 test("each fixture reports its planned tier", async ({ page }) => {
-  expect(chromeProfile, "Chrome profile captured while H.264/AAC played").toBeTruthy();
+  expect(
+    chromeProfile,
+    "Chrome profile captured while H.264/AAC played",
+  ).toBeTruthy();
   const profile = chromeProfile as ChromeProfile;
   for (const title of catalog().titles) {
     const response = await page.request.post("/api/playback/sessions", {
@@ -171,19 +197,32 @@ test("each fixture reports its planned tier", async ({ page }) => {
       response.ok(),
       `${title.title} session opened for planned tier ${tier} (${response.status()} ${body.detail || body.reason || ""})`,
     ).toBeTruthy();
-    expect(body.plan, `${title.title} planned tier is ${tier} (${body.reason})`).toBe(tier);
+    expect(
+      body.plan,
+      `${title.title} planned tier is ${tier} (${body.reason})`,
+    ).toBe(tier);
     if (tier === "source-transcode") {
-      expect(body.playable, `${title.title} planned tier source-transcode is not played here`).toBe(false);
-      expect(body.provider, `${title.title} planned tier source-transcode uses the fixture source`).toBe(
-        "fixture",
-      );
+      expect(
+        body.playable,
+        `${title.title} planned tier source-transcode is not played here`,
+      ).toBe(false);
+      expect(
+        body.provider,
+        `${title.title} planned tier source-transcode uses the fixture source`,
+      ).toBe("fixture");
     } else {
-      expect(body.playable, `${title.title} planned tier ${tier} is playable`).toBe(true);
+      expect(
+        body.playable,
+        `${title.title} planned tier ${tier} is playable`,
+      ).toBe(true);
     }
     if (body.session_id) {
-      await page.request.post(`/api/playback/sessions/${encodeURIComponent(body.session_id)}/stop`, {
-        data: {},
-      });
+      await page.request.post(
+        `/api/playback/sessions/${encodeURIComponent(body.session_id)}/stop`,
+        {
+          data: {},
+        },
+      );
     }
   }
 });
@@ -196,19 +235,264 @@ test("H.264 FLAC SRT caption cue paints", async ({ page }) => {
   expect(cue, "caption cue text").toBe("FIXTURE CUE NORTH WINDOW");
   const sessionResponse = page.waitForResponse(
     (response) =>
-      response.request().method() === "POST" && response.url().endsWith("/api/playback/sessions"),
+      response.request().method() === "POST" &&
+      response.url().endsWith("/api/playback/sessions"),
   );
   await page.goto(`/watch/${title?.rating_key}`, { waitUntil: "commit" });
   const response = await sessionResponse;
   const body = await response.json();
   const profile = response.request().postDataJSON().profile as ChromeProfile;
   const tier = expectedTier("flac", profile);
-  expect(body.plan, `${title?.title} planned tier is ${tier} (${body.reason})`).toBe(tier);
-  expect(body.playable, `${title?.title} planned tier ${tier} can show the cue`).toBe(true);
+  expect(
+    body.plan,
+    `${title?.title} planned tier is ${tier} (${body.reason})`,
+  ).toBe(tier);
+  expect(
+    body.playable,
+    `${title?.title} planned tier ${tier} can show the cue`,
+  ).toBe(true);
   await expect
     .poll(() => paintedCue(page, cue), {
       timeout: 20_000,
       message: `caption cue ${cue} paints`,
     })
     .toBe(true);
+});
+
+/**
+ * Subtitle sync on the engine path (docs/roadmap/accepted/2026-12-02-subtitle-sync.md).
+ * The timecode clip prints its frame number as a barcode and its cues print the
+ * time they belong to. Paused, the picture time and the showing cue time must
+ * agree within 150 ms: from the start, after seeks, and after a resume.
+ */
+type SyncSample = {
+  pictureS: number;
+  cueS: number;
+  diffMs: number;
+  currentTime: number;
+  cue: string;
+};
+
+async function syncSample(page: Page): Promise<SyncSample | null> {
+  return page.evaluate(async () => {
+    const videos = [...document.querySelectorAll("video")];
+    const video = videos.find((item) => item.videoWidth > 0);
+    if (!video) return null;
+    if (!video.paused) video.pause();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const canvas = document.createElement("canvas");
+    canvas.width = 320;
+    canvas.height = 180;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.drawImage(video, 0, 0, 320, 180);
+    const row = ctx.getImageData(0, 20, 320, 1).data;
+    let frame = 0;
+    for (let bit = 0; bit < 20; bit += 1) {
+      const x = bit * 16 + 8;
+      if (row[x * 4] > 160) frame |= 1 << bit;
+    }
+    // Read the cue that covers the picture's own time from the track's cue list,
+    // not the track's activeCues. Chrome refreshes activeCues from timeupdate, and
+    // with a 39,600-cue track on a slow shared runner it stays on a cue several
+    // seconds old after a pause. That measures the browser, not the subtitle timing.
+    let cue = "";
+    const at = video.currentTime;
+    const tracks = video.textTracks;
+    for (let index = 0; tracks && index < tracks.length && !cue; index += 1) {
+      const track = tracks[index];
+      if (!track || track.mode !== "showing" || !track.cues) continue;
+      for (let c = 0; c < track.cues.length; c += 1) {
+        const item = track.cues[c] as { text?: string; startTime: number; endTime: number };
+        if (item.startTime <= at && at < item.endTime) {
+          const text = String(item.text || "");
+          if (text.startsWith("TC ")) cue = text;
+          break;
+        }
+      }
+    }
+    if (!cue) {
+      const overlay = document.querySelector(".subtitle-overlay");
+      const text = String(overlay?.textContent || "").trim();
+      if (text.startsWith("TC ")) cue = text;
+    }
+    const match = /TC (\d{6})/.exec(cue);
+    if (!match) return null;
+    const pictureS = frame / 24;
+    const cueS = Number(match[1]) / 10;
+    return {
+      pictureS,
+      cueS,
+      diffMs: Math.round((cueS - pictureS) * 1000),
+      currentTime: video.currentTime,
+      cue,
+    };
+  });
+}
+
+// The engine remuxes the 66-minute clip as a growing playlist, so a seek far ahead
+// waits for the remux to reach it. A shared CI runner is several times slower than a
+// laptop at that, so this wait is generous; the sync numbers are still held to 150 ms.
+const REMUX_CATCH_UP_MS = 90_000;
+
+async function seekAndSample(page: Page, targetS: number): Promise<SyncSample> {
+  // On a growing EVENT playlist, assigning currentTime past seekable.end clamps
+  // immediately to the current end and never seeks again once remux catches up.
+  // Wait for seekable to cover the target first, then seek and wait for a frame.
+  await page.waitForFunction(
+    (target) => {
+      const video = [...document.querySelectorAll("video")].find(
+        (item) => item.videoWidth > 0,
+      );
+      if (!video) return false;
+      const ranges = video.seekable;
+      return Boolean(
+        ranges && ranges.length && ranges.end(ranges.length - 1) >= target,
+      );
+    },
+    targetS,
+    { timeout: REMUX_CATCH_UP_MS },
+  );
+  await page.evaluate((target) => {
+    const video = [...document.querySelectorAll("video")].find(
+      (item) => item.videoWidth > 0,
+    );
+    if (!video) return;
+    video.currentTime = target;
+  }, targetS);
+  await page.waitForFunction(
+    (target) => {
+      const video = [...document.querySelectorAll("video")].find(
+        (item) => item.videoWidth > 0,
+      );
+      return Boolean(
+        video &&
+        Math.abs(video.currentTime - target) < 2 &&
+        video.readyState >= 2,
+      );
+    },
+    targetS,
+    { timeout: 30_000 },
+  );
+  let sample: SyncSample | null = null;
+  await expect
+    .poll(async () => (sample = await syncSample(page)), {
+      timeout: 15_000,
+      message: `a cue shows at ${targetS}s`,
+    })
+    .not.toBeNull();
+  return sample as unknown as SyncSample;
+}
+
+test("subtitle sync on the engine path: within 150 ms from the start, after seeks and after a resume", async ({
+  page,
+}) => {
+  // Multiple seek/resume steps can each wait up to REMUX_CATCH_UP_MS on slower
+  // runners, exceeding the 180 s project default.
+  test.setTimeout(420_000);
+  const title = catalog().titles.find((item) => item.kind === "timecode");
+  expect(title, "catalog includes the timecode clip").toBeTruthy();
+  const rows: Record<string, number> = {};
+  const sessionResponse = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      response.url().endsWith("/api/playback/sessions"),
+  );
+  await page.goto(`/watch/${title?.rating_key}`, { waitUntil: "commit" });
+  const firstSessionResponse = await sessionResponse;
+  const firstSessionBody = firstSessionResponse.request().postDataJSON();
+  const session = await firstSessionResponse.json();
+  // On a retry after a mid-test failure, clear any leftover resume gate cleanly.
+  if ((session.view_offset_ms || 0) >= 1500 && session.can_resume) {
+    const gateAtStart = page.getByTestId("library-resume-gate");
+    await expect(gateAtStart).toBeVisible({ timeout: 20_000 });
+    await gateAtStart.getByRole("button", { name: "Start over" }).click();
+  }
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll("video")].some(
+        (v) => v.videoWidth > 0 && v.readyState >= 2,
+      ),
+    null,
+    { timeout: REMUX_CATCH_UP_MS },
+  );
+  await page.waitForTimeout(3000);
+  let sample: SyncSample | null = null;
+  await expect
+    .poll(async () => (sample = await syncSample(page)), { timeout: 15_000 })
+    .not.toBeNull();
+  rows["from start"] = (sample as unknown as SyncSample).diffMs;
+  rows["seek forward 20 min"] = (await seekAndSample(page, 3.0 + 1200)).diffMs;
+  rows["seek back 5 min"] = (
+    await seekAndSample(page, 3.0 + 1200 - 300)
+  ).diffMs;
+  let last: SyncSample | null = null;
+  for (const target of [1500, 1510.5, 700.25, 3000, 2999])
+    last = await seekAndSample(page, target);
+  rows["after five seeks"] = (last as unknown as SyncSample).diffMs;
+
+  // Resume at 40 minutes: stop the first session on the server first so the
+  // leaving page's pagehide teardown cannot race or overwrite the saved offset,
+  // then record 40:00 through a fresh session and stop it before reopening.
+  await page.request
+    .post(`/api/playback/sessions/${session.session_id}/stop`)
+    .catch(() => {});
+  await page.goto("about:blank");
+  const saveSessionResp = await page.request.post("/api/playback/sessions", {
+    data: { ...(firstSessionBody || {}), start_over: false },
+  });
+  expect(saveSessionResp.ok(), await saveSessionResp.text()).toBe(true);
+  const saveSession = await saveSessionResp.json();
+  const progress = await page.request.post(
+    `/api/playback/sessions/${saveSession.session_id}/progress`,
+    {
+      data: { time_ms: 2_400_000, duration_ms: 3_960_000 },
+    },
+  );
+  expect(progress.ok(), await progress.text()).toBe(true);
+  await page.request
+    .post(`/api/playback/sessions/${saveSession.session_id}/stop`)
+    .catch(() => {});
+  const resumeSession = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      response.url().endsWith("/api/playback/sessions"),
+  );
+  await page.goto(`/watch/${title?.rating_key}`, { waitUntil: "commit" });
+  const resumed = await (await resumeSession).json();
+  expect(resumed.view_offset_ms, "the server offers the saved position").toBe(
+    2_400_000,
+  );
+  const gate = page.getByTestId("library-resume-gate");
+  await expect(gate).toBeVisible({ timeout: 20_000 });
+  await gate.getByRole("button", { name: "Resume" }).click();
+  // Wait until the resume hold releases and seeks near 40 minutes rather than
+  // sampling the opening frames at 0 s while the remux is still catching up.
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll("video")].some(
+        (v) => v.videoWidth > 0 && v.readyState >= 2 && v.currentTime >= 2390,
+      ),
+    null,
+    { timeout: REMUX_CATCH_UP_MS },
+  );
+  await page.waitForTimeout(2000);
+  await expect
+    .poll(async () => (sample = await syncSample(page)), { timeout: 15_000 })
+    .not.toBeNull();
+  rows["resume at 40 min"] = (sample as unknown as SyncSample).diffMs;
+  console.log(
+    "ENGINE SUBTITLE SYNC (cue minus picture, ms)",
+    JSON.stringify(rows),
+  );
+  expect(
+    (sample as unknown as SyncSample).pictureS,
+    "resumed near 40 minutes",
+  ).toBeGreaterThan(2390);
+  for (const [label, diff] of Object.entries(rows)) {
+    expect(
+      Math.abs(diff),
+      `${label}: subtitle is ${diff} ms off the picture`,
+    ).toBeLessThanOrEqual(150);
+  }
 });

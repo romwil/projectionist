@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { toast, type ToastTone } from "../lib/toast";
 import { createPortal } from "react-dom";
 import { listHouseholdPeers, saveLibraryPage, shareLibraryPage } from "../api/client";
 import { useAnchoredPopover } from "../hooks/useAnchoredPopover";
@@ -41,7 +42,6 @@ export default function ShareActionMenu({
   allowHouseholdShare = true,
 }: ShareActionMenuProps) {
   const [savedPage, setSavedPage] = useState(page || null);
-  const [flash, setFlash] = useState("");
   const [householdOpen, setHouseholdOpen] = useState(false);
   const [peers, setPeers] = useState<any[]>([]);
   const [selectedPeers, setSelectedPeers] = useState<Set<string>>(() => new Set());
@@ -49,7 +49,6 @@ export default function ShareActionMenu({
   const [peersError, setPeersError] = useState("");
   const [sharingHousehold, setSharingHousehold] = useState(false);
   const savePromiseRef = useRef<any>(null);
-  const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { open, setOpen, rootRef, popoverRef, popoverStyle } = useAnchoredPopover({
     closeOnEscape: true,
     anchorSelector: ".share-action-grip",
@@ -58,18 +57,11 @@ export default function ShareActionMenu({
 
   useEffect(() => setSavedPage(page || null), [page]);
 
-  useEffect(() => {
-    return () => {
-      if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
-    };
-  }, []);
 
-  function showFlash(message: any) {
+  function showFlash(message: any, tone: ToastTone = "info") {
     setOpen(false);
     setHouseholdOpen(false);
-    setFlash(message);
-    if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
-    flashTimerRef.current = setTimeout(() => setFlash(""), 2800);
+    toast({ id: "share-action-flash", text: message, tone, testId: "share-action-flash" });
   }
 
   async function ensureSaved() {
@@ -178,7 +170,7 @@ export default function ShareActionMenu({
         }
       }
     } catch (error: unknown) {
-      showFlash((error as { message?: string }).message || "Could not prepare this library item.");
+      showFlash((error as { message?: string }).message || "Could not prepare this library item.", "error");
     }
   }
 
@@ -286,16 +278,6 @@ export default function ShareActionMenu({
         )
       : null;
 
-  const flashToast =
-    flash && typeof document !== "undefined"
-      ? createPortal(
-          <div className="menu-action-flash" role="status" aria-live="polite" data-testid="share-action-flash">
-            {flash}
-          </div>,
-          document.body,
-        )
-      : null;
-
   return (
     <div className="share-action-menu" ref={rootRef}>
       <button
@@ -311,7 +293,6 @@ export default function ShareActionMenu({
         </span>
       </button>
       {popover}
-      {flashToast}
     </div>
   );
 }

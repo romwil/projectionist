@@ -10,7 +10,7 @@
 
 ## Global Constraints
 
-- No release / version bump / Hub / Automat.
+- No release / version bump / Hub / the maintainer host.
 - Admin may keep “Scheduled Tasks”.
 - Do not commit `docs/reviews/`.
 

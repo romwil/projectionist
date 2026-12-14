@@ -1,0 +1,397 @@
+/* Code sign-in (/sign-in/code) and /link approval (11h).
+   Tokens only — zero hard-coded colour literals so Lights Down and Lights Up both match. */
+
+.auc-host {
+  font-family: var(--pj-font-mono);
+  font-size: 0.92em;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.auc-mono {
+  font-family: var(--pj-font-mono);
+  font-size: 0.92em;
+  color: var(--text);
+}
+
+/* ---- 6-character monospace code tiles (Specimen A / Section 04) ---- */
+.auc-code {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 22px 0 10px;
+}
+
+.auc-ch {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 68px;
+  border-radius: var(--pj-r2);
+  background: var(--pj-s2);
+  border: 1px solid var(--pj-line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--pj-font-mono);
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--pj-text);
+  user-select: all;
+  transition: color 160ms ease, border-color 160ms ease, background-color 160ms ease;
+}
+
+.auc-dash {
+  flex: 0 0 auto;
+  color: var(--pj-text2);
+  font-family: var(--pj-font-mono);
+  font-size: 22px;
+  font-weight: 700;
+  padding: 0 2px;
+}
+
+/* Section 04: expired code stays visible, struck through in place */
+.auc-code--expired .auc-ch {
+  color: var(--pj-text2);
+  background: var(--pj-s1);
+  border-style: dashed;
+  border-color: var(--pj-line);
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+}
+
+.auc-code--expired .auc-dash {
+  color: var(--pj-text2);
+}
+
+/* Specimen A thin tungsten expiry bar */
+.auc-expiry-track {
+  height: 2px;
+  margin: 0 0 12px;
+  border-radius: 1px;
+  background: var(--pj-line);
+  overflow: hidden;
+}
+
+.auc-expiry-fill {
+  height: 100%;
+  background: var(--pj-accent);
+  transition: width 320ms linear;
+}
+
+.auc-expiry-track--expired .auc-expiry-fill {
+  width: 0 !important;
+}
+
+/* ---- waiting indicator & countdown ---- */
+.auc-wait {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--muted);
+  margin: 0 0 22px;
+}
+
+.auc-timer {
+  font-family: var(--font-mono);
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.auc-dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: var(--radius-round);
+  background: var(--accent);
+  animation: auc-pulse 1.8s ease-in-out infinite;
+}
+
+.auc-wait-ok {
+  color: var(--success);
+  font-size: 20px;
+  flex-shrink: 0;
+}
+
+.auc-wait-expired {
+  color: var(--danger);
+  font-size: 20px;
+  flex-shrink: 0;
+}
+
+@keyframes auc-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(0.85);
+  }
+}
+
+/* ---- local SVG QR card ---- */
+.auc-qr {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px;
+  margin-bottom: 22px;
+  border-radius: var(--pj-r2);
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+}
+
+.auc-qr-box {
+  width: 104px;
+  height: 104px;
+  flex: 0 0 104px;
+  padding: 6px;
+  border-radius: var(--pj-r2);
+  background: var(--surface-2);
+  border: 1px solid var(--pj-line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.auc-qr-box svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: var(--pj-r1);
+}
+
+.auc-qr-copy {
+  flex: 1 1 0;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.auc-qr-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.auc-qr-sub {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.auc-copy-btn {
+  margin-top: 6px;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--pj-line);
+  border-radius: var(--pj-r2);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.auc-copy-btn .material-symbols-outlined {
+  font-size: 16px;
+  color: var(--accent-ink);
+}
+
+.auc-copy-btn:hover {
+  background: var(--surface-raised);
+}
+
+.auc-copy-btn:focus-visible {
+  outline: 2px solid var(--accent-line);
+  outline-offset: 2px;
+}
+
+/* ---- actions footer ---- */
+.auc-actions {
+  display: grid;
+  gap: 14px;
+}
+
+.auc-back-row {
+  display: flex;
+  justify-content: center;
+}
+
+.auc-ln-btn {
+  border: 0;
+  background: transparent;
+  padding: 4px 6px;
+  font-family: var(--font-body);
+  cursor: pointer;
+}
+
+/* ---- /link approval form & confirmation ---- */
+.auc-member {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  margin-bottom: 18px;
+  border-radius: var(--pj-r2);
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+}
+
+.auc-avatar {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  border-radius: var(--radius-round);
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface-2));
+  border: 1px solid color-mix(in srgb, var(--accent-line) 50%, var(--border));
+  color: var(--accent-ink);
+  font-family: var(--pj-font-ui);
+  font-weight: 700;
+  font-size: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.auc-member-text {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.auc-member-label {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.auc-member-name {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.auc-form {
+  display: grid;
+  gap: 18px;
+}
+
+.auc-field {
+  display: grid;
+  gap: 8px;
+}
+
+.auc-field-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.auc-input {
+  width: 100%;
+  min-height: 62px;
+  padding: 0 16px;
+  border-radius: var(--pj-r2);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-align: center;
+  text-transform: uppercase;
+  box-sizing: border-box;
+}
+
+.auc-input::placeholder {
+  color: var(--muted);
+  opacity: 0.55;
+}
+
+.auc-input:focus-visible {
+  outline: 2px solid var(--accent-line);
+  outline-offset: 2px;
+  border-color: var(--accent-line);
+}
+
+.auc-input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.auc-success {
+  display: grid;
+  gap: 20px;
+}
+
+.auc-success-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--pj-r2);
+  border: 1px solid color-mix(in srgb, var(--success) 55%, var(--border));
+  background: color-mix(in srgb, var(--success) 10%, var(--surface));
+}
+
+.auc-success-icon {
+  color: var(--success);
+  font-size: 24px;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.auc-success-title {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.auc-success-sub {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.auc-success-sub strong {
+  color: var(--text);
+}
+
+@media (max-width: 479.98px) {
+  .auc-code {
+    gap: 5px;
+  }
+
+  .auc-ch {
+    height: 56px;
+    font-size: 24px;
+    border-radius: var(--pj-r2);
+  }
+
+  .auc-qr {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auc-dot {
+    animation: none;
+  }
+}
