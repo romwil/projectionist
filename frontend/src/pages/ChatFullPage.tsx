@@ -41,6 +41,7 @@ import { titleRefsFromBlocks } from "../lib/titleDigIn.js";
 import { librarySavedPath } from "../lib/libraryTabs.js";
 import MessageText from "../components/MessageText";
 import CuratorReplyActions from "../components/CuratorReplyActions";
+import CuratorPendingActions from "../components/CuratorPendingActions";
 import { createId } from "../lib/id.js";
 
 export default function ChatFullPage() {
@@ -365,6 +366,10 @@ export default function ChatFullPage() {
               actions,
               action: singleAction,
               content: accumulated || undefined,
+              // Proposals waiting on the member (Confirm card under the reply).
+              pending_tokens: Array.isArray(payload?.pending_tokens)
+                ? payload.pending_tokens
+                : undefined,
             };
             setMessages((prev) => [...prev, assistantMsg]);
             setStreamingText("");
@@ -873,6 +878,9 @@ export default function ChatFullPage() {
                     </div>
                   ) : null}
 
+                  {idx === messages.length - 1 ? (
+                    <CuratorPendingActions tokens={msg.pending_tokens} disabled={sending} />
+                  ) : null}
                   <CuratorReplyActions
                     message={msg}
                     sessionId={activeSessionId}

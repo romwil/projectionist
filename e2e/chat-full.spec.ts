@@ -408,6 +408,13 @@ async function setupChatFullEnv(
             message_id: `asst-${Date.now()}`,
             blocks,
             actions,
+            ...(prompt.toLowerCase().includes("collection")
+              ? {
+                  pending_tokens: [
+                    { token: "tok-collection", action: "create_plex_collection" },
+                  ],
+                }
+              : {}),
             message: {
               id: `asst-${Date.now()}`,
               role: "assistant",
@@ -567,6 +574,32 @@ test.describe("Ask the curator, full page (chat-full)", () => {
       "Please continue exactly where you left off.",
     );
     await expect(page.getByTestId("chat-saved-link")).toHaveAttribute("href", "/library/saved");
+  });
+
+  test("a reply that proposes an action shows a Confirm card that confirms it", async ({
+    page,
+  }) => {
+    await page.setViewportSize(DESKTOP);
+    await setupChatFullEnv(page);
+    const confirms: unknown[] = [];
+    await page.route("**/api/actions/confirm", async (route) => {
+      confirms.push(route.request().postDataJSON());
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ status: "ok" }),
+      });
+    });
+
+    await page.goto("/chat");
+    await page.getByTestId("composer-input").fill("Make a cooking collection");
+    await page.getByTestId("composer-input").press("Enter");
+
+    const card = page.getByTestId("curator-pending-actions");
+    await expect(card).toBeVisible();
+    await card.getByTestId("curator-pending-confirm").click();
+    await expect.poll(() => confirms).toEqual([{ token: "tok-collection", confirmed: true }]);
+    await expect(card.getByTestId("curator-pending-result")).toHaveText("Confirmed 1 action.");
   });
 
   test("tapping inline chat picks opens library and TMDB-only title pages; id-less pick is non-clickable", async ({

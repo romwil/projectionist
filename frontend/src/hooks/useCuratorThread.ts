@@ -222,6 +222,10 @@ export function useCuratorThread(): UseCuratorThreadResult {
               actions,
               action: singleAction,
               content: accumulated || undefined,
+              // Proposals waiting on the member (Confirm card under the reply).
+              pending_tokens: Array.isArray(payload?.pending_tokens)
+                ? payload.pending_tokens
+                : undefined,
             };
             setMessages((prev) => [...prev, assistantMsg]);
             setStreamingText("");

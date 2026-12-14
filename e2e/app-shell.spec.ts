@@ -50,7 +50,7 @@ test.describe("App shell", () => {
     await page.goto("/explore");
 
     const tabs = page.getByTestId("app-topbar-peers").getByRole("link");
-    await expect(tabs).toHaveText(["Explore", "Live", "Library", "Search"]);
+    await expect(tabs).toHaveText(["Explore", "Live", "Library", "Search", "Chat"]);
     await expect(page.getByTestId("topbar-explore-link")).toHaveAttribute("aria-current", "page");
     await expect(page.getByTestId("topbar-ask-link")).toHaveText(/Ask the curator/);
     await expect(page.getByTestId("app-nav-toggle")).toHaveCount(0);
@@ -58,7 +58,7 @@ test.describe("App shell", () => {
 
     await page.getByTestId("projectionist-brand").focus();
     const order = [await focusedTestId(page)];
-    for (let i = 0; i < 7; i += 1) {
+    for (let i = 0; i < 8; i += 1) {
       await page.keyboard.press("Tab");
       order.push(await focusedTestId(page));
     }
@@ -68,6 +68,7 @@ test.describe("App shell", () => {
       "topbar-live-link",
       "topbar-library-link",
       "topbar-search-link",
+      "topbar-chat-link",
       "topbar-ask-link",
       "topbar-inbox-button",
       "account-menu-button",
@@ -164,6 +165,7 @@ test.describe("App shell", () => {
       "Explore",
       "Library",
       "Search",
+      "Chat",
     ]);
     await expect(page.getByTestId("topbar-live-link")).toHaveCount(0);
   });

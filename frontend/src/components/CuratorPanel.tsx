@@ -22,6 +22,7 @@ import { libraryWatchPath } from "../lib/theaterPlayer";
 import { titleRefsFromBlocks } from "../lib/titleDigIn.js";
 import MessageText from "./MessageText";
 import CuratorReplyActions from "./CuratorReplyActions";
+import CuratorPendingActions from "./CuratorPendingActions";
 import { useCuratorThread } from "../hooks/useCuratorThread";
 import { useCuratorPanel } from "./CuratorPanelProvider";
 
@@ -383,6 +384,9 @@ export default function CuratorPanel() {
                     </div>
                   );
                 })}
+                {index === messages.length - 1 ? (
+                  <CuratorPendingActions tokens={msg.pending_tokens} disabled={sending} />
+                ) : null}
                 <CuratorReplyActions
                   message={msg}
                   sessionId={activeSessionId}
