@@ -37,14 +37,22 @@ export default function CuratorReplyActions({
     if (!text) return;
     try {
       await navigator.clipboard?.writeText(text);
-      toast({ id: "curator-reply-copy", text: "Copied", tone: "info", testId: "curator-reply-copied" });
+      toast({
+        id: "curator-reply-copy",
+        text: "Copied",
+        tone: "info",
+        testId: "curator-reply-copied",
+      });
     } catch {
       toast({ id: "curator-reply-copy", text: "Could not copy.", tone: "error" });
     }
   }, [message]);
 
   return (
-    <div className={`curator-reply-actions ${className}`.trim()} data-testid="curator-reply-actions">
+    <div
+      className={`curator-reply-actions ${className}`.trim()}
+      data-testid="curator-reply-actions"
+    >
       {truncated ? (
         <p className="curator-reply-cut" data-testid="curator-reply-truncated">
           This answer was cut short.

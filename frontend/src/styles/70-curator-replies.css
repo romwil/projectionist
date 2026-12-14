@@ -37,10 +37,16 @@
   line-height: 1.2;
 }
 
-.cf-msg-md h1 { font-size: 1.35em; }
-.cf-msg-md h2 { font-size: 1.2em; }
+.cf-msg-md h1 {
+  font-size: 1.35em;
+}
+.cf-msg-md h2 {
+  font-size: 1.2em;
+}
 .cf-msg-md h3,
-.cf-msg-md h4 { font-size: 1.05em; }
+.cf-msg-md h4 {
+  font-size: 1.05em;
+}
 
 .cf-msg-md hr {
   border: 0;
