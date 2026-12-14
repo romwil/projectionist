@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import type { LibraryItem } from "../api/types";
 import { setActiveSession } from "../api/client";
 import {
+  CONTINUE_PROMPT,
   cardWatchlistKey,
   curatorContextIcon,
   curatorContextLabel,
@@ -18,6 +19,9 @@ import {
   warnUnlinkedPickOnce,
 } from "../lib/chatFull";
 import { libraryWatchPath } from "../lib/theaterPlayer";
+import { titleRefsFromBlocks } from "../lib/titleDigIn.js";
+import MessageText from "./MessageText";
+import CuratorReplyActions from "./CuratorReplyActions";
 import { useCuratorThread } from "../hooks/useCuratorThread";
 import { useCuratorPanel } from "./CuratorPanelProvider";
 
@@ -252,7 +256,14 @@ export default function CuratorPanel() {
             }
             return (
               <div key={key} className="cp-them" data-testid="curator-panel-msg-assistant">
-                {text ? <p className="cp-them-text">{text}</p> : null}
+                {text ? (
+                  <MessageText
+                    content={text}
+                    markdown
+                    className="cp-them-text cf-msg-md"
+                    titleRefs={titleRefsFromBlocks(msg.blocks)}
+                  />
+                ) : null}
                 {cards.map((item) => {
                   const wlKey = cardWatchlistKey(item);
                   const saved = Boolean(savedKeys[wlKey]);
@@ -372,6 +383,15 @@ export default function CuratorPanel() {
                     </div>
                   );
                 })}
+                <CuratorReplyActions
+                  message={msg}
+                  sessionId={activeSessionId}
+                  curatorName={identity.name}
+                  disabled={sending}
+                  onContinue={
+                    index === messages.length - 1 ? () => void handleSend(CONTINUE_PROMPT) : undefined
+                  }
+                />
               </div>
             );
           })}
@@ -379,7 +399,7 @@ export default function CuratorPanel() {
           {sending ? (
             streamingText ? (
               <div className="cp-them" data-testid="curator-panel-streaming">
-                <p className="cp-them-text">{streamingText}</p>
+                <MessageText content={streamingText} markdown className="cp-them-text cf-msg-md" />
               </div>
             ) : (
               <div className="cp-typing" data-testid="curator-panel-typing">

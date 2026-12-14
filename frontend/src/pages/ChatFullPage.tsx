@@ -36,7 +36,11 @@ import {
   warnUnlinkedPickOnce,
   type ChatSyncDetail,
 } from "../lib/chatFull";
-import { extractMessageCards, extractMessageText } from "../lib/curatorPanel";
+import { CONTINUE_PROMPT, extractMessageCards, extractMessageText } from "../lib/curatorPanel";
+import { titleRefsFromBlocks } from "../lib/titleDigIn.js";
+import { librarySavedPath } from "../lib/libraryTabs.js";
+import MessageText from "../components/MessageText";
+import CuratorReplyActions from "../components/CuratorReplyActions";
 import { createId } from "../lib/id.js";
 
 export default function ChatFullPage() {
@@ -575,6 +579,12 @@ export default function ChatFullPage() {
               </span>
               New conversation
             </button>
+            <Link to={librarySavedPath()} className="cf-saved-link" data-testid="chat-saved-link">
+              <span className="material-symbols-outlined" aria-hidden="true">
+                bookmarks
+              </span>
+              Saved
+            </Link>
             <button
               type="button"
               className="cf-drawer-close"
@@ -772,7 +782,14 @@ export default function ChatFullPage() {
                     </span>
                     <span>{curator.name}</span>
                   </div>
-                  {text ? <p className="cf-msg-text">{text}</p> : null}
+                  {text ? (
+                    <MessageText
+                      content={text}
+                      markdown
+                      className="cf-msg-text cf-msg-md"
+                      titleRefs={titleRefsFromBlocks(msg.blocks)}
+                    />
+                  ) : null}
 
                   {cards.length > 0 ? (
                     <div className="cf-picks" data-testid="chat-inline-picks">
@@ -855,6 +872,16 @@ export default function ChatFullPage() {
                       })}
                     </div>
                   ) : null}
+
+                  <CuratorReplyActions
+                    message={msg}
+                    sessionId={activeSessionId}
+                    curatorName={curator.name}
+                    disabled={sending}
+                    onContinue={
+                      idx === messages.length - 1 ? () => void handleSend(CONTINUE_PROMPT) : undefined
+                    }
+                  />
                 </div>
               );
             })}
@@ -870,9 +897,11 @@ export default function ChatFullPage() {
                   </span>
                   <span>{curator.name}</span>
                 </div>
-                <p className={streamingText ? "cf-msg-text" : "cf-typing"}>
-                  {streamingText || "Thinking…"}
-                </p>
+                {streamingText ? (
+                  <MessageText content={streamingText} markdown className="cf-msg-text cf-msg-md" />
+                ) : (
+                  <p className="cf-typing">Thinking…</p>
+                )}
               </div>
             ) : null}
 

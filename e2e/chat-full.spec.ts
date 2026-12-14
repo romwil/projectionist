@@ -516,6 +516,59 @@ test.describe("Ask the curator, full page (chat-full)", () => {
     expect(state.deleteRequests).toContain("thread-weekend");
   });
 
+  test("curator replies render Markdown and offer Copy, Save and Continue when cut short", async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.setViewportSize(DESKTOP);
+    const state = await setupChatFullEnv(page);
+    state.historyByThread["thread-rainy"].push({
+      id: "m-md",
+      role: "assistant",
+      blocks: [
+        {
+          type: "text",
+          content: "## Module 1: Origins\n\n**Title A** sets the tone.\n\n---\n\nNext comes",
+          truncated: true,
+        },
+      ],
+    });
+    const savedPosts: unknown[] = [];
+    await page.route("**/api/saved-library", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      savedPosts.push(route.request().postDataJSON());
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ id: "saved-1", name: "Curator response" }),
+      });
+    });
+
+    await page.goto("/chat");
+    const reply = page.getByTestId("chat-message-curator").last();
+    await expect(reply.getByRole("heading", { name: "Module 1: Origins" })).toBeVisible();
+    await expect(reply.locator("strong", { hasText: "Title A" })).toBeVisible();
+    await expect(reply).not.toContainText("##");
+    await expect(reply).not.toContainText("**");
+
+    await reply.getByTestId("curator-reply-copy").click();
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    expect(copied).toContain("Module 1: Origins");
+
+    await reply.getByRole("button", { name: "Save, share, print, or export" }).click();
+    await page.getByRole("menu").getByRole("button", { name: "Save to library" }).click();
+    await expect.poll(() => savedPosts.length).toBe(1);
+    expect(savedPosts[0]).toMatchObject({ source_message_id: "m-md" });
+
+    await expect(reply.getByTestId("curator-reply-truncated")).toBeVisible();
+    await reply.getByTestId("curator-reply-continue").click();
+    await expect.poll(() => state.sentRequests.map((r) => r.message)).toContain(
+      "Please continue exactly where you left off.",
+    );
+    await expect(page.getByTestId("chat-saved-link")).toHaveAttribute("href", "/library/saved");
+  });
+
   test("tapping inline chat picks opens library and TMDB-only title pages; id-less pick is non-clickable", async ({
     page,
   }) => {

@@ -141,7 +141,12 @@ def _normalize_anthropic_response(response: Mapping[str, Any]) -> Dict[str, Any]
         message["tool_calls"] = tool_calls
 
     stop_reason = str(response.get("stop_reason") or "")
-    finish_reason = "tool_calls" if tool_calls else stop_reason or "stop"
+    if tool_calls:
+        finish_reason = "tool_calls"
+    elif stop_reason == "max_tokens":
+        finish_reason = "length"
+    else:
+        finish_reason = stop_reason or "stop"
 
     return {
         "id": response.get("id"),
@@ -334,6 +339,12 @@ class OpenAIEmbeddingProvider:
             return [list(row["embedding"]) for row in ordered]
 
 
+# Output ceiling per Anthropic call. 4096 cut long Curator answers (course
+# syllabi, multi-part essays) mid-sentence; replies that still hit this
+# ceiling are flagged ``finish_reason="length"`` so the chat can offer Continue.
+ANTHROPIC_MAX_OUTPUT_TOKENS = 16000
+
+
 class AnthropicProvider:
     def __init__(self, api_key: str, model: str, base_url: str = "https://api.anthropic.com") -> None:
         self.api_key = api_key
@@ -370,7 +381,7 @@ class AnthropicProvider:
         system, converted = _convert_messages_for_anthropic(messages)
         body: Dict[str, Any] = {
             "model": self.model,
-            "max_tokens": 4096,
+            "max_tokens": ANTHROPIC_MAX_OUTPUT_TOKENS,
             "messages": converted,
         }
         if system:
@@ -504,7 +515,12 @@ class AnthropicProvider:
                             usage_acc.update(usage)
                             self.last_usage = dict(usage_acc)
                         stop = (event.get("delta") or {}).get("stop_reason")
-                        finish = "tool_calls" if stop == "tool_use" else "stop"
+                        if stop == "tool_use":
+                            finish = "tool_calls"
+                        elif stop == "max_tokens":
+                            finish = "length"
+                        else:
+                            finish = "stop"
                         yield {
                             "choices": [{
                                 "index": 0,
