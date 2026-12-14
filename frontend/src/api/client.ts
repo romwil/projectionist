@@ -1161,6 +1161,18 @@ export interface CuratedListItem {
   view_offset_ms?: number;
 }
 
+export interface CourseNextItem {
+  id: string;
+  title: string;
+  year?: number | null;
+  rating_key?: string | null;
+  in_library?: boolean;
+  poster_url?: string;
+  group_title?: string;
+  watch_state?: string;
+  view_offset_ms?: number;
+}
+
 export interface CuratedList {
   id: string;
   user_id: string;
@@ -1185,7 +1197,10 @@ export interface CuratedList {
   /** The requesting member's progress through the list. */
   watched_count?: number;
   studied_count?: number;
+  in_progress_count?: number;
   next_item_id?: string | null;
+  /** Courses: the next title to watch, on list index rows too. */
+  next_item?: CourseNextItem | null;
 }
 
 export async function listCuratedLists(params: { source?: string } = {}) {

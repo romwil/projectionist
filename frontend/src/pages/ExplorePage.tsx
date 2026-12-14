@@ -10,6 +10,7 @@ import {
   queryLibrary,
 } from "../api/client";
 import ExploreContinueRail from "../components/explore/ExploreContinueRail";
+import ExploreCourseCard from "../components/explore/ExploreCourseCard";
 import ExploreForYouRail from "../components/explore/ExploreForYouRail";
 import ExploreHeroNew from "../components/explore/ExploreHeroNew";
 import ExploreLiveSection, { type LiveChannelCard } from "../components/explore/ExploreLiveSection";
@@ -467,6 +468,9 @@ function ExploreHome() {
 
         {/* 2. Continue watching (16:9 cards + newly added episodes with badge) */}
         <ExploreContinueRail items={continueCards} />
+
+        {/* 2b. Continue your course (only when one is under way) */}
+        <ExploreCourseCard />
 
         {/* 3. New in the collection (right after Continue watching per Will 2026-12-02) */}
         <ExploreNewCollectionRail

@@ -370,6 +370,22 @@ def enrich_curated_lists(
                 None,
             )
             list_out["next_item_id"] = str(next_item["id"]) if next_item else None
+            # Enough to show "Continue your course" without loading every item.
+            list_out["next_item"] = (
+                {
+                    "id": str(next_item["id"]),
+                    "title": str(next_item.get("title") or ""),
+                    "year": next_item.get("year"),
+                    "rating_key": next_item.get("rating_key"),
+                    "in_library": bool(next_item.get("in_library")),
+                    "poster_url": next_item.get("poster_url") or "",
+                    "group_title": str(next_item.get("group_title") or ""),
+                    "watch_state": next_item.get("watch_state"),
+                    "view_offset_ms": next_item.get("view_offset_ms") or 0,
+                }
+                if next_item
+                else None
+            )
         list_out.update(
             {
                 "owner": owner_info,
