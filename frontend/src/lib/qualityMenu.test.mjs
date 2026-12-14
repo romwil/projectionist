@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  originalQualityMeta,
   AUTO_QUALITY_STORAGE_KEY,
   createAutoStallTracker,
   formatQualityStepDownToast,
@@ -137,4 +138,11 @@ test("autoStepAllowed enforces the cooldown between Auto step-downs", async () =
   assert.equal(autoStepAllowed(0, 1_000), true);
   assert.equal(autoStepAllowed(1_000, 1_000 + AUTO_STEP_COOLDOWN_MS - 1), false);
   assert.equal(autoStepAllowed(1_000, 1_000 + AUTO_STEP_COOLDOWN_MS), true);
+});
+
+test("originalQualityMeta reads like Plex: bitrate then resolution", () => {
+  assert.equal(originalQualityMeta({ bitrate_kbps: 34_100 }, "1080p"), "34.1 Mbps · 1080p");
+  assert.equal(originalQualityMeta({ bitrate_kbps: 4_200 }, "720p"), "4.2 Mbps · 720p");
+  assert.equal(originalQualityMeta({ bitrate_kbps: null }, "4K HDR"), "4K HDR");
+  assert.equal(originalQualityMeta(null, ""), "");
 });
