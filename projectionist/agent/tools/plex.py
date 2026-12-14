@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Dict, List, Tuple
+
 from projectionist.agent.tools._helpers import (
     Any,
     Mapping,
@@ -28,6 +30,17 @@ class PlexToolsMixin:
             return "Plex is not configured. Add Plex URL and token in Configuration."
         return None
 
+    def _plex_collection_sections(self, media_type: str) -> List[Tuple[str, str]]:
+        """(media_type, section_id) pairs to read: one type, or both when unset."""
+        wanted = str(media_type or "").strip().lower()
+        kinds = [wanted] if wanted in {"movie", "show"} else ["movie", "show"]
+        out = []
+        for kind in kinds:
+            section = self._plex_section_for_media_type(kind)
+            if section:
+                out.append((kind, section))
+        return out
+
     async def _tool_list_plex_collections(self, args: Mapping[str, Any]) -> str:
         from projectionist.connectors.plex import PlexClient
         from projectionist.connectors.plex_collections import list_collections
@@ -35,32 +48,90 @@ class PlexToolsMixin:
         config_error = plex_collections_configuration_error(self.settings)
         if config_error:
             return json.dumps({"error": config_error})
-        media_type = str(args.get("media_type") or "movie")
-        section_id = self._plex_section_for_media_type(media_type)
-        if not section_id:
+        sections = self._plex_collection_sections(str(args.get("media_type") or ""))
+        if not sections:
             return json.dumps(
                 {
                     "error": (
-                        f"Plex {media_type} library section is not configured. "
+                        "No Plex library section is configured. "
                         "Open Configuration → Plex library mapping."
                     )
                 }
             )
         client = PlexClient(self.settings.plex_url, self.settings.plex_token)
-        items = list_collections(client, section_id)
-        return json.dumps(
-            {
-                "items": [
+        rows: List[Dict[str, Any]] = []
+        for _kind, section_id in sections:
+            for item in list_collections(client, section_id):
+                rows.append(
                     {
                         "rating_key": item.rating_key,
                         "title": item.title,
                         "section_id": item.section_id,
                         "media_type": item.media_type,
                     }
-                    for item in items
-                ],
-                "count": len(items),
+                )
+        return json.dumps({"items": rows, "count": len(rows)})
+
+    async def _tool_get_plex_collection_items(self, args: Mapping[str, Any]) -> str:
+        """The titles inside one Plex collection, matched to the library."""
+        from projectionist.connectors.plex import PlexClient
+        from projectionist.connectors.plex_collections import (
+            list_collection_items,
+            list_collections,
+        )
+        from projectionist.library.search import _title_key
+
+        config_error = plex_collections_configuration_error(self.settings)
+        if config_error:
+            return json.dumps({"error": config_error})
+        client = PlexClient(self.settings.plex_url, self.settings.plex_token)
+        key = str(args.get("collection_rating_key") or "").strip()
+        name = str(args.get("collection") or args.get("title") or "").strip()
+        found_title = name
+        if not key:
+            if not name:
+                return json.dumps(
+                    {"error": "collection (name) or collection_rating_key is required"}
+                )
+            wanted = _title_key(name)
+            matches: List[Any] = []
+            sections = self._plex_collection_sections(str(args.get("media_type") or ""))
+            for _kind, section_id in sections:
+                for collection in list_collections(client, section_id):
+                    title_key = _title_key(collection.title)
+                    if title_key == wanted:
+                        matches.insert(0, collection)
+                    elif wanted and wanted in title_key:
+                        matches.append(collection)
+            if not matches:
+                return json.dumps(
+                    {"error": f"No Plex collection named '{name}'. Call list_plex_collections."}
+                )
+            key, found_title = matches[0].rating_key, matches[0].title
+        limit = max(1, min(int(args.get("limit") or 100), 200))
+        items = []
+        for entry in list_collection_items(client, key, limit=limit):
+            row = self.db.library_item_by_rating_key(entry.rating_key) if entry.rating_key else None
+            data: Dict[str, Any] = {
+                "rating_key": entry.rating_key,
+                "title": entry.title,
+                "media_type": entry.media_type,
+                "in_library": row is not None,
             }
+            if row is not None:
+                record = dict(row)
+                data.update(
+                    {
+                        "year": record.get("year"),
+                        "tmdb_id": record.get("tmdb_id"),
+                        "content_rating": record.get("content_rating"),
+                        "media_type": record.get("media_type") or entry.media_type,
+                    }
+                )
+            items.append(data)
+        items = self._youth_filter_tool_items(items)
+        return json.dumps(
+            {"collection": found_title, "rating_key": key, "items": items, "count": len(items)}
         )
 
     async def _tool_create_plex_collection(self, args: Mapping[str, Any]) -> str:
