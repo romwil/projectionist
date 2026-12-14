@@ -144,20 +144,116 @@ export function parseCueTimestamp(raw: unknown) {
   return h * 3600 + m * 60 + s;
 }
 
-/** Strip WebVTT/SRT/ASS markup to safe plain text (rendered with pre-line, never as HTML). */
+const CUE_ENTITIES: Record<string, string> = {
+  "&amp;": "&",
+  "&lt;": "<",
+  "&gt;": ">",
+  "&quot;": '"',
+  "&#39;": "'",
+  "&apos;": "'",
+  "&nbsp;": " ",
+};
+
+function decodeCueEntities(value: string): string {
+  return value.replace(/&(?:amp|lt|gt|quot|#39|apos|nbsp);/gi, (m) => CUE_ENTITIES[m.toLowerCase()] ?? m);
+}
+
+function escapeCueText(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/** Formatting that carries meaning (italics often mark an off-screen speaker). */
+const CUE_FORMAT_TAGS: Record<string, "i" | "b" | "u"> = {
+  i: "i",
+  em: "i",
+  b: "b",
+  strong: "b",
+  u: "u",
+};
+
+/**
+ * Normalize WebVTT/SRT/ASS cue text to safe cue markup: plain text with
+ * ``&amp;``/``&lt;``/``&gt;`` escaped and only ``<i>``, ``<b>``, ``<u>`` kept.
+ * ASS toggles (``{\i1}``) and escaped formatting tags from older proxies
+ * (``&lt;i&gt;``) become real formatting; positioning, colours, voices and
+ * timestamps are dropped. Render with {@link parseSubtitleCueSpans}; never as HTML.
+ */
 export function cleanCueText(raw: unknown) {
-  return String(raw || "")
+  const source = String(raw || "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/\{\\([ibu])1\}/gi, (_m, tag) => `<${String(tag).toLowerCase()}>`)
+    .replace(/\{\\([ibu])0\}/gi, (_m, tag) => `</${String(tag).toLowerCase()}>`)
     .replace(/\{\\[^}]*\}/g, "")
-    .replace(/<[^>]*>/g, "")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&amp;/g, "&")
     .replace(/\\N/g, "\n")
+    .replace(/&lt;(\/?)(i|b|u|em|strong)&gt;/gi, "<$1$2>");
+  let out = "";
+  const tokenRe = /<(\/?)([a-zA-Z][a-zA-Z0-9]*|\d[^>]*)[^>]*>/g;
+  let last = 0;
+  let match: RegExpExecArray | null;
+  while ((match = tokenRe.exec(source)) !== null) {
+    out += escapeCueText(decodeCueEntities(source.slice(last, match.index)));
+    const tag = String(match[2] || "").toLowerCase();
+    const mapped = CUE_FORMAT_TAGS[tag];
+    if (mapped) out += `<${match[1] ? "/" : ""}${mapped}>`;
+    else if (tag === "br") out += "\n";
+    last = tokenRe.lastIndex;
+  }
+  out += escapeCueText(decodeCueEntities(source.slice(last)));
+  return out
     .split("\n")
     .map((line) => line.trim())
-    .filter(Boolean)
+    .filter((line) => line.replace(/<\/?[ibu]>/g, "").trim() !== "")
     .join("\n");
+}
+
+export type SubtitleCueSpan = {
+  text: string;
+  italic?: boolean;
+  bold?: boolean;
+  underline?: boolean;
+  lineBreak?: boolean;
+};
+
+/**
+ * Cue markup from {@link cleanCueText} as styled spans for React to render
+ * (no innerHTML). Unbalanced tags are tolerated; formatting carries across
+ * line breaks, as in multi-line italic cues.
+ */
+export function parseSubtitleCueSpans(markup: unknown): SubtitleCueSpan[] {
+  const input = String(markup ?? "");
+  const spans: SubtitleCueSpan[] = [];
+  let italic = 0;
+  let bold = 0;
+  let underline = 0;
+  const tokenRe = /<(\/?)([ibu])>|\n/g;
+  let last = 0;
+  const pushText = (chunk: string) => {
+    const text = decodeCueEntities(chunk);
+    if (!text) return;
+    spans.push({ text, italic: italic > 0, bold: bold > 0, underline: underline > 0 });
+  };
+  let match: RegExpExecArray | null;
+  while ((match = tokenRe.exec(input)) !== null) {
+    pushText(input.slice(last, match.index));
+    if (match[0] === "\n") {
+      spans.push({ text: "", lineBreak: true });
+    } else {
+      const delta = match[1] ? -1 : 1;
+      if (match[2] === "i") italic = Math.max(0, italic + delta);
+      else if (match[2] === "b") bold = Math.max(0, bold + delta);
+      else underline = Math.max(0, underline + delta);
+    }
+    last = tokenRe.lastIndex;
+  }
+  pushText(input.slice(last));
+  return spans;
+}
+
+/** Plain text of cue markup (for copy, search and accessibility). */
+export function cuePlainText(markup: unknown): string {
+  return parseSubtitleCueSpans(markup)
+    .map((span) => (span.lineBreak ? "\n" : span.text))
+    .join("");
 }
 
 /**

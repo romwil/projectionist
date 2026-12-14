@@ -37,6 +37,7 @@ import {
   createAutoStallTracker,
   formatQualityStepDownToast,
   nextLowerQualityStep,
+  autoStepAllowed,
   normalizeQualityMetadata,
   readAutoQualityPreference,
   writeAutoQualityPreference,
@@ -65,6 +66,7 @@ import {
   playbackSrcForSeek,
   playerStartPositionSec,
   playheadMsFromMedia,
+  stableDurationMs,
   runEndCardBackToExplore,
   runNextEpisodeEndCard,
   msFromScrubPct,
@@ -326,7 +328,9 @@ export default function LibraryPlayer({
   const autoQualityRef = useRef(autoQuality);
   autoQualityRef.current = autoQuality;
   const qualitySwitchingRef = useRef(false);
-  const autoSteppedDownRef = useRef(false);
+  // When Auto last stepped down (ms); 0 = not yet this session. Auto may keep
+  // stepping down rung by rung, at most once per AUTO_STEP_COOLDOWN_MS.
+  const autoSteppedDownRef = useRef(0);
   const stallTrackerRef = useRef(createAutoStallTracker());
   const recordAutoStallRef = useRef<() => void>(() => {});
   const [resumeOpen, setResumeOpen] = useState(false);
@@ -460,7 +464,7 @@ export default function LibraryPlayer({
     setQualitySwitching(false);
     setQualityError("");
     qualitySwitchingRef.current = false;
-    autoSteppedDownRef.current = false;
+    autoSteppedDownRef.current = 0;
     stallTrackerRef.current.reset();
   }
 
@@ -595,6 +599,45 @@ export default function LibraryPlayer({
   useEffect(() => {
     if (session?.engine) setActiveSub(-1);
   }, [session?.engine, session?.session_id]);
+
+  // Engine sessions carry their own WebVTT renditions (DEFAULT=YES in the
+  // master playlist), which Safari/iPad paints natively. When the member picks
+  // a soft track (overlay) or burn-in, silence the native renditions and keep
+  // them silenced, or both draw at once (one top, one bottom).
+  useEffect(() => {
+    // Only when another system draws captions; in "off" the engine's own
+    // renditions are the caption path and hls.js/the member control them.
+    const stacking = subPresentation.mode !== "off" && subPresentation.disableAllNative;
+    if (!session?.engine || !stacking) return undefined;
+    const video = videoRef.current;
+    if (!video) return undefined;
+    const silence = () => {
+      const hls = hlsRef.current;
+      if (hls && typeof hls.subtitleTrack === "number" && hls.subtitleTrack !== -1) {
+        hls.subtitleTrack = -1;
+      }
+      silenceNativeTextTracks(video);
+    };
+    silence();
+    const tracks = video.textTracks;
+    tracks?.addEventListener?.("addtrack", silence);
+    tracks?.addEventListener?.("change", silence);
+    video.addEventListener("loadedmetadata", silence);
+    video.addEventListener("playing", silence);
+    return () => {
+      tracks?.removeEventListener?.("addtrack", silence);
+      tracks?.removeEventListener?.("change", silence);
+      video.removeEventListener("loadedmetadata", silence);
+      video.removeEventListener("playing", silence);
+    };
+  }, [
+    session?.engine,
+    session?.session_id,
+    subPresentation.mode,
+    subPresentation.disableAllNative,
+    activeSub,
+    seekEpoch,
+  ]);
 
   useEffect(() => {
     if (session?.engine) return undefined;
@@ -1966,7 +2009,12 @@ export default function LibraryPlayer({
 
   const handleHlsError = useCallback(
     (data: any) => {
-      if (data?.details === "bufferStalledError") {
+      // A slow network shows up as fragment timeouts before the buffer stalls.
+      if (
+        data?.details === "bufferStalledError" ||
+        data?.details === "fragLoadTimeOut" ||
+        data?.details === "fragLoadError"
+      ) {
         recordAutoStallRef.current();
       }
       if (handleEngineHlsError(data)) return true;
@@ -2097,7 +2145,7 @@ export default function LibraryPlayer({
       return true;
     } catch (err) {
       if (fromAuto) {
-        autoSteppedDownRef.current = false;
+        autoSteppedDownRef.current = 0;
       }
       setQualityError(
         (err as any)?.message || "Could not change quality. Keeping current quality.",
@@ -2114,7 +2162,7 @@ export default function LibraryPlayer({
     const current = sessionRef.current;
     if (!current?.session_id || qualitySwitchingRef.current) return;
     setAutoQuality(false);
-    autoSteppedDownRef.current = false;
+    autoSteppedDownRef.current = 0;
     stallTrackerRef.current.reset();
     const currentQuality = String(current.quality?.current || "original").toLowerCase();
     if (currentQuality === qualityId) {
@@ -2129,7 +2177,7 @@ export default function LibraryPlayer({
     if (qualitySwitchingRef.current) return;
     writeAutoQualityPreference(true);
     setAutoQuality(true);
-    autoSteppedDownRef.current = false;
+    autoSteppedDownRef.current = 0;
     stallTrackerRef.current.reset();
     setQualityError("");
     const current = sessionRef.current;
@@ -2140,7 +2188,11 @@ export default function LibraryPlayer({
   }
 
   recordAutoStallRef.current = () => {
-    if (!autoQualityRef.current || autoSteppedDownRef.current || qualitySwitchingRef.current) {
+    if (
+      !autoQualityRef.current ||
+      !autoStepAllowed(autoSteppedDownRef.current) ||
+      qualitySwitchingRef.current
+    ) {
       return;
     }
     const current = sessionRef.current;
@@ -2163,7 +2215,8 @@ export default function LibraryPlayer({
     );
     const lower = nextLowerQualityStep(meta);
     if (!lower) return;
-    autoSteppedDownRef.current = true;
+    autoSteppedDownRef.current = Date.now();
+    stallTrackerRef.current.reset();
     void switchPlaybackQuality(lower.id, { fromAuto: true });
   };
 
@@ -3386,7 +3439,14 @@ export default function LibraryPlayer({
               }),
             );
           }
-          if (video.duration) setDurationMs(Math.round(video.duration * 1000));
+          setDurationMs((current) =>
+            stableDurationMs({
+              knownMs: sessionRef.current?.duration_ms,
+              mediaDurationSec: video.duration,
+              originMs: seekTimelineOriginRef.current,
+              currentMs: current,
+            }),
+          );
           const ranges = bufferedRanges(video);
           setBufferedEndS(ranges[ranges.length - 1]?.end || 0);
           if (!scrubbingRef.current && !holding) sendProgress("playing", video);

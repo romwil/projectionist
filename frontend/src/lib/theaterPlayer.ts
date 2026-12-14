@@ -1,8 +1,5 @@
-import type {JsonObject, LibraryItem, JsParam} from "../api/types";
-import {
-  classifyLiveStreamHealth,
-  stepLiveStreamHealthUi,
-} from "./liveChannels.js";
+import type { JsonObject, LibraryItem, JsParam } from "../api/types";
+import { classifyLiveStreamHealth, stepLiveStreamHealthUi } from "./liveChannels.js";
 import { WATCH_LONG_SKIP_SECONDS, WATCH_SKIP_SECONDS } from "./shortcutsKeymap";
 
 /** Shared in-app theater helpers — skip zones, resume, progress, HLS attach. */
@@ -34,7 +31,11 @@ export function libraryWatchPopoutPath(ratingKey: string) {
 }
 
 /** `rec` names the pick that surfaced this title (e.g. `chat:<message id>`); the server verifies it. */
-export function libraryWatchTo(ratingKey: string, fromLocation: JsParam = null, { rec = "" }: JsParam = {}) {
+export function libraryWatchTo(
+  ratingKey: string,
+  fromLocation: JsParam = null,
+  { rec = "" }: JsParam = {},
+) {
   const pathname = libraryWatchPath(ratingKey);
   if (!pathname) return null;
   const from =
@@ -90,7 +91,10 @@ export function dispatchPictureTap({ offsetY, height, togglePlayback, toggleOsd 
  * The pointerdown snapshot matters: the click's own mousemove can reveal the
  * bar before the gesture delay fires, and that follow-up must not hide it.
  */
-export function bottomThirdTapResult({ visibleAtPointerDown = false, idleMs = OSD_IDLE_MS }: JsParam = {}) {
+export function bottomThirdTapResult({
+  visibleAtPointerDown = false,
+  idleMs = OSD_IDLE_MS,
+}: JsParam = {}) {
   if (visibleAtPointerDown) return { effect: "hide", hideAfterMs: 0 };
   return { effect: "show", hideAfterMs: idleMs };
 }
@@ -213,13 +217,11 @@ export function createStageGesture({ onSingle, onDouble, delay = DOUBLE_TAP_MS }
  * Hold-to-2x: a press longer than the single-tap window must not pause on release.
  * Live TV must not call this — linear clock stays 1x.
  */
-export function holdToRateShouldCancelTap(
-  {
+export function holdToRateShouldCancelTap({
   downAtMs,
   upAtMs,
   delayMs = DOUBLE_TAP_MS,
-}: JsParam = {},
-) {
+}: JsParam = {}) {
   const down = Number(downAtMs);
   const up = Number(upAtMs);
   const delay = Number(delayMs);
@@ -263,16 +265,14 @@ export function stepLibraryBufferingUi(state: JsParam, input: JsParam) {
  * Hide when a current frame is present and we are no longer waiting.
  * Seek-fail copy owns the stage — do not fight it.
  */
-export function shouldShowLibraryBufferingChip(
-  {
+export function shouldShowLibraryBufferingChip({
   displayedHealth = "ok",
   hasError = false,
   seekFailed = false,
   readyState = 0,
   videoWidth = 0,
   waiting = false,
-}: JsParam = {},
-) {
+}: JsParam = {}) {
   if (hasError || seekFailed) return false;
   if (displayedHealth !== "buffering" && displayedHealth !== "stalled") return false;
   if (!waiting && Number(readyState) >= 2 && Number(videoWidth) > 0) return false;
@@ -419,7 +419,9 @@ export function createScrubCommit({ onCommit, quietMs = 180, lostEndMs = 700 }: 
 export function canLocalSeekTo(video: JsParam, offsetSeconds: unknown) {
   const target = Number(offsetSeconds);
   if (!video || !Number.isFinite(target)) return false;
-  return bufferedRanges(video).some((range) => target >= (range as JsParam).start && target <= (range as JsParam).end);
+  return bufferedRanges(video).some(
+    (range) => target >= (range as JsParam).start && target <= (range as JsParam).end,
+  );
 }
 
 /**
@@ -444,13 +446,11 @@ export function playbackSrcForSeek(streamUrl: JsParam, seekEpoch = 0) {
  * frame (HAVE_CURRENT_DATA and a non-zero video width) may be shown.
  * Outside a seek hold the picture is always presentable.
  */
-export function shouldRevealPlaybackPicture(
-  {
+export function shouldRevealPlaybackPicture({
   holdingSeek = false,
   readyState = 0,
   videoWidth = 0,
-}: JsParam = {},
-) {
+}: JsParam = {}) {
   if (!holdingSeek) return true;
   const ready = Number(readyState);
   const width = Number(videoWidth);
@@ -541,7 +541,13 @@ export function dispatchLibraryPlayKey(
 ) {
   if (!event || isPlayShortcutBlockedTarget(event.target)) return false;
   const action = theaterKeyAction(event.key);
-  if (action !== "toggle" && action !== "skipBack" && action !== "skipForward" && action !== "fullscreen") return false;
+  if (
+    action !== "toggle" &&
+    action !== "skipBack" &&
+    action !== "skipForward" &&
+    action !== "fullscreen"
+  )
+    return false;
   event.preventDefault?.();
   if (event.repeat && action === "toggle") return true;
   if (action === "toggle") togglePlayback?.();
@@ -633,7 +639,10 @@ export function isIosSafariUserAgent(userAgent = "", { maxTouchPoints }: JsParam
  * iOS Safari does not fullscreen a div the way desktop does. Use the media
  * element's webkitEnterFullscreen when the UA and the video both support it.
  */
-export function shouldUseWebkitVideoFullscreen(video: JsParam, { userAgent, maxTouchPoints }: JsParam = {}) {
+export function shouldUseWebkitVideoFullscreen(
+  video: JsParam,
+  { userAgent, maxTouchPoints }: JsParam = {},
+) {
   if (!video || typeof video.webkitEnterFullscreen !== "function") return false;
   if (video.webkitSupportsFullscreen === false) return false;
   const ua = userAgent ?? (typeof navigator !== "undefined" ? navigator.userAgent : "");
@@ -659,8 +668,14 @@ function exitWebkitVideoFullscreen(video: JsParam) {
  * last fallback when neither API exists.
  * @returns {"exit"|"enter"|"webkit"|"immersive"|"noop"}
  */
-export function toggleTheaterFullscreen(root: JsParam,
-  { immersiveClass = "theater-player--immersive", video = null, userAgent, maxTouchPoints }: JsParam = {},
+export function toggleTheaterFullscreen(
+  root: JsParam,
+  {
+    immersiveClass = "theater-player--immersive",
+    video = null,
+    userAgent,
+    maxTouchPoints,
+  }: JsParam = {},
 ) {
   if (!root && !video) return "noop";
   const hasDocument = typeof document !== "undefined";
@@ -764,7 +779,11 @@ export function nextEpisodeEndCardAction(next: JsParam, currentRatingKey = "") {
  * Run the end-card Next Episode control.
  * Plays via `navigate(watchPath)` or surfaces `onMessage` when playback cannot start.
  */
-export function runNextEpisodeEndCard(next: JsParam, currentRatingKey = "", { navigate, onMessage }: JsParam = {}) {
+export function runNextEpisodeEndCard(
+  next: JsParam,
+  currentRatingKey = "",
+  { navigate, onMessage }: JsParam = {},
+) {
   const decision = nextEpisodeEndCardAction(next, currentRatingKey);
   if (decision.action === "play") {
     if (typeof navigate === "function") navigate(decision.path);
@@ -784,4 +803,24 @@ export const EXPLORE_PATH = "/explore";
 export function runEndCardBackToExplore({ navigate }: JsParam = {}) {
   if (typeof navigate === "function") navigate(EXPLORE_PATH);
   return { action: "explore", path: EXPLORE_PATH };
+}
+
+/**
+ * Title length for the scrubber. The session's `duration_ms` (the library's
+ * runtime) wins: an engine/Plex HLS EVENT playlist reports only what has been
+ * produced so far, so `video.duration` grows during playback. Without a known
+ * runtime, take the media duration (plus the seek origin) but never shrink.
+ */
+export function stableDurationMs({
+  knownMs = 0,
+  mediaDurationSec = Number.NaN,
+  originMs = 0,
+  currentMs = 0,
+}: JsParam = {}) {
+  const known = Number(knownMs) || 0;
+  if (known > 0) return known;
+  const media = Number(mediaDurationSec);
+  if (!Number.isFinite(media) || media <= 0) return Number(currentMs) || 0;
+  const fromMedia = Math.round(media * 1000) + Math.max(0, Number(originMs) || 0);
+  return Math.max(Number(currentMs) || 0, fromMedia);
 }

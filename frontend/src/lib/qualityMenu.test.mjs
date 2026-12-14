@@ -113,3 +113,28 @@ test("isCellularPhoneConnection and Auto preference persistence", () => {
     assert.equal(readAutoQualityPreference({ phone: true, connection: { type: "cellular" } }), false);
   });
 });
+
+test("normalizeQualityMetadata reads the server's steps/source keys", async () => {
+  const { normalizeQualityMetadata, nextLowerQualityStep } = await import("./qualityMenu.ts");
+  const meta = normalizeQualityMetadata({
+    current: "original",
+    source: "1080p · SDR",
+    delivery: "remux",
+    steps: [
+      { id: "original", label: "Original" },
+      { id: "1080p", label: "1080p · 8 Mbps", short_label: "1080p" },
+      { id: "720p", label: "720p · 4 Mbps", short_label: "720p" },
+    ],
+  });
+  assert.deepEqual(meta.available.map((s) => s.id), ["original", "1080p", "720p"]);
+  assert.equal(meta.source_summary, "1080p · SDR");
+  assert.equal(nextLowerQualityStep(meta)?.id, "1080p");
+  assert.equal(nextLowerQualityStep({ ...meta, current: "1080p" })?.id, "720p");
+});
+
+test("autoStepAllowed enforces the cooldown between Auto step-downs", async () => {
+  const { autoStepAllowed, AUTO_STEP_COOLDOWN_MS } = await import("./qualityMenu.ts");
+  assert.equal(autoStepAllowed(0, 1_000), true);
+  assert.equal(autoStepAllowed(1_000, 1_000 + AUTO_STEP_COOLDOWN_MS - 1), false);
+  assert.equal(autoStepAllowed(1_000, 1_000 + AUTO_STEP_COOLDOWN_MS), true);
+});

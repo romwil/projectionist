@@ -100,9 +100,14 @@ export function normalizeQualityMetadata(
   if (raw && typeof raw === "object") {
     const obj = raw as Record<string, unknown>;
     const current = String(obj.current || "original").trim().toLowerCase() || "original";
-    const sourceSummary = String(obj.source_summary || "").trim();
+    // Server sends `steps`/`source` (and, since 1.53.2, `available`/`source_summary` too).
+    const sourceSummary = String(obj.source_summary || obj.source || "").trim();
     const delivery = String(obj.delivery || fallbackDelivery || "remux").trim().toLowerCase();
-    const availableRaw = Array.isArray(obj.available) ? obj.available : [];
+    const availableRaw = Array.isArray(obj.available)
+      ? obj.available
+      : Array.isArray(obj.steps)
+        ? obj.steps
+        : [];
     const available: PlaybackQualityStep[] = availableRaw
       .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
       .map((item) => {
@@ -171,6 +176,14 @@ export function nextLowerQualityStep(
   const idx = meta.available.findIndex((step) => step.id === meta.current);
   if (idx < 0 || idx + 1 >= meta.available.length) return null;
   return meta.available[idx + 1] || null;
+}
+
+/** Minimum gap between two Auto step-downs, so a new rung gets a chance to settle. */
+export const AUTO_STEP_COOLDOWN_MS = 30_000;
+
+/** True when Auto may step down again (never stepped, or the cooldown has passed). */
+export function autoStepAllowed(lastStepAtMs: number, nowMs: number = Date.now()): boolean {
+  return !lastStepAtMs || nowMs - lastStepAtMs >= AUTO_STEP_COOLDOWN_MS;
 }
 
 /** Short label for the Auto step-down toast, e.g. "Lowered to 720p to keep playing". */

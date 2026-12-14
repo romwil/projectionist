@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { WATCH_LONG_SKIP_SECONDS, WATCH_SKIP_SECONDS } from "./shortcutsKeymap";
 import {
+  stableDurationMs,
   HOLD_PLAYBACK_RATE,
   OSD_IDLE_MS,
   RESUME_THRESHOLD_MS,
@@ -1136,4 +1137,17 @@ test("an engine first-frame fallback to Plex keeps Start over (no jump to the ol
     /startLibraryPlayback\(key, \{\s*startOver: !\(Number\(current\.view_offset_ms\) > 0\),/,
   );
   assert.doesNotMatch(body, /startOver: false/);
+});
+
+test("stableDurationMs keeps the title's runtime while an EVENT playlist grows", () => {
+  const runtime = 5_400_000;
+  assert.equal(stableDurationMs({ knownMs: runtime, mediaDurationSec: 780 }), runtime);
+  assert.equal(stableDurationMs({ knownMs: runtime, mediaDurationSec: 1200 }), runtime);
+});
+
+test("stableDurationMs falls back to media duration, never shrinking, with the seek origin", () => {
+  assert.equal(stableDurationMs({ mediaDurationSec: 600 }), 600_000);
+  assert.equal(stableDurationMs({ mediaDurationSec: 300, currentMs: 600_000 }), 600_000);
+  assert.equal(stableDurationMs({ mediaDurationSec: 600, originMs: 1_200_000 }), 1_800_000);
+  assert.equal(stableDurationMs({ mediaDurationSec: Infinity, currentMs: 42 }), 42);
 });
