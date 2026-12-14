@@ -1153,6 +1153,12 @@ export interface CuratedListItem {
   rating_key?: string | null;
   in_library?: boolean;
   content_rating?: string;
+  /** Course module this title belongs to (consecutive items share one). */
+  group_title?: string;
+  group_subtitle?: string;
+  /** The requesting member's own progress (enriched lists only). */
+  watch_state?: "watched" | "in_progress" | "unwatched" | string;
+  view_offset_ms?: number;
 }
 
 export interface CuratedList {
@@ -1176,6 +1182,10 @@ export interface CuratedList {
   updated_at?: number;
   item_count?: number;
   items?: CuratedListItem[];
+  /** The requesting member's progress through the list. */
+  watched_count?: number;
+  studied_count?: number;
+  next_item_id?: string | null;
 }
 
 export async function listCuratedLists(params: { source?: string } = {}) {
