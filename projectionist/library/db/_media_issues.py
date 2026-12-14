@@ -192,6 +192,8 @@ class MediaIssuesMixin:
             "library_item_id": library_item_id,
             "position": int(row["position"] or 0),
             "note": str(row["note"] or "") if "note" in keys else "",
+            "group_title": str(row["group_title"] or "") if "group_title" in keys else "",
+            "group_subtitle": str(row["group_subtitle"] or "") if "group_subtitle" in keys else "",
             "added_by_user_id": added_by_user_id,
             "created_at": float(row["created_at"]),
         }
