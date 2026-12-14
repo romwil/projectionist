@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   createCuratedList,
   listCuratedLists,
@@ -13,11 +13,13 @@ import AppShell from "../layouts/AppShell";
 import { libraryShelvesDetailPath } from "../lib/libraryTabs.js";
 import {
   filterListsBySource,
+  formatCourseProgress,
   formatListCardSubtitle,
   LIST_SOURCE_FILTERS,
   listPreviewPosters,
   type ListSourceFilter,
 } from "../lib/listsFormat";
+import { libraryWatchTo } from "../lib/theaterPlayer.js";
 import { titleDetailPath } from "../lib/titleLinks.js";
 import { toast } from "../lib/toast";
 
@@ -63,6 +65,7 @@ export default function ListsPage({
   onCountsChange,
 }: ListsPageProps) {
   const navigate = useNavigate();
+  const location = useLocation();
   const { isOwner } = useAuthGate();
   const [filter, setFilter] = useState<ListSourceFilter>("all");
   const [lists, setLists] = useState<CuratedList[]>([]);
@@ -248,6 +251,8 @@ export default function ListsPage({
                       ? "Nobody in your household has shared a list with you yet."
                       : filter === "curator"
                         ? "No curator lists saved yet."
+                        : filter === "courses"
+                          ? "No courses yet. Ask the Curator to build one around a director, a genre or a question."
                         : "You haven't created any lists yet."}
                 </span>
                 {filter === "all" || filter === "mine" ? (
@@ -265,18 +270,47 @@ export default function ListsPage({
               </div>
             ) : (
               <div className="ls-grid" data-testid="lists-card-grid">
-                {filteredLists.map((list) => (
-                  <Link
-                    key={list.id}
-                    to={libraryShelvesDetailPath(list.id)}
-                    className="ls-card"
-                    data-testid={`list-card-${list.id}`}
-                  >
-                    <PosterStack list={list} />
-                    <h3 className="ls-card-title">{list.name}</h3>
-                    <p className="ls-card-meta">{formatListCardSubtitle(list)}</p>
-                  </Link>
-                ))}
+                {filteredLists.map((list) => {
+                  const courseProgress = formatCourseProgress(list);
+                  const next = list.list_kind === "course" ? list.next_item : null;
+                  const continueTo =
+                    next?.rating_key && next.in_library !== false
+                      ? libraryWatchTo(String(next.rating_key), location)
+                      : null;
+                  return (
+                    <div key={list.id} className="ls-card-wrap">
+                      <Link
+                        to={libraryShelvesDetailPath(list.id)}
+                        className="ls-card"
+                        data-testid={`list-card-${list.id}`}
+                      >
+                        <PosterStack list={list} />
+                        <h3 className="ls-card-title">{list.name}</h3>
+                        <p className="ls-card-meta">{formatListCardSubtitle(list)}</p>
+                        {courseProgress ? (
+                          <p className="ls-card-meta ls-card-progress" data-testid="list-card-course-progress">
+                            {courseProgress}
+                          </p>
+                        ) : null}
+                      </Link>
+                      {continueTo ? (
+                        <Link
+                          to={continueTo}
+                          className="ls-btn ls-btn-sm ls-card-continue"
+                          data-testid="list-card-course-continue"
+                          aria-label={`Continue ${list.name}: ${next?.title || ""}`}
+                        >
+                          <span className="material-symbols-outlined" aria-hidden="true">
+                            play_arrow
+                          </span>
+                          {Number(list.watched_count || 0) > 0 || Number(list.in_progress_count || 0) > 0
+                            ? "Continue"
+                            : "Start"}
+                        </Link>
+                      ) : null}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

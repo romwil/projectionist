@@ -134,6 +134,16 @@ class CourseProgressTests(_Base):
         self.assertEqual(mine["next_item_id"], mine["items"][1]["id"])
         self.assertEqual(mine["items"][1]["view_offset_ms"], 600_000)
 
+        # The list index (no items) still carries the next title for Continue.
+        raw = self.db.get_curated_list_by_id(list_id, include_items=True)
+        index = enrich_curated_lists(self.db, [raw], user=SimpleNamespace(id="m1", role="member"),
+                                     settings=MULTI, include_items=False)[0]
+        self.assertNotIn("items", index)
+        self.assertEqual(index["next_item"]["id"], mine["items"][1]["id"])
+        self.assertEqual(index["next_item"]["rating_key"], "rk-b")
+        self.assertEqual(index["next_item"]["watch_state"], "in_progress")
+        self.assertEqual(index["next_item"]["view_offset_ms"], 600_000)
+
         raw = self.db.get_curated_list_by_id(list_id, include_items=True)
         theirs = enrich_curated_lists(self.db, [raw], user=SimpleNamespace(id="m2", role="member"),
                                       settings=MULTI, include_items=True)[0]
