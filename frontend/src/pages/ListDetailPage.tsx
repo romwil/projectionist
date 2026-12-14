@@ -12,18 +12,36 @@ import {
   addCuratedListItem,
   deleteCuratedList,
   deleteCuratedListItem,
+  getCourseSyllabus,
   getCuratedList,
   listHouseholdPeers,
   queryLibrary,
   reorderCuratedListItems,
   shareCuratedList,
+  startCourseSyllabus,
   unshareCuratedList,
   updateCuratedList,
   updateCuratedListItem,
+  updateSyllabusSession,
   type CuratedList,
   type CuratedListItem,
 } from "../api/client";
 import ConfirmModal from "../components/ConfirmModal";
+import MessageText from "../components/MessageText";
+import {
+  chatPrefillHref,
+  courseNeedsOrganizing,
+  courseProgress,
+  discussCoursePrompt,
+  groupCourseModules,
+  isInProgress,
+  isWatched,
+  nextCourseItem,
+  organizeCoursePrompt,
+  sessionForModule,
+  type CourseModule,
+  type SyllabusSessionLike,
+} from "../lib/courseView";
 import AppShell from "../layouts/AppShell";
 import { libraryShelvesDetailPath } from "../lib/libraryTabs.js";
 import {
@@ -140,6 +158,23 @@ export default function ListDetailPage({ listId: propListId }: { listId?: string
     void loadList();
   }, [loadList]);
 
+  // Course study sessions (one per module), for Mark studied.
+  const [studySessions, setStudySessions] = useState<SyllabusSessionLike[]>([]);
+  const [studyBusyKey, setStudyBusyKey] = useState("");
+  const courseListId = list?.list_kind === "course" ? list.id : "";
+  useEffect(() => {
+    if (!courseListId) return undefined;
+    let cancelled = false;
+    getCourseSyllabus(courseListId)
+      .then((res) => {
+        if (!cancelled) setStudySessions(Array.isArray(res?.sessions) ? (res.sessions as SyllabusSessionLike[]) : []);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [courseListId]);
+
   // Escape key handling for modals
   useEffect(() => {
     if (!shareOpen && !addOpen && !editOpen) return;
@@ -237,6 +272,41 @@ export default function ListDetailPage({ listId: propListId }: { listId?: string
     if (updated.id && updated.id !== listId) {
       toast({ text: copyMessage || "Saved as your own copy", tone: "success" });
       navigate(libraryShelvesDetailPath(updated.id), { replace: true });
+    }
+  }
+
+  const isCourse = list?.list_kind === "course";
+  const courseModules = useMemo(() => (isCourse ? groupCourseModules(items) : []), [isCourse, items]);
+  const progress = useMemo(() => (list && isCourse ? courseProgress(list, items) : null), [list, isCourse, items]);
+  const continueItem = useMemo(() => (list && isCourse ? nextCourseItem(list, items) : null), [list, isCourse, items]);
+
+  function playItem(item: CuratedListItem) {
+    if (!item.rating_key) return;
+    const to = libraryWatchTo(String(item.rating_key), location);
+    if (to) navigate(to);
+  }
+
+  async function handleMarkStudied(module: CourseModule) {
+    if (!list || studyBusyKey) return;
+    setStudyBusyKey(module.key);
+    try {
+      let sessions = studySessions;
+      let session = sessionForModule(module, sessions);
+      if (!session) {
+        const built = await startCourseSyllabus(list.id);
+        sessions = Array.isArray(built?.sessions) ? (built.sessions as SyllabusSessionLike[]) : [];
+        session = sessionForModule(module, sessions);
+      }
+      if (!session) throw new Error("This module has no study session yet.");
+      const done = !session.completed_at;
+      await updateSyllabusSession(session.id, { completed: done });
+      const stamp = done ? Date.now() / 1000 : null;
+      setStudySessions(sessions.map((entry) => (entry.id === session?.id ? { ...entry, completed_at: stamp } : entry)));
+      toast({ tone: "success", text: done ? "Marked studied" : "Marked not studied" });
+    } catch (err) {
+      toast({ tone: "error", text: (err as { message?: string })?.message || "Could not update this module." });
+    } finally {
+      setStudyBusyKey("");
     }
   }
 
@@ -463,6 +533,210 @@ export default function ListDetailPage({ listId: propListId }: { listId?: string
     return map;
   }, [list?.shared_with]);
 
+  function renderRow(item: CuratedListItem, idx: number) {
+    const href = titleDetailPath(item as any);
+    const metaBits = [
+      item.year ? String(item.year) : "",
+      item.runtime_min ? `${item.runtime_min}m` : "",
+      item.in_library === false ? "Not in library" : "",
+    ].filter(Boolean);
+    const isEditingNote = editingNoteId === item.id;
+    const rowClass = [
+      "ld-row",
+      dragIndex === idx ? "is-dragging" : "",
+      dragOverIndex === idx && dragIndex !== idx ? "is-drag-over" : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+
+    return (
+      <li
+        key={item.id}
+        className={rowClass}
+        data-testid="list-detail-row"
+        data-item-id={item.id}
+        draggable={canEdit && !isEditingNote}
+        onDragStart={(e) => onRowDragStart(e, idx)}
+        onDragOver={(e) => onRowDragOver(e, idx)}
+        onDrop={(e) => onRowDrop(e, idx)}
+        onDragEnd={onRowDragEnd}
+      >
+        <span className="ld-num" aria-hidden="true">
+          {idx + 1}
+        </span>
+
+        <div className="ld-thumb" aria-hidden="true">
+          {item.poster_url ? (
+            <img src={item.poster_url} alt="" loading="lazy" />
+          ) : (
+            <span>{(item.title || "?").charAt(0).toUpperCase()}</span>
+          )}
+        </div>
+
+        <div className="ld-row-main">
+          {href && href !== "/library" ? (
+            <Link to={href} className="ld-item-title">
+              {item.title}
+            </Link>
+          ) : (
+            <span className="ld-item-title">{item.title}</span>
+          )}
+          {metaBits.length > 0 || (isCourse && (isWatched(item) || isInProgress(item))) ? (
+            <div className="ld-item-meta">
+              {isCourse && isWatched(item) ? (
+                <span className="course-mark is-watched" data-testid="course-item-watched">
+                  <span className="material-symbols-outlined" aria-hidden="true">
+                    check_circle
+                  </span>
+                  Watched
+                </span>
+              ) : isCourse && isInProgress(item) ? (
+                <span className="course-mark is-progress" data-testid="course-item-in-progress">
+                  <span className="material-symbols-outlined" aria-hidden="true">
+                    timelapse
+                  </span>
+                  In progress
+                </span>
+              ) : null}
+              {metaBits.join(" · ")}
+            </div>
+          ) : null}
+
+          {isEditingNote ? (
+            <form
+              className="ld-note-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleSaveNote(item);
+              }}
+            >
+              <input
+                type="text"
+                className="ld-note-input"
+                aria-label={`Note for ${item.title}`}
+                placeholder="Add a short note about this pick"
+                maxLength={240}
+                value={noteDraft}
+                onChange={(e) => setNoteDraft(e.target.value)}
+                autoFocus
+              />
+              <button type="submit" className="ls-btn ls-btn-sm ls-btn-primary" disabled={busy}>
+                Save
+              </button>
+              <button
+                type="button"
+                className="ls-btn ls-btn-sm"
+                onClick={() => {
+                  setEditingNoteId(null);
+                  setNoteDraft("");
+                }}
+              >
+                Cancel
+              </button>
+            </form>
+          ) : item.note && isCourse ? (
+            <div className="ld-item-note course-note" data-testid="course-item-note">
+              <MessageText content={item.note} markdown className="message-text course-note-text" />
+            </div>
+          ) : item.note ? (
+            <p className="ld-item-note">
+              “{item.note}”
+              {item.added_by_name ? (
+                <span className="ld-item-note-author">— {item.added_by_name}</span>
+              ) : null}
+            </p>
+          ) : null}
+        </div>
+
+        {isCourse ? (
+          <div className="course-row-actions">
+            {item.rating_key && item.in_library !== false ? (
+              <button
+                type="button"
+                className="ls-btn ls-btn-sm"
+                onClick={() => playItem(item)}
+                data-testid="course-item-play"
+              >
+                <span className="material-symbols-outlined" aria-hidden="true">
+                  play_arrow
+                </span>
+                {isInProgress(item) ? "Resume" : "Play"}
+              </button>
+            ) : null}
+            <Link
+              to={chatPrefillHref(discussCoursePrompt(list as CuratedList, item))}
+              className="ls-btn ls-btn-sm"
+              data-testid="course-item-discuss"
+            >
+              <span className="material-symbols-outlined" aria-hidden="true">
+                forum
+              </span>
+              Discuss
+            </Link>
+          </div>
+        ) : null}
+
+        {canEdit ? (
+          <div className="ld-row-controls" data-testid="list-row-controls">
+            <span className="ld-drag-handle" aria-hidden="true" title="Drag to reorder">
+              <span className="material-symbols-outlined">drag_indicator</span>
+            </span>
+            <button
+              type="button"
+              className="ld-icon-btn"
+              disabled={idx === 0 || busy}
+              aria-label={`Move ${item.title} up`}
+              data-testid="list-move-up"
+              onClick={() => handleMove(idx, idx - 1)}
+            >
+              <span className="material-symbols-outlined" aria-hidden="true">
+                keyboard_arrow_up
+              </span>
+            </button>
+            <button
+              type="button"
+              className="ld-icon-btn"
+              disabled={idx === items.length - 1 || busy}
+              aria-label={`Move ${item.title} down`}
+              data-testid="list-move-down"
+              onClick={() => handleMove(idx, idx + 1)}
+            >
+              <span className="material-symbols-outlined" aria-hidden="true">
+                keyboard_arrow_down
+              </span>
+            </button>
+            <button
+              type="button"
+              className="ld-icon-btn"
+              disabled={busy}
+              aria-label={`Edit note for ${item.title}`}
+              onClick={() => {
+                setEditingNoteId(item.id);
+                setNoteDraft(item.note || "");
+              }}
+            >
+              <span className="material-symbols-outlined" aria-hidden="true">
+                edit_note
+              </span>
+            </button>
+            <button
+              type="button"
+              className="ld-icon-btn is-danger"
+              disabled={busy}
+              aria-label={`Remove ${item.title} from list`}
+              data-testid="list-remove-item"
+              onClick={() => void handleRemoveItem(item)}
+            >
+              <span className="material-symbols-outlined" aria-hidden="true">
+                close
+              </span>
+            </button>
+          </div>
+        ) : null}
+      </li>
+    );
+  }
+
   return (
     <AppShell className="app-root" testId="list-detail-page" variant="topbar" mainLandmark>
       <div className="ld-page">
@@ -515,6 +789,41 @@ export default function ListDetailPage({ listId: propListId }: { listId?: string
                 )}
               </p>
 
+              {isCourse && progress && progress.total > 0 ? (
+                <div className="course-progress" data-testid="course-progress">
+                  <div
+                    className="course-progress-bar"
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={progress.total}
+                    aria-valuenow={progress.watched}
+                    aria-label="Course progress"
+                  >
+                    <span style={{ width: `${progress.pct}%` }} />
+                  </div>
+                  <span className="course-progress-label">
+                    {progress.watched} of {progress.total} watched
+                  </span>
+                </div>
+              ) : null}
+
+              {isCourse && continueItem ? (
+                <button
+                  type="button"
+                  className="ls-btn ls-btn-primary course-continue"
+                  onClick={() => playItem(continueItem)}
+                  data-testid="course-continue"
+                >
+                  <span className="material-symbols-outlined" aria-hidden="true">
+                    play_circle
+                  </span>
+                  <span>
+                    {progress && progress.watched > 0 ? "Continue course" : "Start course"}
+                    <small className="course-continue-next">{continueItem.title}</small>
+                  </span>
+                </button>
+              ) : null}
+
               <div className="ld-actions">
                 <button
                   type="button"
@@ -526,7 +835,7 @@ export default function ListDetailPage({ listId: propListId }: { listId?: string
                   <span className="material-symbols-outlined" aria-hidden="true">
                     play_arrow
                   </span>
-                  Play in order
+                  {isCourse ? "Play from start" : "Play in order"}
                 </button>
 
                 <button
@@ -637,160 +946,61 @@ export default function ListDetailPage({ listId: propListId }: { listId?: string
                   ) : null}
                 </div>
               ) : (
-                <ol className="ld-rows" data-testid="list-detail-rows">
-                  {items.map((item, idx) => {
-                    const href = titleDetailPath(item as any);
-                    const metaBits = [
-                      item.year ? String(item.year) : "",
-                      item.runtime_min ? `${item.runtime_min}m` : "",
-                      item.in_library === false ? "Not in library" : "",
-                    ].filter(Boolean);
-                    const isEditingNote = editingNoteId === item.id;
-                    const rowClass = [
-                      "ld-row",
-                      dragIndex === idx ? "is-dragging" : "",
-                      dragOverIndex === idx && dragIndex !== idx ? "is-drag-over" : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" ");
-
-                    return (
-                      <li
-                        key={item.id}
-                        className={rowClass}
-                        data-testid="list-detail-row"
-                        data-item-id={item.id}
-                        draggable={canEdit && !isEditingNote}
-                        onDragStart={(e) => onRowDragStart(e, idx)}
-                        onDragOver={(e) => onRowDragOver(e, idx)}
-                        onDrop={(e) => onRowDrop(e, idx)}
-                        onDragEnd={onRowDragEnd}
-                      >
-                        <span className="ld-num" aria-hidden="true">
-                          {idx + 1}
-                        </span>
-
-                        <div className="ld-thumb" aria-hidden="true">
-                          {item.poster_url ? (
-                            <img src={item.poster_url} alt="" loading="lazy" />
-                          ) : (
-                            <span>{(item.title || "?").charAt(0).toUpperCase()}</span>
-                          )}
-                        </div>
-
-                        <div className="ld-row-main">
-                          {href && href !== "/library" ? (
-                            <Link to={href} className="ld-item-title">
-                              {item.title}
-                            </Link>
-                          ) : (
-                            <span className="ld-item-title">{item.title}</span>
-                          )}
-                          {metaBits.length > 0 ? <div className="ld-item-meta">{metaBits.join(" · ")}</div> : null}
-
-                          {isEditingNote ? (
-                            <form
-                              className="ld-note-form"
-                              onSubmit={(e) => {
-                                e.preventDefault();
-                                void handleSaveNote(item);
-                              }}
-                            >
-                              <input
-                                type="text"
-                                className="ld-note-input"
-                                aria-label={`Note for ${item.title}`}
-                                placeholder="Add a short note about this pick"
-                                maxLength={240}
-                                value={noteDraft}
-                                onChange={(e) => setNoteDraft(e.target.value)}
-                                autoFocus
-                              />
-                              <button type="submit" className="ls-btn ls-btn-sm ls-btn-primary" disabled={busy}>
-                                Save
-                              </button>
+                isCourse ? (
+                  <div className="course-modules" data-testid="list-detail-rows">
+                    {courseNeedsOrganizing(items) ? (
+                      <div className="course-organize" data-testid="course-organize">
+                        <span>This course has no modules or notes yet.</span>
+                        <Link
+                          to={chatPrefillHref(organizeCoursePrompt(list))}
+                          className="ls-btn ls-btn-sm"
+                          data-testid="course-organize-link"
+                        >
+                          Ask the Curator to organize this course
+                        </Link>
+                      </div>
+                    ) : null}
+                    {courseModules.map((module) => {
+                      const session = sessionForModule(module, studySessions);
+                      const studied = Boolean(session?.completed_at);
+                      return (
+                        <section key={module.key} className="course-module" data-testid="course-module">
+                          {module.title ? (
+                            <header className="course-module-head">
+                              <div>
+                                <h3 className="course-module-title">{module.title}</h3>
+                                {module.subtitle ? <p className="course-module-sub">{module.subtitle}</p> : null}
+                              </div>
+                              <span className="course-module-count" data-testid="course-module-count">
+                                {module.watched} of {module.items.length} watched
+                              </span>
                               <button
                                 type="button"
-                                className="ls-btn ls-btn-sm"
-                                onClick={() => {
-                                  setEditingNoteId(null);
-                                  setNoteDraft("");
-                                }}
+                                className={`ls-btn ls-btn-sm${studied ? " is-on" : ""}`}
+                                aria-pressed={studied}
+                                disabled={studyBusyKey === module.key}
+                                onClick={() => void handleMarkStudied(module)}
+                                data-testid="course-mark-studied"
                               >
-                                Cancel
+                                <span className="material-symbols-outlined" aria-hidden="true">
+                                  {studied ? "task_alt" : "school"}
+                                </span>
+                                {studied ? "Studied" : "Mark studied"}
                               </button>
-                            </form>
-                          ) : item.note ? (
-                            <p className="ld-item-note">
-                              “{item.note}”
-                              {item.added_by_name ? (
-                                <span className="ld-item-note-author">— {item.added_by_name}</span>
-                              ) : null}
-                            </p>
+                            </header>
                           ) : null}
-                        </div>
-
-                        {canEdit ? (
-                          <div className="ld-row-controls" data-testid="list-row-controls">
-                            <span className="ld-drag-handle" aria-hidden="true" title="Drag to reorder">
-                              <span className="material-symbols-outlined">drag_indicator</span>
-                            </span>
-                            <button
-                              type="button"
-                              className="ld-icon-btn"
-                              disabled={idx === 0 || busy}
-                              aria-label={`Move ${item.title} up`}
-                              data-testid="list-move-up"
-                              onClick={() => handleMove(idx, idx - 1)}
-                            >
-                              <span className="material-symbols-outlined" aria-hidden="true">
-                                keyboard_arrow_up
-                              </span>
-                            </button>
-                            <button
-                              type="button"
-                              className="ld-icon-btn"
-                              disabled={idx === items.length - 1 || busy}
-                              aria-label={`Move ${item.title} down`}
-                              data-testid="list-move-down"
-                              onClick={() => handleMove(idx, idx + 1)}
-                            >
-                              <span className="material-symbols-outlined" aria-hidden="true">
-                                keyboard_arrow_down
-                              </span>
-                            </button>
-                            <button
-                              type="button"
-                              className="ld-icon-btn"
-                              disabled={busy}
-                              aria-label={`Edit note for ${item.title}`}
-                              onClick={() => {
-                                setEditingNoteId(item.id);
-                                setNoteDraft(item.note || "");
-                              }}
-                            >
-                              <span className="material-symbols-outlined" aria-hidden="true">
-                                edit_note
-                              </span>
-                            </button>
-                            <button
-                              type="button"
-                              className="ld-icon-btn is-danger"
-                              disabled={busy}
-                              aria-label={`Remove ${item.title} from list`}
-                              data-testid="list-remove-item"
-                              onClick={() => void handleRemoveItem(item)}
-                            >
-                              <span className="material-symbols-outlined" aria-hidden="true">
-                                close
-                              </span>
-                            </button>
-                          </div>
-                        ) : null}
-                      </li>
-                    );
-                  })}
-                </ol>
+                          <ol className="ld-rows">
+                            {module.items.map((item, offset) => renderRow(item, module.startIndex + offset))}
+                          </ol>
+                        </section>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <ol className="ld-rows" data-testid="list-detail-rows">
+                    {items.map((item, idx) => renderRow(item, idx))}
+                  </ol>
+                )
               )}
             </section>
           </div>

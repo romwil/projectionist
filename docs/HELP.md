@@ -763,6 +763,13 @@ Any curated list can become a members-visible **collection**, and an ordered **c
 - Create or open a list under **Lists**, set its kind to **course** if you want an ordered sequence, and use the owner **Course authoring** panel to reorder items and add a per-step note.
 - Toggle **Publish** to make it visible to members under **Collections**; toggle it off to make it private again.
 
+**Taking a course.** Open a course from **Lists** (your own, or one the household published):
+
+- Titles are grouped into **modules**. Each module shows how many you've watched and a **Mark studied** button for when you've worked through it.
+- Each title shows **Watched** or **In progress** from your own watch history (nobody else's), its note in full, **Play** or **Resume**, and **Discuss**, which opens chat with the course, the title and its note. If the conversation changes how you'd describe the title, the Curator offers to update the note in your own copy; it never edits a published course for everyone.
+- The progress bar and **Continue course** sit at the top; Continue plays the next title you haven't finished.
+- A course with no modules or notes shows **Ask the Curator to organize this course**, which asks the Curator to add both.
+
 ```bash
 # Publish a list to members (owner-only)
 curl -s -X PATCH http://localhost:8788/api/lists/LIST_ID \
