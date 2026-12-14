@@ -156,7 +156,16 @@ test.describe("Watch controls", () => {
     await expect(page.locator(".library-watch")).toHaveAttribute("data-sub-size", "l");
     await expect(page.locator(".library-watch")).toHaveAttribute("data-sub-position", "top");
     const saved = await page.evaluate(() => window.localStorage.getItem("projectionist.subtitle_style.u-member"));
-    expect(JSON.parse(saved || "{}")).toEqual({ size: "l", position: "top" });
+    expect(JSON.parse(saved || "{}")).toEqual({
+      size: "l",
+      position: "top",
+      color: "white",
+      background: "box",
+    });
+    await page.getByTestId("pl-color-yellow").click();
+    await page.getByTestId("pl-bg-outline").click();
+    await expect(page.locator(".library-watch")).toHaveAttribute("data-sub-color", "yellow");
+    await expect(page.locator(".library-watch")).toHaveAttribute("data-sub-bg", "outline");
 
     await page.getByTestId("pl-find-more").click();
     await expect(page.getByTestId("library-cc-picker-empty")).toContainText("No subtitles found");
