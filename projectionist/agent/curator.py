@@ -973,9 +973,11 @@ async def stream_agent(
     text_segments: List[str] = []
     pending_segment_sep = False
     stream_round = 0
+    last_finish_reason = ""
 
     for _ in range(MAX_TOOL_ROUNDS):
         round_text = ""
+        last_finish_reason = ""
         current_tool_calls: Dict[int, Dict[str, Any]] = {}
         streamed_any_token = False
         purpose = PURPOSE_CHAT if stream_round == 0 else PURPOSE_CHAT_TOOL
@@ -994,6 +996,8 @@ async def stream_agent(
             ):
                 choice = (chunk.get("choices") or [{}])[0]
                 delta = choice.get("delta") or {}
+                if choice.get("finish_reason"):
+                    last_finish_reason = str(choice.get("finish_reason"))
 
                 content = delta.get("content")
                 if content:
@@ -1039,6 +1043,9 @@ async def stream_agent(
                 meta={"fallback": "buffered"},
             )
             round_text = _extract_text(response)
+            last_finish_reason = str(
+                ((response.get("choices") or [{}])[0] or {}).get("finish_reason") or ""
+            )
             if round_text:
                 if pending_segment_sep and text_segments:
                     yield json.dumps({"type": "token", "content": _STREAM_SEGMENT_SEP}) + "\n"
@@ -1139,6 +1146,8 @@ async def stream_agent(
                     ):
                         choice = (chunk.get("choices") or [{}])[0]
                         delta = choice.get("delta") or {}
+                        if choice.get("finish_reason"):
+                            last_finish_reason = str(choice.get("finish_reason"))
                         content = delta.get("content")
                         if content:
                             if pending_segment_sep and text_segments:
@@ -1183,7 +1192,11 @@ async def stream_agent(
     final_text = join_assistant_text_segments(text_segments)
     blocks: List[Dict[str, Any]] = []
     if final_text:
-        blocks.append({"type": "text", "content": final_text})
+        text_block: Dict[str, Any] = {"type": "text", "content": final_text}
+        if last_finish_reason == "length":
+            # The model hit its output ceiling mid-answer; the client offers Continue.
+            text_block["truncated"] = True
+        blocks.append(text_block)
     elif registry.cards:
         blocks.append({"type": "text", "content": "Here are the results I found."})
     else:

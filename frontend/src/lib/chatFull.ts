@@ -244,6 +244,6 @@ export function chatFullSuggestions(isYouth: boolean): string[] {
   return [
     "What's new this week?",
     "Make a weekend list for tonight",
-    "Why did you pick that?",
+    "Design a film course",
   ];
 }

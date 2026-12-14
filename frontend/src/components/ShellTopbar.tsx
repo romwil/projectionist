@@ -10,7 +10,7 @@ import { buildShellNav, isPrimaryNavActive } from "../lib/primaryNav.js";
 /**
  * The app shell's top bar (design/specs/app-shell.md).
  *
- * 900px and wider: brand, four labelled tabs (Explore, Live, Library, Search),
+ * 900px and wider: brand, labelled tabs (Explore, Live, Library, Search, Chat),
  * then "Ask the curator", the Inbox bell and the account menu.
  * Below 900px: brand, bell and avatar. The tabs and Ask move to the bottom bar.
  *
@@ -92,6 +92,17 @@ export default function PrimaryTopbar({
               </Link>
             );
           })}
+          {action ? (
+            // Full-page chat as a peer tab; "Ask the curator" stays the quick panel.
+            <Link
+              to={action.to}
+              className={`shell-tab${askActive ? " is-active" : ""}`}
+              data-testid="topbar-chat-link"
+              aria-current={askActive ? "page" : undefined}
+            >
+              Chat
+            </Link>
+          ) : null}
         </nav>
         <div className="shell-bar-end" data-testid="app-topbar-cluster">
           {action ? (
