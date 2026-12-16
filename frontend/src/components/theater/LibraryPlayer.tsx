@@ -2145,19 +2145,20 @@ export default function LibraryPlayer({
         next = { ...current, ...raw };
       }
 
+      const actualOrigin = Number(next?.start_offset_ms ?? target);
       if (!pictureHoldRef.current) {
-        seekRestoreMsRef.current = target;
+        seekRestoreMsRef.current = actualOrigin;
         seekRestoreAttemptedRef.current = false;
         seekFailedRef.current = false;
         seekReloadArmedRef.current = false;
         holdSeekPicture();
       }
-      seekCommittedMsRef.current = target;
-      seekTimelineOriginRef.current = target;
+      seekCommittedMsRef.current = actualOrigin;
+      seekTimelineOriginRef.current = actualOrigin;
       setSeeking(true);
       sessionRef.current = next;
       setSession(next);
-      setNowMs(target);
+      setNowMs(actualOrigin);
       seekReloadArmedRef.current = true;
       setSeekEpoch((epoch) => epoch + 1);
       armSeekPaintTimer();

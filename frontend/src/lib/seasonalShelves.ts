@@ -363,3 +363,84 @@ export function shelfFormFromItem(item: LibraryItem | null | undefined) {
     enabled: item?.enabled !== false,
   };
 }
+
+export interface FloatingBoxRect {
+  top: number;
+  left: number;
+  right: number;
+  bottom: number;
+  width: number;
+  height: number;
+}
+
+export interface SeasonalWhyPosition {
+  top: number;
+  left: number;
+  placement: "right" | "left" | "below" | "above";
+}
+
+/**
+ * Compute viewport-fixed coordinates for a seasonal pick's "reasons why"
+ * popover so it opens next to and on top of the poster rail without ever
+ * clipping or forcing internal scrollbars.
+ */
+export function computeSeasonalWhyPosition({
+  anchor,
+  popover,
+  viewport,
+  gap = 10,
+  margin = 12,
+}: {
+  anchor: FloatingBoxRect;
+  popover: { width: number; height: number };
+  viewport: { width: number; height: number };
+  gap?: number;
+  margin?: number;
+}): SeasonalWhyPosition {
+  const maxLeft = Math.max(margin, viewport.width - margin - popover.width);
+  const maxTop = Math.max(margin, viewport.height - margin - popover.height);
+  const clamp = (value: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, value));
+
+  const fitsRight = anchor.right + gap + popover.width <= viewport.width - margin;
+  const fitsLeft = anchor.left - gap - popover.width >= margin;
+
+  if (fitsRight) {
+    return {
+      left: Math.round(anchor.right + gap),
+      top: Math.round(clamp(anchor.top, margin, maxTop)),
+      placement: "right",
+    };
+  }
+  if (fitsLeft) {
+    return {
+      left: Math.round(anchor.left - gap - popover.width),
+      top: Math.round(clamp(anchor.top, margin, maxTop)),
+      placement: "left",
+    };
+  }
+
+  // Narrow viewport: place cleanly below or above the poster, clamped horizontally.
+  const centeredLeft = anchor.left + (anchor.width - popover.width) / 2;
+  const left = Math.round(clamp(centeredLeft, margin, maxLeft));
+  const fitsBelow = anchor.bottom + gap + popover.height <= viewport.height - margin;
+  if (fitsBelow) {
+    return {
+      left,
+      top: Math.round(anchor.bottom + gap),
+      placement: "below",
+    };
+  }
+  const fitsAbove = anchor.top - gap - popover.height >= margin;
+  if (fitsAbove) {
+    return {
+      left,
+      top: Math.round(anchor.top - gap - popover.height),
+      placement: "above",
+    };
+  }
+  return {
+    left,
+    top: Math.round(clamp(anchor.top, margin, maxTop)),
+    placement: "below",
+  };
+}

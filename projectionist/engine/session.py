@@ -152,6 +152,10 @@ class EngineSession:
     version: int = 1
     stream_subdir: str = ""
     stream_start_offset_ms: int = 0
+    # Raw -ss offset passed to ffmpeg on seeks; kept separately from
+    # stream_start_offset_ms (the true video keyframe PTS) so late on-demand
+    # audio renditions land on the exact same keyframe cluster as video.
+    seek_input_offset_ms: int = 0
     subtitle_tracks: list[dict[str, Any]] = field(default_factory=list)
     clock: Any = field(default=time.time, repr=False, compare=False)
     # Multi-audio alternate renditions (on-demand copy or audio-only transcode).
@@ -513,7 +517,9 @@ def ensure_audio_rendition(
         chosen_runner = runner if runner is not None else session.audio_runner
         chosen_ffmpeg = ffmpeg or session.audio_ffmpeg
         max_channels = int(session.max_channels or 0)
-        offset_s = max(0.0, int(session.stream_start_offset_ms or 0) / 1000.0)
+        raw_seek_ms = int(session.seek_input_offset_ms or session.stream_start_offset_ms or 0)
+        offset_s = max(0.0, raw_seek_ms / 1000.0)
+        accurate_seek = session.plan == "transcode"
         expected_version = session.version
 
     from projectionist.engine.audio import start_audio_rendition
@@ -539,6 +545,7 @@ def ensure_audio_rendition(
             attach=_attach,
             max_channels=max_channels,
             offset_s=offset_s,
+            accurate_seek=accurate_seek,
         )
     except Exception as error:  # noqa: BLE001
         with _LOCK:
@@ -1028,6 +1035,7 @@ def switch_engine_session_quality(
     prev_reason = session.reason
     prev_offset = session.view_offset_ms
     prev_start_offset = session.stream_start_offset_ms
+    prev_seek_input_offset = session.seek_input_offset_ms
 
     multi_audio = len(session.audio_renditions) > 1
     selected_rendition = (
@@ -1074,6 +1082,7 @@ def switch_engine_session_quality(
                 session.view_offset_ms = offset
                 session.token_progress_ms = offset
                 session.stream_start_offset_ms = offset
+                session.seek_input_offset_ms = offset
                 session.ready_at = None
             if multi_audio and selected_rendition is not None:
                 ensure_audio_rendition(
@@ -1083,6 +1092,13 @@ def switch_engine_session_quality(
                     ffmpeg=binary,
                 )
         else:
+            actual_start_ms = offset
+            if offset_s > 0 and runner is None and binary:
+                from projectionist.engine.remux import probe_copy_seek_anchor
+
+                anchor_s = probe_copy_seek_anchor(source, offset_s, ffmpeg=binary)
+                if anchor_s is not None:
+                    actual_start_ms = max(0, int(round(anchor_s * 1000)))
             if multi_audio and selected_rendition is not None:
                 proc = start_remux(
                     source,
@@ -1154,9 +1170,10 @@ def switch_engine_session_quality(
                 session.reason = session.original_reason or session.reason
                 session.quality = ORIGINAL_QUALITY
                 session.stream_subdir = next_subdir
-                session.view_offset_ms = offset
-                session.token_progress_ms = offset
-                session.stream_start_offset_ms = offset
+                session.view_offset_ms = actual_start_ms
+                session.token_progress_ms = actual_start_ms
+                session.stream_start_offset_ms = actual_start_ms
+                session.seek_input_offset_ms = offset
                 session.ready_at = None
             if multi_audio and selected_rendition is not None:
                 ensure_audio_rendition(
@@ -1174,6 +1191,7 @@ def switch_engine_session_quality(
             session.reason = prev_reason
             session.view_offset_ms = prev_offset
             session.stream_start_offset_ms = prev_start_offset
+            session.seek_input_offset_ms = prev_seek_input_offset
         if isinstance(err, PlaybackError):
             raise
         raise PlaybackError("Could not switch playback quality.", status_code=502) from err

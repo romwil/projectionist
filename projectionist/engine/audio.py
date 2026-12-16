@@ -279,7 +279,14 @@ def audio_transcode_command(
     segments and no playlist.
     """
     encoder = _ENCODERS[audio_codec]
-    seek_args = ["-ss", f"{float(offset_s):.3f}"] if float(offset_s or 0.0) > 0 else []
+    # Video is stream-copied (-c:v copy) so it starts at the preceding IDR
+    # keyframe; -noaccurate_seek keeps transcoded audio anchored to that exact
+    # same keyframe instead of trimming leading audio to offset_s.
+    seek_args = (
+        ["-noaccurate_seek", "-ss", f"{float(offset_s):.3f}"]
+        if float(offset_s or 0.0) > 0
+        else []
+    )
     command = [
         ffmpeg,
         "-y",
@@ -433,9 +440,25 @@ def audio_rendition_command(
     *,
     max_channels: int = 0,
     offset_s: float = 0.0,
+    accurate_seek: bool = False,
 ) -> list[str]:
-    """Package one audio stream into audio-only fMP4 HLS (copy or on-demand encode)."""
-    seek_args = ["-ss", f"{float(offset_s):.3f}"] if float(offset_s or 0.0) > 0 else []
+    """Package one audio stream into audio-only fMP4 HLS (copy or on-demand encode).
+
+    When paired with ``-c:v copy`` (``accurate_seek=False``), ``-noaccurate_seek``
+    aligns the audio stream to the exact video keyframe cluster so video and
+    audio stay in sync after scrubbing. When paired with a video transcode
+    (``accurate_seek=True``), audio trims accurately to ``offset_s`` (re-encoding
+    rather than copying when seeking so audio does not snap to an earlier keyframe).
+    """
+    has_offset = float(offset_s or 0.0) > 0
+    if has_offset:
+        seek_args = (
+            ["-ss", f"{float(offset_s):.3f}"]
+            if accurate_seek
+            else ["-noaccurate_seek", "-ss", f"{float(offset_s):.3f}"]
+        )
+    else:
+        seek_args = []
     command = [
         ffmpeg,
         "-nostats",
@@ -449,10 +472,11 @@ def audio_rendition_command(
         f"0:a:{int(rendition.audio_ordinal)}",
         "-vn",
     ]
-    if rendition.needs_transcode:
+    must_encode = rendition.needs_transcode or (has_offset and accurate_seek)
+    if must_encode:
         codec = rendition.output_codec or "aac"
         if codec not in _ENCODERS:
-            raise ValueError(f"cannot encode {codec}")
+            codec = "aac"
         command.extend(["-c:a", *_ENCODERS[codec]])
         if codec == "aac":
             command.extend(_aac_layout_flags(rendition.channels, max_channels=max_channels))
@@ -489,6 +513,7 @@ def start_audio_rendition(
     attach: Optional[Callable[..., bool]] = None,
     max_channels: int = 0,
     offset_s: float = 0.0,
+    accurate_seek: bool = False,
 ) -> Optional[subprocess.Popen]:
     """Start one audio-only HLS rendition on demand under ``directory/audio/{track_id}``."""
     out_dir = directory / "audio" / rendition.track_id
@@ -504,6 +529,7 @@ def start_audio_rendition(
         rendition,
         max_channels=max_channels,
         offset_s=offset_s,
+        accurate_seek=accurate_seek,
     )
     if runner is not None:
         if rendition.needs_transcode:

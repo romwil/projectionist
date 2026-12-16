@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## [1.53.4] — 2026-12-16
+
+Audio and video stay locked in sync when scrubbing in native playback, and seasonal shelf "reasons why" cards float cleanly beside and above the poster without scrolling.
+
+### Highlights
+
+- **Audio and video stay in sync when scrubbing.** Native (Engine) playback now aligns audio and video to the exact same keyframe when you scrub forward or backward (including multi-audio remuxes, single-audio transcoded tracks, and quality transcodes) and anchors subtitles and the playhead to that true keyframe timestamp.
+- **Full, unclipped "Why?" reasoning popovers.** Hovering or tapping `?` on a seasonal shelf pick opens a floating window beside and above the poster rail, sized to show the full reasoning without cutting off text or forcing an internal scrollbar, and flipping sides automatically near viewport edges.
+
+### Fixed
+
+- **Engine seek A/V sync (`engine/remux`, `engine/audio`, `engine/session`, `LibraryPlayer`):** added `-noaccurate_seek` before `-ss` on stream-copied video commands (`remux_command`, `video_only_remux_command`, `audio_transcode_command`, and copy-paired `audio_rendition_command`) so audio no longer trims past the video keyframe (previously causing up to 5–10 s A/V desync on scrub); kept accurate seek (with AAC re-encode when seeking) for quality-transcode audio renditions; probed the true video keyframe PTS via `probe_copy_seek_anchor()` so `start_offset_ms` keeps playhead and subtitles synchronized too.
+- **Explore seasonal shelf (`ExploreSeasonalBand`, `seasonalShelves`, `23-explore-new.css`):** moved `.ex-seasonal-why` out of the clipped horizontal `.ex-rail-track` into a viewport-fixed (`position: fixed; z-index: var(--z-overlay)`) floating card with `computeSeasonalWhyPosition()` viewport clamping, `overflow: visible`, hover-grace pointer handoff onto the card, and click/Escape/scroll dismissal.
+
 ## [1.53.3] — 2026-12-16
 
 New TV episodes in **New in the collection**, a sticky Live Guide preview and time header, Chat poster cards that open the mini media page, and a full-length native playback scrubber you can scrub ahead on.
