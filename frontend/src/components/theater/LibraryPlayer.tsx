@@ -855,8 +855,10 @@ export default function LibraryPlayer({
       return undefined;
     }
     const target = Number(session.view_offset_ms) || 0;
+    const originMs = Number(session.start_offset_ms) || 0;
     const sessionId = String(session.session_id || "");
-    if (target < 1500 || !sessionId) {
+    const alreadyAtResume = originMs > 0 && Math.abs(target - originMs) <= 15_000;
+    if (target < 1500 || !sessionId || alreadyAtResume) {
       releaseResumeHold();
       return undefined;
     }
@@ -958,6 +960,7 @@ export default function LibraryPlayer({
     session?.duration_ms,
     session?.engine,
     session?.session_id,
+    session?.start_offset_ms,
     session?.stream_url,
     session?.view_offset_ms,
   ]);
@@ -1387,43 +1390,83 @@ export default function LibraryPlayer({
       const open = sessionRef.current;
       if (startOver && open?.engine && open.session_id && open.stream_url) {
         releaseResumeHold();
-        const restarted = { ...open, view_offset_ms: 0, can_resume: false };
-        sessionRef.current = restarted;
-        setSession(restarted);
-        setResumeOpen(false);
-        setEnded(false);
-        setError("");
-        setNowMs(0);
-        rememberPlayedProgress(open, 0, Number(open.duration_ms) || 0);
-        void progressEnginePlayback(open.session_id, {
-          time_ms: 0,
-          duration_ms: Number(open.duration_ms) || 0,
-        }).catch(() => {});
-        const video = videoRef.current;
-        if (video) {
+        const startedAtOffset = Number(open.start_offset_ms) > 0;
+        let restarted: any = {
+          ...open,
+          view_offset_ms: 0,
+          start_offset_ms: 0,
+          can_resume: false,
+        };
+        if (startedAtOffset) {
           try {
-            video.currentTime = 0;
+            const raw = await setEnginePlaybackQuality(open.session_id, {
+              quality: String(open.quality?.current || "original"),
+              offsetMs: 0,
+            });
+            const normalized = engineSessionForPlayer(raw);
+            restarted = {
+              ...open,
+              ...(normalized || raw),
+              engine: true,
+              view_offset_ms: 0,
+              start_offset_ms: 0,
+              can_resume: false,
+              stream_url: raw?.playlist_url || raw?.master_url || normalized?.stream_url || open.stream_url,
+            };
+            seekTimelineOriginRef.current = 0;
+            seekCommittedMsRef.current = 0;
+            setSeekEpoch((epoch) => epoch + 1);
           } catch {
-            // The silent-seek effect sees view_offset_ms 0 and leaves the stream at the start.
+            // Fall through to fresh session start below if in-place restart failed.
+            restarted = null;
           }
         }
-        if (shouldPlayMoviePreroll(open)) {
-          try {
-            setPreroll(normalizePrerollPayload(await fetchNextPreroll("movie")));
-          } catch {
+        if (restarted) {
+          seekTimelineOriginRef.current = 0;
+          sessionRef.current = restarted;
+          setSession(restarted);
+          setResumeOpen(false);
+          setEnded(false);
+          setError("");
+          setNowMs(0);
+          rememberPlayedProgress(open, 0, Number(open.duration_ms) || 0);
+          void progressEnginePlayback(open.session_id, {
+            time_ms: 0,
+            duration_ms: Number(open.duration_ms) || 0,
+          }).catch(() => {});
+          const video = videoRef.current;
+          if (video && !startedAtOffset) {
+            try {
+              video.currentTime = 0;
+            } catch {
+              // The silent-seek effect sees view_offset_ms 0 and leaves the stream at the start.
+            }
+          }
+          if (shouldPlayMoviePreroll(open)) {
+            try {
+              setPreroll(normalizePrerollPayload(await fetchNextPreroll("movie")));
+            } catch {
+              setPreroll(null);
+            }
+          } else {
             setPreroll(null);
           }
-        } else {
-          setPreroll(null);
+          setStatus("ready");
+          return;
         }
-        setStatus("ready");
-        return;
       }
       if (!startOver && sessionRef.current?.stream_url) {
         const openSession = sessionRef.current;
         const target = Number(openSession?.view_offset_ms) || 0;
-        if (openSession?.engine && openSession?.session_id && target >= 1500) {
+        const originMs = Number(openSession?.start_offset_ms) || 0;
+        const alreadyAtResume = originMs > 0 && Math.abs(target - originMs) <= 15_000;
+        if (originMs > 0) {
+          seekTimelineOriginRef.current = originMs;
+        }
+        if (openSession?.engine && openSession?.session_id && target >= 1500 && !alreadyAtResume) {
           resumeHoldRef.current = { sessionId: String(openSession.session_id), targetMs: target };
+        } else {
+          releaseResumeHold();
         }
         setResumeOpen(false);
         setEnded(false);
@@ -1475,11 +1518,11 @@ export default function LibraryPlayer({
         });
         sessionRef.current = payload;
         setSession(payload);
-        seekTimelineOriginRef.current = 0;
+        seekTimelineOriginRef.current = startOver ? 0 : Number(payload.start_offset_ms) || 0;
         seekCommittedMsRef.current = null;
         setSeekEpoch(0);
         setDurationMs(Number(payload.duration_ms) || 0);
-        setNowMs(startOver ? 0 : Number(payload.view_offset_ms) || 0);
+        setNowMs(startOver ? 0 : Number(payload.start_offset_ms) || Number(payload.view_offset_ms) || 0);
         setResumeOpen(false);
         // Movie start-over (or cold start without resume gate) gets a host bumper.
         if (shouldPlayMoviePreroll(payload) && (startOver || !Number(payload.view_offset_ms))) {
@@ -1539,7 +1582,7 @@ export default function LibraryPlayer({
           return;
         }
         sessionRef.current = payload;
-        seekTimelineOriginRef.current = 0;
+        seekTimelineOriginRef.current = Number(payload.start_offset_ms) || 0;
         seekCommittedMsRef.current = null;
         setSeekEpoch(0);
         setDurationMs(Number(payload.duration_ms) || 0);
@@ -1555,6 +1598,30 @@ export default function LibraryPlayer({
             } catch {
               // Play already started a session; keep that position if the seek fails.
             }
+          } else if (
+            payload.engine &&
+            payload.session_id &&
+            payload.plan !== "direct" &&
+            Math.abs((Number(payload.start_offset_ms) || 0) - target) > 15_000
+          ) {
+            try {
+              const raw = await setEnginePlaybackQuality(payload.session_id, {
+                quality: String(payload.quality?.current || "original"),
+                offsetMs: target,
+              });
+              const normalized = engineSessionForPlayer(raw);
+              active = {
+                ...payload,
+                ...(normalized || raw),
+                engine: true,
+                view_offset_ms: target,
+                start_offset_ms: Number(raw?.start_offset_ms ?? target),
+                stream_url:
+                  raw?.playlist_url || raw?.master_url || normalized?.stream_url || payload.stream_url,
+              };
+            } catch {
+              // Keep the initial engine session if direct offset jump fails.
+            }
           }
           if (cancelled) {
             try {
@@ -1564,16 +1631,17 @@ export default function LibraryPlayer({
             }
             return;
           }
+          seekTimelineOriginRef.current = Number(active?.start_offset_ms) || 0;
           sessionRef.current = active;
           setSession(active);
           setDurationMs(Number(active?.duration_ms) || Number(payload.duration_ms) || 0);
-          setNowMs(target);
+          setNowMs(Number(active?.start_offset_ms) || target);
           setResumeOpen(false);
           setPreroll(null);
           setStatus("ready");
         } else {
           setSession(payload);
-          setNowMs(Number(payload.view_offset_ms) || 0);
+          setNowMs(Number(payload.start_offset_ms) || Number(payload.view_offset_ms) || 0);
           if (shouldResumeFromOffset(payload.view_offset_ms) && payload.can_resume) {
             setResumeOpen(true);
             setStatus("paused");

@@ -702,3 +702,80 @@ class PlaylistWaitTests(unittest.TestCase):
                 self.assertEqual(session.public()["duration_ms"], 600_000)
             finally:
                 stop_engine_session(session)
+
+    def test_open_engine_session_starts_at_resume_offset_and_shifts_captions(self) -> None:
+        import tempfile
+
+        from projectionist.engine.captions import CaptionRendition
+        from projectionist.engine.profiles import APPLE_TV_4K
+        from projectionist.engine.session import open_engine_session, stop_engine_session
+
+        seen: dict[str, list[str]] = {}
+
+        class _DummyProc:
+            pid = 12346
+
+            def poll(self) -> None:
+                return None
+
+            def terminate(self) -> None:
+                return None
+
+            def kill(self) -> None:
+                return None
+
+            def wait(self, timeout: float | None = None) -> int:
+                return 0
+
+        def _runner(cmd: list[str], **_kw: object) -> _DummyProc:
+            seen["cmd"] = list(cmd)
+            return _DummyProc()
+
+        caption = CaptionRendition(
+            track_id="en",
+            name="English",
+            language="en",
+            default=True,
+            webvtt=(
+                "WEBVTT\n\n"
+                "00:00:10.000 --> 00:00:14.000\nOpening line\n\n"
+                "01:04:05.500 --> 01:04:09.000\nGiant Claw finale\n"
+            ),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            media = Path(tmp) / "giant_claw.mkv"
+            media.write_bytes(b"fake-mkv")
+            base = _asset()
+            asset = MediaAsset(
+                rating_key=base.rating_key,
+                source_path=base.source_path,
+                local_path=str(media),
+                readable=True,
+                probe=base.probe,
+            )
+            session = open_engine_session(
+                asset,
+                APPLE_TV_4K,
+                user_id="owner",
+                title="The Giant Claw",
+                duration_ms=4_500_000,
+                view_offset_ms=3_840_000,
+                data_dir=Path(tmp),
+                captions=[caption],
+                runner=_runner,
+                ffmpeg="ffmpeg",
+            )
+            try:
+                cmd = seen["cmd"]
+                self.assertIn("-noaccurate_seek", cmd)
+                self.assertIn("-ss", cmd)
+                self.assertEqual(cmd[cmd.index("-ss") + 1], "3840.000")
+                pub = session.public()
+                self.assertEqual(pub["start_offset_ms"], 3_840_000)
+                self.assertEqual(pub["view_offset_ms"], 3_840_000)
+                vtt0 = (session.directory / "subs" / "en.vtt").read_text(encoding="utf-8")
+                self.assertNotIn("Opening line", vtt0)
+                self.assertIn("00:00:05.500 --> 00:00:09.000", vtt0)
+                self.assertIn("Giant Claw finale", vtt0)
+            finally:
+                stop_engine_session(session)

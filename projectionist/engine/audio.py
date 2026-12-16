@@ -363,6 +363,7 @@ def start_audio_transcode(
     attach: Optional[Callable[..., bool]] = None,
     max_channels: int = 0,
     offset_s: float = 0.0,
+    caption_offset_s: Optional[float] = None,
 ) -> None:
     """Write the master playlist and start the audio transcode.
 
@@ -386,6 +387,7 @@ def start_audio_transcode(
         captions=captions,
         audio_codec=audio_codec,
         audio_channels=output_channels,
+        caption_offset_s=offset_s if caption_offset_s is None else caption_offset_s,
     )
     binary = ffmpeg
     if not binary and runner is None:

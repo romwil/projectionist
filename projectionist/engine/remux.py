@@ -184,11 +184,45 @@ def _parse_vtt_cues(body: str) -> list[tuple[float, float, str]]:
     return cues
 
 
+def _format_vtt_ts(seconds: float) -> str:
+    total_ms = max(0, int(round(seconds * 1000.0)))
+    hours, rem = divmod(total_ms, 3_600_000)
+    minutes, rem = divmod(rem, 60_000)
+    secs, ms = divmod(rem, 1000)
+    return f"{hours:02d}:{minutes:02d}:{secs:02d}.{ms:03d}"
+
+
+def _shift_vtt_cues(
+    cues: list[tuple[float, float, str]],
+    offset_s: float,
+) -> list[tuple[float, float, str]]:
+    """Shift WebVTT cue timings by ``-offset_s`` so cues align with a 0-based seeked remux."""
+    shift = max(0.0, float(offset_s or 0.0))
+    if shift <= 0:
+        return cues
+    shifted: list[tuple[float, float, str]] = []
+    for start_s, end_s, block in cues:
+        if end_s <= shift:
+            continue
+        new_start = max(0.0, start_s - shift)
+        new_end = max(new_start + 0.001, end_s - shift)
+        lines = block.split("\n")
+        for idx, line in enumerate(lines[:2]):
+            m = _VTT_CUE_TIMING.match(line.strip())
+            if m:
+                suffix = line.strip()[m.end() :]
+                lines[idx] = f"{_format_vtt_ts(new_start)} --> {_format_vtt_ts(new_end)}{suffix}"
+                break
+        shifted.append((new_start, new_end, "\n".join(lines)))
+    return shifted
+
+
 def write_caption_renditions(
     directory: Path,
     captions: Sequence[CaptionRendition],
     *,
     duration_ms: int,
+    offset_s: float = 0.0,
 ) -> list[str]:
     """Write time-sliced WebVTT segments and a VOD playlist per rendition.
 
@@ -196,11 +230,17 @@ def write_caption_renditions(
     eviction (``backBufferLength: 30``) from repeatedly re-downloading a single
     full-movie VTT segment. Segment 0 keeps the filename ``{track_id}.vtt``.
 
+    When ``offset_s > 0`` (seek or resume), cue timestamps are shifted by
+    ``-offset_s`` so HLS WebVTT captions stay synchronized with the 0-based
+    fMP4 segments starting at ``offset_s``.
+
     Returns the master ``EXT-X-MEDIA`` lines. A track id that is not a plain
     token is skipped, so a rendition cannot escape ``subs/``.
     """
     lines: list[str] = []
-    seconds = max(float(duration_ms or 0) / 1000.0, 1.0)
+    shift = max(0.0, float(offset_s or 0.0))
+    total_seconds = max(float(duration_ms or 0) / 1000.0, 1.0)
+    seconds = max(total_seconds - shift, 1.0) if shift > 0 else total_seconds
     subs = directory / "subs"
     used_names: set[str] = set()
     vtt_header = "WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:0,LOCAL:00:00:00.000\n\n"
@@ -212,12 +252,14 @@ def write_caption_renditions(
         if "-->" not in body:
             continue
         subs.mkdir(parents=True, exist_ok=True)
-        cues = _parse_vtt_cues(body)
+        cues = _shift_vtt_cues(_parse_vtt_cues(body), shift)
         if seconds <= _CAPTION_SEGMENT_SECONDS * 1.5 or not cues:
             target = max(1, math.ceil(seconds - 1e-9))
-            (subs / f"{track.track_id}.vtt").write_text(
-                body if body.endswith("\n") else body + "\n", encoding="utf-8"
-            )
+            if shift > 0:
+                out_text = vtt_header + ("\n\n".join(b for _, _, b in cues) + "\n" if cues else "")
+            else:
+                out_text = body if body.endswith("\n") else body + "\n"
+            (subs / f"{track.track_id}.vtt").write_text(out_text, encoding="utf-8")
             playlist = "\n".join(
                 [
                     "#EXTM3U",
@@ -306,9 +348,15 @@ def write_master(
     override_bandwidth_bps: Optional[int] = None,
     audio_renditions: Optional[Sequence[Any]] = None,
     default_audio_id: str = "",
+    caption_offset_s: float = 0.0,
 ) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
-    media_lines = write_caption_renditions(directory, list(captions or []), duration_ms=duration_ms)
+    media_lines = write_caption_renditions(
+        directory,
+        list(captions or []),
+        duration_ms=duration_ms,
+        offset_s=caption_offset_s,
+    )
     renditions = list(audio_renditions or [])
     multi_audio = len(renditions) > 1
     if multi_audio:
@@ -548,6 +596,7 @@ def start_remux(
     audio_channels: int = 0,
     audio_renditions: Optional[Sequence[Any]] = None,
     default_audio_id: str = "",
+    caption_offset_s: Optional[float] = None,
 ) -> Optional[subprocess.Popen]:
     """Write the master playlist and start a copy remux. ``runner`` replaces ffmpeg in tests."""
     av = directory / "av"
@@ -564,6 +613,7 @@ def start_remux(
         audio_channels=audio_channels,
         audio_renditions=renditions if multi_audio else None,
         default_audio_id=default_audio_id,
+        caption_offset_s=offset_s if caption_offset_s is None else caption_offset_s,
     )
     binary = ffmpeg
     if not binary and runner is None:
@@ -687,6 +737,7 @@ def start_quality_transcode(
     captions: Optional[Sequence[CaptionRendition]] = None,
     audio_renditions: Optional[Sequence[Any]] = None,
     default_audio_id: str = "",
+    caption_offset_s: Optional[float] = None,
 ) -> Optional[subprocess.Popen]:
     """Write the master playlist and start a quality-capped fMP4 HLS transcode."""
     from projectionist.engine.audio import aac_channel_count
@@ -719,6 +770,7 @@ def start_quality_transcode(
         override_bandwidth_bps=max(250_000, int(max_bitrate_kbps or 4000) * 1000),
         audio_renditions=renditions if multi_audio else None,
         default_audio_id=default_audio_id,
+        caption_offset_s=offset_s if caption_offset_s is None else caption_offset_s,
     )
     binary = ffmpeg
     if not binary and runner is None:

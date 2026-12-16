@@ -826,6 +826,33 @@ def open_engine_session(
         ):
             media_duration_ms = int(round(play_asset.probe.duration_s * 1000))
             session.duration_ms = media_duration_ms
+        # Start HLS remux / audio-transcode directly at the resume offset so
+        # resuming near the end of a movie plays immediately instead of
+        # remuxing 0:00..offset while holding playback paused.
+        resume_ms = (
+            session.view_offset_ms
+            if plan != "direct" and session.view_offset_ms >= 1500
+            else 0
+        )
+        resume_offset_s = resume_ms / 1000.0
+        actual_start_ms = resume_ms
+        if resume_offset_s > 0 and runner is None:
+            from projectionist.engine.remux import probe_copy_seek_anchor
+            from projectionist.library.episode_investigate.capabilities import resolve_ffmpeg
+
+            probe_bin = ffmpeg or resolve_ffmpeg()
+            if probe_bin:
+                anchor_s = probe_copy_seek_anchor(
+                    Path(str(play_asset.local_path)),
+                    resume_offset_s,
+                    ffmpeg=probe_bin,
+                )
+                if anchor_s is not None:
+                    actual_start_ms = max(0, int(round(anchor_s * 1000)))
+        if resume_ms > 0:
+            session.stream_start_offset_ms = actual_start_ms
+            session.seek_input_offset_ms = resume_ms
+        caption_offset_s = actual_start_ms / 1000.0
         try:
             if multi_audio and initial_audio is not None:
                 from projectionist.engine.warmup import set_step
@@ -841,6 +868,8 @@ def open_engine_session(
                     runner=runner,
                     ffmpeg=ffmpeg,
                     captions=list(captions or []),
+                    offset_s=resume_offset_s,
+                    caption_offset_s=caption_offset_s,
                     audio_codec=initial_audio.output_codec,
                     audio_channels=initial_audio.output_channels if initial_audio.needs_transcode else 0,
                     audio_renditions=audio_renditions,
@@ -878,6 +907,8 @@ def open_engine_session(
                     still_wanted=_still_wanted,
                     attach=_attach,
                     max_channels=int(getattr(profile, "max_channels", 0) or 0),
+                    offset_s=resume_offset_s,
+                    caption_offset_s=caption_offset_s,
                 )
             else:
                 from projectionist.engine.warmup import set_step
@@ -892,6 +923,8 @@ def open_engine_session(
                     runner=runner,
                     ffmpeg=ffmpeg,
                     captions=list(captions or []),
+                    offset_s=resume_offset_s,
+                    caption_offset_s=caption_offset_s,
                 )
         except FileNotFoundError:
             from projectionist.engine.warmup import set_step
@@ -1110,6 +1143,7 @@ def switch_engine_session_quality(
                     ffmpeg=binary,
                     captions=session.captions,
                     offset_s=offset_s,
+                    caption_offset_s=actual_start_ms / 1000.0,
                     audio_codec=selected_rendition.output_codec,
                     audio_channels=(
                         selected_rendition.output_channels
@@ -1150,6 +1184,7 @@ def switch_engine_session_quality(
                     attach=_attach,
                     max_channels=int(getattr(session.profile, "max_channels", 0) or 0),
                     offset_s=offset_s,
+                    caption_offset_s=actual_start_ms / 1000.0,
                 )
             else:
                 proc = start_remux(
@@ -1162,6 +1197,7 @@ def switch_engine_session_quality(
                     ffmpeg=binary,
                     captions=session.captions,
                     offset_s=offset_s,
+                    caption_offset_s=actual_start_ms / 1000.0,
                 )
                 with _LOCK:
                     session.process = proc

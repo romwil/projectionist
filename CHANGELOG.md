@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## [1.53.5] — 2026-12-16
+
+Resuming mid-movie or near the end of a title starts playing immediately instead of pausing while remuxing from 0:00, and HLS captions stay aligned to the resume/seek offset.
+
+### Highlights
+
+- **Instant resume from anywhere in a title.** Resuming a movie with 11 or 47 minutes left now seeks FFmpeg straight to the resume keyframe at session open instead of remuxing from `0:00` while holding playback paused with *"Still waiting for this title…"*.
+- **Start over stays single-session.** Choosing **Start over** after a resume-prompted session restarts that same Engine session cleanly at `0:00`.
+- **Offset-aligned HLS captions.** Native HLS WebVTT caption renditions shift cleanly to match the session's start keyframe on resume, scrub, and quality switch.
+
+### Fixed
+
+- **Engine resume open (`engine/session`, `engine/remux`, `engine/audio`):** `open_engine_session()` passes `offset_s = view_offset_ms / 1000` (with `-noaccurate_seek` and probed keyframe `stream_start_offset_ms`) directly to `start_remux()`, `start_audio_transcode()`, and `ensure_audio_rendition()` when `view_offset_ms >= 1500` on HLS plans; `write_caption_renditions()` shifts WebVTT cue timings by `-offset_s` so native HLS subtitles align with 0-based seeked segments.
+- **Player resume handoff (`LibraryPlayer`):** initializes `seekTimelineOriginRef` from `start_offset_ms`, skips `resumeHold` when the Engine stream already starts at the resume keyframe, restarts in-place at `0:00` on **Start over**, and jumps directly to `continueAt` on deep-linked `?t=` resumes.
+
 ## [1.53.4] — 2026-12-16
 
 Audio and video stay locked in sync when scrubbing in native playback, and seasonal shelf "reasons why" cards float cleanly beside and above the poster without scrolling.

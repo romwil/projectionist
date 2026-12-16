@@ -466,12 +466,12 @@ test("subtitle sync on the engine path: within 150 ms from the start, after seek
   const gate = page.getByTestId("library-resume-gate");
   await expect(gate).toBeVisible({ timeout: 20_000 });
   await gate.getByRole("button", { name: "Resume" }).click();
-  // Wait until the resume hold releases and seeks near 40 minutes rather than
-  // sampling the opening frames at 0 s while the remux is still catching up.
+  // Wait until the resumed stream is rendering frames (either started directly
+  // at the resume offset with currentTime near 0, or seeked after a 0-based hold).
   await page.waitForFunction(
     () =>
       [...document.querySelectorAll("video")].some(
-        (v) => v.videoWidth > 0 && v.readyState >= 2 && v.currentTime >= 2390,
+        (v) => v.videoWidth > 0 && v.readyState >= 2 && !v.paused && v.currentTime >= 0.2,
       ),
     null,
     { timeout: REMUX_CATCH_UP_MS },
