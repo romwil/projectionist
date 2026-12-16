@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { getExploreFeedRecentlyAdded, getExploreFeedRecentReleases } from "../../api/client";
 import PosterArt from "../PosterArt";
 import TitleDetailLink from "../TitleDetailLink";
@@ -9,9 +9,10 @@ import {
   feedPageHasMore,
   filterNewCollectionItems,
   mergeRailItems,
+  newCollectionCardMeta,
   type NewCollectionTab,
 } from "../../lib/exploreNew";
-import { titleDetailPath } from "../../lib/titleLinks.js";
+import { libraryEpisodeTo, titleDetailPath } from "../../lib/titleLinks.js";
 
 export interface ExploreNewCollectionRailProps {
   recentlyAdded: Array<Record<string, any>>;
@@ -28,6 +29,7 @@ export default function ExploreNewCollectionRail({
 }: ExploreNewCollectionRailProps) {
   // Each tab loads its own feed page by page: the hub's 12 mixed titles hold
   // only a few shows, so TV (or Movies) alone looked nearly empty.
+  const location = useLocation();
   type TabPages = { items: Array<Record<string, any>>; hasMore: boolean; loading: boolean };
   const [pages, setPages] = useState<Partial<Record<NewCollectionTab, TabPages>>>({});
   // Every update goes through loadMore, which keeps this ref and the state in step.
@@ -138,6 +140,10 @@ export default function ExploreNewCollectionRail({
         >
           {visibleItems.map((raw, idx) => {
             const item: Record<string, any> = { ...raw, in_library: raw.in_library ?? true };
+            const cardMeta = newCollectionCardMeta(item);
+            const episodeTo = cardMeta.isSingleEpisode
+              ? libraryEpisodeTo(cardMeta.episodeRatingKey, location)
+              : null;
             const path = titleDetailPath(item as any);
             const inner = (
               <>
@@ -150,7 +156,11 @@ export default function ExploreNewCollectionRail({
                   />
                 </div>
                 <p className="ex-card-title">{item.title || "Untitled"}</p>
-                {item.year ? <p className="ex-card-year">{item.year}</p> : null}
+                {cardMeta.subtitle ? (
+                  <p className="ex-card-year" title={cardMeta.subtitle} data-testid="ex-new-card-sub">
+                    {cardMeta.subtitle}
+                  </p>
+                ) : null}
               </>
             );
             return (
@@ -159,7 +169,11 @@ export default function ExploreNewCollectionRail({
                 role="listitem"
                 className="ex-poster-card ex-poster-card-140"
               >
-                {path ? (
+                {episodeTo ? (
+                  <Link to={episodeTo} className="ex-poster-link" data-testid="ex-new-episode-link">
+                    {inner}
+                  </Link>
+                ) : path ? (
                   <TitleDetailLink item={item as any} className="ex-poster-link">
                     {inner}
                   </TitleDetailLink>

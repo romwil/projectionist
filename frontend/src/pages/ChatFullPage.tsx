@@ -20,6 +20,8 @@ import {
 import { executeSlashCommand, parseSlashCommand } from "../lib/slashCommands.js";
 import { getMyCuratorContext, type MyCuratorContext } from "../api/curatorPrefs";
 import Poster from "../components/Poster";
+import TitleDetailLink from "../components/TitleDetailLink";
+import { titleDetailPath } from "../lib/titleLinks.js";
 import { useConfirmModal } from "../hooks/useConfirmModal";
 import AppShell from "../layouts/AppShell";
 import {
@@ -807,6 +809,7 @@ export default function ChatFullPage() {
                         const cardKey = String(
                           item.rating_key || item.plex_rating_key || item.tmdb_id || item.id || cardIdx,
                         );
+                        const overlayPath = titleDetailPath(item);
                         const content = (
                           <>
                             <Poster
@@ -819,7 +822,16 @@ export default function ChatFullPage() {
                             {meta ? <span className="cf-pick-meta">{meta}</span> : null}
                           </>
                         );
-                        return detailHref ? (
+                        return overlayPath ? (
+                          <TitleDetailLink
+                            key={cardKey}
+                            item={item}
+                            className="cf-pick"
+                            data-testid="chat-inline-pick"
+                          >
+                            {content}
+                          </TitleDetailLink>
+                        ) : detailHref ? (
                           <Link
                             key={cardKey}
                             to={detailHref}

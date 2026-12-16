@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { WATCH_LONG_SKIP_SECONDS, WATCH_SKIP_SECONDS } from "./shortcutsKeymap";
 import {
+  engineSeekNeedsRestart,
   stableDurationMs,
   HOLD_PLAYBACK_RATE,
   OSD_IDLE_MS,
@@ -1150,4 +1151,74 @@ test("stableDurationMs falls back to media duration, never shrinking, with the s
   assert.equal(stableDurationMs({ mediaDurationSec: 300, currentMs: 600_000 }), 600_000);
   assert.equal(stableDurationMs({ mediaDurationSec: 600, originMs: 1_200_000 }), 1_800_000);
   assert.equal(stableDurationMs({ mediaDurationSec: Infinity, currentMs: 42 }), 42);
+});
+
+test("engineSeekNeedsRestart restarts beyond encoded EVENT edge or before origin, never inside window or direct play", () => {
+  // 2h movie, ffmpeg has remuxed the first 5 minutes (300s) from origin 0.
+  assert.equal(
+    engineSeekNeedsRestart({
+      targetSec: 120,
+      originSec: 0,
+      mediaDurationSec: 300,
+      titleDurationSec: 7200,
+      plan: "remux",
+    }),
+    false,
+  );
+  // Scrubbing to 1:15:00 (4500s) is past the remuxed 300s edge -> must restart at -ss 4500.
+  assert.equal(
+    engineSeekNeedsRestart({
+      targetSec: 4500,
+      originSec: 0,
+      mediaDurationSec: 300,
+      titleDurationSec: 7200,
+      plan: "remux",
+    }),
+    true,
+  );
+  // After restarting at 4500s with 120s encoded so far:
+  // - seeking within [4500, 4618] is local
+  assert.equal(
+    engineSeekNeedsRestart({
+      targetSec: 4560,
+      originSec: 4500,
+      mediaDurationSec: 120,
+      titleDurationSec: 7200,
+      plan: "remux",
+    }),
+    false,
+  );
+  // - seeking backward to 600s (< origin 4500s) restarts
+  assert.equal(
+    engineSeekNeedsRestart({
+      targetSec: 600,
+      originSec: 4500,
+      mediaDurationSec: 120,
+      titleDurationSec: 7200,
+      plan: "remux",
+    }),
+    true,
+  );
+  // - direct MP4 play never restarts
+  assert.equal(
+    engineSeekNeedsRestart({
+      targetSec: 4500,
+      originSec: 0,
+      mediaDurationSec: 300,
+      titleDurationSec: 7200,
+      plan: "direct",
+    }),
+    false,
+  );
+  // - fully encoded VOD playlist (mediaDuration ~= titleDuration) never restarts forward
+  assert.equal(
+    engineSeekNeedsRestart({
+      targetSec: 7198,
+      originSec: 0,
+      mediaDurationSec: 7200,
+      titleDurationSec: 7200,
+      plan: "remux",
+    }),
+    false,
+  );
 });

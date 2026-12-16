@@ -652,3 +652,53 @@ class PlaylistWaitTests(unittest.TestCase):
             stop_engine_session(session)
             with self.assertRaises(PlaybackError):
                 session_for_token(session.session_id, same_token)
+
+    def test_open_engine_session_persists_probe_duration_when_db_duration_missing(self) -> None:
+        import tempfile
+
+        from projectionist.engine.profiles import APPLE_TV_4K
+        from projectionist.engine.session import open_engine_session, stop_engine_session
+
+        class _DummyProc:
+            pid = 12345
+
+            def poll(self) -> None:
+                return None
+
+            def terminate(self) -> None:
+                return None
+
+            def kill(self) -> None:
+                return None
+
+            def wait(self, timeout: float | None = None) -> int:
+                return 0
+
+        with tempfile.TemporaryDirectory() as tmp:
+            media = Path(tmp) / "film.mkv"
+            media.write_bytes(b"fake-mkv")
+            base = _asset()
+            asset = MediaAsset(
+                rating_key=base.rating_key,
+                source_path=base.source_path,
+                local_path=str(media),
+                readable=True,
+                probe=base.probe,
+            )
+            session = open_engine_session(
+                asset,
+                APPLE_TV_4K,
+                user_id="owner",
+                title="Probe Duration Film",
+                duration_ms=0,
+                view_offset_ms=0,
+                data_dir=Path(tmp),
+                runner=lambda cmd, **kw: _DummyProc(),
+                ffmpeg="ffmpeg",
+            )
+            try:
+                self.assertTrue(session.playable)
+                self.assertEqual(session.duration_ms, 600_000)
+                self.assertEqual(session.public()["duration_ms"], 600_000)
+            finally:
+                stop_engine_session(session)

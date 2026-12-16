@@ -5,6 +5,7 @@ import {
   collectionTabFeedRequest,
   feedPageHasMore,
   mergeRailItems,
+  newCollectionCardMeta,
   NEW_COLLECTION_PAGE,
   filterNewCollectionItems,
   formatHeroFactsLine,
@@ -162,4 +163,51 @@ test("feedPageHasMore reads has_more, then total", () => {
   assert.equal(feedPageHasMore({ has_more: false, items: [1] }, 0), false);
   assert.equal(feedPageHasMore({ total: 25, items: new Array(20) }, 0), true);
   assert.equal(feedPageHasMore({ total: 25, items: new Array(5) }, 20), false);
+});
+
+test("newCollectionCardMeta classifies single episode, multi-episode batch, and movie/new show", () => {
+  assert.deepEqual(
+    newCollectionCardMeta({
+      media_type: "show",
+      title: "Only Murders",
+      year: 2021,
+      recent_arrival_kind: "episode",
+      episode_rating_key: "ep-603",
+      episode_label: "S6E3 · The Hothouse Flower",
+      new_episode_count: 1,
+    }),
+    {
+      subtitle: "S6E3 · The Hothouse Flower",
+      episodeRatingKey: "ep-603",
+      isSingleEpisode: true,
+    },
+  );
+  assert.deepEqual(
+    newCollectionCardMeta({
+      media_type: "show",
+      title: "Poker Face",
+      year: 2023,
+      recent_arrival_kind: "episodes",
+      episode_label: "3 new episodes",
+      new_episode_count: 3,
+    }),
+    {
+      subtitle: "3 new episodes",
+      episodeRatingKey: "",
+      isSingleEpisode: false,
+    },
+  );
+  assert.deepEqual(
+    newCollectionCardMeta({
+      media_type: "show",
+      title: "Bosch",
+      year: 2014,
+      recent_arrival_kind: "show",
+    }),
+    {
+      subtitle: "2014",
+      episodeRatingKey: "",
+      isSingleEpisode: false,
+    },
+  );
 });

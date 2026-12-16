@@ -871,6 +871,9 @@ def preview_holiday_rail(
     }
 
 
+_EPISODE_BURST_WINDOW_SECONDS = 86400
+
+
 def feed_recently_added(
     db: Database,
     *,
@@ -884,29 +887,193 @@ def feed_recently_added(
     window = _cap_days(days)
     cutoff = int(time.time()) - window * 86400
     media_filter = _normalize_media_type(media_type)
-    where_parts = ["added_at IS NOT NULL", "added_at >= ?"]
-    params: List[Any] = [cutoff]
-    if media_filter:
-        where_parts.append("media_type = ?")
-        params.append(media_filter)
-    where_sql = " AND ".join(where_parts)
+
+    if media_filter == "movie":
+        with db.connect() as conn:
+            count_row = conn.execute(
+                "SELECT COUNT(*) AS cnt FROM library_items WHERE media_type = 'movie' AND added_at IS NOT NULL AND added_at >= ?",
+                (cutoff,),
+            ).fetchone()
+            total = int(count_row["cnt"] or 0)
+            rows = conn.execute(
+                """
+                SELECT *
+                FROM library_items
+                WHERE media_type = 'movie' AND added_at IS NOT NULL AND added_at >= ?
+                ORDER BY added_at DESC, title ASC
+                LIMIT ? OFFSET ?
+                """,
+                (cutoff, capped, off),
+            ).fetchall()
+        items = [_feed_item(row) for row in rows]
+        note = None
+        if not items:
+            note = (
+                "No titles added in this window — or library sync has not recorded "
+                "added_at yet."
+            )
+        return {
+            "feed": "recently-added",
+            "days": window,
+            "items": items,
+            "total": total,
+            "offset": off,
+            "limit": capped,
+            "has_more": off + len(items) < total,
+            "media_type": media_filter,
+            "note": note,
+        }
+
+    candidates: List[tuple[int, str, Dict[str, Any]]] = []
     with db.connect() as conn:
-        count_row = conn.execute(
-            f"SELECT COUNT(*) AS cnt FROM library_items WHERE {where_sql}",
-            tuple(params),
-        ).fetchone()
-        total = int(count_row["cnt"] or 0)
-        rows = conn.execute(
-            f"""
-            SELECT *
-            FROM library_items
-            WHERE {where_sql}
-            ORDER BY added_at DESC, title ASC
-            LIMIT ? OFFSET ?
+        if media_filter is None:
+            movie_rows = conn.execute(
+                """
+                SELECT *
+                FROM library_items
+                WHERE media_type = 'movie' AND added_at IS NOT NULL AND added_at >= ?
+                """,
+                (cutoff,),
+            ).fetchall()
+            for row in movie_rows:
+                added_ts = int(row["added_at"] or 0)
+                candidates.append((added_ts, str(row["title"] or ""), _feed_item(row)))
+
+        # TV shows qualify when either the show itself was added in the window
+        # OR at least one of its episodes arrived in the window (one card per show).
+        ep_rows = conn.execute(
+            """
+            SELECT
+                e.show_item_id,
+                e.rating_key AS episode_rating_key,
+                e.title AS episode_title,
+                e.season_number AS episode_season,
+                e.episode_number AS episode_number,
+                e.added_at AS episode_added_at
+            FROM library_episodes e
+            JOIN library_items s ON s.id = e.show_item_id
+            WHERE s.media_type = 'show'
+              AND e.added_at IS NOT NULL
+              AND e.added_at >= ?
+            ORDER BY
+                e.show_item_id ASC,
+                e.added_at DESC,
+                COALESCE(e.season_number, -1) DESC,
+                COALESCE(e.episode_number, -1) DESC
             """,
-            tuple(params) + (capped, off),
+            (cutoff,),
         ).fetchall()
-    items = [_feed_item(row) for row in rows]
+
+        episodes_by_show: Dict[int, List[Any]] = {}
+        for erow in ep_rows:
+            sid = int(erow["show_item_id"])
+            episodes_by_show.setdefault(sid, []).append(erow)
+
+        ep_show_ids = list(episodes_by_show.keys())
+        if ep_show_ids:
+            placeholders = ",".join("?" for _ in ep_show_ids)
+            show_rows = conn.execute(
+                f"""
+                SELECT *
+                FROM library_items
+                WHERE media_type = 'show'
+                  AND (
+                    (added_at IS NOT NULL AND added_at >= ?)
+                    OR id IN ({placeholders})
+                  )
+                """,
+                (cutoff, *ep_show_ids),
+            ).fetchall()
+        else:
+            show_rows = conn.execute(
+                """
+                SELECT *
+                FROM library_items
+                WHERE media_type = 'show' AND added_at IS NOT NULL AND added_at >= ?
+                """,
+                (cutoff,),
+            ).fetchall()
+
+        for srow in show_rows:
+            sid = int(srow["id"])
+            show_added = int(srow["added_at"] or 0) if srow["added_at"] is not None else 0
+            recent_eps = episodes_by_show.get(sid) or []
+            latest_ep = recent_eps[0] if recent_eps else None
+            latest_ep_added = (
+                int(latest_ep["episode_added_at"] or 0)
+                if latest_ep is not None and latest_ep["episode_added_at"] is not None
+                else 0
+            )
+            effective_added = max(show_added, latest_ep_added)
+            if effective_added < cutoff:
+                continue
+
+            extra: Dict[str, Any] = {"added_at": effective_added}
+            if latest_ep is not None:
+                burst_cutoff = latest_ep_added - _EPISODE_BURST_WINDOW_SECONDS
+                burst_count = sum(
+                    1
+                    for ep in recent_eps
+                    if ep["episode_added_at"] is not None
+                    and int(ep["episode_added_at"]) >= burst_cutoff
+                )
+                is_initial_show_import = (
+                    show_added >= cutoff
+                    and latest_ep_added <= show_added + _EPISODE_BURST_WINDOW_SECONDS
+                )
+                play_key = str(latest_ep["episode_rating_key"] or "").strip()
+                season = (
+                    int(latest_ep["episode_season"])
+                    if latest_ep["episode_season"] is not None
+                    else None
+                )
+                episode_num = (
+                    int(latest_ep["episode_number"])
+                    if latest_ep["episode_number"] is not None
+                    else None
+                )
+                episode_title = str(latest_ep["episode_title"] or "").strip()
+
+                if burst_count == 1 and not is_initial_show_import and play_key:
+                    label = _episode_arrival_label(
+                        season_number=season,
+                        episode_number=episode_num,
+                        episode_title=episode_title,
+                    )
+                    extra.update(
+                        {
+                            "recent_arrival_kind": "episode",
+                            "card_kind": "recently_added_episode",
+                            "episode_rating_key": play_key,
+                            "play_rating_key": play_key,
+                            "season_number": season,
+                            "episode_number": episode_num,
+                            "episode_title": episode_title or None,
+                            "continue_season": season,
+                            "continue_episode": episode_num,
+                            "continue_episode_title": episode_title or None,
+                            "episode_label": label,
+                            "new_episode_count": 1,
+                        }
+                    )
+                elif not is_initial_show_import and burst_count > 1:
+                    extra.update(
+                        {
+                            "recent_arrival_kind": "episodes",
+                            "episode_label": f"{burst_count} new episodes",
+                            "new_episode_count": burst_count,
+                        }
+                    )
+                else:
+                    extra["recent_arrival_kind"] = "show"
+            else:
+                extra["recent_arrival_kind"] = "show"
+
+            candidates.append((effective_added, str(srow["title"] or ""), _feed_item(srow, **extra)))
+
+    candidates.sort(key=lambda entry: (-entry[0], entry[1].casefold()))
+    total = len(candidates)
+    items = [entry[2] for entry in candidates[off : off + capped]]
     note = None
     if not items:
         note = (

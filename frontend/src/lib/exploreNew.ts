@@ -280,6 +280,61 @@ export function collectionTabFeedRequest(tab: NewCollectionTab, offset: number) 
   };
 }
 
+export interface NewCollectionCardMeta {
+  subtitle: string;
+  episodeRatingKey: string;
+  isSingleEpisode: boolean;
+}
+
+/**
+ * Subtitle and click target metadata for "New in the collection" cards.
+ * Single newly arrived episodes open the episode detail page; brand-new shows
+ * and multi-episode batches open the show page.
+ */
+export function newCollectionCardMeta(item: Record<string, any> | null | undefined): NewCollectionCardMeta {
+  if (!item || typeof item !== "object") {
+    return { subtitle: "", episodeRatingKey: "", isSingleEpisode: false };
+  }
+  const kind = String(item.recent_arrival_kind || "").trim().toLowerCase();
+  const epKey = String(item.episode_rating_key || item.play_rating_key || "").trim();
+  const rawLabel = String(item.episode_label || "").trim();
+  const s = item.season_number ?? item.continue_season;
+  const e = item.episode_number ?? item.continue_episode;
+  const epTitle = String(item.episode_title || item.continue_episode_title || "").trim();
+  const computedLabel =
+    rawLabel ||
+    [s != null && e != null ? `S${s}E${e}` : "", epTitle].filter(Boolean).join(" · ");
+
+  if (
+    epKey &&
+    (kind === "episode" ||
+      (kind === "" &&
+        String(item.card_kind || "") === "recently_added_episode" &&
+        Number(item.new_episode_count ?? 1) === 1))
+  ) {
+    return {
+      subtitle: computedLabel || "New episode",
+      episodeRatingKey: epKey,
+      isSingleEpisode: true,
+    };
+  }
+
+  if (kind === "episodes" || (Number(item.new_episode_count || 0) > 1 && computedLabel)) {
+    const count = Number(item.new_episode_count || 0);
+    return {
+      subtitle: rawLabel || (count > 1 ? `${count} new episodes` : computedLabel),
+      episodeRatingKey: "",
+      isSingleEpisode: false,
+    };
+  }
+
+  return {
+    subtitle: item.year ? String(item.year) : "",
+    episodeRatingKey: "",
+    isSingleEpisode: false,
+  };
+}
+
 function railItemKey(item: Record<string, any>): string {
   return String(item?.rating_key || item?.id || item?.tmdb_id || `${item?.title}|${item?.year}`);
 }
