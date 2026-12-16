@@ -1,6 +1,28 @@
 {
-  "generated_at": "2026-12-14T04:38:19Z",
+  "generated_at": "2026-12-16T18:25:42Z",
   "releases": [
+    {
+      "version": "1.53.3",
+      "date": "2026-12-16",
+      "summary": "New TV episodes in **New in the collection**, a sticky Live Guide preview and time header, Chat poster cards that open the mini media page, and a full-length native playback scrubber you can scrub ahead on.",
+      "highlights": [
+        "**New episodes show up in New in the collection.** Both **All** and **TV** now include shows that received a recent episode (one card per show, sorted by latest arrival). A single new episode opens straight to its episode page with its `S#E#` subtitle; a brand-new series or multi-episode drop opens the show page.",
+        "**Sticky Live Guide preview and time headers.** While scrolling vertically through the Live Guide, the playing preview header and the time-axis ticks (`Now ▸` and half-hour marks) stay pinned on screen.",
+        "**Chat posters open the mini media page.** Clicking a poster card in full-page Chat or the Curator side panel opens the in-place mini media drawer instead of navigating away from your conversation.",
+        "**Full-length scrubber and scrub-ahead in native playback.** Native (Engine) playback keeps the title's full duration on the scrubber from the start and lets you scrub forward past the currently remuxed edge immediately without waiting for ffmpeg to catch up."
+      ],
+      "sections": [
+        {
+          "title": "Fixed",
+          "bullets": [
+            "**Explore feeds & cards (`library/feeds`, `exploreNew`, `ExploreNewCollectionRail`, `LibraryMediaCard`):** `feed_recently_added()` includes shows with `library_episodes.added_at >= cutoff`, orders by `max(show.added_at, latest_episode.added_at)`, classifies 24-hour arrival bursts into `episode`, `episodes`, or `show`, and links single-episode cards to `/title/episode/{rating_key}`.",
+            "**Live Guide layout (`12-live.css`, `19-live-guide.css`):** locked `.live-page--guide` to the viewport height with internal dual-axis `.live-guide-scroll`, `position: sticky; top: 0` on `.live-guide-timeline` and `.live-guide-rail-corner`, and fixed `.live-guide-preview` / `.live-player-slot--preview`.",
+            "**Chat picks (`ChatFullPage`, `CuratorPanel`):** switched movie and show cards from raw `<Link>` to `<TitleDetailLink>` so standard clicks open `TitleDetailDrawer` while keeping modifier clicks and semantic `href`s intact.",
+            "**Native Engine duration & seeking (`engine/session`, `LibraryPlayer`, `theaterPlayer`):** persisted probed `duration_ms` on `EngineSession` when DB duration is missing; prioritized full `durationMs` over growing HLS `video.duration` in `seekToOffsetMs`, `applyLocalSkip`, `sendProgress`, `stopSession`, and MediaSession; added `engineSeekNeedsRestart()` so forward seeks past the remuxed edge restart ffmpeg at `-ss <offset>` via `switchPlaybackQuality`."
+          ]
+        }
+      ]
+    },
     {
       "version": "1.53.2",
       "date": "2026-12-13",
