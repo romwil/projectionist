@@ -740,6 +740,20 @@ test.describe("Explore sections and interactions", () => {
     await expect(why).toContainText("Classic");
     await expect(why).toContainText("snowed in for a week");
 
+    // The floating window opens next to and on top of the poster rail, large enough to
+    // show all text without internal scrolling or clipping.
+    const posterBox = (await band.locator(".ex-poster-120").first().boundingBox())!;
+    const whyBox = (await why.boundingBox())!;
+    expect(whyBox.width).toBeGreaterThan(posterBox.width);
+    expect(whyBox.x).toBeGreaterThanOrEqual(0);
+    expect(whyBox.y).toBeGreaterThanOrEqual(0);
+    expect(whyBox.x + whyBox.width).toBeLessThanOrEqual(1440);
+    expect(whyBox.y + whyBox.height).toBeLessThanOrEqual(900);
+    const fitsWithoutScroll = await why.evaluate(
+      (el) => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1,
+    );
+    expect(fitsWithoutScroll).toBe(true);
+
     await page.mouse.move(0, 0);
     await expect(why).toBeHidden();
     const btn = band.getByTestId("ex-seasonal-why-btn");

@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [1.53.4] — 2026-12-16
+
+Seasonal shelf "reasons why" cards now float next to and on top of the poster rail with full, unclipped text and no internal scrolling.
+
+### Highlights
+
+- **Full, unclipped "Why?" reasoning popovers.** Hovering or tapping `?` on a seasonal shelf pick opens a floating window beside and above the poster rail, sized to show the full reasoning without cutting off text or forcing an internal scrollbar, and flipping sides automatically near viewport edges.
+
+### Fixed
+
+- **Explore seasonal shelf (`ExploreSeasonalBand`, `seasonalShelves`, `23-explore-new.css`):** moved `.ex-seasonal-why` out of the clipped horizontal `.ex-rail-track` into a viewport-fixed (`position: fixed; z-index: var(--z-overlay)`) floating card with `computeSeasonalWhyPosition()` viewport clamping, `overflow: visible`, hover-grace pointer handoff onto the card, and click/Escape/scroll dismissal.
+
 ## [1.53.3] — 2026-12-16
 
 New TV episodes in **New in the collection**, a sticky Live Guide preview and time header, Chat poster cards that open the mini media page, and a full-length native playback scrubber you can scrub ahead on.

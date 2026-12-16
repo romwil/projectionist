@@ -1,6 +1,22 @@
 {
-  "generated_at": "2026-12-16T18:25:42Z",
+  "generated_at": "2026-12-16T19:33:59Z",
   "releases": [
+    {
+      "version": "1.53.4",
+      "date": "2026-12-16",
+      "summary": "Seasonal shelf \"reasons why\" cards now float next to and on top of the poster rail with full, unclipped text and no internal scrolling.",
+      "highlights": [
+        "**Full, unclipped \"Why?\" reasoning popovers.** Hovering or tapping `?` on a seasonal shelf pick opens a floating window beside and above the poster rail, sized to show the full reasoning without cutting off text or forcing an internal scrollbar, and flipping sides automatically near viewport edges."
+      ],
+      "sections": [
+        {
+          "title": "Fixed",
+          "bullets": [
+            "**Explore seasonal shelf (`ExploreSeasonalBand`, `seasonalShelves`, `23-explore-new.css`):** moved `.ex-seasonal-why` out of the clipped horizontal `.ex-rail-track` into a viewport-fixed (`position: fixed; z-index: var(--z-overlay)`) floating card with `computeSeasonalWhyPosition()` viewport clamping, `overflow: visible`, hover-grace pointer handoff onto the card, and click/Escape/scroll dismissal."
+          ]
+        }
+      ]
+    },
     {
       "version": "1.53.3",
       "date": "2026-12-16",

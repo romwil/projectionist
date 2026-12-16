@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   addShelfIdFirst,
+  computeSeasonalWhyPosition,
   curateClickPlan,
   defaultObservanceId,
   mixLine,
@@ -237,4 +238,46 @@ test("the theme card's mix line and the role chips follow the board", () => {
   assert.equal(mixLine({}), "Mix: the curator's choice");
   assert.equal(shelfRoleChip("Deep cut"), "deepcut");
   assert.equal(shelfRoleChip("Staff pick"), "");
+});
+
+test("computeSeasonalWhyPosition floats beside the poster and clamps cleanly inside the viewport", () => {
+  // Plenty of room on the right -> opens to the right of the poster aligned at its top.
+  assert.deepEqual(
+    computeSeasonalWhyPosition({
+      anchor: { top: 200, left: 60, right: 180, bottom: 380, width: 120, height: 180 },
+      popover: { width: 320, height: 150 },
+      viewport: { width: 1440, height: 900 },
+    }),
+    { left: 190, top: 200, placement: "right" },
+  );
+
+  // Near the right edge -> flips to the left of the poster without clipping.
+  assert.deepEqual(
+    computeSeasonalWhyPosition({
+      anchor: { top: 200, left: 1200, right: 1320, bottom: 380, width: 120, height: 180 },
+      popover: { width: 320, height: 150 },
+      viewport: { width: 1440, height: 900 },
+    }),
+    { left: 870, top: 200, placement: "left" },
+  );
+
+  // Tall note near the bottom edge -> clamps vertically so all text stays visible without scrolling.
+  assert.deepEqual(
+    computeSeasonalWhyPosition({
+      anchor: { top: 760, left: 100, right: 220, bottom: 940, width: 120, height: 180 },
+      popover: { width: 320, height: 220 },
+      viewport: { width: 1440, height: 900 },
+    }),
+    { left: 230, top: 668, placement: "right" },
+  );
+
+  // Narrow phone viewport where neither side fits beside the poster -> drops below, clamped horizontally.
+  assert.deepEqual(
+    computeSeasonalWhyPosition({
+      anchor: { top: 180, left: 140, right: 260, bottom: 360, width: 120, height: 180 },
+      popover: { width: 320, height: 160 },
+      viewport: { width: 390, height: 844 },
+    }),
+    { left: 40, top: 370, placement: "below" },
+  );
 });
