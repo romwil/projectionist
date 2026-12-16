@@ -18,7 +18,7 @@ test.describe("Live Guide scroll (mocked)", () => {
     await mockLiveChannelsHousehold(page, { enabled: true, ready: true });
   });
 
-  test("wheel scrolling up over a full guide gets back to the top of the page", async ({ page }) => {
+  test("scrolling a full guide keeps preview and time headers sticky, and wheel up returns to top", async ({ page }) => {
     const now = Math.floor(Date.now() / 1000);
     const t0 = Math.floor(now / 1800) * 1800;
     const channels = Array.from({ length: 30 }, (_, i) => ({
@@ -40,15 +40,36 @@ test.describe("Live Guide scroll (mocked)", () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/live?mode=guide");
     const scroller = page.locator(".live-guide-scroll");
+    const preview = page.locator(".live-guide-preview");
+    const timeline = page.locator(".live-guide-timeline");
+    const corner = page.locator(".live-guide-rail-corner");
     await expect(scroller).toBeVisible({ timeout: 15_000 });
+    await expect(preview).toBeVisible();
+    await expect(timeline).toBeVisible();
 
+    const previewBefore = (await preview.boundingBox())!;
+    const timelineBefore = (await timeline.boundingBox())!;
+    const cornerBefore = (await corner.boundingBox())!;
+
+    // Scroll the grid vertically deep into the 30-channel lineup.
+    await scroller.evaluate((el) => {
+      el.scrollTop = 700;
+    });
+    await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(500);
+
+    // The page itself never scrolls, and preview + time headers stay pinned on screen.
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    const previewAfter = (await preview.boundingBox())!;
+    const timelineAfter = (await timeline.boundingBox())!;
+    const cornerAfter = (await corner.boundingBox())!;
+    expect(Math.abs(previewAfter.y - previewBefore.y)).toBeLessThanOrEqual(2);
+    expect(Math.abs(timelineAfter.y - timelineBefore.y)).toBeLessThanOrEqual(2);
+    expect(Math.abs(cornerAfter.y - cornerBefore.y)).toBeLessThanOrEqual(2);
+
+    // A trackpad swipe with slight sideways wobble still wheels cleanly back to row 0.
     const box = (await scroller.boundingBox())!;
-    await page.mouse.move(box.x + box.width / 2, Math.min(box.y + box.height / 2, 700));
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(500);
-    // A trackpad swipe is rarely pure vertical: a little sideways motion
-    // latches the gesture onto the guide, which only scrolls sideways.
-    for (let i = 0; i < 60; i += 1) await page.mouse.wheel(i % 2 ? 6 : -6, -300);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    for (let i = 0; i < 40; i += 1) await page.mouse.wheel(i % 2 ? 4 : -4, -300);
 
     await expect
       .poll(() =>

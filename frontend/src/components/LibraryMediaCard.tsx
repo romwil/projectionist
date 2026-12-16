@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { newCollectionCardMeta } from "../lib/exploreNew";
 import { formatMatchLayers } from "../lib/plotKnowledge.js";
 import { shouldOpenTitleOverlayClick } from "../lib/titleDetailDrawer.js";
-import { titleDetailPath } from "../lib/titleLinks.js";
+import { libraryEpisodeTo, titleDetailPath } from "../lib/titleLinks.js";
 import PosterArt from "./PosterArt";
 import PosterOverlayControls from "./PosterOverlayControls";
 import TitleDetailLink from "./TitleDetailLink";
@@ -47,6 +49,7 @@ export default function LibraryMediaCard({
   pinned = false,
   testId = "explore-title-card",
 }: LibraryMediaCardProps) {
+  const location = useLocation();
   const overlay = useTitleDetailOverlayOptional();
   const [hovered, setHovered] = useState(false);
   const [whyOpen, setWhyOpen] = useState(false);
@@ -57,6 +60,16 @@ export default function LibraryMediaCard({
     in_library: item?.in_library ?? Boolean(item?.rating_key || item?.plex_rating_key),
   };
 
+  const arrivalMeta = newCollectionCardMeta(libraryItem);
+  const episodeTo = arrivalMeta.isSingleEpisode
+    ? libraryEpisodeTo(arrivalMeta.episodeRatingKey, location)
+    : null;
+  const effectiveMeta =
+    meta ||
+    (libraryItem?.episode_label &&
+    (libraryItem?.recent_arrival_kind === "episode" || libraryItem?.recent_arrival_kind === "episodes")
+      ? arrivalMeta.subtitle
+      : "");
   const path = titleDetailPath(libraryItem);
 
   useEffect(() => {
@@ -77,7 +90,7 @@ export default function LibraryMediaCard({
       <h3>
         <TitleYearText item={item} />
       </h3>
-      {meta ? <p className="explore-card-meta explore-card-context">{meta}</p> : null}
+      {effectiveMeta ? <p className="explore-card-meta explore-card-context">{effectiveMeta}</p> : null}
     </>
   );
 
@@ -93,7 +106,16 @@ export default function LibraryMediaCard({
     }
   }
 
-  const posterNode = path ? (
+  const posterNode = episodeTo && !onOpenDetail ? (
+    <Link
+      to={episodeTo}
+      className="explore-poster-link"
+      tabIndex={-1}
+      aria-hidden="true"
+    >
+      {media}
+    </Link>
+  ) : path ? (
     onOpenDetail ? (
       <button
         type="button"
@@ -118,7 +140,11 @@ export default function LibraryMediaCard({
     media
   );
 
-  const titleNode = path ? (
+  const titleNode = episodeTo && !onOpenDetail ? (
+    <Link to={episodeTo} className="explore-cinema-card-link">
+      {titleBlock}
+    </Link>
+  ) : path ? (
     onOpenDetail ? (
       <button
         type="button"

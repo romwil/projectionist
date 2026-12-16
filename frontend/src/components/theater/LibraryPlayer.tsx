@@ -57,6 +57,7 @@ import {
   capturePlaybackHoldFrame,
   createScrubCommit,
   canLocalSeekTo,
+  engineSeekNeedsRestart,
   canResumeAttachedStream,
   clampTime,
   formatClockMs,
@@ -814,7 +815,11 @@ export default function LibraryPlayer({
             currentTimeSec: video?.currentTime || 0,
             originMs: seekTimelineOriginRef.current,
           });
-        const durationMs = (extra as any).duration_ms ?? Math.round((video?.duration || 0) * 1000);
+        const reportedDurationMs =
+          (extra as any).duration_ms ??
+          (Number(current.duration_ms) ||
+            durationMs ||
+            Math.round((Number.isFinite(video?.duration) ? video.duration : 0) * 1000));
         if (current.engine) {
           // While waiting for a growing remux to reach the saved resume point (or
           // before the user chooses Resume vs Start over), video.currentTime is 0.
@@ -822,14 +827,14 @@ export default function LibraryPlayer({
           if (!holding) {
             await progressEnginePlayback(current.session_id, {
               time_ms: timeMs,
-              duration_ms: durationMs,
+              duration_ms: reportedDurationMs,
             });
           }
           await stopEnginePlayback(current.session_id);
         } else {
           await stopLibraryPlayback(current.session_id, {
             time_ms: holding ? Number(current.view_offset_ms) || timeMs : timeMs,
-            duration_ms: durationMs,
+            duration_ms: reportedDurationMs,
           });
         }
         if (!holding) {
@@ -1766,14 +1771,21 @@ export default function LibraryPlayer({
       if (!forcePosition && now - lastPositionAt < 1000) return;
       lastPositionAt = now;
       const video = videoRef.current;
+      const knownDurationSec = Number(current.duration_ms) > 0 ? Number(current.duration_ms) / 1000 : 0;
+      const mediaDurationSec = Number.isFinite(video?.duration) ? Number(video.duration) : 0;
+      const displayPosSec =
+        playheadMsFromMedia({
+          currentTimeSec: video?.currentTime || 0,
+          originMs: seekTimelineOriginRef.current,
+        }) / 1000;
       syncPlaybackMediaSession(
         sessionApi as never,
         {
           title: displayTitle(current),
           artwork: String(current.poster_url || ""),
           paused: Boolean(video?.paused ?? true),
-          duration: Number(video?.duration) || 0,
-          position: Number(video?.currentTime) || 0,
+          duration: knownDurationSec || mediaDurationSec || 0,
+          position: displayPosSec,
           ...controls(),
         },
         window.location.origin,
@@ -1810,7 +1822,10 @@ export default function LibraryPlayer({
       currentTimeSec: video?.currentTime || 0,
       originMs: seekTimelineOriginRef.current,
     });
-    const reportedDuration = Math.round((video?.duration || durationMs / 1000 || 0) * 1000);
+    const reportedDuration =
+      durationMs > 0
+        ? durationMs
+        : Math.round((Number.isFinite(video?.duration) ? video.duration : 0) * 1000);
     try {
       const report = current.engine ? progressEnginePlayback : progressLibraryPlayback;
       await report(current.session_id, {
@@ -1828,9 +1843,30 @@ export default function LibraryPlayer({
     releaseResumeHold();
     const video = videoRef.current;
     if (!video) return;
+    const originSec = seekTimelineOriginRef.current / 1000;
+    const titleDuration = durationMs > 0 ? durationMs / 1000 : 0;
+    const mediaDuration = Number.isFinite(video.duration) ? video.duration : 0;
+    const fullDuration = titleDuration || mediaDuration || 0;
+    const targetDisplay = clampTime(originSec + (video.currentTime || 0) + deltaSeconds, fullDuration);
+    if (
+      sessionRef.current?.engine &&
+      engineSeekNeedsRestart({
+        targetSec: targetDisplay,
+        originSec,
+        mediaDurationSec: mediaDuration,
+        titleDurationSec: fullDuration,
+        plan: sessionRef.current?.plan,
+      })
+    ) {
+      const label = deltaSeconds < 0 ? `−${Math.abs(deltaSeconds)}s` : `+${deltaSeconds}s`;
+      setSkipChip(label);
+      window.setTimeout(() => setSkipChip(""), 900);
+      seekToOffsetMs(Math.round(targetDisplay * 1000));
+      return;
+    }
     const next = clampTime(
       (video.currentTime || 0) + deltaSeconds,
-      video.duration || durationMs / 1000,
+      mediaDuration || fullDuration,
     );
     try {
       video.currentTime = next;
@@ -2424,13 +2460,22 @@ export default function LibraryPlayer({
   /** Local currentTime when the engine playlist can seek, or when the point is buffered. */
   function seekToOffsetMs(offsetMs: any) {
     const video = videoRef.current;
-    const durationS = video?.duration || durationMs / 1000;
+    const mediaDuration = Number.isFinite(video?.duration) ? Number(video?.duration) : 0;
+    const durationS = (durationMs > 0 ? durationMs / 1000 : 0) || mediaDuration || 0;
     const target = clampTime(offsetMs / 1000, durationS);
     const targetMs = Math.round(target * 1000);
     if (sessionRef.current?.engine && video) {
       releaseResumeHold();
       const originSec = seekTimelineOriginRef.current / 1000;
-      if (originSec > 0 && target < originSec) {
+      if (
+        engineSeekNeedsRestart({
+          targetSec: target,
+          originSec,
+          mediaDurationSec: mediaDuration,
+          titleDurationSec: durationS,
+          plan: sessionRef.current?.plan,
+        })
+      ) {
         const currentQuality = String(sessionRef.current?.quality?.current || "original");
         void switchPlaybackQuality(currentQuality, { fromAuto: false, offsetOverrideMs: targetMs });
         return;
@@ -2490,7 +2535,11 @@ export default function LibraryPlayer({
       applyLocalSkip(deltaSeconds);
       return;
     }
-    applySeekRestart(Math.round(targetDisplay * 1000));
+    if (sessionRef.current?.engine) {
+      seekToOffsetMs(Math.round(targetDisplay * 1000));
+    } else {
+      applySeekRestart(Math.round(targetDisplay * 1000));
+    }
     const label = deltaSeconds < 0 ? `−${Math.abs(deltaSeconds)}s` : `+${deltaSeconds}s`;
     setSkipChip(label);
     window.setTimeout(() => setSkipChip(""), 900);
@@ -2869,7 +2918,9 @@ export default function LibraryPlayer({
     !ended &&
     !stillWatchingOpen;
   const durationS = durationMs / 1000 || 0;
-  const bufferedPct = durationS ? Math.round((bufferedEndS / durationS) * 100) : 0;
+  const bufferedPct = durationS
+    ? Math.min(100, Math.max(0, Math.round((bufferedEndS / durationS) * 100)))
+    : 0;
   const playheadPct = scrubPctFromMs(nowMs, durationMs);
   const sliderPct = scrubPct != null ? scrubPct : playheadPct;
   const forceOsd = moreOpen || ccOpen || topMoreOpen || curatorOpen;
@@ -3448,7 +3499,10 @@ export default function LibraryPlayer({
             }),
           );
           const ranges = bufferedRanges(video);
-          setBufferedEndS(ranges[ranges.length - 1]?.end || 0);
+          const rawBufferedEnd = ranges[ranges.length - 1]?.end || 0;
+          setBufferedEndS(
+            rawBufferedEnd > 0 ? rawBufferedEnd + seekTimelineOriginRef.current / 1000 : 0,
+          );
           if (!scrubbingRef.current && !holding) sendProgress("playing", video);
           if (floatedRef.current && !holding) {
             onPlayheadRef.current?.({

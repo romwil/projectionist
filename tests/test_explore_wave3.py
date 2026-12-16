@@ -139,6 +139,97 @@ class FeedHelperTests(unittest.TestCase):
             self.assertEqual(shows["total"], 3)
             self.assertTrue(all(item["media_type"] == "show" for item in shows["items"]))
 
+    def test_recently_added_includes_tv_episodes_with_24h_burst_classification(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Database(Path(tmp) / "test.db")
+            now = int(time.time())
+            # 1. Existing weekly show: 2 episodes in 30d window, 1 week apart (latest burst = 1 ep)
+            weekly = db.upsert_library_item(
+                {
+                    "rating_key": "show-weekly",
+                    "media_type": "show",
+                    "title": "Only Murders",
+                    "year": 2021,
+                    "added_at": now - 120 * 86400,
+                }
+            )
+            # 2. Existing show with a 3-episode batch drop today (latest burst = 3 eps)
+            batch = db.upsert_library_item(
+                {
+                    "rating_key": "show-batch",
+                    "media_type": "show",
+                    "title": "Poker Face",
+                    "year": 2023,
+                    "added_at": now - 120 * 86400,
+                }
+            )
+            # 3. Brand-new show added today with 2 episodes imported alongside it
+            new_show = db.upsert_library_item(
+                {
+                    "rating_key": "show-new",
+                    "media_type": "show",
+                    "title": "Bosch",
+                    "year": 2014,
+                    "added_at": now - 3600,
+                }
+            )
+            # 4. Newly added movie (interleaved by timestamp)
+            db.upsert_library_item(
+                {
+                    "rating_key": "movie-mid",
+                    "media_type": "movie",
+                    "title": "Mid Movie",
+                    "year": 2026,
+                    "added_at": now - 1800,
+                }
+            )
+            with db.connect() as conn:
+                conn.executemany(
+                    """
+                    INSERT INTO library_episodes
+                        (show_item_id, rating_key, season_number, episode_number, title, added_at)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    [
+                        (weekly, "ep-w1", 6, 2, "Last Week", now - 8 * 86400),
+                        (weekly, "ep-w2", 6, 3, "The Hothouse Flower", now - 600),
+                        (batch, "ep-b1", 1, 6, "Exit Stage Death", now - 2400),
+                        (batch, "ep-b2", 1, 7, "The Future of the Sport", now - 2300),
+                        (batch, "ep-b3", 1, 8, "The Orpheus Syndrome", now - 2200),
+                        (new_show, "ep-n1", 1, 1, "Chapter One", now - 3500),
+                        (new_show, "ep-n2", 1, 2, "Chapter Two", now - 3400),
+                    ],
+                )
+
+            all_feed = feed_recently_added(db, limit=10, days=30)
+            self.assertEqual(
+                [item["title"] for item in all_feed["items"]],
+                ["Only Murders", "Mid Movie", "Poker Face", "Bosch"],
+            )
+            by_title = {item["title"]: item for item in all_feed["items"]}
+
+            # Weekly show: 1 episode in latest 24h burst -> single-episode arrival
+            self.assertEqual(by_title["Only Murders"]["recent_arrival_kind"], "episode")
+            self.assertEqual(by_title["Only Murders"]["episode_rating_key"], "ep-w2")
+            self.assertEqual(by_title["Only Murders"]["episode_label"], "S6E3 · The Hothouse Flower")
+            self.assertEqual(by_title["Only Murders"]["new_episode_count"], 1)
+
+            # Batch drop on existing show -> multi-episode show card
+            self.assertEqual(by_title["Poker Face"]["recent_arrival_kind"], "episodes")
+            self.assertEqual(by_title["Poker Face"]["episode_label"], "3 new episodes")
+            self.assertEqual(by_title["Poker Face"]["new_episode_count"], 3)
+
+            # Brand-new show -> normal show card
+            self.assertEqual(by_title["Bosch"]["recent_arrival_kind"], "show")
+
+            # TV-only tab returns all 3 shows (ordered by latest arrival)
+            tv_feed = feed_recently_added(db, limit=10, days=30, media_type="show")
+            self.assertEqual(tv_feed["total"], 3)
+            self.assertEqual(
+                [item["title"] for item in tv_feed["items"]],
+                ["Only Murders", "Poker Face", "Bosch"],
+            )
+
     def test_recently_added_returns_distinct_rating_keys_for_shared_tmdb(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             db = Database(Path(tmp) / "test.db")

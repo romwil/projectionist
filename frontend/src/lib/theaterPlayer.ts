@@ -824,3 +824,38 @@ export function stableDurationMs({
   const fromMedia = Math.round(media * 1000) + Math.max(0, Number(originMs) || 0);
   return Math.max(Number(currentMs) || 0, fromMedia);
 }
+
+/**
+ * Whether an engine seek target lies outside the currently encoded HLS playlist
+ * window and must restart ffmpeg at the requested offset (`-ss`) instead of
+ * clamping to the growing EVENT edge.
+ */
+export function engineSeekNeedsRestart({
+  targetSec = 0,
+  originSec = 0,
+  mediaDurationSec = Number.NaN,
+  titleDurationSec = 0,
+  plan = "remux",
+  edgeMarginSec = 2,
+}: {
+  targetSec?: number;
+  originSec?: number;
+  mediaDurationSec?: number;
+  titleDurationSec?: number;
+  plan?: string;
+  edgeMarginSec?: number;
+} = {}): boolean {
+  if (String(plan || "").toLowerCase() === "direct") return false;
+  const target = Number(targetSec);
+  const origin = Math.max(0, Number(originSec) || 0);
+  if (!Number.isFinite(target) || target < 0) return false;
+  if (origin > 0 && target < origin) return true;
+  const media = Number(mediaDurationSec);
+  const title = Number(titleDurationSec);
+  if (!Number.isFinite(media) || media <= 0) return false;
+  const encodedEnd = origin + media;
+  if (Number.isFinite(title) && title > encodedEnd + 5 && target > encodedEnd - edgeMarginSec) {
+    return true;
+  }
+  return false;
+}

@@ -680,7 +680,7 @@ test.describe("Ask the curator, full page (chat-full)", () => {
     const picks = page.getByTestId("chat-inline-pick");
     await expect(picks).toHaveCount(3);
 
-    // Library movie pick navigates to /title/movie/401
+    // Library movie & catalog show picks keep semantic hrefs and open the mini detail drawer in place
     await expect(picks.nth(0)).toHaveAttribute("href", "/title/movie/401");
     await expect(picks.nth(1)).toHaveAttribute("href", "/title/show/901");
     // Id-less pick is rendered as a non-clickable div (no href)
@@ -688,14 +688,18 @@ test.describe("Ask the curator, full page (chat-full)", () => {
     await expect(picks.nth(2)).toHaveClass(/is-unlinked/);
 
     await picks.nth(0).click();
-    await expect(page).toHaveURL(/\/title\/movie\/401$/);
-    await expect(page.getByRole("heading", { name: "Lantern Harbor" })).toBeVisible();
+    const drawer = page.getByTestId("title-detail-drawer");
+    await expect(drawer).toBeVisible();
+    await expect(page).toHaveURL(/\/chat$/);
+    await expect(drawer.getByRole("heading", { name: "Lantern Harbor" })).toBeVisible();
 
-    // Navigate back and tap the TMDB-only show pick
-    await page.goto("/chat");
+    // Close the mini detail drawer and tap the TMDB-only show pick
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
     await page.getByTestId("chat-inline-pick").nth(1).click();
-    await expect(page).toHaveURL(/\/title\/show\/901$/);
-    await expect(page.getByRole("heading", { name: "Northern Beacon" })).toBeVisible();
+    await expect(drawer).toBeVisible();
+    await expect(page).toHaveURL(/\/chat$/);
+    await expect(drawer.getByRole("heading", { name: "Northern Beacon" })).toBeVisible();
   });
 
   test("shared thread continuity between CuratorPanel and full-page /chat", async ({ page }) => {

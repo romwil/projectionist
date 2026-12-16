@@ -20,7 +20,9 @@ import {
 } from "../lib/chatFull";
 import { libraryWatchPath } from "../lib/theaterPlayer";
 import { titleRefsFromBlocks } from "../lib/titleDigIn.js";
+import { titleDetailPath } from "../lib/titleLinks.js";
 import MessageText from "./MessageText";
+import TitleDetailLink from "./TitleDetailLink";
 import CuratorReplyActions from "./CuratorReplyActions";
 import CuratorPendingActions from "./CuratorPendingActions";
 import { useCuratorThread } from "../hooks/useCuratorThread";
@@ -272,6 +274,7 @@ export default function CuratorPanel() {
                     item.rating_key || item.plex_rating_key || "",
                   ).trim();
                   const detailHref = pickTitlePath(item);
+                  const overlayPath = titleDetailPath(item);
                   if (!detailHref) {
                     warnUnlinkedPickOnce(item, "CuratorPanel");
                   }
@@ -294,7 +297,17 @@ export default function CuratorPanel() {
                       className="cp-card"
                       data-testid="curator-panel-title-card"
                     >
-                      {detailHref ? (
+                      {overlayPath ? (
+                        <TitleDetailLink
+                          item={item}
+                          className="cp-card-poster-link"
+                          aria-hidden="true"
+                          tabIndex={-1}
+                          onClick={closeCuratorPanel}
+                        >
+                          {posterEl}
+                        </TitleDetailLink>
+                      ) : detailHref ? (
                         <Link
                           to={detailHref}
                           className="cp-card-poster-link"
@@ -309,7 +322,16 @@ export default function CuratorPanel() {
                       )}
                       <div className="cp-card-info">
                         <div className="cp-card-title">
-                          {detailHref ? (
+                          {overlayPath ? (
+                            <TitleDetailLink
+                              item={item}
+                              className="cp-card-title-link"
+                              data-testid="curator-panel-card-link"
+                              onClick={closeCuratorPanel}
+                            >
+                              {cardTitleLabel}
+                            </TitleDetailLink>
+                          ) : detailHref ? (
                             <Link
                               to={detailHref}
                               className="cp-card-title-link"

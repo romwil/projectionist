@@ -758,6 +758,13 @@ def open_engine_session(
     audio_renditions = build_audio_renditions(play_asset.probe, profile)
     initial_audio = pick_initial_audio_rendition(audio_renditions)
     multi_audio = len(audio_renditions) > 1
+    resolved_duration_ms = max(0, int(duration_ms or 0))
+    if (
+        resolved_duration_ms <= 0
+        and play_asset.probe is not None
+        and play_asset.probe.duration_s > 0
+    ):
+        resolved_duration_ms = int(round(play_asset.probe.duration_s * 1000))
     session = EngineSession(
         session_id=str(uuid.uuid4()),
         token=secrets.token_urlsafe(24),
@@ -769,7 +776,7 @@ def open_engine_session(
         title=title,
         poster_url=str(poster_url or ""),
         backdrop_url=str(backdrop_url or ""),
-        duration_ms=max(0, int(duration_ms or 0)),
+        duration_ms=resolved_duration_ms,
         view_offset_ms=max(0, int(view_offset_ms or 0)),
         profile_id=profile.id,
         media_type=str(media_type or ""),
@@ -811,6 +818,7 @@ def open_engine_session(
             and play_asset.probe.duration_s > 0
         ):
             media_duration_ms = int(round(play_asset.probe.duration_s * 1000))
+            session.duration_ms = media_duration_ms
         try:
             if multi_audio and initial_audio is not None:
                 from projectionist.engine.warmup import set_step
@@ -1004,6 +1012,7 @@ def switch_engine_session_quality(
         and session.probe.duration_s > 0
     ):
         media_duration_ms = int(round(session.probe.duration_s * 1000))
+        session.duration_ms = media_duration_ms
     file_size = int(session.probe.size if session.probe is not None else 0)
     source = Path(session.source_path)
 

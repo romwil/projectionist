@@ -5,7 +5,14 @@
  */
 
 /* ---- Page header ---------------------------------------------------------------- */
+.live-page--guide {
+  min-height: 0;
+  max-height: 100vh;
+  max-height: 100dvh;
+  overflow: hidden;
+}
 .live-page--guide .live-chrome {
+  flex: 0 0 auto;
   min-height: 56px;
   height: 56px;
   padding: 0 24px;
@@ -177,6 +184,9 @@ a.live-guide-btn--ghost {
 .live-guide {
   display: flex;
   flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
   gap: 20px;
   padding: 20px 24px 24px;
   color: var(--text);
@@ -189,6 +199,7 @@ a.live-guide-btn--ghost {
 
 /* ---- Preview header (ipad-guide) -------------------------------------------------- */
 .live-guide-preview {
+  flex: 0 0 auto;
   display: grid;
   grid-template-columns: 533px minmax(0, 1fr);
   gap: 28px;
@@ -399,9 +410,11 @@ a.live-guide-btn--ghost {
 .live-guide-scroll {
   position: relative;
   display: flex;
-  overflow-x: auto;
-  overflow-y: hidden;
-  overscroll-behavior-x: contain;
+  align-items: flex-start;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
   border-radius: var(--pj-r1);
   background: var(--surface);
   box-shadow: inset 0 0 0 1px var(--border-subtle);
@@ -416,6 +429,9 @@ a.live-guide-btn--ghost {
   background: var(--surface);
 }
 .live-guide-rail-corner {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
   align-items: center;
   width: 100%;
@@ -497,7 +513,9 @@ a.live-guide-btn--ghost {
   flex: 0 0 auto;
 }
 .live-guide-timeline {
-  position: relative;
+  position: sticky;
+  top: 0;
+  z-index: 3;
   height: 36px;
   background: var(--surface);
   border-bottom: 1px solid var(--border-subtle);
@@ -535,7 +553,7 @@ a.live-guide-btn--ghost {
 }
 .live-guide-now-line {
   position: absolute;
-  top: -36px;
+  top: 0;
   bottom: 0;
   z-index: 2;
   width: 2px;
