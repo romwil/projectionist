@@ -370,6 +370,89 @@ def write_master(
     return path
 
 
+def probe_copy_seek_anchor(
+    source: Path,
+    offset_s: float,
+    *,
+    ffmpeg: Optional[str] = None,
+) -> Optional[float]:
+    """Return the exact first video keyframe PTS (seconds) ffmpeg lands on for ``-noaccurate_seek -ss offset_s``."""
+    target = float(offset_s or 0.0)
+    if target <= 0 or not ffmpeg:
+        return None
+    try:
+        completed = subprocess.run(
+            [
+                ffmpeg,
+                "-nostats",
+                "-loglevel",
+                "error",
+                "-noaccurate_seek",
+                "-ss",
+                f"{target:.3f}",
+                "-i",
+                str(source),
+                "-map",
+                "0:v:0",
+                "-an",
+                "-c:v",
+                "copy",
+                "-copyts",
+                "-frames:v",
+                "1",
+                "-f",
+                "framecrc",
+                "pipe:1",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=3.0,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if completed.returncode != 0 or not completed.stdout:
+        return None
+    return _parse_framecrc_first_pts(completed.stdout)
+
+
+def _parse_framecrc_first_pts(output: str) -> Optional[float]:
+    tb_num = 1
+    tb_den = 1000
+    tb_found = False
+    for raw_line in output.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        if line.startswith("#tb 0:"):
+            frac = line.split(":", 1)[1].strip()
+            if "/" in frac:
+                num_s, den_s = frac.split("/", 1)
+                try:
+                    num = int(num_s.strip())
+                    den = int(den_s.strip())
+                except ValueError:
+                    continue
+                if num > 0 and den > 0:
+                    tb_num, tb_den = num, den
+                    tb_found = True
+            continue
+        if line.startswith("#"):
+            continue
+        cols = [c.strip() for c in line.split(",")]
+        if len(cols) < 3 or not tb_found:
+            continue
+        # framecrc columns: stream_index, dts, pts, duration, size, crc
+        raw_pts = cols[2] if cols[2] not in {"", "N/A"} else cols[1]
+        try:
+            pts_ticks = int(raw_pts)
+        except ValueError:
+            continue
+        if pts_ticks >= 0:
+            return pts_ticks * (tb_num / tb_den)
+    return None
+
+
 def remux_command(ffmpeg: str, source: Path, *, offset_s: float = 0.0) -> list[str]:
     """Copy the picture and sound into fMP4 HLS.
 
@@ -377,7 +460,11 @@ def remux_command(ffmpeg: str, source: Path, *, offset_s: float = 0.0) -> list[s
     until ffmpeg exits, so a feature-length copy has no media playlist and
     the player gets 404 for ``av/stream.m3u8``.
     """
-    seek_args = ["-ss", f"{float(offset_s):.3f}"] if float(offset_s or 0.0) > 0 else []
+    seek_args = (
+        ["-noaccurate_seek", "-ss", f"{float(offset_s):.3f}"]
+        if float(offset_s or 0.0) > 0
+        else []
+    )
     return [
         ffmpeg,
         "-nostats",
@@ -411,7 +498,11 @@ def remux_command(ffmpeg: str, source: Path, *, offset_s: float = 0.0) -> list[s
 
 def video_only_remux_command(ffmpeg: str, source: Path, *, offset_s: float = 0.0) -> list[str]:
     """Copy video only into fMP4 HLS when alternate audio renditions carry sound."""
-    seek_args = ["-ss", f"{float(offset_s):.3f}"] if float(offset_s or 0.0) > 0 else []
+    seek_args = (
+        ["-noaccurate_seek", "-ss", f"{float(offset_s):.3f}"]
+        if float(offset_s or 0.0) > 0
+        else []
+    )
     return [
         ffmpeg,
         "-nostats",
