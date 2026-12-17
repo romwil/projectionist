@@ -28,6 +28,9 @@ FALLBACK_REASONS = (
     "captions_not_ready",  # captions are not ready as WebVTT
     "ffmpeg_unavailable",
     "not_ready",  # the film was not ready during the preroll
+    "no_path_mapping",  # no path mapping turns Plex's file path into one the server can read
+    "plex_no_file",  # Plex did not report a file for this title
+    "plex_timeout",  # Plex timed out before it reported a file
     # The player left the engine after it opened (web, Apple).
     "engine_failed",  # the session or playlist failed before the first frame
     "engine_not_ready",  # the session was not ready within the warm-up cap
@@ -41,6 +44,9 @@ def fallback_reason_code(sentence: str) -> str:
     text = str(sentence or "").lower()
     rules = (
         ("did not opt in", "not_opted_in"),
+        ("no path mapping", "no_path_mapping"),
+        ("timed out before it reported a file", "plex_timeout"),
+        ("did not report a file", "plex_no_file"),
         ("cannot read this file", "unreadable_file"),
         ("no video stream", "no_video"),
         ("captions are not ready", "captions_not_ready"),

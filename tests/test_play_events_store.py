@@ -141,6 +141,7 @@ class PlayEventsStoreTests(unittest.TestCase):
     def test_fallback_reason_codes_come_from_the_vocabulary(self) -> None:
         from projectionist.engine.captions import CAPTION_FALLBACK_REASON, CAPTION_PENDING_REASON
         from projectionist.engine.session import OPT_IN_REASON
+        from projectionist.engine.source import plex_lookup_reason
         from projectionist.playback_log.events import FALLBACK_REASONS, fallback_reason_code
 
         for sentence, code in (
@@ -150,6 +151,9 @@ class PlayEventsStoreTests(unittest.TestCase):
             ("No video stream to play", "no_video"),
             ("p cannot take an fMP4 remux of this MKV", "container_unsupported"),
             ("ffmpeg is not available, so this title stays on the Plex path", "ffmpeg_unavailable"),
+            ("No path mapping for this file", "no_path_mapping"),
+            (plex_lookup_reason(RuntimeError("boom")), "plex_no_file"),
+            (plex_lookup_reason(TimeoutError("timed out")), "plex_timeout"),
             ("something unforeseen", "other"),
         ):
             self.assertEqual(fallback_reason_code(sentence), code)
