@@ -1,0 +1,253 @@
+"""Live Studio owner API (phase 1c)."""
+
+from __future__ import annotations
+
+import importlib
+import json
+import os
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+MIN = 60 * 1000
+
+
+class LiveStudioApiTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmpdir = tempfile.TemporaryDirectory()
+        self.data_dir = Path(self._tmpdir.name)
+        os.environ["DATA_DIR"] = self._tmpdir.name
+        os.environ["PROJECTIONIST_SKIP_DOTENV"] = "1"
+        os.environ["LLM_PROVIDER"] = "ollama"
+        (self.data_dir / "settings.json").write_text(
+            json.dumps({"features": {"live_channels_enabled": True, "live_studio": True}}),
+            encoding="utf-8",
+        )
+        import projectionist.web.jobs as jobs
+
+        jobs._manager = None
+        import projectionist.web.app as app_mod
+
+        importlib.reload(app_mod)
+        self.app_mod = app_mod
+        self.client = TestClient(app_mod.app)
+        self.db = app_mod._db()
+        self._seed()
+
+    def tearDown(self) -> None:
+        import projectionist.web.jobs as jobs
+
+        jobs._manager = None
+        for key in ("PROJECTIONIST_SKIP_DOTENV", "LLM_PROVIDER"):
+            os.environ.pop(key, None)
+        self._tmpdir.cleanup()
+
+    def _seed(self) -> None:
+        self.db.upsert_library_item(
+            {"rating_key": "show-a", "tmdb_id": 9001, "media_type": "show", "title": "Show A", "content_rating": "TV-G", "runtime_minutes": 22}
+        )
+        show = self.db.library_item_by_rating_key("show-a")
+        with self.db.connect() as conn:
+            for episode in range(1, 11):
+                conn.execute(
+                    """
+                    INSERT INTO library_episodes
+                        (show_item_id, rating_key, season_number, episode_number, title, runtime_minutes, duration_ms)
+                    VALUES (?, ?, 1, ?, ?, 22, ?)
+                    """,
+                    (int(show["id"]), f"show-a-e{episode}", episode, f"Episode {episode}", 22 * MIN),
+                )
+        for index in range(4):
+            self.db.upsert_library_item(
+                {
+                    "rating_key": f"movie-{index}",
+                    "tmdb_id": 8000 + index,
+                    "media_type": "movie",
+                    "title": f"Movie {index}",
+                    "content_rating": "PG",
+                    "runtime_minutes": 95,
+                    "duration_ms": 95 * MIN,
+                }
+            )
+
+    def _wait(self, channel_id: str) -> dict:
+        for _ in range(200):
+            job = self.client.get(f"/api/admin/live-studio/channels/{channel_id}/job").json()
+            if job.get("state") != "running":
+                return job
+            time.sleep(0.02)
+        self.fail("rebuild never finished")
+
+    def _create(self, **extra) -> str:
+        body = {
+            "name": "Example Channel",
+            "sources": [{"kind": "show", "ref": "show-a", "label": "Show A", "order": "in_order"}],
+            **extra,
+        }
+        resp = self.client.post("/api/admin/live-studio/channels", json=body)
+        self.assertEqual(resp.status_code, 200, resp.text)
+        cid = resp.json()["id"]
+        self.assertEqual(self._wait(cid)["state"], "done")
+        return cid
+
+    def test_off_answers_404(self) -> None:
+        path = self.data_dir / "settings.json"
+        path.write_text(json.dumps({"features": {"live_channels_enabled": True, "live_studio": False}}), encoding="utf-8")
+        self.assertFalse(self.app_mod._settings().features.live_studio)
+        self.assertEqual(self.client.get("/api/admin/live-studio/channels").status_code, 404)
+        path.write_text(json.dumps({"features": {"live_channels_enabled": True, "live_studio": True}}), encoding="utf-8")
+        self.assertEqual(self.client.get("/api/admin/live-studio/channels").status_code, 200)
+
+    def test_settings_save_without_the_flag_keeps_it(self) -> None:
+        resp = self.client.put("/api/settings", json={"features": {"live_channels_enabled": True}})
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assertTrue(self.app_mod._settings().features.live_studio)
+
+    def test_channel_crud_programme_and_preview(self) -> None:
+        cid = self._create(number=120)
+        detail = self.client.get(f"/api/admin/live-studio/channels/{cid}").json()
+        self.assertEqual(detail["number"], 120)
+        self.assertEqual(detail["sources"][0]["match_count"], 10)
+        self.assertIsNotNone(detail["on_now"])
+        programme = self.client.get(f"/api/admin/live-studio/channels/{cid}/programme").json()
+        content = [a for a in programme["airings"] if a["kind"] == "content"]
+        self.assertTrue(content)
+        self.assertTrue(content[0]["why"].startswith("Next episode of Show A"))
+
+        other = self._create(number=121, name="Second")
+        self.assertEqual(
+            self.client.patch(f"/api/admin/live-studio/channels/{other}", json={"number": 120}).status_code, 409
+        )
+        resp = self.client.post(
+            "/api/admin/live-studio/channels/reorder", json={"ids": [other, cid], "renumber": True, "start_number": 300}
+        )
+        self.assertEqual(resp.status_code, 200, resp.text)
+        listed = self.client.get("/api/admin/live-studio/channels").json()["channels"]
+        self.assertEqual([(c["id"], c["number"]) for c in listed], [(other, 300), (cid, 301)])
+
+        dup = self.client.post(f"/api/admin/live-studio/channels/{cid}/duplicate").json()
+        self.assertFalse(dup["enabled"])
+        self._wait(dup["id"])
+        self.assertEqual(len(self.client.get(f"/api/admin/live-studio/channels/{dup['id']}/sources").json()["sources"]), 1)
+
+        before = self.client.get(f"/api/admin/live-studio/channels/{cid}/programme").json()["airings"]
+        preview = self.client.post(
+            f"/api/admin/live-studio/channels/{cid}/preview",
+            json={"sources": [{"kind": "items", "label": "Movies", "rating_keys": ["movie-0", "movie-1"], "order": "in_order"}]},
+        )
+        self.assertEqual(preview.status_code, 200, preview.text)
+        keys = {a["rating_key"] for a in preview.json()["airings"] if a["kind"] == "content"}
+        self.assertIn("movie-0", keys)
+        after = self.client.get(f"/api/admin/live-studio/channels/{cid}/programme").json()["airings"]
+        self.assertEqual(before, after)
+
+        self.assertEqual(self.client.delete(f"/api/admin/live-studio/channels/{dup['id']}").status_code, 200)
+
+    def test_sources_blocks_airings_and_specials(self) -> None:
+        cid = self._create()
+        add = self.client.post(
+            f"/api/admin/live-studio/channels/{cid}/sources",
+            json={"kind": "items", "label": "Movies", "rating_keys": ["movie-0", "movie-1", "movie-2"], "weight": "high"},
+        )
+        self.assertEqual(add.status_code, 200, add.text)
+        self.assertEqual(add.json()["match_count"], 3)
+        movies = add.json()["id"]
+        self._wait(cid)
+        bad = self.client.post(f"/api/admin/live-studio/channels/{cid}/blocks", json={"start_min": 60, "end_min": 60})
+        self.assertEqual(bad.status_code, 400)
+        foreign = self.client.post(
+            f"/api/admin/live-studio/channels/{cid}/blocks",
+            json={"start_min": 1200, "end_min": 1380, "source_ids": ["nope"]},
+        )
+        self.assertEqual(foreign.status_code, 400)
+        block = self.client.post(
+            f"/api/admin/live-studio/channels/{cid}/blocks",
+            json={"days": "0000100", "start_min": 1200, "end_min": 1380, "pattern": "feature", "source_ids": [movies]},
+        )
+        self.assertEqual(block.status_code, 200, block.text)
+        self._wait(cid)
+        self.assertEqual(
+            self.client.patch(f"/api/admin/live-studio/channels/{cid}/sources/{movies}", json={"weight": "low"}).status_code,
+            200,
+        )
+        self._wait(cid)
+
+        airings = self.client.get(f"/api/admin/live-studio/channels/{cid}/programme").json()["airings"]
+        later = [a for a in airings if a["kind"] == "content"][4]
+        pin = self.client.post(f"/api/admin/live-studio/channels/{cid}/airings/{later['id']}/pin")
+        self.assertEqual(pin.status_code, 200, pin.text)
+        bad_swap = self.client.post(f"/api/admin/live-studio/channels/{cid}/airings/{later['id']}/swap", json={})
+        self.assertEqual(bad_swap.status_code, 400)
+        skip_target = [a for a in airings if a["kind"] == "content"][6]
+        self.assertEqual(
+            self.client.post(f"/api/admin/live-studio/channels/{cid}/airings/{skip_target['id']}/skip").status_code, 200
+        )
+
+        start = int(time.time() * 1000) + 3 * 24 * 3600 * 1000
+        special = self.client.post(
+            f"/api/admin/live-studio/channels/{cid}/specials",
+            json={"kind": "airing", "starts_at_ms": start, "rating_key": "movie-3", "why": "Watch party"},
+        )
+        self.assertEqual(special.status_code, 200, special.text)
+        window = self.client.get(
+            f"/api/admin/live-studio/channels/{cid}/programme", params={"from": start - 1, "to": start + 1}
+        ).json()["airings"]
+        self.assertTrue(any(a["rating_key"] == "movie-3" and a["pinned"] and a["kind"] == "special" for a in window))
+        sid = special.json()["id"]
+        self.assertEqual(
+            self.client.patch(f"/api/admin/live-studio/channels/{cid}/specials/{sid}", json={"notify": True}).status_code, 200
+        )
+        self.assertEqual(self.client.delete(f"/api/admin/live-studio/channels/{cid}/specials/{sid}").status_code, 200)
+        window = self.client.get(
+            f"/api/admin/live-studio/channels/{cid}/programme", params={"from": start - 1, "to": start + 1}
+        ).json()["airings"]
+        self.assertFalse(any(a["kind"] == "special" for a in window))
+
+        all_ = self.client.post("/api/admin/live-studio/rebuild-all").json()
+        self.assertIn(cid, all_["started"] + all_["busy"])
+        self._wait(cid)
+        self.assertEqual(self.client.delete(f"/api/admin/live-studio/channels/{cid}/sources/{movies}").status_code, 200)
+        blocks = self.client.get(f"/api/admin/live-studio/channels/{cid}/blocks").json()["blocks"]
+        self.assertEqual(blocks[0]["source_ids"], [])
+
+    def test_import_and_parity(self) -> None:
+        start = int(time.time() * 1000) // (15 * MIN) * (15 * MIN) - 3 * 3600 * 1000
+        items = []
+        for episode in range(1, 11):
+            items.append(
+                {
+                    "type": "content",
+                    "duration_ms": 22 * MIN,
+                    "plex_rating_key": f"show-a-e{episode}",
+                    "title": f"Episode {episode}",
+                    "show_title": "Show A",
+                    "media_type": "episode",
+                    "season": 1,
+                    "episode": episode,
+                }
+            )
+            items.append({"type": "flex", "duration_ms": 8 * MIN})
+        (self.data_dir / "live_lineup.json").write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "channels": {
+                        "lineup-1": {"id": "lineup-1", "name": "Show A Channel", "number": 101, "start_time_ms": start, "items": items}
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        report = self.client.post("/api/admin/live-studio/import").json()
+        self.assertEqual([o["id"] for o in report["imported"]], ["lineup-1"])
+        parity = self.client.get("/api/admin/live-studio/channels/lineup-1/parity").json()
+        self.assertTrue(parity["exact"], parity)
+        again = self.client.post("/api/admin/live-studio/import").json()
+        self.assertEqual(again["imported"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -184,6 +184,7 @@ from projectionist.web.mail_unsubscribe_routes import register_mail_unsubscribe_
 from projectionist.web.holidays_routes import register_holidays_routes
 from projectionist.web.live_channels_routes import register_live_channels_routes
 from projectionist.web.live_ota_routes import register_live_ota_routes
+from projectionist.web.live_studio_routes import register_live_studio_routes
 from projectionist.engine.routes import register_engine_routes
 from projectionist.web.address_routes import register_address_routes
 from projectionist.web.room_routes import register_room_routes
@@ -431,6 +432,12 @@ async def lifespan(_app: FastAPI):
         start_health_monitor()
     except Exception:  # noqa: BLE001 - Live Antenna never blocks start-up
         logger.exception("Startup: Live Antenna tuner health did not start")
+    try:
+        from projectionist.live_channels.studio_jobs import start_maintainer
+
+        start_maintainer(lambda: manager.db, _settings)
+    except Exception:  # noqa: BLE001 - Live Studio never blocks start-up
+        logger.exception("Startup: Live Studio upkeep did not start")
     logger.info("Startup: watch live-session poller ready")
 
     def _repair_watch_identities() -> None:
@@ -536,6 +543,12 @@ async def lifespan(_app: FastAPI):
         from projectionist.web.live_ota_routes import stop_health_monitor
 
         stop_health_monitor()
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from projectionist.live_channels.studio_jobs import stop_maintainer
+
+        stop_maintainer()
     except Exception:  # noqa: BLE001
         pass
     idle_scheduler.stop()
@@ -815,6 +828,7 @@ class FeatureFlagsPayload(BaseModel):
     agent_may_mutate_personal_data: bool = False
     live_channels_enabled: bool = False
     live_ota_enabled: bool = False
+    live_studio: bool = False
     household_profile: str = "private"
     trust_proxy_headers: bool = False
     access_requests_enabled: bool = True
@@ -1644,6 +1658,12 @@ register_live_channels_routes(
     data_dir=DATA_DIR,
 )
 register_live_ota_routes(
+    app,
+    settings_factory=_settings,
+    db_factory=_db,
+    data_dir=DATA_DIR,
+)
+register_live_studio_routes(
     app,
     settings_factory=_settings,
     db_factory=_db,
