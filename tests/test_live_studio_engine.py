@@ -397,6 +397,23 @@ class MaterialiserTests(StudioFixture):
                 self.assertGreaterEqual(airing["starts_at_ms"] - last[key], 3 * HOUR_MS, key)
             last[key] = airing["starts_at_ms"]
 
+    def test_a_source_no_repeat_window_overrides_the_channel(self) -> None:
+        cid = self._studio_channel(
+            sources=[
+                {"kind": "show", "ref": "show-a", "label": "Show A", "rules": {"order": "shuffle", "no_repeat_days": 0.125}},
+            ],
+            rules={"no_repeat_days": 0},
+        )
+        self._build(cid, ANCHOR_MS, horizon_days=2)
+        last = {}
+        for airing in self._airings(cid, ANCHOR_MS, ANCHOR_MS + 2 * DAY_MS):
+            if airing["kind"] != "content":
+                continue
+            key = airing["rating_key"]
+            if key in last:
+                self.assertGreaterEqual(airing["starts_at_ms"] - last[key], 3 * HOUR_MS, key)
+            last[key] = airing["starts_at_ms"]
+
     def test_block_boundaries_are_respected_and_feature_opens_the_block(self) -> None:
         cid = self._studio_channel(
             sources=[

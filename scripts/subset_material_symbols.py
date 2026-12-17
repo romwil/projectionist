@@ -46,6 +46,7 @@ ICONS = sorted(
         "swap_horiz",
         "tune",
         "upload",
+        "video_library",
         # Bell panel (design/specs/system.md §1)
         "person_add",
         "shield_person",

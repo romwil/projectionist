@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import StatusPill from "../../../components/kit/StatusPill";
 import { useCuratorPanel } from "../../../components/CuratorPanelProvider";
 import { useConfirmModal } from "../../../hooks/useConfirmModal";
+import useDragReorder from "../../../hooks/useDragReorder";
 import {
   createStudioChannel,
   deleteStudioChannel,
@@ -21,7 +21,6 @@ import {
   airingTitle,
   channelBlurb,
   healthTone,
-  moveId,
   rebuildAtLabel,
   renumbered,
   shortDate,
@@ -30,12 +29,8 @@ import {
 } from "../../../lib/liveStudio";
 import { toast } from "../../../lib/toast";
 import StudioLogo from "./StudioLogo";
+import { studioPath } from "./studioContext";
 
-export function studioPath(channelId: string, tab?: string): string {
-  return `/admin/live-channels/studio/${encodeURIComponent(channelId)}${tab ? `/${tab}` : ""}`;
-}
-
-const LONG_PRESS_MS = 350;
 const POLL_MS = 2000;
 
 function errorText(error: unknown): string {
@@ -55,11 +50,6 @@ export default function LiveStudioBoard() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
-  const [dragOrder, setDragOrder] = useState<string[] | null>(null);
-  const [dragId, setDragId] = useState<string | null>(null);
-  const rowRefs = useRef(new Map<string, HTMLElement>());
-  const dragMoved = useRef(false);
-  const pressTimer = useRef<number | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -103,9 +93,12 @@ export default function LiveStudioBoard() {
   }, [menuFor]);
 
   const byId = useMemo(() => new Map(channels.map((c) => [c.id, c])), [channels]);
-  const order = dragOrder ?? channels.map((c) => c.id);
-  const numbers = dragOrder ? renumbered(channels, dragOrder) : null;
-  const rows = order.map((id) => byId.get(id)).filter(Boolean) as StudioChannel[];
+  const drag = useDragReorder({
+    ids: channels.map((c) => c.id),
+    onCommit: (next, movedId) => void commitOrder(next, movedId),
+  });
+  const numbers = drag.dragging ? renumbered(channels, drag.order) : null;
+  const rows = drag.order.map((id) => byId.get(id)).filter(Boolean) as StudioChannel[];
 
   async function commitOrder(next: string[], movedId: string) {
     const before = channels.map((c) => c.id);
@@ -144,99 +137,8 @@ export default function LiveStudioBoard() {
     await load();
   }
 
-  function indexAt(clientY: number, ids: string[]): number {
-    let index = ids.length - 1;
-    for (let i = 0; i < ids.length; i += 1) {
-      const el = rowRefs.current.get(ids[i]);
-      if (!el) continue;
-      const rect = el.getBoundingClientRect();
-      if (clientY < rect.top + rect.height / 2) {
-        index = i;
-        break;
-      }
-    }
-    return index;
-  }
-
-  function startDrag(id: string, target: Element, pointerId: number) {
-    dragMoved.current = false;
-    setDragId(id);
-    setDragOrder(channels.map((c) => c.id));
-    setMenuFor(null);
-    try {
-      (target as HTMLElement).setPointerCapture?.(pointerId);
-    } catch {
-      /* capture is a nicety */
-    }
-  }
-
-  function onHandlePointerDown(event: ReactPointerEvent, id: string) {
-    if (event.button !== 0) return;
-    event.preventDefault();
-    event.stopPropagation();
-    startDrag(id, event.currentTarget, event.pointerId);
-  }
-
-  function onRowPointerDown(event: ReactPointerEvent, id: string) {
-    if (event.pointerType !== "touch") return;
-    if ((event.target as HTMLElement).closest("button, input, label, [data-lsb-menu]")) return;
-    const target = event.currentTarget;
-    const pointerId = event.pointerId;
-    pressTimer.current = window.setTimeout(() => {
-      pressTimer.current = null;
-      startDrag(id, target, pointerId);
-      if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate?.(10);
-    }, LONG_PRESS_MS);
-  }
-
-  function cancelPress() {
-    if (pressTimer.current != null) {
-      window.clearTimeout(pressTimer.current);
-      pressTimer.current = null;
-    }
-  }
-
-  function onPointerMove(event: ReactPointerEvent) {
-    if (!dragId || !dragOrder) {
-      cancelPress();
-      return;
-    }
-    event.preventDefault();
-    const from = dragOrder.indexOf(dragId);
-    const to = indexAt(event.clientY, dragOrder);
-    if (from !== to) {
-      dragMoved.current = true;
-      setDragOrder(moveId(dragOrder, from, to));
-    }
-  }
-
-  function endDrag() {
-    cancelPress();
-    if (!dragId || !dragOrder) return;
-    const next = dragOrder;
-    const moved = dragId;
-    setDragId(null);
-    setDragOrder(null);
-    if (dragMoved.current) void commitOrder(next, moved);
-  }
-
-  function onHandleKey(event: ReactKeyboardEvent, id: string) {
-    const ids = channels.map((c) => c.id);
-    const from = ids.indexOf(id);
-    let to = from;
-    if (event.key === "ArrowUp") to = from - 1;
-    else if (event.key === "ArrowDown") to = from + 1;
-    else return;
-    event.preventDefault();
-    if (to < 0 || to >= ids.length) return;
-    void commitOrder(moveId(ids, from, to), id);
-  }
-
   function openStudio(id: string) {
-    if (dragMoved.current) {
-      dragMoved.current = false;
-      return;
-    }
+    if (drag.consumeDrag()) return;
     navigate(studioPath(id));
   }
 
@@ -480,13 +382,11 @@ export default function LiveStudioBoard() {
 
       {channels.length > 0 ? (
         <div
-          className={`lsb-table${dragId ? " is-dragging" : ""}`}
+          className={`lsb-table${drag.dragging ? " is-dragging" : ""}`}
           role="list"
           aria-label="Channels"
           data-testid="lsb-table"
-          onPointerMove={onPointerMove}
-          onPointerUp={endDrag}
-          onPointerCancel={endDrag}
+          {...drag.containerProps}
         >
           <div className="lsb-row lsb-row--head" aria-hidden="true">
             <span />
@@ -507,14 +407,9 @@ export default function LiveStudioBoard() {
               <div
                 key={channel.id}
                 role="listitem"
-                ref={(el) => {
-                  if (el) rowRefs.current.set(channel.id, el);
-                  else rowRefs.current.delete(channel.id);
-                }}
-                className={`lsb-row${dragId === channel.id ? " is-lifted" : ""}${channel.enabled ? "" : " is-off"}`}
+                {...drag.rowProps(channel.id)}
+                className={`lsb-row${drag.dragId === channel.id ? " is-lifted" : ""}${channel.enabled ? "" : " is-off"}`}
                 data-testid={`lsb-row-${channel.id}`}
-                onPointerDown={(e) => onRowPointerDown(e, channel.id)}
-                onPointerLeave={cancelPress}
                 onClick={(e) => {
                   if ((e.target as HTMLElement).closest("button, input, label, [data-lsb-menu]"))
                     return;
@@ -526,8 +421,7 @@ export default function LiveStudioBoard() {
                   className="lsb-handle"
                   aria-label={`Move ${channel.name} (arrow keys)`}
                   data-testid={`lsb-handle-${channel.id}`}
-                  onPointerDown={(e) => onHandlePointerDown(e, channel.id)}
-                  onKeyDown={(e) => onHandleKey(e, channel.id)}
+                  {...drag.handleProps(channel.id)}
                 >
                   <span className="material-symbols-outlined" aria-hidden="true">
                     drag_indicator

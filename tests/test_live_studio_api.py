@@ -118,6 +118,32 @@ class LiveStudioApiTests(unittest.TestCase):
         # Ten 22-minute episodes loop within the day: the board says so.
         self.assertTrue(any("repeats titles" in n["text"] for n in board["needs_a_look"]))
 
+    def test_pool_stats_probe_and_show_picker(self) -> None:
+        cid = self._create(number=140)
+        source = self.client.get(f"/api/admin/live-studio/channels/{cid}/sources").json()["sources"][0]
+        self.assertEqual((source["match_count"], source["match_minutes"]), (10, 220))
+        probe = self.client.post(
+            f"/api/admin/live-studio/channels/{cid}/sources/probe",
+            json={"kind": "show", "ref": "show-a", "label": "Show A", "season_from": 2},
+        ).json()
+        self.assertEqual(probe["match_count"], 0)
+        probe = self.client.post(
+            f"/api/admin/live-studio/channels/{cid}/sources/probe",
+            json={"kind": "show", "ref": "show-a", "label": "Show A"},
+        ).json()
+        self.assertEqual(probe["match_count"], 10)
+        self.assertEqual(probe["sample"][0]["show_title"], "Show A")
+        shows = self.client.get("/api/admin/live-studio/picker/shows", params={"q": "show"}).json()["shows"]
+        self.assertEqual(len(shows), 1)
+        self.assertEqual(
+            {k: shows[0][k] for k in ("rating_key", "season_count", "seasons", "episode_count", "minutes")},
+            {"rating_key": "show-a", "season_count": 1, "seasons": [1], "episode_count": 10, "minutes": 220},
+        )
+        self.assertEqual(self.client.get("/api/admin/live-studio/picker/shows", params={"q": "nope"}).json()["shows"], [])
+        week = self.client.post(f"/api/admin/live-studio/channels/{cid}/preview", json={"hours": 168}).json()
+        self.assertEqual(week["hours"], 168)
+        self.assertGreater(week["airings"][-1]["ends_at_ms"] - week["airings"][0]["starts_at_ms"], 6 * 24 * 3600 * 1000)
+
     def test_settings_save_without_the_flag_keeps_it(self) -> None:
         resp = self.client.put("/api/settings", json={"features": {"live_channels_enabled": True}})
         self.assertEqual(resp.status_code, 200, resp.text)

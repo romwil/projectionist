@@ -118,3 +118,105 @@ describe("liveStudio board helpers", () => {
     assert.equal(numbers.get("wx"), 1);
   });
 });
+
+import {
+  hoursLabel,
+  matchLabel,
+  previewMoments,
+  runtimeLabel,
+  seasonRangeLabel,
+  sourceRuleChips,
+  sourceShares,
+  weightName,
+} from "./liveStudio.ts";
+
+describe("liveStudio pool helpers", () => {
+  const sources = [
+    { id: "a", weight: 4 },
+    { id: "b", weight: 2 },
+    { id: "c", weight: 2 },
+  ];
+
+  it("splits the all-day mix by weight", () => {
+    const shares = sourceShares(sources, []);
+    assert.equal(Math.round(shares.get("a").share * 100), 50);
+    assert.equal(Math.round(shares.get("b").share * 100), 25);
+    // Half of 14 days of airtime, in minutes.
+    assert.equal(Math.round(shares.get("a").minutes14d), 7 * 1440);
+  });
+
+  it("gives a source no block uses 0%", () => {
+    const blocks = [{ days: "1111111", start_min: 0, end_min: 1440, source_ids: ["a", "b"] }];
+    const shares = sourceShares(sources, blocks);
+    assert.equal(shares.get("c").share, 0);
+    assert.equal(Math.round(shares.get("a").share * 100), 67);
+  });
+
+  it("counts blocks that cross midnight and whole-pool blocks", () => {
+    const blocks = [
+      { days: "0000100", start_min: 20 * 60, end_min: 2 * 60, source_ids: ["c"] },
+      { days: "1111111", start_min: 9 * 60, end_min: 10 * 60, source_ids: [] },
+    ];
+    const shares = sourceShares(sources, blocks);
+    const total = 6 * 60 + 7 * 60;
+    assert.equal(shares.get("c").share.toFixed(3), ((6 * 60 + 7 * 60 * 0.25) / total).toFixed(3));
+  });
+
+  it("labels weights, hours, runtimes and counts", () => {
+    assert.deepEqual([1, 2, 3, 4, 10].map(weightName), ["low", "normal", "high", "high", "high"]);
+    assert.equal(hoursLabel(61 * 60 + 10), "61 h");
+    assert.equal(hoursLabel(45), "45 m");
+    assert.equal(runtimeLabel(88 * 60000), "1h 28m");
+    assert.equal(runtimeLabel(48 * 60000), "48m");
+    assert.equal(matchLabel({ kind: "show", match_count: 36, match_minutes: 29 * 60 }), "36 episodes · 29 h");
+    assert.equal(matchLabel({ kind: "filter", match_count: 112, match_minutes: 171 * 60 }), "112 matches · 171 h");
+    assert.equal(matchLabel({ kind: "list", match_count: 1, match_minutes: 90 }), "1 title · 2 h");
+  });
+
+  it("writes rule chips and season ranges", () => {
+    assert.deepEqual(sourceRuleChips({ kind: "show", rules: { order: "in_order" } }), ["In order, continuing"]);
+    assert.deepEqual(sourceRuleChips({ kind: "show", rules: {} }), ["Shuffle"]);
+    assert.deepEqual(sourceRuleChips({ kind: "filter", rules: { order: "shuffle", no_repeat_days: 30 } }), [
+      "Shuffle",
+      "Don't repeat 30 days",
+    ]);
+    assert.deepEqual(sourceRuleChips({ kind: "list", rules: {} }, { order: "rotate" }), ["Rotate"]);
+    assert.equal(seasonRangeLabel(1, 3, 5), "Seasons 1–3 of 5");
+    assert.equal(seasonRangeLabel(undefined, undefined, 5), "All 5 seasons");
+    assert.equal(seasonRangeLabel(2, 2), "Season 2");
+  });
+});
+
+describe("liveStudio preview moments", () => {
+  const H = 3600_000;
+  // Wednesday 16 Dec 2026, 7:42 pm local.
+  const now = new Date(2026, 11, 16, 19, 42).getTime();
+  const air = (startH, hours, kind = "content", id = String(startH)) => ({
+    id,
+    kind,
+    starts_at_ms: new Date(2026, 11, 16, 0, 0).getTime() + startH * H,
+    ends_at_ms: new Date(2026, 11, 16, 0, 0).getTime() + (startH + hours) * H,
+  });
+
+  it("finds on now, tonight at 8 and Saturday 9:00", () => {
+    const airings = [air(19, 1.25, "content", "now"), air(20.25, 0.25, "flex"), air(20.5, 2, "content", "eight")];
+    // Saturday 19 Dec, 9:00 = day 3 + 9 h.
+    airings.push(air(3 * 24 + 8.5, 1, "content", "sat"));
+    const moments = previewMoments(airings, now);
+    assert.deepEqual(
+      moments.map((m) => [m.key, m.airing?.id]),
+      [
+        ["now", "now"],
+        ["tonight", "eight"],
+        ["saturday", "sat"],
+      ],
+    );
+    assert.equal(moments[0].label, "On now · 7:42 pm");
+    assert.equal(moments[1].label, "Tonight at 8");
+  });
+
+  it("says tomorrow after 11 pm", () => {
+    const late = new Date(2026, 11, 16, 23, 30).getTime();
+    assert.equal(previewMoments([], late)[1].label, "Tomorrow at 8");
+  });
+});

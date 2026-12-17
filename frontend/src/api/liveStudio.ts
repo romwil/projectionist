@@ -202,3 +202,164 @@ export type StudioSourceInput = {
   no_repeat_days?: number;
   limit?: number;
 };
+
+export type StudioSource = {
+  id: string;
+  channel_id: string;
+  kind: StudioSourceKind;
+  ref: string;
+  label: string;
+  weight: number;
+  position: number;
+  rules: StudioSourceRules;
+  match_count: number;
+  match_minutes: number;
+};
+
+export type StudioSourceRules = {
+  order?: StudioOrder;
+  media_scope?: "movies" | "tv" | "both";
+  season_from?: number;
+  season_to?: number;
+  skip_specials?: boolean;
+  no_repeat_days?: number;
+  limit?: number;
+  filters?: Record<string, unknown>;
+  motif?: string;
+  rating_keys?: string[];
+  imported_order?: boolean;
+  curator_pick?: boolean;
+  [key: string]: unknown;
+};
+
+export type StudioBlock = {
+  id: string;
+  channel_id: string;
+  days: string;
+  start_min: number;
+  end_min: number;
+  pattern: StudioPattern;
+  source_ids: string[];
+  position: number;
+};
+
+export type StudioSpecial = {
+  id: string;
+  channel_id: string;
+  starts_at_ms: number;
+  ends_at_ms: number;
+  kind: "airing" | "takeover";
+  payload: Record<string, unknown>;
+  notify: boolean;
+};
+
+export type StudioChannelDetail = StudioChannel & {
+  sources: StudioSource[];
+  blocks: StudioBlock[];
+  specials: StudioSpecial[];
+};
+
+const ch = (id: string) => `${BASE}/channels/${encodeURIComponent(id)}`;
+
+export function getStudioChannel(id: string): Promise<StudioChannelDetail> {
+  return api<StudioChannelDetail>(ch(id));
+}
+
+export function putStudioRules(
+  id: string,
+  rules: StudioRules,
+): Promise<{ ok: boolean; job: StudioJob }> {
+  return api(`${ch(id)}/rules`, { method: "PUT", body: JSON.stringify(rules) });
+}
+
+export function addStudioSource(
+  id: string,
+  source: StudioSourceInput,
+): Promise<{ id: string; match_count: number; match_minutes: number; job: StudioJob }> {
+  return api(`${ch(id)}/sources`, { method: "POST", body: JSON.stringify(source) });
+}
+
+export type StudioSourcePatch = {
+  ref?: string;
+  label?: string;
+  weight?: StudioWeight | number;
+  position?: number;
+  /** Merged into the source's rules; `null` clears an override (the channel's rule applies). */
+  rules?: Record<string, unknown>;
+};
+
+export function patchStudioSource(
+  id: string,
+  sourceId: string,
+  patch: StudioSourcePatch,
+): Promise<{ ok: boolean }> {
+  return api(`${ch(id)}/sources/${encodeURIComponent(sourceId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(patch),
+  });
+}
+
+export function deleteStudioSource(id: string, sourceId: string): Promise<{ ok: boolean }> {
+  return api(`${ch(id)}/sources/${encodeURIComponent(sourceId)}`, { method: "DELETE" });
+}
+
+export type StudioProbe = {
+  match_count: number;
+  match_minutes: number;
+  sample: {
+    title: string;
+    show_title: string;
+    season: number | null;
+    episode: number | null;
+    year: number | null;
+  }[];
+};
+
+export function probeStudioSource(
+  id: string,
+  source: StudioSourceInput,
+  signal?: AbortSignal,
+): Promise<StudioProbe> {
+  return api<StudioProbe>(`${ch(id)}/sources/probe`, {
+    method: "POST",
+    body: JSON.stringify(source),
+    signal,
+  });
+}
+
+export type StudioPickerShow = {
+  rating_key: string;
+  title: string;
+  year: number | null;
+  genres: string[];
+  season_count: number;
+  seasons: number[];
+  has_specials: boolean;
+  episode_count: number;
+  minutes: number;
+};
+
+export function studioPickerShows(
+  params: { q?: string; genre?: string },
+  signal?: AbortSignal,
+): Promise<{ shows: StudioPickerShow[]; genres: string[] }> {
+  const qs = new URLSearchParams();
+  if (params.q) qs.set("q", params.q);
+  if (params.genre) qs.set("genre", params.genre);
+  return api(`${BASE}/picker/shows?${qs.toString()}`, { signal });
+}
+
+export type StudioPreviewEdits = {
+  channel?: StudioChannelPatch;
+  sources?: StudioSourceInput[];
+  blocks?: Omit<StudioBlock, "id" | "channel_id" | "position">[];
+  hours?: number;
+};
+
+export function previewStudioChannel(
+  id: string,
+  edits: StudioPreviewEdits,
+  signal?: AbortSignal,
+): Promise<{ airings: StudioAiring[]; hours: number }> {
+  return api(`${ch(id)}/preview`, { method: "POST", body: JSON.stringify(edits), signal });
+}

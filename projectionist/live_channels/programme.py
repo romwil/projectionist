@@ -457,7 +457,12 @@ def plan(
             boundary = min(boundary, int(pin_list[0]["starts_at_ms"]))
         pool = eligible(window)
         pattern = window.pattern if window is not None else "mix"
-        avoid = {k for k, at in last_aired.items() if no_repeat_ms and t - at < no_repeat_ms}
+
+        def _avoid(source: Source) -> Set[str]:
+            # A source's own "don't repeat" window wins over the channel's.
+            days = source.rules.get("no_repeat_days") if isinstance(source.rules, Mapping) else None
+            window = no_repeat_ms if days is None else int(float(days) * DAY_MS)
+            return {k for k, at in last_aired.items() if window and t - at < window}
 
         feature = False
         ordered: List[Source]
@@ -484,7 +489,7 @@ def plan(
         chosen: Optional[Tuple[Source, Dict[str, Any]]] = None
         for source in ordered:
             limit = _SHUFFLE_PEEK if source.order == "shuffle" else 1
-            for program in drawers[source.id].candidates(limit, avoid):
+            for program in drawers[source.id].candidates(limit, _avoid(source)):
                 if feature and str(program.get("media_type") or "") != "movie":
                     continue
                 if t + int(program["duration_ms"]) <= boundary:

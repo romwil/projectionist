@@ -344,9 +344,7 @@ def studio_get_channel(channel_id: str, user=Depends(require_role("owner"))) -> 
         sources = store.list_sources(conn, channel_id)
         blocks = store.list_blocks(conn, channel_id)
         specials = store.list_specials(conn, channel_id)
-    for source in sources:
-        source["match_count"] = _match_count(settings, db, channel, source)
-        source["rules"] = _public_source_rules(source["rules"])
+    sources = [_with_stats(settings, db, channel, source) for source in sources]
     return {**summary, "sources": sources, "blocks": blocks, "specials": specials}
 
 
@@ -358,20 +356,41 @@ def _public_source_rules(rules: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
-def _match_count(settings: Settings, db: Any, channel: Dict[str, Any], source: Dict[str, Any]) -> int:
+def _match_stats(settings: Settings, db: Any, channel: Dict[str, Any], source: Dict[str, Any]) -> Dict[str, Any]:
+    """How much a source can air: titles, total minutes and a few examples."""
     try:
-        return len(
-            resolve_source_pool(
-                source,
-                settings=settings,
-                db=db,
-                channel_name=str(channel.get("name") or ""),
-                youth_safe=bool(channel.get("youth_safe")),
-            )
+        pool = resolve_source_pool(
+            source,
+            settings=settings,
+            db=db,
+            channel_name=str(channel.get("name") or ""),
+            youth_safe=bool(channel.get("youth_safe")),
         )
     except Exception:  # noqa: BLE001 - a count never breaks the page
         logger.exception("Live Studio match count failed for source %s", source.get("id"))
-        return 0
+        pool = []
+    minutes = sum(int(p.get("duration_ms") or 0) for p in pool) // 60000
+    sample = []
+    for program in pool[:5]:
+        show = str(program.get("show_title") or "")
+        sample.append(
+            {
+                "title": str(program.get("title") or ""),
+                "show_title": show,
+                "season": program.get("season"),
+                "episode": program.get("episode"),
+                "year": program.get("year"),
+            }
+        )
+    return {"match_count": len(pool), "match_minutes": int(minutes), "sample": sample}
+
+
+def _with_stats(settings: Settings, db: Any, channel: Dict[str, Any], source: Dict[str, Any]) -> Dict[str, Any]:
+    stats = _match_stats(settings, db, channel, source)
+    source["match_count"] = stats["match_count"]
+    source["match_minutes"] = stats["match_minutes"]
+    source["rules"] = _public_source_rules(source["rules"])
+    return source
 
 
 @router.patch(f"{PREFIX}/channels/{{channel_id}}")
@@ -547,10 +566,7 @@ def studio_list_sources(channel_id: str, user=Depends(require_role("owner"))) ->
     with store.connect(settings, db=db) as conn:
         channel = _channel_or_404(conn, channel_id)
         sources = store.list_sources(conn, channel_id)
-    for source in sources:
-        source["match_count"] = _match_count(settings, db, channel, source)
-        source["rules"] = _public_source_rules(source["rules"])
-    return {"sources": sources}
+    return {"sources": [_with_stats(settings, db, channel, source) for source in sources]}
 
 
 @router.post(f"{PREFIX}/channels/{{channel_id}}/sources")
@@ -565,8 +581,86 @@ def studio_add_source(channel_id: str, payload: SourceIn, user=Depends(require_r
             weight=row["weight"], rules=row["rules"],
         )
     audit(db, "live_studio.source_add", actor_id=user.id, target_id=channel_id, kind=payload.kind)
-    count = _match_count(settings, db, channel, row)
-    return {"id": sid, "match_count": count, "job": _rebuild_later(settings, channel_id)}
+    stats = _match_stats(settings, db, channel, row)
+    return {
+        "id": sid,
+        "match_count": stats["match_count"],
+        "match_minutes": stats["match_minutes"],
+        "job": _rebuild_later(settings, channel_id),
+    }
+
+
+@router.post(f"{PREFIX}/channels/{{channel_id}}/sources/probe")
+def studio_probe_source(channel_id: str, payload: SourceIn, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    """Live match count for a source that isn't saved yet (the Add source picker, rule edits)."""
+    settings = _require_enabled()
+    db = _db()
+    with store.connect(settings, db=db) as conn:
+        channel = _channel_or_404(conn, channel_id)
+    return _match_stats(settings, db, channel, _source_row(channel_id, payload, 0))
+
+
+@router.get(f"{PREFIX}/picker/shows")
+def studio_picker_shows(
+    q: str = Query(default="", max_length=120),
+    genre: str = Query(default="", max_length=60),
+    limit: int = Query(default=60, ge=1, le=200),
+    user=Depends(require_role("owner")),
+) -> Dict[str, Any]:
+    """Shows in the library for the Add source picker: seasons, episodes and hours."""
+    settings = _require_enabled()
+    from projectionist.live_channels.curator_channel import _library_connection
+
+    shows: List[Dict[str, Any]] = []
+    genres: Dict[str, int] = {}
+    with _library_connection(settings, db=_db()) as conn:
+        if conn is None:
+            return {"shows": [], "genres": []}
+        cols = {row[1] for row in conn.execute("PRAGMA table_info(library_items)").fetchall()}
+        has_genres = "genres" in cols
+        rows = conn.execute(
+            f"""
+            SELECT i.id, i.rating_key, i.title, i.year, {"i.genres" if has_genres else "''"} AS genres,
+                   COUNT(e.id) AS episodes,
+                   COUNT(DISTINCT CASE WHEN e.season_number > 0 THEN e.season_number END) AS seasons,
+                   GROUP_CONCAT(DISTINCT e.season_number) AS season_list,
+                   COALESCE(SUM(COALESCE(e.duration_ms, e.runtime_minutes * 60000, 0)), 0) AS total_ms
+            FROM library_items i
+            LEFT JOIN library_episodes e ON e.show_item_id = i.id
+            WHERE i.media_type = 'show' AND i.rating_key IS NOT NULL AND i.rating_key != ''
+            GROUP BY i.id
+            ORDER BY i.title COLLATE NOCASE
+            """
+        ).fetchall()
+    needle = q.strip().casefold()
+    wanted = genre.strip().casefold()
+    for row in rows:
+        raw = str(row["genres"] or "")
+        names = [g.strip() for g in raw.replace("|", ",").split(",") if g.strip()]
+        for name in names:
+            genres[name] = genres.get(name, 0) + 1
+        if needle and needle not in str(row["title"] or "").casefold():
+            continue
+        if wanted and wanted not in {n.casefold() for n in names}:
+            continue
+        if len(shows) >= limit:
+            continue
+        seasons = sorted({int(x) for x in str(row["season_list"] or "").split(",") if x.strip().lstrip("-").isdigit()})
+        shows.append(
+            {
+                "rating_key": str(row["rating_key"]),
+                "title": str(row["title"] or ""),
+                "year": row["year"],
+                "genres": names,
+                "season_count": int(row["seasons"] or 0),
+                "seasons": [n for n in seasons if n > 0],
+                "has_specials": 0 in seasons,
+                "episode_count": int(row["episodes"] or 0),
+                "minutes": int(row["total_ms"] or 0) // 60000,
+            }
+        )
+    top = sorted(genres.items(), key=lambda kv: (-kv[1], kv[0].casefold()))[:12]
+    return {"shows": shows, "genres": [name for name, _ in top]}
 
 
 @router.patch(f"{PREFIX}/channels/{{channel_id}}/sources/{{source_id}}")
@@ -847,7 +941,7 @@ class PreviewPayload(BaseModel):
     channel: Optional[ChannelPatch] = None
     sources: Optional[List[SourceIn]] = Field(default=None, max_length=50)
     blocks: Optional[List[BlockIn]] = Field(default=None, max_length=100)
-    hours: int = Field(default=24, ge=1, le=48)
+    hours: int = Field(default=24, ge=1, le=168)
 
 
 @router.post(f"{PREFIX}/channels/{{channel_id}}/preview")
