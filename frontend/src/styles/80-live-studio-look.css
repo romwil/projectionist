@@ -191,6 +191,11 @@
 }
 
 @media (max-width: 760px) {
+  /* Household Live settings: 14px notes on a phone, like the rest of mobile admin copy. */
+  .admin-shell .admin-main .live-studio-advanced-body .wizard-note {
+    font-size: 14px;
+  }
+
   .lsl-identity,
   .lsl-fields,
   .lsl-between {
