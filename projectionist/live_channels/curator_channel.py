@@ -40,7 +40,9 @@ from projectionist.live_channels.recipes import (
 
 logger = logging.getLogger(__name__)
 
-_FILL_CAP = 200
+_FILL_CAP = 2000
+# Mood channels spread across up to 10 shows; keep their per-show share as it was.
+_MOOD_SHOW_BUDGET = 200
 _MIN_DURATION_MS = 60_000
 
 _GENRE_ALIASES: Dict[str, str] = {
@@ -258,7 +260,7 @@ def _curated_list_programs(conn: sqlite3.Connection, list_id: str, scope: str) -
                 programs.append(prog)
         elif mtype == "show" and scope != MediaScope.MOVIES.value:
             eps = _episodes_for_show(conn, int(lib_row["id"]), str(lib_row["title"] or ""))
-            for ep in eps[:40]:
+            for ep in eps:
                 if ep["plex_rating_key"] not in seen_keys:
                     seen_keys.add(ep["plex_rating_key"])
                     programs.append(ep)
@@ -363,7 +365,7 @@ def _filtered_shows(conn: sqlite3.Connection, recipe: ChannelRecipe) -> List[Dic
                 continue
         matched_shows.append(row)
     programs: List[Dict[str, Any]] = []
-    per_show = max(8, _FILL_CAP // max(1, min(len(matched_shows), 10)))
+    per_show = max(8, _MOOD_SHOW_BUDGET // max(1, min(len(matched_shows), 10)))
     for show in matched_shows[:15]:
         eps = _episodes_for_show(conn, int(show["id"]), str(show["title"] or ""))
         programs.extend(eps[:per_show])

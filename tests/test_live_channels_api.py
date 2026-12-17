@@ -1116,5 +1116,73 @@ class LiveChannelsApiTests(unittest.TestCase):
         self.assertIn("ok", refill.json())
 
 
+    def test_station_settings_edits_number_mode_source_and_youth(self) -> None:
+        self._enable()
+        from projectionist.live_channels.lineup_client import LocalLineupClient
+
+        local = LocalLineupClient(self.app_mod._settings())
+        cid = local.create_channel({"name": "Sample One", "number": 110})["id"]
+        local.create_channel({"name": "Sample Two", "number": 111})
+
+        taken = self.client.patch(
+            f"/api/admin/live-channels/channels/{cid}/settings",
+            json={"confirm": True, "number": 111},
+        )
+        self.assertEqual(taken.status_code, 409, taken.text)
+
+        with patch(
+            "projectionist.live_channels.publish.plex_collection_children",
+            return_value=[],
+        ):
+            res = self.client.patch(
+                f"/api/admin/live-channels/channels/{cid}/settings",
+                json={
+                    "confirm": True,
+                    "number": 120,
+                    "programming_mode": "shuffle",
+                    "collection_id": "list-abc",
+                    "collection_title": "Example List",
+                    "youth_safe": True,
+                },
+            )
+        self.assertEqual(res.status_code, 200, res.text)
+        body = res.json()
+        self.assertEqual(body["programming_mode"], "shuffle")
+        self.assertEqual(body["collection_id"], "list-abc")
+        self.assertTrue(body["youth_safe"])
+        self.assertEqual(LocalLineupClient(self.app_mod._settings()).get_channel(cid)["number"], 120)
+        meta = self.app_mod._settings().tunarr.station_meta[cid]
+        self.assertEqual(meta["source"], "collection")
+        self.assertEqual(meta["item_rating_keys"], [])
+
+        bad = self.client.patch(
+            f"/api/admin/live-channels/channels/{cid}/settings",
+            json={"confirm": True, "programming_mode": "random"},
+        )
+        self.assertEqual(bad.status_code, 400)
+
+    def test_refill_all_rebuilds_every_channel_with_a_recipe(self) -> None:
+        self._enable()
+        refused = self.client.post("/api/admin/live-channels/refill-all", json={})
+        self.assertEqual(refused.status_code, 400)
+        with patch(
+            "projectionist.live_channels.publish.refresh_stations_with_stored_recipes",
+            return_value={
+                "ok": True,
+                "refreshed": [
+                    {"channel_id": "a", "ok": True},
+                    {"channel_id": "b", "ok": True},
+                ],
+                "errors": [{"channel_id": "c", "error": "boom"}],
+            },
+        ) as refresh:
+            res = self.client.post("/api/admin/live-channels/refill-all", json={"confirm": True})
+        self.assertEqual(res.status_code, 200, res.text)
+        self.assertEqual(res.json()["rebuilt"], 2)
+        self.assertEqual(res.json()["total"], 3)
+        self.assertEqual(res.json()["message"], "Rebuilt 2 of 3 channels.")
+        self.assertTrue(refresh.call_args.kwargs["force"])
+
+
 if __name__ == "__main__":
     unittest.main()

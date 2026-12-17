@@ -33,6 +33,7 @@ class PlexCollection:
     title: str
     section_id: str
     media_type: str
+    child_count: int = 0
 
 
 def _plex_type(media_type: str) -> int:
@@ -78,9 +79,17 @@ def list_collections(client: PlexClient, section_id: str) -> List[PlexCollection
                 title=str(element.attrib.get("title") or ""),
                 section_id=section,
                 media_type=media_type,
+                child_count=_int_attr(element.attrib.get("childCount")),
             )
         )
     return collections
+
+
+def _int_attr(value: object) -> int:
+    try:
+        return max(0, int(str(value or "0")))
+    except ValueError:
+        return 0
 
 
 def find_collection_by_title(

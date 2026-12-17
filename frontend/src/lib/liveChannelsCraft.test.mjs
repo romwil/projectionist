@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   collectionPublishButtonLabel,
+  groupLiveCollections,
+  liveCollectionOptionLabel,
+  stationIdentityPatch,
   craftDraftFromStation,
   filterLiveCollections,
   findLiveCollection,
@@ -68,4 +71,42 @@ describe("liveChannelsCraft", () => {
     assert.deepEqual(draft.genres, ["Thriller"]);
     assert.equal(draft.decade, "1970");
   });
+});
+
+
+it("picker groups lists in a fixed order, Plex last", () => {
+  const groups = groupLiveCollections([
+    { id: "p1", title: "Plex One", source: "plex", group: "plex" },
+    { id: "c1", title: "Example Course", source: "list", group: "course" },
+    { id: "m1", title: "Mine", source: "list", group: "mine" },
+    { id: "s1", title: "From a member", source: "list", group: "shared" },
+  ]);
+  assert.deepEqual(groups.map((g) => g.id), ["mine", "course", "shared", "plex"]);
+});
+
+it("option labels tell same-named lists apart", () => {
+  assert.equal(
+    liveCollectionOptionLabel({ title: "Nights", item_count: 12, media_types: { movie: 9, show: 3 }, group: "mine" }),
+    "Nights · 12 titles · 9 movies, 3 shows",
+  );
+  assert.equal(
+    liveCollectionOptionLabel({ title: "Nights", item_count: 1, media_type: "show", group: "shared", owner_name: "Sam" }),
+    "Nights · 1 title · shows · Sam",
+  );
+});
+
+it("station edits send only what changed", () => {
+  const saved = { number: 104, programming_mode: "sequential", collection_id: "a", youth_safe: false };
+  assert.deepEqual(
+    stationIdentityPatch({ number: "104", programming_mode: "sequential", collection_id: "a", youth_safe: false }, saved),
+    {},
+  );
+  assert.deepEqual(
+    stationIdentityPatch(
+      { number: "120", programming_mode: "shuffle", collection_id: "b", collection_title: "B", youth_safe: true },
+      saved,
+    ),
+    { number: 120, programming_mode: "shuffle", collection_id: "b", collection_title: "B", youth_safe: true },
+  );
+  assert.deepEqual(stationIdentityPatch({ number: "abc" }, saved), {});
 });

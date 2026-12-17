@@ -7,7 +7,6 @@ from typing import Any, Dict, List, Optional
 
 import shutil
 
-from projectionist.live_channels.plex_pass import check_plex_pass
 
 _MIN_FREE_BYTES = 1_200_000_000
 
@@ -26,7 +25,6 @@ def run_preflight(
     owner_confirmed_plex_pass: Optional[bool] = None,
 ) -> Dict[str, Any]:
     """Return structured preflight checklist for the owner enable flow."""
-    tunarr = getattr(settings, "tunarr", None)
     features = getattr(settings, "features", None)
     enabled = bool(getattr(features, "live_channels_enabled", False))
 
@@ -68,24 +66,9 @@ def run_preflight(
         "message": plex_message,
     }
 
-    confirmed = owner_confirmed_plex_pass
-    if confirmed is None and tunarr is not None:
-        stored = getattr(tunarr, "plex_pass_confirmed", None)
-        if stored is True:
-            confirmed = True
-        elif stored is False:
-            confirmed = False
-
-    plex_pass = check_plex_pass(settings=settings, owner_confirmed=confirmed)
-    pass_check = {
-        "id": "plex_pass",
-        "ok": plex_pass.get("status") == "confirmed",
-        "soft": True,
-        "label": "Plex Pass / Live TV",
-        "message": plex_pass.get("message") or "",
-        "status": plex_pass.get("status"),
-        "detection": plex_pass.get("detection"),
-    }
+    # Live plays in Projectionist, so Plex Pass (needed only for Plex's own
+    # Live TV) is no longer on the checklist. The argument stays for old callers.
+    del owner_confirmed_plex_pass
 
     from projectionist.live_channels.native_schedule import schedule_has_channels
 
@@ -116,7 +99,6 @@ def run_preflight(
     checks: List[Dict[str, Any]] = [
         disk_check,
         plex_check,
-        pass_check,
         lineup_check,
         gpu_check,
     ]

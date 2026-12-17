@@ -401,7 +401,6 @@ class JobManager:
                 tunarr = getattr(settings, "tunarr", None)
                 if (
                     bool(getattr(features, "live_channels_enabled", False))
-                    and str(getattr(tunarr, "url", "") or "").strip()
                     and bool(getattr(tunarr, "auto_refresh_stations_after_sync", True))
                 ):
                     from projectionist.live_channels.publish import (
