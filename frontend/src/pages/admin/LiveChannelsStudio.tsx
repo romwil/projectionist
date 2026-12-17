@@ -7,8 +7,6 @@ import {
   getLiveChannelsCraftOptions,
   getLiveChannelsStarterPack,
   getLiveChannelsStatus,
-  postLiveChannelsPlexAttachGuide,
-  postLiveChannelsPlexRepair,
   postLiveChannelsPreflight,
   previewLiveChannelsCraft,
   publishLiveChannelsChannel,
@@ -38,7 +36,7 @@ import {
   ownerLiveText,
   publishSucceeded,
 } from "../../lib/liveChannelsOwnerCopy.js";
-import { isLiveMutatingDisabled, plexRebuildConfirmMessage } from "../../lib/liveChannelsJob.js";
+import { isLiveMutatingDisabled } from "../../lib/liveChannelsJob.js";
 import { useConfirmModal } from "../../hooks/useConfirmModal";
 import { DEFAULT_QUEUE_PAD_DRAFT, queuePadPayload } from "../../lib/liveQueuePad.js";
 import { LiveJobRail, LiveStatusCheck } from "./LiveChannelsParts";
@@ -131,7 +129,6 @@ type LiveChannelsStudioProps = { [key: string]: any }; // Admin section bags unt
 
 export default function LiveChannelsStudio({
   settings,
-  persistSettings,
   updateTunarrSettings,
   setActionFeedback,
   clearActionFeedback,
@@ -141,7 +138,6 @@ export default function LiveChannelsStudio({
   setLivePreflight,
   liveCraftOptions,
   setLiveCraftOptions,
-  liveAttach,
   liveBusy,
   setLiveBusy,
   liveEngineProgress,
@@ -204,13 +200,12 @@ export default function LiveChannelsStudio({
     selectedId: draft.collection_id,
   });
   const infra = liveInfrastructureFacts(liveChannelsStatus);
-  const plexPassConfirmed = Boolean(settings?.tunarr?.plex_pass_confirmed);
 
   // Reaching the launch step: run the readiness check once so the rows are honest.
   useEffect(() => {
     if (!showCreator || stepId !== "launch" || liveLaunched) return undefined;
     let cancelled = false;
-    postLiveChannelsPreflight({ plex_pass_confirmed: plexPassConfirmed })
+    postLiveChannelsPreflight({})
       .then((result) => {
         if (!cancelled) setLivePreflight?.(result);
       })
@@ -219,7 +214,7 @@ export default function LiveChannelsStudio({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showCreator, stepId, plexPassConfirmed, liveLaunched]);
+  }, [showCreator, stepId, liveLaunched]);
 
   function patchDraft(patch: any) {
     setDraft((prev) => ({ ...prev, ...patch }));
@@ -350,7 +345,7 @@ export default function LiveChannelsStudio({
     try {
       if (!liveLaunched) {
         setLaunch({ phase: "check" });
-        const pre = await postLiveChannelsPreflight({ plex_pass_confirmed: plexPassConfirmed });
+        const pre = await postLiveChannelsPreflight({});
         setLivePreflight?.(pre);
         const blockers = launchBlockers(pre);
         if (blockers.length) {
@@ -451,20 +446,6 @@ export default function LiveChannelsStudio({
 
       // Clear any cached Live Guide snapshot so phone/iPad/desktop see the new channel immediately.
       clearLiveGuideCache();
-      const hasLegacyTunarr = Boolean(String(settings?.tunarr?.url || "").trim());
-      if (hasLegacyTunarr) {
-        setLaunch({ phase: "plex" });
-        try {
-          if (!liveAttach?.needs_lan_url) await postLiveChannelsPlexAttachGuide();
-        } catch (error: unknown) {
-          setActionFeedback?.(
-            "live-channels",
-            "error",
-            `Your channel is built, but Plex didn’t pick it up yet: ${ownerLiveText((error as { message?: string }).message)}`,
-            { block: "craft" },
-          );
-        }
-      }
       await refreshStatus({ fresh: true });
       try {
         setLiveCraftOptions?.(await getLiveChannelsCraftOptions());
@@ -478,35 +459,6 @@ export default function LiveChannelsStudio({
       setLiveChannelsTab?.("stations");
     } catch (error: unknown) {
       setLaunch((prev: any) => ({ phase: prev?.phase || "check", error: ownerLiveText((error as { message?: string }).message) }));
-    }
-  }
-
-  async function resyncPlex(rebuild: any) {
-    if (
-      rebuild &&
-      !(await confirm({
-        title: "Rebuild Plex tuner",
-        body: plexRebuildConfirmMessage(),
-        confirmLabel: "Rebuild",
-      }))
-    ) {
-      return;
-    }
-    setLiveBusy?.(rebuild ? "plex-repair" : "attach-guide");
-    try {
-      const result = rebuild ? await postLiveChannelsPlexRepair() : await postLiveChannelsPlexAttachGuide();
-      const mapped = result.expected != null ? ` Plex sees ${result.mapped ?? 0} of ${result.expected}.` : "";
-      setActionFeedback?.(
-        "live-channels",
-        "success",
-        `${ownerLiveText(result.message) || (rebuild ? "Plex lineup rebuilt." : "Plex lineup refreshed.")}${mapped}`,
-        { block: "health" },
-      );
-      await refreshStatus();
-    } catch (error: unknown) {
-      setActionFeedback?.("live-channels", "error", ownerLiveText((error as { message?: string }).message), { block: "health" });
-    } finally {
-      setLiveBusy?.(null);
     }
   }
 
@@ -1089,25 +1041,6 @@ export default function LiveChannelsStudio({
                       ) : (
                         <p className="live-studio-hint">Checking your setup…</p>
                       )}
-                      <label className="live-studio-check" data-testid="live-channels-plex-pass-confirm">
-                        <input
-                          type="checkbox"
-                          checked={plexPassConfirmed}
-                          onChange={(event) => {
-                            const confirmed = event.target.checked;
-                            updateTunarrSettings({ plex_pass_confirmed: confirmed });
-                            persistSettings({
-                              tunarr: { ...(settings.tunarr || {}), plex_pass_confirmed: confirmed },
-                            }).catch((error: any) =>
-                              setActionFeedback?.("live-channels", "error", ownerLiveText((error as { message?: string }).message), { block: "craft" }),
-                            );
-                          }}
-                        />
-                        <span>
-                          I have an active Plex Pass (Plex needs it for Live TV). Projectionist can’t check this
-                          for you.
-                        </span>
-                      </label>
                     </div>
                   ) : (
                     <p className="live-studio-hint">Your broadcast is already running — this channel joins the lineup.</p>
@@ -1203,24 +1136,6 @@ export default function LiveChannelsStudio({
                 </p>
               </div>
               <div className="live-studio-card-actions">
-                <button
-                  type="button"
-                  className="primary"
-                  data-testid="live-channels-strip-refresh"
-                  disabled={liveLocked || Boolean(liveAttach?.needs_lan_url)}
-                  onClick={() => resyncPlex(false)}
-                >
-                  {liveBusy === "attach-guide" ? "Refreshing…" : "Refresh Plex lineup"}
-                </button>
-                <button
-                  type="button"
-                  className="ghost"
-                  data-testid="live-channels-strip-rebuild"
-                  disabled={liveLocked || Boolean(liveAttach?.needs_lan_url)}
-                  onClick={() => resyncPlex(true)}
-                >
-                  {liveBusy === "plex-repair" ? "Rebuilding…" : "Rebuild in Plex"}
-                </button>
                 <button
                   type="button"
                   className="ghost"

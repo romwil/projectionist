@@ -11,7 +11,12 @@ import {
   postLiveChannelsPreflight,
 } from "../../api/client";
 import { useNavigate } from "react-router-dom";
-import { buildCraftFiltersPayload } from "../../lib/liveChannelsCraft.js";
+import {
+  buildCraftFiltersPayload,
+  groupLiveCollections,
+  liveCollectionOptionLabel,
+  stationIdentityPatch,
+} from "../../lib/liveChannelsCraft.js";
 import QueuePadControl from "../../components/live/QueuePadControl";
 import { queuePadPayload } from "../../lib/liveQueuePad.js";
 import { liveSetupStepNumbers } from "../../lib/liveChannelsCopy.js";
@@ -151,9 +156,7 @@ export default function LiveChannelsAdvanced({
                           onClick={async () => {
                           setLiveBusy?.("preflight");
                           try {
-                            const result = await postLiveChannelsPreflight({
-                              plex_pass_confirmed: Boolean(settings?.tunarr?.plex_pass_confirmed),
-                            });
+                            const result = await postLiveChannelsPreflight({});
                             setLivePreflight?.(result);
                             const hardFails = (result.checks || [])
                               .filter((check: any) => !check.ok && !check.soft)
@@ -174,22 +177,6 @@ export default function LiveChannelsAdvanced({
                       </div>
                     </div>
                     {renderLiveBlockAlert("preflight")}
-                    <label className="config-toggle" data-testid="live-channels-plex-pass-confirm">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(settings?.tunarr?.plex_pass_confirmed)}
-                        onChange={(event) => {
-                          const confirmed = event.target.checked;
-                          updateTunarrSettings({ plex_pass_confirmed: confirmed });
-                          persistSettings({
-                            tunarr: { ...(settings.tunarr || {}), plex_pass_confirmed: confirmed },
-                          }).catch((error: any) => setActionFeedback?.("live-channels", "error", (error as { message?: string }).message, { block: "preflight" }));
-                        }}
-                      />
-                      <span>
-                        I have an active Plex Pass (library streaming). Projectionist can’t check this for you.
-                      </span>
-                    </label>
                     {livePreflight?.checks?.length ? (
                       <ul className="live-channels-check-list" data-testid="live-channels-preflight-list">
                         {livePreflight.checks.map((check: any) => (
@@ -200,7 +187,7 @@ export default function LiveChannelsAdvanced({
                       </ul>
                     ) : (
                       <p className="wizard-note">
-                        Looks for free disk, a reachable Plex, and the Plex Pass confirmation above.
+                        Looks for free disk and a reachable Plex library.
                       </p>
                     )}
                   </div>
@@ -623,6 +610,77 @@ export default function LiveChannelsAdvanced({
                             }
                           />
                         </label>
+                        <label className="live-station-field live-station-field-number">
+                          <span className="live-station-field-label">Channel number</span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={9999}
+                            inputMode="numeric"
+                            data-testid={`live-channels-station-number-${settingsStationId}`}
+                            value={stationCraftDraft.number ?? ""}
+                            onChange={(event) =>
+                              setStationCraftDraft?.((prev: any) => ({ ...prev, number: event.target.value }))
+                            }
+                          />
+                        </label>
+                        {stationCraftDraft.source === "collection" || stationCraftDraft.collection_id ? (
+                          <label className="live-station-field">
+                            <span className="live-station-field-label">List or collection</span>
+                            <select
+                              data-testid={`live-channels-station-collection-${settingsStationId}`}
+                              value={stationCraftDraft.collection_id || ""}
+                              onChange={(event) => {
+                                const match = (liveCraftOptions?.collections || []).find(
+                                  (row: any) => row.id === event.target.value,
+                                );
+                                setStationCraftDraft?.((prev: any) => ({
+                                  ...prev,
+                                  collection_id: event.target.value,
+                                  collection_title: match?.title || "",
+                                }));
+                              }}
+                            >
+                              {stationCraftDraft.collection_id &&
+                              !(liveCraftOptions?.collections || []).some(
+                                (row: any) => row.id === stationCraftDraft.collection_id,
+                              ) ? (
+                                <option value={stationCraftDraft.collection_id}>
+                                  {stationCraftDraft.collection_title || "Current source"}
+                                </option>
+                              ) : null}
+                              {groupLiveCollections(liveCraftOptions?.collections || []).map((group) => (
+                                <optgroup key={group.id} label={group.label}>
+                                  {group.rows.map((row: any) => (
+                                    <option key={row.id} value={row.id}>
+                                      {liveCollectionOptionLabel(row)}
+                                    </option>
+                                  ))}
+                                </optgroup>
+                              ))}
+                            </select>
+                          </label>
+                        ) : null}
+                        {stationCraftDraft.source === "collection" ||
+                        stationCraftDraft.source === "show" ||
+                        stationCraftDraft.collection_id ? (
+                          <label className="live-station-field">
+                            <span className="live-station-field-label">Plays</span>
+                            <select
+                              data-testid={`live-channels-station-mode-${settingsStationId}`}
+                              value={stationCraftDraft.programming_mode || "sequential"}
+                              onChange={(event) =>
+                                setStationCraftDraft?.((prev: any) => ({
+                                  ...prev,
+                                  programming_mode: event.target.value,
+                                }))
+                              }
+                            >
+                              <option value="sequential">In order</option>
+                              <option value="shuffle">Shuffled</option>
+                            </select>
+                          </label>
+                        ) : null}
                         <div className="live-station-grid-2">
                           {stationCraftDraft.source === "motif" ||
                           stationCraftDraft.motif ||
@@ -688,11 +746,11 @@ export default function LiveChannelsAdvanced({
                               name: stationCraftDraft.name || settingsStation?.name,
                             })
                           }
-                          label="Curator LLM fill"
+                          label="Shape with the Curator"
                           help={
                             !householdLlmOn
                               ? "Turn on a household LLM first."
-                              : "Use the curator in Chat to shape this channel’s lineup with its craft as context."
+                              : "Opens Chat with this channel as context. The lineup still comes from the recipe above until the Curator programs channels."
                           }
                           onChange={(on) => {
                             setStationCraftDraft?.((prev: any) => ({
@@ -882,6 +940,19 @@ export default function LiveChannelsAdvanced({
 
                       <div className="live-station-switch-block">
                         <SettingsToggle
+                          testId={`live-channels-station-youth-${settingsStationId}`}
+                          id={`live-channels-station-youth-input-${settingsStationId}`}
+                          checked={Boolean(stationCraftDraft.youth_safe)}
+                          label="Youth-safe channel"
+                          help="Shown to youth accounts. Each programme still has to pass the household's youth rating limit."
+                          onChange={(checked) =>
+                            setStationCraftDraft?.((prev: any) => ({ ...prev, youth_safe: checked }))
+                          }
+                        />
+                      </div>
+
+                      <div className="live-station-switch-block">
+                        <SettingsToggle
                           testId={`live-channels-station-captions-${settingsStationId}`}
                           id={`live-channels-station-captions-input-${settingsStationId}`}
                           checked={Boolean(stationCraftDraft.subtitles_enabled)}
@@ -927,6 +998,7 @@ export default function LiveChannelsAdvanced({
                                   queue_pad: queuePadPayload(stationCraftDraft),
                                   llm_fill: Boolean(stationCraftDraft.llm_fill),
                                   llm_fill_intent: stationCraftDraft.llm_fill_intent || "",
+                                  ...stationIdentityPatch(stationCraftDraft, settingsStation),
                                 });
                                 setActionFeedback?.(
                                   "live-channels",

@@ -77,6 +77,9 @@ export function craftDraftFromStation(station: JsParam = {}) {
   const genres = Array.isArray(filters.genres) ? filters.genres.filter(Boolean) : [];
   return {
     name: String(station?.name || "").trim(),
+    number: station?.number == null || station?.number === "" ? "" : String(station.number),
+    collection_id: String(station?.collection_id || ""),
+    youth_safe: Boolean(station?.youth_safe),
     media_scope: station?.media_scope || "both",
     subtitles_enabled: Boolean(station?.subtitles_enabled),
     source: station?.source || "",
@@ -136,4 +139,26 @@ export function liveCollectionOptionLabel(row: JsParam): string {
   else if (movies || row?.media_type === "movie") parts.push("movies");
   if (row?.owner_name && row?.group !== "mine") parts.push(String(row.owner_name));
   return parts.join(" · ");
+}
+
+
+/**
+ * The station-settings PATCH fields that change identity or source, only when
+ * they differ from the saved station (so a plain rename never reshuffles).
+ */
+export function stationIdentityPatch(draft: JsParam, station: JsParam = {}): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const number = Number.parseInt(String(draft?.number ?? "").trim(), 10);
+  if (Number.isFinite(number) && number > 0 && number !== Number(station?.number)) out.number = number;
+  const mode = String(draft?.programming_mode || "");
+  if ((mode === "sequential" || mode === "shuffle") && mode !== String(station?.programming_mode || "")) {
+    out.programming_mode = mode;
+  }
+  const cid = String(draft?.collection_id || "");
+  if (cid && cid !== String(station?.collection_id || "")) {
+    out.collection_id = cid;
+    out.collection_title = String(draft?.collection_title || "");
+  }
+  if (Boolean(draft?.youth_safe) !== Boolean(station?.youth_safe)) out.youth_safe = Boolean(draft?.youth_safe);
+  return out;
 }

@@ -15,7 +15,8 @@ test.describe("Admin Live, Lobby & Weather, and Seerr (board rebuild)", () => {
         const resp = await route.fetch();
         const body = await resp.json();
         body.features = { ...(body.features || {}), live_channels_enabled: true };
-        body.live = { ...(body.live || {}), filler_paths: ["/data/filler/commercials"], pad_flex: true };
+        body.live = { ...(body.live || {}), filler_binds: ["/media/filler/commercials:/data/filler/commercials:ro"] };
+        body.tunarr = { ...(body.tunarr || {}), pad_flex_max_minutes: 15 };
         await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
         return;
       }
@@ -44,6 +45,7 @@ test.describe("Admin Live, Lobby & Weather, and Seerr (board rebuild)", () => {
               number: 7,
               name: "Friday Noir",
               collection_title: "Noir Favorites",
+              youth_safe: true,
               now_playing: { title: "Sample Classic" },
               health: "ok",
               program_count: 8,
@@ -59,7 +61,26 @@ test.describe("Admin Live, Lobby & Weather, and Seerr (board rebuild)", () => {
     await expect(page.getByTestId("live-board-new-channel")).toBeVisible();
     await expect(page.getByTestId("live-channels-board-table")).toContainText("Friday Noir");
     await expect(page.getByTestId("live-channels-board-table")).toContainText("Collection · Noir Favorites");
-    await expect(page.getByTestId("live-board-cards")).toContainText("/data/filler/commercials");
+    await expect(page.getByTestId("live-board-filler-folders")).toHaveText("commercials");
+    await expect(page.getByTestId("live-board-padding")).toContainText("up to 15 min");
+    await expect(page.getByTestId("live-board-youth")).toContainText("1 channel is marked youth-safe");
+    await expect(page.getByRole("switch", { name: /Restock after each library sync/i })).toBeChecked();
+    await expect(page.getByTestId("live-board-cards")).not.toContainText("Coming soon");
+
+    // Rebuild all rebuilds every channel, not just the first.
+    let refillAllCalls = 0;
+    await page.route("**/api/admin/live-channels/refill-all", async (route) => {
+      refillAllCalls += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: true, rebuilt: 2, total: 2, errors: [], message: "Rebuilt 2 of 2 channels." }),
+      });
+    });
+    await page.getByTestId("live-board-rebuild").click();
+    await page.getByRole("button", { name: "Rebuild all" }).last().click();
+    await expect.poll(() => refillAllCalls).toBe(1);
+    await expect(page.getByText("Rebuilt 2 of 2 channels.")).toBeVisible();
 
     await page.getByTestId("live-board-new-channel").click();
     await expect(page.getByTestId("live-channels-settings")).toBeVisible();
@@ -169,7 +190,7 @@ test.describe("Admin Live, Lobby & Weather, and Seerr (board rebuild)", () => {
     await expect(page.getByTestId("live-channels-station-source-ch-104")).toHaveCount(0);
 
     // Curator LLM fill is a Settings Kit switch and is enabled when household LLM is configured.
-    const llmSwitch = page.getByRole("switch", { name: /Curator LLM fill/i });
+    const llmSwitch = page.getByRole("switch", { name: /Shape with the Curator/i });
     await expect(llmSwitch).toBeEnabled();
     await expect(llmSwitch).not.toBeChecked();
     await expect(card).not.toContainText(/turn on a household LLM first/i);
@@ -209,9 +230,14 @@ test.describe("Admin Live, Lobby & Weather, and Seerr (board rebuild)", () => {
     await expect(llmSwitch).toBeChecked();
     await expect(page.getByTestId("live-channels-station-llm-reopen-ch-104")).toBeVisible();
 
+    // Number can be changed after creation; unchanged fields are not sent.
+    await page.getByTestId("live-channels-station-number-ch-104").fill("120");
+
     await saveBtn.click();
     await expect.poll(() => savedPatch?.llm_fill).toBe(true);
     expect(savedPatch?.media_scope).toBe("movies");
+    expect(savedPatch?.number).toBe(120);
+    expect(savedPatch).not.toHaveProperty("collection_id");
   });
 
   test("Channel settings disables Curator LLM fill with helper copy when no household LLM is configured", async ({ page }) => {
@@ -255,7 +281,7 @@ test.describe("Admin Live, Lobby & Weather, and Seerr (board rebuild)", () => {
     await page.goto("/admin/live-channels");
     await page.getByTestId("live-board-edit-ch-105").click();
 
-    const llmSwitch = page.getByRole("switch", { name: /Curator LLM fill/i });
+    const llmSwitch = page.getByRole("switch", { name: /Shape with the Curator/i });
     await expect(llmSwitch).toBeDisabled();
     await expect(page.getByTestId("live-channels-station-llm-fill-ch-105")).toContainText(
       /Turn on a household LLM first/i,

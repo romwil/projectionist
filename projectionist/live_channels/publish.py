@@ -1250,7 +1250,7 @@ def publish_recipes(
     icon_probe = probe_icon_url(resolved_icon) if resolved_icon else {
         "ok": False,
         "url": "",
-        "message": "No station art URL — Plex will not show a Tunarr stock logo.",
+        "message": "No channel art yet; the guide shows the channel number.",
     }
 
     return {
@@ -1819,8 +1819,11 @@ def refresh_stations_with_stored_recipes(
     *,
     settings: Any = None,
     limit: int = 40,
+    force: bool = False,
 ) -> Dict[str, Any]:
     """Refill stations that have a persisted recipe (post-sync / arrivals).
+
+    ``force`` (Admin → Rebuild all) ignores the after-sync switch.
 
     Additive — does not delete or create stations. Skips when Live Channels /
     Tunarr URL are unset. Best-effort; individual station errors are collected.
@@ -1831,7 +1834,7 @@ def refresh_stations_with_stored_recipes(
     if not bool(getattr(features, "live_channels_enabled", False)):
         return {"ok": True, "refreshed": [], "errors": [], "skipped": True, "note": "Live Channels off."}
     tunarr = getattr(settings, "tunarr", None)
-    if not bool(getattr(tunarr, "auto_refresh_stations_after_sync", True)):
+    if not force and not bool(getattr(tunarr, "auto_refresh_stations_after_sync", True)):
         return {
             "ok": True,
             "refreshed": [],

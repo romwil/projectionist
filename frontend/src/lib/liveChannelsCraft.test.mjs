@@ -4,6 +4,7 @@ import {
   collectionPublishButtonLabel,
   groupLiveCollections,
   liveCollectionOptionLabel,
+  stationIdentityPatch,
   craftDraftFromStation,
   filterLiveCollections,
   findLiveCollection,
@@ -92,4 +93,20 @@ it("option labels tell same-named lists apart", () => {
     liveCollectionOptionLabel({ title: "Nights", item_count: 1, media_type: "show", group: "shared", owner_name: "Sam" }),
     "Nights · 1 title · shows · Sam",
   );
+});
+
+it("station edits send only what changed", () => {
+  const saved = { number: 104, programming_mode: "sequential", collection_id: "a", youth_safe: false };
+  assert.deepEqual(
+    stationIdentityPatch({ number: "104", programming_mode: "sequential", collection_id: "a", youth_safe: false }, saved),
+    {},
+  );
+  assert.deepEqual(
+    stationIdentityPatch(
+      { number: "120", programming_mode: "shuffle", collection_id: "b", collection_title: "B", youth_safe: true },
+      saved,
+    ),
+    { number: 120, programming_mode: "shuffle", collection_id: "b", collection_title: "B", youth_safe: true },
+  );
+  assert.deepEqual(stationIdentityPatch({ number: "abc" }, saved), {});
 });

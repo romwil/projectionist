@@ -1327,7 +1327,8 @@ class PreflightAndPublishTests(unittest.TestCase):
             result = run_preflight(settings, owner_confirmed_plex_pass=True)
         by_id = {c["id"]: c for c in result["checks"]}
         self.assertTrue(by_id["plex_reachable"]["ok"])
-        self.assertEqual(by_id["plex_pass"]["status"], "confirmed")
+        # Live plays in Projectionist; Plex Pass is not a Live requirement.
+        self.assertNotIn("plex_pass", by_id)
         self.assertTrue(result["ready"])
 
     @unittest.skip("Tunarr HTTP removed")

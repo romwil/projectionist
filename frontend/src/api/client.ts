@@ -3228,6 +3228,20 @@ export async function refillLiveChannelsChannel(channelId: string, body: JsonObj
   });
 }
 
+/** Rebuild every channel with a saved recipe (one job, one after another). */
+export async function refillAllLiveChannels(): Promise<{
+  ok: boolean;
+  rebuilt: number;
+  total: number;
+  message: string;
+  errors: { channel_id: string; error: string }[];
+}> {
+  return api(`/admin/live-channels/refill-all`, {
+    method: "POST",
+    body: JSON.stringify({ confirm: true }),
+  });
+}
+
 export async function patchLiveChannelsStationSettings(channelId: string, body: JsonObject = {}) {
   return api(`/admin/live-channels/channels/${encodeURIComponent(channelId)}/settings`, {
     method: "PATCH",

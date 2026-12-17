@@ -2,9 +2,10 @@ import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import LiveAntennaSection from "./LiveAntennaSection";
 import StatusPill from "../../components/kit/StatusPill";
+import SettingsToggle from "../../components/settings/SettingsToggle";
 import { useConfirmModal } from "../../hooks/useConfirmModal";
 import useLiveChannelsAdmin, { type LiveChannelsAdminArgs } from "../../hooks/useLiveChannelsAdmin";
-import { getLiveChannelsStatus, refillLiveChannelsChannel } from "../../api/client";
+import { getLiveChannelsStatus, refillAllLiveChannels, refillLiveChannelsChannel } from "../../api/client";
 import { buildCraftFiltersPayload, craftDraftFromStation } from "../../lib/liveChannelsCraft.js";
 import { ownerLiveText } from "../../lib/liveChannelsOwnerCopy.js";
 import LiveChannelsAdvanced from "./LiveChannelsAdvanced";
@@ -222,10 +223,11 @@ function LiveChannelsTab(shared: LiveAdminShared) {
   const channels: Array<Record<string, unknown>> = Array.isArray(liveChannelsStatus?.channels)
     ? liveChannelsStatus.channels
     : [];
-  const fillerPaths: string[] = Array.isArray(shared.settings?.live?.filler_paths)
-    ? (shared.settings?.live?.filler_paths as string[])
-    : [];
-  const padFlex = Boolean(shared.settings?.live?.pad_flex);
+  const fillerFolders = fillerFolderNames(shared.settings?.live?.filler_binds);
+  const padMinutes = Math.max(0, Number(shared.settings?.tunarr?.pad_flex_max_minutes ?? 0) || 0);
+  const refreshAfterSync = shared.settings?.tunarr?.auto_refresh_stations_after_sync !== false;
+  const youthSafeCount = channels.filter((c) => Boolean(c.youth_safe)).length;
+  const youthMax = String(props.liveCraftOptions?.youth_max_rating || "PG-13");
 
   function scrollToStudio() {
     const el = document.getElementById("live-studio-workspace");
@@ -260,6 +262,7 @@ function LiveChannelsTab(shared: LiveAdminShared) {
     ) {
       return;
     }
+    const block = stationSettingsOpen === channelId ? "stations" : "board";
     setLiveBusy(`refill-${channelId}`);
     try {
       const result = await refillLiveChannelsChannel(channelId);
@@ -267,12 +270,12 @@ function LiveChannelsTab(shared: LiveAdminShared) {
         "live-channels",
         result.ok ? "success" : "error",
         ownerLiveText(result.note) || "Lineup rebuilt.",
-        { block: "stations" },
+        { block },
       );
       setLiveChannelsStatus(await getLiveChannelsStatus());
     } catch (error: unknown) {
       setActionFeedback("live-channels", "error", ownerLiveText((error as { message?: string }).message), {
-        block: "stations",
+        block,
       });
     } finally {
       setLiveBusy(null);
@@ -280,14 +283,54 @@ function LiveChannelsTab(shared: LiveAdminShared) {
   }
 
   async function handleRebuildAll() {
-    const first = channels[0];
-    const id = first ? first.id || first.channel_id : null;
-    if (id) {
-      await refillStation(id, first.name || first.title);
+    if (channels.length === 0) {
+      setLiveChannelsTab("create");
+      scrollToStudio();
       return;
     }
-    setLiveChannelsTab("stations");
-    scrollToStudio();
+    const count = channels.length;
+    if (
+      !(await confirm({
+        title: "Rebuild all channels",
+        body: `Rebuild the lineup for all ${count} ${count === 1 ? "channel" : "channels"}? Anyone watching keeps watching; new picks start at the next programme.`,
+        confirmLabel: "Rebuild all",
+      }))
+    ) {
+      return;
+    }
+    setLiveBusy("refill-all");
+    try {
+      const result = await refillAllLiveChannels();
+      const failed = (result.errors || []).length;
+      setActionFeedback(
+        "live-channels",
+        failed ? "error" : "success",
+        failed
+          ? `${result.message} ${failed} couldn't rebuild; open each one to see why.`
+          : result.message || "Every channel rebuilt.",
+        { block: "board" },
+      );
+      setLiveChannelsStatus(await getLiveChannelsStatus());
+    } catch (error: unknown) {
+      setActionFeedback("live-channels", "error", ownerLiveText((error as { message?: string }).message), {
+        block: "board",
+      });
+    } finally {
+      setLiveBusy(null);
+    }
+  }
+
+  async function setRefreshAfterSync(on: boolean) {
+    const tunarr = { ...(shared.settings?.tunarr || {}), auto_refresh_stations_after_sync: on };
+    shared.updateTunarrSettings?.({ auto_refresh_stations_after_sync: on });
+    try {
+      await shared.persistSettings?.({ tunarr });
+    } catch (error: unknown) {
+      shared.updateTunarrSettings?.({ auto_refresh_stations_after_sync: !on });
+      setActionFeedback("live-channels", "error", ownerLiveText((error as { message?: string }).message), {
+        block: "board",
+      });
+    }
   }
 
   function handleOpenNewChannel() {
@@ -320,7 +363,7 @@ function LiveChannelsTab(shared: LiveAdminShared) {
               disabled={Boolean(liveBusy)}
               onClick={handleRebuildAll}
             >
-              Rebuild now
+              {liveBusy === "refill-all" ? "Rebuilding…" : "Rebuild all"}
             </button>
             <button
               type="button"
@@ -331,6 +374,7 @@ function LiveChannelsTab(shared: LiveAdminShared) {
               New channel
             </button>
           </div>
+          {props.renderLiveBlockAlert?.("board")}
 
           <section className="lls-card lls-card-mb" data-testid="live-channels-board-table">
             <div className="lls-tbl-wrap">
@@ -396,10 +440,10 @@ function LiveChannelsTab(shared: LiveAdminShared) {
               <div className="lls-row">
                 <div className="lls-row-copy">
                   <p className="lls-row-title">Filler between programmes</p>
-                  <p className="lls-row-desc">
-                    {fillerPaths.length > 0
-                      ? fillerPaths.join(", ")
-                      : "Folder of short clips, ads and bumpers."}
+                  <p className="lls-row-desc" data-testid="live-board-filler-folders">
+                    {fillerFolders.length > 0
+                      ? fillerFolders.join(", ")
+                      : "No filler folders yet. Add a folder of short clips, trailers and bumpers."}
                   </p>
                 </div>
                 <div className="lls-row-actions">
@@ -409,43 +453,46 @@ function LiveChannelsTab(shared: LiveAdminShared) {
                     data-testid="live-board-filler-open"
                     onClick={handleOpenSetup}
                   >
-                    Configure
+                    {fillerFolders.length > 0 ? "Change" : "Add folder"}
                   </button>
                 </div>
               </div>
               <div className="lls-row">
                 <div className="lls-row-copy">
-                  <p className="lls-row-title">Bumpers and station IDs</p>
-                  <p className="lls-row-desc">
-                    {padFlex ? "Padding between programmes is on." : "Play short clips between programmes."}
+                  <p className="lls-row-title">Breaks between programmes</p>
+                  <p className="lls-row-desc" data-testid="live-board-padding">
+                    {padMinutes > 0
+                      ? `Programmes start on the clock; filler covers gaps of up to ${padMinutes} min.`
+                      : "Programmes run back to back."}
                   </p>
                 </div>
                 <div className="lls-row-actions">
-                  <StatusPill tone={padFlex ? "ok" : "mut"}>
-                    {padFlex ? "On" : "Off"}
-                  </StatusPill>
+                  <StatusPill tone={padMinutes > 0 ? "ok" : "mut"}>{padMinutes > 0 ? "On" : "Off"}</StatusPill>
                 </div>
               </div>
             </section>
 
             <section className="lls-card">
               <h3 className="lls-ch">Schedule</h3>
-              <div className="lls-row">
-                <div className="lls-row-copy">
-                  <p className="lls-row-title">Nightly rebuild</p>
-                  <p className="lls-row-desc">Refresh lineups while nobody&rsquo;s watching.</p>
-                </div>
-                <div className="lls-row-actions">
-                  <span className="lls-coming-soon">Coming soon</span>
-                </div>
+              <div className="lls-row" data-testid="live-board-refresh-after-sync">
+                <SettingsToggle
+                  testId="live-board-refresh-after-sync-toggle"
+                  id="live-board-refresh-after-sync-input"
+                  checked={refreshAfterSync}
+                  label="Restock after each library sync"
+                  help="New arrivals join their channels after every sync, and the guide is kept a week ahead."
+                  onChange={(on) => void setRefreshAfterSync(on)}
+                />
               </div>
               <div className="lls-row">
                 <div className="lls-row-copy">
                   <p className="lls-row-title">Youth-safe channels</p>
-                  <p className="lls-row-desc">Hide adult channels from youth accounts.</p>
-                </div>
-                <div className="lls-row-actions">
-                  <span className="lls-coming-soon">Coming soon</span>
+                  <p className="lls-row-desc" data-testid="live-board-youth">
+                    {`Youth accounts only see programmes rated ${youthMax} or lower. `}
+                    {youthSafeCount > 0
+                      ? `${youthSafeCount} ${youthSafeCount === 1 ? "channel is" : "channels are"} marked youth-safe.`
+                      : "Mark a channel youth-safe in its settings."}
+                  </p>
                 </div>
               </div>
             </section>
@@ -465,4 +512,16 @@ function LiveChannelsTab(shared: LiveAdminShared) {
       {modal}
     </>
   );
+}
+
+
+/** Folder names from ``live.filler_binds`` entries (``host:container[:ro]`` or a bare host path). */
+export function fillerFolderNames(binds: unknown): string[] {
+  if (!Array.isArray(binds)) return [];
+  return binds
+    .map((raw) => {
+      const host = String(raw || "").split(":")[0].replace(/\/+$/, "");
+      return host.split("/").filter(Boolean).pop() || "";
+    })
+    .filter(Boolean);
 }
