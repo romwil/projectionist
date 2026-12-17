@@ -879,6 +879,124 @@ def _program_from_library(settings: Any, db: Any, rating_key: str) -> Optional[D
     return None
 
 
+def _library_title_matches(settings: Any, db: Any, query: str, limit: int) -> List[Dict[str, Any]]:
+    """Movies whose title matches ``query`` (for "Pick any title…")."""
+    from projectionist.live_channels.curator_channel import _library_connection, _movie_program_from_row
+
+    out: List[Dict[str, Any]] = []
+    with _library_connection(settings, db=db) as conn:
+        if conn is None:
+            return out
+        rows = conn.execute(
+            """
+            SELECT * FROM library_items
+            WHERE media_type = 'movie' AND rating_key IS NOT NULL AND rating_key != '' AND title LIKE ?
+            ORDER BY title LIMIT ?
+            """,
+            (f"%{query}%", int(limit)),
+        ).fetchall()
+        for row in rows:
+            program = _movie_program_from_row(row)
+            if program:
+                out.append(program)
+    return out
+
+
+def swap_options(
+    conn: sqlite3.Connection,
+    channel_id: str,
+    airing_id: str,
+    *,
+    query: str = "",
+    limit: int = 12,
+    settings: Any = None,
+    db: Any = None,
+    now_ms: Optional[int] = None,
+) -> Dict[str, Any]:
+    """Titles that could take an airing's slot: its own source's first, then (with ``query``) any title.
+
+    Each option says when it would end, how it fits against the original, and whether a repeat rule
+    blocks it (``blocked`` with a plain reason such as "aired 6 h earlier").
+    """
+    now = int(now_ms if now_ms is not None else time.time() * 1000)
+    airing = store.get_airing(conn, channel_id, airing_id)
+    if airing is None:
+        raise AiringError("No such airing.")
+    if airing.get("kind") == "flex":
+        raise AiringError("Filler can't be swapped.")
+    channel = store.get_channel(conn, channel_id) or {"id": channel_id}
+    sources = load_sources(conn, channel, settings=settings, db=db, now_ms=now)
+    start = int(airing["starts_at_ms"])
+    original_ms = int(airing["ends_at_ms"]) - start
+    own = next((s for s in sources if s.id == airing.get("source_id")), None)
+    rules = channel.get("rules") if isinstance(channel.get("rules"), Mapping) else {}
+    days = (own.rules.get("no_repeat_days") if own is not None else None)
+    if days is None:
+        days = rules.get("no_repeat_days") or 0
+    window_ms = int(float(days) * DAY_MS)
+    nearby = store.airings_between(conn, channel_id, start - 7 * DAY_MS, start + 7 * DAY_MS)
+    aired: Dict[str, List[int]] = {}
+    for other in nearby:
+        if other["id"] == airing_id or other.get("kind") == "flex":
+            continue
+        aired.setdefault(str(other.get("rating_key") or ""), []).append(int(other["starts_at_ms"]))
+
+    needle = query.strip().lower()
+    pools: List[Tuple[Optional[Source], Sequence[Mapping[str, Any]]]] = []
+    if own is not None:
+        pools.append((own, own.pool))
+    if needle:
+        pools += [(s, s.pool) for s in sources if s is not own]
+        pools.append((None, _library_title_matches(settings, db, query.strip(), limit)))
+
+    options: List[Dict[str, Any]] = []
+    seen: Set[str] = set()
+    for source, pool in pools:
+        for program in pool:
+            key = str(program.get("plex_rating_key") or "")
+            if not key or key in seen:
+                continue
+            title = str(program.get("title") or "")
+            show = str(program.get("show_title") or "")
+            if needle and needle not in title.lower() and needle not in show.lower():
+                continue
+            seen.add(key)
+            duration = int(program.get("duration_ms") or 0)
+            if duration <= 0:
+                continue
+            blocked = ""
+            nearest = min((abs(start - at) for at in aired.get(key, [])), default=None)
+            if nearest is not None and window_ms and nearest < window_ms:
+                hours = max(1, round(nearest / HOUR_MS))
+                before = any(at < start and start - at == nearest for at in aired.get(key, []))
+                blocked = f"aired {hours} h {'earlier' if before else 'later'}" if hours < 48 else (
+                    f"aired {round(nearest / DAY_MS)} days {'earlier' if before else 'later'}"
+                )
+            options.append(
+                {
+                    "rating_key": key,
+                    "title": title,
+                    "show_title": show,
+                    "season": program.get("season"),
+                    "episode": program.get("episode"),
+                    "year": program.get("year"),
+                    "media_type": program.get("media_type") or "movie",
+                    "duration_ms": duration,
+                    "ends_at_ms": start + duration,
+                    "delta_ms": duration - original_ms,
+                    "source_id": source.id if source is not None else None,
+                    "original": key == str(airing.get("rating_key") or ""),
+                    "blocked": blocked,
+                }
+            )
+    options.sort(key=lambda o: (not o["original"], bool(o["blocked"]), abs(int(o["delta_ms"]))))
+    return {
+        "airing_id": airing_id,
+        "locked": start < now + FREEZE_MS,
+        "options": options[: max(1, limit)],
+    }
+
+
 def _pinned_airing(channel_id: str, program: Mapping[str, Any], start: int, *, why: str, kind: str = "content", source_id: Optional[str] = None) -> Dict[str, Any]:
     return {
         "id": store.new_id(),
@@ -929,6 +1047,9 @@ def edit_airing(
     if airing.get("kind") == "flex":
         raise AiringError("Filler can't be skipped, swapped or moved.")
     start = int(airing["starts_at_ms"])
+    if start < now + FREEZE_MS:
+        # The guide people already saw stays true: the next 6 hours are locked.
+        raise AiringError("The next 6 hours are locked. Pin it, or edit a later airing.")
     if action == "skip":
         if int(airing["ends_at_ms"]) <= now:
             raise AiringError("That airing is over.")
@@ -957,9 +1078,9 @@ def edit_airing(
         nxt = conn.execute(
             """
             SELECT starts_at_ms FROM live_airings
-            WHERE channel_id = ? AND starts_at_ms > ? ORDER BY starts_at_ms LIMIT 1
+            WHERE channel_id = ? AND starts_at_ms >= ? ORDER BY starts_at_ms LIMIT 1
             """,
-            (channel_id, now),
+            (channel_id, now + FREEZE_MS),
         ).fetchone()
         slot = int(nxt[0]) if nxt else start
         program = {

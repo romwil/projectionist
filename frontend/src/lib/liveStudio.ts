@@ -3,6 +3,7 @@
  */
 import type {
   StudioAiring,
+  StudioAiringAction,
   StudioBlock,
   StudioChannel,
   StudioHealth,
@@ -542,4 +543,98 @@ export function blockName(block: Pick<StudioBlock, "label" | "pattern" | "days">
   const label = String(block.label || "").trim();
   if (label) return label;
   return `${daysLabel(block.days)} ${PATTERN_LABEL[block.pattern].toLowerCase()}`;
+}
+
+// ── Programme ─────────────────────────────────────────────────────────────
+
+/** "1951 · 1h 22m", or "S2 E4 · The Pier · 47m" for an episode. */
+export function airingMeta(
+  airing: Pick<
+    StudioAiring,
+    "title" | "show_title" | "season" | "episode" | "year" | "starts_at_ms" | "ends_at_ms" | "kind"
+  >,
+): string {
+  const run = runtimeLabel(airing.ends_at_ms - airing.starts_at_ms);
+  if (airing.kind === "flex") return `Filler · ${run}`;
+  if (String(airing.show_title || "").trim()) {
+    const se =
+      airing.season != null && airing.episode != null ? `S${airing.season} E${airing.episode}` : "";
+    return [se, airing.title, run].filter(Boolean).join(" · ");
+  }
+  return [airing.year, run].filter(Boolean).join(" · ");
+}
+
+/** The headline: the show for an episode, else the title. */
+export function airingHeadline(
+  airing: Pick<StudioAiring, "title" | "show_title" | "kind">,
+): string {
+  if (airing.kind === "flex") return "Filler";
+  return String(airing.show_title || "").trim() || String(airing.title || "") || "Untitled";
+}
+
+/** "7:05 pm". */
+export function clockAmPm(ms: number): string {
+  const d = new Date(ms);
+  const h = d.getHours();
+  return `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
+}
+
+export function startOfLocalDay(ms: number): number {
+  const d = new Date(ms);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+/** The next ``count`` local days from ``now``: start/end ms, "Thu" and the date number. */
+export function programmeDays(
+  now: number,
+  count = 14,
+): { start: number; end: number; weekday: string; date: number }[] {
+  const out: { start: number; end: number; weekday: string; date: number }[] = [];
+  let start = startOfLocalDay(now);
+  for (let i = 0; i < count; i += 1) {
+    const d = new Date(start);
+    const next = new Date(start);
+    next.setDate(next.getDate() + 1);
+    out.push({
+      start,
+      end: next.getTime(),
+      weekday: DAY_SHORT[weekdayIndex(d)],
+      date: d.getDate(),
+    });
+    start = next.getTime();
+  }
+  return out;
+}
+
+export const AIRING_ACTION_LABEL: Record<StudioAiringAction, string> = {
+  pin: "Pin",
+  unpin: "Unpin",
+  skip: "Skip",
+  swap: "Swap",
+  "air-next": "Air next",
+};
+
+/** "fits to 5:31", "pads 13 min" or "original": how a swap fits the slot. */
+export function swapFitLabel(option: {
+  original: boolean;
+  delta_ms: number;
+  ends_at_ms: number;
+}): string {
+  if (option.original) return "original";
+  const minutes = Math.round(option.delta_ms / 60000);
+  if (minutes < 0) return `pads ${-minutes} min`;
+  return `fits to ${clock(option.ends_at_ms)}`;
+}
+
+/** Save-bar summary: "Swap at 3:50 am, Special at 2:00 am." */
+export function editsSummary(items: { label: string; at_ms: number }[]): string {
+  if (!items.length) return "";
+  const sorted = [...items].sort((a, b) => a.at_ms - b.at_ms);
+  return `${sorted.map((i) => `${i.label} at ${clockAmPm(i.at_ms)}`).join(", ")}.`;
+}
+
+/** Edits replay latest first, so an earlier edit's rebuild never removes a later edit's airing. */
+export function replayOrder<T extends { at_ms: number }>(edits: T[]): T[] {
+  return [...edits].sort((a, b) => b.at_ms - a.at_ms);
 }

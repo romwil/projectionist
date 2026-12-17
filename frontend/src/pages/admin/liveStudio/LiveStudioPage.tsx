@@ -12,6 +12,7 @@ import { toast } from "../../../lib/toast";
 import StudioLogo from "./StudioLogo";
 import StudioPool from "./StudioPool";
 import StudioSchedule from "./StudioSchedule";
+import StudioProgramme from "./StudioProgramme";
 import StudioPreview from "./StudioPreview";
 import {
   StudioContext,
@@ -23,6 +24,7 @@ import {
 export const STUDIO_TABS = [
   { id: "pool", label: "Pool" },
   { id: "schedule", label: "Schedule" },
+  { id: "programme", label: "Programme" },
 ] as const;
 
 export type StudioTabId = (typeof STUDIO_TABS)[number]["id"];
@@ -218,6 +220,7 @@ export default function LiveStudioPage() {
           <div className="lst-body" data-testid={`lst-body-${activeTab}`}>
             {activeTab === "pool" ? <StudioPool /> : null}
             {activeTab === "schedule" ? <StudioSchedule /> : null}
+            {activeTab === "programme" ? <StudioProgramme /> : null}
           </div>
         </div>
         <StudioPreview />

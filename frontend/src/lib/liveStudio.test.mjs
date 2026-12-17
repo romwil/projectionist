@@ -284,3 +284,45 @@ test("schedule: block names and source labels", () => {
     "Friday Feature",
   );
 });
+
+test("programme: airing lines, swap fit, save-bar summary and replay order", () => {
+  const at = new Date(2026, 11, 17, 19, 5).getTime();
+  const movie = {
+    kind: "content",
+    title: "Movie A",
+    show_title: "",
+    season: null,
+    episode: null,
+    year: 1951,
+    starts_at_ms: at,
+    ends_at_ms: at + 82 * 60000,
+  };
+  assert.equal(L.airingMeta(movie), "1951 · 1h 22m");
+  assert.equal(L.airingHeadline(movie), "Movie A");
+  const ep = { ...movie, title: "The Pier", show_title: "Show A", season: 2, episode: 4, ends_at_ms: at + 47 * 60000 };
+  assert.equal(L.airingMeta(ep), "S2 E4 · The Pier · 47m");
+  assert.equal(L.airingHeadline(ep), "Show A");
+  assert.equal(L.clockAmPm(at), "7:05 pm");
+  assert.equal(L.swapFitLabel({ original: true, delta_ms: 0, ends_at_ms: at }), "original");
+  assert.equal(L.swapFitLabel({ original: false, delta_ms: -13 * 60000, ends_at_ms: at }), "pads 13 min");
+  assert.equal(L.swapFitLabel({ original: false, delta_ms: 3 * 60000, ends_at_ms: at }), "fits to 7:05");
+  const twoAm = new Date(2026, 11, 18, 2, 0).getTime();
+  const late = new Date(2026, 11, 18, 3, 50).getTime();
+  assert.equal(
+    L.editsSummary([
+      { label: "Swap", at_ms: late },
+      { label: "Special", at_ms: twoAm },
+    ]),
+    "Special at 2:00 am, Swap at 3:50 am.",
+  );
+  assert.deepEqual(
+    L.replayOrder([{ at_ms: 1 }, { at_ms: 3 }, { at_ms: 2 }]).map((e) => e.at_ms),
+    [3, 2, 1],
+  );
+  const days = L.programmeDays(at, 14);
+  assert.equal(days.length, 14);
+  assert.equal(days[0].weekday, "Thu");
+  assert.equal(days[0].date, 17);
+  assert.equal(days[13].date, 30);
+  assert.equal(days[1].start, days[0].end);
+});

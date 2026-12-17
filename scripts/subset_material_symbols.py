@@ -45,6 +45,7 @@ ICONS = sorted(
         "refresh",
         "swap_horiz",
         "tune",
+        "undo",
         "upload",
         "video_library",
         # Bell panel (design/specs/system.md §1)

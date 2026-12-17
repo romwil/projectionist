@@ -235,8 +235,42 @@ class LiveStudioApiTests(unittest.TestCase):
         )
         self._wait(cid)
 
-        airings = self.client.get(f"/api/admin/live-studio/channels/{cid}/programme").json()["airings"]
+        programme = self.client.get(f"/api/admin/live-studio/channels/{cid}/programme").json()
+        locked_until = programme["locked_until_ms"]
+        soon = next(a for a in programme["airings"] if a["kind"] == "content" and a["starts_at_ms"] < locked_until)
+        locked = self.client.post(f"/api/admin/live-studio/channels/{cid}/airings/{soon['id']}/skip")
+        self.assertEqual(locked.status_code, 400)
+        self.assertIn("locked", locked.json()["detail"])
+        airings = self.client.get(
+            f"/api/admin/live-studio/channels/{cid}/programme",
+            params={"from": locked_until, "to": locked_until + 2 * 24 * 3600 * 1000},
+        ).json()["airings"]
+        airings = [a for a in airings if a["starts_at_ms"] >= locked_until]
         later = [a for a in airings if a["kind"] == "content"][4]
+        before = self.client.get(f"/api/admin/live-studio/channels/{cid}/programme").json()["airings"]
+        replay = self.client.post(
+            f"/api/admin/live-studio/channels/{cid}/preview",
+            json={"hours": 72, "airing_edits": [{"airing_id": later["id"], "action": "skip"}]},
+        )
+        self.assertEqual(replay.status_code, 200, replay.text)
+        self.assertNotIn(later["id"], [a["id"] for a in replay.json()["airings"]])
+        after = self.client.get(f"/api/admin/live-studio/channels/{cid}/programme").json()["airings"]
+        self.assertEqual([a["id"] for a in after], [a["id"] for a in before], "a preview writes nothing")
+        self.assertIn(later["id"], [a["id"] for a in self.client.get(
+            f"/api/admin/live-studio/channels/{cid}/programme",
+            params={"from": locked_until, "to": locked_until + 2 * 24 * 3600 * 1000},
+        ).json()["airings"]])
+        self.assertEqual(self.client.get("/api/admin/live-studio/picker/titles", params={"q": "z"}).json(), {"titles": []})
+        found = self.client.get("/api/admin/live-studio/picker/titles", params={"q": "movie"})
+        self.assertEqual(found.status_code, 200, found.text)
+        options = self.client.get(f"/api/admin/live-studio/channels/{cid}/airings/{later['id']}/swap-options")
+        self.assertEqual(options.status_code, 200, options.text)
+        self.assertFalse(options.json()["locked"])
+        self.assertTrue(options.json()["options"][0]["original"])
+        searched = self.client.get(
+            f"/api/admin/live-studio/channels/{cid}/airings/{later['id']}/swap-options", params={"q": "zzz-nothing"}
+        ).json()["options"]
+        self.assertEqual([o for o in searched if not o["original"]], [])
         pin = self.client.post(f"/api/admin/live-studio/channels/{cid}/airings/{later['id']}/pin")
         self.assertEqual(pin.status_code, 200, pin.text)
         bad_swap = self.client.post(f"/api/admin/live-studio/channels/{cid}/airings/{later['id']}/swap", json={})

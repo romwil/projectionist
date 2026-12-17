@@ -356,11 +356,34 @@ export function studioPickerShows(
   return api(`${BASE}/picker/shows?${qs.toString()}`, { signal });
 }
 
+export type StudioAiringAction = "pin" | "unpin" | "skip" | "swap" | "air-next";
+
+export type StudioAiringEdit = {
+  airing_id: string;
+  action: StudioAiringAction;
+  rating_key?: string;
+};
+
+export type StudioSpecialInput = {
+  kind: "airing" | "takeover";
+  starts_at_ms: number;
+  ends_at_ms?: number | null;
+  notify?: boolean;
+  rating_key?: string;
+  title?: string;
+  why?: string;
+  pattern?: StudioPattern;
+  source_ids?: string[];
+};
+
 export type StudioPreviewEdits = {
   channel?: StudioChannelPatch;
   sources?: StudioSourceInput[];
   blocks?: StudioBlockInput[];
   hours?: number;
+  /** Unsaved Programme edits: replayed on the server and rolled back. */
+  airing_edits?: StudioAiringEdit[];
+  specials?: StudioSpecialInput[];
 };
 
 export function previewStudioChannel(
@@ -391,4 +414,88 @@ export function patchStudioBlock(
 
 export function deleteStudioBlock(id: string, blockId: string): Promise<{ ok: boolean }> {
   return api(`${ch(id)}/blocks/${encodeURIComponent(blockId)}`, { method: "DELETE" });
+}
+
+export type StudioProgramme = {
+  from: number;
+  to: number;
+  airings: StudioAiring[];
+  /** Airings starting before this are locked (the guide people already saw). */
+  locked_until_ms: number;
+};
+
+export function getStudioProgramme(
+  id: string,
+  from: number,
+  to: number,
+  signal?: AbortSignal,
+): Promise<StudioProgramme> {
+  return api<StudioProgramme>(`${ch(id)}/programme?from=${Math.floor(from)}&to=${Math.floor(to)}`, {
+    signal,
+  });
+}
+
+export function studioAiringAction(
+  id: string,
+  airingId: string,
+  action: StudioAiringAction,
+  ratingKey = "",
+): Promise<{ ok: boolean }> {
+  return api(`${ch(id)}/airings/${encodeURIComponent(airingId)}/${action}`, {
+    method: "POST",
+    body: JSON.stringify(ratingKey ? { rating_key: ratingKey } : {}),
+  });
+}
+
+export type StudioSwapOption = {
+  rating_key: string;
+  title: string;
+  show_title: string;
+  season: number | null;
+  episode: number | null;
+  year: number | null;
+  media_type: string;
+  duration_ms: number;
+  ends_at_ms: number;
+  delta_ms: number;
+  source_id: string | null;
+  original: boolean;
+  /** Why a repeat rule greys it out ("aired 6 h earlier"), or "". */
+  blocked: string;
+};
+
+export function studioSwapOptions(
+  id: string,
+  airingId: string,
+  q = "",
+  signal?: AbortSignal,
+): Promise<{ airing_id: string; locked: boolean; options: StudioSwapOption[] }> {
+  const qs = q ? `?q=${encodeURIComponent(q)}` : "";
+  return api(`${ch(id)}/airings/${encodeURIComponent(airingId)}/swap-options${qs}`, { signal });
+}
+
+export type StudioPickerTitle = {
+  rating_key: string;
+  title: string;
+  year: number | null;
+  duration_ms: number;
+  content_rating: string;
+};
+
+export function studioPickerTitles(
+  q: string,
+  signal?: AbortSignal,
+): Promise<{ titles: StudioPickerTitle[] }> {
+  return api(`${BASE}/picker/titles?q=${encodeURIComponent(q)}`, { signal });
+}
+
+export function addStudioSpecial(
+  id: string,
+  special: StudioSpecialInput,
+): Promise<{ ok?: boolean; id?: string }> {
+  return api(`${ch(id)}/specials`, { method: "POST", body: JSON.stringify(special) });
+}
+
+export function deleteStudioSpecial(id: string, specialId: string): Promise<{ ok: boolean }> {
+  return api(`${ch(id)}/specials/${encodeURIComponent(specialId)}`, { method: "DELETE" });
 }

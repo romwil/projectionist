@@ -19,6 +19,7 @@ from projectionist.config_store import Settings
 from projectionist.live_channels import studio_store as store
 from projectionist.live_channels.programme import (
     DAY_MS,
+    FREEZE_MS,
     HOUR_MS,
     ORDERS,
     AiringError,
@@ -29,6 +30,7 @@ from projectionist.live_channels.programme import (
     rebuild_from_for,
     build_programme,
     local_tz,
+    swap_options,
 )
 from projectionist.live_channels.studio_health import channel_health, tonight
 from projectionist.live_channels.studio_jobs import DEFAULT_REBUILD_AT, ChannelBusy, get_jobs, rebuild_channel
@@ -672,6 +674,31 @@ def studio_picker_shows(
     return {"shows": shows, "genres": [name for name, _ in top]}
 
 
+@router.get(f"{PREFIX}/picker/titles")
+def studio_picker_titles(
+    q: str = Query(default="", max_length=120),
+    limit: int = Query(default=12, ge=1, le=40),
+    user=Depends(require_role("owner")),
+) -> Dict[str, Any]:
+    """Movies whose title matches ``q`` (a special's one title)."""
+    settings = _require_enabled()
+    if len(q.strip()) < 2:
+        return {"titles": []}
+    from projectionist.live_channels.programme import _library_title_matches
+
+    titles = [
+        {
+            "rating_key": str(p["plex_rating_key"]),
+            "title": p.get("title") or "",
+            "year": p.get("year"),
+            "duration_ms": int(p.get("duration_ms") or 0),
+            "content_rating": p.get("content_rating") or "",
+        }
+        for p in _library_title_matches(settings, _db(), q.strip(), limit)
+    ]
+    return {"titles": titles}
+
+
 @router.patch(f"{PREFIX}/channels/{{channel_id}}/sources/{{source_id}}")
 def studio_patch_source(
     channel_id: str, source_id: str, payload: SourcePatch, user=Depends(require_role("owner"))
@@ -798,7 +825,27 @@ def studio_programme(
     with store.connect(settings, db=_db()) as conn:
         _channel_or_404(conn, channel_id)
         airings = [public_airing(a) for a in store.airings_between(conn, channel_id, lo, hi)]
-    return {"from": lo, "to": hi, "airings": airings}
+    # Airings starting before this stay as people already saw them in the guide.
+    return {"from": lo, "to": hi, "airings": airings, "locked_until_ms": now + FREEZE_MS}
+
+
+@router.get(f"{PREFIX}/channels/{{channel_id}}/airings/{{airing_id}}/swap-options")
+def studio_swap_options(
+    channel_id: str,
+    airing_id: str,
+    q: str = Query(default="", max_length=120),
+    limit: int = Query(default=12, ge=1, le=40),
+    user=Depends(require_role("owner")),
+) -> Dict[str, Any]:
+    """What could take this airing's slot: same source first, then any title matching ``q``."""
+    settings = _require_enabled()
+    db = _db()
+    with store.connect(settings, db=db) as conn:
+        _channel_or_404(conn, channel_id)
+        try:
+            return swap_options(conn, channel_id, airing_id, query=q, limit=limit, settings=settings, db=db)
+        except AiringError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
 
 
 class AiringAction(BaseModel):
@@ -954,17 +1001,66 @@ def studio_delete_special(channel_id: str, special_id: str, user=Depends(require
 # ── Preview and parity ─────────────────────────────────────────────────────
 
 
+class AiringEditIn(BaseModel):
+    airing_id: str = Field(min_length=1, max_length=64)
+    action: Literal["pin", "unpin", "skip", "swap", "air-next"]
+    rating_key: str = Field(default="", max_length=64)
+
+
 class PreviewPayload(BaseModel):
     channel: Optional[ChannelPatch] = None
     sources: Optional[List[SourceIn]] = Field(default=None, max_length=50)
     blocks: Optional[List[BlockIn]] = Field(default=None, max_length=100)
     hours: int = Field(default=24, ge=1, le=168)
+    # Programme edits not saved yet (the Programme tab's save bar), replayed and rolled back.
+    airing_edits: Optional[List[AiringEditIn]] = Field(default=None, max_length=50)
+    specials: Optional[List[SpecialIn]] = Field(default=None, max_length=10)
+
+
+def _preview_programme_edits(channel_id: str, payload: PreviewPayload, settings: Any, db: Any) -> Dict[str, Any]:
+    """Apply unsaved airing edits and specials inside a savepoint, read the programme, roll back."""
+    if payload.channel is not None or payload.sources is not None or payload.blocks is not None:
+        raise HTTPException(status_code=400, detail="Preview programme edits on their own.")
+    now = _now_ms()
+    end = now + payload.hours * HOUR_MS
+
+    def _do() -> List[Dict[str, Any]]:
+        with store.connect(settings, db=db) as conn:
+            _channel_or_404(conn, channel_id)
+            conn.execute("SAVEPOINT studio_preview")
+            try:
+                for edit in payload.airing_edits or []:
+                    edit_airing(
+                        conn, channel_id, edit.airing_id, edit.action.replace("-", "_"),
+                        rating_key=edit.rating_key, settings=settings, db=db, now_ms=now,
+                    )
+                for special in payload.specials or []:
+                    add_special(
+                        conn, channel_id, kind=special.kind, starts_at_ms=special.starts_at_ms,
+                        ends_at_ms=special.ends_at_ms, payload=_special_payload(special), notify=False,
+                        settings=settings, db=db, now_ms=now,
+                    )
+                return [public_airing(a) for a in store.airings_between(conn, channel_id, now, end)]
+            finally:
+                conn.execute("ROLLBACK TO studio_preview")
+                conn.execute("RELEASE studio_preview")
+
+    # Not a job: a preview mustn't replace the channel's last rebuild status. It only waits its turn.
+    if get_jobs().status(channel_id).get("state") == "running":
+        raise HTTPException(status_code=409, detail="That channel is rebuilding; try again in a moment.")
+    try:
+        rows = _do()
+    except AiringError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    return {"airings": rows, "hours": payload.hours}
 
 
 @router.post(f"{PREFIX}/channels/{{channel_id}}/preview")
 def studio_preview(channel_id: str, payload: PreviewPayload, user=Depends(require_role("owner"))) -> Dict[str, Any]:
     settings = _require_enabled()
     db = _db()
+    if payload.airing_edits or payload.specials:
+        return _preview_programme_edits(channel_id, payload, settings, db)
     edits: Dict[str, Any] = {}
     if payload.channel is not None:
         patch = {k: v for k, v in payload.channel.model_dump().items() if k in payload.channel.model_fields_set and v is not None}
