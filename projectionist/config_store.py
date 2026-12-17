@@ -518,6 +518,9 @@ class FeatureFlags:
     live_channels_enabled: bool = False
     # Live Antenna: over-the-air tuner channels in Live. Off until phase gates pass.
     live_ota_enabled: bool = False
+    # Live Studio (phase 1): channels read their programme from SQLite airings.
+    # Off: the looping live_lineup.json engine stays in charge.
+    live_studio: bool = False
 
 
 @dataclass

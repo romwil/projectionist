@@ -815,6 +815,7 @@ class FeatureFlagsPayload(BaseModel):
     agent_may_mutate_personal_data: bool = False
     live_channels_enabled: bool = False
     live_ota_enabled: bool = False
+    live_studio: bool = False
     household_profile: str = "private"
     trust_proxy_headers: bool = False
     access_requests_enabled: bool = True

@@ -344,15 +344,106 @@ def iter_slots(
                 break
 
 
+def studio_enabled(settings: Any) -> bool:
+    """True when ``features.live_studio`` is on (Live Studio's programme is in charge)."""
+    features = getattr(settings, "features", None) if settings is not None else None
+    return bool(getattr(features, "live_studio", False))
+
+
+def with_studio_channels(settings: Any, doc: Mapping[str, Any]) -> Dict[str, Any]:
+    """With Live Studio on, its channels replace the lineup's (ids match after import).
+
+    A lineup channel Live Studio hasn't imported yet keeps the old loop; a
+    channel the owner switched off in Live Studio leaves the guide.
+    """
+    out = dict(doc)
+    if not studio_enabled(settings):
+        return out
+    from projectionist.live_channels import studio_store
+
+    try:
+        with studio_store.connect_ro(settings) as conn:
+            if conn is None or not studio_store.tables_ready(conn):
+                return out
+            rows = studio_store.list_channels(conn)
+    except sqlite3.Error as error:
+        logger.warning("Live Studio channels unreadable; using the lineup: %s", error)
+        return out
+    if not rows:
+        return out
+    lineup = doc.get("channels") if isinstance(doc.get("channels"), Mapping) else {}
+    studio_ids = {str(row["id"]) for row in rows}
+    channels: Dict[str, Any] = {
+        cid: ch for cid, ch in lineup.items() if str(cid) not in studio_ids
+    }
+    for row in rows:
+        if not row.get("enabled"):
+            continue
+        cid = str(row["id"])
+        base = dict(lineup.get(cid) or {}) if isinstance(lineup.get(cid), Mapping) else {}
+        look = row.get("look") or {}
+        base.update(
+            {
+                "id": cid,
+                "name": row.get("name") or base.get("name") or "Channel",
+                "number": row.get("number"),
+                "icon_url": row.get("icon_url") or base.get("icon_url") or "",
+                "guide_flex_title": look.get("guide_flex_title") or base.get("guide_flex_title") or "",
+                "studio": True,
+            }
+        )
+        if look.get("holiday_id"):
+            base["source"] = "holiday"
+            base["holiday_id"] = look["holiday_id"]
+        channels[cid] = base
+    out["channels"] = channels
+    return out
+
+
+def _studio_programs(
+    settings: Any, channel: Mapping[str, Any], start_ms: int, end_ms: int
+) -> Optional[List[Dict[str, Any]]]:
+    """Airings from Live Studio, or None to fall back to the loop."""
+    from projectionist.live_channels import studio_store
+    from projectionist.live_channels.programme import read_guide_programs
+
+    try:
+        with studio_store.connect_ro(settings) as conn:
+            if conn is None or not studio_store.tables_ready(conn):
+                return None
+            programs = read_guide_programs(
+                conn,
+                str(channel.get("id") or ""),
+                start_ms=start_ms,
+                end_ms=end_ms,
+                flex_title=BETWEEN_PROGRAMS_TITLE,
+            )
+    except sqlite3.Error as error:
+        logger.warning("Live Studio programme unreadable; using the loop: %s", error)
+        return None
+    if not programs and channel.get("items"):
+        return None
+    return programs
+
+
 def guide_programs(
     channel: Mapping[str, Any],
     *,
     now: float,
     window_seconds: int,
+    settings: Any = None,
 ) -> List[Dict[str, Any]]:
-    """Published slots overlapping ``[now, now + window)``, including the airing on now."""
+    """Published slots overlapping ``[now, now + window)``, including the airing on now.
+
+    A Live Studio channel (see :func:`with_studio_channels`) reads its airings;
+    everything else is the looping cycle.
+    """
     now_ms = int(float(now) * 1000)
     end_ms = now_ms + max(1, int(window_seconds)) * 1000
+    if channel.get("studio") and studio_enabled(settings):
+        studio = _studio_programs(settings, channel, now_ms, end_ms)
+        if studio is not None:
+            return studio
     programs: List[Dict[str, Any]] = []
     for item, start_ms, stop_ms in iter_slots(channel, start_ms=now_ms, end_ms=end_ms):
         start_s = start_ms / 1000.0
@@ -409,7 +500,7 @@ def snapshot_if_scheduled(
     include_programs: bool = False,
 ) -> Optional[Dict[str, Any]]:
     """Guide snapshot from our store, or None when no lineup has been saved."""
-    doc = ensure_schedule(settings)
+    doc = with_studio_channels(settings, ensure_schedule(settings))
     channels_doc = doc.get("channels") if isinstance(doc.get("channels"), Mapping) else {}
     if not channels_doc:
         return None
@@ -443,7 +534,7 @@ def snapshot_if_scheduled(
         cid = str(channel.get("id") or "").strip()
         if not cid:
             continue
-        programs = guide_programs(channel, now=ts, window_seconds=window)
+        programs = guide_programs(channel, now=ts, window_seconds=window, settings=settings)
         slots = pick_now_and_next(programs, now=ts)
         meta = {
             "name": channel.get("name"),
@@ -723,14 +814,14 @@ def play_source_for_channel(
     Returns None when this channel is not in our lineup (caller may still use
     the legacy Tunarr tune path).
     """
-    doc = ensure_schedule(settings)
+    doc = with_studio_channels(settings, ensure_schedule(settings))
     channel = _channel(doc, channel_id)
     if channel is None:
         return None
     from projectionist.live_channels.guide import pick_now_and_next
 
     ts = time.time() if now is None else float(now)
-    programs = guide_programs(channel, now=ts, window_seconds=6 * 3600)
+    programs = guide_programs(channel, now=ts, window_seconds=6 * 3600, settings=settings)
     slots = pick_now_and_next(programs, now=ts)
     current = slots.get("now") if isinstance(slots.get("now"), Mapping) else None
     nxt = slots.get("next") if isinstance(slots.get("next"), Mapping) else None
@@ -949,7 +1040,7 @@ def live_guide_for_mcp(
     path = schedule_path(settings)
     if not path.is_file():
         return {"error": "lineup_missing"}
-    doc = load_schedule(settings)
+    doc = with_studio_channels(settings, load_schedule(settings))
     channels_doc = doc.get("channels") if isinstance(doc.get("channels"), Mapping) else {}
 
     ts = time.time() if now is None else float(now)
@@ -967,7 +1058,7 @@ def live_guide_for_mcp(
     for stored in ordered:
         if needle and not _mcp_channel_matches(stored, needle):
             continue
-        programs = guide_programs(stored, now=ts, window_seconds=window)
+        programs = guide_programs(stored, now=ts, window_seconds=window, settings=settings)
         now_row, next_row = _immediate_now_next(programs, now=ts)
         notice = str(stored.get("library_repeat_note") or "").strip()
         pool_size = _mcp_pool_size(stored)
