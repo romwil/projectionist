@@ -48,6 +48,30 @@
           "short_label": "Original"
         },
         {
+          "bitrate_kbps": 20000,
+          "height": 1080,
+          "id": "1080p-20",
+          "label": "1080p \u00b7 20 Mbps",
+          "resolution": "1920x1080",
+          "short_label": "1080p"
+        },
+        {
+          "bitrate_kbps": 12000,
+          "height": 1080,
+          "id": "1080p-12",
+          "label": "1080p \u00b7 12 Mbps",
+          "resolution": "1920x1080",
+          "short_label": "1080p"
+        },
+        {
+          "bitrate_kbps": 10000,
+          "height": 1080,
+          "id": "1080p-10",
+          "label": "1080p \u00b7 10 Mbps",
+          "resolution": "1920x1080",
+          "short_label": "1080p"
+        },
+        {
           "bitrate_kbps": 8000,
           "height": 1080,
           "id": "1080p",
@@ -64,12 +88,36 @@
           "short_label": "720p"
         },
         {
+          "bitrate_kbps": 3000,
+          "height": 720,
+          "id": "720p-3",
+          "label": "720p \u00b7 3 Mbps",
+          "resolution": "1280x720",
+          "short_label": "720p"
+        },
+        {
+          "bitrate_kbps": 2000,
+          "height": 720,
+          "id": "720p-2",
+          "label": "720p \u00b7 2 Mbps",
+          "resolution": "1280x720",
+          "short_label": "720p"
+        },
+        {
           "bitrate_kbps": 1500,
           "height": 480,
           "id": "480p",
           "label": "480p \u00b7 1.5 Mbps",
           "resolution": "854x480",
           "short_label": "480p"
+        },
+        {
+          "bitrate_kbps": 700,
+          "height": 328,
+          "id": "328p",
+          "label": "328p \u00b7 0.7 Mbps",
+          "resolution": "576x328",
+          "short_label": "328p"
         }
       ],
       "current": "720p",
@@ -86,6 +134,30 @@
           "short_label": "Original"
         },
         {
+          "bitrate_kbps": 20000,
+          "height": 1080,
+          "id": "1080p-20",
+          "label": "1080p \u00b7 20 Mbps",
+          "resolution": "1920x1080",
+          "short_label": "1080p"
+        },
+        {
+          "bitrate_kbps": 12000,
+          "height": 1080,
+          "id": "1080p-12",
+          "label": "1080p \u00b7 12 Mbps",
+          "resolution": "1920x1080",
+          "short_label": "1080p"
+        },
+        {
+          "bitrate_kbps": 10000,
+          "height": 1080,
+          "id": "1080p-10",
+          "label": "1080p \u00b7 10 Mbps",
+          "resolution": "1920x1080",
+          "short_label": "1080p"
+        },
+        {
           "bitrate_kbps": 8000,
           "height": 1080,
           "id": "1080p",
@@ -102,12 +174,36 @@
           "short_label": "720p"
         },
         {
+          "bitrate_kbps": 3000,
+          "height": 720,
+          "id": "720p-3",
+          "label": "720p \u00b7 3 Mbps",
+          "resolution": "1280x720",
+          "short_label": "720p"
+        },
+        {
+          "bitrate_kbps": 2000,
+          "height": 720,
+          "id": "720p-2",
+          "label": "720p \u00b7 2 Mbps",
+          "resolution": "1280x720",
+          "short_label": "720p"
+        },
+        {
           "bitrate_kbps": 1500,
           "height": 480,
           "id": "480p",
           "label": "480p \u00b7 1.5 Mbps",
           "resolution": "854x480",
           "short_label": "480p"
+        },
+        {
+          "bitrate_kbps": 700,
+          "height": 328,
+          "id": "328p",
+          "label": "328p \u00b7 0.7 Mbps",
+          "resolution": "576x328",
+          "short_label": "328p"
         }
       ],
       "summary": "720p \u00b7 4 Mbps \u00b7 transcode"

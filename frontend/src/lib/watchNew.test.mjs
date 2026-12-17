@@ -255,11 +255,11 @@ function memoryStorage() {
 
 test("subtitle Size and Position persist per profile", () => {
   const storage = memoryStorage();
-  assert.deepEqual(loadSubtitleStyle("7", storage), { size: "m", position: "bottom" });
+  assert.deepEqual(loadSubtitleStyle("7", storage), { size: "m", position: "bottom", color: "white", background: "box" });
   persistSubtitleStyle("7", { size: "l" }, storage);
   persistSubtitleStyle("7", { position: "top" }, storage);
-  assert.deepEqual(loadSubtitleStyle("7", storage), { size: "l", position: "top" });
-  assert.deepEqual(loadSubtitleStyle("8", storage), { size: "m", position: "bottom" });
+  assert.deepEqual(loadSubtitleStyle("7", storage), { size: "l", position: "top", color: "white", background: "box" });
+  assert.deepEqual(loadSubtitleStyle("8", storage), { size: "m", position: "bottom", color: "white", background: "box" });
   assert.equal(subtitleStyleKey(""), "projectionist.subtitle_style.device");
 });
 
@@ -380,4 +380,23 @@ test("movie end card heading, destinations, visibility, and #related hash", () =
     shouldShowNewMovieEndCard({ ended: true, mediaType: "movie", hasError: true }),
     false,
   );
+});
+
+test("subtitle color and background persist and fall back safely", () => {
+  const map = new Map();
+  const storage = { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, v) };
+  persistSubtitleStyle("9", { color: "yellow", background: "outline" }, storage);
+  assert.deepEqual(loadSubtitleStyle("9", storage), {
+    size: "m",
+    position: "bottom",
+    color: "yellow",
+    background: "outline",
+  });
+  map.set("projectionist.subtitle_style.9", JSON.stringify({ color: "magenta", background: "x" }));
+  assert.deepEqual(loadSubtitleStyle("9", storage), {
+    size: "m",
+    position: "bottom",
+    color: "white",
+    background: "box",
+  });
 });

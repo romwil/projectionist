@@ -114,19 +114,19 @@ class _TrackedProc:
 class SharedQualityModelTests(unittest.TestCase):
     def test_filters_steps_below_source_resolution(self) -> None:
         steps_4k = available_quality_steps(source_width=3840, source_height=2160)
-        self.assertEqual([s["id"] for s in steps_4k], ["original", "1080p", "720p", "480p"])
+        self.assertEqual([s["id"] for s in steps_4k], ["original", "1080p-20", "1080p-12", "1080p-10", "1080p", "720p", "720p-3", "720p-2", "480p", "328p"])
 
         steps_1080 = available_quality_steps(source_width=1920, source_height=1080)
-        self.assertEqual([s["id"] for s in steps_1080], ["original", "720p", "480p"])
+        self.assertEqual([s["id"] for s in steps_1080], ["original", "720p", "720p-3", "720p-2", "480p", "328p"])
 
         steps_720 = available_quality_steps(source_width=1280, source_height=720)
-        self.assertEqual([s["id"] for s in steps_720], ["original", "480p"])
+        self.assertEqual([s["id"] for s in steps_720], ["original", "480p", "328p"])
 
         steps_480 = available_quality_steps(source_width=854, source_height=480)
-        self.assertEqual([s["id"] for s in steps_480], ["original"])
+        self.assertEqual([s["id"] for s in steps_480], ["original", "328p"])
 
         steps_unknown = available_quality_steps(source_width=0, source_height=0)
-        self.assertEqual([s["id"] for s in steps_unknown], ["original", "1080p", "720p", "480p"])
+        self.assertEqual([s["id"] for s in steps_unknown], ["original", "1080p-20", "1080p-12", "1080p-10", "1080p", "720p", "720p-3", "720p-2", "480p", "328p"])
 
     def test_build_quality_metadata_formats_summary_and_delivery(self) -> None:
         orig_4k = build_quality_metadata(
@@ -140,7 +140,7 @@ class SharedQualityModelTests(unittest.TestCase):
         self.assertEqual(orig_4k["source"], "4K HDR")
         self.assertEqual(orig_4k["delivery"], "remux")
         self.assertEqual(orig_4k["summary"], "Original · 4K HDR · remux")
-        self.assertEqual([s["id"] for s in orig_4k["steps"]], ["original", "1080p", "720p", "480p"])
+        self.assertEqual([s["id"] for s in orig_4k["steps"]], ["original", "1080p-20", "1080p-12", "1080p-10", "1080p", "720p", "720p-3", "720p-2", "480p", "328p"])
 
         capped = build_quality_metadata(
             current="720p",
@@ -267,7 +267,7 @@ class PlexQualitySwitchTests(unittest.TestCase):
         self.assertEqual(started["quality"]["summary"], "Original · 4K HDR · remux")
         self.assertEqual(
             [s["id"] for s in started["quality"]["steps"]],
-            ["original", "1080p", "720p", "480p"],
+            ["original", "1080p-20", "1080p-12", "1080p-10", "1080p", "720p", "720p-3", "720p-2", "480p", "328p"],
         )
 
         session = get_session(started["session_id"], user_id="owner")
@@ -392,7 +392,7 @@ class EngineQualitySwitchTests(unittest.TestCase):
             self.assertEqual(pub1["quality"]["summary"], "Original · 4K HDR · remux")
             self.assertEqual(
                 [s["id"] for s in pub1["quality"]["steps"]],
-                ["original", "1080p", "720p", "480p"],
+                ["original", "1080p-20", "1080p-12", "1080p-10", "1080p", "720p", "720p-3", "720p-2", "480p", "328p"],
             )
 
             # Attach a live mock process to prove switch terminates it cleanly.

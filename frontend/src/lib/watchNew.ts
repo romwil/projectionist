@@ -338,9 +338,25 @@ export function hoverTimeMs(
 
 export type SubtitleSize = "s" | "m" | "l";
 export type SubtitlePosition = "bottom" | "top";
-export type SubtitleStyle = { size: SubtitleSize; position: SubtitlePosition };
+export type SubtitleColor = "white" | "yellow" | "cyan" | "green";
+/** box: today's translucent box · solid: opaque box · outline: no box, heavy edge. */
+export type SubtitleBackground = "box" | "solid" | "outline";
+export type SubtitleStyle = {
+  size: SubtitleSize;
+  position: SubtitlePosition;
+  color: SubtitleColor;
+  background: SubtitleBackground;
+};
 
-export const DEFAULT_SUBTITLE_STYLE: SubtitleStyle = { size: "m", position: "bottom" };
+export const SUBTITLE_COLORS: SubtitleColor[] = ["white", "yellow", "cyan", "green"];
+export const SUBTITLE_BACKGROUNDS: SubtitleBackground[] = ["box", "solid", "outline"];
+
+export const DEFAULT_SUBTITLE_STYLE: SubtitleStyle = {
+  size: "m",
+  position: "bottom",
+  color: "white",
+  background: "box",
+};
 export const SUBTITLE_STYLE_KEY_PREFIX = "projectionist.subtitle_style.";
 /** Subtitle px at a 1440-wide picture (scaled with the picture). */
 export const SUBTITLE_SIZE_PX: Record<SubtitleSize, number> = { s: 22, m: 30, l: 40 };
@@ -356,10 +372,16 @@ export function normalizeSubtitleStyle(raw: unknown): SubtitleStyle {
   const value = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const size = value.size === "s" || value.size === "l" ? value.size : "m";
   const position = value.position === "top" ? "top" : "bottom";
-  return { size, position };
+  const color = SUBTITLE_COLORS.includes(value.color as SubtitleColor)
+    ? (value.color as SubtitleColor)
+    : "white";
+  const background = SUBTITLE_BACKGROUNDS.includes(value.background as SubtitleBackground)
+    ? (value.background as SubtitleBackground)
+    : "box";
+  return { size, position, color, background };
 }
 
-/** Per-profile subtitle Size and Position, remembered across titles. */
+/** Per-profile subtitle size, position, color and background, remembered across titles. */
 export function loadSubtitleStyle(
   profileId: unknown,
   storage: StorageLike = globalThis.localStorage,

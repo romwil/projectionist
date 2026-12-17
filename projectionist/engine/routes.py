@@ -183,6 +183,31 @@ def playback_media(rating_key: str, user=Depends(get_current_user_dep)) -> dict[
     return public_media(asset)
 
 
+@router.get("/api/playback/media/{rating_key}/details")
+def playback_media_details(
+    rating_key: str, user=Depends(require_role("owner"))
+) -> dict[str, Any]:
+    """Owner's Media info: everything in ``/media`` plus the file itself."""
+    del user
+    try:
+        key = validate_rating_key(rating_key)
+    except PlaybackError as error:
+        raise HTTPException(status_code=error.status_code, detail=error.message) from error
+    asset = describe_title(_settings(), _db(), _dir(), key)
+    payload = public_media(asset)
+    probe = asset.probe
+    source = str(asset.source_path or "")
+    payload["file"] = {
+        "name": Path(source).name if source else "",
+        # Owners manage the library; members never get this route.
+        "path": source,
+        "size_bytes": int(probe.size) if probe else 0,
+        "bitrate_bps": int(probe.bitrate) if probe else 0,
+        "format_name": probe.format_name if probe else "",
+    }
+    return payload
+
+
 @router.get("/api/playback/plan")
 def playback_plan(
     rating_key: str = "",

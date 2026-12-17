@@ -117,6 +117,8 @@ import useSubtitleCues from "./useSubtitleCues.js";
 import { normalizePrerollPayload, shouldPlayMoviePreroll } from "../../lib/prerollClient.js";
 import TheaterPlayer from "./TheaterPlayer";
 import LibraryPlayerOsd, { type WatchOsdPanel } from "./LibraryPlayerOsd";
+import MediaInfoPanel from "./MediaInfoPanel";
+import { useAuthGate } from "../UserMenu";
 import { useTrickplay } from "./useTrickplay";
 import ReportMediaIssueModal from "../ReportMediaIssueModal";
 import { normalizePlaybackPrefs } from "../../api/playbackPrefs";
@@ -350,6 +352,8 @@ export default function LibraryPlayer({
   const [ccOpen, setCcOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [topMoreOpen, setTopMoreOpen] = useState(false);
+  const [mediaInfoOpen, setMediaInfoOpen] = useState(false);
+  const { isOwner } = useAuthGate({ redirect: false });
   const [curatorOpen, setCuratorOpen] = useState(false);
   const [curatorSheet, setCuratorSheet] = useState(() => isWatchCuratorSheetViewport());
   const curatorAutoPausedRef = useRef(false);
@@ -3050,7 +3054,9 @@ export default function LibraryPlayer({
         ? "settings"
         : topMoreOpen
           ? "more"
-          : "";
+          : mediaInfoOpen
+            ? "info"
+            : "";
   const titleHref = !session?.rating_key
     ? ""
     : session.media_type === "episode"
@@ -3097,6 +3103,7 @@ export default function LibraryPlayer({
     setCcOpen(next === "subs");
     setMoreOpen(next === "settings");
     setTopMoreOpen(next === "more");
+    setMediaInfoOpen(next === "info");
     setCuratorOpen(next === "curator");
   }
 
@@ -3253,7 +3260,7 @@ export default function LibraryPlayer({
 
   const trickplay = useTrickplay(session?.session_id, nowMs);
 
-  const osd = showOsd ? (
+  const osdBar = showOsd ? (
     <LibraryPlayerOsd
       title={watchTitleBlock(session, durationMs)}
       popout={popout}
@@ -3286,6 +3293,7 @@ export default function LibraryPlayer({
       onNext={playNextNow}
       titleHref={titleHref}
       onMarkWatched={session?.rating_key ? () => void markWatchedNow() : undefined}
+      onMediaInfo={isOwner && session?.rating_key ? () => setWatchPanel("info") : undefined}
       markedWatched={markedWatched}
       onReport={
         session?.rating_key
@@ -3333,6 +3341,25 @@ export default function LibraryPlayer({
       onSelectAutoQuality={selectAutoQuality}
     />
   ) : null;
+  const mediaInfoStep = qualityMetadata?.available.find((step) => step.id === qualityMetadata.current);
+  const osd =
+    osdBar && watchPanel === "info" && isOwner && session?.rating_key ? (
+      <>
+        {osdBar}
+        <MediaInfoPanel
+          ratingKey={String(session.rating_key)}
+          delivery={qualityMetadata?.delivery || ""}
+          reason={session.reason || ""}
+          qualityLabel={autoQuality ? `Auto · ${mediaInfoStep?.label || "Original"}` : mediaInfoStep?.label || "Original"}
+          engine={Boolean(session.engine)}
+          getVideo={() => videoRef.current}
+          getHls={() => hlsRef.current}
+          onClose={() => setWatchPanel("")}
+        />
+      </>
+    ) : (
+      osdBar
+    );
 
   useEffect(() => {
     const video = videoRef.current;
@@ -3499,6 +3526,8 @@ export default function LibraryPlayer({
       data-end-card={movieEndCard ? "movie" : undefined}
       data-sub-size={subStyle.size}
       data-sub-position={subStyle.position}
+      data-sub-color={subStyle.color}
+      data-sub-bg={subStyle.background}
       onPointerDown={() => {
         if (!stillWatchingOpenRef.current) resetAutoplayStreak();
       }}

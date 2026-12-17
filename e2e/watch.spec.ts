@@ -16,12 +16,13 @@ type PlaybackExtras = {
   media_type?: string;
   view_offset_ms?: number;
   next_episode?: Record<string, unknown> | null;
+  role?: "member" | "owner";
 };
 
 async function stubWatch(page: Page, extras: PlaybackExtras = {}) {
   resetMockCertifications();
   await mockCuratorApis(page);
-  const user = { id: "u-member", display_name: "Sam", role: "member" };
+  const user = { id: "u-member", display_name: "Sam", role: extras.role || "member" };
   await page.route("**/api/features", (route) =>
     route.fulfill({
       status: 200,
@@ -156,7 +157,16 @@ test.describe("Watch controls", () => {
     await expect(page.locator(".library-watch")).toHaveAttribute("data-sub-size", "l");
     await expect(page.locator(".library-watch")).toHaveAttribute("data-sub-position", "top");
     const saved = await page.evaluate(() => window.localStorage.getItem("projectionist.subtitle_style.u-member"));
-    expect(JSON.parse(saved || "{}")).toEqual({ size: "l", position: "top" });
+    expect(JSON.parse(saved || "{}")).toEqual({
+      size: "l",
+      position: "top",
+      color: "white",
+      background: "box",
+    });
+    await page.getByTestId("pl-color-yellow").click();
+    await page.getByTestId("pl-bg-outline").click();
+    await expect(page.locator(".library-watch")).toHaveAttribute("data-sub-color", "yellow");
+    await expect(page.locator(".library-watch")).toHaveAttribute("data-sub-bg", "outline");
 
     await page.getByTestId("pl-find-more").click();
     await expect(page.getByTestId("library-cc-picker-empty")).toContainText("No subtitles found");
@@ -165,6 +175,56 @@ test.describe("Watch controls", () => {
     await expect(page.getByTestId("library-player")).toBeVisible();
     await expect(page.locator(".library-watch")).toHaveAttribute("data-sub-size", "l");
     await expect(page.locator(".library-watch")).toHaveAttribute("data-sub-position", "top");
+  });
+
+  test("Media info: owners see the file and live stats; members never see it", async ({ page }) => {
+    await stubWatch(page, { role: "owner" });
+    let detailsCalls = 0;
+    await page.route("**/api/playback/media/rk-watch/details", (route) => {
+      detailsCalls += 1;
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          rating_key: "rk-watch",
+          container: "mkv",
+          duration_s: 5400,
+          file: {
+            name: "Example Film (1999).mkv",
+            path: "/media/movies/Example Film (1999)/Example Film (1999).mkv",
+            size_bytes: 23_400_000_000,
+            bitrate_bps: 34_052_000,
+            format_name: "matroska,webm",
+          },
+          streams: [
+            { index: 0, codec_type: "video", codec: "h264", width: 1920, height: 1080, frame_rate: 23.976, chroma: "4:2:0", bit_depth: 8, profile: "High", level: "41" },
+            { index: 1, codec_type: "audio", codec: "pcm_s24le", language: "eng", channels: 1, channel_layout: "mono", sample_rate: 48000 },
+            { index: 2, codec_type: "subtitle", codec: "subrip", language: "eng", subtitle_kind: "text" },
+          ],
+        }),
+      });
+    });
+    await openWatch(page);
+    await page.getByTestId("library-osd-more").click();
+    await page.getByTestId("pl-media-info-open").click();
+    const panel = page.getByTestId("pl-media-info");
+    await expect(panel).toBeVisible();
+    await expect(page.getByTestId("pl-media-info-file")).toContainText("Example Film (1999).mkv");
+    await expect(page.getByTestId("pl-media-info-file")).toContainText("34.1 Mbps");
+    await expect(panel).toContainText("23.976 fps");
+    await expect(panel).toContainText("48.0 kHz");
+    await expect(page.getByTestId("pl-media-info-live")).toContainText("Buffer ahead");
+    expect(detailsCalls).toBe(1);
+    await page.getByTestId("pl-media-info-close").click();
+    await expect(panel).toHaveCount(0);
+  });
+
+  test("members get no Media info item", async ({ page }) => {
+    await stubWatch(page);
+    await openWatch(page);
+    await page.getByTestId("library-osd-more").click();
+    await expect(page.getByTestId("library-osd-menu")).toBeVisible();
+    await expect(page.getByTestId("pl-media-info-open")).toHaveCount(0);
   });
 
   test("a panel keeps the controls up; Esc closes the panel first", async ({ page }) => {
