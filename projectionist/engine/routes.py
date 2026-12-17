@@ -408,7 +408,7 @@ def open_playback_session(
 def _emit_open_events(session: Any, user: Any) -> None:
     """Record the open (or the hand-off to Plex). Never lets a logging error reach the play."""
     try:
-        from projectionist.playback_log.events import emit_server_event
+        from projectionist.playback_log.events import emit_server_event, fallback_reason_code
 
         user_id = str(getattr(user, "id", "") or "")
         common = {"rating_key": session.rating_key, "profile_id": str(session.profile_id or "")}
@@ -423,7 +423,8 @@ def _emit_open_events(session: Any, user: Any) -> None:
                 user_id,
                 "fallback",
                 path="plex",
-                reason=str(session.reason or ""),
+                reason=fallback_reason_code(str(session.reason or "")),
+                message=str(session.reason or "")[:200],
                 plan=session.plan,
                 **common,
             )

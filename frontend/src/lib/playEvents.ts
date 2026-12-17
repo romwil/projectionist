@@ -221,6 +221,19 @@ export function createLatencyTracker(
       if (seekingAt != null || waitingAt != null) return;
       waitingAt = now();
     },
+    /** The restarted stream's first picture is ready (it may be held while paused). */
+    pictureReady() {
+      if (restartAt == null) return;
+      log.mark("seek", Math.max(0, now() - restartAt));
+      restartAt = null;
+      waitingAt = null;
+    },
+    /** A new session starts: nothing pending from the old one may be logged on it. */
+    reset() {
+      seekingAt = null;
+      waitingAt = null;
+      restartAt = null;
+    },
     playing() {
       if (restartAt != null) {
         log.mark("seek", Math.max(0, now() - restartAt));
@@ -277,10 +290,27 @@ export function createFirstFrameGate(now: () => number = Date.now, timeoutMs = 8
   };
 }
 
+/**
+ * Fallback reason vocabulary shared with the server and the Apple app (see the playback_log
+ * events module in the server): a short snake_case code in detail.reason, the sentence in detail.message.
+ */
+export const WEB_FALLBACK_CODES = ["engine_failed", "engine_not_ready", "engine_no_progress", "other"];
+
+export function fallbackReasonCode(sentence: string): string {
+  const text = String(sentence || "").toLowerCase();
+  if (WEB_FALLBACK_CODES.includes(text)) return text;
+  if (text.includes("not ready within")) return "engine_not_ready";
+  if (text.includes("no progress")) return "engine_no_progress";
+  if (text.includes("failed before")) return "engine_failed";
+  return "other";
+}
+
 /** Records why a client abandoned an engine session for Plex, on the engine session's log. */
 export function markFallback(log: Pick<PlayEventLog, "mark"> | null | undefined, reason: string) {
   try {
-    log?.mark("fallback", null, { reason: String(reason || "").slice(0, 200) });
+    const text = String(reason || "");
+    const code = fallbackReasonCode(text);
+    log?.mark("fallback", null, code === text ? { reason: code } : { reason: code, message: text.slice(0, 200) });
   } catch {
     // never disturb playback
   }

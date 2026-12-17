@@ -1489,6 +1489,7 @@ export default function LibraryPlayer({
     if (!videoEl || !logSessionId) return undefined;
     const meter = playMeterRef.current;
     const tracker = latencyTrackerRef.current!;
+    tracker.reset();
     const safe = (fn: () => void) => () => {
       try {
         fn();
@@ -1521,6 +1522,7 @@ export default function LibraryPlayer({
     videoEl.addEventListener("seeking", onSeeking);
     videoEl.addEventListener("seeked", onSeeked);
     return () => {
+      tracker.reset();
       videoEl.removeEventListener("playing", onPlaying);
       videoEl.removeEventListener("waiting", onWaiting);
       videoEl.removeEventListener("pause", onPause);
@@ -2185,6 +2187,11 @@ export default function LibraryPlayer({
 
   function handlePictureReady() {
     if (!pictureHoldRef.current) return;
+    try {
+      latencyTrackerRef.current?.pictureReady();
+    } catch {
+      // never disturb playback
+    }
     const video = videoRef.current;
     seekTimelineOriginRef.current = seekTimelineOriginMs({
       currentTimeSec: video?.currentTime,
@@ -2249,6 +2256,7 @@ export default function LibraryPlayer({
   async function applySeekRestartNow(offsetMs: any) {
     const current = sessionRef.current;
     if (!current?.session_id) {
+      latencyTrackerRef.current?.restartCancel();
       releaseSeekPicture();
       setSeeking(false);
       return;

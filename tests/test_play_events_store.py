@@ -131,6 +131,30 @@ class PlayEventsStoreTests(unittest.TestCase):
         clients = play_summary(self.db, 0, 2e9).clients
         self.assertEqual(clients["unknown"].plays, 1)
 
+    def test_server_fallback_only_play_adds_no_empty_client(self) -> None:
+        record_play_events(
+            self.db,
+            [make_event(session_id="s3", client="server", kind="fallback", detail={"reason": "other"})],
+        )
+        self.assertEqual(play_summary(self.db, 0, 2e9).clients, {})
+
+    def test_fallback_reason_codes_come_from_the_vocabulary(self) -> None:
+        from projectionist.engine.captions import CAPTION_FALLBACK_REASON, CAPTION_PENDING_REASON
+        from projectionist.engine.session import OPT_IN_REASON
+        from projectionist.playback_log.events import FALLBACK_REASONS, fallback_reason_code
+
+        for sentence, code in (
+            (OPT_IN_REASON, "not_opted_in"),
+            (CAPTION_FALLBACK_REASON, "captions_not_ready"),
+            (CAPTION_PENDING_REASON, "captions_not_ready"),
+            ("No video stream to play", "no_video"),
+            ("p cannot take an fMP4 remux of this MKV", "container_unsupported"),
+            ("ffmpeg is not available, so this title stays on the Plex path", "ffmpeg_unavailable"),
+            ("something unforeseen", "other"),
+        ):
+            self.assertEqual(fallback_reason_code(sentence), code)
+            self.assertIn(code, FALLBACK_REASONS)
+
     def test_top_fallback_titles(self) -> None:
         events = [make_event(kind="fallback", rating_key="rk-a", detail={"reason": "codec"}) for _ in range(3)]
         events.append(make_event(kind="fallback", rating_key="rk-a", detail={"reason": "slow"}))

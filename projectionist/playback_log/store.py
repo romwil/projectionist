@@ -180,6 +180,8 @@ def play_summary(db: Database, since: float, until: float) -> PlaySummary:
     summary = PlaySummary()
     for client in sorted(clients):
         opens = sessions[client]
+        if client == UNKNOWN_CLIENT and not opens:
+            continue  # only server fallback rows, no play of its own
         hours = sum(played[client].values()) / 3_600_000.0
         summary.clients[client] = ClientSummary(
             plays=len(opens),

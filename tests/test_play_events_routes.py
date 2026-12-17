@@ -244,14 +244,19 @@ class PlayEventsRouteTests(unittest.TestCase):
 
         session = EngineSession(
             session_id="sess-fb", token="t", rating_key="rk-1", user_id="member-a",
-            plan="plex-fallback", reason="source needs a transcode", playable=False,
+            plan="plex-fallback", reason="Webkit video is not playable on profile-a (no)", playable=False,
             title="Film", duration_ms=1, view_offset_ms=0, profile_id="profile-a",
         )
         with patch("projectionist.engine.routes._db", return_value=self.db):
             _emit_open_events(session, self.current)
         rows = self.rows("kind = 'fallback'")
         self.assertEqual(len(rows), 1)
-        self.assertEqual(json.loads(rows[0]["detail_json"])["reason"], "source needs a transcode")
+        from projectionist.playback_log.events import FALLBACK_REASONS
+
+        detail = json.loads(rows[0]["detail_json"])
+        self.assertEqual(detail["reason"], "video_unsupported")
+        self.assertIn(detail["reason"], FALLBACK_REASONS)
+        self.assertIn("not playable", detail["message"])
         self.assertEqual(rows[0]["user_id"], "member-a")
         self.assertEqual(rows[0]["client"], "server")
 

@@ -5,6 +5,7 @@ import {
   createFirstFrameGate,
   createLatencyTracker,
   markFallback,
+  fallbackReasonCode,
   createPlayEventLog,
   createPlayedMeter,
   isWrongStart,
@@ -222,8 +223,50 @@ test("a restart seek is timed from the commit to the first picture, once", () =>
 
 test("markFallback records the reason and never throws", () => {
   const marks = [];
-  markFallback({ mark: (k, v, d) => marks.push([k, v, d]) }, "no_audio");
-  assert.deepEqual(marks, [["fallback", null, { reason: "no_audio" }]]);
+  markFallback({ mark: (k, v, d) => marks.push([k, v, d]) }, "engine_failed");
+  assert.deepEqual(marks, [["fallback", null, { reason: "engine_failed" }]]);
+  markFallback({ mark: (k, v, d) => marks.push([k, v, d]) }, "Engine session was not ready within 8 seconds");
+  assert.deepEqual(marks[1], [
+    "fallback",
+    null,
+    { reason: "engine_not_ready", message: "Engine session was not ready within 8 seconds" },
+  ]);
+  assert.equal(fallbackReasonCode("Engine session made no progress for 5 seconds"), "engine_no_progress");
+  assert.equal(fallbackReasonCode("Engine session failed before the first frame: boom"), "engine_failed");
+  assert.equal(fallbackReasonCode("whatever"), "other");
   markFallback({ mark: () => { throw new Error("x"); } }, "r");
   markFallback(null, "r");
+});
+
+test("reset drops a pending stall, seek and restart so a new session never logs them", () => {
+  let t = 0;
+  const marks = [];
+  const tr = createLatencyTracker({ mark: (k, v) => marks.push([k, v]) }, () => t);
+  tr.waiting();
+  tr.reset();
+  t = 2000;
+  tr.playing();
+  tr.seeking();
+  tr.reset();
+  t = 3000;
+  tr.seeked();
+  tr.restartBegin();
+  tr.reset();
+  t = 4000;
+  tr.playing();
+  tr.pictureReady();
+  assert.deepEqual(marks, []);
+});
+
+test("a restart seek made while paused ends when the picture is ready, once", () => {
+  let t = 0;
+  const marks = [];
+  const tr = createLatencyTracker({ mark: (k, v) => marks.push([k, v]) }, () => t);
+  tr.restartBegin();
+  t = 1200;
+  tr.pictureReady();
+  assert.deepEqual(marks, [["seek", 1200]]);
+  t = 90_000; // the user presses play much later
+  tr.playing();
+  assert.equal(marks.length, 1);
 });
