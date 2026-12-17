@@ -19,7 +19,12 @@ import {
   queryLibrary,
 } from "../../api/client";
 import { clearLiveGuideCache } from "../../lib/liveGuidePaint.js";
-import { buildCraftFiltersPayload, filterLiveCollections } from "../../lib/liveChannelsCraft.js";
+import {
+  buildCraftFiltersPayload,
+  filterLiveCollections,
+  groupLiveCollections,
+  liveCollectionOptionLabel,
+} from "../../lib/liveChannelsCraft.js";
 import { craftSoftCapHonestyNote, liveInfrastructureFacts } from "../../lib/liveChannelsCopy.js";
 import {
   CHANNEL_KINDS,
@@ -771,7 +776,7 @@ export default function LiveChannelsStudio({
                         <input
                           type="search"
                           value={collectionFilter}
-                          placeholder="Search collections and lists"
+                          placeholder="Search your lists, courses and Plex collections"
                           onChange={(event) => setCollectionFilter(event.target.value)}
                         />
                       </label>
@@ -790,17 +795,21 @@ export default function LiveChannelsStudio({
                           }}
                         >
                           <option value="">Choose one…</option>
-                          {visibleCollections.map((row) => (
-                            <option key={row.id} value={row.id}>
-                              {row.title}
-                            </option>
+                          {groupLiveCollections(visibleCollections).map((group) => (
+                            <optgroup key={group.id} label={group.label} data-group={group.id}>
+                              {group.rows.map((row: any) => (
+                                <option key={row.id} value={row.id}>
+                                  {liveCollectionOptionLabel(row)}
+                                </option>
+                              ))}
+                            </optgroup>
                           ))}
                         </select>
                       </label>
                       {collections.length === 0 ? (
                         <p className="live-studio-hint" data-testid="live-create-collections-empty">
                           {ownerLiveText(liveCraftOptions?.collections_empty_hint) ||
-                            "No collections or lists yet. Make one in Collections, or pick a show or a mood instead."}
+                            "No lists or collections yet. Make a list under Library → Lists, or pick a show or a mood instead."}
                         </p>
                       ) : null}
                     </div>

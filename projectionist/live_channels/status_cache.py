@@ -214,4 +214,6 @@ def get_craft_options(settings: Any, db: Any, *, owner_user_id: str) -> Dict[str
         return skeleton
 
     result = CRAFT_CACHE.get(key, _build, warming=_warming, cold_wait=STATUS_COLD_WAIT_SECONDS)
-    return result.annotated()
+    from projectionist.live_channels.craft import refresh_list_rows
+
+    return refresh_list_rows(result.annotated(), db, owner_user_id)

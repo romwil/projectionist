@@ -97,3 +97,43 @@ export function craftDraftFromStation(station: JsParam = {}) {
     llm_fill_intent: String(station?.llm_fill_intent || "").trim(),
   };
 }
+
+const LIVE_COLLECTION_GROUPS: ReadonlyArray<[string, string]> = [
+  ["mine", "Your lists"],
+  ["course", "Courses"],
+  ["shared", "Shared with you"],
+  ["curator", "From curators"],
+  ["published", "Published by the household"],
+  ["plex", "Plex collections"],
+];
+
+/** Picker rows grouped for <optgroup>, in a fixed order; unknown groups go last. */
+export function groupLiveCollections(rows: JsParam): { id: string; label: string; rows: JsParam[] }[] {
+  const list: JsParam[] = Array.isArray(rows) ? rows : [];
+  const groupOf = (row: JsParam) =>
+    String(row.group || (String(row.source || "") === "plex" ? "plex" : "published"));
+  const known = LIVE_COLLECTION_GROUPS.map(([id, label]) => ({
+    id,
+    label,
+    rows: list.filter((row) => groupOf(row) === id),
+  }));
+  const ids = new Set(LIVE_COLLECTION_GROUPS.map(([id]) => id));
+  const other = list.filter((row) => !ids.has(groupOf(row)));
+  return [...known, { id: "other", label: "Other", rows: other }].filter((g) => g.rows.length > 0);
+}
+
+/** "Title · 12 titles · shows" — size and kind so same-named lists can be told apart. */
+export function liveCollectionOptionLabel(row: JsParam): string {
+  const title = String(row?.title || row?.label || "").trim();
+  const count = Number(row?.item_count || 0);
+  const parts = [title];
+  if (count > 0) parts.push(`${count} ${count === 1 ? "title" : "titles"}`);
+  const split = row?.media_types && typeof row.media_types === "object" ? row.media_types : null;
+  const movies = Number(split?.movie || 0);
+  const shows = Number(split?.show || 0);
+  if (movies && shows) parts.push(`${movies} movies, ${shows} shows`);
+  else if (shows || row?.media_type === "show") parts.push("shows");
+  else if (movies || row?.media_type === "movie") parts.push("movies");
+  if (row?.owner_name && row?.group !== "mine") parts.push(String(row.owner_name));
+  return parts.join(" · ");
+}

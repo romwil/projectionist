@@ -581,6 +581,26 @@ class CuratedListsMixin:
             )
         return self.get_curated_list(list_id, user_id=user_id, include_items=False)
 
+    def curated_list_media_type_counts(self, list_ids: List[str]) -> Dict[str, Dict[str, int]]:
+        """``{list_id: {"movie": n, "show": n}}`` for the given lists."""
+        ids = [str(i) for i in list_ids if str(i or "").strip()]
+        if not ids:
+            return {}
+        out: Dict[str, Dict[str, int]] = {}
+        with self.connect() as conn:
+            for start in range(0, len(ids), 500):
+                chunk = ids[start : start + 500]
+                marks = ",".join("?" for _ in chunk)
+                for row in conn.execute(
+                    f"SELECT list_id, media_type, COUNT(*) AS n FROM curated_list_items "
+                    f"WHERE list_id IN ({marks}) GROUP BY list_id, media_type",
+                    chunk,
+                ).fetchall():
+                    mtype = "show" if str(row["media_type"] or "") in {"show", "tv"} else "movie"
+                    bucket = out.setdefault(str(row["list_id"]), {})
+                    bucket[mtype] = bucket.get(mtype, 0) + int(row["n"] or 0)
+        return out
+
     def list_published_lists(self) -> List[Dict[str, Any]]:
         """Return every list published to household members, newest first."""
         with self.connect() as conn:
