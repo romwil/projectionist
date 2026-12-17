@@ -241,6 +241,13 @@ STORES: Tuple[PersonalStore, ...] = (
         covers_cols=("source_user_key",),
     ),
     PersonalStore(
+        table="play_events",
+        label="Playback measurements (first picture, seeks, stalls; kept 90 days)",
+        match=_direct("user_id"),
+        subject_cols=("user_id",),
+        erase="activity",
+    ),
+    PersonalStore(
         table="pick_watched_likely",
         label="Picks you probably watched in Plex within 7 days (likely, not confirmed)",
         match=_direct("user_id"),
