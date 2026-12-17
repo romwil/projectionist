@@ -198,6 +198,8 @@ class PlaybackSession:
     last_progress_at: float = 0.0
     created_at: float = field(default_factory=time.time)
     last_offset_s: float = 0.0
+    # Set when this Plex play is an engine session's fallback (play events link the two).
+    parent_session_id: str = ""
     # Last-resort PGS/VobSub burn-in. Overlay text never shares this session.
     subtitle_stream_id: Optional[str] = None
     # Active media part, Plex BIF index state, and audio streams (streamType=2).
@@ -1660,6 +1662,11 @@ def _playback_profile(raw: Any) -> Any:
     return None
 
 
+def _parent_detail(session: "PlaybackSession") -> Dict[str, Any]:
+    parent = str(getattr(session, "parent_session_id", "") or "")
+    return {"parent_session_id": parent} if parent else {}
+
+
 def start_playback(
     db: Any,
     settings: Any,
@@ -1673,6 +1680,7 @@ def start_playback(
     video_facts: Optional[Mapping[str, Any]] = None,
     audio_tracks: Optional[Sequence[Mapping[str, Any]]] = None,
     part_id: str = "",
+    parent_session_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     fetch = fetch or fetch_plex_bytes
     playable = resolve_playable_item(db, rating_key, user_id=str(getattr(user, "id", "") or "") or None)
@@ -1788,7 +1796,19 @@ def start_playback(
         if tone_map_transcode(facts, copy_video) and not hardware_transcoder_present():
             raise PlaybackError(PREPARE_FOR_SCREEN, status_code=409)
         start_plex_hls(session, offset_seconds=session.last_offset_s, fetch=fetch)
+    session.parent_session_id = str(parent_session_id or "")
     _put_session(session)
+    from projectionist.playback_log.events import emit_server_event
+
+    emit_server_event(
+        db,
+        session.session_id,
+        session.user_id,
+        "open",
+        path="plex",
+        rating_key=session.rating_key,
+        **_parent_detail(session),
+    )
     return session_public_payload(
         session,
         can_resume=should_resume_from_offset(offset_ms) and not start_over and not live_join,
@@ -2042,6 +2062,18 @@ def stop_playback(
         user_id=session.user_id,
     )
     forget_session(session.session_id)
+    from projectionist.playback_log.events import emit_server_event
+
+    emit_server_event(
+        db,
+        session.session_id,
+        session.user_id,
+        "stop",
+        path="plex",
+        rating_key=session.rating_key,
+        position_ms=int(session.view_offset_ms or 0),
+        **_parent_detail(session),
+    )
     return {"ok": True}
 
 

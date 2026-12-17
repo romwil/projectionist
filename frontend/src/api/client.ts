@@ -1842,7 +1842,7 @@ export async function requestPreparedCopy(ratingKey: string) {
 /** Household: start an in-app library HLS session (movie / episode / show key). */
 export async function startLibraryPlayback(
   ratingKey: string,
-  { startOver = false, rec = "", profile = null }: JsonObject = {},
+  { startOver = false, rec = "", profile = null, parentSessionId = "" }: JsonObject = {},
 ) {
   return api("/library/playback/start", {
     method: "POST",
@@ -1850,6 +1850,8 @@ export async function startLibraryPlayback(
       rating_key: String(ratingKey || ""),
       start_over: Boolean(startOver),
       ...(rec ? { rec: String(rec) } : {}),
+      // The engine session this play is replacing, so the server counts one play.
+      ...(parentSessionId ? { parent_session_id: String(parentSessionId) } : {}),
       ...(profile ? { profile } : {}),
     }),
   });
@@ -1872,6 +1874,25 @@ export async function openEnginePlayback(
       preroll: Boolean(preroll),
     }),
   });
+}
+
+/** Player log. Best effort: callers drop a failed post. */
+export async function postPlayEvents(events: JsonObject[]) {
+  return api("/playback/events", {
+    method: "POST",
+    body: JSON.stringify({ events }),
+  });
+}
+
+/** Sends the log while the page is closing. Returns false when the browser refused it. */
+export function beaconPlayEvents(events: JsonObject[]): boolean {
+  try {
+    if (typeof navigator === "undefined" || typeof navigator.sendBeacon !== "function") return false;
+    const body = new Blob([JSON.stringify({ events })], { type: "application/json" });
+    return navigator.sendBeacon(`${API}/playback/events`, body);
+  } catch {
+    return false;
+  }
 }
 
 export async function getWarmupLines() {
@@ -1957,6 +1978,13 @@ export async function putQualityCeiling(qualityCeiling: string) {
     method: "PUT",
     body: JSON.stringify({ quality_ceiling: String(qualityCeiling || "") }),
   });
+}
+
+/** Owner: how playback is going per client and which titles fell back most. */
+export async function getPlaybackReport(days = 7) {
+  return api<import("../lib/playbackReport").PlaybackReport>(
+    `/admin/playback/report?days=${encodeURIComponent(String(days))}`,
+  );
 }
 
 /** Queue one 1080p copy on the existing overnight path. Does not encode the library. */

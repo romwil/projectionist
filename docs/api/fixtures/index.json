@@ -266,6 +266,11 @@
   },
   {
     "method": "POST",
+    "path": "/api/playback/events",
+    "file": "post-api-playback-events.json"
+  },
+  {
+    "method": "POST",
     "path": "/api/rooms/{room_id}/join",
     "file": "post-api-rooms-room_id-join.json"
   },

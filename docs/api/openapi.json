@@ -682,6 +682,131 @@
         "title": "PairRotatePayload",
         "type": "object"
       },
+      "PlayEventBody": {
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "number"
+          },
+          "client": {
+            "enum": [
+              "web",
+              "appletv",
+              "iphone",
+              "ipad",
+              "mac"
+            ],
+            "title": "Client",
+            "type": "string"
+          },
+          "detail": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            },
+            "title": "Detail",
+            "type": "object"
+          },
+          "event_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Event Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "open",
+              "first_frame",
+              "seek",
+              "stall",
+              "fallback",
+              "quality",
+              "error",
+              "stop"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "path": {
+            "enum": [
+              "engine",
+              "plex",
+              "copy",
+              "file"
+            ],
+            "title": "Path",
+            "type": "string"
+          },
+          "profile_id": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Profile Id",
+            "type": "string"
+          },
+          "rating_key": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Rating Key",
+            "type": "string"
+          },
+          "session_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Session Id",
+            "type": "string"
+          },
+          "value_ms": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Ms"
+          }
+        },
+        "required": [
+          "event_id",
+          "session_id",
+          "client",
+          "path",
+          "kind",
+          "at"
+        ],
+        "title": "PlayEventBody",
+        "type": "object"
+      },
+      "PlayEventsPayload": {
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/PlayEventBody"
+            },
+            "title": "Events",
+            "type": "array"
+          }
+        },
+        "required": [
+          "events"
+        ],
+        "title": "PlayEventsPayload",
+        "type": "object"
+      },
       "PlaybackAudioPayload": {
         "properties": {
           "audio_stream_id": {
@@ -887,6 +1012,18 @@
       },
       "PlaybackStartPayload": {
         "properties": {
+          "parent_session_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Session Id"
+          },
           "profile": {
             "title": "Profile"
           },
@@ -3768,6 +3905,52 @@
         "tags": [
           "client",
           "theater-delight"
+        ]
+      }
+    },
+    "/api/playback/events": {
+      "post": {
+        "operationId": "post_play_events_api_playback_events_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayEventsPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "title": "Response Post Play Events Api Playback Events Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Play Events",
+        "tags": [
+          "client",
+          "playback-log"
         ]
       }
     },

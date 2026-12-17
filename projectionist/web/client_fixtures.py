@@ -619,6 +619,29 @@ def collect_client_fixtures() -> dict[str, dict[str, Any]]:
             )
             keep(
                 "POST",
+                "/api/playback/events",
+                client.post(
+                    "/api/playback/events",
+                    json={
+                        "events": [
+                            {
+                                "event_id": "event-0001",
+                                "session_id": session_id,
+                                "client": "appletv",
+                                "profile_id": "profile-a",
+                                "rating_key": "movie-1",
+                                "path": "plex",
+                                "kind": "first_frame",
+                                "at": 1_700_000_000.0,
+                                "value_ms": 1200,
+                                "detail": {},
+                            }
+                        ]
+                    },
+                ),
+            )
+            keep(
+                "POST",
                 "/api/library/playback/{session_id}/stop",
                 client.post(
                     f"/api/library/playback/{session_id}/stop",

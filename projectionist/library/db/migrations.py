@@ -741,6 +741,32 @@ def _arrival_events(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> No
     )
 
 
+def _play_events(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Client player events (time to first frame, seeks, stalls, fallbacks)."""
+    del db
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS play_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            event_id TEXT NOT NULL,
+            session_id TEXT NOT NULL,
+            user_id TEXT NOT NULL,
+            client TEXT NOT NULL,
+            profile_id TEXT NOT NULL DEFAULT '',
+            rating_key TEXT NOT NULL DEFAULT '',
+            path TEXT NOT NULL DEFAULT '',
+            kind TEXT NOT NULL,
+            at REAL NOT NULL,
+            value_ms INTEGER,
+            detail_json TEXT NOT NULL DEFAULT '{}',
+            UNIQUE (event_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_play_events_at ON play_events(at);
+        CREATE INDEX IF NOT EXISTS idx_play_events_session ON play_events(session_id);
+        """
+    )
+
+
 def _notification_new_episode_kind(
     db: "SchemaMigrationsMixin", conn: sqlite3.Connection
 ) -> None:
@@ -1150,6 +1176,7 @@ def _build_migrations() -> List[Migration]:
         (89, "curated_list_item_identity_repair", _curated_list_item_identity_repair),
         (90, "curated_list_item_modules", _curated_list_item_modules),
         (91, "live_studio", _live_studio),
+        (92, "play_events", _play_events),
     ]
 
 

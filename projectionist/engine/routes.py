@@ -401,7 +401,53 @@ def open_playback_session(
         markers=markers,
         show_rating_key=str(playable.get("show_rating_key") or ""),
     )
+    _emit_open_events(session, user)
     return _session_body(session, user)
+
+
+def _emit_open_events(session: Any, user: Any) -> None:
+    """Record the open (or the hand-off to Plex). Never lets a logging error reach the play."""
+    try:
+        from projectionist.playback_log.events import emit_server_event, fallback_reason_code
+
+        user_id = str(getattr(user, "id", "") or "")
+        common = {"rating_key": session.rating_key, "profile_id": str(session.profile_id or "")}
+        if session.playable:
+            emit_server_event(
+                _db(), session.session_id, user_id, "open", path="engine", plan=session.plan, **common
+            )
+        else:
+            emit_server_event(
+                _db(),
+                session.session_id,
+                user_id,
+                "fallback",
+                path="plex",
+                reason=fallback_reason_code(str(session.reason or "")),
+                message=str(session.reason or "")[:200],
+                plan=session.plan,
+                **common,
+            )
+    except Exception:  # noqa: BLE001
+        logger.warning("could not record engine open event", exc_info=True)
+
+
+def _emit_stop_event(session: Any, user: Any, position_ms: int) -> None:
+    try:
+        from projectionist.playback_log.events import emit_server_event
+
+        emit_server_event(
+            _db(),
+            session.session_id,
+            str(getattr(user, "id", "") or ""),
+            "stop",
+            path="engine" if session.playable else "plex",
+            rating_key=session.rating_key,
+            profile_id=str(session.profile_id or ""),
+            position_ms=position_ms,
+        )
+    except Exception:  # noqa: BLE001
+        logger.warning("could not record engine stop event", exc_info=True)
 
 
 def _session_body(session: Any, user: Any, *, handoff: bool = False) -> dict[str, Any]:
@@ -437,6 +483,7 @@ def _start_library_fallback(session: Any, user: Any) -> Optional[dict[str, Any]]
                 rating_key=session.rating_key,
                 user=user,
                 start_over=True,
+                parent_session_id=session.session_id,
             )
         else:
             started = start_playback(
@@ -445,6 +492,7 @@ def _start_library_fallback(session: Any, user: Any) -> Optional[dict[str, Any]]
                 rating_key=session.rating_key,
                 user=user,
                 offset_ms=int(session.view_offset_ms),
+                parent_session_id=session.session_id,
             )
     except (LibraryPlaybackError, OSError) as error:
         logger.info(
@@ -659,6 +707,7 @@ def close_playback_session(
     # Tear down ffmpeg and drop session ownership BEFORE contacting Plex so a slow
     # Plex timeline call never delays teardown or opens a duplicate-stop race.
     result = stop_engine_session(session)
+    _emit_stop_event(session, user, stopped_offset_ms)
     background_tasks.add_task(
         _report_to_plex,
         session,

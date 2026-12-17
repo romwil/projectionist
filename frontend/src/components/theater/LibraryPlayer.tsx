@@ -6,7 +6,9 @@ import {
   fetchNextPreroll,
   getLibraryItemSubtitles,
   getFeatures,
+  beaconPlayEvents,
   openEnginePlayback,
+  postPlayEvents,
   progressEnginePlayback,
   readEnginePlayback,
   reportEngineFirstFrame,
@@ -33,6 +35,15 @@ import {
   evaluateEngineResumeHold,
   settleEngineFirstFrame,
 } from "../../lib/enginePlayback";
+import {
+  createLatencyTracker,
+  markFallback,
+  createPlayEventLog,
+  createPlayedMeter,
+  createFirstFrameGate,
+  isWrongStart,
+  type PlayEventLog,
+} from "../../lib/playEvents";
 import {
   createAutoStallTracker,
   formatQualityStepDownToast,
@@ -321,6 +332,22 @@ export default function LibraryPlayer({
   const playKeyRef = useRef<any>({ skipBy: () => {}, togglePlayback: () => {} });
   const [session, setSession] = useState<any>(null);
   const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
+  // Player log (play_events). Best effort: it never changes what the player does.
+  const playLogRef = useRef<PlayEventLog | null>(null);
+  const latencyTrackerRef = useRef<ReturnType<typeof createLatencyTracker> | null>(null);
+  if (!latencyTrackerRef.current) {
+    latencyTrackerRef.current = createLatencyTracker({
+      mark: (kind, valueMs) => {
+        try {
+          playLogRef.current?.mark(kind, valueMs);
+        } catch {
+          // dropped
+        }
+      },
+    });
+  }
+  const playMeterRef = useRef<ReturnType<typeof createPlayedMeter> | null>(null);
+  const playFrameGateRef = useRef(createFirstFrameGate(Date.now, SEEK_PICTURE_TIMEOUT_MS));
   const [status, setStatus] = useState("idle");
   const [error, setError] = useState("");
   const [autoQuality, setAutoQuality] = useState<boolean>(() =>
@@ -416,6 +443,8 @@ export default function LibraryPlayer({
   const [preroll, setPreroll] = useState<any>(null);
   const [pictureOn, setPictureOn] = useState(false);
   const [waitSince, setWaitSince] = useState(0);
+  const waitSinceRef = useRef(0);
+  waitSinceRef.current = waitSince;
   const [waitTick, setWaitTick] = useState(0);
   const [prerollLead, setPrerollLead] = useState(false);
   const [choicesHeld, setChoicesHeld] = useState(false);
@@ -1069,6 +1098,8 @@ export default function LibraryPlayer({
       if (!decision?.fallback || !decision.reason) return;
       engineFallbackRef.current = true;
       void noteTryFrame(false);
+      // Record why, on the engine session, before the engine is stopped.
+      markFallback(playLogRef.current, String(decision.reason || ""));
       const result = await settleEngineFirstFrame({
         reason: decision.reason,
         retried: false,
@@ -1081,6 +1112,7 @@ export default function LibraryPlayer({
             startOver: !(Number(current.view_offset_ms) > 0),
             rec: recRef.current,
             profile: await detectBrowserPlaybackProfile(),
+            parentSessionId: current.session_id,
           }),
       });
       if (sessionRef.current !== current) return;
@@ -1275,6 +1307,14 @@ export default function LibraryPlayer({
     };
   }, [preroll, session?.engine, session?.session_id]);
 
+  const noteLogError = useCallback((reason: string, extra: Record<string, string | number | boolean> = {}) => {
+    try {
+      playLogRef.current?.mark("error", null, { reason: String(reason || "").slice(0, 200), ...extra });
+    } catch {
+      // never disturb playback
+    }
+  }, []);
+
   const handlePlayerStatus = useCallback((next: any) => {
     setStatus(next);
     if (next === "playing") {
@@ -1297,6 +1337,7 @@ export default function LibraryPlayer({
       setSeeking(false);
       if (!seekFailedRef.current) setError("");
     } else if (next === "error") {
+      noteLogError("player");
       if (pictureHoldRef.current && seekReloadArmedRef.current) {
         void failSeekRef.current(SEEK_FAILED_MESSAGE);
         return;
@@ -1306,7 +1347,7 @@ export default function LibraryPlayer({
         setError((prev) => prev || "Playback stalled. Try Resume, refresh, or Open in Plex.");
       }
     }
-  }, []);
+  }, [noteLogError]);
 
   const onOsdVisibility = useCallback((open: any) => {
     osdOpenRef.current = open;
@@ -1388,10 +1429,147 @@ export default function LibraryPlayer({
     setVideoEl(el || null);
   }, []);
 
+  // One log per playback session. Every call is wrapped: a failure here is dropped.
+  const logSessionId = session?.session_id ? String(session.session_id) : "";
+  const logSessionEngine = Boolean(session?.engine);
+  useEffect(() => {
+    if (!logSessionId) return undefined;
+    let log: PlayEventLog | null = null;
+    let sampleTimer: number | null = null;
+    try {
+      const meter = createPlayedMeter();
+      playMeterRef.current = meter;
+      log = createPlayEventLog({
+        sessionId: logSessionId,
+        ratingKey: String(key || ""),
+        path: logSessionEngine ? "engine" : "plex",
+        profileId: profileIdRef.current || String(watchProfileId() || "").trim(),
+        client: "web",
+        post: postPlayEvents,
+        beacon: beaconPlayEvents,
+        win: window,
+        stopDetail: () => ({ played_ms: meter.playedMs() }),
+      });
+      playLogRef.current = log;
+      const active = log;
+      sampleTimer = window.setInterval(() => {
+        try {
+          const detail: Record<string, number | boolean> = { sample: true, played_ms: meter.playedMs() };
+          const quality = videoRef.current?.getVideoPlaybackQuality?.();
+          if (quality && Number.isFinite(quality.droppedVideoFrames)) {
+            detail.dropped = quality.droppedVideoFrames;
+          }
+          const bw = Number(hlsRef.current?.bandwidthEstimate);
+          if (Number.isFinite(bw) && bw > 0) detail.bw = Math.round(bw);
+          active.mark("quality", null, detail);
+        } catch {
+          // never disturb playback
+        }
+      }, 30_000);
+    } catch {
+      log = null;
+      playLogRef.current = null;
+    }
+    return () => {
+      if (sampleTimer != null) window.clearInterval(sampleTimer);
+      try {
+        log?.close();
+      } catch {
+        // dropped
+      }
+      if (playLogRef.current === log) {
+        playLogRef.current = null;
+        playMeterRef.current = null;
+      }
+    };
+  }, [logSessionId, logSessionEngine, key]);
+
+  // Seek latency, stalls and played time come from the video element's own events.
+  useEffect(() => {
+    if (!videoEl || !logSessionId) return undefined;
+    const meter = playMeterRef.current;
+    const tracker = latencyTrackerRef.current!;
+    tracker.reset();
+    const safe = (fn: () => void) => () => {
+      try {
+        fn();
+      } catch {
+        // never disturb playback
+      }
+    };
+    const onPlaying = safe(() => {
+      meter?.playing();
+      tracker.playing();
+    });
+    const onWaiting = safe(() => {
+      meter?.paused();
+      tracker.waiting();
+    });
+    const onPause = safe(() => meter?.paused());
+    const onSeeking = safe(() => {
+      meter?.paused();
+      tracker.seeking();
+    });
+    const onSeeked = safe(() => {
+      playFrameGateRef.current.noteSeeked();
+      tracker.seeked();
+    });
+    if (!videoEl.paused && !videoEl.ended && videoEl.readyState > 2) meter?.playing();
+    videoEl.addEventListener("playing", onPlaying);
+    videoEl.addEventListener("waiting", onWaiting);
+    videoEl.addEventListener("pause", onPause);
+    videoEl.addEventListener("ended", onPause);
+    videoEl.addEventListener("seeking", onSeeking);
+    videoEl.addEventListener("seeked", onSeeked);
+    return () => {
+      tracker.reset();
+      videoEl.removeEventListener("playing", onPlaying);
+      videoEl.removeEventListener("waiting", onWaiting);
+      videoEl.removeEventListener("pause", onPause);
+      videoEl.removeEventListener("ended", onPause);
+      videoEl.removeEventListener("seeking", onSeeking);
+      videoEl.removeEventListener("seeked", onSeeked);
+    };
+  }, [videoEl, logSessionId]);
+
+  /** First picture of this session: time from the Play press, and whether it landed where asked. */
+  const noteLogFirstFrame = useCallback(
+    (video: any) => {
+      try {
+        const current = sessionRef.current;
+        const log = playLogRef.current;
+        if (!log || !current?.session_id) return;
+        const sid = String(current.session_id);
+        if ((video?.videoWidth || 0) <= 0) return;
+        if (isHoldingResume(sid) || resumeOpenRef.current) return;
+        const actualMs = playheadMsFromMedia({
+          currentTimeSec: video.currentTime || 0,
+          originMs: seekTimelineOriginRef.current,
+        });
+        const claim = playFrameGateRef.current.claim(
+          sid,
+          waitSinceRef.current,
+          Number(current.view_offset_ms) || 0,
+          actualMs,
+        );
+        if (!claim) return;
+        const ttff = claim.ttffMs;
+        const expectedMs = claim.expectedMs;
+        log.mark("first_frame", ttff, isWrongStart({ expectedMs, actualMs }) ? { wrong_start: true } : {});
+      } catch {
+        // never disturb playback
+      }
+    },
+    [isHoldingResume],
+  );
+
+
   const begin = useCallback(
     async ({ startOver = false } = {}) => {
       if (!key || startingRef.current) return;
       const open = sessionRef.current;
+      // A Start over is a new start attempt, even when the engine session id is reused.
+      if (startOver) playFrameGateRef.current.restart();
       if (startOver && open?.engine && open.session_id && open.stream_url) {
         releaseResumeHold();
         const startedAtOffset = Number(open.start_offset_ms) > 0;
@@ -2009,6 +2187,11 @@ export default function LibraryPlayer({
 
   function handlePictureReady() {
     if (!pictureHoldRef.current) return;
+    try {
+      latencyTrackerRef.current?.pictureReady();
+    } catch {
+      // never disturb playback
+    }
     const video = videoRef.current;
     seekTimelineOriginRef.current = seekTimelineOriginMs({
       currentTimeSec: video?.currentTime,
@@ -2027,6 +2210,7 @@ export default function LibraryPlayer({
   }
 
   async function failSeek(message: any) {
+    latencyTrackerRef.current?.restartCancel();
     if (seekFailingRef.current) return;
     seekFailingRef.current = true;
     const text = message || SEEK_FAILED_MESSAGE;
@@ -2068,9 +2252,11 @@ export default function LibraryPlayer({
 
   failSeekRef.current = failSeek;
 
+
   async function applySeekRestartNow(offsetMs: any) {
     const current = sessionRef.current;
     if (!current?.session_id) {
+      latencyTrackerRef.current?.restartCancel();
       releaseSeekPicture();
       setSeeking(false);
       return;
@@ -2092,7 +2278,14 @@ export default function LibraryPlayer({
   }
 
   /** Debounce Plex session-restart seeks from scrub / skip spam. */
-  function applySeekRestart(offsetMs: any) {
+  function applySeekRestart(offsetMs: any, { track = true } = {}) {
+    if (track) {
+      try {
+        latencyTrackerRef.current?.restartBegin();
+      } catch {
+        // never disturb playback
+      }
+    }
     if (!pictureHoldRef.current) {
       const playingMs = displayedPlayheadMs();
       seekRestoreMsRef.current = playingMs > 0 ? playingMs : Math.max(0, Math.round(nowMs));
@@ -2125,6 +2318,7 @@ export default function LibraryPlayer({
       ) {
         recordAutoStallRef.current();
       }
+      if (data?.fatal) noteLogError(String(data?.details || data?.type || "hls"), { fatal: true });
       if (handleEngineHlsError(data)) return true;
       const current = sessionRef.current;
       if (!data?.fatal || !current?.session_id || current.engine) return false;
@@ -2132,10 +2326,10 @@ export default function LibraryPlayer({
       const now = Date.now();
       if (now - plexRecoverRef.current < 15_000) return false;
       plexRecoverRef.current = now;
-      applySeekRestart(Math.max(0, Math.round(displayedPlayheadMs())));
+      applySeekRestart(Math.max(0, Math.round(displayedPlayheadMs())), { track: false });
       return true;
     },
-    [handleEngineHlsError],
+    [handleEngineHlsError, noteLogError],
   );
 
   /** Switching to/from Plex burn-in restarts the transcode at the playhead. */
@@ -2235,6 +2429,11 @@ export default function LibraryPlayer({
       setSeekEpoch((epoch) => epoch + 1);
       armSeekPaintTimer();
       stallTrackerRef.current.reset();
+      try {
+        playLogRef.current?.mark("quality", null, { to: String(qualityId), auto: Boolean(fromAuto) });
+      } catch {
+        // never disturb playback
+      }
 
       if (fromAuto) {
         const nextMeta = normalizeQualityMetadata(next.quality, next.plan || "transcode");
@@ -3246,6 +3445,11 @@ export default function LibraryPlayer({
       seekReloadArmedRef.current = false;
       holdSeekPicture();
     }
+    try {
+      latencyTrackerRef.current?.restartBegin();
+    } catch {
+      // never disturb playback
+    }
     void applySeekRestartNow(targetMs);
   }
 
@@ -3579,6 +3783,7 @@ export default function LibraryPlayer({
         }}
         onTimeUpdate={(video) => {
           if ((video.videoWidth || 0) > 0) setPictureOn(true);
+          if (!preroll) noteLogFirstFrame(video);
           const holding = isHoldingResume(sessionRef.current?.session_id) || resumeOpenRef.current;
           if (!scrubbingRef.current && !pictureHoldRef.current && !holding) {
             setNowMs(
