@@ -212,3 +212,31 @@ export function createLatencyTracker(
     },
   };
 }
+
+/**
+ * One first_frame per start attempt. A Start over can reuse the session id, so the
+ * attempt count (not the id alone) decides whether a new first_frame is due.
+ */
+export function createFirstFrameGate(now: () => number = Date.now) {
+  let generation = 0;
+  let pressAt = 0;
+  let claimed = "";
+  return {
+    /** Start over pressed: the next frame on this session is a new attempt. */
+    restart() {
+      generation += 1;
+      pressAt = now();
+    },
+    /** Null if this attempt already logged its frame; else ttff and the expected position rule. */
+    claim(sessionId: string, sinceMs: number, expectedMs: number) {
+      const key = `${sessionId}#${generation}`;
+      if (claimed === key) return null;
+      claimed = key;
+      const base = generation > 0 && pressAt ? pressAt : sinceMs;
+      return {
+        ttffMs: base ? Math.max(0, now() - base) : null,
+        expectedMs: generation > 0 ? 0 : expectedMs,
+      };
+    },
+  };
+}

@@ -39,6 +39,7 @@ import {
   createLatencyTracker,
   createPlayEventLog,
   createPlayedMeter,
+  createFirstFrameGate,
   isWrongStart,
   type PlayEventLog,
 } from "../../lib/playEvents";
@@ -333,7 +334,7 @@ export default function LibraryPlayer({
   // Player log (play_events). Best effort: it never changes what the player does.
   const playLogRef = useRef<PlayEventLog | null>(null);
   const playMeterRef = useRef<ReturnType<typeof createPlayedMeter> | null>(null);
-  const playFrameSentRef = useRef("");
+  const playFrameGateRef = useRef(createFirstFrameGate());
   const [status, setStatus] = useState("idle");
   const [error, setError] = useState("");
   const [autoQuality, setAutoQuality] = useState<boolean>(() =>
@@ -1527,16 +1528,20 @@ export default function LibraryPlayer({
         const log = playLogRef.current;
         if (!log || !current?.session_id) return;
         const sid = String(current.session_id);
-        if (playFrameSentRef.current === sid) return;
         if ((video?.videoWidth || 0) <= 0) return;
         if (isHoldingResume(sid) || resumeOpenRef.current) return;
-        playFrameSentRef.current = sid;
         const actualMs = playheadMsFromMedia({
           currentTimeSec: video.currentTime || 0,
           originMs: seekTimelineOriginRef.current,
         });
-        const expectedMs = Number(current.view_offset_ms) || 0;
-        const ttff = waitSinceRef.current ? Date.now() - waitSinceRef.current : null;
+        const claim = playFrameGateRef.current.claim(
+          sid,
+          waitSinceRef.current,
+          Number(current.view_offset_ms) || 0,
+        );
+        if (!claim) return;
+        const ttff = claim.ttffMs;
+        const expectedMs = claim.expectedMs;
         log.mark("first_frame", ttff, isWrongStart({ expectedMs, actualMs }) ? { wrong_start: true } : {});
       } catch {
         // never disturb playback
@@ -1550,6 +1555,8 @@ export default function LibraryPlayer({
     async ({ startOver = false } = {}) => {
       if (!key || startingRef.current) return;
       const open = sessionRef.current;
+      // A Start over is a new start attempt, even when the engine session id is reused.
+      if (startOver) playFrameGateRef.current.restart();
       if (startOver && open?.engine && open.session_id && open.stream_url) {
         releaseResumeHold();
         const startedAtOffset = Number(open.start_offset_ms) > 0;
