@@ -282,6 +282,9 @@ Titles on a curated list (TMDB/TVDB identity; optional library link).
 | `title` | TEXT | Display title |
 | `library_item_id` | INTEGER FK nullable | Best-effort link to `library_items.id` |
 | `position` | INTEGER | Order within the list |
+| `note` | TEXT | Markdown note shown with the title (course notes) |
+| `group_title` | TEXT | Module heading; consecutive items with one title form a module (migration 90) |
+| `group_subtitle` | TEXT | Optional module subheading (migration 90) |
 | `created_at` | REAL | Unix timestamp |
 
 Unique per `(list_id, media_type, tmdb_id, tvdb_id)`.
