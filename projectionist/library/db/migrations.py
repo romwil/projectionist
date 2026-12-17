@@ -985,6 +985,98 @@ def _curated_list_item_identity_repair(db: "SchemaMigrationsMixin", conn: sqlite
             continue
 
 
+def _live_studio(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Live Studio phase 1: channels, a pool of sources, week blocks, cursors and a materialised programme.
+
+    Read only while ``features.live_studio`` is on; ``live_lineup.json`` stays untouched.
+    """
+    del db
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS live_channels (
+            id TEXT PRIMARY KEY,
+            number INTEGER UNIQUE,
+            name TEXT NOT NULL DEFAULT '',
+            icon_url TEXT NOT NULL DEFAULT '',
+            enabled INTEGER NOT NULL DEFAULT 1,
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            youth_safe INTEGER NOT NULL DEFAULT 0,
+            rules_json TEXT NOT NULL DEFAULT '{}',
+            look_json TEXT NOT NULL DEFAULT '{}',
+            programme_built_at REAL,
+            created_at REAL NOT NULL,
+            updated_at REAL NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS live_sources (
+            id TEXT PRIMARY KEY,
+            channel_id TEXT NOT NULL REFERENCES live_channels(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL,
+            ref TEXT NOT NULL DEFAULT '',
+            label TEXT NOT NULL DEFAULT '',
+            weight INTEGER NOT NULL DEFAULT 2,
+            rules_json TEXT NOT NULL DEFAULT '{}',
+            position INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS live_sources_channel ON live_sources (channel_id, position);
+        CREATE TABLE IF NOT EXISTS live_blocks (
+            id TEXT PRIMARY KEY,
+            channel_id TEXT NOT NULL REFERENCES live_channels(id) ON DELETE CASCADE,
+            days TEXT NOT NULL DEFAULT '1111111',
+            start_min INTEGER NOT NULL,
+            end_min INTEGER NOT NULL,
+            pattern TEXT NOT NULL DEFAULT 'mix',
+            source_ids_json TEXT NOT NULL DEFAULT '[]',
+            position INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS live_blocks_channel ON live_blocks (channel_id, position);
+        CREATE TABLE IF NOT EXISTS live_cursors (
+            channel_id TEXT NOT NULL REFERENCES live_channels(id) ON DELETE CASCADE,
+            source_id TEXT NOT NULL,
+            show_key TEXT NOT NULL DEFAULT '',
+            next_season INTEGER,
+            next_episode INTEGER,
+            state_json TEXT NOT NULL DEFAULT '{}',
+            updated_at REAL NOT NULL,
+            PRIMARY KEY (channel_id, source_id, show_key)
+        );
+        CREATE TABLE IF NOT EXISTS live_airings (
+            id TEXT PRIMARY KEY,
+            channel_id TEXT NOT NULL REFERENCES live_channels(id) ON DELETE CASCADE,
+            starts_at_ms INTEGER NOT NULL,
+            ends_at_ms INTEGER NOT NULL,
+            kind TEXT NOT NULL DEFAULT 'content',
+            rating_key TEXT NOT NULL DEFAULT '',
+            title TEXT NOT NULL DEFAULT '',
+            show_title TEXT NOT NULL DEFAULT '',
+            season INTEGER,
+            episode INTEGER,
+            media_type TEXT NOT NULL DEFAULT '',
+            content_rating TEXT NOT NULL DEFAULT '',
+            year INTEGER,
+            summary TEXT NOT NULL DEFAULT '',
+            source_id TEXT,
+            block_id TEXT,
+            pinned INTEGER NOT NULL DEFAULT 0,
+            why TEXT NOT NULL DEFAULT '',
+            show_key TEXT NOT NULL DEFAULT '',
+            cursor_json TEXT NOT NULL DEFAULT '{}'
+        );
+        CREATE INDEX IF NOT EXISTS live_airings_channel_start ON live_airings (channel_id, starts_at_ms);
+        CREATE TABLE IF NOT EXISTS live_specials (
+            id TEXT PRIMARY KEY,
+            channel_id TEXT NOT NULL REFERENCES live_channels(id) ON DELETE CASCADE,
+            starts_at_ms INTEGER NOT NULL,
+            ends_at_ms INTEGER NOT NULL,
+            kind TEXT NOT NULL,
+            payload_json TEXT NOT NULL DEFAULT '{}',
+            notify INTEGER NOT NULL DEFAULT 0,
+            created_at REAL NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS live_specials_channel ON live_specials (channel_id, starts_at_ms);
+        """
+    )
+
+
 def _build_migrations() -> List[Migration]:
     def wrap(method_name: str) -> MigrationFn:
         def _run(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
@@ -1083,7 +1175,8 @@ def _build_migrations() -> List[Migration]:
         (88, "live_ota_guide", _live_ota_guide),
         (89, "curated_list_item_identity_repair", _curated_list_item_identity_repair),
         (90, "curated_list_item_modules", _curated_list_item_modules),
-        (91, "play_events", _play_events),
+        (91, "live_studio", _live_studio),
+        (92, "play_events", _play_events),
     ]
 
 

@@ -48,7 +48,7 @@ class PlayEventsStoreTests(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_migration_creates_table_and_is_idempotent(self) -> None:
-        self.assertGreaterEqual(CURRENT_SCHEMA_VERSION, 91)
+        self.assertGreaterEqual(CURRENT_SCHEMA_VERSION, 92)
         with self.db.connect() as conn:
             _play_events(self.db, conn)
             cols = {str(r[1]) for r in conn.execute("PRAGMA table_info('play_events')")}

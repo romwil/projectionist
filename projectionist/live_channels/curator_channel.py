@@ -339,7 +339,7 @@ def _filtered_shows(conn: sqlite3.Connection, recipe: ChannelRecipe) -> List[Dic
     wanted_genres = {g.casefold() for g in filters.genres}
     motif_terms = [
         t.casefold()
-        for t in re.findall(r"[a-z0-9]+", f"{recipe.motif} {recipe.cluster_tag} {filters.theme}")
+        for t in re.findall(r"[a-z0-9]+", f"{recipe.motif} {recipe.cluster_tag} {' '.join(filters.themes)}")
         if len(t) >= 3 and t.casefold() not in _STOPWORDS
     ]
     for row in rows:
