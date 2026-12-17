@@ -565,6 +565,22 @@ Migrations 87 and 88 (`live_ota_guide`). Live Antenna is off until `features.liv
 
 On disk, not in SQLite: channel logos live in `DATA_DIR/live_ota/logos/` (owner uploads, plus copies of logos fetched from the tuner, refreshed weekly). Tuner health (online/offline, last check, notification timers) and live stream state are held in memory and rebuilt after a restart.
 
+
+## Live Studio (`live_*`)
+
+Migration 91 (`live_studio`). Read only while `features.live_studio` is on; otherwise the looping `DATA_DIR/live_lineup.json` engine stays in charge and these tables are left alone. This is Live Studio phase 1 (the engine); the owner screens come later.
+
+| Table | Key | Holds |
+|---|---|---|
+| `live_channels` | `id` (the lineup channel's id after import); unique `number` | Name, icon, `enabled`, `sort_order`, `youth_safe`, `rules_json` (order, `no_repeat_days`, `skip_watched_days`, `youth_max_rating`, `pad_max_ms`, `rebuild_at`), `look_json` (guide filler title, holiday id), `programme_built_at`. |
+| `live_sources` | `id` | A channel's pool: `kind` (`list`, `collection`, `show`, `filter`, `items`, `holiday`, `recently_added`), `ref`, `label`, `weight` (Low 1, Normal 2, High 4), `rules_json` (order and other per-source overrides, season range, `skip_specials`; an imported source also keeps its old `recipe` and the cycle's `sequence`). |
+| `live_blocks` | `id` | When things air: `days` (seven `0`/`1` characters, Monday first), `start_min`/`end_min` (minutes from local midnight; an end at or before the start runs past midnight), `pattern` (`mix`, `marathon`, `pairs`, `feature`), `source_ids_json` (empty = the whole pool). A channel with no blocks is one all-day Mix. |
+| `live_cursors` | `(channel_id, source_id, show_key)` | Where each source is: `next_season`/`next_episode` per show, and the order state in `state_json` (position, shuffle deck). |
+| `live_airings` | `id`; index `(channel_id, starts_at_ms)` | The materialised programme, 14 days ahead: `kind` (`content`, `flex`, `special`), title fields, `source_id`, `block_id`, `pinned`, `why`, and `cursor_json` (the source's state before this draw, so a rebuild can rewind). A rebuild keeps everything that starts in the next 6 hours and every pinned airing. |
+| `live_specials` | `id` | A pinned airing (`kind = airing`) or a temporary block (`takeover`) with `payload_json` and `notify`. |
+
+The importer (`live_channels/studio_import.py`) turns each lineup channel and its `station_meta` recipe into one channel with one source, starting at the title on now. It never writes `live_lineup.json`, so turning the flag off is the rollback.
+
 ---
 
 ## Settings model

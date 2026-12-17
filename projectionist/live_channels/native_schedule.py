@@ -382,6 +382,9 @@ def with_studio_channels(settings: Any, doc: Mapping[str, Any]) -> Dict[str, Any
         cid = str(row["id"])
         base = dict(lineup.get(cid) or {}) if isinstance(lineup.get(cid), Mapping) else {}
         look = row.get("look") or {}
+        if look.get("holiday_id") and not base:
+            # Holiday channels keep their own sync; once it retires the lineup channel, it leaves.
+            continue
         base.update(
             {
                 "id": cid,

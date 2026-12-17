@@ -298,7 +298,9 @@ class ReadPathTests(StudioFixture):
             store.update_channel(conn, ids["show"], {"enabled": False})
         doc = load_schedule(self.settings)
         doc["channels"]["late"] = dict(doc["channels"][ids["list"]], id="late", number=150)
+        del doc["channels"][ids["holiday"]]
         overlay = with_studio_channels(self.settings, doc)
+        self.assertNotIn(ids["holiday"], overlay["channels"], "a retired holiday channel leaves")
         self.assertNotIn(ids["show"], overlay["channels"])
         self.assertTrue(overlay["channels"][ids["list"]]["studio"])
         self.assertNotIn("studio", overlay["channels"]["late"])
