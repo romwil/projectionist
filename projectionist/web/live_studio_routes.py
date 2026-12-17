@@ -12,7 +12,8 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Literal, Optional, Union
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from projectionist.config_store import Settings
@@ -33,10 +34,12 @@ from projectionist.live_channels.programme import (
     swap_options,
 )
 from projectionist.live_channels.studio_health import channel_health, tonight
+from projectionist.live_channels.studio_look import filler_folders, logo_path, missing_titles, save_logo
+from projectionist.live_ota.logos import MAX_UPLOAD_BYTES, LogoError, sniff
 from projectionist.live_channels.studio_jobs import DEFAULT_REBUILD_AT, ChannelBusy, get_jobs, rebuild_channel
 from projectionist.live_channels.studio_sources import resolve_source_pool
 from projectionist.security_audit import audit
-from projectionist.web.auth import require_role
+from projectionist.web.auth import get_current_user_dep, require_role
 
 logger = logging.getLogger(__name__)
 
@@ -420,7 +423,12 @@ def studio_patch_channel(channel_id: str, payload: ChannelPatch, user=Depends(re
                 value = getattr(payload, key)
                 fields[key] = value.strip() if isinstance(value, str) else value
         if "rules" in sent and payload.rules is not None:
-            fields["rules"] = {**channel["rules"], **_rules_dict(payload.rules)}
+            merged = {**channel["rules"], **_rules_dict(payload.rules)}
+            # A rule sent as null goes back to its default (e.g. pad_max_ms for "Start on the quarter hour").
+            for key in payload.rules.model_fields_set:
+                if getattr(payload.rules, key) is None:
+                    merged.pop(key, None)
+            fields["rules"] = merged
         if "look" in sent and payload.look is not None:
             fields["look"] = {**channel["look"], **payload.look}
         store.update_channel(conn, channel_id, fields)
@@ -804,6 +812,151 @@ def studio_delete_block(channel_id: str, block_id: str, user=Depends(require_rol
         store.delete_block(conn, channel_id, block_id)
     audit(db, "live_studio.block_delete", actor_id=user.id, target_id=channel_id)
     return {"ok": True, "job": _rebuild_later(settings, channel_id)}
+
+
+# ── Look & health ──────────────────────────────────────────────────────────
+
+
+def _data_dir() -> Path:
+    if DATA_DIR is None:
+        raise RuntimeError("live_studio routes not registered")
+    return Path(DATA_DIR)
+
+
+def _seerr_ready(settings: Settings) -> bool:
+    return bool(settings.features.seerr_enabled and settings.seerr.url and settings.seerr.api_key)
+
+
+@router.get(f"{PREFIX}/channels/{{channel_id}}/look-health")
+def studio_look_health(channel_id: str, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    """What the Look & health tab needs beyond the channel: missing list titles and filler folders."""
+    settings = _require_enabled()
+    db = _db()
+    from projectionist.live_channels.curator_channel import _library_connection
+
+    with store.connect(settings, db=db) as conn:
+        _channel_or_404(conn, channel_id)
+        sources = store.list_sources(conn, channel_id)
+    with _library_connection(settings, db=db) as lib:
+        missing = missing_titles(lib, sources)
+    for item in missing:
+        owner = item.pop("list_owner_id")
+        item["can_remove"] = owner is None or owner == user.id
+    return {
+        "missing": missing,
+        "seerr": _seerr_ready(settings),
+        "filler": filler_folders(settings, _data_dir()),
+    }
+
+
+class MissingIn(BaseModel):
+    item_ids: List[str] = Field(min_length=1, max_length=200)
+
+
+def _missing_for(channel_id: str, item_ids: List[str], settings: Settings, db: Any) -> List[Dict[str, Any]]:
+    from projectionist.live_channels.curator_channel import _library_connection
+
+    with store.connect(settings, db=db) as conn:
+        _channel_or_404(conn, channel_id)
+        sources = store.list_sources(conn, channel_id)
+    with _library_connection(settings, db=db) as lib:
+        missing = missing_titles(lib, sources)
+    wanted = set(item_ids)
+    return [m for m in missing if m["item_id"] in wanted]
+
+
+@router.post(f"{PREFIX}/channels/{{channel_id}}/missing/request")
+def studio_request_missing(channel_id: str, payload: MissingIn, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    """Ask Seerr for the channel's missing list titles (those with a TMDB id)."""
+    settings = _require_enabled()
+    if not _seerr_ready(settings):
+        raise HTTPException(status_code=400, detail="Seerr isn't connected.")
+    from projectionist.connectors.seerr import SeerrClient
+
+    db = _db()
+    client = SeerrClient(settings.seerr.url, settings.seerr.api_key)
+    requested, failed = [], []
+    for item in _missing_for(channel_id, payload.item_ids, settings, db):
+        if item.get("tmdb_id") is None:
+            failed.append(item["item_id"])
+            continue
+        show = item["media_type"] == "show"
+        try:
+            client.create_request("show" if show else "movie", int(item["tmdb_id"]), seasons="all" if show else None)
+            requested.append(item["item_id"])
+        except Exception:  # noqa: BLE001 - one failed request shouldn't stop the rest
+            failed.append(item["item_id"])
+    audit(db, "live_studio.missing_request", actor_id=user.id, target_id=channel_id, count=len(requested))
+    return {"requested": requested, "failed": failed}
+
+
+@router.post(f"{PREFIX}/channels/{{channel_id}}/missing/remove")
+def studio_remove_missing(channel_id: str, payload: MissingIn, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    """Take missing titles off the owner's own lists (never someone else's)."""
+    settings = _require_enabled()
+    db = _db()
+    removed = []
+    for item in _missing_for(channel_id, payload.item_ids, settings, db):
+        owner = item.get("list_owner_id")
+        if owner is not None and owner != user.id:
+            continue
+        if db.delete_curated_list_item(item["list_id"], item["item_id"], user_id=owner):
+            removed.append(item["item_id"])
+    audit(db, "live_studio.missing_remove", actor_id=user.id, target_id=channel_id, count=len(removed))
+    return {"removed": removed, "job": _rebuild_later(settings, channel_id) if removed else None}
+
+
+@router.post(f"{PREFIX}/channels/{{channel_id}}/logo")
+async def studio_upload_logo(
+    channel_id: str, file: UploadFile = File(...), user=Depends(require_role("owner"))
+) -> Dict[str, Any]:
+    """A square logo (PNG, JPEG, GIF or WebP, up to 512 KB); the auto logo stays as the fallback."""
+    settings = _require_enabled()
+    db = _db()
+    data = await file.read(MAX_UPLOAD_BYTES + 1)
+    with store.connect(settings, db=db) as conn:
+        channel = _channel_or_404(conn, channel_id)
+        try:
+            name = save_logo(_data_dir(), channel_id, data)
+        except LogoError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
+        icon_url = f"/api/live-studio/logos/{channel_id}?v={name.split('-')[-1].split('.')[0]}"
+        store.update_channel(
+            conn, channel_id, {"icon_url": icon_url, "look": {**channel["look"], "logo_file": name}}
+        )
+    audit(db, "live_studio.logo_upload", actor_id=user.id, target_id=channel_id)
+    return {"ok": True, "icon_url": icon_url}
+
+
+@router.delete(f"{PREFIX}/channels/{{channel_id}}/logo")
+def studio_delete_logo(channel_id: str, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    """Back to the auto logo."""
+    settings = _require_enabled()
+    db = _db()
+    with store.connect(settings, db=db) as conn:
+        channel = _channel_or_404(conn, channel_id)
+        look = {k: v for k, v in channel["look"].items() if k != "logo_file"}
+        store.update_channel(conn, channel_id, {"icon_url": "", "look": look})
+    audit(db, "live_studio.logo_delete", actor_id=user.id, target_id=channel_id)
+    return {"ok": True}
+
+
+@router.get("/api/live-studio/logos/{channel_id}")
+def studio_logo(channel_id: str, user=Depends(get_current_user_dep)) -> FileResponse:
+    """An uploaded channel logo, for anyone signed in (the guide shows it)."""
+    del user
+    settings = _require_enabled()
+    with store.connect(settings, db=_db()) as conn:
+        channel = store.get_channel(conn, channel_id) if conn is not None else None
+    path = logo_path(_data_dir(), str((channel or {}).get("look", {}).get("logo_file") or ""))
+    if path is None:
+        raise HTTPException(status_code=404, detail="No logo.")
+    kind = sniff(path.read_bytes()[:16])
+    return FileResponse(
+        path,
+        media_type=kind[1] if kind else "application/octet-stream",
+        headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"},
+    )
 
 
 # ── Programme and airings ──────────────────────────────────────────────────

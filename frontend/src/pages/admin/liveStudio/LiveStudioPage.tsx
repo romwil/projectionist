@@ -13,6 +13,7 @@ import StudioLogo from "./StudioLogo";
 import StudioPool from "./StudioPool";
 import StudioSchedule from "./StudioSchedule";
 import StudioProgramme from "./StudioProgramme";
+import StudioLook from "./StudioLook";
 import StudioPreview from "./StudioPreview";
 import {
   StudioContext,
@@ -25,6 +26,7 @@ export const STUDIO_TABS = [
   { id: "pool", label: "Pool" },
   { id: "schedule", label: "Schedule" },
   { id: "programme", label: "Programme" },
+  { id: "look", label: "Look & health" },
 ] as const;
 
 export type StudioTabId = (typeof STUDIO_TABS)[number]["id"];
@@ -221,6 +223,7 @@ export default function LiveStudioPage() {
             {activeTab === "pool" ? <StudioPool /> : null}
             {activeTab === "schedule" ? <StudioSchedule /> : null}
             {activeTab === "programme" ? <StudioProgramme /> : null}
+            {activeTab === "look" ? <StudioLook /> : null}
           </div>
         </div>
         <StudioPreview />

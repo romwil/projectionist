@@ -144,6 +144,50 @@ class LiveStudioApiTests(unittest.TestCase):
         self.assertEqual(week["hours"], 168)
         self.assertGreater(week["airings"][-1]["ends_at_ms"] - week["airings"][0]["starts_at_ms"], 6 * 24 * 3600 * 1000)
 
+    def test_look_and_health_missing_titles_logo_and_quarter_hour(self) -> None:
+        self.db.create_curated_list(list_id="list-1", user_id=None, name="Example List")
+        self.db.add_curated_list_item(
+            item_id="i-in", list_id="list-1", user_id=None, tmdb_id=8000, tvdb_id=None, media_type="movie", title="Movie 0"
+        )
+        self.db.add_curated_list_item(
+            item_id="i-out", list_id="list-1", user_id=None, tmdb_id=7777, tvdb_id=None, media_type="movie", title="Missing Movie"
+        )
+        cid = self._create(sources=[{"kind": "list", "ref": "list-1", "label": "Example List"}])
+        look = self.client.get(f"/api/admin/live-studio/channels/{cid}/look-health")
+        self.assertEqual(look.status_code, 200, look.text)
+        body = look.json()
+        self.assertEqual([m["title"] for m in body["missing"]], ["Missing Movie"])
+        self.assertEqual(body["missing"][0]["source_label"], "Example List")
+        self.assertTrue(body["missing"][0]["can_remove"])
+        self.assertFalse(body["seerr"])
+        self.assertEqual(body["filler"]["configured"], bool(body["filler"]["folders"]))
+        no_seerr = self.client.post(f"/api/admin/live-studio/channels/{cid}/missing/request", json={"item_ids": ["i-out"]})
+        self.assertEqual(no_seerr.status_code, 400)
+        removed = self.client.post(f"/api/admin/live-studio/channels/{cid}/missing/remove", json={"item_ids": ["i-out", "i-in"]})
+        self.assertEqual(removed.json()["removed"], ["i-out"])
+        self._wait(cid)
+        self.assertEqual(self.client.get(f"/api/admin/live-studio/channels/{cid}/look-health").json()["missing"], [])
+
+        png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+        bad = self.client.post(f"/api/admin/live-studio/channels/{cid}/logo", files={"file": ("x.svg", b"<svg/>", "image/svg+xml")})
+        self.assertEqual(bad.status_code, 400)
+        up = self.client.post(f"/api/admin/live-studio/channels/{cid}/logo", files={"file": ("logo.png", png, "image/png")})
+        self.assertEqual(up.status_code, 200, up.text)
+        icon = up.json()["icon_url"]
+        self.assertTrue(icon.startswith(f"/api/live-studio/logos/{cid}?v="))
+        served = self.client.get(icon)
+        self.assertEqual((served.status_code, served.headers["content-type"]), (200, "image/png"))
+        self.assertEqual(self.client.delete(f"/api/admin/live-studio/channels/{cid}/logo").status_code, 200)
+        self.assertEqual(self.client.get(f"/api/admin/live-studio/channels/{cid}").json()["icon_url"], "")
+        self.assertEqual(self.client.get(icon).status_code, 404)
+
+        self.client.patch(f"/api/admin/live-studio/channels/{cid}", json={"rules": {"pad_max_ms": 0}})
+        self.assertEqual(self.client.get(f"/api/admin/live-studio/channels/{cid}").json()["rules"]["pad_max_ms"], 0)
+        self._wait(cid)
+        self.client.patch(f"/api/admin/live-studio/channels/{cid}", json={"rules": {"pad_max_ms": None}})
+        self.assertNotIn("pad_max_ms", self.client.get(f"/api/admin/live-studio/channels/{cid}").json()["rules"])
+        self._wait(cid)
+
     def test_settings_save_without_the_flag_keeps_it(self) -> None:
         resp = self.client.put("/api/settings", json={"features": {"live_channels_enabled": True}})
         self.assertEqual(resp.status_code, 200, resp.text)

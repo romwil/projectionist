@@ -326,3 +326,19 @@ test("programme: airing lines, swap fit, save-bar summary and replay order", () 
   assert.equal(days[13].date, 30);
   assert.equal(days[1].start, days[0].end);
 });
+
+test("look & health: counts, durations and the missing line", () => {
+  assert.equal(L.healthCounts([{ tone: "err" }, { tone: "warn" }]), "1 to fix · 1 to watch");
+  assert.equal(L.healthCounts([]), "");
+  assert.equal(L.hoursMinutes(580 * 60000), "9 h 40 m");
+  assert.equal(L.hoursMinutes(45 * 60000), "45 m");
+  assert.equal(
+    L.missingLine([
+      { source_label: "Example List", title: "A" },
+      { source_label: "Example List", title: "B" },
+      { source_label: "Example List", title: "C" },
+      { source_label: "Example List", title: "D" },
+    ]),
+    "On “Example List” but not in Plex: A, B, C and 1 more",
+  );
+});

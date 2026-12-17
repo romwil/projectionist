@@ -17,7 +17,8 @@ export type StudioRules = {
   no_repeat_days?: number;
   skip_watched_days?: number;
   youth_max_rating?: string;
-  pad_max_ms?: number;
+  /** null in a patch puts it back to the default (quarter-hour padding on). */
+  pad_max_ms?: number | null;
   rebuild_at?: string;
   [key: string]: unknown;
 };
@@ -498,4 +499,73 @@ export function addStudioSpecial(
 
 export function deleteStudioSpecial(id: string, specialId: string): Promise<{ ok: boolean }> {
   return api(`${ch(id)}/specials/${encodeURIComponent(specialId)}`, { method: "DELETE" });
+}
+
+// ── Look & health ─────────────────────────────────────────────────────────
+
+export type StudioMissingTitle = {
+  item_id: string;
+  list_id: string;
+  source_id: string;
+  source_label: string;
+  title: string;
+  media_type: string;
+  tmdb_id: number | null;
+  /** True when the list is the owner's own (or the household's), so the title can come off it. */
+  can_remove: boolean;
+};
+
+export type StudioFillerFolder = { name: string; mounted: boolean; clips: number; minutes: number };
+
+export type StudioLookHealth = {
+  missing: StudioMissingTitle[];
+  seerr: boolean;
+  filler: { configured: boolean; folders: StudioFillerFolder[] };
+};
+
+export function getStudioLookHealth(id: string): Promise<StudioLookHealth> {
+  return api<StudioLookHealth>(`${ch(id)}/look-health`);
+}
+
+export function requestStudioMissing(
+  id: string,
+  itemIds: string[],
+): Promise<{ requested: string[]; failed: string[] }> {
+  return api(`${ch(id)}/missing/request`, {
+    method: "POST",
+    body: JSON.stringify({ item_ids: itemIds }),
+  });
+}
+
+export function removeStudioMissing(id: string, itemIds: string[]): Promise<{ removed: string[] }> {
+  return api(`${ch(id)}/missing/remove`, {
+    method: "POST",
+    body: JSON.stringify({ item_ids: itemIds }),
+  });
+}
+
+/** Upload a square logo (PNG, JPEG, GIF or WebP, up to 512 KB). */
+export async function uploadStudioLogo(id: string, file: File): Promise<{ icon_url: string }> {
+  const body = new FormData();
+  body.append("file", file);
+  const response = await fetch(`/api${ch(id)}/logo`, {
+    method: "POST",
+    credentials: "include",
+    body,
+  });
+  if (!response.ok) {
+    let detail = response.statusText || "Upload failed.";
+    try {
+      const parsed = (await response.json()) as { detail?: unknown };
+      if (typeof parsed.detail === "string") detail = parsed.detail;
+    } catch {
+      /* keep the status text */
+    }
+    throw new Error(detail);
+  }
+  return (await response.json()) as { icon_url: string };
+}
+
+export function deleteStudioLogo(id: string): Promise<{ ok: boolean }> {
+  return api(`${ch(id)}/logo`, { method: "DELETE" });
 }

@@ -638,3 +638,31 @@ export function editsSummary(items: { label: string; at_ms: number }[]): string 
 export function replayOrder<T extends { at_ms: number }>(edits: T[]): T[] {
   return [...edits].sort((a, b) => b.at_ms - a.at_ms);
 }
+
+// ── Look & health ─────────────────────────────────────────────────────────
+
+/** "1 to fix · 1 to watch" from health notes (err = fix, warn = watch); "" when clear. */
+export function healthCounts(notes: { tone: string }[]): string {
+  const fix = notes.filter((n) => n.tone === "err").length;
+  const watch = notes.filter((n) => n.tone === "warn").length;
+  return [fix ? `${fix} to fix` : "", watch ? `${watch} to watch` : ""].filter(Boolean).join(" · ");
+}
+
+/** 34_800_000 → "9 h 40 m". */
+export function hoursMinutes(ms: number): string {
+  const total = Math.max(0, Math.round((Number(ms) || 0) / 60000));
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  if (!h) return `${m} m`;
+  return m ? `${h} h ${m} m` : `${h} h`;
+}
+
+/** On “Example List” but not in Plex: A, B, C (and 4 more). */
+export function missingLine(items: { source_label: string; title: string }[], show = 3): string {
+  if (!items.length) return "Every title on the channel’s lists is in the library.";
+  const lists = [...new Set(items.map((i) => i.source_label || "a list"))];
+  const where = lists.length === 1 ? `On “${lists[0]}”` : `On ${lists.length} lists`;
+  const names = items.slice(0, show).map((i) => i.title);
+  const more = items.length > show ? ` and ${items.length - show} more` : "";
+  return `${where} but not in Plex: ${names.join(", ")}${more}`;
+}
