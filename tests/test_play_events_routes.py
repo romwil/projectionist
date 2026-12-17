@@ -212,14 +212,33 @@ class PlayEventsRouteTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual({r["user_id"] for r in self.rows()}, {"member-a"})
 
-    def test_engine_fallback_records_reason(self) -> None:
+    def test_declined_open_writes_no_fallback_event(self) -> None:
         response = self.client.post("/api/playback/sessions", json={"rating_key": "121986"})
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["plan"], "library")
+        self.assertEqual(self.rows(), [])
+        opted = self.client.post(
+            "/api/playback/sessions", json={"rating_key": "121986", "engine_opt_in": True}
+        )
+        self.assertEqual(opted.status_code, 200, opted.text)
+        self.assertEqual(self.rows("kind = 'fallback'"), [])
+
+    def test_engine_fallback_records_reason(self) -> None:
+        from unittest.mock import patch
+
+        from projectionist.engine.routes import _emit_open_events
+        from projectionist.engine.session import EngineSession
+
+        session = EngineSession(
+            session_id="sess-fb", token="t", rating_key="rk-1", user_id="member-a",
+            plan="plex-fallback", reason="source needs a transcode", playable=False,
+            title="Film", duration_ms=1, view_offset_ms=0, profile_id="profile-a",
+        )
+        with patch("projectionist.engine.routes._db", return_value=self.db):
+            _emit_open_events(session, self.current)
         rows = self.rows("kind = 'fallback'")
         self.assertEqual(len(rows), 1)
-        detail = json.loads(rows[0]["detail_json"])
-        self.assertIn("opt in", detail["reason"])
+        self.assertEqual(json.loads(rows[0]["detail_json"])["reason"], "source needs a transcode")
         self.assertEqual(rows[0]["user_id"], "member-a")
         self.assertEqual(rows[0]["client"], "web")
 

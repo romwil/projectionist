@@ -310,13 +310,13 @@ def open_playback_session(
     except PlaybackError as error:
         raise HTTPException(status_code=error.status_code, detail=error.message) from error
     if not payload.engine_opt_in:
-        return _declined_with_event(user, key)
+        return declined_engine_session(key)
     household_on = bool(
         getattr(getattr(_settings(), "engine", None), "play_through_projectionist", False)
     )
     just_for_me = bool(getattr(user, "play_through_just_for_me", False))
     if not household_on and not just_for_me:
-        return _declined_with_event(user, key)
+        return declined_engine_session(key)
     profile = _profile_from_body(payload.profile)
     try:
         playable = resolve_playable_item(_db(), key, user_id=str(getattr(user, "id", "") or "") or None)
@@ -403,23 +403,6 @@ def open_playback_session(
     )
     _emit_open_events(session, user)
     return _session_body(session, user)
-
-
-def _declined_with_event(user: Any, key: str) -> dict[str, Any]:
-    from projectionist.engine.session import declined_engine_session
-    from projectionist.playback_log.events import emit_server_event
-
-    body = declined_engine_session(key)
-    emit_server_event(
-        _db(),
-        "",
-        str(getattr(user, "id", "") or ""),
-        "fallback",
-        path="plex",
-        rating_key=key,
-        reason=str(body.get("reason") or ""),
-    )
-    return body
 
 
 def _emit_open_events(session: Any, user: Any) -> None:
