@@ -2,6 +2,49 @@
 
 ## [Unreleased]
 
+## [1.54.0] — 2026-12-16
+
+Live channels can be built from any list you can see, the Live admin page now does what it says, Watch matches Plex's quality ladder with subtitle color and an owner Media info panel, and lists can become courses with modules, notes and progress.
+
+### Highlights
+
+- **Every list in the Live channel picker.** Your own lists, courses, lists shared with you, curator lists, published lists and Plex collections, grouped with their size and movie/show split. Lists with the same name both show, and a new list appears straight away.
+- **An honest Live admin page.**
+  - **Rebuild all** rebuilds every channel.
+  - The Filler card shows your real filler folders and break padding.
+  - Channels restock after each library sync (this had stopped since Tunarr was removed).
+  - The youth rule is spelled out.
+  - A channel's number, list, play order and youth-safe setting can be changed after it is made.
+- **No more Plex Pass or Plex DVR setup for Live.** Live plays in Projectionist, so the Plex Pass check and the Plex Live TV map buttons are gone.
+- **Plex's full quality ladder** (1080p 20 Mbps down to 328p), with the source bitrate on Original.
+- **Subtitle color and background**: white, yellow, cyan or green text on a box, a solid band or an outline. Saved for each member.
+- **Media info for owners**: live playback stats, the file and every stream, from the player's More menu.
+- **Courses.**
+  - Lists can have modules and Markdown notes, and members can mark modules studied and continue where they left off.
+  - The Curator can organize a course and look inside any list or Plex collection.
+  - A Courses filter on Lists, and "Continue your course" on Explore.
+
+### Added
+
+- `POST /api/admin/live-channels/refill-all` rebuilds every channel with a saved recipe.
+- `PATCH /api/admin/live-channels/channels/{id}/settings` also takes `number`, `collection_id`/`collection_title`, `programming_mode` and `youth_safe`.
+- `GET /api/playback/media/{rating_key}/details` (owner only): the file and probed streams, including frame rate, chroma and sample rate.
+- Migration 90: `curated_list_items.group_title` and `group_subtitle`.
+- Curator tools `update_list_item` and `get_plex_collection_items`; `list_lists`/`get_list` see every list the member sees.
+
+### Changed
+
+- The Live picker deduplicates by id, not title.
+- A show inside a list contributes every episode (was 40). A channel's pool cap rises from 200 to 2,000 titles.
+- Publishing a channel no longer refreshes Plex's own Live TV map.
+- "Curator LLM fill" is now "Shape with the Curator".
+
+### Fixed
+
+- Rebuild now rebuilt only the first channel.
+- The Filler card read settings that don't exist.
+- After-sync channel restock was skipped unless a Tunarr URL was set.
+
 ## [1.53.5] — 2026-12-16
 
 Resuming mid-movie or near the end of a title starts playing immediately instead of pausing while remuxing from 0:00, and HLS captions stay aligned to the resume/seek offset.
