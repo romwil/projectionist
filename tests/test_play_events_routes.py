@@ -242,6 +242,25 @@ class PlayEventsRouteTests(unittest.TestCase):
         self.assertEqual(rows[0]["user_id"], "member-a")
         self.assertEqual(rows[0]["client"], "web")
 
+    def test_emit_argument_errors_do_not_break_open_or_stop(self) -> None:
+        from unittest.mock import patch
+
+        from projectionist.engine.routes import _emit_open_events
+
+        class Boom:
+            def __str__(self) -> str:
+                raise RuntimeError("cannot render")
+
+        self.put_engine_session("sess-boom", "member-a")
+        from projectionist.engine import session as engine_session
+
+        engine_session._SESSIONS["sess-boom"].profile_id = Boom()
+        _emit_open_events(engine_session._SESSIONS["sess-boom"], self.current)
+        with patch("projectionist.engine.routes._db", side_effect=RuntimeError("db gone")):
+            _emit_open_events(engine_session._SESSIONS["sess-boom"], self.current)
+        stopped = self.client.post("/api/playback/sessions/sess-boom/stop", json={})
+        self.assertEqual(stopped.status_code, 200, stopped.text)
+
     def test_features_lists_play_events(self) -> None:
         self.app.dependency_overrides.clear()
         body = self.client.get("/api/features").json()
@@ -288,6 +307,42 @@ class EmitServerEventTests(unittest.TestCase):
         record_play_events(self.db, [ev(1, 100.0), ev(2, 200.0), ev(3, 300.0)])
         summary = play_summary(self.db, 100.0, 300.0)
         self.assertEqual(summary.clients["web"].plays, 2)
+
+    def _linked(self):
+        def ev(i, sid, kind, path, at, detail=None, client="web"):
+            return PlayEvent(
+                event_id=f"l{i}", session_id=sid, user_id="u", client=client, profile_id="",
+                rating_key="rk", path=path, kind=kind, at=at, detail=detail or {},
+            )
+
+        return [
+            ev(1, "eng-1", "fallback", "plex", 10.0, {"reason": "x"}),
+            ev(2, "plex-1", "open", "plex", 11.0, {"parent_session_id": "eng-1"}),
+            ev(3, "eng-1", "stop", "engine", 20.0),
+            ev(4, "plex-1", "stop", "plex", 21.0, {"parent_session_id": "eng-1", "played_ms": 1_800_000}),
+            ev(5, "eng-1", "stop", "engine", 22.0, {"played_ms": 1_800_000}),
+        ]
+
+    def test_fallback_play_counts_once(self) -> None:
+        record_play_events(self.db, self._linked())
+        client = play_summary(self.db, 0.0, 100.0).clients["web"]
+        self.assertEqual(client.plays, 1)
+        self.assertEqual(client.plex_share, 1.0)
+
+    def test_linked_sessions_played_time_not_doubled(self) -> None:
+        record_play_events(self.db, self._linked())
+        record_play_events(
+            self.db,
+            [
+                PlayEvent(
+                    event_id="st1", session_id="plex-1", user_id="u", client="web", profile_id="",
+                    rating_key="rk", path="plex", kind="stall", at=30.0,
+                )
+            ],
+        )
+        client = play_summary(self.db, 0.0, 100.0).clients["web"]
+        # 1 stall over 0.5 h (max of the two stops, not their 1 h sum) = 2.0/h
+        self.assertEqual(client.stalls_per_hour, 2.0)
 
     def test_non_numeric_or_negative_played_ms_does_not_crash_summary(self) -> None:
         def stop(i, played):

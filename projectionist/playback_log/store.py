@@ -118,21 +118,33 @@ def play_summary(db: Database, since: float, until: float) -> PlaySummary:
 
     ttff: Dict[str, List[int]] = defaultdict(list)
     seeks: Dict[str, List[int]] = defaultdict(list)
-    sessions: Dict[str, Dict[str, str]] = defaultdict(dict)  # client -> session_id -> open path
+    # A Plex play started as an engine fallback names its engine session as parent;
+    # both are one play. client -> root session id -> paths opened under it.
+    sessions: Dict[str, Dict[str, set]] = defaultdict(dict)
     stalls: Counter = Counter()
-    played_ms: Counter = Counter()
+    played: Dict[str, Dict[str, int]] = defaultdict(dict)  # client -> root -> max played_ms
     wrong_starts: Counter = Counter()
     clients = set()
     fallbacks: Dict[str, List[str]] = defaultdict(list)
 
-    for row in rows:
+    parsed = [(row, _detail(row["detail_json"])) for row in rows]
+    parents = {
+        str(row["session_id"]): str(detail["parent_session_id"])
+        for row, detail in parsed
+        if detail.get("parent_session_id")
+    }
+
+    def root_of(session_id: str) -> str:
+        return parents.get(session_id, session_id)
+
+    for row, detail in parsed:
         client = str(row["client"])
         kind = str(row["kind"])
         value = row["value_ms"]
-        detail = _detail(row["detail_json"])
+        root = root_of(str(row["session_id"]))
         clients.add(client)
         if kind == "open":
-            sessions[client].setdefault(str(row["session_id"]), str(row["path"]))
+            sessions[client].setdefault(root, set()).add(str(row["path"]))
         elif kind == "first_frame" and value is not None:
             ttff[client].append(int(value))
         elif kind == "seek" and value is not None:
@@ -140,7 +152,7 @@ def play_summary(db: Database, since: float, until: float) -> PlaySummary:
         elif kind == "stall":
             stalls[client] += 1
         elif kind == "stop":
-            played_ms[client] += _played_ms(detail)
+            played[client][root] = max(played[client].get(root, 0), _played_ms(detail))
         elif kind == "fallback":
             fallbacks[str(row["rating_key"])].append(str(detail.get("reason") or ""))
         if detail.get("wrong_start"):
@@ -149,7 +161,7 @@ def play_summary(db: Database, since: float, until: float) -> PlaySummary:
     summary = PlaySummary()
     for client in sorted(clients):
         opens = sessions[client]
-        hours = played_ms[client] / 3_600_000.0
+        hours = sum(played[client].values()) / 3_600_000.0
         summary.clients[client] = ClientSummary(
             plays=len(opens),
             ttff_p50_ms=_percentile(ttff[client], 50),
@@ -158,7 +170,7 @@ def play_summary(db: Database, since: float, until: float) -> PlaySummary:
             seek_p95_ms=_percentile(seeks[client], 95),
             stalls_per_hour=round(stalls[client] / hours, 2) if hours > 0 else 0.0,
             plex_share=(
-                sum(1 for p in opens.values() if p == "plex") / len(opens) if opens else 0.0
+                sum(1 for p in opens.values() if "plex" in p) / len(opens) if opens else 0.0
             ),
             wrong_start_count=wrong_starts[client],
         )
