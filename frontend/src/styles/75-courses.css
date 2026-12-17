@@ -1,0 +1,227 @@
+/* Course view on the list detail page: modules, progress, Continue, row actions. */
+
+.course-progress {
+  display: grid;
+  gap: 6px;
+  margin: 4px 0 14px;
+}
+
+.course-progress-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.course-progress-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: inherit;
+}
+
+.course-progress-label {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.course-continue {
+  width: 100%;
+  justify-content: flex-start;
+  margin-bottom: 12px;
+  text-align: left;
+}
+
+.course-continue-next {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  opacity: 0.85;
+}
+
+.course-modules {
+  display: grid;
+  gap: 22px;
+}
+
+.course-module-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 12px;
+  align-items: center;
+  padding: 0 12px 8px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 6px;
+}
+
+.course-module-title {
+  margin: 0;
+  font-size: 16px;
+}
+
+.course-module-sub {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.course-module-count {
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.course-module-head .ls-btn.is-on {
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.course-modules .ld-row {
+  grid-template-columns: 28px 46px minmax(0, 1fr) auto auto;
+  align-items: start;
+}
+
+.course-row-actions {
+  display: flex;
+  gap: 6px;
+  align-self: center;
+}
+
+.course-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-right: 8px;
+  font-weight: 600;
+}
+
+.course-mark .material-symbols-outlined {
+  font-size: 15px;
+}
+
+.course-mark.is-watched {
+  color: var(--accent-ink);
+}
+
+.course-note {
+  font-style: normal;
+  color: var(--muted);
+}
+
+.course-note-text p {
+  margin: 0 0 6px;
+}
+
+.course-note-text p:last-child {
+  margin-bottom: 0;
+}
+
+.course-organize {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding: 12px;
+  border: 1px dashed var(--border-field);
+  border-radius: var(--pj-r2);
+  color: var(--muted);
+}
+
+@media (max-width: 720px) {
+  .course-module-head {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .course-module-head .ls-btn {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+
+  .course-modules .ld-row {
+    grid-template-columns: 28px 46px minmax(0, 1fr);
+  }
+
+  .course-row-actions,
+  .course-modules .ld-row-controls {
+    grid-column: 3 / -1;
+  }
+}
+
+/* Course cards on Lists & Library. */
+.ls-card-wrap {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+
+.ls-card-progress {
+  color: var(--accent-ink);
+}
+
+.ls-card-continue {
+  justify-self: start;
+}
+
+/* Explore: Continue your course. */
+.ex-course-card {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--pj-r3);
+  background: var(--surface);
+}
+
+.ex-course-card-art {
+  width: 72px;
+  aspect-ratio: 2 / 3;
+  border-radius: var(--pj-r2);
+  overflow: hidden;
+  background: var(--surface-2);
+}
+
+.ex-course-card-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ex-course-card-eyebrow {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.ex-course-card-title {
+  margin: 2px 0;
+  font-size: 18px;
+}
+
+.ex-course-card-meta {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.ex-course-card-actions {
+  display: flex;
+  gap: 8px;
+}
+
+@media (max-width: 720px) {
+  .ex-course-card {
+    grid-template-columns: 56px minmax(0, 1fr);
+  }
+
+  .ex-course-card-art {
+    width: 56px;
+  }
+
+  .ex-course-card-actions {
+    grid-column: 1 / -1;
+  }
+}

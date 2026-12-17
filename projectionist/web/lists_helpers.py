@@ -263,6 +263,22 @@ def enrich_curated_lists(
         or "You"
     )
 
+    # Courses carry the requesting member's own progress (never anyone else's).
+    viewer_id = getattr(user, "id", None) if user is not None else None
+    progress_by_key: Dict[str, Dict[str, Any]] = {}
+    if viewer_id and any(str(row.get("list_kind") or "") == "course" for row in raw_lists):
+        from projectionist.library.member_progress import progress_for_keys
+
+        course_keys = [
+            str(lib.get("rating_key"))
+            for row in raw_lists
+            if str(row.get("list_kind") or "") == "course"
+            for raw_item in items_by_list.get(str(row["id"]), [])
+            for lib in [_match_library_row(raw_item, lib_by_id, lib_by_key)]
+            if lib and lib.get("rating_key")
+        ]
+        progress_by_key = progress_for_keys(db, viewer_id, course_keys)
+
     enriched_lists: List[Dict[str, Any]] = []
     for raw in raw_lists:
         lid = str(raw["id"])
@@ -278,6 +294,7 @@ def enrich_curated_lists(
         else:
             owner_info = {"id": owner_uid, "name": "Household"}
 
+        is_course = str(raw.get("list_kind") or "") == "course"
         visible_items: List[Dict[str, Any]] = []
         total_runtime_min = 0
         preview_posters: List[str] = []
@@ -330,9 +347,45 @@ def enrich_curated_lists(
                     "added_by_name": user_names.get(str(added_by_uid)) if added_by_uid else None,
                 }
             )
+            if is_course:
+                from projectionist.library.member_progress import watch_state_for
+
+                progress = progress_by_key.get(rating_key or "") if rating_key else None
+                item_out["watch_state"] = watch_state_for(progress)
+                offset = int((progress or {}).get("offset_ms") or 0)
+                item_out["view_offset_ms"] = offset if item_out["watch_state"] == "in_progress" else 0
             visible_items.append(item_out)
 
         list_out = dict(raw)
+        if is_course:
+            states = [str(item.get("watch_state") or "") for item in visible_items]
+            list_out["watched_count"] = states.count("watched")
+            list_out["in_progress_count"] = states.count("in_progress")
+            # Continue with the first title in progress, else the first unwatched.
+            next_item = next(
+                (item for item in visible_items if item.get("watch_state") == "in_progress"),
+                None,
+            ) or next(
+                (item for item in visible_items if item.get("watch_state") != "watched"),
+                None,
+            )
+            list_out["next_item_id"] = str(next_item["id"]) if next_item else None
+            # Enough to show "Continue your course" without loading every item.
+            list_out["next_item"] = (
+                {
+                    "id": str(next_item["id"]),
+                    "title": str(next_item.get("title") or ""),
+                    "year": next_item.get("year"),
+                    "rating_key": next_item.get("rating_key"),
+                    "in_library": bool(next_item.get("in_library")),
+                    "poster_url": next_item.get("poster_url") or "",
+                    "group_title": str(next_item.get("group_title") or ""),
+                    "watch_state": next_item.get("watch_state"),
+                    "view_offset_ms": next_item.get("view_offset_ms") or 0,
+                }
+                if next_item
+                else None
+            )
         list_out.update(
             {
                 "owner": owner_info,

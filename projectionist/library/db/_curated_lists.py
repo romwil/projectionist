@@ -340,6 +340,8 @@ class CuratedListsMixin:
         note: str = "",
         added_by_user_id: Optional[str] = None,
         skip_owner_check: bool = False,
+        group_title: str = "",
+        group_subtitle: str = "",
     ) -> Dict[str, Any]:
         cleaned_title = (title or "").strip()
         if not cleaned_title:
@@ -426,8 +428,9 @@ class CuratedListsMixin:
                 """
                 INSERT INTO curated_list_items (
                     id, list_id, tmdb_id, tvdb_id, media_type, title,
-                    library_item_id, position, note, added_by_user_id, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    library_item_id, position, note, added_by_user_id, created_at,
+                    group_title, group_subtitle
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT DO NOTHING
                 """,
                 (
@@ -442,6 +445,8 @@ class CuratedListsMixin:
                     cleaned_note,
                     added_by_user_id,
                     now,
+                    (group_title or "").strip(),
+                    (group_subtitle or "").strip(),
                 ),
             )
             conn.execute(
@@ -655,9 +660,11 @@ class CuratedListsMixin:
         note: Optional[str] = None,
         position: Optional[int] = None,
         skip_owner_check: bool = False,
+        group_title: Optional[str] = None,
+        group_subtitle: Optional[str] = None,
     ) -> Optional[Dict[str, Any]]:
-        """Update an item's note and/or ordering position."""
-        if note is None and position is None:
+        """Update an item's note, module and/or ordering position."""
+        if note is None and position is None and group_title is None and group_subtitle is None:
             raise ValueError("No item fields to update")
         now = time.time()
         with self.connect() as conn:
@@ -693,9 +700,24 @@ class CuratedListsMixin:
             next_position = (
                 int(position) if position is not None else int(existing["position"] or 0)
             )
+            keys = existing.keys()
+            next_group = (
+                group_title.strip()
+                if group_title is not None
+                else (str(existing["group_title"] or "") if "group_title" in keys else "")
+            )
+            next_group_sub = (
+                group_subtitle.strip()
+                if group_subtitle is not None
+                else (str(existing["group_subtitle"] or "") if "group_subtitle" in keys else "")
+            )
             conn.execute(
-                "UPDATE curated_list_items SET note = ?, position = ? WHERE id = ? AND list_id = ?",
-                (next_note, next_position, item_id, list_id),
+                """
+                UPDATE curated_list_items
+                SET note = ?, position = ?, group_title = ?, group_subtitle = ?
+                WHERE id = ? AND list_id = ?
+                """,
+                (next_note, next_position, next_group, next_group_sub, item_id, list_id),
             )
             conn.execute(
                 "UPDATE curated_lists SET updated_at = ? WHERE id = ?",
@@ -930,8 +952,9 @@ class CuratedListsMixin:
                     """
                     INSERT INTO curated_list_items (
                         id, list_id, tmdb_id, tvdb_id, media_type, title,
-                        library_item_id, position, note, added_by_user_id, created_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        library_item_id, position, note, added_by_user_id, created_at,
+                        group_title, group_subtitle
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         cloned_item_id,
@@ -945,6 +968,8 @@ class CuratedListsMixin:
                         str(item.get("note") or ""),
                         item.get("added_by_user_id"),
                         now,
+                        str(item.get("group_title") or ""),
+                        str(item.get("group_subtitle") or ""),
                     ),
                 )
         copied = self.get_curated_list_by_id(new_list_id, include_items=True)

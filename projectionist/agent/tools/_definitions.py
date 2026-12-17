@@ -1221,12 +1221,40 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
         "function": {
             "name": "list_lists",
             "description": (
-                "List the user's named Projectionist curated lists (local shelves; not Plex Lists). "
-                "Returns id, name, description, and item_count."
+                "Every Projectionist list, collection and course this member can open: their "
+                "own, ones shared with them, curator lists (including ones you made) and "
+                "household collections. Not Plex collections. Returns id, name, list_kind, "
+                "source (mine/shared/curator/household), can_edit and item_count. To see the "
+                "titles on one, call get_list."
             ),
             "parameters": {
                 "type": "object",
-                "properties": {},
+                "properties": {
+                    "list_kind": {
+                        "type": "string",
+                        "enum": ["list", "playlist", "course"],
+                        "description": "Only this kind.",
+                    },
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_list",
+            "description": (
+                "Open one Projectionist list, collection or course and return its titles "
+                "(item_id, title, year, tmdb_id, in_library, note, module) plus, for courses, "
+                "the member's own progress. Find it by list_id or name (partial names work). "
+                "Use this before saying what is or isn't on a list."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "list_id": {"type": "string"},
+                    "list_name": {"type": "string"},
+                },
             },
         },
     },
@@ -1280,7 +1308,9 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
                 "Create a Projectionist list, collection, or course (the default for any "
                 "'make me a collection/course' ask unless the user says Plex). "
                 "Set publish=true to make it a household-visible collection (owner only); "
-                "list_kind=course for a cinema course. Pass items (title, media_type, tmdb_id "
+                "list_kind=course for a cinema course: give every course item a group_title "
+                "(its module, in viewing order) and a note (Markdown study note). "
+                "Pass items (title, media_type, tmdb_id "
                 "for BOTH movies and TV shows — never put a TMDB id in tvdb_id; optional "
                 "library_item_id and tvdb_id) to fill it in the same call. Result reports "
                 "items (with verified title_url and in_library) / items_added / items_failed / "
@@ -1316,6 +1346,18 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
                                     "type": "integer",
                                     "description": "Optional TVDB id for TV shows only (never pass a TMDB id here)",
                                 },
+                                "note": {
+                                    "type": "string",
+                                    "description": "Course study note for this title (Markdown): why it matters, what to watch for",
+                                },
+                                "group_title": {
+                                    "type": "string",
+                                    "description": "Course module this title belongs to, e.g. 'Module 1: Origins' (courses)",
+                                },
+                                "group_subtitle": {
+                                    "type": "string",
+                                    "description": "One-line module subtitle (optional)",
+                                },
                                 "library_item_id": {"type": "integer"},
                             },
                             "required": ["title", "media_type"],
@@ -1345,8 +1387,37 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
                     "tmdb_id": {"type": "integer"},
                     "tvdb_id": {"type": "integer"},
                     "library_item_id": {"type": "integer"},
+                    "note": {"type": "string", "description": "Course study note (Markdown)"},
+                    "group_title": {"type": "string", "description": "Course module title"},
+                    "group_subtitle": {"type": "string", "description": "Course module subtitle"},
                 },
                 "required": ["title", "media_type"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "update_list_item",
+            "description": (
+                "Change one title's study note and/or course module on a Projectionist list or "
+                "course (list_id or list_name, plus item_id, tmdb_id or title). Use it to organize "
+                "an existing course into modules, or to record what the member took away after "
+                "discussing a title — only after they agree. A curator course is copied into the "
+                "member's own list on first edit. No confirmation token."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "list_id": {"type": "string"},
+                    "list_name": {"type": "string"},
+                    "item_id": {"type": "string"},
+                    "title": {"type": "string"},
+                    "tmdb_id": {"type": "integer"},
+                    "note": {"type": "string", "description": "New study note (Markdown); replaces the old one"},
+                    "group_title": {"type": "string"},
+                    "group_subtitle": {"type": "string"},
+                },
             },
         },
     },
@@ -1396,13 +1467,37 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
         "type": "function",
         "function": {
             "name": "list_plex_collections",
-            "description": "List Plex collections in the user's movie or TV library section.",
+            "description": (
+                "List Plex collections (names only) in the movie and TV library sections. "
+                "Leave media_type out to see both. To see what is inside one, call "
+                "get_plex_collection_items."
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "media_type": {"type": "string", "enum": ["movie", "show"]},
                 },
-                "required": ["media_type"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_plex_collection_items",
+            "description": (
+                "The titles inside one Plex collection, with year, tmdb_id and whether each "
+                "is in the library. Name the collection (partial names work) or pass its "
+                "rating_key from list_plex_collections. Use this before saying a title is or "
+                "isn't in a collection."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "collection": {"type": "string", "description": "Collection name."},
+                    "collection_rating_key": {"type": "string"},
+                    "media_type": {"type": "string", "enum": ["movie", "show"]},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 200},
+                },
             },
         },
     },

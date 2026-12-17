@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   filterListsBySource,
+  formatCourseProgress,
   formatListCardSubtitle,
   formatListDetailEyebrow,
   formatListRuntime,
   formatSharedWithSummary,
   moveListItem,
+  pickCourseInProgress,
   pickShuffleItem,
 } from "./listsFormat.ts";
 
@@ -114,5 +116,43 @@ describe("listsFormat", () => {
     );
     assert.equal(picked?.id, "3");
     assert.equal(pickShuffleItem([]), null);
+  });
+});
+
+describe("courses", () => {
+  const course = (over = {}) => ({
+    id: "c1",
+    list_kind: "course",
+    item_count: 5,
+    watched_count: 2,
+    in_progress_count: 0,
+    updated_at: 10,
+    next_item: { id: "i3", title: "Title C", rating_key: "rk-c", in_library: true },
+    ...over,
+  });
+
+  it("filters to courses only", () => {
+    const lists = [course(), { id: "l1", list_kind: "list", source: "mine" }];
+    assert.deepEqual(filterListsBySource(lists, "courses").map((l) => l.id), ["c1"]);
+  });
+
+  it("formats course progress and clamps it", () => {
+    assert.equal(formatCourseProgress(course()), "2 of 5 watched");
+    assert.equal(formatCourseProgress(course({ watched_count: 9 })), "5 of 5 watched");
+    assert.equal(formatCourseProgress(course({ item_count: 0 })), "");
+    assert.equal(formatCourseProgress({ list_kind: "list", item_count: 5, watched_count: 2 }), "");
+  });
+
+  it("offers the most recent started course with a playable next title", () => {
+    const older = course({ id: "old", updated_at: 1 });
+    const newer = course({ id: "new", updated_at: 20 });
+    assert.equal(pickCourseInProgress([older, newer]).id, "new");
+    assert.equal(pickCourseInProgress([course({ watched_count: 0 })]), null);
+    assert.equal(
+      pickCourseInProgress([course({ next_item: { id: "x", title: "X", rating_key: "rk", in_library: false } })]),
+      null,
+    );
+    assert.equal(pickCourseInProgress([course({ list_kind: "list" })]), null);
+    assert.equal(pickCourseInProgress([course({ watched_count: 0, in_progress_count: 1 })]).id, "c1");
   });
 });

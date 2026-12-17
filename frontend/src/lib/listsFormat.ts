@@ -1,12 +1,13 @@
 import type { CuratedList, CuratedListItem, CuratedListShare } from "../api/client";
 
-export type ListSourceFilter = "all" | "mine" | "shared" | "curator";
+export type ListSourceFilter = "all" | "mine" | "shared" | "curator" | "courses";
 
 export const LIST_SOURCE_FILTERS: ReadonlyArray<{ id: ListSourceFilter; label: string }> = [
   { id: "all", label: "All" },
   { id: "mine", label: "Mine" },
   { id: "shared", label: "Shared with me" },
   { id: "curator", label: "From curators" },
+  { id: "courses", label: "Courses" },
 ];
 
 /** Format a list's total runtime as "11h 12m" or "48m" (empty when 0). */
@@ -83,6 +84,7 @@ export function filterListsBySource(
   filter: ListSourceFilter,
 ): CuratedList[] {
   if (filter === "all") return lists;
+  if (filter === "courses") return lists.filter((list) => list.list_kind === "course");
   return lists.filter((list) => String(list.source || "mine") === filter);
 }
 
@@ -132,4 +134,25 @@ export function listPreviewPosters(list: CuratedList): string[] {
       .slice(0, 3);
   }
   return [];
+}
+
+/** "2 of 5 watched" for a course card (empty for other lists or an empty course). */
+export function formatCourseProgress(list: Pick<CuratedList, "list_kind" | "item_count" | "watched_count">): string {
+  if (list.list_kind !== "course") return "";
+  const total = Number(list.item_count || 0);
+  if (!total) return "";
+  return `${Math.min(total, Number(list.watched_count || 0))} of ${total} watched`;
+}
+
+/** The course to offer on Explore: one already started with a playable next title. */
+export function pickCourseInProgress(lists: CuratedList[]): CuratedList | null {
+  const started = lists.filter(
+    (list) =>
+      list.list_kind === "course" &&
+      (Number(list.watched_count || 0) > 0 || Number(list.in_progress_count || 0) > 0) &&
+      Boolean(list.next_item?.rating_key) &&
+      list.next_item?.in_library !== false,
+  );
+  started.sort((a, b) => Number(b.updated_at || 0) - Number(a.updated_at || 0));
+  return started[0] || null;
 }
