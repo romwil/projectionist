@@ -148,18 +148,50 @@ test("wrong start is more than 2 s from the requested point", () => {
   assert.equal(isWrongStart({ expectedMs: 600000, actualMs: 601500 }), false);
 });
 
-test("two starts on the same session id give two first_frame claims", () => {
+test("a stale frame after Start over logs nothing; the real frame logs without wrong_start", () => {
   let t = 1000;
-  const gate = createFirstFrameGate(() => t);
-  t = 1500;
-  const first = gate.claim("s1", 1000, 600000);
-  assert.equal(first.ttffMs, 500);
-  assert.equal(gate.claim("s1", 1000, 600000), null);
+  const gate = createFirstFrameGate(() => t, 8000);
+  assert.ok(gate.claim("s1", 1000, 600000, 600000));
   t = 9000;
   gate.restart();
+  t = 9005;
+  assert.equal(gate.claim("s1", 1000, 0, 600000), null);
   t = 9400;
-  const second = gate.claim("s1", 1000, 0);
-  assert.equal(second.ttffMs, 400);
-  assert.equal(second.expectedMs, 0);
-  assert.equal(gate.claim("s1", 1000, 0), null);
+  const real = gate.claim("s1", 1000, 0, 300);
+  assert.equal(real.ttffMs, 400);
+  assert.equal(isWrongStart({ expectedMs: real.expectedMs, actualMs: 300 }), false);
+  assert.equal(gate.claim("s1", 1000, 0, 400), null);
+});
+
+test("a seeked after Start over lets the frame through", () => {
+  let t = 0;
+  const gate = createFirstFrameGate(() => t, 8000);
+  gate.restart();
+  assert.equal(gate.claim("s1", 0, 0, 500000), null);
+  gate.noteSeeked();
+  assert.ok(gate.claim("s1", 0, 0, 500000));
+});
+
+test("no seeked and no near-0 frame before the timeout logs the real position as wrong", () => {
+  let t = 0;
+  const gate = createFirstFrameGate(() => t, 8000);
+  gate.restart();
+  t = 7999;
+  assert.equal(gate.claim("s1", 0, 0, 500000), null);
+  t = 8000;
+  const late = gate.claim("s1", 0, 0, 500000);
+  assert.equal(late.ttffMs, 8000);
+  assert.equal(isWrongStart({ expectedMs: late.expectedMs, actualMs: 500000 }), true);
+});
+
+test("after a consumed Start over a new session id uses its own expected position and ttff base", () => {
+  let t = 0;
+  const gate = createFirstFrameGate(() => t, 8000);
+  gate.restart();
+  t = 100;
+  gate.claim("s1", 0, 0, 0);
+  t = 50_000;
+  const next = gate.claim("s2", 49_000, 600000, 600000);
+  assert.equal(next.expectedMs, 600000);
+  assert.equal(next.ttffMs, 1000);
 });

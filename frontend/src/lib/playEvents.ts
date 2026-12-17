@@ -216,27 +216,40 @@ export function createLatencyTracker(
 /**
  * One first_frame per start attempt. A Start over can reuse the session id, so the
  * attempt count (not the id alone) decides whether a new first_frame is due.
+ * The Start over override (expected 0, ttff from the press) belongs to that one claim.
  */
-export function createFirstFrameGate(now: () => number = Date.now) {
+export function createFirstFrameGate(now: () => number = Date.now, timeoutMs = 8000) {
   let generation = 0;
-  let pressAt = 0;
   let claimed = "";
+  let pending: { pressAt: number; seeked: boolean } | null = null;
   return {
-    /** Start over pressed: the next frame on this session is a new attempt. */
+    /** Start over pressed: the next real frame on this session is a new attempt. */
     restart() {
       generation += 1;
-      pressAt = now();
+      pending = { pressAt: now(), seeked: false };
     },
-    /** Null if this attempt already logged its frame; else ttff and the expected position rule. */
-    claim(sessionId: string, sinceMs: number, expectedMs: number) {
+    /** A seeked after the press means the restart took effect. */
+    noteSeeked() {
+      if (pending) pending.seeked = true;
+    },
+    /**
+     * Null when this attempt already logged, or (after a Start over) the frame is still the
+     * old picture. Otherwise the ttff and the position this start was asked for.
+     */
+    claim(sessionId: string, sinceMs: number, expectedMs: number, positionMs = 0) {
       const key = `${sessionId}#${generation}`;
       if (claimed === key) return null;
+      if (pending) {
+        const waited = now() - pending.pressAt;
+        const landed = pending.seeked || Math.abs(positionMs) <= WRONG_START_TOLERANCE_MS;
+        if (!landed && waited < timeoutMs) return null;
+        const ttffMs = Math.max(0, now() - pending.pressAt);
+        pending = null;
+        claimed = key;
+        return { ttffMs, expectedMs: 0 };
+      }
       claimed = key;
-      const base = generation > 0 && pressAt ? pressAt : sinceMs;
-      return {
-        ttffMs: base ? Math.max(0, now() - base) : null,
-        expectedMs: generation > 0 ? 0 : expectedMs,
-      };
+      return { ttffMs: sinceMs ? Math.max(0, now() - sinceMs) : null, expectedMs };
     },
   };
 }

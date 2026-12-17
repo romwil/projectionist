@@ -334,7 +334,7 @@ export default function LibraryPlayer({
   // Player log (play_events). Best effort: it never changes what the player does.
   const playLogRef = useRef<PlayEventLog | null>(null);
   const playMeterRef = useRef<ReturnType<typeof createPlayedMeter> | null>(null);
-  const playFrameGateRef = useRef(createFirstFrameGate());
+  const playFrameGateRef = useRef(createFirstFrameGate(Date.now, SEEK_PICTURE_TIMEOUT_MS));
   const [status, setStatus] = useState("idle");
   const [error, setError] = useState("");
   const [autoQuality, setAutoQuality] = useState<boolean>(() =>
@@ -1502,7 +1502,10 @@ export default function LibraryPlayer({
       meter?.paused();
       tracker.seeking();
     });
-    const onSeeked = safe(() => tracker.seeked());
+    const onSeeked = safe(() => {
+      playFrameGateRef.current.noteSeeked();
+      tracker.seeked();
+    });
     if (!videoEl.paused && !videoEl.ended && videoEl.readyState > 2) meter?.playing();
     videoEl.addEventListener("playing", onPlaying);
     videoEl.addEventListener("waiting", onWaiting);
@@ -1538,6 +1541,7 @@ export default function LibraryPlayer({
           sid,
           waitSinceRef.current,
           Number(current.view_offset_ms) || 0,
+          actualMs,
         );
         if (!claim) return;
         const ttff = claim.ttffMs;
