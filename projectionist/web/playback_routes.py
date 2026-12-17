@@ -83,6 +83,8 @@ class PlaybackStartPayload(BaseModel):
     # The same browser profile an engine session accepts. When it can play the
     # picture, the library path asks Plex for a direct stream.
     profile: Any = None
+    # The engine session this play replaces (the web's fallback), so one play is counted.
+    parent_session_id: Optional[str] = Field(default=None, max_length=128)
 
 
 def _record_play_start(rating_key: str, rec: Optional[str], user: Any) -> None:
@@ -101,6 +103,38 @@ def _record_play_start(rating_key: str, rec: Optional[str], user: Any) -> None:
         )
     except Exception:  # noqa: BLE001
         logger.debug("play_start telemetry skipped", exc_info=True)
+
+
+def _owned_engine_parent(db: Any, user, parent_session_id: Optional[str]) -> Optional[str]:
+    """The parent id only if it names one of the caller's engine sessions; else None, silently.
+
+    The web stops the engine session before it starts the library one, so a live engine
+    session is not required: an engine session the server logged for this caller counts.
+    """
+    parent = str(parent_session_id or "").strip()
+    user_id = str(getattr(user, "id", "") or "")
+    if not parent or not user_id:
+        return None
+    try:
+        from projectionist.engine.session import get_engine_session
+
+        get_engine_session(parent, user_id=user_id)
+        return parent
+    except PlaybackError:
+        pass
+    except Exception:  # noqa: BLE001
+        return None
+    try:
+        with db.connect() as conn:
+            rows = conn.execute(
+                "SELECT DISTINCT user_id FROM play_events WHERE session_id = ? AND path = 'engine'",
+                (parent,),
+            ).fetchall()
+        owners = {str(row["user_id"]) for row in rows}
+        return parent if owners == {user_id} else None
+    except Exception:  # noqa: BLE001
+        logger.debug("parent session check skipped", exc_info=True)
+        return None
 
 
 class PlaybackSeekPayload(BaseModel):
@@ -148,6 +182,7 @@ def library_playback_start(
             user=user,
             start_over=bool(payload.start_over),
             profile=payload.profile,
+            parent_session_id=_owned_engine_parent(_db(), user, payload.parent_session_id),
         )
         _record_play_start(key, payload.rec, user)
         try:

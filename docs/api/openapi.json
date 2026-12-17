@@ -1012,6 +1012,18 @@
       },
       "PlaybackStartPayload": {
         "properties": {
+          "parent_session_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Session Id"
+          },
           "profile": {
             "title": "Profile"
           },

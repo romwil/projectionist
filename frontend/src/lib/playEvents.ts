@@ -1,0 +1,214 @@
+/** Player log: what only the web player sees, sent to POST /api/playback/events. */
+
+export type PlayEventKind =
+  | "open"
+  | "first_frame"
+  | "seek"
+  | "stall"
+  | "fallback"
+  | "quality"
+  | "error"
+  | "stop";
+
+export type PlayEventDetail = Record<string, string | number | boolean>;
+
+export interface PlayEvent {
+  event_id: string;
+  session_id: string;
+  client: string;
+  profile_id: string;
+  rating_key: string;
+  path: "engine" | "plex";
+  kind: PlayEventKind;
+  at: number;
+  value_ms: number | null;
+  detail: PlayEventDetail;
+}
+
+export const PLAY_EVENT_FLUSH_MS = 15_000;
+export const PLAY_EVENT_FLUSH_AT = 20;
+export const PLAY_EVENT_MAX_PER_CALL = 50;
+export const STALL_MIN_MS = 250;
+export const WRONG_START_TOLERANCE_MS = 2000;
+
+function eventId(): string {
+  const c: any = (globalThis as any).crypto;
+  if (c?.randomUUID) return c.randomUUID();
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+/** A first frame is wrong when it is not within 2 s of where the play was asked to start. */
+export function isWrongStart({ expectedMs, actualMs }: { expectedMs: number; actualMs: number }) {
+  return Math.abs((Number(actualMs) || 0) - (Number(expectedMs) || 0)) > WRONG_START_TOLERANCE_MS;
+}
+
+export interface PlayEventLogOptions {
+  sessionId: string;
+  ratingKey: string;
+  path: "engine" | "plex";
+  profileId?: string;
+  client?: string;
+  post: (events: PlayEvent[]) => Promise<unknown>;
+  now?: () => number;
+  /** Sends to the server while the page is going away; returns false if refused. */
+  beacon?: ((events: PlayEvent[]) => boolean) | null;
+  /** Page events and timers; omit in tests that do not need them. */
+  win?: {
+    addEventListener: (name: string, fn: (e: any) => void) => void;
+    removeEventListener: (name: string, fn: (e: any) => void) => void;
+  } | null;
+  /** Extra detail for the final stop event (played_ms). */
+  stopDetail?: () => PlayEventDetail;
+  flushEveryMs?: number;
+  flushAt?: number;
+}
+
+export interface PlayEventLog {
+  mark: (kind: PlayEventKind, valueMs?: number | null, detail?: PlayEventDetail) => void;
+  stop: (detail?: PlayEventDetail) => void;
+  flush: () => void;
+  close: () => void;
+}
+
+/** Buffers events and sends them in batches. It never throws and never retries. */
+export function createPlayEventLog(opts: PlayEventLogOptions): PlayEventLog {
+  const now = opts.now || Date.now;
+  const flushAt = opts.flushAt || PLAY_EVENT_FLUSH_AT;
+  let buffer: PlayEvent[] = [];
+  let stopped = false;
+  let closed = false;
+  let timer: any = null;
+
+  const take = () => {
+    const out = buffer;
+    buffer = [];
+    return out;
+  };
+
+  const send = (events: PlayEvent[], viaBeacon = false) => {
+    for (let i = 0; i < events.length; i += PLAY_EVENT_MAX_PER_CALL) {
+      const chunk = events.slice(i, i + PLAY_EVENT_MAX_PER_CALL);
+      try {
+        if (viaBeacon && opts.beacon) {
+          if (opts.beacon(chunk)) continue;
+        }
+        Promise.resolve(opts.post(chunk)).catch(() => {
+          // Dropped on purpose: the log must never disturb playback.
+        });
+      } catch {
+        // Same: a failing send is dropped.
+      }
+    }
+  };
+
+  const flush = () => {
+    if (buffer.length) send(take());
+  };
+
+  const mark: PlayEventLog["mark"] = (kind, valueMs = null, detail = {}) => {
+    if (closed) return;
+    try {
+      const value = valueMs == null || !Number.isFinite(Number(valueMs)) ? null : Math.max(0, Math.round(Number(valueMs)));
+      buffer.push({
+        event_id: eventId(),
+        session_id: opts.sessionId,
+        client: opts.client || "web",
+        profile_id: opts.profileId || "",
+        rating_key: opts.ratingKey || "",
+        path: opts.path,
+        kind,
+        at: now() / 1000,
+        value_ms: value,
+        detail: { ...detail },
+      });
+      if (buffer.length >= flushAt) flush();
+    } catch {
+      // never throw
+    }
+  };
+
+  const stop: PlayEventLog["stop"] = (detail = {}) => {
+    if (stopped || closed) return;
+    stopped = true;
+    let extra: PlayEventDetail = {};
+    try {
+      extra = opts.stopDetail ? opts.stopDetail() : {};
+    } catch {
+      extra = {};
+    }
+    mark("stop", null, { ...extra, ...detail });
+  };
+
+  const onPageHide = (event: any) => {
+    // A persisted pagehide (iPad lock, bfcache) keeps the session; only a real exit is a stop.
+    if (!event?.persisted) stop();
+    if (buffer.length) send(take(), true);
+  };
+
+  if (opts.win) {
+    opts.win.addEventListener("pagehide", onPageHide);
+    timer = setInterval(flush, opts.flushEveryMs || PLAY_EVENT_FLUSH_MS);
+  }
+
+  const close = () => {
+    if (closed) return;
+    stop();
+    flush();
+    closed = true;
+    if (timer) clearInterval(timer);
+    opts.win?.removeEventListener("pagehide", onPageHide);
+  };
+
+  return { mark, stop, flush, close };
+}
+
+/** Wall-clock time the picture was actually playing (not the playhead position). */
+export function createPlayedMeter(now: () => number = Date.now) {
+  let since: number | null = null;
+  let total = 0;
+  return {
+    playing() {
+      if (since == null) since = now();
+    },
+    paused() {
+      if (since != null) {
+        total += Math.max(0, now() - since);
+        since = null;
+      }
+    },
+    playedMs() {
+      return Math.round(total + (since != null ? Math.max(0, now() - since) : 0));
+    },
+  };
+}
+
+/** Turns video element events into seek latency and stall length marks. */
+export function createLatencyTracker(
+  log: Pick<PlayEventLog, "mark">,
+  now: () => number = Date.now,
+) {
+  let seekingAt: number | null = null;
+  let waitingAt: number | null = null;
+  return {
+    seeking() {
+      seekingAt = now();
+      waitingAt = null;
+    },
+    seeked() {
+      if (seekingAt == null) return;
+      log.mark("seek", now() - seekingAt);
+      seekingAt = null;
+    },
+    waiting() {
+      // The buffer running dry while a seek is pending is part of the seek, not a stall.
+      if (seekingAt != null || waitingAt != null) return;
+      waitingAt = now();
+    },
+    playing() {
+      if (waitingAt == null) return;
+      const length = now() - waitingAt;
+      waitingAt = null;
+      if (length >= STALL_MIN_MS) log.mark("stall", length);
+    },
+  };
+}
