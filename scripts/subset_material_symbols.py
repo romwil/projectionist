@@ -71,6 +71,7 @@ ICONS = sorted(
         "delete",
         "description",
         "download",
+        "edit",
         "edit_note",
         "expand_less",
         "expand_more",

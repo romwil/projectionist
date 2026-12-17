@@ -333,6 +333,8 @@ def insert_block(
     source_ids: Sequence[str] = (),
     position: Optional[int] = None,
     block_id: Optional[str] = None,
+    label: str = "",
+    feature_source_id: str = "",
 ) -> str:
     bid = block_id or new_id()
     if position is None:
@@ -343,10 +345,15 @@ def insert_block(
         position = int(row[0] or 0) if row else 0
     conn.execute(
         """
-        INSERT INTO live_blocks (id, channel_id, days, start_min, end_min, pattern, source_ids_json, position)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO live_blocks (
+            id, channel_id, days, start_min, end_min, pattern, source_ids_json, position, label, feature_source_id
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
-        (bid, channel_id, days, int(start_min), int(end_min), pattern, dumps(list(source_ids)), int(position)),
+        (
+            bid, channel_id, days, int(start_min), int(end_min), pattern, dumps(list(source_ids)), int(position),
+            label, feature_source_id or "",
+        ),
     )
     return bid
 
@@ -354,7 +361,7 @@ def insert_block(
 def update_block(conn: sqlite3.Connection, channel_id: str, block_id: str, fields: Mapping[str, Any]) -> None:
     sets: List[str] = []
     params: List[Any] = []
-    for key in ("days", "start_min", "end_min", "pattern", "position"):
+    for key in ("days", "start_min", "end_min", "pattern", "position", "label", "feature_source_id"):
         if key in fields:
             sets.append(f"{key} = ?")
             params.append(fields[key])

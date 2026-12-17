@@ -325,6 +325,8 @@ class MaterialiserTests(StudioFixture):
             for block in blocks:
                 block = dict(block)
                 block["source_ids"] = [made[i] for i in block.get("source_ids", [])]
+                if isinstance(block.get("feature_source_id"), int):
+                    block["feature_source_id"] = made[block["feature_source_id"]]
                 store.insert_block(conn, cid, **block)
         self._source_ids = made
         return cid
@@ -445,6 +447,29 @@ class MaterialiserTests(StudioFixture):
         self.assertEqual(opener[0]["why"], "Friday feature")
         morning = [a for a in airings if a["kind"] == "content" and ANCHOR_MS + HOUR_MS <= a["starts_at_ms"] < ANCHOR_MS + 5 * HOUR_MS]
         self.assertTrue(morning and all(a["rating_key"].startswith("show-a") for a in morning))
+
+    def test_a_feature_source_opens_the_block_then_the_block_pool_plays(self) -> None:
+        cid = self._studio_channel(
+            sources=[
+                {"kind": "show", "ref": "show-a", "label": "Show A", "rules": {"order": "in_order"}},
+                {"kind": "filter", "ref": "", "label": "Movies", "rules": {"order": "shuffle", "media_scope": "movies", "filters": {"genres": ["Drama"]}}},
+            ],
+            blocks=[
+                {
+                    "days": "0000100", "start_min": 20 * 60, "end_min": 23 * 60, "pattern": "feature",
+                    "source_ids": [0], "feature_source_id": 1, "label": "Friday Feature",
+                },
+            ],
+        )
+        show_id, movies_id = self._source_ids
+        self._build(cid, ANCHOR_MS, horizon_days=7)
+        airings = self._airings(cid, ANCHOR_MS, ANCHOR_MS + 7 * DAY_MS)
+        friday_8pm = ANCHOR_MS - 6 * HOUR_MS + 4 * DAY_MS + 20 * HOUR_MS
+        block = [a for a in airings if a["kind"] == "content" and friday_8pm <= a["starts_at_ms"] < friday_8pm + 3 * HOUR_MS]
+        self.assertEqual(block[0]["starts_at_ms"], friday_8pm)
+        self.assertEqual(block[0]["source_id"], movies_id)
+        self.assertEqual(block[0]["media_type"], "movie")
+        self.assertTrue(len(block) > 1 and all(a["source_id"] == show_id for a in block[1:]), block)
 
     def test_six_hour_freeze_and_pins_survive_a_rebuild(self) -> None:
         cid = self._studio_channel(

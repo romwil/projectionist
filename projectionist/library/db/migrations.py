@@ -767,6 +767,16 @@ def _play_events(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
     )
 
 
+def _live_block_labels(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Live Studio blocks get a name and an optional feature source (phase 2 Schedule)."""
+    del db
+    columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(live_blocks)")}
+    if "label" not in columns:
+        conn.execute("ALTER TABLE live_blocks ADD COLUMN label TEXT NOT NULL DEFAULT ''")
+    if "feature_source_id" not in columns:
+        conn.execute("ALTER TABLE live_blocks ADD COLUMN feature_source_id TEXT NOT NULL DEFAULT ''")
+
+
 def _notification_new_episode_kind(
     db: "SchemaMigrationsMixin", conn: sqlite3.Connection
 ) -> None:
@@ -1177,6 +1187,7 @@ def _build_migrations() -> List[Migration]:
         (90, "curated_list_item_modules", _curated_list_item_modules),
         (91, "live_studio", _live_studio),
         (92, "play_events", _play_events),
+        (93, "live_block_labels", _live_block_labels),
     ]
 
 

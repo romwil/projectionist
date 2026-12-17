@@ -180,6 +180,9 @@ class BlockIn(BaseModel):
     pattern: Literal["mix", "marathon", "pairs", "feature"] = "mix"
     source_ids: List[str] = Field(default_factory=list, max_length=50)
     position: Optional[int] = Field(default=None, ge=0)
+    label: str = Field(default="", max_length=60)
+    # Feature pattern: the opening movie comes from this source; the rest of the block from source_ids.
+    feature_source_id: str = Field(default="", max_length=64)
 
 
 class BlockPatch(BaseModel):
@@ -189,14 +192,19 @@ class BlockPatch(BaseModel):
     pattern: Optional[Literal["mix", "marathon", "pairs", "feature"]] = None
     source_ids: Optional[List[str]] = Field(default=None, max_length=50)
     position: Optional[int] = Field(default=None, ge=0)
+    label: Optional[str] = Field(default=None, max_length=60)
+    feature_source_id: Optional[str] = Field(default=None, max_length=64)
 
 
-def _check_block(conn, channel_id: str, start_min: int, end_min: int, source_ids: List[str]) -> None:
+def _check_block(
+    conn, channel_id: str, start_min: int, end_min: int, source_ids: List[str], feature_source_id: str = ""
+) -> None:
     if start_min == end_min % 1440:
         raise HTTPException(status_code=400, detail="A block needs a start and a different end.")
-    if source_ids:
+    wanted = list(source_ids) + ([feature_source_id] if feature_source_id else [])
+    if wanted:
         known = {s["id"] for s in store.list_sources(conn, channel_id)}
-        unknown = [s for s in source_ids if s not in known]
+        unknown = [s for s in wanted if s not in known]
         if unknown:
             raise HTTPException(status_code=400, detail="A block can only use this channel's sources.")
 
@@ -512,7 +520,8 @@ def studio_duplicate(channel_id: str, user=Depends(require_role("owner"))) -> Di
             store.insert_block(
                 conn, cid, days=block["days"], start_min=block["start_min"], end_min=block["end_min"],
                 pattern=block["pattern"], source_ids=[mapping[s] for s in block["source_ids"] if s in mapping],
-                position=block["position"],
+                position=block["position"], label=block.get("label") or "",
+                feature_source_id=mapping.get(block.get("feature_source_id") or "", ""),
             )
     audit(db, "live_studio.channel_duplicate", actor_id=user.id, target_id=cid, from_id=channel_id)
     return {"id": cid, "number": number, "enabled": False, "job": _rebuild_later(settings, cid)}
@@ -723,10 +732,13 @@ def studio_add_block(channel_id: str, payload: BlockIn, user=Depends(require_rol
     db = _db()
     with store.connect(settings, db=db) as conn:
         _channel_or_404(conn, channel_id)
-        _check_block(conn, channel_id, payload.start_min, payload.end_min, payload.source_ids)
+        _check_block(
+            conn, channel_id, payload.start_min, payload.end_min, payload.source_ids, payload.feature_source_id
+        )
         bid = store.insert_block(
             conn, channel_id, days=payload.days, start_min=payload.start_min, end_min=payload.end_min,
             pattern=payload.pattern, source_ids=payload.source_ids, position=payload.position,
+            label=payload.label.strip(), feature_source_id=payload.feature_source_id,
         )
     audit(db, "live_studio.block_add", actor_id=user.id, target_id=channel_id)
     return {"id": bid, "job": _rebuild_later(settings, channel_id)}
@@ -744,8 +756,13 @@ def studio_patch_block(
         if block is None:
             raise HTTPException(status_code=404, detail="No such block.")
         fields = {k: v for k, v in payload.model_dump().items() if k in payload.model_fields_set and v is not None}
+        if "label" in fields:
+            fields["label"] = str(fields["label"]).strip()
         merged = {**block, **fields}
-        _check_block(conn, channel_id, int(merged["start_min"]), int(merged["end_min"]), list(merged["source_ids"]))
+        _check_block(
+            conn, channel_id, int(merged["start_min"]), int(merged["end_min"]), list(merged["source_ids"]),
+            str(merged.get("feature_source_id") or ""),
+        )
         store.update_block(conn, channel_id, block_id, fields)
     audit(db, "live_studio.block_update", actor_id=user.id, target_id=channel_id)
     return {"ok": True, "job": _rebuild_later(settings, channel_id)}

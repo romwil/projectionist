@@ -264,6 +264,7 @@ class Window:
     pattern: str
     source_ids: List[str]
     label: str = ""
+    feature_source_id: str = ""
 
 
 def _local_ms(day: date, minute: int, tz: tzinfo) -> int:
@@ -321,6 +322,8 @@ def block_windows(
                         block_id=str(block.get("id") or ""),
                         pattern=str(block.get("pattern") or "mix"),
                         source_ids=[str(s) for s in block.get("source_ids") or []],
+                        label=str(block.get("label") or ""),
+                        feature_source_id=str(block.get("feature_source_id") or ""),
                     )
                 )
             day += timedelta(days=1)
@@ -469,6 +472,9 @@ def plan(
         if pattern == "feature" and window is not None and (window.block_id, window.start) not in features_done:
             feature = True
             ordered = sorted(pool, key=lambda s: -s.weight)
+            lead = next((s for s in usable if s.id == window.feature_source_id), None)
+            if lead is not None:
+                ordered = [lead] + [s for s in ordered if s is not lead]
         elif pattern == "marathon":
             ordered = pool[:1]
         elif pattern == "pairs":

@@ -11,6 +11,7 @@ import { shortDate } from "../../../lib/liveStudio";
 import { toast } from "../../../lib/toast";
 import StudioLogo from "./StudioLogo";
 import StudioPool from "./StudioPool";
+import StudioSchedule from "./StudioSchedule";
 import StudioPreview from "./StudioPreview";
 import {
   StudioContext,
@@ -19,7 +20,10 @@ import {
   type StudioContextValue,
 } from "./studioContext";
 
-export const STUDIO_TABS = [{ id: "pool", label: "Pool" }] as const;
+export const STUDIO_TABS = [
+  { id: "pool", label: "Pool" },
+  { id: "schedule", label: "Schedule" },
+] as const;
 
 export type StudioTabId = (typeof STUDIO_TABS)[number]["id"];
 
@@ -213,6 +217,7 @@ export default function LiveStudioPage() {
           </nav>
           <div className="lst-body" data-testid={`lst-body-${activeTab}`}>
             {activeTab === "pool" ? <StudioPool /> : null}
+            {activeTab === "schedule" ? <StudioSchedule /> : null}
           </div>
         </div>
         <StudioPreview />

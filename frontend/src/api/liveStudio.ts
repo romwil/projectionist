@@ -241,6 +241,13 @@ export type StudioBlock = {
   pattern: StudioPattern;
   source_ids: string[];
   position: number;
+  label: string;
+  /** Feature pattern: the opening movie's source ("" = the block's sources). */
+  feature_source_id: string;
+};
+
+export type StudioBlockInput = Omit<StudioBlock, "id" | "channel_id" | "position"> & {
+  position?: number;
 };
 
 export type StudioSpecial = {
@@ -352,7 +359,7 @@ export function studioPickerShows(
 export type StudioPreviewEdits = {
   channel?: StudioChannelPatch;
   sources?: StudioSourceInput[];
-  blocks?: Omit<StudioBlock, "id" | "channel_id" | "position">[];
+  blocks?: StudioBlockInput[];
   hours?: number;
 };
 
@@ -362,4 +369,26 @@ export function previewStudioChannel(
   signal?: AbortSignal,
 ): Promise<{ airings: StudioAiring[]; hours: number }> {
   return api(`${ch(id)}/preview`, { method: "POST", body: JSON.stringify(edits), signal });
+}
+
+export function addStudioBlock(
+  id: string,
+  block: StudioBlockInput,
+): Promise<{ id: string; job: StudioJob }> {
+  return api(`${ch(id)}/blocks`, { method: "POST", body: JSON.stringify(block) });
+}
+
+export function patchStudioBlock(
+  id: string,
+  blockId: string,
+  patch: Partial<StudioBlockInput>,
+): Promise<{ ok: boolean }> {
+  return api(`${ch(id)}/blocks/${encodeURIComponent(blockId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(patch),
+  });
+}
+
+export function deleteStudioBlock(id: string, blockId: string): Promise<{ ok: boolean }> {
+  return api(`${ch(id)}/blocks/${encodeURIComponent(blockId)}`, { method: "DELETE" });
 }

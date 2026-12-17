@@ -217,6 +217,18 @@ class LiveStudioApiTests(unittest.TestCase):
         )
         self.assertEqual(block.status_code, 200, block.text)
         self._wait(cid)
+        bad_feature = self.client.patch(
+            f"/api/admin/live-studio/channels/{cid}/blocks/{block.json()['id']}", json={"feature_source_id": "nope"}
+        )
+        self.assertEqual(bad_feature.status_code, 400)
+        named = self.client.patch(
+            f"/api/admin/live-studio/channels/{cid}/blocks/{block.json()['id']}",
+            json={"label": "  Friday Feature ", "feature_source_id": movies},
+        )
+        self.assertEqual(named.status_code, 200, named.text)
+        listed = self.client.get(f"/api/admin/live-studio/channels/{cid}/blocks").json()["blocks"]
+        self.assertEqual((listed[0]["label"], listed[0]["feature_source_id"]), ("Friday Feature", movies))
+        self._wait(cid)
         self.assertEqual(
             self.client.patch(f"/api/admin/live-studio/channels/{cid}/sources/{movies}", json={"weight": "low"}).status_code,
             200,

@@ -1,0 +1,416 @@
+/* Live Studio · Schedule (design/boards/live-studio/schedule.html). Prefix: lss-. */
+
+.lss-phone {
+  display: none;
+}
+.lss-gridwrap {
+  margin-top: 14px;
+}
+.lss-grid {
+  position: relative;
+  user-select: none;
+  touch-action: none;
+}
+.lss-hour {
+  position: absolute;
+  top: 0;
+  font-size: 10px;
+  transform: translateX(-50%);
+}
+.lss-vline {
+  position: absolute;
+  top: 18px;
+  width: 1px;
+  background: color-mix(in srgb, var(--pj-line) 45%, transparent);
+  pointer-events: none;
+}
+.lss-vline.is-major {
+  background: var(--pj-line);
+}
+.lss-dayrow {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--pj-line);
+}
+.lss-dayrow:last-of-type {
+  border-bottom: 1px solid var(--pj-line);
+}
+.lss-dayname {
+  position: absolute;
+  left: 0;
+  top: 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--pj-text2);
+}
+.lss-dayname.is-today {
+  color: var(--pj-text);
+}
+.lss-lane {
+  position: absolute;
+  left: 52px;
+  right: 0;
+  top: 5px;
+  bottom: 5px;
+  border-radius: 4px;
+  cursor: crosshair;
+  background: repeating-linear-gradient(
+    135deg,
+    var(--pj-s1) 0 6px,
+    color-mix(in srgb, var(--pj-s2) 70%, var(--pj-s1)) 6px 12px
+  );
+}
+.lss-block {
+  position: absolute;
+  border: 0;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+  padding: 3px 7px;
+  overflow: hidden;
+  color: var(--pj-text);
+  text-align: left;
+  font: inherit;
+  display: flex;
+  flex-direction: column;
+  cursor: pointer;
+  z-index: 1;
+}
+.lss-block b {
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.lss-block span {
+  font-size: 10px;
+  opacity: 0.85;
+  white-space: nowrap;
+}
+.lss-block:hover,
+.lss-block:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--pj-text2);
+  outline: none;
+}
+.lss-block--editing,
+.lss-block--drawing {
+  box-shadow: inset 0 0 0 2px var(--pj-accent);
+  cursor: default;
+  z-index: 2;
+  justify-content: center;
+}
+.lss-block--drawing {
+  background: color-mix(in srgb, var(--pj-accent) 22%, var(--pj-s2));
+}
+.lss-block--editing span,
+.lss-block--drawing span {
+  font-size: 11px;
+  opacity: 1;
+}
+.lss-now {
+  position: absolute;
+  width: 2px;
+  background: var(--pj-live);
+  z-index: 3;
+  pointer-events: none;
+}
+.lss-pop {
+  position: absolute;
+  z-index: 5;
+}
+.lss-legend {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  font-size: 12px;
+  margin-top: 4px;
+}
+.lss-legend span {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.lss-legend-end {
+  margin-left: auto;
+}
+.lss-swatch {
+  width: 14px;
+  height: 10px;
+  border-radius: 2px;
+  display: inline-block;
+}
+.lss-swatch--mix {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--pj-s1) 0 3px,
+    color-mix(in srgb, var(--pj-s2) 70%, var(--pj-s1)) 3px 6px
+  );
+  box-shadow: inset 0 0 0 1px var(--pj-line);
+}
+.lss-swatch--now {
+  width: 2px;
+  background: var(--pj-live);
+}
+
+/* The block editor */
+.lss-editor {
+  width: 330px;
+  background: var(--pj-s2);
+  border-radius: var(--pj-r3);
+  box-shadow:
+    0 16px 40px rgba(0, 0, 0, 0.55),
+    inset 0 0 0 1px var(--pj-line);
+  padding: 14px 16px;
+  display: grid;
+  gap: 8px;
+  color: var(--pj-text);
+  cursor: default;
+}
+.lss-editor-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lss-editor-name {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: 0;
+  color: var(--pj-text);
+  font: inherit;
+  font-weight: 700;
+  font-size: 15px;
+  padding: 4px 0;
+  border-bottom: 1px solid transparent;
+}
+.lss-editor-name:focus {
+  outline: none;
+  border-bottom-color: var(--pj-accent);
+}
+.lss-editor .lst-eyebrow {
+  margin-top: 4px;
+}
+.lss-days {
+  display: flex;
+  gap: 4px;
+}
+.lss-days .lsp-chip {
+  flex: 1;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+}
+.lss-times {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.lss-times .lst-inp {
+  flex: 1;
+}
+.lss-hint {
+  margin: 0;
+  font-size: 12px;
+}
+.lss-pick {
+  display: grid;
+  gap: 6px;
+}
+.lss-field {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+}
+.lss-dup {
+  display: grid;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--pj-line);
+}
+.lss-dup .btn {
+  justify-self: start;
+}
+.lss-editor-foot {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 6px;
+}
+.lss-done {
+  margin-left: auto;
+}
+
+/* The block list */
+.lss-list {
+  margin-top: 16px;
+  background: var(--pj-s1);
+  border-radius: var(--pj-r3);
+  box-shadow: inset 0 0 0 1px var(--pj-line);
+}
+.lss-list-empty {
+  padding: 14px 18px;
+  margin: 0;
+}
+.lss-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--pj-line);
+  font-size: 13px;
+}
+.lss-row:first-child {
+  border-top: 0;
+}
+.lss-row-name {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--pj-text);
+  cursor: pointer;
+  width: 170px;
+  text-align: left;
+}
+.lss-row-name:hover {
+  text-decoration: underline;
+}
+.lss-row-days {
+  width: 90px;
+}
+.lss-row-time {
+  width: 140px;
+}
+.lss-row-src {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .lss-desk {
+    display: none;
+  }
+  .lss-phone {
+    display: block;
+    position: relative;
+  }
+  .lss-daychips {
+    display: flex;
+    gap: 4px;
+  }
+  .lss-daychips .lsp-chip {
+    flex: 1;
+    justify-content: center;
+    padding: 0;
+    cursor: pointer;
+  }
+  .lss-phone-h {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .lss-phone-h .lst-mut {
+    font-size: 12px;
+  }
+  .lss-day {
+    position: relative;
+    margin-top: 10px;
+    overflow: hidden;
+  }
+  .lss-day-line {
+    position: absolute;
+    left: 0;
+    right: 0;
+    border-top: 1px solid color-mix(in srgb, var(--pj-line) 40%, transparent);
+  }
+  .lss-day-line.is-major {
+    border-top-color: var(--pj-line);
+  }
+  .lss-day-line span {
+    font-size: 10px;
+    position: absolute;
+    left: 0;
+    top: 2px;
+  }
+  .lss-day-mix {
+    position: absolute;
+    left: 44px;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    border-radius: 6px;
+    opacity: 0.7;
+    background: repeating-linear-gradient(
+      135deg,
+      var(--pj-s1) 0 6px,
+      color-mix(in srgb, var(--pj-s2) 70%, var(--pj-s1)) 6px 12px
+    );
+  }
+  .lss-day-block {
+    position: absolute;
+    left: 44px;
+    right: 0;
+    border: 0;
+    border-radius: 6px;
+    padding: 8px 10px;
+    text-align: left;
+    color: var(--pj-text);
+    font: inherit;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    overflow: hidden;
+  }
+  .lss-day-block b {
+    font-size: 13px;
+  }
+  .lss-day-block span {
+    font-size: 11px;
+    opacity: 0.85;
+  }
+  .lss-fab {
+    position: fixed;
+    right: 20px;
+    bottom: 110px;
+    height: 44px;
+    border-radius: 22px;
+    padding: 0 18px;
+    z-index: 30;
+  }
+  .lss-sheet-wrap {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 50;
+    max-height: 85vh;
+    overflow: auto;
+  }
+  .lss-sheet-wrap .lss-editor {
+    width: 100%;
+    border-radius: 14px 14px 0 0;
+    padding-bottom: 24px;
+  }
+  .lss-list {
+    margin-bottom: 40px;
+  }
+  .lss-row {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+  }
+  .lss-row-name {
+    width: auto;
+    flex: 1;
+  }
+  .lss-row-days,
+  .lss-row-time {
+    width: auto;
+  }
+  .lss-row-src {
+    flex-basis: 100%;
+  }
+}

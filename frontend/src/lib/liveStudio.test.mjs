@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { describe, it, test } from "node:test";
 import {
   airingTitle,
   channelBlurb,
@@ -11,6 +11,7 @@ import {
   renumbered,
   tonightLine,
 } from "./liveStudio.ts";
+import * as L from "./liveStudio.ts";
 
 describe("liveStudio board helpers", () => {
   it("makes logo text from initials or the saved text", () => {
@@ -168,18 +169,26 @@ describe("liveStudio pool helpers", () => {
     assert.equal(hoursLabel(45), "45 m");
     assert.equal(runtimeLabel(88 * 60000), "1h 28m");
     assert.equal(runtimeLabel(48 * 60000), "48m");
-    assert.equal(matchLabel({ kind: "show", match_count: 36, match_minutes: 29 * 60 }), "36 episodes · 29 h");
-    assert.equal(matchLabel({ kind: "filter", match_count: 112, match_minutes: 171 * 60 }), "112 matches · 171 h");
+    assert.equal(
+      matchLabel({ kind: "show", match_count: 36, match_minutes: 29 * 60 }),
+      "36 episodes · 29 h",
+    );
+    assert.equal(
+      matchLabel({ kind: "filter", match_count: 112, match_minutes: 171 * 60 }),
+      "112 matches · 171 h",
+    );
     assert.equal(matchLabel({ kind: "list", match_count: 1, match_minutes: 90 }), "1 title · 2 h");
   });
 
   it("writes rule chips and season ranges", () => {
-    assert.deepEqual(sourceRuleChips({ kind: "show", rules: { order: "in_order" } }), ["In order, continuing"]);
-    assert.deepEqual(sourceRuleChips({ kind: "show", rules: {} }), ["Shuffle"]);
-    assert.deepEqual(sourceRuleChips({ kind: "filter", rules: { order: "shuffle", no_repeat_days: 30 } }), [
-      "Shuffle",
-      "Don't repeat 30 days",
+    assert.deepEqual(sourceRuleChips({ kind: "show", rules: { order: "in_order" } }), [
+      "In order, continuing",
     ]);
+    assert.deepEqual(sourceRuleChips({ kind: "show", rules: {} }), ["Shuffle"]);
+    assert.deepEqual(
+      sourceRuleChips({ kind: "filter", rules: { order: "shuffle", no_repeat_days: 30 } }),
+      ["Shuffle", "Don't repeat 30 days"],
+    );
     assert.deepEqual(sourceRuleChips({ kind: "list", rules: {} }, { order: "rotate" }), ["Rotate"]);
     assert.equal(seasonRangeLabel(1, 3, 5), "Seasons 1–3 of 5");
     assert.equal(seasonRangeLabel(undefined, undefined, 5), "All 5 seasons");
@@ -199,7 +208,11 @@ describe("liveStudio preview moments", () => {
   });
 
   it("finds on now, tonight at 8 and Saturday 9:00", () => {
-    const airings = [air(19, 1.25, "content", "now"), air(20.25, 0.25, "flex"), air(20.5, 2, "content", "eight")];
+    const airings = [
+      air(19, 1.25, "content", "now"),
+      air(20.25, 0.25, "flex"),
+      air(20.5, 2, "content", "eight"),
+    ];
     // Saturday 19 Dec, 9:00 = day 3 + 9 h.
     airings.push(air(3 * 24 + 8.5, 1, "content", "sat"));
     const moments = previewMoments(airings, now);
@@ -219,4 +232,55 @@ describe("liveStudio preview moments", () => {
     const late = new Date(2026, 11, 16, 23, 30).getTime();
     assert.equal(previewMoments([], late)[1].label, "Tomorrow at 8");
   });
+});
+
+test("schedule: day masks, ranges and segments", () => {
+  assert.equal(L.daysLabel("1111000"), "Mon–Thu");
+  assert.equal(L.daysLabel("0000100"), "Fri");
+  assert.equal(L.daysLabel("1111111"), "Every day");
+  assert.equal(L.daysLabel("1101011"), "Mon, Tue, Thu, Sat, Sun");
+  assert.equal(L.toggleDay("0000100", 0), "1000100");
+  assert.equal(L.minuteRangeLabel(1200, 1320), "8:00–10:00 pm");
+  assert.equal(L.minuteRangeLabel(480, 780), "8:00 am–1:00 pm");
+  assert.equal(L.minuteLabel(0), "12:00 am");
+  assert.equal(L.minuteToInput(1230), "20:30");
+  assert.equal(L.inputToMinute("20:30"), 1230);
+  assert.equal(L.inputToMinute("nope"), null);
+  assert.equal(L.snapMinutes(1207), 1200);
+  assert.equal(L.snapMinutes(1208), 1215);
+  // Sunday 10 pm to 2 am wraps into Monday.
+  assert.deepEqual(L.blockSegments({ days: "0000001", start_min: 1320, end_min: 120 }), [
+    { day: 6, start: 1320, end: 1440, continued: false },
+    { day: 0, start: 0, end: 120, continued: true },
+  ]);
+  assert.equal(L.blockMinutesPerDay({ start_min: 1320, end_min: 120 }), 240);
+  assert.equal(L.weekdayIndex(new Date(2026, 11, 20)), 6);
+});
+
+test("schedule: block names and source labels", () => {
+  const sources = [
+    { id: "a", label: "Noir films" },
+    { id: "b", label: "Show A" },
+    { id: "c", label: "Show B" },
+  ];
+  assert.equal(
+    L.blockSourcesLabel({ pattern: "mix", source_ids: [], feature_source_id: "" }, sources),
+    "Whole pool",
+  );
+  assert.equal(
+    L.blockSourcesLabel({ pattern: "feature", source_ids: [], feature_source_id: "a" }, sources),
+    "Noir films, then pool",
+  );
+  assert.equal(
+    L.blockSourcesLabel(
+      { pattern: "pairs", source_ids: ["b", "c"], feature_source_id: "" },
+      sources,
+    ),
+    "Show A & Show B",
+  );
+  assert.equal(L.blockName({ label: "", pattern: "marathon", days: "0000010" }), "Sat marathon");
+  assert.equal(
+    L.blockName({ label: "Friday Feature", pattern: "feature", days: "0000100" }),
+    "Friday Feature",
+  );
 });

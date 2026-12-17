@@ -3,6 +3,7 @@
  */
 import type {
   StudioAiring,
+  StudioBlock,
   StudioChannel,
   StudioHealth,
   StudioPattern,
@@ -402,4 +403,143 @@ export function previewMoments<A extends PreviewAiring>(airings: A[], now: numbe
     },
     { key: "saturday", label: "Saturday morning · 9:00", airing: contentAt(airings, saturday) },
   ];
+}
+
+// ── Schedule ──────────────────────────────────────────────────────────────
+
+export const DAY_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
+export const DAY_LONG = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+] as const;
+export const DAY_LETTER = ["M", "T", "W", "T", "F", "S", "S"] as const;
+
+export const PATTERN_HELP: Record<StudioPattern, string> = {
+  mix: "Plays the block's sources by share.",
+  marathon: "One show back to back, in order.",
+  pairs: "Two episodes of a show, then the next show.",
+  feature: "One movie at the block start, then the pool.",
+};
+
+/** Monday = 0, like the server's day mask. */
+export function weekdayIndex(date: Date): number {
+  return (date.getDay() + 6) % 7;
+}
+
+export function snapMinutes(minute: number, step = 15): number {
+  return Math.max(0, Math.min(1440, Math.round(minute / step) * step));
+}
+
+/** 1200 → "8:00 pm"; 0 and 1440 → "12:00 am". */
+export function minuteLabel(minute: number, withSuffix = true): string {
+  const m = ((minute % 1440) + 1440) % 1440;
+  const hour = Math.floor(m / 60);
+  const text = `${hour % 12 || 12}:${String(m % 60).padStart(2, "0")}`;
+  return withSuffix ? `${text} ${hour < 12 ? "am" : "pm"}` : text;
+}
+
+/** "8:00–10:00 pm", or "8:00 am–1:00 pm" across noon/midnight. */
+export function minuteRangeLabel(start: number, end: number): string {
+  const half = (m: number) => (((m % 1440) + 1440) % 1440 < 720 ? "am" : "pm");
+  if (half(start) === half(end)) return `${minuteLabel(start, false)}–${minuteLabel(end)}`;
+  return `${minuteLabel(start)}–${minuteLabel(end)}`;
+}
+
+/** "20:00" ↔ 1200, for <input type="time">. */
+export function minuteToInput(minute: number): string {
+  const m = ((minute % 1440) + 1440) % 1440;
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+}
+
+export function inputToMinute(value: string): number | null {
+  const m = /^(\d{1,2}):(\d{2})/.exec(value || "");
+  if (!m) return null;
+  const minute = Number(m[1]) * 60 + Number(m[2]);
+  return minute >= 0 && minute < 1440 ? minute : null;
+}
+
+/** "1111000" → "Mon–Thu"; "0000100" → "Fri"; "1111111" → "Every day". */
+export function daysLabel(days: string): string {
+  const mask = String(days || "")
+    .padEnd(7, "0")
+    .slice(0, 7);
+  if (mask === "1111111") return "Every day";
+  if (mask === "1111100") return "Weekdays";
+  if (mask === "0000011") return "Weekends";
+  if (!mask.includes("1")) return "No days";
+  const runs: string[] = [];
+  let i = 0;
+  while (i < 7) {
+    if (mask[i] !== "1") {
+      i += 1;
+      continue;
+    }
+    let j = i;
+    while (j + 1 < 7 && mask[j + 1] === "1") j += 1;
+    if (j - i >= 2) runs.push(`${DAY_SHORT[i]}–${DAY_SHORT[j]}`);
+    else for (let k = i; k <= j; k += 1) runs.push(DAY_SHORT[k]);
+    i = j + 1;
+  }
+  return runs.join(", ");
+}
+
+export function toggleDay(days: string, index: number): string {
+  const mask = String(days || "")
+    .padEnd(7, "0")
+    .slice(0, 7)
+    .split("");
+  mask[index] = mask[index] === "1" ? "0" : "1";
+  return mask.join("");
+}
+
+export type BlockSegment = { day: number; start: number; end: number; continued: boolean };
+
+/** Where a block sits in the week: one segment per day, split at midnight when it runs over. */
+export function blockSegments(
+  block: Pick<StudioBlock, "days" | "start_min" | "end_min">,
+): BlockSegment[] {
+  const mask = String(block.days || "").padEnd(7, "0");
+  const start = block.start_min;
+  const end = block.end_min;
+  const out: BlockSegment[] = [];
+  for (let day = 0; day < 7; day += 1) {
+    if (mask[day] !== "1") continue;
+    if (end > start) out.push({ day, start, end, continued: false });
+    else {
+      out.push({ day, start, end: 1440, continued: false });
+      if (end > 0) out.push({ day: (day + 1) % 7, start: 0, end, continued: true });
+    }
+  }
+  return out;
+}
+
+export function blockMinutesPerDay(block: Pick<StudioBlock, "start_min" | "end_min">): number {
+  return block.end_min > block.start_min
+    ? block.end_min - block.start_min
+    : 1440 - block.start_min + block.end_min;
+}
+
+/** "Whole pool", "Noir films", "Noir films, then pool", "Show A & Show B". */
+export function blockSourcesLabel(
+  block: Pick<StudioBlock, "pattern" | "source_ids" | "feature_source_id">,
+  sources: { id: string; label: string }[],
+): string {
+  const name = (id: string) => sources.find((s) => s.id === id)?.label || "A source";
+  const listed = block.source_ids.filter((id) => sources.some((s) => s.id === id)).map(name);
+  const rest = listed.length ? listed.join(block.pattern === "pairs" ? " & " : ", ") : "Whole pool";
+  if (block.pattern === "feature" && block.feature_source_id) {
+    return `${name(block.feature_source_id)}, then ${listed.length ? rest : "pool"}`;
+  }
+  return rest;
+}
+
+export function blockName(block: Pick<StudioBlock, "label" | "pattern" | "days">): string {
+  const label = String(block.label || "").trim();
+  if (label) return label;
+  return `${daysLabel(block.days)} ${PATTERN_LABEL[block.pattern].toLowerCase()}`;
 }
