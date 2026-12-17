@@ -1,0 +1,204 @@
+/**
+ * Live Studio owner API (`/api/admin/live-studio`, behind `features.live_studio`).
+ * Field names follow `projectionist/web/live_studio_routes.py`.
+ */
+import { api } from "./client";
+
+const BASE = "/admin/live-studio";
+
+export type StudioOrder = "in_order" | "rotate" | "shuffle" | "newest_first";
+export type StudioPattern = "mix" | "marathon" | "pairs" | "feature";
+export type StudioSourceKind =
+  "list" | "collection" | "show" | "filter" | "items" | "holiday" | "recently_added";
+export type StudioWeight = "low" | "normal" | "high";
+
+export type StudioRules = {
+  order?: StudioOrder;
+  no_repeat_days?: number;
+  skip_watched_days?: number;
+  youth_max_rating?: string;
+  pad_max_ms?: number;
+  rebuild_at?: string;
+  [key: string]: unknown;
+};
+
+export type StudioLook = {
+  colour?: number;
+  logo_text?: string;
+  station_ids?: boolean;
+  filler?: string[];
+  breaks?: "none" | "light" | "classic";
+  [key: string]: unknown;
+};
+
+export type StudioAiring = {
+  id: string;
+  starts_at_ms: number;
+  ends_at_ms: number;
+  kind: "content" | "flex" | "special";
+  rating_key: string | null;
+  title: string | null;
+  show_title: string | null;
+  season: number | null;
+  episode: number | null;
+  media_type: string | null;
+  content_rating: string | null;
+  year: number | null;
+  summary: string | null;
+  source_id: string | null;
+  block_id: string | null;
+  pinned: boolean;
+  why: string | null;
+  block_pattern?: StudioPattern | null;
+};
+
+export type StudioHealthNote = { tone: "warn" | "err"; text: string };
+
+export type StudioHealth = {
+  state: "ok" | "warn" | "off" | "empty";
+  label: string;
+  notes: StudioHealthNote[];
+  thinnest_day: { day: string; date: string; new_ms: number; day_ms: number; thin: boolean } | null;
+  repeats: {
+    airings: number;
+    repeats: number;
+    repeat_rate: number;
+    repeated_titles: number;
+    min_gap_days: number | null;
+  };
+  runtime: { fit: number; filler_min_per_hour: number };
+  checked_at_ms: number;
+};
+
+export type StudioJob = {
+  state?: string;
+  kind?: string;
+  error?: string | null;
+  [key: string]: unknown;
+};
+
+export type StudioChannel = {
+  id: string;
+  number: number;
+  name: string;
+  icon_url: string;
+  enabled: boolean;
+  youth_safe: boolean;
+  sort_order: number;
+  rules: StudioRules;
+  look: StudioLook;
+  source_count: number;
+  sources_brief: { kind: StudioSourceKind; label: string }[];
+  block_count: number;
+  block_patterns: StudioPattern[];
+  programme_until_ms: number;
+  on_now: StudioAiring | null;
+  up_next: StudioAiring | null;
+  tonight: StudioAiring | null;
+  health: StudioHealth;
+  job: StudioJob | null;
+};
+
+export type StudioBoardSummary = {
+  on_air: number;
+  total: number;
+  built_to_ms: number;
+  next_rebuild_at: string;
+  needs_a_look: StudioHealthNote[];
+};
+
+export type StudioChannelList = {
+  channels: StudioChannel[];
+  count: number;
+  board: StudioBoardSummary;
+};
+
+export function listStudioChannels(): Promise<StudioChannelList> {
+  return api<StudioChannelList>(`${BASE}/channels`);
+}
+
+export function importStudioChannels(): Promise<{
+  imported: unknown[];
+  skipped: unknown[];
+  built: number;
+}> {
+  return api(`${BASE}/import`, { method: "POST" });
+}
+
+export type StudioChannelCreate = {
+  name: string;
+  number?: number;
+  enabled?: boolean;
+  youth_safe?: boolean;
+  rules?: StudioRules;
+  look?: StudioLook;
+  sources?: StudioSourceInput[];
+};
+
+export function createStudioChannel(
+  body: StudioChannelCreate,
+): Promise<{ id: string; number: number; job: StudioJob }> {
+  return api(`${BASE}/channels`, { method: "POST", body: JSON.stringify(body) });
+}
+
+export type StudioChannelPatch = Partial<
+  Pick<StudioChannel, "name" | "number" | "icon_url" | "enabled" | "youth_safe" | "rules" | "look">
+>;
+
+export function patchStudioChannel(
+  id: string,
+  patch: StudioChannelPatch,
+): Promise<{ ok: boolean; job: StudioJob | null }> {
+  return api(`${BASE}/channels/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify(patch),
+  });
+}
+
+export function deleteStudioChannel(id: string): Promise<{ ok: boolean }> {
+  return api(`${BASE}/channels/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export function reorderStudioChannels(ids: string[], renumber = true): Promise<{ ok: boolean }> {
+  return api(`${BASE}/channels/reorder`, {
+    method: "POST",
+    body: JSON.stringify({ ids, renumber }),
+  });
+}
+
+export function duplicateStudioChannel(
+  id: string,
+): Promise<{ id: string; number: number; enabled: boolean; job: StudioJob }> {
+  return api(`${BASE}/channels/${encodeURIComponent(id)}/duplicate`, { method: "POST" });
+}
+
+export function rebuildStudioChannel(id: string): Promise<{ job: StudioJob }> {
+  return api(`${BASE}/channels/${encodeURIComponent(id)}/rebuild`, { method: "POST" });
+}
+
+export function rebuildAllStudioChannels(): Promise<{ started: string[]; busy: string[] }> {
+  return api(`${BASE}/rebuild-all`, { method: "POST" });
+}
+
+export function getStudioJob(id: string): Promise<StudioJob> {
+  return api(`${BASE}/channels/${encodeURIComponent(id)}/job`);
+}
+
+// ── Sources (Pool) ─────────────────────────────────────────────────────────
+
+export type StudioSourceInput = {
+  kind: StudioSourceKind;
+  ref?: string;
+  label?: string;
+  weight?: StudioWeight | number;
+  order?: StudioOrder;
+  media_scope?: "movies" | "tv" | "both";
+  filters?: Record<string, unknown>;
+  motif?: string;
+  rating_keys?: string[];
+  season_from?: number;
+  season_to?: number;
+  skip_specials?: boolean;
+  no_repeat_days?: number;
+  limit?: number;
+};

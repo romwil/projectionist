@@ -33,6 +33,19 @@ OUT = ROOT / "frontend/src/assets/fonts/material-symbols-outlined-subset.woff2"
 ICONS = sorted(
     {
         "add_circle",
+        # Live Studio (design/boards/live-studio)
+        "celebration",
+        "check_box",
+        "check_box_outline_blank",
+        "event",
+        "list",
+        "movie_filter",
+        "fiber_new",
+        "push_pin",
+        "refresh",
+        "swap_horiz",
+        "tune",
+        "upload",
         # Bell panel (design/specs/system.md §1)
         "person_add",
         "shield_person",

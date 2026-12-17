@@ -66,6 +66,13 @@
   --pj-glass: rgba(21, 17, 14, 0.58);
   --pj-glassline: rgba(255, 236, 214, 0.14);
   --pj-scrim: rgba(10, 8, 6, 0.72);
+  /* Live Studio source colours (blocks, pool rows, auto logos); design/boards/live-studio. */
+  --pj-src-1: #ff843d;
+  --pj-src-2: #5fb3a8;
+  --pj-src-3: #a98bd6;
+  --pj-src-4: #e0788f;
+  --pj-src-5: #d9b45a;
+  --pj-src-6: #7f9cc4;
 
   /* --- Shared layout + type scale --- */
   --sidebar-width: 280px;
@@ -187,6 +194,13 @@ html[data-theme="lights-down"] {
   --pj-glass: rgba(21, 17, 14, 0.58);
   --pj-glassline: rgba(255, 236, 214, 0.14);
   --pj-scrim: rgba(10, 8, 6, 0.72);
+  /* Live Studio source colours (blocks, pool rows, auto logos); design/boards/live-studio. */
+  --pj-src-1: #ff843d;
+  --pj-src-2: #5fb3a8;
+  --pj-src-3: #a98bd6;
+  --pj-src-4: #e0788f;
+  --pj-src-5: #d9b45a;
+  --pj-src-6: #7f9cc4;
 
   /* Legacy aliases */
   --bg: var(--pj-bg);
@@ -251,6 +265,13 @@ html[data-theme="lights-up"] {
   --pj-glass: rgba(255, 255, 255, 0.66);
   --pj-glassline: rgba(0, 0, 0, 0.08);
   --pj-scrim: rgba(20, 16, 12, 0.45);
+  /* Live Studio source colours, a step deeper to hold on the light room. */
+  --pj-src-1: #f26a1b;
+  --pj-src-2: #3f9a8e;
+  --pj-src-3: #8a6cc0;
+  --pj-src-4: #cf5d77;
+  --pj-src-5: #c49a3a;
+  --pj-src-6: #5f7fae;
 
   /* Legacy aliases */
   --bg: var(--pj-bg);

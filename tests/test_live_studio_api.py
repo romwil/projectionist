@@ -101,6 +101,23 @@ class LiveStudioApiTests(unittest.TestCase):
         path.write_text(json.dumps({"features": {"live_channels_enabled": True, "live_studio": True}}), encoding="utf-8")
         self.assertEqual(self.client.get("/api/admin/live-studio/channels").status_code, 200)
 
+    def test_board_list_carries_health_tonight_and_summary(self) -> None:
+        cid = self._create(number=130)
+        self._create(number=131, name="Off channel", enabled=False)
+        body = self.client.get("/api/admin/live-studio/channels").json()
+        row = next(c for c in body["channels"] if c["id"] == cid)
+        self.assertEqual(row["sources_brief"], [{"kind": "show", "label": "Show A"}])
+        self.assertEqual(row["block_count"], 0)
+        self.assertIn(row["health"]["state"], {"ok", "warn"})
+        self.assertIn("thinnest_day", row["health"])
+        self.assertIn("tonight", row)
+        board = body["board"]
+        self.assertEqual((board["on_air"], board["total"]), (1, 2))
+        self.assertEqual(board["next_rebuild_at"], "04:00")
+        self.assertGreater(board["built_to_ms"], 0)
+        # Ten 22-minute episodes loop within the day: the board says so.
+        self.assertTrue(any("repeats titles" in n["text"] for n in board["needs_a_look"]))
+
     def test_settings_save_without_the_flag_keeps_it(self) -> None:
         resp = self.client.put("/api/settings", json={"features": {"live_channels_enabled": True}})
         self.assertEqual(resp.status_code, 200, resp.text)
@@ -127,6 +144,11 @@ class LiveStudioApiTests(unittest.TestCase):
         self.assertEqual(resp.status_code, 200, resp.text)
         listed = self.client.get("/api/admin/live-studio/channels").json()["channels"]
         self.assertEqual([(c["id"], c["number"]) for c in listed], [(other, 300), (cid, 301)])
+        # The Board's drag: no start number, so the channels swap today's numbers.
+        resp = self.client.post("/api/admin/live-studio/channels/reorder", json={"ids": [cid, other], "renumber": True})
+        self.assertEqual(resp.status_code, 200, resp.text)
+        listed = self.client.get("/api/admin/live-studio/channels").json()["channels"]
+        self.assertEqual([(c["id"], c["number"]) for c in listed], [(cid, 300), (other, 301)])
 
         dup = self.client.post(f"/api/admin/live-studio/channels/{cid}/duplicate").json()
         self.assertFalse(dup["enabled"])

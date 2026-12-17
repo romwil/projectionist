@@ -10,6 +10,7 @@ import { buildCraftFiltersPayload, craftDraftFromStation } from "../../lib/liveC
 import { ownerLiveText } from "../../lib/liveChannelsOwnerCopy.js";
 import LiveChannelsAdvanced from "./LiveChannelsAdvanced";
 import LiveChannelsStudio from "./LiveChannelsStudio";
+import LiveStudioBoard from "./liveStudio/LiveStudioBoard";
 
 export { buildCraftFiltersPayload, craftDraftFromStation };
 export { LiveJobRail, LiveReadyBadge, LiveStatusCheck, isLiveChannelsLaunched } from "./LiveChannelsParts";
@@ -192,7 +193,13 @@ function AntennaSwitch(shared: LiveAdminShared) {
   );
 }
 
+/** With Live Studio on (`features.live_studio`), the Board replaces the channel table. */
 function LiveChannelsTab(shared: LiveAdminShared) {
+  if (shared.settings?.features?.live_studio) return <LiveStudioBoard />;
+  return <ClassicLiveChannelsTab {...shared} />;
+}
+
+function ClassicLiveChannelsTab(shared: LiveAdminShared) {
   const { confirm, modal } = useConfirmModal();
   const live = useLiveChannelsAdmin({
     settings: shared.settings,

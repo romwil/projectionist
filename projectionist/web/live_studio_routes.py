@@ -28,8 +28,10 @@ from projectionist.live_channels.programme import (
     public_airing,
     rebuild_from_for,
     build_programme,
+    local_tz,
 )
-from projectionist.live_channels.studio_jobs import ChannelBusy, get_jobs, rebuild_channel
+from projectionist.live_channels.studio_health import channel_health, tonight
+from projectionist.live_channels.studio_jobs import DEFAULT_REBUILD_AT, ChannelBusy, get_jobs, rebuild_channel
 from projectionist.live_channels.studio_sources import resolve_source_pool
 from projectionist.security_audit import audit
 from projectionist.web.auth import require_role
@@ -233,15 +235,45 @@ def _channel_summary(conn, channel: Dict[str, Any], now: int) -> Dict[str, Any]:
     if on_now is not None:
         later = store.airings_between(conn, channel["id"], int(on_now["ends_at_ms"]), int(on_now["ends_at_ms"]) + DAY_MS)
         nxt = next((a for a in later if a.get("kind") != "flex"), None)
-    count = conn.execute("SELECT COUNT(*) FROM live_sources WHERE channel_id = ?", (channel["id"],)).fetchone()[0]
+    sources = conn.execute(
+        "SELECT kind, label FROM live_sources WHERE channel_id = ? ORDER BY position, id", (channel["id"],)
+    ).fetchall()
+    blocks = store.list_blocks(conn, channel["id"])
     until = conn.execute("SELECT MAX(ends_at_ms) FROM live_airings WHERE channel_id = ?", (channel["id"],)).fetchone()[0]
+    tz = local_tz()
+    window = store.airings_between(conn, channel["id"], now - 7 * DAY_MS, now + 14 * DAY_MS)
+    tonight_airing = tonight(window, now_ms=now, tz=tz)
+    tonight_out = None
+    if tonight_airing is not None:
+        pattern = next((b["pattern"] for b in blocks if b["id"] == tonight_airing.get("block_id")), None)
+        tonight_out = {**public_airing(tonight_airing), "block_pattern": pattern}
     return {
         **channel,
-        "source_count": int(count or 0),
+        "source_count": len(sources),
+        "sources_brief": [{"kind": row[0], "label": row[1]} for row in sources[:3]],
+        "block_count": len(blocks),
+        "block_patterns": sorted({b["pattern"] for b in blocks}),
         "programme_until_ms": int(until or 0),
         "on_now": public_airing(on_now) if on_now else None,
         "up_next": public_airing(nxt) if nxt else None,
+        "tonight": tonight_out,
+        "health": channel_health(channel, window, now_ms=now, tz=tz),
         "job": get_jobs().status(channel["id"]),
+    }
+
+
+def _board_summary(channels: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """The four cards above the Board: on air, built to, next rebuild, needs a look."""
+    on_air = [c for c in channels if c.get("enabled")]
+    built = [int(c["programme_until_ms"]) for c in on_air if c.get("programme_until_ms")]
+    times = sorted({str((c.get("rules") or {}).get("rebuild_at") or DEFAULT_REBUILD_AT) for c in on_air})
+    notes = [note for c in on_air for note in c["health"]["notes"]]
+    return {
+        "on_air": len(on_air),
+        "total": len(channels),
+        "built_to_ms": min(built) if built else 0,
+        "next_rebuild_at": times[0] if times else DEFAULT_REBUILD_AT,
+        "needs_a_look": notes,
     }
 
 
@@ -251,7 +283,7 @@ def studio_list_channels(user=Depends(require_role("owner"))) -> Dict[str, Any]:
     now = _now_ms()
     with store.connect(settings, db=_db()) as conn:
         channels = [_channel_summary(conn, ch, now) for ch in store.list_channels(conn)]
-    return {"channels": channels, "count": len(channels)}
+    return {"channels": channels, "count": len(channels), "board": _board_summary(channels)}
 
 
 @router.post(f"{PREFIX}/import")
@@ -413,9 +445,14 @@ def studio_reorder(payload: ReorderPayload, user=Depends(require_role("owner")))
         channels = {c["id"]: c for c in store.list_channels(conn)}
         if set(payload.ids) != set(channels) or len(payload.ids) != len(channels):
             raise HTTPException(status_code=400, detail="Send every channel exactly once.")
-        start = payload.start_number or min((c["number"] for c in channels.values()), default=100)
+        # Renumber: with ``start_number``, count up from it; without, the channels keep
+        # today's numbers as slots and take them in the new order (the Board's drag).
+        if payload.start_number is not None:
+            numbers = [payload.start_number + i for i in range(len(payload.ids))]
+        else:
+            numbers = sorted(int(c["number"]) for c in channels.values())
         if payload.renumber:
-            if start + len(payload.ids) - 1 > 9999:
+            if numbers and numbers[-1] > 9999:
                 raise HTTPException(status_code=400, detail="Those numbers run past 9999.")
             # Two steps so the UNIQUE number never collides mid-way.
             for index, cid in enumerate(payload.ids):
@@ -423,7 +460,7 @@ def studio_reorder(payload: ReorderPayload, user=Depends(require_role("owner")))
         for index, cid in enumerate(payload.ids):
             fields: Dict[str, Any] = {"sort_order": index}
             if payload.renumber:
-                fields["number"] = start + index
+                fields["number"] = numbers[index]
             store.update_channel(conn, cid, fields)
     audit(db, "live_studio.reorder", actor_id=user.id, renumber=payload.renumber)
     return {"ok": True}
