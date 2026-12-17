@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+## [1.55.0] — 2026-12-17
+
+Owners can now see how playback is going on every device, and Live channels get a real schedule engine, switched off until Channel Studio arrives.
+
+### Highlights
+
+- **How playback is going.** A new card on Admin → Household playback shows, for each kind of device (web, Apple TV, iPhone, iPad, Mac), how long the picture takes to appear, how long seeks take, stalls per hour, how often Plex had to step in, and wrong-place starts, plus the titles that fell back to Plex most and why. Nothing about playback itself changes; the numbers set the baseline for the playback rebuild.
+- **Live channels get a schedule engine** (off by default, behind `features.live_studio`). Channels are built 14 days ahead from your existing lineup, with blocks, pins, specials and safe rebuilds. Nothing changes until the switch is on.
+
+### Added
+
+- `POST /api/playback/events`: players report first picture, seeks, stalls, fallbacks and watch time (capability `play_events`).
+- `GET /api/admin/playback/report?days=7` (owner only): the per-client summary behind the new card.
+- `POST /api/library/playback/start` takes `parent_session_id`, so an engine-to-Plex fallback counts as one play.
+- Owner API under `/api/admin/live-studio/` (404 while `features.live_studio` is off).
+- Migration 91: Live Studio tables (`live_channels`, `live_sources`, `live_blocks`, `live_cursors`, `live_airings`, `live_specials`).
+- Migration 92: `play_events`, kept 90 days by the nightly data-retention task.
+
+### Fixed
+
+- Live motif recipes with TV in scope no longer crash (`CraftFilters.themes`).
+
+### Verification
+
+- CI green on #541 and #542; QA on `:8792` (doctor, signed-in smoke, migrations 91 and 92 present, playback report and events routes).
+
 ## [1.54.0] — 2026-12-16
 
 Live channels can be built from any list you can see, the Live admin page now does what it says, Watch matches Plex's quality ladder with subtitle color and an owner Media info panel, and lists can become courses with modules, notes and progress.
