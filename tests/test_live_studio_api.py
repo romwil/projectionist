@@ -101,6 +101,93 @@ class LiveStudioApiTests(unittest.TestCase):
         path.write_text(json.dumps({"features": {"live_channels_enabled": True, "live_studio": True}}), encoding="utf-8")
         self.assertEqual(self.client.get("/api/admin/live-studio/channels").status_code, 200)
 
+    def test_board_list_carries_health_tonight_and_summary(self) -> None:
+        cid = self._create(number=130)
+        self._create(number=131, name="Off channel", enabled=False)
+        body = self.client.get("/api/admin/live-studio/channels").json()
+        row = next(c for c in body["channels"] if c["id"] == cid)
+        self.assertEqual(row["sources_brief"], [{"kind": "show", "label": "Show A"}])
+        self.assertEqual(row["block_count"], 0)
+        self.assertIn(row["health"]["state"], {"ok", "warn"})
+        self.assertIn("thinnest_day", row["health"])
+        self.assertIn("tonight", row)
+        board = body["board"]
+        self.assertEqual((board["on_air"], board["total"]), (1, 2))
+        self.assertEqual(board["next_rebuild_at"], "04:00")
+        self.assertGreater(board["built_to_ms"], 0)
+        # Ten 22-minute episodes loop within the day: the board says so.
+        self.assertTrue(any("repeats titles" in n["text"] for n in board["needs_a_look"]))
+
+    def test_pool_stats_probe_and_show_picker(self) -> None:
+        cid = self._create(number=140)
+        source = self.client.get(f"/api/admin/live-studio/channels/{cid}/sources").json()["sources"][0]
+        self.assertEqual((source["match_count"], source["match_minutes"]), (10, 220))
+        probe = self.client.post(
+            f"/api/admin/live-studio/channels/{cid}/sources/probe",
+            json={"kind": "show", "ref": "show-a", "label": "Show A", "season_from": 2},
+        ).json()
+        self.assertEqual(probe["match_count"], 0)
+        probe = self.client.post(
+            f"/api/admin/live-studio/channels/{cid}/sources/probe",
+            json={"kind": "show", "ref": "show-a", "label": "Show A"},
+        ).json()
+        self.assertEqual(probe["match_count"], 10)
+        self.assertEqual(probe["sample"][0]["show_title"], "Show A")
+        shows = self.client.get("/api/admin/live-studio/picker/shows", params={"q": "show"}).json()["shows"]
+        self.assertEqual(len(shows), 1)
+        self.assertEqual(
+            {k: shows[0][k] for k in ("rating_key", "season_count", "seasons", "episode_count", "minutes")},
+            {"rating_key": "show-a", "season_count": 1, "seasons": [1], "episode_count": 10, "minutes": 220},
+        )
+        self.assertEqual(self.client.get("/api/admin/live-studio/picker/shows", params={"q": "nope"}).json()["shows"], [])
+        week = self.client.post(f"/api/admin/live-studio/channels/{cid}/preview", json={"hours": 168}).json()
+        self.assertEqual(week["hours"], 168)
+        self.assertGreater(week["airings"][-1]["ends_at_ms"] - week["airings"][0]["starts_at_ms"], 6 * 24 * 3600 * 1000)
+
+    def test_look_and_health_missing_titles_logo_and_quarter_hour(self) -> None:
+        self.db.create_curated_list(list_id="list-1", user_id=None, name="Example List")
+        self.db.add_curated_list_item(
+            item_id="i-in", list_id="list-1", user_id=None, tmdb_id=8000, tvdb_id=None, media_type="movie", title="Movie 0"
+        )
+        self.db.add_curated_list_item(
+            item_id="i-out", list_id="list-1", user_id=None, tmdb_id=7777, tvdb_id=None, media_type="movie", title="Missing Movie"
+        )
+        cid = self._create(sources=[{"kind": "list", "ref": "list-1", "label": "Example List"}])
+        look = self.client.get(f"/api/admin/live-studio/channels/{cid}/look-health")
+        self.assertEqual(look.status_code, 200, look.text)
+        body = look.json()
+        self.assertEqual([m["title"] for m in body["missing"]], ["Missing Movie"])
+        self.assertEqual(body["missing"][0]["source_label"], "Example List")
+        self.assertTrue(body["missing"][0]["can_remove"])
+        self.assertFalse(body["seerr"])
+        self.assertEqual(body["filler"]["configured"], bool(body["filler"]["folders"]))
+        no_seerr = self.client.post(f"/api/admin/live-studio/channels/{cid}/missing/request", json={"item_ids": ["i-out"]})
+        self.assertEqual(no_seerr.status_code, 400)
+        removed = self.client.post(f"/api/admin/live-studio/channels/{cid}/missing/remove", json={"item_ids": ["i-out", "i-in"]})
+        self.assertEqual(removed.json()["removed"], ["i-out"])
+        self._wait(cid)
+        self.assertEqual(self.client.get(f"/api/admin/live-studio/channels/{cid}/look-health").json()["missing"], [])
+
+        png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+        bad = self.client.post(f"/api/admin/live-studio/channels/{cid}/logo", files={"file": ("x.svg", b"<svg/>", "image/svg+xml")})
+        self.assertEqual(bad.status_code, 400)
+        up = self.client.post(f"/api/admin/live-studio/channels/{cid}/logo", files={"file": ("logo.png", png, "image/png")})
+        self.assertEqual(up.status_code, 200, up.text)
+        icon = up.json()["icon_url"]
+        self.assertTrue(icon.startswith(f"/api/live-studio/logos/{cid}?v="))
+        served = self.client.get(icon)
+        self.assertEqual((served.status_code, served.headers["content-type"]), (200, "image/png"))
+        self.assertEqual(self.client.delete(f"/api/admin/live-studio/channels/{cid}/logo").status_code, 200)
+        self.assertEqual(self.client.get(f"/api/admin/live-studio/channels/{cid}").json()["icon_url"], "")
+        self.assertEqual(self.client.get(icon).status_code, 404)
+
+        self.client.patch(f"/api/admin/live-studio/channels/{cid}", json={"rules": {"pad_max_ms": 0}})
+        self.assertEqual(self.client.get(f"/api/admin/live-studio/channels/{cid}").json()["rules"]["pad_max_ms"], 0)
+        self._wait(cid)
+        self.client.patch(f"/api/admin/live-studio/channels/{cid}", json={"rules": {"pad_max_ms": None}})
+        self.assertNotIn("pad_max_ms", self.client.get(f"/api/admin/live-studio/channels/{cid}").json()["rules"])
+        self._wait(cid)
+
     def test_settings_save_without_the_flag_keeps_it(self) -> None:
         resp = self.client.put("/api/settings", json={"features": {"live_channels_enabled": True}})
         self.assertEqual(resp.status_code, 200, resp.text)
@@ -127,6 +214,11 @@ class LiveStudioApiTests(unittest.TestCase):
         self.assertEqual(resp.status_code, 200, resp.text)
         listed = self.client.get("/api/admin/live-studio/channels").json()["channels"]
         self.assertEqual([(c["id"], c["number"]) for c in listed], [(other, 300), (cid, 301)])
+        # The Board's drag: no start number, so the channels swap today's numbers.
+        resp = self.client.post("/api/admin/live-studio/channels/reorder", json={"ids": [cid, other], "renumber": True})
+        self.assertEqual(resp.status_code, 200, resp.text)
+        listed = self.client.get("/api/admin/live-studio/channels").json()["channels"]
+        self.assertEqual([(c["id"], c["number"]) for c in listed], [(cid, 300), (other, 301)])
 
         dup = self.client.post(f"/api/admin/live-studio/channels/{cid}/duplicate").json()
         self.assertFalse(dup["enabled"])
@@ -169,14 +261,60 @@ class LiveStudioApiTests(unittest.TestCase):
         )
         self.assertEqual(block.status_code, 200, block.text)
         self._wait(cid)
+        bad_feature = self.client.patch(
+            f"/api/admin/live-studio/channels/{cid}/blocks/{block.json()['id']}", json={"feature_source_id": "nope"}
+        )
+        self.assertEqual(bad_feature.status_code, 400)
+        named = self.client.patch(
+            f"/api/admin/live-studio/channels/{cid}/blocks/{block.json()['id']}",
+            json={"label": "  Friday Feature ", "feature_source_id": movies},
+        )
+        self.assertEqual(named.status_code, 200, named.text)
+        listed = self.client.get(f"/api/admin/live-studio/channels/{cid}/blocks").json()["blocks"]
+        self.assertEqual((listed[0]["label"], listed[0]["feature_source_id"]), ("Friday Feature", movies))
+        self._wait(cid)
         self.assertEqual(
             self.client.patch(f"/api/admin/live-studio/channels/{cid}/sources/{movies}", json={"weight": "low"}).status_code,
             200,
         )
         self._wait(cid)
 
-        airings = self.client.get(f"/api/admin/live-studio/channels/{cid}/programme").json()["airings"]
+        programme = self.client.get(f"/api/admin/live-studio/channels/{cid}/programme").json()
+        locked_until = programme["locked_until_ms"]
+        soon = next(a for a in programme["airings"] if a["kind"] == "content" and a["starts_at_ms"] < locked_until)
+        locked = self.client.post(f"/api/admin/live-studio/channels/{cid}/airings/{soon['id']}/skip")
+        self.assertEqual(locked.status_code, 400)
+        self.assertIn("locked", locked.json()["detail"])
+        airings = self.client.get(
+            f"/api/admin/live-studio/channels/{cid}/programme",
+            params={"from": locked_until, "to": locked_until + 2 * 24 * 3600 * 1000},
+        ).json()["airings"]
+        airings = [a for a in airings if a["starts_at_ms"] >= locked_until]
         later = [a for a in airings if a["kind"] == "content"][4]
+        before = self.client.get(f"/api/admin/live-studio/channels/{cid}/programme").json()["airings"]
+        replay = self.client.post(
+            f"/api/admin/live-studio/channels/{cid}/preview",
+            json={"hours": 72, "airing_edits": [{"airing_id": later["id"], "action": "skip"}]},
+        )
+        self.assertEqual(replay.status_code, 200, replay.text)
+        self.assertNotIn(later["id"], [a["id"] for a in replay.json()["airings"]])
+        after = self.client.get(f"/api/admin/live-studio/channels/{cid}/programme").json()["airings"]
+        self.assertEqual([a["id"] for a in after], [a["id"] for a in before], "a preview writes nothing")
+        self.assertIn(later["id"], [a["id"] for a in self.client.get(
+            f"/api/admin/live-studio/channels/{cid}/programme",
+            params={"from": locked_until, "to": locked_until + 2 * 24 * 3600 * 1000},
+        ).json()["airings"]])
+        self.assertEqual(self.client.get("/api/admin/live-studio/picker/titles", params={"q": "z"}).json(), {"titles": []})
+        found = self.client.get("/api/admin/live-studio/picker/titles", params={"q": "movie"})
+        self.assertEqual(found.status_code, 200, found.text)
+        options = self.client.get(f"/api/admin/live-studio/channels/{cid}/airings/{later['id']}/swap-options")
+        self.assertEqual(options.status_code, 200, options.text)
+        self.assertFalse(options.json()["locked"])
+        self.assertTrue(options.json()["options"][0]["original"])
+        searched = self.client.get(
+            f"/api/admin/live-studio/channels/{cid}/airings/{later['id']}/swap-options", params={"q": "zzz-nothing"}
+        ).json()["options"]
+        self.assertEqual([o for o in searched if not o["original"]], [])
         pin = self.client.post(f"/api/admin/live-studio/channels/{cid}/airings/{later['id']}/pin")
         self.assertEqual(pin.status_code, 200, pin.text)
         bad_swap = self.client.post(f"/api/admin/live-studio/channels/{cid}/airings/{later['id']}/swap", json={})

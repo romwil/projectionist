@@ -15,8 +15,8 @@ import { readAllStyles } from "./readStyles.mjs";
 
 const styles = readAllStyles();
 const adminDir = join(dirname(fileURLToPath(import.meta.url)), "../pages/admin");
-// The owner studio + the behind-the-scenes panels together are "the Live section".
-const liveSection = ["LiveChannelsStudio.tsx", "LiveChannelsAdvanced.tsx"]
+// Household Live settings (the per-channel parts moved to Live Studio).
+const liveSection = ["LiveHouseholdSettings.tsx"]
   .map((file) => readFileSync(join(adminDir, file), "utf8"))
   .join("\n");
 
@@ -87,14 +87,6 @@ describe("live channels admin chrome", () => {
     assert.doesNotMatch(
       liveSection,
       /className="ghost"\s+data-testid="live-channels-rescan-filler"/,
-    );
-    assert.match(
-      liveSection,
-      /className="ghost"\s+data-testid=\{`live-channels-station-save-\$\{settingsStationId\}`\}/,
-    );
-    assert.match(
-      liveSection,
-      /className="primary"\s+data-testid=\{`live-channels-station-refill-cta-\$\{settingsStationId\}`\}/,
     );
   });
 });

@@ -12,13 +12,15 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Literal, Optional, Union
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from projectionist.config_store import Settings
 from projectionist.live_channels import studio_store as store
 from projectionist.live_channels.programme import (
     DAY_MS,
+    FREEZE_MS,
     HOUR_MS,
     ORDERS,
     AiringError,
@@ -28,11 +30,16 @@ from projectionist.live_channels.programme import (
     public_airing,
     rebuild_from_for,
     build_programme,
+    local_tz,
+    swap_options,
 )
-from projectionist.live_channels.studio_jobs import ChannelBusy, get_jobs, rebuild_channel
+from projectionist.live_channels.studio_health import channel_health, tonight
+from projectionist.live_channels.studio_look import filler_folders, logo_path, missing_titles, save_logo
+from projectionist.live_ota.logos import MAX_UPLOAD_BYTES, LogoError, sniff
+from projectionist.live_channels.studio_jobs import DEFAULT_REBUILD_AT, ChannelBusy, get_jobs, rebuild_channel
 from projectionist.live_channels.studio_sources import resolve_source_pool
 from projectionist.security_audit import audit
-from projectionist.web.auth import require_role
+from projectionist.web.auth import get_current_user_dep, require_role
 
 logger = logging.getLogger(__name__)
 
@@ -178,6 +185,9 @@ class BlockIn(BaseModel):
     pattern: Literal["mix", "marathon", "pairs", "feature"] = "mix"
     source_ids: List[str] = Field(default_factory=list, max_length=50)
     position: Optional[int] = Field(default=None, ge=0)
+    label: str = Field(default="", max_length=60)
+    # Feature pattern: the opening movie comes from this source; the rest of the block from source_ids.
+    feature_source_id: str = Field(default="", max_length=64)
 
 
 class BlockPatch(BaseModel):
@@ -187,14 +197,19 @@ class BlockPatch(BaseModel):
     pattern: Optional[Literal["mix", "marathon", "pairs", "feature"]] = None
     source_ids: Optional[List[str]] = Field(default=None, max_length=50)
     position: Optional[int] = Field(default=None, ge=0)
+    label: Optional[str] = Field(default=None, max_length=60)
+    feature_source_id: Optional[str] = Field(default=None, max_length=64)
 
 
-def _check_block(conn, channel_id: str, start_min: int, end_min: int, source_ids: List[str]) -> None:
+def _check_block(
+    conn, channel_id: str, start_min: int, end_min: int, source_ids: List[str], feature_source_id: str = ""
+) -> None:
     if start_min == end_min % 1440:
         raise HTTPException(status_code=400, detail="A block needs a start and a different end.")
-    if source_ids:
+    wanted = list(source_ids) + ([feature_source_id] if feature_source_id else [])
+    if wanted:
         known = {s["id"] for s in store.list_sources(conn, channel_id)}
-        unknown = [s for s in source_ids if s not in known]
+        unknown = [s for s in wanted if s not in known]
         if unknown:
             raise HTTPException(status_code=400, detail="A block can only use this channel's sources.")
 
@@ -233,15 +248,45 @@ def _channel_summary(conn, channel: Dict[str, Any], now: int) -> Dict[str, Any]:
     if on_now is not None:
         later = store.airings_between(conn, channel["id"], int(on_now["ends_at_ms"]), int(on_now["ends_at_ms"]) + DAY_MS)
         nxt = next((a for a in later if a.get("kind") != "flex"), None)
-    count = conn.execute("SELECT COUNT(*) FROM live_sources WHERE channel_id = ?", (channel["id"],)).fetchone()[0]
+    sources = conn.execute(
+        "SELECT kind, label FROM live_sources WHERE channel_id = ? ORDER BY position, id", (channel["id"],)
+    ).fetchall()
+    blocks = store.list_blocks(conn, channel["id"])
     until = conn.execute("SELECT MAX(ends_at_ms) FROM live_airings WHERE channel_id = ?", (channel["id"],)).fetchone()[0]
+    tz = local_tz()
+    window = store.airings_between(conn, channel["id"], now - 7 * DAY_MS, now + 14 * DAY_MS)
+    tonight_airing = tonight(window, now_ms=now, tz=tz)
+    tonight_out = None
+    if tonight_airing is not None:
+        pattern = next((b["pattern"] for b in blocks if b["id"] == tonight_airing.get("block_id")), None)
+        tonight_out = {**public_airing(tonight_airing), "block_pattern": pattern}
     return {
         **channel,
-        "source_count": int(count or 0),
+        "source_count": len(sources),
+        "sources_brief": [{"kind": row[0], "label": row[1]} for row in sources[:3]],
+        "block_count": len(blocks),
+        "block_patterns": sorted({b["pattern"] for b in blocks}),
         "programme_until_ms": int(until or 0),
         "on_now": public_airing(on_now) if on_now else None,
         "up_next": public_airing(nxt) if nxt else None,
+        "tonight": tonight_out,
+        "health": channel_health(channel, window, now_ms=now, tz=tz),
         "job": get_jobs().status(channel["id"]),
+    }
+
+
+def _board_summary(channels: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """The four cards above the Board: on air, built to, next rebuild, needs a look."""
+    on_air = [c for c in channels if c.get("enabled")]
+    built = [int(c["programme_until_ms"]) for c in on_air if c.get("programme_until_ms")]
+    times = sorted({str((c.get("rules") or {}).get("rebuild_at") or DEFAULT_REBUILD_AT) for c in on_air})
+    notes = [note for c in on_air for note in c["health"]["notes"]]
+    return {
+        "on_air": len(on_air),
+        "total": len(channels),
+        "built_to_ms": min(built) if built else 0,
+        "next_rebuild_at": times[0] if times else DEFAULT_REBUILD_AT,
+        "needs_a_look": notes,
     }
 
 
@@ -251,7 +296,7 @@ def studio_list_channels(user=Depends(require_role("owner"))) -> Dict[str, Any]:
     now = _now_ms()
     with store.connect(settings, db=_db()) as conn:
         channels = [_channel_summary(conn, ch, now) for ch in store.list_channels(conn)]
-    return {"channels": channels, "count": len(channels)}
+    return {"channels": channels, "count": len(channels), "board": _board_summary(channels)}
 
 
 @router.post(f"{PREFIX}/import")
@@ -312,9 +357,7 @@ def studio_get_channel(channel_id: str, user=Depends(require_role("owner"))) -> 
         sources = store.list_sources(conn, channel_id)
         blocks = store.list_blocks(conn, channel_id)
         specials = store.list_specials(conn, channel_id)
-    for source in sources:
-        source["match_count"] = _match_count(settings, db, channel, source)
-        source["rules"] = _public_source_rules(source["rules"])
+    sources = [_with_stats(settings, db, channel, source) for source in sources]
     return {**summary, "sources": sources, "blocks": blocks, "specials": specials}
 
 
@@ -326,20 +369,41 @@ def _public_source_rules(rules: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
-def _match_count(settings: Settings, db: Any, channel: Dict[str, Any], source: Dict[str, Any]) -> int:
+def _match_stats(settings: Settings, db: Any, channel: Dict[str, Any], source: Dict[str, Any]) -> Dict[str, Any]:
+    """How much a source can air: titles, total minutes and a few examples."""
     try:
-        return len(
-            resolve_source_pool(
-                source,
-                settings=settings,
-                db=db,
-                channel_name=str(channel.get("name") or ""),
-                youth_safe=bool(channel.get("youth_safe")),
-            )
+        pool = resolve_source_pool(
+            source,
+            settings=settings,
+            db=db,
+            channel_name=str(channel.get("name") or ""),
+            youth_safe=bool(channel.get("youth_safe")),
         )
     except Exception:  # noqa: BLE001 - a count never breaks the page
         logger.exception("Live Studio match count failed for source %s", source.get("id"))
-        return 0
+        pool = []
+    minutes = sum(int(p.get("duration_ms") or 0) for p in pool) // 60000
+    sample = []
+    for program in pool[:5]:
+        show = str(program.get("show_title") or "")
+        sample.append(
+            {
+                "title": str(program.get("title") or ""),
+                "show_title": show,
+                "season": program.get("season"),
+                "episode": program.get("episode"),
+                "year": program.get("year"),
+            }
+        )
+    return {"match_count": len(pool), "match_minutes": int(minutes), "sample": sample}
+
+
+def _with_stats(settings: Settings, db: Any, channel: Dict[str, Any], source: Dict[str, Any]) -> Dict[str, Any]:
+    stats = _match_stats(settings, db, channel, source)
+    source["match_count"] = stats["match_count"]
+    source["match_minutes"] = stats["match_minutes"]
+    source["rules"] = _public_source_rules(source["rules"])
+    return source
 
 
 @router.patch(f"{PREFIX}/channels/{{channel_id}}")
@@ -359,7 +423,12 @@ def studio_patch_channel(channel_id: str, payload: ChannelPatch, user=Depends(re
                 value = getattr(payload, key)
                 fields[key] = value.strip() if isinstance(value, str) else value
         if "rules" in sent and payload.rules is not None:
-            fields["rules"] = {**channel["rules"], **_rules_dict(payload.rules)}
+            merged = {**channel["rules"], **_rules_dict(payload.rules)}
+            # A rule sent as null goes back to its default (e.g. pad_max_ms for "Start on the quarter hour").
+            for key in payload.rules.model_fields_set:
+                if getattr(payload.rules, key) is None:
+                    merged.pop(key, None)
+            fields["rules"] = merged
         if "look" in sent and payload.look is not None:
             fields["look"] = {**channel["look"], **payload.look}
         store.update_channel(conn, channel_id, fields)
@@ -413,9 +482,14 @@ def studio_reorder(payload: ReorderPayload, user=Depends(require_role("owner")))
         channels = {c["id"]: c for c in store.list_channels(conn)}
         if set(payload.ids) != set(channels) or len(payload.ids) != len(channels):
             raise HTTPException(status_code=400, detail="Send every channel exactly once.")
-        start = payload.start_number or min((c["number"] for c in channels.values()), default=100)
+        # Renumber: with ``start_number``, count up from it; without, the channels keep
+        # today's numbers as slots and take them in the new order (the Board's drag).
+        if payload.start_number is not None:
+            numbers = [payload.start_number + i for i in range(len(payload.ids))]
+        else:
+            numbers = sorted(int(c["number"]) for c in channels.values())
         if payload.renumber:
-            if start + len(payload.ids) - 1 > 9999:
+            if numbers and numbers[-1] > 9999:
                 raise HTTPException(status_code=400, detail="Those numbers run past 9999.")
             # Two steps so the UNIQUE number never collides mid-way.
             for index, cid in enumerate(payload.ids):
@@ -423,7 +497,7 @@ def studio_reorder(payload: ReorderPayload, user=Depends(require_role("owner")))
         for index, cid in enumerate(payload.ids):
             fields: Dict[str, Any] = {"sort_order": index}
             if payload.renumber:
-                fields["number"] = start + index
+                fields["number"] = numbers[index]
             store.update_channel(conn, cid, fields)
     audit(db, "live_studio.reorder", actor_id=user.id, renumber=payload.renumber)
     return {"ok": True}
@@ -456,7 +530,8 @@ def studio_duplicate(channel_id: str, user=Depends(require_role("owner"))) -> Di
             store.insert_block(
                 conn, cid, days=block["days"], start_min=block["start_min"], end_min=block["end_min"],
                 pattern=block["pattern"], source_ids=[mapping[s] for s in block["source_ids"] if s in mapping],
-                position=block["position"],
+                position=block["position"], label=block.get("label") or "",
+                feature_source_id=mapping.get(block.get("feature_source_id") or "", ""),
             )
     audit(db, "live_studio.channel_duplicate", actor_id=user.id, target_id=cid, from_id=channel_id)
     return {"id": cid, "number": number, "enabled": False, "job": _rebuild_later(settings, cid)}
@@ -510,10 +585,7 @@ def studio_list_sources(channel_id: str, user=Depends(require_role("owner"))) ->
     with store.connect(settings, db=db) as conn:
         channel = _channel_or_404(conn, channel_id)
         sources = store.list_sources(conn, channel_id)
-    for source in sources:
-        source["match_count"] = _match_count(settings, db, channel, source)
-        source["rules"] = _public_source_rules(source["rules"])
-    return {"sources": sources}
+    return {"sources": [_with_stats(settings, db, channel, source) for source in sources]}
 
 
 @router.post(f"{PREFIX}/channels/{{channel_id}}/sources")
@@ -528,8 +600,111 @@ def studio_add_source(channel_id: str, payload: SourceIn, user=Depends(require_r
             weight=row["weight"], rules=row["rules"],
         )
     audit(db, "live_studio.source_add", actor_id=user.id, target_id=channel_id, kind=payload.kind)
-    count = _match_count(settings, db, channel, row)
-    return {"id": sid, "match_count": count, "job": _rebuild_later(settings, channel_id)}
+    stats = _match_stats(settings, db, channel, row)
+    return {
+        "id": sid,
+        "match_count": stats["match_count"],
+        "match_minutes": stats["match_minutes"],
+        "job": _rebuild_later(settings, channel_id),
+    }
+
+
+@router.post(f"{PREFIX}/channels/{{channel_id}}/sources/probe")
+def studio_probe_source(channel_id: str, payload: SourceIn, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    """Live match count for a source that isn't saved yet (the Add source picker, rule edits)."""
+    settings = _require_enabled()
+    db = _db()
+    with store.connect(settings, db=db) as conn:
+        channel = _channel_or_404(conn, channel_id)
+    return _match_stats(settings, db, channel, _source_row(channel_id, payload, 0))
+
+
+@router.get(f"{PREFIX}/picker/shows")
+def studio_picker_shows(
+    q: str = Query(default="", max_length=120),
+    genre: str = Query(default="", max_length=60),
+    limit: int = Query(default=60, ge=1, le=200),
+    user=Depends(require_role("owner")),
+) -> Dict[str, Any]:
+    """Shows in the library for the Add source picker: seasons, episodes and hours."""
+    settings = _require_enabled()
+    from projectionist.live_channels.curator_channel import _library_connection
+
+    shows: List[Dict[str, Any]] = []
+    genres: Dict[str, int] = {}
+    with _library_connection(settings, db=_db()) as conn:
+        if conn is None:
+            return {"shows": [], "genres": []}
+        cols = {row[1] for row in conn.execute("PRAGMA table_info(library_items)").fetchall()}
+        has_genres = "genres" in cols
+        rows = conn.execute(
+            f"""
+            SELECT i.id, i.rating_key, i.title, i.year, {"i.genres" if has_genres else "''"} AS genres,
+                   COUNT(e.id) AS episodes,
+                   COUNT(DISTINCT CASE WHEN e.season_number > 0 THEN e.season_number END) AS seasons,
+                   GROUP_CONCAT(DISTINCT e.season_number) AS season_list,
+                   COALESCE(SUM(COALESCE(e.duration_ms, e.runtime_minutes * 60000, 0)), 0) AS total_ms
+            FROM library_items i
+            LEFT JOIN library_episodes e ON e.show_item_id = i.id
+            WHERE i.media_type = 'show' AND i.rating_key IS NOT NULL AND i.rating_key != ''
+            GROUP BY i.id
+            ORDER BY i.title COLLATE NOCASE
+            """
+        ).fetchall()
+    needle = q.strip().casefold()
+    wanted = genre.strip().casefold()
+    for row in rows:
+        raw = str(row["genres"] or "")
+        names = [g.strip() for g in raw.replace("|", ",").split(",") if g.strip()]
+        for name in names:
+            genres[name] = genres.get(name, 0) + 1
+        if needle and needle not in str(row["title"] or "").casefold():
+            continue
+        if wanted and wanted not in {n.casefold() for n in names}:
+            continue
+        if len(shows) >= limit:
+            continue
+        seasons = sorted({int(x) for x in str(row["season_list"] or "").split(",") if x.strip().lstrip("-").isdigit()})
+        shows.append(
+            {
+                "rating_key": str(row["rating_key"]),
+                "title": str(row["title"] or ""),
+                "year": row["year"],
+                "genres": names,
+                "season_count": int(row["seasons"] or 0),
+                "seasons": [n for n in seasons if n > 0],
+                "has_specials": 0 in seasons,
+                "episode_count": int(row["episodes"] or 0),
+                "minutes": int(row["total_ms"] or 0) // 60000,
+            }
+        )
+    top = sorted(genres.items(), key=lambda kv: (-kv[1], kv[0].casefold()))[:12]
+    return {"shows": shows, "genres": [name for name, _ in top]}
+
+
+@router.get(f"{PREFIX}/picker/titles")
+def studio_picker_titles(
+    q: str = Query(default="", max_length=120),
+    limit: int = Query(default=12, ge=1, le=40),
+    user=Depends(require_role("owner")),
+) -> Dict[str, Any]:
+    """Movies whose title matches ``q`` (a special's one title)."""
+    settings = _require_enabled()
+    if len(q.strip()) < 2:
+        return {"titles": []}
+    from projectionist.live_channels.programme import _library_title_matches
+
+    titles = [
+        {
+            "rating_key": str(p["plex_rating_key"]),
+            "title": p.get("title") or "",
+            "year": p.get("year"),
+            "duration_ms": int(p.get("duration_ms") or 0),
+            "content_rating": p.get("content_rating") or "",
+        }
+        for p in _library_title_matches(settings, _db(), q.strip(), limit)
+    ]
+    return {"titles": titles}
 
 
 @router.patch(f"{PREFIX}/channels/{{channel_id}}/sources/{{source_id}}")
@@ -592,10 +767,13 @@ def studio_add_block(channel_id: str, payload: BlockIn, user=Depends(require_rol
     db = _db()
     with store.connect(settings, db=db) as conn:
         _channel_or_404(conn, channel_id)
-        _check_block(conn, channel_id, payload.start_min, payload.end_min, payload.source_ids)
+        _check_block(
+            conn, channel_id, payload.start_min, payload.end_min, payload.source_ids, payload.feature_source_id
+        )
         bid = store.insert_block(
             conn, channel_id, days=payload.days, start_min=payload.start_min, end_min=payload.end_min,
             pattern=payload.pattern, source_ids=payload.source_ids, position=payload.position,
+            label=payload.label.strip(), feature_source_id=payload.feature_source_id,
         )
     audit(db, "live_studio.block_add", actor_id=user.id, target_id=channel_id)
     return {"id": bid, "job": _rebuild_later(settings, channel_id)}
@@ -613,8 +791,13 @@ def studio_patch_block(
         if block is None:
             raise HTTPException(status_code=404, detail="No such block.")
         fields = {k: v for k, v in payload.model_dump().items() if k in payload.model_fields_set and v is not None}
+        if "label" in fields:
+            fields["label"] = str(fields["label"]).strip()
         merged = {**block, **fields}
-        _check_block(conn, channel_id, int(merged["start_min"]), int(merged["end_min"]), list(merged["source_ids"]))
+        _check_block(
+            conn, channel_id, int(merged["start_min"]), int(merged["end_min"]), list(merged["source_ids"]),
+            str(merged.get("feature_source_id") or ""),
+        )
         store.update_block(conn, channel_id, block_id, fields)
     audit(db, "live_studio.block_update", actor_id=user.id, target_id=channel_id)
     return {"ok": True, "job": _rebuild_later(settings, channel_id)}
@@ -629,6 +812,151 @@ def studio_delete_block(channel_id: str, block_id: str, user=Depends(require_rol
         store.delete_block(conn, channel_id, block_id)
     audit(db, "live_studio.block_delete", actor_id=user.id, target_id=channel_id)
     return {"ok": True, "job": _rebuild_later(settings, channel_id)}
+
+
+# ── Look & health ──────────────────────────────────────────────────────────
+
+
+def _data_dir() -> Path:
+    if DATA_DIR is None:
+        raise RuntimeError("live_studio routes not registered")
+    return Path(DATA_DIR)
+
+
+def _seerr_ready(settings: Settings) -> bool:
+    return bool(settings.features.seerr_enabled and settings.seerr.url and settings.seerr.api_key)
+
+
+@router.get(f"{PREFIX}/channels/{{channel_id}}/look-health")
+def studio_look_health(channel_id: str, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    """What the Look & health tab needs beyond the channel: missing list titles and filler folders."""
+    settings = _require_enabled()
+    db = _db()
+    from projectionist.live_channels.curator_channel import _library_connection
+
+    with store.connect(settings, db=db) as conn:
+        _channel_or_404(conn, channel_id)
+        sources = store.list_sources(conn, channel_id)
+    with _library_connection(settings, db=db) as lib:
+        missing = missing_titles(lib, sources)
+    for item in missing:
+        owner = item.pop("list_owner_id")
+        item["can_remove"] = owner is None or owner == user.id
+    return {
+        "missing": missing,
+        "seerr": _seerr_ready(settings),
+        "filler": filler_folders(settings, _data_dir()),
+    }
+
+
+class MissingIn(BaseModel):
+    item_ids: List[str] = Field(min_length=1, max_length=200)
+
+
+def _missing_for(channel_id: str, item_ids: List[str], settings: Settings, db: Any) -> List[Dict[str, Any]]:
+    from projectionist.live_channels.curator_channel import _library_connection
+
+    with store.connect(settings, db=db) as conn:
+        _channel_or_404(conn, channel_id)
+        sources = store.list_sources(conn, channel_id)
+    with _library_connection(settings, db=db) as lib:
+        missing = missing_titles(lib, sources)
+    wanted = set(item_ids)
+    return [m for m in missing if m["item_id"] in wanted]
+
+
+@router.post(f"{PREFIX}/channels/{{channel_id}}/missing/request")
+def studio_request_missing(channel_id: str, payload: MissingIn, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    """Ask Seerr for the channel's missing list titles (those with a TMDB id)."""
+    settings = _require_enabled()
+    if not _seerr_ready(settings):
+        raise HTTPException(status_code=400, detail="Seerr isn't connected.")
+    from projectionist.connectors.seerr import SeerrClient
+
+    db = _db()
+    client = SeerrClient(settings.seerr.url, settings.seerr.api_key)
+    requested, failed = [], []
+    for item in _missing_for(channel_id, payload.item_ids, settings, db):
+        if item.get("tmdb_id") is None:
+            failed.append(item["item_id"])
+            continue
+        show = item["media_type"] == "show"
+        try:
+            client.create_request("show" if show else "movie", int(item["tmdb_id"]), seasons="all" if show else None)
+            requested.append(item["item_id"])
+        except Exception:  # noqa: BLE001 - one failed request shouldn't stop the rest
+            failed.append(item["item_id"])
+    audit(db, "live_studio.missing_request", actor_id=user.id, target_id=channel_id, count=len(requested))
+    return {"requested": requested, "failed": failed}
+
+
+@router.post(f"{PREFIX}/channels/{{channel_id}}/missing/remove")
+def studio_remove_missing(channel_id: str, payload: MissingIn, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    """Take missing titles off the owner's own lists (never someone else's)."""
+    settings = _require_enabled()
+    db = _db()
+    removed = []
+    for item in _missing_for(channel_id, payload.item_ids, settings, db):
+        owner = item.get("list_owner_id")
+        if owner is not None and owner != user.id:
+            continue
+        if db.delete_curated_list_item(item["list_id"], item["item_id"], user_id=owner):
+            removed.append(item["item_id"])
+    audit(db, "live_studio.missing_remove", actor_id=user.id, target_id=channel_id, count=len(removed))
+    return {"removed": removed, "job": _rebuild_later(settings, channel_id) if removed else None}
+
+
+@router.post(f"{PREFIX}/channels/{{channel_id}}/logo")
+async def studio_upload_logo(
+    channel_id: str, file: UploadFile = File(...), user=Depends(require_role("owner"))
+) -> Dict[str, Any]:
+    """A square logo (PNG, JPEG, GIF or WebP, up to 512 KB); the auto logo stays as the fallback."""
+    settings = _require_enabled()
+    db = _db()
+    data = await file.read(MAX_UPLOAD_BYTES + 1)
+    with store.connect(settings, db=db) as conn:
+        channel = _channel_or_404(conn, channel_id)
+        try:
+            name = save_logo(_data_dir(), channel_id, data)
+        except LogoError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
+        icon_url = f"/api/live-studio/logos/{channel_id}?v={name.split('-')[-1].split('.')[0]}"
+        store.update_channel(
+            conn, channel_id, {"icon_url": icon_url, "look": {**channel["look"], "logo_file": name}}
+        )
+    audit(db, "live_studio.logo_upload", actor_id=user.id, target_id=channel_id)
+    return {"ok": True, "icon_url": icon_url}
+
+
+@router.delete(f"{PREFIX}/channels/{{channel_id}}/logo")
+def studio_delete_logo(channel_id: str, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    """Back to the auto logo."""
+    settings = _require_enabled()
+    db = _db()
+    with store.connect(settings, db=db) as conn:
+        channel = _channel_or_404(conn, channel_id)
+        look = {k: v for k, v in channel["look"].items() if k != "logo_file"}
+        store.update_channel(conn, channel_id, {"icon_url": "", "look": look})
+    audit(db, "live_studio.logo_delete", actor_id=user.id, target_id=channel_id)
+    return {"ok": True}
+
+
+@router.get("/api/live-studio/logos/{channel_id}")
+def studio_logo(channel_id: str, user=Depends(get_current_user_dep)) -> FileResponse:
+    """An uploaded channel logo, for anyone signed in (the guide shows it)."""
+    del user
+    settings = _require_enabled()
+    with store.connect(settings, db=_db()) as conn:
+        channel = store.get_channel(conn, channel_id) if conn is not None else None
+    path = logo_path(_data_dir(), str((channel or {}).get("look", {}).get("logo_file") or ""))
+    if path is None:
+        raise HTTPException(status_code=404, detail="No logo.")
+    kind = sniff(path.read_bytes()[:16])
+    return FileResponse(
+        path,
+        media_type=kind[1] if kind else "application/octet-stream",
+        headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"},
+    )
 
 
 # ── Programme and airings ──────────────────────────────────────────────────
@@ -650,7 +978,27 @@ def studio_programme(
     with store.connect(settings, db=_db()) as conn:
         _channel_or_404(conn, channel_id)
         airings = [public_airing(a) for a in store.airings_between(conn, channel_id, lo, hi)]
-    return {"from": lo, "to": hi, "airings": airings}
+    # Airings starting before this stay as people already saw them in the guide.
+    return {"from": lo, "to": hi, "airings": airings, "locked_until_ms": now + FREEZE_MS}
+
+
+@router.get(f"{PREFIX}/channels/{{channel_id}}/airings/{{airing_id}}/swap-options")
+def studio_swap_options(
+    channel_id: str,
+    airing_id: str,
+    q: str = Query(default="", max_length=120),
+    limit: int = Query(default=12, ge=1, le=40),
+    user=Depends(require_role("owner")),
+) -> Dict[str, Any]:
+    """What could take this airing's slot: same source first, then any title matching ``q``."""
+    settings = _require_enabled()
+    db = _db()
+    with store.connect(settings, db=db) as conn:
+        _channel_or_404(conn, channel_id)
+        try:
+            return swap_options(conn, channel_id, airing_id, query=q, limit=limit, settings=settings, db=db)
+        except AiringError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
 
 
 class AiringAction(BaseModel):
@@ -806,17 +1154,66 @@ def studio_delete_special(channel_id: str, special_id: str, user=Depends(require
 # ── Preview and parity ─────────────────────────────────────────────────────
 
 
+class AiringEditIn(BaseModel):
+    airing_id: str = Field(min_length=1, max_length=64)
+    action: Literal["pin", "unpin", "skip", "swap", "air-next"]
+    rating_key: str = Field(default="", max_length=64)
+
+
 class PreviewPayload(BaseModel):
     channel: Optional[ChannelPatch] = None
     sources: Optional[List[SourceIn]] = Field(default=None, max_length=50)
     blocks: Optional[List[BlockIn]] = Field(default=None, max_length=100)
-    hours: int = Field(default=24, ge=1, le=48)
+    hours: int = Field(default=24, ge=1, le=168)
+    # Programme edits not saved yet (the Programme tab's save bar), replayed and rolled back.
+    airing_edits: Optional[List[AiringEditIn]] = Field(default=None, max_length=50)
+    specials: Optional[List[SpecialIn]] = Field(default=None, max_length=10)
+
+
+def _preview_programme_edits(channel_id: str, payload: PreviewPayload, settings: Any, db: Any) -> Dict[str, Any]:
+    """Apply unsaved airing edits and specials inside a savepoint, read the programme, roll back."""
+    if payload.channel is not None or payload.sources is not None or payload.blocks is not None:
+        raise HTTPException(status_code=400, detail="Preview programme edits on their own.")
+    now = _now_ms()
+    end = now + payload.hours * HOUR_MS
+
+    def _do() -> List[Dict[str, Any]]:
+        with store.connect(settings, db=db) as conn:
+            _channel_or_404(conn, channel_id)
+            conn.execute("SAVEPOINT studio_preview")
+            try:
+                for edit in payload.airing_edits or []:
+                    edit_airing(
+                        conn, channel_id, edit.airing_id, edit.action.replace("-", "_"),
+                        rating_key=edit.rating_key, settings=settings, db=db, now_ms=now,
+                    )
+                for special in payload.specials or []:
+                    add_special(
+                        conn, channel_id, kind=special.kind, starts_at_ms=special.starts_at_ms,
+                        ends_at_ms=special.ends_at_ms, payload=_special_payload(special), notify=False,
+                        settings=settings, db=db, now_ms=now,
+                    )
+                return [public_airing(a) for a in store.airings_between(conn, channel_id, now, end)]
+            finally:
+                conn.execute("ROLLBACK TO studio_preview")
+                conn.execute("RELEASE studio_preview")
+
+    # Not a job: a preview mustn't replace the channel's last rebuild status. It only waits its turn.
+    if get_jobs().status(channel_id).get("state") == "running":
+        raise HTTPException(status_code=409, detail="That channel is rebuilding; try again in a moment.")
+    try:
+        rows = _do()
+    except AiringError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    return {"airings": rows, "hours": payload.hours}
 
 
 @router.post(f"{PREFIX}/channels/{{channel_id}}/preview")
 def studio_preview(channel_id: str, payload: PreviewPayload, user=Depends(require_role("owner"))) -> Dict[str, Any]:
     settings = _require_enabled()
     db = _db()
+    if payload.airing_edits or payload.specials:
+        return _preview_programme_edits(channel_id, payload, settings, db)
     edits: Dict[str, Any] = {}
     if payload.channel is not None:
         patch = {k: v for k, v in payload.channel.model_dump().items() if k in payload.channel.model_fields_set and v is not None}

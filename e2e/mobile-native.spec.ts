@@ -451,14 +451,13 @@ test.describe("Native mobile — admin pass", () => {
 
   test("Live Channels admin tabs meet 44px and stay on-canvas", async ({ page }) => {
     await page.goto("/admin/live-channels");
-    const settings = page.getByTestId("live-channels-settings");
-    await expect(settings.or(page.getByTestId("live-channels-tabs"))).toBeVisible({ timeout: 15_000 });
+    const live = page.getByTestId("live-studio-switch").or(page.getByTestId("live-studio-board"));
+    await expect(live).toBeVisible({ timeout: 15_000 });
     await assertNoHorizontalPageOverflow(page);
-    const tab = page.getByTestId("live-channels-tab-stations");
-    if (await tab.count()) {
-      await assertMinTapSize(tab);
-      await tab.click();
-    }
+    const household = page.getByTestId("live-household-toggle");
+    await assertMinTapSize(household);
+    await household.click();
+    await assertNoHorizontalPageOverflow(page);
     const notes = page.locator(".wizard-note").first();
     if (await notes.count()) {
       await expect(notes).toHaveCSS("font-size", "14px");

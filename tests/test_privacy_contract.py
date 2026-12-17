@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import ast
 import re
+import tempfile
 import unittest
 from functools import lru_cache
 from pathlib import Path
@@ -252,7 +253,9 @@ class NoAudioUploadTests(unittest.TestCase):
         for path in (ROOT / "projectionist").rglob("*.py"):
             text = path.read_text(encoding="utf-8")
             uploads += [f"{path.name}:{m}" for m in re.findall(r"(\w+): UploadFile", text)]
-        self.assertEqual(sorted(uploads), ["auth_routes.py:file", "live_ota_routes.py:file"])
+        self.assertEqual(
+            sorted(uploads), ["auth_routes.py:file", "live_ota_routes.py:file", "live_studio_routes.py:file"]
+        )
         routes = (ROOT / "projectionist" / "web" / "auth_routes.py").read_text(encoding="utf-8")
         self.assertRegex(routes, r'@router\.(post|put)\("/api/auth/me/avatar"\)')
         # The owner-only antenna channel logo: images only (sniffed), never audio.
@@ -262,6 +265,14 @@ class NoAudioUploadTests(unittest.TestCase):
 
         self.assertIsNone(logos.sniff(b"ID3\x04\x00" + b"\x00" * 64), "audio is not a logo")
         self.assertIsNone(logos.sniff(b"RIFF\x00\x00\x00\x00WAVEfmt "), "audio is not a logo")
+        # The owner-only Live Studio channel logo uses the same image sniff.
+        studio = (ROOT / "projectionist" / "web" / "live_studio_routes.py").read_text(encoding="utf-8")
+        self.assertRegex(studio, r'@router\.post\(f"\{PREFIX\}/channels/\{\{channel_id\}\}/logo"\)')
+        from projectionist.live_channels import studio_look
+
+        self.assertIs(studio_look.sniff, logos.sniff)
+        with self.assertRaises(logos.LogoError):
+            studio_look.save_logo(Path(tempfile.mkdtemp()), "ch", b"ID3\x04\x00" + b"\x00" * 64)
 
 
 class MyDataPageTests(unittest.TestCase):

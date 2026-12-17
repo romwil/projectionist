@@ -28,9 +28,11 @@ from projectionist.live_channels.programme import (
     DAY_MS,
     FREEZE_MS,
     HOUR_MS,
+    AiringError,
     build_programme,
     edit_airing,
     preview,
+    swap_options,
 )
 from projectionist.live_channels.publish import recipe_from_station_meta, set_station_meta
 from projectionist.live_channels.recipes import recipe_from_mapping
@@ -325,6 +327,8 @@ class MaterialiserTests(StudioFixture):
             for block in blocks:
                 block = dict(block)
                 block["source_ids"] = [made[i] for i in block.get("source_ids", [])]
+                if isinstance(block.get("feature_source_id"), int):
+                    block["feature_source_id"] = made[block["feature_source_id"]]
                 store.insert_block(conn, cid, **block)
         self._source_ids = made
         return cid
@@ -397,6 +401,23 @@ class MaterialiserTests(StudioFixture):
                 self.assertGreaterEqual(airing["starts_at_ms"] - last[key], 3 * HOUR_MS, key)
             last[key] = airing["starts_at_ms"]
 
+    def test_a_source_no_repeat_window_overrides_the_channel(self) -> None:
+        cid = self._studio_channel(
+            sources=[
+                {"kind": "show", "ref": "show-a", "label": "Show A", "rules": {"order": "shuffle", "no_repeat_days": 0.125}},
+            ],
+            rules={"no_repeat_days": 0},
+        )
+        self._build(cid, ANCHOR_MS, horizon_days=2)
+        last = {}
+        for airing in self._airings(cid, ANCHOR_MS, ANCHOR_MS + 2 * DAY_MS):
+            if airing["kind"] != "content":
+                continue
+            key = airing["rating_key"]
+            if key in last:
+                self.assertGreaterEqual(airing["starts_at_ms"] - last[key], 3 * HOUR_MS, key)
+            last[key] = airing["starts_at_ms"]
+
     def test_block_boundaries_are_respected_and_feature_opens_the_block(self) -> None:
         cid = self._studio_channel(
             sources=[
@@ -429,6 +450,29 @@ class MaterialiserTests(StudioFixture):
         morning = [a for a in airings if a["kind"] == "content" and ANCHOR_MS + HOUR_MS <= a["starts_at_ms"] < ANCHOR_MS + 5 * HOUR_MS]
         self.assertTrue(morning and all(a["rating_key"].startswith("show-a") for a in morning))
 
+    def test_a_feature_source_opens_the_block_then_the_block_pool_plays(self) -> None:
+        cid = self._studio_channel(
+            sources=[
+                {"kind": "show", "ref": "show-a", "label": "Show A", "rules": {"order": "in_order"}},
+                {"kind": "filter", "ref": "", "label": "Movies", "rules": {"order": "shuffle", "media_scope": "movies", "filters": {"genres": ["Drama"]}}},
+            ],
+            blocks=[
+                {
+                    "days": "0000100", "start_min": 20 * 60, "end_min": 23 * 60, "pattern": "feature",
+                    "source_ids": [0], "feature_source_id": 1, "label": "Friday Feature",
+                },
+            ],
+        )
+        show_id, movies_id = self._source_ids
+        self._build(cid, ANCHOR_MS, horizon_days=7)
+        airings = self._airings(cid, ANCHOR_MS, ANCHOR_MS + 7 * DAY_MS)
+        friday_8pm = ANCHOR_MS - 6 * HOUR_MS + 4 * DAY_MS + 20 * HOUR_MS
+        block = [a for a in airings if a["kind"] == "content" and friday_8pm <= a["starts_at_ms"] < friday_8pm + 3 * HOUR_MS]
+        self.assertEqual(block[0]["starts_at_ms"], friday_8pm)
+        self.assertEqual(block[0]["source_id"], movies_id)
+        self.assertEqual(block[0]["media_type"], "movie")
+        self.assertTrue(len(block) > 1 and all(a["source_id"] == show_id for a in block[1:]), block)
+
     def test_six_hour_freeze_and_pins_survive_a_rebuild(self) -> None:
         cid = self._studio_channel(
             sources=[{"kind": "filter", "ref": "", "label": "Movies", "rules": {"order": "shuffle", "media_scope": "movies"}}]
@@ -458,7 +502,8 @@ class MaterialiserTests(StudioFixture):
         self._build(cid, ANCHOR_MS, horizon_days=1)
         content = [a for a in self._airings(cid, ANCHOR_MS, ANCHOR_MS + DAY_MS) if a["kind"] == "content"]
         with self.db.connect() as conn:
-            edit_airing(conn, cid, content[2]["id"], "skip", settings=self.settings, db=self.db, now_ms=ANCHOR_MS, tz=UTC)
+            # Edits are outside the 6-hour lock: "now" sits six hours before the anchor.
+            edit_airing(conn, cid, content[2]["id"], "skip", settings=self.settings, db=self.db, now_ms=ANCHOR_MS - FREEZE_MS, tz=UTC)
         keys = [a["rating_key"] for a in self._airings(cid, ANCHOR_MS, ANCHOR_MS + DAY_MS) if a["kind"] == "content"]
         self.assertEqual(keys[:2], [content[0]["rating_key"], content[1]["rating_key"]])
         self.assertEqual(keys[2], content[3]["rating_key"])
@@ -466,13 +511,13 @@ class MaterialiserTests(StudioFixture):
         later = [a for a in self._airings(cid, ANCHOR_MS, ANCHOR_MS + DAY_MS) if a["kind"] == "content"]
         target = later[6]
         with self.db.connect() as conn:
-            edit_airing(conn, cid, target["id"], "air_next", settings=self.settings, db=self.db, now_ms=ANCHOR_MS + MIN, tz=UTC)
+            edit_airing(conn, cid, target["id"], "air_next", settings=self.settings, db=self.db, now_ms=ANCHOR_MS + MIN - FREEZE_MS, tz=UTC)
         moved = [a for a in self._airings(cid, ANCHOR_MS, ANCHOR_MS + DAY_MS) if a["kind"] == "content"]
         self.assertEqual(moved[1]["rating_key"], target["rating_key"])
         self.assertTrue(moved[1]["pinned"])
 
         with self.db.connect() as conn:
-            edit_airing(conn, cid, moved[3]["id"], "swap", rating_key="movie-03", settings=self.settings, db=self.db, now_ms=ANCHOR_MS + MIN, tz=UTC)
+            edit_airing(conn, cid, moved[3]["id"], "swap", rating_key="movie-03", settings=self.settings, db=self.db, now_ms=ANCHOR_MS + MIN - FREEZE_MS, tz=UTC)
         swapped = [a for a in self._airings(cid, ANCHOR_MS, ANCHOR_MS + DAY_MS) if a["kind"] == "content"]
         self.assertEqual(swapped[3]["rating_key"], "movie-03")
         self.assertEqual(swapped[4]["rating_key"], moved[3]["rating_key"], "the replaced episode airs next")
@@ -490,6 +535,28 @@ class MaterialiserTests(StudioFixture):
             )
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM live_airings").fetchone()[0], count)
         self.assertTrue(any(r["rating_key"].startswith("show-b") for r in rows if r["kind"] == "content"))
+
+    def test_the_next_six_hours_are_locked_and_air_next_lands_after_them(self) -> None:
+        cid = self._studio_channel(
+            sources=[{"kind": "show", "ref": "show-a", "label": "Show A", "rules": {"order": "in_order"}}]
+        )
+        self._build(cid, ANCHOR_MS, horizon_days=1)
+        content = [a for a in self._airings(cid, ANCHOR_MS, ANCHOR_MS + DAY_MS) if a["kind"] == "content"]
+        soon = next(a for a in content if ANCHOR_MS < a["starts_at_ms"] < ANCHOR_MS + FREEZE_MS)
+        for action in ("skip", "swap", "air_next"):
+            with self.db.connect() as conn, self.assertRaises(AiringError):
+                edit_airing(conn, cid, soon["id"], action, rating_key="movie-03", settings=self.settings, db=self.db, now_ms=ANCHOR_MS, tz=UTC)
+        with self.db.connect() as conn:
+            edit_airing(conn, cid, soon["id"], "pin", settings=self.settings, db=self.db, now_ms=ANCHOR_MS, tz=UTC)
+        late = [a for a in content if a["starts_at_ms"] >= ANCHOR_MS + 10 * HOUR_MS][1]
+        with self.db.connect() as conn:
+            edit_airing(conn, cid, late["id"], "air_next", settings=self.settings, db=self.db, now_ms=ANCHOR_MS, tz=UTC)
+            options = swap_options(conn, cid, soon["id"], settings=self.settings, db=self.db, now_ms=ANCHOR_MS)
+        after = [a for a in self._airings(cid, ANCHOR_MS, ANCHOR_MS + DAY_MS) if a["kind"] == "content"]
+        first_unlocked = next(a for a in after if a["starts_at_ms"] >= ANCHOR_MS + FREEZE_MS)
+        self.assertEqual(first_unlocked["rating_key"], late["rating_key"])
+        self.assertTrue(options["locked"])
+        self.assertTrue(options["options"][0]["original"])
 
 
 if __name__ == "__main__":

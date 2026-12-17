@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import ConfigPage from "../pages/ConfigPage";
 import ScheduledTasksPage from "../pages/ScheduledTasksPage";
 import AdminLayout from "../layouts/AdminLayout";
+import LiveStudioPage from "../pages/admin/liveStudio/LiveStudioPage";
 import HealthPage from "../pages/HealthPage";
 import YouthReviewPage from "../pages/YouthReviewPage";
 import MailSettingsPage from "../pages/MailSettingsPage";
@@ -41,6 +42,8 @@ export default function AdminRoutes() {
         <Route path="messages" element={<AdminMessagesPage />} />
         <Route path="playback" element={<HouseholdPlaybackPage />} />
         <Route path="live" element={<Navigate to="/admin/live-channels" replace />} />
+        <Route path="live-channels/studio/:channelId" element={<LiveStudioPage />} />
+        <Route path="live-channels/studio/:channelId/:tab" element={<LiveStudioPage />} />
         <Route path=":section" element={<ConfigPage />} />
       </Route>
     </Routes>
