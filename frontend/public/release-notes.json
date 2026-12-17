@@ -1,6 +1,40 @@
 {
-  "generated_at": "2026-12-17T01:50:29Z",
+  "generated_at": "2026-12-17T17:30:16Z",
   "releases": [
+    {
+      "version": "1.55.0",
+      "date": "2026-12-17",
+      "summary": "Owners can now see how playback is going on every device, and Live channels get a real schedule engine, switched off until Channel Studio arrives.",
+      "highlights": [
+        "**How playback is going.** A new card on Admin → Household playback shows, for each kind of device (web, Apple TV, iPhone, iPad, Mac), how long the picture takes to appear, how long seeks take, stalls per hour, how often Plex had to step in, and wrong-place starts, plus the titles that fell back to Plex most and why. Nothing about playback itself changes; the numbers set the baseline for the playback rebuild.",
+        "**Live channels get a schedule engine** (off by default, behind `features.live_studio`). Channels are built 14 days ahead from your existing lineup, with blocks, pins, specials and safe rebuilds. Nothing changes until the switch is on."
+      ],
+      "sections": [
+        {
+          "title": "Added",
+          "bullets": [
+            "`POST /api/playback/events`: players report first picture, seeks, stalls, fallbacks and watch time (capability `play_events`).",
+            "`GET /api/admin/playback/report?days=7` (owner only): the per-client summary behind the new card.",
+            "`POST /api/library/playback/start` takes `parent_session_id`, so an engine-to-Plex fallback counts as one play.",
+            "Owner API under `/api/admin/live-studio/` (404 while `features.live_studio` is off).",
+            "Migration 91: Live Studio tables (`live_channels`, `live_sources`, `live_blocks`, `live_cursors`, `live_airings`, `live_specials`).",
+            "Migration 92: `play_events`, kept 90 days by the nightly data-retention task."
+          ]
+        },
+        {
+          "title": "Fixed",
+          "bullets": [
+            "Live motif recipes with TV in scope no longer crash (`CraftFilters.themes`)."
+          ]
+        },
+        {
+          "title": "Verification",
+          "bullets": [
+            "CI green on #541 and #542; QA on `:8792` (doctor, signed-in smoke, migrations 91 and 92 present, playback report and events routes)."
+          ]
+        }
+      ]
+    },
     {
       "version": "1.54.0",
       "date": "2026-12-16",
