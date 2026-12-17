@@ -1980,6 +1980,13 @@ export async function putQualityCeiling(qualityCeiling: string) {
   });
 }
 
+/** Owner: how playback is going per client and which titles fell back most. */
+export async function getPlaybackReport(days = 7) {
+  return api<import("../lib/playbackReport").PlaybackReport>(
+    `/admin/playback/report?days=${encodeURIComponent(String(days))}`,
+  );
+}
+
 /** Queue one 1080p copy on the existing overnight path. Does not encode the library. */
 export async function queueQualityCopy(ratingKey: string) {
   return api("/playback/quality-target/copy", {

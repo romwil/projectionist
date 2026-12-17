@@ -1,0 +1,86 @@
+/** Formatting for the owner's "How playback is going" card. */
+
+export type PlaybackReportClient = {
+  plays?: number;
+  ttff_p50_ms?: number | null;
+  ttff_p95_ms?: number | null;
+  seek_p50_ms?: number | null;
+  seek_p95_ms?: number | null;
+  stalls_per_hour?: number;
+  plex_share?: number;
+  wrong_start_count?: number;
+};
+
+export type PlaybackReportTitle = {
+  rating_key: string;
+  title: string;
+  count: number;
+  reason: string;
+};
+
+export type PlaybackReport = {
+  days: number;
+  clients: Record<string, PlaybackReportClient>;
+  top_fallback_titles: PlaybackReportTitle[];
+};
+
+export type PlaybackReportRow = {
+  key: string;
+  name: string;
+  plays: number;
+  ttff: string;
+  seek: string;
+  stalls: string;
+  plex: string;
+};
+
+const CLIENT_ORDER = ["web", "appletv", "iphone", "ipad", "mac"];
+const CLIENT_NAMES: Record<string, string> = {
+  web: "Web",
+  appletv: "Apple TV",
+  iphone: "iPhone",
+  ipad: "iPad",
+  mac: "Mac",
+};
+
+export function clientLabel(client: string): string {
+  return CLIENT_NAMES[client] || client;
+}
+
+export function formatSeconds(ms: number | null | undefined): string {
+  if (ms === null || ms === undefined || !Number.isFinite(ms)) return "–";
+  return `${(ms / 1000).toFixed(1)} s`;
+}
+
+export function formatShare(share: number | null | undefined): string {
+  return `${Math.round((Number(share) || 0) * 100)}%`;
+}
+
+export function formatStalls(perHour: number | null | undefined): string {
+  return (Number(perHour) || 0).toFixed(1);
+}
+
+export function reasonLabel(reason: string): string {
+  const text = String(reason || "").replace(/_/g, " ").trim();
+  if (!text) return "Unknown";
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+export function reportRows(
+  clients: Record<string, PlaybackReportClient> | null | undefined,
+): PlaybackReportRow[] {
+  const source = clients || {};
+  return CLIENT_ORDER.filter((key) => (source[key]?.plays || 0) > 0).map((key) => {
+    const c = source[key];
+    const hasTtff = c.ttff_p50_ms != null;
+    return {
+      key,
+      name: clientLabel(key),
+      plays: c.plays || 0,
+      ttff: hasTtff ? `${formatSeconds(c.ttff_p50_ms)} / ${formatSeconds(c.ttff_p95_ms)}` : "–",
+      seek: formatSeconds(c.seek_p50_ms),
+      stalls: formatStalls(c.stalls_per_hour),
+      plex: formatShare(c.plex_share),
+    };
+  });
+}

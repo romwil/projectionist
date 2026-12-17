@@ -356,5 +356,87 @@ class EmitServerEventTests(unittest.TestCase):
         self.assertIn("web", summary.clients)
 
 
+class PlaybackReportRouteTests(unittest.TestCase):
+    """GET /api/admin/playback/report: owner only, days clamped, titles by name."""
+
+    def setUp(self) -> None:
+        PlayEventsRouteTests.setUp(self)
+        (Path(self._tmpdir.name) / "settings.json").write_text(
+            json.dumps({"features": {"multi_user_enabled": True}, "llm_provider": "ollama"}),
+            encoding="utf-8",
+        )
+        self.db.upsert_library_item(
+            {
+                "rating_key": "rk-fallback",
+                "media_type": "movie",
+                "title": "Sample Feature",
+                "file_path": "/media/private/sample.mkv",
+            }
+        )
+        self.app.dependency_overrides.clear()
+        for uid, role in (("owner-a", "owner"), ("member-a", "member")):
+            self.db.upsert_plex_user(
+                user_id=uid, display_name=uid, email=None, plex_user_id=uid, role=role
+            )
+        self.login("owner-a")
+
+    def login(self, user_id: str) -> None:
+        from projectionist.web.session_tokens import SESSION_COOKIE_NAME, create_session_token
+
+        self.client.cookies.clear()
+        self.client.cookies.set(SESSION_COOKIE_NAME, create_session_token(user_id))
+
+    def tearDown(self) -> None:
+        PlayEventsRouteTests.tearDown(self)
+
+    def seed(self) -> None:
+        import time
+
+        now = time.time()
+        events = [
+            PlayEvent("r1", "s1", "owner-a", "appletv", "", "rk-fallback", "plex", "open", now - 60),
+            PlayEvent("r2", "s1", "owner-a", "appletv", "", "rk-fallback", "plex", "first_frame", now - 59, 1800),
+            PlayEvent(
+                "r3", "s1", "owner-a", "appletv", "", "rk-fallback", "plex", "fallback", now - 58,
+                detail={"reason": "no_audio"},
+            ),
+            PlayEvent("r4", "s2", "owner-a", "web", "", "rk-missing", "engine", "fallback", now - 50,
+                      detail={"reason": "slow"}),
+        ]
+        record_play_events(self.db, events)
+
+    def test_report_is_owner_only(self) -> None:
+        self.login("member-a")
+        self.assertEqual(self.client.get("/api/admin/playback/report").status_code, 403)
+
+    def test_owner_gets_report_with_names_and_no_paths(self) -> None:
+        self.seed()
+        response = self.client.get("/api/admin/playback/report?days=7")
+        self.assertEqual(response.status_code, 200, response.text)
+        body = response.json()
+        self.assertEqual(body["days"], 7)
+        tv = body["clients"]["appletv"]
+        self.assertEqual(tv["plays"], 1)
+        self.assertEqual(tv["ttff_p50_ms"], 1800)
+        self.assertEqual(tv["plex_share"], 1.0)
+        titles = {t["rating_key"]: t for t in body["top_fallback_titles"]}
+        self.assertEqual(titles["rk-fallback"]["title"], "Sample Feature")
+        self.assertEqual(titles["rk-fallback"]["reason"], "no_audio")
+        self.assertEqual(titles["rk-fallback"]["count"], 1)
+        self.assertEqual(titles["rk-missing"]["title"], "rk-missing")
+        self.assertNotIn("/media", response.text)
+        self.assertNotIn("file_path", response.text)
+
+    def test_days_is_clamped(self) -> None:
+        self.assertEqual(self.client.get("/api/admin/playback/report?days=0").json()["days"], 1)
+        self.assertEqual(self.client.get("/api/admin/playback/report?days=500").json()["days"], 90)
+        self.assertEqual(self.client.get("/api/admin/playback/report").json()["days"], 7)
+
+    def test_empty_report(self) -> None:
+        body = self.client.get("/api/admin/playback/report").json()
+        self.assertEqual(body["clients"], {})
+        self.assertEqual(body["top_fallback_titles"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

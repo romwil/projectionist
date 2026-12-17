@@ -10,6 +10,7 @@ import {
 } from "../../api/client";
 import CopiesAhead from "../../components/settings/CopiesAhead";
 import PlayabilityReport from "../../components/settings/PlayabilityReport";
+import PlaybackReportCard from "../../components/settings/PlaybackReportCard";
 import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
 
 type PlayThroughMode = "off" | "just_me" | "everyone";
@@ -275,6 +276,8 @@ export default function HouseholdPlaybackPage() {
           </div>
         </div>
       </section>
+
+      <PlaybackReportCard />
 
       <section className="olp-card" id="playability" data-testid="household-playability">
         <p className="olp-ch">Playability</p>

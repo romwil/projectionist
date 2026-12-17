@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any, Callable, Dict, List, Literal, Optional, Union
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 
-from projectionist.playback_log.store import PlayEvent, record_play_events
-from projectionist.web.auth import get_current_user_dep
+from projectionist.playback_log.store import PlayEvent, play_summary, record_play_events
+from projectionist.web.auth import get_current_user_dep, require_role
 
 logger = logging.getLogger(__name__)
 
@@ -122,6 +123,56 @@ def post_play_events(
         for item in payload.events
     ]
     return {"accepted": record_play_events(db, events)}
+
+
+REPORT_MAX_DAYS = 90
+
+
+def _title_for(db: Any, rating_key: str) -> str:
+    """Library title for a rating key; the bare key when the library has no such item."""
+    try:
+        row = db.library_item_by_rating_key(rating_key)
+    except Exception:  # noqa: BLE001 - a report must not fail on a title lookup
+        row = None
+    title = str(row["title"] or "").strip() if row is not None else ""
+    return title or rating_key
+
+
+@router.get("/api/admin/playback/report")
+def get_playback_report(
+    days: int = Query(default=7),
+    user=Depends(require_role("owner")),
+) -> Dict[str, Any]:
+    """Owner only: how playback is going per client, and the titles that fell back most."""
+    days = max(1, min(REPORT_MAX_DAYS, int(days)))
+    db = _db()
+    until = time.time()
+    summary = play_summary(db, until - days * 86400.0, until)
+    return {
+        "days": days,
+        "clients": {
+            name: {
+                "plays": item.plays,
+                "ttff_p50_ms": item.ttff_p50_ms,
+                "ttff_p95_ms": item.ttff_p95_ms,
+                "seek_p50_ms": item.seek_p50_ms,
+                "seek_p95_ms": item.seek_p95_ms,
+                "stalls_per_hour": item.stalls_per_hour,
+                "plex_share": item.plex_share,
+                "wrong_start_count": item.wrong_start_count,
+            }
+            for name, item in summary.clients.items()
+        },
+        "top_fallback_titles": [
+            {
+                "rating_key": rating_key,
+                "title": _title_for(db, rating_key),
+                "count": count,
+                "reason": reason,
+            }
+            for rating_key, count, reason in summary.top_fallback_titles
+        ],
+    }
 
 
 def register_play_events_routes(app: Any, *, db_factory: Callable[[], Any]) -> None:
