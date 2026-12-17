@@ -310,13 +310,13 @@ def open_playback_session(
     except PlaybackError as error:
         raise HTTPException(status_code=error.status_code, detail=error.message) from error
     if not payload.engine_opt_in:
-        return declined_engine_session(key)
+        return _declined_with_event(user, key)
     household_on = bool(
         getattr(getattr(_settings(), "engine", None), "play_through_projectionist", False)
     )
     just_for_me = bool(getattr(user, "play_through_just_for_me", False))
     if not household_on and not just_for_me:
-        return declined_engine_session(key)
+        return _declined_with_event(user, key)
     profile = _profile_from_body(payload.profile)
     try:
         playable = resolve_playable_item(_db(), key, user_id=str(getattr(user, "id", "") or "") or None)
@@ -401,7 +401,47 @@ def open_playback_session(
         markers=markers,
         show_rating_key=str(playable.get("show_rating_key") or ""),
     )
+    _emit_open_events(session, user)
     return _session_body(session, user)
+
+
+def _declined_with_event(user: Any, key: str) -> dict[str, Any]:
+    from projectionist.engine.session import declined_engine_session
+    from projectionist.playback_log.events import emit_server_event
+
+    body = declined_engine_session(key)
+    emit_server_event(
+        _db(),
+        "",
+        str(getattr(user, "id", "") or ""),
+        "fallback",
+        path="plex",
+        rating_key=key,
+        reason=str(body.get("reason") or ""),
+    )
+    return body
+
+
+def _emit_open_events(session: Any, user: Any) -> None:
+    from projectionist.playback_log.events import emit_server_event
+
+    user_id = str(getattr(user, "id", "") or "")
+    common = {"rating_key": session.rating_key, "profile_id": str(session.profile_id or "")}
+    if session.playable:
+        emit_server_event(
+            _db(), session.session_id, user_id, "open", path="engine", plan=session.plan, **common
+        )
+    else:
+        emit_server_event(
+            _db(),
+            session.session_id,
+            user_id,
+            "fallback",
+            path="plex",
+            reason=str(session.reason or ""),
+            plan=session.plan,
+            **common,
+        )
 
 
 def _session_body(session: Any, user: Any, *, handoff: bool = False) -> dict[str, Any]:
@@ -659,6 +699,18 @@ def close_playback_session(
     # Tear down ffmpeg and drop session ownership BEFORE contacting Plex so a slow
     # Plex timeline call never delays teardown or opens a duplicate-stop race.
     result = stop_engine_session(session)
+    from projectionist.playback_log.events import emit_server_event
+
+    emit_server_event(
+        _db(),
+        session.session_id,
+        str(getattr(user, "id", "") or ""),
+        "stop",
+        path="engine" if session.playable else "plex",
+        rating_key=session.rating_key,
+        profile_id=str(session.profile_id or ""),
+        position_ms=stopped_offset_ms,
+    )
     background_tasks.add_task(
         _report_to_plex,
         session,

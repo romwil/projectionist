@@ -1789,6 +1789,16 @@ def start_playback(
             raise PlaybackError(PREPARE_FOR_SCREEN, status_code=409)
         start_plex_hls(session, offset_seconds=session.last_offset_s, fetch=fetch)
     _put_session(session)
+    from projectionist.playback_log.events import emit_server_event
+
+    emit_server_event(
+        db,
+        session.session_id,
+        session.user_id,
+        "open",
+        path="plex",
+        rating_key=session.rating_key,
+    )
     return session_public_payload(
         session,
         can_resume=should_resume_from_offset(offset_ms) and not start_over and not live_join,
@@ -2042,6 +2052,17 @@ def stop_playback(
         user_id=session.user_id,
     )
     forget_session(session.session_id)
+    from projectionist.playback_log.events import emit_server_event
+
+    emit_server_event(
+        db,
+        session.session_id,
+        session.user_id,
+        "stop",
+        path="plex",
+        rating_key=session.rating_key,
+        position_ms=int(session.view_offset_ms or 0),
+    )
     return {"ok": True}
 
 

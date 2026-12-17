@@ -1,0 +1,9 @@
+{
+  "body": {
+    "accepted": 1
+  },
+  "content_type": "application/json",
+  "method": "POST",
+  "path": "/api/playback/events",
+  "status": 200
+}

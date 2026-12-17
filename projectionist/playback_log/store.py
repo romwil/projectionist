@@ -91,6 +91,14 @@ def _percentile(values: Sequence[int], pct: float) -> Optional[int]:
     return int(round(ordered[low] + (ordered[high] - ordered[low]) * (rank - low)))
 
 
+def _played_ms(detail: Dict[str, Any]) -> int:
+    """``detail.played_ms`` as a non-negative int; anything else counts as 0."""
+    try:
+        return max(0, int(float(detail.get("played_ms") or 0)))
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+
 def _detail(raw: Any) -> Dict[str, Any]:
     try:
         parsed = json.loads(str(raw or "{}"))
@@ -132,7 +140,7 @@ def play_summary(db: Database, since: float, until: float) -> PlaySummary:
         elif kind == "stall":
             stalls[client] += 1
         elif kind == "stop":
-            played_ms[client] += int(detail.get("played_ms") or 0)
+            played_ms[client] += _played_ms(detail)
         elif kind == "fallback":
             fallbacks[str(row["rating_key"])].append(str(detail.get("reason") or ""))
         if detail.get("wrong_start"):

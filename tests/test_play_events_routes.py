@@ -1,0 +1,286 @@
+"""POST /api/playback/events, server-side play events, and the capability."""
+
+from __future__ import annotations
+
+import importlib
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from projectionist.playback_log.events import emit_server_event
+from projectionist.playback_log.store import PlayEvent, play_summary, record_play_events
+from projectionist.web.auth import CurrentUser, get_current_user_dep
+from projectionist.web.rate_limit import clear_rate_limits
+from projectionist.web.session_tokens import clear_session_secret_cache
+
+_COUNTER = {"n": 0}
+
+
+def event(**overrides):
+    _COUNTER["n"] += 1
+    body = {
+        "event_id": f"evt-{_COUNTER['n']}",
+        "session_id": "sess-web",
+        "client": "appletv",
+        "profile_id": "profile-a",
+        "rating_key": "rk-1",
+        "path": "engine",
+        "kind": "first_frame",
+        "at": 1_000.0,
+        "value_ms": 800,
+        "detail": {},
+    }
+    body.update(overrides)
+    return body
+
+
+def user(user_id: str) -> CurrentUser:
+    return CurrentUser(id=user_id, display_name=user_id, role="member")
+
+
+class PlayEventsRouteTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmpdir = tempfile.TemporaryDirectory()
+        data_dir = Path(self._tmpdir.name)
+        os.environ["DATA_DIR"] = str(data_dir)
+        os.environ["PROJECTIONIST_SKIP_DOTENV"] = "1"
+        os.environ["LLM_PROVIDER"] = "ollama"
+        os.environ["PROJECTIONIST_SESSION_SECRET"] = "test-play-events-secret"
+        os.environ["PROJECTIONIST_SETUP_STATE"] = "active"
+        clear_session_secret_cache()
+        clear_rate_limits()
+        (data_dir / "settings.json").write_text(
+            json.dumps({"features": {"multi_user_enabled": False}, "llm_provider": "ollama"}),
+            encoding="utf-8",
+        )
+        import projectionist.web.jobs as jobs
+
+        jobs._manager = None
+        import projectionist.web.app as app_mod
+
+        importlib.reload(app_mod)
+        self.app = app_mod.app
+        self.client = TestClient(self.app)
+        self.db = jobs.get_job_manager().db
+        self.current = user("member-a")
+        self.app.dependency_overrides[get_current_user_dep] = lambda: self.current
+
+    def tearDown(self) -> None:
+        from projectionist.engine.session import reset_engine_sessions
+        from projectionist.library.playback import reset_playback_sessions
+
+        self.app.dependency_overrides.clear()
+        reset_engine_sessions()
+        reset_playback_sessions()
+        import projectionist.web.jobs as jobs
+
+        jobs._manager = None
+        clear_session_secret_cache()
+        clear_rate_limits()
+        for key in (
+            "PROJECTIONIST_SKIP_DOTENV",
+            "LLM_PROVIDER",
+            "PROJECTIONIST_SESSION_SECRET",
+            "PROJECTIONIST_SETUP_STATE",
+        ):
+            os.environ.pop(key, None)
+        self._tmpdir.cleanup()
+
+    def rows(self, where: str = "1=1"):
+        with self.db.connect() as conn:
+            return conn.execute(f"SELECT * FROM play_events WHERE {where}").fetchall()
+
+    def post(self, *events):
+        return self.client.post("/api/playback/events", json={"events": list(events)})
+
+    def put_engine_session(self, session_id: str, owner: str) -> None:
+        from projectionist.engine import session as engine_session
+
+        engine_session._SESSIONS[session_id] = engine_session.EngineSession(
+            session_id=session_id,
+            token="t",
+            rating_key="rk-1",
+            user_id=owner,
+            plan="remux",
+            reason="",
+            playable=True,
+            title="Film",
+            duration_ms=1000,
+            view_offset_ms=0,
+            profile_id="profile-a",
+        )
+
+    def test_accepts_events_and_sets_user_from_caller(self) -> None:
+        response = self.post(event(), event(kind="stall", value_ms=300))
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json(), {"accepted": 2})
+        self.assertEqual({r["user_id"] for r in self.rows()}, {"member-a"})
+
+    def test_duplicate_event_ids_are_not_counted(self) -> None:
+        first = event()
+        self.assertEqual(self.post(first).json(), {"accepted": 1})
+        self.assertEqual(self.post(first).json(), {"accepted": 0})
+
+    def test_member_cannot_post_events_for_another_members_session(self) -> None:
+        self.put_engine_session("sess-engine-b", "member-b")
+        response = self.post(event(session_id="sess-engine-b"))
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(self.rows(), [])
+
+    def test_member_cannot_post_events_for_another_members_plex_session(self) -> None:
+        from projectionist.library.playback import PlaybackSession, _put_session
+
+        _put_session(
+            PlaybackSession(
+                session_id="sess-plex-b",
+                user_id="member-b",
+                rating_key="rk-1",
+                plex_base="http://plex.test",
+                token="x",
+            )
+        )
+        response = self.post(event(session_id="sess-plex-b", path="plex"))
+        self.assertEqual(response.status_code, 403)
+
+    def test_own_engine_session_is_accepted(self) -> None:
+        self.put_engine_session("sess-engine-a", "member-a")
+        self.assertEqual(self.post(event(session_id="sess-engine-a")).status_code, 200)
+
+    def test_unknown_session_accepted_for_native_clients_only(self) -> None:
+        self.assertEqual(self.post(event(session_id="gone", client="iphone")).status_code, 200)
+        self.assertEqual(self.post(event(session_id="gone-web", client="web")).status_code, 403)
+
+    def test_unknown_session_owned_by_another_member_in_history_is_403(self) -> None:
+        record_play_events(
+            self.db,
+            [
+                PlayEvent(
+                    event_id="old-1",
+                    session_id="sess-old",
+                    user_id="member-b",
+                    client="iphone",
+                    profile_id="",
+                    rating_key="rk-1",
+                    path="engine",
+                    kind="open",
+                    at=1.0,
+                )
+            ],
+        )
+        self.assertEqual(self.post(event(session_id="sess-old", client="iphone")).status_code, 403)
+
+    def test_late_web_stop_after_server_forgot_session_is_accepted_via_history(self) -> None:
+        emit_server_event(self.db, "sess-ended", "member-a", "open", client="web", path="plex")
+        late = self.post(event(session_id="sess-ended", client="web", kind="stop", detail={"played_ms": 5}))
+        self.assertEqual(late.status_code, 200, late.text)
+
+    def test_more_than_50_events_is_413(self) -> None:
+        response = self.post(*[event() for _ in range(51)])
+        self.assertEqual(response.status_code, 413)
+        self.assertEqual(self.rows(), [])
+        self.assertEqual(self.post(*[event() for _ in range(50)]).status_code, 200)
+
+    def test_unknown_kind_is_422(self) -> None:
+        self.assertEqual(self.post(event(kind="explode")).status_code, 422)
+
+    def test_unknown_client_and_path_are_422(self) -> None:
+        self.assertEqual(self.post(event(client="toaster")).status_code, 422)
+        self.assertEqual(self.post(event(path="carrier-pigeon")).status_code, 422)
+
+    def test_negative_or_non_integer_value_ms_is_422(self) -> None:
+        self.assertEqual(self.post(event(value_ms=-1)).status_code, 422)
+        self.assertEqual(self.post(event(value_ms="soon")).status_code, 422)
+        self.assertEqual(self.post(event(value_ms=None)).status_code, 200)
+
+    def test_detail_must_be_flat_and_small(self) -> None:
+        self.assertEqual(self.post(event(detail={"nested": {"a": 1}})).status_code, 422)
+        self.assertEqual(self.post(event(detail={"list": [1]})).status_code, 422)
+        self.assertEqual(self.post(event(detail={f"k{i}": i for i in range(33)})).status_code, 422)
+        exactly_32 = {f"k{i}": i for i in range(29)} | {"flag": True, "s": "x", "f": 1.5}
+        self.assertEqual(len(exactly_32), 32)
+        self.assertEqual(self.post(event(detail=exactly_32)).status_code, 200)
+
+    def test_at_must_be_a_number(self) -> None:
+        self.assertEqual(self.post(event(at="yesterday")).status_code, 422)
+
+    def test_user_id_in_body_is_ignored(self) -> None:
+        response = self.post(event(user_id="member-b"))
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual({r["user_id"] for r in self.rows()}, {"member-a"})
+
+    def test_engine_fallback_records_reason(self) -> None:
+        response = self.client.post("/api/playback/sessions", json={"rating_key": "121986"})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["plan"], "library")
+        rows = self.rows("kind = 'fallback'")
+        self.assertEqual(len(rows), 1)
+        detail = json.loads(rows[0]["detail_json"])
+        self.assertIn("opt in", detail["reason"])
+        self.assertEqual(rows[0]["user_id"], "member-a")
+        self.assertEqual(rows[0]["client"], "web")
+
+    def test_features_lists_play_events(self) -> None:
+        self.app.dependency_overrides.clear()
+        body = self.client.get("/api/features").json()
+        self.assertEqual(body["capabilities"]["play_events"], 1)
+
+
+class EmitServerEventTests(unittest.TestCase):
+    def setUp(self) -> None:
+        from projectionist.library.db import Database
+
+        self._tmp = tempfile.TemporaryDirectory()
+        self.db = Database(Path(self._tmp.name) / "p.db")
+
+    def tearDown(self) -> None:
+        self.db.close()
+        self._tmp.cleanup()
+
+    def test_emit_writes_a_row_with_fresh_event_id(self) -> None:
+        emit_server_event(self.db, "s1", "u1", "open", path="plex", rating_key="rk-1", reason="x")
+        emit_server_event(self.db, "s1", "u1", "open", path="plex", rating_key="rk-1")
+        with self.db.connect() as conn:
+            rows = conn.execute("SELECT * FROM play_events ORDER BY rowid").fetchall()
+        self.assertEqual(len(rows), 2)
+        self.assertNotEqual(rows[0]["event_id"], rows[1]["event_id"])
+        self.assertEqual(json.loads(rows[0]["detail_json"]), {"reason": "x"})
+        self.assertEqual(rows[0]["client"], "web")
+
+    def test_emit_never_raises(self) -> None:
+        class Broken:
+            def connect(self):
+                raise RuntimeError("db down")
+
+        emit_server_event(Broken(), "s1", "u1", "open")
+        emit_server_event(None, "s1", "u1", "open")
+        emit_server_event(self.db, "s1", "u1", "not-a-kind")  # swallowed or stored, never raised
+
+    def test_summary_until_is_exclusive_and_since_inclusive(self) -> None:
+        def ev(i, at):
+            return PlayEvent(
+                event_id=f"b{i}", session_id=f"s{i}", user_id="u", client="web", profile_id="",
+                rating_key="rk", path="engine", kind="open", at=at,
+            )
+
+        record_play_events(self.db, [ev(1, 100.0), ev(2, 200.0), ev(3, 300.0)])
+        summary = play_summary(self.db, 100.0, 300.0)
+        self.assertEqual(summary.clients["web"].plays, 2)
+
+    def test_non_numeric_or_negative_played_ms_does_not_crash_summary(self) -> None:
+        def stop(i, played):
+            return PlayEvent(
+                event_id=f"p{i}", session_id=f"s{i}", user_id="u", client="web", profile_id="",
+                rating_key="rk", path="engine", kind="stop", at=10.0, detail={"played_ms": played},
+            )
+
+        record_play_events(self.db, [stop(1, "lots"), stop(2, -500), stop(3, 3_600_000)])
+        summary = play_summary(self.db, 0.0, 100.0)
+        self.assertIn("web", summary.clients)
+
+
+if __name__ == "__main__":
+    unittest.main()
