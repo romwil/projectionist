@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 MAX_EVENTS_PER_CALL = 50
 MAX_DETAIL_KEYS = 32
 MAX_DETAIL_STRING = 500
+MAX_FUTURE_SKEW_S = 300.0  # an `at` later than now plus this is stored as now
 
 router = APIRouter(tags=["playback-log"])
 _db_factory: Optional[Callable[[], Any]] = None
@@ -106,6 +107,7 @@ def post_play_events(
     for item in payload.events:
         if not _may_report(db, user_id, item):
             raise HTTPException(status_code=403, detail="That playback session is not yours.")
+    now = time.time()
     events = [
         PlayEvent(
             event_id=item.event_id,
@@ -116,7 +118,7 @@ def post_play_events(
             rating_key=item.rating_key,
             path=item.path,
             kind=item.kind,
-            at=float(item.at),
+            at=now if float(item.at) > now + MAX_FUTURE_SKEW_S else float(item.at),
             value_ms=item.value_ms,
             detail=dict(item.detail),
         )

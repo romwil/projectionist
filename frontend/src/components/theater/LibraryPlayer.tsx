@@ -37,6 +37,7 @@ import {
 } from "../../lib/enginePlayback";
 import {
   createLatencyTracker,
+  markFallback,
   createPlayEventLog,
   createPlayedMeter,
   createFirstFrameGate,
@@ -333,6 +334,18 @@ export default function LibraryPlayer({
   const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
   // Player log (play_events). Best effort: it never changes what the player does.
   const playLogRef = useRef<PlayEventLog | null>(null);
+  const latencyTrackerRef = useRef<ReturnType<typeof createLatencyTracker> | null>(null);
+  if (!latencyTrackerRef.current) {
+    latencyTrackerRef.current = createLatencyTracker({
+      mark: (kind, valueMs) => {
+        try {
+          playLogRef.current?.mark(kind, valueMs);
+        } catch {
+          // dropped
+        }
+      },
+    });
+  }
   const playMeterRef = useRef<ReturnType<typeof createPlayedMeter> | null>(null);
   const playFrameGateRef = useRef(createFirstFrameGate(Date.now, SEEK_PICTURE_TIMEOUT_MS));
   const [status, setStatus] = useState("idle");
@@ -1085,6 +1098,8 @@ export default function LibraryPlayer({
       if (!decision?.fallback || !decision.reason) return;
       engineFallbackRef.current = true;
       void noteTryFrame(false);
+      // Record why, on the engine session, before the engine is stopped.
+      markFallback(playLogRef.current, String(decision.reason || ""));
       const result = await settleEngineFirstFrame({
         reason: decision.reason,
         retried: false,
@@ -1473,15 +1488,7 @@ export default function LibraryPlayer({
   useEffect(() => {
     if (!videoEl || !logSessionId) return undefined;
     const meter = playMeterRef.current;
-    const tracker = createLatencyTracker({
-      mark: (kind, valueMs) => {
-        try {
-          playLogRef.current?.mark(kind, valueMs);
-        } catch {
-          // dropped
-        }
-      },
-    });
+    const tracker = latencyTrackerRef.current!;
     const safe = (fn: () => void) => () => {
       try {
         fn();
@@ -2196,6 +2203,7 @@ export default function LibraryPlayer({
   }
 
   async function failSeek(message: any) {
+    latencyTrackerRef.current?.restartCancel();
     if (seekFailingRef.current) return;
     seekFailingRef.current = true;
     const text = message || SEEK_FAILED_MESSAGE;
@@ -2237,6 +2245,7 @@ export default function LibraryPlayer({
 
   failSeekRef.current = failSeek;
 
+
   async function applySeekRestartNow(offsetMs: any) {
     const current = sessionRef.current;
     if (!current?.session_id) {
@@ -2261,7 +2270,14 @@ export default function LibraryPlayer({
   }
 
   /** Debounce Plex session-restart seeks from scrub / skip spam. */
-  function applySeekRestart(offsetMs: any) {
+  function applySeekRestart(offsetMs: any, { track = true } = {}) {
+    if (track) {
+      try {
+        latencyTrackerRef.current?.restartBegin();
+      } catch {
+        // never disturb playback
+      }
+    }
     if (!pictureHoldRef.current) {
       const playingMs = displayedPlayheadMs();
       seekRestoreMsRef.current = playingMs > 0 ? playingMs : Math.max(0, Math.round(nowMs));
@@ -2302,7 +2318,7 @@ export default function LibraryPlayer({
       const now = Date.now();
       if (now - plexRecoverRef.current < 15_000) return false;
       plexRecoverRef.current = now;
-      applySeekRestart(Math.max(0, Math.round(displayedPlayheadMs())));
+      applySeekRestart(Math.max(0, Math.round(displayedPlayheadMs())), { track: false });
       return true;
     },
     [handleEngineHlsError, noteLogError],
@@ -3420,6 +3436,11 @@ export default function LibraryPlayer({
       seekFailedRef.current = false;
       seekReloadArmedRef.current = false;
       holdSeekPicture();
+    }
+    try {
+      latencyTrackerRef.current?.restartBegin();
+    } catch {
+      // never disturb playback
     }
     void applySeekRestartNow(targetMs);
   }

@@ -112,6 +112,25 @@ class PlayEventsStoreTests(unittest.TestCase):
         )
         self.assertEqual(play_summary(self.db, 0, 2e9).clients["web"].wrong_start_count, 1)
 
+    def test_server_open_plus_apple_first_frame_counts_for_apple(self) -> None:
+        record_play_events(
+            self.db,
+            [
+                make_event(session_id="s1", client="server", kind="open", path="engine"),
+                make_event(session_id="s1", client="appletv", kind="first_frame", value_ms=900),
+                make_event(session_id="s1", client="server", kind="stop", detail={"played_ms": 60_000}),
+            ],
+        )
+        clients = play_summary(self.db, 0, 2e9).clients
+        self.assertEqual(clients["appletv"].plays, 1)
+        self.assertNotIn("web", clients)
+        self.assertNotIn("server", clients)
+
+    def test_server_only_play_is_unknown(self) -> None:
+        record_play_events(self.db, [make_event(session_id="s2", client="server", kind="open")])
+        clients = play_summary(self.db, 0, 2e9).clients
+        self.assertEqual(clients["unknown"].plays, 1)
+
     def test_top_fallback_titles(self) -> None:
         events = [make_event(kind="fallback", rating_key="rk-a", detail={"reason": "codec"}) for _ in range(3)]
         events.append(make_event(kind="fallback", rating_key="rk-a", detail={"reason": "slow"}))

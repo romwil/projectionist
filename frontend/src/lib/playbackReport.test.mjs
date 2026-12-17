@@ -41,8 +41,17 @@ describe("playbackReport formatting", () => {
     assert.equal(rows[1].stalls, "0.5");
     assert.equal(rows[1].plex, "50%");
     assert.equal(rows[0].ttff, "–");
+    assert.equal(rows[0].wrongStart, 0);
     assert.deepEqual(reportRows({}), []);
     assert.deepEqual(reportRows(undefined), []);
+  });
+  it("labels server-only plays Other, last, and carries wrong starts", () => {
+    const rows = reportRows({
+      unknown: { plays: 1 },
+      mac: { plays: 2, wrong_start_count: 3 },
+    });
+    assert.deepEqual(rows.map((r) => r.name), ["Mac", "Other"]);
+    assert.equal(rows[0].wrongStart, 3);
   });
   it("makes reasons readable", () => {
     assert.equal(reasonLabel("no_audio"), "No audio");

@@ -60,6 +60,7 @@ export default function PlaybackReportCard() {
                   <th>Seek (p50)</th>
                   <th>Stalls per hour</th>
                   <th>Plex share</th>
+                  <th>Wrong start</th>
                 </tr>
               </thead>
               <tbody>
@@ -71,6 +72,7 @@ export default function PlaybackReportCard() {
                     <td>{row.seek}</td>
                     <td>{row.stalls}</td>
                     <td>{row.plex}</td>
+                    <td>{row.wrongStart}</td>
                   </tr>
                 ))}
               </tbody>

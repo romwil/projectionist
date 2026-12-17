@@ -32,15 +32,17 @@ export type PlaybackReportRow = {
   seek: string;
   stalls: string;
   plex: string;
+  wrongStart: number;
 };
 
-const CLIENT_ORDER = ["web", "appletv", "iphone", "ipad", "mac"];
+const CLIENT_ORDER = ["web", "appletv", "iphone", "ipad", "mac", "unknown"];
 const CLIENT_NAMES: Record<string, string> = {
   web: "Web",
   appletv: "Apple TV",
   iphone: "iPhone",
   ipad: "iPad",
   mac: "Mac",
+  unknown: "Other",
 };
 
 export function clientLabel(client: string): string {
@@ -81,6 +83,7 @@ export function reportRows(
       seek: formatSeconds(c.seek_p50_ms),
       stalls: formatStalls(c.stalls_per_hour),
       plex: formatShare(c.plex_share),
+      wrongStart: c.wrong_start_count || 0,
     };
   });
 }

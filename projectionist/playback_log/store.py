@@ -15,6 +15,8 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from projectionist.library.db import Database
 
 RETENTION_DAYS = 90
+SERVER_CLIENT = "server"  # written by the server, never accepted from a client
+UNKNOWN_CLIENT = "unknown"  # a play only the server saw
 TOP_FALLBACK_LIMIT = 10
 
 
@@ -23,7 +25,7 @@ class PlayEvent:
     event_id: str
     session_id: str
     user_id: str
-    client: str  # web, appletv, iphone, ipad, mac
+    client: str  # web, appletv, iphone, ipad, mac; "server" for events the server wrote itself
     profile_id: str
     rating_key: str
     path: str  # engine, plex, copy, file
@@ -137,11 +139,28 @@ def play_summary(db: Database, since: float, until: float) -> PlaySummary:
     def root_of(session_id: str) -> str:
         return parents.get(session_id, session_id)
 
+    # A play belongs to the client its own (non-server) events name, in any session of the root.
+    named: Dict[str, Counter] = defaultdict(Counter)
+    for row, _detail_unused in parsed:
+        row_client = str(row["client"])
+        if row_client != SERVER_CLIENT:
+            named[root_of(str(row["session_id"]))][row_client] += 1
+
+    def client_of_root(root: str) -> str:
+        counts = named.get(root)
+        if not counts:
+            return UNKNOWN_CLIENT
+        return sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
+
     for row, detail in parsed:
-        client = str(row["client"])
         kind = str(row["kind"])
         value = row["value_ms"]
         root = root_of(str(row["session_id"]))
+        client = str(row["client"])
+        if client == SERVER_CLIENT:
+            client = client_of_root(root)
+        elif kind in ("open", "stop"):
+            client = client_of_root(root)
         clients.add(client)
         if kind == "open":
             sessions[client].setdefault(root, set()).add(str(row["path"]))

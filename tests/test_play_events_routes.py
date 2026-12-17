@@ -184,6 +184,19 @@ class PlayEventsRouteTests(unittest.TestCase):
         self.assertEqual(self.rows(), [])
         self.assertEqual(self.post(*[event() for _ in range(50)]).status_code, 200)
 
+    def test_clients_cannot_post_the_server_client(self) -> None:
+        self.assertEqual(self.post(event(client="server")).status_code, 422)
+
+    def test_future_at_is_stored_as_now_but_late_at_is_kept(self) -> None:
+        import time
+
+        before = time.time()
+        self.post(event(event_id="future", at=before + 10_000), event(event_id="late", at=5.0))
+        by_id = {r["event_id"]: r["at"] for r in self.rows()}
+        self.assertEqual(by_id["late"], 5.0)
+        self.assertGreaterEqual(by_id["future"], before)
+        self.assertLess(by_id["future"], time.time() + 1)
+
     def test_unknown_kind_is_422(self) -> None:
         self.assertEqual(self.post(event(kind="explode")).status_code, 422)
 
@@ -240,7 +253,7 @@ class PlayEventsRouteTests(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(json.loads(rows[0]["detail_json"])["reason"], "source needs a transcode")
         self.assertEqual(rows[0]["user_id"], "member-a")
-        self.assertEqual(rows[0]["client"], "web")
+        self.assertEqual(rows[0]["client"], "server")
 
     def test_emit_argument_errors_do_not_break_open_or_stop(self) -> None:
         from unittest.mock import patch
@@ -286,7 +299,7 @@ class EmitServerEventTests(unittest.TestCase):
         self.assertEqual(len(rows), 2)
         self.assertNotEqual(rows[0]["event_id"], rows[1]["event_id"])
         self.assertEqual(json.loads(rows[0]["detail_json"]), {"reason": "x"})
-        self.assertEqual(rows[0]["client"], "web")
+        self.assertEqual(rows[0]["client"], "server")
 
     def test_emit_never_raises(self) -> None:
         class Broken:

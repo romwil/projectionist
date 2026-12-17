@@ -189,12 +189,29 @@ export function createLatencyTracker(
 ) {
   let seekingAt: number | null = null;
   let waitingAt: number | null = null;
+  let restartAt: number | null = null;
   return {
+    /**
+     * A seek that restarts the stream (out of buffer) has no seeking/seeked pair of its own:
+     * time it from the user's commit to the first picture. The first commit of a scrub wins.
+     */
+    restartBegin() {
+      if (restartAt == null) restartAt = now();
+      seekingAt = null;
+      waitingAt = null;
+    },
+    /** The restart failed or was abandoned: drop it so a later picture is not timed as a seek. */
+    restartCancel() {
+      restartAt = null;
+    },
     seeking() {
+      // The restart owns this seek; the element's own pair must not log it a second time.
+      if (restartAt != null) return;
       seekingAt = now();
       waitingAt = null;
     },
     seeked() {
+      if (restartAt != null) return;
       if (seekingAt == null) return;
       log.mark("seek", now() - seekingAt);
       seekingAt = null;
@@ -205,6 +222,12 @@ export function createLatencyTracker(
       waitingAt = now();
     },
     playing() {
+      if (restartAt != null) {
+        log.mark("seek", Math.max(0, now() - restartAt));
+        restartAt = null;
+        waitingAt = null;
+        return;
+      }
       if (waitingAt == null) return;
       const length = now() - waitingAt;
       waitingAt = null;
@@ -252,4 +275,13 @@ export function createFirstFrameGate(now: () => number = Date.now, timeoutMs = 8
       return { ttffMs: sinceMs ? Math.max(0, now() - sinceMs) : null, expectedMs };
     },
   };
+}
+
+/** Records why a client abandoned an engine session for Plex, on the engine session's log. */
+export function markFallback(log: Pick<PlayEventLog, "mark"> | null | undefined, reason: string) {
+  try {
+    log?.mark("fallback", null, { reason: String(reason || "").slice(0, 200) });
+  } catch {
+    // never disturb playback
+  }
 }

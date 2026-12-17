@@ -18,7 +18,7 @@ def emit_server_event(
     user_id: str,
     kind: str,
     *,
-    client: str = "web",
+    client: str = "server",
     path: str = "",
     rating_key: str = "",
     profile_id: str = "",

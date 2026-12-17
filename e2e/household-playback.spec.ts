@@ -16,7 +16,7 @@ const SAMPLE_REPORT = {
       seek_p95_ms: 1500,
       stalls_per_hour: 0.5,
       plex_share: 0.25,
-      wrong_start_count: 0,
+      wrong_start_count: 2,
     },
     web: {
       plays: 2,
@@ -203,6 +203,8 @@ test.describe("Household playback", () => {
     await expect(tv).toContainText("0.6 s");
     await expect(tv).toContainText("0.5");
     await expect(tv).toContainText("25%");
+    await expect(page.getByTestId("playback-report-clients").locator("th", { hasText: "Wrong start" })).toBeVisible();
+    await expect(tv.locator("td").last()).toHaveText("2");
     await expect(page.getByTestId("playback-report-row-web")).toContainText("Web");
     await expect(page.getByTestId("playback-report-row-mac")).toHaveCount(0);
     await expect(page.getByTestId("playback-report-fallbacks")).toContainText("Sample Feature");

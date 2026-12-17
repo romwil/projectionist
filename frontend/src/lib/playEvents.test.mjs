@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   createFirstFrameGate,
   createLatencyTracker,
+  markFallback,
   createPlayEventLog,
   createPlayedMeter,
   isWrongStart,
@@ -194,4 +195,35 @@ test("after a consumed Start over a new session id uses its own expected positio
   const next = gate.claim("s2", 49_000, 600000, 600000);
   assert.equal(next.expectedMs, 600000);
   assert.equal(next.ttffMs, 1000);
+});
+
+test("a restart seek is timed from the commit to the first picture, once", () => {
+  let t = 0;
+  const marks = [];
+  const tr = createLatencyTracker({ mark: (k, v) => marks.push([k, v]) }, () => t);
+  tr.restartBegin();
+  t = 300;
+  tr.restartBegin(); // a second scrub step keeps the first commit
+  tr.seeking();
+  t = 900;
+  tr.seeked(); // the element's own pair must not log it again
+  assert.deepEqual(marks, []);
+  t = 2500;
+  tr.playing();
+  assert.deepEqual(marks, [["seek", 2500]]);
+  tr.playing();
+  assert.equal(marks.length, 1);
+  // after the restart finishes, an in-buffer seek logs normally
+  tr.seeking();
+  t = 2600;
+  tr.seeked();
+  assert.deepEqual(marks[1], ["seek", 100]);
+});
+
+test("markFallback records the reason and never throws", () => {
+  const marks = [];
+  markFallback({ mark: (k, v, d) => marks.push([k, v, d]) }, "no_audio");
+  assert.deepEqual(marks, [["fallback", null, { reason: "no_audio" }]]);
+  markFallback({ mark: () => { throw new Error("x"); } }, "r");
+  markFallback(null, "r");
 });
