@@ -248,6 +248,13 @@ STORES: Tuple[PersonalStore, ...] = (
         erase="activity",
     ),
     PersonalStore(
+        table="live_tunes",
+        label="Live channel programmes you tuned in to (for the owner's viewing insights; kept 90 days)",
+        match=_direct("user_id"),
+        subject_cols=("user_id",),
+        erase="activity",
+    ),
+    PersonalStore(
         table="pick_watched_likely",
         label="Picks you probably watched in Plex within 7 days (likely, not confirmed)",
         match=_direct("user_id"),

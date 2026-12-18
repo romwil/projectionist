@@ -393,3 +393,20 @@ describe("Between programmes rules (phase 4)", () => {
     assert.match(L.BREAK_COPY.classic, /two-minute/);
   });
 });
+
+describe("Viewing insights copy (phase 4)", () => {
+  it("names the busiest hour", () => {
+    const hours = Array(24).fill(0);
+    hours[21] = 4;
+    hours[8] = 2;
+    assert.equal(L.busiestHourLine(hours), "Busiest around 9 pm.");
+    assert.equal(L.busiestHourLine(Array(24).fill(0)), "No tune-ins yet.");
+    assert.equal(L.hourLabel(0), "12 am");
+    assert.equal(L.hourLabel(12), "12 pm");
+  });
+
+  it("says how many stay, or that it can't tell yet", () => {
+    assert.equal(L.stayedLine({ rate: 0.62, counted: 8 }), "62% stay for the next programme (of 8).");
+    assert.match(L.stayedLine({ rate: null, counted: 0 }), /Not enough/);
+  });
+});

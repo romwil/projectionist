@@ -1107,6 +1107,22 @@ def studio_look_health(channel_id: str, user=Depends(require_role("owner"))) -> 
     }
 
 
+@router.get(f"{PREFIX}/channels/{{channel_id}}/insights")
+def studio_insights(
+    channel_id: str,
+    days: int = Query(default=30, ge=1, le=90),
+    user=Depends(require_role("owner")),
+) -> Dict[str, Any]:
+    """Who watches this channel, when, and where they leave (Look & health → Viewing)."""
+    del user
+    settings = _require_enabled()
+    from projectionist.live_channels.studio_insights import channel_insights
+
+    with store.connect(settings, db=_db()) as conn:
+        _channel_or_404(conn, channel_id)
+        return channel_insights(conn, channel_id, days=days)
+
+
 class MissingIn(BaseModel):
     item_ids: List[str] = Field(min_length=1, max_length=200)
 

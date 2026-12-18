@@ -544,6 +544,23 @@ export function getStudioLookHealth(id: string): Promise<StudioLookHealth> {
   return api<StudioLookHealth>(`${ch(id)}/look-health`);
 }
 
+export type StudioInsights = {
+  days: number;
+  tunes: number;
+  members: { user_id: string; name: string; programmes: number; last_at_ms: number }[];
+  by_hour: number[];
+  by_day: number[];
+  stayed: { rate: number | null; counted: number };
+  dayparts: { key: string; label: string; tunes: number; stayed_rate: number | null }[];
+  leave_line: string | null;
+  top: { title: string; viewers: number }[];
+};
+
+/** Viewing insights for Look & health: who, when, and where they leave (owner only). */
+export function getStudioInsights(id: string, days = 30): Promise<StudioInsights> {
+  return api<StudioInsights>(`${ch(id)}/insights?days=${days}`);
+}
+
 export function requestStudioMissing(
   id: string,
   itemIds: string[],

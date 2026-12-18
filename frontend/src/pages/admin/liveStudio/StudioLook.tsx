@@ -25,6 +25,7 @@ import {
 import { toast } from "../../../lib/toast";
 import CuratorTuneup from "./CuratorTuneup";
 import StudioLogo from "./StudioLogo";
+import StudioViewing from "./StudioViewing";
 import { useStudio } from "./studioContext";
 
 /** Studio · Look & health (design/boards/live-studio/look-health.html). */
@@ -606,6 +607,7 @@ export default function StudioLook() {
         )}
       </section>
 
+      <StudioViewing />
       <CuratorTuneup />
     </div>
   );

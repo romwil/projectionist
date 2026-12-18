@@ -729,3 +729,30 @@ export function breakStyle(rules: Record<string, unknown> | undefined | null): B
   const value = rules?.breaks;
   return value === "light" || value === "classic" ? value : "none";
 }
+
+// ── Viewing insights (phase 4) ─────────────────────────────────────────────
+
+export function hourLabel(hour: number): string {
+  const h = ((hour % 24) + 24) % 24;
+  return `${h % 12 || 12} ${h < 12 ? "am" : "pm"}`;
+}
+
+/** "Busiest around 9 pm" from tunes per hour of the day. */
+export function busiestHourLine(byHour: number[]): string {
+  let best = -1;
+  let count = 0;
+  byHour.forEach((n, hour) => {
+    if (n > count) {
+      count = n;
+      best = hour;
+    }
+  });
+  return best < 0 ? "No tune-ins yet." : `Busiest around ${hourLabel(best)}.`;
+}
+
+/** "62% stay for the next programme", or why there's no number yet. */
+export function stayedLine(stayed: { rate: number | null; counted: number }): string {
+  if (stayed.rate == null || !stayed.counted)
+    return "Not enough finished programmes to tell who stays yet.";
+  return `${Math.round(stayed.rate * 100)}% stay for the next programme (of ${stayed.counted}).`;
+}

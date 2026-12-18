@@ -350,3 +350,109 @@ class GuideLogoTests(StudioFixture):
         self.assertRegex(
             doc["channels"][cid]["icon_url"], rf"^/api/live-studio/logos/{cid}\?v=[0-9a-f]{{10}}$"
         )
+
+
+class InsightsTests(StudioFixture):
+    def setUp(self) -> None:
+        super().setUp()
+        from projectionist.live_channels.programme import build_programme as build
+
+        with self.db.connect() as conn:
+            for uid, name in (("u-1", "Member One"), ("u-2", "Member Two")):
+                conn.execute(
+                    "INSERT INTO users (id, display_name, role, created_at) VALUES (?, ?, 'member', 0)",
+                    (uid, name),
+                )
+            self.cid = store.insert_channel(
+                conn, number=230, name="Example Channel", rules={"pad_max_ms": 0}
+            )
+            store.insert_source(
+                conn,
+                self.cid,
+                kind="show",
+                ref="show-b",
+                label="Show B",
+                rules={"order": "in_order"},
+            )
+            build(
+                conn,
+                self.cid,
+                settings=self.settings,
+                db=self.db,
+                now_ms=ANCHOR_MS,
+                tz=UTC,
+                horizon_days=1,
+            )
+            self.content = [
+                a
+                for a in store.airings_between(conn, self.cid, ANCHOR_MS, ANCHOR_MS + DAY_MS)
+                if a["kind"] == "content"
+            ]
+
+    def _tune(self, user_id: str, index: int, late_ms: int = 60_000) -> None:
+        user = type("U", (), {"id": user_id})()
+        airing = self.content[index]
+        at = int(airing["starts_at_ms"]) + late_ms
+
+        def fake_start(db, settings, *, rating_key, user, start_over, offset_ms):
+            return {"stream_url": "/s", "session_id": "s", "duration_ms": 1}
+
+        play_source_for_channel(
+            self.db, self.settings, user, self.cid, now=at / 1000, start_playback_fn=fake_start
+        )
+
+    def test_tunes_are_logged_once_per_member_and_airing(self) -> None:
+        self._tune("u-1", 0)
+        self._tune("u-1", 0, late_ms=5 * MIN)
+        self._tune("u-2", 0)
+        with self.db.connect() as conn:
+            rows = conn.execute(
+                "SELECT user_id, airing_id FROM live_tunes ORDER BY user_id"
+            ).fetchall()
+        self.assertEqual(
+            [(r[0], r[1]) for r in rows],
+            [("u-1", self.content[0]["id"]), ("u-2", self.content[0]["id"])],
+        )
+
+    def test_who_when_and_who_stays(self) -> None:
+        from projectionist.live_channels.studio_insights import channel_insights
+
+        # Member One stays for three programmes; Member Two leaves after the first.
+        for i in range(3):
+            self._tune("u-1", i)
+        self._tune("u-2", 0)
+        now = int(self.content[3]["starts_at_ms"])
+        with self.db.connect() as conn:
+            out = channel_insights(conn, self.cid, now_ms=now, tz=UTC)
+        self.assertEqual(out["tunes"], 4)
+        self.assertEqual(
+            [(m["name"], m["programmes"]) for m in out["members"]],
+            [("Member One", 3), ("Member Two", 1)],
+        )
+        self.assertEqual(sum(out["by_hour"]), 4)
+        self.assertEqual(out["by_day"][0], 4)  # the anchor is a Monday
+        # Finished programmes: One on 0, 1, 2 (stayed, stayed, left), Two on 0 (left).
+        self.assertEqual(out["stayed"], {"rate": 0.5, "counted": 4})
+        self.assertEqual(out["top"], [{"title": "Show B", "viewers": 2}])
+
+    def test_leave_line_needs_a_clear_gap(self) -> None:
+        from projectionist.live_channels.studio_insights import leave_line
+
+        parts = [
+            {"label": "Evenings", "tunes": 10, "stayed_rate": 0.8},
+            {"label": "Late nights", "tunes": 6, "stayed_rate": 0.2},
+            {"label": "Mornings", "tunes": 2, "stayed_rate": 0.0},
+        ]
+        self.assertEqual(
+            leave_line(parts), "Late nights lose the most viewers after a programme ends."
+        )
+        self.assertIsNone(leave_line([{"label": "Evenings", "tunes": 10, "stayed_rate": 0.5}]))
+        close = [dict(parts[0]), dict(parts[1], stayed_rate=0.75)]
+        self.assertIsNone(leave_line(close))
+
+    def test_old_tunes_are_pruned(self) -> None:
+        from projectionist.live_channels.studio_insights import prune_live_tunes
+
+        self._tune("u-1", 0)
+        later = int(self.content[0]["starts_at_ms"]) / 1000 + 91 * 86400
+        self.assertEqual(prune_live_tunes(self.db, now=later), 1)

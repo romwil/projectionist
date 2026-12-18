@@ -828,6 +828,22 @@ def _studio_rules(settings: Any, channel: Mapping[str, Any]) -> Dict[str, Any]:
     return dict(rules) if isinstance(rules, Mapping) else {}
 
 
+def _log_tune(db: Any, settings: Any, channel_id: str, user_id: str, current: Mapping[str, Any], ts: float) -> None:
+    """Viewing insights: this member tuned in to this airing. Never blocks playback."""
+    airing_id = str(current.get("airing_id") or "")
+    if not (user_id and airing_id):
+        return
+    from projectionist.live_channels import studio_store
+    from projectionist.live_channels.studio_insights import record_tune
+
+    try:
+        with studio_store.connect(settings, db=db) as conn:
+            if conn is not None:
+                record_tune(conn, channel_id=channel_id, user_id=user_id, airing_id=airing_id, at_ms=int(ts * 1000))
+    except sqlite3.Error:
+        logger.debug("live tune not logged", exc_info=True)
+
+
 def _airing_started_at(current: Mapping[str, Any], ts: float, elapsed_ms: int) -> float:
     for key in ("started_at", "start"):
         try:
@@ -1034,6 +1050,8 @@ def play_source_for_channel(
             # The player retunes here for the break (older players play straight through).
             base["cut_at"] = started + int(part["until_ms"]) / 1000.0
     _stop_local_filler(user_id, str(channel_id))
+    if channel.get("studio"):
+        _log_tune(db, settings, str(channel_id), user_id, current, ts)
     rating_key = str(current.get("plex_rating_key") or "").strip()
     if not rating_key:
         base.update(

@@ -276,3 +276,75 @@
     border-top: 1px solid var(--pj-line);
   }
 }
+
+/* Viewing (phase 4): who, when, staying, most watched */
+.lsl-vrow {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 14px;
+  padding: 12px 18px;
+  font-size: 13px;
+}
+
+.lsl-vrow + .lsl-vrow {
+  border-top: 1px solid var(--pj-line);
+}
+
+.lsl-vrow p {
+  margin: 0;
+}
+
+.lsl-vrow p + p {
+  margin-top: 4px;
+  font-size: 12.5px;
+}
+
+.lsl-who {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.lsl-who li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.lsl-who .lst-mono {
+  margin-left: auto;
+  font-size: 12px;
+}
+
+.lsl-hours {
+  height: 48px;
+  display: grid;
+  grid-template-columns: repeat(24, 1fr);
+  align-items: end;
+  gap: 2px;
+}
+
+.lsl-hours span {
+  background: var(--pj-s3, var(--pj-line));
+  border-radius: 1px;
+}
+
+.lsl-hours span.is-peak {
+  background: var(--pj-accent);
+}
+
+.lsl-hours-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  margin: 4px 0 6px;
+}
+
+@media (max-width: 760px) {
+  .lsl-vrow {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+}

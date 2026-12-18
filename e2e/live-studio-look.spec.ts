@@ -171,6 +171,23 @@ async function mockLook(page: Page, opts: { seerr: boolean }): Promise<Calls> {
           trailers: { available: true, clips: 30 },
         },
       });
+    if (path === "/channels/fn/insights")
+      return json(route, {
+        days: 30,
+        tunes: 9,
+        members: [
+          { user_id: "u-1", name: "Member One", programmes: 6, last_at_ms: 0 },
+          { user_id: "u-2", name: "Member Two", programmes: 3, last_at_ms: 0 },
+        ],
+        by_hour: Array.from({ length: 24 }, (_, h) =>
+          h === 21 ? 5 : h === 20 ? 4 : 0,
+        ),
+        by_day: [1, 1, 1, 1, 3, 1, 1],
+        stayed: { rate: 0.62, counted: 8 },
+        dayparts: [],
+        leave_line: "Late nights lose the most viewers after a programme ends.",
+        top: [{ title: "Show A", viewers: 2 }],
+      });
     if (path === "/channels/fn/missing/remove") {
       const ids = (req.postDataJSON() as { item_ids: string[] }).item_ids;
       calls.removed.push(ids);
@@ -317,6 +334,26 @@ test.describe("Live Studio · Look & health", () => {
         ),
       )
       .toBe(true);
+  });
+
+  test("viewing shows who watches, when, and where they leave", async ({
+    page,
+  }) => {
+    await mockLook(page, { seerr: false });
+    await page.goto("/admin/live-channels/studio/fn/look");
+    const card = page.getByTestId("lsl-viewing");
+    await expect(card).toContainText("Last 30 days");
+    await expect(page.getByTestId("lsl-who")).toContainText("Member One");
+    await expect(page.getByTestId("lsl-who")).toContainText("6 programmes");
+    await expect(page.getByTestId("lsl-hours").locator("span")).toHaveCount(24);
+    await expect(page.getByTestId("lsl-busiest")).toHaveText(
+      "Busiest around 9 pm.",
+    );
+    await expect(page.getByTestId("lsl-stayed")).toContainText(
+      "62% stay for the next programme (of 8).",
+    );
+    await expect(page.getByTestId("lsl-stayed")).toContainText("Late nights");
+    await expect(page.getByTestId("lsl-top")).toContainText("2 viewers");
   });
 
   test("health lists missing titles and removes them from the list without Seerr", async ({
