@@ -696,3 +696,36 @@ export function draftBlockLine(
     .filter(Boolean)
     .join(" · ");
 }
+
+// ── Between programmes (phase 4) ────────────────────────────────────────────
+
+export type StationIdRule = { enabled: boolean; every: "programme" | "hour" };
+export type FillerRule = { mode: "clips" | "card"; folders: string[] | null; trailers: boolean };
+export type BreakStyle = "none" | "light" | "classic";
+
+export const BREAK_COPY: Record<BreakStyle, string> = {
+  none: "Programmes play straight through.",
+  light: "One one-minute break about every half hour.",
+  classic: "A two-minute break about every 9 minutes, like broadcast TV.",
+};
+
+export function stationIdRule(rules: Record<string, unknown> | undefined | null): StationIdRule {
+  const raw = rules?.station_ids as Partial<StationIdRule> | null | undefined;
+  if (!raw || typeof raw !== "object") return { enabled: false, every: "programme" };
+  return { enabled: raw.enabled !== false, every: raw.every === "hour" ? "hour" : "programme" };
+}
+
+export function fillerRule(rules: Record<string, unknown> | undefined | null): FillerRule {
+  const raw = rules?.filler as Partial<FillerRule> | null | undefined;
+  if (!raw || typeof raw !== "object") return { mode: "clips", folders: null, trailers: false };
+  return {
+    mode: raw.mode === "card" ? "card" : "clips",
+    folders: Array.isArray(raw.folders) ? raw.folders.map(String) : null,
+    trailers: Boolean(raw.trailers),
+  };
+}
+
+export function breakStyle(rules: Record<string, unknown> | undefined | null): BreakStyle {
+  const value = rules?.breaks;
+  return value === "light" || value === "classic" ? value : "none";
+}

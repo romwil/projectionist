@@ -24,7 +24,7 @@ from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set
 
 from projectionist.live_channels.filler import (
     _MAX_FILLER_DURATION_MS,
@@ -85,6 +85,56 @@ def filler_roots(settings: Any = None) -> List[Path]:
     """Filler folders as this container sees them."""
     paths = filler_container_paths(resolve_filler_binds(settings))
     return [Path(p) for p in paths]
+
+
+def trailer_root() -> Optional[Path]:
+    """The household's preroll trailers folder, a filler choice for Live Studio channels."""
+    from projectionist.theater.preroll import resolve_preroll_root
+
+    try:
+        root = resolve_preroll_root()
+    except Exception:  # noqa: BLE001 - no trailers folder is not an error
+        return None
+    return Path(root) if root is not None else None
+
+
+def _scan_roots(settings: Any) -> List[Path]:
+    roots = filler_roots(settings)
+    trailers = trailer_root()
+    if trailers is not None and trailers.is_dir() and trailers not in roots:
+        roots.append(trailers)
+    return roots
+
+
+def _real(path: Path) -> str:
+    try:
+        return str(path.resolve())
+    except OSError:
+        return str(path)
+
+
+def clips_for_channel(
+    clips: Sequence[FillerClip],
+    settings: Any,
+    *,
+    folders: Optional[Sequence[str]] = None,
+    trailers: bool = False,
+) -> List[FillerClip]:
+    """A channel's share of the pool: chosen filler folders (by name; None = all) and,
+    if it asked for them, the trailers folder. Trailers are never filler otherwise."""
+    trailer = trailer_root()
+    trailer_real = _real(trailer) if trailer is not None else None
+    wanted = None if folders is None else {str(f) for f in folders}
+    allowed: Set[str] = set()
+    for root in filler_roots(settings):
+        real = _real(root)
+        if real == trailer_real:
+            continue
+        if wanted is None or root.name in wanted:
+            allowed.add(real)
+    if trailers and trailer_real:
+        allowed.add(trailer_real)
+    return [c for c in clips if c.root in allowed]
 
 
 def _cache_path(data_dir: Path) -> Path:
@@ -247,8 +297,8 @@ def get_filler_pool(
     now: Optional[float] = None,
     force: bool = False,
 ) -> List[FillerClip]:
-    """The pool, rescanned at most every five minutes."""
-    roots = filler_roots(settings)
+    """The pool (filler folders and the trailers folder), rescanned at most every five minutes."""
+    roots = _scan_roots(settings)
     key = "|".join(str(r) for r in roots)
     ts = time.time() if now is None else float(now)
     with _LOCK:
@@ -271,7 +321,7 @@ def resolve_clip(pool_id: str, settings: Any, data_dir: Path) -> Optional[Filler
     if not wanted:
         return None
     roots = []
-    for root in filler_roots(settings):
+    for root in _scan_roots(settings):
         try:
             roots.append(root.resolve())
         except OSError:
@@ -350,7 +400,7 @@ def filler_pool_health(settings: Any, data_dir: Path) -> Dict[str, Any]:
         }
     missing = [str(r) for r in roots if not r.is_dir()]
     mounted = len(roots) - len(missing)
-    clips = get_filler_pool(settings, data_dir) if mounted else []
+    clips = clips_for_channel(get_filler_pool(settings, data_dir), settings) if mounted else []
     total_ms = sum(c.duration_ms for c in clips)
     if missing and not clips:
         message = (

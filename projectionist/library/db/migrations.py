@@ -798,6 +798,14 @@ def _live_curator(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None
     _widen_notification_kind(conn, "live-studio")
 
 
+def _live_airing_layout(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Live Studio phase 4: an airing's station ID and mid-programme breaks."""
+    del db
+    columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(live_airings)")}
+    if "layout_json" not in columns:
+        conn.execute("ALTER TABLE live_airings ADD COLUMN layout_json TEXT NOT NULL DEFAULT '{}'")
+
+
 def _notification_new_episode_kind(
     db: "SchemaMigrationsMixin", conn: sqlite3.Connection
 ) -> None:
@@ -1210,6 +1218,7 @@ def _build_migrations() -> List[Migration]:
         (92, "play_events", _play_events),
         (93, "live_block_labels", _live_block_labels),
         (94, "live_curator", _live_curator),
+        (95, "live_airing_layout", _live_airing_layout),
     ]
 
 

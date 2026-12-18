@@ -121,6 +121,22 @@ class Rules(BaseModel):
     restock: Optional[Literal["off", "suggest", "auto"]] = None
     # Join the household's holidays: a takeover block from the holiday's lineup each evening it runs.
     holiday_takeover: Optional["HolidayTakeover"] = None
+    # Between programmes (phase 4): a station ID card, the channel's filler, mid-programme breaks.
+    station_ids: Optional["StationIds"] = None
+    filler: Optional["FillerChoice"] = None
+    breaks: Optional[Literal["none", "light", "classic"]] = None
+
+
+class StationIds(BaseModel):
+    enabled: bool = True
+    every: Literal["programme", "hour"] = "programme"
+
+
+class FillerChoice(BaseModel):
+    mode: Literal["clips", "card"] = "clips"
+    # Filler folder names (never paths); None means every folder.
+    folders: Optional[List[str]] = Field(default=None, max_length=50)
+    trailers: bool = False
 
 
 class HolidayTakeover(BaseModel):

@@ -150,6 +150,14 @@ export function flexPlaybackPlan(
       holdMs = 15000;
     }
   }
+  // Live Studio: a programme with a break coming is cut there (the player retunes).
+  if (!isFlex) {
+    const cutAt = Number(tuned?.cut_at);
+    if (Number.isFinite(cutAt) && cutAt > 0) {
+      const untilCut = cutAt * 1000 - nowMs;
+      if (untilCut > 1000) holdMs = untilCut;
+    }
+  }
   const kind = String(tuned?.playback_kind || "").trim().toLowerCase();
   const hostPreroll = isLivePrerollAssetUrl(url);
   const progressive =
@@ -193,6 +201,35 @@ function asHoldSeconds(value: unknown) {
 
 export type LivePadStage = "filler" | "slate" | "bumper" | "program";
 
+export type StationIdentCard = {
+  name: string;
+  initials: string;
+  logoUrl: string;
+  line: string;
+};
+
+/** A Live Studio station ID (tune ``ident``): logo, name, "104 · Up next 8:27 · Show A". */
+export function stationIdentCard(raw: JsParam): StationIdentCard {
+  const name = String(raw?.name || "").trim() || "Station";
+  const initials =
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w: string) => w[0]?.toUpperCase() || "")
+      .join("") || "TV";
+  const number = raw?.number != null && String(raw.number).trim() !== "" ? String(raw.number) : "";
+  const startsAt = Number(raw?.starts_at);
+  let clock = "";
+  if (Number.isFinite(startsAt) && startsAt > 0) {
+    const d = new Date(startsAt * 1000);
+    clock = `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")}`;
+  }
+  const upNext = String(raw?.up_next || "").trim();
+  const parts = [number, clock ? `Up next ${clock}` : "Up next", upNext].filter(Boolean);
+  return { name, initials, logoUrl: String(raw?.logo_url || "").trim(), line: parts.join(" · ") };
+}
+
 export type LivePadHandoff = {
   stage: LivePadStage;
   /** Host preroll overlay. False during a flex pad and when coming off one. */
@@ -216,10 +253,13 @@ export function livePadHandoff({
   tunedIsFlex = false,
   tunedHasFiller = false,
   prerollActive = false,
+  tunedInProgramme = false,
 }: JsParam = {}): LivePadHandoff {
   const left = asHoldSeconds(secondsRemaining);
   const remainingDone = Number.isFinite(left) && left <= 0.5;
-  const padClockOpen = Boolean(isFlex) && !remainingDone;
+  // A station ID or a mid-programme break is a pad the guide doesn't show (the
+  // guide row is the programme), so the tune result opens the pad clock.
+  const padClockOpen = (Boolean(isFlex) && !remainingDone) || Boolean(tunedInProgramme);
   if (!padClockOpen) {
     const fromPad = Boolean(tunedIsFlex) || Boolean(isFlex);
     if (fromPad) {

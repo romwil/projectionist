@@ -1,0 +1,296 @@
+"""Live Studio phase 4: station IDs, mid-programme breaks and each channel's filler."""
+
+from __future__ import annotations
+
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from projectionist.live_channels import studio_layout
+from projectionist.live_channels import studio_store as store
+from projectionist.live_channels.filler_pool import FillerClip, clips_for_channel
+from projectionist.live_channels.native_schedule import play_source_for_channel
+from projectionist.live_channels.programme import DAY_MS, HOUR_MS, build_programme
+from tests.test_live_studio_engine import ANCHOR_MS, MIN, UTC, StudioFixture
+
+
+class LayoutTests(unittest.TestCase):
+    def test_no_breaks_by_default_and_short_programmes_have_none(self) -> None:
+        self.assertEqual(studio_layout.break_points(44 * MIN, "none"), [])
+        self.assertEqual(studio_layout.break_points(5 * MIN, "classic"), [])
+        self.assertEqual(studio_layout.break_points(15 * MIN, "light"), [])
+
+    def test_light_and_classic_counts(self) -> None:
+        self.assertEqual(len(studio_layout.break_points(22 * MIN, "light")), 1)
+        self.assertEqual(len(studio_layout.break_points(90 * MIN, "light")), 3)
+        self.assertEqual(len(studio_layout.break_points(22 * MIN, "classic")), 2)
+        self.assertEqual(len(studio_layout.break_points(44 * MIN, "classic")), 4)
+        self.assertEqual(len(studio_layout.break_points(180 * MIN, "classic")), 8)
+        for point in studio_layout.break_points(44 * MIN, "classic"):
+            self.assertGreaterEqual(point["at_ms"], 3 * MIN)
+            self.assertLessEqual(point["at_ms"], 41 * MIN)
+            self.assertEqual(point["at_ms"] % 1000, 0)
+            self.assertEqual(point["len_ms"], 2 * MIN)
+
+    def test_first_break_snaps_to_the_end_of_the_intro(self) -> None:
+        points = studio_layout.break_points(44 * MIN, "classic", intro_end_ms=4 * MIN + 12_345)
+        self.assertEqual(points[0]["at_ms"], 4 * MIN + 12_000)
+        self.assertEqual(len(points), 4)
+        self.assertEqual(points, sorted(points, key=lambda p: p["at_ms"]))
+        # An intro marker past the first third is ignored.
+        late = studio_layout.break_points(44 * MIN, "classic", intro_end_ms=30 * MIN)
+        self.assertEqual(late, studio_layout.break_points(44 * MIN, "classic"))
+
+    def test_position_walks_ident_content_breaks_content(self) -> None:
+        layout = {"ident_ms": 5000, "breaks": [{"at_ms": 10 * MIN, "len_ms": 2 * MIN}]}
+        self.assertEqual(studio_layout.extra_ms(layout), 5000 + 2 * MIN)
+        self.assertEqual(studio_layout.position(layout, 0), {"part": "ident", "until_ms": 5000})
+        first = studio_layout.position(layout, 5000 + MIN)
+        self.assertEqual(first, {"part": "content", "offset_ms": MIN, "until_ms": 5000 + 10 * MIN})
+        brk = studio_layout.position(layout, 5000 + 11 * MIN)
+        self.assertEqual(brk, {"part": "break", "index": 0, "until_ms": 5000 + 12 * MIN})
+        after = studio_layout.position(layout, 5000 + 13 * MIN)
+        self.assertEqual(after, {"part": "content", "offset_ms": 11 * MIN, "until_ms": None})
+
+    def test_rules_have_safe_defaults(self) -> None:
+        self.assertEqual(
+            studio_layout.station_id_rule({}), {"enabled": False, "every": "programme"}
+        )
+        self.assertEqual(studio_layout.break_style({"breaks": "loud"}), "none")
+        self.assertEqual(
+            studio_layout.filler_rule({"filler": {"mode": "card", "folders": ["commercials"]}}),
+            {"mode": "card", "folders": ["commercials"], "trailers": False},
+        )
+
+
+class FillerChoiceTests(unittest.TestCase):
+    def test_a_channel_gets_its_folders_and_trailers_only_when_asked(self) -> None:
+        roots = [Path("/filler/commercials"), Path("/filler/bumpers")]
+        clips = [
+            FillerClip("a", "/filler/commercials", "a.mp4", 30_000, 1, 1),
+            FillerClip("b", "/filler/bumpers", "b.mp4", 10_000, 1, 1),
+            FillerClip("t", "/preroll", "t.mp4", 120_000, 1, 1),
+        ]
+        with (
+            patch("projectionist.live_channels.filler_pool.filler_roots", return_value=roots),
+            patch(
+                "projectionist.live_channels.filler_pool.trailer_root",
+                return_value=Path("/preroll"),
+            ),
+            patch("projectionist.live_channels.filler_pool._real", side_effect=str),
+        ):
+            ids = lambda **kw: [c.pool_id for c in clips_for_channel(clips, None, **kw)]  # noqa: E731
+            self.assertEqual(ids(), ["a", "b"])
+            self.assertEqual(ids(folders=["bumpers"]), ["b"])
+            self.assertEqual(ids(folders=[], trailers=True), ["t"])
+            self.assertEqual(ids(folders=None, trailers=True), ["a", "b", "t"])
+
+
+class PlanTests(StudioFixture):
+    def _channel(self, rules: dict) -> str:
+        with self.db.connect() as conn:
+            cid = store.insert_channel(conn, number=200, name="Example Channel", rules=rules)
+            store.insert_source(
+                conn, cid, kind="show", ref="show-b", label="Show B", rules={"order": "in_order"}
+            )
+        return cid
+
+    def _build(self, cid: str, now: int) -> None:
+        with self.db.connect() as conn:
+            build_programme(
+                conn, cid, settings=self.settings, db=self.db, now_ms=now, tz=UTC, horizon_days=1
+            )
+
+    def _content(self, cid: str) -> list:
+        with self.db.connect() as conn:
+            rows = store.airings_between(conn, cid, ANCHOR_MS, ANCHOR_MS + DAY_MS)
+        return [a for a in rows if a["kind"] == "content"]
+
+    def test_station_ids_and_breaks_lengthen_each_airing(self) -> None:
+        cid = self._channel(
+            {
+                "station_ids": {"enabled": True, "every": "programme"},
+                "breaks": "classic",
+                "pad_max_ms": 0,
+            }
+        )
+        self._build(cid, ANCHOR_MS)
+        content = self._content(cid)
+        self.assertTrue(content)
+        for airing in content:
+            layout = studio_layout.loads(airing["layout_json"])
+            self.assertEqual(layout["ident_ms"], 5000)
+            self.assertEqual(len(layout["breaks"]), 4)
+            self.assertEqual(
+                int(airing["ends_at_ms"]) - int(airing["starts_at_ms"]), 44 * MIN + 5000 + 8 * MIN
+            )
+        # Back to back: each airing starts where the last one ended.
+        for before, after in zip(content, content[1:]):
+            self.assertEqual(int(before["ends_at_ms"]), int(after["starts_at_ms"]))
+
+    def test_hourly_station_ids_skip_programmes_inside_the_hour(self) -> None:
+        with self.db.connect() as conn:
+            cid = store.insert_channel(
+                conn,
+                number=201,
+                name="Example Channel",
+                rules={"station_ids": {"enabled": True, "every": "hour"}, "pad_max_ms": 0},
+            )
+            store.insert_source(
+                conn, cid, kind="show", ref="show-a", label="Show A", rules={"order": "in_order"}
+            )
+        self._build(cid, ANCHOR_MS)
+        content = self._content(cid)
+        with_ident = [a for a in content if studio_layout.loads(a["layout_json"]).get("ident_ms")]
+        self.assertTrue(0 < len(with_ident) < len(content))
+        for before, after in zip(with_ident, with_ident[1:]):
+            self.assertGreaterEqual(
+                int(after["starts_at_ms"]) - int(before["starts_at_ms"]), 55 * MIN
+            )
+
+    def test_breaks_snap_to_cached_intro_markers(self) -> None:
+        with self.db.connect() as conn:
+            conn.execute(
+                "UPDATE library_episodes SET markers_json = ? WHERE rating_key LIKE 'show-b-%'",
+                ('{"credits":null,"intro":{"end_ms":245000,"start_ms":5000}}',),
+            )
+        cid = self._channel({"breaks": "light"})
+        self._build(cid, ANCHOR_MS)
+        first = studio_layout.loads(self._content(cid)[0]["layout_json"])
+        self.assertEqual(first["breaks"][0]["at_ms"], 245_000)
+
+    def test_guide_rows_and_programme_api_carry_the_layout(self) -> None:
+        from projectionist.live_channels.programme import guide_rows, public_airing
+
+        cid = self._channel({"breaks": "light"})
+        self._build(cid, ANCHOR_MS)
+        airing = self._content(cid)[0]
+        self.assertEqual(public_airing(airing)["layout"]["breaks"][0]["len_ms"], MIN)
+        self.assertNotIn("layout_json", public_airing(airing))
+        row = guide_rows([airing], flex_title="Between programs")[0]
+        self.assertEqual(row["layout"]["breaks"][0]["len_ms"], MIN)
+
+
+class TuneTests(StudioFixture):
+    def setUp(self) -> None:
+        super().setUp()
+        with self.db.connect() as conn:
+            self.cid = store.insert_channel(
+                conn,
+                number=210,
+                name="Example Channel",
+                rules={
+                    "station_ids": {"enabled": True},
+                    "breaks": "classic",
+                    "pad_max_ms": 0,
+                    "filler": {"mode": "card"},
+                },
+            )
+            store.insert_source(
+                conn,
+                self.cid,
+                kind="show",
+                ref="show-b",
+                label="Show B",
+                rules={"order": "in_order"},
+            )
+            build_programme(
+                conn,
+                self.cid,
+                settings=self.settings,
+                db=self.db,
+                now_ms=ANCHOR_MS,
+                tz=UTC,
+                horizon_days=1,
+            )
+            self.airing = [
+                a
+                for a in store.airings_between(conn, self.cid, ANCHOR_MS, ANCHOR_MS + HOUR_MS)
+                if a["kind"] == "content"
+            ][0]
+        self.layout = studio_layout.loads(self.airing["layout_json"])
+        self.start = int(self.airing["starts_at_ms"])
+        self.calls: list = []
+
+    def _tune(self, at_ms: int) -> dict:
+        def fake_start(db, settings, *, rating_key, user, start_over, offset_ms):
+            self.calls.append((rating_key, offset_ms))
+            return {"stream_url": "/stream", "session_id": "s1", "duration_ms": 44 * MIN}
+
+        out = play_source_for_channel(
+            self.db, self.settings, None, self.cid, now=at_ms / 1000, start_playback_fn=fake_start
+        )
+        assert out is not None
+        return out
+
+    def test_station_id_is_a_card_before_the_programme(self) -> None:
+        out = self._tune(self.start + 2000)
+        self.assertTrue(out["is_flex"])
+        self.assertTrue(out["slate"])
+        self.assertEqual(out["ident"]["name"], "Example Channel")
+        self.assertEqual(out["ident"]["number"], 210)
+        self.assertAlmostEqual(out["ends_at"], (self.start + 5000) / 1000)
+        self.assertEqual(self.calls, [])
+
+    def test_content_seeks_in_the_file_and_is_cut_at_the_break(self) -> None:
+        first_break = self.layout["breaks"][0]
+        out = self._tune(self.start + 5000 + MIN)
+        self.assertFalse(out["is_flex"])
+        self.assertEqual(self.calls, [(self.airing["rating_key"], MIN)])
+        self.assertAlmostEqual(out["cut_at"], (self.start + 5000 + first_break["at_ms"]) / 1000)
+        # After the first break, the file resumes where it stopped.
+        self.calls.clear()
+        resume = self.start + 5000 + first_break["at_ms"] + first_break["len_ms"] + 30_000
+        self._tune(resume)
+        self.assertEqual(self.calls, [(self.airing["rating_key"], first_break["at_ms"] + 30_000)])
+
+    def test_a_break_fills_from_the_channel_filler_or_shows_the_card(self) -> None:
+        first_break = self.layout["breaks"][0]
+        at = self.start + 5000 + first_break["at_ms"] + 10_000
+        out = self._tune(at)
+        self.assertTrue(out["is_flex"])
+        self.assertTrue(out["break"])
+        self.assertTrue(out["slate"])
+        self.assertEqual(out["reason"], "card_only")
+        self.assertTrue(out["slate_copy"].startswith("Back after the break"))
+        self.assertAlmostEqual(
+            out["ends_at"],
+            (self.start + 5000 + first_break["at_ms"] + first_break["len_ms"]) / 1000,
+        )
+        self.assertEqual(self.calls, [])
+
+    def test_break_plays_a_clip_from_the_channel_folders(self) -> None:
+        with self.db.connect() as conn:
+            channel = store.get_channel(conn, self.cid)
+            assert channel is not None
+            rules = dict(
+                channel["rules"],
+                filler={"mode": "clips", "folders": ["commercials"], "trailers": False},
+            )
+            store.update_channel(conn, self.cid, {"rules": rules})
+        first_break = self.layout["breaks"][0]
+        seen = {}
+
+        def fake_clip(settings, user, channel_id, **kwargs):
+            seen.update(kwargs)
+            return {
+                "stream_url": "/clip",
+                "session_id": "c1",
+                "duration_ms": 30_000,
+                "playback_kind": "hls",
+                "engine_session": True,
+            }
+
+        with patch(
+            "projectionist.live_channels.filler_session.start_filler_clip", side_effect=fake_clip
+        ):
+            out = self._tune(self.start + 5000 + first_break["at_ms"] + 1000)
+        self.assertEqual(out["stream_url"], "/clip")
+        self.assertTrue(out["filler"])
+        self.assertEqual(seen["folders"], ["commercials"])
+        self.assertFalse(seen["trailers"])
+        self.assertLessEqual(seen["remaining_ms"], first_break["len_ms"])
+
+
+if __name__ == "__main__":
+    unittest.main()

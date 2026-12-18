@@ -166,7 +166,9 @@ async function mockLook(page: Page, opts: { seerr: boolean }): Promise<Calls> {
           configured: true,
           folders: [
             { name: "commercials", mounted: true, clips: 120, minutes: 900 },
+            { name: "bumpers", mounted: true, clips: 12, minutes: 4 },
           ],
+          trailers: { available: true, clips: 30 },
         },
       });
     if (path === "/channels/fn/missing/remove") {
@@ -233,17 +235,77 @@ test.describe("Live Studio · Look & health", () => {
       .toBe(true);
   });
 
-  test("between programmes shows filler folders and the quarter-hour switch; no station IDs or breaks yet", async ({
+  test("between programmes: station IDs, filler folders and trailers, breaks, quarter hour", async ({
     page,
   }) => {
     const calls = await mockLook(page, { seerr: false });
+    const rules = (key: string) =>
+      calls.patches
+        .map((p) => (p.rules as Record<string, unknown> | undefined)?.[key])
+        .filter((v) => v !== undefined);
     await page.goto("/admin/live-channels/studio/fn/look");
     await expect(page.getByTestId("lsl-filler")).toContainText("commercials");
     await expect(page.getByTestId("lsl-filler")).toContainText(
       "120 clips · 900 min",
     );
-    await expect(page.getByTestId("lst-look")).not.toContainText("Station ID");
     await expect(page.getByTestId("lst-look")).not.toContainText("Coming soon");
+
+    // Station IDs: off by default; on, then once an hour. The card previews the logo and name.
+    const ident = page.getByRole("switch", { name: "Station IDs" });
+    await expect(ident).not.toBeChecked();
+    await expect(page.getByTestId("lsl-ident-card")).toContainText(
+      "Example Noir",
+    );
+    await page
+      .getByTestId("lsl-ident")
+      .locator(".settings-switch-track")
+      .click();
+    await expect
+      .poll(() => rules("station_ids"))
+      .toContainEqual({ enabled: true, every: "programme" });
+    await page.getByTestId("lsl-ident-hour").click();
+    await expect
+      .poll(() => rules("station_ids"))
+      .toContainEqual({ enabled: true, every: "hour" });
+
+    // Filler: drop a folder (the rest stay chosen), add the trailers, then card only.
+    await page.getByTestId("lsl-folder-bumpers").click();
+    await expect
+      .poll(() => rules("filler"))
+      .toContainEqual({
+        mode: "clips",
+        folders: ["commercials"],
+        trailers: false,
+      });
+    await page.getByTestId("lsl-trailers").click();
+    await expect
+      .poll(() => rules("filler"))
+      .toContainEqual({
+        mode: "clips",
+        folders: ["commercials"],
+        trailers: true,
+      });
+    await page
+      .getByTestId("lsl-filler-on")
+      .locator(".settings-switch-track")
+      .click();
+    await expect
+      .poll(() => rules("filler"))
+      .toContainEqual({
+        mode: "card",
+        folders: ["commercials"],
+        trailers: true,
+      });
+    await expect(page.getByTestId("lsl-trailers")).toBeDisabled();
+
+    // Breaks: Classic TV, then back to none (null resets the rule).
+    await page.getByTestId("lsl-breaks-classic").click();
+    await expect.poll(() => rules("breaks")).toContain("classic");
+    await expect(page.getByTestId("lst-look")).toContainText(
+      "about every 9 minutes",
+    );
+    await page.getByTestId("lsl-breaks-none").click();
+    await expect.poll(() => rules("breaks")).toContain(null);
 
     const sw = page.getByRole("switch", { name: "Start on the quarter hour" });
     await expect(sw).toBeChecked();

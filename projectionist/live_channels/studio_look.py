@@ -77,15 +77,23 @@ def missing_titles(conn: Optional[sqlite3.Connection], sources: Sequence[Mapping
 
 
 def filler_folders(settings: Any, data_dir: Path) -> Dict[str, Any]:
-    """The server's filler folders by name only (never a path), with clip counts and minutes."""
-    from projectionist.live_channels.filler_pool import filler_roots, get_filler_pool
+    """The server's filler folders by name only (never a path), with clip counts and minutes,
+    and the trailers folder (the household's preroll trailers) when there is one."""
+    from projectionist.live_channels.filler_pool import (
+        clips_for_channel,
+        filler_roots,
+        get_filler_pool,
+        trailer_root,
+    )
 
     roots = filler_roots(settings)
+    trailers = trailer_root()
     mounted = [r for r in roots if r.is_dir()]
-    clips = get_filler_pool(settings, data_dir) if mounted else []
+    has_trailers = trailers is not None and trailers.is_dir()
+    clips = get_filler_pool(settings, data_dir) if (mounted or has_trailers) else []
     folders = []
     for root in roots:
-        mine = [c for c in clips if Path(c.root) == root]
+        mine = clips_for_channel(clips, settings, folders=[root.name]) if root.is_dir() else []
         folders.append(
             {
                 "name": root.name or "filler",
@@ -94,7 +102,14 @@ def filler_folders(settings: Any, data_dir: Path) -> Dict[str, Any]:
                 "minutes": round(sum(c.duration_ms for c in mine) / 60000),
             }
         )
-    return {"configured": bool(roots), "folders": folders}
+    trailer_clips = (
+        [c for c in clips_for_channel(clips, settings, folders=[], trailers=True)] if has_trailers else []
+    )
+    return {
+        "configured": bool(roots),
+        "folders": folders,
+        "trailers": {"available": bool(trailer_clips), "clips": len(trailer_clips)},
+    }
 
 
 # ── Logos ──────────────────────────────────────────────────────────────────

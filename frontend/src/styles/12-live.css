@@ -355,6 +355,48 @@
   font-weight: 600;
 }
 
+/* Live Studio station ID: logo, name, number and what's up next (5 s before a programme). */
+.live-ident {
+  flex-direction: row;
+  gap: 1.25rem;
+  text-align: left;
+}
+
+.live-ident-logo {
+  width: clamp(64px, 10vw, 112px);
+  height: clamp(64px, 10vw, 112px);
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.live-ident-logo--text {
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-family: var(--pj-font-display, var(--font-display));
+  font-weight: 800;
+  font-size: clamp(1.6rem, 4vw, 2.8rem);
+}
+
+.live-ident-name {
+  margin: 0;
+  font-family: var(--pj-font-display, var(--font-display));
+  font-weight: 800;
+  text-transform: uppercase;
+  font-size: clamp(1.6rem, 4vw, 2.8rem);
+  line-height: 1;
+}
+
+.live-ident-next {
+  margin: 0.4rem 0 0;
+  font-family: var(--pj-font-mono, monospace);
+  font-size: var(--text-sm);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
 /* Continuity/flex lower-third — persistent (not OSD-idle gated), no controls. */
 .live-flex-l3 {
   position: absolute;

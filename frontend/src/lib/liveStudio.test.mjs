@@ -371,3 +371,25 @@ test("a takeover-only source gets no share of the whole-pool mix and says so", (
     ),
   );
 });
+
+describe("Between programmes rules (phase 4)", () => {
+  it("defaults: no station IDs, every filler folder, no breaks", () => {
+    assert.deepEqual(L.stationIdRule({}), { enabled: false, every: "programme" });
+    assert.deepEqual(L.fillerRule(undefined), { mode: "clips", folders: null, trailers: false });
+    assert.equal(L.breakStyle({ breaks: "loud" }), "none");
+  });
+
+  it("reads saved rules", () => {
+    assert.deepEqual(L.stationIdRule({ station_ids: { enabled: true, every: "hour" } }), {
+      enabled: true,
+      every: "hour",
+    });
+    assert.deepEqual(L.fillerRule({ filler: { mode: "card", folders: ["commercials"], trailers: true } }), {
+      mode: "card",
+      folders: ["commercials"],
+      trailers: true,
+    });
+    assert.equal(L.breakStyle({ breaks: "classic" }), "classic");
+    assert.match(L.BREAK_COPY.classic, /two-minute/);
+  });
+});

@@ -24,6 +24,10 @@ export type StudioRules = {
   intent?: string;
   /** Curator restock when the channel runs thin: off, suggest (bell card) or auto (adds them). */
   restock?: StudioRestockMode;
+  /** Between programmes (phase 4). null in a patch turns it off / back to the default. */
+  station_ids?: { enabled: boolean; every: "programme" | "hour" } | null;
+  filler?: { mode: "clips" | "card"; folders: string[] | null; trailers: boolean } | null;
+  breaks?: "light" | "classic" | null;
   [key: string]: unknown;
 };
 
@@ -32,9 +36,6 @@ export type StudioRestockMode = "off" | "suggest" | "auto";
 export type StudioLook = {
   colour?: number;
   logo_text?: string;
-  station_ids?: boolean;
-  filler?: string[];
-  breaks?: "none" | "light" | "classic";
   [key: string]: unknown;
 };
 
@@ -532,7 +533,11 @@ export type StudioFillerFolder = { name: string; mounted: boolean; clips: number
 export type StudioLookHealth = {
   missing: StudioMissingTitle[];
   seerr: boolean;
-  filler: { configured: boolean; folders: StudioFillerFolder[] };
+  filler: {
+    configured: boolean;
+    folders: StudioFillerFolder[];
+    trailers?: { available: boolean; clips: number };
+  };
 };
 
 export function getStudioLookHealth(id: string): Promise<StudioLookHealth> {
