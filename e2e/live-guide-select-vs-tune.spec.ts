@@ -147,4 +147,54 @@ test.describe("Live Guide select ≠ tune", () => {
       timeout: 10_000,
     });
   });
+
+  test("a Live Studio airing says why it's on and the curator expands it", async ({ page }) => {
+    const now = Math.floor(Date.now() / 1000);
+    const t0 = Math.floor(now / 1800) * 1800;
+    const asked: string[] = [];
+    await page.route("**/api/live-channels/guide**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          enabled: true,
+          ready: true,
+          generated_at: now,
+          window_seconds: 6 * 3600,
+          channels: [
+            {
+              id: "ch-201",
+              name: "Example Studio",
+              number: 201,
+              programs: [
+                { title: "Example Film", start: t0 - 600, stop: t0 + 3000, why: "Friday feature", airing_id: "air-1" },
+              ],
+            },
+          ],
+        }),
+      });
+    });
+    await page.route("**/api/live-studio/channels/*/airings/*/why", async (route) => {
+      asked.push(new URL(route.request().url()).pathname);
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          airing_id: "air-1",
+          why: "Friday feature",
+          because: "Airing because Fridays here end on a film made for the big screen.",
+          by: "curator",
+        }),
+      });
+    });
+    await page.goto("/live?mode=guide");
+    await expect(page.getByTestId("live-guide")).toBeVisible({ timeout: 20_000 });
+    const preview = page.getByTestId("live-program-sheet-why");
+    await expect(preview).toContainText("Friday feature");
+    await preview.getByTestId("live-program-sheet-ask-why").click();
+    await expect(page.getByTestId("live-program-sheet-because")).toHaveText(
+      "Airing because Fridays here end on a film made for the big screen.",
+    );
+    expect(asked).toEqual(["/api/live-studio/channels/ch-201/airings/air-1/why"]);
+  });
 });

@@ -657,3 +657,18 @@ export function applyStudioSuggestion(
 export function dismissStudioSuggestion(suggestionId: string): Promise<{ ok: boolean }> {
   return api(`${BASE}/suggestions/${encodeURIComponent(suggestionId)}/dismiss`, { method: "POST" });
 }
+
+// ── Guide: why it's on (phase 3; anyone who can see the channel) ─────────
+
+export type StudioAiringWhy = {
+  airing_id: string;
+  why: string;
+  because: string;
+  by: "curator" | "schedule";
+};
+
+export function getAiringWhy(channelId: string, airingId: string): Promise<StudioAiringWhy> {
+  return api(
+    `/live-studio/channels/${encodeURIComponent(channelId)}/airings/${encodeURIComponent(airingId)}/why`,
+  );
+}

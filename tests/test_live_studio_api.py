@@ -407,6 +407,52 @@ class LiveStudioApiTests(unittest.TestCase):
         weights = {s["label"]: s["weight"] for s in self.client.get(f"/api/admin/live-studio/channels/{cid}").json()["sources"]}
         self.assertEqual(weights, {"Loved": store.WEIGHTS["high"], "Ignored": store.WEIGHTS["low"]})
 
+    def test_the_guide_carries_why_and_the_curator_explains_it(self) -> None:
+        from unittest.mock import patch
+
+        from projectionist.live_channels import studio_curator as cur
+        from projectionist.live_channels.guide import _normalize_program
+        from projectionist.live_channels.native_schedule import guide_programs
+
+        cid = self._drama_channel()
+        self._wait(cid)
+        settings = self.app_mod._settings()
+        rows = guide_programs({"id": cid, "studio": True}, now=time.time(), window_seconds=6 * 3600, settings=settings)
+        cell = next(_normalize_program(r) for r in rows if r.get("airing_id"))
+        self.assertEqual(cell["why"], "From Two dramas")
+        aid = cell["airing_id"]
+
+        url = f"/api/live-studio/channels/{cid}/airings/{aid}/why"
+        with patch("projectionist.live_channels.studio_draft.household_llm", return_value=None):
+            plain = self.client.get(url).json()
+        self.assertEqual((plain["by"], plain["because"]), ("schedule", "Airing because: from Two dramas on Example Channel."))
+        cur._WHY_CACHE.clear()
+        seen = []
+
+        def llm(messages):
+            seen.append(messages[1]["content"])
+            return "Airing because the channel saves its quiet dramas for now."
+
+        with patch("projectionist.live_channels.studio_draft.household_llm", return_value=llm):
+            told = self.client.get(url).json()
+            again = self.client.get(url).json()
+        self.assertEqual(told["by"], "curator")
+        self.assertTrue(told["because"].startswith("Airing because the channel"))
+        self.assertEqual(again["because"], told["because"])
+        self.assertEqual(len(seen), 1, "an expansion is asked for once")
+        self.assertIn("SCHEDULER'S REASON: From Two dramas", seen[0])
+        self.assertEqual(self.client.get(f"/api/live-studio/channels/{cid}/airings/nope/why").status_code, 404)
+
+        from projectionist.web.auth import get_current_user_dep
+
+        self.app_mod.app.dependency_overrides[get_current_user_dep] = lambda: {
+            "id": "kid-1", "role": "member", "is_youth": True,
+        }
+        try:
+            self.assertEqual(self.client.get(url).status_code, 404, "an adults channel stays hidden from a youth member")
+        finally:
+            self.app_mod.app.dependency_overrides.pop(get_current_user_dep, None)
+
     def test_settings_save_without_the_flag_keeps_it(self) -> None:
         resp = self.client.put("/api/settings", json={"features": {"live_channels_enabled": True}})
         self.assertEqual(resp.status_code, 200, resp.text)

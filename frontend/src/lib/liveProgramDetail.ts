@@ -184,5 +184,7 @@ export function buildProgramHoverModel(program: JsParam, { kind = "guide" }: JsP
     isMovie,
     digInItem,
     displayTitle: formatProgramDisplayTitle(program),
+    /** Live Studio: the scheduler's reason it's on ("Friday feature"); "" elsewhere. */
+    why: trimText(program.why || ""),
   };
 }

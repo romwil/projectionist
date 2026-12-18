@@ -681,6 +681,9 @@ def _normalize_program(
         "duration_seconds": int(round(dur_sec)) if dur_sec is not None else None,
         "plex_rating_key": plex_key or None,
         "show_plex_rating_key": show_plex_key or None,
+        # Live Studio: the scheduler's reason and the airing it belongs to ("Airing because …").
+        "why": str(program.get("why") or "").strip() or None,
+        "airing_id": str(program.get("airing_id") or "").strip() or None,
     }
 
 

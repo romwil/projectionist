@@ -149,3 +149,49 @@
 .lsc-line {
   font-size: 13px;
 }
+
+/* Guide · why it's on (hover card, program sheet, desktop preview) */
+
+.live-program-why {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.live-program-why .material-symbols-outlined {
+  font-size: 14px;
+  color: var(--accent);
+}
+
+.live-program-why-ask {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.live-program-why-ask:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.live-program-why-because {
+  flex: 1 1 0;
+  margin: 0;
+  font-family: var(--pj-font-voice);
+  font-style: italic;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: color-mix(in srgb, var(--text) 90%, transparent);
+}
+
+.live-program-why--sheet {
+  align-items: flex-start;
+}

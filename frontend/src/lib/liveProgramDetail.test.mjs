@@ -50,6 +50,8 @@ describe("liveProgramDetail helpers", () => {
     assert.equal(hover.digInItem.media_type, "movie");
 
     assert.equal(programDigInItem({ title: "Heat", media_type: "movie" }), null);
+    assert.equal(hover.why, "");
+    assert.equal(buildProgramHoverModel({ ...movie, why: " Friday feature " }).why, "Friday feature");
   });
 
   it("digs TV into the show rating key, not the episode key", () => {

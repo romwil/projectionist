@@ -10,6 +10,7 @@ import {
   programTitle,
 } from "../../lib/liveProgramDetail.js";
 import LiveTuneShare from "./LiveTuneShare";
+import LiveAiringWhy from "./LiveAiringWhy";
 
 export type LiveProgramSheetProps = {
   open?: boolean;
@@ -96,6 +97,13 @@ export default function LiveProgramSheet({
           {[episode, timeRange].filter(Boolean).join(" · ")}
         </p>
         {overview ? <p className="live-program-sheet-synopsis">{overview}</p> : null}
+        {model?.why ? (
+          <LiveAiringWhy
+            channelId={String(channel?.id || "")}
+            airingId={String(program?.airing_id || "")}
+            why={model.why}
+          />
+        ) : null}
         {theme ? <p className="live-program-sheet-theme">{theme}</p> : null}
         <div className="live-program-sheet-actions">
           <button

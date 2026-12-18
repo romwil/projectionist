@@ -879,6 +879,8 @@ function toOsdProgram(program: JsParam) {
     is_paused: Boolean(program.is_paused ?? program.isPaused),
     plex_rating_key: program.plex_rating_key || program.plexRatingKey || null,
     show_plex_rating_key: program.show_plex_rating_key || program.showPlexRatingKey || null,
+    why: String(program.why || "").trim() || null,
+    airing_id: program.airing_id || null,
   };
 }
 
@@ -1194,6 +1196,8 @@ function normalizeGuideProgram(program: JsParam) {
     is_flex: isFlex,
     plex_rating_key: program.plex_rating_key || null,
     show_plex_rating_key: program.show_plex_rating_key || null,
+    why: String(program.why || "").trim() || null,
+    airing_id: program.airing_id || null,
     isLiveBroadcast: Boolean(program.is_live_broadcast || program.isLiveBroadcast),
   };
 }

@@ -1211,6 +1211,8 @@ def guide_rows(airings: Sequence[Mapping[str, Any]], *, flex_title: str) -> List
         }
         if airing.get("why"):
             row["why"] = str(airing["why"])
+        if airing.get("id"):
+            row["airing_id"] = str(airing["id"])
         programs.append(row)
     return programs
 

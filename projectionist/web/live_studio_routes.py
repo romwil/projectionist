@@ -1166,6 +1166,42 @@ def studio_delete_logo(channel_id: str, user=Depends(require_role("owner"))) -> 
     return {"ok": True}
 
 
+@router.get("/api/live-studio/channels/{channel_id}/airings/{airing_id}/why")
+def studio_airing_why(channel_id: str, airing_id: str, user=Depends(get_current_user_dep)) -> Dict[str, Any]:
+    """Why an airing is on, expanded by the Curator ("Airing because …"), for anyone who can see it."""
+    settings = _require_enabled()
+    db = _db()
+    from projectionist.live_channels.studio_curator import explain_airing
+    from projectionist.live_channels.studio_draft import household_llm
+    from projectionist.youth.rating_gate import content_rating_allowed, resolve_youth_max_rating, youth_gate_active
+
+    with store.connect(settings, db=db) as conn:
+        channel = store.get_channel(conn, channel_id)
+        airing = store.get_airing(conn, channel_id, airing_id) if channel else None
+        if channel is None or airing is None or not channel.get("enabled"):
+            raise HTTPException(status_code=404, detail="That airing isn't in the guide.")
+        if youth_gate_active(user):
+            ceiling = resolve_youth_max_rating(settings)
+            if not channel.get("youth_safe") or not content_rating_allowed(
+                airing.get("content_rating"), max_rating=ceiling
+            ):
+                raise HTTPException(status_code=404, detail="That airing isn't in the guide.")
+        block = next((b for b in store.list_blocks(conn, channel_id) if b["id"] == airing.get("block_id")), None)
+        source = (
+            store.get_source(conn, channel_id, str(airing["source_id"]))
+            if airing.get("source_id") and not str(airing["source_id"]).startswith("special:")
+            else None
+        )
+    because, by = explain_airing(
+        channel,
+        airing,
+        block_label=str((block or {}).get("label") or ""),
+        source_label=str((source or {}).get("label") or ""),
+        llm=household_llm(settings, db, user_id=str(getattr(user, "id", "") or "")),
+    )
+    return {"airing_id": airing_id, "why": airing.get("why") or "", "because": because, "by": by}
+
+
 @router.get("/api/live-studio/logos/{channel_id}")
 def studio_logo(channel_id: str, user=Depends(get_current_user_dep)) -> FileResponse:
     """An uploaded channel logo, for anyone signed in (the guide shows it)."""
