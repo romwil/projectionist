@@ -18,6 +18,8 @@ import {
   LIVE_STALL_ESCALATE_MS,
   LIVE_STALL_NOTICE_MS,
   flexPlaybackPlan,
+  stationIdentCard,
+  type StationIdentCard,
   flexSlateCopy,
   liveCaptionAiringKey,
   liveCaptionsDefaultTrack,
@@ -166,7 +168,8 @@ export default function LivePlayer({
   const [preroll, setPreroll] = useState<any>(null); // null = none/ready; object = playing; undefined = resolving
   const [pauseBoundary, setPauseBoundary] = useState<any>(null);
   const [flexSlate, setFlexSlate] = useState("");
-  const [tunedPad, setTunedPad] = useState({ isFlex: false, hasFiller: false });
+  const [tunedPad, setTunedPad] = useState({ isFlex: false, hasFiller: false, inProgramme: false });
+  const [ident, setIdent] = useState<StationIdentCard | null>(null);
   const pauseProgramEndRef = useRef<any>(null);
   const finishThenLiveRef = useRef(false);
   const remountLiveRef = useRef<any>(null);
@@ -187,6 +190,7 @@ export default function LivePlayer({
     tunedIsFlex: tunedPad.isFlex,
     tunedHasFiller: tunedPad.hasFiller,
     prerollActive: Boolean(preroll),
+    tunedInProgramme: tunedPad.inProgramme,
   });
   const liveCue = padHandoff.allowBumper ? livePrerollCueId(osd, osdTick) : "";
   const prerollCueRef = useRef("");
@@ -196,7 +200,8 @@ export default function LivePlayer({
     setPreroll(null);
     setPauseBoundary(null);
     setFlexSlate("");
-    setTunedPad({ isFlex: false, hasFiller: false });
+    setIdent(null);
+    setTunedPad({ isFlex: false, hasFiller: false, inProgramme: false });
     prerollCueRef.current = "";
     finishThenLiveRef.current = false;
     pauseProgramEndRef.current = null;
@@ -797,7 +802,12 @@ export default function LivePlayer({
         } else {
           flexExpiredRetriesRef.current = 0;
         }
-        setTunedPad({ isFlex: Boolean(tuned?.is_flex), hasFiller: Boolean(plan.play) });
+        setTunedPad({
+          isFlex: Boolean(tuned?.is_flex),
+          hasFiller: Boolean(plan.play),
+          inProgramme: Boolean(tuned?.ident || tuned?.break),
+        });
+        setIdent(tuned?.ident && typeof tuned.ident === "object" ? stationIdentCard(tuned.ident) : null);
         setFlexSlate(plan.slate ? plan.slateCopy || flexSlateCopy({ nextTitle: osd?.nextDisplay || osd?.nextTitle || tuned?.next_title }) : "");
         if (plan.url) {
           url = plan.url;
@@ -1409,7 +1419,21 @@ export default function LivePlayer({
         />
       ) : null}
 
-      {!preroll && padHandoff.showSlate && flexSlate ? (
+      {!preroll && padHandoff.showSlate && ident ? (
+        <div className="live-flex-slate live-ident" data-testid="live-ident">
+          {ident.logoUrl ? (
+            <img className="live-ident-logo" src={ident.logoUrl} alt="" />
+          ) : (
+            <span className="live-ident-logo live-ident-logo--text" aria-hidden="true">
+              {ident.initials}
+            </span>
+          )}
+          <div>
+            <h2 className="live-ident-name">{ident.name}</h2>
+            <p className="live-ident-next">{ident.line}</p>
+          </div>
+        </div>
+      ) : !preroll && padHandoff.showSlate && flexSlate ? (
         <div className="live-flex-slate" data-testid="live-flex-slate">
           <p className="live-flex-slate-kicker">{osd?.name || "Station"}</p>
           <h2 className="live-flex-slate-title">{flexSlate}</h2>

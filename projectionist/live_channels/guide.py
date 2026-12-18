@@ -685,6 +685,7 @@ def _normalize_program(
         "why": str(program.get("why") or "").strip() or None,
         "airing_id": str(program.get("airing_id") or "").strip() or None,
         "special": bool(program.get("special")),
+        "layout": dict(program["layout"]) if isinstance(program.get("layout"), Mapping) else None,
     }
 
 

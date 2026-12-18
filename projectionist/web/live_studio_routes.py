@@ -33,8 +33,15 @@ from projectionist.live_channels.programme import (
     local_tz,
     swap_options,
 )
+from projectionist.live_channels.studio_audience import can_watch
 from projectionist.live_channels.studio_health import channel_health, tonight
-from projectionist.live_channels.studio_look import filler_folders, logo_path, missing_titles, save_logo
+from projectionist.live_channels.studio_look import (
+    auto_logo_png,
+    filler_folders,
+    logo_path,
+    missing_titles,
+    save_logo,
+)
 from projectionist.live_ota.logos import MAX_UPLOAD_BYTES, LogoError, sniff
 from projectionist.live_channels.studio_jobs import DEFAULT_REBUILD_AT, ChannelBusy, get_jobs, rebuild_channel
 from projectionist.live_channels.studio_sources import resolve_source_pool
@@ -121,6 +128,28 @@ class Rules(BaseModel):
     restock: Optional[Literal["off", "suggest", "auto"]] = None
     # Join the household's holidays: a takeover block from the holiday's lineup each evening it runs.
     holiday_takeover: Optional["HolidayTakeover"] = None
+    # Between programmes (phase 4): a station ID card, the channel's filler, mid-programme breaks.
+    station_ids: Optional["StationIds"] = None
+    filler: Optional["FillerChoice"] = None
+    breaks: Optional[Literal["none", "light", "classic"]] = None
+    # Who can watch (phase 4): chosen members; no rule means everyone. Owners see every channel.
+    audience: Optional["Audience"] = None
+
+
+class Audience(BaseModel):
+    user_ids: List[str] = Field(default_factory=list, max_length=200)
+
+
+class StationIds(BaseModel):
+    enabled: bool = True
+    every: Literal["programme", "hour"] = "programme"
+
+
+class FillerChoice(BaseModel):
+    mode: Literal["clips", "card"] = "clips"
+    # Filler folder names (never paths); None means every folder.
+    folders: Optional[List[str]] = Field(default=None, max_length=50)
+    trailers: bool = False
 
 
 class HolidayTakeover(BaseModel):
@@ -1085,6 +1114,22 @@ def studio_look_health(channel_id: str, user=Depends(require_role("owner"))) -> 
     }
 
 
+@router.get(f"{PREFIX}/channels/{{channel_id}}/insights")
+def studio_insights(
+    channel_id: str,
+    days: int = Query(default=30, ge=1, le=90),
+    user=Depends(require_role("owner")),
+) -> Dict[str, Any]:
+    """Who watches this channel, when, and where they leave (Look & health → Viewing)."""
+    del user
+    settings = _require_enabled()
+    from projectionist.live_channels.studio_insights import channel_insights
+
+    with store.connect(settings, db=_db()) as conn:
+        _channel_or_404(conn, channel_id)
+        return channel_insights(conn, channel_id, days=days)
+
+
 class MissingIn(BaseModel):
     item_ids: List[str] = Field(min_length=1, max_length=200)
 
@@ -1189,7 +1234,7 @@ def studio_airing_why(channel_id: str, airing_id: str, user=Depends(get_current_
     with store.connect(settings, db=db) as conn:
         channel = store.get_channel(conn, channel_id)
         airing = store.get_airing(conn, channel_id, airing_id) if channel else None
-        if channel is None or airing is None or not channel.get("enabled"):
+        if channel is None or airing is None or not channel.get("enabled") or not can_watch(channel, user):
             raise HTTPException(status_code=404, detail="That airing isn't in the guide.")
         if youth_gate_active(user):
             ceiling = resolve_youth_max_rating(settings)
@@ -1214,21 +1259,29 @@ def studio_airing_why(channel_id: str, airing_id: str, user=Depends(get_current_
 
 
 @router.get("/api/live-studio/logos/{channel_id}")
-def studio_logo(channel_id: str, user=Depends(get_current_user_dep)) -> FileResponse:
-    """An uploaded channel logo, for anyone signed in (the guide shows it)."""
-    del user
+def studio_logo(
+    channel_id: str,
+    size: int = Query(default=256, ge=16, le=1024),
+    user=Depends(get_current_user_dep),
+) -> FileResponse:
+    """The channel's logo for anyone signed in (the guide and the Apple apps show it):
+    the uploaded one, else the auto logo rendered to a square PNG (64, 128, 256 or 512 px)."""
     settings = _require_enabled()
     with store.connect(settings, db=_db()) as conn:
         channel = store.get_channel(conn, channel_id) if conn is not None else None
-    path = logo_path(_data_dir(), str((channel or {}).get("look", {}).get("logo_file") or ""))
-    if path is None:
+    if channel is None or not can_watch(channel, user):
         raise HTTPException(status_code=404, detail="No logo.")
-    kind = sniff(path.read_bytes()[:16])
-    return FileResponse(
-        path,
-        media_type=kind[1] if kind else "application/octet-stream",
-        headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"},
-    )
+    headers = {"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"}
+    path = logo_path(_data_dir(), str(channel.get("look", {}).get("logo_file") or ""))
+    if path is not None:
+        kind = sniff(path.read_bytes()[:16])
+        return FileResponse(path, media_type=kind[1] if kind else "application/octet-stream", headers=headers)
+    try:
+        auto = auto_logo_png(_data_dir(), channel, size)
+    except (OSError, ImportError) as error:
+        logger.warning("Live Studio auto logo could not be drawn: %s", error)
+        raise HTTPException(status_code=404, detail="No logo.") from error
+    return FileResponse(auto, media_type="image/png", headers=headers)
 
 
 # ── Programme and airings ──────────────────────────────────────────────────

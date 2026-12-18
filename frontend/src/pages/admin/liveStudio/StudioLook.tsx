@@ -4,22 +4,29 @@ import {
   getStudioLookHealth,
   patchStudioChannel,
   removeStudioMissing,
+  type StudioRules,
   requestStudioMissing,
   uploadStudioLogo,
   type StudioLookHealth,
 } from "../../../api/liveStudio";
 import {
+  BREAK_COPY,
   SOURCE_COLOURS,
+  breakStyle,
   channelColour,
   clockAmPm,
   healthCounts,
+  fillerRule,
   hoursMinutes,
   logoText,
   missingLine,
+  stationIdRule,
 } from "../../../lib/liveStudio";
 import { toast } from "../../../lib/toast";
 import CuratorTuneup from "./CuratorTuneup";
+import StudioAudience from "./StudioAudience";
 import StudioLogo from "./StudioLogo";
+import StudioViewing from "./StudioViewing";
 import { useStudio } from "./studioContext";
 
 /** Studio · Look & health (design/boards/live-studio/look-health.html). */
@@ -116,6 +123,27 @@ export default function StudioLook() {
 
   // Start on the quarter hour: padding to :00/:15/:30/:45 (pad_max_ms 0 turns it off).
   const quarterHour = channel.rules?.pad_max_ms !== 0;
+  const stationIds = stationIdRule(channel.rules);
+  const filler = fillerRule(channel.rules);
+  const breaks = breakStyle(channel.rules);
+  const upNext = channel.up_next;
+  const identNext = upNext ? clockAmPm(upNext.starts_at_ms).replace(/\s?[ap]m$/i, "") : "";
+
+  function saveRules(rules: StudioRules) {
+    return save(() => patchStudioChannel(channel.id, { rules }));
+  }
+
+  function folderOn(name: string): boolean {
+    return filler.folders == null || filler.folders.includes(name);
+  }
+
+  function toggleFolder(name: string, on: boolean) {
+    const all = (extra?.filler.folders || []).map((f) => f.name);
+    const current = filler.folders == null ? all : filler.folders;
+    const next = on ? [...new Set([...current, name])] : current.filter((f) => f !== name);
+    const everything = all.every((f) => next.includes(f));
+    void saveRules({ filler: { ...filler, folders: everything ? null : next } });
+  }
 
   const health = channel.health;
   const notes = health?.notes || [];
@@ -283,43 +311,182 @@ export default function StudioLook() {
         </div>
       </section>
 
+      <StudioAudience />
+
       <section className="lsl-card" aria-labelledby="lsl-between-h">
         <div className="lsl-card-h">
           <h3 className="lst-h3" id="lsl-between-h">
             Between programmes
           </h3>
         </div>
-        {/* Phase 4 (station polish) adds Station IDs and Breaks here, once playback honours them. */}
-        <div className="lsl-between">
+        <div className="lsl-between lsl-between--3">
           <div className="lsl-opt">
             <div className="lsl-opt-h">
-              <b>Filler</b>
+              <b id="lsl-ident-l">Station IDs</b>
+              <label className="settings-switch" data-testid="lsl-ident">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  aria-labelledby="lsl-ident-l"
+                  checked={stationIds.enabled}
+                  onChange={(e) =>
+                    void saveRules({
+                      station_ids: e.target.checked
+                        ? { enabled: true, every: stationIds.every }
+                        : null,
+                    })
+                  }
+                />
+                <span className="settings-switch-track" aria-hidden="true" />
+              </label>
             </div>
             <p className="lst-mut">
-              Fills the gap to the next start time, from the server’s filler folders.
+              A 5-second card with the logo,{" "}
+              {stationIds.every === "hour" ? "once an hour." : "before each programme."}
+            </p>
+            <div className="lsl-ident" data-testid="lsl-ident-card" aria-hidden="true">
+              <StudioLogo channel={draftChannel} size="sm" numberOverride={shownNumber} />
+              <div>
+                <div className="lsl-ident-name">{draftChannel.name}</div>
+                <div className="lst-mono lst-mut">
+                  {shownNumber} · UP NEXT{identNext ? ` ${identNext}` : ""}
+                </div>
+              </div>
+            </div>
+            {stationIds.enabled ? (
+              <div
+                className="lsp-seg lsp-seg--inline lsl-seg"
+                role="radiogroup"
+                aria-label="How often"
+              >
+                {(
+                  [
+                    ["programme", "Each programme"],
+                    ["hour", "Once an hour"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="radio"
+                    aria-checked={stationIds.every === id}
+                    className={stationIds.every === id ? "is-on" : ""}
+                    data-testid={`lsl-ident-${id}`}
+                    onClick={() =>
+                      stationIds.every !== id &&
+                      void saveRules({ station_ids: { enabled: true, every: id } })
+                    }
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+          <div className="lsl-opt">
+            <div className="lsl-opt-h">
+              <b id="lsl-filler-l">Filler</b>
+              <label className="settings-switch" data-testid="lsl-filler-on">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  aria-labelledby="lsl-filler-l"
+                  checked={filler.mode === "clips"}
+                  onChange={(e) =>
+                    void saveRules({
+                      filler: { ...filler, mode: e.target.checked ? "clips" : "card" },
+                    })
+                  }
+                />
+                <span className="settings-switch-track" aria-hidden="true" />
+              </label>
+            </div>
+            <p className="lst-mut">
+              {filler.mode === "clips"
+                ? "Fills the gap to the next start time."
+                : "Up-next card only: gaps and breaks show the card, no clips."}
             </p>
             <ul className="lsl-folders" data-testid="lsl-filler">
               {extra == null ? (
                 <li className="lst-mut">Checking the folders…</li>
-              ) : extra.filler.folders.length === 0 ? (
+              ) : extra.filler.folders.length === 0 && !extra.filler.trailers?.available ? (
                 <li className="lst-mut">
                   No filler folder is set up, so gaps show the up-next card.
                 </li>
               ) : (
-                extra.filler.folders.map((f) => (
-                  <li key={f.name}>
-                    <span className="material-symbols-outlined" aria-hidden="true">
-                      folder
-                    </span>
-                    {f.name}
-                    <span className="lst-mono lst-mut3">
-                      {f.mounted ? `${f.clips} clips · ${f.minutes} min` : "not mounted"}
-                    </span>
-                  </li>
-                ))
+                <>
+                  {extra.filler.folders.map((f) => (
+                    <li key={f.name}>
+                      <label className="lsl-check">
+                        <input
+                          type="checkbox"
+                          disabled={filler.mode !== "clips" || !f.mounted}
+                          checked={folderOn(f.name)}
+                          onChange={(e) => toggleFolder(f.name, e.target.checked)}
+                          data-testid={`lsl-folder-${f.name}`}
+                        />
+                        {f.name}
+                      </label>
+                      <span className="lst-mono lst-mut3">
+                        {f.mounted ? `${f.clips} clips · ${f.minutes} min` : "not mounted"}
+                      </span>
+                    </li>
+                  ))}
+                  {extra.filler.trailers?.available ? (
+                    <li>
+                      <label className="lsl-check">
+                        <input
+                          type="checkbox"
+                          disabled={filler.mode !== "clips"}
+                          checked={filler.trailers}
+                          onChange={(e) =>
+                            void saveRules({ filler: { ...filler, trailers: e.target.checked } })
+                          }
+                          data-testid="lsl-trailers"
+                        />
+                        Trailers
+                      </label>
+                      <span className="lst-mono lst-mut3">{extra.filler.trailers.clips} clips</span>
+                    </li>
+                  ) : null}
+                </>
               )}
             </ul>
           </div>
+          <div className="lsl-opt">
+            <div className="lsl-opt-h">
+              <b>Breaks</b>
+            </div>
+            <p className="lst-mut">
+              Mid-programme breaks, at the end of the intro when a show has one.
+            </p>
+            <div className="lsp-seg lsp-seg--inline lsl-seg" role="radiogroup" aria-label="Breaks">
+              {(
+                [
+                  ["none", "None"],
+                  ["light", "Light"],
+                  ["classic", "Classic TV"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={breaks === id}
+                  className={breaks === id ? "is-on" : ""}
+                  data-testid={`lsl-breaks-${id}`}
+                  onClick={() =>
+                    breaks !== id && void saveRules({ breaks: id === "none" ? null : id })
+                  }
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <p className="lst-mut">{BREAK_COPY[breaks]}</p>
+          </div>
+        </div>
+        <div className="lsl-between">
           <div className="lsl-opt">
             <div className="lsl-opt-h">
               <b id="lsl-quarter-l">Start on the quarter hour</b>
@@ -443,6 +610,7 @@ export default function StudioLook() {
         )}
       </section>
 
+      <StudioViewing />
       <CuratorTuneup />
     </div>
   );

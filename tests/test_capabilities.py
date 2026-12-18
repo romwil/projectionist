@@ -29,6 +29,7 @@ SHIPPED = {
     "preroll_warm_start": 1,
     "warmup_screen": 1,
     "play_events": 1,
+    "live_studio": 1,
     "native_sign_in": 1,
     "cached_art": 1 if CACHED_ART_ENABLED else 0,
     "household_addresses": 1,

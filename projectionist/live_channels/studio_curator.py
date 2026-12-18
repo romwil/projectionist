@@ -653,7 +653,8 @@ def explain_airing(
 
 def special_audience(db: Any, channel: Mapping[str, Any], *, content_rating: str = "", sender_id: str = "") -> List[str]:
     """Everyone who can see the channel: adults, and youth members only on a youth-safe channel
-    (and, for one title, only when its rating is within their limit)."""
+    (and, for one title, only when its rating is within their limit); only the chosen members
+    when the owner limited who can watch it."""
     from projectionist.youth.rating_gate import content_rating_allowed
 
     youth_ok = bool(channel.get("youth_safe"))
@@ -662,14 +663,21 @@ def special_audience(db: Any, channel: Mapping[str, Any], *, content_rating: str
         rules: Mapping[str, Any] = raw if isinstance(raw, Mapping) else {}
         cap = str(rules.get("youth_max_rating") or "PG")
         youth_ok = content_rating_allowed(content_rating, max_rating=cap)
+    from projectionist.live_channels.studio_audience import audience_ids
+
+    chosen = audience_ids(channel.get("rules"))
     with db.connect() as conn:
         rows = conn.execute(
-            "SELECT id, COALESCE(is_youth, 0) AS is_youth, COALESCE(disabled, 0) AS disabled FROM users"
+            "SELECT id, role, COALESCE(is_youth, 0) AS is_youth, COALESCE(disabled, 0) AS disabled FROM users"
         ).fetchall()
     return [
         str(r["id"])
         for r in rows
-        if not int(r["disabled"] or 0) and str(r["id"]) != sender_id and (youth_ok or not int(r["is_youth"] or 0))
+        if not int(r["disabled"] or 0)
+        and str(r["id"]) != sender_id
+        and (youth_ok or not int(r["is_youth"] or 0))
+        # Owners see every channel; members only the ones chosen for them.
+        and (chosen is None or str(r["role"]) == "owner" or str(r["id"]) in chosen)
     ]
 
 

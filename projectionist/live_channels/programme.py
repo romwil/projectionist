@@ -19,8 +19,9 @@ import sqlite3
 import time
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, tzinfo
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
+from projectionist.live_channels import studio_layout
 from projectionist.live_channels import studio_store as store
 from projectionist.live_channels.filler import QUARTER_HOUR_MS, gap_to_next_quarter_hour_ms
 from projectionist.live_channels.studio_sources import resolve_source_pool, show_key_for
@@ -392,9 +393,27 @@ def plan(
     no_repeat_ms: int = 0,
     pad_cap_ms: int = 15 * 60 * 1000,
     tz: Optional[tzinfo] = None,
+    station_ids: Optional[Mapping[str, Any]] = None,
+    breaks: str = "none",
+    intro_end_for: Optional[Callable[[str], Optional[int]]] = None,
+    last_ident_ms: Optional[int] = None,
 ) -> PlanResult:
-    """Fill ``[start_ms, end_ms)`` with airings. Pure: nothing is read or written."""
+    """Fill ``[start_ms, end_ms)`` with airings. Pure: nothing is read or written.
+
+    ``station_ids`` and ``breaks`` give each content airing a layout (a station ID
+    before it, breaks inside it); its ``ends_at_ms`` includes them.
+    """
     zone = tz or local_tz()
+    ident_rule = dict(station_ids or {})
+    ident_state = {"last": last_ident_ms}
+
+    def layout_for(program: Mapping[str, Any], at: int) -> Dict[str, Any]:
+        ident = bool(ident_rule.get("enabled"))
+        if ident and ident_rule.get("every") == "hour" and ident_state["last"] is not None:
+            ident = at - int(ident_state["last"]) >= studio_layout.IDENT_HOURLY_GAP_MS
+        intro = intro_end_for(str(program["plex_rating_key"])) if intro_end_for and breaks != "none" else None
+        return studio_layout.make_layout(int(program["duration_ms"]), ident=ident, style=breaks, intro_end_ms=intro)
+
     drawers = {s.id: Drawer(s, cursors.get(s.id)) for s in sources}
     usable = [s for s in sources if not drawers[s.id].empty()]
     segments = Segments(block_windows(blocks, takeovers, start_ms, end_ms, zone))
@@ -493,14 +512,15 @@ def plan(
         else:
             ordered = wrr_order(pool)
 
-        chosen: Optional[Tuple[Source, Dict[str, Any]]] = None
+        chosen: Optional[Tuple[Source, Dict[str, Any], Dict[str, Any]]] = None
         for source in ordered:
             limit = _SHUFFLE_PEEK if source.order == "shuffle" else 1
             for program in drawers[source.id].candidates(limit, _avoid(source)):
                 if feature and str(program.get("media_type") or "") != "movie":
                     continue
-                if t + int(program["duration_ms"]) <= boundary:
-                    chosen = (source, program)
+                layout = layout_for(program, t)
+                if t + int(program["duration_ms"]) + studio_layout.extra_ms(layout) <= boundary:
+                    chosen = (source, program, layout)
                     break
             if chosen:
                 break
@@ -513,7 +533,9 @@ def plan(
             add_flex(t, int(boundary), window)
             t = int(boundary)
             continue
-        source, program = chosen
+        source, program, layout = chosen
+        if layout.get("ident_ms"):
+            ident_state["last"] = t
         if feature and window is not None:
             features_done.add((window.block_id, window.start))
         if pattern == "pairs":
@@ -522,7 +544,7 @@ def plan(
             else:
                 pairs_state.update(source=source.id, count=1)
         before = drawers[source.id].take(program)
-        stop = t + int(program["duration_ms"])
+        stop = t + int(program["duration_ms"]) + studio_layout.extra_ms(layout)
         key = str(program["plex_rating_key"])
         out.append(
             {
@@ -546,6 +568,7 @@ def plan(
                 "why": _why(window, source, program, feature=feature, tz=zone, at_ms=t),
                 "show_key": show_key_for(program),
                 "cursor_json": {"source": source.id, "before": before},
+                "layout_json": layout,
             }
         )
         last_aired[key] = t
@@ -680,6 +703,34 @@ class Draft:
     takeovers: List[Dict[str, Any]]
     cursors: Dict[str, Dict[str, Dict[str, Any]]]
     airings: List[Dict[str, Any]]
+    intro_end_for: Optional[Callable[[str], Optional[int]]] = None
+
+
+def intro_ends(conn: sqlite3.Connection) -> Callable[[str], Optional[int]]:
+    """Look up an episode's intro end (ms) from the cached Plex markers, once per key."""
+    cache: Dict[str, Optional[int]] = {}
+
+    def lookup(rating_key: str) -> Optional[int]:
+        if rating_key in cache:
+            return cache[rating_key]
+        value: Optional[int] = None
+        try:
+            row = conn.execute(
+                "SELECT markers_json FROM library_episodes WHERE rating_key = ?", (rating_key,)
+            ).fetchone()
+        except sqlite3.Error:
+            row = None
+        if row is not None and row[0]:
+            intro = studio_layout.loads(row[0]).get("intro")
+            if isinstance(intro, Mapping) and intro.get("end_ms") is not None:
+                try:
+                    value = int(intro["end_ms"])
+                except (TypeError, ValueError):
+                    value = None
+        cache[rating_key] = value
+        return value
+
+    return lookup
 
 
 def load_draft(
@@ -716,6 +767,7 @@ def load_draft(
         takeovers=takeovers,
         cursors=store.load_cursors(conn, channel_id),
         airings=store.all_airings(conn, channel_id),
+        intro_end_for=intro_ends(conn),
     )
 
 
@@ -748,6 +800,7 @@ def _run(
     rules = channel.get("rules") if isinstance(channel.get("rules"), Mapping) else {}
     no_repeat_ms = int(float(rules.get("no_repeat_days") or 0) * DAY_MS)
     pins = [a for a in kept if a.get("pinned")]
+    idents = [int(a["starts_at_ms"]) for a in flowing if studio_layout.loads(a.get("layout_json")).get("ident_ms")]
     result = plan(
         channel_id=str(channel["id"]),
         sources=draft.sources,
@@ -761,6 +814,10 @@ def _run(
         no_repeat_ms=no_repeat_ms,
         pad_cap_ms=pad_cap_for(channel, settings),
         tz=tz,
+        station_ids=studio_layout.station_id_rule(rules),
+        breaks=studio_layout.break_style(rules),
+        intro_end_for=draft.intro_end_for,
+        last_ident_ms=max(idents) if idents else None,
     )
     return result, kept, dropped, cursors
 
@@ -1168,8 +1225,11 @@ def add_special(
 
 
 def public_airing(airing: Mapping[str, Any]) -> Dict[str, Any]:
-    out = {k: airing.get(k) for k in store.AIRING_FIELDS if k not in {"cursor_json", "show_key", "channel_id"}}
+    out = {k: airing.get(k) for k in store.AIRING_FIELDS if k not in {"cursor_json", "show_key", "channel_id", "layout_json"}}
     out["pinned"] = bool(out.get("pinned"))
+    layout = studio_layout.loads(airing.get("layout_json"))
+    if layout:
+        out["layout"] = layout
     return out
 
 
@@ -1214,6 +1274,9 @@ def guide_rows(airings: Sequence[Mapping[str, Any]], *, flex_title: str) -> List
             row["why"] = str(airing["why"])
         if airing.get("id"):
             row["airing_id"] = str(airing["id"])
+        layout = studio_layout.loads(airing.get("layout_json"))
+        if layout:
+            row["layout"] = layout
         if airing.get("kind") == "special" or str(airing.get("block_id") or "").startswith("special:"):
             row["special"] = True
         programs.append(row)

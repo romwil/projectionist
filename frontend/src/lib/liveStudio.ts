@@ -696,3 +696,91 @@ export function draftBlockLine(
     .filter(Boolean)
     .join(" · ");
 }
+
+// ── Between programmes (phase 4) ────────────────────────────────────────────
+
+export type StationIdRule = { enabled: boolean; every: "programme" | "hour" };
+export type FillerRule = { mode: "clips" | "card"; folders: string[] | null; trailers: boolean };
+export type BreakStyle = "none" | "light" | "classic";
+
+export const BREAK_COPY: Record<BreakStyle, string> = {
+  none: "Programmes play straight through.",
+  light: "One one-minute break about every half hour.",
+  classic: "A two-minute break about every 9 minutes, like broadcast TV.",
+};
+
+export function stationIdRule(rules: Record<string, unknown> | undefined | null): StationIdRule {
+  const raw = rules?.station_ids as Partial<StationIdRule> | null | undefined;
+  if (!raw || typeof raw !== "object") return { enabled: false, every: "programme" };
+  return { enabled: raw.enabled !== false, every: raw.every === "hour" ? "hour" : "programme" };
+}
+
+export function fillerRule(rules: Record<string, unknown> | undefined | null): FillerRule {
+  const raw = rules?.filler as Partial<FillerRule> | null | undefined;
+  if (!raw || typeof raw !== "object") return { mode: "clips", folders: null, trailers: false };
+  return {
+    mode: raw.mode === "card" ? "card" : "clips",
+    folders: Array.isArray(raw.folders) ? raw.folders.map(String) : null,
+    trailers: Boolean(raw.trailers),
+  };
+}
+
+export function breakStyle(rules: Record<string, unknown> | undefined | null): BreakStyle {
+  const value = rules?.breaks;
+  return value === "light" || value === "classic" ? value : "none";
+}
+
+// ── Viewing insights (phase 4) ─────────────────────────────────────────────
+
+export function hourLabel(hour: number): string {
+  const h = ((hour % 24) + 24) % 24;
+  return `${h % 12 || 12} ${h < 12 ? "am" : "pm"}`;
+}
+
+/** "Busiest around 9 pm" from tunes per hour of the day. */
+export function busiestHourLine(byHour: number[]): string {
+  let best = -1;
+  let count = 0;
+  byHour.forEach((n, hour) => {
+    if (n > count) {
+      count = n;
+      best = hour;
+    }
+  });
+  return best < 0 ? "No tune-ins yet." : `Busiest around ${hourLabel(best)}.`;
+}
+
+/** "62% stay for the next programme", or why there's no number yet. */
+export function stayedLine(stayed: { rate: number | null; counted: number }): string {
+  if (stayed.rate == null || !stayed.counted)
+    return "Not enough finished programmes to tell who stays yet.";
+  return `${Math.round(stayed.rate * 100)}% stay for the next programme (of ${stayed.counted}).`;
+}
+
+// ── Who can watch (phase 4) ────────────────────────────────────────────────
+
+export type HouseholdMember = {
+  id: string;
+  display_name?: string;
+  role?: string;
+  is_youth?: boolean | number;
+  disabled?: boolean | number;
+};
+
+/** The chosen members, or null when everyone can watch. */
+export function audienceIds(rules: Record<string, unknown> | undefined | null): string[] | null {
+  const raw = rules?.audience as { user_ids?: unknown } | null | undefined;
+  if (!raw || typeof raw !== "object" || !Array.isArray(raw.user_ids)) return null;
+  return raw.user_ids.map(String);
+}
+
+export function audienceLine(chosen: string[] | null, members: HouseholdMember[]): string {
+  if (chosen == null)
+    return "Everyone in the household can watch it (youth members on youth-safe channels).";
+  if (chosen.length === 0) return "Only owners can watch it until you choose members.";
+  const names = members
+    .filter((m) => chosen.includes(m.id))
+    .map((m) => m.display_name || "A member");
+  const shown = names.length ? names.join(", ") : `${chosen.length} chosen`;
+  return `Owners and ${shown} can watch it. It's hidden from everyone else's guide.`;
+}

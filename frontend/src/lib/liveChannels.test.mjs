@@ -27,6 +27,7 @@ import {
   flexPlaybackPlan,
   flexSlateCopy,
   livePadHandoff,
+  stationIdentCard,
   liveFlexHoldMs,
   liveStartPositionSec,
   isFutureGuideProgram,
@@ -1211,5 +1212,31 @@ describe("guide programme from–to labels", () => {
       "Heat, 8:00–9:30 PM, The heist, R",
     );
     assert.equal(guideProgramAccessibleName("Heat", "", "  "), "Heat");
+  });
+});
+
+describe("Live Studio station IDs and breaks (phase 4)", () => {
+  it("holds a programme until its break (cut_at) so the player retunes there", () => {
+    const now = 1_000_000_000;
+    const plan = flexPlaybackPlan({ stream_url: "/s.m3u8", is_flex: false, cut_at: now / 1000 + 90 }, now);
+    assert.equal(plan.play, true);
+    assert.equal(plan.holdMs, 90_000);
+    const past = flexPlaybackPlan({ stream_url: "/s.m3u8", is_flex: false, cut_at: now / 1000 }, now);
+    assert.equal(past.holdMs, 0);
+  });
+
+  it("an ident or a break opens the pad even though the guide row is the programme", () => {
+    const pad = livePadHandoff({ isFlex: false, tunedIsFlex: true, tunedHasFiller: false, tunedInProgramme: true });
+    assert.equal(pad.showSlate, true);
+    assert.equal(pad.attachProgram, false);
+    const clip = livePadHandoff({ isFlex: false, tunedIsFlex: true, tunedHasFiller: true, tunedInProgramme: true });
+    assert.equal(clip.stage, "filler");
+  });
+
+  it("builds the station ID card", () => {
+    const at = new Date(2026, 2, 2, 20, 27).getTime() / 1000;
+    const card = stationIdentCard({ name: "Friday Noir", number: 104, logo_url: "", up_next: "Show A", starts_at: at });
+    assert.deepEqual(card, { name: "Friday Noir", initials: "FN", logoUrl: "", line: "104 · Up next 8:27 · Show A" });
+    assert.equal(stationIdentCard({}).name, "Station");
   });
 });

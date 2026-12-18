@@ -18,6 +18,7 @@ from typing import Any, Dict, List, Optional, Sequence
 from projectionist.engine.profiles import DeviceProfile, VideoCapability
 from projectionist.live_channels.filler_pool import (
     FillerClip,
+    clips_for_channel,
     get_filler_pool,
     note_played,
     pick_clips,
@@ -183,13 +184,15 @@ def start_filler_clip(
     runner: Any = None,
     ffmpeg: Optional[str] = None,
     tried: Sequence[str] = (),
+    folders: Optional[Sequence[str]] = None,
+    trailers: bool = False,
 ) -> Optional[Dict[str, Any]]:
     """Open the next clip of this pad's rotation. None when nothing is playable.
 
     ``remaining_ms`` is the time left in the pad. Clips that fit inside it are
     preferred; the client cuts at the programme start either way.
     """
-    clips = get_filler_pool(settings, data_dir)
+    clips = clips_for_channel(get_filler_pool(settings, data_dir), settings, folders=folders, trailers=trailers)
     if not clips:
         return None
     user_id = str(getattr(user, "id", "") or "")

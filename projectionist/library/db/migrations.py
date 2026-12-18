@@ -798,6 +798,32 @@ def _live_curator(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None
     _widen_notification_kind(conn, "live-studio")
 
 
+def _live_airing_layout(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Live Studio phase 4: an airing's station ID and mid-programme breaks."""
+    del db
+    columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(live_airings)")}
+    if "layout_json" not in columns:
+        conn.execute("ALTER TABLE live_airings ADD COLUMN layout_json TEXT NOT NULL DEFAULT '{}'")
+
+
+def _live_tunes(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Live Studio phase 4: who tuned in to which airing, for the channel's viewing insights (kept 90 days)."""
+    del db
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS live_tunes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            channel_id TEXT NOT NULL REFERENCES live_channels(id) ON DELETE CASCADE,
+            user_id TEXT NOT NULL,
+            airing_id TEXT NOT NULL,
+            at_ms INTEGER NOT NULL,
+            UNIQUE (user_id, airing_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_live_tunes_channel_at ON live_tunes(channel_id, at_ms);
+        """
+    )
+
+
 def _notification_new_episode_kind(
     db: "SchemaMigrationsMixin", conn: sqlite3.Connection
 ) -> None:
@@ -1210,6 +1236,8 @@ def _build_migrations() -> List[Migration]:
         (92, "play_events", _play_events),
         (93, "live_block_labels", _live_block_labels),
         (94, "live_curator", _live_curator),
+        (95, "live_airing_layout", _live_airing_layout),
+        (96, "live_tunes", _live_tunes),
     ]
 
 

@@ -21,6 +21,7 @@ from typing import Any, Callable, Dict
 
 from projectionist.config_store import Settings
 from projectionist.library.db import Database
+from projectionist.live_channels.studio_insights import prune_live_tunes
 from projectionist.playback_log.store import prune_play_events
 from projectionist.scheduler.engine import IdleScheduler, TaskDefinition
 from projectionist.scheduler.run_history import (
@@ -98,6 +99,10 @@ async def run(
 
     count = prune_play_events(db)
     pruned_details["play_events"] = count
+    total_pruned += count
+
+    count = prune_live_tunes(db)
+    pruned_details["live_tunes"] = count
     total_pruned += count
 
     vacuumed = False

@@ -390,7 +390,8 @@ def with_studio_channels(settings: Any, doc: Mapping[str, Any]) -> Dict[str, Any
                 "id": cid,
                 "name": row.get("name") or base.get("name") or "Channel",
                 "number": row.get("number"),
-                "icon_url": row.get("icon_url") or base.get("icon_url") or "",
+                # The uploaded (or imported) logo, else the auto logo as a PNG (guide, Apple apps).
+                "icon_url": row.get("icon_url") or base.get("icon_url") or _auto_logo_url(row),
                 "guide_flex_title": look.get("guide_flex_title") or base.get("guide_flex_title") or "",
                 "studio": True,
             }
@@ -401,6 +402,12 @@ def with_studio_channels(settings: Any, doc: Mapping[str, Any]) -> Dict[str, Any
         channels[cid] = base
     out["channels"] = channels
     return out
+
+
+def _auto_logo_url(channel: Mapping[str, Any]) -> str:
+    from projectionist.live_channels.studio_look import auto_logo_key
+
+    return f"/api/live-studio/logos/{channel['id']}?v={auto_logo_key(channel)}"
 
 
 def _studio_programs(
@@ -757,8 +764,14 @@ def _local_filler_source(
     channel_id: str,
     current: Mapping[str, Any],
     ts: float,
+    *,
+    filler: Optional[Mapping[str, Any]] = None,
 ) -> Optional[Dict[str, Any]]:
-    """Next clip from the owner's filler folders, played through the engine."""
+    """Next clip from the owner's filler folders, played through the engine.
+
+    ``filler`` is a Live Studio channel's choice of folders (and trailers); None is
+    every filler folder, as before.
+    """
     from projectionist.live_channels.filler_session import start_filler_clip
 
     try:
@@ -779,6 +792,8 @@ def _local_filler_source(
             remaining_ms=remaining_ms,
             now=ts,
             data_dir=resolve_data_dir(settings),
+            folders=(filler or {}).get("folders"),
+            trailers=bool((filler or {}).get("trailers")),
         )
     except Exception as error:  # noqa: BLE001 - a broken pool falls through to the slate
         logger.warning("live filler pool failed for %s: %s", channel_id, error)
@@ -796,6 +811,129 @@ def _stop_local_filler(user_id: str, channel_id: str) -> None:
         stop_filler_sessions(user_id, channel_id)
     except Exception:  # noqa: BLE001
         logger.debug("live filler session stop failed", exc_info=True)
+
+
+def _studio_rules(settings: Any, channel: Mapping[str, Any]) -> Dict[str, Any]:
+    """A Live Studio channel's rules (filler, station IDs, breaks); empty when unreadable."""
+    from projectionist.live_channels import studio_store
+
+    try:
+        with studio_store.connect_ro(settings) as conn:
+            if conn is None or not studio_store.tables_ready(conn):
+                return {}
+            row = studio_store.get_channel(conn, str(channel.get("id") or ""))
+    except sqlite3.Error:
+        return {}
+    rules = (row or {}).get("rules")
+    return dict(rules) if isinstance(rules, Mapping) else {}
+
+
+def _log_tune(db: Any, settings: Any, channel_id: str, user_id: str, current: Mapping[str, Any], ts: float) -> None:
+    """Viewing insights: this member tuned in to this airing. Never blocks playback."""
+    airing_id = str(current.get("airing_id") or "")
+    if not (user_id and airing_id):
+        return
+    from projectionist.live_channels import studio_store
+    from projectionist.live_channels.studio_insights import record_tune
+
+    try:
+        with studio_store.connect(settings, db=db) as conn:
+            if conn is not None:
+                record_tune(conn, channel_id=channel_id, user_id=user_id, airing_id=airing_id, at_ms=int(ts * 1000))
+    except sqlite3.Error:
+        logger.debug("live tune not logged", exc_info=True)
+
+
+def _airing_started_at(current: Mapping[str, Any], ts: float, elapsed_ms: int) -> float:
+    for key in ("started_at", "start"):
+        try:
+            value = float(current.get(key))  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            continue
+        if value > 0:
+            return value
+    return ts - elapsed_ms / 1000.0
+
+
+def _pad_source(
+    db: Any,
+    settings: Any,
+    user: Any,
+    channel: Mapping[str, Any],
+    channel_id: str,
+    current: Mapping[str, Any],
+    ts: float,
+    base: Dict[str, Any],
+    next_title: str,
+    *,
+    rules: Mapping[str, Any],
+    start_playback_fn: Any,
+) -> Dict[str, Any]:
+    """A pad between programmes or a mid-programme break: a filler clip, or the slate."""
+    from projectionist.live_channels.studio_layout import filler_rule
+
+    filler = filler_rule(rules) if rules else None
+    use_clips = filler is None or filler["mode"] == "clips"
+    if use_clips:
+        local = _local_filler_source(settings, user, channel_id, current, ts, filler=filler)
+        if local is not None:
+            base.update(local)
+            return base
+    keys = filler_rating_keys(channel) if use_clips else []
+    if use_clips:
+        for key in _filler_keys_from_tunarr(resolve_data_dir(settings), channel_id):
+            if key not in keys:
+                keys.append(key)
+    seed = float(current.get("start") or current.get("started_at") or ts)
+    if keys:
+        if start_playback_fn is None:
+            from projectionist.library.playback import start_playback as start_playback_fn
+        for filler_key in _keys_in_play_order(keys, seed):
+            try:
+                payload = start_playback_fn(
+                    db,
+                    settings,
+                    rating_key=filler_key,
+                    user=user,
+                    start_over=True,
+                    offset_ms=0,
+                )
+            except Exception as error:  # noqa: BLE001
+                logger.warning("flex filler playback failed for %s: %s", filler_key, error)
+                payload = None
+            if isinstance(payload, Mapping) and str(payload.get("stream_url") or "").strip():
+                base.update(
+                    {
+                        "stream_url": str(payload.get("stream_url") or ""),
+                        "rating_key": filler_key,
+                        "session_id": str(payload.get("session_id") or ""),
+                        "offset_ms": 0,
+                        "duration_ms": payload.get("duration_ms"),
+                        "playback_kind": "hls",
+                        "filler": True,
+                    }
+                )
+                return base
+    base.update(
+        {
+            "stream_url": "",
+            "rating_key": "",
+            "session_id": "",
+            "offset_ms": 0,
+            "playback_kind": "",
+            "filler": False,
+            "slate": True,
+            "slate_title": BETWEEN_PROGRAMS_TITLE,
+            "reason": "no_filler" if use_clips else "card_only",
+        }
+    )
+    if base.get("break"):
+        base["slate_copy"] = f"Back after the break: {next_title}" if next_title else "Back after the break"
+    elif next_title:
+        base["slate_copy"] = f"{BETWEEN_PROGRAMS_TITLE} — up next: {next_title}"
+    else:
+        base["slate_copy"] = BETWEEN_PROGRAMS_TITLE
+    return base
 
 
 def play_source_for_channel(
@@ -854,65 +992,66 @@ def play_source_for_channel(
     if notice:
         base["pool_notice"] = notice
     user_id = str(getattr(user, "id", "") or "")
+    rules = _studio_rules(settings, channel) if channel.get("studio") else {}
     if current.get("is_flex"):
-        local = _local_filler_source(settings, user, str(channel_id), current, ts)
-        if local is not None:
-            base.update(local)
-            return base
-        keys = filler_rating_keys(channel)
-        for key in _filler_keys_from_tunarr(resolve_data_dir(settings), str(channel_id)):
-            if key not in keys:
-                keys.append(key)
-        seed = float(current.get("start") or current.get("started_at") or ts)
-        if keys:
-            if start_playback_fn is None:
-                from projectionist.library.playback import start_playback as start_playback_fn
-            for filler_key in _keys_in_play_order(keys, seed):
-                try:
-                    payload = start_playback_fn(
-                        db,
-                        settings,
-                        rating_key=filler_key,
-                        user=user,
-                        start_over=True,
-                        offset_ms=0,
-                    )
-                except Exception as error:  # noqa: BLE001
-                    logger.warning("flex filler playback failed for %s: %s", filler_key, error)
-                    payload = None
-                if isinstance(payload, Mapping) and str(payload.get("stream_url") or "").strip():
-                    base.update(
-                        {
-                            "stream_url": str(payload.get("stream_url") or ""),
-                            "rating_key": filler_key,
-                            "session_id": str(payload.get("session_id") or ""),
-                            "offset_ms": 0,
-                            "duration_ms": payload.get("duration_ms"),
-                            "playback_kind": "hls",
-                            "filler": True,
-                        }
-                    )
-                    return base
-        slate_next = next_title
-        base.update(
-            {
-                "stream_url": "",
-                "rating_key": "",
-                "session_id": "",
-                "offset_ms": 0,
-                "playback_kind": "",
-                "filler": False,
-                "slate": True,
-                "slate_title": BETWEEN_PROGRAMS_TITLE,
-                "reason": "no_filler",
-            }
+        return _pad_source(
+            db, settings, user, channel, str(channel_id), current, ts, base, next_title,
+            rules=rules, start_playback_fn=start_playback_fn,
         )
-        if slate_next:
-            base["slate_copy"] = f"{BETWEEN_PROGRAMS_TITLE} — up next: {slate_next}"
-        else:
-            base["slate_copy"] = BETWEEN_PROGRAMS_TITLE
-        return base
+    try:
+        elapsed_ms = max(0, int(float(current.get("seconds_elapsed") or 0) * 1000))
+    except (TypeError, ValueError):
+        elapsed_ms = 0
+    layout = current.get("layout") if isinstance(current.get("layout"), Mapping) else None
+    if layout:
+        from projectionist.live_channels import studio_layout
+
+        started = _airing_started_at(current, ts, elapsed_ms)
+        part = studio_layout.position(layout, elapsed_ms)
+        programme_title = _programme_display_title(current) or str(current.get("title") or "")
+        if part["part"] == "ident":
+            _stop_local_filler(user_id, str(channel_id))
+            ident_end = started + int(part["until_ms"]) / 1000.0
+            base.update(
+                {
+                    "is_flex": True,
+                    "ends_at": ident_end,
+                    "next_title": programme_title,
+                    "stream_url": "",
+                    "rating_key": "",
+                    "session_id": "",
+                    "offset_ms": 0,
+                    "playback_kind": "",
+                    "filler": False,
+                    "slate": True,
+                    "slate_title": str(channel.get("name") or ""),
+                    "slate_copy": f"Up next: {programme_title}" if programme_title else str(channel.get("name") or ""),
+                    "ident": {
+                        "name": str(channel.get("name") or ""),
+                        "number": channel.get("number"),
+                        "logo_url": str(channel.get("icon_url") or ""),
+                        "up_next": programme_title,
+                        "starts_at": ident_end,
+                    },
+                }
+            )
+            return base
+        if part["part"] == "break":
+            break_end = started + int(part["until_ms"]) / 1000.0
+            length = int(layout["breaks"][int(part["index"])]["len_ms"]) / 1000.0
+            pad = {"start": break_end - length, "ends_at": break_end, "is_flex": True}
+            base.update({"is_flex": True, "ends_at": break_end, "next_title": programme_title, "break": True})
+            return _pad_source(
+                db, settings, user, channel, str(channel_id), pad, ts, base, programme_title,
+                rules=rules, start_playback_fn=start_playback_fn,
+            )
+        elapsed_ms = int(part["offset_ms"])
+        if part.get("until_ms") is not None:
+            # The player retunes here for the break (older players play straight through).
+            base["cut_at"] = started + int(part["until_ms"]) / 1000.0
     _stop_local_filler(user_id, str(channel_id))
+    if channel.get("studio"):
+        _log_tune(db, settings, str(channel_id), user_id, current, ts)
     rating_key = str(current.get("plex_rating_key") or "").strip()
     if not rating_key:
         base.update(
@@ -924,10 +1063,6 @@ def play_source_for_channel(
             }
         )
         return base
-    try:
-        elapsed_ms = max(0, int(float(current.get("seconds_elapsed") or 0) * 1000))
-    except (TypeError, ValueError):
-        elapsed_ms = 0
     if start_playback_fn is None:
         from projectionist.library.playback import start_playback as start_playback_fn
 

@@ -166,8 +166,27 @@ async function mockLook(page: Page, opts: { seerr: boolean }): Promise<Calls> {
           configured: true,
           folders: [
             { name: "commercials", mounted: true, clips: 120, minutes: 900 },
+            { name: "bumpers", mounted: true, clips: 12, minutes: 4 },
           ],
+          trailers: { available: true, clips: 30 },
         },
+      });
+    if (path === "/channels/fn/insights")
+      return json(route, {
+        days: 30,
+        tunes: 9,
+        members: [
+          { user_id: "u-1", name: "Member One", programmes: 6, last_at_ms: 0 },
+          { user_id: "u-2", name: "Member Two", programmes: 3, last_at_ms: 0 },
+        ],
+        by_hour: Array.from({ length: 24 }, (_, h) =>
+          h === 21 ? 5 : h === 20 ? 4 : 0,
+        ),
+        by_day: [1, 1, 1, 1, 3, 1, 1],
+        stayed: { rate: 0.62, counted: 8 },
+        dayparts: [],
+        leave_line: "Late nights lose the most viewers after a programme ends.",
+        top: [{ title: "Show A", viewers: 2 }],
       });
     if (path === "/channels/fn/missing/remove") {
       const ids = (req.postDataJSON() as { item_ids: string[] }).item_ids;
@@ -233,17 +252,77 @@ test.describe("Live Studio · Look & health", () => {
       .toBe(true);
   });
 
-  test("between programmes shows filler folders and the quarter-hour switch; no station IDs or breaks yet", async ({
+  test("between programmes: station IDs, filler folders and trailers, breaks, quarter hour", async ({
     page,
   }) => {
     const calls = await mockLook(page, { seerr: false });
+    const rules = (key: string) =>
+      calls.patches
+        .map((p) => (p.rules as Record<string, unknown> | undefined)?.[key])
+        .filter((v) => v !== undefined);
     await page.goto("/admin/live-channels/studio/fn/look");
     await expect(page.getByTestId("lsl-filler")).toContainText("commercials");
     await expect(page.getByTestId("lsl-filler")).toContainText(
       "120 clips · 900 min",
     );
-    await expect(page.getByTestId("lst-look")).not.toContainText("Station ID");
     await expect(page.getByTestId("lst-look")).not.toContainText("Coming soon");
+
+    // Station IDs: off by default; on, then once an hour. The card previews the logo and name.
+    const ident = page.getByRole("switch", { name: "Station IDs" });
+    await expect(ident).not.toBeChecked();
+    await expect(page.getByTestId("lsl-ident-card")).toContainText(
+      "Example Noir",
+    );
+    await page
+      .getByTestId("lsl-ident")
+      .locator(".settings-switch-track")
+      .click();
+    await expect
+      .poll(() => rules("station_ids"))
+      .toContainEqual({ enabled: true, every: "programme" });
+    await page.getByTestId("lsl-ident-hour").click();
+    await expect
+      .poll(() => rules("station_ids"))
+      .toContainEqual({ enabled: true, every: "hour" });
+
+    // Filler: drop a folder (the rest stay chosen), add the trailers, then card only.
+    await page.getByTestId("lsl-folder-bumpers").click();
+    await expect
+      .poll(() => rules("filler"))
+      .toContainEqual({
+        mode: "clips",
+        folders: ["commercials"],
+        trailers: false,
+      });
+    await page.getByTestId("lsl-trailers").click();
+    await expect
+      .poll(() => rules("filler"))
+      .toContainEqual({
+        mode: "clips",
+        folders: ["commercials"],
+        trailers: true,
+      });
+    await page
+      .getByTestId("lsl-filler-on")
+      .locator(".settings-switch-track")
+      .click();
+    await expect
+      .poll(() => rules("filler"))
+      .toContainEqual({
+        mode: "card",
+        folders: ["commercials"],
+        trailers: true,
+      });
+    await expect(page.getByTestId("lsl-trailers")).toBeDisabled();
+
+    // Breaks: Classic TV, then back to none (null resets the rule).
+    await page.getByTestId("lsl-breaks-classic").click();
+    await expect.poll(() => rules("breaks")).toContain("classic");
+    await expect(page.getByTestId("lst-look")).toContainText(
+      "about every 9 minutes",
+    );
+    await page.getByTestId("lsl-breaks-none").click();
+    await expect.poll(() => rules("breaks")).toContain(null);
 
     const sw = page.getByRole("switch", { name: "Start on the quarter hour" });
     await expect(sw).toBeChecked();
@@ -255,6 +334,73 @@ test.describe("Live Studio · Look & health", () => {
         ),
       )
       .toBe(true);
+  });
+
+  test("who can watch: everyone, or chosen members", async ({ page }) => {
+    const calls = await mockLook(page, { seerr: false });
+    await page.route("**/api/users", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          items: [
+            { id: "owner-1", display_name: "Owner", role: "owner" },
+            { id: "u-1", display_name: "Member One", role: "member" },
+            {
+              id: "u-2",
+              display_name: "Member Two",
+              role: "member",
+              is_youth: true,
+            },
+          ],
+          count: 3,
+        }),
+      }),
+    );
+    const audience = () =>
+      calls.patches
+        .map((p) => (p.rules as Record<string, unknown> | undefined)?.audience)
+        .filter((v) => v !== undefined);
+    await page.goto("/admin/live-channels/studio/fn/look");
+    await expect(page.getByTestId("lsl-audience-line")).toContainText(
+      "Everyone in the household",
+    );
+    await page.getByTestId("lsl-audience-chosen").click();
+    await expect.poll(audience).toContainEqual({ user_ids: [] });
+    await expect(page.getByTestId("lsl-audience-line")).toContainText(
+      "Only owners",
+    );
+    await expect(page.getByTestId("lsl-audience-members")).not.toContainText(
+      "Owner",
+    );
+    await expect(page.getByTestId("lsl-audience-u-2")).toBeDisabled();
+    await page.getByTestId("lsl-audience-u-1").click();
+    await expect.poll(audience).toContainEqual({ user_ids: ["u-1"] });
+    await expect(page.getByTestId("lsl-audience-line")).toContainText(
+      "Owners and Member One can watch it",
+    );
+    await page.getByTestId("lsl-audience-everyone").click();
+    await expect.poll(audience).toContain(null);
+  });
+
+  test("viewing shows who watches, when, and where they leave", async ({
+    page,
+  }) => {
+    await mockLook(page, { seerr: false });
+    await page.goto("/admin/live-channels/studio/fn/look");
+    const card = page.getByTestId("lsl-viewing");
+    await expect(card).toContainText("Last 30 days");
+    await expect(page.getByTestId("lsl-who")).toContainText("Member One");
+    await expect(page.getByTestId("lsl-who")).toContainText("6 programmes");
+    await expect(page.getByTestId("lsl-hours").locator("span")).toHaveCount(24);
+    await expect(page.getByTestId("lsl-busiest")).toHaveText(
+      "Busiest around 9 pm.",
+    );
+    await expect(page.getByTestId("lsl-stayed")).toContainText(
+      "62% stay for the next programme (of 8).",
+    );
+    await expect(page.getByTestId("lsl-stayed")).toContainText("Late nights");
+    await expect(page.getByTestId("lsl-top")).toContainText("2 viewers");
   });
 
   test("health lists missing titles and removes them from the list without Seerr", async ({

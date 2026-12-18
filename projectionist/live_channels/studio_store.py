@@ -443,6 +443,7 @@ AIRING_FIELDS = (
     "why",
     "show_key",
     "cursor_json",
+    "layout_json",
 )
 
 
@@ -498,7 +499,7 @@ def insert_airings(conn: sqlite3.Connection, airings: Sequence[Mapping[str, Any]
             value = airing.get(key)
             if key == "id" and not value:
                 value = new_id()
-            if key == "cursor_json" and not isinstance(value, str):
+            if key in {"cursor_json", "layout_json"} and not isinstance(value, str):
                 value = dumps(value or {})
             if key == "pinned":
                 value = 1 if value else 0

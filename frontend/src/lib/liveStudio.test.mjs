@@ -371,3 +371,59 @@ test("a takeover-only source gets no share of the whole-pool mix and says so", (
     ),
   );
 });
+
+describe("Between programmes rules (phase 4)", () => {
+  it("defaults: no station IDs, every filler folder, no breaks", () => {
+    assert.deepEqual(L.stationIdRule({}), { enabled: false, every: "programme" });
+    assert.deepEqual(L.fillerRule(undefined), { mode: "clips", folders: null, trailers: false });
+    assert.equal(L.breakStyle({ breaks: "loud" }), "none");
+  });
+
+  it("reads saved rules", () => {
+    assert.deepEqual(L.stationIdRule({ station_ids: { enabled: true, every: "hour" } }), {
+      enabled: true,
+      every: "hour",
+    });
+    assert.deepEqual(L.fillerRule({ filler: { mode: "card", folders: ["commercials"], trailers: true } }), {
+      mode: "card",
+      folders: ["commercials"],
+      trailers: true,
+    });
+    assert.equal(L.breakStyle({ breaks: "classic" }), "classic");
+    assert.match(L.BREAK_COPY.classic, /two-minute/);
+  });
+});
+
+describe("Viewing insights copy (phase 4)", () => {
+  it("names the busiest hour", () => {
+    const hours = Array(24).fill(0);
+    hours[21] = 4;
+    hours[8] = 2;
+    assert.equal(L.busiestHourLine(hours), "Busiest around 9 pm.");
+    assert.equal(L.busiestHourLine(Array(24).fill(0)), "No tune-ins yet.");
+    assert.equal(L.hourLabel(0), "12 am");
+    assert.equal(L.hourLabel(12), "12 pm");
+  });
+
+  it("says how many stay, or that it can't tell yet", () => {
+    assert.equal(L.stayedLine({ rate: 0.62, counted: 8 }), "62% stay for the next programme (of 8).");
+    assert.match(L.stayedLine({ rate: null, counted: 0 }), /Not enough/);
+  });
+});
+
+describe("Who can watch (phase 4)", () => {
+  it("reads the rule: none is everyone", () => {
+    assert.equal(L.audienceIds({}), null);
+    assert.deepEqual(L.audienceIds({ audience: { user_ids: ["u-1"] } }), ["u-1"]);
+  });
+
+  it("says who can watch", () => {
+    const members = [{ id: "u-1", display_name: "Member One" }];
+    assert.match(L.audienceLine(null, members), /^Everyone/);
+    assert.equal(L.audienceLine([], members), "Only owners can watch it until you choose members.");
+    assert.equal(
+      L.audienceLine(["u-1"], members),
+      "Owners and Member One can watch it. It's hidden from everyone else's guide.",
+    );
+  });
+});

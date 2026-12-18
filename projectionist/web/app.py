@@ -1495,6 +1495,8 @@ def _features_payload(
             # Ready for /live nav: feature on and at least one native station.
             # A Tunarr URL is not part of this.
             "live_channels_ready": live_channels_nav_ready(settings),
+            # Live Studio channels (rules, layout, logos); capabilities.live_studio is the contract.
+            "live_studio": bool(getattr(settings.features, "live_studio", False)),
             "household_profile": profile,
             "access_requests_enabled": bool(
                 getattr(settings.features, "access_requests_enabled", True)
