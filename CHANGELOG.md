@@ -2,6 +2,33 @@
 
 ## [Unreleased]
 
+## [1.56.0] — 2026-12-18
+
+Live channels get Channel Studio, and the Curator can now program them: draft a channel from a sentence, keep it stocked, tune it weekly, and say why each airing is on.
+
+### Highlights
+
+- **Channel Studio.** Admin → Live is now a Board of your channels (drag to reorder, rebuild, duplicate) and a Studio page for each one with five tabs: Pool (the sources a channel draws from, with weights), Schedule (a week of blocks you can drag and resize; the next 6 hours are locked), Programme (the next 14 days, with pin, skip and swap), and Look & health (name, number, logo, quarter-hour starts, filler and checks). A preview sits beside every tab. With `features.live_studio` off, owners see a "Turn on Live Studio" switch that imports today's channels.
+- **The Curator programs channels.** Describe a channel in a sentence and the Curator drafts it; nothing saves until you put it on air. Thin channels are restocked with titles that fit (off, suggest or automatic, per channel). A weekly tune-up suggests more or less of each source from what the household watched, with one-tap Apply.
+- **Why it's on.** Each airing carries a short reason, shown in the guide, with "Why?" for the Curator's full answer.
+- **Specials and holidays.** A special sends a bell card to everyone who can watch the channel and gets a ★ in the guide. A holiday can take over chosen channels (6–10 pm by default) while the holiday channel keeps running.
+
+### Added
+
+- Owner API under `/api/admin/live-studio/`: Board, sources, blocks, programme, airing actions, specials, preview, parity, rebuild-all and a channel logo upload.
+- Background task `live_studio_curator` (every 6 hours): restock and weekly tune-ups.
+- Migration 93: schedule blocks and programme edits for Channel Studio.
+- Migration 94: Curator restock, tune-ups, airing reasons and holiday takeovers.
+
+### Changed
+
+- The classic Live channel admin is replaced by Channel Studio. Household-wide Live settings stay, under the Board.
+- Station IDs and Breaks are hidden until a later release; filler is read-only in the Studio.
+
+### Verification
+
+- CI green on #548 and #553; QA on `:8792` with Live Studio on (doctor, migrations 93 and 94, Studio routes, every screen against a copy of prod's channels).
+
 ## [1.55.0] — 2026-12-17
 
 Owners can now see how playback is going on every device, and Live channels get a real schedule engine, switched off until Channel Studio arrives.
