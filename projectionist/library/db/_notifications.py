@@ -27,6 +27,8 @@ NOTIFICATION_KINDS = frozenset(
         "account",
         # A note from the owner to the household (design/specs/system.md §3).
         "household-message",
+        # Live Studio: the Curator's restock and tune-up suggestions for owners (phase 3).
+        "live-studio",
     }
 )
 

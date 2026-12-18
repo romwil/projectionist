@@ -777,6 +777,27 @@ def _live_block_labels(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) ->
         conn.execute("ALTER TABLE live_blocks ADD COLUMN feature_source_id TEXT NOT NULL DEFAULT ''")
 
 
+def _live_curator(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Live Studio phase 3: Curator suggestions (restock, tune-ups) and their bell kind."""
+    del db
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS live_curator_suggestions (
+            id TEXT PRIMARY KEY,
+            channel_id TEXT NOT NULL REFERENCES live_channels(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL CHECK (kind IN ('restock', 'tuneup')),
+            status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'applied', 'dismissed')),
+            payload_json TEXT NOT NULL DEFAULT '{}',
+            created_at REAL NOT NULL,
+            resolved_at REAL
+        );
+        CREATE INDEX IF NOT EXISTS idx_live_curator_suggestions_channel
+            ON live_curator_suggestions(channel_id, kind, created_at DESC);
+        """
+    )
+    _widen_notification_kind(conn, "live-studio")
+
+
 def _notification_new_episode_kind(
     db: "SchemaMigrationsMixin", conn: sqlite3.Connection
 ) -> None:
@@ -1188,6 +1209,7 @@ def _build_migrations() -> List[Migration]:
         (91, "live_studio", _live_studio),
         (92, "play_events", _play_events),
         (93, "live_block_labels", _live_block_labels),
+        (94, "live_curator", _live_curator),
     ]
 
 

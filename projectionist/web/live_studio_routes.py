@@ -117,6 +117,8 @@ class Rules(BaseModel):
     rebuild_at: Optional[str] = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     # The owner's sentence for the channel; the Curator restocks and tunes within it.
     intent: Optional[str] = Field(default=None, max_length=500)
+    # Curator restock when the channel runs thin: off, suggest (bell card) or auto (adds them).
+    restock: Optional[Literal["off", "suggest", "auto"]] = None
 
 
 class SourceIn(BaseModel):
@@ -920,6 +922,110 @@ def studio_delete_block(channel_id: str, block_id: str, user=Depends(require_rol
         store.delete_block(conn, channel_id, block_id)
     audit(db, "live_studio.block_delete", actor_id=user.id, target_id=channel_id)
     return {"ok": True, "job": _rebuild_later(settings, channel_id)}
+
+
+# ── Curator: restock (phase 3) ─────────────────────────────────────────────
+
+
+def _suggestion_out(row: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    if row is None:
+        return None
+    return {
+        "id": row["id"],
+        "kind": row["kind"],
+        "status": row["status"],
+        "created_at": row["created_at"],
+        **(row.get("payload") or {}),
+    }
+
+
+@router.get(f"{PREFIX}/channels/{{channel_id}}/curator")
+def studio_curator_state(channel_id: str, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    """The channel's restock mode, whether it runs thin, and the Curator's latest restock."""
+    del user
+    settings = _require_enabled()
+    from projectionist.live_channels import studio_curator as cur
+
+    with store.connect(settings, db=_db()) as conn:
+        channel = _channel_or_404(conn, channel_id)
+        latest = cur.latest_suggestion(conn, channel_id, "restock")
+        reason = cur.needs_restock(cur._health(conn, channel, _now_ms()))
+    return {
+        "restock_mode": cur.restock_mode(channel),
+        "runs_thin": reason,
+        "restock": _suggestion_out(latest),
+    }
+
+
+@router.post(f"{PREFIX}/channels/{{channel_id}}/restock")
+def studio_restock_now(channel_id: str, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    """Ask the Curator for restock picks now (a suggestion; nothing is added until applied)."""
+    settings = _require_enabled()
+    db = _db()
+    from projectionist.live_channels.studio_curator import run_restock
+
+    with store.connect(settings, db=db) as conn:
+        _channel_or_404(conn, channel_id)
+    if get_jobs().status(channel_id).get("state") == "running":
+        raise HTTPException(status_code=409, detail="That channel is rebuilding; try again in a moment.")
+    made = run_restock(settings, db, channel_id, force=True)
+    audit(db, "live_studio.restock_ask", actor_id=user.id, target_id=channel_id)
+    if made is None:
+        return {"restock": None, "message": "The library has nothing new that fits this channel."}
+    return {"restock": made}
+
+
+class SuggestionApply(BaseModel):
+    rating_keys: Optional[List[str]] = Field(default=None, max_length=50)
+
+
+def _suggestion_or_404(conn, suggestion_id: str) -> Dict[str, Any]:
+    from projectionist.live_channels.studio_curator import get_suggestion
+
+    row = get_suggestion(conn, suggestion_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="No such suggestion.")
+    return row
+
+
+@router.post(f"{PREFIX}/suggestions/{{suggestion_id}}/apply")
+def studio_apply_suggestion(
+    suggestion_id: str, payload: SuggestionApply, user=Depends(require_role("owner"))
+) -> Dict[str, Any]:
+    """Add the restock picks (all, or the ones chosen) to the channel's Curator restock source."""
+    settings = _require_enabled()
+    db = _db()
+    from projectionist.live_channels.studio_curator import apply_restock, resolve_suggestion
+
+    with store.connect(settings, db=db) as conn:
+        row = _suggestion_or_404(conn, suggestion_id)
+        if row["status"] != "pending":
+            raise HTTPException(status_code=409, detail="That suggestion was already handled.")
+        if row["kind"] != "restock":
+            raise HTTPException(status_code=400, detail="Apply a tune-up from its own card.")
+        picks = [p["rating_key"] for p in (row.get("payload") or {}).get("picks") or []]
+        wanted = picks if payload.rating_keys is None else [k for k in picks if k in set(payload.rating_keys)]
+        if not wanted:
+            raise HTTPException(status_code=400, detail="Pick at least one title.")
+        source_id = apply_restock(conn, row["channel_id"], wanted)
+        resolve_suggestion(conn, suggestion_id, "applied")
+        channel_id = row["channel_id"]
+    audit(db, "live_studio.restock_apply", actor_id=user.id, target_id=channel_id, count=len(wanted))
+    return {"ok": True, "source_id": source_id, "added": len(wanted), "job": _rebuild_later(settings, channel_id)}
+
+
+@router.post(f"{PREFIX}/suggestions/{{suggestion_id}}/dismiss")
+def studio_dismiss_suggestion(suggestion_id: str, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    settings = _require_enabled()
+    db = _db()
+    from projectionist.live_channels.studio_curator import resolve_suggestion
+
+    with store.connect(settings, db=db) as conn:
+        row = _suggestion_or_404(conn, suggestion_id)
+        if row["status"] == "pending":
+            resolve_suggestion(conn, suggestion_id, "dismissed")
+    audit(db, "live_studio.suggestion_dismiss", actor_id=user.id, target_id=row["channel_id"])
+    return {"ok": True}
 
 
 # ── Look & health ──────────────────────────────────────────────────────────

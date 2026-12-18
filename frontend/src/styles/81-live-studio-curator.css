@@ -47,7 +47,8 @@
 
 .lsd-summary {
   margin: 0;
-  font-family: var(--pj-font-serif, serif);
+  font-family: var(--pj-font-voice);
+  font-style: italic;
   font-size: 14px;
 }
 
@@ -78,4 +79,67 @@
 .lsd-airings .lst-mono {
   width: 64px;
   flex: none;
+}
+
+/* Pool · Curator restock */
+
+.lsc-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.lsc-ask {
+  margin-left: auto;
+}
+
+.lsc-pending {
+  margin-top: 12px;
+  display: grid;
+  gap: 8px;
+}
+
+.lsc-pending p {
+  margin: 0;
+  font-size: 12.5px;
+}
+
+.lsc-picks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.lsc-picks label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.lsc-picks input {
+  margin-top: 3px;
+  accent-color: var(--pj-accent);
+}
+
+.lsc-why {
+  display: block;
+  color: var(--pj-text2);
+  font-family: var(--pj-font-voice);
+  font-style: italic;
+  font-size: 12.5px;
+}
+
+.lsc-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.lsc-last {
+  margin: 10px 0 0;
+  font-size: 12.5px;
 }

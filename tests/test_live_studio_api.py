@@ -266,6 +266,98 @@ class LiveStudioApiTests(unittest.TestCase):
         member_tools = {t["function"]["name"] for t in build_tool_definitions(household, role="member")}
         self.assertNotIn("draft_live_channel", member_tools)
 
+    def _drama_channel(self, **rules) -> str:
+        for index in range(6):
+            self.db.upsert_library_item(
+                {"rating_key": f"drama-{index}", "tmdb_id": 8200 + index, "media_type": "movie", "title": f"Drama {index}",
+                 "genres": "Drama", "content_rating": "PG", "runtime_minutes": 95, "duration_ms": 95 * MIN}
+            )
+        self.db.upsert_library_item(
+            {"rating_key": "comedy-0", "tmdb_id": 8300, "media_type": "movie", "title": "Comedy 0",
+             "genres": "Comedy", "runtime_minutes": 95, "duration_ms": 95 * MIN}
+        )
+        return self._create(
+            sources=[{"kind": "items", "label": "Two dramas", "rating_keys": ["drama-0", "drama-1"]}],
+            rules=rules,
+        )
+
+    def test_restock_asks_now_suggests_titles_and_applies_the_ones_chosen(self) -> None:
+        from unittest.mock import patch
+
+        cid = self._drama_channel(intent="Quiet dramas")
+        state = self.client.get(f"/api/admin/live-studio/channels/{cid}/curator").json()
+        self.assertEqual((state["restock_mode"], state["restock"]), ("off", None))
+        with patch("projectionist.live_channels.studio_draft.household_llm", return_value=None):
+            made = self.client.post(f"/api/admin/live-studio/channels/{cid}/restock").json()["restock"]
+        self.assertEqual(made["status"], "pending")
+        self.assertEqual(made["picked_by"], "genres")
+        keys = [p["rating_key"] for p in made["picks"]]
+        self.assertTrue(set(keys) <= {f"drama-{i}" for i in range(2, 6)}, keys)
+        self.assertNotIn("comedy-0", keys)
+        self.assertNotIn("drama-0", keys, "already on the channel")
+        self.assertEqual(self.client.get(f"/api/admin/live-studio/channels/{cid}/curator").json()["restock"]["id"], made["id"])
+
+        applied = self.client.post(
+            f"/api/admin/live-studio/suggestions/{made['id']}/apply", json={"rating_keys": keys[:1]}
+        )
+        self.assertEqual(applied.status_code, 200, applied.text)
+        self._wait(cid)
+        sources = self.client.get(f"/api/admin/live-studio/channels/{cid}").json()["sources"]
+        restock = [s for s in sources if s["label"] == "Curator restock"]
+        self.assertEqual(len(restock), 1)
+        self.assertEqual(restock[0]["rules"]["rating_keys"], keys[:1])
+        again = self.client.post(f"/api/admin/live-studio/suggestions/{made['id']}/apply", json={})
+        self.assertEqual(again.status_code, 409)
+
+    def test_restock_with_the_llm_keeps_only_candidates_and_dismiss_closes_it(self) -> None:
+        from unittest.mock import patch
+
+        cid = self._drama_channel()
+        answer = json.dumps({"picks": [{"id": "T1", "why": "A quiet one."}, {"id": "T99", "why": "Invented."}]})
+        with patch("projectionist.live_channels.studio_draft.household_llm", return_value=lambda _m: answer):
+            made = self.client.post(f"/api/admin/live-studio/channels/{cid}/restock").json()["restock"]
+        self.assertEqual(made["picked_by"], "curator")
+        self.assertEqual([p["why"] for p in made["picks"]], ["A quiet one."])
+        self.assertEqual(self.client.post(f"/api/admin/live-studio/suggestions/{made['id']}/dismiss").status_code, 200)
+        self.assertEqual(
+            self.client.get(f"/api/admin/live-studio/channels/{cid}/curator").json()["restock"]["status"], "dismissed"
+        )
+
+    def test_the_nightly_pass_restocks_thin_channels_by_mode_and_tells_the_owner(self) -> None:
+        from unittest.mock import patch
+
+        from projectionist.live_channels import studio_curator as cur
+
+        suggest = self._drama_channel(restock="suggest")
+        settings = self.app_mod._settings()
+        with patch.object(cur, "needs_restock", return_value=None):
+            self.assertEqual(cur.run_all_restocks(settings, self.db), 0, "not thin: nothing to do")
+        with patch.object(cur, "needs_restock", return_value="Thursday runs thin"), patch(
+            "projectionist.live_channels.studio_draft.household_llm", return_value=None
+        ):
+            self.assertEqual(cur.run_all_restocks(settings, self.db), 1)
+            self.assertEqual(cur.run_all_restocks(settings, self.db), 0, "quiet for a week after a suggestion")
+        latest = self.client.get(f"/api/admin/live-studio/channels/{suggest}/curator").json()["restock"]
+        self.assertEqual((latest["status"], latest["reason"]), ("pending", "Thursday runs thin"))
+        owners = cur.owner_ids(self.db)
+        self.assertTrue(owners)
+        cards = [n for n in self.db.list_notifications_for_user(owners[0]) if n["kind"] == "live-studio"]
+        self.assertEqual(len(cards), 1)
+        self.assertIn("suggests", cards[0]["title"])
+        self.assertEqual(cards[0]["payload"]["path"], f"/admin/live-channels/studio/{suggest}/pool")
+
+        self.client.patch(f"/api/admin/live-studio/channels/{suggest}", json={"rules": {"restock": "auto"}})
+        self._wait(suggest)
+        with patch.object(cur, "needs_restock", return_value="titles repeat too often"), patch(
+            "projectionist.live_channels.studio_draft.household_llm", return_value=None
+        ):
+            self.assertIsNotNone(cur.run_restock(settings, self.db, suggest, now=time.time() + 8 * 86400))
+        self._wait(suggest)
+        latest = self.client.get(f"/api/admin/live-studio/channels/{suggest}/curator").json()["restock"]
+        self.assertEqual(latest["status"], "applied")
+        labels = [s["label"] for s in self.client.get(f"/api/admin/live-studio/channels/{suggest}").json()["sources"]]
+        self.assertIn("Curator restock", labels)
+
     def test_settings_save_without_the_flag_keeps_it(self) -> None:
         resp = self.client.put("/api/settings", json={"features": {"live_channels_enabled": True}})
         self.assertEqual(resp.status_code, 200, resp.text)

@@ -48,6 +48,7 @@ const KIND_ICONS: Record<string, string> = {
   "library-share": "share",
   "year-in-review": "calendar_month",
   "household-message": "campaign",
+  "live-studio": "live_tv",
 };
 
 export type BellHouseholdMessage = {

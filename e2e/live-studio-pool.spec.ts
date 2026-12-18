@@ -95,6 +95,7 @@ type Calls = {
   added: Record<string, unknown>[];
   removed: string[];
   previews: Record<string, unknown>[];
+  restock: { asked: number; applied: unknown[]; dismissed: number };
 };
 
 async function mockPool(page: Page): Promise<Calls> {
@@ -105,7 +106,9 @@ async function mockPool(page: Page): Promise<Calls> {
     added: [],
     removed: [],
     previews: [],
+    restock: { asked: 0, applied: [], dismissed: 0 },
   };
+  let suggestion: Record<string, unknown> | null = null;
   await page.route("**/api/settings", async (route) => {
     if (route.request().method() !== "GET") return route.continue();
     const resp = await route.fetch();
@@ -195,6 +198,50 @@ async function mockPool(page: Page): Promise<Calls> {
         genres: ["Comedy"],
       });
     if (path === "/channels/fn" && method === "GET") return json(route, data);
+    if (path === "/channels/fn/curator")
+      return json(route, {
+        restock_mode: (data.rules as { restock?: string }).restock || "off",
+        runs_thin: "Thursday runs thin",
+        restock: suggestion,
+      });
+    if (path === "/channels/fn/restock") {
+      calls.restock.asked += 1;
+      suggestion = {
+        id: "sg-1",
+        kind: "restock",
+        status: "pending",
+        created_at: Date.now() / 1000,
+        reason: "Thursday runs thin",
+        picked_by: "curator",
+        picks: [
+          {
+            rating_key: "m-1",
+            title: "Movie A",
+            media_type: "movie",
+            year: 1950,
+            why: "A quiet one.",
+          },
+          {
+            rating_key: "m-2",
+            title: "Movie B",
+            media_type: "movie",
+            year: 1952,
+            why: "Same director.",
+          },
+        ],
+      };
+      return json(route, { restock: suggestion });
+    }
+    if (path === "/suggestions/sg-1/apply") {
+      calls.restock.applied.push(req.postDataJSON());
+      suggestion = { ...suggestion, status: "applied" };
+      return json(route, { ok: true, added: 1 });
+    }
+    if (path === "/suggestions/sg-1/dismiss") {
+      calls.restock.dismissed += 1;
+      suggestion = { ...suggestion, status: "dismissed" };
+      return json(route, { ok: true });
+    }
     if (path === "/channels/fn" && method === "PATCH") {
       const body = req.postDataJSON();
       calls.channelPatches.push(body);
@@ -415,5 +462,44 @@ test.describe("Live Studio · Pool", () => {
       await dock.click();
       await expect(page.getByTestId("lst-moment-now")).toBeVisible();
     });
+  });
+
+  test("Curator restock: mode, ask now, and add only the titles chosen", async ({
+    page,
+  }) => {
+    const calls = await mockPool(page);
+    await page.goto("/admin/live-channels/studio/fn/pool");
+    const panel = page.getByTestId("lsc-restock");
+    await expect(panel).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId("lsc-thin")).toContainText(
+      "Thursday runs thin",
+    );
+    await expect(page.getByTestId("lsc-mode-off")).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+
+    await page.getByTestId("lsc-mode-suggest").click();
+    await expect
+      .poll(() =>
+        calls.channelPatches.some(
+          (p) => (p.rules as { restock?: string })?.restock === "suggest",
+        ),
+      )
+      .toBe(true);
+    await expect(page.getByTestId("lsc-mode-suggest")).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+
+    await page.getByTestId("lsc-ask").click();
+    await expect(page.getByTestId("lsc-pending")).toContainText("A quiet one.");
+    await page.getByTestId("lsc-pick-m-2").uncheck();
+    await expect(page.getByTestId("lsc-apply")).toHaveText("Add 1 to the pool");
+    await page.getByTestId("lsc-apply").click();
+    await expect
+      .poll(() => calls.restock.applied)
+      .toEqual([{ rating_keys: ["m-1"] }]);
+    await expect(page.getByTestId("lsc-last")).toBeVisible();
   });
 });

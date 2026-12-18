@@ -25,6 +25,7 @@ import {
   type WeightName,
 } from "../../../lib/liveStudio";
 import AddSourcePicker from "./AddSourcePicker";
+import CuratorRestock from "./CuratorRestock";
 import { useStudio } from "./studioContext";
 
 const WEIGHTS: { id: WeightName; label: string }[] = [
@@ -513,6 +514,8 @@ export default function StudioPool() {
           </div>
         </div>
       </section>
+
+      <CuratorRestock />
 
       {picker ? (
         <AddSourcePicker

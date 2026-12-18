@@ -20,8 +20,14 @@ export type StudioRules = {
   /** null in a patch puts it back to the default (quarter-hour padding on). */
   pad_max_ms?: number | null;
   rebuild_at?: string;
+  /** The owner's sentence the channel was drafted from (phase 3). */
+  intent?: string;
+  /** Curator restock when the channel runs thin: off, suggest (bell card) or auto (adds them). */
+  restock?: StudioRestockMode;
   [key: string]: unknown;
 };
+
+export type StudioRestockMode = "off" | "suggest" | "auto";
 
 export type StudioLook = {
   colour?: number;
@@ -591,4 +597,55 @@ export function draftStudioChannel(sentence: string): Promise<StudioDraft> {
 
 export function getStudioDraft(id: string): Promise<StudioDraft> {
   return api<StudioDraft>(`${BASE}/draft/${encodeURIComponent(id)}`);
+}
+
+// ── Curator: restock (phase 3) ────────────────────────────────────────────
+
+export type StudioRestockPick = {
+  rating_key: string;
+  title: string;
+  media_type: string;
+  year?: number | null;
+  why: string;
+};
+
+export type StudioSuggestion = {
+  id: string;
+  kind: "restock" | "tuneup";
+  status: "pending" | "applied" | "dismissed";
+  created_at: number;
+  picks?: StudioRestockPick[];
+  reason?: string;
+  picked_by?: "curator" | "genres";
+  [key: string]: unknown;
+};
+
+export type StudioCuratorState = {
+  restock_mode: StudioRestockMode;
+  runs_thin: string | null;
+  restock: StudioSuggestion | null;
+};
+
+export function getStudioCurator(id: string): Promise<StudioCuratorState> {
+  return api(`${ch(id)}/curator`);
+}
+
+export function askStudioRestock(
+  id: string,
+): Promise<{ restock: StudioSuggestion | null; message?: string }> {
+  return api(`${ch(id)}/restock`, { method: "POST" });
+}
+
+export function applyStudioSuggestion(
+  suggestionId: string,
+  ratingKeys?: string[],
+): Promise<{ ok: boolean; added: number }> {
+  return api(`${BASE}/suggestions/${encodeURIComponent(suggestionId)}/apply`, {
+    method: "POST",
+    body: JSON.stringify(ratingKeys ? { rating_keys: ratingKeys } : {}),
+  });
+}
+
+export function dismissStudioSuggestion(suggestionId: string): Promise<{ ok: boolean }> {
+  return api(`${BASE}/suggestions/${encodeURIComponent(suggestionId)}/dismiss`, { method: "POST" });
 }
