@@ -113,7 +113,7 @@ Default values (also in `config/settings.example.json`):
 | `features.ephemeral_collection_gc_dry_run` | `false` | Log what `collection_gc` would delete without calling Plex DELETE |
 | `features.seerr_enabled` | `false` | Activates Seerr connector for household discovery and requests |
 | `features.live_channels_enabled` | `false` | Native Live Channels (household `/live` from the library lineup); owner toggle in Admin → Live Channels |
-| `features.live_studio` | `false` | Live Studio programme (SQLite airings, 14 days ahead) instead of the looping lineup. Owner API under `/api/admin/live-studio/`; screens come later. Off = today's engine |
+| `features.live_studio` | `false` | Live Studio programme (SQLite airings, 14 days ahead) instead of the looping lineup. Owner API under `/api/admin/live-studio/`; the Channel Studio screens and, from phase 3, the Curator (draft a channel from a sentence, restock, weekly tune-ups, why an airing is on, specials that notify, holiday takeovers; task `live_studio_curator`). Off = today's engine |
 | `tunarr.url` | `""` | BYO Tunarr base URL for Projectionist→Tunarr API; may be `host.docker.internal` for sibling containers |
 | `tunarr.public_url` | `""` | LAN-reachable Tunarr base for **Plex** Live TV attach paste URLs (never `host.docker.internal`). Example: `http://<host>:18765` |
 | `tunarr.host_port` | `0` | Preferred host port for managed Tunarr HTTP (default candidate **18765**; probed for freeness). `0` = built-in default |

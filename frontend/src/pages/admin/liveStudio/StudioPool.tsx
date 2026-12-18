@@ -14,6 +14,8 @@ import useDragReorder from "../../../hooks/useDragReorder";
 import {
   ORDER_LABEL,
   SOURCE_ICON,
+  inputToMinute,
+  minuteToInput,
   SOURCE_KIND_TITLE,
   matchLabel,
   seasonRangeLabel,
@@ -204,6 +206,17 @@ export default function StudioPool() {
 
   const youthValue = channel.youth_safe ? String(rules.youth_max_rating || "PG") : "";
   const skipDays = typeof rules.skip_watched_days === "number" ? rules.skip_watched_days : 0;
+  const holiday = rules.holiday_takeover as
+    | { enabled?: boolean; start_min?: number; end_min?: number }
+    | undefined;
+  const holidayOn = Boolean(holiday && holiday.enabled !== false);
+  const holidayStart = holiday?.start_min ?? 18 * 60;
+  const holidayEnd = holiday?.end_min ?? 22 * 60;
+  function setHoliday(patch: { enabled?: boolean; start_min?: number; end_min?: number }) {
+    const next = { enabled: holidayOn, start_min: holidayStart, end_min: holidayEnd, ...patch };
+    if (next.end_min <= next.start_min) return;
+    return setChannelRules({ holiday_takeover: next });
+  }
 
   return (
     <div className="lsp" data-testid="lst-pool">
@@ -511,6 +524,56 @@ export default function StudioPool() {
                 </option>
               ))}
             </select>
+          </div>
+          <div className="lsp-rule">
+            <div className="lst-eyebrow">Join holidays</div>
+            <div className="lsp-rule-field">
+              <label className="settings-switch">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={holidayOn}
+                  aria-label="Join holidays"
+                  data-testid="lsp-holiday"
+                  onChange={(e) => void setHoliday({ enabled: e.target.checked })}
+                />
+                <span className="settings-switch-track" aria-hidden="true" />
+              </label>
+              {holidayOn ? (
+                <>
+                  <input
+                    key={`hs-${holidayStart}`}
+                    type="time"
+                    step={900}
+                    className="lst-inp lst-mono"
+                    aria-label="Holiday block starts"
+                    data-testid="lsp-holiday-start"
+                    defaultValue={minuteToInput(holidayStart)}
+                    onBlur={(e) => {
+                      const m = inputToMinute(e.target.value);
+                      if (m != null && m !== holidayStart) void setHoliday({ start_min: m });
+                    }}
+                  />
+                  <span>to</span>
+                  <input
+                    key={`he-${holidayEnd}`}
+                    type="time"
+                    step={900}
+                    className="lst-inp lst-mono"
+                    aria-label="Holiday block ends"
+                    data-testid="lsp-holiday-end"
+                    defaultValue={minuteToInput(holidayEnd)}
+                    onBlur={(e) => {
+                      const raw = inputToMinute(e.target.value);
+                      const m = raw === 0 ? 1440 : raw;
+                      if (m != null && m !== holidayEnd) void setHoliday({ end_min: m });
+                    }}
+                  />
+                </>
+              ) : (
+                <span className="lst-mut">Off · the holiday channel still runs</span>
+              )}
+            </div>
           </div>
         </div>
       </section>

@@ -432,7 +432,8 @@ def plan(
             chosen = [s for s in usable if s.id in window.source_ids]
             if chosen:
                 return chosen
-        return list(usable)
+        # A takeover-only source (a holiday's lineup) airs only where a takeover names it.
+        return [s for s in usable if not s.rules.get("takeover_only")]
 
     def wrr_order(pool: Sequence[Source]) -> List[Source]:
         """Smooth weighted round-robin: the pick first, then the rest by weight."""
@@ -1213,6 +1214,8 @@ def guide_rows(airings: Sequence[Mapping[str, Any]], *, flex_title: str) -> List
             row["why"] = str(airing["why"])
         if airing.get("id"):
             row["airing_id"] = str(airing["id"])
+        if airing.get("kind") == "special" or str(airing.get("block_id") or "").startswith("special:"):
+            row["special"] = True
         programs.append(row)
     return programs
 

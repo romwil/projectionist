@@ -184,7 +184,7 @@ export function renumbered(
 
 // ── Pool ──────────────────────────────────────────────────────────────────
 
-type ShareSource = { id: string; weight: number };
+type ShareSource = { id: string; weight: number; rules?: { takeover_only?: boolean } };
 type ShareBlock = { days: string; start_min: number; end_min: number; source_ids: string[] };
 
 export const ALL_DAY_BLOCK: ShareBlock = {
@@ -221,9 +221,10 @@ export function sourceShares(
       .filter((d) => d === "1").length;
     const minutes = blockMinutes(block) * days;
     if (!minutes) continue;
+    // A takeover-only source (a holiday's lineup) never airs in the whole-pool mix.
     const ids = block.source_ids?.length
       ? block.source_ids.filter((id) => known.has(id))
-      : [...known];
+      : sources.filter((s) => !s.rules?.takeover_only).map((s) => s.id);
     const sum = ids.reduce((acc, id) => acc + (weight.get(id) || 0), 0);
     total += minutes;
     if (!sum) continue;
@@ -326,6 +327,7 @@ export function sourceRuleChips(
   const days = rules.no_repeat_days;
   if (typeof days === "number") chips.push(`Don't repeat ${days} ${days === 1 ? "day" : "days"}`);
   if (rules.skip_specials) chips.push("No specials");
+  if (rules.takeover_only) chips.push("Holiday evenings only");
   return chips;
 }
 

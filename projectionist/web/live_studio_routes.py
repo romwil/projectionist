@@ -119,6 +119,17 @@ class Rules(BaseModel):
     intent: Optional[str] = Field(default=None, max_length=500)
     # Curator restock when the channel runs thin: off, suggest (bell card) or auto (adds them).
     restock: Optional[Literal["off", "suggest", "auto"]] = None
+    # Join the household's holidays: a takeover block from the holiday's lineup each evening it runs.
+    holiday_takeover: Optional["HolidayTakeover"] = None
+
+
+class HolidayTakeover(BaseModel):
+    enabled: bool = True
+    start_min: int = Field(default=18 * 60, ge=0, le=24 * 60 - 15)
+    end_min: int = Field(default=22 * 60, ge=15, le=24 * 60)
+
+
+Rules.model_rebuild()
 
 
 class SourceIn(BaseModel):
@@ -1357,6 +1368,8 @@ def studio_add_special(channel_id: str, payload: SpecialIn, user=Depends(require
     except AiringError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
     audit(db, "live_studio.special_add", actor_id=user.id, target_id=channel_id, kind=payload.kind)
+    if payload.notify:
+        result = {**result, "notified": _notify_special(settings, db, channel_id, result.get("id"), user)}
     return result
 
 
@@ -1371,6 +1384,7 @@ def studio_patch_special(
         if special is None:
             raise HTTPException(status_code=404, detail="No such special.")
         fields: Dict[str, Any] = {}
+        newly_notify = bool(payload.notify) and not special.get("notify")
         if payload.notify is not None:
             fields["notify"] = payload.notify
         body = dict(special["payload"])
@@ -1386,7 +1400,35 @@ def studio_patch_special(
                 (payload.why, channel_id, f"special:{special_id}"),
             )
     audit(db, "live_studio.special_update", actor_id=user.id, target_id=channel_id)
-    return {"ok": True}
+    notified = 0
+    if newly_notify and int(special["starts_at_ms"]) > _now_ms():
+        notified = _notify_special(settings, db, channel_id, special_id, user)
+    return {"ok": True, "notified": notified}
+
+
+def _notify_special(settings: Settings, db: Any, channel_id: str, special_id: Any, user: Any) -> int:
+    """Tell the household about a special (members who can see the channel); failures only log."""
+    from projectionist.live_channels.studio_curator import notify_special
+
+    if not special_id:
+        return 0
+    try:
+        with store.connect(settings, db=db) as conn:
+            channel = store.get_channel(conn, channel_id)
+            special = store.get_special(conn, channel_id, str(special_id))
+            airing = conn.execute(
+                "SELECT content_rating FROM live_airings WHERE channel_id = ? AND source_id = ? LIMIT 1",
+                (channel_id, f"special:{special_id}"),
+            ).fetchone()
+        if channel is None or special is None:
+            return 0
+        return notify_special(
+            db, settings, channel, special, sender_id=str(getattr(user, "id", "") or ""),
+            content_rating=str(airing["content_rating"] or "") if airing is not None else "",
+        )
+    except Exception:  # noqa: BLE001 - the special is saved; the bell card is best effort
+        logger.warning("live studio: telling the household about a special failed", exc_info=True)
+        return 0
 
 
 @router.delete(f"{PREFIX}/channels/{{channel_id}}/specials/{{special_id}}")

@@ -646,3 +646,165 @@ def explain_airing(
             _WHY_CACHE.pop(next(iter(_WHY_CACHE)))
         _WHY_CACHE[key] = text
     return text, "curator"
+
+
+# ── Specials with notify (members' bells) ──────────────────────────────────
+
+
+def special_audience(db: Any, channel: Mapping[str, Any], *, content_rating: str = "", sender_id: str = "") -> List[str]:
+    """Everyone who can see the channel: adults, and youth members only on a youth-safe channel
+    (and, for one title, only when its rating is within their limit)."""
+    from projectionist.youth.rating_gate import content_rating_allowed
+
+    youth_ok = bool(channel.get("youth_safe"))
+    if youth_ok and content_rating:
+        raw = channel.get("rules")
+        rules: Mapping[str, Any] = raw if isinstance(raw, Mapping) else {}
+        cap = str(rules.get("youth_max_rating") or "PG")
+        youth_ok = content_rating_allowed(content_rating, max_rating=cap)
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT id, COALESCE(is_youth, 0) AS is_youth, COALESCE(disabled, 0) AS disabled FROM users"
+        ).fetchall()
+    return [
+        str(r["id"])
+        for r in rows
+        if not int(r["disabled"] or 0) and str(r["id"]) != sender_id and (youth_ok or not int(r["is_youth"] or 0))
+    ]
+
+
+def when_label(at_ms: int) -> str:
+    """"Fri 8:00 pm" in the household's zone."""
+    from datetime import datetime
+
+    from projectionist.live_channels.programme import local_tz
+
+    stamp = datetime.fromtimestamp(at_ms / 1000, local_tz())
+    hour = stamp.hour % 12 or 12
+    clock = f"{hour}:{stamp.minute:02d} {'am' if stamp.hour < 12 else 'pm'}"
+    return f"{stamp.strftime('%a')} {clock}"
+
+
+def notify_special(
+    db: Any,
+    settings: Any,
+    channel: Mapping[str, Any],
+    special: Mapping[str, Any],
+    *,
+    sender_id: str = "",
+    content_rating: str = "",
+) -> int:
+    """A card in the bell of everyone who can watch it: what, when, where, and a link to tune."""
+    from projectionist.notifications.service import fan_out_notifications
+
+    body_raw = special.get("payload")
+    payload: Mapping[str, Any] = body_raw if isinstance(body_raw, Mapping) else {}
+    name = str(channel.get("name") or "Live")
+    what = str(payload.get("title") or "").strip() or ("A special" if special.get("kind") == "airing" else "A special block")
+    when = when_label(int(special["starts_at_ms"]))
+    ids = special_audience(db, channel, content_rating=content_rating, sender_id=sender_id)
+    if not ids:
+        return 0
+    why = str(payload.get("why") or "").strip()
+    fan_out_notifications(
+        db, settings, user_ids=ids, kind="live-studio",
+        title=f"{what} · {when} on {name}",
+        body=why or f"On {name} at {when}. Tune in from the guide.",
+        payload={"path": f"/live/watch?channel={channel['id']}", "special_id": str(special["id"])},
+        related_id=f"live-special-{special['id']}",
+    )
+    return len(ids)
+
+
+# ── Holiday takeovers on chosen channels ───────────────────────────────────
+
+HOLIDAY_SOURCE_LABEL_SUFFIX = " (holiday)"
+
+
+def holiday_takeover_rule(channel: Mapping[str, Any]) -> Optional[Tuple[int, int]]:
+    """(start_min, end_min) when the channel joins holidays, else None."""
+    raw = channel.get("rules")
+    rules: Mapping[str, Any] = raw if isinstance(raw, Mapping) else {}
+    rule = rules.get("holiday_takeover")
+    if not isinstance(rule, Mapping) or not rule.get("enabled", True):
+        return None
+    try:
+        start, end = int(rule.get("start_min", 18 * 60)), int(rule.get("end_min", 22 * 60))
+    except (TypeError, ValueError):
+        return None
+    if not (0 <= start < end <= 24 * 60):
+        return None
+    return start, end
+
+
+def _holiday_source(conn: Any, channel_id: str, holiday_id: str, lineup_id: str, name: str) -> str:
+    for source in store.list_sources(conn, channel_id):
+        rules = source.get("rules") or {}
+        if source["kind"] == "holiday" and rules.get("holiday_id") == holiday_id:
+            return str(source["id"])
+    return str(
+        store.insert_source(
+            conn, channel_id, kind="holiday", ref=holiday_id, label=f"{name}{HOLIDAY_SOURCE_LABEL_SUFFIX}",
+            weight=store.WEIGHTS["normal"],
+            rules={"lineup_channel_id": lineup_id, "holiday_id": holiday_id, "takeover_only": True},
+            position=len(store.list_sources(conn, channel_id)),
+        )
+    )
+
+
+def run_holiday_takeovers(settings: Any, db: Any, *, today: Any = None, now: Optional[float] = None) -> int:
+    """For each active holiday with a Live channel, a takeover block tonight and tomorrow on every
+    channel that joins holidays. Already-made takeovers are left alone; returns how many were made."""
+    from datetime import date, datetime, timedelta
+
+    from projectionist.live_channels.holiday_channel import active_live_holidays, holiday_channel_id
+    from projectionist.live_channels.native_schedule import load_schedule
+    from projectionist.live_channels.programme import AiringError, add_special, local_tz
+    from projectionist.live_channels.studio_jobs import ChannelBusy, get_jobs
+
+    at_ms = int((time.time() if now is None else now) * 1000)
+    day0: date = today or datetime.fromtimestamp(at_ms / 1000, local_tz()).date()
+    lineup = (load_schedule(settings).get("channels") or {}) if settings is not None else {}
+    with store.connect(settings, db=db) as conn:
+        joiners = [(c, r) for c in store.list_channels(conn, enabled_only=True) if (r := holiday_takeover_rule(c))]
+    if not joiners:
+        return 0
+    made = 0
+    for offset in (0, 1):
+        day = day0 + timedelta(days=offset)
+        for obs in active_live_holidays(db, today=day):
+            hid = str(obs.get("id") or "")
+            lineup_id = holiday_channel_id(hid)
+            if not hid or lineup_id not in lineup:
+                continue
+            name = str(obs.get("name") or "Holiday")
+            for channel, (start_min, end_min) in joiners:
+                tz = local_tz()
+                midnight = datetime(day.year, day.month, day.day, tzinfo=tz)
+                start = int((midnight + timedelta(minutes=start_min)).timestamp() * 1000)
+                end = int((midnight + timedelta(minutes=end_min)).timestamp() * 1000)
+                if end <= at_ms:
+                    continue
+                cid = str(channel["id"])
+
+                def _do(cid: str = cid, start: int = start, end: int = end) -> bool:
+                    with store.connect(settings, db=db) as conn:
+                        for special in store.list_specials(conn, cid):
+                            body = special.get("payload") or {}
+                            # Matched on the end: a takeover made mid-evening starts at "now", not at start_min.
+                            if body.get("holiday_id") == hid and int(special.get("ends_at_ms") or 0) == end:
+                                return False
+                        source_id = _holiday_source(conn, cid, hid, lineup_id, name)
+                        add_special(
+                            conn, cid, kind="takeover", starts_at_ms=max(start, at_ms), ends_at_ms=end,
+                            payload={"title": name, "pattern": "mix", "source_ids": [source_id], "holiday_id": hid},
+                            notify=False, settings=settings, db=db, now_ms=at_ms,
+                        )
+                        return True
+
+                try:
+                    if get_jobs().run(cid, _do, kind="special"):
+                        made += 1
+                except (ChannelBusy, AiringError) as error:
+                    logger.info("live studio holiday takeover skipped on %s: %s", cid, error)
+    return made

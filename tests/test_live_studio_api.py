@@ -453,6 +453,105 @@ class LiveStudioApiTests(unittest.TestCase):
         finally:
             self.app_mod.app.dependency_overrides.pop(get_current_user_dep, None)
 
+    def _members(self) -> None:
+        with self.db.connect() as conn:
+            for uid, youth in (("adult-1", 0), ("youth-1", 1)):
+                conn.execute(
+                    "INSERT INTO users (id, display_name, role, created_at, is_youth, disabled) VALUES (?, ?, 'member', 1.0, ?, 0)",
+                    (uid, uid, youth),
+                )
+
+    def _live_cards(self, uid: str) -> list:
+        return [n for n in self.db.list_notifications_for_user(uid) if n["kind"] == "live-studio"]
+
+    def test_a_watch_party_with_notify_reaches_the_bells_of_those_who_can_watch(self) -> None:
+        self._members()
+        cid = self._drama_channel()
+        self._wait(cid)
+        start = int(time.time() * 1000) + 2 * 24 * 3600 * 1000
+        made = self.client.post(
+            f"/api/admin/live-studio/channels/{cid}/specials",
+            json={"kind": "airing", "starts_at_ms": start, "rating_key": "drama-3", "title": "Watch party",
+                  "why": "Popcorn at eight.", "notify": True},
+        )
+        self.assertEqual(made.status_code, 200, made.text)
+        self.assertGreaterEqual(made.json()["notified"], 1)
+        card = self._live_cards("adult-1")[0]
+        self.assertTrue(card["title"].startswith("Watch party · "), card["title"])
+        self.assertIn("on Example Channel", card["title"])
+        self.assertEqual(card["body"], "Popcorn at eight.")
+        self.assertEqual(card["payload"]["path"], f"/live/watch?channel={cid}")
+        self.assertEqual(self._live_cards("youth-1"), [], "not a youth-safe channel")
+
+        quiet = self.client.post(
+            f"/api/admin/live-studio/channels/{cid}/specials",
+            json={"kind": "airing", "starts_at_ms": start + 6 * HOUR, "rating_key": "drama-4", "title": "Quiet one"},
+        ).json()
+        self.assertNotIn("notified", quiet)
+        self.assertEqual(len(self._live_cards("adult-1")), 1)
+        later = self.client.patch(
+            f"/api/admin/live-studio/channels/{cid}/specials/{quiet['id']}", json={"notify": True}
+        ).json()
+        self.assertGreaterEqual(later["notified"], 1)
+        self.assertEqual(len(self._live_cards("adult-1")), 2)
+        again = self.client.patch(f"/api/admin/live-studio/channels/{cid}/specials/{quiet['id']}", json={"notify": True}).json()
+        self.assertEqual(again["notified"], 0, "turning it on twice tells nobody twice")
+
+        from projectionist.live_channels.guide import _normalize_program
+        from projectionist.live_channels.native_schedule import guide_programs
+
+        rows = guide_programs(
+            {"id": cid, "studio": True}, now=start / 1000 - 60, window_seconds=3600, settings=self.app_mod._settings()
+        )
+        party = next(_normalize_program(r) for r in rows if r.get("why") == "Popcorn at eight.")
+        self.assertTrue(party["special"])
+
+    def test_channels_that_join_holidays_get_a_takeover_from_the_holiday_lineup(self) -> None:
+        from datetime import date
+        from unittest.mock import patch
+
+        from projectionist.live_channels import studio_curator as cur
+        from projectionist.live_channels import studio_store as store
+        from projectionist.live_channels.native_schedule import load_schedule, save_schedule
+
+        cid = self._drama_channel(holiday_takeover={"start_min": 18 * 60, "end_min": 22 * 60})
+        other = self._create(sources=[{"kind": "items", "label": "Plain", "rating_keys": ["drama-2"]}])
+        self._wait(cid)
+        self._wait(other)
+        settings = self.app_mod._settings()
+        doc = load_schedule(settings)
+        doc.setdefault("channels", {})["holiday-example"] = {
+            "id": "holiday-example", "name": "Example Holiday", "number": 190,
+            "items": [{"type": "content", "plex_rating_key": "drama-5", "title": "Drama 5", "duration_ms": 95 * MIN}],
+        }
+        save_schedule(doc, settings)
+        today = date.today()
+        noon = time.mktime((today.year, today.month, today.day, 12, 0, 0, 0, 0, -1))
+        holidays = [{"id": "example", "name": "Example Holiday"}]
+        with patch("projectionist.live_channels.holiday_channel.active_live_holidays", return_value=holidays), patch(
+            "projectionist.live_channels.holiday_channel.holiday_channel_id", return_value="holiday-example"
+        ):
+            self.assertEqual(cur.run_holiday_takeovers(settings, self.db, today=today, now=noon), 2, "tonight and tomorrow")
+            self.assertEqual(cur.run_holiday_takeovers(settings, self.db, today=today, now=noon), 0, "made once")
+        with store.connect(settings, db=self.db) as conn:
+            specials = store.list_specials(conn, cid)
+            holiday_src = [s for s in store.list_sources(conn, cid) if s["kind"] == "holiday"]
+            self.assertEqual(store.list_specials(conn, other), [], "only channels that join holidays")
+        self.assertEqual({s["kind"] for s in specials}, {"takeover"})
+        self.assertEqual(len(holiday_src), 1)
+        self.assertTrue(holiday_src[0]["rules"]["takeover_only"])
+        self._wait(cid)
+        tonight = self.client.get(
+            f"/api/admin/live-studio/channels/{cid}/programme",
+            params={"from": int((noon + 7 * 3600) * 1000), "to": int((noon + 9 * 3600) * 1000)},
+        ).json()["airings"]
+        self.assertTrue(any(a["rating_key"] == "drama-5" for a in tonight), tonight)
+        morning = self.client.get(
+            f"/api/admin/live-studio/channels/{cid}/programme",
+            params={"from": int((noon + 22 * 3600) * 1000), "to": int((noon + 30 * 3600) * 1000)},
+        ).json()["airings"]
+        self.assertFalse(any(a["rating_key"] == "drama-5" for a in morning), "the holiday lineup stays in its block")
+
     def test_settings_save_without_the_flag_keeps_it(self) -> None:
         resp = self.client.put("/api/settings", json={"features": {"live_channels_enabled": True}})
         self.assertEqual(resp.status_code, 200, resp.text)

@@ -354,3 +354,20 @@ test("draft block line names the block, days, times, pattern and sources", () =>
     /Pairs · Whole pool$/,
   );
 });
+
+test("a takeover-only source gets no share of the whole-pool mix and says so", () => {
+  const shares = L.sourceShares(
+    [
+      { id: "a", weight: 2 },
+      { id: "h", weight: 2, rules: { takeover_only: true } },
+    ],
+    [],
+  );
+  assert.equal(shares.get("a").share, 1);
+  assert.equal(shares.get("h").share, 0);
+  assert.ok(
+    L.sourceRuleChips({ id: "h", kind: "holiday", label: "x", rules: { takeover_only: true } }).includes(
+      "Holiday evenings only",
+    ),
+  );
+});

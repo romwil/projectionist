@@ -881,6 +881,7 @@ function toOsdProgram(program: JsParam) {
     show_plex_rating_key: program.show_plex_rating_key || program.showPlexRatingKey || null,
     why: String(program.why || "").trim() || null,
     airing_id: program.airing_id || null,
+    special: Boolean(program.special),
   };
 }
 
@@ -1198,6 +1199,7 @@ function normalizeGuideProgram(program: JsParam) {
     show_plex_rating_key: program.show_plex_rating_key || null,
     why: String(program.why || "").trim() || null,
     airing_id: program.airing_id || null,
+    special: Boolean(program.special),
     isLiveBroadcast: Boolean(program.is_live_broadcast || program.isLiveBroadcast),
   };
 }

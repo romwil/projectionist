@@ -238,6 +238,10 @@ export type StudioSourceRules = {
   rating_keys?: string[];
   imported_order?: boolean;
   curator_pick?: boolean;
+  /** A holiday's lineup on a channel that joins holidays: airs only in its takeover block. */
+  takeover_only?: boolean;
+  /** The Curator restock source (phase 3). */
+  restock?: boolean;
   [key: string]: unknown;
 };
 

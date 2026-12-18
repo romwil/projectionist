@@ -502,4 +502,31 @@ test.describe("Live Studio · Pool", () => {
       .toEqual([{ rating_keys: ["m-1"] }]);
     await expect(page.getByTestId("lsc-last")).toBeVisible();
   });
+
+  test("Join holidays: a takeover block each evening, its hours editable", async ({
+    page,
+  }) => {
+    const calls = await mockPool(page);
+    await page.goto("/admin/live-channels/studio/fn/pool");
+    await expect(page.getByTestId("lsp-channel-rules")).toBeVisible({
+      timeout: 15000,
+    });
+    await page.getByTestId("lsp-holiday").locator("xpath=..").locator(".settings-switch-track").click();
+    await expect
+      .poll(() => calls.channelPatches.at(-1))
+      .toEqual({
+        rules: {
+          holiday_takeover: { enabled: true, start_min: 1080, end_min: 1320 },
+        },
+      });
+    await page.getByTestId("lsp-holiday-start").fill("19:00");
+    await page.getByTestId("lsp-holiday-start").blur();
+    await expect
+      .poll(() => calls.channelPatches.at(-1))
+      .toEqual({
+        rules: {
+          holiday_takeover: { enabled: true, start_min: 1140, end_min: 1320 },
+        },
+      });
+  });
 });
