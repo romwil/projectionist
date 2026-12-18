@@ -35,7 +35,6 @@ from projectionist.live_channels.programme import (
 )
 from projectionist.live_channels.studio_health import channel_health, tonight
 from projectionist.live_channels.studio_look import (
-    auto_logo_key,
     auto_logo_png,
     filler_folders,
     logo_path,
