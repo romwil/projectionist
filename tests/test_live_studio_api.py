@@ -796,7 +796,9 @@ class LiveStudioApiTests(unittest.TestCase):
             self.assertEqual(self.client.get(f"/api/live-channels/stream/{cid}/index.m3u8").status_code, 404)
             with patch("projectionist.live_channels.studio_draft.household_llm", return_value=None):
                 self.assertEqual(self.client.get(why).status_code, 404)
+            self.assertEqual(self.client.get(f"/api/live-studio/logos/{cid}").status_code, 404)
             as_member("adult-1")
+            self.assertEqual(self.client.get(f"/api/live-studio/logos/{cid}?size=64").status_code, 200)
             with patch("projectionist.live_channels.studio_draft.household_llm", return_value=None):
                 self.assertEqual(self.client.get(why).status_code, 200)
             self.assertIn(cid, guide_ids())

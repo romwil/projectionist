@@ -48,4 +48,7 @@ def client_capabilities() -> dict[str, int]:
         "session_captions": 1,  # SES-006 handheld caption feed
         "session_handoff": 1,  # SES-007 same session, new screen
         "play_events": 1,  # clients report player events to POST /api/playback/events
+        # Live Studio programme contract: tune ident/break/cut_at, guide layout and why,
+        # PNG channel logos. features.live_studio says whether the household turned it on.
+        "live_studio": 1,
     }

@@ -1266,11 +1266,10 @@ def studio_logo(
 ) -> FileResponse:
     """The channel's logo for anyone signed in (the guide and the Apple apps show it):
     the uploaded one, else the auto logo rendered to a square PNG (64, 128, 256 or 512 px)."""
-    del user
     settings = _require_enabled()
     with store.connect(settings, db=_db()) as conn:
         channel = store.get_channel(conn, channel_id) if conn is not None else None
-    if channel is None:
+    if channel is None or not can_watch(channel, user):
         raise HTTPException(status_code=404, detail="No logo.")
     headers = {"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"}
     path = logo_path(_data_dir(), str(channel.get("look", {}).get("logo_file") or ""))
