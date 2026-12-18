@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import StatusPill from "../../../components/kit/StatusPill";
-import { useCuratorPanel } from "../../../components/CuratorPanelProvider";
 import { useConfirmModal } from "../../../hooks/useConfirmModal";
 import useDragReorder from "../../../hooks/useDragReorder";
 import {
@@ -28,6 +27,7 @@ import {
   upNextLine,
 } from "../../../lib/liveStudio";
 import { toast } from "../../../lib/toast";
+import CuratorDraftDialog from "./CuratorDraftDialog";
 import StudioLogo from "./StudioLogo";
 import { studioPath } from "./studioContext";
 
@@ -45,7 +45,21 @@ function errorText(error: unknown): string {
 export default function LiveStudioBoard() {
   const navigate = useNavigate();
   const { confirm, modal } = useConfirmModal();
-  const { openCuratorPanel } = useCuratorPanel();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const chatDraft = searchParams.get("draft");
+  const [asking, setAsking] = useState(false);
+  function closeDraft() {
+    setAsking(false);
+    if (chatDraft)
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete("draft");
+          return next;
+        },
+        { replace: true },
+      );
+  }
   const [data, setData] = useState<StudioChannelList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -294,11 +308,7 @@ export default function LiveStudioBoard() {
             type="button"
             className="btn btn-secondary btn-md lsb-ask"
             data-testid="lsb-ask-curator"
-            onClick={() =>
-              openCuratorPanel({
-                prefill: "Help me plan a new Live channel: what it plays and when.",
-              })
-            }
+            onClick={() => setAsking(true)}
           >
             <span className="material-symbols-outlined" aria-hidden="true">
               auto_awesome
@@ -553,6 +563,7 @@ export default function LiveStudioBoard() {
         <p className="lsb-hint lsb-phone">Press and hold a channel to reorder</p>
       ) : null}
       {modal}
+      {asking || chatDraft ? <CuratorDraftDialog draftId={chatDraft} onClose={closeDraft} /> : null}
     </div>
   );
 }

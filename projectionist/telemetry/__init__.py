@@ -51,6 +51,7 @@ from projectionist.telemetry.llm_usage import (
     PURPOSE_SEASONAL_CURATION,
     PURPOSE_WRAP_UP,
     PURPOSE_YEAR_IN_REVIEW,
+    PURPOSE_LIVE_STUDIO,
 )
 
 __all__ = [
@@ -85,4 +86,5 @@ __all__ = [
     "PURPOSE_PERSONA_CONSULT",
     "PURPOSE_SEASONAL_CURATION",
     "PURPOSE_YEAR_IN_REVIEW",
+    "PURPOSE_LIVE_STUDIO",
 ]

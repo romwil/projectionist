@@ -743,6 +743,16 @@ export default function LiveGuide({
                         ) : size === "sliver" ? null : (
                           <>
                             <span className="live-guide-cell-head">
+                              {program?.special ? (
+                                <span
+                                  className="live-guide-cell-special"
+                                  data-testid="live-guide-cell-special"
+                                  title="Special"
+                                  aria-label="Special"
+                                >
+                                  ★
+                                </span>
+                              ) : null}
                               <span className="live-guide-cell-title">{title}</span>
                               {isCurrent && size === "full" && spanWidth >= 140 ? (
                                 <span

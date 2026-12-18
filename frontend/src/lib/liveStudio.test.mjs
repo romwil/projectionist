@@ -342,3 +342,32 @@ test("look & health: counts, durations and the missing line", () => {
     "On “Example List” but not in Plex: A, B, C and 1 more",
   );
 });
+
+test("draft block line names the block, days, times, pattern and sources", () => {
+  const line = L.draftBlockLine(
+    { label: "Mornings", days: "1111111", start_min: 360, end_min: 720, pattern: "mix", source_ids: ["#0"] },
+    [{ label: "Show A", kind: "show" }],
+  );
+  assert.match(line, /^Mornings · .+ · Mix · Show A$/);
+  assert.match(
+    L.draftBlockLine({ days: "0000011", start_min: 0, end_min: 60, pattern: "pairs", source_ids: [] }, []),
+    /Pairs · Whole pool$/,
+  );
+});
+
+test("a takeover-only source gets no share of the whole-pool mix and says so", () => {
+  const shares = L.sourceShares(
+    [
+      { id: "a", weight: 2 },
+      { id: "h", weight: 2, rules: { takeover_only: true } },
+    ],
+    [],
+  );
+  assert.equal(shares.get("a").share, 1);
+  assert.equal(shares.get("h").share, 0);
+  assert.ok(
+    L.sourceRuleChips({ id: "h", kind: "holiday", label: "x", rules: { takeover_only: true } }).includes(
+      "Holiday evenings only",
+    ),
+  );
+});

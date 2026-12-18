@@ -64,6 +64,7 @@ def register_all(scheduler: IdleScheduler) -> None:
         year_in_review,
         live_guide_week,
         live_ota_guide_refresh,
+        live_studio_curator,
     )
 
     semantic_embeddings.register(scheduler)
@@ -103,5 +104,6 @@ def register_all(scheduler: IdleScheduler) -> None:
     year_in_review.register(scheduler)
     live_guide_week.register(scheduler)
     live_ota_guide_refresh.register(scheduler)
+    live_studio_curator.register(scheduler)
 
     scheduler.retire_tasks(RETIRED_TASKS)

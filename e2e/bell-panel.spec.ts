@@ -115,6 +115,43 @@ test.describe("Bell panel", () => {
     await expect(panel).toBeHidden();
   });
 
+  test("owner: a Live Studio tune-up applies in one tap from the bell", async ({ page }) => {
+    await signIn(page, OWNER);
+    const calls = await mockInbox(page);
+    const applied: string[] = [];
+    await page.route("**/api/notifications?**", async (route) => {
+      const items = [
+        {
+          id: "n-tune",
+          kind: "live-studio",
+          title: "Tune-up for Example Channel",
+          body: "Play more Example Source: tuned in to 4 of 5 airings.",
+          payload: { path: "/admin/live-channels/studio/ex/look", suggestion_id: "tu-1" },
+          read_at: applied.length ? 1_700_000_100 : null,
+          created_at: 1_700_000_000,
+        },
+      ];
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ items, count: 1, total: 1, unread_count: applied.length ? 0 : 1, kinds: [] }),
+      });
+    });
+    await page.route("**/api/admin/live-studio/suggestions/*/apply", async (route) => {
+      applied.push(route.request().url());
+      await route.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true,"added":0,"changed":1}' });
+    });
+    await page.goto("/explore");
+    await page.getByTestId("topbar-inbox-button").click();
+    const panel = page.getByTestId("bell-panel");
+    await expect(panel.getByTestId("bell-item")).toContainText("Tune-up for Example Channel");
+    await panel.getByTestId("bell-apply").click();
+    await expect.poll(() => applied.length).toBe(1);
+    expect(applied[0]).toContain("/admin/live-studio/suggestions/tu-1/apply");
+    await expect.poll(() => calls.read.length).toBeGreaterThan(0);
+    await expect(panel.getByTestId("bell-apply")).toHaveCount(0);
+  });
+
   test("owner: Activity shows running work and what needs you", async ({ page }) => {
     await signIn(page, OWNER);
     await mockInbox(page);

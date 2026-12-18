@@ -16,11 +16,16 @@ test.describe("Live Guide select ≠ tune", () => {
   test.beforeEach(async ({ page }) => {
     resetMockCertifications();
     await mockCuratorApis(page);
-    await mockFeatures(page, { live_channels_enabled: true, live_channels_ready: true });
+    await mockFeatures(page, {
+      live_channels_enabled: true,
+      live_channels_ready: true,
+    });
     await mockLiveChannelsHousehold(page, { enabled: true, ready: true });
   });
 
-  test("first cell click focuses without leaving guide; Watch tunes", async ({ page }) => {
+  test("first cell click focuses without leaving guide; Watch tunes", async ({
+    page,
+  }) => {
     await page.goto("/live?mode=guide");
     const guide = page.getByTestId("live-guide");
     await expect(guide).toBeVisible({ timeout: 20_000 });
@@ -32,26 +37,39 @@ test.describe("Live Guide select ≠ tune", () => {
     await cell.click();
 
     // Still on guide — selecting must not auto-tune.
-    await expect(page.getByTestId("live-page")).toHaveAttribute("data-mode", "guide");
+    await expect(page.getByTestId("live-page")).toHaveAttribute(
+      "data-mode",
+      "guide",
+    );
     await expect(cell).toHaveClass(/is-focused/);
 
     const watch = page.getByTestId("live-guide-preview-watch");
     await expect(watch).toBeVisible({ timeout: 5_000 });
     await watch.click();
-    await expect(page.getByTestId("live-page")).toHaveAttribute("data-mode", "watch", {
-      timeout: 10_000,
-    });
+    await expect(page.getByTestId("live-page")).toHaveAttribute(
+      "data-mode",
+      "watch",
+      {
+        timeout: 10_000,
+      },
+    );
   });
 
-  test("Guide-from-Watch keeps the same video and allows preview unmute", async ({ page }) => {
+  test("Guide-from-Watch keeps the same video and allows preview unmute", async ({
+    page,
+  }) => {
     await page.goto("/live?mode=guide");
     const guide = page.getByTestId("live-guide");
     await expect(guide).toBeVisible({ timeout: 20_000 });
 
     await page.getByTestId("live-guide-preview-watch").click();
-    await expect(page.getByTestId("live-page")).toHaveAttribute("data-mode", "watch", {
-      timeout: 10_000,
-    });
+    await expect(page.getByTestId("live-page")).toHaveAttribute(
+      "data-mode",
+      "watch",
+      {
+        timeout: 10_000,
+      },
+    );
 
     const video = page.getByTestId("live-player-video");
     await expect(video).toBeAttached({ timeout: 15_000 });
@@ -65,7 +83,10 @@ test.describe("Live Guide select ≠ tune", () => {
     const livePage = page.getByTestId("live-page");
     await expect(livePage).toHaveAttribute("data-mode", "guide");
     await expect(livePage).toHaveAttribute("data-guide-watching", "true");
-    await expect(page.getByTestId("live-player-slot")).toHaveAttribute("data-preview", "true");
+    await expect(page.getByTestId("live-player-slot")).toHaveAttribute(
+      "data-preview",
+      "true",
+    );
 
     const previewVideo = page.getByTestId("live-player-video");
     await expect(previewVideo).toHaveAttribute("data-e2e-video", videoId);
@@ -79,11 +100,19 @@ test.describe("Live Guide select ≠ tune", () => {
 
     await page.getByTestId("live-guide-preview-back").click();
     await expect(livePage).toHaveAttribute("data-mode", "watch");
-    await expect(page.getByTestId("live-player-video")).toHaveAttribute("data-e2e-video", videoId);
-    await expect(page.getByTestId("live-player-slot")).not.toHaveAttribute("data-preview", "true");
+    await expect(page.getByTestId("live-player-video")).toHaveAttribute(
+      "data-e2e-video",
+      videoId,
+    );
+    await expect(page.getByTestId("live-player-slot")).not.toHaveAttribute(
+      "data-preview",
+      "true",
+    );
   });
 
-  test("hover does not swap top pane, future mini-detail shows Tune + times, and station header tunes", async ({ page }) => {
+  test("hover does not swap top pane, future mini-detail shows Tune + times, and station header tunes", async ({
+    page,
+  }) => {
     const now = Math.floor(Date.now() / 1000);
     const t0 = Math.floor(now / 1800) * 1800;
     await page.route("**/api/live-channels/guide**", async (route) => {
@@ -119,32 +148,116 @@ test.describe("Live Guide select ≠ tune", () => {
     });
 
     await page.goto("/live?mode=guide");
-    await expect(page.getByTestId("live-guide")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("live-guide")).toBeVisible({
+      timeout: 20_000,
+    });
     const previewTitle = page.locator(".live-guide-preview-title");
     await expect(previewTitle).toContainText("Solaris");
 
     // Hovering another show must NOT change the top detail pane.
-    const noirCell = page.getByTestId("live-guide-cell").filter({ hasText: "The Third Man" });
+    const noirCell = page
+      .getByTestId("live-guide-cell")
+      .filter({ hasText: "The Third Man" });
     await noirCell.hover();
     await page.waitForTimeout(300);
     await expect(previewTitle).toContainText("Solaris");
 
     // Opening mini detail on a future show shows "Tune" (not "Watch") + start/end time range.
-    const futureCell = page.getByTestId("live-guide-cell").filter({ hasText: "Future Odyssey" });
+    const futureCell = page
+      .getByTestId("live-guide-cell")
+      .filter({ hasText: "Future Odyssey" });
     await futureCell.click();
     await page.keyboard.press("i");
     const sheet = page.getByTestId("live-program-sheet");
     await expect(sheet).toBeVisible();
-    await expect(page.getByTestId("live-program-sheet-watch")).toHaveText("Tune");
-    await expect(page.getByTestId("live-program-sheet-time")).toContainText("–");
+    await expect(page.getByTestId("live-program-sheet-watch")).toHaveText(
+      "Tune",
+    );
+    await expect(page.getByTestId("live-program-sheet-time")).toContainText(
+      "–",
+    );
     await page.keyboard.press("Escape");
     await expect(sheet).toHaveCount(0);
 
     // Clicking a channel header on the left tunes directly to that channel.
-    const noirStation = page.getByTestId("live-guide-station").filter({ hasText: "Noir" });
+    const noirStation = page
+      .getByTestId("live-guide-station")
+      .filter({ hasText: "Noir" });
     await noirStation.click();
-    await expect(page.getByTestId("live-page")).toHaveAttribute("data-mode", "watch", {
-      timeout: 10_000,
+    await expect(page.getByTestId("live-page")).toHaveAttribute(
+      "data-mode",
+      "watch",
+      {
+        timeout: 10_000,
+      },
+    );
+  });
+
+  test("a Live Studio airing says why it's on and the curator expands it", async ({
+    page,
+  }) => {
+    const now = Math.floor(Date.now() / 1000);
+    const t0 = Math.floor(now / 1800) * 1800;
+    const asked: string[] = [];
+    await page.route("**/api/live-channels/guide**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          enabled: true,
+          ready: true,
+          generated_at: now,
+          window_seconds: 6 * 3600,
+          channels: [
+            {
+              id: "ch-201",
+              name: "Example Studio",
+              number: 201,
+              programs: [
+                {
+                  title: "Example Film",
+                  start: t0 - 600,
+                  stop: t0 + 3000,
+                  why: "Friday feature",
+                  airing_id: "air-1",
+                  special: true,
+                },
+              ],
+            },
+          ],
+        }),
+      });
     });
+    await page.route(
+      "**/api/live-studio/channels/*/airings/*/why",
+      async (route) => {
+        asked.push(new URL(route.request().url()).pathname);
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            airing_id: "air-1",
+            why: "Friday feature",
+            because:
+              "Airing because Fridays here end on a film made for the big screen.",
+            by: "curator",
+          }),
+        });
+      },
+    );
+    await page.goto("/live?mode=guide");
+    await expect(page.getByTestId("live-guide")).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.getByTestId("live-guide-cell-special")).toHaveCount(1);
+    const preview = page.getByTestId("live-program-sheet-why");
+    await expect(preview).toContainText("Friday feature");
+    await preview.getByTestId("live-program-sheet-ask-why").click();
+    await expect(page.getByTestId("live-program-sheet-because")).toHaveText(
+      "Airing because Fridays here end on a film made for the big screen.",
+    );
+    expect(asked).toEqual([
+      "/api/live-studio/channels/ch-201/airings/air-1/why",
+    ]);
   });
 });

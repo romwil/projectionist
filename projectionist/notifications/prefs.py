@@ -48,10 +48,11 @@ DELIVERY_KIND_TO_PREF_KIND: Dict[str, str] = {
     "library-share": "new_in_collection",
     "household-message": "household_message",
     "account": "security",
+    "live-studio": "curator_note",
 }
 
 PREF_KIND_TO_DELIVERY_KINDS: Dict[str, Tuple[str, ...]] = {
-    "curator_note": ("nudge", "recommendation"),
+    "curator_note": ("nudge", "recommendation", "live-studio"),
     "weekly_letter": ("digest",),
     "arrival": ("arrival", "new-episode"),
     "new_in_collection": ("library-share",),

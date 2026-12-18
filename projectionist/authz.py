@@ -52,6 +52,7 @@ OWNER_ONLY_TOOL_NAMES = frozenset(
         "add_to_plex_collection",
         "suggest_purge_candidates",
         "create_live_channel",
+        "draft_live_channel",
     }
 )
 

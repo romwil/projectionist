@@ -56,7 +56,7 @@ const KIND_LABEL: Record<StudioSourceKind, string> = {
   recently_added: "Recently added",
 };
 
-function sourcePhrase(source: { kind: StudioSourceKind; label: string }): string {
+export function sourcePhrase(source: { kind: StudioSourceKind; label: string }): string {
   if (source.kind === "recently_added") return source.label || "Recently added";
   if (source.kind === "holiday") return `Holiday · ${source.label || "seasonal"}`;
   return source.label
@@ -184,7 +184,7 @@ export function renumbered(
 
 // ── Pool ──────────────────────────────────────────────────────────────────
 
-type ShareSource = { id: string; weight: number };
+type ShareSource = { id: string; weight: number; rules?: { takeover_only?: boolean } };
 type ShareBlock = { days: string; start_min: number; end_min: number; source_ids: string[] };
 
 export const ALL_DAY_BLOCK: ShareBlock = {
@@ -221,9 +221,10 @@ export function sourceShares(
       .filter((d) => d === "1").length;
     const minutes = blockMinutes(block) * days;
     if (!minutes) continue;
+    // A takeover-only source (a holiday's lineup) never airs in the whole-pool mix.
     const ids = block.source_ids?.length
       ? block.source_ids.filter((id) => known.has(id))
-      : [...known];
+      : sources.filter((s) => !s.rules?.takeover_only).map((s) => s.id);
     const sum = ids.reduce((acc, id) => acc + (weight.get(id) || 0), 0);
     total += minutes;
     if (!sum) continue;
@@ -326,6 +327,7 @@ export function sourceRuleChips(
   const days = rules.no_repeat_days;
   if (typeof days === "number") chips.push(`Don't repeat ${days} ${days === 1 ? "day" : "days"}`);
   if (rules.skip_specials) chips.push("No specials");
+  if (rules.takeover_only) chips.push("Holiday evenings only");
   return chips;
 }
 
@@ -665,4 +667,32 @@ export function missingLine(items: { source_label: string; title: string }[], sh
   const names = items.slice(0, show).map((i) => i.title);
   const more = items.length > show ? ` and ${items.length - show} more` : "";
   return `${where} but not in Plex: ${names.join(", ")}${more}`;
+}
+
+// ── Curator draft ─────────────────────────────────────────────────────────
+
+/** "Mornings · Every day 6–noon · Mix · Show A" for a draft block (sources named "#0", "#1"…). */
+export function draftBlockLine(
+  block: {
+    label?: string;
+    days: string;
+    start_min: number;
+    end_min: number;
+    pattern: StudioPattern;
+    source_ids: string[];
+  },
+  sources: { label?: string; kind: StudioSourceKind }[],
+): string {
+  const names = block.source_ids
+    .map((ref) => sources[Number(String(ref).replace("#", ""))])
+    .filter(Boolean)
+    .map((s) => s.label || KIND_LABEL[s.kind]);
+  return [
+    block.label || "",
+    `${daysLabel(block.days)} ${minuteRangeLabel(block.start_min, block.end_min)}`,
+    PATTERN_LABEL[block.pattern],
+    names.length ? names.join(", ") : "Whole pool",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }

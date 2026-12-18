@@ -1303,6 +1303,28 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "draft_live_channel",
+            "description": (
+                "Draft a whole Live Studio channel from the owner's sentence: what it airs (lists, collections, "
+                "shows, genres) and when (weekly blocks such as 'Saturday 8-11am cartoons' or 'Fridays 8pm a movie'). "
+                "Owner only. Nothing is saved: the result links to Live Studio, where the owner previews the first "
+                "day and accepts or tweaks it. Pass the owner's words as they said them."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "sentence": {
+                        "type": "string",
+                        "description": "The owner's description of the channel, in their words",
+                    },
+                },
+                "required": ["sentence"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "create_list",
             "description": (
                 "Create a Projectionist list, collection, or course (the default for any "
@@ -1834,6 +1856,8 @@ def build_tool_definitions(
         omitted |= PLEX_COLLECTION_TOOL_NAMES
     if not settings.features.seerr_enabled:
         omitted |= SEERR_TOOL_NAMES
+    # Live Studio drafts channels (pool + blocks); the one-loop channel tool is the classic engine's.
+    omitted.add("create_live_channel" if settings.features.live_studio else "draft_live_channel")
     if not omitted:
         return list(TOOL_DEFINITIONS)
     return [

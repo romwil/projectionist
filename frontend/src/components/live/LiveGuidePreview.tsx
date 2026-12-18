@@ -17,6 +17,7 @@ import {
   programTitle,
 } from "../../lib/liveProgramDetail.js";
 import LiveTuneShare from "./LiveTuneShare";
+import LiveAiringWhy from "./LiveAiringWhy";
 
 export type LiveGuidePreviewProgram = {
   title?: string;
@@ -320,6 +321,13 @@ export default function LiveGuidePreview({
         ) : null}
         {overview ? (
           <p className="live-guide-preview-synopsis">{overview}</p>
+        ) : null}
+        {model?.why ? (
+          <LiveAiringWhy
+            channelId={String(ch?.id || "")}
+            airingId={String(prog?.airing_id || "")}
+            why={model.why}
+          />
         ) : null}
         {theme ? (
           <p className="live-guide-preview-theme" data-testid="live-guide-preview-theme">

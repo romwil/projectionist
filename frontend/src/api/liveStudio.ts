@@ -20,8 +20,14 @@ export type StudioRules = {
   /** null in a patch puts it back to the default (quarter-hour padding on). */
   pad_max_ms?: number | null;
   rebuild_at?: string;
+  /** The owner's sentence the channel was drafted from (phase 3). */
+  intent?: string;
+  /** Curator restock when the channel runs thin: off, suggest (bell card) or auto (adds them). */
+  restock?: StudioRestockMode;
   [key: string]: unknown;
 };
+
+export type StudioRestockMode = "off" | "suggest" | "auto";
 
 export type StudioLook = {
   colour?: number;
@@ -134,6 +140,8 @@ export type StudioChannelCreate = {
   rules?: StudioRules;
   look?: StudioLook;
   sources?: StudioSourceInput[];
+  /** Blocks name the new sources by position: "#0" is the first. */
+  blocks?: StudioBlockInput[];
 };
 
 export function createStudioChannel(
@@ -230,6 +238,10 @@ export type StudioSourceRules = {
   rating_keys?: string[];
   imported_order?: boolean;
   curator_pick?: boolean;
+  /** A holiday's lineup on a channel that joins holidays: airs only in its takeover block. */
+  takeover_only?: boolean;
+  /** The Curator restock source (phase 3). */
+  restock?: boolean;
   [key: string]: unknown;
 };
 
@@ -568,4 +580,99 @@ export async function uploadStudioLogo(id: string, file: File): Promise<{ icon_u
 
 export function deleteStudioLogo(id: string): Promise<{ ok: boolean }> {
   return api(`${ch(id)}/logo`, { method: "DELETE" });
+}
+
+// ── Curator draft (phase 3) ─────────────────────────────────────────────────
+
+export type StudioDraft = {
+  id: string;
+  sentence: string;
+  channel: StudioChannelCreate & { blocks: StudioBlockInput[]; sources: StudioSourceInput[] };
+  summary: string;
+  warnings: string[];
+  /** "curator" = the household LLM drafted it; "keywords" = no LLM, a keyword match. */
+  source: "curator" | "keywords";
+  airings: StudioAiring[];
+};
+
+export function draftStudioChannel(sentence: string): Promise<StudioDraft> {
+  return api<StudioDraft>(`${BASE}/draft`, { method: "POST", body: JSON.stringify({ sentence }) });
+}
+
+export function getStudioDraft(id: string): Promise<StudioDraft> {
+  return api<StudioDraft>(`${BASE}/draft/${encodeURIComponent(id)}`);
+}
+
+// ── Curator: restock (phase 3) ────────────────────────────────────────────
+
+export type StudioRestockPick = {
+  rating_key: string;
+  title: string;
+  media_type: string;
+  year?: number | null;
+  why: string;
+};
+
+export type StudioSuggestion = {
+  id: string;
+  kind: "restock" | "tuneup";
+  status: "pending" | "applied" | "dismissed";
+  created_at: number;
+  picks?: StudioRestockPick[];
+  reason?: string;
+  picked_by?: "curator" | "genres";
+  /** Tune-ups: the weight changes the week's watching argues for. */
+  changes?: { source_id: string; label: string; from: string; to: string; why: string }[];
+  lines?: string[];
+  aired?: number;
+  watched?: number;
+  [key: string]: unknown;
+};
+
+export type StudioCuratorState = {
+  restock_mode: StudioRestockMode;
+  runs_thin: string | null;
+  restock: StudioSuggestion | null;
+  tuneup?: StudioSuggestion | null;
+  /** The last 7 days: content airings, and how many someone tuned in to. */
+  week?: { aired: number; watched: number };
+};
+
+export function getStudioCurator(id: string): Promise<StudioCuratorState> {
+  return api(`${ch(id)}/curator`);
+}
+
+export function askStudioRestock(
+  id: string,
+): Promise<{ restock: StudioSuggestion | null; message?: string }> {
+  return api(`${ch(id)}/restock`, { method: "POST" });
+}
+
+export function applyStudioSuggestion(
+  suggestionId: string,
+  ratingKeys?: string[],
+): Promise<{ ok: boolean; added: number; changed?: number }> {
+  return api(`${BASE}/suggestions/${encodeURIComponent(suggestionId)}/apply`, {
+    method: "POST",
+    body: JSON.stringify(ratingKeys ? { rating_keys: ratingKeys } : {}),
+  });
+}
+
+export function dismissStudioSuggestion(suggestionId: string): Promise<{ ok: boolean }> {
+  return api(`${BASE}/suggestions/${encodeURIComponent(suggestionId)}/dismiss`, { method: "POST" });
+}
+
+// ── Guide: why it's on (phase 3; anyone who can see the channel) ─────────
+
+export type StudioAiringWhy = {
+  airing_id: string;
+  why: string;
+  because: string;
+  by: "curator" | "schedule";
+};
+
+export function getAiringWhy(channelId: string, airingId: string): Promise<StudioAiringWhy> {
+  return api(
+    `/live-studio/channels/${encodeURIComponent(channelId)}/airings/${encodeURIComponent(airingId)}/why`,
+  );
 }

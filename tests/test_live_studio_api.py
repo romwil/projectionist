@@ -13,6 +13,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 MIN = 60 * 1000
+HOUR = 60 * MIN
 
 
 class LiveStudioApiTests(unittest.TestCase):
@@ -187,6 +188,369 @@ class LiveStudioApiTests(unittest.TestCase):
         self.client.patch(f"/api/admin/live-studio/channels/{cid}", json={"rules": {"pad_max_ms": None}})
         self.assertNotIn("pad_max_ms", self.client.get(f"/api/admin/live-studio/channels/{cid}").json()["rules"])
         self._wait(cid)
+
+    def test_draft_from_a_sentence_previews_without_saving_then_creates_with_blocks(self) -> None:
+        from unittest.mock import patch
+
+        answer = {
+            "name": "Example Draft",
+            "summary": "Show A in the morning, movies at night.",
+            "sources": [
+                {"key": "a", "use": "S1", "weight": "high"},
+                {"key": "b", "use": "filter", "genres": ["Drama"], "label": "Drama"},
+            ],
+            "blocks": [{"label": "Mornings", "days": "daily", "start": "06:00", "end": "12:00", "sources": ["a"]}],
+        }
+        self.db.upsert_library_item(
+            {"rating_key": "movie-d", "tmdb_id": 8100, "media_type": "movie", "title": "Movie D",
+             "genres": "Drama", "runtime_minutes": 95, "duration_ms": 95 * MIN}
+        )
+        with patch(
+            "projectionist.live_channels.studio_draft.household_llm",
+            return_value=lambda _messages: json.dumps(answer),
+        ):
+            resp = self.client.post("/api/admin/live-studio/draft", json={"sentence": "Show A mornings, drama at night"})
+        self.assertEqual(resp.status_code, 200, resp.text)
+        body = resp.json()
+        self.assertEqual(body["source"], "curator")
+        self.assertEqual(body["channel"]["name"], "Example Draft")
+        self.assertFalse(body["channel"]["enabled"])
+        self.assertEqual(body["channel"]["rules"]["intent"], "Show A mornings, drama at night")
+        self.assertEqual(body["channel"]["blocks"][0]["source_ids"], ["#0"])
+        self.assertTrue(body["airings"], "the draft's first day is previewed")
+        self.assertEqual(self.client.get("/api/admin/live-studio/channels").json()["channels"], [], "nothing saved")
+        again = self.client.get(f"/api/admin/live-studio/draft/{body['id']}").json()
+        self.assertEqual(again["channel"]["name"], "Example Draft")
+        self.assertEqual(self.client.get("/api/admin/live-studio/draft/nope").status_code, 404)
+
+        created = self.client.post("/api/admin/live-studio/channels", json=body["channel"])
+        self.assertEqual(created.status_code, 200, created.text)
+        cid = created.json()["id"]
+        self._wait(cid)
+        detail = self.client.get(f"/api/admin/live-studio/channels/{cid}").json()
+        first = detail["sources"][0]["id"]
+        self.assertEqual(detail["blocks"][0]["source_ids"], [first])
+        self.assertEqual(detail["blocks"][0]["label"], "Mornings")
+        bad = dict(body["channel"], number=None, blocks=[dict(body["channel"]["blocks"][0], source_ids=["#9"])])
+        self.assertEqual(self.client.post("/api/admin/live-studio/channels", json=bad).status_code, 400)
+
+    def test_draft_without_an_llm_is_a_keyword_match_and_a_bad_answer_is_422(self) -> None:
+        from unittest.mock import patch
+
+        with patch("projectionist.live_channels.studio_draft.household_llm", return_value=None):
+            body = self.client.post("/api/admin/live-studio/draft", json={"sentence": "comedy movies"}).json()
+        self.assertEqual(body["source"], "keywords")
+        with patch(
+            "projectionist.live_channels.studio_draft.household_llm",
+            return_value=lambda _messages: "no idea",
+        ):
+            resp = self.client.post("/api/admin/live-studio/draft", json={"sentence": "comedy movies"})
+        self.assertEqual(resp.status_code, 422)
+
+    def test_the_curator_gets_the_draft_tool_only_with_live_studio_on(self) -> None:
+        from projectionist.agent.tools._definitions import build_tool_definitions
+
+        def names(settings):
+            return {t["function"]["name"] for t in build_tool_definitions(settings, role="owner")}
+
+        on = self.app_mod._settings()
+        self.assertIn("draft_live_channel", names(on))
+        self.assertNotIn("create_live_channel", names(on))
+        import copy
+
+        off = copy.deepcopy(on)
+        off.features.live_studio = False
+        self.assertIn("create_live_channel", names(off))
+        self.assertNotIn("draft_live_channel", names(off))
+        household = copy.deepcopy(on)
+        household.features.multi_user_enabled = True
+        member_tools = {t["function"]["name"] for t in build_tool_definitions(household, role="member")}
+        self.assertNotIn("draft_live_channel", member_tools)
+
+    def _drama_channel(self, **rules) -> str:
+        for index in range(6):
+            self.db.upsert_library_item(
+                {"rating_key": f"drama-{index}", "tmdb_id": 8200 + index, "media_type": "movie", "title": f"Drama {index}",
+                 "genres": "Drama", "content_rating": "PG", "runtime_minutes": 95, "duration_ms": 95 * MIN}
+            )
+        self.db.upsert_library_item(
+            {"rating_key": "comedy-0", "tmdb_id": 8300, "media_type": "movie", "title": "Comedy 0",
+             "genres": "Comedy", "runtime_minutes": 95, "duration_ms": 95 * MIN}
+        )
+        return self._create(
+            sources=[{"kind": "items", "label": "Two dramas", "rating_keys": ["drama-0", "drama-1"]}],
+            rules=rules,
+        )
+
+    def test_restock_asks_now_suggests_titles_and_applies_the_ones_chosen(self) -> None:
+        from unittest.mock import patch
+
+        cid = self._drama_channel(intent="Quiet dramas")
+        state = self.client.get(f"/api/admin/live-studio/channels/{cid}/curator").json()
+        self.assertEqual((state["restock_mode"], state["restock"]), ("off", None))
+        with patch("projectionist.live_channels.studio_draft.household_llm", return_value=None):
+            made = self.client.post(f"/api/admin/live-studio/channels/{cid}/restock").json()["restock"]
+        self.assertEqual(made["status"], "pending")
+        self.assertEqual(made["picked_by"], "genres")
+        keys = [p["rating_key"] for p in made["picks"]]
+        self.assertTrue(set(keys) <= {f"drama-{i}" for i in range(2, 6)}, keys)
+        self.assertNotIn("comedy-0", keys)
+        self.assertNotIn("drama-0", keys, "already on the channel")
+        self.assertEqual(self.client.get(f"/api/admin/live-studio/channels/{cid}/curator").json()["restock"]["id"], made["id"])
+
+        applied = self.client.post(
+            f"/api/admin/live-studio/suggestions/{made['id']}/apply", json={"rating_keys": keys[:1]}
+        )
+        self.assertEqual(applied.status_code, 200, applied.text)
+        self._wait(cid)
+        sources = self.client.get(f"/api/admin/live-studio/channels/{cid}").json()["sources"]
+        restock = [s for s in sources if s["label"] == "Curator restock"]
+        self.assertEqual(len(restock), 1)
+        self.assertEqual(restock[0]["rules"]["rating_keys"], keys[:1])
+        again = self.client.post(f"/api/admin/live-studio/suggestions/{made['id']}/apply", json={})
+        self.assertEqual(again.status_code, 409)
+
+    def test_restock_with_the_llm_keeps_only_candidates_and_dismiss_closes_it(self) -> None:
+        from unittest.mock import patch
+
+        cid = self._drama_channel()
+        answer = json.dumps({"picks": [{"id": "T1", "why": "A quiet one."}, {"id": "T99", "why": "Invented."}]})
+        with patch("projectionist.live_channels.studio_draft.household_llm", return_value=lambda _m: answer):
+            made = self.client.post(f"/api/admin/live-studio/channels/{cid}/restock").json()["restock"]
+        self.assertEqual(made["picked_by"], "curator")
+        self.assertEqual([p["why"] for p in made["picks"]], ["A quiet one."])
+        self.assertEqual(self.client.post(f"/api/admin/live-studio/suggestions/{made['id']}/dismiss").status_code, 200)
+        self.assertEqual(
+            self.client.get(f"/api/admin/live-studio/channels/{cid}/curator").json()["restock"]["status"], "dismissed"
+        )
+
+    def test_the_nightly_pass_restocks_thin_channels_by_mode_and_tells_the_owner(self) -> None:
+        from unittest.mock import patch
+
+        from projectionist.live_channels import studio_curator as cur
+
+        suggest = self._drama_channel(restock="suggest")
+        settings = self.app_mod._settings()
+        with patch.object(cur, "needs_restock", return_value=None):
+            self.assertEqual(cur.run_all_restocks(settings, self.db), 0, "not thin: nothing to do")
+        with patch.object(cur, "needs_restock", return_value="Thursday runs thin"), patch(
+            "projectionist.live_channels.studio_draft.household_llm", return_value=None
+        ):
+            self.assertEqual(cur.run_all_restocks(settings, self.db), 1)
+            self.assertEqual(cur.run_all_restocks(settings, self.db), 0, "quiet for a week after a suggestion")
+        latest = self.client.get(f"/api/admin/live-studio/channels/{suggest}/curator").json()["restock"]
+        self.assertEqual((latest["status"], latest["reason"]), ("pending", "Thursday runs thin"))
+        owners = cur.owner_ids(self.db)
+        self.assertTrue(owners)
+        cards = [n for n in self.db.list_notifications_for_user(owners[0]) if n["kind"] == "live-studio"]
+        self.assertEqual(len(cards), 1)
+        self.assertIn("suggests", cards[0]["title"])
+        self.assertEqual(cards[0]["payload"]["path"], f"/admin/live-channels/studio/{suggest}/pool")
+
+        self.client.patch(f"/api/admin/live-studio/channels/{suggest}", json={"rules": {"restock": "auto"}})
+        self._wait(suggest)
+        with patch.object(cur, "needs_restock", return_value="titles repeat too often"), patch(
+            "projectionist.live_channels.studio_draft.household_llm", return_value=None
+        ):
+            self.assertIsNotNone(cur.run_restock(settings, self.db, suggest, now=time.time() + 8 * 86400))
+        self._wait(suggest)
+        latest = self.client.get(f"/api/admin/live-studio/channels/{suggest}/curator").json()["restock"]
+        self.assertEqual(latest["status"], "applied")
+        labels = [s["label"] for s in self.client.get(f"/api/admin/live-studio/channels/{suggest}").json()["sources"]]
+        self.assertIn("Curator restock", labels)
+
+    def test_weekly_tune_up_reads_what_was_watched_and_applies_in_one_tap(self) -> None:
+        from projectionist.live_channels import studio_curator as cur
+        from projectionist.live_channels import studio_store as store
+
+        self._drama_channel()
+        cid = self._create(
+            sources=[
+                {"kind": "items", "label": "Loved", "rating_keys": ["drama-0"]},
+                {"kind": "items", "label": "Ignored", "rating_keys": ["drama-1"]},
+            ]
+        )
+        self._wait(cid)
+        settings = self.app_mod._settings()
+        now = time.time()
+        with store.connect(settings, db=self.db) as conn:
+            src = {s["label"]: s["id"] for s in store.list_sources(conn, cid)}
+            for day in range(1, 6):
+                start = int((now - day * 86400) * 1000)
+                for offset, (label, key) in enumerate((("Loved", "drama-0"), ("Ignored", "drama-1"))):
+                    s0 = start + offset * 2 * HOUR
+                    conn.execute(
+                        "INSERT INTO live_airings (id, channel_id, starts_at_ms, ends_at_ms, kind, rating_key, title, source_id)"
+                        " VALUES (?, ?, ?, ?, 'content', ?, ?, ?)",
+                        (f"past-{day}-{offset}", cid, s0, s0 + HOUR, key, label, src[label]),
+                    )
+                    if label == "Loved" and day <= 4:
+                        conn.execute(
+                            "INSERT INTO play_events (event_id, session_id, user_id, client, rating_key, kind, at)"
+                            " VALUES (?, ?, 'u1', 'web', ?, 'open', ?)",
+                            (f"ev-{day}", f"s-{day}", key, (s0 + 60_000) / 1000),
+                        )
+        made = cur.run_tuneup(settings, self.db, cid, now=now)
+        self.assertIsNotNone(made)
+        moves = {c["label"]: (c["from"], c["to"]) for c in made["changes"]}
+        self.assertEqual(moves, {"Loved": ("normal", "high"), "Ignored": ("normal", "low")})
+        self.assertIsNone(cur.run_tuneup(settings, self.db, cid, now=now + 3600), "once a week")
+        card = [n for n in self.db.list_notifications_for_user(cur.owner_ids(self.db)[0]) if n["kind"] == "live-studio"][0]
+        self.assertEqual(card["payload"]["suggestion_id"], made["id"])
+        self.assertIn("Play more Loved", card["body"])
+
+        state = self.client.get(f"/api/admin/live-studio/channels/{cid}/curator").json()
+        self.assertEqual((state["week"]["aired"], state["week"]["watched"]), (10, 4))
+        applied = self.client.post(f"/api/admin/live-studio/suggestions/{made['id']}/apply", json={}).json()
+        self.assertEqual(applied["changed"], 2)
+        self._wait(cid)
+        weights = {s["label"]: s["weight"] for s in self.client.get(f"/api/admin/live-studio/channels/{cid}").json()["sources"]}
+        self.assertEqual(weights, {"Loved": store.WEIGHTS["high"], "Ignored": store.WEIGHTS["low"]})
+
+    def test_the_guide_carries_why_and_the_curator_explains_it(self) -> None:
+        from unittest.mock import patch
+
+        from projectionist.live_channels import studio_curator as cur
+        from projectionist.live_channels.guide import _normalize_program
+        from projectionist.live_channels.native_schedule import guide_programs
+
+        cid = self._drama_channel()
+        self._wait(cid)
+        settings = self.app_mod._settings()
+        rows = guide_programs({"id": cid, "studio": True}, now=time.time(), window_seconds=6 * 3600, settings=settings)
+        cell = next(_normalize_program(r) for r in rows if r.get("airing_id"))
+        self.assertEqual(cell["why"], "From Two dramas")
+        aid = cell["airing_id"]
+
+        url = f"/api/live-studio/channels/{cid}/airings/{aid}/why"
+        with patch("projectionist.live_channels.studio_draft.household_llm", return_value=None):
+            plain = self.client.get(url).json()
+        self.assertEqual((plain["by"], plain["because"]), ("schedule", "Airing because: from Two dramas on Example Channel."))
+        cur._WHY_CACHE.clear()
+        seen = []
+
+        def llm(messages):
+            seen.append(messages[1]["content"])
+            return "Airing because the channel saves its quiet dramas for now."
+
+        with patch("projectionist.live_channels.studio_draft.household_llm", return_value=llm):
+            told = self.client.get(url).json()
+            again = self.client.get(url).json()
+        self.assertEqual(told["by"], "curator")
+        self.assertTrue(told["because"].startswith("Airing because the channel"))
+        self.assertEqual(again["because"], told["because"])
+        self.assertEqual(len(seen), 1, "an expansion is asked for once")
+        self.assertIn("SCHEDULER'S REASON: From Two dramas", seen[0])
+        self.assertEqual(self.client.get(f"/api/live-studio/channels/{cid}/airings/nope/why").status_code, 404)
+
+        from projectionist.web.auth import get_current_user_dep
+
+        self.app_mod.app.dependency_overrides[get_current_user_dep] = lambda: {
+            "id": "kid-1", "role": "member", "is_youth": True,
+        }
+        try:
+            self.assertEqual(self.client.get(url).status_code, 404, "an adults channel stays hidden from a youth member")
+        finally:
+            self.app_mod.app.dependency_overrides.pop(get_current_user_dep, None)
+
+    def _members(self) -> None:
+        with self.db.connect() as conn:
+            for uid, youth in (("adult-1", 0), ("youth-1", 1)):
+                conn.execute(
+                    "INSERT INTO users (id, display_name, role, created_at, is_youth, disabled) VALUES (?, ?, 'member', 1.0, ?, 0)",
+                    (uid, uid, youth),
+                )
+
+    def _live_cards(self, uid: str) -> list:
+        return [n for n in self.db.list_notifications_for_user(uid) if n["kind"] == "live-studio"]
+
+    def test_a_watch_party_with_notify_reaches_the_bells_of_those_who_can_watch(self) -> None:
+        self._members()
+        cid = self._drama_channel()
+        self._wait(cid)
+        start = int(time.time() * 1000) + 2 * 24 * 3600 * 1000
+        made = self.client.post(
+            f"/api/admin/live-studio/channels/{cid}/specials",
+            json={"kind": "airing", "starts_at_ms": start, "rating_key": "drama-3", "title": "Watch party",
+                  "why": "Popcorn at eight.", "notify": True},
+        )
+        self.assertEqual(made.status_code, 200, made.text)
+        self.assertGreaterEqual(made.json()["notified"], 1)
+        card = self._live_cards("adult-1")[0]
+        self.assertTrue(card["title"].startswith("Watch party · "), card["title"])
+        self.assertIn("on Example Channel", card["title"])
+        self.assertEqual(card["body"], "Popcorn at eight.")
+        self.assertEqual(card["payload"]["path"], f"/live/watch?channel={cid}")
+        self.assertEqual(self._live_cards("youth-1"), [], "not a youth-safe channel")
+
+        quiet = self.client.post(
+            f"/api/admin/live-studio/channels/{cid}/specials",
+            json={"kind": "airing", "starts_at_ms": start + 6 * HOUR, "rating_key": "drama-4", "title": "Quiet one"},
+        ).json()
+        self.assertNotIn("notified", quiet)
+        self.assertEqual(len(self._live_cards("adult-1")), 1)
+        later = self.client.patch(
+            f"/api/admin/live-studio/channels/{cid}/specials/{quiet['id']}", json={"notify": True}
+        ).json()
+        self.assertGreaterEqual(later["notified"], 1)
+        self.assertEqual(len(self._live_cards("adult-1")), 2)
+        again = self.client.patch(f"/api/admin/live-studio/channels/{cid}/specials/{quiet['id']}", json={"notify": True}).json()
+        self.assertEqual(again["notified"], 0, "turning it on twice tells nobody twice")
+
+        from projectionist.live_channels.guide import _normalize_program
+        from projectionist.live_channels.native_schedule import guide_programs
+
+        rows = guide_programs(
+            {"id": cid, "studio": True}, now=start / 1000 - 60, window_seconds=3600, settings=self.app_mod._settings()
+        )
+        party = next(_normalize_program(r) for r in rows if r.get("why") == "Popcorn at eight.")
+        self.assertTrue(party["special"])
+
+    def test_channels_that_join_holidays_get_a_takeover_from_the_holiday_lineup(self) -> None:
+        from datetime import date
+        from unittest.mock import patch
+
+        from projectionist.live_channels import studio_curator as cur
+        from projectionist.live_channels import studio_store as store
+        from projectionist.live_channels.native_schedule import load_schedule, save_schedule
+
+        cid = self._drama_channel(holiday_takeover={"start_min": 18 * 60, "end_min": 22 * 60})
+        other = self._create(sources=[{"kind": "items", "label": "Plain", "rating_keys": ["drama-2"]}])
+        self._wait(cid)
+        self._wait(other)
+        settings = self.app_mod._settings()
+        doc = load_schedule(settings)
+        doc.setdefault("channels", {})["holiday-example"] = {
+            "id": "holiday-example", "name": "Example Holiday", "number": 190,
+            "items": [{"type": "content", "plex_rating_key": "drama-5", "title": "Drama 5", "duration_ms": 95 * MIN}],
+        }
+        save_schedule(doc, settings)
+        today = date.today()
+        noon = time.mktime((today.year, today.month, today.day, 12, 0, 0, 0, 0, -1))
+        holidays = [{"id": "example", "name": "Example Holiday"}]
+        with patch("projectionist.live_channels.holiday_channel.active_live_holidays", return_value=holidays), patch(
+            "projectionist.live_channels.holiday_channel.holiday_channel_id", return_value="holiday-example"
+        ):
+            self.assertEqual(cur.run_holiday_takeovers(settings, self.db, today=today, now=noon), 2, "tonight and tomorrow")
+            self.assertEqual(cur.run_holiday_takeovers(settings, self.db, today=today, now=noon), 0, "made once")
+        with store.connect(settings, db=self.db) as conn:
+            specials = store.list_specials(conn, cid)
+            holiday_src = [s for s in store.list_sources(conn, cid) if s["kind"] == "holiday"]
+            self.assertEqual(store.list_specials(conn, other), [], "only channels that join holidays")
+        self.assertEqual({s["kind"] for s in specials}, {"takeover"})
+        self.assertEqual(len(holiday_src), 1)
+        self.assertTrue(holiday_src[0]["rules"]["takeover_only"])
+        self._wait(cid)
+        tonight = self.client.get(
+            f"/api/admin/live-studio/channels/{cid}/programme",
+            params={"from": int((noon + 7 * 3600) * 1000), "to": int((noon + 9 * 3600) * 1000)},
+        ).json()["airings"]
+        self.assertTrue(any(a["rating_key"] == "drama-5" for a in tonight), tonight)
+        morning = self.client.get(
+            f"/api/admin/live-studio/channels/{cid}/programme",
+            params={"from": int((noon + 22 * 3600) * 1000), "to": int((noon + 30 * 3600) * 1000)},
+        ).json()["airings"]
+        self.assertFalse(any(a["rating_key"] == "drama-5" for a in morning), "the holiday lineup stays in its block")
 
     def test_settings_save_without_the_flag_keeps_it(self) -> None:
         resp = self.client.put("/api/settings", json={"features": {"live_channels_enabled": True}})

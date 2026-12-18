@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 import time
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Literal, Optional, Union
+from typing import Any, Callable, Dict, List, Literal, Optional, Tuple, Union
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
@@ -115,6 +115,21 @@ class Rules(BaseModel):
     youth_max_rating: Optional[str] = Field(default=None, max_length=12)
     pad_max_ms: Optional[int] = Field(default=None, ge=0, le=30 * 60 * 1000)
     rebuild_at: Optional[str] = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    # The owner's sentence for the channel; the Curator restocks and tunes within it.
+    intent: Optional[str] = Field(default=None, max_length=500)
+    # Curator restock when the channel runs thin: off, suggest (bell card) or auto (adds them).
+    restock: Optional[Literal["off", "suggest", "auto"]] = None
+    # Join the household's holidays: a takeover block from the holiday's lineup each evening it runs.
+    holiday_takeover: Optional["HolidayTakeover"] = None
+
+
+class HolidayTakeover(BaseModel):
+    enabled: bool = True
+    start_min: int = Field(default=18 * 60, ge=0, le=24 * 60 - 15)
+    end_min: int = Field(default=22 * 60, ge=15, le=24 * 60)
+
+
+Rules.model_rebuild()
 
 
 class SourceIn(BaseModel):
@@ -223,6 +238,8 @@ class ChannelIn(BaseModel):
     rules: Rules = Field(default_factory=Rules)
     look: Dict[str, Any] = Field(default_factory=dict)
     sources: List[SourceIn] = Field(default_factory=list, max_length=50)
+    # Blocks name the new sources by position: "#0" is the first source above.
+    blocks: List[BlockIn] = Field(default_factory=list, max_length=24)
 
 
 class ChannelPatch(BaseModel):
@@ -315,36 +332,140 @@ def studio_import(user=Depends(require_role("owner"))) -> Dict[str, Any]:
     }
 
 
+def _insert_channel(conn, settings: Settings, payload: ChannelIn) -> Tuple[str, int]:
+    """Create the channel, its sources and its blocks (``#n`` source refs resolved) in ``conn``."""
+    number = payload.number
+    if number is None:
+        base = int(getattr(getattr(settings, "tunarr", None), "channel_number_base", 100) or 100)
+        number = store.next_free_number(conn, base)
+    elif store.number_taken(conn, number):
+        raise HTTPException(status_code=409, detail=f"Channel {number} is taken.")
+    cid = store.insert_channel(
+        conn,
+        number=number,
+        name=payload.name.strip(),
+        icon_url=payload.icon_url.strip(),
+        enabled=payload.enabled,
+        youth_safe=payload.youth_safe,
+        rules=_rules_dict(payload.rules),
+        look=payload.look,
+    )
+    ids: List[str] = []
+    for index, source in enumerate(payload.sources):
+        row = _source_row(cid, source, index)
+        ids.append(
+            store.insert_source(
+                conn, cid, kind=row["kind"], ref=row["ref"], label=row["label"],
+                weight=row["weight"], rules=row["rules"], position=index,
+            )
+        )
+
+    def resolve(ref: str) -> str:
+        if ref.startswith("#"):
+            try:
+                return ids[int(ref[1:])]
+            except (ValueError, IndexError):
+                raise HTTPException(status_code=400, detail="A block names a source that isn't there.") from None
+        raise HTTPException(status_code=400, detail="A new channel's blocks name sources as #0, #1, ….")
+
+    for position, block in enumerate(payload.blocks):
+        source_ids = [resolve(ref) for ref in block.source_ids]
+        feature = resolve(block.feature_source_id) if block.feature_source_id else ""
+        _check_block(conn, cid, block.start_min, block.end_min, source_ids, feature)
+        store.insert_block(
+            conn, cid, days=block.days, start_min=block.start_min, end_min=block.end_min,
+            pattern=block.pattern, source_ids=source_ids, position=position,
+            label=block.label.strip(), feature_source_id=feature,
+        )
+    return cid, number
+
+
 @router.post(f"{PREFIX}/channels")
 def studio_create_channel(payload: ChannelIn, user=Depends(require_role("owner"))) -> Dict[str, Any]:
     settings = _require_enabled()
     db = _db()
     with store.connect(settings, db=db) as conn:
-        number = payload.number
-        if number is None:
-            base = int(getattr(getattr(settings, "tunarr", None), "channel_number_base", 100) or 100)
-            number = store.next_free_number(conn, base)
-        elif store.number_taken(conn, number):
-            raise HTTPException(status_code=409, detail=f"Channel {number} is taken.")
-        cid = store.insert_channel(
-            conn,
-            number=number,
-            name=payload.name.strip(),
-            icon_url=payload.icon_url.strip(),
-            enabled=payload.enabled,
-            youth_safe=payload.youth_safe,
-            rules=_rules_dict(payload.rules),
-            look=payload.look,
-        )
-        for index, source in enumerate(payload.sources):
-            row = _source_row(cid, source, index)
-            store.insert_source(
-                conn, cid, kind=row["kind"], ref=row["ref"], label=row["label"],
-                weight=row["weight"], rules=row["rules"], position=index,
-            )
+        cid, number = _insert_channel(conn, settings, payload)
     audit(db, "live_studio.channel_create", actor_id=user.id, target_id=cid)
     job = _rebuild_later(settings, cid)
     return {"id": cid, "number": number, "job": job}
+
+
+class DraftIn(BaseModel):
+    sentence: str = Field(min_length=3, max_length=500)
+
+
+def build_draft(settings: Settings, db: Any, *, user_id: str, sentence: str) -> Dict[str, Any]:
+    """Draft a channel from a sentence and preview its first day. Raises DraftError; saves nothing.
+
+    Shared by the Studio's draft route and the Curator's ``draft_live_channel`` tool. The result is
+    kept for an hour under ``id`` so a chat link can open the same draft in the Studio.
+    """
+    from projectionist.live_channels.studio_draft import build_catalogue, draft_channel, household_llm, remember
+
+    catalogue = build_catalogue(settings, db, owner_user_id=user_id)
+    result = draft_channel(sentence, catalogue, household_llm(settings, db, user_id=user_id))
+    draft = result["draft"]
+    channel = ChannelIn(
+        name=draft["name"],
+        enabled=False,
+        youth_safe=draft["youth_safe"],
+        rules=Rules(**{**draft["rules"], "intent": sentence.strip()}),
+        look={"summary": draft["summary"]} if draft["summary"] else {},
+        sources=[SourceIn(**s) for s in draft["sources"]],
+        blocks=[BlockIn(**b) for b in draft["blocks"]],
+    )
+    response = {
+        "sentence": sentence.strip(),
+        "channel": channel.model_dump(exclude_none=True),
+        "summary": draft["summary"],
+        "warnings": result["warnings"],
+        "source": result["source"],
+        "airings": _preview_new_channel(channel, settings, db),
+    }
+    response["id"] = remember(user_id, response)
+    return response
+
+
+@router.post(f"{PREFIX}/draft")
+def studio_draft(payload: DraftIn, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    """The Curator drafts a channel from one sentence. Nothing is saved: the owner accepts or tweaks it."""
+    settings = _require_enabled()
+    db = _db()
+    from projectionist.live_channels.studio_draft import DraftError
+
+    try:
+        response = build_draft(settings, db, user_id=str(user.id), sentence=payload.sentence)
+    except DraftError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    audit(db, "live_studio.draft", actor_id=user.id, source=response["source"])
+    return response
+
+
+@router.get(f"{PREFIX}/draft/{{draft_id}}")
+def studio_get_draft(draft_id: str, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    """A draft the Curator made in chat, for the Studio to show (an hour, then it's gone)."""
+    _require_enabled()
+    from projectionist.live_channels.studio_draft import recall
+
+    found = recall(str(user.id), draft_id)
+    if found is None:
+        raise HTTPException(status_code=404, detail="That draft has expired. Ask the curator again.")
+    return found
+
+
+def _preview_new_channel(channel: ChannelIn, settings: Settings, db: Any, hours: int = 24) -> List[Dict[str, Any]]:
+    """Insert the draft inside a savepoint, plan its first ``hours``, roll it all back."""
+    now = _now_ms()
+    with store.connect(settings, db=db) as conn:
+        conn.execute("SAVEPOINT studio_draft")
+        try:
+            cid, _number = _insert_channel(conn, settings, channel.model_copy(update={"number": None}))
+            airings = preview(conn, cid, settings=settings, db=db, now_ms=now, hours=hours) or []
+            return [public_airing(a) for a in airings]
+        finally:
+            conn.execute("ROLLBACK TO studio_draft")
+            conn.execute("RELEASE studio_draft")
 
 
 @router.get(f"{PREFIX}/channels/{{channel_id}}")
@@ -814,6 +935,121 @@ def studio_delete_block(channel_id: str, block_id: str, user=Depends(require_rol
     return {"ok": True, "job": _rebuild_later(settings, channel_id)}
 
 
+# ── Curator: restock (phase 3) ─────────────────────────────────────────────
+
+
+def _suggestion_out(row: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    if row is None:
+        return None
+    return {
+        "id": row["id"],
+        "kind": row["kind"],
+        "status": row["status"],
+        "created_at": row["created_at"],
+        **(row.get("payload") or {}),
+    }
+
+
+@router.get(f"{PREFIX}/channels/{{channel_id}}/curator")
+def studio_curator_state(channel_id: str, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    """The channel's restock mode, whether it runs thin, and the Curator's latest restock."""
+    del user
+    settings = _require_enabled()
+    from projectionist.live_channels import studio_curator as cur
+
+    with store.connect(settings, db=_db()) as conn:
+        channel = _channel_or_404(conn, channel_id)
+        latest = cur.latest_suggestion(conn, channel_id, "restock")
+        tuneup = cur.latest_suggestion(conn, channel_id, "tuneup")
+        reason = cur.needs_restock(cur._health(conn, channel, _now_ms()))
+        week = cur.week_watch_stats(conn, channel_id, now_ms=_now_ms())
+    return {
+        "restock_mode": cur.restock_mode(channel),
+        "runs_thin": reason,
+        "restock": _suggestion_out(latest),
+        "tuneup": _suggestion_out(tuneup),
+        "week": {"aired": week["aired"], "watched": week["watched"]},
+    }
+
+
+@router.post(f"{PREFIX}/channels/{{channel_id}}/restock")
+def studio_restock_now(channel_id: str, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    """Ask the Curator for restock picks now (a suggestion; nothing is added until applied)."""
+    settings = _require_enabled()
+    db = _db()
+    from projectionist.live_channels.studio_curator import run_restock
+
+    with store.connect(settings, db=db) as conn:
+        _channel_or_404(conn, channel_id)
+    if get_jobs().status(channel_id).get("state") == "running":
+        raise HTTPException(status_code=409, detail="That channel is rebuilding; try again in a moment.")
+    made = run_restock(settings, db, channel_id, force=True)
+    audit(db, "live_studio.restock_ask", actor_id=user.id, target_id=channel_id)
+    if made is None:
+        return {"restock": None, "message": "The library has nothing new that fits this channel."}
+    return {"restock": made}
+
+
+class SuggestionApply(BaseModel):
+    rating_keys: Optional[List[str]] = Field(default=None, max_length=50)
+
+
+def _suggestion_or_404(conn, suggestion_id: str) -> Dict[str, Any]:
+    from projectionist.live_channels.studio_curator import get_suggestion
+
+    row = get_suggestion(conn, suggestion_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="No such suggestion.")
+    return row
+
+
+@router.post(f"{PREFIX}/suggestions/{{suggestion_id}}/apply")
+def studio_apply_suggestion(
+    suggestion_id: str, payload: SuggestionApply, user=Depends(require_role("owner"))
+) -> Dict[str, Any]:
+    """Apply a suggestion: restock picks (all, or the ones chosen) or a tune-up's weight changes."""
+    settings = _require_enabled()
+    db = _db()
+    from projectionist.live_channels.studio_curator import apply_restock, apply_tuneup, resolve_suggestion
+
+    out: Dict[str, Any] = {"ok": True, "added": 0, "changed": 0}
+    with store.connect(settings, db=db) as conn:
+        row = _suggestion_or_404(conn, suggestion_id)
+        if row["status"] != "pending":
+            raise HTTPException(status_code=409, detail="That suggestion was already handled.")
+        channel_id = row["channel_id"]
+        body = row.get("payload") or {}
+        if row["kind"] == "tuneup":
+            out["changed"] = apply_tuneup(conn, channel_id, body.get("changes") or [])
+        else:
+            picks = [p["rating_key"] for p in body.get("picks") or []]
+            wanted = picks if payload.rating_keys is None else [k for k in picks if k in set(payload.rating_keys)]
+            if not wanted:
+                raise HTTPException(status_code=400, detail="Pick at least one title.")
+            out["source_id"] = apply_restock(conn, channel_id, wanted)
+            out["added"] = len(wanted)
+        resolve_suggestion(conn, suggestion_id, "applied")
+    audit(
+        db, f"live_studio.{row['kind']}_apply", actor_id=user.id, target_id=channel_id,
+        count=out["added"] or out["changed"],
+    )
+    return {**out, "job": _rebuild_later(settings, channel_id)}
+
+
+@router.post(f"{PREFIX}/suggestions/{{suggestion_id}}/dismiss")
+def studio_dismiss_suggestion(suggestion_id: str, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    settings = _require_enabled()
+    db = _db()
+    from projectionist.live_channels.studio_curator import resolve_suggestion
+
+    with store.connect(settings, db=db) as conn:
+        row = _suggestion_or_404(conn, suggestion_id)
+        if row["status"] == "pending":
+            resolve_suggestion(conn, suggestion_id, "dismissed")
+    audit(db, "live_studio.suggestion_dismiss", actor_id=user.id, target_id=row["channel_id"])
+    return {"ok": True}
+
+
 # ── Look & health ──────────────────────────────────────────────────────────
 
 
@@ -939,6 +1175,42 @@ def studio_delete_logo(channel_id: str, user=Depends(require_role("owner"))) -> 
         store.update_channel(conn, channel_id, {"icon_url": "", "look": look})
     audit(db, "live_studio.logo_delete", actor_id=user.id, target_id=channel_id)
     return {"ok": True}
+
+
+@router.get("/api/live-studio/channels/{channel_id}/airings/{airing_id}/why")
+def studio_airing_why(channel_id: str, airing_id: str, user=Depends(get_current_user_dep)) -> Dict[str, Any]:
+    """Why an airing is on, expanded by the Curator ("Airing because …"), for anyone who can see it."""
+    settings = _require_enabled()
+    db = _db()
+    from projectionist.live_channels.studio_curator import explain_airing
+    from projectionist.live_channels.studio_draft import household_llm
+    from projectionist.youth.rating_gate import content_rating_allowed, resolve_youth_max_rating, youth_gate_active
+
+    with store.connect(settings, db=db) as conn:
+        channel = store.get_channel(conn, channel_id)
+        airing = store.get_airing(conn, channel_id, airing_id) if channel else None
+        if channel is None or airing is None or not channel.get("enabled"):
+            raise HTTPException(status_code=404, detail="That airing isn't in the guide.")
+        if youth_gate_active(user):
+            ceiling = resolve_youth_max_rating(settings)
+            if not channel.get("youth_safe") or not content_rating_allowed(
+                airing.get("content_rating"), max_rating=ceiling
+            ):
+                raise HTTPException(status_code=404, detail="That airing isn't in the guide.")
+        block = next((b for b in store.list_blocks(conn, channel_id) if b["id"] == airing.get("block_id")), None)
+        source = (
+            store.get_source(conn, channel_id, str(airing["source_id"]))
+            if airing.get("source_id") and not str(airing["source_id"]).startswith("special:")
+            else None
+        )
+    because, by = explain_airing(
+        channel,
+        airing,
+        block_label=str((block or {}).get("label") or ""),
+        source_label=str((source or {}).get("label") or ""),
+        llm=household_llm(settings, db, user_id=str(getattr(user, "id", "") or "")),
+    )
+    return {"airing_id": airing_id, "why": airing.get("why") or "", "because": because, "by": by}
 
 
 @router.get("/api/live-studio/logos/{channel_id}")
@@ -1096,6 +1368,8 @@ def studio_add_special(channel_id: str, payload: SpecialIn, user=Depends(require
     except AiringError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
     audit(db, "live_studio.special_add", actor_id=user.id, target_id=channel_id, kind=payload.kind)
+    if payload.notify:
+        result = {**result, "notified": _notify_special(settings, db, channel_id, result.get("id"), user)}
     return result
 
 
@@ -1110,6 +1384,7 @@ def studio_patch_special(
         if special is None:
             raise HTTPException(status_code=404, detail="No such special.")
         fields: Dict[str, Any] = {}
+        newly_notify = bool(payload.notify) and not special.get("notify")
         if payload.notify is not None:
             fields["notify"] = payload.notify
         body = dict(special["payload"])
@@ -1125,7 +1400,35 @@ def studio_patch_special(
                 (payload.why, channel_id, f"special:{special_id}"),
             )
     audit(db, "live_studio.special_update", actor_id=user.id, target_id=channel_id)
-    return {"ok": True}
+    notified = 0
+    if newly_notify and int(special["starts_at_ms"]) > _now_ms():
+        notified = _notify_special(settings, db, channel_id, special_id, user)
+    return {"ok": True, "notified": notified}
+
+
+def _notify_special(settings: Settings, db: Any, channel_id: str, special_id: Any, user: Any) -> int:
+    """Tell the household about a special (members who can see the channel); failures only log."""
+    from projectionist.live_channels.studio_curator import notify_special
+
+    if not special_id:
+        return 0
+    try:
+        with store.connect(settings, db=db) as conn:
+            channel = store.get_channel(conn, channel_id)
+            special = store.get_special(conn, channel_id, str(special_id))
+            airing = conn.execute(
+                "SELECT content_rating FROM live_airings WHERE channel_id = ? AND source_id = ? LIMIT 1",
+                (channel_id, f"special:{special_id}"),
+            ).fetchone()
+        if channel is None or special is None:
+            return 0
+        return notify_special(
+            db, settings, channel, special, sender_id=str(getattr(user, "id", "") or ""),
+            content_rating=str(airing["content_rating"] or "") if airing is not None else "",
+        )
+    except Exception:  # noqa: BLE001 - the special is saved; the bell card is best effort
+        logger.warning("live studio: telling the household about a special failed", exc_info=True)
+        return 0
 
 
 @router.delete(f"{PREFIX}/channels/{{channel_id}}/specials/{{special_id}}")
