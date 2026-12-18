@@ -294,3 +294,59 @@ class TuneTests(StudioFixture):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AutoLogoTests(unittest.TestCase):
+    def test_renders_a_square_png_on_the_channel_colour(self) -> None:
+        from io import BytesIO
+
+        from PIL import Image
+
+        from projectionist.live_channels.studio_look import SOURCE_COLOURS, render_auto_logo
+
+        channel = {"id": "c1", "name": "Friday Noir", "number": 104, "look": {"colour": 2}}
+        image = Image.open(BytesIO(render_auto_logo(channel, 256))).convert("RGBA")
+        self.assertEqual(image.size, (256, 256))
+        self.assertEqual(image.getpixel((0, 0))[3], 0, "rounded corner is transparent")
+        edge = image.getpixel((128, 6))
+        self.assertEqual("#%02x%02x%02x" % edge[:3], SOURCE_COLOURS[1])
+        ink = [p for p in image.get_flattened_data() if p[3] == 255 and p[0] < 60]
+        self.assertTrue(ink, "the logo text is drawn")
+
+    def test_logo_text_colour_and_cache_key_match_the_web(self) -> None:
+        from projectionist.live_channels.studio_look import auto_logo_key, channel_colour, logo_text
+
+        self.assertEqual(logo_text({"name": "Friday Noir"}), "FN")
+        self.assertEqual(logo_text({"name": "Cartoons!"}), "CA")
+        self.assertEqual(logo_text({"name": "x", "look": {"logo_text": "noir tv"}}), "NOIR")
+        self.assertEqual(logo_text({"name": ""}), "CH")
+        # Same hash as frontend/src/lib/liveStudio.ts channelColour for an id with no saved colour.
+        value = 0
+        for ch in "abc123":
+            value = (value * 31 + ord(ch)) & 0xFFFFFFFF
+        self.assertEqual(channel_colour({"id": "abc123"}), value % 6 + 1)
+        a = {"id": "c1", "name": "Friday Noir", "number": 104}
+        self.assertNotEqual(auto_logo_key(a), auto_logo_key({**a, "number": 105}))
+
+    def test_cached_on_disk_by_size(self) -> None:
+        import tempfile
+
+        from projectionist.live_channels.studio_look import auto_logo_png
+
+        with tempfile.TemporaryDirectory() as tmp:
+            channel = {"id": "c1", "name": "Friday Noir", "number": 104}
+            first = auto_logo_png(Path(tmp), channel, 500)
+            self.assertTrue(first.name.endswith("-512.png"))
+            self.assertEqual(auto_logo_png(Path(tmp), channel, 512), first)
+
+
+class GuideLogoTests(StudioFixture):
+    def test_studio_channels_without_an_upload_carry_the_auto_logo_url(self) -> None:
+        from projectionist.live_channels.native_schedule import load_schedule, with_studio_channels
+
+        with self.db.connect() as conn:
+            cid = store.insert_channel(conn, number=220, name="Example Channel", rules={})
+        doc = with_studio_channels(self.settings, load_schedule(self.settings))
+        self.assertRegex(
+            doc["channels"][cid]["icon_url"], rf"^/api/live-studio/logos/{cid}\?v=[0-9a-f]{{10}}$"
+        )

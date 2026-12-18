@@ -180,7 +180,11 @@ class LiveStudioApiTests(unittest.TestCase):
         self.assertEqual((served.status_code, served.headers["content-type"]), (200, "image/png"))
         self.assertEqual(self.client.delete(f"/api/admin/live-studio/channels/{cid}/logo").status_code, 200)
         self.assertEqual(self.client.get(f"/api/admin/live-studio/channels/{cid}").json()["icon_url"], "")
-        self.assertEqual(self.client.get(icon).status_code, 404)
+        # Back to the auto logo, drawn as a PNG.
+        auto = self.client.get(icon)
+        self.assertEqual((auto.status_code, auto.headers["content-type"]), (200, "image/png"))
+        self.assertNotEqual(auto.content, png)
+        self.assertEqual(self.client.get("/api/live-studio/logos/no-such-channel").status_code, 404)
 
         self.client.patch(f"/api/admin/live-studio/channels/{cid}", json={"rules": {"pad_max_ms": 0}})
         self.assertEqual(self.client.get(f"/api/admin/live-studio/channels/{cid}").json()["rules"]["pad_max_ms"], 0)

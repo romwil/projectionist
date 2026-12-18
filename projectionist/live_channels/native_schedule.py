@@ -390,7 +390,8 @@ def with_studio_channels(settings: Any, doc: Mapping[str, Any]) -> Dict[str, Any
                 "id": cid,
                 "name": row.get("name") or base.get("name") or "Channel",
                 "number": row.get("number"),
-                "icon_url": row.get("icon_url") or base.get("icon_url") or "",
+                # The uploaded (or imported) logo, else the auto logo as a PNG (guide, Apple apps).
+                "icon_url": row.get("icon_url") or base.get("icon_url") or _auto_logo_url(row),
                 "guide_flex_title": look.get("guide_flex_title") or base.get("guide_flex_title") or "",
                 "studio": True,
             }
@@ -401,6 +402,12 @@ def with_studio_channels(settings: Any, doc: Mapping[str, Any]) -> Dict[str, Any
         channels[cid] = base
     out["channels"] = channels
     return out
+
+
+def _auto_logo_url(channel: Mapping[str, Any]) -> str:
+    from projectionist.live_channels.studio_look import auto_logo_key
+
+    return f"/api/live-studio/logos/{channel['id']}?v={auto_logo_key(channel)}"
 
 
 def _studio_programs(

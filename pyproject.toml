@@ -35,6 +35,8 @@ web = [
     # Transitive security floors (httpx/starlette/requests).
     "anyio>=4.14.2",
     "urllib3>=2.8.0",
+    # Live Studio: auto channel logos rendered to PNG for the guide and the Apple apps.
+    "pillow>=12.0",
 ]
 
 mcp = [

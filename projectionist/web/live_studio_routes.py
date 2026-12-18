@@ -34,7 +34,14 @@ from projectionist.live_channels.programme import (
     swap_options,
 )
 from projectionist.live_channels.studio_health import channel_health, tonight
-from projectionist.live_channels.studio_look import filler_folders, logo_path, missing_titles, save_logo
+from projectionist.live_channels.studio_look import (
+    auto_logo_key,
+    auto_logo_png,
+    filler_folders,
+    logo_path,
+    missing_titles,
+    save_logo,
+)
 from projectionist.live_ota.logos import MAX_UPLOAD_BYTES, LogoError, sniff
 from projectionist.live_channels.studio_jobs import DEFAULT_REBUILD_AT, ChannelBusy, get_jobs, rebuild_channel
 from projectionist.live_channels.studio_sources import resolve_source_pool
@@ -1230,21 +1237,30 @@ def studio_airing_why(channel_id: str, airing_id: str, user=Depends(get_current_
 
 
 @router.get("/api/live-studio/logos/{channel_id}")
-def studio_logo(channel_id: str, user=Depends(get_current_user_dep)) -> FileResponse:
-    """An uploaded channel logo, for anyone signed in (the guide shows it)."""
+def studio_logo(
+    channel_id: str,
+    size: int = Query(default=256, ge=16, le=1024),
+    user=Depends(get_current_user_dep),
+) -> FileResponse:
+    """The channel's logo for anyone signed in (the guide and the Apple apps show it):
+    the uploaded one, else the auto logo rendered to a square PNG (64, 128, 256 or 512 px)."""
     del user
     settings = _require_enabled()
     with store.connect(settings, db=_db()) as conn:
         channel = store.get_channel(conn, channel_id) if conn is not None else None
-    path = logo_path(_data_dir(), str((channel or {}).get("look", {}).get("logo_file") or ""))
-    if path is None:
+    if channel is None:
         raise HTTPException(status_code=404, detail="No logo.")
-    kind = sniff(path.read_bytes()[:16])
-    return FileResponse(
-        path,
-        media_type=kind[1] if kind else "application/octet-stream",
-        headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"},
-    )
+    headers = {"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"}
+    path = logo_path(_data_dir(), str(channel.get("look", {}).get("logo_file") or ""))
+    if path is not None:
+        kind = sniff(path.read_bytes()[:16])
+        return FileResponse(path, media_type=kind[1] if kind else "application/octet-stream", headers=headers)
+    try:
+        auto = auto_logo_png(_data_dir(), channel, size)
+    except (OSError, ImportError) as error:
+        logger.warning("Live Studio auto logo could not be drawn: %s", error)
+        raise HTTPException(status_code=404, detail="No logo.") from error
+    return FileResponse(auto, media_type="image/png", headers=headers)
 
 
 # ── Programme and airings ──────────────────────────────────────────────────
