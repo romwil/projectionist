@@ -134,6 +134,8 @@ export type StudioChannelCreate = {
   rules?: StudioRules;
   look?: StudioLook;
   sources?: StudioSourceInput[];
+  /** Blocks name the new sources by position: "#0" is the first. */
+  blocks?: StudioBlockInput[];
 };
 
 export function createStudioChannel(
@@ -568,4 +570,25 @@ export async function uploadStudioLogo(id: string, file: File): Promise<{ icon_u
 
 export function deleteStudioLogo(id: string): Promise<{ ok: boolean }> {
   return api(`${ch(id)}/logo`, { method: "DELETE" });
+}
+
+// ── Curator draft (phase 3) ─────────────────────────────────────────────────
+
+export type StudioDraft = {
+  id: string;
+  sentence: string;
+  channel: StudioChannelCreate & { blocks: StudioBlockInput[]; sources: StudioSourceInput[] };
+  summary: string;
+  warnings: string[];
+  /** "curator" = the household LLM drafted it; "keywords" = no LLM, a keyword match. */
+  source: "curator" | "keywords";
+  airings: StudioAiring[];
+};
+
+export function draftStudioChannel(sentence: string): Promise<StudioDraft> {
+  return api<StudioDraft>(`${BASE}/draft`, { method: "POST", body: JSON.stringify({ sentence }) });
+}
+
+export function getStudioDraft(id: string): Promise<StudioDraft> {
+  return api<StudioDraft>(`${BASE}/draft/${encodeURIComponent(id)}`);
 }

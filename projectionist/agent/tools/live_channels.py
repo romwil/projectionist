@@ -93,3 +93,51 @@ class LiveChannelsToolsMixin:
             },
         )
         return json.dumps(result)
+
+    async def _tool_draft_live_channel(self, args: Mapping[str, Any]) -> str:
+        """Live Studio: draft a channel (pool + blocks) from a sentence; the owner accepts it in the Studio."""
+        if self.settings.features.multi_user_enabled and (self.user_role or "") != "owner":
+            return json.dumps({"error": "Only the household owner can draft Live channels."})
+        if not (self.settings.features.live_channels_enabled and self.settings.features.live_studio):
+            return json.dumps({"error": "Live Studio is off. Turn it on in Admin → Live."})
+        sentence = str(args.get("sentence") or args.get("description") or "").strip()
+        if len(sentence) < 3:
+            return json.dumps({"error": "sentence is required"})
+
+        import asyncio
+
+        from projectionist.live_channels.studio_draft import DraftError
+        from projectionist.web.live_studio_routes import build_draft
+
+        try:
+            draft = await asyncio.to_thread(
+                build_draft, self.settings, self.db, user_id=str(self.user_id or ""), sentence=sentence
+            )
+        except DraftError as error:
+            return json.dumps({"error": str(error)})
+
+        channel = draft["channel"]
+        url = f"/admin/live-channels?draft={draft['id']}"
+        self.record_action_result(
+            action_type="draft_live_channel",
+            status="ok",
+            label=f"Drafted {channel['name']}",
+            target={"type": "live_channel_draft", "id": draft["id"], "label": "Open in Live Studio", "url": url},
+        )
+        return json.dumps(
+            {
+                "ok": True,
+                "saved": False,
+                "name": channel["name"],
+                "summary": draft["summary"],
+                "sources": [s.get("label") or s.get("kind") for s in channel.get("sources") or []],
+                "blocks": [
+                    {k: b.get(k) for k in ("label", "days", "start_min", "end_min", "pattern")}
+                    for b in channel.get("blocks") or []
+                ],
+                "first_airings": [a.get("title") for a in draft["airings"][:5]],
+                "warnings": draft["warnings"],
+                "open_url": url,
+                "note": "Not saved yet. The owner opens it in Live Studio to accept or tweak it.",
+            }
+        )

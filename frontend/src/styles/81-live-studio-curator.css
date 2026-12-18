@@ -1,0 +1,81 @@
+/* Live Studio phase 3 · the Curator drafts a channel from a sentence. */
+
+.lsd {
+  width: min(640px, calc(100vw - 32px));
+}
+
+.lsd-ask {
+  display: grid;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.lsd-ask .btn {
+  justify-self: start;
+}
+
+.lsd-sentence {
+  width: 100%;
+  resize: vertical;
+  min-height: 56px;
+  font: inherit;
+  font-size: 14px;
+}
+
+.lsd-error {
+  margin: 12px 0 0;
+  color: var(--pj-err);
+  font-size: 13px;
+}
+
+.lsd-result {
+  margin-top: 16px;
+  display: grid;
+  gap: 8px;
+}
+
+.lsd-result .lst-h3 {
+  margin-top: 8px;
+}
+
+.lsd-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+}
+
+.lsd-summary {
+  margin: 0;
+  font-family: var(--pj-font-serif, serif);
+  font-size: 14px;
+}
+
+.lsd-warnings {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  color: var(--pj-warn);
+}
+
+.lsd-list,
+.lsd-airings {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.lsd-list li,
+.lsd-airings li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lsd-airings .lst-mono {
+  width: 64px;
+  flex: none;
+}

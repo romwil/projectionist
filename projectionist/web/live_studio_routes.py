@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 import time
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Literal, Optional, Union
+from typing import Any, Callable, Dict, List, Literal, Optional, Tuple, Union
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
@@ -115,6 +115,8 @@ class Rules(BaseModel):
     youth_max_rating: Optional[str] = Field(default=None, max_length=12)
     pad_max_ms: Optional[int] = Field(default=None, ge=0, le=30 * 60 * 1000)
     rebuild_at: Optional[str] = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    # The owner's sentence for the channel; the Curator restocks and tunes within it.
+    intent: Optional[str] = Field(default=None, max_length=500)
 
 
 class SourceIn(BaseModel):
@@ -223,6 +225,8 @@ class ChannelIn(BaseModel):
     rules: Rules = Field(default_factory=Rules)
     look: Dict[str, Any] = Field(default_factory=dict)
     sources: List[SourceIn] = Field(default_factory=list, max_length=50)
+    # Blocks name the new sources by position: "#0" is the first source above.
+    blocks: List[BlockIn] = Field(default_factory=list, max_length=24)
 
 
 class ChannelPatch(BaseModel):
@@ -315,36 +319,140 @@ def studio_import(user=Depends(require_role("owner"))) -> Dict[str, Any]:
     }
 
 
+def _insert_channel(conn, settings: Settings, payload: ChannelIn) -> Tuple[str, int]:
+    """Create the channel, its sources and its blocks (``#n`` source refs resolved) in ``conn``."""
+    number = payload.number
+    if number is None:
+        base = int(getattr(getattr(settings, "tunarr", None), "channel_number_base", 100) or 100)
+        number = store.next_free_number(conn, base)
+    elif store.number_taken(conn, number):
+        raise HTTPException(status_code=409, detail=f"Channel {number} is taken.")
+    cid = store.insert_channel(
+        conn,
+        number=number,
+        name=payload.name.strip(),
+        icon_url=payload.icon_url.strip(),
+        enabled=payload.enabled,
+        youth_safe=payload.youth_safe,
+        rules=_rules_dict(payload.rules),
+        look=payload.look,
+    )
+    ids: List[str] = []
+    for index, source in enumerate(payload.sources):
+        row = _source_row(cid, source, index)
+        ids.append(
+            store.insert_source(
+                conn, cid, kind=row["kind"], ref=row["ref"], label=row["label"],
+                weight=row["weight"], rules=row["rules"], position=index,
+            )
+        )
+
+    def resolve(ref: str) -> str:
+        if ref.startswith("#"):
+            try:
+                return ids[int(ref[1:])]
+            except (ValueError, IndexError):
+                raise HTTPException(status_code=400, detail="A block names a source that isn't there.") from None
+        raise HTTPException(status_code=400, detail="A new channel's blocks name sources as #0, #1, ….")
+
+    for position, block in enumerate(payload.blocks):
+        source_ids = [resolve(ref) for ref in block.source_ids]
+        feature = resolve(block.feature_source_id) if block.feature_source_id else ""
+        _check_block(conn, cid, block.start_min, block.end_min, source_ids, feature)
+        store.insert_block(
+            conn, cid, days=block.days, start_min=block.start_min, end_min=block.end_min,
+            pattern=block.pattern, source_ids=source_ids, position=position,
+            label=block.label.strip(), feature_source_id=feature,
+        )
+    return cid, number
+
+
 @router.post(f"{PREFIX}/channels")
 def studio_create_channel(payload: ChannelIn, user=Depends(require_role("owner"))) -> Dict[str, Any]:
     settings = _require_enabled()
     db = _db()
     with store.connect(settings, db=db) as conn:
-        number = payload.number
-        if number is None:
-            base = int(getattr(getattr(settings, "tunarr", None), "channel_number_base", 100) or 100)
-            number = store.next_free_number(conn, base)
-        elif store.number_taken(conn, number):
-            raise HTTPException(status_code=409, detail=f"Channel {number} is taken.")
-        cid = store.insert_channel(
-            conn,
-            number=number,
-            name=payload.name.strip(),
-            icon_url=payload.icon_url.strip(),
-            enabled=payload.enabled,
-            youth_safe=payload.youth_safe,
-            rules=_rules_dict(payload.rules),
-            look=payload.look,
-        )
-        for index, source in enumerate(payload.sources):
-            row = _source_row(cid, source, index)
-            store.insert_source(
-                conn, cid, kind=row["kind"], ref=row["ref"], label=row["label"],
-                weight=row["weight"], rules=row["rules"], position=index,
-            )
+        cid, number = _insert_channel(conn, settings, payload)
     audit(db, "live_studio.channel_create", actor_id=user.id, target_id=cid)
     job = _rebuild_later(settings, cid)
     return {"id": cid, "number": number, "job": job}
+
+
+class DraftIn(BaseModel):
+    sentence: str = Field(min_length=3, max_length=500)
+
+
+def build_draft(settings: Settings, db: Any, *, user_id: str, sentence: str) -> Dict[str, Any]:
+    """Draft a channel from a sentence and preview its first day. Raises DraftError; saves nothing.
+
+    Shared by the Studio's draft route and the Curator's ``draft_live_channel`` tool. The result is
+    kept for an hour under ``id`` so a chat link can open the same draft in the Studio.
+    """
+    from projectionist.live_channels.studio_draft import build_catalogue, draft_channel, household_llm, remember
+
+    catalogue = build_catalogue(settings, db, owner_user_id=user_id)
+    result = draft_channel(sentence, catalogue, household_llm(settings, db, user_id=user_id))
+    draft = result["draft"]
+    channel = ChannelIn(
+        name=draft["name"],
+        enabled=False,
+        youth_safe=draft["youth_safe"],
+        rules=Rules(**{**draft["rules"], "intent": sentence.strip()}),
+        look={"summary": draft["summary"]} if draft["summary"] else {},
+        sources=[SourceIn(**s) for s in draft["sources"]],
+        blocks=[BlockIn(**b) for b in draft["blocks"]],
+    )
+    response = {
+        "sentence": sentence.strip(),
+        "channel": channel.model_dump(exclude_none=True),
+        "summary": draft["summary"],
+        "warnings": result["warnings"],
+        "source": result["source"],
+        "airings": _preview_new_channel(channel, settings, db),
+    }
+    response["id"] = remember(user_id, response)
+    return response
+
+
+@router.post(f"{PREFIX}/draft")
+def studio_draft(payload: DraftIn, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    """The Curator drafts a channel from one sentence. Nothing is saved: the owner accepts or tweaks it."""
+    settings = _require_enabled()
+    db = _db()
+    from projectionist.live_channels.studio_draft import DraftError
+
+    try:
+        response = build_draft(settings, db, user_id=str(user.id), sentence=payload.sentence)
+    except DraftError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    audit(db, "live_studio.draft", actor_id=user.id, source=response["source"])
+    return response
+
+
+@router.get(f"{PREFIX}/draft/{{draft_id}}")
+def studio_get_draft(draft_id: str, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    """A draft the Curator made in chat, for the Studio to show (an hour, then it's gone)."""
+    _require_enabled()
+    from projectionist.live_channels.studio_draft import recall
+
+    found = recall(str(user.id), draft_id)
+    if found is None:
+        raise HTTPException(status_code=404, detail="That draft has expired. Ask the curator again.")
+    return found
+
+
+def _preview_new_channel(channel: ChannelIn, settings: Settings, db: Any, hours: int = 24) -> List[Dict[str, Any]]:
+    """Insert the draft inside a savepoint, plan its first ``hours``, roll it all back."""
+    now = _now_ms()
+    with store.connect(settings, db=db) as conn:
+        conn.execute("SAVEPOINT studio_draft")
+        try:
+            cid, _number = _insert_channel(conn, settings, channel.model_copy(update={"number": None}))
+            airings = preview(conn, cid, settings=settings, db=db, now_ms=now, hours=hours) or []
+            return [public_airing(a) for a in airings]
+        finally:
+            conn.execute("ROLLBACK TO studio_draft")
+            conn.execute("RELEASE studio_draft")
 
 
 @router.get(f"{PREFIX}/channels/{{channel_id}}")

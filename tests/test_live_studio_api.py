@@ -188,6 +188,84 @@ class LiveStudioApiTests(unittest.TestCase):
         self.assertNotIn("pad_max_ms", self.client.get(f"/api/admin/live-studio/channels/{cid}").json()["rules"])
         self._wait(cid)
 
+    def test_draft_from_a_sentence_previews_without_saving_then_creates_with_blocks(self) -> None:
+        from unittest.mock import patch
+
+        answer = {
+            "name": "Example Draft",
+            "summary": "Show A in the morning, movies at night.",
+            "sources": [
+                {"key": "a", "use": "S1", "weight": "high"},
+                {"key": "b", "use": "filter", "genres": ["Drama"], "label": "Drama"},
+            ],
+            "blocks": [{"label": "Mornings", "days": "daily", "start": "06:00", "end": "12:00", "sources": ["a"]}],
+        }
+        self.db.upsert_library_item(
+            {"rating_key": "movie-d", "tmdb_id": 8100, "media_type": "movie", "title": "Movie D",
+             "genres": "Drama", "runtime_minutes": 95, "duration_ms": 95 * MIN}
+        )
+        with patch(
+            "projectionist.live_channels.studio_draft.household_llm",
+            return_value=lambda _messages: json.dumps(answer),
+        ):
+            resp = self.client.post("/api/admin/live-studio/draft", json={"sentence": "Show A mornings, drama at night"})
+        self.assertEqual(resp.status_code, 200, resp.text)
+        body = resp.json()
+        self.assertEqual(body["source"], "curator")
+        self.assertEqual(body["channel"]["name"], "Example Draft")
+        self.assertFalse(body["channel"]["enabled"])
+        self.assertEqual(body["channel"]["rules"]["intent"], "Show A mornings, drama at night")
+        self.assertEqual(body["channel"]["blocks"][0]["source_ids"], ["#0"])
+        self.assertTrue(body["airings"], "the draft's first day is previewed")
+        self.assertEqual(self.client.get("/api/admin/live-studio/channels").json()["channels"], [], "nothing saved")
+        again = self.client.get(f"/api/admin/live-studio/draft/{body['id']}").json()
+        self.assertEqual(again["channel"]["name"], "Example Draft")
+        self.assertEqual(self.client.get("/api/admin/live-studio/draft/nope").status_code, 404)
+
+        created = self.client.post("/api/admin/live-studio/channels", json=body["channel"])
+        self.assertEqual(created.status_code, 200, created.text)
+        cid = created.json()["id"]
+        self._wait(cid)
+        detail = self.client.get(f"/api/admin/live-studio/channels/{cid}").json()
+        first = detail["sources"][0]["id"]
+        self.assertEqual(detail["blocks"][0]["source_ids"], [first])
+        self.assertEqual(detail["blocks"][0]["label"], "Mornings")
+        bad = dict(body["channel"], number=None, blocks=[dict(body["channel"]["blocks"][0], source_ids=["#9"])])
+        self.assertEqual(self.client.post("/api/admin/live-studio/channels", json=bad).status_code, 400)
+
+    def test_draft_without_an_llm_is_a_keyword_match_and_a_bad_answer_is_422(self) -> None:
+        from unittest.mock import patch
+
+        with patch("projectionist.live_channels.studio_draft.household_llm", return_value=None):
+            body = self.client.post("/api/admin/live-studio/draft", json={"sentence": "comedy movies"}).json()
+        self.assertEqual(body["source"], "keywords")
+        with patch(
+            "projectionist.live_channels.studio_draft.household_llm",
+            return_value=lambda _messages: "no idea",
+        ):
+            resp = self.client.post("/api/admin/live-studio/draft", json={"sentence": "comedy movies"})
+        self.assertEqual(resp.status_code, 422)
+
+    def test_the_curator_gets_the_draft_tool_only_with_live_studio_on(self) -> None:
+        from projectionist.agent.tools._definitions import build_tool_definitions
+
+        def names(settings):
+            return {t["function"]["name"] for t in build_tool_definitions(settings, role="owner")}
+
+        on = self.app_mod._settings()
+        self.assertIn("draft_live_channel", names(on))
+        self.assertNotIn("create_live_channel", names(on))
+        import copy
+
+        off = copy.deepcopy(on)
+        off.features.live_studio = False
+        self.assertIn("create_live_channel", names(off))
+        self.assertNotIn("draft_live_channel", names(off))
+        household = copy.deepcopy(on)
+        household.features.multi_user_enabled = True
+        member_tools = {t["function"]["name"] for t in build_tool_definitions(household, role="member")}
+        self.assertNotIn("draft_live_channel", member_tools)
+
     def test_settings_save_without_the_flag_keeps_it(self) -> None:
         resp = self.client.put("/api/settings", json={"features": {"live_channels_enabled": True}})
         self.assertEqual(resp.status_code, 200, resp.text)
