@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import KitIcon from "./kit/KitIcon";
+import { applyStudioSuggestion } from "../api/liveStudio";
+import { toast } from "../lib/toast";
 import {
   approveAccessRequest,
   denyAccessRequest,
@@ -252,6 +254,18 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
     }
   }
 
+  async function applySuggestion(item: BellNotification) {
+    const suggestionId = String(item.payload?.suggestion_id || "");
+    try {
+      await applyStudioSuggestion(suggestionId);
+      await markNotificationsRead({ ids: [item.id] }).catch(() => {});
+      setItems((list) => list.map((row) => (row.id === item.id ? { ...row, read_at: Date.now() / 1000 } : row)));
+      toast({ text: "Applied. The channel rebuilds with the changes.", tone: "success" });
+    } catch (err) {
+      setError((err as Error)?.message || "Couldn't apply the tune-up.");
+    }
+  }
+
   function openItem(item: BellNotification, href: string | null) {
     void markNotificationsRead({ ids: [item.id] }).catch(() => {});
     setOpen(false);
@@ -456,7 +470,7 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
                                 </button>
                                 {view.body ? <p className="bell-text">{view.body}</p> : null}
                                 {view.createdAt ? <p className="bell-m">{relativeTime(view.createdAt)}</p> : null}
-                                {view.actions.length ? (
+                                {view.actions.includes("approve-access") ? (
                                   <div className="bell-act">
                                     <button
                                       type="button"
@@ -468,6 +482,20 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
                                     </button>
                                     <button type="button" data-testid="bell-decline" onClick={() => answerAccess(item, false)}>
                                       Decline
+                                    </button>
+                                  </div>
+                                ) : view.actions.includes("apply-suggestion") ? (
+                                  <div className="bell-act">
+                                    <button
+                                      type="button"
+                                      className="is-primary"
+                                      data-testid="bell-apply"
+                                      onClick={() => applySuggestion(item)}
+                                    >
+                                      Apply
+                                    </button>
+                                    <button type="button" data-testid="bell-review" onClick={() => openItem(item, view.href)}>
+                                      Review
                                     </button>
                                   </div>
                                 ) : null}

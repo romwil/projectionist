@@ -949,11 +949,15 @@ def studio_curator_state(channel_id: str, user=Depends(require_role("owner"))) -
     with store.connect(settings, db=_db()) as conn:
         channel = _channel_or_404(conn, channel_id)
         latest = cur.latest_suggestion(conn, channel_id, "restock")
+        tuneup = cur.latest_suggestion(conn, channel_id, "tuneup")
         reason = cur.needs_restock(cur._health(conn, channel, _now_ms()))
+        week = cur.week_watch_stats(conn, channel_id, now_ms=_now_ms())
     return {
         "restock_mode": cur.restock_mode(channel),
         "runs_thin": reason,
         "restock": _suggestion_out(latest),
+        "tuneup": _suggestion_out(tuneup),
+        "week": {"aired": week["aired"], "watched": week["watched"]},
     }
 
 
@@ -992,26 +996,33 @@ def _suggestion_or_404(conn, suggestion_id: str) -> Dict[str, Any]:
 def studio_apply_suggestion(
     suggestion_id: str, payload: SuggestionApply, user=Depends(require_role("owner"))
 ) -> Dict[str, Any]:
-    """Add the restock picks (all, or the ones chosen) to the channel's Curator restock source."""
+    """Apply a suggestion: restock picks (all, or the ones chosen) or a tune-up's weight changes."""
     settings = _require_enabled()
     db = _db()
-    from projectionist.live_channels.studio_curator import apply_restock, resolve_suggestion
+    from projectionist.live_channels.studio_curator import apply_restock, apply_tuneup, resolve_suggestion
 
+    out: Dict[str, Any] = {"ok": True, "added": 0, "changed": 0}
     with store.connect(settings, db=db) as conn:
         row = _suggestion_or_404(conn, suggestion_id)
         if row["status"] != "pending":
             raise HTTPException(status_code=409, detail="That suggestion was already handled.")
-        if row["kind"] != "restock":
-            raise HTTPException(status_code=400, detail="Apply a tune-up from its own card.")
-        picks = [p["rating_key"] for p in (row.get("payload") or {}).get("picks") or []]
-        wanted = picks if payload.rating_keys is None else [k for k in picks if k in set(payload.rating_keys)]
-        if not wanted:
-            raise HTTPException(status_code=400, detail="Pick at least one title.")
-        source_id = apply_restock(conn, row["channel_id"], wanted)
-        resolve_suggestion(conn, suggestion_id, "applied")
         channel_id = row["channel_id"]
-    audit(db, "live_studio.restock_apply", actor_id=user.id, target_id=channel_id, count=len(wanted))
-    return {"ok": True, "source_id": source_id, "added": len(wanted), "job": _rebuild_later(settings, channel_id)}
+        body = row.get("payload") or {}
+        if row["kind"] == "tuneup":
+            out["changed"] = apply_tuneup(conn, channel_id, body.get("changes") or [])
+        else:
+            picks = [p["rating_key"] for p in body.get("picks") or []]
+            wanted = picks if payload.rating_keys is None else [k for k in picks if k in set(payload.rating_keys)]
+            if not wanted:
+                raise HTTPException(status_code=400, detail="Pick at least one title.")
+            out["source_id"] = apply_restock(conn, channel_id, wanted)
+            out["added"] = len(wanted)
+        resolve_suggestion(conn, suggestion_id, "applied")
+    audit(
+        db, f"live_studio.{row['kind']}_apply", actor_id=user.id, target_id=channel_id,
+        count=out["added"] or out["changed"],
+    )
+    return {**out, "job": _rebuild_later(settings, channel_id)}
 
 
 @router.post(f"{PREFIX}/suggestions/{{suggestion_id}}/dismiss")

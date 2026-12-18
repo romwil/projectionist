@@ -311,7 +311,16 @@ def owner_ids(db: Any) -> List[str]:
     return [str(u["id"]) for u in _owners(db) if u.get("id")]
 
 
-def notify_owners(db: Any, settings: Any, *, title: str, body: str, path: str, related_id: str) -> int:
+def notify_owners(
+    db: Any,
+    settings: Any,
+    *,
+    title: str,
+    body: str,
+    path: str,
+    related_id: str,
+    extra: Optional[Mapping[str, Any]] = None,
+) -> int:
     """A "live-studio" card in each owner's bell (their curator-note preference decides email/push)."""
     from projectionist.notifications.service import fan_out_notifications
 
@@ -320,7 +329,7 @@ def notify_owners(db: Any, settings: Any, *, title: str, body: str, path: str, r
         return 0
     fan_out_notifications(
         db, settings, user_ids=ids, kind="live-studio", title=title, body=body,
-        payload={"path": path}, related_id=related_id,
+        payload={"path": path, **dict(extra or {})}, related_id=related_id,
     )
     return len(ids)
 
@@ -423,4 +432,145 @@ def run_all_restocks(settings: Any, db: Any, *, should_stop: Any = None, now: Op
                 made += 1
         except Exception:  # noqa: BLE001 - one channel's failure shouldn't stop the rest
             logger.warning("live studio restock failed for %s", channel.get("id"), exc_info=True)
+    return made
+
+
+# ── Tune-ups (weekly, from watch data) ─────────────────────────────────────
+
+TUNEUP_QUIET_S = 6 * 86400
+TUNEUP_MIN_WATCHED = 3
+TUNEUP_MIN_AIRED = 4
+TUNEUP_MAX_CHANGES = 3
+WEEK_MS = 7 * 86400 * 1000
+
+
+def week_watch_stats(conn: Any, channel_id: str, *, now_ms: int) -> Dict[str, Any]:
+    """Per source: content airings in the last 7 days, and how many someone tuned in to.
+
+    A tune-in is a player "open" for the airing's title while it was on air (play events
+    don't carry the channel, so this joins on title and time).
+    """
+    since = now_ms - WEEK_MS
+    rows = conn.execute(
+        """
+        SELECT a.source_id AS source_id, COUNT(*) AS aired,
+               SUM(CASE WHEN EXISTS (
+                   SELECT 1 FROM play_events e
+                   WHERE e.kind = 'open' AND e.rating_key = a.rating_key AND a.rating_key != ''
+                     AND e.at * 1000 >= a.starts_at_ms AND e.at * 1000 < a.ends_at_ms
+               ) THEN 1 ELSE 0 END) AS watched
+        FROM live_airings a
+        WHERE a.channel_id = ? AND a.kind = 'content' AND a.starts_at_ms >= ? AND a.ends_at_ms <= ?
+          AND a.source_id IS NOT NULL
+        GROUP BY a.source_id
+        """,
+        (channel_id, since, now_ms),
+    ).fetchall()
+    by_source = {str(r["source_id"]): {"aired": int(r["aired"]), "watched": int(r["watched"] or 0)} for r in rows}
+    return {
+        "aired": sum(v["aired"] for v in by_source.values()),
+        "watched": sum(v["watched"] for v in by_source.values()),
+        "sources": by_source,
+    }
+
+
+def _weight_name(weight: int) -> str:
+    return {v: k for k, v in store.WEIGHTS.items()}.get(int(weight), "normal")
+
+
+def propose_tuneup(sources: Sequence[Mapping[str, Any]], stats: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """Weight changes the week's watching argues for (empty when it argues for none)."""
+    if int(stats.get("watched") or 0) < TUNEUP_MIN_WATCHED:
+        return []
+    per = stats.get("sources") or {}
+    rate_all = float(stats["watched"]) / max(1, int(stats["aired"]))
+    changes: List[Dict[str, Any]] = []
+    ranked = sorted(
+        (s for s in sources if str(s["id"]) in per),
+        key=lambda s: -(per[str(s["id"])]["watched"] / max(1, per[str(s["id"])]["aired"])),
+    )
+    for source in ranked:
+        sid = str(source["id"])
+        aired, watched = per[sid]["aired"], per[sid]["watched"]
+        weight = int(source.get("weight") or store.WEIGHTS["normal"])
+        label = str(source.get("label") or "A source")
+        rate = watched / max(1, aired)
+        if watched >= 2 and rate >= 2 * rate_all and weight < store.WEIGHTS["high"]:
+            to = store.WEIGHTS["high"] if weight >= store.WEIGHTS["normal"] else store.WEIGHTS["normal"]
+            changes.append(
+                {"source_id": sid, "label": label, "from": _weight_name(weight), "to": _weight_name(to),
+                 "why": f"Tuned in to {watched} of {aired} airings, the channel's best."}
+            )
+        elif aired >= TUNEUP_MIN_AIRED and watched == 0 and weight > store.WEIGHTS["low"]:
+            changes.append(
+                {"source_id": sid, "label": label, "from": _weight_name(weight), "to": "low",
+                 "why": f"Aired {aired} times this week; nobody tuned in."}
+            )
+    return changes[:TUNEUP_MAX_CHANGES]
+
+
+def apply_tuneup(conn: Any, channel_id: str, changes: Sequence[Mapping[str, Any]]) -> int:
+    known = {str(s["id"]) for s in store.list_sources(conn, channel_id)}
+    done = 0
+    for change in changes:
+        sid = str(change.get("source_id") or "")
+        to = str(change.get("to") or "")
+        if sid in known and to in store.WEIGHTS:
+            store.update_source(conn, channel_id, sid, {"weight": store.WEIGHTS[to]})
+            done += 1
+    return done
+
+
+def _tuneup_line(change: Mapping[str, Any]) -> str:
+    verb = "more" if store.WEIGHTS[str(change["to"])] > store.WEIGHTS.get(str(change["from"]), 2) else "less"
+    return f"Play {verb} {change['label']}: {change['why']}"
+
+
+def run_tuneup(settings: Any, db: Any, channel_id: str, *, now: Optional[float] = None) -> Optional[Dict[str, Any]]:
+    """The week's tune-up for one channel: a bell card the owner applies with one tap."""
+    at = time.time() if now is None else now
+    with store.connect(settings, db=db) as conn:
+        channel = store.get_channel(conn, channel_id)
+        if channel is None or not channel.get("enabled"):
+            return None
+        last = latest_suggestion(conn, channel_id, "tuneup")
+        if last is not None and at - float(last["created_at"]) < TUNEUP_QUIET_S:
+            return None
+        stats = week_watch_stats(conn, channel_id, now_ms=int(at * 1000))
+        changes = propose_tuneup(store.list_sources(conn, channel_id), stats)
+        if not changes:
+            return None
+        if last is not None and last["status"] == "pending":
+            resolve_suggestion(conn, last["id"], "dismissed", now=at)
+        payload = {
+            "changes": changes,
+            "aired": stats["aired"],
+            "watched": stats["watched"],
+            "lines": [_tuneup_line(c) for c in changes],
+        }
+        sid = insert_suggestion(conn, channel_id, "tuneup", payload, now=at)
+    name = str(channel.get("name") or "A channel")
+    notify_owners(
+        db, settings,
+        title=f"Tune-up for {name}",
+        body=" ".join(payload["lines"]),
+        path=f"/admin/live-channels/studio/{channel_id}/look",
+        related_id=f"live-tuneup-{sid}",
+        extra={"suggestion_id": sid, "action": "apply-suggestion"},
+    )
+    return {"id": sid, "status": "pending", **payload}
+
+
+def run_all_tuneups(settings: Any, db: Any, *, should_stop: Any = None, now: Optional[float] = None) -> int:
+    with store.connect(settings, db=db) as conn:
+        channels = store.list_channels(conn, enabled_only=True)
+    made = 0
+    for channel in channels:
+        if should_stop is not None and should_stop():
+            break
+        try:
+            if run_tuneup(settings, db, channel["id"], now=now) is not None:
+                made += 1
+        except Exception:  # noqa: BLE001 - one channel's failure shouldn't stop the rest
+            logger.warning("live studio tune-up failed for %s", channel.get("id"), exc_info=True)
     return made

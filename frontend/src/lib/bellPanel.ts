@@ -21,7 +21,7 @@ export type BellNotification = {
   from_display_name?: string | null;
 };
 
-export type BellAction = "approve-access" | "decline-access" | "open";
+export type BellAction = "approve-access" | "decline-access" | "apply-suggestion" | "open";
 
 export type BellItemView = {
   id: string;
@@ -138,6 +138,10 @@ export function bellItemView(item: BellNotification, { isOwner = false }: { isOw
   const actions: BellAction[] = [];
   if (kind === "access-request" && isOwner && item.related_id != null && !item.read_at) {
     actions.push("approve-access", "decline-access");
+  }
+  // Live Studio tune-up: one tap applies the Curator's changes (owner only, until it's handled).
+  if (kind === "live-studio" && isOwner && text(payload.suggestion_id) && !item.read_at) {
+    actions.push("apply-suggestion");
   }
   const path = text(payload.path) || null;
   return {

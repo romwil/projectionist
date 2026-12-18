@@ -20,6 +20,15 @@ describe("bell panel: For you", () => {
     assert.deepEqual(bellItemView({ ...item, read_at: 5 }, { isOwner: true }).actions, []);
   });
 
+  it("offers the owner one-tap Apply on a Live Studio tune-up until it's read", () => {
+    const item = { id: "t1", kind: "live-studio", title: "Tune-up", payload: { suggestion_id: "sg", path: "/x" } };
+    assert.deepEqual(bellItemView(item, { isOwner: true }).actions, ["apply-suggestion"]);
+    assert.equal(bellItemView(item, { isOwner: true }).icon, "live_tv");
+    assert.deepEqual(bellItemView(item).actions, []);
+    assert.deepEqual(bellItemView({ ...item, read_at: 5 }, { isOwner: true }).actions, []);
+    assert.deepEqual(bellItemView({ ...item, payload: { path: "/x" } }, { isOwner: true }).actions, []);
+  });
+
   it("uses a person's initial for shares and a poster for arrivals", () => {
     const share = bellItemView({ id: "a", kind: "recommendation", from_display_name: "avery", title: "Avery recommends" });
     assert.equal(share.initial, "A");

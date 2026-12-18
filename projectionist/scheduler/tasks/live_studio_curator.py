@@ -1,4 +1,4 @@
-"""Live Studio phase 3: the Curator's nightly pass (restock thin channels)."""
+"""Live Studio phase 3: the Curator's pass (restock thin channels, weekly tune-ups)."""
 
 from __future__ import annotations
 
@@ -21,15 +21,16 @@ async def run(db: Database, settings: Settings, should_stop: Callable[[], bool])
     features = settings.features
     if not (features.live_channels_enabled and features.live_studio):
         return {"status": "completed", "count": 0, "skipped": "live_studio_off"}
-    from projectionist.live_channels.studio_curator import run_all_restocks
+    from projectionist.live_channels.studio_curator import run_all_restocks, run_all_tuneups
 
     import asyncio
 
     # A plain worker thread: the household LLM helper runs its own event loop (asyncio.run).
     made = await asyncio.to_thread(run_all_restocks, settings, db, should_stop=should_stop)
-    if made:
-        logger.info("Live Studio curator: %s restock suggestion(s)", made)
-    return {"status": "completed", "count": made}
+    tuned = await asyncio.to_thread(run_all_tuneups, settings, db, should_stop=should_stop)
+    if made or tuned:
+        logger.info("Live Studio curator: %s restock suggestion(s), %s tune-up(s)", made, tuned)
+    return {"status": "completed", "count": made + tuned, "restocks": made, "tuneups": tuned}
 
 
 def register(scheduler: IdleScheduler) -> None:
@@ -40,6 +41,9 @@ def register(scheduler: IdleScheduler) -> None:
             enabled=True,
             run_fn=run,
             off_loop=True,
-            description="Live Studio: the Curator restocks channels that run thin (suggests, or adds when set to).",
+            description=(
+                "Live Studio: the Curator restocks channels that run thin (suggests, or adds when set to) "
+                "and sends each on-air channel a weekly tune-up from what the household watched."
+            ),
         )
     )

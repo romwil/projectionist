@@ -18,6 +18,7 @@ import {
   missingLine,
 } from "../../../lib/liveStudio";
 import { toast } from "../../../lib/toast";
+import CuratorTuneup from "./CuratorTuneup";
 import StudioLogo from "./StudioLogo";
 import { useStudio } from "./studioContext";
 
@@ -441,6 +442,8 @@ export default function StudioLook() {
           </div>
         )}
       </section>
+
+      <CuratorTuneup />
     </div>
   );
 }

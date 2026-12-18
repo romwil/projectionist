@@ -61,11 +61,18 @@ type Calls = {
   patches: Record<string, unknown>[];
   removed: string[][];
   requested: string[][];
+  tuneupApplied: number;
 };
 
 async function mockLook(page: Page, opts: { seerr: boolean }): Promise<Calls> {
   const data = detail();
-  const calls: Calls = { patches: [], removed: [], requested: [] };
+  const calls: Calls = {
+    patches: [],
+    removed: [],
+    requested: [],
+    tuneupApplied: 0,
+  };
+  let tuneupStatus = "pending";
   let missing = [
     {
       item_id: "i-1",
@@ -117,6 +124,27 @@ async function mockLook(page: Page, opts: { seerr: boolean }): Promise<Calls> {
     );
     const method = req.method();
     if (path === "/channels/fn" && method === "GET") return json(route, data);
+    if (path === "/channels/fn/curator")
+      return json(route, {
+        restock_mode: "off",
+        runs_thin: null,
+        restock: null,
+        week: { aired: 10, watched: 4 },
+        tuneup: {
+          id: "tu-1",
+          kind: "tuneup",
+          status: tuneupStatus,
+          created_at: Date.now() / 1000,
+          lines: [
+            "Play more Example List: Tuned in to 4 of 5 airings, the channel's best.",
+          ],
+        },
+      });
+    if (path === "/suggestions/tu-1/apply") {
+      calls.tuneupApplied += 1;
+      tuneupStatus = "applied";
+      return json(route, { ok: true, added: 0, changed: 1 });
+    }
     if (path === "/channels/fn" && method === "PATCH") {
       const body = req.postDataJSON() as Record<string, unknown>;
       calls.patches.push(body);
@@ -259,5 +287,21 @@ test.describe("Live Studio · Look & health", () => {
     await page.getByTestId("lsl-request").click();
     await expect.poll(() => calls.requested).toEqual([["i-1", "i-2"]]);
     await expect(page.getByText("Asked Seerr for 2 titles.")).toBeVisible();
+  });
+
+  test("the weekly tune-up shows the week's watching and applies in one tap", async ({
+    page,
+  }) => {
+    const calls = await mockLook(page, { seerr: false });
+    await page.goto("/admin/live-channels/studio/fn/look");
+    const card = page.getByTestId("lsl-tuneup");
+    await expect(card).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId("lsl-week")).toHaveText(
+      "This week: tuned in to 4 of 10 airings",
+    );
+    await expect(card).toContainText("Play more Example List");
+    await page.getByTestId("lsl-tuneup-apply").click();
+    await expect.poll(() => calls.tuneupApplied).toBe(1);
+    await expect(card).toContainText("Last week’s tune-up is applied");
   });
 });

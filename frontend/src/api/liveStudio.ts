@@ -617,6 +617,11 @@ export type StudioSuggestion = {
   picks?: StudioRestockPick[];
   reason?: string;
   picked_by?: "curator" | "genres";
+  /** Tune-ups: the weight changes the week's watching argues for. */
+  changes?: { source_id: string; label: string; from: string; to: string; why: string }[];
+  lines?: string[];
+  aired?: number;
+  watched?: number;
   [key: string]: unknown;
 };
 
@@ -624,6 +629,9 @@ export type StudioCuratorState = {
   restock_mode: StudioRestockMode;
   runs_thin: string | null;
   restock: StudioSuggestion | null;
+  tuneup?: StudioSuggestion | null;
+  /** The last 7 days: content airings, and how many someone tuned in to. */
+  week?: { aired: number; watched: number };
 };
 
 export function getStudioCurator(id: string): Promise<StudioCuratorState> {
@@ -639,7 +647,7 @@ export function askStudioRestock(
 export function applyStudioSuggestion(
   suggestionId: string,
   ratingKeys?: string[],
-): Promise<{ ok: boolean; added: number }> {
+): Promise<{ ok: boolean; added: number; changed?: number }> {
   return api(`${BASE}/suggestions/${encodeURIComponent(suggestionId)}/apply`, {
     method: "POST",
     body: JSON.stringify(ratingKeys ? { rating_keys: ratingKeys } : {}),

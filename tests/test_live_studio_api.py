@@ -13,6 +13,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 MIN = 60 * 1000
+HOUR = 60 * MIN
 
 
 class LiveStudioApiTests(unittest.TestCase):
@@ -357,6 +358,54 @@ class LiveStudioApiTests(unittest.TestCase):
         self.assertEqual(latest["status"], "applied")
         labels = [s["label"] for s in self.client.get(f"/api/admin/live-studio/channels/{suggest}").json()["sources"]]
         self.assertIn("Curator restock", labels)
+
+    def test_weekly_tune_up_reads_what_was_watched_and_applies_in_one_tap(self) -> None:
+        from projectionist.live_channels import studio_curator as cur
+        from projectionist.live_channels import studio_store as store
+
+        self._drama_channel()
+        cid = self._create(
+            sources=[
+                {"kind": "items", "label": "Loved", "rating_keys": ["drama-0"]},
+                {"kind": "items", "label": "Ignored", "rating_keys": ["drama-1"]},
+            ]
+        )
+        self._wait(cid)
+        settings = self.app_mod._settings()
+        now = time.time()
+        with store.connect(settings, db=self.db) as conn:
+            src = {s["label"]: s["id"] for s in store.list_sources(conn, cid)}
+            for day in range(1, 6):
+                start = int((now - day * 86400) * 1000)
+                for offset, (label, key) in enumerate((("Loved", "drama-0"), ("Ignored", "drama-1"))):
+                    s0 = start + offset * 2 * HOUR
+                    conn.execute(
+                        "INSERT INTO live_airings (id, channel_id, starts_at_ms, ends_at_ms, kind, rating_key, title, source_id)"
+                        " VALUES (?, ?, ?, ?, 'content', ?, ?, ?)",
+                        (f"past-{day}-{offset}", cid, s0, s0 + HOUR, key, label, src[label]),
+                    )
+                    if label == "Loved" and day <= 4:
+                        conn.execute(
+                            "INSERT INTO play_events (event_id, session_id, user_id, client, rating_key, kind, at)"
+                            " VALUES (?, ?, 'u1', 'web', ?, 'open', ?)",
+                            (f"ev-{day}", f"s-{day}", key, (s0 + 60_000) / 1000),
+                        )
+        made = cur.run_tuneup(settings, self.db, cid, now=now)
+        self.assertIsNotNone(made)
+        moves = {c["label"]: (c["from"], c["to"]) for c in made["changes"]}
+        self.assertEqual(moves, {"Loved": ("normal", "high"), "Ignored": ("normal", "low")})
+        self.assertIsNone(cur.run_tuneup(settings, self.db, cid, now=now + 3600), "once a week")
+        card = [n for n in self.db.list_notifications_for_user(cur.owner_ids(self.db)[0]) if n["kind"] == "live-studio"][0]
+        self.assertEqual(card["payload"]["suggestion_id"], made["id"])
+        self.assertIn("Play more Loved", card["body"])
+
+        state = self.client.get(f"/api/admin/live-studio/channels/{cid}/curator").json()
+        self.assertEqual((state["week"]["aired"], state["week"]["watched"]), (10, 4))
+        applied = self.client.post(f"/api/admin/live-studio/suggestions/{made['id']}/apply", json={}).json()
+        self.assertEqual(applied["changed"], 2)
+        self._wait(cid)
+        weights = {s["label"]: s["weight"] for s in self.client.get(f"/api/admin/live-studio/channels/{cid}").json()["sources"]}
+        self.assertEqual(weights, {"Loved": store.WEIGHTS["high"], "Ignored": store.WEIGHTS["low"]})
 
     def test_settings_save_without_the_flag_keeps_it(self) -> None:
         resp = self.client.put("/api/settings", json={"features": {"live_channels_enabled": True}})
