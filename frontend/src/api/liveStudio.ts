@@ -28,6 +28,8 @@ export type StudioRules = {
   station_ids?: { enabled: boolean; every: "programme" | "hour" } | null;
   filler?: { mode: "clips" | "card"; folders: string[] | null; trailers: boolean } | null;
   breaks?: "light" | "classic" | null;
+  /** Who can watch: chosen members; null in a patch means everyone. */
+  audience?: { user_ids: string[] } | null;
   [key: string]: unknown;
 };
 

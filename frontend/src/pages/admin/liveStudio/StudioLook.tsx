@@ -24,6 +24,7 @@ import {
 } from "../../../lib/liveStudio";
 import { toast } from "../../../lib/toast";
 import CuratorTuneup from "./CuratorTuneup";
+import StudioAudience from "./StudioAudience";
 import StudioLogo from "./StudioLogo";
 import StudioViewing from "./StudioViewing";
 import { useStudio } from "./studioContext";
@@ -309,6 +310,8 @@ export default function StudioLook() {
           </div>
         </div>
       </section>
+
+      <StudioAudience />
 
       <section className="lsl-card" aria-labelledby="lsl-between-h">
         <div className="lsl-card-h">

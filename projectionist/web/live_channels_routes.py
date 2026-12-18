@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from projectionist.config_store import Settings, save_settings
 from projectionist.live_channels.stream_warm import get_stream_warm_scheduler
+from projectionist.live_channels.studio_audience import hidden_channel_ids
 from projectionist.web.auth import get_current_user_dep, require_role
 
 logger = logging.getLogger(__name__)
@@ -1728,6 +1729,10 @@ def _blend_sources(
         return snapshot
     wanted = parse_sources(sources)
     stations = list(snapshot.get("channels") or [])
+    hidden = hidden_channel_ids(settings, user)
+    if hidden:
+        # Live Studio channels the owner didn't choose this member for.
+        stations = [row for row in stations if str(row.get("id")) not in hidden]
     if wanted is not None and SOURCE_PROJECTIONIST not in wanted:
         stations = []
     ota_rows: List[Dict[str, Any]] = []
@@ -1766,6 +1771,18 @@ def _blend_sources(
     return out
 
 
+def _visible_count(snap: Mapping[str, Any], hidden: set) -> int:
+    if not hidden:
+        return int(snap.get("count") or 0)
+    return len([c for c in snap.get("channels") or [] if str(c.get("id")) not in hidden])
+
+
+def _refuse_hidden_channel(settings: Settings, user, channel_id: str) -> None:
+    """A Live Studio channel this member can't watch answers like a channel that isn't there."""
+    if str(channel_id) in hidden_channel_ids(settings, user):
+        raise HTTPException(status_code=404, detail="That channel is not in the lineup.")
+
+
 @router.get("/api/live/sources")
 def live_sources_endpoint(user=Depends(get_current_user_dep)) -> Dict[str, Any]:
     """Which Live sources this household has, for the guide filter and its counts.
@@ -1786,7 +1803,7 @@ def live_sources_endpoint(user=Depends(get_current_user_dep)) -> Dict[str, Any]:
                 "label": "Projectionist",
                 "icon": "live_tv",
                 "ready": bool(snap.get("ready")),
-                "channel_count": int(snap.get("count") or 0),
+                "channel_count": _visible_count(snap, hidden_channel_ids(settings, user)),
             }
         )
     if settings.features.live_ota_enabled and not youth_blocked(user, settings):
@@ -1827,6 +1844,7 @@ def live_channels_channel_subtitles_endpoint(
         raise HTTPException(status_code=400, detail="Live Channels is not enabled")
     if not cid:
         raise HTTPException(status_code=400, detail="channel_id is required")
+    _refuse_hidden_channel(settings, user, cid)
     youth_ceiling = None
     if youth_gate_active(user):
         youth_ceiling = resolve_youth_max_rating(settings)
@@ -1861,6 +1879,7 @@ def live_channels_channel_subtitles_download_endpoint(
     cid = str(channel_id or "").strip()
     if not cid:
         raise HTTPException(status_code=400, detail="channel_id is required")
+    _refuse_hidden_channel(settings, user, cid)
     youth_ceiling = None
     if youth_gate_active(user):
         youth_ceiling = resolve_youth_max_rating(settings)
@@ -1964,6 +1983,7 @@ def live_channels_tune_endpoint(
         raise HTTPException(status_code=400, detail="Live Channels is not enabled")
     if not channel_id:
         raise HTTPException(status_code=400, detail="channel_id is required")
+    _refuse_hidden_channel(settings, user, channel_id)
 
     youth_ceiling = None
     if youth_gate_active(user):
@@ -2037,6 +2057,7 @@ def _live_channels_stream_response(
     cid = str(channel_id or "").strip()
     if not cid:
         raise HTTPException(status_code=400, detail="channel_id is required")
+    _refuse_hidden_channel(settings, user, cid)
 
     if youth_gate_active(user):
         ceiling = resolve_youth_max_rating(settings)

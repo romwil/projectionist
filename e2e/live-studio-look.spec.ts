@@ -336,6 +336,53 @@ test.describe("Live Studio · Look & health", () => {
       .toBe(true);
   });
 
+  test("who can watch: everyone, or chosen members", async ({ page }) => {
+    const calls = await mockLook(page, { seerr: false });
+    await page.route("**/api/users", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          items: [
+            { id: "owner-1", display_name: "Owner", role: "owner" },
+            { id: "u-1", display_name: "Member One", role: "member" },
+            {
+              id: "u-2",
+              display_name: "Member Two",
+              role: "member",
+              is_youth: true,
+            },
+          ],
+          count: 3,
+        }),
+      }),
+    );
+    const audience = () =>
+      calls.patches
+        .map((p) => (p.rules as Record<string, unknown> | undefined)?.audience)
+        .filter((v) => v !== undefined);
+    await page.goto("/admin/live-channels/studio/fn/look");
+    await expect(page.getByTestId("lsl-audience-line")).toContainText(
+      "Everyone in the household",
+    );
+    await page.getByTestId("lsl-audience-chosen").click();
+    await expect.poll(audience).toContainEqual({ user_ids: [] });
+    await expect(page.getByTestId("lsl-audience-line")).toContainText(
+      "Only owners",
+    );
+    await expect(page.getByTestId("lsl-audience-members")).not.toContainText(
+      "Owner",
+    );
+    await expect(page.getByTestId("lsl-audience-u-2")).toBeDisabled();
+    await page.getByTestId("lsl-audience-u-1").click();
+    await expect.poll(audience).toContainEqual({ user_ids: ["u-1"] });
+    await expect(page.getByTestId("lsl-audience-line")).toContainText(
+      "Owners and Member One can watch it",
+    );
+    await page.getByTestId("lsl-audience-everyone").click();
+    await expect.poll(audience).toContain(null);
+  });
+
   test("viewing shows who watches, when, and where they leave", async ({
     page,
   }) => {

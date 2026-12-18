@@ -33,6 +33,7 @@ from projectionist.live_channels.programme import (
     local_tz,
     swap_options,
 )
+from projectionist.live_channels.studio_audience import can_watch
 from projectionist.live_channels.studio_health import channel_health, tonight
 from projectionist.live_channels.studio_look import (
     auto_logo_png,
@@ -131,6 +132,12 @@ class Rules(BaseModel):
     station_ids: Optional["StationIds"] = None
     filler: Optional["FillerChoice"] = None
     breaks: Optional[Literal["none", "light", "classic"]] = None
+    # Who can watch (phase 4): chosen members; no rule means everyone. Owners see every channel.
+    audience: Optional["Audience"] = None
+
+
+class Audience(BaseModel):
+    user_ids: List[str] = Field(default_factory=list, max_length=200)
 
 
 class StationIds(BaseModel):
@@ -1227,7 +1234,7 @@ def studio_airing_why(channel_id: str, airing_id: str, user=Depends(get_current_
     with store.connect(settings, db=db) as conn:
         channel = store.get_channel(conn, channel_id)
         airing = store.get_airing(conn, channel_id, airing_id) if channel else None
-        if channel is None or airing is None or not channel.get("enabled"):
+        if channel is None or airing is None or not channel.get("enabled") or not can_watch(channel, user):
             raise HTTPException(status_code=404, detail="That airing isn't in the guide.")
         if youth_gate_active(user):
             ceiling = resolve_youth_max_rating(settings)

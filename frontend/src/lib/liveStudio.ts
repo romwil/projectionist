@@ -756,3 +756,31 @@ export function stayedLine(stayed: { rate: number | null; counted: number }): st
     return "Not enough finished programmes to tell who stays yet.";
   return `${Math.round(stayed.rate * 100)}% stay for the next programme (of ${stayed.counted}).`;
 }
+
+// ── Who can watch (phase 4) ────────────────────────────────────────────────
+
+export type HouseholdMember = {
+  id: string;
+  display_name?: string;
+  role?: string;
+  is_youth?: boolean | number;
+  disabled?: boolean | number;
+};
+
+/** The chosen members, or null when everyone can watch. */
+export function audienceIds(rules: Record<string, unknown> | undefined | null): string[] | null {
+  const raw = rules?.audience as { user_ids?: unknown } | null | undefined;
+  if (!raw || typeof raw !== "object" || !Array.isArray(raw.user_ids)) return null;
+  return raw.user_ids.map(String);
+}
+
+export function audienceLine(chosen: string[] | null, members: HouseholdMember[]): string {
+  if (chosen == null)
+    return "Everyone in the household can watch it (youth members on youth-safe channels).";
+  if (chosen.length === 0) return "Only owners can watch it until you choose members.";
+  const names = members
+    .filter((m) => chosen.includes(m.id))
+    .map((m) => m.display_name || "A member");
+  const shown = names.length ? names.join(", ") : `${chosen.length} chosen`;
+  return `Owners and ${shown} can watch it. It's hidden from everyone else's guide.`;
+}

@@ -410,3 +410,20 @@ describe("Viewing insights copy (phase 4)", () => {
     assert.match(L.stayedLine({ rate: null, counted: 0 }), /Not enough/);
   });
 });
+
+describe("Who can watch (phase 4)", () => {
+  it("reads the rule: none is everyone", () => {
+    assert.equal(L.audienceIds({}), null);
+    assert.deepEqual(L.audienceIds({ audience: { user_ids: ["u-1"] } }), ["u-1"]);
+  });
+
+  it("says who can watch", () => {
+    const members = [{ id: "u-1", display_name: "Member One" }];
+    assert.match(L.audienceLine(null, members), /^Everyone/);
+    assert.equal(L.audienceLine([], members), "Only owners can watch it until you choose members.");
+    assert.equal(
+      L.audienceLine(["u-1"], members),
+      "Owners and Member One can watch it. It's hidden from everyone else's guide.",
+    );
+  });
+});

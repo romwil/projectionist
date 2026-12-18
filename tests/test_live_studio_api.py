@@ -755,5 +755,76 @@ class LiveStudioApiTests(unittest.TestCase):
         self.assertEqual(again["imported"], [])
 
 
+    def test_a_channel_for_chosen_members_is_hidden_from_everyone_else(self) -> None:
+        from unittest.mock import patch
+
+        from projectionist.web.auth import get_current_user_dep
+
+        self._members()
+        cid = self._drama_channel()
+        self._wait(cid)
+        patched = self.client.patch(
+            f"/api/admin/live-studio/channels/{cid}", json={"rules": {"audience": {"user_ids": ["adult-1"]}}}
+        )
+        self.assertEqual(patched.status_code, 200, patched.text)
+        self._wait(cid)
+        self.assertEqual(
+            self.client.get(f"/api/admin/live-studio/channels/{cid}").json()["rules"]["audience"],
+            {"user_ids": ["adult-1"]},
+        )
+        rows = self.client.get("/api/admin/live-studio/channels/" + cid + "/programme").json()["airings"]
+        aid = next(a["id"] for a in rows if a["kind"] == "content")
+        why = f"/api/live-studio/channels/{cid}/airings/{aid}/why"
+
+        def as_member(uid: str):
+            self.app_mod.app.dependency_overrides[get_current_user_dep] = lambda: {"id": uid, "role": "member"}
+
+        snapshot = {"enabled": True, "ready": True, "channels": [{"id": cid, "name": "Example Channel"}, {"id": "other"}]}
+
+        def guide_ids() -> list:
+            with patch("projectionist.live_channels.guide_cache.get_guide_snapshot", return_value=dict(snapshot)), patch(
+                "projectionist.library.cached_art.serialize_live_guide", side_effect=lambda snap, *a, **k: snap
+            ):
+                body = self.client.get("/api/live-channels/guide?hours=2").json()
+            return [str(c.get("id")) for c in body.get("channels") or []]
+
+        try:
+            self.assertIn(cid, guide_ids(), "the owner sees every channel")
+            as_member("adult-2")
+            self.assertEqual(guide_ids(), ["other"])
+            self.assertEqual(self.client.post("/api/live-channels/tune", json={"channel_id": cid}).status_code, 404)
+            self.assertEqual(self.client.get(f"/api/live-channels/stream/{cid}/index.m3u8").status_code, 404)
+            with patch("projectionist.live_channels.studio_draft.household_llm", return_value=None):
+                self.assertEqual(self.client.get(why).status_code, 404)
+            as_member("adult-1")
+            with patch("projectionist.live_channels.studio_draft.household_llm", return_value=None):
+                self.assertEqual(self.client.get(why).status_code, 200)
+            self.assertIn(cid, guide_ids())
+        finally:
+            self.app_mod.app.dependency_overrides.pop(get_current_user_dep, None)
+
+        # A watch party on it reaches the chosen member only.
+        start = int(time.time() * 1000) + 2 * 24 * 3600 * 1000
+        self.client.post(
+            f"/api/admin/live-studio/channels/{cid}/specials",
+            json={"kind": "airing", "starts_at_ms": start, "rating_key": "drama-3", "title": "Watch party", "notify": True},
+        )
+        self.assertEqual(len(self._live_cards("adult-1")), 1)
+        with self.db.connect() as conn:
+            conn.execute(
+                "INSERT INTO users (id, display_name, role, created_at, is_youth, disabled) VALUES ('adult-2', 'adult-2', 'member', 1.0, 0, 0)"
+            )
+        self.client.post(
+            f"/api/admin/live-studio/channels/{cid}/specials",
+            json={"kind": "airing", "starts_at_ms": start + 6 * HOUR, "rating_key": "drama-4", "title": "Second", "notify": True},
+        )
+        self.assertEqual(self._live_cards("adult-2"), [])
+
+        # Back to everyone.
+        self.client.patch(f"/api/admin/live-studio/channels/{cid}", json={"rules": {"audience": None}})
+        self._wait(cid)
+        self.assertNotIn("audience", self.client.get(f"/api/admin/live-studio/channels/{cid}").json()["rules"])
+
+
 if __name__ == "__main__":
     unittest.main()
