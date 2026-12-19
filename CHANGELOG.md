@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## [1.58.1] — 2026-12-19
+
+Two fixes to Native Play, found in QA with the switch on. Native Play is still off by default; with it off, nothing changes.
+
+### Highlights
+
+- **Native Play streams load.** Players now get every part of a Native Play stream; before, they were sent to the wrong address for the video itself.
+- **No more waiting on a stuck start.** If a stream never starts, Native Play moves to the next source on its own instead of leaving the warm-up on screen.
+
+### Fixed
+
+- Native Play: the media playlist lists `r{M}/…` under `e{N}/media.m3u8`, which players resolve to `e{N}/r{M}/…`; that path now serves the run's init and segments (it answered 404, and each miss counted against the run's health).
+- Native Play: reading a session while it is `starting` now checks the run's health and fails over a run that never makes its first segment. Players poll the session, not the playlist, before the first picture, so a stalled first run used to wait forever. Seen with an audio-only plan on an HEVC file with few IDR frames.
+
+### Verification
+
+- New route tests resolve every playlist URI the way a player does, and poll a stalled starting session; QA on `:8792` with the switch on.
+
 ## [1.58.0] — 2026-12-19
 
 The groundwork for one way to play everything. Behind a switch that is off by default, the server can now run each play as one session that picks the best source (a ready copy, the file itself, or Plex) and switches to the next one on its own if a source fails. With the switch off, playback works exactly as before.

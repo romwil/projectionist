@@ -466,6 +466,20 @@ class NativePlayService:
         except OSError:
             logger.info("captions for %s epoch %s not written", session.id, session.epoch, exc_info=True)
 
+    def read(self, session: PlaybackSession) -> dict[str, Any]:
+        """The session as a player polls it. While it is starting the player fetches no
+        playlist, so the read is where a run that never makes a segment fails over."""
+        if session.state != "stopped" and self.public_state(session) == "starting":
+            self.context(session)
+            self._ensure_live(session)
+            try:
+                self.runtime.watch_backend(session)
+            except EndOfChain as error:
+                raise HTTPException(status_code=503, detail=error.message) from error
+            self._write_captions(session)
+            self.store.save(session)
+        return self.body(session)
+
     def _ensure_live(self, session: PlaybackSession) -> None:
         """A session the runtime does not hold (restart): start it again at its saved position."""
         if session.state == "stopped" or self.runtime.backend(session) is not None:
@@ -632,6 +646,9 @@ class NativePlayService:
         if epoch and len(parts) == 3 and parts[1] == "subs":
             root = self.session_root(session.id) / "captions" / parts[0] / "subs"
             return self._file(root, parts[2])
+        if epoch and len(parts) == 3 and _RUN.match(parts[1]):
+            # A player resolves e{N}/media.m3u8's "r{M}/seg" as e{N}/r{M}/seg.
+            parts = parts[1:]
         if _RUN.match(parts[0]) and len(parts) == 2:
             run = find_run(session, parts[0])
             if run is None:

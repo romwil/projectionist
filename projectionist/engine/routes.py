@@ -558,7 +558,7 @@ def read_playback_session(
     if native_session_id(session_id):
         native = get_service()
         owned = native.load_owned(session_id, user)
-        return native.body(owned)
+        return native.read(owned)
     try:
         session = get_engine_session(session_id, user_id=str(getattr(user, "id", "") or ""))
     except PlaybackError as error:
