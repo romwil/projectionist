@@ -189,9 +189,17 @@ class RunBackend:
     def start(self, at_ms: int) -> BackendStart:
         self._end_process()
         anchor = self._anchor_ms(at_ms)
-        self._run_count += 1
-        run_dir = self.workdir / f"{self.kind}-{self._run_count:03d}"
-        run_dir.mkdir(parents=True, exist_ok=True)
+        # A failover or a restart makes a new backend of the same kind in the same
+        # session folder: take the next unused run folder, never a previous run's.
+        self.workdir.mkdir(parents=True, exist_ok=True)
+        while True:
+            self._run_count += 1
+            run_dir = self.workdir / f"{self.kind}-{self._run_count:03d}"
+            try:
+                run_dir.mkdir()
+                break
+            except FileExistsError:
+                continue
         self._run_dir = run_dir
         self._position_ms = int(at_ms)
         self.failed_fetches = 0
