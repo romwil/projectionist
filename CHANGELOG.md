@@ -2,6 +2,30 @@
 
 ## [Unreleased]
 
+## [1.58.0] — 2026-12-19
+
+The groundwork for one way to play everything. Behind a switch that is off by default, the server can now run each play as one session that picks the best source (a ready copy, the file itself, or Plex) and switches to the next one on its own if a source fails. With the switch off, playback works exactly as before.
+
+### Highlights
+
+- **One way to play (off for now).** A new playback session picks the best source for each title and keeps playing if that source fails, without the player having to start over. It stays off until the owner turns it on.
+- **Copies come first.** When a title can't play right now, it moves to the front of the copy queue so it plays next time.
+
+### Added
+
+- `features.native_play` (off by default). With it on: `capabilities.native_play = 1` on `GET /api/features`, and `/api/playback/sessions` (open, read, master playlist, media, seek, audio, quality, subtitles, ping, stats, stop) with copy, file and Plex backends. Plex is re-wrapped to fMP4 by our ffmpeg; each source change is a discontinuity in the same playlist.
+- Client device profiles are validated (`client`, codecs, containers, HDR, Dolby Vision opt-in).
+- `GET /api/admin/playback/sessions` (owner): live sessions with backend, epoch and runs.
+- Migration 97: `playback_sessions` (one row per session, cleared when it stops; erased with a member's activity).
+
+### Changed
+
+- With the switch on, the older engine and library-play routes hand off to the new session, so existing players keep working. With it off, nothing changes.
+
+### Verification
+
+- CI green on #565 (#561–#564 landed with it); QA on `:8792` with the switch on.
+
 ## [1.57.0] — 2026-12-18
 
 Live channels feel like a station: station IDs, filler you choose, and breaks in the middle of programmes. Owners can see who watches each channel and choose who can watch it.
