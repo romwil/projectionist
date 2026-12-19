@@ -432,6 +432,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--max-channels", type=int, default=0)
     parser.add_argument("--video-codec", default="h264")
     parser.add_argument("--offset-s", type=float, default=0.0)
+    # Native Play: encode this file stream instead of the first audio stream.
+    parser.add_argument("--audio-index", type=int, default=-1)
     args = parser.parse_args(argv)
     from projectionist.engine.audio import audio_transcode_command
 
@@ -446,6 +448,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     )
     if command:
         command = [command[0], "-nostats"] + list(command[1:])
+    if args.audio_index >= 0:
+        command = [f"0:{args.audio_index}" if item == "0:a:0" else item for item in command]
     pack_copied_hls(Path.cwd(), command, video_codec=args.video_codec)
     return 0
 

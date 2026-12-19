@@ -196,7 +196,9 @@ class RunBackend:
         self._position_ms = int(at_ms)
         self.failed_fetches = 0
         self._started_at = self._clock()
-        self._process = self._spawn(self._argv(anchor), run_dir)
+        # ffmpeg gets the requested time (a copy lands on the keyframe at or
+        # before it); the anchor is where that run really starts.
+        self._process = self._spawn(self._argv(int(at_ms)), run_dir)
         return BackendStart(actual_start_ms=anchor, init_name=INIT_NAME, directory=run_dir)
 
     def seek(self, at_ms: int) -> BackendStart:
