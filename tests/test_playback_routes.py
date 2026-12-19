@@ -194,6 +194,40 @@ class SwitchOnTests(_Base):
         stats = self.client.get(f"/api/playback/sessions/{body['session_id']}/stats")
         self.assertEqual(stats.status_code, 200, stats.text)
 
+    def test_playlist_uris_resolve_like_a_player(self) -> None:
+        # Players resolve each URI against the playlist that lists it, so the
+        # init and segments of e1/media.m3u8 are fetched as e1/r1/....
+        from urllib.parse import urljoin
+
+        self.install_service()
+        body = self.open_native().json()
+        self.made[-1].produce(4.0, 2, files=True)
+        master_url = "http://testserver" + body["master_url"]
+        master = self.client.get(master_url)
+        variant = next(line for line in master.text.splitlines() if line and not line.startswith("#"))
+        media_url = urljoin(master_url, variant)
+        media = self.client.get(media_url)
+        self.assertEqual(media.status_code, 200, media.text)
+        uris = [line for line in media.text.splitlines() if line and not line.startswith("#")]
+        uris += [line.split('URI="', 1)[1].split('"', 1)[0] for line in media.text.splitlines() if line.startswith("#EXT-X-MAP")]
+        self.assertTrue(uris)
+        for uri in uris:
+            got = self.client.get(urljoin(media_url, uri))
+            self.assertEqual(got.status_code, 200, f"{uri}: {got.text}")
+
+    def test_polling_a_starting_session_fails_over_a_stalled_run(self) -> None:
+        # The player polls the session while it is starting and fetches no playlist,
+        # so the read itself must notice a run that never makes its first segment.
+        service = self.install_service()
+        body = self.open_native().json()
+        self.assertEqual(body["state"], "starting")
+        service.runtime.stall_after_s = 0.0
+        for _ in range(2):
+            read = self.client.get(f"/api/playback/sessions/{body['session_id']}").json()
+        self.assertTrue(read["swaps"], read)
+        self.assertEqual(read["swaps"][-1]["reason"], "backend_stalled")
+        self.assertNotEqual(read["backend"], body["backend"])
+
     def test_garbage_profile_is_a_400(self) -> None:
         self.install_service()
         refused = self.open_native(profile={"video": [{"codec": "realvideo"}]})

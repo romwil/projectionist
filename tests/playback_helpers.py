@@ -47,7 +47,7 @@ class FakeBackend:
         self.run_dir.mkdir(parents=True, exist_ok=True)
         return BackendStart(actual_start_ms=at_ms, init_name="init.mp4", directory=self.run_dir)
 
-    def produce(self, seconds: float, segments: int = 1, *, finished: bool = False) -> None:
+    def produce(self, seconds: float, segments: int = 1, *, finished: bool = False, files: bool = False) -> None:
         assert self.run_dir is not None
         lines = ["#EXTM3U", "#EXT-X-VERSION:7", "#EXT-X-TARGETDURATION:6", '#EXT-X-MAP:URI="init.mp4"']
         for i in range(segments):
@@ -55,6 +55,11 @@ class FakeBackend:
         if finished:
             lines.append("#EXT-X-ENDLIST")
         (self.run_dir / "stream.m3u8").write_text("\n".join(lines) + "\n")
+        if not files:
+            return
+        (self.run_dir / "init.mp4").write_bytes(b"init")
+        for i in range(segments):
+            (self.run_dir / f"seg_{i:04d}.m4s").write_bytes(b"seg")
 
     def seek(self, at_ms: int) -> BackendStart:
         return self.start(at_ms)
