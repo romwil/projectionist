@@ -61,6 +61,8 @@ class Run:
     plan: str
     start_ms: int
     directory: str
+    # Segments of this run the playlist keeps after a swap (None while it is the live run).
+    frozen_segments: Optional[int] = None
 
     def path(self) -> Path:
         return Path(self.directory)
@@ -220,6 +222,10 @@ def playlist_duration_ms(text: Optional[str]) -> int:
     return int(round(total * 1000))
 
 
+def playlist_segment_count(text: Optional[str]) -> int:
+    return sum(1 for line in (text or "").splitlines() if _EXTINF.match(line.strip()))
+
+
 def read_run_playlist(run: Run) -> Optional[str]:
     path = run.path() / PLAYLIST_NAME
     if not path.is_file():
@@ -355,6 +361,9 @@ class SessionRuntime:
         """
         with self._lock:
             resume = self._produced_end_ms(session)
+            run = session.current_run()
+            if run is not None:
+                run.frozen_segments = playlist_segment_count(read_run_playlist(run))
             previous = session.step
             self._drop(session)
             self._start_from(session, session.step_index + 1, resume, reason=reason, previous=previous)
