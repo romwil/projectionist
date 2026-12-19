@@ -511,11 +511,15 @@ export async function chooseWebPlayback({
   features,
   openEngine,
   startPlex,
+  openNative,
 }: {
   features: any;
   openEngine: () => Promise<any>;
   startPlex: () => Promise<any>;
+  /** Native Play (capabilities.native_play): the server's one session. No client fallback. */
+  openNative?: () => Promise<any>;
 }): Promise<any> {
+  if (openNative && Number(features?.capabilities?.native_play || 0) >= 1) return openNative();
   if (!playThroughProjectionist(features)) return startPlex();
   try {
     const engine = engineSessionForPlayer(await openEngine());
