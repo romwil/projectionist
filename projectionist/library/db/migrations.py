@@ -824,6 +824,36 @@ def _live_tunes(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
     )
 
 
+def _playback_sessions(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Native Play phase 1: sessions that survive a restart, and the processes behind them."""
+    del db
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS playback_sessions (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            client TEXT NOT NULL DEFAULT '',
+            profile_id TEXT NOT NULL DEFAULT '',
+            rating_key TEXT NOT NULL DEFAULT '',
+            position_ms INTEGER NOT NULL DEFAULT 0,
+            state TEXT NOT NULL DEFAULT 'starting',
+            data_json TEXT NOT NULL DEFAULT '{}',
+            opened_at REAL NOT NULL,
+            last_seen_at REAL NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_playback_sessions_state ON playback_sessions(state, last_seen_at);
+        CREATE INDEX IF NOT EXISTS idx_playback_sessions_user ON playback_sessions(user_id);
+        CREATE TABLE IF NOT EXISTS playback_processes (
+            pid INTEGER NOT NULL,
+            session_id TEXT NOT NULL,
+            started_at REAL NOT NULL,
+            PRIMARY KEY (pid, session_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_playback_processes_session ON playback_processes(session_id);
+        """
+    )
+
+
 def _notification_new_episode_kind(
     db: "SchemaMigrationsMixin", conn: sqlite3.Connection
 ) -> None:
@@ -1238,6 +1268,7 @@ def _build_migrations() -> List[Migration]:
         (94, "live_curator", _live_curator),
         (95, "live_airing_layout", _live_airing_layout),
         (96, "live_tunes", _live_tunes),
+        (97, "playback_sessions", _playback_sessions),
     ]
 
 
