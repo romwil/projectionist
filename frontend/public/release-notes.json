@@ -1,6 +1,44 @@
 {
-  "generated_at": "2026-12-18T17:44:34Z",
+  "generated_at": "2026-12-19T02:41:49Z",
   "releases": [
+    {
+      "version": "1.57.0",
+      "date": "2026-12-18",
+      "summary": "Live channels feel like a station: station IDs, filler you choose, and breaks in the middle of programmes. Owners can see who watches each channel and choose who can watch it.",
+      "highlights": [
+        "**Station IDs and breaks.** Each channel can show its own card (logo, name, what's next) before programmes, and take short breaks during long ones (Light or Classic TV). Breaks fall after the intro when the episode has one. All of it is off until you turn it on in Look & health.",
+        "**Filler you choose.** Pick which filler folders a channel uses, and add trailers from your preroll folder. With filler off, the channel shows an up-next card instead.",
+        "**Who watches, and who can.** A Viewing card on Look & health shows who watches a channel, when, how many stay for the next programme, and what's most watched. You can also limit a channel to chosen members; everyone else no longer sees it.",
+        "**Logos everywhere.** Channels without an uploaded logo get one drawn for them, so the guide and the Apple apps always show a logo."
+      ],
+      "sections": [
+        {
+          "title": "Added",
+          "bullets": [
+            "Look & health → Between programmes: Station IDs (each programme or once an hour), Filler (folders, trailers), Breaks (None, Light, Classic TV). Look & health → Who can watch and Viewing.",
+            "Tune answers carry the part of the airing: a station ID (`ident`), a break (`break`), or the programme with `cut_at` when a break comes later. Older players play straight through.",
+            "`GET /api/live-studio/logos/{id}?size=`: the uploaded logo, or the auto logo as a PNG (64–512 px).",
+            "`GET /api/admin/live-studio/channels/{id}/insights` (owner): viewing for the last 30 days.",
+            "`capabilities.live_studio = 1` and `features.live_studio` on `GET /api/features`; client contract in `docs/LIVE_STUDIO_API.md`.",
+            "Migration 95: each airing's layout (station ID and breaks).",
+            "Migration 96: `live_tunes`, one row per member and airing tuned in to, kept 90 days and erased with a member's activity."
+          ]
+        },
+        {
+          "title": "Changed",
+          "bullets": [
+            "A channel limited to chosen members leaves other members' guide, on-now and notifications; its tune, stream, captions, why and logo routes answer 404 for them. Owners see every channel.",
+            "The image now includes Pillow (auto logos)."
+          ]
+        },
+        {
+          "title": "Verification",
+          "bullets": [
+            "CI green on #559 (#555–#558 landed with it); QA on `:8792`."
+          ]
+        }
+      ]
+    },
     {
       "version": "1.56.0",
       "date": "2026-12-18",
