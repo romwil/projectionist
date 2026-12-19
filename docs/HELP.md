@@ -1065,6 +1065,22 @@ Live turns your library into always-on channels that household members watch in 
 
 While a Live job is running, a sticky rail says what is working and other mutating Live buttons stay off — you can still refresh status, switch tabs, and edit forms.
 
+### Live Studio (owners)
+
+With **Live Studio** on (Admin → Live), each channel has a Studio page: **Pool**, **Schedule**, **Programme** and **Look & health**. Clients read the contract in [LIVE_STUDIO_API.md](LIVE_STUDIO_API.md).
+
+**Between programmes** (Look & health), all off until you turn them on:
+
+- **Station IDs.** The channel's card (logo or initials, name, what's next) for 5 seconds before each programme, or once an hour.
+- **Filler.** The filler folders this channel uses, and **Trailers** from your preroll folder. With Filler off, gaps show an up-next card.
+- **Breaks.** **Light** (about one a half hour, a minute long, programmes of 20 minutes or more) or **Classic TV** (about every 9 minutes, two minutes long). No break in the first or last 3 minutes; the first falls after the intro when the episode has one. Changes apply to airings built after them; **Rebuild** to apply them now.
+
+**Who can watch.** **Everyone**, or **Chosen members**. A member who isn't chosen doesn't see the channel in the guide and gets no notes about its specials. Owners always see every channel; youth members also need a youth-safe channel.
+
+**Viewing.** For the last 30 days: who watched, at what hours, how many stayed for the next programme, which part of the day loses the most viewers, and the most-watched programmes. It counts each member's first tune into a programme, kept 90 days ([PRIVACY.md](PRIVACY.md)).
+
+**Logos.** A channel without an uploaded logo gets one drawn for it, so the guide and the Apple apps always show a logo.
+
 ### Antenna (owners)
 
 **Admin → Live → Antenna** connects a network tuner so its broadcast channels play in Live. Turn on **Antenna channels** in Admin → Live first; the **Antenna** tab appears. Nothing records, and nothing leaves your network unless you turn on one of the outside services below.
