@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from projectionist.config_store import Settings
@@ -167,12 +167,55 @@ class PlaybackStopPayload(BaseModel):
     duration_ms: Optional[int] = Field(default=None, ge=0)
 
 
+def _native_on() -> bool:
+    from projectionist.playback.routes import native_play_on
+
+    return native_play_on(_settings())
+
+
+def _native(session_id: str, user) -> Optional[tuple[Any, Any]]:
+    """Native Play shim: ``(service, session)`` when ``session_id`` is a native session."""
+    from projectionist.playback.routes import get_service, native_session_id
+
+    if not native_session_id(session_id):
+        return None
+    service = get_service()
+    return service, service.load_owned(session_id, user)
+
+
 @router.post("/api/library/playback/start")
 def library_playback_start(
     payload: PlaybackStartPayload,
     user=Depends(get_current_user_dep),
 ) -> Dict[str, Any]:
-    """Start a Plex universal HLS session for a movie or episode (show keys resolve)."""
+    """Start a Plex universal HLS session for a movie or episode (show keys resolve).
+
+    With ``features.native_play`` on, this opens a native session instead (the
+    shim for clients that still call the library path). ``stream_url`` is its master.
+    """
+    if _native_on():
+        from types import SimpleNamespace
+
+        from projectionist.playback.routes import get_service
+
+        try:
+            key = validate_rating_key(payload.rating_key)
+        except PlaybackError as error:
+            _raise_playback(error, "Could not start playback")
+            raise
+        body = get_service().open(
+            SimpleNamespace(
+                rating_key=key,
+                start_over=bool(payload.start_over),
+                offset_ms=None,
+                profile=payload.profile if isinstance(payload.profile, dict) else None,
+                client="web",
+                preroll=False,
+            ),
+            user,
+        )
+        _record_play_start(key, payload.rec, user)
+        return body
     try:
         key = validate_rating_key(payload.rating_key)
         session = start_playback(
@@ -209,6 +252,10 @@ def library_playback_seek(
     user=Depends(get_current_user_dep),
 ) -> Dict[str, Any]:
     """Restart the Plex transcode at ``offset_ms`` (large VOD jumps)."""
+    native = _native(session_id, user)
+    if native is not None:
+        service, owned = native
+        return service.seek(owned, int(payload.offset_ms or 0))
     try:
         session = get_session(validate_session_id(session_id), user_id=_user_id(user))
         return seek_playback(session, int(payload.offset_ms or 0), db=_db())
@@ -227,6 +274,10 @@ def library_playback_subtitles(
     user=Depends(get_current_user_dep),
 ) -> Dict[str, Any]:
     """Restart the transcode with a last-resort Plex burn-in stream, or Off."""
+    native = _native(session_id, user)
+    if native is not None:
+        service, owned = native
+        return service.set_subtitles(owned, payload.subtitle_stream_id)
     try:
         session = get_session(validate_session_id(session_id), user_id=_user_id(user))
         return seek_playback(
@@ -250,6 +301,10 @@ def library_playback_quality(
     user=Depends(get_current_user_dep),
 ) -> Dict[str, Any]:
     """Restart the Plex transcode at ``offset_ms`` with a chosen quality ceiling."""
+    native = _native(session_id, user)
+    if native is not None:
+        service, owned = native
+        return service.set_quality(owned, payload.quality, int(payload.offset_ms or 0))
     try:
         session = get_session(validate_session_id(session_id), user_id=_user_id(user))
         return change_playback_quality(
@@ -273,6 +328,10 @@ def library_playback_audio(
     user=Depends(get_current_user_dep),
 ) -> Dict[str, Any]:
     """Switch the Plex audio track and restart the universal session at ``offset_ms``."""
+    native = _native(session_id, user)
+    if native is not None:
+        service, owned = native
+        return service.set_audio(owned, payload.audio_stream_id, int(payload.offset_ms or 0))
     try:
         session = get_session(validate_session_id(session_id), user_id=_user_id(user))
         return switch_playback_audio(
@@ -296,6 +355,10 @@ def library_playback_progress(
     user=Depends(get_current_user_dep),
 ) -> Dict[str, Any]:
     """Throttled Plex timeline + local ``view_offset_ms``. No now-watching feed."""
+    native = _native(session_id, user)
+    if native is not None:
+        service, owned = native
+        return service.progress(owned, time_ms=int(payload.time_ms or 0), duration_ms=int(payload.duration_ms or 0), state=str(payload.state or "playing"), background=None)
     try:
         session = get_session(validate_session_id(session_id), user_id=_user_id(user))
         return report_progress(
@@ -321,6 +384,10 @@ def library_playback_stop(
 ) -> Dict[str, Any]:
     """Stop the Plex transcode and write a final timeline."""
     body = payload or PlaybackStopPayload()
+    native = _native(session_id, user)
+    if native is not None:
+        service, owned = native
+        return service.stop(owned, time_ms=body.time_ms)
     try:
         session = get_session(validate_session_id(session_id), user_id=_user_id(user))
         return stop_playback(
@@ -339,6 +406,10 @@ def library_playback_stop(
 
 @router.post("/api/library/playback/{session_id}/ping")
 def library_playback_ping(session_id: str, user=Depends(get_current_user_dep)) -> Dict[str, Any]:
+    native = _native(session_id, user)
+    if native is not None:
+        service, owned = native
+        return service.ping(owned)
     try:
         session = get_session(validate_session_id(session_id), user_id=_user_id(user))
     except PlaybackError as error:
@@ -355,6 +426,9 @@ def library_playback_master(
     user=Depends(get_current_user_dep),
 ):
     """Auth’d HLS master playlist (session cookie; no PMS leak)."""
+    native = _native(session_id, user)
+    if native is not None:
+        return RedirectResponse(native[1].master_url(), status_code=307)
     return _playback_stream_response(session_id, "index.m3u8", user=user)
 
 
@@ -365,6 +439,10 @@ def library_playback_path(
     user=Depends(get_current_user_dep),
 ):
     """Auth’d HLS media playlist / segment proxy."""
+    native = _native(session_id, user)
+    if native is not None:
+        # The master redirect moves the player to the native URLs; nothing else lives here.
+        raise HTTPException(status_code=404, detail="Not Found")
     return _playback_stream_response(session_id, path, user=user)
 
 

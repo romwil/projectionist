@@ -273,7 +273,7 @@ def register_setup_routes(app):
         preserve_mcp_remote(payload, existing, merged)
         # Live Antenna's switch is owned by Admin → Live; a save that leaves it out keeps it.
         _features_sent = getattr(getattr(payload, "features", None), "model_fields_set", set()) or set()
-        for _owned_flag in ("live_ota_enabled", "live_studio"):
+        for _owned_flag in ("live_ota_enabled", "live_studio", "native_play"):
             if _owned_flag not in _features_sent and isinstance(merged.get("features"), dict):
                 merged["features"][_owned_flag] = bool(
                     getattr(existing.features, _owned_flag, False)

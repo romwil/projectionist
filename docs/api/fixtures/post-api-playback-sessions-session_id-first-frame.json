@@ -1,0 +1,14 @@
+{
+  "body": {
+    "arrived": true,
+    "ok": true,
+    "profile": "reported",
+    "rating_key": "movie-1",
+    "stored": false
+  },
+  "content_type": "application/json",
+  "example_path": "/api/playback/sessions/00000000-0000-4000-8000-000000000001/first-frame",
+  "method": "POST",
+  "path": "/api/playback/sessions/{session_id}/first-frame",
+  "status": 200
+}

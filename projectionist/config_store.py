@@ -521,6 +521,9 @@ class FeatureFlags:
     # Live Studio (phase 1): channels read their programme from SQLite airings.
     # Off: the looping live_lineup.json engine stays in charge.
     live_studio: bool = False
+    # Native Play (phase 1): one PlaybackSession with copy, file and Plex backends.
+    # Off: the engine and library playback paths stay exactly as they are.
+    native_play: bool = False
 
 
 @dataclass

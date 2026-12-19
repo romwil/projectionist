@@ -1,0 +1,11 @@
+{
+  "body": {
+    "ok": true,
+    "state": "playing"
+  },
+  "content_type": "application/json",
+  "example_path": "/api/playback/sessions/00000000-0000-4000-8000-000000000001/ping",
+  "method": "POST",
+  "path": "/api/playback/sessions/{session_id}/ping",
+  "status": 200
+}

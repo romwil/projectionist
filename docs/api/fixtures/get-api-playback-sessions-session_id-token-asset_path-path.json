@@ -1,0 +1,8 @@
+{
+  "body_text": "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\",NAME=\"eng\",DEFAULT=YES,AUTOSELECT=YES,LANGUAGE=\"eng\",CHANNELS=\"6\"\n#EXT-X-STREAM-INF:BANDWIDTH=10000000,AVERAGE-BANDWIDTH=8000000,CODECS=\"hvc1.2.4.L120.B0,ec-3\",RESOLUTION=1920x1080,VIDEO-RANGE=SDR,AUDIO=\"aud\"\ne1/media.m3u8\n",
+  "content_type": "application/vnd.apple.mpegurl",
+  "example_path": "/api/playback/sessions/00000000-0000-4000-8000-000000000001/native-fixture-token/master.m3u8",
+  "method": "GET",
+  "path": "/api/playback/sessions/{session_id}/{token}/{asset_path:path}",
+  "status": 200
+}

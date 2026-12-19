@@ -327,6 +327,31 @@
         "title": "DecideJoinPayload",
         "type": "object"
       },
+      "EngineAudioPayload": {
+        "properties": {
+          "audio_stream_id": {
+            "default": "",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Audio Stream Id",
+            "type": "string"
+          }
+        },
+        "title": "EngineAudioPayload",
+        "type": "object"
+      },
+      "FirstFrameBody": {
+        "description": "Whether the try showed a picture. Clients that cannot say yet may omit the call.",
+        "properties": {
+          "arrived": {
+            "default": false,
+            "title": "Arrived",
+            "type": "boolean"
+          }
+        },
+        "title": "FirstFrameBody",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -958,6 +983,30 @@
         "title": "PlaybackPrefsPayload",
         "type": "object"
       },
+      "PlaybackProgressBody": {
+        "properties": {
+          "duration_ms": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "state": {
+            "default": "playing",
+            "maxLength": 16,
+            "title": "State",
+            "type": "string"
+          },
+          "time_ms": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Time Ms",
+            "type": "integer"
+          }
+        },
+        "title": "PlaybackProgressBody",
+        "type": "object"
+      },
       "PlaybackProgressPayload": {
         "properties": {
           "duration_ms": {
@@ -979,6 +1028,41 @@
           }
         },
         "title": "PlaybackProgressPayload",
+        "type": "object"
+      },
+      "PlaybackQualityBody": {
+        "properties": {
+          "offset_ms": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offset Ms"
+          },
+          "offset_sec": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offset Sec"
+          },
+          "quality": {
+            "default": "original",
+            "title": "Quality",
+            "type": "string"
+          }
+        },
+        "title": "PlaybackQualityBody",
         "type": "object"
       },
       "PlaybackQualityPayload": {
@@ -1008,6 +1092,52 @@
           }
         },
         "title": "PlaybackSeekPayload",
+        "type": "object"
+      },
+      "PlaybackSessionPayload": {
+        "properties": {
+          "client": {
+            "default": "",
+            "title": "Client",
+            "type": "string"
+          },
+          "engine_opt_in": {
+            "default": false,
+            "title": "Engine Opt In",
+            "type": "boolean"
+          },
+          "offset_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offset Ms"
+          },
+          "preroll": {
+            "default": false,
+            "title": "Preroll",
+            "type": "boolean"
+          },
+          "profile": {
+            "default": "apple-tv-4k-3",
+            "title": "Profile"
+          },
+          "rating_key": {
+            "default": "",
+            "title": "Rating Key",
+            "type": "string"
+          },
+          "start_over": {
+            "default": false,
+            "title": "Start Over",
+            "type": "boolean"
+          }
+        },
+        "title": "PlaybackSessionPayload",
         "type": "object"
       },
       "PlaybackStartPayload": {
@@ -1206,6 +1336,48 @@
           }
         },
         "title": "PlexPinStartPayload",
+        "type": "object"
+      },
+      "SeekBody": {
+        "properties": {
+          "position_ms": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Position Ms",
+            "type": "integer"
+          }
+        },
+        "title": "SeekBody",
+        "type": "object"
+      },
+      "StopSessionBody": {
+        "properties": {
+          "reason": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "title": "StopSessionBody",
+        "type": "object"
+      },
+      "SubtitlesBody": {
+        "properties": {
+          "subtitle_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle Id"
+          }
+        },
+        "title": "SubtitlesBody",
         "type": "object"
       },
       "UpdateSessionPayload": {
@@ -2402,7 +2574,7 @@
     },
     "/api/library/playback/start": {
       "post": {
-        "description": "Start a Plex universal HLS session for a movie or episode (show keys resolve).",
+        "description": "Start a Plex universal HLS session for a movie or episode (show keys resolve).\n\nWith ``features.native_play`` on, this opens a native session instead (the\nshim for clients that still call the library path). ``stream_url`` is its master.",
         "operationId": "library_playback_start_api_library_playback_start_post",
         "requestBody": {
           "content": {
@@ -3951,6 +4123,652 @@
         "tags": [
           "client",
           "playback-log"
+        ]
+      }
+    },
+    "/api/playback/sessions": {
+      "post": {
+        "description": "Open an engine session. Remux, direct, and audio-only plans get a token URL.\n\nA client that does not set ``engine_opt_in`` gets the library path. No probe,\nno remux, and no playlist URL.",
+        "operationId": "open_playback_session_api_playback_sessions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaybackSessionPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Open Playback Session Api Playback Sessions Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Open Playback Session",
+        "tags": [
+          "client",
+          "playback-engine"
+        ]
+      }
+    },
+    "/api/playback/sessions/{session_id}": {
+      "get": {
+        "operationId": "read_playback_session_api_playback_sessions__session_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "handoff",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Handoff",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Read Playback Session Api Playback Sessions  Session Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Playback Session",
+        "tags": [
+          "client",
+          "playback-engine"
+        ]
+      }
+    },
+    "/api/playback/sessions/{session_id}/audio": {
+      "post": {
+        "description": "Select an engine audio track and start on-demand transcoding when needed.",
+        "operationId": "select_playback_session_audio_api_playback_sessions__session_id__audio_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EngineAudioPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Select Playback Session Audio Api Playback Sessions  Session Id  Audio Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Select Playback Session Audio",
+        "tags": [
+          "client",
+          "playback-engine"
+        ]
+      }
+    },
+    "/api/playback/sessions/{session_id}/first-frame": {
+      "post": {
+        "description": "Remember whether a try showed a picture. Other plans are not stored.\n\nThe title and profile come from the session, so a client cannot write a\ndifferent pair. A client that cannot report yet may omit the call.",
+        "operationId": "record_playback_first_frame_api_playback_sessions__session_id__first_frame_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FirstFrameBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Record Playback First Frame Api Playback Sessions  Session Id  First Frame Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Record Playback First Frame",
+        "tags": [
+          "client",
+          "playback-engine"
+        ]
+      }
+    },
+    "/api/playback/sessions/{session_id}/ping": {
+      "post": {
+        "operationId": "native_ping_api_playback_sessions__session_id__ping_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Native Ping Api Playback Sessions  Session Id  Ping Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Native Ping",
+        "tags": [
+          "client",
+          "playback-session"
+        ]
+      }
+    },
+    "/api/playback/sessions/{session_id}/progress": {
+      "post": {
+        "description": "Write Continue Watching for an engine session. Does not touch a Plex transcode.",
+        "operationId": "playback_session_progress_api_playback_sessions__session_id__progress_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaybackProgressBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Playback Session Progress Api Playback Sessions  Session Id  Progress Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Playback Session Progress",
+        "tags": [
+          "client",
+          "playback-engine"
+        ]
+      }
+    },
+    "/api/playback/sessions/{session_id}/quality": {
+      "post": {
+        "description": "Switch an engine session's quality ceiling (or back to Original) at the current offset.",
+        "operationId": "switch_playback_session_quality_api_playback_sessions__session_id__quality_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaybackQualityBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Switch Playback Session Quality Api Playback Sessions  Session Id  Quality Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Switch Playback Session Quality",
+        "tags": [
+          "client",
+          "playback-engine"
+        ]
+      }
+    },
+    "/api/playback/sessions/{session_id}/seek": {
+      "post": {
+        "operationId": "native_seek_api_playback_sessions__session_id__seek_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeekBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Native Seek Api Playback Sessions  Session Id  Seek Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Native Seek",
+        "tags": [
+          "client",
+          "playback-session"
+        ]
+      }
+    },
+    "/api/playback/sessions/{session_id}/stats": {
+      "get": {
+        "operationId": "native_stats_api_playback_sessions__session_id__stats_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Native Stats Api Playback Sessions  Session Id  Stats Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Native Stats",
+        "tags": [
+          "client",
+          "playback-session"
+        ]
+      }
+    },
+    "/api/playback/sessions/{session_id}/stop": {
+      "post": {
+        "operationId": "close_playback_session_api_playback_sessions__session_id__stop_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/StopSessionBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Close Playback Session Api Playback Sessions  Session Id  Stop Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Close Playback Session",
+        "tags": [
+          "client",
+          "playback-engine"
+        ]
+      }
+    },
+    "/api/playback/sessions/{session_id}/subtitles": {
+      "post": {
+        "operationId": "native_subtitles_api_playback_sessions__session_id__subtitles_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubtitlesBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Native Subtitles Api Playback Sessions  Session Id  Subtitles Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Native Subtitles",
+        "tags": [
+          "client",
+          "playback-session"
+        ]
+      }
+    },
+    "/api/playback/sessions/{session_id}/{token}/{asset_path}": {
+      "get": {
+        "description": "Playlist and segments. The token in the path is the credential.",
+        "operationId": "playback_session_media_api_playback_sessions__session_id___token___asset_path__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "asset_path",
+            "required": true,
+            "schema": {
+              "title": "Asset Path",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Playback Session Media",
+        "tags": [
+          "client",
+          "playback-engine"
         ]
       }
     },

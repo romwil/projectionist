@@ -121,6 +121,21 @@
   },
   {
     "method": "GET",
+    "path": "/api/playback/sessions/{session_id}",
+    "file": "get-api-playback-sessions-session_id.json"
+  },
+  {
+    "method": "GET",
+    "path": "/api/playback/sessions/{session_id}/stats",
+    "file": "get-api-playback-sessions-session_id-stats.json"
+  },
+  {
+    "method": "GET",
+    "path": "/api/playback/sessions/{session_id}/{token}/{asset_path:path}",
+    "file": "get-api-playback-sessions-session_id-token-asset_path-path.json"
+  },
+  {
+    "method": "GET",
     "path": "/api/playback/warmup-lines",
     "file": "get-api-playback-warmup-lines.json"
   },
@@ -268,6 +283,51 @@
     "method": "POST",
     "path": "/api/playback/events",
     "file": "post-api-playback-events.json"
+  },
+  {
+    "method": "POST",
+    "path": "/api/playback/sessions",
+    "file": "post-api-playback-sessions.json"
+  },
+  {
+    "method": "POST",
+    "path": "/api/playback/sessions/{session_id}/audio",
+    "file": "post-api-playback-sessions-session_id-audio.json"
+  },
+  {
+    "method": "POST",
+    "path": "/api/playback/sessions/{session_id}/first-frame",
+    "file": "post-api-playback-sessions-session_id-first-frame.json"
+  },
+  {
+    "method": "POST",
+    "path": "/api/playback/sessions/{session_id}/ping",
+    "file": "post-api-playback-sessions-session_id-ping.json"
+  },
+  {
+    "method": "POST",
+    "path": "/api/playback/sessions/{session_id}/progress",
+    "file": "post-api-playback-sessions-session_id-progress.json"
+  },
+  {
+    "method": "POST",
+    "path": "/api/playback/sessions/{session_id}/quality",
+    "file": "post-api-playback-sessions-session_id-quality.json"
+  },
+  {
+    "method": "POST",
+    "path": "/api/playback/sessions/{session_id}/seek",
+    "file": "post-api-playback-sessions-session_id-seek.json"
+  },
+  {
+    "method": "POST",
+    "path": "/api/playback/sessions/{session_id}/stop",
+    "file": "post-api-playback-sessions-session_id-stop.json"
+  },
+  {
+    "method": "POST",
+    "path": "/api/playback/sessions/{session_id}/subtitles",
+    "file": "post-api-playback-sessions-session_id-subtitles.json"
   },
   {
     "method": "POST",

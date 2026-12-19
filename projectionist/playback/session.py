@@ -338,7 +338,17 @@ class SessionRuntime:
             note = getattr(live.backend, "note_position", None)
             if callable(note):
                 note(session.position_ms)
-            started = live.backend.set_quality(session.quality)
+            try:
+                started = live.backend.set_quality(session.quality)
+            except ValueError as error:
+                # A copy, or a 4K/HDR file, cannot make that quality here: the next step can.
+                logger.info("quality %s not on %s: %s", session.quality, session.id, error)
+                previous = session.step
+                self._drop(session)
+                self._start_from(
+                    session, session.step_index + 1, session.position_ms, reason="quality_unavailable", previous=previous
+                )
+                return session
             self._add_run(session, started)
             return session
 

@@ -257,6 +257,9 @@ class PlaybackSessionPayload(BaseModel):
     engine_opt_in: bool = False
     # The client is about to play a preroll. Preparation starts with this post.
     preroll: bool = False
+    # Native Play: which client opened the session (web, appletv, iphone, ipad, mac).
+    # Read only while features.native_play is on.
+    client: str = ""
 
 
 class PlaybackProgressBody(BaseModel):
@@ -309,6 +312,11 @@ def open_playback_session(
         key = validate_rating_key(payload.rating_key)
     except PlaybackError as error:
         raise HTTPException(status_code=error.status_code, detail=error.message) from error
+    from projectionist.playback.routes import get_service, native_play_on
+
+    if native_play_on(_settings()):
+        # Native Play: one session for every client; engine_opt_in no longer decides.
+        return get_service().open(payload, user)
     if not payload.engine_opt_in:
         return declined_engine_session(key)
     household_on = bool(
@@ -545,6 +553,12 @@ def read_playback_session(
 ) -> dict[str, Any]:
     from projectionist.engine.session import get_engine_session
 
+    from projectionist.playback.routes import get_service, native_session_id
+
+    if native_session_id(session_id):
+        native = get_service()
+        owned = native.load_owned(session_id, user)
+        return native.body(owned)
     try:
         session = get_engine_session(session_id, user_id=str(getattr(user, "id", "") or ""))
     except PlaybackError as error:
@@ -581,6 +595,18 @@ def playback_session_progress(
     from projectionist.engine.session import get_engine_session, note_playback_progress
     from projectionist.library.playback import update_local_view_offset
 
+    from projectionist.playback.routes import get_service, native_session_id
+
+    if native_session_id(session_id):
+        native = get_service()
+        owned = native.load_owned(session_id, user)
+        return native.progress(
+            owned,
+            time_ms=int(payload.time_ms),
+            duration_ms=int(payload.duration_ms),
+            state=payload.state,
+            background=background_tasks,
+        )
     try:
         session = get_engine_session(session_id, user_id=str(getattr(user, "id", "") or ""))
     except PlaybackError as error:
@@ -620,6 +646,12 @@ def record_playback_first_frame(
     different pair. A client that cannot report yet may omit the call.
     """
     from projectionist.engine.session import get_engine_session
+    from projectionist.playback.routes import get_service, native_session_id
+
+    if native_session_id(session_id):
+        native = get_service()
+        owned = native.load_owned(session_id, user)
+        return native.first_frame(owned, bool(payload.arrived))
     from projectionist.engine.tries import record_first_frame
 
     try:
@@ -667,6 +699,12 @@ def select_playback_session_audio(
     """Select an engine audio track and start on-demand transcoding when needed."""
     from projectionist.engine.session import get_engine_session, select_engine_audio
 
+    from projectionist.playback.routes import get_service, native_session_id
+
+    if native_session_id(session_id):
+        native = get_service()
+        owned = native.load_owned(session_id, user)
+        return native.set_audio(owned, payload.audio_stream_id, None)
     try:
         session = get_engine_session(session_id, user_id=str(getattr(user, "id", "") or ""))
         return select_engine_audio(session, payload.audio_stream_id)
@@ -689,6 +727,12 @@ def close_playback_session(
 ) -> dict[str, Any]:
     from projectionist.engine.session import get_engine_session, stop_engine_session
 
+    from projectionist.playback.routes import get_service, native_session_id
+
+    if native_session_id(session_id):
+        native = get_service()
+        owned = native.load_owned(session_id, user)
+        return native.stop(owned, background=background_tasks)
     try:
         session = get_engine_session(session_id, user_id=str(getattr(user, "id", "") or ""))
     except PlaybackError as error:
@@ -730,6 +774,18 @@ def switch_playback_session_quality(
         switch_engine_session_quality,
     )
 
+    from projectionist.playback.routes import get_service, native_session_id
+
+    if native_session_id(session_id):
+        native = get_service()
+        owned = native.load_owned(session_id, user)
+        if payload.offset_ms is not None:
+            native_offset: Optional[int] = int(payload.offset_ms)
+        elif payload.offset_sec is not None:
+            native_offset = max(0, int(round(float(payload.offset_sec) * 1000)))
+        else:
+            native_offset = None
+        return native.set_quality(owned, payload.quality, native_offset)
     try:
         session = get_engine_session(session_id, user_id=str(getattr(user, "id", "") or ""))
         if payload.offset_ms is not None:
@@ -758,7 +814,10 @@ def playback_session_media(session_id: str, token: str, asset_path: str):
         resolve_session_file,
         session_for_token,
     )
+    from projectionist.playback.routes import media_response, native_session_id
 
+    if native_session_id(session_id):
+        return media_response(session_id, token, asset_path)
     try:
         session = session_for_token(session_id, token)
         note_session_media(session, asset_path)
@@ -1192,6 +1251,11 @@ def _resolve_thumbs_session(session_id: str, user: Any) -> tuple[str, str, str]:
     except PlaybackError as error:
         raise HTTPException(status_code=error.status_code, detail=error.message) from error
 
+    from projectionist.playback.routes import get_service, native_session_id
+
+    if native_session_id(sid):
+        native = get_service().load_owned(sid, user)
+        return (str(native.rating_key), "", "")
     uid = str(getattr(user, "id", "") or "")
     try:
         plex_session = get_session(sid, user_id=uid)
@@ -1302,3 +1366,6 @@ def register_engine_routes(
     _db_factory = db_factory
     _data_dir = Path(data_dir)
     app.include_router(router)
+    from projectionist.playback.routes import router as native_router
+
+    app.include_router(native_router)

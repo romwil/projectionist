@@ -118,6 +118,12 @@ class FileBackend(RunBackend):
         return Path(str(self.asset.local_path))
 
     # --- Backend -----------------------------------------------------------
+    def configure(self, *, quality: str = ORIGINAL_QUALITY, audio_id: Optional[str] = None) -> None:
+        super().configure(quality=quality, audio_id=audio_id)
+        if self.quality != ORIGINAL_QUALITY:
+            guard_software_transcode(self.asset)
+            self.plan = "transcode"
+
     def set_quality(self, step: str):
         wanted = str(step or ORIGINAL_QUALITY)
         if wanted != ORIGINAL_QUALITY:
@@ -236,6 +242,11 @@ class CopyBackend(FileBackend):
             anchor_probe=anchor_probe,
             clock=clock,
         )
+
+    def configure(self, *, quality: str = ORIGINAL_QUALITY, audio_id: Optional[str] = None) -> None:
+        if str(quality or ORIGINAL_QUALITY) != ORIGINAL_QUALITY:
+            raise ValueError("a copy plays at its own quality")
+        super().configure(quality=quality, audio_id=audio_id)
 
     def set_quality(self, step: str):
         # A copy is already the cheap tier. A lower quality is the next step's job.

@@ -208,6 +208,11 @@ class RunBackend:
         self.quality = str(step or "original")
         return self.start(self._position_ms)
 
+    def configure(self, *, quality: str = "original", audio_id: Optional[str] = None) -> None:
+        """Set quality and audio before the first start (a new step inherits the session's choice)."""
+        self.quality = str(quality or "original")
+        self.audio_id = str(audio_id or "") or None
+
     def note_position(self, at_ms: int) -> None:
         """Where the player is now, so a quality change restarts there."""
         self._position_ms = max(0, int(at_ms))

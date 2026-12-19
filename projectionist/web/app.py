@@ -414,6 +414,10 @@ async def lifespan(_app: FastAPI):
     register_continue_watching_candidate(_queue_continue_watching_captions)
     logger.info("Startup: idle task scheduler ready (%d tasks)", len(idle_scheduler._definitions))
 
+    from projectionist.playback.routes import boot_native_play
+
+    boot_native_play()
+
     logger.info("Startup: starting watch live-session poller…")
     live_session_poller = LiveSessionPoller(
         db_factory=lambda: manager.db,
@@ -830,6 +834,7 @@ class FeatureFlagsPayload(BaseModel):
     live_channels_enabled: bool = False
     live_ota_enabled: bool = False
     live_studio: bool = False
+    native_play: bool = False
     household_profile: str = "private"
     trust_proxy_headers: bool = False
     access_requests_enabled: bool = True
@@ -1442,7 +1447,7 @@ def _with_client_contract(payload: Dict[str, Any]) -> Dict[str, Any]:
     from projectionist.web.capabilities import API_CONTRACT, client_capabilities
 
     payload["api_contract"] = API_CONTRACT
-    payload["capabilities"] = client_capabilities()
+    payload["capabilities"] = client_capabilities(_settings())
     return payload
 
 
