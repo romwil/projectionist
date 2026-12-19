@@ -311,8 +311,11 @@ def _size(value: Any) -> int:
     return number if number > 0 else 0
 
 
-def remember_copy_request(data_dir: Path, rating_key: str) -> list[str]:
-    """Remember one title for the overnight copy pass. Does not start an encode."""
+def remember_copy_request(data_dir: Path, rating_key: str, *, first: bool = False) -> list[str]:
+    """Remember one title for the overnight copy pass. Does not start an encode.
+
+    ``first`` puts it at the front (a title nothing could play right now).
+    """
     key = str(rating_key or "").strip()
     if not key or "/" in key or key in {".", ".."}:
         raise ValueError("rating_key is required")
@@ -320,7 +323,9 @@ def remember_copy_request(data_dir: Path, rating_key: str) -> list[str]:
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / "copy-requests.json"
     keys = load_copy_requests(data_dir)
-    if key not in keys:
+    if first:
+        keys = [key] + [k for k in keys if k != key]
+    elif key not in keys:
         keys.append(key)
     path.write_text(json.dumps({"rating_keys": keys}), encoding="utf-8")
     return keys

@@ -1,0 +1,224 @@
+"""Plex as a backend: today's library transcode, re-muxed into the session's fMP4.
+
+The Plex side is the existing library playback code, unchanged: a fresh
+transcode session per seek (``seek_playback``), ``offset=0`` on a fresh start
+or Start over, the pause keep-alive (``ping_plex_session``), audio and quality
+switches, and stop. Plex answers with MPEG-TS HLS. hls.js cannot cross from
+TS to fMP4 (Task 7 spike), so our ffmpeg reads Plex's media playlist and
+re-muxes it (``-c copy``, no re-encode) into fMP4 with timestamps from zero,
+the same shape every other backend serves.
+
+The member's Plex token stays on the server: it goes to ffmpeg as a request
+header and never appears in a playlist, a segment name or a response.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Any, Callable, Optional
+from urllib.parse import urljoin
+
+from projectionist.playback.backends.base import BackendStart, RunBackend, Spawner
+
+_URI_LINE = re.compile(r"^[^#\s].*$")
+
+# Plex hands us a TS playlist that grows; read it as live and keep the output an EVENT playlist.
+_HLS_OUT = [
+    "-f",
+    "hls",
+    "-hls_time",
+    "4",
+    "-hls_playlist_type",
+    "event",
+    "-hls_segment_type",
+    "fmp4",
+    "-hls_fmp4_init_filename",
+    "init.mp4",
+    "-hls_segment_filename",
+    "seg_%04d.m4s",
+    "stream.m3u8",
+]
+
+
+def variant_url(master_body: bytes | str, master_url: str) -> str:
+    """The first variant (media playlist) URL in a Plex master playlist, absolute."""
+    text = master_body.decode("utf-8", "replace") if isinstance(master_body, (bytes, bytearray)) else str(master_body or "")
+    for line in text.splitlines():
+        line = line.strip()
+        if _URI_LINE.match(line):
+            return urljoin(master_url, line)
+    return master_url
+
+
+def header_block(headers: dict[str, str]) -> str:
+    return "".join(f"{key}: {value}\r\n" for key, value in headers.items() if value)
+
+
+def rewrap_command(ffmpeg: str, playlist_url: str, headers: dict[str, str], *, video_codec: str = "") -> list[str]:
+    """Re-mux Plex's TS HLS into fMP4 HLS with zero-based timestamps. Never re-encodes."""
+    command = [
+        ffmpeg,
+        "-nostats",
+        "-loglevel",
+        "error",
+        "-y",
+        "-headers",
+        header_block(headers),
+        "-live_start_index",
+        "0",
+        "-i",
+        playlist_url,
+        "-map",
+        "0:v:0?",
+        "-map",
+        "0:a:0?",
+        "-c",
+        "copy",
+        "-bsf:a",
+        "aac_adtstoasc",
+    ]
+    if video_codec.lower() in {"hevc", "h265"}:
+        command += ["-tag:v", "hvc1"]
+    return command + _HLS_OUT
+
+
+class PlexBackend(RunBackend):
+    kind = "plex"
+
+    def __init__(
+        self,
+        item: dict[str, Any],
+        user: Any,
+        profile: Any,
+        *,
+        quality: str = "original",
+        db: Any = None,
+        settings: Any = None,
+        workdir: Path,
+        ffmpeg: str = "ffmpeg",
+        parent_session_id: str = "",
+        fetch: Optional[Callable[..., Any]] = None,
+        spawner: Optional[Spawner] = None,
+        clock: Any = None,
+    ) -> None:
+        kwargs: dict[str, Any] = {"workdir": workdir, "spawner": spawner}
+        if clock is not None:
+            kwargs["clock"] = clock
+        super().__init__(**kwargs)
+        self.item = dict(item)
+        self.user = user
+        self.profile = profile
+        self.quality = str(quality or "original")
+        self.db = db
+        self.settings = settings
+        self.ffmpeg = ffmpeg
+        self.parent_session_id = parent_session_id
+        self._fetch = fetch
+        self.library: Any = None  # projectionist.library.playback.PlaybackSession
+
+    # --- Plex side (existing library code) ---------------------------------
+    def _open_library(self, at_ms: int) -> None:
+        from projectionist.library.playback import get_session, start_playback
+
+        rating_key = str(self.item.get("rating_key") or "")
+        kwargs: dict[str, Any] = {
+            "rating_key": rating_key,
+            "user": self.user,
+            "profile": self.profile,
+            "parent_session_id": self.parent_session_id or None,
+        }
+        if self._fetch is not None:
+            kwargs["fetch"] = self._fetch
+        if int(at_ms) <= 0:
+            kwargs["start_over"] = True
+        else:
+            kwargs["offset_ms"] = int(at_ms)
+        started = start_playback(self.db, self.settings, **kwargs)
+        self.library = get_session(str(started.get("session_id") or ""), user_id=str(getattr(self.user, "id", "") or ""))
+        if self.quality != "original":
+            self._library_call("change", at_ms)
+
+    def _library_call(self, what: str, at_ms: int) -> None:
+        from projectionist.library.playback import change_playback_quality, seek_playback, switch_playback_audio
+
+        kwargs: dict[str, Any] = {"db": self.db}
+        if self._fetch is not None:
+            kwargs["fetch"] = self._fetch
+        if what == "seek":
+            seek_playback(self.library, int(at_ms), **kwargs)
+        elif what == "change":
+            change_playback_quality(self.library, self.quality, int(at_ms), **kwargs)
+        elif what == "audio":
+            switch_playback_audio(self.library, str(self.audio_id or ""), int(at_ms), **kwargs)
+
+    def _plex_media_url(self) -> str:
+        from projectionist.library.playback import UNIVERSAL_HLS_MASTER
+
+        library = self.library
+        body = getattr(library, "initial_master_body", b"") or b""
+        url = str(getattr(library, "initial_master_url", "") or "")
+        if not url:
+            url = f"{library.plex_base}{UNIVERSAL_HLS_MASTER}"
+        return variant_url(body, url) if body else url
+
+    def _headers(self) -> dict[str, str]:
+        from projectionist.library.playback import plex_identity_headers
+
+        return dict(plex_identity_headers(self.library.token))
+
+    # --- RunBackend ---------------------------------------------------------
+    def start(self, at_ms: int) -> BackendStart:
+        target = max(0, int(at_ms))
+        if self.library is None:
+            self._open_library(target)
+        else:
+            self._library_call("seek", target)
+        return super().start(target)
+
+    def seek(self, at_ms: int) -> BackendStart:
+        return self.start(at_ms)
+
+    def set_quality(self, step: str) -> BackendStart:
+        self.quality = str(step or "original")
+        if self.library is None:
+            return self.start(self._position_ms)
+        self._library_call("change", self._position_ms)
+        return super().start(self._position_ms)
+
+    def set_audio(self, track_id: str) -> None:
+        super().set_audio(track_id)
+        if self.library is not None and self.audio_id:
+            self._library_call("audio", self._position_ms)
+
+    def _argv(self, at_ms: int) -> list[str]:
+        del at_ms  # Plex already started at the position; our ffmpeg only re-muxes.
+        codec = str(getattr(self.library, "video_codec", "") or "") if getattr(self.library, "copy_video", False) else "h264"
+        return rewrap_command(self.ffmpeg, self._plex_media_url(), self._headers(), video_codec=codec)
+
+    def ping(self) -> None:
+        """Keep Plex's transcode alive while the player is paused."""
+        if self.library is None:
+            return
+        from projectionist.library.playback import ping_plex_session
+
+        if self._fetch is not None:
+            ping_plex_session(self.library, fetch=self._fetch)
+        else:
+            ping_plex_session(self.library)
+
+    def stop(self) -> None:
+        super().stop()
+        library, self.library = self.library, None
+        if library is None:
+            return
+        from projectionist.library.playback import PlaybackError, forget_session, stop_playback
+
+        try:
+            kwargs: dict[str, Any] = {}
+            if self._fetch is not None:
+                kwargs["fetch"] = self._fetch
+            stop_playback(self.db, library, **kwargs)
+        except (PlaybackError, OSError):
+            pass
+        forget_session(library.session_id)

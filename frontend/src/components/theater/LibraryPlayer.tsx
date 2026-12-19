@@ -25,7 +25,9 @@ import {
   startLibraryPlayback,
   stopEnginePlayback,
   stopLibraryPlayback,
+  nativePlaybackTransport,
 } from "../../api/client";
+import { openSession } from "../../lib/playbackSession";
 import { offersCopy } from "../../lib/prepareForScreen";
 import {
   chooseWebPlayback,
@@ -1095,6 +1097,8 @@ export default function LibraryPlayer({
       if (engineFallbackRef.current || pictureHoldRef.current) return;
       const current = sessionRef.current;
       if (!current?.engine || !current.session_id) return;
+      // Native Play fails over inside the session; the player never leaves it.
+      if (current.native) return;
       if (!decision?.fallback || !decision.reason) return;
       engineFallbackRef.current = true;
       void noteTryFrame(false);
@@ -1697,6 +1701,14 @@ export default function LibraryPlayer({
               startOver,
               profile: await detectBrowserPlaybackProfile(),
             }),
+          openNative: async () =>
+            (
+              await openSession(
+                key,
+                { startOver, profile: await detectBrowserPlaybackProfile() },
+                nativePlaybackTransport,
+              )
+            ).session,
         });
         sessionRef.current = payload;
         setSession(payload);
@@ -1754,6 +1766,14 @@ export default function LibraryPlayer({
               rec: recRef.current,
               profile: await detectBrowserPlaybackProfile(),
             }),
+          openNative: async () =>
+            (
+              await openSession(
+                key,
+                { startOver: false, profile: await detectBrowserPlaybackProfile() },
+                nativePlaybackTransport,
+              )
+            ).session,
         });
         if (cancelled) {
           try {

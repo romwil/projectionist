@@ -9,6 +9,7 @@ not start that transcode. A file the engine cannot read stays a fallback.
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Mapping
 from typing import Any, Optional
 
@@ -226,6 +227,34 @@ def _ask_source(
     return normalize_source_transcode(offer, reason=reason, source_reason=kind)
 
 
+def _dolby_vision_stream(
+    stream: MediaStream, caps: list[VideoCapability]
+) -> tuple[MediaStream, str, bool]:
+    """The stream the planner should judge, a note for the reason, and whether to block.
+
+    Profiles 5 and 8.1 keep Dolby Vision when the device lists it for that codec.
+    Profile 8.1 and 7 fall back to their HDR10 base layer otherwise (7 always does:
+    no client here plays its enhancement layer). Profile 5 has no HDR10 base, so a
+    device without Dolby Vision cannot show it and the picture is transcoded.
+    """
+    if str(stream.hdr or "").strip().lower() != "dolby-vision":
+        return stream, "", False
+    codec = canonical_codec(stream.codec)
+    device_dv = any(
+        canonical_codec(cap.codec) == codec
+        and any(str(name).strip().lower() == "dolby-vision" for name in cap.hdr)
+        for cap in caps
+    )
+    profile = int(stream.dv_profile or 0)
+    if profile == 7:
+        return dataclasses.replace(stream, hdr="hdr10"), "Dolby Vision 7 plays as HDR10", False
+    if device_dv:
+        return stream, f"Dolby Vision {profile}" if profile else "Dolby Vision", False
+    if profile == 5:
+        return stream, "Dolby Vision 5 needs a Dolby Vision display", True
+    return dataclasses.replace(stream, hdr="hdr10"), "Dolby Vision plays as HDR10", False
+
+
 def plan_playback(
     asset: MediaAsset,
     profile: DeviceProfile,
@@ -235,6 +264,7 @@ def plan_playback(
     ready_copy: Optional[MediaAsset] = None,
     replaced: bool = False,
     quality: str = ORIGINAL_QUALITY,
+    dolby_vision_rule: bool = False,
 ) -> dict[str, object]:
     """Record a plan, the profile answer that chose it, and a reason. Never a file path.
 
@@ -250,6 +280,9 @@ def plan_playback(
     holds ``(rating_key, profile id)`` pairs whose first frame did not arrive.
     Those titles are not tried again.
 
+    ``dolby_vision_rule`` (native sessions only) plans Dolby Vision by its
+    profile: see ``_dolby_vision_stream``. Off, Dolby Vision plans as today.
+
     A title marked replaced is not still above the quality target. When that
     title has a ready copy that direct-plays or remuxes, the plan uses the copy.
     """
@@ -260,6 +293,7 @@ def plan_playback(
             source=source,
             failed_tries=failed_tries,
             ready_copy=ready_copy,
+            dolby_vision_rule=dolby_vision_rule,
         )
         if ready_copy is not None:
             copy_plan = plan_playback(
@@ -267,6 +301,7 @@ def plan_playback(
                 profile,
                 source=source,
                 failed_tries=failed_tries,
+                dolby_vision_rule=dolby_vision_rule,
             )
             if str(copy_plan.get("plan") or "") in {"direct", "remux"}:
                 chosen = dict(copy_plan)
@@ -276,9 +311,13 @@ def plan_playback(
         marked["above_target"] = False
         return marked
     if ready_copy is not None:
-        copy_plan = plan_playback(ready_copy, profile, source=source, failed_tries=failed_tries)
+        copy_plan = plan_playback(
+            ready_copy, profile, source=source, failed_tries=failed_tries, dolby_vision_rule=dolby_vision_rule
+        )
         if str(copy_plan.get("plan") or "") in {"direct", "remux"}:
-            source_plan = plan_playback(asset, profile, source=source, failed_tries=failed_tries)
+            source_plan = plan_playback(
+                asset, profile, source=source, failed_tries=failed_tries, dolby_vision_rule=dolby_vision_rule
+            )
             if str(source_plan.get("plan") or "") == "source-transcode":
                 chosen = dict(copy_plan)
                 chosen["from_copy"] = True
@@ -307,7 +346,16 @@ def plan_playback(
             "profile_answer": {"video": "no video", "audio": ""},
         }
 
-    video_mode, video_text = _video_decision(video, profile.video)
+    dv_note = ""
+    if dolby_vision_rule:
+        judged, dv_note, dv_block = _dolby_vision_stream(video, profile.video)
+        video_mode, video_text = _video_decision(judged, profile.video)
+        if dv_block:
+            video_mode = "block"
+        if dv_note:
+            video_text = f"{video_text}; {dv_note}"
+    else:
+        video_mode, video_text = _video_decision(video, profile.video)
     remembered_miss = video_mode == "try" and (
         (str(asset.rating_key or ""), str(profile.id or "")) in set(failed_tries or ())
     )

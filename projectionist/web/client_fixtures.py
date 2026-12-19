@@ -15,7 +15,7 @@ import os
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 from unittest.mock import patch
 from uuid import UUID
 
@@ -151,6 +151,120 @@ def _weather_service(data_dir: Path):
         return FetchResult(forecast.read_bytes())
 
     return WeatherService(data_dir, fetch=fake_fetch, autostart=False)
+
+
+
+def _record_native_session(client: Any, keep: Callable[..., None], data_dir: Path) -> None:
+    """Native Play routes with the switch on, a canned file backend and a placeholder title.
+
+    The switch goes back off afterwards; every fixture above was recorded with it off.
+    """
+    from projectionist.engine.probe import MediaStream, ProbeResult
+    from projectionist.engine.routes import _db, _settings
+    from projectionist.engine.source import MediaAsset
+    import projectionist.playback.routes as native_routes
+    from tests.playback_helpers import FakeBackend
+
+    media = data_dir / "fixture-film.mkv"
+    media.write_bytes(b"fixture")
+    asset = MediaAsset(
+        rating_key="movie-1",
+        source_path="/media/fixture-film.mkv",
+        local_path=str(media),
+        readable=True,
+        reason="",
+        probe=ProbeResult(
+            container="mkv",
+            format_name="matroska,webm",
+            duration_s=10_200.0,
+            bitrate=8_000_000,
+            size=100,
+            streams=[
+                MediaStream(
+                    index=0, codec_type="video", codec="hevc", profile="Main 10", level="120",
+                    bit_depth=10, bit_depth_known=True, hdr_known=True, width=1920, height=1080,
+                ),
+                MediaStream(index=1, codec_type="audio", codec="eac3", language="eng", channels=6, default=True),
+                MediaStream(index=2, codec_type="audio", codec="aac", language="eng", channels=2, title="Commentary"),
+            ],
+        ),
+    )
+    made: list[Any] = []
+
+    def backend(session: Any, step: Any, context: Any) -> Any:
+        made.append(FakeBackend(step.kind, data_dir / "native-runs" / f"{len(made):03d}"))
+        return made[-1]
+
+    service = native_routes.NativePlayService(
+        db_factory=_db,
+        settings_factory=_settings,
+        data_dir=data_dir,
+        backend_factory=backend,
+        clock=lambda: 1_700_000_000.0,
+        first_segment_wait_s=0.0,
+    )
+    native_routes.set_service(service)
+    profile = {
+        "id": "reported",
+        "containers": ["mp4", "hls-fmp4", "hls-ts"],
+        "video": [
+            {"codec": "hevc", "max_level": "5.1", "hdr": ["hdr10", "dolby-vision"], "bit_depth": 10},
+            {"codec": "h264", "max_level": "5.2"},
+        ],
+        "audio": ["aac", "ac3", "eac3"],
+        "captions": ["webvtt"],
+        "max_channels": 6,
+    }
+    try:
+        with (
+            patch("projectionist.playback.routes.native_play_on", return_value=True),
+            patch("projectionist.playback.session.secrets.token_urlsafe", return_value="native-fixture-token"),
+            patch("projectionist.engine.routes.describe_title", return_value=asset),
+            patch("projectionist.engine.routes.household_media_source", return_value=None),
+            patch("projectionist.library.playback.resolve_episode_markers", return_value={}),
+        ):
+            opened = client.post(
+                "/api/playback/sessions",
+                json={"rating_key": "movie-1", "client": "appletv", "profile": profile},
+            )
+            keep("POST", "/api/playback/sessions", opened)
+            body = opened.json()
+            sid = str(body.get("session_id") or "")
+            base = f"/api/playback/sessions/{sid}"
+            if made:
+                made[-1].produce(4.0, 2)
+            keep("GET", "/api/playback/sessions/{session_id}", client.get(base), example_path=base)
+            master = str(body.get("master_url") or f"{base}/native-fixture-token/master.m3u8")
+            keep(
+                "GET",
+                "/api/playback/sessions/{session_id}/{token}/{asset_path:path}",
+                client.get(master),
+                example_path=master,
+            )
+            for name, payload in (
+                ("seek", {"position_ms": 600_000}),
+                ("quality", {"quality": "720p", "offset_ms": 600_000}),
+                ("audio", {"audio_stream_id": "2"}),
+                ("subtitles", {"subtitle_id": None}),
+                ("progress", {"time_ms": 601_000, "duration_ms": 10_200_000, "state": "playing"}),
+                ("first-frame", {"arrived": True}),
+                ("ping", {}),
+            ):
+                keep(
+                    "POST",
+                    f"/api/playback/sessions/{{session_id}}/{name}",
+                    client.post(f"{base}/{name}", json=payload),
+                    example_path=f"{base}/{name}",
+                )
+            keep("GET", "/api/playback/sessions/{session_id}/stats", client.get(f"{base}/stats"), example_path=f"{base}/stats")
+            keep(
+                "POST",
+                "/api/playback/sessions/{session_id}/stop",
+                client.post(f"{base}/stop", json={}),
+                example_path=f"{base}/stop",
+            )
+    finally:
+        native_routes.set_service(None)
 
 
 def collect_client_fixtures() -> dict[str, dict[str, Any]]:
@@ -649,6 +763,7 @@ def collect_client_fixtures() -> dict[str, dict[str, Any]]:
                 ),
                 example_path=f"/api/library/playback/{session_id}/stop",
             )
+            _record_native_session(client, keep, data_dir)
             keep("GET", "/api/live-channels/on-now", client.get("/api/live-channels/on-now"))
             keep(
                 "GET",

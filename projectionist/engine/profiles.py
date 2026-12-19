@@ -55,6 +55,8 @@ class DeviceProfile:
     max_bitrate_kbps: Optional[int] = None
     # 0 means the client did not say. AAC then stays within a named 5.1 layout.
     max_channels: int = 0
+    # The client that reported this profile (native sessions). Empty for named profiles.
+    client: str = ""
 
     def as_public(self) -> dict[str, Any]:
         return {
@@ -125,8 +127,74 @@ def _int(value: Any) -> int:
         return 0
 
 
-def profile_from_mapping(raw: Mapping[str, Any]) -> DeviceProfile:
-    """The object a client sends. Same fields as a named profile, including bit depth."""
+KNOWN_CLIENTS = ("web", "appletv", "iphone", "ipad", "mac")
+KNOWN_VIDEO_CODECS = frozenset({"h264", "hevc", "av1", "vp9"})
+KNOWN_AUDIO_CODECS = frozenset({"aac", "ac3", "eac3", "opus", "mp3", "flac", "alac", "truehd", "dts"})
+KNOWN_CONTAINERS = frozenset({"mp4", "hls-fmp4", "hls-ts"})
+KNOWN_HDR = frozenset({"hdr10", "hlg", "dolby-vision"})
+KNOWN_CAPTIONS = frozenset({"webvtt", "srt", "cea608"})
+# The highest level each codec defines. A reported level above it is clamped.
+_MAX_LEVEL = {"h264": 6.2, "hevc": 6.2, "av1": 7.3, "vp9": 6.2}
+
+
+class ProfileError(ValueError):
+    """A client profile that names something the server does not know."""
+
+
+def _clamp_level(codec: str, raw: str) -> str:
+    try:
+        value = float(str(raw).strip())
+    except ValueError:
+        if str(raw).strip():
+            raise ProfileError(f"Unknown level {raw!r} for {codec}") from None
+        return ""
+    ceiling = _MAX_LEVEL.get(codec, value)
+    if value <= 0:
+        raise ProfileError(f"Unknown level {raw!r} for {codec}")
+    return f"{min(value, ceiling):g}"
+
+
+def _validate(profile: DeviceProfile, client: str) -> DeviceProfile:
+    if client not in KNOWN_CLIENTS:
+        raise ProfileError(f"Unknown client {client!r}")
+    if not profile.video:
+        raise ProfileError("The profile lists no video codecs")
+    for name in profile.containers:
+        if name not in KNOWN_CONTAINERS:
+            raise ProfileError(f"Unknown container {name!r}")
+    for item in profile.video:
+        item.codec = item.codec.strip().lower()
+        if item.codec not in KNOWN_VIDEO_CODECS:
+            raise ProfileError(f"Unknown video codec {item.codec!r}")
+        item.max_level = _clamp_level(item.codec, item.max_level)
+        item.hdr = [str(name).strip().lower() for name in item.hdr]
+        for name in item.hdr:
+            if name not in KNOWN_HDR:
+                raise ProfileError(f"Unknown HDR format {name!r}")
+        if item.bit_depth not in (0, 8, 10, 12):
+            raise ProfileError(f"Unknown bit depth {item.bit_depth}")
+    profile.audio = [str(name).strip().lower() for name in profile.audio]
+    for name in profile.audio:
+        if name not in KNOWN_AUDIO_CODECS:
+            raise ProfileError(f"Unknown audio codec {name!r}")
+    for name in profile.captions:
+        if name not in KNOWN_CAPTIONS:
+            raise ProfileError(f"Unknown caption format {name!r}")
+    if profile.max_channels < 0 or profile.max_channels > 16:
+        raise ProfileError(f"Unknown channel count {profile.max_channels}")
+    profile.client = client
+    return profile
+
+
+def profile_from_mapping(raw: Mapping[str, Any], *, client: Optional[str] = None) -> DeviceProfile:
+    """The object a client sends. Same fields as a named profile, including bit depth.
+
+    With ``client`` (native sessions), every name must be one the server knows,
+    levels are clamped to the codec's highest level, and the client is recorded.
+    A ``ProfileError`` names the first unknown value. Without it, as before.
+    """
+    if client is not None and not isinstance(raw, Mapping):
+        raise ProfileError("The profile must be an object")
     video: list[VideoCapability] = []
     for item in raw.get("video") or []:
         if not isinstance(item, dict):
@@ -141,7 +209,7 @@ def profile_from_mapping(raw: Mapping[str, Any]) -> DeviceProfile:
         )
     captions = raw.get("captions")
     bitrate = raw.get("max_bitrate_kbps")
-    return DeviceProfile(
+    profile = DeviceProfile(
         id=str(raw.get("id") or "custom"),
         containers=[str(name) for name in (raw.get("containers") or [])],
         video=video,
@@ -150,6 +218,7 @@ def profile_from_mapping(raw: Mapping[str, Any]) -> DeviceProfile:
         max_bitrate_kbps=_int(bitrate) if bitrate not in (None, "") else None,
         max_channels=_int(raw.get("max_channels")),
     )
+    return _validate(profile, client) if client is not None else profile
 
 
 def named_profile(name: str) -> Optional[DeviceProfile]:

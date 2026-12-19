@@ -248,6 +248,13 @@ STORES: Tuple[PersonalStore, ...] = (
         erase="activity",
     ),
     PersonalStore(
+        table="playback_sessions",
+        label="Plays in progress (title, position and device; closed after 2 idle minutes)",
+        match=_direct("user_id"),
+        subject_cols=("user_id",),
+        erase="activity",
+    ),
+    PersonalStore(
         table="live_tunes",
         label="Live channel programmes you tuned in to (for the owner's viewing insights; kept 90 days)",
         match=_direct("user_id"),

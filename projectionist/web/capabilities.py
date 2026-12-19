@@ -10,6 +10,8 @@ signed-in feature flag is the boolean shipped with EXP-006. The capability is
 
 from __future__ import annotations
 
+from typing import Any
+
 # First published contract. Clients branch on this number and on capabilities,
 # never on the server version string.
 API_CONTRACT = 3
@@ -18,9 +20,13 @@ API_CONTRACT = 3
 CACHED_ART_ENABLED = True
 
 
-def client_capabilities() -> dict[str, int]:
-    """Capability names a client may read on every ``GET /api/features``."""
-    return {
+def client_capabilities(settings: Any = None) -> dict[str, int]:
+    """Capability names a client may read on every ``GET /api/features``.
+
+    ``native_play`` is present (``1``) only while ``features.native_play`` is on,
+    so the manifest is unchanged while the switch is off.
+    """
+    capabilities = {
         "device_pairing": 1,
         "device_code": 1,  # 11h browser sign-in with a short code and /link approval
         "throw": 1,
@@ -52,3 +58,9 @@ def client_capabilities() -> dict[str, int]:
         # PNG channel logos. features.live_studio says whether the household turned it on.
         "live_studio": 1,
     }
+    features = getattr(settings, "features", None)
+    if bool(getattr(features, "native_play", False)):
+        # Native Play session contract: POST /api/playback/sessions with client and
+        # profile, one master URL per session, seek/quality/audio/subtitles, stats.
+        capabilities["native_play"] = 1
+    return capabilities

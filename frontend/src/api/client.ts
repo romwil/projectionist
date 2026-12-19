@@ -1876,6 +1876,13 @@ export async function openEnginePlayback(
   });
 }
 
+/** Native Play session transport (capabilities.native_play); see lib/playbackSession. */
+export const nativePlaybackTransport = {
+  post: (path: string, body: Record<string, unknown> = {}) =>
+    api(path, { method: "POST", body: JSON.stringify(body) }),
+  get: (path: string) => api(path),
+};
+
 /** Player log. Best effort: callers drop a failed post. */
 export async function postPlayEvents(events: JsonObject[]) {
   return api("/playback/events", {

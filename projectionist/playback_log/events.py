@@ -35,6 +35,12 @@ FALLBACK_REASONS = (
     "engine_failed",  # the session or playlist failed before the first frame
     "engine_not_ready",  # the session was not ready within the warm-up cap
     "engine_no_progress",  # segments stopped flowing before the first frame
+    # A Native Play session moved to its next backend by itself (server).
+    "backend_dead",  # the backend's producer exited or two segment fetches failed
+    "backend_stalled",  # the backend's playlist stopped growing while the player asked
+    "start_failed",  # the step could not start, so the next one did
+    "quality_unavailable",  # this backend cannot make that quality (a copy, or 4K/HDR)
+    "end_of_chain",  # every backend failed; the member saw "can't play this right now"
     "other",
 )
 

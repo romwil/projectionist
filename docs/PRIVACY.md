@@ -283,6 +283,7 @@ Account removal runs as one database transaction, so a failure part-way leaves t
 | Plex viewing: sessions | Yes | Yes | Deleted | `watch_sessions` |
 | Plex viewing: play, pause, and stop events | Yes | Yes | Deleted | `watch_events` |
 | Playback measurements (first picture, seeks, stalls; kept 90 days) | Yes | Yes | Deleted | `play_events` |
+| Plays in progress (title, position and device; closed after 2 idle minutes) | Yes | Yes | Deleted | `playback_sessions` |
 | Live channel programmes you tuned in to (for the owner's viewing insights; kept 90 days) | Yes | Yes | Deleted | `live_tunes` |
 | Picks you probably watched in Plex within 7 days (likely, not confirmed) | Yes | Yes | Deleted | `pick_watched_likely` |
 | Your linked Plex account on the Plex server | Yes | Yes | Deleted | `watch_source_identities` |

@@ -1,0 +1,180 @@
+"""Native Play phase 1: Plex as a backend, over the existing library playback code."""
+
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+from projectionist.config_store import Settings
+from projectionist.library.db import Database
+from projectionist.library.playback import reset_playback_sessions
+from projectionist.playback.backends.plex import PlexBackend, rewrap_command, variant_url
+
+PLEX = "http://plex.test:32400"
+TOKEN = "member-plex-token"
+MASTER = b"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=8000000\nsession/abc/base/index.m3u8\n"
+
+
+class FakeProcess:
+    def __init__(self, pid: int) -> None:
+        self.pid = pid
+        self.code = None
+
+    def poll(self):
+        return self.code
+
+    def terminate(self):
+        self.code = -15
+
+    def wait(self, timeout=None):
+        self.code = -15 if self.code is None else self.code
+        return self.code
+
+
+class PlexBackendTests(unittest.TestCase):
+    def setUp(self) -> None:
+        reset_playback_sessions()
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.db = Database(self.root / "play.db")
+        self.db.upsert_library_item(
+            {
+                "rating_key": "rk-1",
+                "media_type": "movie",
+                "title": "Placeholder Film",
+                "content_rating": "PG",
+                "duration_ms": 7_200_000,
+            }
+        )
+        self.settings = Settings(plex_url=PLEX, plex_token=TOKEN)
+        self.user = type("U", (), {"id": "member-1", "is_youth": False, "role": "member"})()
+        self.urls: list[str] = []
+        self.argvs: list[list[str]] = []
+        self.processes: list[FakeProcess] = []
+
+    def tearDown(self) -> None:
+        reset_playback_sessions()
+        self.db.close()
+        self._tmp.cleanup()
+
+    def fetch(self, url, **_kwargs):
+        self.urls.append(url)
+        return MASTER, "application/vnd.apple.mpegurl", 200, url
+
+    def spawn(self, argv, cwd):
+        self.argvs.append(list(argv))
+        process = FakeProcess(5000 + len(self.argvs))
+        self.processes.append(process)
+        return process
+
+    def backend(self, **kwargs) -> PlexBackend:
+        return PlexBackend(
+            {"rating_key": "rk-1"},
+            self.user,
+            None,
+            db=self.db,
+            settings=self.settings,
+            workdir=self.root / "work",
+            fetch=self.fetch,
+            spawner=self.spawn,
+            parent_session_id="native-1",
+            **kwargs,
+        )
+
+    def starts(self) -> list[dict]:
+        return [parse_qs(urlparse(u).query) for u in self.urls if "start.m3u8" in u]
+
+    def test_fresh_start_sends_offset_zero(self) -> None:
+        started = self.backend().start(0)
+        self.assertEqual(started.actual_start_ms, 0)
+        self.assertEqual(self.starts()[0]["offset"], ["0"])
+
+    def test_start_at_a_resume_point_sends_that_offset(self) -> None:
+        started = self.backend().start(600_000)
+        self.assertEqual(started.actual_start_ms, 600_000)
+        self.assertEqual(self.starts()[0]["offset"], ["600"])
+
+    def test_seek_opens_a_new_transcode_session(self) -> None:
+        backend = self.backend()
+        backend.start(0)
+        first = backend.library.plex_session_id
+        backend.seek(1_200_000)
+        self.assertNotEqual(backend.library.plex_session_id, first)
+        sessions = [q["session"][0] for q in self.starts()]
+        self.assertEqual(len(set(sessions)), 2)
+        self.assertEqual(self.starts()[-1]["offset"], ["1200"])
+        self.assertEqual(self.processes[0].code, -15)
+        self.assertEqual(backend.pids(), [self.processes[1].pid])
+
+    def test_rewrap_reads_the_variant_with_the_token_in_a_header_only(self) -> None:
+        backend = self.backend()
+        backend.start(0)
+        argv = self.argvs[-1]
+        url = argv[argv.index("-i") + 1]
+        self.assertEqual(url.split("?")[0], f"{PLEX}/video/:/transcode/universal/session/abc/base/index.m3u8")
+        self.assertNotIn(TOKEN, url)
+        headers = argv[argv.index("-headers") + 1]
+        self.assertIn(f"X-Plex-Token: {TOKEN}", headers)
+        self.assertEqual([item for item in argv if TOKEN in item], [headers])
+        self.assertIn("fmp4", argv)
+        self.assertNotIn("-copyts", argv)
+        self.assertEqual(argv[argv.index("-c") + 1], "copy")
+
+    def test_no_plex_token_in_any_returned_playlist_text(self) -> None:
+        backend = self.backend()
+        started = backend.start(0)
+        (started.directory / "stream.m3u8").write_text(
+            '#EXTM3U\n#EXT-X-MAP:URI="init.mp4"\n#EXTINF:4.0,\nseg_0000.m4s\n'
+        )
+        text = backend.media_playlist() or ""
+        self.assertIn("seg_0000.m4s", text)
+        self.assertNotIn(TOKEN, text)
+        self.assertNotIn("plex.test", text)
+
+    def test_health_is_dead_after_two_failed_segment_fetches(self) -> None:
+        backend = self.backend()
+        backend.start(0)
+        self.assertEqual(backend.health(), "ok")
+        for _ in range(2):
+            with self.assertRaises(FileNotFoundError):
+                backend.segment("seg_0042.m4s")
+        self.assertEqual(backend.health(), "dead")
+
+    def test_quality_change_keeps_the_session_and_caps_bitrate(self) -> None:
+        backend = self.backend()
+        backend.start(0)
+        backend.note_position(300_000)
+        started = backend.set_quality("720p")
+        self.assertEqual(started.actual_start_ms, 300_000)
+        last = self.starts()[-1]
+        self.assertIn("maxVideoBitrate", last)
+        self.assertEqual(last["offset"], ["300"])
+
+    def test_ping_keeps_the_transcode_alive(self) -> None:
+        backend = self.backend()
+        backend.start(0)
+        backend.ping()
+        self.assertTrue(any("/universal/ping" in u for u in self.urls))
+
+    def test_stop_ends_ffmpeg_and_the_plex_transcode(self) -> None:
+        backend = self.backend()
+        backend.start(0)
+        backend.stop()
+        self.assertEqual(self.processes[-1].code, -15)
+        self.assertTrue(any("/universal/stop" in u for u in self.urls))
+        self.assertEqual(backend.pids(), [])
+        backend.stop()  # twice is harmless
+
+    def test_variant_url_and_hevc_tag(self) -> None:
+        self.assertEqual(
+            variant_url(MASTER, f"{PLEX}/video/:/transcode/universal/start.m3u8?x=1"),
+            f"{PLEX}/video/:/transcode/universal/session/abc/base/index.m3u8",
+        )
+        self.assertIn("hvc1", rewrap_command("ffmpeg", "u", {}, video_codec="hevc"))
+        self.assertNotIn("hvc1", rewrap_command("ffmpeg", "u", {}, video_codec="h264"))
+
+
+if __name__ == "__main__":
+    unittest.main()

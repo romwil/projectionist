@@ -77,6 +77,8 @@ class MediaStream:
     # ``hdr`` with this flag is "no HDR". An empty ``hdr`` without it is unknown.
     hdr_known: bool = False
     bit_depth_known: bool = False
+    # Dolby Vision profile (5, 7, 8) from the DOVI configuration record; 0 when none or unknown.
+    dv_profile: int = 0
 
 
 @dataclass
@@ -95,6 +97,8 @@ class ProbeResult:
             # Knowledge flags stay on the server. Clients already read hdr and bit_depth.
             row.pop("hdr_known", None)
             row.pop("bit_depth_known", None)
+            if not row.get("dv_profile"):
+                row.pop("dv_profile", None)
             streams.append(row)
         return {
             "container": self.container,
@@ -156,6 +160,14 @@ def _hdr(stream: Mapping[str, Any]) -> str:
     if transfer == "arib-std-b67":
         return "hlg"
     return ""
+
+
+def _dv_profile(stream: Mapping[str, Any]) -> int:
+    side = stream.get("side_data_list")
+    for item in side if isinstance(side, list) else []:
+        if isinstance(item, dict) and "dv_profile" in item:
+            return _int(item.get("dv_profile"))
+    return 0
 
 
 def _bit_depth(stream: Mapping[str, Any]) -> int:
@@ -260,6 +272,7 @@ def parse_ffprobe(payload: dict[str, Any]) -> ProbeResult:
                 sample_rate=_int(raw.get("sample_rate")) if codec_type == "audio" else 0,
                 hdr_known=codec_type == "video",
                 bit_depth_known=codec_type == "video",
+                dv_profile=_dv_profile(raw) if codec_type == "video" else 0,
             )
         )
     return ProbeResult(

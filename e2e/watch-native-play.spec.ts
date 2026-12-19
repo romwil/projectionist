@@ -1,0 +1,240 @@
+import { expect, test, type Page } from "@playwright/test";
+import { mockCuratorApis, resetMockCertifications } from "./fixtures/api-mocks";
+
+/**
+ * Native Play (capabilities.native_play = 1) on the web player:
+ *  - one native session: POST /api/playback/sessions with client "web", no Plex start
+ *  - a Plex-backed native session plays the same master URL
+ *  - a failover inside the session (discontinuity) never makes the player leave it
+ *  - Start over sends start_over; quality goes to the native session
+ *  - the end of the chain shows the server's honest sentence
+ * With the capability absent, the existing Watch specs cover today's paths.
+ */
+
+const MASTER = `#EXTM3U
+#EXT-X-VERSION:7
+#EXT-X-INDEPENDENT-SEGMENTS
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="English",LANGUAGE="eng",DEFAULT=YES,AUTOSELECT=YES
+#EXT-X-STREAM-INF:BANDWIDTH=8000000,CODECS="avc1.640029,mp4a.40.2",RESOLUTION=1920x1080,AUDIO="aud"
+e1/media.m3u8
+`;
+
+const MEDIA_WITH_FAILOVER = `#EXTM3U
+#EXT-X-VERSION:7
+#EXT-X-TARGETDURATION:4
+#EXT-X-PLAYLIST-TYPE:EVENT
+#EXT-X-DISCONTINUITY
+#EXT-X-MAP:URI="r0/init.mp4"
+#EXTINF:4.0,
+r0/seg_0000.m4s
+#EXT-X-DISCONTINUITY
+#EXT-X-MAP:URI="r1/init.mp4"
+#EXTINF:4.0,
+r1/seg_0000.m4s
+`;
+
+const QUALITY = {
+  current: "original",
+  source_summary: "1080p",
+  delivery: "remux",
+  summary: "Original · 1080p · remux",
+  available: [
+    { id: "original", label: "Original", short_label: "Original", height: null, bitrate_kbps: null, resolution: null },
+    { id: "720p", label: "720p · 4 Mbps", short_label: "720p", height: 720, bitrate_kbps: 4000, resolution: "1280x720" },
+  ],
+};
+
+type Stub = { backend?: "file" | "plex"; endOfChain?: boolean };
+type Calls = { opens: any[]; libraryStarts: number; stops: any[]; quality: any[]; master: number };
+
+function sessionBody(sid: string, version: number, extra: Record<string, unknown> = {}) {
+  const master = `/api/playback/sessions/${sid}/tok-${sid}/master.m3u8`;
+  return {
+    session_id: sid,
+    native: true,
+    rating_key: "rk-native",
+    client: "web",
+    state: "ready",
+    playable: true,
+    position_ms: 0,
+    start_offset_ms: 0,
+    version,
+    master_url: master,
+    playlist_url: master,
+    stream_url: master,
+    backend: "file",
+    plan: "remux",
+    reason: "",
+    swaps: [],
+    quality: QUALITY,
+    title: "[Sample Film]",
+    media_type: "movie",
+    duration_ms: 3_600_000,
+    view_offset_ms: 0,
+    can_resume: false,
+    poster_url: "",
+    audio_tracks: [],
+    subtitle_tracks: [],
+    ...extra,
+  };
+}
+
+async function stubNative(page: Page, opts: Stub = {}): Promise<Calls> {
+  const calls: Calls = { opens: [], libraryStarts: 0, stops: [], quality: [], master: 0 };
+  resetMockCertifications();
+  await mockCuratorApis(page);
+  const user = { id: "u-member", display_name: "Sam", role: "member", ui_theme: "lights_down" };
+  await page.route("**/api/features", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        features: { multi_user_enabled: true, plex_enabled: true, llm_configured: true },
+        user,
+        capabilities: { rooms: false, session_object: false, native_play: 1 },
+      }),
+    }),
+  );
+  await page.route("**/api/auth/me", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ authenticated: true, multi_user_enabled: true, user }),
+    }),
+  );
+  await page.route("**/api/library/playback/**", async (route) => {
+    if (route.request().url().endsWith("/start")) calls.libraryStarts += 1;
+    await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "not here" }) });
+  });
+  let version = 1;
+  await page.route("**/api/playback/sessions**", async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const json = (status: number, body: unknown) =>
+      route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    if (req.method() === "POST" && url.pathname === "/api/playback/sessions") {
+      const body = req.postDataJSON();
+      calls.opens.push(body);
+      if (opts.endOfChain) {
+        await json(503, { detail: "We can't play this right now. Try again in a moment." });
+        return;
+      }
+      // The server answers "starting" until the first segment exists; the player polls.
+      await json(200, sessionBody("nat-1", version, { backend: opts.backend ?? "file", state: "starting" }));
+      return;
+    }
+    if (req.method() === "GET" && url.pathname === "/api/playback/sessions/nat-1") {
+      await json(200, sessionBody("nat-1", version, { backend: opts.backend ?? "file" }));
+      return;
+    }
+    if (req.method() === "POST" && url.pathname.endsWith("/quality")) {
+      const body = req.postDataJSON();
+      calls.quality.push({ path: url.pathname, ...body });
+      version += 1;
+      await json(
+        200,
+        sessionBody("nat-1", version, {
+          start_offset_ms: Number(body.offset_ms || 0),
+          plan: "transcode",
+          quality: { ...QUALITY, current: body.quality, delivery: "transcode", summary: `720p · 4 Mbps · transcode` },
+        }),
+      );
+      return;
+    }
+    if (req.method() === "POST" && url.pathname.endsWith("/stop")) {
+      calls.stops.push(req.postDataJSON());
+      await json(200, { ok: true, stopped: true });
+      return;
+    }
+    if (req.method() === "POST") {
+      await json(200, { ok: true });
+      return;
+    }
+    if (url.pathname.endsWith("/master.m3u8")) {
+      calls.master += 1;
+      await route.fulfill({ status: 200, contentType: "application/vnd.apple.mpegurl", body: MASTER });
+      return;
+    }
+    if (url.pathname.endsWith("/media.m3u8")) {
+      await route.fulfill({ status: 200, contentType: "application/vnd.apple.mpegurl", body: MEDIA_WITH_FAILOVER });
+      return;
+    }
+    if (url.pathname.endsWith("/stats")) {
+      await json(200, { backend: "file", swaps: [{ from: "file", to: "plex", at_ms: 4000, reason: "backend_dead" }] });
+      return;
+    }
+    // Segments: hold briefly, then an empty body (the player never decodes in this mock).
+    await new Promise<void>((resolve) => setTimeout(resolve, 3000));
+    if (page.isClosed()) return;
+    await route.fulfill({ status: 200, contentType: "video/iso.segment", body: Buffer.from([]) });
+  });
+  return calls;
+}
+
+async function openWatch(page: Page) {
+  await page.setViewportSize({ width: 1440, height: 810 });
+  await page.goto("/watch/rk-native");
+  await expect(page.getByTestId("library-player")).toBeVisible();
+}
+
+test.describe("Watch → Native Play session", () => {
+  test("opens one native session for the web and never starts Plex itself", async ({ page }) => {
+    const calls = await stubNative(page);
+    await openWatch(page);
+    await expect.poll(() => calls.opens.length).toBe(1);
+    const opened = calls.opens[0];
+    expect(opened.client).toBe("web");
+    expect(opened.rating_key).toBe("rk-native");
+    expect(opened.engine_opt_in).toBeUndefined();
+    expect(typeof opened.profile).toBe("object");
+    await expect.poll(() => calls.master).toBeGreaterThan(0);
+    expect(calls.libraryStarts).toBe(0);
+  });
+
+  test("a Plex-backed native session plays the same master", async ({ page }) => {
+    const calls = await stubNative(page, { backend: "plex" });
+    await openWatch(page);
+    await expect.poll(() => calls.master).toBeGreaterThan(0);
+    expect(calls.libraryStarts).toBe(0);
+  });
+
+  test("a failover inside the session keeps the player in it, with no error", async ({ page }) => {
+    const calls = await stubNative(page);
+    await openWatch(page);
+    await expect.poll(() => calls.master).toBeGreaterThan(0);
+    // Segments in this mock never decode, so the engine clock would fall back on a
+    // legacy session. A native session stays: no stop with a reason, no Plex start.
+    await page.waitForTimeout(12_000);
+    expect(calls.libraryStarts).toBe(0);
+    expect(calls.stops.filter((body) => body && body.reason)).toEqual([]);
+    expect(calls.opens.length).toBe(1);
+  });
+
+  test("quality goes to the native session at the playhead", async ({ page }) => {
+    const calls = await stubNative(page);
+    await openWatch(page);
+    await expect.poll(() => calls.master).toBeGreaterThan(0);
+    await page.evaluate(() => {
+      const video = document.querySelector("video");
+      if (!video) return;
+      Object.defineProperty(video, "duration", { configurable: true, get: () => 3600 });
+      Object.defineProperty(video, "currentTime", { configurable: true, get: () => 92, set: () => {} });
+      Object.defineProperty(video, "paused", { configurable: true, get: () => false });
+      video.dispatchEvent(new Event("timeupdate"));
+    });
+    await page.getByTestId("pl-settings").click();
+    await page.getByTestId("pl-quality-720p").click();
+    await expect.poll(() => calls.quality.length).toBe(1);
+    expect(calls.quality[0].path).toBe("/api/playback/sessions/nat-1/quality");
+    expect(calls.quality[0].quality).toBe("720p");
+    expect(Math.abs(Number(calls.quality[0].offset_ms) - 92_000)).toBeLessThanOrEqual(1000);
+    expect(calls.libraryStarts).toBe(0);
+  });
+
+  test("the end of the chain shows the server's sentence", async ({ page }) => {
+    const calls = await stubNative(page, { endOfChain: true });
+    await openWatch(page);
+    await expect(page.getByText("We can't play this right now. Try again in a moment.")).toBeVisible();
+    expect(calls.libraryStarts).toBe(0);
+  });
+});
