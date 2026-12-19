@@ -1,6 +1,28 @@
 {
-  "generated_at": "2026-12-19T18:23:56Z",
+  "generated_at": "2026-12-19T18:46:40Z",
   "releases": [
+    {
+      "version": "1.58.2",
+      "date": "2026-12-19",
+      "summary": "One more Native Play fix from QA with the switch on. Native Play is still off by default; with it off, nothing changes.",
+      "highlights": [
+        "**Switching sources mid-start no longer ends the stream.** When Native Play moved from one way of reading a file to another, the player could briefly see the stream as finished. Each try now gets its own space."
+      ],
+      "sections": [
+        {
+          "title": "Fixed",
+          "bullets": [
+            "Native Play: a failover to another backend of the same kind (for example `file:audio` to `file:transcode`) started a new backend whose run folder reused the failed run's name (`file-001`). The stopped packer could still write a one-segment playlist with `#EXT-X-ENDLIST` there, and the new run overwrote `seg_0000`, so a player reading in that window saw a finished stream. Each run now takes the next unused folder."
+          ]
+        },
+        {
+          "title": "Verification",
+          "bullets": [
+            "New backend test (fails without the fix); QA on `:8792` with the switch on."
+          ]
+        }
+      ]
+    },
     {
       "version": "1.58.1",
       "date": "2026-12-19",

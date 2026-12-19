@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## [1.58.2] — 2026-12-19
+
+One more Native Play fix from QA with the switch on. Native Play is still off by default; with it off, nothing changes.
+
+### Highlights
+
+- **Switching sources mid-start no longer ends the stream.** When Native Play moved from one way of reading a file to another, the player could briefly see the stream as finished. Each try now gets its own space.
+
+### Fixed
+
+- Native Play: a failover to another backend of the same kind (for example `file:audio` to `file:transcode`) started a new backend whose run folder reused the failed run's name (`file-001`). The stopped packer could still write a one-segment playlist with `#EXT-X-ENDLIST` there, and the new run overwrote `seg_0000`, so a player reading in that window saw a finished stream. Each run now takes the next unused folder.
+
+### Verification
+
+- New backend test (fails without the fix); QA on `:8792` with the switch on.
+
 ## [1.58.1] — 2026-12-19
 
 Two fixes to Native Play, found in QA with the switch on. Native Play is still off by default; with it off, nothing changes.

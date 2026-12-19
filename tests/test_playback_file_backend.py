@@ -101,6 +101,16 @@ class FileBackendTests(unittest.TestCase):
                 self.assertLessEqual(started.actual_start_ms, 601_500)
                 self.assertEqual(started.init_name, "init.mp4")
 
+    def test_a_failover_backend_never_reuses_a_run_folder(self) -> None:
+        # Failover makes a new backend of the same kind (audio -> transcode). Its run
+        # must not land in the failed run's folder, where the stopped packer can still
+        # write a finished playlist and the new run overwrites seg_0000.
+        first = self.backend("audio").start(0).directory
+        (first / "stream.m3u8").write_text("#EXTM3U\n#EXT-X-ENDLIST\n")
+        second = self.backend("transcode").start(0).directory
+        self.assertNotEqual(first, second)
+        self.assertFalse((second / "stream.m3u8").exists())
+
     def test_ffmpeg_gets_the_requested_time(self) -> None:
         self.backend("remux").start(601_500)
         argv, cwd = self.spawn.calls[-1]
