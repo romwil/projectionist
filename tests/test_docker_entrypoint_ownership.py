@@ -18,7 +18,18 @@ def _write(path: Path, text: str) -> None:
 
 
 class EntrypointOwnershipTests(unittest.TestCase):
-    def _run(self, root: Path, *, uid: str, stat_uid: str, stat_gid: str, find_paths: str, forbid_find: bool, args: list[str]):
+    def _run(
+        self,
+        root: Path,
+        *,
+        uid: str,
+        stat_uid: str,
+        stat_gid: str,
+        find_paths: str,
+        forbid_find: bool,
+        args: list[str],
+        sweep: str | None = None,
+    ):
         bin_dir = root / "bin"
         bin_dir.mkdir()
         chown_log = root / "chown.log"
@@ -51,6 +62,7 @@ class EntrypointOwnershipTests(unittest.TestCase):
             bin_dir / "find",
             "#!/bin/sh\n"
             "if [ \"$FORBID_FIND\" = 1 ]; then echo ran >> \"$FIND_LOG\"; exit 99; fi\n"
+            "printf '%s\\n' \"$@\" > \"$FIND_ARGS_LOG\"\n"
             "cat \"$FIND_PATHS_FILE\"\n",
         )
         _write(
@@ -77,6 +89,10 @@ class EntrypointOwnershipTests(unittest.TestCase):
         env["FIND_PATHS_FILE"] = str(find_paths_file)
         env["FORBID_FIND"] = "1" if forbid_find else "0"
         env["MARKER"] = str(marker)
+        env["FIND_ARGS_LOG"] = str(root / "find-args.log")
+        env.pop("PROJECTIONIST_OWNERSHIP_SWEEP", None)
+        if sweep is not None:
+            env["PROJECTIONIST_OWNERSHIP_SWEEP"] = sweep
         (root / "config").mkdir()
         (root / "config" / "curatorx.db").write_bytes(b"real-database-bytes")
         return subprocess.run(
@@ -167,6 +183,46 @@ class EntrypointOwnershipTests(unittest.TestCase):
                 chown_log.read_text(encoding="utf-8"),
             )
             self.assertIn("projectionist marker", gosu_log.read_text(encoding="utf-8"))
+
+    def _find_args(self, sweep: str | None) -> tuple[list[str], Path]:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            completed, *_rest = self._run(
+                root,
+                uid="0",
+                stat_uid="1000",
+                stat_gid="1000",
+                find_paths="",
+                forbid_find=False,
+                args=["marker"],
+                sweep=sweep,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            lines = (root / "find-args.log").read_text(encoding="utf-8").splitlines()
+            return lines, root / "config"
+
+    def test_default_sweep_skips_the_app_cache_trees(self) -> None:
+        # 1.57.0 roll: a cold walk of ~170,000 cache files on the Unraid share
+        # took ~3 minutes before the app logged its startup line.
+        args, config = self._find_args(None)
+        self.assertIn("-prune", args)
+        for tree in (
+            "engine/sessions",
+            "engine/probes",
+            "engine/locations",
+            "live_ota/sessions",
+            "subtitles",
+            "trickplay",
+            "library-art-cache",
+            "theater-poster-cache",
+        ):
+            self.assertIn(f"{config}/{tree}", args)
+        # The pruned directory itself is still checked, and so is the rest.
+        self.assertEqual(args.count("-user"), 2)
+
+    def test_full_sweep_walks_everything(self) -> None:
+        args, config = self._find_args("full")
+        self.assertEqual(args, [str(config), "!", "-user", "1000"])
 
     def test_non_root_does_not_chown(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
