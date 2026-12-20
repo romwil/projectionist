@@ -202,7 +202,7 @@ class EntrypointOwnershipTests(unittest.TestCase):
             return lines, root / "config"
 
     def test_default_sweep_skips_the_app_cache_trees(self) -> None:
-        # 1.57.0 roll: a cold walk of ~170,000 cache files on the Unraid share
+        # 1.57.0 roll: a cold walk of the cache files on the Unraid share
         # took ~3 minutes before the app logged its startup line.
         args, config = self._find_args(None)
         self.assertIn("-prune", args)

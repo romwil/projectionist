@@ -20,7 +20,7 @@ set -e
 # session scratch, probe and location caches, subtitles, trickplay, art and
 # poster caches). Only the app writes there, as uid 1000, and on a big library
 # they hold most of /config: on an Unraid user share (FUSE) a cold walk of
-# ~170,000 files took about 3 minutes before the app could log its startup
+# all of them took about 3 minutes before the app could log its startup
 # line, and the 1.57.0 rollout timed out waiting. A root-owned file inside one
 # of those trees costs one cache entry, not startup. Set
 # PROJECTIONIST_OWNERSHIP_SWEEP=full to walk everything.
