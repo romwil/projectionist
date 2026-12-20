@@ -26,6 +26,7 @@
 #   ./rollout.sh                     # romwil/projectionist:latest
 #   ./rollout.sh 1.27.3              # pin a release tag
 #   ./rollout.sh --smoke-only        # signed-in smoke against the CURRENT image
+#   ./rollout.sh 1.27.2 --no-baseline  # roll back: skip the smoke of the image being replaced
 #
 # First migration from an Unraid dockerman-managed container: this script
 # removes a same-named container (stop/rm only; never docker volume rm /
@@ -45,6 +46,7 @@ if [[ -f "$SCRIPT_DIR/.env" ]]; then
 fi
 
 SMOKE_ONLY=0
+NO_BASELINE=0
 IMAGE_TAG="${IMAGE_TAG:-latest}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -52,10 +54,17 @@ while [[ $# -gt 0 ]]; do
       SMOKE_ONLY=1
       shift
       ;;
+    --no-baseline)
+      NO_BASELINE=1
+      shift
+      ;;
     -h|--help)
-      printf '%s\n' "Usage: $0 [<tag>] [--smoke-only]"
-      printf '%s\n' "  <tag>         Hub tag to pull (default: latest, or IMAGE_TAG)"
-      printf '%s\n' "  --smoke-only  Run signed-in smoke on the current container; do not replace it"
+      printf '%s\n' "Usage: $0 [<tag>] [--smoke-only] [--no-baseline]"
+      printf '%s\n' "  <tag>          Hub tag to pull (default: latest, or IMAGE_TAG)"
+      printf '%s\n' "  --smoke-only   Run signed-in smoke on the current container; do not replace it"
+      printf '%s\n' "  --no-baseline  Skip the signed-in smoke of the image being replaced (for a"
+      printf '%s\n' "                 rollback, when that image is the broken or still-starting one)."
+      printf '%s\n' "                 The smoke after the replace still runs."
       exit 0
       ;;
     --*)
@@ -98,7 +107,13 @@ APP_UID=1000
 STARTUP_PATTERN='Projectionist startup'
 # Accept legacy log line during image transition
 STARTUP_PATTERN_LEGACY='CuratorX startup'
-WAIT_SECS="${ROLLOUT_WAIT_SECS:-90}"
+# Startup can take minutes: the entrypoint repairs /config ownership before the
+# app logs, and on the 1.57.0 roll that walk alone took ~3 minutes, so a 90 s
+# wait failed a good release. The wait ends early on the startup line or a
+# ready answer, and fails early if the container exits or restarts.
+WAIT_SECS="${ROLLOUT_WAIT_SECS:-420}"
+# After the startup line, ready may still wait on migrations / the first sync.
+READY_WAIT_SECS="${ROLLOUT_READY_WAIT_SECS:-120}"
 # Signed-in smoke may wait for features / rails after ready.
 SMOKE_WAIT_SECS="${ROLLOUT_SMOKE_WAIT_SECS:-60}"
 
@@ -266,14 +281,33 @@ run_compose() {
 }
 
 wait_for_startup_log() {
+  local started=$SECONDS
   local deadline=$((SECONDS + WAIT_SECS))
-  local logs=""
+  local next_note=$((SECONDS + 30))
+  local logs="" body="" restarts="" first_restarts=""
+  first_restarts="$(docker inspect -f '{{.RestartCount}}' "$CONTAINER_NAME" 2>/dev/null || true)"
   while (( SECONDS < deadline )); do
     if docker inspect -f '{{.State.Running}}' "$CONTAINER_NAME" 2>/dev/null | grep -qx true; then
+      restarts="$(docker inspect -f '{{.RestartCount}}' "$CONTAINER_NAME" 2>/dev/null || true)"
+      if [[ -n "$first_restarts" && -n "$restarts" && "$restarts" != "$first_restarts" ]]; then
+        docker logs --tail 80 "$CONTAINER_NAME" 2>&1 || true
+        die "container restarted during startup (restart count ${first_restarts} -> ${restarts})"
+      fi
       logs="$(docker logs --tail 80 "$CONTAINER_NAME" 2>&1 || true)"
       if printf '%s\n' "$logs" | grep -qE "${STARTUP_PATTERN}|${STARTUP_PATTERN_LEGACY}"; then
         printf '%s\n' "$logs" | grep -E "${STARTUP_PATTERN}|${STARTUP_PATTERN_LEGACY}|build" | tail -5
+        log "Started after $((SECONDS - started))s."
         return 0
+      fi
+      # The startup line can scroll out of the last 80 log lines on a busy start.
+      body="$(fetch_url "$READY_URL")"
+      if [[ -n "$body" ]] && printf '%s' "$body" | grep -q '"status"[[:space:]]*:[[:space:]]*"ready"'; then
+        log "Ready answered after $((SECONDS - started))s (startup line not in the last 80 log lines)."
+        return 0
+      fi
+      if (( SECONDS >= next_note )); then
+        log "Still starting after $((SECONDS - started))s (of ${WAIT_SECS}s). Last log line: $(printf '%s\n' "$logs" | tail -1)"
+        next_note=$((SECONDS + 30))
       fi
     else
       if docker inspect "$CONTAINER_NAME" >/dev/null 2>&1; then
@@ -305,7 +339,7 @@ fetch_url() {
 }
 
 smoke_ready() {
-  local deadline=$((SECONDS + 30))
+  local deadline=$((SECONDS + READY_WAIT_SECS))
   local body=""
   while (( SECONDS < deadline )); do
     body="$(fetch_url "$READY_URL")"
@@ -470,12 +504,20 @@ log "Live filler folders (ro): ${FILLER_BINDS:-none}"
 
 # Baseline: the smoke must pass on the CURRENT image before we replace it.
 # If it fails here, the check is broken — not the release we were about to pull.
-log "Baseline signed-in smoke on the current image (before replace)..."
-if ! docker inspect "$CONTAINER_NAME" >/dev/null 2>&1; then
-  die "No current container named ${CONTAINER_NAME}. Refusing to roll without a baseline smoke."
+# A rollback skips it (--no-baseline): the image being replaced is the broken or
+# still-starting one, and on the 1.57.0 roll this baseline stopped the rollback
+# before anything was replaced. The smoke after the replace still proves the
+# rolled-back image, so a broken check still cannot report success.
+if [[ "$NO_BASELINE" -eq 1 ]]; then
+  log "Baseline smoke skipped (--no-baseline: rolling back over the current image)."
+else
+  log "Baseline signed-in smoke on the current image (before replace)..."
+  if ! docker inspect "$CONTAINER_NAME" >/dev/null 2>&1; then
+    die "No current container named ${CONTAINER_NAME}. Refusing to roll without a baseline smoke."
+  fi
+  smoke_signed_in || die "Baseline smoke failed on the current image. The check is broken, not the release. Aborting before replace."
+  log "Baseline smoke passed. Continuing with ${IMAGE}."
 fi
-smoke_signed_in || die "Baseline smoke failed on the current image. The check is broken, not the release. Aborting before replace."
-log "Baseline smoke passed. Continuing with ${IMAGE}."
 
 if ((${#COMPOSE[@]})); then
   run_compose
