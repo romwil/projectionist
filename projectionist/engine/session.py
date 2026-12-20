@@ -11,7 +11,9 @@ route checks the token.
 
 from __future__ import annotations
 
+import logging
 import secrets
+import shutil
 import threading
 import time
 import uuid
@@ -54,6 +56,15 @@ _PLAYLIST_NOT_READY = "The media playlist was not ready in time."
 # The path token dies with the session, and also after this long without the
 # playhead or the media playlist actually moving. A fetch renews the same token.
 MEDIA_TOKEN_TTL_SECONDS = 6 * 60 * 60
+# Session scratch folders (``<data>/engine/sessions/<id>``). A play still for
+# the token TTL can no longer fetch media, so a registered session idle this
+# long is over; its folder goes with it. A folder no live session owns (a
+# restart, or files ffmpeg wrote after the stop) goes once it is this old,
+# which covers the gap between creating the folder and registering the session.
+SESSION_FOLDER_IDLE_SECONDS = 24 * 60 * 60
+ORPHAN_SESSION_FOLDER_GRACE_SECONDS = 15 * 60
+
+_log = logging.getLogger(__name__)
 
 # A client that did not ask for an engine session stays on the library path.
 # The capability means this server can open one. It does not mean the client must.
@@ -1236,11 +1247,32 @@ def switch_engine_session_quality(
     return session
 
 
+def _sessions_root(data_dir: Path) -> Path:
+    return Path(data_dir) / "engine" / "sessions"
+
+
+def _remove_session_folder(session: EngineSession) -> None:
+    """Delete this session's scratch folder. Only ever a direct child of the sessions root."""
+    if session.directory is None or session.data_dir is None:
+        return
+    try:
+        root = _sessions_root(session.data_dir).resolve()
+        target = Path(session.directory).resolve()
+    except OSError:
+        return
+    if target.parent != root or target.name != session.session_id:
+        return
+    # ffmpeg was just told to stop and may still write a segment; the prune
+    # task removes whatever is left.
+    shutil.rmtree(target, ignore_errors=True)
+
+
 def stop_engine_session(session: EngineSession) -> dict[str, Any]:
     _remember_fast_failed_try(session)
     _stop_process(session)
     with _LOCK:
         _SESSIONS.pop(session.session_id, None)
+    _remove_session_folder(session)
     return {
         "ok": True,
         "session_id": session.session_id,
@@ -1257,3 +1289,45 @@ def assert_session_allowed(user: Any, settings: Any, item: dict[str, Any]) -> No
         _allow(user, settings, item)
     except YouthBlockedError:
         raise
+
+
+def prune_engine_session_folders(
+    data_dir: Path,
+    *,
+    now: Optional[float] = None,
+    idle_s: float = SESSION_FOLDER_IDLE_SECONDS,
+    grace_s: float = ORPHAN_SESSION_FOLDER_GRACE_SECONDS,
+) -> dict[str, int]:
+    """Stop sessions idle past ``idle_s`` and delete folders no live session owns.
+
+    Players often leave without calling stop (a closed tab), so their sessions
+    and folders stayed until the next restart, and the folders stayed for good.
+    """
+    now = time.time() if now is None else float(now)
+    with _LOCK:
+        registered = list(_SESSIONS.values())
+    stopped = 0
+    for session in registered:
+        last = max(float(session.last_activity_at or 0.0), float(session.created_at or 0.0))
+        if last < now - idle_s:
+            stop_engine_session(session)
+            stopped += 1
+    root = _sessions_root(data_dir)
+    removed = 0
+    if root.is_dir():
+        with _LOCK:
+            live_ids = set(_SESSIONS)
+        for child in root.iterdir():
+            if child.name in live_ids or child.is_symlink() or not child.is_dir():
+                continue
+            try:
+                if child.stat().st_mtime > now - grace_s:
+                    continue
+            except OSError:
+                continue
+            shutil.rmtree(child, ignore_errors=True)
+            if not child.exists():
+                removed += 1
+    if stopped or removed:
+        _log.info("Engine session folders: stopped %d idle sessions, removed %d folders", stopped, removed)
+    return {"stopped": stopped, "removed": removed}

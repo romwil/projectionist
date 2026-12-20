@@ -454,13 +454,14 @@ class RealEngineTests(_Base):
         deadline = time.time() + 20
         while time.time() < deadline and not (directory / "av" / "stream.m3u8").is_file():
             time.sleep(0.2)
-        # What POST /api/playback/sessions/<id>/stop does: forget it, keep the files.
+        # What POST /api/playback/sessions/<id>/stop does: forget it and, since
+        # engine stops delete their scratch folder, remove the files too.
         stop_engine_session(session)
-        self.assertTrue(directory.exists())
+        self.assertFalse(directory.exists(), "the stop removes the clip's files")
         filler_session.start_filler_clip(
             settings, user, "ch-c", pad_seed=1, remaining_ms=None, now=NOW + 3, data_dir=self.data
         )
-        self.assertFalse(directory.exists(), "the next start removes the stopped clip's files")
+        self.assertFalse(directory.exists(), "the next start finds nothing left to remove")
         filler_session.stop_filler_sessions("owner", "ch-c")
 
     def test_a_clip_that_cannot_play_leaves_no_session_behind(self) -> None:

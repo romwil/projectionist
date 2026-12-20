@@ -88,7 +88,8 @@ def _stop_session_id(session_id: str, directory: Optional[Path] = None) -> bool:
     """Stop an engine session and remove its scratch segments.
 
     The player may already have stopped the session through the engine route, which
-    forgets it without deleting the files. The directory is removed either way.
+    also deletes the folder; ffmpeg can still write a last segment after that, so
+    the directory is removed here either way.
     """
     from projectionist.engine.session import get_engine_session, stop_engine_session
     from projectionist.library.playback import PlaybackError
