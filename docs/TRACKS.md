@@ -47,13 +47,13 @@ Rules that keep it fun *and* trustworthy:
 - **Fact and riff bubbles look different** (tail and type voice), so nobody mistakes a pun for trivia.
 - **Roast the film, not the people.** Riffs target the movie — plot holes, wigs, suspicious amounts of fog — never real people’s bodies, identities, or private lives.
 - **Youth caps the Heat.** A Youth-started session tops out at Mild, and every bubble respects the rating ceiling.
-- **The persona shapes the voice.** The member’s curator persona sliders (Admin → Persona / Settings) give each curator its own comic register.
+- **The persona shapes the voice.** The member’s curator persona (**Settings → Your curator** / **Admin → Persona**) gives each curator its own comic register.
 
 ---
 
 ## Class and Study
 
-The serious end. Built from the course machinery that already exists in chat (`projectionist/syllabus/` — lineage, canon, compare, seminar walks), but placed **on the timeline**:
+The serious end. Built from the course machinery that already exists in chat (`projectionist/syllabus/` — lineage, canon, compare, seminar walks; see also owner-published Courses in [HELP.md](HELP.md#collections--courses-publish-a-list-to-members)), placed **on the timeline**:
 
 - A **lesson** is an ordered set of cues: notes at moments, prompts to notice something, and [detours](#detours).
 - A **study** is a lesson that spans a season or series, with an outline the phone shows between episodes.

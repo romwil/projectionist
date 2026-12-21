@@ -87,14 +87,14 @@ Watch ledger (`watch_completions` / `watch_sessions` / terminal `watch_events`) 
 
 - **Genre facets** — `_collect_facet_rows` / `rebuild_library_facets` emit `facet_type='genre'`; catalog + ensure-backfill treat genre like country/language.
 - **Person-centric edges** — `directed_by` / `written_by` for solo auteur pairs (capped per title); multi-person overlap stays `shared_crew` (`min_shared=2`). Why labels name the person.
-- **Keywords as first-class why** — Related titles carry `shared_keywords` on every why payload; Plot Lab Why? merges facet + item JSON keywords into `match_layers`.
-- **Softer empty walls** — Plot Lab default remains multi-signal (`hybrid` AND). `plot_match_mode=any` is ranked OR across tokens when a strict AND would miss keyword/plot hits.
+- **Keywords as first-class why** — Related titles (`/explore/related`) carry `shared_keywords` on every why payload; the **Why?** drawer merges facet + item JSON keywords into `match_layers`.
+- **Softer empty walls** — Related titles default remains multi-signal (`hybrid` AND). `plot_match_mode=any` is ranked OR across tokens when a strict AND would miss keyword/plot hits.
 
 ### Release 4 notes
 
 - **Miss signals** — empty More Like This, empty Related titles (for an embedded seed), or a recommendation bridge with zero peers write `telemetry_events` rows with `event_type=kinship_miss` (soft queue cap; hit_count bumps still allowed).
 - **Idle priority** — `metadata_enrichment`, `long_synopsis_enrichment`, `summary_motifs`, and `plot_neighbors` prefer that backlog on a bounded batch before cold catch-up.
-- **Admin** — knowledge hero quotes **Named kinship on opened titles** (`with_explainable_neighbors_opened_pct` from `kinship_miss` keys), not Similar cache. Coverage payloads include `embedding_model` / `embedding_is_hash_fallback` so hash vectors are never implied as a remote model. Owner `GET /api/library/kinship-miss` lists title, why queued, `hit_count`, last miss — demand, not a grade, and not auto-repair. Full MCP wraps: `knowledge_coverage_tool`, `kinship_miss_list`.
+- **Admin** — **Admin → Health** (`/admin/health`) quotes **Named kinship on opened titles** (`with_explainable_neighbors_opened_pct` from `kinship_miss` keys), not Similar cache, and **Admin → Library knowledge** (`/admin/taxonomy`) surfaces staged augmentations. Coverage payloads include `embedding_model` / `embedding_is_hash_fallback` so hash vectors are never implied as a remote model. Owner `GET /api/library/kinship-miss` lists title, why queued, `hit_count`, last miss — demand, not a grade, and not auto-repair. Full MCP wraps: `knowledge_coverage_tool`, `kinship_miss_list`.
 - **After overnight idle** — re-curl `GET /api/library/knowledge-coverage` and watch `with_explainable_neighbors_opened_pct`. Global Similar cache can stay high while opened Named kinship is the Monday number. Idle `plot_neighbors` still annotates remaining cosine-only neighbors (`plot_link_json` NULL) without a full graph rebuild. Primary DB file: `{DATA_DIR}/projectionist.db`.
 - **Episode-aware TV seeds (1.37.58).** Completing an episode overlays that episode’s Plex plot (or title) onto the show seed before `watched_bridge` / For you / inbox peers are built. Bounded phrase search finds peers that share the episode’s story; cosine-only show neighbors stay refused. This is **not** an episode knowledge graph — no per-episode embeddings or `item_neighbors`.
 

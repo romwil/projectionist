@@ -1,32 +1,36 @@
 # Projectionist FAQ
 
-Common questions, answered with the concrete command or example you'd actually use. This is the canonical FAQ; [wiki/FAQ.md](wiki/FAQ.md) points here.
+Common questions, answered with the concrete command or example you'd actually use. This is the canonical FAQ; [wiki/FAQ.md](wiki/FAQ.md) points here. For day-to-day feature walkthroughs, see [HELP.md](HELP.md) (in-app `/help`).
 
 ## What is Projectionist?
 
-A chat-first + Explore curator for self-hosted **Plex** libraries — and a real-world example of **agentic access** to local structured + unstructured data via a privacy-first MCP interface. It indexes what you own into SQLite (credits, dates, plot layers, neighbors), lets a BYO LLM query that index with surgical tool calls, recommends with explainable reasons, and only writes to Radarr/Sonarr after you confirm. Your Plex token and collection details never leave your hardware.
+A household media-intelligence platform for self-hosted **Plex** libraries — Explore-first browsing, an optional BYO-LLM curator (**Ask the curator**), in-app playback (**Native Play** with automatic fallback to Plex), **Live Studio** and optional **Antenna** channels, **Lobby Theater**, **Courses**, and a privacy-first **MCP** interface. It indexes what you own into SQLite (credits, dates, plot layers, explainable neighbors), lets your LLM query that index with surgical tool calls, recommends with concrete reasons, and only writes to Radarr/Sonarr after you confirm. Your Plex token and collection details never leave your hardware.
 
-**Try it in one line** once you're set up: ask *"What should we watch tonight, under two hours, that I haven't seen?"* — you get a shortlist from *your* shelves, each with a reason. See [MCP.md](MCP.md).
+**Try it in one line** once you're set up: open **Ask the curator** (`/chat`) and ask *"What should we watch tonight, under two hours, that I haven't seen?"* — you get a shortlist from *your* shelves, each with a reason. See [MCP.md](MCP.md).
 
 ## What is Lobby Theater?
 
-An optional **LAN-only** full-screen lightbox for a TV or kiosk in your lobby — separate from the main app port. When something is playing on Plex, the board shows **now playing** with progress; when idle, it rotates posters from your library. Owners enable it under **Admin → Lobby** and open the dedicated theater port (default **8791**). Idle carousels can pick a feed with `?feed=recently_added`, `recently_released`, or `trending` (aliases: `recently-added`, `recent-releases`, `popular`). Keep the port on your private LAN only — do not publish it through a public reverse proxy. See [SECURITY.md](SECURITY.md) and [HELP.md](HELP.md#lobby-theater-owners).
+An optional **LAN-only** full-screen lightbox for a TV or kiosk in your lobby — separate from the main app port. When something is playing on Plex, the board shows **now playing** with progress; when idle, it rotates posters from your library. Owners enable it under **Admin → Lobby** (`/admin/lobby`) and open the dedicated theater port (default **8791**). Idle carousels can pick a feed with `?feed=recently_added`, `recently_released`, or `trending` (aliases: `recently-added`, `recent-releases`, `popular`). Keep the port on your private LAN only — do not publish it through a public reverse proxy. See [SECURITY.md](SECURITY.md) and [HELP.md](HELP.md#lobby-theater-owners).
+
+## How does in-app playback (Native Play) work?
+
+Clicking **Play** opens `/watch/{ratingKey}` directly in the browser (no Plex token ever reaches the client). When **Native Play** (`features.native_play`, configured under **Admin → Playback**) is enabled, Projectionist serves HLS directly from your media files — picking a pre-optimized copy, direct play, remux, audio-only encode, or bounded 1080p H.264 transcode — and automatically fails over to Plex transcoding if the local chain cannot play a file. When Native Play is off, playback proxies Plex HLS directly. See [PLAYBACK_ENGINE.md](PLAYBACK_ENGINE.md) and [HELP.md](HELP.md#play-in-projectionist).
 
 ## Which Docker image should I use?
 
 | Tag | When |
 |-----|------|
 | `romwil/projectionist:latest` | Everyday Unraid / Compose (CA template default) |
-| `romwil/projectionist:<MAJOR.MINOR>` | Track a minor line (e.g. the current `1.13` line) |
-| `romwil/projectionist:<X.Y.Z>` | Pin an exact release (see [CHANGELOG.md](../CHANGELOG.md) for versions) |
+| `romwil/projectionist:<MAJOR.MINOR>` | Track a minor line (for example `1.58`) |
+| `romwil/projectionist:<X.Y.Z>` | Pin an exact release (for example `1.58.2`; see [CHANGELOG.md](../CHANGELOG.md)) |
 
 ```bash
 docker pull romwil/projectionist:latest        # everyday
-docker pull romwil/projectionist:1.13           # track the minor line
-docker pull romwil/projectionist:1.13.0         # pin an exact release
+docker pull romwil/projectionist:1.58          # track the minor line
+docker pull romwil/projectionist:1.58.2        # pin an exact release
 ```
 
-Images are multi-arch (**amd64 + arm64**), run as non-root `curatorx` (UID/GID 1000). See [wiki/Installation.md](wiki/Installation.md).
+Images are multi-arch (**amd64 + arm64**) and run as non-root UID/GID 1000 (`projectionist`). See [wiki/Installation.md](wiki/Installation.md).
 
 ## Unraid Force Update pulled 0 B and I'm still on an old version
 
@@ -54,9 +58,9 @@ Everything lives under `/config` (`DATA_DIR`) on the owner's disk:
 |------|----------|
 | `settings.json` | Connections, feature flags, onboarding |
 | `projectionist.db` | Library index, chat, persona, checkpoints (opens legacy `curatorx.db` if the new file is absent) |
-
-**Empty file trap (accepted fix, not shipped).** If `projectionist.db` is present but empty, or is not a real SQLite database, today’s server still prefers it. That hides a good `curatorx.db` beside it and the server will not start. On QA this was a 0-byte, root-owned file. Removing only that empty file fixed startup. Do not delete the large database. The accepted fix skips an empty or invalid candidate, logs which file was skipped, and refuses to start when two real database files are both present. It is not in a release yet. Before the next production rollout, check the data directory for a stray empty database file.
 | `jobs_state.json` | Durable sync job history |
+
+Projectionist checks SQLite file headers on startup (`projectionist/dbfiles.py`): an empty or non-SQLite stray file (such as a 0-byte file left by `sqlite3` CLI) is skipped with a warning rather than hiding a real database, and startup refuses to guess if two real databases are both present. Always run container commands with `docker exec -u 1000` so files under `/config` stay owned by UID 1000.
 
 Back up the whole directory before major changes:
 
@@ -66,7 +70,7 @@ tar czf projectionist-config-$(date +%F).tgz -C /mnt/user/appdata/projectionist 
 
 ## Do I need an LLM API key?
 
-For conversational curation, yes — or a reachable **Ollama** (or other OpenAI-compatible) endpoint. Library sync and setup work without an LLM; chat tools won't. For a fully local, nothing-leaves-the-LAN setup:
+Only for conversational curation (**Ask the curator**) and optional LLM-assisted Live Studio programming. Explore, Library, Search, in-app Watch, Live playback, and setup all work without an LLM — or you can point at a local **Ollama** (or other OpenAI-compatible) endpoint for a nothing-leaves-the-LAN setup:
 
 ```dotenv
 # .env
@@ -81,23 +85,23 @@ No. Defaults are **single-owner, no login, Seerr off**. Enable them only if you 
 
 ## How do I enable household sign-in?
 
-Turn on multi-user in **Admin**, then enable the sign-in methods you want. New members join with a one-time **/join** invite from **Admin → Access** (invite-only is on by default). Existing accounts keep signing in as usual.
+Turn on multi-user under **Admin → Household → Members** (`/admin/household`), then enable the sign-in methods you want. New members join with a one-time `/join` invite from **Admin → Household → Access** (`/admin/access`) — invite-only is on by default. Existing accounts keep signing in as usual.
 
 - **Sign in with Plex** — Overseerr-style plex.tv PIN / link flow (most common)
 - **Local password** — set on the join page when the invite allows it, or owner-registered accounts
 - **OIDC** — Authelia, Authentik, Keycloak, or another OIDC IdP
 
-Want the old LAN-open behavior (anyone who can reach Plex/SSO becomes a member)? Enable **Open auto-provision** in Admin household settings.
+Want the old LAN-open behavior (anyone who can reach Plex/SSO becomes a member)? Enable **Open auto-provision** in **Admin → Household → Members**.
 
-Pasting a Plex token on `/login` is an advanced fallback only. The **Plex server token** in Config is separate — it's for library sync, not household login. Full walkthrough: [wiki/Multi-User.md](wiki/Multi-User.md).
+Pasting a Plex token on `/login` is an advanced fallback only. The **Plex server token** in **Admin → Connections** is separate — it is for library sync, not household login. Full walkthrough: [wiki/Multi-User.md](wiki/Multi-User.md).
 
 ## Will a sync survive a container restart?
 
-Yes. Sync **state** is persisted; an in-flight job is marked failed with *"Interrupted by server restart — start sync again."* Starting again resumes from the last **phase checkpoint** while it's still valid (≤72h), so finished phases aren't redone and unchanged titles skip re-embedding. See [wiki/Library-Sync.md](wiki/Library-Sync.md).
+Yes. Sync **state** is persisted; an in-flight job is marked failed with *"Interrupted by server restart — start sync again."* Starting again resumes from the last **phase checkpoint** while it is still valid (≤72h), so finished phases aren't redone and unchanged titles skip re-embedding. See [wiki/Library-Sync.md](wiki/Library-Sync.md).
 
 ## How do I watch sync progress?
 
-The **status dock** (bottom of the conversation sidebar) and **Settings → Library sync** show phase, counts, and percent live. Or poll it:
+Open **Admin → Libraries** (`/admin/libraries`) or click the top-bar **Bell** icon and switch to **Activity** to see live phase, counts, and percent for running jobs and scheduled tasks. Or poll it from a terminal:
 
 ```bash
 curl -s http://localhost:8788/api/library/stats | python3 -m json.tool
@@ -105,45 +109,45 @@ curl -s http://localhost:8788/api/library/stats | python3 -m json.tool
 
 ## Where is About / Privacy / Help?
 
-Footer links on every layout (**Help · Privacy · About**), plus the hamburger AppNav and user menu. About is **not** a top-bar icon — use the menu or footer.
+Open the **Account menu** (top right) or use the footer links (**Help · Privacy · About**). Help is at `/help` ([HELP.md](HELP.md)), Privacy at `/privacy` ([PRIVACY.md](PRIVACY.md)), and About at `/about` ([ABOUT.md](ABOUT.md)).
 
 ## What is Explore?
 
-The top-bar cinema icon opens `/explore` — home: browse rails (Recently Added, Recent Releases, On This Day, Revisit These, Plot Lab) that read the same SQLite feeds as the curator, plus a hero search across titles and plot summaries. Chat stays a primary peer for the deep curator loop. Full tour: in-app [Help](/help).
+**Explore** (`/explore`) is the default home: a cinema hero, discovery rails (For you, Recently Added, Recent Releases, On This Day, Revisit These, rotating director/genre/holiday shelves), and direct links into **Live**, **Library**, **Search**, and **Ask the curator**. Full tour: [HELP.md](HELP.md#explore).
 
-## Why is "More Like This" / Plot Lab empty?
+## Why is "More Like This" / Related titles empty?
 
-Neighbors and motifs are **materialized by idle scheduler tasks** after sync (`plot_neighbors`, `summary_motifs`, `title_relations_refresh`). Empty means the cache hasn't been built yet — not that your library has no similar titles. Leave the container idle after a sync, then confirm the tasks are enabled in **Admin → Scheduled Tasks** (`/admin/tasks`). Check coverage directly:
+Neighbors and motifs are **materialized by idle scheduler tasks** after sync (`plot_neighbors`, `summary_motifs`, `title_relations_refresh`). Empty means the cache hasn't been built yet — not that your library has no similar titles. Leave the container idle after a sync, then confirm the tasks are enabled in **Admin → Tasks** (`/admin/tasks`). Check coverage directly:
 
 ```bash
 curl -s http://localhost:8788/api/library/knowledge-coverage | python3 -m json.tool
 ```
 
-## Why doesn't Plot Lab find a title I know matches those motifs?
+## Why doesn't Related titles find a title I know matches those motifs?
 
-Motif chips are a **small lexical extract** from short Plex/TMDB blurbs (up to eight uncommon unigrams per title). A pure **Motifs only** AND wall needs every selected chip present as a facet, so intersections can miss titles even when the free text or TMDB keywords already contain the idea. Switch to **Multi-signal** mode and the same selection also matches via keyword and plot text. Worked case study (Kill Bill, `bride` ∩ `coma`): [CURATOR_KNOWLEDGE.md](CURATOR_KNOWLEDGE.md#case-study-kill-bill--bride--coma).
+Motif chips are a **small lexical extract** from plot text (up to 18 tokens per title). A pure **Motifs only** AND wall needs every selected chip present as a facet, so intersections can miss titles even when the free text or TMDB keywords already contain the idea. Switch to **Multi-signal** mode (the default on `/explore/related`) and the same selection also matches via keywords and plot text. Worked case study: [CURATOR_KNOWLEDGE.md](CURATOR_KNOWLEDGE.md#case-study-kill-bill--bride--coma).
 
 ## How do idle tasks deepen library knowledge?
 
-After sync, the idle scheduler trickles metadata, embeddings, motifs, and neighbor edges so Chat/Explore stay fast. Owners tune cadence in **Admin → Scheduled Tasks**. Coverage climbs over hours/days on large libraries; neighbor edges often lag embeddings. Full why/what/how: [CURATOR_KNOWLEDGE.md](CURATOR_KNOWLEDGE.md#idle-tasks--purpose-trickle-auto-tune).
+After sync, the idle scheduler trickles metadata, embeddings, motifs, and neighbor edges so Explore and Chat stay fast. Owners tune cadence in **Admin → Tasks** (`/admin/tasks`). Coverage climbs over hours/days on large libraries; neighbor edges often lag embeddings. Full why/what/how: [CURATOR_KNOWLEDGE.md](CURATOR_KNOWLEDGE.md#idle-tasks--purpose-trickle-auto-tune).
 
 ## Lights Up vs Lights Down?
 
-**Lights Down** is the cinema chamber (default). **Lights Up** is gallery paper. **Match system** follows your OS preference. Cycle from the top-bar icon or **Settings → Profile**.
+**Lights Down** is the smoked-espresso cinema room (default). **Lights Up** is the bright daylight neutral theme. **Match system** follows your OS preference. Switch themes from the **Account menu** or **Settings → Profile** (`/settings/profile`).
 
 ## How is this different from Overseerr / Seerr?
 
-Projectionist is a **taste-aware curator** (RAG, persona, ratings, purge advice, confirmation-gated *arr, owner dashboard). Seerr is an optional request front-end for members — it complements Projectionist; it doesn't replace the owner chat loop.
+Projectionist is a **taste-aware household media platform** (Explore rails, RAG curator, in-app Watch, Live Studio/Antenna, ratings, purge advice, confirmation-gated *arr, owner health tools). Seerr is an optional request front-end for members — it complements Projectionist; it doesn't replace it.
 
 ## Can I export or delete everything Projectionist knows about me?
 
-Yes, from **Settings → My data**:
+Yes, from **Settings → Privacy & data** (`/settings/privacy`):
 
 - **Download my data** gives you one file with everything stored for your account (JSON, or a readable Markdown version with your chat messages). It holds your rows only.
 - **Delete a note** removes one thing the curator remembered.
 - **Delete my data** removes your chats, memory, viewing record, watchlist, lists, ratings, inbox, and activity counts, and keeps your account so you can start fresh.
 
-To leave entirely, ask the owner to remove your account in **Admin → Members**. A few records stay, without your name: problems you reported, your join request and invite, curator voices you shared, and knowledge the curator saved for the household. Security log entries keep an account number. Daily backups hold older copies for up to a week, but restoring one never brings back a removed account or data you deleted; backups the owner downloaded elsewhere are out of reach, as are copies the AI provider kept.
+To leave entirely, ask the owner to remove your account in **Admin → Household → Members** (`/admin/household`). A few records stay, without your name: problems you reported, your join request and invite, curator voices you shared, and knowledge the curator saved for the household. Security log entries keep an account number. Daily backups hold older copies for up to a week, but restoring one never brings back a removed account or data you deleted; backups the owner downloaded elsewhere are out of reach, as are copies the AI provider kept.
 
 The same actions work from a terminal (signed in as that account):
 
@@ -156,7 +160,7 @@ curl -s -b 'curatorx_session=YOUR_SESSION' -X POST -H 'Content-Type: application
   -d '{"confirm": "delete my data"}' http://localhost:8788/api/me/data/erase
 ```
 
-The full map of what removal deletes and keeps is on the [Privacy](/privacy#getting-a-copy-or-leaving) page.
+The full map of what removal deletes and keeps is on the [Privacy](PRIVACY.md#getting-a-copy-or-leaving) page (`/privacy`).
 
 ## Where is the privacy policy?
 
@@ -169,7 +173,7 @@ In-app at **`/privacy`** (no login), and the same document in [PRIVACY.md](PRIVA
 | `PROJECTIONIST_MCP_API_KEY` | **Privacy** — public content schema, read-only library tools |
 | `PROJECTIONIST_MCP_FULL_API_KEY` | **Full** — internal library fields + confirm-gated *arr propose tools |
 
-The two keys must differ. Either (or both) enables HTTP `/mcp`. Generate/rotate in **Admin → Advanced**, or set the env vars. Use `PROJECTIONIST_*` only — in-app `CURATORX_*` reads closed in **1.34.0**. Compose/Unraid templates may still map a leftover `CURATORX_*` name into `PROJECTIONIST_*` at the shell layer; do not rely on that for new installs.
+The two keys must differ. Either (or both) enables HTTP `/mcp`. Generate/rotate in **Admin → Advanced** (`/admin/advanced`), or set the env vars. Use `PROJECTIONIST_*` only — in-app `CURATORX_*` reads closed in **1.34.0**. Compose/Unraid templates may still map a leftover `CURATORX_*` name into `PROJECTIONIST_*` at the shell layer; do not rely on that for new installs.
 
 ```bash
 docker run -d --name projectionist -p 8788:8788 \
@@ -182,32 +186,34 @@ See [MCP.md](MCP.md) and [.env.example](../.env.example).
 
 ## How does Plex watchlist sync work?
 
-Local watchlist pins can sync with Plex Discover when you enable sync in **Settings**. A refresh **pulls from Plex** then lists your local pins. Projectionist stores an **encrypted** copy of your Sign-in-with-Plex account token for that purpose only — never the server library token as a stand-in. Re-sign in if the token goes missing. Details: [PRIVACY.md](PRIVACY.md).
+Local watchlist pins (**Library → My list**, `/library?tab=watchlist`) can sync with Plex Discover when you enable sync in **Settings → Watchlist** (`/settings/watchlist`). A refresh **pulls from Plex** then lists your local pins. Projectionist stores an **encrypted** copy of your Sign-in-with-Plex account token for that purpose only — never the server library token as a stand-in. Re-sign in if the token goes missing. Details: [PRIVACY.md](PRIVACY.md).
 
 ## Can Projectionist publish named lists to Plex Lists?
 
-**Not yet.** Projectionist supports **local** named curated lists (Settings → Lists, plus chat tools `list_lists` / `create_list` / `add_to_list` / `remove_from_list`). A 2026 spike found **no clear public/stable API** for Plex Discover personal Lists: official PMS docs cover Playlists/Collections, and Discover documents Watchlist add/remove only. Publish-to-Plex-Lists is deferred so we never fake a broken sync. Watchlist ↔ Discover sync remains separate and available.
+**Not yet.** Projectionist supports **local** named shelves and playlists (**Library → Shelves**, `/library?tab=shelves`, and **Settings → Lists**, plus chat tools `list_lists` / `create_list` / `add_to_list` / `remove_from_list`), as well as owner-published **Collections & Courses** (**Library → Collections**, `/library?tab=collections`, see [HELP.md](HELP.md#collections--courses-publish-a-list-to-members)). Official PMS docs cover Playlists/Collections, and Discover documents Watchlist add/remove only, so publish-to-Plex-Lists remains deferred rather than faking a broken sync.
 
-## What's the difference between a list, playlist, and watchlist?
+## What's the difference between a shelf (list), playlist, collection/course, and watchlist?
 
-A **watchlist** is a personal reminder that can sync with Plex Discover. A Projectionist **list** is a durable named shelf ("70s paranoia"); a **playlist** uses the same local storage to signal a planned viewing sequence ("Friday double feature"). Adding or removing a collection membership never deletes a library title, and Projectionist doesn't publish local playlists to Plex today.
+A **watchlist** (**My list**) is a personal reminder that can sync with Plex Discover. A **shelf (list)** is a durable named group ("70s paranoia"); a **playlist** uses the same local storage for a planned viewing sequence ("Friday double feature"). A **collection or course** is an owner-published shelf shared across the household, optionally with ordered study steps and notes. Adding or removing a collection membership never deletes a library title.
 
 ## Can I export a filtered library view?
 
-Yes, from the browse controls on library-query walls. Export uses the same filters and sort direction as the view, caps the result, and accepts only a safe column allowlist (title, year, type, genres, runtime, rating, watch state, counts/dates, public IDs). It's intentionally **not** an unrestricted database dump — paths, Plex credentials, and internal operational fields are excluded. Feed and collection walls don't claim to export when their source can't faithfully reproduce a library query.
+Yes, from the browse controls on **Library → Browse** (`/library?tab=browse`) and other library-query walls. Export uses the same filters and sort direction as the view, caps the result, and accepts only a safe column allowlist (title, year, type, genres, runtime, rating, watch state, counts/dates, public IDs). It is intentionally **not** an unrestricted database dump — paths, Plex credentials, and internal operational fields are excluded.
 
 ## What happens when I report bad video, audio, or metadata?
 
-The report is saved in an **owner queue** (`Admin → Issues`) with the title identity, problem type, and optional note. Members can report but **never** directly command Radarr/Sonarr or delete a file. An owner can reject, resolve, or run a supported, logged repair — which may safely skip if the title isn't managed, is ambiguous, or is unsupported. Projectionist won't blindly delete files, "fix" a metadata match, or promise a subtitle/download result.
+The report is saved in an **owner queue** (**Admin → Health → Issues / media**, `/admin/health?tab=issues`) with the title identity, problem type, and optional note. Members can report but **never** directly command Radarr/Sonarr or delete a file. An owner can reject, resolve, or run a supported, logged repair — which safely skips if the title isn't managed, is ambiguous, or is unsupported. Projectionist never blindly deletes files or promises a subtitle/download result.
 
 ## Where should I look next?
 
 - [HELP.md](HELP.md) / in-app `/help` — role-aware product help
 - [ONBOARDING.md](ONBOARDING.md) — first-run setup, step by step
+- [WEB_UI.md](WEB_UI.md) — screens, routes, and navigation
 - [CURATOR_KNOWLEDGE.md](CURATOR_KNOWLEDGE.md) — library knowledge depth
+- [PLAYBACK_ENGINE.md](PLAYBACK_ENGINE.md) — Native Play and playback engine architecture
 - [PRIVACY.md](PRIVACY.md) / in-app `/privacy` — data use + export/purge map
 - [MCP.md](MCP.md) — dual-mode MCP keys and tools
-- [DESIGN.md](DESIGN.md) — UX layout, cards, dashboard, personas
+- [DESIGN.md](DESIGN.md) — visual tokens, layout, and interaction patterns
 - [wiki/Home.md](wiki/Home.md) — wiki index
 - [wiki/Troubleshooting.md](wiki/Troubleshooting.md) — common failures
 - [CHANGELOG.md](../CHANGELOG.md) — release notes
