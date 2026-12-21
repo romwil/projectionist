@@ -296,6 +296,11 @@
   },
   {
     "method": "POST",
+    "path": "/api/playback/sessions/{session_id}/failed",
+    "file": "post-api-playback-sessions-session_id-failed.json"
+  },
+  {
+    "method": "POST",
     "path": "/api/playback/sessions/{session_id}/first-frame",
     "file": "post-api-playback-sessions-session_id-first-frame.json"
   },

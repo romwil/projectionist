@@ -98,6 +98,7 @@ class NativePlayService:
         context_loader: Optional[Callable[[PlaybackSession], "_Context"]] = None,
         clock: Callable[[], float] = time.time,
         first_segment_wait_s: float = FIRST_SEGMENT_WAIT_S,
+        prewarmer: Any = None,
     ) -> None:
         self._db = db_factory
         self._settings = settings_factory
@@ -116,6 +117,11 @@ class NativePlayService:
         )
         self._contexts: dict[str, _Context] = {}
         self._lock = threading.RLock()
+        if prewarmer is None:
+            from projectionist.playback.prewarm import Prewarmer
+
+            prewarmer = Prewarmer(data_dir=self.data_dir, settings_factory=settings_factory, db_factory=db_factory)
+        self.prewarmer = prewarmer
 
     # --- folders ----------------------------------------------------------
     def session_root(self, session_id: str) -> Path:
@@ -446,7 +452,19 @@ class NativePlayService:
         self._write_captions(session)
         step = session.step
         self._emit(session, "open", path=step.kind if step else "", plan=step.plan if step else "", client_kind=client)
+        self._prewarm_next(session, profile)
         return self.body(session)
+
+    def _prewarm_next(self, session: PlaybackSession, profile: Any) -> None:
+        """An episode is playing: get the next one in order ready for this device."""
+        info = session.info or {}
+        following = info.get("next_episode")
+        if str(info.get("media_type") or "") != "episode" or not isinstance(following, dict):
+            return
+        try:
+            self.prewarmer.request(str(following.get("rating_key") or ""), profile)
+        except Exception:  # noqa: BLE001 - pre-warm never disturbs playback
+            logger.info("prewarm request failed", exc_info=True)
 
     def _note_trickplay(self, rating_key: str, settings: Any) -> None:
         try:
