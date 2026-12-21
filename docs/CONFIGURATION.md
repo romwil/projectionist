@@ -398,6 +398,8 @@ API keys and tokens are never written to logs (URLs and error bodies are redacte
 | `anniversary_retention_days` | 30 | `daily_anniversaries` |
 | `task_run_retention_days` | 60 | `scheduled_task_runs` (durable scheduler history) |
 
+`engine_session_cleanup` runs hourly and deletes engine playback scratch folders (`<data>/engine/sessions/<id>`, HLS segments). Stopping a play deletes its folder; the task also stops sessions idle for 24 hours (their media token expired after 6) and removes folders no live session owns that are over 15 minutes old, such as those left by a restart or a closed tab.
+
 ### Scheduled tasks (owner Admin)
 
 | Control | Notes |

@@ -31,6 +31,7 @@ def register_all(scheduler: IdleScheduler) -> None:
         collection_gc,
         coverage_deficit_audit,
         data_retention,
+        engine_session_cleanup,
         entity_memory_enrichment,
         facet_taxonomy_audit,
         gap_analysis,
@@ -72,6 +73,7 @@ def register_all(scheduler: IdleScheduler) -> None:
     anniversary_scanner.register(scheduler)
     gap_analysis.register(scheduler)
     data_retention.register(scheduler)
+    engine_session_cleanup.register(scheduler)
     household_backup.register(scheduler)
     collection_gc.register(scheduler)
     facet_taxonomy_audit.register(scheduler)
