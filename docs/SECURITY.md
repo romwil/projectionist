@@ -11,7 +11,7 @@ Living pen-test brief for operators on the current Projectionist product surface
 | Setup connection tests, chat, jobs, sync, *arr confirm tokens | Supply-chain / dependency CVE hunting |
 | Plex webhook ingress | Isolating several households on one server |
 | Dual-mode MCP + library privacy sanitizers | |
-| Default Docker / Unraid packaging assumptions (non-root `curatorx`) | |
+| Default Docker / Unraid packaging assumptions (non-root `projectionist`, UID/GID 1000) | |
 
 **Trust assumption:** TLS encrypts the pipe; it does not replace household auth. Fresh installs start in **SETUP_MODE** (cinematic wizard only). After the wizard commits, **ACTIVE_MODE** is permanent: unauthenticated callers get the exhaustive public handshake below — not library browse, not guest tour, not self-serve signup. Single-owner anonymous admin remains LAN-only and is blocked by the **WAN interlock** when the visible client IP is public. `ipaddress.is_private` is not proof of LAN (Docker `172.16.0.0/12` is RFC1918) and is not proof of WAN (RFC 6598 `100.64.0.0/10` Tailscale/CGNAT).
 
@@ -68,6 +68,7 @@ There is **no** `/api/auth/` prefix leak. Ingress matches **explicit method+path
 | `POST` | `/api/auth/device-code` | Browser code sign-in. Short 6-character code (5-minute TTL) plus a 192-bit poll token. No session or account data. Rate limited |
 | `GET` | `/api/auth/device-code/{poll_token}` | Pattern match. Pending, or sets the browser session cookie **once** after a signed-in member approves the code at `/link`. Unknown, expired, or spent tokens all answer 410 |
 | `GET` | `/api/playback/sessions/{id}/{token}/…` | Pattern match. The token in the path is the credential for that session's playlist and segments. Opening the session, progress, and stop still need a member credential. A missing or wrong token is **404**, not a library listing |
+| `GET` | `/api/live-ota/streams/{stream}/{token}/…` | Pattern match (`LIVE_OTA_STREAM_MEDIA_PATH`). Per-viewer path token for Live Antenna playlists and segments; tuning and leaving still need a signed-in member session |
 
 Not public: `GET /api/auth/me`, `POST /api/auth/local/register`, `GET /api/guest/tour` (404), whole `/api/auth/` prefix, setup wizard endpoints after ACTIVE_MODE (404). `/api/webhooks/*` stays **secret-gated** (S8). `/mcp` stays **API-key-gated** — do not publish MCP on the WAN hostname.
 
@@ -120,7 +121,7 @@ See [MCP.md](MCP.md) and [PRIVACY.md](PRIVACY.md).
 | **S10** | Medium | Seerr path could skip confirmation. | Tool args submit Seerr requests immediately. | **Mitigated** | Seerr tool path always returns a confirmation token. |
 | **S11** | Medium | Settings JSON stores API keys in plaintext under `/config`. | Read volume / backup / host filesystem → fleet credentials. | **Mitigated** | File mode `0600` on every save. **H4 Hybrid:** UI-persisted secrets are encrypted at rest (`PROJECTIONIST_SECRETS_KEY` or material derived from the session secret); env-supplied secrets still win and are not written back as plaintext. Back up the secrets key with `/config` (see [Rotating secrets & keys](#rotating-secrets--keys) and [DOCKER.md](DOCKER.md) backups). |
 | **S12** | Low | Docs understated multi-user API enforcement. | Operators misread network-peer risk. | **Mitigated** | Docs + middleware aligned for multi-user. |
-| **S13** | Low | Final Docker image runs as root (no `USER`). | Container breakout has root inside the image. | **Mitigated** | Entrypoint script auto-chowns `/config` to `curatorx` (UID/GID 1000) and drops privileges via `gosu`. Compatible with existing root-owned volumes and Kubernetes `runAsUser`. |
+| **S13** | Low | Final Docker image runs as root (no `USER`). | Container breakout has root inside the image. | **Mitigated** | Entrypoint script auto-chowns `/config` to `projectionist` (UID/GID 1000) and drops privileges via `gosu`. Compatible with existing root-owned volumes and Kubernetes `runAsUser`. |
 | **S14** | High | Rate limiter trusted `X-Forwarded-For` on direct LAN binds. | Rotate spoofed IPs to bypass auth throttles / PIN brute force. | **Mitigated** | The rate-limit key never uses the first `X-Forwarded-For` hop. `CF-Connecting-IP` is used only when the direct peer is on the trusted-proxy list (SEC-017). `PROJECTIONIST_TRUST_PROXY_HEADERS` still gates `Secure` cookies and forwarded protocol, not the rate-limit key. |
 | **S15** | Medium | FastAPI served `/docs` and `/openapi.json` without auth. | Map mutate endpoints and auth deps from the LAN. | **Mitigated** | Docs disabled by default; set `PROJECTIONIST_EXPOSE_OPENAPI=1` for local development only. |
 | **P1** | High | Library payloads emitted live `X-Plex-Token` in thumbs. | Privacy MCP / member browse exfiltrates server token. | **Mitigated** | Sanitizer allowlists `image.tmdb.org` only. |
@@ -167,7 +168,7 @@ Every credential Projectionist holds lives in one of two places: your **`setting
 
 ### Update in the UI (recommended)
 
-Sign in as the **owner**, open **Settings**, paste the new value into the matching field (LLM API key, Plex token, Radarr/Sonarr/TMDB keys, webhook secret…), and **Save**. Saving rewrites `settings.json` (encrypted fields) and re-applies `0600` automatically.
+Sign in as the **owner**, open **Admin → Connections** (or **Admin → Advanced** for MCP keys), paste the new value into the matching field (LLM API key, Plex token, Radarr/Sonarr/TMDB keys, webhook secret…), and **Save**. Saving rewrites `settings.json` (encrypted fields) and re-applies `0600` automatically.
 
 ### Update by editing the file (headless / scripted)
 
@@ -191,12 +192,12 @@ If your platform doesn't support POSIX permissions (some network mounts), the `0
 
 | Secret | Field / var | Rotate at the source by… | Then update in Projectionist |
 |--------|-------------|--------------------------|-------------------------|
-| **LLM API key** | `llm_api_key` | Revoking the key in your LLM vendor's console and minting a new one | Settings → save (or edit file + restart) |
-| **Plex token** | `plex_token` | Signing out other sessions / re-linking Plex to force a fresh token | Settings → save |
-| ***arr keys** | `radarr_api_key`, `sonarr_api_key` | Regenerating the API key in Radarr/Sonarr **Settings → General** | Settings → save |
-| **Metadata keys** | `tmdb_api_key`, `tvdb_api_key`, `omdb_api_key`, `fanart_api_key` | Regenerating the key in each provider's developer dashboard | Settings → save |
-| **Webhook secret** | `webhook_secret` / `PROJECTIONIST_WEBHOOK_SECRET` | Choosing a new random value (`openssl rand -hex 24`) | Settings → save or env, then update the Plex webhook URL to match |
-| **MCP keys** | `PROJECTIONIST_MCP_API_KEY`, `PROJECTIONIST_MCP_FULL_API_KEY` (env) | Choosing new random values (privacy and full keys **must differ**) | Update the env vars / Compose and restart |
+| **LLM API key** | `llm_api_key` | Revoking the key in your LLM vendor's console and minting a new one | Admin → Connections → Save (or edit file + restart) |
+| **Plex token** | `plex_token` | Signing out other sessions / re-linking Plex to force a fresh token | Admin → Connections → Save |
+| ***arr keys** | `radarr_api_key`, `sonarr_api_key` | Regenerating the API key in Radarr/Sonarr **Settings → General** | Admin → Connections → Save |
+| **Metadata keys** | `tmdb_api_key`, `tvdb_api_key`, `omdb_api_key`, `fanart_api_key` | Regenerating the key in each provider's developer dashboard | Admin → Connections → Save |
+| **Webhook secret** | `webhook_secret` / `PROJECTIONIST_WEBHOOK_SECRET` | Choosing a new random value (`openssl rand -hex 24`) | Admin → Libraries / Connections → Save or env, then update the Plex webhook URL to match |
+| **MCP keys** | `PROJECTIONIST_MCP_API_KEY`, `PROJECTIONIST_MCP_FULL_API_KEY` (env) | Choosing new random values (privacy and full keys **must differ**) | Admin → Advanced (or update env vars / Compose and restart) |
 | **Secrets key** | `PROJECTIONIST_SECRETS_KEY` (env) | Generating a long random value (`openssl rand -base64 48`) | Set env and restart — **note:** rotating without re-saving settings leaves old ciphertext undecryptable |
 | **Session secret** | `PROJECTIONIST_SESSION_SECRET` (env) or `session_secret` file | Generating a long random value (`openssl rand -base64 48`) | Set the env var (or delete the file to auto-regenerate) and restart — **note:** rotating this invalidates every signed-in session |
 

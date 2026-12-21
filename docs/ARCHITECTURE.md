@@ -1,8 +1,8 @@
 # Projectionist — Platform Architecture
 
-Projectionist is an **ambient, chat-first curation companion** for Plex libraries. It combines a single-workspace chat UI, a tool-using LLM agent, RAG over your indexed library, **dynamic persona tuning**, personal **reviews** with optional Plex rating sync, **Plex webhooks** for near-completion rating prompts, and confirmation-gated Radarr/Sonarr actions. Curation **lenses** remain an internal/advanced agent context mechanism (taste/history isolation) — not a parallel product surface beside chat.
+Projectionist is a **local-first household media-intelligence platform** for Plex libraries. It combines an Explore-first Brand v2 web app (`Explore · Live · Library · Search` + `Ask the curator`), a tool-using LLM agent with repository and private memory, RAG over your indexed library, **Native Play** in-app streaming (`projectionist/playback/`), **Live Studio** household stations (`projectionist/live_channels/`), **Live Antenna** broadcast tuners (`projectionist/live_ota/`), personal **reviews** with optional Plex rating sync, **Plex webhooks**, and confirmation-gated Radarr/Sonarr/Seerr actions. Curation **lenses** remain an internal/advanced agent context mechanism (taste/history isolation) — not a parallel product surface.
 
-It is a **separate product** from [Reclaimspace](https://github.com/romwil/reclaimspace): Reclaimspace reclaims disk space by quarantining duplicate Plex files; Projectionist helps you discover, add, watch, and purge titles based on taste and usage within explicit cognitive boundaries.
+It is a **separate product** from [Reclaimspace](https://github.com/romwil/reclaimspace): Reclaimspace reclaims disk space by quarantining duplicate Plex files; Projectionist helps you discover, add, watch, and curate titles based on taste and usage within explicit cognitive boundaries.
 
 ---
 
@@ -10,13 +10,14 @@ It is a **separate product** from [Reclaimspace](https://github.com/romwil/recla
 
 | Goal | How Projectionist addresses it |
 |------|---------------------------|
-| **Intent-aware curation** | Ambient context + chat; lenses sandbox taste for advanced/agent isolation |
+| **Intent-aware curation** | Ambient context + curator memory; lenses sandbox taste for advanced/agent isolation |
 | **Anti-monolith taste** | `lens_id` on chat, telemetry, and taste profiles prevents context contamination (advanced) |
-| **Chat-first interaction** | Single chat workspace with welcome panel, watchlist, and status dock |
-| **Informed recommendations** | RAG embeddings + TMDB discovery grounded in library ownership |
-| **Safe automation** | Radarr/Sonarr writes require explicit confirmation tokens |
+| **Explore-first, chat-deep** | Brand v2 shell with Explore, Live, Library, Search, Ask the curator, and Bell (`For you` + `Activity`) |
+| **Own the stream** | Native Play fallback chain (`copy → file → 1080p transcode → plex`), Live Studio, and Live Antenna |
+| **Informed recommendations** | RAG embeddings + TMDB discovery + explainable kinship grounded in library ownership |
+| **Safe automation** | Radarr/Sonarr/Seerr writes require explicit confirmation tokens |
 | **Self-hosted, BYOP LLM** | OpenAI-compatible, Anthropic, or Ollama |
-| **Homelab friendly** | Single Docker container, SQLite, Unraid template |
+| **Homelab friendly** | Single non-root Docker container (`projectionist`, UID/GID 1000), SQLite WAL, Unraid template |
 
 Non-goals: cloud SaaS, automatic file deletion without confirmation, generic streaming-service recommendations. Multi-user auth (**Sign in with Plex** PIN, optional **local password**, optional **OIDC**), Seerr, and Plex collections are **optional** (off by default); see [CONFIGURATION.md](CONFIGURATION.md#feature-flags-optional-off-by-default).
 
@@ -183,15 +184,14 @@ flowchart LR
 
 ### Frontend (Vite / React)
 
-The SPA is TypeScript; Hub `npm run build` runs `tsc --noEmit` before Vite.
+The SPA is TypeScript (`React Router 7`, `Vite 5`); `npm run build` runs `tsc --noEmit` before Vite.
 
-- **Single workspace** — chat thread, welcome panel, watchlist sidebar, keyboard shortcuts.
-- **Explore hub** — `/explore` cinema browse (Recently Added + feed rails); Plot Lab for multi-signal plot intersections + neighbor discovery.
+- **Brand v2 unified shell** — desktop top bar (`Explore`, `Live`, `Library`, `Search`, `Ask the curator`, Bell with `For you` + `Activity`, Account menu) and mobile bottom bar (<900 px). Lights Down (`#15110e`) and Lights Up (`#f2f2f1`) palettes with tungsten amber (`#ff843d`).
+- **Explore & Library hubs** — `/explore` feeds, Related titles (`/explore/related`), Tags (`/explore/tags`), and the 5-tab `/library` hub (Browse, My list, Shelves, Collections + Courses, Saved).
+- **Watch & Live theaters** — full-viewport `/watch/{ratingKey}` player (Native Play + Plex fallback, warm-up screen, Phone Remote `/remote`) and `/live` blended guide (Live Studio, Live Antenna, Weather Channel).
+- **Ask the curator** — `/chat` streaming threads (`text`, `title_cards`, `action_prompt`, review prompts) with per-thread persona switching.
 - **Help** — `/help` in-app guide (role-aware); deep education in [CURATOR_KNOWLEDGE.md](CURATOR_KNOWLEDGE.md).
-- **Title detail** — `/title/{movie|show}/{id}` with backdrop hero, neighbors carousel, trailer modal.
-- **Dual theme** — Lights Up (gallery paper) / Lights Down (cinema chamber) via `html[data-theme]`.
-- **ChatThread** — blocks (`text`, `title_cards`, `action_prompt`, review prompts) plus circular **AgentAvatar**.
-- **ConfigPage** — setup wizard, persona sliders, live service validation.
+- **Settings & Admin** — `/settings/*` (You, Lists, Devices, Privacy) and `/admin/*` (Overview, Setup, Household, Experience, Health, Advanced).
 
 See [WEB_UI.md](WEB_UI.md) and [DESIGN.md](DESIGN.md).
 
@@ -227,9 +227,13 @@ Plex sync → SQLite upsert → TMDB enrichment (sync + idle trickle) → layere
 
 **Timeline layer (*planned*).** Time-coded dialogue, scenes, and curator context for a playing title — see [TIMELINE.md](TIMELINE.md). Built on subtitle cache + jobs; feeds tracks and “ask about now.”
 
-### Playback engine (*planned*)
+### Playback engine, Native Play, and Live
 
-Today library Play and Live watch use Plex HLS rewritten onto `/api/library/playback/{session}`. The planned household engine remuxes or transcodes from mapped library files into session-scoped fMP4 HLS, with captions and device profiles — see [PLAYBACK_ENGINE.md](PLAYBACK_ENGINE.md). Live’s PRD-007 freeze is lifted for schedule/lineup sources; ENG-009 may still replace the *stream* under existing stations. Tunarr orchestration and HDHomeRun *emulation* for Plex stay parked. Reading a real antenna tuner is in scope: `projectionist/live_ota/` (Live Antenna) adopts HDHomeRun, Tvheadend and M3U sources through a driver contract, runs one tuner reader per channel with one ffmpeg encoder per quality (`hub.py`), fails over to another tuner when one drops, and checks tuner health in the background (`health.py`); see [LIVE_OTA_DRIVERS.md](LIVE_OTA_DRIVERS.md). New ENG / SES / TML / TRK routes belong in their own router modules (ARCH-005), not more weight on `app.py`.
+- **Native Play (`projectionist/playback/` + `projectionist/engine/`):** serves library titles through a cheapest-first fallback chain (`copy` → `file` direct/remux/try/audio → bounded 1080p H.264 software transcode → `plex` last resort) behind session-scoped fMP4 HLS URLs (`/api/playback/sessions/{id}/{token}/master.m3u8`), with per-attempt run folders (`e{N}/r{M}/`), automatic failover, WebVTT caption tracks, and SQLite session persistence (`playback_sessions`) — see [PLAYBACK_ENGINE.md](PLAYBACK_ENGINE.md). Legacy `/api/library/playback/*` proxies onto the same service when `features.native_play` is on.
+- **Live Studio (`projectionist/live_channels/`):** schedules household stations from your library with 14-day rolling schedules, Curator programming, station IDs, per-channel filler, mid-programme breaks, Pillow auto logos, and viewing insights (`live_tunes`).
+- **Live Antenna (`projectionist/live_ota/`):** adopts real HDHomeRun, Tvheadend, and M3U tuners through a driver contract, runs one tuner reader per channel with one ffmpeg encoder per quality (`hub.py`), sweeps PSIP and ingests guide providers (Schedules Direct, HDHomeRun, XMLTV), fails over to another tuner when one drops, and monitors tuner health (`health.py`); see [LIVE_OTA_DRIVERS.md](LIVE_OTA_DRIVERS.md). Plex DVR virtual-tuner attach stays parked.
+
+New playback, session, timeline, and track routes live in their own domain router modules rather than growing `app.py`.
 
 ### Connectors
 
@@ -338,7 +342,7 @@ The `semantic_embeddings` scheduler task is the heaviest writer. To avoid peggin
 ```mermaid
 flowchart TB
     subgraph dockerHost [Docker host]
-        subgraph container [curatorx container]
+        subgraph container [projectionist container]
             Uvicorn[Uvicorn :8788]
             Static[frontend/dist]
             ConfigVol["/config volume"]
@@ -404,7 +408,7 @@ Some features span both sides. The scheduler pre-computes; the agent tool (or Ex
 | `semantic_embeddings` | `search_library`, semantic `query_library` |
 | `metadata_enrichment` | release dates, TMDB overview/tagline, collection ids, structured credits |
 | `plot_neighbors` → `item_neighbors` | `find_similar_titles`, Title Detail “More Like This”, `/api/library/neighbors/{id}` |
-| `summary_motifs` / `keyword_theme_tagging` → `library_facets` | `get_facet_catalog` (`motif` / `theme`), Explore Plot Lab (hybrid also reads keywords/themes + live plot text incl. optional `long_synopsis`) |
+| `summary_motifs` / `keyword_theme_tagging` → `library_facets` | `get_facet_catalog` (`motif` / `theme`), Explore Related titles (`/explore/related`, hybrid also reads keywords/themes + live plot text incl. optional `long_synopsis`) |
 | `title_relations_refresh` → `title_relations` | `list_relations`, `walk_relations` |
 | `llm_logline_enrichment` | layered embedding text (optional; never invents plot) |
 | `anniversary_scanner` | `get_todays_anniversaries`, On This Day feed fallback |
@@ -453,9 +457,9 @@ Empty neighbor/relation responses are **honest** — they mean the idle cache ha
 | `GET /api/library/kinship-miss` | `telemetry_events` kinship_miss joined to `library_items` | Owner-only demand list; no auto-repair |
 | `GET /api/library/query?motifs=…` | hybrid by default (`plot_match_mode`) | Motif ∪ keyword ∪ theme ∪ plot-text AND; `motifs` mode = facet-only |
 
-### Plot Lab multi-signal search
+### Related titles multi-signal search (`/explore/related`)
 
-Plot Lab chip walls used to AND only on stored motif facets. Because motif extraction is intentionally sparse (DF band + per-title budget), intersections like `bride` ∩ `coma` failed even when Plex/TMDB text contained both words and keywords already tagged revenge/martial-arts.
+Early motif chip walls used to AND only on stored motif facets. Because motif extraction is intentionally sparse (DF band + per-title budget), intersections like `bride` ∩ `coma` failed even when Plex/TMDB text contained both words and keywords already tagged revenge/martial-arts.
 
 **Default (`plot_match_mode=hybrid`):** for each selected token, a title matches if **any** of these layers hit:
 
@@ -590,49 +594,45 @@ See [SECURITY.md](SECURITY.md) and [wiki/Multi-User.md](wiki/Multi-User.md) for 
 
 ---
 
-## Extension points (1.8+)
+## Shipped subsystems & extension points
 
-| Extension | Status |
+| Subsystem | Status |
 |-----------|--------|
-| Curation lenses | **Implemented** — CRUD, active lens, chat filter |
-| Persona templates / sliders | **Implemented** — 7 dimensions, per-conversation selector, hot-reload prompt |
-| Single chat workspace | **Implemented** — see [WEB_UI.md](WEB_UI.md) and [DESIGN.md](DESIGN.md) |
-| Dual theme + icon chrome | **Implemented** — Lights Up / Lights Down / Match system; Material icon top-bar |
-| Explore hub | **Implemented** — `/explore` feed rails, Pulse strip, Plot Lab motifs/neighbors |
-| Title detail + neighbors | **Implemented** — hero detail, trailer, “More Like This” from `item_neighbors` |
+| Brand v2 web shell & tokens | **Implemented** — Lights Down (`#15110e`) / Lights Up (`#f2f2f1`), Explore-first top/bottom nav, Bell (`For you` + `Activity`) |
+| Native Play & Playback Engine | **Implemented** — `projectionist/playback/` fallback chain, failover, WebVTT tracks, warm-up screen, playability report |
+| Live Studio & Live Antenna | **Implemented** — 14-day station schedules, Curator programming, breaks/logos/insights, HDHomeRun/Tvheadend/M3U hub + PSIP |
+| Courses & Year in Review | **Implemented** — owner-published Courses in Library → Collections; 6-card Year in Review |
+| Shared sessions & Phone Remote | **Implemented** — rooms, throw/claim, `/remote`, handheld captions |
+| Curation lenses & Persona templates | **Implemented** — 7 dimensions, per-conversation selector, hot-reload prompt, lens isolation |
+| Explore hub & Related titles | **Implemented** — `/explore` rails, `/explore/related` multi-signal motifs/neighbors, `/explore/tags` |
+| Title detail + neighbors | **Implemented** — hero detail, seasons/episodes, trailer, “More Like This” from `item_neighbors` |
 | Metadata enrichment + credits | **Implemented** — sync + idle trickle; `people` / `credits` tables |
-| Layered plot text | **Implemented** — Plex summary + TMDB overview/tagline + optional `long_synopsis` + optional LLM logline |
-| Materialized neighbors | **Implemented** — `item_neighbors` via `plot_neighbors` idle task |
-| Title relations graph | **Implemented** — collection / neighbor / shared_crew (+ optional llm_theme) |
-| Motif / theme facets | **Implemented** — `summary_motifs`, `keyword_theme_tagging` (local keyword map) |
-| Named curated lists | **Implemented** locally; Plex Lists publish = **Future** (no stable Discover Lists API) |
-| Owner dashboard | **Implemented** — `/admin/dashboard` composition, health, purge, taste |
-| Idle task scheduler | **Implemented** — embeddings, enrichment, neighbors, relations, motifs, taste, health, …; circuit breaker |
-| Durable sync jobs | **Implemented** — `jobs_state.json` + restart recovery |
-| Reviews + Plex sync | **Implemented** — personal stars, conflict detection, webhook prompts |
-| Plex webhooks | **Implemented** — near-completion rating queue; optional auth secret |
-| Interaction telemetry | **Implemented** — non-blocking ingest + admin summary/events APIs |
-| True LLM SSE streaming | **Implemented** — token/tool_call/done/error events |
-| OIDC / local auth | **Implemented** — opt-in alongside Plex PIN; see [CONFIGURATION.md](CONFIGURATION.md) |
-| Household recommendations | **Implemented** — peer recommend + unread inbox |
-| Non-root Docker | **Implemented** — `curatorx` UID/GID 1000 + entrypoint chown |
-| Agent blueprints | Schema present; richer scheduler wiring **Future** |
-| Plex Lists publish | **Future** (pending stable Plex Discover API) |
+| Layered plot text & relations graph | **Implemented** — Plex summary + TMDB overview/tagline + optional `long_synopsis` / `llm_logline`; `item_neighbors` & `title_relations` |
+| Curator memory (2 scopes) | **Implemented** — shared cited repository memory + private fail-closed user memory |
+| Owner Admin hub | **Implemented** — `/admin/overview` plus Setup, Household, Experience, Health, and Advanced groups |
+| Idle task scheduler | **Implemented** — embeddings, enrichment, neighbors, relations, motifs, taste, health, durable run history, auto-tune, circuit breaker |
+| Durable sync jobs & Arrivals | **Implemented** — `jobs_state.json` + restart recovery; 4-source arrivals pipeline |
+| Reviews + Plex sync & Webhooks | **Implemented** — personal stars, conflict detection, near-completion rating queue |
+| True LLM SSE streaming & OIDC/TOTP | **Implemented** — token/tool_call/done/error events; Plex PIN, local password + TOTP, OIDC, browser device codes |
+| Non-root Docker | **Implemented** — `projectionist` UID/GID 1000 + entrypoint chown (skips cache trees by default) |
 | sqlite-vec ANN prefilter | **Implemented (optional)** — when `sqlite-vec` is installed (`pip install projectionist[vec]` or `PROJECTIONIST_SQLITE_VEC` not `0`), neighbor rebuild / semantic search ANN-prefilter candidates then exact-rescore; without the extension the pure-Python cosine path remains. `item_neighbors` stays the UI/agent read cache either way |
 | TV season-decay taste | **Implemented** — `taste_refresh` folds `library_episodes` view/star curves with season decay so mid-series abandonment does not keep forcing later-season neighbors |
 | Ephemeral Plex collection GC | **Implemented** — agent/movie-night shelves get a `[Projectionist]` prefix + TTL row; idle `collection_gc` prunes expired markers only (never evergreen collections without the marker); Admin dry-run toggle |
+| Image-caption OCR & Jellyfin source | **Planned** — `ENG-005`, `ENG-010` |
+| Agent blueprints & Plex Lists publish | **Future** — schema present for blueprints; Plex Discover Lists publish awaits stable API |
 
 ---
 
 ## Related documentation
 
-- [CURATOR_KNOWLEDGE.md](CURATOR_KNOWLEDGE.md) — why/what/how of library knowledge, idle curation, Plot Lab
-- [PLAYBACK_ENGINE.md](PLAYBACK_ENGINE.md) — planned household stream
+- [CURATOR_KNOWLEDGE.md](CURATOR_KNOWLEDGE.md) — why/what/how of library knowledge, idle curation, Related titles
+- [PLAYBACK_ENGINE.md](PLAYBACK_ENGINE.md) — Native Play fallback chain and playback engine
+- [LIVE_OTA_DRIVERS.md](LIVE_OTA_DRIVERS.md) — Live Antenna drivers, stream hub, PSIP, and health
 - [SHARED_SESSIONS.md](SHARED_SESSIONS.md) · [TIMELINE.md](TIMELINE.md) · [TRACKS.md](TRACKS.md) · [NATIVE_CLIENTS.md](NATIVE_CLIENTS.md)
 - [EXPERIENCE.md](EXPERIENCE.md) · [roadmap/README.md](roadmap/README.md)
 - [HELP.md](HELP.md) — in-app Help source (`/help`)
-- [DESIGN.md](DESIGN.md) — UX principles, agent tools
-- [DATA_MODEL.md](DATA_MODEL.md) — SQLite and PRD tables
+- [DESIGN.md](DESIGN.md) — UX principles, Brand v2 shell, agent tools
+- [DATA_MODEL.md](DATA_MODEL.md) — SQLite tables and migrations
 - [wiki/Home.md](wiki/Home.md) — operator wiki
 - [CONFIGURATION.md](CONFIGURATION.md) — settings reference
 - [FAQ.md](FAQ.md) — common questions

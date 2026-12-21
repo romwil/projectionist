@@ -27,7 +27,7 @@ Developer audience. Product parks that already have a home are **pointers**, not
 | Embeddings full-table **`json.loads`** / O(n) cosine (`get_embeddings`) | **Measured 2026-10-28** on a maintainer host SQLite copy (not prod writes): **about 5,400** rows, 384-dim, 45.5 MB JSON TEXT. Raw `json.loads` **0.29s** (fetch 0.27s); `Database.get_embeddings` **0.87s** / ~115 MB tracemalloc peak / RSS ~604 MB; `embedding_item_ids()` **2.7ms**. 15-seed `refresh_neighbors_for_items` **4.3s**. Idle cost is fine under the **10k** gate — leave JSON TEXT; sqlite-vec stays optional prefilter; `item_neighbors` stays the read cache. Id-only callers already use `embedding_item_ids()` (`plot_neighbors`). Revisit BLOBs at 10k. Architecture review **H8**. |
 | **Jittered connector GET retries** | Idempotent reads only (429/5xx). Architecture review **M3**. |
 | Bulk **IdleScheduler → `BaseAugmentationTask`** | After Phase C pilots. No second runner. Greenfield IdleScheduler / global-priority rewrite is out — miss queue in **1.37.57** is enough. |
-| **Vite 8** + **React Router 7** | Dependabot may alert; not a 1.37.x program. Today: Vite 5 + RR 6. |
+| **Vite 8** | Dependabot may alert; parked until intentionally scheduled. Today: Vite 5 + React Router 7. |
 
 ---
 
@@ -35,14 +35,14 @@ Developer audience. Product parks that already have a home are **pointers**, not
 
 Unless product intent reverses. Detail stays in the linked docs:
 
-- Live **newspaper EPG**, **coax** clone, docker-less AIO, replacing Plex Live chrome, **Tunarr** rewrite, **HDHomeRun** / XMLTV attach — [PRODUCT.md parked](PRODUCT.md#parked--sunset-near-term-non-goals), [live-channels-deferred](superpowers/plans/2026-07-29-live-channels-deferred.md).
+- Live **newspaper EPG**, **coax** clone, docker-less AIO, replacing Plex Live chrome, and **Plex DVR virtual-tuner / XMLTV attach** (Live Studio schedules household stations in-app and Live Antenna reads real HDHomeRun / Tvheadend / M3U tuners directly) — [PRODUCT.md parked](PRODUCT.md#parked--sunset-near-term-non-goals), [live-channels-deferred](superpowers/plans/2026-07-29-live-channels-deferred.md).
 - External **“on Netflix/Max”**; **2× on Live** (linear clock stays 1×); **Lobby** kiosk campaign (unless the house relies on `:8791`); **gift queue**; **trust diary** — [DELIGHT-WISHLIST parked inventory](DELIGHT-WISHLIST.md#parked-inventory-do-not-resurrect-as-the-plan).
 
 ---
 
 ## See also
 
-- [PRODUCT.md](PRODUCT.md) — living product sequencing + Tunarr-era non-goals
+- [PRODUCT.md](PRODUCT.md) — living product sequencing + parked non-goals
 - [DELIGHT-WISHLIST.md](DELIGHT-WISHLIST.md) — persona briefs; parked inventory is not the plan
 - [ARCHITECTURE.md](ARCHITECTURE.md) — SQLite WAL + write serializer
 - 2026-07 architecture review — H8 embeddings, M3 GET retries (review note is local-only)

@@ -32,7 +32,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from curatorx.library.db import DEFAULT_LENS_ID, Database
+from projectionist.library.db import DEFAULT_LENS_ID, Database
 
 
 class TestLibraryCountsValues(unittest.TestCase):
@@ -123,7 +123,7 @@ pytest tests/ -v
 Run with coverage:
 
 ```bash
-pytest tests/ --cov=curatorx --cov-report=term-missing
+pytest tests/ --cov=projectionist --cov-report=term-missing
 ```
 
 Run a specific test file:
@@ -173,7 +173,7 @@ See [docs/security/pentests/README.md](docs/security/pentests/README.md). Focuse
 
 ## Adding Tests for New Tools
 
-Every new `_tool_*` method in `curatorx/agent/tools.py` must have a corresponding value-based test before merging:
+Every new `_tool_*` method in `projectionist/agent/tools/` must have a corresponding value-based test before merging:
 
 1. **Create a test class** named `Test<ToolName>Values` in the appropriate test file.
 2. **Seed known data** — don't rely on fixtures that hide what's in the database.
