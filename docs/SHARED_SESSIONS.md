@@ -2,7 +2,7 @@
 
 A playback session is a **room**, not a private stream: one screen plays, the person who started it owns the intent, and other devices can join — as a remote, as a handheld caption display, or as a companion that knows exactly where the film is.
 
-**Status:** Proposed (design). Builds on the Apple TV pairing and throw work (`projectionist/devices/`, `web/device_routes.py`) and on the [playback engine](PLAYBACK_ENGINE.md). Item IDs (`SES-…`) are tracked in [docs/roadmap/](roadmap/README.md).
+**Status:** Shipped on server and web (`SES-001` through `SES-009` done; track levels and detours wait on [TRACKS.md](TRACKS.md), and push notifications wait on `NAT-006`). Item IDs (`SES-…`) are tracked in [docs/roadmap/](roadmap/README.md).
 **Audience:** Developers / contributors; members and owners for the behavior.
 **Related:** [PLAYBACK_ENGINE.md](PLAYBACK_ENGINE.md) · [TRACKS.md](TRACKS.md) · [TIMELINE.md](TIMELINE.md) · [NATIVE_CLIENTS.md](NATIVE_CLIENTS.md) · [PRIVACY.md](PRIVACY.md)
 
@@ -34,7 +34,7 @@ Three ideas carry that evening:
 
 A session has exactly one screen. Moving playback to another screen is a **handoff**: `POST /api/sessions/{id}/handoff` keeps the id, position, and level, and the old screen can no longer read it. The capability `session_handoff` is `1`.
 
-*Proposed:* the household’s Apple TVs are visible as **rooms** (“Living Room”) to every signed-in member; *what is playing* in a room is visible only to the session owner and joined guests. Joining needs either the owner’s approval in the moment, or the code on the TV’s pause screen.
+The household’s Apple TVs are visible as **rooms** (“Living Room”) to every signed-in member (`GET /api/rooms`, **Settings → Rooms**); *what is playing* in a room is visible only to the session owner and joined guests. Joining needs either the owner’s approval in the moment, or the code on the TV’s pause screen. On the web, open `/remote` (`/rooms/{roomId}/remote` or `/remote/{sessionId}`) to use your phone or browser as a second-screen remote with handheld captions.
 
 ---
 
@@ -150,7 +150,7 @@ The household owner, or the member signed in on that screen, can rename it with 
 | SES-005 | Join flow (owner approval or on-screen code) + guest permissions (done: `session_join` is 1) | SES-004 |
 | SES-006 | Handheld captions (done: `session_captions` is 1) | SES-004, ENG-004 |
 | SES-007 | Handoff between screens (same session, new screen) (done: `session_handoff` is 1) | SES-004 |
-| SES-008 | Web client as a second screen (done: Settings → Rooms, Play in…, live-channel remote; pull request 311, `b2d3b226`; not in production 1.45.5) | SES-005 |
+| SES-008 | Web client as a second screen (done: Settings → Rooms, Play in…, Phone Remote at `/remote`, `/rooms/:roomId/remote`, and `/remote/:sessionId`) | SES-005 |
 | SES-009 | Youth join approval: owner notification, Approve tightens the session ceiling, Not now declines (done: `youth_join` is 1; push waits) | SES-005, TRK-003 |
 
 ## See also

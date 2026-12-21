@@ -1,6 +1,8 @@
 # About Projectionist
 
-Projectionist is a private movie-and-TV companion for your Plex household: ask for something to watch, browse your library by mood and connection, and keep everyone's picks their own. It is open source and self-hosted: local-first, no phone-home, with taste modeling, MCP access, and owner, member, and Youth accounts for one household. It indexes what you own, talks with a BYO LLM, only writes to Radarr/Sonarr/Seerr after you confirm, and can drive **Lobby Theater** wall kiosks (now playing + library-fed idle carousels) alongside **Live Channels** and the main cinema workspace.
+Projectionist is a private movie-and-TV companion for your Plex household: browse your collection by mood and connection on **Explore**, ask a BYO-LLM curator for something to watch, press **Play** directly in the browser with **Native Play** (or throw to an Apple TV room with your phone as a remote), tune **Live Studio** and optional **Antenna** channels, publish household **Courses**, and keep everyone's picks their own.
+
+It is open source (AGPL-3.0) and self-hosted: local-first, no phone-home, with taste modeling, dual-key MCP access, and owner, member, and Youth accounts for one household. It indexes what you own into SQLite, only writes to Radarr/Sonarr/Seerr after you confirm, and can also drive **Lobby Theater** wall kiosks (now playing plus library-fed idle carousels).
 
 ## Why Projectionist?
 
@@ -15,11 +17,13 @@ For the full MCP protocol surface and integration guide, see [MCP.md](MCP.md).
 ## Links
 
 - **Help** — [HELP.md](HELP.md) (also in-app at `/help`)
+- **Web UI overview** — [WEB_UI.md](WEB_UI.md)
 - **Curator knowledge** — [CURATOR_KNOWLEDGE.md](CURATOR_KNOWLEDGE.md)
+- **Playback engine & Native Play** — [PLAYBACK_ENGINE.md](PLAYBACK_ENGINE.md)
 - **Privacy & data use** — [PRIVACY.md](PRIVACY.md) (also in-app at `/privacy`)
 - **Security assessment** — [SECURITY.md](SECURITY.md)
 - **Architecture** — [ARCHITECTURE.md](ARCHITECTURE.md)
 - **MCP integration** — [MCP.md](MCP.md)
 - **Changelog** — [../CHANGELOG.md](../CHANGELOG.md)
 
-Primary About UI lives at `/about` in the app (AppNav + footer; not a top-bar icon). Help is at `/help`. This file is the short docs companion.
+The in-app About page lives at `/about` (linked from the Account menu and footer; not a top-bar tab). Help is at `/help`. This file is the short docs companion.

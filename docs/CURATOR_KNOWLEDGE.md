@@ -24,18 +24,18 @@ Most titles arrive with a **Plex summary** and, after enrichment, a **TMDB overv
 
 **Takeaway:** Sparse walls are often a **representation / intersection** problem, not an empty library. Keywords and raw plot text are richer than the motif chip set today.
 
-### Roadmap (in flight)
+### How multi-signal matching mitigates sparse walls
 
-Phase work landing in parallel aims to unlock bride∩coma-style discovery **without** burning LLM tokens:
+Four layers work together to unlock `bride` ∩ `coma`-style discovery **without** burning LLM tokens:
 
-| Phase | Intent |
-|-------|--------|
-| **A** | Better motif extraction (normalize possessives, bigrams, retain keyword-aligned tokens) + Related titles multi-signal AND (motifs ∪ keywords ∪ live plot-text match) with Why? citing the matching layer |
-| **B** | Durable scheduler run history, measured throughput in Admin, auto-tune batch/interval from real runs, neighbor backlog catch-up |
-| **C** | Optional long synopsis sources + local keyword→theme mapping; LLM loglines/themes stay last-resort |
-| **D** | Coverage UI, title “Plot knowledge” panel, chat tools that prefer structured layers before semantic search |
+| Layer | What it does |
+|-------|--------------|
+| **Motifs + multi-signal AND** | Normalizes possessives and bigrams, retains keyword-aligned tokens (18 slots: 12 rare + 6 keyword-bonus), and matches in **Related titles** (`/explore/related`) across motifs ∪ keywords ∪ live plot text with **Why?** citing the matching layer |
+| **Scheduler history & auto-tune** | Persists run history (`scheduled_task_runs`), measures throughput in **Admin → Tasks**, auto-tunes batch/interval from real runs, and catches up neighbor backlogs |
+| **Optional long synopsis & themes** | Pulls deeper plots from Wikipedia (default) or OMDb and maps TMDB keywords to controlled themes locally; LLM loglines stay optional last-resort |
+| **Coverage UI & Plot knowledge** | Exposes coverage percentages in **Admin → Health** and **Admin → Tasks**, plus a **Plot knowledge** panel on Title detail; chat tools prefer structured layers before semantic search |
 
-Until those land, treat empty intersections as **honest**: the motif cache or the per-title motif budget (18 slots: 12 rare + 6 keyword-bonus) did not retain every salient word.
+Empty intersections are still **honest**: if a title hasn't been enriched yet or its motif budget didn't retain a rare token, switching **Related titles** to **Multi-signal** (default) or **Any** match catches keyword and plot-text matches.
 
 ---
 
@@ -47,9 +47,9 @@ Treat curator knowledge as a stack, not one chip wall:
 |---|-----------|------------|----------------|--------|
 | 1 | **Identity** | Title, year, media type, Plex/TMDB/IMDB ids | Plex sync | Done |
 | 2 | **Credits / place** | People, jobs, country, language | TMDB credits + sync | Done |
-| 3 | **Catalog tags** | Genres, TMDB keywords | Sync + `metadata_enrichment` | Mostly done; underused in Related titles today |
+| 3 | **Catalog tags** | Genres, TMDB keywords | Sync + `metadata_enrichment` | Done; used in Related titles multi-signal matching and filters |
 | 4 | **Plot text layers** | summary → overview → tagline → optional long synopsis → rare LLM logline | Plex / TMDB / optional idle | Layered fields exist; long synopsis optional (Wikipedia/OMDb) |
-| 5 | **Lexical motifs** | Searchable plot tokens in `library_facets` (`facet_type='motif'`) | Idle `summary_motifs` | Improved (Phase A); hybrid Related titles AND mitigates sparsity |
+| 5 | **Lexical motifs** | Searchable plot tokens in `library_facets` (`facet_type='motif'`) | Idle `summary_motifs` | Done; hybrid Related titles AND mitigates sparsity |
 | 6 | **Tropes / themes** | Controlled vocab (`facet_type='theme'`) | Idle `keyword_theme_tagging` (local map) | Offline from keywords |
 | 7 | **Similarity graph** | Embeddings + `item_neighbors` + `title_relations` | Idle embed / neighbors / relations | Embeddings often full; neighbor edges can lag |
 | 8 | **Taste / ops** | Lenses, reviews, purge, watchlist, gaps | User + other idle tasks | Separate from plot depth |
@@ -133,7 +133,7 @@ Agent tools and Explore feeds **read caches**; they do not recompute embeddings 
 | **Explore** | Feed rails (recently added, releases, On This Day), Pulse |
 | **Related titles** | Motif chip catalog + AND wall + Why? excerpts; surprising neighbors from seed title |
 | **Title detail** | Overview, “More Like This” from **explainable** `item_neighbors` only |
-| **Admin → Scheduled Tasks** | Owner cadence + batch, durable recent runs, measured items/hour when history exists, ETA (measured or theoretical) |
+| **Admin → Tasks** | Owner cadence + batch, durable recent runs, measured items/hour when history exists, ETA (measured or theoretical) |
 
 ---
 
@@ -176,7 +176,7 @@ Embeddings and neighbor rebuilds are expensive. Per-cycle caps (e.g. embeddings 
 
 ### Catch-up, retry, and backoff (when is a task next due?)
 
-The **run interval** you set is the steady-state cadence. Four situations change the *effective* next run without changing your setting (Admin → Scheduled Tasks shows the reason, e.g. “Due now (catching up)”; the API exposes `effective_run_interval_seconds` and `schedule_reason`):
+The **run interval** you set is the steady-state cadence. Four situations change the *effective* next run without changing your setting (**Admin → Tasks** shows the reason, e.g. “Due now (catching up)”; the API exposes `effective_run_interval_seconds` and `schedule_reason`):
 
 | Situation | Next run | Why |
 |-----------|----------|-----|
@@ -197,7 +197,7 @@ Tasks that do synchronous library scans, SQLite, or HTTP (`summary_motifs`, `key
 
 ### Why auto-tune matters
 
-Owners can set **run interval** and **items per run** in Admin → Scheduled Tasks. Every finished run is also written to durable **`scheduled_task_runs`** (survives restart). When enough productive history exists, ETA prefers **measured items/hour**; otherwise it falls back to theoretical backlog × cadence.
+Owners can set **run interval** and **items per run** in **Admin → Tasks** (`/admin/tasks`). Every finished run is also written to durable **`scheduled_task_runs`** (survives restart). When enough productive history exists, ETA prefers **measured items/hour**; otherwise it falls back to theoretical backlog × cadence.
 
 After successful trickle runs, auto-tune nudges batch/interval within safety caps from duration vs timeout and backlog ETA vs a target horizon — especially `plot_neighbors` when embeddings are full but neighbor edges are thin. Decisions appear in that run’s metrics (`autotune_*`). Details: [ARCHITECTURE.md](ARCHITECTURE.md#why-last-run-only-failed-and-what-replaced-it).
 
@@ -216,18 +216,16 @@ After a full library sync on a multi-thousand-title library:
 | Neighbor edges | Lag embeddings — each title needs a materialization pass | Can remain underbuilt for a long time if cadence is slow |
 | LLM loglines | Very sparse by design | Only trickle when provider configured |
 
-**Honest empty states** in Explore / Related titles / “More Like This” mean the cache is cold — not that similarity does not exist. Owners see a CTA to **Admin → Scheduled Tasks**; members see the note only.
+**Honest empty states** in Explore / Related titles / “More Like This” mean the cache is cold — not that similarity does not exist. Owners see a CTA to **Admin → Tasks**; members see the note only.
 
 Practical owner habits:
 
 1. Finish sync, then leave the container idle overnight.
-2. In **Admin → Scheduled Tasks**, confirm knowledge tasks are enabled; tighten cadence for `metadata_enrichment`, `plot_neighbors`, and `summary_motifs` after large imports.
+2. In **Admin → Tasks** (`/admin/tasks`), confirm knowledge tasks are enabled; tighten cadence for `metadata_enrichment`, `plot_neighbors`, and `summary_motifs` after large imports.
 3. Use **Warm Explore** (when offered) to fire the enrichment sequence without waiting for natural idle.
 4. Re-check Related titles motif catalog and a seed title’s neighbors after several cycles.
 
-When an upgrade changes motif extraction, run `summary_motifs` once from **Admin →
-Scheduled Tasks** (or wait for its next schedule). It replaces the existing `motif`
-facets from current plot text; a full library reindex is unnecessary.
+When an upgrade changes motif extraction, run `summary_motifs` once from **Admin → Tasks** (or wait for its next schedule). It replaces the existing `motif` facets from current plot text; a full library reindex is unnecessary.
 
 ---
 
@@ -254,7 +252,7 @@ facets from current plot text; a full library reindex is unnecessary.
 
 - **Chat** — ask for plot-ish intersections (“revenge martial arts under 2 hours”); the agent uses tools over library + facets when available.
 - **Explore** — browse rails; a compact **Knowledge** strip shows coverage honesty (overview / motifs / keywords / neighbors %); empty rails usually mean cold caches.
-- **Related titles** (`/explore/plot-lab`) — tap motif chips (AND when multiple); optional theme chips when `facet_type='theme'` is populated; **Multi-signal** (default) matches each token via motif ∪ keyword ∪ plot text; **Motifs only** for pure facet walls; open **Why?** for which layer matched; seed a title for surprising neighbors.
+- **Related titles** (`/explore/related`; legacy `/explore/plot-lab` redirects) — tap motif chips (AND when multiple); optional theme chips when `facet_type='theme'` is populated; **Multi-signal** (default) matches each token via motif ∪ keyword ∪ plot text; **Motifs only** for pure facet walls; open **Why?** for which layer matched; seed a title for surprising neighbors.
 - **Title detail** — **Plot knowledge** panel lists which plot layers are present, motif/keyword/theme chips, and neighbor count; “More Like This” reads `item_neighbors`.
 - **Help** (`/help`, [HELP.md](HELP.md)) — role-aware guidance; links here for depth.
 
@@ -262,8 +260,8 @@ facets from current plot text; a full library reindex is unnecessary.
 
 Everything above, plus:
 
-- **Admin → Scheduled Tasks** — enable/disable, cadence, last outcome, measured rate, ETA, quarantine reset; knowledge-coverage strip at the top.
-- **Admin → Dashboard** — **Knowledge coverage** panel (% with overview, motifs/title, keywords/title, neighbors, loglines; themes/synopsis when present) with a link into Help.
+- **Admin → Tasks** (`/admin/tasks`) — enable/disable, cadence, last outcome, measured rate, ETA, quarantine reset; knowledge-coverage strip at the top.
+- **Admin → Health** (`/admin/health`, Sync health tab) and **Admin → Library knowledge** (`/admin/taxonomy`) — **Knowledge coverage** panel (% with overview, motifs/title, keywords/title, neighbors, loglines; themes/synopsis when present) and staged augmentations.
 - Expect motif quality and neighbor density to improve as idle work catches up; do not expect Chat to recompute the whole graph per turn.
 
 ---

@@ -2,7 +2,7 @@
 
 Projectionist knows what a film or episode *is* — credits, motifs, plot, kinship. The timeline layer teaches it **when** things happen inside one: who is speaking, which scene you are in, which moment the curator wants to point at. It is the foundation for curator notes at key moments, for “who was that in the car?”, and for every [track](TRACKS.md).
 
-**Status:** Proposed (design). Item IDs (`TML-…`) are tracked in [docs/roadmap/](roadmap/README.md).
+**Status:** Partial (`TML-001` file fingerprinting and `TML-002` dialogue import shipped; scene detection, speaker hints, and timeline-aware chat tools remain proposed). Item IDs (`TML-…`) are tracked in [docs/roadmap/](roadmap/README.md).
 **Audience:** Developers / contributors.
 **Related:** [MEDIA_INTELLIGENCE.md](MEDIA_INTELLIGENCE.md) · [CURATOR_KNOWLEDGE.md](CURATOR_KNOWLEDGE.md) · [TRACKS.md](TRACKS.md) · [SHARED_SESSIONS.md](SHARED_SESSIONS.md) · [PLAYBACK_ENGINE.md](PLAYBACK_ENGINE.md)
 
