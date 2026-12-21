@@ -259,6 +259,12 @@ def _record_native_session(client: Any, keep: Callable[..., None], data_dir: Pat
             keep("GET", "/api/playback/sessions/{session_id}/stats", client.get(f"{base}/stats"), example_path=f"{base}/stats")
             keep(
                 "POST",
+                "/api/playback/sessions/{session_id}/failed",
+                client.post(f"{base}/failed", json={"position_ms": 601_000, "reason": "bufferAppendError"}),
+                example_path=f"{base}/failed",
+            )
+            keep(
+                "POST",
                 "/api/playback/sessions/{session_id}/stop",
                 client.post(f"{base}/stop", json={}),
                 example_path=f"{base}/stop",

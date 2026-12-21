@@ -98,6 +98,7 @@ class NativePlayService:
         context_loader: Optional[Callable[[PlaybackSession], "_Context"]] = None,
         clock: Callable[[], float] = time.time,
         first_segment_wait_s: float = FIRST_SEGMENT_WAIT_S,
+        prewarmer: Any = None,
     ) -> None:
         self._db = db_factory
         self._settings = settings_factory
@@ -116,6 +117,11 @@ class NativePlayService:
         )
         self._contexts: dict[str, _Context] = {}
         self._lock = threading.RLock()
+        if prewarmer is None:
+            from projectionist.playback.prewarm import Prewarmer
+
+            prewarmer = Prewarmer(data_dir=self.data_dir, settings_factory=settings_factory, db_factory=db_factory)
+        self.prewarmer = prewarmer
 
     # --- folders ----------------------------------------------------------
     def session_root(self, session_id: str) -> Path:
@@ -446,7 +452,19 @@ class NativePlayService:
         self._write_captions(session)
         step = session.step
         self._emit(session, "open", path=step.kind if step else "", plan=step.plan if step else "", client_kind=client)
+        self._prewarm_next(session, profile)
         return self.body(session)
+
+    def _prewarm_next(self, session: PlaybackSession, profile: Any) -> None:
+        """An episode is playing: get the next one in order ready for this device."""
+        info = session.info or {}
+        following = info.get("next_episode")
+        if str(info.get("media_type") or "") != "episode" or not isinstance(following, dict):
+            return
+        try:
+            self.prewarmer.request(str(following.get("rating_key") or ""), profile)
+        except Exception:  # noqa: BLE001 - pre-warm never disturbs playback
+            logger.info("prewarm request failed", exc_info=True)
 
     def _note_trickplay(self, rating_key: str, settings: Any) -> None:
         try:
@@ -503,6 +521,17 @@ class NativePlayService:
     def seek(self, session: PlaybackSession, position_ms: int) -> dict[str, Any]:
         self.context(session)
         return self._restartable(lambda: self.runtime.seek(session, position_ms), session)
+
+    def player_failed(self, session: PlaybackSession, position_ms: int, reason: str) -> dict[str, Any]:
+        """The player reports media it cannot play; the session moves down its chain."""
+        step = session.step
+        if step is not None and step.plan == "try":
+            from projectionist.engine.tries import record_first_frame
+
+            record_first_frame(self.data_dir, rating_key=session.rating_key, profile_id=session.profile_id, arrived=False)
+        why = "player_" + re.sub(r"[^A-Za-z0-9_]+", "_", str(reason or "error"))[:40]
+        self.context(session)
+        return self._restartable(lambda: self.runtime.player_failed(session, position_ms, why), session)
 
     def set_quality(self, session: PlaybackSession, quality: str, position_ms: Optional[int]) -> dict[str, Any]:
         from projectionist.engine.quality import parse_playback_quality
@@ -869,6 +898,20 @@ def native_seek(session_id: str, payload: SeekBody, user=Depends(get_current_use
     service = require_native(session_id)
     session = service.load_owned(session_id, user)
     return service.seek(session, int(payload.position_ms))
+
+
+class FailedBody(BaseModel):
+    position_ms: int = Field(default=0, ge=0)
+    reason: str = Field(default="error", max_length=64)
+
+
+@router.post("/api/playback/sessions/{session_id}/failed")
+def native_failed(session_id: str, payload: FailedBody, user=Depends(get_current_user_dep)) -> dict[str, Any]:
+    """The player cannot play this media (decode or parse error). The session
+    moves to its next step at ``position_ms`` in a new epoch; reload the master."""
+    service = require_native(session_id)
+    session = service.load_owned(session_id, user)
+    return service.player_failed(session, int(payload.position_ms), payload.reason)
 
 
 @router.post("/api/playback/sessions/{session_id}/subtitles")

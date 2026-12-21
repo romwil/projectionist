@@ -379,6 +379,20 @@ class SessionRuntime:
             self._start_from(session, session.step_index + 1, resume, reason=reason, previous=previous)
             return session
 
+    def player_failed(self, session: PlaybackSession, at_ms: int, reason: str) -> PlaybackSession:
+        """The player could not play what this step made (it could not decode or
+        parse it), though the backend is healthy. Move to the next step at the
+        player's position, in a new epoch, so the player reloads clean media
+        instead of appending more of what it could not play."""
+        with self._lock:
+            target = max(0, int(at_ms))
+            previous = session.step
+            session.position_ms = target
+            session.epoch += 1
+            self._drop(session)
+            self._start_from(session, session.step_index + 1, target, reason=reason, previous=previous)
+            return session
+
     def watch_backend(self, session: PlaybackSession) -> None:
         """Called on each playlist or segment request: fail over a dead or stalled backend."""
         with self._lock:

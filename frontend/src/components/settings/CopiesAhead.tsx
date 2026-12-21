@@ -14,11 +14,19 @@ type CopyRow = {
   watch_count?: number;
 };
 
+type BesideRow = {
+  rating_key?: string;
+  file_name?: string;
+  size_bytes?: number;
+  last_used_at?: number;
+};
+
 type CopiesBody = {
   output_dir?: string;
   budget_bytes?: number;
   used_bytes?: number;
   queue?: CopyRow[];
+  beside?: { used_bytes?: number; copies?: BesideRow[] };
 };
 
 const GIB = 1024 * 1024 * 1024;
@@ -83,6 +91,8 @@ export default function CopiesAhead() {
   }
 
   const queue = body?.queue || [];
+  const beside = body?.beside?.copies || [];
+  const besideUsed = Number(body?.beside?.used_bytes || 0);
   const used = Number(body?.used_bytes || 0);
   const limit = Number(body?.budget_bytes || 200 * GIB);
 
@@ -152,6 +162,32 @@ export default function CopiesAhead() {
           No copies queued yet. Refresh the playability report to rank the library.
         </p>
       )}
+      <h4>Next-episode copies</h4>
+      <p className="field-help">
+        While an episode plays, the next one is made ready. When it only needs new audio or a new
+        container, a copy is saved beside the original as a <code>.projectionist</code> file (a
+        normal MP4; other media players skip it). Copies go when their original changes, and the
+        least recently played make room when the budget is full.
+      </p>
+      <p className="field-help" data-testid="copies-beside-used">
+        {beside.length} {beside.length === 1 ? "copy" : "copies"} · {formatBytes(besideUsed)}
+      </p>
+      {beside.length ? (
+        <ul className="playability-titles" data-testid="copies-beside">
+          {beside.map((row) => {
+            const key = String(row.rating_key || "");
+            return (
+              <li key={key} data-testid={`copies-beside-row-${key}`}>
+                <strong>{row.file_name || key}</strong>
+                <span className="field-help">{formatBytes(Number(row.size_bytes || 0))}</span>
+                <button type="button" data-testid={`copies-beside-remove-${key}`} onClick={() => void remove(key)}>
+                  Remove copy
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
     </div>
   );
 }

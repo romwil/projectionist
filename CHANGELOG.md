@@ -2,6 +2,30 @@
 
 ## [Unreleased]
 
+## [1.59.0] — 2026-12-20
+
+Native Play gets steadier and faster to start. Native Play is on only when `features.native_play` is on; with it off, nothing changes.
+
+### Highlights
+
+- **Playback recovers from media the browser can't play.** If the player can't decode or read part of a stream, it hands the title back and carries on from the same moment another way, instead of stopping.
+- **The next episode is ready before you get to it.** While an episode plays, Projectionist gets the next one ready for the same device, so pressing Next starts at once.
+- **Copies live beside your files, in plain sight.** When the next episode only needs new audio or a new container, a copy is saved next to the original as a `.projectionist` file (a normal MP4). Other media players skip it; it's deleted when the original changes, and Admin → Household playback lists them with their sizes.
+
+### Added
+
+- `POST /api/playback/sessions/{id}/failed` (`position_ms`, `reason`): the player reports media it can't decode or parse; the session moves to its next step at that position, in a new epoch. The web player sends it on a fatal hls.js media or parsing error on a Native Play session; fetch errors are still retried by the player.
+- Next-episode pre-warm: opening an episode plans the next one in order for the same device profile, one title at a time, at idle CPU and disk priority. Direct play reads the start of the file ahead; remux, audio and try plans make a copy beside the original; titles that need a video transcode or Plex are left alone.
+- Copies beside the original (`<name>.projectionist`): video copied as it is, audio passed through when MP4 carries it, otherwise AAC stereo. The folder's `.plexignore` gains `*.projectionist` (added to, never replaced; tidied when the folder has no copies). A copy is deleted when its original's size or modified time changes or it is removed; the least recently played make room within the copy budget. An owner copy folder, when set, is still used first. `GET /api/playback/copies` adds `beside` (count, sizes, file names; no folders), and removing a copy removes either kind.
+
+### Changed
+
+- Native Play's time to first frame now counts from pressing Resume, not from when the resume prompt opened.
+
+### Verification
+
+- Route tests for `/failed` (moves down the chain, 503 past the last step, 403 for another member); 19 tests for copies and pre-warm; Native Play e2e with an unparsable stream; a real ffmpeg copy (H.264 + AC-3 5.1 MKV → MP4, video untouched, AAC stereo); QA on `:8792` with the switch on.
+
 ## [1.58.2] — 2026-12-19
 
 One more Native Play fix from QA with the switch on. Native Play is still off by default; with it off, nothing changes.

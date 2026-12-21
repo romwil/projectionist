@@ -1876,6 +1876,17 @@ export async function openEnginePlayback(
   });
 }
 
+/** Native Play: this player can't play the media (decode or parse error); the session moves down its chain. */
+export async function failNativePlayback(sessionId: string, positionMs: number, reason: string) {
+  return api(`/playback/sessions/${encodeURIComponent(sessionId)}/failed`, {
+    method: "POST",
+    body: JSON.stringify({
+      position_ms: Math.max(0, Math.floor(Number(positionMs) || 0)),
+      reason: String(reason || "media_error").slice(0, 64),
+    }),
+  });
+}
+
 /** Native Play session transport (capabilities.native_play); see lib/playbackSession. */
 export const nativePlaybackTransport = {
   post: (path: string, body: Record<string, unknown> = {}) =>

@@ -246,6 +246,13 @@ class CopyBackend(FileBackend):
     def configure(self, *, quality: str = ORIGINAL_QUALITY, audio_id: Optional[str] = None) -> None:
         if str(quality or ORIGINAL_QUALITY) != ORIGINAL_QUALITY:
             raise ValueError("a copy plays at its own quality")
+        identity = getattr(self.asset, "identity", None) or {}
+        if identity.get("beside_copy") and audio_id is not None:
+            # A copy beside the original carries one audio track: the original's default.
+            # Another track is the next step's job.
+            if str(audio_id) != str(identity.get("source_audio_index")):
+                raise ValueError("this copy carries one audio track")
+            audio_id = None
         super().configure(quality=quality, audio_id=audio_id)
 
     def set_quality(self, step: str):

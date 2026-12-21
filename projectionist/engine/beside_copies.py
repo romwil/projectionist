@@ -1,0 +1,405 @@
+"""Copies kept beside their original (Native Play).
+
+A copy is one visible file next to its original, with the same name and a
+``.projectionist`` extension (``Show - S01E01 - Title.projectionist``), so
+anyone browsing the drive sees what it is, which app made it and how big it is.
+Inside it is a normal MP4: the video copied as it is, the audio in a format
+every client plays. Renaming it to ``.mp4`` plays it anywhere.
+
+Media servers only scan known video extensions, so none list it; the folder's
+``.plexignore`` also gets a ``*.projectionist`` line (added to an existing file,
+never replacing it, and taken out again once the folder has no copies left).
+
+Notes live under ``DATA_DIR/engine/beside-copies/<rating_key>.json``: where the
+copy is, what it holds, and the original's size and modified time. When the
+original changes or goes away, the copy is deleted. Copies count against the
+owner's copy budget; the least recently played go first when room is needed.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import threading
+import time
+from dataclasses import asdict, fields
+from pathlib import Path
+from typing import Any, Callable, Optional
+
+from projectionist.engine.probe import MediaStream, ProbeResult
+from projectionist.engine.source import MediaAsset
+
+logger = logging.getLogger(__name__)
+
+SUFFIX = ".projectionist"
+PART_SUFFIX = ".projectionist.part"
+IGNORE_MARK = "# Projectionist copies (safe to delete with their .projectionist files)"
+IGNORE_LINES = ("*.projectionist", "*.projectionist.part")
+# Audio an MP4 carries and the planner can pass through untouched.
+_MP4_AUDIO = {"aac", "ac3", "eac3", "mp3", "alac", "flac", "opus"}
+_LOCK = threading.RLock()
+
+Runner = Callable[[list[str], Path], str]
+
+
+def copy_path_for(source: Path) -> Path:
+    source = Path(source)
+    return source.with_name(source.stem + SUFFIX)
+
+
+def part_path_for(source: Path) -> Path:
+    source = Path(source)
+    return source.with_name(source.stem + PART_SUFFIX)
+
+
+def _valid_key(rating_key: Any) -> str:
+    key = str(rating_key or "").strip()
+    if not key or "/" in key or "\\" in key or key in {".", ".."}:
+        raise ValueError("rating_key is required")
+    return key
+
+
+def _notes_dir(data_dir: Path) -> Path:
+    return Path(data_dir) / "engine" / "beside-copies"
+
+
+def _note_path(data_dir: Path, rating_key: str) -> Path:
+    return _notes_dir(data_dir) / f"{_valid_key(rating_key)}.json"
+
+
+def _read_note(path: Path) -> Optional[dict[str, Any]]:
+    try:
+        blob = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return blob if isinstance(blob, dict) else None
+
+
+def _write_note(path: Path, note: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(note, sort_keys=True), encoding="utf-8")
+    temporary.replace(path)
+
+
+def _source_stamp(source: Path) -> Optional[tuple[int, int]]:
+    try:
+        stat = Path(source).stat()
+    except OSError:
+        return None
+    return int(stat.st_size), int(stat.st_mtime_ns)
+
+
+def _stream(raw: Any) -> Optional[MediaStream]:
+    if not isinstance(raw, dict):
+        return None
+    known = {f.name for f in fields(MediaStream)}
+    try:
+        return MediaStream(**{k: v for k, v in raw.items() if k in known})
+    except TypeError:
+        return None
+
+
+def audio_plan(stream: Optional[MediaStream], plan: str) -> tuple[str, int]:
+    """What the copy's audio is: ``("copy", channels)`` or ``("aac", channels)``.
+
+    A plan of ``audio`` means this client can't play the original's audio, so
+    the copy carries AAC stereo, which every client plays. Otherwise the audio
+    passes through when an MP4 can carry it.
+    """
+    if stream is None:
+        return "none", 0
+    channels = int(stream.channels or 2)
+    if plan != "audio" and str(stream.codec or "").lower() in _MP4_AUDIO:
+        return "copy", channels
+    return "aac", min(channels, 2)
+
+
+def ffmpeg_args(
+    source: Path,
+    destination: Path,
+    *,
+    video: MediaStream,
+    audio: Optional[MediaStream],
+    audio_mode: str,
+    audio_channels: int,
+) -> list[str]:
+    """Video copied as it is; audio copied or made AAC; one MP4 file, fast start."""
+    argv = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", str(source)]
+    argv += ["-map", f"0:{int(video.index)}"]
+    if audio is not None and audio_mode != "none":
+        argv += ["-map", f"0:{int(audio.index)}"]
+    argv += ["-c:v", "copy"]
+    if str(video.codec or "").lower() in {"hevc", "h265"}:
+        argv += ["-tag:v", "hvc1"]
+    if audio is not None and audio_mode == "copy":
+        argv += ["-c:a", "copy"]
+    elif audio is not None and audio_mode == "aac":
+        argv += ["-c:a", "aac", "-ac", str(max(1, int(audio_channels or 2))), "-b:a", "192k"]
+    argv += ["-sn", "-dn", "-movflags", "+faststart", "-f", "mp4", str(destination)]
+    return argv
+
+
+def _pick_audio(probe: ProbeResult, audio_id: Optional[str] = None) -> Optional[MediaStream]:
+    audio = [s for s in probe.streams if s.codec_type == "audio"]
+    if audio_id is not None:
+        for stream in audio:
+            if str(stream.index) == str(audio_id):
+                return stream
+    for stream in audio:
+        if stream.default:
+            return stream
+    return audio[0] if audio else None
+
+
+def make_copy(
+    data_dir: Path,
+    rating_key: str,
+    source: Path,
+    probe: ProbeResult,
+    *,
+    plan: str,
+    budget_bytes: int,
+    runner: Runner,
+    now: Callable[[], float] = time.time,
+) -> str:
+    """Make one copy beside ``source``. Returns ready, made, budget, skipped or failed."""
+    key = _valid_key(rating_key)
+    source = Path(source)
+    with _LOCK:
+        if ready_asset(data_dir, key, touch=False) is not None:
+            return "ready"
+        stamp = _source_stamp(source)
+        video = next((s for s in probe.streams if s.codec_type == "video"), None)
+        if stamp is None or video is None:
+            return "skipped"
+        if not make_room(data_dir, stamp[0], budget_bytes):
+            return "budget"
+        final = copy_path_for(source)
+        part = part_path_for(source)
+        try:
+            ensure_plexignore(source.parent)
+        except OSError as error:
+            logger.info("copy for %s: the folder is not writable (%s)", key, error)
+            return "skipped"
+    audio = _pick_audio(probe)
+    mode, channels = audio_plan(audio, plan)
+    command = ffmpeg_args(source, part, video=video, audio=audio, audio_mode=mode, audio_channels=channels)
+    try:
+        outcome = runner(command, part)
+    except Exception as error:  # noqa: BLE001 - a failed copy only means no copy
+        logger.info("copy for %s failed: %s", key, error)
+        outcome = "failed"
+    with _LOCK:
+        if outcome != "complete" or not part.is_file() or part.stat().st_size <= 0:
+            part.unlink(missing_ok=True)
+            release_plexignore(source.parent)
+            return "failed"
+        part.replace(final)
+        copy_audio = None
+        if audio is not None and mode != "none":
+            copy_audio = MediaStream(
+                index=1,
+                codec_type="audio",
+                codec=audio.codec if mode == "copy" else "aac",
+                language=audio.language,
+                channels=channels,
+                channel_layout=audio.channel_layout if mode == "copy" else ("stereo" if channels == 2 else ""),
+                sample_rate=audio.sample_rate,
+                default=True,
+                title=audio.title,
+            )
+        copy_video = MediaStream(**{**asdict(video), "index": 0, "default": True})
+        _write_note(
+            _note_path(data_dir, key),
+            {
+                "rating_key": key,
+                "path": str(final),
+                "source_path": str(source),
+                "source_size": stamp[0],
+                "source_mtime_ns": stamp[1],
+                "duration_s": float(probe.duration_s or 0),
+                "video": asdict(copy_video),
+                "audio": asdict(copy_audio) if copy_audio is not None else None,
+                "source_audio_index": int(audio.index) if audio is not None else None,
+                "made_at": float(now()),
+                "last_used_at": float(now()),
+            },
+        )
+        return "made"
+
+
+def ready_asset(data_dir: Path, rating_key: str, *, touch: bool = True) -> Optional[MediaAsset]:
+    """The copy as a file the planner can play, or None. A stale copy is deleted."""
+    try:
+        path = _note_path(data_dir, rating_key)
+    except ValueError:
+        return None
+    with _LOCK:
+        note = _read_note(path)
+        if note is None:
+            return None
+        final = Path(str(note.get("path") or ""))
+        source = Path(str(note.get("source_path") or ""))
+        stamp = _source_stamp(source)
+        fresh = (
+            stamp is not None
+            and stamp == (int(note.get("source_size") or -1), int(note.get("source_mtime_ns") or -1))
+            and final.is_file()
+            and final.stat().st_size > 0
+        )
+        video = _stream(note.get("video"))
+        if not fresh or video is None:
+            remove(data_dir, rating_key)
+            return None
+        if touch:
+            note["last_used_at"] = time.time()
+            try:
+                _write_note(path, note)
+            except OSError:
+                pass
+        streams = [video]
+        audio = _stream(note.get("audio"))
+        if audio is not None:
+            streams.append(audio)
+        size = final.stat().st_size
+        duration = float(note.get("duration_s") or 0)
+        return MediaAsset(
+            rating_key=str(note.get("rating_key") or rating_key),
+            local_path=str(final),
+            readable=True,
+            identity={"beside_copy": True, "source_audio_index": note.get("source_audio_index")},
+            probe=ProbeResult(
+                container="mp4",
+                format_name="mov,mp4,m4a,3gp,3g2,mj2",
+                duration_s=duration,
+                bitrate=int(size * 8 / duration) if duration > 0 else 0,
+                size=size,
+                streams=streams,
+            ),
+        )
+
+
+def remove(data_dir: Path, rating_key: str) -> None:
+    """Delete one copy, its partial and its note; tidy the folder's .plexignore."""
+    path = _note_path(data_dir, rating_key)
+    with _LOCK:
+        note = _read_note(path) or {}
+        final = Path(str(note.get("path") or "")) if note.get("path") else None
+        source = Path(str(note.get("source_path") or "")) if note.get("source_path") else None
+        for target in (final, part_path_for(source) if source else None):
+            if target is not None:
+                try:
+                    target.unlink(missing_ok=True)
+                except OSError:
+                    logger.info("could not delete %s", target.name)
+        path.unlink(missing_ok=True)
+        anchor = final if final is not None else source
+        if anchor is not None:
+            release_plexignore(anchor.parent)
+
+
+def list_copies(data_dir: Path) -> list[dict[str, Any]]:
+    """Each copy's rating key, file name, size and when it was last played. No folders."""
+    rows: list[dict[str, Any]] = []
+    folder = _notes_dir(data_dir)
+    if not folder.is_dir():
+        return rows
+    for path in sorted(folder.glob("*.json")):
+        note = _read_note(path)
+        if not note:
+            continue
+        final = Path(str(note.get("path") or ""))
+        try:
+            size = final.stat().st_size
+        except OSError:
+            size = 0
+        rows.append(
+            {
+                "rating_key": str(note.get("rating_key") or path.stem),
+                "file_name": final.name,
+                "size_bytes": int(size),
+                "made_at": float(note.get("made_at") or 0),
+                "last_used_at": float(note.get("last_used_at") or 0),
+            }
+        )
+    return rows
+
+
+def used_bytes(data_dir: Path) -> int:
+    return sum(int(row["size_bytes"]) for row in list_copies(data_dir))
+
+
+def make_room(data_dir: Path, needed_bytes: int, budget_bytes: int) -> bool:
+    """Delete least-recently-played copies until ``needed_bytes`` fits the budget."""
+    budget = max(0, int(budget_bytes or 0))
+    needed = max(0, int(needed_bytes or 0))
+    if needed > budget:
+        return False
+    with _LOCK:
+        rows = sorted(list_copies(data_dir), key=lambda row: row["last_used_at"])
+        used = sum(int(row["size_bytes"]) for row in rows)
+        while rows and used + needed > budget:
+            oldest = rows.pop(0)
+            remove(data_dir, oldest["rating_key"])
+            used -= int(oldest["size_bytes"])
+        return used + needed <= budget
+
+
+def ensure_plexignore(folder: Path) -> None:
+    """Add the ``*.projectionist`` lines to the folder's .plexignore (never replacing it)."""
+    path = Path(folder) / ".plexignore"
+    existing = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+    missing = [line for line in IGNORE_LINES if line not in existing]
+    if not missing:
+        return
+    lines = list(existing)
+    if lines and lines[-1].strip():
+        lines.append("")
+    if IGNORE_MARK not in lines:
+        lines.append(IGNORE_MARK)
+    lines.extend(missing)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def release_plexignore(folder: Path) -> None:
+    """Take our lines out once the folder has no copies; delete a file that was only ours."""
+    folder = Path(folder)
+    path = folder / ".plexignore"
+    if not path.is_file():
+        return
+    if any(folder.glob(f"*{SUFFIX}")) or any(folder.glob(f"*{PART_SUFFIX}")):
+        return
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+        kept = [line for line in lines if line not in IGNORE_LINES and line != IGNORE_MARK]
+        while kept and not kept[-1].strip():
+            kept.pop()
+        if any(line.strip() for line in kept):
+            path.write_text("\n".join(kept) + "\n", encoding="utf-8")
+        else:
+            path.unlink()
+    except OSError:
+        logger.info("could not tidy %s", path)
+
+
+def warm_read(path: Path, limit_bytes: int = 64 * 1024 * 1024) -> int:
+    """Read the start of a file so its first segments come from memory, not the disk."""
+    read = 0
+    try:
+        with open(path, "rb", buffering=0) as handle:
+            advise = getattr(os, "posix_fadvise", None)
+            if advise is not None:
+                try:
+                    advise(handle.fileno(), 0, limit_bytes, getattr(os, "POSIX_FADV_WILLNEED", 3))
+                except OSError:
+                    pass
+            while read < limit_bytes:
+                chunk = handle.read(min(4 * 1024 * 1024, limit_bytes - read))
+                if not chunk:
+                    break
+                read += len(chunk)
+    except OSError:
+        return read
+    return read

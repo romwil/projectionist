@@ -340,6 +340,24 @@
         "title": "EngineAudioPayload",
         "type": "object"
       },
+      "FailedBody": {
+        "properties": {
+          "position_ms": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Position Ms",
+            "type": "integer"
+          },
+          "reason": {
+            "default": "error",
+            "maxLength": 64,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "title": "FailedBody",
+        "type": "object"
+      },
       "FirstFrameBody": {
         "description": "Whether the try showed a picture. Clients that cannot say yet may omit the call.",
         "properties": {
@@ -4279,6 +4297,62 @@
         "tags": [
           "client",
           "playback-engine"
+        ]
+      }
+    },
+    "/api/playback/sessions/{session_id}/failed": {
+      "post": {
+        "description": "The player cannot play this media (decode or parse error). The session\nmoves to its next step at ``position_ms`` in a new epoch; reload the master.",
+        "operationId": "native_failed_api_playback_sessions__session_id__failed_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FailedBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Native Failed Api Playback Sessions  Session Id  Failed Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Native Failed",
+        "tags": [
+          "client",
+          "playback-session"
         ]
       }
     },

@@ -1092,12 +1092,16 @@ def mark_quality_target_replaced(
 
 
 def _ready_copy(rating_key: str):
+    """A finished copy: the owner's copy folder first, then one kept beside the original."""
+    from projectionist.engine.beside_copies import ready_asset
     from projectionist.engine.copies import ready_copy_asset
 
     folder = str(getattr(_settings().engine, "copy_output_dir", "") or "").strip()
-    if not folder:
-        return None
-    return ready_copy_asset(Path(folder), rating_key)
+    if folder:
+        found = ready_copy_asset(Path(folder), rating_key)
+        if found is not None:
+            return found
+    return ready_asset(_dir(), rating_key)
 
 
 def _copy_library_paths() -> list[Path]:
@@ -1168,6 +1172,13 @@ def get_copies(user=Depends(require_role("owner"))) -> dict[str, Any]:
         budget_bytes=int(engine.copy_budget_bytes),
     )
     view["output_dir"] = folder
+    from projectionist.engine.beside_copies import list_copies
+
+    beside = list_copies(_dir())
+    view["beside"] = {
+        "used_bytes": sum(int(row["size_bytes"]) for row in beside),
+        "copies": beside,
+    }
     return view
 
 
@@ -1213,12 +1224,15 @@ def delete_copy(rating_key: str, user=Depends(require_role("owner"))) -> dict[st
         key = validate_rating_key(rating_key)
     except PlaybackError as error:
         raise HTTPException(status_code=error.status_code, detail=error.message) from error
+    from projectionist.engine.beside_copies import remove as remove_beside
+
     folder = str(_settings().engine.copy_output_dir or "").strip()
-    if folder:
-        try:
+    try:
+        if folder:
             remove_copy(Path(folder), key)
-        except ValueError as error:
-            raise HTTPException(status_code=400, detail=str(error)) from error
+        remove_beside(_dir(), key)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
     return get_copies(user=None)
 
 

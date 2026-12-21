@@ -26,6 +26,7 @@ import {
   stopEnginePlayback,
   stopLibraryPlayback,
   nativePlaybackTransport,
+  failNativePlayback,
 } from "../../api/client";
 import { openSession } from "../../lib/playbackSession";
 import { offersCopy } from "../../lib/prepareForScreen";
@@ -1244,8 +1245,15 @@ export default function LibraryPlayer({
     session?.stream_url,
   ]);
 
+  const nativeFailingRef = useRef(false);
+
+  const nativeHlsErrorRef = useRef<(data: any) => boolean>(() => false);
+  /** Native Play: the session moves down its chain when this player can't play what it made. */
+  const handleNativeHlsError = useCallback((data: any) => nativeHlsErrorRef.current(data), []);
+
   const handleEngineHlsError = useCallback(
     (data: any) => {
+      if (handleNativeHlsError(data)) return true;
       if (
         !data?.fatal ||
         !sessionRef.current?.engine ||
@@ -1259,7 +1267,7 @@ export default function LibraryPlayer({
       void runEngineFirstFrameFallback(decision);
       return true;
     },
-    [engineClock, runEngineFirstFrameFallback],
+    [engineClock, handleNativeHlsError, runEngineFirstFrameFallback],
   );
 
   useEffect(() => {
@@ -1654,6 +1662,10 @@ export default function LibraryPlayer({
         } else {
           releaseResumeHold();
         }
+        // Time to first frame counts from the Resume press, not from when the prompt opened.
+        const pressedAt = Date.now();
+        waitSinceRef.current = pressedAt;
+        setWaitSince(pressedAt);
         setResumeOpen(false);
         setEnded(false);
         setStatus("ready");
@@ -2272,8 +2284,35 @@ export default function LibraryPlayer({
 
   failSeekRef.current = failSeek;
 
+  nativeHlsErrorRef.current = (data: any) => {
+    if (!data?.fatal) return false;
+    const current = sessionRef.current;
+    if (!current?.native || !current.session_id) return false;
+    const details = String(data.details || "");
+    // Fetch errors are the player's to retry (TheaterPlayer restarts loading) and the
+    // server's watchdog fails over a dead backend. Media this browser can't decode,
+    // or a playlist or segment it can't parse, won't get better on retry: the
+    // session moves to its next step at the playhead and the player reloads.
+    const unplayable = String(data.type || "") === "mediaError" || /Parsing/i.test(details);
+    if (!unplayable) return false;
+    if (nativeFailingRef.current) return true;
+    nativeFailingRef.current = true;
+    const at = Math.max(0, Math.round(displayedPlayheadMs()));
+    const reason = details || String(data.type || "media_error");
+    beginSeekPictureHold();
+    void applySeekRestartNow(at, {
+      request: (sessionId: string, positionMs: number) => failNativePlayback(sessionId, positionMs, reason),
+    }).finally(() => {
+      nativeFailingRef.current = false;
+    });
+    return true;
+  };
 
-  async function applySeekRestartNow(offsetMs: any) {
+
+  async function applySeekRestartNow(
+    offsetMs: any,
+    { request = seekLibraryPlayback }: { request?: (sessionId: string, offsetMs: number) => Promise<any> } = {},
+  ) {
     const current = sessionRef.current;
     if (!current?.session_id) {
       latencyTrackerRef.current?.restartCancel();
@@ -2284,7 +2323,7 @@ export default function LibraryPlayer({
     seekCommittedMsRef.current = offsetMs;
     setSeeking(true);
     try {
-      const next = await seekLibraryPlayback(current.session_id, offsetMs);
+      const next = await request(current.session_id, offsetMs);
       sessionRef.current = next;
       setSession(next);
       setNowMs(offsetMs);
@@ -2297,6 +2336,17 @@ export default function LibraryPlayer({
     }
   }
 
+  /** Hold the current picture (and remember where to restore) while a restart reloads. */
+  function beginSeekPictureHold() {
+    if (pictureHoldRef.current) return;
+    const playingMs = displayedPlayheadMs();
+    seekRestoreMsRef.current = playingMs > 0 ? playingMs : Math.max(0, Math.round(nowMs));
+    seekRestoreAttemptedRef.current = false;
+    seekFailedRef.current = false;
+    seekReloadArmedRef.current = false;
+    holdSeekPicture();
+  }
+
   /** Debounce Plex session-restart seeks from scrub / skip spam. */
   function applySeekRestart(offsetMs: any, { track = true } = {}) {
     if (track) {
@@ -2306,14 +2356,7 @@ export default function LibraryPlayer({
         // never disturb playback
       }
     }
-    if (!pictureHoldRef.current) {
-      const playingMs = displayedPlayheadMs();
-      seekRestoreMsRef.current = playingMs > 0 ? playingMs : Math.max(0, Math.round(nowMs));
-      seekRestoreAttemptedRef.current = false;
-      seekFailedRef.current = false;
-      seekReloadArmedRef.current = false;
-      holdSeekPicture();
-    }
+    beginSeekPictureHold();
     seekRestartPendingMsRef.current = offsetMs;
     setSeeking(true);
     if (seekRestartTimerRef.current) {
