@@ -16,18 +16,18 @@ are **not** required to boot, run, or test the app (it starts in single-owner mo
 
 ### Run the dev server (single service)
 ```bash
-DATA_DIR=./config PORT=8788 PROJECTIONIST_SKIP_DOTENV=1  # CURATORX_SKIP_DOTENV still accepted .venv/bin/python -m projectionist.web
+DATA_DIR=./config PORT=8788 PROJECTIONIST_SKIP_DOTENV=1 .venv/bin/python -m projectionist.web
 ```
-Serves on http://127.0.0.1:8788 (`GET /api/health` → `{"status":"ok"}`). `PROJECTIONIST_SKIP_DOTENV=1  # CURATORX_SKIP_DOTENV still accepted`
-avoids picking up a stray `.env`. Generated files land in `DATA_DIR` (`config/`, gitignored).
+Serves on http://127.0.0.1:8788 (`GET /api/health` → `{"status":"ok"}`). `PROJECTIONIST_SKIP_DOTENV=1`
+(legacy `CURATORX_SKIP_DOTENV=1` still accepted) avoids picking up a stray `.env`. Generated files land in `DATA_DIR` (`config/`, gitignored).
 Backend has **no hot reload** (`reload=False`); restart the process after Python changes. After
 editing frontend source, re-run `cd frontend && npm run build` (or use `npm run dev` / Vite on its
 own port, which proxies `/api` to `:8788`).
 
 ### Lint / test / build (commands live in README.md, TESTING.md, docs/TESTING.md)
-- **Lint (frontend):** `cd frontend && npm run lint` — **0 errors** required at release (pre-existing
-  warnings OK). There is no dedicated Python linter in CI. The SPA compile gate is
-  `cd frontend && npm run build`.
+- **Lint (backend & frontend):** CI (`.github/workflows/lint.yml`) runs **Backend (`ruff` + `mypy`)** and
+  **Frontend (`eslint` + `prettier`)**. Locally: `cd frontend && npm run lint` — **0 errors** required at
+  release (pre-existing warnings OK). The SPA compile gate is `cd frontend && npm run build`.
 - **Backend tests:** `.venv/bin/python -m pytest tests/` (coverage is auto-enabled via `pyproject.toml`,
   `--cov-fail-under=74`; same floor in `.github/workflows/ci.yml`). Full suite ~2.5 min.
 - **Frontend unit:** `cd frontend && npm run test:unit`.

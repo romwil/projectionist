@@ -1,6 +1,6 @@
 # Projectionist — Docker / Unraid
 
-Deploy Projectionist as a single container with a persistent `/config` volume for `settings.json` and `projectionist.db` (or legacy `curatorx.db`). Everyday tag: **`romwil/projectionist:latest`**. During the compatibility window the same digests are also published as **`**. Pin a minor line (e.g. **`:1.11`**) or an exact build (**`:X.Y.Z`**, see [CHANGELOG.md](../CHANGELOG.md)) when you need a fixed target.
+Deploy Projectionist as a single container with a persistent `/config` volume for `settings.json` and `projectionist.db` (or legacy `curatorx.db`). Everyday tag: **`romwil/projectionist:latest`**. Pin a minor line (e.g. **`:1.58`**) or an exact build (**`:X.Y.Z`**, see [CHANGELOG.md](../CHANGELOG.md)) when you need a fixed target.
 
 ### Python build-context hygiene
 
@@ -74,8 +74,9 @@ Wait until the whale icon in the menu bar is steady, then:
 
 ```bash
 docker compose version
-cd /path/to/curatorx
+cd /path/to/projectionist
 cp .env.example .env
+./scripts/docker-dep-manifests.sh
 docker compose up -d --build
 ```
 
@@ -114,6 +115,7 @@ Then run Projectionist:
 ```bash
 cd /path/to/projectionist
 cp .env.example .env
+./scripts/docker-dep-manifests.sh
 docker compose up -d --build
 ```
 
@@ -129,6 +131,7 @@ Open **http://localhost:8788**.
 git clone https://github.com/romwil/projectionist.git
 cd projectionist
 cp .env.example .env
+./scripts/docker-dep-manifests.sh
 docker compose up -d --build
 ```
 
@@ -191,7 +194,7 @@ CA XML remains the human install source of truth. For pull/recreate rollouts (po
 ssh "$PROJECTIONIST_DEPLOY_HOST"
 cd /mnt/user/appdata/projectionist
 ./rollout.sh           # :latest
-./rollout.sh 1.27.3    # pin a release tag
+./rollout.sh 1.58.2    # pin a release tag
 # image-only (keep Dockerman template):
 # ./unraid-force-pull.sh latest
 ```
@@ -199,7 +202,7 @@ cd /mnt/user/appdata/projectionist
 Maintainer production LAN hosts, version-truth rules, Hub-first QA (Path B pull vs Path A host build), and QA teardown:
 [ops/HOST.md](ops/HOST.md). `rollout.sh` is **pull-only** — never treat a host `docker build` as Unraid CA proof.
 
-`rollout.sh` uses plain Docker CLI on Unraid (Compose is usually absent). If `docker compose` / `docker-compose` is available it prefers that instead. Same-named containers are stop/rm only — `./config` is never wiped. Optional seed env: copy `.env.example` → `.env` (secrets usually already live in `config/`).
+`rollout.sh` uses plain Docker CLI on Unraid (Compose is usually absent). If `docker compose` / `docker-compose` is available it prefers that instead. Same-named containers are stop/rm only — `./config` is never wiped. It waits up to 420 s for the startup line or `/api/ready` and supports `--no-baseline` for rollbacks. Optional seed env: copy `.env.example` → `.env` (secrets usually already live in `config/`).
 
 ---
 
@@ -260,7 +263,7 @@ docker buildx imagetools inspect romwil/projectionist:latest | head -5
 
 ### Trailer says “This content is blocked”
 
-CuratorX permits its privacy-enhanced YouTube player with:
+Projectionist permits its privacy-enhanced YouTube player with:
 
 ```text
 frame-src https://www.youtube.com https://www.youtube-nocookie.com
@@ -277,14 +280,14 @@ Full ship checklist (**Hub-first**: publish `romwil/projectionist:X.Y.Z`, then P
 Release images are multi-arch Docker Hub **manifest lists** (amd64 + arm64). Use the release script:
 
 ```bash
-./scripts/docker-release.sh <semver>          # also tags X.Y and latest
-./scripts/docker-release.sh 1.11.0 --also-line 1.11
-./scripts/docker-release.sh 1.11.0 --date-tag # also :latest-YYYYMMDD (CA testing)
+./scripts/docker-release.sh <semver>                  # publishes :X.Y.Z
+./scripts/docker-release.sh 1.58.2 --date-tag         # also :latest-YYYYMMDD (CA testing)
+./scripts/docker-release.sh 1.58.2 --move-pointers    # after QA/prod: moves :X.Y and :latest
 ```
 
 **Release checklist (notes):** ensure `CHANGELOG.md` has a `## [X.Y.Z] — YYYY-MM-DD` heading for the release version. The release script runs `scripts/generate-release-notes.sh --require-version <semver>` **before** `docker buildx` and fails if that heading is missing. Output is `frontend/public/release-notes.json` (served as `/release-notes.json` for What’s New / About).
 
-The script builds with `--provenance=false --sbom=false`, passes `PROJECTIONIST_VERSION` / `BUILD_DATE` / `VCS_REF` into OCI labels + `/app/.build-info`, and pushes `romwil/projectionist:{VERSION,X.Y,latest}`.
+The script builds with `--provenance=false --sbom=false`, passes `PROJECTIONIST_VERSION` / `BUILD_DATE` / `VCS_REF` into OCI labels + `/app/.build-info`, and publishes `romwil/projectionist:X.Y.Z` (moving `:X.Y` and `:latest` with `--move-pointers` once verified).
 
 ---
 
@@ -295,7 +298,7 @@ Starting with v1.7, the image runs as a dedicated non-root user at **UID/GID 100
 Starting with v1.7.3, the container uses an **entrypoint script** that automatically handles permission migration:
 
 1. Container starts as root (the entrypoint script runs first)
-2. If `/config` is not already owned by UID/GID **1000**, `chown -R projectionist:projectionist /config` fixes ownership for existing installs (skipped when ownership is already correct so large DBs do not slow every Unraid Force Update / recreate)
+2. If `/config` is not already owned by UID/GID **1000**, `chown -R projectionist:projectionist /config` fixes ownership for existing installs (skipped when ownership is already correct; the ownership sweep also skips the app's cache trees by default so large scratch caches do not slow restarts — set `PROJECTIONIST_OWNERSHIP_SWEEP=full` to walk every file)
 3. Privileges drop to the `projectionist` user via `gosu` before the application starts
 4. If the container is already running as non-root (e.g. Kubernetes `runAsUser`), the entrypoint skips the chown and runs the application directly
 

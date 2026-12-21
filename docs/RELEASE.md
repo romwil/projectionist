@@ -40,44 +40,23 @@ protect `main` before the next release PR:
 2. Enable **Require a pull request before merging** and **Require status checks
    to pass before merging**; enable **Require branches to be up to date before
    merging**.
-3. Select these exact check names: `CI / Runtime dependency lock`, `CI / test`,
-   `CI / docker-smoke`, `Lint / Backend (ruff + mypy)`, and `Lint / Frontend
-   (eslint + prettier)`.
+3. Select the active workflow checks from `.github/workflows/ci.yml`,
+   `.github/workflows/lint.yml`, and `.github/workflows/security.yml`:
+   - `Runtime dependency lock`
+   - `Frontend build, unit tests and contracts`
+   - `Backend tests (1/4)` through `Backend tests (4/4)` and `Backend coverage (74% floor)`
+   - `Browser tests (1/2)` and `Browser tests (2/2)`
+   - `Health stays under 0.5s`
+   - `Playback fixtures` (runs on playback-touching PRs)
+   - `Backend (ruff + mypy)` and `Frontend (eslint + prettier)`
+   - `Public tree`, `No Docker socket`, `gitleaks`, `pip-audit and npm audit`, and `semgrep`
 4. Leave administrators subject to the rule; do not allow force pushes or
    deletions.
 
-Equivalent API call (run by that administrator with a `repo`-scoped `gh`
-login) is:
+Docs-only pull requests skip the heavy `ci.yml` and `lint.yml` jobs automatically while still running `security.yml` (`Public tree`, `No Docker socket`, `gitleaks`, `pip-audit and npm audit`, `semgrep`).
 
-```bash
-gh api --method PUT repos/romwil/projectionist/branches/main/protection \
-  --input - <<'JSON'
-{
-  "required_status_checks": {
-    "strict": true,
-    "contexts": [
-      "CI / Runtime dependency lock",
-      "CI / test",
-      "CI / docker-smoke",
-      "Lint / Backend (ruff + mypy)",
-      "Lint / Frontend (eslint + prettier)"
-    ]
-  },
-  "enforce_admins": true,
-  "required_pull_request_reviews": {
-    "required_approving_review_count": 1
-  },
-  "restrictions": null,
-  "required_linear_history": false,
-  "allow_force_pushes": false,
-  "allow_deletions": false,
-  "block_creations": false,
-  "required_conversation_resolution": true,
-  "lock_branch": false,
-  "allow_fork_syncing": false
-}
-JSON
-```
+Equivalent API call (run by that administrator with a `repo`-scoped `gh`
+login) sets `required_status_checks.contexts` to the checks above alongside `enforce_admins: true`, `allow_force_pushes: false`, `allow_deletions: false`, and `required_conversation_resolution: true`.
 
 ### Anti-patterns (do not do)
 
@@ -96,8 +75,8 @@ JSON
 
 | Change | Bump | Example |
 |--------|------|---------|
-| Bugfix / hotfix (single-flight cancel, typo, crash) | **patch** | `1.33.1` → `1.33.2` |
-| New feature / user-visible capability | **minor** | `1.33.2` → `1.34.0` |
+| Bugfix / hotfix (single-flight cancel, typo, crash) | **patch** | `1.58.1` → `1.58.2` |
+| New feature / user-visible capability | **minor** | `1.58.2` → `1.59.0` |
 | Intentional breaking change | **major** | only when deliberately breaking |
 
 - Always bump for a new Hub publish — never republish new bits under an already-shipped `X.Y.Z`.
@@ -105,14 +84,14 @@ JSON
 
 ### Dot (patch) release — quick path
 
-**Dot release** = bump **Z** only (`1.33.3` → `1.33.4`). Use for bugfixes, hotfixes, and small UX fixes on the current minor line. Use a **minor** bump (`1.33.x` → `1.34.0`) when shipping a new user-visible capability.
+**Dot release** = bump **Z** only (`1.58.1` → `1.58.2`). Use for bugfixes, hotfixes, and small UX fixes on the current minor line. Use a **minor** bump (`1.58.x` → `1.59.0`) when shipping a new user-visible capability.
 
-Historical note: git has **no record of a deleted patch-release script** — only `scripts/seed-qa-roles.sh` was removed briefly (`6b64e20`). Dot ships were always manual: feature commits bundled code + bump (e.g. `db18a1e` `v1.33.2`), or a separate `chore(release): X.Y.Z` commit (`4fba871` `1.33.3`). `scripts/patch-release.sh` codifies that prep for agents and maintainers.
+`scripts/patch-release.sh` codifies patch release prep for agents and maintainers.
 
 | Kind | Example commit message | Version bump |
 |------|------------------------|--------------|
-| Patch / dot | `v1.33.4: …` or `chore(release): 1.33.4` | Z +1, same X.Y |
-| Minor feature | `v1.34.0: …` | Y +1, Z → 0 |
+| Patch / dot | `v1.58.2: …` or `chore(release): 1.58.2` | Z +1, same X.Y |
+| Minor feature | `v1.59.0: …` | Y +1, Z → 0 |
 
 **Prep (PR branch, before Hub):**
 
@@ -122,12 +101,12 @@ Historical note: git has **no record of a deleted patch-release script** — onl
 
    ```bash
    ./scripts/patch-release.sh --dry-run                    # preview next patch (needs CHANGELOG heading)
-   ./scripts/patch-release.sh 1.33.4 \
+   ./scripts/patch-release.sh 1.58.2 \
      --xml-summary "One-line Unraid <Changes> blurb" \
      --run-tests                                           # optional full gates
    ```
 
-   Omit `1.33.4` to auto-bump patch on `projectionist.__version__`. `--check` validates CHANGELOG + lockstep without writing files.
+   Omit `1.58.2` to auto-bump patch on `projectionist.__version__`. `--check` validates CHANGELOG + lockstep without writing files.
 
 4. Review diff; commit `vX.Y.Z: <Highlights-style title>` (or `chore(release): X.Y.Z` when version-only).
 
@@ -139,8 +118,6 @@ Historical note: git has **no record of a deleted patch-release script** — onl
 # CA proof: pull Hub tag (Path B) — not a host build
 # Prod if asked: ssh "$PROJECTIONIST_DEPLOY_HOST" 'cd /mnt/user/appdata/projectionist && ./rollout.sh X.Y.Z'
 ```
-
-Recent dot line on `1.33.x`: `1.33.1` (fail-safe watcher), `1.33.2` (feed param), `1.33.3` (static header captions) — each with full CHANGELOG Highlights, not version-only tag churn.
 
 
 ---
@@ -423,7 +400,7 @@ A follow-up `chore: refresh release-notes.json timestamp for vX.Y.Z` commit some
 
 ```text
 □ User explicitly asked to release / commit+push this ship
-□ Semver chosen (patch hotfix → e.g. 1.33.3 → 1.33.4 via ./scripts/patch-release.sh; minor for features)
+□ Semver chosen (patch hotfix → e.g. 1.58.1 → 1.58.2 via ./scripts/patch-release.sh; minor for features)
 □ No conflicting WIP version bump; PR into main (no direct main push)
 □ Versions aligned (_version.py, root + frontend package.json + lockfiles, pyproject.toml, both Unraid XMLs identical, README badge) — or run ./scripts/patch-release.sh after CHANGELOG
 □ Tests: pytest (≥74% cov), npm run test:unit, npm run lint (0 errors), npm run build
