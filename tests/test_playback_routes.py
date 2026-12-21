@@ -228,6 +228,32 @@ class SwitchOnTests(_Base):
         self.assertEqual(read["swaps"][-1]["reason"], "backend_stalled")
         self.assertNotEqual(read["backend"], body["backend"])
 
+    def test_player_failed_moves_down_the_chain_in_a_new_epoch(self) -> None:
+        # The browser could not decode what the step made, though the backend is
+        # healthy: the session moves to its next step at the player's position.
+        self.install_service()
+        body = self.open_native().json()
+        failed = self.client.post(
+            f"/api/playback/sessions/{body['session_id']}/failed",
+            json={"position_ms": 120000, "reason": "bufferAppendError"},
+        )
+        self.assertEqual(failed.status_code, 200, failed.text)
+        after = failed.json()
+        self.assertGreater(after["version"], body["version"])
+        self.assertNotEqual(after["backend"], body["backend"])
+        self.assertEqual(after["swaps"][-1]["reason"], "player_bufferAppendError")
+        self.assertEqual(after["swaps"][-1]["at_ms"], 120000)
+
+    def test_player_failed_past_the_last_step_is_a_503(self) -> None:
+        self.install_service()
+        sid = self.open_native().json()["session_id"]
+        answer = None
+        for _ in range(6):
+            answer = self.client.post(f"/api/playback/sessions/{sid}/failed", json={"position_ms": 0})
+            if answer.status_code != 200:
+                break
+        self.assertEqual(answer.status_code, 503, answer.text)
+
     def test_garbage_profile_is_a_400(self) -> None:
         self.install_service()
         refused = self.open_native(profile={"video": [{"codec": "realvideo"}]})
@@ -246,6 +272,7 @@ class SwitchOnTests(_Base):
             ("post", f"/api/playback/sessions/{sid}/subtitles", {"subtitle_id": None}),
             ("post", f"/api/playback/sessions/{sid}/progress", {"time_ms": 1000}),
             ("post", f"/api/playback/sessions/{sid}/first-frame", {"arrived": True}),
+            ("post", f"/api/playback/sessions/{sid}/failed", {"position_ms": 0}),
             ("post", f"/api/playback/sessions/{sid}/ping", {}),
             ("get", f"/api/playback/sessions/{sid}/stats", None),
             ("post", f"/api/playback/sessions/{sid}/stop", {}),

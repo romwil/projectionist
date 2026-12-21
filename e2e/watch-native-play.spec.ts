@@ -8,6 +8,7 @@ import { mockCuratorApis, resetMockCertifications } from "./fixtures/api-mocks";
  *  - a failover inside the session (discontinuity) never makes the player leave it
  *  - Start over sends start_over; quality goes to the native session
  *  - the end of the chain shows the server's honest sentence
+ *  - media this player can't parse or decode goes back to the session (/failed), which moves down its chain
  * With the capability absent, the existing Watch specs cover today's paths.
  */
 
@@ -44,8 +45,8 @@ const QUALITY = {
   ],
 };
 
-type Stub = { backend?: "file" | "plex"; endOfChain?: boolean };
-type Calls = { opens: any[]; libraryStarts: number; stops: any[]; quality: any[]; master: number };
+type Stub = { backend?: "file" | "plex"; endOfChain?: boolean; undecodable?: boolean };
+type Calls = { opens: any[]; libraryStarts: number; stops: any[]; quality: any[]; master: number; failed: any[] };
 
 function sessionBody(sid: string, version: number, extra: Record<string, unknown> = {}) {
   const master = `/api/playback/sessions/${sid}/tok-${sid}/master.m3u8`;
@@ -80,7 +81,7 @@ function sessionBody(sid: string, version: number, extra: Record<string, unknown
 }
 
 async function stubNative(page: Page, opts: Stub = {}): Promise<Calls> {
-  const calls: Calls = { opens: [], libraryStarts: 0, stops: [], quality: [], master: 0 };
+  const calls: Calls = { opens: [], libraryStarts: 0, stops: [], quality: [], master: 0, failed: [] };
   resetMockCertifications();
   await mockCuratorApis(page);
   const user = { id: "u-member", display_name: "Sam", role: "member", ui_theme: "lights_down" };
@@ -141,6 +142,21 @@ async function stubNative(page: Page, opts: Stub = {}): Promise<Calls> {
       );
       return;
     }
+    if (req.method() === "POST" && url.pathname.endsWith("/failed")) {
+      const body = req.postDataJSON();
+      calls.failed.push(body);
+      version += 1;
+      await json(
+        200,
+        sessionBody("nat-1", version, {
+          backend: "plex",
+          plan: "transcode",
+          start_offset_ms: Number(body.position_ms || 0),
+          swaps: [{ from: "file:remux", to: "plex:transcode", at_ms: Number(body.position_ms || 0), reason: `player_${body.reason}` }],
+        }),
+      );
+      return;
+    }
     if (req.method() === "POST" && url.pathname.endsWith("/stop")) {
       calls.stops.push(req.postDataJSON());
       await json(200, { ok: true, stopped: true });
@@ -153,6 +169,11 @@ async function stubNative(page: Page, opts: Stub = {}): Promise<Calls> {
     if (url.pathname.endsWith("/master.m3u8")) {
       calls.master += 1;
       await route.fulfill({ status: 200, contentType: "application/vnd.apple.mpegurl", body: MASTER });
+      return;
+    }
+    if (url.pathname.endsWith("/media.m3u8") && opts.undecodable && calls.failed.length === 0) {
+      // A media playlist this player can't parse: hls.js raises a fatal levelParsingError.
+      await route.fulfill({ status: 200, contentType: "application/vnd.apple.mpegurl", body: "not a playlist\n" });
       return;
     }
     if (url.pathname.endsWith("/media.m3u8")) {
@@ -228,6 +249,18 @@ test.describe("Watch → Native Play session", () => {
     expect(calls.quality[0].path).toBe("/api/playback/sessions/nat-1/quality");
     expect(calls.quality[0].quality).toBe("720p");
     expect(Math.abs(Number(calls.quality[0].offset_ms) - 92_000)).toBeLessThanOrEqual(1000);
+    expect(calls.libraryStarts).toBe(0);
+  });
+
+  test("media the player can't parse or decode moves the session down its chain", async ({ page }) => {
+    const calls = await stubNative(page, { undecodable: true });
+    await openWatch(page);
+    await expect.poll(() => calls.failed.length, { timeout: 20_000 }).toBeGreaterThan(0);
+    expect(String(calls.failed[0].reason || "")).not.toBe("");
+    expect(Number(calls.failed[0].position_ms)).toBeGreaterThanOrEqual(0);
+    // The player reloads the same master (new version) and stays in the one session.
+    await expect.poll(() => calls.master, { timeout: 15_000 }).toBeGreaterThan(1);
+    expect(calls.opens.length).toBe(1);
     expect(calls.libraryStarts).toBe(0);
   });
 

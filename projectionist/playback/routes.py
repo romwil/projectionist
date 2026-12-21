@@ -504,6 +504,17 @@ class NativePlayService:
         self.context(session)
         return self._restartable(lambda: self.runtime.seek(session, position_ms), session)
 
+    def player_failed(self, session: PlaybackSession, position_ms: int, reason: str) -> dict[str, Any]:
+        """The player reports media it cannot play; the session moves down its chain."""
+        step = session.step
+        if step is not None and step.plan == "try":
+            from projectionist.engine.tries import record_first_frame
+
+            record_first_frame(self.data_dir, rating_key=session.rating_key, profile_id=session.profile_id, arrived=False)
+        why = "player_" + re.sub(r"[^A-Za-z0-9_]+", "_", str(reason or "error"))[:40]
+        self.context(session)
+        return self._restartable(lambda: self.runtime.player_failed(session, position_ms, why), session)
+
     def set_quality(self, session: PlaybackSession, quality: str, position_ms: Optional[int]) -> dict[str, Any]:
         from projectionist.engine.quality import parse_playback_quality
 
@@ -869,6 +880,20 @@ def native_seek(session_id: str, payload: SeekBody, user=Depends(get_current_use
     service = require_native(session_id)
     session = service.load_owned(session_id, user)
     return service.seek(session, int(payload.position_ms))
+
+
+class FailedBody(BaseModel):
+    position_ms: int = Field(default=0, ge=0)
+    reason: str = Field(default="error", max_length=64)
+
+
+@router.post("/api/playback/sessions/{session_id}/failed")
+def native_failed(session_id: str, payload: FailedBody, user=Depends(get_current_user_dep)) -> dict[str, Any]:
+    """The player cannot play this media (decode or parse error). The session
+    moves to its next step at ``position_ms`` in a new epoch; reload the master."""
+    service = require_native(session_id)
+    session = service.load_owned(session_id, user)
+    return service.player_failed(session, int(payload.position_ms), payload.reason)
 
 
 @router.post("/api/playback/sessions/{session_id}/subtitles")
