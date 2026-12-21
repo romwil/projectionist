@@ -1,6 +1,6 @@
 # Projectionist
 
-**Projectionist is a private movie-and-TV companion for your Plex household: ask for something to watch, browse your library by mood and connection, and keep everyone's picks their own.**
+**Projectionist is a private movie-and-TV companion for your Plex household: ask for something to watch, browse your library by mood and connection, watch in-app or on household live stations, and keep everyone's picks their own.**
 
 Self-hosted. One container, one data folder, no cloud account, no phone-home.
 
@@ -8,8 +8,8 @@ Self-hosted. One container, one data folder, no cloud account, no phone-home.
 
 - A **Plex Media Server** you can reach from the container
 - **Docker** or **Unraid** (amd64 or arm64)
-- Optional: an AI key (OpenAI, Anthropic, OpenRouter) or a local **Ollama** for chat. Explore, Search, and Library work without one.
-- Optional: Radarr, Sonarr, or Seerr. Only the owner adds titles, and only after confirming.
+- Optional: an AI key (OpenAI, Anthropic, OpenRouter) or a local **Ollama** for chat. Explore, Search, Library, Watch, and Live work without one.
+- Optional: Radarr, Sonarr, or Seerr (only the owner adds titles, and only after confirming), plus HDHomeRun or Tvheadend for over-the-air Live Antenna channels.
 
 ## Run it
 
@@ -20,16 +20,17 @@ docker run -d --name projectionist -p 8788:8788 \
   -v /path/to/projectionist/config:/config romwil/projectionist:latest
 ```
 
-Open `http://your-server:8788`. A new install stays on the lock page until `PROJECTIONIST_OWNER_PASSWORD` is entered, then setup creates the owner account. Keep port 8788 on your home network, or put it behind an authenticated reverse proxy. Don't expose it to the internet directly.
+Open `http://your-server:8788`. A new install stays on the lock page until `PROJECTIONIST_OWNER_PASSWORD` is entered, then setup (**Environment → Connections → Owner**) creates the owner account. Keep port 8788 on your home network, or put it behind an authenticated reverse proxy. Don't expose it to the internet directly.
 
 On Unraid, install from **Community Applications** (search "Projectionist").
 
 ## What you get
 
-- **Chat** with a curator that knows your library and says why each pick fits
-- **Explore** rails by mood, era, people, and named connections between titles
-- **Owner, member, and Youth accounts for one household**, each with their own chats, watchlist, and inbox
-- **Live channels** and a lobby wall display, fed from your own library
+- **Explore & Chat** — mood, era, holiday, and named-connection rails alongside a curator that knows your library and explains why each pick fits
+- **In-app Watch** — movies and episodes with Projectionist's playback engine (plus opt-in Native Play failover), intro/credits skip, subtitle and track controls, scrubber previews, and phone remote
+- **Live channels & Lobby Theater** — household stations programmed from your library (with optional Live Studio scheduling, station IDs, breaks, and filler), optional HDHomeRun / Tvheadend antenna channels, Weather Channel, and a wall display on port 8791
+- **Courses & Lists** — shared shelves plus structured viewing courses with modules and study notes
+- **Owner, Member, and Youth accounts for one household** — separate chats, watchlists, notifications, and Year in review
 - **Daily on-box backups** of your settings and database
 
 ## Tags
@@ -37,8 +38,8 @@ On Unraid, install from **Community Applications** (search "Projectionist").
 | Tag | Use |
 |-----|-----|
 | `latest` | Newest release. Most people want this. |
-| `X.Y` (e.g. `1.38`) | Newest patch on a minor line |
-| `X.Y.Z` (e.g. `1.38.0`) | One exact release. Pin this if you want to control upgrades. |
+| `X.Y` (e.g. `1.58`) | Newest patch on a minor line |
+| `X.Y.Z` (e.g. `1.58.2`) | One exact release. Pin this if you want to control upgrades. |
 
 Images are multi-arch (`linux/amd64`, `linux/arm64`).
 
