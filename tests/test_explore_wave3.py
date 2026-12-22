@@ -634,8 +634,8 @@ class FeedHelperTests(unittest.TestCase):
             settings = Settings(plex_url="http://plex.test:32400", plex_token="token")
             own = {"token": "member-token", "source": "plex_token_enc"}
             with patch("projectionist.connectors.plex.PlexClient", _FakePlex), patch(
-                "projectionist.watchlist.plex_sync.resolve_account_token", return_value=own
-            ):
+                "projectionist.library.watch_state.resolve_account_token", return_value=own
+            ), patch("projectionist.library.watch_state.member_server_token", return_value="member-server-token"):
                 payload = hub_mod.build_explore_hub(db, settings, user_id="member-a", rail_limit=4)
             self.assertIn("continue_watching", payload["rails"])
             self.assertLessEqual(created["timeout"], hub_mod.HUB_PLEX_TIMEOUT_SECONDS)
@@ -660,7 +660,7 @@ class FeedHelperTests(unittest.TestCase):
             settings = Settings(plex_url="http://plex.test:32400", plex_token="server-token")
             server = {"token": "server-token", "source": "server_plex_token"}
             with patch("projectionist.connectors.plex.PlexClient", _FakePlex), patch(
-                "projectionist.watchlist.plex_sync.resolve_account_token", return_value=server
+                "projectionist.library.watch_state.resolve_account_token", return_value=server
             ):
                 self.assertIsNone(member_plex_client(db, settings, "member-a"))
                 hub_mod.build_explore_hub(db, settings, user_id="member-a", rail_limit=4)

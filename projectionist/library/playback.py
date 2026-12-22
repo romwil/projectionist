@@ -1694,6 +1694,11 @@ def start_playback(
         user_id=str(getattr(user, "id", "") or ""),
     )
     token = str(resolved.get("token") or "").strip()
+    if not token and resolved.get("source") == "plex_token_enc":
+        raise PlaybackError(
+            "Plex didn’t confirm your access to this library. Try again in a minute, or sign in with Plex again.",
+            status_code=503,
+        )
     if not token:
         raise PlaybackError("Plex isn’t connected.", status_code=503)
 
