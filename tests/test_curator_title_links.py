@@ -68,6 +68,10 @@ class TitleLinkTests(unittest.TestCase):
         text = "[Its Other Name](/title/movie/700)"
         self.assertEqual(self.fix(text, {700: ["Owned Elsewhere", "Its Other Name"]}), text)
 
+    def test_a_remake_a_tool_confirmed_keeps_its_link_with_a_year(self) -> None:
+        text = "**[Example Spider](/title/movie/31693)** (2024)"
+        self.assertEqual(self.fix(text, known={("movie", 31693): "Example Spider"}), text)
+
     def test_another_real_film_of_the_same_name_keeps_its_link(self) -> None:
         text = "[Example Spider](/title/movie/31693)"
         self.assertEqual(self.fix(text, {31693: ["Example Spider"]}), text)

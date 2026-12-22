@@ -200,6 +200,9 @@ def repair_title_links(
         if not link.name:
             return link.raw
         here = points_at(link)
+        # A tool named this id this turn and it isn't an owned one: another real title, perhaps a remake.
+        if here is not None and _norm(here) == link.name and (link.kind, link.id_type, link.ident) not in library.by_id:
+            return link.raw
         owned = library.named(link.kind, link.name, link.year)
         if here is not None and _norm(here) == link.name and (owned is None or link.year is None or link.id_type != "tmdb"):
             return link.raw

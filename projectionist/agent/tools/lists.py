@@ -511,7 +511,7 @@ class ListsToolsMixin:
         wanted = {
             key: value
             for key, value in (raw if isinstance(raw, Mapping) else {}).items()
-            if value not in (None, "", [])
+            if value not in (None, "", [], False)
         }
         if wanted.pop("semantic_query", None):
             return [], 0, "from_library can't use semantic_query: it ranks titles, it doesn't choose them. Use filters."

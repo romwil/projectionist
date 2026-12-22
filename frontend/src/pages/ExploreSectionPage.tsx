@@ -157,13 +157,14 @@ export default function ExploreSectionPage() {
     };
   }, [config, requestLimit, requestOffset, requestType]);
 
-  // A selection belongs to the page it was made on.
+  // A selection belongs to the page it was made on, in either view.
+  const pageKey = JSON.stringify({ ...query, view: undefined });
   useEffect(() => {
     setSelected(new Set());
     setActionStatus("");
     setDeleteOpen(false);
     setDeleteError("");
-  }, [config, query]);
+  }, [config, pageKey]);
 
   useEffect(() => {
     return subscribeLibraryItemsDeleted((deleted) => {

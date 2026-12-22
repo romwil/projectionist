@@ -38,6 +38,11 @@ test("Continue watching: Type filters the whole list and a slow load shows the l
   await expect(results.getByText(/^Show \d+$/)).toHaveCount(15);
   await expect(results.getByText(/^Movie \d+$/)).toHaveCount(0);
 
+  // Switching the view keeps what was selected.
+  await page.getByTestId("explore-section-select-all").click();
+  await page.getByRole("button", { name: "Posters", exact: true }).click();
+  await expect(page.getByTestId("explore-section-selection-summary")).toContainText("15 selected");
+
   const colours = await page
     .locator(".media-browse-view-toggle button")
     .evaluateAll((buttons) => buttons.map((button) => getComputedStyle(button).backgroundColor));

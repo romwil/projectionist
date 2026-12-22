@@ -95,6 +95,11 @@ class CuratorListToolTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((out["items_added"], out["library_matched"]), (100, 130))
         self.assertIn("Not complete", out["note"])
 
+    async def test_a_filter_switched_off_is_not_a_filter(self) -> None:
+        self.own(3)
+        out = await self.call("m1", "create_list", {"name": "All", "from_library": {"unwatched_only": False}})
+        self.assertIn("at least one filter", str(out))
+
     async def test_a_library_filter_that_matches_nothing_makes_no_list(self) -> None:
         out = await self.call("m1", "create_list", {"name": "Empty", "from_library": {"genres": "Horror"}})
         self.assertIn("error", out)
