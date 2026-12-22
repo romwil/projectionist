@@ -2,6 +2,34 @@
 
 ## [Unreleased]
 
+## [1.59.1] — 2026-12-22
+
+Native Play fixes from its first days in use. Native Play is on only when `features.native_play` is on; with it off, nothing changes.
+
+### Highlights
+
+- **AV1 titles start in seconds.** Titles with AV1 or VP9 video and audio the browser can't play used to wait up to half a minute and then switch to a full conversion. They now play their original picture straight away.
+- **A long pause keeps your place.** Pausing for more than a couple of minutes no longer ends the play. It's still there when you press Play, up to a day later.
+- **Resume lands where you left off.** A resumed title could start several seconds ahead or behind while it was still being prepared. It now starts at your spot.
+- **A paused movie gets ready for next time.** If a movie is being repackaged as you watch, pausing it for a while makes its `.projectionist` copy, so it starts at once from then on.
+
+### Fixed
+
+- The copied-video packer read every codec as H.264 or HEVC, so AV1 and VP9 never published a segment and the session failed over as stalled. Key frames are now read from the AV1 OBU header and the VP9 frame header; a codec with no reader is cut at every keyframe fragment.
+- The master playlist names AV1 in `CODECS`, and leaves `CODECS` out when the video codec has no name here instead of listing the audio alone.
+- The web player's keepalive while paused now covers Native Play sessions, and a paused session is closed after 24 hours of silence instead of 2 minutes. Playing sessions still close after 2 minutes.
+- The web player's start position is measured from where the session's playlist begins, not from the start of the title. The old value was past the end of a growing playlist, so hls.js joined at its live edge.
+- After a decode-error handoff the web player keeps treating the session as a Native Play session, and starts the new stream at its beginning.
+- A Native Play session's segments (`<data>/playback/sessions/<id>`) are deleted when it closes. The hourly `engine_session_cleanup` task also removes folders no open session owns, including those left by earlier releases.
+
+### Added
+
+- A movie paused for about 25 seconds while its container or audio is converted live is queued for a copy beside the original, once per play, at idle priority and within the copy budget.
+
+### Verification
+
+- Real AV1 and VP9 clips through the packer; a paused session past the old limit; folder cleanup never touching an open session; browser tests for the resume position and the paused keepalive; AV1 played in Chrome; QA on `:8792` with the switch on.
+
 ## [1.59.0] — 2026-12-20
 
 Native Play gets steadier and faster to start. Native Play is on only when `features.native_play` is on; with it off, nothing changes.

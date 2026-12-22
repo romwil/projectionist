@@ -104,6 +104,20 @@ class MasterTests(unittest.TestCase):
         self.assertEqual(video_codec_string("h264", "Main", "4.0"), "avc1.4D4028")
         self.assertEqual(video_codec_string("hevc", "Main", "93"), "hvc1.1.6.L93.90")
         self.assertEqual(video_codec_string("vp9"), "")
+        self.assertEqual(video_codec_string("av1", "Main", "4"), "av01.0.04M.08")
+        self.assertEqual(video_codec_string("av1", "Main", "13", 10), "av01.0.13M.10")
+        self.assertEqual(video_codec_string("av1", "High", "-99"), "av01.1.08M.08")
+
+    def test_codecs_never_lists_the_audio_alone(self) -> None:
+        def master(codec: str) -> str:
+            title = probe(
+                MediaStream(index=0, codec_type="video", codec=codec, width=640, height=480, profile="Main", level="4"),
+                MediaStream(index=1, codec_type="audio", codec="opus", channels=2),
+            )
+            return compose_master(make(), renditions_for(title, plan="audio", audio_codec="aac"))
+
+        self.assertIn('CODECS="av01.0.04M.08,mp4a.40.2"', master("av1"))
+        self.assertNotIn("CODECS=", master("vp9"))
 
     def test_master_uses_the_current_epoch(self) -> None:
         session = make()

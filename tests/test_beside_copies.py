@@ -236,5 +236,48 @@ class PrewarmHookTests(unittest.TestCase):
         self.assertEqual(requests, [])
 
 
+class CopyWhilePausedTests(unittest.TestCase):
+    """A movie that stays paused gets its copy made, once, and only when it needs one."""
+
+    def _asked(self, *, pings: int = 1, **over) -> list:
+        import threading
+
+        from projectionist.playback.routes import NativePlayService
+
+        requests: list = []
+        service = NativePlayService.__new__(NativePlayService)
+        service.prewarmer = SimpleNamespace(request=lambda key, profile: requests.append((key, profile)) or True)
+        service._lock = threading.RLock()
+        service._pause_copies = set()
+        service.context = lambda session: SimpleNamespace(profile="chrome")
+        given = {"state": "paused", "kind": "file", "plan": "audio", "quality": "original", "media_type": "movie", **over}
+        session = SimpleNamespace(
+            id="s1", rating_key="200002", state=given["state"], quality=given["quality"],
+            step=SimpleNamespace(kind=given["kind"], plan=given["plan"]), info={"media_type": given["media_type"]},
+        )
+        for _ in range(pings):
+            service._copy_while_paused(session)
+        return requests
+
+    def test_a_paused_movie_asks_once(self) -> None:
+        for plan in ("audio", "remux", "try"):
+            with self.subTest(plan=plan):
+                self.assertEqual(self._asked(plan=plan, pings=3), [("200002", "chrome")])
+
+    def test_nothing_is_made_when_it_would_not_help(self) -> None:
+        for over in (
+            {"state": "playing"},
+            {"state": "starting"},
+            {"plan": "direct"},
+            {"plan": "transcode"},
+            {"kind": "copy", "plan": "direct"},
+            {"kind": "plex", "plan": "transcode"},
+            {"quality": "720p"},
+            {"media_type": "episode"},
+        ):
+            with self.subTest(over=over):
+                self.assertEqual(self._asked(**over), [])
+
+
 if __name__ == "__main__":
     unittest.main()

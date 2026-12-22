@@ -63,7 +63,7 @@ def _level(codec: str, raw: Any) -> Optional[float]:
 
 
 def video_codec_string(codec: str, profile: str = "", level: Any = "", bit_depth: int = 8) -> str:
-    """``avc1.PPCCLL`` or ``hvc1.P.C.LNN.B0`` from the stream's real profile and level."""
+    """``avc1.PPCCLL``, ``hvc1.P.C.LNN.B0`` or ``av01.P.LLT.DD`` from the stream's real profile and level."""
     name = str(codec or "").strip().lower()
     if name in {"h264", "avc", "avc1"}:
         key = str(profile or "high").strip().lower()
@@ -75,6 +75,13 @@ def video_codec_string(codec: str, profile: str = "", level: Any = "", bit_depth
         value = _level("hevc", level) or 4.0
         lnn = int(round(value * 30))
         return f"hvc1.2.4.L{lnn}.B0" if main10 else f"hvc1.1.6.L{lnn}.90"
+    if name in {"av1", "av01"}:
+        number = {"high": 1, "professional": 2}.get(str(profile or "").strip().lower(), 0)
+        # ffprobe reports seq_level_idx itself (0 is level 2.0); 8 is level 4.0.
+        raw = str(level if level is not None else "").strip()
+        index = int(raw) if raw.isdigit() and int(raw) <= 31 else 8
+        depth = int(bit_depth or 8)
+        return f"av01.{number}.{index:02d}M.{depth if depth in {8, 10, 12} else 8:02d}"
     return ""
 
 
@@ -173,7 +180,8 @@ def compose_master(session: PlaybackSession, renditions: Renditions) -> str:
     muxed = next((a for a in renditions.audio if not a.uri and a.default), None) or (
         renditions.audio[0] if renditions.audio else None
     )
-    if muxed is not None and audio_codec_string(muxed.codec):
+    # CODECS names every codec or is left out: audio alone reads as an audio-only stream.
+    if codecs and muxed is not None and audio_codec_string(muxed.codec):
         codecs.append(audio_codec_string(muxed.codec))
     extras = [f"BANDWIDTH={peak}", f"AVERAGE-BANDWIDTH={min(average, peak)}"]
     if codecs:
