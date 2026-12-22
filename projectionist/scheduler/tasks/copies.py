@@ -1,7 +1,7 @@
-"""Overnight copies made ahead of time (ENG-014).
+"""Overnight copies beside the originals (ENG-014).
 
 One encode at a time, from 01:00 to 06:00 household time, and only after the
-owner has chosen a folder. Tests do not start an encode.
+owner turns on Make copies overnight. Tests do not start an encode.
 """
 
 from __future__ import annotations
@@ -19,6 +19,8 @@ from projectionist.scheduler.engine import IdleScheduler, TaskDefinition
 TASK_NAME = "ahead_of_time_copies"
 INTERVAL_SECONDS = 15 * 60
 TIMEOUT_SECONDS = 5 * 60 * 60
+# Titles that did not work, until the server restarts.
+_FAILURES: dict[str, int] = {}
 
 
 async def run(db: Database, settings: Settings, should_stop: Callable[[], bool]) -> Dict[str, Any]:
@@ -26,8 +28,7 @@ async def run(db: Database, settings: Settings, should_stop: Callable[[], bool])
         return {"status": "skipped", "processed": 0, "has_more": False}
     if should_stop():
         return {"status": "interrupted", "processed": 0, "has_more": False}
-    folder = str(getattr(getattr(settings, "engine", None), "copy_output_dir", "") or "").strip()
-    if not folder:
+    if not bool(getattr(getattr(settings, "engine", None), "overnight_copies", False)):
         return {"status": "skipped", "processed": 0, "has_more": False}
     now = datetime.now().astimezone()
     from projectionist.engine.copies import in_copy_window, run_copy_pass
@@ -46,40 +47,34 @@ async def run(db: Database, settings: Settings, should_stop: Callable[[], bool])
 
     titles = apply_copy_requests(list(titles or []), load_copy_requests(data_dir))
 
-    def source_for(rating_key: str) -> Path:
+    def asset_for(rating_key: str):
         from projectionist.engine.routes import describe_title
 
-        asset = describe_title(settings, db, data_dir, rating_key, background=True)
-        path = str(getattr(asset, "local_path", "") or "")
-        if not path:
-            raise FileNotFoundError(rating_key)
-        return Path(path)
+        return describe_title(settings, db, data_dir, rating_key, background=True)
 
     def runner(command: list[str], destination: Path) -> str:
         from projectionist.engine.media_slot import run_prepared_command
 
-        def _run(cmd: list[str]) -> int:
-            completed = subprocess.run(cmd, check=False)
-            return int(completed.returncode)
-
-        code = run_prepared_command(command, _run)
+        # ``subprocess.run`` itself, so a play that needs the slot can stop this encode.
+        code = int(run_prepared_command(command, subprocess.run).returncode)
         if code == 0 and destination.is_file() and destination.stat().st_size > 0:
             return "complete"
-        return "partial"
+        return "failed"
 
     result = run_copy_pass(
         list(titles or []),
-        Path(folder),
+        data_dir,
         budget_bytes=int(settings.engine.copy_budget_bytes),
         now=now,
         runner=runner,
-        source_for=source_for,
+        asset_for=asset_for,
+        failures=_FAILURES,
     )
     worked = bool(result.get("rating_key"))
     return {
         "status": str(result.get("status") or "idle"),
         "processed": 1 if worked else 0,
-        "has_more": str(result.get("status") or "") in {"ready", "partial"},
+        "has_more": str(result.get("status") or "") in {"ready", "failed"},
     }
 
 
@@ -94,10 +89,10 @@ def register(scheduler: IdleScheduler) -> None:
             run_fn=run,
             off_loop=True,
             description=(
-                "Makes a compatible copy of titles the playability report would "
-                "ask the media source to transcode. Above 1080p first, then the "
+                "With Make copies overnight on, saves a compatible copy beside titles the "
+                "playability report would ask the media source to transcode. Above 1080p first, then the "
                 "most-watched, until the owner's disk budget. One encode at a time, "
-                "from 1:00 a.m. to 6:00 a.m. A partial file is not played."
+                "from 1:00 a.m. to 6:00 a.m."
             ),
             items_per_cycle=1,
         )

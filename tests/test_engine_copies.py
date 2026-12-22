@@ -9,9 +9,10 @@ from pathlib import Path
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
+from projectionist.engine import beside_copies
 from projectionist.engine.copies import (
     DEFAULT_BUDGET_BYTES,
-    copy_folder_problem,
+    describe_copies,
     in_copy_window,
     run_copy_pass,
     titles_within_budget,
@@ -64,39 +65,6 @@ def _asset(key: str, container: str, video: str, audio: str, path: Path) -> Medi
     )
 
 
-class CopyFolderTests(unittest.TestCase):
-    def test_refuses_a_folder_inside_a_plex_library(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            library = root / "movies"
-            library.mkdir()
-            inside = library / "copies"
-            inside.mkdir()
-            sibling = root / "copies"
-            sibling.mkdir()
-            extra = root / "movies-extra"
-            extra.mkdir()
-            link = root / "link"
-            link.symlink_to(inside, target_is_directory=True)
-
-            self.assertIn("inside", copy_folder_problem(inside, [library]).lower())
-            self.assertIn(
-                "inside", copy_folder_problem(Path(str(library) + "/"), [library]).lower()
-            )
-            self.assertIn("inside", copy_folder_problem(link, [library]).lower())
-            self.assertIn("library", copy_folder_problem(root, [library]).lower())
-            self.assertEqual(copy_folder_problem(sibling, [library]), "")
-            self.assertEqual(copy_folder_problem(extra, [library]), "")
-
-            blocked = sibling / "locked"
-            blocked.mkdir()
-            blocked.chmod(0)
-            try:
-                self.assertIn("writable", copy_folder_problem(blocked, [library]).lower())
-            finally:
-                blocked.chmod(0o700)
-
-
 class CopyQueueTests(unittest.TestCase):
     def test_budget_stops_before_the_title_that_would_pass_it(self) -> None:
         titles = [
@@ -126,83 +94,153 @@ class CopyQueueTests(unittest.TestCase):
         self.assertEqual([row["rating_key"] for row in chosen], ["wide"])
         self.assertEqual(DEFAULT_BUDGET_BYTES, 200 * 1024 * 1024 * 1024)
 
-    def test_overnight_window_and_a_partial_is_not_a_ready_copy(self) -> None:
-        titles = [
-            {
-                "rating_key": "wide",
-                "title": "Wide",
-                "above_1080p": True,
-                "watch_count": 1,
-                "file_size": 40,
-            },
-            {
-                "rating_key": "often",
-                "title": "Often",
-                "above_1080p": False,
-                "watch_count": 9,
-                "file_size": 40,
-            },
-        ]
-        calls: list[str] = []
-
-        def runner(command: list[str], destination: Path) -> str:
-            calls.append(command[-1])
-            self.assertEqual(command[:6], ["nice", "-n", "19", "ionice", "-c", "3"])
-            destination.write_bytes(b"partial")
-            return "partial"
-
-        with tempfile.TemporaryDirectory() as tmp:
-            output = Path(tmp)
-            source = output / "source.mkv"
-            source.write_bytes(b"source")
-            with patch(
-                "projectionist.engine.media_slot.shutil.which", return_value="/usr/bin/nice"
-            ):
-                asleep = run_copy_pass(
-                    titles,
-                    output,
-                    budget_bytes=200,
-                    now=_when(12, 0),
-                    runner=runner,
-                    source_for=lambda _key: source,
-                )
-                self.assertEqual(calls, [])
-                self.assertEqual(asleep["status"], "asleep")
-
-                started = run_copy_pass(
-                    titles,
-                    output,
-                    budget_bytes=200,
-                    now=_when(1, 0),
-                    runner=runner,
-                    source_for=lambda _key: source,
-                )
-                self.assertEqual(started["rating_key"], "wide")
-                self.assertFalse(started["ready"])
-                self.assertTrue((output / "wide.part").is_file())
-                self.assertFalse((output / "wide.mp4").exists())
-
-                def finish(command: list[str], destination: Path) -> str:
-                    calls.append(Path(command[-1]).name)
-                    destination.write_bytes(b"done")
-                    return "complete"
-
-                again = run_copy_pass(
-                    titles,
-                    output,
-                    budget_bytes=200,
-                    now=_when(5, 59),
-                    runner=finish,
-                    source_for=lambda _key: source,
-                )
-        self.assertEqual(again["rating_key"], "wide")
-        self.assertTrue(again["ready"])
-        self.assertEqual(again["resumed"], True)
-        self.assertIn("wide.part", calls[0])
+    def test_overnight_window(self) -> None:
         self.assertTrue(in_copy_window(_when(1, 0)))
         self.assertTrue(in_copy_window(_when(5, 59)))
         self.assertFalse(in_copy_window(_when(0, 59)))
         self.assertFalse(in_copy_window(_when(6, 0)))
+
+
+class OvernightPassTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.data_dir = Path(self.tmp.name) / "config"
+        self.movies = Path(self.tmp.name) / "movies"
+        self.movies.mkdir()
+        self.commands: list[list[str]] = []
+        self.failures: dict[str, int] = {}
+
+    def _source(self, key: str, size: int = 40) -> Path:
+        path = self.movies / f"{key}.mkv"
+        path.write_bytes(b"x" * size)
+        return path
+
+    def _run(self, titles, *, budget: int = 1000, hour: int = 2, outcome: str = "complete", asset_for=None):
+        def runner(command: list[str], part: Path) -> str:
+            self.commands.append(command)
+            part.write_bytes(b"m" * 30)
+            return outcome
+
+        def default_asset(key: str) -> MediaAsset:
+            return _asset(key, "mkv", "vp9", "opus", self.movies / f"{key}.mkv")
+
+        return run_copy_pass(
+            titles,
+            self.data_dir,
+            budget_bytes=budget,
+            now=_when(hour, 0),
+            runner=runner,
+            asset_for=asset_for or default_asset,
+            failures=self.failures,
+        )
+
+    @staticmethod
+    def _row(key: str, **extra) -> dict:
+        return {"rating_key": key, "title": key, "file_size": 40, **extra}
+
+    def test_one_1080p_copy_is_made_beside_the_original(self) -> None:
+        self._source("one")
+        result = self._run([self._row("one")])
+        self.assertEqual(result, {"status": "ready", "ready": True, "rating_key": "one"})
+        self.assertTrue((self.movies / "one.projectionist").is_file())
+        self.assertFalse((self.movies / "one.projectionist.part").exists())
+        self.assertIn("*.projectionist", (self.movies / ".plexignore").read_text())
+        command = self.commands[0]
+        self.assertEqual(command[command.index("-c:v") + 1], "libx264")
+        self.assertEqual(command[command.index("-pix_fmt") + 1], "yuv420p")
+        self.assertEqual(command[command.index("-f") + 1], "mp4")
+        ready = beside_copies.ready_asset(self.data_dir, "one")
+        assert ready is not None
+        source = _asset("one", "mkv", "vp9", "opus", self.movies / "one.mkv")
+        self.assertEqual(plan_playback(source, SAFARI)["plan"], "source-transcode")
+        self.assertIn(plan_playback(source, SAFARI, ready_copy=ready)["plan"], {"direct", "remux"})
+        self.assertEqual(self._run([self._row("one")])["status"], "idle")
+        self.assertEqual(len(self.commands), 1)
+
+    def test_nothing_runs_outside_the_window_or_while_someone_watches(self) -> None:
+        self._source("one")
+        self.assertEqual(self._run([self._row("one")], hour=12)["status"], "asleep")
+        with patch("projectionist.engine.copies.is_play_active", return_value=True):
+            self.assertEqual(self._run([self._row("one")])["status"], "waiting")
+        self.assertEqual(self.commands, [])
+
+    def test_a_title_that_cannot_be_copied_does_not_hold_up_the_rest(self) -> None:
+        self._source("good")
+
+        def asset_for(key: str) -> MediaAsset:
+            if key == "lost":
+                raise FileNotFoundError(key)
+            return _asset(key, "mkv", "vp9", "opus", self.movies / f"{key}.mkv")
+
+        rows = [self._row("lost", watch_count=9), self._row("gone", watch_count=8), self._row("good")]
+        self.assertEqual(self._run(rows, asset_for=asset_for)["rating_key"], "good")
+
+    def test_a_failed_encode_leaves_nothing_and_is_given_up_after_three(self) -> None:
+        self._source("one")
+        for _ in range(3):
+            self.assertEqual(self._run([self._row("one")], outcome="failed")["status"], "failed")
+        self.assertEqual(self._run([self._row("one")])["status"], "idle")
+        self.assertEqual([p.name for p in self.movies.iterdir()], ["one.mkv"])
+
+    def test_an_encode_stopped_by_a_play_is_tried_again(self) -> None:
+        self._source("one")
+        with patch("projectionist.engine.copies.is_play_active", side_effect=[False, True]):
+            self.assertEqual(self._run([self._row("one")], outcome="failed")["status"], "failed")
+        self.assertEqual(self.failures, {})
+
+    def test_overnight_leaves_room_for_next_episode_copies_and_deletes_nothing(self) -> None:
+        for key in ("one", "two"):
+            self._source(key)
+        # 90 of a 100 budget: one copy of 30 bytes fits, then 30 + 70 does not.
+        self.assertEqual(self._run([self._row("one")], budget=100)["status"], "ready")
+        self.assertEqual(self._run([self._row("two", file_size=70)], budget=100)["status"], "budget")
+        self.assertTrue((self.movies / "one.projectionist").is_file())
+
+    def test_a_requested_title_never_replaces_another_encode(self) -> None:
+        for key in ("one", "two"):
+            self._source(key)
+        self.assertEqual(self._run([self._row("one", requested=True)], budget=60)["status"], "ready")
+        self.assertEqual(self._run([self._row("two", requested=True)], budget=60)["status"], "idle")
+        self.assertTrue((self.movies / "one.projectionist").is_file())
+
+    def test_the_queue_lists_what_is_left_within_the_budget(self) -> None:
+        self._source("one")
+        self._run([self._row("one")], budget=200)
+        view = describe_copies(
+            [self._row("one"), self._row("two", watch_count=2), self._row("three", file_size=500)], self.data_dir, budget_bytes=200
+        )
+        self.assertEqual(view["used_bytes"], 30)
+        self.assertEqual([row["rating_key"] for row in view["queue"]], ["two"])
+
+    def test_the_job_hands_ffmpeg_to_the_slot_so_a_play_can_stop_it(self) -> None:
+        import asyncio
+        import subprocess
+
+        from projectionist.config_store import Settings
+        from projectionist.scheduler.tasks import copies as task
+
+        seen: list[object] = []
+
+        def fake_pass(titles, data_dir, *, runner, **kwargs):
+            runner(["ffmpeg"], data_dir / "x")
+            return {"status": "failed", "rating_key": "one"}
+
+        def fake_slot(command, runner):
+            seen.append(runner)
+            return subprocess.CompletedProcess(command, 1)
+
+        settings = Settings.from_mapping({"engine": {"overnight_copies": True}})
+        with patch.dict("os.environ"), patch("projectionist.engine.copies.in_copy_window", return_value=True), patch(
+            "projectionist.engine.copies.run_copy_pass", side_effect=fake_pass
+        ), patch("projectionist.engine.media_slot.run_prepared_command", side_effect=fake_slot), patch.object(
+            task.run, "data_dir", self.data_dir, create=True
+        ):
+            import os
+
+            os.environ.pop("PYTEST_CURRENT_TEST", None)
+            asyncio.run(task.run(None, settings, lambda: False))
+        self.assertEqual(seen, [subprocess.run])
 
 
 class CopyPlannerTests(unittest.TestCase):
@@ -223,6 +261,7 @@ class CopyPlannerTests(unittest.TestCase):
         from projectionist.config_store import Settings
         from projectionist.scheduler.tasks.copies import run
 
+        self.assertFalse(Settings().engine.overnight_copies)
         result = asyncio.run(run(None, Settings(), lambda: False))
         self.assertEqual(result["status"], "skipped")
         self.assertEqual(result["processed"], 0)

@@ -2050,11 +2050,11 @@ export async function getAheadOfTimeCopies() {
   return api("/playback/copies");
 }
 
-export async function saveAheadOfTimeCopies(outputDir: string, budgetGib: number) {
+export async function saveAheadOfTimeCopies(overnight: boolean, budgetGib: number) {
   return api("/playback/copies", {
     method: "PUT",
     body: JSON.stringify({
-      output_dir: String(outputDir || ""),
+      overnight: Boolean(overnight),
       budget_gib: Number(budgetGib) || 0,
     }),
   });

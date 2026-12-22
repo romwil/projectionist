@@ -1,7 +1,7 @@
 # Live Antenna: over-the-air tuner channels in Live — design
 
 **Status:** accepted · **Date:** 2026-12-09 · **Area:** Live (`/live`), Admin → Live, `projectionist/live_channels/`, new `projectionist/live_ota/`, engine (ffmpeg live HLS)
-**Companion drop:** `docs/roadmap/inbox/2026-12-09-live-antenna.md`
+**Companion drop:** `docs/roadmap/accepted/2026-12-09-live-antenna.md`
 **Builds on:** [Live Guide redesign](2026-11-29-live-guide-design.md) · [PLAYBACK_ENGINE](../../PLAYBACK_ENGINE.md) (ENG-009 facade)
 
 ## Summary

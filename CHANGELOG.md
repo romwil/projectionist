@@ -5,6 +5,12 @@
 ### Changed
 
 - **Opening Live shows "Tuning in"** while the guide loads. "Not on the air yet" appears only once the server has said Live is off.
+- **Overnight copies are saved beside the original**, as `.projectionist` files, the same way next-episode copies are. **Admin → Household playback** has a **Make copies overnight** switch, off by default. Both kinds share one disk budget; overnight copies use up to 90% of it and never delete another copy to fit, unless you asked for that title.
+- `GET /api/playback/copies` returns `overnight` in place of `output_dir`, `used_bytes` counts every copy, and `beside.copies[]` rows say whether a copy is `encoded`. `PUT` takes `overnight` and `budget_gib`.
+
+### Removed
+
+- The copy folder setting (`engine.copy_output_dir`). If you had set one, overnight copies are off until you turn on the new switch. Files in the old folder are no longer used and can be deleted.
 
 ### Fixed
 
@@ -13,6 +19,8 @@
 - Changing channel in Live tuned the new channel, then the old one, then the new one again. It now tunes once.
 - A saved On Now list moves on when its programme ends, so On Now rows no longer name something that is over.
 - A guide that fails to load says so and offers **Try again**. It used to look as if Live wasn't set up.
+- Starting something to watch now stops an overnight encode instead of waiting for it.
+- One title that can't be copied no longer holds up the rest of the overnight queue.
 
 ## [1.59.1] — 2026-12-22
 

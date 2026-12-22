@@ -1,5 +1,5 @@
 /**
- * Every screen in the UI redo inventory (docs/roadmap/inbox/2026-11-30-ui-redo-foundations.md, Part 2).
+ * Every screen in the UI redo inventory (docs/roadmap/accepted/2026-11-30-ui-redo-foundations.md, Part 2).
  *
  * `name` is the file name under e2e/visual/baseline/<size>/<theme>/. Keep names stable:
  * renaming one drops its history. Routes with an id use the ids the shared API mocks know.

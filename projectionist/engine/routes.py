@@ -8,6 +8,7 @@ mappings; members can ask what the engine can read for a title.
 from __future__ import annotations
 
 import logging
+import os
 import subprocess
 from pathlib import Path
 from typing import Any, Callable, Optional
@@ -864,9 +865,9 @@ class CopyRequestPayload(BaseModel):
 
 
 class CopiesPayload(BaseModel):
-    """Owner folder and disk budget for copies made ahead of time."""
+    """The overnight switch (unchanged when left out) and the disk budget for copies."""
 
-    output_dir: str = ""
+    overnight: Optional[bool] = None
     budget_gib: float = 200
 
 
@@ -1052,13 +1053,9 @@ def copy_for_quality_target(
         detail = getattr(error, "message", None) or str(error)
         status = int(getattr(error, "status_code", 400) or 400)
         raise HTTPException(status_code=status, detail=detail) from error
-    folder = str(getattr(_settings().engine, "copy_output_dir", "") or "").strip()
     message = "Queued a 1080p copy for the overnight pass."
-    if not folder:
-        message = (
-            "Queued a 1080p copy. Choose a folder under Copies made ahead "
-            "before that pass can write the file."
-        )
+    if not bool(getattr(_settings().engine, "overnight_copies", False)):
+        message = "Queued a 1080p copy. Turn on Make copies overnight for it to be made."
     return {
         "rating_key": key,
         "requested": True,
@@ -1092,44 +1089,24 @@ def mark_quality_target_replaced(
 
 
 def _ready_copy(rating_key: str):
-    """A finished copy: the owner's copy folder first, then one kept beside the original."""
+    """A finished copy kept beside the original."""
     from projectionist.engine.beside_copies import ready_asset
-    from projectionist.engine.copies import ready_copy_asset
 
-    folder = str(getattr(_settings().engine, "copy_output_dir", "") or "").strip()
-    if folder:
-        found = ready_copy_asset(Path(folder), rating_key)
-        if found is not None:
-            return found
     return ready_asset(_dir(), rating_key)
 
 
-def _copy_library_paths() -> list[Path]:
+def _library_write_problem() -> str:
+    """One sentence when every library folder this server can see is read-only."""
     settings = _settings()
-    found: list[Path] = []
-    for raw in (
-        getattr(settings, "movies_root", ""),
-        getattr(settings, "tv_root", ""),
-    ):
-        text = str(raw or "").strip()
-        if text:
-            found.append(Path(text))
+    roots = [getattr(settings, "movies_root", ""), getattr(settings, "tv_root", "")]
     for row in list(getattr(settings.engine, "path_mappings", []) or []):
         if isinstance(row, dict):
-            source = str(row.get("from") or "").strip()
-            if source:
-                found.append(Path(source))
-    try:
-        from projectionist.library.episode_investigate.path_map import plex_library_locations
-
-        for kind in ("movie", "show"):
-            for item in plex_library_locations(settings, section_type=kind):
-                text = str(item or "").strip()
-                if text:
-                    found.append(Path(text))
-    except Exception:  # noqa: BLE001 — a missing Plex answer is a path we cannot check
-        logger.info("copy folder check could not read Plex library paths")
-    return found
+            roots.append(row.get("container_prefix") or row.get("to"))
+    seen = [Path(str(raw).strip()) for raw in roots if str(raw or "").strip()]
+    seen = [path for path in seen if path.is_dir()]
+    if seen and not any(os.access(path, os.W_OK) for path in seen):
+        return "Projectionist can only read your library folders. Give it write access to save copies there."
+    return ""
 
 
 def _copy_titles() -> list[dict[str, Any]]:
@@ -1160,18 +1137,13 @@ def request_copy(payload: CopyRequestPayload, user=Depends(get_current_user_dep)
 
 @router.get("/api/playback/copies")
 def get_copies(user=Depends(require_role("owner"))) -> dict[str, Any]:
-    """Queue and used space for copies made ahead of time. No source paths."""
+    """The overnight switch, the queue, the space used, and each copy. No source paths."""
     del user
     from projectionist.engine.copies import describe_copies
 
     engine = _settings().engine
-    folder = str(engine.copy_output_dir or "")
-    view = describe_copies(
-        _copy_titles(),
-        Path(folder) if folder else None,
-        budget_bytes=int(engine.copy_budget_bytes),
-    )
-    view["output_dir"] = folder
+    view = describe_copies(_copy_titles(), _dir(), budget_bytes=int(engine.copy_budget_bytes))
+    view["overnight"] = bool(engine.overnight_copies)
     from projectionist.engine.beside_copies import list_copies
 
     beside = list_copies(_dir())
@@ -1184,18 +1156,16 @@ def get_copies(user=Depends(require_role("owner"))) -> dict[str, Any]:
 
 @router.put("/api/playback/copies")
 def put_copies(payload: CopiesPayload, user=Depends(require_role("owner"))) -> dict[str, Any]:
-    """Save the output folder and budget. Refuse a folder inside a Plex library."""
+    """Save the overnight switch and the disk budget."""
     del user
     from dataclasses import asdict
 
-    from projectionist.engine.copies import DEFAULT_BUDGET_BYTES, copy_folder_problem
+    from projectionist.engine.copies import DEFAULT_BUDGET_BYTES
 
-    folder = str(payload.output_dir or "").strip()
-    if not folder:
-        raise HTTPException(status_code=400, detail="Choose a folder for the copies.")
-    problem = copy_folder_problem(Path(folder), _copy_library_paths())
-    if problem:
-        raise HTTPException(status_code=400, detail=problem)
+    if payload.overnight:
+        problem = _library_write_problem()
+        if problem:
+            raise HTTPException(status_code=400, detail=problem)
     try:
         gib = float(payload.budget_gib)
     except (TypeError, ValueError):
@@ -1207,7 +1177,8 @@ def put_copies(payload: CopiesPayload, user=Depends(require_role("owner"))) -> d
         budget = DEFAULT_BUDGET_BYTES
     existing = _settings()
     current = asdict(existing.engine)
-    current["copy_output_dir"] = folder
+    if payload.overnight is not None:
+        current["overnight_copies"] = payload.overnight
     current["copy_budget_bytes"] = budget
     updated = Settings.from_mapping({**asdict(existing), "engine": current})
     save_settings(_dir(), updated)
@@ -1218,18 +1189,13 @@ def put_copies(payload: CopiesPayload, user=Depends(require_role("owner"))) -> d
 def delete_copy(rating_key: str, user=Depends(require_role("owner"))) -> dict[str, Any]:
     """Remove one ready copy. The source file stays where it is."""
     del user
-    from projectionist.engine.copies import remove_copy
+    from projectionist.engine.beside_copies import remove as remove_beside
 
     try:
         key = validate_rating_key(rating_key)
     except PlaybackError as error:
         raise HTTPException(status_code=error.status_code, detail=error.message) from error
-    from projectionist.engine.beside_copies import remove as remove_beside
-
-    folder = str(_settings().engine.copy_output_dir or "").strip()
     try:
-        if folder:
-            remove_copy(Path(folder), key)
         remove_beside(_dir(), key)
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error

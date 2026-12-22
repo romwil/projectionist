@@ -831,8 +831,8 @@ class EngineSettings:
     path_mappings: list = field(default_factory=list)
     # ENG-007. Off until the owner turns on Play through Projectionist.
     play_through_projectionist: bool = False
-    # ENG-014. Empty until the owner chooses a folder outside the Plex libraries.
-    copy_output_dir: str = ""
+    # ENG-014. Overnight copies beside the originals. Off until the owner turns it on.
+    overnight_copies: bool = False
     copy_budget_bytes: int = 200 * 1024 * 1024 * 1024
     # Owner quality ceiling. Titles above this are listed on the playability report.
     quality_ceiling: str = "1080p"
@@ -849,7 +849,7 @@ class EngineSettings:
             self.play_through_projectionist = flag.strip().lower() in {"1", "true", "yes", "on"}
         else:
             self.play_through_projectionist = bool(flag)
-        self.copy_output_dir = str(self.copy_output_dir or "").strip()
+        self.overnight_copies = _settings_flag(self.overnight_copies, False)
         try:
             budget = int(self.copy_budget_bytes)
         except (TypeError, ValueError):

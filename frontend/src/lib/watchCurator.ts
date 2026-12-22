@@ -1,6 +1,6 @@
 /**
  * Pure helpers for Ask the curator from the Watch player (Item 11 Part 8,
- * docs/roadmap/inbox/2026-12-03-watch-server-capabilities.md §8).
+ * docs/roadmap/accepted/2026-12-03-watch-server-capabilities.md §8).
  */
 
 import type { ChatMessage, JsParam } from "../api/types";

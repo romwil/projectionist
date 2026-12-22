@@ -4,6 +4,7 @@ import {
   removeAheadOfTimeCopy,
   saveAheadOfTimeCopies,
 } from "../../api/client";
+import SettingsToggle from "./SettingsToggle";
 
 type CopyRow = {
   rating_key?: string;
@@ -22,7 +23,7 @@ type BesideRow = {
 };
 
 type CopiesBody = {
-  output_dir?: string;
+  overnight?: boolean;
   budget_bytes?: number;
   used_bytes?: number;
   queue?: CopyRow[];
@@ -39,10 +40,11 @@ function formatBytes(bytes: number): string {
 }
 
 /**
- * Owner controls for copies made ahead of time. This panel does not start an encode.
+ * Owner controls for `.projectionist` copies, kept beside the originals. This panel
+ * does not start an encode.
  */
 export default function CopiesAhead() {
-  const [folder, setFolder] = useState("");
+  const [overnight, setOvernight] = useState(false);
   const [budget, setBudget] = useState("200");
   const [body, setBody] = useState<CopiesBody | null>(null);
   const [error, setError] = useState("");
@@ -55,7 +57,7 @@ export default function CopiesAhead() {
         if (!live) return;
         const next = payload as CopiesBody;
         setBody(next);
-        setFolder(String(next.output_dir || ""));
+        setOvernight(Boolean(next.overnight));
         const gib = Number(next.budget_bytes || 0) / GIB;
         if (gib > 0) setBudget(String(Math.round(gib)));
       })
@@ -67,14 +69,15 @@ export default function CopiesAhead() {
     };
   }, []);
 
-  async function save() {
+  async function save(nextOvernight = overnight) {
     setBusy(true);
     setError("");
     try {
-      const next = (await saveAheadOfTimeCopies(folder.trim(), Number(budget))) as CopiesBody;
+      const next = (await saveAheadOfTimeCopies(nextOvernight, Number(budget))) as CopiesBody;
       setBody(next);
+      setOvernight(Boolean(next.overnight));
     } catch (err) {
-      setError((err as { message?: string })?.message || "Couldn’t save that folder.");
+      setError((err as { message?: string })?.message || "Couldn’t save the copy settings.");
     } finally {
       setBusy(false);
     }
@@ -92,27 +95,25 @@ export default function CopiesAhead() {
 
   const queue = body?.queue || [];
   const beside = body?.beside?.copies || [];
-  const besideUsed = Number(body?.beside?.used_bytes || 0);
   const used = Number(body?.used_bytes || 0);
   const limit = Number(body?.budget_bytes || 200 * GIB);
 
   return (
     <div className="playability-report" data-testid="copies-ahead">
-      <h4>Copies ahead of time</h4>
+      <h4>Copies beside your files</h4>
       <p className="field-help">
-        A folder outside every Plex library. The queue starts with titles above 1080p, then the
-        most-watched, until the disk budget. One encode runs at a time, from 1:00 a.m. to 6:00 a.m.
-        A partial file is not played.
+        A copy is saved next to its original as a <code>.projectionist</code> file (a normal MP4;
+        other media players skip it). It goes when its original changes. When the budget is full,
+        the least recently played make room first.
       </p>
-      <label className="field-help">
-        Output folder
-        <input
-          id="copies-folder"
-          data-testid="copies-folder"
-          value={folder}
-          onChange={(event) => setFolder(event.target.value)}
-        />
-      </label>
+      <SettingsToggle
+        testId="copies-overnight"
+        label="Make copies overnight"
+        checked={overnight}
+        disabled={busy}
+        onChange={(next) => void save(next)}
+        help="Makes a 1080p version of titles some screens can’t play as they are. Titles above 1080p first, then the most-watched, one at a time, from 1:00 a.m. to 6:00 a.m."
+      />
       <label className="field-help">
         Disk budget (GiB)
         <input
@@ -124,7 +125,7 @@ export default function CopiesAhead() {
         />
       </label>
       <button type="button" data-testid="copies-save" disabled={busy} onClick={() => void save()}>
-        {busy ? "Saving…" : "Save copy folder"}
+        {busy ? "Saving…" : "Save budget"}
       </button>
       {error ? (
         <p className="status status-error" data-testid="copies-error">
@@ -148,29 +149,19 @@ export default function CopiesAhead() {
                   {row.watch_count ? ` · ${row.watch_count} views` : ""}
                   {row.file_size ? ` · ${formatBytes(Number(row.file_size))}` : ""}
                 </span>
-                {status === "ready" ? (
-                  <button type="button" data-testid={`copies-remove-${key}`} onClick={() => void remove(key)}>
-                    Remove copy
-                  </button>
-                ) : null}
               </li>
             );
           })}
         </ul>
       ) : (
         <p className="field-help" data-testid="copies-empty">
-          No copies queued yet. Refresh the playability report to rank the library.
+          Nothing is queued. Refresh the playability report to rank the library.
         </p>
       )}
-      <h4>Next-episode copies</h4>
-      <p className="field-help">
-        While an episode plays, the next one is made ready. When it only needs new audio or a new
-        container, a copy is saved beside the original as a <code>.projectionist</code> file (a
-        normal MP4; other media players skip it). Copies go when their original changes, and the
-        least recently played make room when the budget is full.
-      </p>
+      <h4>Saved copies</h4>
       <p className="field-help" data-testid="copies-beside-used">
-        {beside.length} {beside.length === 1 ? "copy" : "copies"} · {formatBytes(besideUsed)}
+        {beside.length} {beside.length === 1 ? "copy" : "copies"} · {formatBytes(used)}. With Native
+        Play on, the next episode is also made ready while one plays.
       </p>
       {beside.length ? (
         <ul className="playability-titles" data-testid="copies-beside">
@@ -180,7 +171,11 @@ export default function CopiesAhead() {
               <li key={key} data-testid={`copies-beside-row-${key}`}>
                 <strong>{row.file_name || key}</strong>
                 <span className="field-help">{formatBytes(Number(row.size_bytes || 0))}</span>
-                <button type="button" data-testid={`copies-beside-remove-${key}`} onClick={() => void remove(key)}>
+                <button
+                  type="button"
+                  data-testid={`copies-beside-remove-${key}`}
+                  onClick={() => void remove(key)}
+                >
                   Remove copy
                 </button>
               </li>

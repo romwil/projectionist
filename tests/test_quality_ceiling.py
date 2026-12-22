@@ -174,8 +174,7 @@ class QualityCeilingTests(unittest.TestCase):
         self.assertNotIn("above_target", untouched)
 
     def test_make_a_1080p_copy_uses_the_existing_copy_path_for_one_title(self) -> None:
-        from projectionist.engine.copies import _ffmpeg_args, remember_copy_request, run_copy_pass
-        from projectionist.engine.media_slot import media_command
+        from projectionist.engine.copies import remember_copy_request, run_copy_pass
 
         calls: list[list[str]] = []
 
@@ -188,40 +187,24 @@ class QualityCeilingTests(unittest.TestCase):
             root = Path(tmp)
             source = root / "wide.mkv"
             source.write_bytes(b"source")
-            output = root / "copies"
-            output.mkdir()
-            saved = remember_copy_request(root, "wide")
-            self.assertEqual(saved, ["wide"])
-            part = output / "wide.part"
-            with patch("projectionist.engine.media_slot.shutil.which", return_value="/usr/bin/nice"):
-                result = run_copy_pass(
-                    [
-                        {
-                            "rating_key": "wide",
-                            "title": "Wide Picture",
-                            "requested": True,
-                            "file_size": 40,
-                        },
-                        {
-                            "rating_key": "other",
-                            "title": "Other",
-                            "file_size": 40,
-                        },
-                    ],
-                    output,
-                    budget_bytes=10_000,
-                    now=_when(2),
-                    runner=runner,
-                    source_for=lambda _key: source,
-                )
-                expected = media_command(_ffmpeg_args(source, part))
+            self.assertEqual(remember_copy_request(root, "wide"), ["wide"])
+            result = run_copy_pass(
+                [
+                    {"rating_key": "wide", "title": "Wide Picture", "requested": True, "file_size": 40},
+                    {"rating_key": "other", "title": "Other", "file_size": 40},
+                ],
+                root,
+                budget_bytes=10_000,
+                now=_when(2),
+                runner=runner,
+                asset_for=lambda key: _asset(key, "hevc", 3840, 2160, source),
+            )
             self.assertEqual(len(calls), 1)
             self.assertEqual(result["rating_key"], "wide")
             self.assertTrue(result["ready"])
-            self.assertEqual(calls[0], expected)
             self.assertIn("libx264", calls[0])
-            self.assertTrue((output / "wide.mp4").is_file())
-            self.assertFalse((output / "other.mp4").exists())
+            self.assertIn("scale=1920:1080", calls[0])
+            self.assertTrue((root / "wide.projectionist").is_file())
 
 
 def _report() -> dict:
@@ -341,6 +324,22 @@ class QualityCeilingRouteTests(unittest.TestCase):
         )
         self.assertEqual(refused.status_code, 400)
         self.assertEqual(self.client.get("/api/playback/quality-ceiling").json()["quality_ceiling"], "2160p")
+
+    def test_overnight_copies_are_a_switch_and_need_a_writable_library(self) -> None:
+        first = self.client.get("/api/playback/copies").json()
+        self.assertFalse(first["overnight"])
+        self.assertNotIn("output_dir", first)
+        saved = self.client.put("/api/playback/copies", json={"overnight": True, "budget_gib": 50})
+        self.assertEqual(saved.status_code, 200, saved.text)
+        self.assertTrue(saved.json()["overnight"])
+        self.assertEqual(saved.json()["budget_bytes"], 50 * 1024**3)
+        budget_only = self.client.put("/api/playback/copies", json={"budget_gib": 60}).json()
+        self.assertTrue(budget_only["overnight"])
+        with patch(
+            "projectionist.engine.routes._library_write_problem", return_value="Projectionist can only read it."
+        ):
+            refused = self.client.put("/api/playback/copies", json={"overnight": True, "budget_gib": 50})
+        self.assertEqual(refused.status_code, 400)
 
     def test_both_actions_and_a_replaced_title_leaves_the_list(self) -> None:
         from projectionist.engine.copies import load_copy_requests

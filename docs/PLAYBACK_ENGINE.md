@@ -18,7 +18,7 @@ Native Play (`projectionist/playback/`) turns the engine into a single managed s
 
 For every play, `build_chain(asset, profile, ...)` builds a deduplicated, cheapest-first chain of `PlanStep(kind, plan, reason)` entries:
 
-1. **`copy` (`direct` or `remux`)** — if a ready pre-optimized copy exists locally (either in an owner-configured copy folder or as a `<name>.projectionist` copy beside the original) and fits the device profile.
+1. **`copy` (`direct` or `remux`)** — if a ready pre-optimized copy exists locally (a `<name>.projectionist` file beside the original) and fits the device profile.
 2. **`file` (`direct`, `remux`, `try`, or `audio`)** — Projectionist reads the mapped file directly via `projectionist/playback/backends/file.py`, applying the Dolby Vision rule (`plan_native`).
 3. **`file` (`transcode`)** — bounded software **1080p H.264** transcode on this server when the file is readable, is not already `direct`/`remux`, and is **not 4K or HDR** (`is_4k_or_hdr(asset)`).
 4. **`plex` (`transcode`)** — always the final step, with no slot cap of ours. When captions require Plex burn-in (`force_reason`), the chain starts directly at `plex:transcode`.
@@ -42,7 +42,7 @@ For every play, `build_chain(asset, profile, ...)` builds a deduplicated, cheape
 | `POST /api/playback/sessions/{id}/subtitles` | Switch active subtitle track on the session |
 | `POST /api/playback/sessions/{id}/ping` | Heartbeat / playhead update (renews token TTL and reports timeline to Plex) |
 | `GET /api/playback/sessions/{id}/stats` | Current plan, epoch, failover count, and backend status |
-| `GET /api/playback/copies` | List ready copies (owner copy folder and beside-original `.projectionist` copies) |
+| `GET /api/playback/copies` | Overnight switch, queue, disk budget, and the `.projectionist` copies beside the originals |
 | `GET /api/admin/playback/sessions` | Owner-only list of active sessions across the household |
 
 Client and server playback events (`play_events`, migration 92) roll up into the owner's **"How playback is going"** card on **Admin → Playback** (`/admin/playback`), showing start times, plan mix, and fallback rates.
@@ -399,10 +399,11 @@ curl -s -b 'curatorx_session=YOUR_SESSION' \
 | ENG-011 | Library playability report on Admin → Playback, including quality ceiling and per-tier drilldown (**shipped**) | ENG-001, ENG-002 |
 | ENG-012 | Audio-only transcode tier (copy video, encode profile audio) (**shipped**) | ENG-003, ENG-011 |
 | ENG-013 | Source-transcode tier (`source_reason`: `codec`, `level`, or `bit_depth`) (**shipped**) | ENG-003 |
-| ENG-014 | Pre-optimized versions (overnight 1080p copy queue inside owner disk budget; `copy` tier is already wired in `build_chain` when a ready copy is present) (*ahead*) | ENG-011 |
+| ENG-014 | Pre-optimized versions (overnight 1080p copies saved beside the originals as `.projectionist` files, inside the owner disk budget; `copy` tier is wired in `build_chain`) (**shipped**; idle until the owner turns on Make copies overnight) | ENG-011 |
 | ENG-015 | Prepare the film while the preroll plays + warm-up screen (**shipped**) | ENG-003 |
-| ENG-008 | Scrub thumbnails (trickplay image sprites / I-frame playlist) | ENG-003 |
+| ENG-008 | Scrub thumbnails: media-source index files or idle sprite sheets (**shipped** in 1.49.0) | ENG-003 |
 | ENG-009 | Live Studio stations on engine sessions (same stations, new stream; Plex DVR virtual-tuner attach stays parked) | ENG-003; ARCH-007 |
+| ENG-016 | Native Play: one session with `copy`, `file`, and `plex` backends (`features.native_play`, off by default). Phases 0 and 1 **shipped**. *Ahead:* keyframe index, short first segment, transcode scheduler, copy ordering, on by default | ENG-003, ENG-014 |
 | ENG-010 | Jellyfin media source, including the Jellyfin side of the source-transcode tier, ahead of any public community launch | ENG-001 |
 
 ## Open decisions
@@ -413,7 +414,7 @@ curl -s -b 'curatorx_session=YOUR_SESSION' \
 - **HDR on the web:** whether to tone-map or refuse HDR → SDR on browsers without HDR support (Native Play's software transcode never touches 4K or HDR, handing those to Plex).
 - **Browser audio vs remux:** browsers that lack AC-3 / E-AC-3 / DTS / TrueHD / FLAC get `audio` transcode (copy video, encode profile audio).
 - **Caption packaging (ENG-004):** household `DATA_DIR/subtitles/{rating_key}/{lang}.srt` and pre-extracted embedded text tracks become WebVTT renditions in the master `SUBTITLES` group. Picture captions stay on Plex until ENG-005.
-- **Playback tiers (cheapest first):** `copy` → `file` (`direct` / `remux` / `try` / `audio`) → bounded software 1080p H.264 `file:transcode` (never 4K or HDR) → `plex:transcode`. Next ahead: image-caption OCR (ENG-005), pre-optimized overnight copies (ENG-014), hardware video encode (ENG-006), and Jellyfin (ENG-010).
+- **Playback tiers (cheapest first):** `copy` → `file` (`direct` / `remux` / `try` / `audio`) → bounded software 1080p H.264 `file:transcode` (never 4K or HDR) → `plex:transcode`. Next ahead: Native Play phase 2 (ENG-016), image-caption OCR (ENG-005), hardware video encode (ENG-006), and Jellyfin (ENG-010).
 
 ## See also
 
