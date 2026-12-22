@@ -52,6 +52,47 @@ class CuratorListToolTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([i["title"] for i in out["items"]], ["Title A", "Title B: The Return!"])
         self.assertTrue(out["can_edit"])
 
+    def own(self, count: int, year: int = 1955, start: int = 1) -> None:
+        self.db.upsert_library_items(
+            [
+                {
+                    "rating_key": f"rk-{year}-{n}",
+                    "tmdb_id": year * 1000 + n,
+                    "media_type": "movie",
+                    "title": f"Example {year} {n:03d}",
+                    "year": year,
+                    "genres": ["Horror"],
+                }
+                for n in range(start, start + count)
+            ]
+        )
+
+    async def test_a_list_from_the_library_holds_every_match(self) -> None:
+        self.own(130)
+        self.own(5, year=1999)
+        out = await self.call(
+            "m1",
+            "create_list",
+            {"name": "Fifties", "from_library": {"genres": "Horror", "year_from": 1950, "year_to": 1959}},
+        )
+        self.assertEqual((out["items_added"], out["library_matched"]), (130, 130))
+        self.assertLess(len(out["items"]), 30, "the model gets a sample, not 130 rows")
+        opened = await self.call("m1", "get_list", {"list_name": "Fifties"})
+        self.assertEqual(opened["item_count"], 130)
+        # Topping it up adds only what is new.
+        self.own(3, start=131)
+        more = await self.call(
+            "m1", "add_to_list", {"list_name": "Fifties", "from_library": {"year_from": 1950, "year_to": 1959}}
+        )
+        self.assertEqual((more["items_added"], more["already_on_list"]), (3, 130))
+
+    async def test_a_library_filter_that_matches_nothing_makes_no_list(self) -> None:
+        out = await self.call("m1", "create_list", {"name": "Empty", "from_library": {"genres": "Horror"}})
+        self.assertIn("error", out)
+        out = await self.call("m1", "create_list", {"name": "Everything", "from_library": {}})
+        self.assertIn("error", out)
+        self.assertEqual((await self.call("m1", "list_lists", {}))["count"], 0)
+
     async def test_household_collection_is_visible_to_other_members(self) -> None:
         list_id = await self.make_list("m1", "Household Classics")
         self.db.set_curated_list_visibility(list_id, user_id="m1", visibility="published")

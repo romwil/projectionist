@@ -53,6 +53,19 @@ class TMDBClient:
     def search_person(self, query: str, *, page: int = 1) -> List[Mapping[str, Any]]:
         return self._search("/search/person", query, page=page).get("results", [])
 
+    def title_names(self, media_type: str, tmdb_id: int) -> List[str]:
+        """Every name an id goes by: its title, original title and alternatives."""
+        path = "tv" if media_type == "show" else "movie"
+        payload = request_json(
+            self._url(f"/{path}/{int(tmdb_id)}", append_to_response="alternative_titles"), timeout=self.timeout
+        )
+        if not isinstance(payload, dict):
+            return []
+        names = [payload.get(key) for key in ("title", "original_title", "name", "original_name")]
+        other = payload.get("alternative_titles") or {}
+        names += [row.get("title") for row in (other.get("titles") or other.get("results") or [])]
+        return [str(name) for name in names if name]
+
     def movie_details(self, tmdb_id: int) -> Mapping[str, Any]:
         payload = request_json(
             self._url(

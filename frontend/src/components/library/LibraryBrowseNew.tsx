@@ -28,6 +28,13 @@ import {
   evictDeletedItemsFromList,
   subscribeLibraryItemsDeleted,
 } from "../../lib/exploreHubCache.js";
+import { loadAuthSnapshot, peekAuthSnapshot } from "../../lib/authGate.js";
+import {
+  clearLibraryFirstPage,
+  libraryViewerKey,
+  readLibraryFirstPage,
+  writeLibraryFirstPage,
+} from "../../lib/libraryFirstPage.js";
 import MediaListView from "../MediaListView";
 import { LibrarySegmented, LibrarySelect } from "./LibraryControls";
 import LibraryPosterCard from "./LibraryPosterCard";
@@ -62,6 +69,11 @@ type Results = {
 
 const EMPTY_RESULTS: Results = { loading: true, loadingMore: false, items: [], total: 0, hasMore: false, error: "" };
 
+/** Only the plain recently-added view is remembered between visits. */
+function isFirstPageView(state: LibraryBrowseState): boolean {
+  return !hasLibraryFilters(state) && state.sort === LIBRARY_SORTS[0].id;
+}
+
 type Props = { isOwner: boolean };
 
 /**
@@ -81,7 +93,10 @@ export default function LibraryBrowseNew({ isOwner }: Props) {
   const state = useMemo(() => parseLibraryBrowse(searchParams), [searchParams]);
   const stateKey = searchParams.toString();
   const [facets, setFacets] = useState<Facets>({ genres: [], decades: [], languages: [] });
-  const [results, setResults] = useState<Results>(EMPTY_RESULTS);
+  const [results, setResults] = useState<Results>(() => {
+    const kept = isFirstPageView(state) ? readLibraryFirstPage(libraryViewerKey(peekAuthSnapshot() as any)) : null;
+    return kept ? { ...EMPTY_RESULTS, ...kept } : EMPTY_RESULTS;
+  });
   const [sheetOpen, setSheetOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [announce, setAnnounce] = useState("");
@@ -147,6 +162,17 @@ export default function LibraryBrowseNew({ isOwner }: Props) {
     hasMountedRef.current = true;
     const id = ++requestId.current;
     setResults((prev) => ({ ...prev, loading: true, loadingMore: false, error: "" }));
+    const firstPage = isFirstPageView(state);
+    if (firstPage) {
+      // A fresh tab learns who is watching first, then shows their last list while this one loads.
+      loadAuthSnapshot()
+        .then((snap: any) => {
+          const kept = readLibraryFirstPage(libraryViewerKey(snap));
+          if (!kept || id !== requestId.current) return;
+          setResults((prev) => (prev.loading && prev.items.length === 0 ? { ...prev, ...kept } : prev));
+        })
+        .catch(() => {});
+    }
     queryLibrary(libraryQueryFilters(state))
       .then((data: any) => {
         if (id !== requestId.current) return;
@@ -154,6 +180,13 @@ export default function LibraryBrowseNew({ isOwner }: Props) {
         const total = Number(data?.total_matched ?? items.length) || 0;
         setResults({ loading: false, loadingMore: false, items, total, hasMore: Boolean(data?.has_more), error: "" });
         setAnnounce(libraryCountLabel(total, state.type));
+        if (firstPage) {
+          loadAuthSnapshot()
+            .then((snap: any) => {
+              writeLibraryFirstPage(libraryViewerKey(snap), { items, total, hasMore: Boolean(data?.has_more) });
+            })
+            .catch(() => {});
+        }
       })
       .catch((err: any) => {
         if (id !== requestId.current) return;
@@ -165,6 +198,7 @@ export default function LibraryBrowseNew({ isOwner }: Props) {
 
   useEffect(() => {
     return subscribeLibraryItemsDeleted((deleted) => {
+      clearLibraryFirstPage();
       setResults((prev) => {
         const nextItems = evictDeletedItemsFromList(prev.items, deleted);
         if (nextItems === prev.items) return prev;

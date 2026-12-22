@@ -8,12 +8,13 @@
 import { logout } from "../api/client.js";
 import { clearAuthSnapshot } from "./authGate.js";
 import { clearExploreHubCache } from "./exploreHubCache.js";
+import { LIBRARY_FIRST_PAGE_KEY } from "./libraryFirstPage.js";
 import { RAIL_SEED_STORAGE_KEY } from "./railChatSeed.js";
 import { TONIGHT_QUEUE_KEY } from "./tonightQueue.js";
 
 type KeyStore = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
-export const PER_USER_LOCAL_KEYS = ["curatorx_session", "curatorx_active_lens"];
+export const PER_USER_LOCAL_KEYS = ["curatorx_session", "curatorx_active_lens", LIBRARY_FIRST_PAGE_KEY];
 export const PER_USER_SESSION_KEYS = [RAIL_SEED_STORAGE_KEY, TONIGHT_QUEUE_KEY];
 
 function safeStorage(kind: "localStorage" | "sessionStorage"): KeyStore | null {

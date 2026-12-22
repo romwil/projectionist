@@ -2,7 +2,7 @@
   "body": {
     "add_blocked_reason": "",
     "arr_id": null,
-    "backdrop_url": "/api/library/art/movie/949?id_type=tmdb&kind=backdrop",
+    "backdrop_url": "/api/library/art/movie/949?id_type=tmdb&kind=backdrop&v=0643424b",
     "card_kind": null,
     "cast": [],
     "collection_name": "",
@@ -52,7 +52,7 @@
       "synopsis_supported": true,
       "themes": []
     },
-    "poster_url": "/api/library/art/movie/949?id_type=tmdb&kind=poster",
+    "poster_url": "/api/library/art/movie/949?id_type=tmdb&kind=poster&v=644e5123",
     "purge_reason": "",
     "purge_score": null,
     "rating": null,
