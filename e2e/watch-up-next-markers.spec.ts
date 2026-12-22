@@ -144,6 +144,9 @@ async function stubEpisodeWatch(page: Page, opts: StubOptions = {}) {
         await route.fulfill({ status: 200, contentType: "application/vnd.apple.mpegurl", body: FIXTURE_M3U8 });
         return;
       }
+      // Leave segments pending. A segment that isn't video makes the player give up on
+      // this session and move to Plex, sometimes before the test has clicked anything.
+      if (url.pathname.endsWith(".ts")) return;
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
     });
   }
@@ -215,9 +218,19 @@ async function setFakeClock(page: Page, seconds: number) {
       set: (val: number) => {
         video.__fakeTime = Number(val) || 0;
         video.dispatchEvent(new Event("timeupdate"));
+        // A playing video reports its time several times a second; do the same, so a
+        // player that is still mounting catches the next one.
+        const ticking = video as HTMLVideoElement & { __ticker?: number };
+        window.clearInterval(ticking.__ticker);
+        ticking.__ticker = window.setInterval(() => video.dispatchEvent(new Event("timeupdate")), 250);
       },
     });
     video.dispatchEvent(new Event("timeupdate"));
+    // A playing video reports its time several times a second; do the same, so a
+    // player that is still mounting catches the next one.
+    const ticking = video as HTMLVideoElement & { __ticker?: number };
+    window.clearInterval(ticking.__ticker);
+    ticking.__ticker = window.setInterval(() => video.dispatchEvent(new Event("timeupdate")), 250);
   }, seconds);
 }
 

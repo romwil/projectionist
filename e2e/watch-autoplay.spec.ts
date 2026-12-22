@@ -191,6 +191,11 @@ async function fakeClock(page: Page, seconds: number) {
     Object.defineProperty(video, "duration", { configurable: true, get: () => 3600 });
     Object.defineProperty(video, "currentTime", { configurable: true, get: () => at, set: () => {} });
     video.dispatchEvent(new Event("timeupdate"));
+    // A playing video reports its time several times a second; do the same, so a
+    // player that is still mounting catches the next one.
+    const ticking = video as HTMLVideoElement & { __ticker?: number };
+    window.clearInterval(ticking.__ticker);
+    ticking.__ticker = window.setInterval(() => video.dispatchEvent(new Event("timeupdate")), 250);
   }, seconds);
 }
 
