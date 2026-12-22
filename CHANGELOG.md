@@ -17,7 +17,7 @@ Household members can watch Live programmes, and anything else that plays throug
 ### Fixed
 
 - Plays through Plex use the token Plex issues each member for this server. Projectionist was sending their plex.tv account token, which Plex's transcoder refuses for everyone except the owner. The same token is used for a member's Continue Watching shelf, resume points and watched marks.
-- When Plex doesn't confirm a member's access, the player says so. It never uses the owner's access instead.
+- When Plex doesn't confirm a member's access, the player says so. It never uses the owner's access instead. When Plex rejects a member's sign-in, their kept token is dropped.
 
 ### Verification
 

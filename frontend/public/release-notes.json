@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-22T17:16:40Z",
+  "generated_at": "2026-12-22T17:45:16Z",
   "releases": [
     {
       "version": "1.59.5",
@@ -13,7 +13,7 @@
           "title": "Fixed",
           "bullets": [
             "Plays through Plex use the token Plex issues each member for this server. Projectionist was sending their plex.tv account token, which Plex's transcoder refuses for everyone except the owner. The same token is used for a member's Continue Watching shelf, resume points and watched marks.",
-            "When Plex doesn't confirm a member's access, the player says so. It never uses the owner's access instead."
+            "When Plex doesn't confirm a member's access, the player says so. It never uses the owner's access instead. When Plex rejects a member's sign-in, their kept token is dropped."
           ]
         },
         {

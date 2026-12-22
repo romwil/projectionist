@@ -27,7 +27,7 @@ Developer audience. Product parks that already have a home are **pointers**, not
 | Embeddings full-table **`json.loads`** / O(n) cosine (`get_embeddings`) | **Measured 2026-10-28** on a maintainer host SQLite copy (not prod writes): **about 5,400** rows, 384-dim, 45.5 MB JSON TEXT. Raw `json.loads` **0.29s** (fetch 0.27s); `Database.get_embeddings` **0.87s** / ~115 MB tracemalloc peak / RSS ~604 MB; `embedding_item_ids()` **2.7ms**. 15-seed `refresh_neighbors_for_items` **4.3s**. Idle cost is fine under the **10k** gate — leave JSON TEXT; sqlite-vec stays optional prefilter; `item_neighbors` stays the read cache. Id-only callers already use `embedding_item_ids()` (`plot_neighbors`). Revisit BLOBs at 10k. Architecture review **H8**. |
 | **Jittered connector GET retries** | Idempotent reads only (429/5xx). Architecture review **M3**. |
 | Bulk **IdleScheduler → `BaseAugmentationTask`** | After Phase C pilots. No second runner. Greenfield IdleScheduler / global-priority rewrite is out — miss queue in **1.37.57** is enough. |
-| **Vite 8** | Dependabot may alert; parked until intentionally scheduled. Today: Vite 5 + React Router 7. |
+| **Vite 8** | Dependabot may alert; parked until intentionally scheduled. Today: Vite 6 + React Router 7. |
 
 ---
 
