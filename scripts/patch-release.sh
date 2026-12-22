@@ -30,7 +30,7 @@ usage() {
   cat <<'EOF'
 Usage: patch-release.sh [OPTIONS] [X.Y.Z]
 
-Prepare a dot (patch) release on the current branch.
+Prepare a minor (dot, x.x.Y) release on the current branch.
 
   X.Y.Z              Target version (default: bump patch on projectionist.__version__)
 
@@ -52,7 +52,7 @@ After this script (when user asks to ship):
   CA proof: pull Hub tag (Path B) — not host docker build
   Prod (if asked): cd …/appdata/projectionist && ./rollout.sh X.Y.Z
 
-See docs/RELEASE.md § Dot (patch) release.
+See docs/RELEASE.md § Minor (dot) release.
 EOF
 }
 
