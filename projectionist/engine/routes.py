@@ -679,6 +679,9 @@ def record_playback_first_frame(
 class StopSessionBody(BaseModel):
     # Why the player left the engine (its first-frame fallback). Logged only.
     reason: str = Field(default="", max_length=500)
+    # The last position, saved before the session closes. Leave out to keep the saved one.
+    time_ms: Optional[int] = Field(default=None, ge=0)
+    duration_ms: int = Field(default=0, ge=0)
 
 
 class PlaybackQualityBody(BaseModel):
@@ -726,14 +729,15 @@ def close_playback_session(
     body: Optional[StopSessionBody] = None,
     user=Depends(get_current_user_dep),
 ) -> dict[str, Any]:
-    from projectionist.engine.session import get_engine_session, stop_engine_session
+    from projectionist.engine.session import get_engine_session, note_playback_progress, stop_engine_session
+    from projectionist.library.playback import update_local_view_offset
 
     from projectionist.playback.routes import get_service, native_session_id
 
     if native_session_id(session_id):
         native = get_service()
         owned = native.load_owned(session_id, user)
-        return native.stop(owned, background=background_tasks)
+        return native.stop(owned, time_ms=body.time_ms if body else None, background=background_tasks)
     try:
         session = get_engine_session(session_id, user_id=str(getattr(user, "id", "") or ""))
     except PlaybackError as error:
@@ -746,6 +750,15 @@ def close_playback_session(
             session.rating_key,
             getattr(session, "plan", ""),
             reason,
+        )
+    if body and body.time_ms is not None:
+        note_playback_progress(session, body.time_ms)
+        update_local_view_offset(
+            _db(),
+            session.rating_key,
+            body.time_ms,
+            body.duration_ms or int(getattr(session, "duration_ms", 0) or 0),
+            user_id=str(getattr(user, "id", "") or "") or session.user_id,
         )
     _stop_library_fallback(session, user)
     stopped_offset_ms = int(session.view_offset_ms or 0)

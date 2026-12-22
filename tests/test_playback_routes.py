@@ -308,6 +308,16 @@ class SwitchOnTests(_Base):
         self.assertTrue(admin["native_play"])
         self.assertNotIn(sid, [row["session_id"] for row in admin["sessions"]])
 
+    def test_stop_saves_the_last_position_it_is_given(self) -> None:
+        service = self.install_service()
+        sid = self.open_native().json()["session_id"]
+        with patch("projectionist.library.playback.update_local_view_offset") as saved:
+            stopped = self.client.post(f"/api/playback/sessions/{sid}/stop", json={"time_ms": 92_000})
+        self.assertEqual(stopped.status_code, 200, stopped.text)
+        saved.assert_called_once()
+        self.assertEqual(saved.call_args.args[2], 92_000)
+        self.assertEqual(service.store.load(sid).position_ms, 92_000)
+
     def _with_folder(self, service, session_id: str) -> Path:
         run = service.session_root(session_id) / "runs" / "file-001"
         run.mkdir(parents=True, exist_ok=True)

@@ -443,6 +443,18 @@ class EngineRouteTests(unittest.TestCase):
             to_plex.assert_called_once()
             self.assertEqual(to_plex.call_args.kwargs["state"], "stopped")
 
+            third = open_session()
+            with patch("projectionist.engine.plex_report.report_engine_progress_to_plex") as to_plex, patch(
+                "projectionist.library.playback.update_local_view_offset"
+            ) as saved:
+                last = self.client.post(
+                    f"/api/playback/sessions/{third}/stop", json={"time_ms": 92_000, "duration_ms": 600_000}
+                )
+            self.assertEqual(last.status_code, 200, last.text)
+            saved.assert_called_once()
+            self.assertEqual(saved.call_args.args[2:4], (92_000, 600_000))
+            self.assertEqual(to_plex.call_args.kwargs["time_ms"], 92_000)
+
     def test_household_webvtt_plays_through_the_engine(self) -> None:
         from projectionist.engine.captions import CAPTION_FALLBACK_REASON
 

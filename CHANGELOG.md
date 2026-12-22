@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Closing the tab, or leaving the player by Back to a page that has to load again, now stops the stream and saves your place. Before, the server could keep playing to nobody.
+
 ## [1.59.4] — 2026-12-22
 
 The Library page opens at once, filters work on every Explore list, and the Curator's links, lists and Live channel drafts do what they say.
