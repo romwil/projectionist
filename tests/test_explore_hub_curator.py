@@ -24,6 +24,11 @@ class TestExploreHubCurator(unittest.TestCase):
             },
         )
         self._env_patch.start()
+        # An earlier test's manager points at a database that is already deleted.
+        from projectionist.web.jobs import reset_job_manager_for_tests
+
+        reset_job_manager_for_tests()
+        self.addCleanup(reset_job_manager_for_tests)
         import projectionist.web.app as app_mod
 
         importlib.reload(app_mod)
