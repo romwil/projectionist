@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
-// Screenshot baseline for the UI redo (docs/roadmap/inbox/2026-11-30-ui-redo-foundations.md, Part 3).
+// Screenshot baseline for the UI redo (docs/roadmap/accepted/2026-11-30-ui-redo-foundations.md, Part 3).
 // Compare: npm run test:visual. Update after an intended change: npm run test:visual:update.
 // The images are maintainer-only and stored privately, outside this repo. They show the
 // screens with mock data, and they are kept out of the public tree on purpose.

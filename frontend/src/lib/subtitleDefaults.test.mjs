@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   liveCaptionAiringKey,
   liveCaptionsDefaultTrack,
+  liveCaptionsMatchAiring,
   mergeLiveCcTracks,
 } from "./liveChannels.ts";
 import { describeSubtitleBackfill } from "./scheduledTasks.ts";
@@ -191,4 +192,12 @@ test("Backfill card shows done, remaining, last error, and running state", () =>
   assert.match(view.errorLine, /longer than 45s/);
   assert.match(view.keyNote, /OpenSubtitles isn’t set up \(Admin → Connections\)/);
   assert.equal(describeSubtitleBackfill({ state: "done", done: 5, remaining: 0 }).active, false);
+});
+
+test("Live: captions are only for the title on screen", () => {
+  assert.equal(liveCaptionsMatchAiring({ plex_rating_key: "55" }, "55"), true);
+  assert.equal(liveCaptionsMatchAiring({ plex_rating_key: "54" }, "55"), false);
+  assert.equal(liveCaptionsMatchAiring({ plex_rating_key: null, is_flex: true }, "55"), false);
+  assert.equal(liveCaptionsMatchAiring({ embedded_cea608: true, tracks: [] }, ""), true);
+  assert.equal(liveCaptionsMatchAiring({ plex_rating_key: "55" }, ""), true);
 });

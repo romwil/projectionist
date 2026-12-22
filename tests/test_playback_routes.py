@@ -194,6 +194,14 @@ class SwitchOnTests(_Base):
         stats = self.client.get(f"/api/playback/sessions/{body['session_id']}/stats")
         self.assertEqual(stats.status_code, 200, stats.text)
 
+    def test_a_plex_stream_does_not_claim_the_files_codecs(self) -> None:
+        self.install_service()
+        with patch("projectionist.engine.captions.caption_fallback_reason", return_value="captions are not ready"):
+            body = self.open_native().json()
+        self.assertEqual(body["backend"], "plex")
+        self.made[-1].produce(4.0, 2)
+        self.assertNotIn("CODECS", self.client.get(body["master_url"]).text)
+
     def test_playlist_uris_resolve_like_a_player(self) -> None:
         # Players resolve each URI against the playlist that lists it, so the
         # init and segments of e1/media.m3u8 are fetched as e1/r1/....

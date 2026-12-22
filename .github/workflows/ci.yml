@@ -26,10 +26,17 @@ on:
       - "CHANGELOG.md"
       - "README.md"
 
+# A newer push to a pull request replaces the run in progress. Runs on main
+# each get their own group, so they always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   runtime-dependencies:
     name: Runtime dependency lock
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
@@ -57,6 +64,7 @@ jobs:
   checks:
     name: Frontend build, unit tests and contracts
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -102,6 +110,7 @@ jobs:
   backend:
     name: Backend tests (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -153,6 +162,7 @@ jobs:
     name: Backend coverage (74% floor)
     needs: backend
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
@@ -175,10 +185,12 @@ jobs:
           python -m coverage combine .coverage.shard*
           python -m coverage report --show-missing --fail-under=74
 
-  # The browser suite, split across two runners.
+  # The browser suite, split across two runners by measured time (see
+  # scripts/ci-e2e-durations.json).
   e2e:
     name: Browser tests (${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -212,17 +224,20 @@ jobs:
       - name: Install Playwright
         run: |
           npm ci
-          npx playwright install --with-deps chromium
+          # No --with-deps: the runner image already has the libraries Chromium
+          # needs, and the Ubuntu mirror sometimes takes 10+ minutes for them.
+          npx playwright install chromium
 
       - name: Run this shard
         env:
           CI: true
-        run: npx playwright test --shard=${{ matrix.shard }}/2
+        run: npx playwright test $(python scripts/ci-test-shard.py ${{ matrix.shard }} 2 e2e)
 
   # Kept off the full suite on purpose. The assertion stays under 0.5s.
   health-timing:
     name: Health stays under 0.5s
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
@@ -247,6 +262,7 @@ jobs:
   # H6: prove the shippable image builds, entrypoint starts, and /api/health answers.
   docker-smoke:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -346,6 +362,7 @@ jobs:
   playback-fixtures:
     name: Playback fixtures
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:

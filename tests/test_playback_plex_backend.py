@@ -120,7 +120,8 @@ class PlexBackendTests(unittest.TestCase):
         self.assertEqual([item for item in argv if TOKEN in item], [headers])
         self.assertIn("fmp4", argv)
         self.assertNotIn("-copyts", argv)
-        self.assertEqual(argv[argv.index("-c") + 1], "copy")
+        self.assertEqual(argv[argv.index("-c:v") + 1], "copy")
+        self.assertEqual(argv[argv.index("-c:a") + 1], "aac")
 
     def test_no_plex_token_in_any_returned_playlist_text(self) -> None:
         backend = self.backend()
@@ -174,6 +175,55 @@ class PlexBackendTests(unittest.TestCase):
         )
         self.assertIn("hvc1", rewrap_command("ffmpeg", "u", {}, video_codec="hevc"))
         self.assertNotIn("hvc1", rewrap_command("ffmpeg", "u", {}, video_codec="h264"))
+
+    def test_real_streams_repackage_whatever_sound_plex_sends(self) -> None:
+        """Plex sends MP3 to some browsers; an AAC-only step used to end the play at once."""
+        import shutil
+        import subprocess
+        import tempfile
+        from pathlib import Path
+
+        ffmpeg = shutil.which("ffmpeg")
+        ffprobe = shutil.which("ffprobe")
+        if not ffmpeg or not ffprobe:
+            self.skipTest("ffmpeg is not installed")
+        for codec, layout, expected in (
+            ("libmp3lame", "stereo", "stereo"),
+            ("aac", "mono", "mono"),
+            ("ac3", "5.1(side)", "5.1"),
+        ):
+            with self.subTest(codec, layout=layout), tempfile.TemporaryDirectory() as tmp:
+                source = Path(tmp) / "plex"
+                out = Path(tmp) / "out"
+                source.mkdir()
+                out.mkdir()
+                made = subprocess.run(
+                    [ffmpeg, "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=s=160x90:r=12:d=6", "-f", "lavfi",
+                     "-i", "sine=d=6", "-af", f"aformat=channel_layouts={layout}", "-c:v", "libx264", "-g", "24", "-pix_fmt", "yuv420p", "-c:a", codec,
+                     "-f", "hls", "-hls_time", "2", "-hls_playlist_type", "vod", str(source / "index.m3u8")],
+                    capture_output=True,
+                    timeout=60,
+                )
+                if made.returncode:
+                    self.skipTest(f"this ffmpeg can't make {codec} test media")
+                # A local file takes no request headers.
+                command = rewrap_command(ffmpeg, str(source / "index.m3u8"), {})
+                at = command.index("-headers")
+                del command[at : at + 2]
+                run = subprocess.run(command, cwd=out, capture_output=True, text=True, timeout=60)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertTrue((out / "init.mp4").stat().st_size)
+                self.assertTrue(list(out.glob("seg_*.m4s")))
+                self.assertIn(b"mp4a", (out / "init.mp4").read_bytes())
+                (out / "whole.mp4").write_bytes(
+                    b"".join([(out / "init.mp4").read_bytes(), sorted(out.glob("seg_*.m4s"))[0].read_bytes()])
+                )
+                named = subprocess.run(
+                    [ffprobe, "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=channel_layout",
+                     "-of", "csv=p=0", str(out / "whole.mp4")],
+                    capture_output=True, text=True, timeout=60,
+                )
+                self.assertEqual(named.stdout.strip(), expected)
 
 
 if __name__ == "__main__":

@@ -69,6 +69,16 @@ export function liveCaptionAiringKey(channelId: unknown, plexRatingKey: unknown,
 }
 
 /**
+ * True when a captions answer is for the title the player shows. Around a
+ * programme change the server and this clock can disagree for a moment.
+ */
+export function liveCaptionsMatchAiring(payload: JsParam, plexRatingKey: unknown) {
+  const showing = String(plexRatingKey || "");
+  if (!showing || !payload || payload.embedded_cea608 || payload.plex_rating_key === undefined) return true;
+  return String(payload.plex_rating_key || "") === showing;
+}
+
+/**
  * Live default-on, separate from the auto-select-after-fetch rule: a movie whose
  * `original_language` is not the household language turns captions on once a
  * drawable track exists. Episodes, flex/filler, household-language films, and

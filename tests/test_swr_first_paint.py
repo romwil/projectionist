@@ -313,6 +313,31 @@ class LiveGuideSwrTests(unittest.TestCase):
         self.assertEqual(row["next"]["title"], "Later Show")
         self.assertAlmostEqual(row["now"]["percent"], 50.0, delta=1.0)
 
+    def _on_now(self, built: float) -> dict:
+        """An On Now snapshot: now and next only, no programme list."""
+        guide = _guide(built)
+        for row in guide["channels"]:
+            row["now"], row["next"] = row.pop("programs")
+        return guide
+
+    def test_stale_on_now_moves_on_when_the_programme_has_ended(self) -> None:
+        ts = time.time()
+        row = self.gc.rebase_snapshot_to_now(self._on_now(ts - 900), now=ts)["channels"][0]
+        self.assertEqual(row["now"]["title"], "Later Show")
+        self.assertIsNone(row["next"])
+        self.assertGreater(row["now"]["seconds_elapsed"], 0)
+
+    def test_on_now_older_than_its_next_programme_claims_nothing(self) -> None:
+        ts = time.time()
+        row = self.gc.rebase_snapshot_to_now(self._on_now(ts - 7000), now=ts)["channels"][0]
+        self.assertIsNone(row["now"])
+        self.assertIsNone(row["next"])
+
+    def test_current_on_now_is_left_alone(self) -> None:
+        ts = time.time()
+        row = self.gc.rebase_snapshot_to_now(self._on_now(ts), now=ts)["channels"][0]
+        self.assertEqual((row["now"]["title"], row["next"]["title"]), ("Now Show", "Later Show"))
+
 
 class AdminLiveStatusSwrTests(unittest.TestCase):
     def setUp(self) -> None:

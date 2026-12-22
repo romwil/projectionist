@@ -58,6 +58,8 @@ def level_number(codec: str, raw: str) -> Optional[float]:
     browser profile says ``5.1``. A dotted value below the idc threshold is
     already major.minor. A value at or above that threshold is the integer
     code, including when it was stringified as ``153.0``.
+    AV1 is different: ffprobe reports ``seq_level_idx``, where 0 is level 2.0,
+    8 is 4.0 and 13 is 5.1. A value without a dot is that index.
     """
     text = str(raw or "").strip()
     if not text or text in {"0", "-99", "unknown"}:
@@ -75,6 +77,9 @@ def level_number(codec: str, raw: str) -> Optional[float]:
         return number / 30.0
     if kind == "h264" and number >= 10:
         return number / 10.0
+    if kind == "av1" and "." not in text:
+        index = int(number)
+        return 2 + index // 4 + (index % 4) / 10.0
     return number
 
 

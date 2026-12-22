@@ -55,3 +55,9 @@ Post the table in the PR. Fix what the table shows; if neither A nor B, stop and
 - Unit: `mediaTimeMs` for 0-based and absolute timelines, with keyframe-early starts.
 - Unit: search ranking puts a hash match first and rescales a 25 fps file on a 23.976 title.
 - QA: the two subtitles Will found off are in sync, or replaced by a hash-matched one automatically.
+
+---
+## Processing note (agent, 2026-12-22)
+- Created: none. This is a defect, not an item. The fix shipped in 1.48.0 (pull request 384), and the 0.1 s timing control and source line in 1.49.0 (pull requests 447 and 449).
+- Outbox: none.
+- Needs the person: nothing. Automatic subtitle sync is a later Native Play phase (ENG-016).

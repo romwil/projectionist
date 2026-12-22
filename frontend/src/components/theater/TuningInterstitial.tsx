@@ -4,6 +4,8 @@ import { pickTuningPhrase } from "../../lib/tuningCopy.js";
 export type TuningInterstitialProps = {
   active?: boolean;
   phrase?: string;
+  /** Plain headline above the phrase, for a whole page that is loading. */
+  title?: string;
   testId?: string;
   className?: string;
 };
@@ -15,20 +17,23 @@ export type TuningInterstitialProps = {
 export default function TuningInterstitial({
   active = false,
   phrase: phraseProp,
+  title = "",
   testId = "tuning-interstitial",
   className = "",
 }: TuningInterstitialProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef(0);
-  const [phrase, setPhrase] = useState("");
-  const [visible, setVisible] = useState(false);
+  const [phrase, setPhrase] = useState(() => (active ? phraseProp || pickTuningPhrase() : ""));
+  const [visible, setVisible] = useState(active);
   const [fading, setFading] = useState(false);
 
   useEffect(() => {
     if (active) {
       setFading(false);
       setVisible(true);
-      setPhrase(phraseProp || pickTuningPhrase({ exclude: phrase }));
+      // Already on screen from the first render: keep its phrase.
+      if (phraseProp) setPhrase(phraseProp);
+      else if (!visible) setPhrase(pickTuningPhrase({ exclude: phrase }));
       return undefined;
     }
     if (!visible) return undefined;
@@ -48,6 +53,8 @@ export default function TuningInterstitial({
     const ctx = canvas.getContext("2d", { alpha: false });
     if (!ctx) return undefined;
 
+    // Reduced motion: one still frame of static, no flicker.
+    const still = Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
     let alive = true;
     const paint = () => {
       if (!alive) return;
@@ -68,7 +75,7 @@ export default function TuningInterstitial({
       for (let y = 0; y < h; y += 3) {
         ctx.fillRect(0, y, w, 1);
       }
-      rafRef.current = window.requestAnimationFrame(paint);
+      if (!still) rafRef.current = window.requestAnimationFrame(paint);
     };
 
     const syncSize = () => {
@@ -83,11 +90,15 @@ export default function TuningInterstitial({
     };
     syncSize();
     paint();
-    window.addEventListener("resize", syncSize);
+    const onResize = () => {
+      syncSize();
+      if (still) paint();
+    };
+    window.addEventListener("resize", onResize);
     return () => {
       alive = false;
       window.cancelAnimationFrame(rafRef.current);
-      window.removeEventListener("resize", syncSize);
+      window.removeEventListener("resize", onResize);
     };
   }, [visible]);
 
@@ -103,6 +114,7 @@ export default function TuningInterstitial({
     >
       <canvas ref={canvasRef} className="tuning-interstitial-static" aria-hidden="true" />
       <p className="tuning-interstitial-copy" data-testid={`${testId}-copy`}>
+        {title ? <strong className="tuning-interstitial-title">{title}</strong> : null}
         {phrase}
       </p>
     </div>

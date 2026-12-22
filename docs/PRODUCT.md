@@ -64,7 +64,7 @@ Runtime watch surfaces: **library Play** (`/watch`, served by Native Play's fall
 
 **Media-engine & native-client era** (source of truth: [roadmap board](roadmap/README.md)):
 
-1. **Native Play hardening & next tiers** — collect real-household telemetry, image-caption OCR (`ENG-005`), pre-optimized copies (`ENG-014`), Jellyfin media source (`ENG-010`).
+1. **Native Play hardening & next tiers** — faster starts and seeks (`ENG-016`), image-caption OCR (`ENG-005`), Jellyfin media source (`ENG-010`).
 2. **Container hardening, identity & two doors** — `SEC-035`, `SEC-028`–`SEC-034` (passkeys/TOTP, linked accounts), `SEC-036` (app door `:8789`).
 3. **Owner operability & community launch** — `PRD-026`–`PRD-028` (five-minute setup, Doctor, guided remote access).
 4. **Timeline & Tracks** — scene detection and time-coded commentary/study tracks (`TML-003`+, `TRK-*`).
