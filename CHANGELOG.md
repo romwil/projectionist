@@ -48,8 +48,8 @@ Two Native Play fixes found while checking 1.59.1, which this release replaces. 
 
 ### Fixed
 
-- The planner compared ffprobe's AV1 level index (8 means level 4.0) with a browser's `5.1` as if they were the same scale, so AV1 above level 3.1 was treated as unplayable.
-- The Plex step of a Native Play session repackaged sound with an AAC-only filter, and ffmpeg stopped at once on MP3. Sound is now encoded to AAC; the picture is still copied. Its master playlist no longer names the original file's codecs, because Plex may send others.
+- The planner compared ffprobe's AV1 level index (8 means level 4.0) with a browser's `5.1` as if they were the same scale, so AV1 above level 3.1 was treated as unplayable. A browser's whole-number limit such as `4.0` keeps its decimal, so it isn't read as an index.
+- The Plex step of a Native Play session repackaged sound with an AAC-only filter, and ffmpeg stopped at once on MP3. Sound is now encoded to AAC, in mono, stereo or 5.1; the picture is still copied. Its master playlist no longer names the original file's codecs, because Plex may send others.
 
 ### Verification
 

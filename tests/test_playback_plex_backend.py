@@ -184,17 +184,22 @@ class PlexBackendTests(unittest.TestCase):
         from pathlib import Path
 
         ffmpeg = shutil.which("ffmpeg")
-        if not ffmpeg:
+        ffprobe = shutil.which("ffprobe")
+        if not ffmpeg or not ffprobe:
             self.skipTest("ffmpeg is not installed")
-        for codec in ("libmp3lame", "aac"):
-            with self.subTest(codec), tempfile.TemporaryDirectory() as tmp:
+        for codec, layout, expected in (
+            ("libmp3lame", "stereo", "stereo"),
+            ("aac", "mono", "mono"),
+            ("ac3", "5.1(side)", "5.1"),
+        ):
+            with self.subTest(codec, layout=layout), tempfile.TemporaryDirectory() as tmp:
                 source = Path(tmp) / "plex"
                 out = Path(tmp) / "out"
                 source.mkdir()
                 out.mkdir()
                 made = subprocess.run(
                     [ffmpeg, "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=s=160x90:r=12:d=6", "-f", "lavfi",
-                     "-i", "sine=d=6", "-c:v", "libx264", "-g", "24", "-pix_fmt", "yuv420p", "-c:a", codec,
+                     "-i", "sine=d=6", "-af", f"aformat=channel_layouts={layout}", "-c:v", "libx264", "-g", "24", "-pix_fmt", "yuv420p", "-c:a", codec,
                      "-f", "hls", "-hls_time", "2", "-hls_playlist_type", "vod", str(source / "index.m3u8")],
                     capture_output=True,
                     timeout=60,
@@ -210,6 +215,15 @@ class PlexBackendTests(unittest.TestCase):
                 self.assertTrue((out / "init.mp4").stat().st_size)
                 self.assertTrue(list(out.glob("seg_*.m4s")))
                 self.assertIn(b"mp4a", (out / "init.mp4").read_bytes())
+                (out / "whole.mp4").write_bytes(
+                    b"".join([(out / "init.mp4").read_bytes(), sorted(out.glob("seg_*.m4s"))[0].read_bytes()])
+                )
+                named = subprocess.run(
+                    [ffprobe, "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=channel_layout",
+                     "-of", "csv=p=0", str(out / "whole.mp4")],
+                    capture_output=True, text=True, timeout=60,
+                )
+                self.assertEqual(named.stdout.strip(), expected)
 
 
 if __name__ == "__main__":
