@@ -125,6 +125,17 @@ class PlannerTests(unittest.TestCase):
         plan = plan_playback(_av("mkv", "hevc", "eac3", level="153"), SAFARI)
         self.assertEqual(plan["plan"], "remux")
 
+    def test_a_reported_whole_number_av1_limit_is_a_level(self) -> None:
+        from projectionist.engine.profiles import profile_from_mapping
+
+        profile = profile_from_mapping(
+            {"containers": ["mp4", "hls-fmp4"], "video": [{"codec": "av1", "max_level": "4.0"}], "audio": ["aac"]},
+            client="web",
+        )
+        self.assertEqual(profile.video[0].max_level, "4.0")
+        for level, plan in (("8", "remux"), ("9", "source-transcode")):
+            self.assertEqual(plan_playback(_av("mkv", "av1", "aac", level=level), profile)["plan"], plan, level)
+
     def test_av1_level_index_and_the_browser_level_use_the_same_scale(self) -> None:
         profile = _web([VideoCapability("av1", "5.1", bit_depth=10), VideoCapability("h264", "5.2")], ["aac"])
         # ffprobe's index: 8 is level 4.0 (1080p), 13 is 5.1, 16 is 6.0.

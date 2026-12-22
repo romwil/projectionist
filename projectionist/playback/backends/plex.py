@@ -80,6 +80,9 @@ def rewrap_command(ffmpeg: str, playlist_url: str, headers: dict[str, str], *, v
         "aac",
         "-b:a",
         "256k",
+        # The layouts AAC can name; players refuse 5.1(side) and 7.1 as they come.
+        "-af",
+        "aformat=channel_layouts=5.1|stereo|mono",
     ]
     if video_codec.lower() in {"hevc", "h265"}:
         command += ["-tag:v", "hvc1"]
