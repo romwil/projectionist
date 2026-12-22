@@ -6,6 +6,23 @@
 
 - Closing the tab, or leaving the player by Back to a page that has to load again, now stops the stream and saves your place. Before, the server could keep playing to nobody.
 
+## [1.59.5] — 2026-12-22
+
+Household members can watch Live programmes, and anything else that plays through Plex.
+
+### Highlights
+
+- **Live programmes start for everyone.** Members who sign in with Plex saw the clips between programmes, but the programmes never started. Only the owner could play them.
+
+### Fixed
+
+- Plays through Plex use the token Plex issues each member for this server. Projectionist was sending their plex.tv account token, which Plex's transcoder refuses for everyone except the owner. The same token is used for a member's Continue Watching shelf, resume points and watched marks.
+- When Plex doesn't confirm a member's access, the player says so. It never uses the owner's access instead.
+
+### Verification
+
+- Server tests for members, the owner, other sign-in methods and plex.tv being out of reach; Plex accepted the new token and refused the old one for each member tested.
+
 ## [1.59.4] — 2026-12-22
 
 The Library page opens at once, filters work on every Explore list, and the Curator's links, lists and Live channel drafts do what they say.

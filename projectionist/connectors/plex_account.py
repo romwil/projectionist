@@ -86,6 +86,26 @@ def fetch_plex_account(auth_token: str, *, timeout: int = 20) -> Dict[str, Any]:
     return payload
 
 
+def fetch_plex_server_token(auth_token: str, machine_id: str, *, timeout: int = 5) -> str:
+    """The token Plex gives this account for one server; empty when the server isn't shared with it.
+
+    The server's owner gets their account token back. Everyone else gets a different one, and
+    the server's transcoder refuses their account token.
+    """
+    token = auth_token.strip()
+    payload = request_json(
+        "https://plex.tv/api/v2/resources?includeHttps=1",
+        headers={**plex_oauth_headers(get_or_create_client_id()), "X-Plex-Token": token},
+        timeout=timeout,
+    )
+    if not isinstance(payload, list):
+        raise RuntimeError("Unexpected Plex resources response")
+    for resource in payload:
+        if isinstance(resource, dict) and str(resource.get("clientIdentifier") or "") == machine_id:
+            return str(resource.get("accessToken") or "").strip()
+    return ""
+
+
 def create_plex_pin(
     client_id: Optional[str] = None,
     *,
