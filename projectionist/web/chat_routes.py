@@ -284,12 +284,11 @@ def get_chat_thread_messages(
     from projectionist.agent.title_links import repair_blocks, tmdb_lookup
 
     lookup = tmdb_lookup(_settings(), deadline_s=2.0)
-    messages = [
-        {**m, "blocks": repair_blocks(m["blocks"], db, lookup=lookup)}
-        if m.get("role") == "assistant" and isinstance(m.get("blocks"), list)
-        else m
-        for m in messages
-    ]
+    # Newest first: the time for TMDB checks goes to the replies being read.
+    for index in reversed(range(len(messages))):
+        message = messages[index]
+        if message.get("role") == "assistant" and isinstance(message.get("blocks"), list):
+            messages[index] = {**message, "blocks": repair_blocks(message["blocks"], db, lookup=lookup)}
     # Re-gate persisted title_cards for Youth (pre-fix threads often lack
     # content_rating and would otherwise leak over-ceiling posters on reopen).
     from projectionist.youth.scrub import scrub_youth_history_messages

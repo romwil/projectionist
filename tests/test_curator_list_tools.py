@@ -86,6 +86,15 @@ class CuratorListToolTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual((more["items_added"], more["already_on_list"]), (3, 130))
 
+    async def test_a_list_too_long_to_finish_says_so(self) -> None:
+        from unittest.mock import patch
+
+        self.own(130)
+        with patch("projectionist.agent.tools.lists.MAX_LIBRARY_ITEMS", 100):
+            out = await self.call("m1", "create_list", {"name": "Big", "from_library": {"genres": "Horror"}})
+        self.assertEqual((out["items_added"], out["library_matched"]), (100, 130))
+        self.assertIn("Not complete", out["note"])
+
     async def test_a_library_filter_that_matches_nothing_makes_no_list(self) -> None:
         out = await self.call("m1", "create_list", {"name": "Empty", "from_library": {"genres": "Horror"}})
         self.assertIn("error", out)

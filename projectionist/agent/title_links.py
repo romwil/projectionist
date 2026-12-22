@@ -124,7 +124,8 @@ def tmdb_lookup(settings: Any, *, deadline_s: float = 4.0) -> Lookup:
         try:
             names = TMDBClient(api_key, timeout=max(1, int(left))).title_names(kind, tmdb_id)
         except Exception as error:  # noqa: BLE001 - an unchecked link is left as written
-            if "404" not in str(error)[:60]:
+            # The message also holds the address, so an id with 404 in it is not a 404.
+            if not str(error).startswith("HTTP 404 "):
                 return None
             names = []
         with _NAMES_LOCK:
@@ -138,11 +139,12 @@ def tmdb_lookup(settings: Any, *, deadline_s: float = 4.0) -> Lookup:
 
 def _close(name: str, other: str) -> bool:
     """Whether two names are the same title written differently (shortened, "Ch.1")."""
-    if len(other) > 3 and (other in name or name in other):
-        return True
     ours, theirs = set(name.split()), set(other.split())
     if {t for t in ours if t.isdigit()} != {t for t in theirs if t.isdigit()}:
         return False
+    # The part before a subtitle: "Doctor X" for "Doctor X, or How It Began".
+    if len(min(name, other, key=len).split()) >= 2 and (other.startswith(f"{name} ") or name.startswith(f"{other} ")):
+        return True
     return len(ours) >= 3 and len(ours & theirs) >= 0.75 * min(len(ours), len(theirs))
 
 

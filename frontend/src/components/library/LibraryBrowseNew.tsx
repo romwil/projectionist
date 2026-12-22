@@ -107,6 +107,7 @@ export default function LibraryBrowseNew({ isOwner }: Props) {
   const gridTopRef = useRef<HTMLDivElement | null>(null);
   const hasMountedRef = useRef(false);
   const requestId = useRef(0);
+  const deletions = useRef(0);
 
   const update = useCallback(
     (patch: Partial<LibraryBrowseState>) => {
@@ -163,6 +164,7 @@ export default function LibraryBrowseNew({ isOwner }: Props) {
     const id = ++requestId.current;
     setResults((prev) => ({ ...prev, loading: true, loadingMore: false, error: "" }));
     const firstPage = isFirstPageView(state);
+    const deletionsAtStart = deletions.current;
     if (firstPage) {
       // A fresh tab learns who is watching first, then shows their last list while this one loads.
       loadAuthSnapshot()
@@ -183,6 +185,8 @@ export default function LibraryBrowseNew({ isOwner }: Props) {
         if (firstPage) {
           loadAuthSnapshot()
             .then((snap: any) => {
+              // A newer request, or a title deleted meanwhile, makes this list old.
+              if (id !== requestId.current || deletions.current !== deletionsAtStart) return;
               writeLibraryFirstPage(libraryViewerKey(snap), { items, total, hasMore: Boolean(data?.has_more) });
             })
             .catch(() => {});
@@ -198,6 +202,7 @@ export default function LibraryBrowseNew({ isOwner }: Props) {
 
   useEffect(() => {
     return subscribeLibraryItemsDeleted((deleted) => {
+      deletions.current += 1;
       clearLibraryFirstPage();
       setResults((prev) => {
         const nextItems = evictDeletedItemsFromList(prev.items, deleted);

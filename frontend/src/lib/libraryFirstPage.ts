@@ -5,7 +5,7 @@
 import type { LibraryItem } from "../api/types";
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
-type Viewer = { user?: { id?: string | number } | null; multiUserEnabled?: boolean } | null | undefined;
+type Viewer = { user?: { id?: string | number } | null; multiUserEnabled?: boolean; isYouth?: boolean } | null | undefined;
 
 export type LibraryFirstPage = { items: LibraryItem[]; total: number; hasMore: boolean };
 
@@ -20,8 +20,12 @@ function localStore(): Store | null {
   }
 }
 
-/** Whose list this is; empty when we can't tell, and then nothing is kept or shown. */
+/**
+ * Whose list this is; empty when we can't tell, and then nothing is kept or shown.
+ * Youth accounts always wait for the server: their rating limit may have changed.
+ */
 export function libraryViewerKey(snapshot: Viewer): string {
+  if (snapshot?.isYouth) return "";
   const id = snapshot?.user?.id;
   if (id != null && id !== "") return `user:${id}`;
   return snapshot && snapshot.multiUserEnabled === false ? "household" : "";

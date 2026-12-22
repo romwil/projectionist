@@ -82,6 +82,28 @@ class TitleLinkTests(unittest.TestCase):
             self.assertEqual(self.fix(text, {555: [real]}), text)
         self.assertIn("/search?q=", self.fix("[Gap Man 3](/title/movie/555)", {555: ["Gap Man 2"]}))
 
+    def test_a_longer_title_containing_the_words_is_not_the_same_title(self) -> None:
+        self.assertIn("/search?q=", self.fix("[Night Boat](/title/movie/555)", {555: ["Last Night Boat Home"]}))
+        text = "[Doctor Gap](/title/movie/555)"
+        self.assertEqual(self.fix(text, {555: ["Doctor Gap, or How It Began"]}), text)
+
+    def test_a_failed_check_is_not_a_missing_title(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from projectionist.agent import title_links
+
+        for error, answer in (
+            ("HTTP 503 from https://tmdb.test/3/movie/14045: busy", None),
+            ("Timeout requesting https://tmdb.test/3/movie/14045", None),
+            ("HTTP 404 from https://tmdb.test/3/movie/14045: gone", []),
+        ):
+            title_links._NAMES.clear()
+            with patch("projectionist.connectors.tmdb.TMDBClient.title_names", side_effect=RuntimeError(error)):
+                lookup = title_links.tmdb_lookup(SimpleNamespace(tmdb_api_key="k"))
+                self.assertEqual(lookup("movie", 14045), answer, error)
+        title_links._NAMES.clear()
+
     def test_when_nobody_can_say_the_link_stays(self) -> None:
         text = "[Gap Film](/title/movie/555)"
         self.assertEqual(self.fix(text), text)

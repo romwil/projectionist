@@ -17,7 +17,7 @@ from projectionist.agent.tools._helpers import (
 )
 
 # A list filled from the library: how many titles it may take, and how many the model sees back.
-MAX_LIBRARY_ITEMS = 2000
+MAX_LIBRARY_ITEMS = 5000
 _SAMPLE = 20
 
 _TITLE_CLEAN_RE = re.compile(r"[^a-z0-9]+")
@@ -59,7 +59,12 @@ def _item_extras(entry: Mapping[str, Any]) -> Dict[str, str]:
     }
 
 
-def _sample_note(added: List[Dict[str, Any]]) -> Dict[str, str]:
+def _sample_note(added: List[Dict[str, Any]], taken: int, total: int) -> Dict[str, str]:
+    if total > taken:
+        return {
+            "note": f"Not complete: a list takes {taken} titles at a time and {total} match. "
+            "Tell the member, and suggest a narrower filter."
+        }
     if len(added) <= _SAMPLE:
         return {}
     return {"note": f"All {len(added)} titles are on the list; items shows the first {_SAMPLE}."}
@@ -473,7 +478,7 @@ class ListsToolsMixin:
             "items": added[:_SAMPLE] if matched is not None else added,
         }
         if matched is not None:
-            payload.update(library_matched=total, **_sample_note(added))
+            payload.update(library_matched=total, **_sample_note(added, len(matched), total))
         if failed:
             payload["items_failed"] = failed
         if publish and not published:
@@ -574,7 +579,7 @@ class ListsToolsMixin:
             "items_added": len(added),
             "already_on_list": len(rows) - len(new),
             "items": added[:_SAMPLE],
-            **_sample_note(added),
+            **_sample_note(added, len(rows), total),
         }
         if result["failed"]:
             payload["items_failed"] = result["failed"]

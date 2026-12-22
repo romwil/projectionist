@@ -33,6 +33,7 @@ describe("library first page", () => {
     assert.equal(libraryViewerKey(null), "");
     assert.equal(libraryViewerKey({ multiUserEnabled: true, user: null }), "");
     assert.equal(libraryViewerKey({ multiUserEnabled: true, user: { id: 7 } }), "user:7");
+    assert.equal(libraryViewerKey({ multiUserEnabled: true, isYouth: true, user: { id: 7 } }), "");
     assert.equal(libraryViewerKey({ multiUserEnabled: false, user: null }), "household");
     assert.ok(PER_USER_LOCAL_KEYS.includes(LIBRARY_FIRST_PAGE_KEY));
   });
