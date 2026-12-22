@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useRef, useState, type PointerEvent } from "react";
+import { Suspense, useEffect, useRef, useState, type PointerEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   clearShrunkPlay,
@@ -11,9 +11,10 @@ import {
   watchRatingKeyFromPath,
 } from "../../lib/inAppPip.js";
 import { libraryWatchPath } from "../../lib/theaterPlayer.js";
+import { lazyPage } from "../../lib/lazyPage";
 
 // Lazy so hls.js and the theater player stay out of the entry chunk until someone presses Play.
-const LibraryPlayer = lazy(() => import("./LibraryPlayer"));
+const LibraryPlayer = lazyPage(() => import("./LibraryPlayer"));
 
 type PipState = {
   ratingKey: string;

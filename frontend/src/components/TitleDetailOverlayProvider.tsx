@@ -1,11 +1,12 @@
-import { Suspense, createContext, lazy, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { titleDetailTargetFromItem } from "../lib/titleDetailDrawer.js";
 import { titleDetailPreviewFromItem, type TitleDetailPreview } from "../lib/titleDetailCache";
+import { lazyPage } from "../lib/lazyPage";
 
 // Lazy so the drawer and its dialogs stay out of the entry chunk until the first poster click.
 const loadTitleDetailDrawer = () => import("./TitleDetailDrawer");
-const TitleDetailDrawer = lazy(loadTitleDetailDrawer);
+const TitleDetailDrawer = lazyPage(loadTitleDetailDrawer);
 
 /** Fetch the drawer chunk once the page is idle, so the first poster click does not wait on it. */
 function prefetchTitleDetailDrawer() {

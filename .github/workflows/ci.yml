@@ -14,17 +14,10 @@ on:
       - "docs/api/**"
       - "CHANGELOG.md"
       - "README.md"
+  # Pull requests always run, so "All checks passed" always reports. The
+  # changes job skips the tests when only docs changed.
   pull_request:
     branches: [main, base/v1.45.4]
-    paths:
-      - "**"
-      - "!docs/**"
-      - "!**/*.md"
-      - "docs/HELP.md"
-      - "docs/PRIVACY.md"
-      - "docs/api/**"
-      - "CHANGELOG.md"
-      - "README.md"
 
 # A newer push to a pull request replaces the run in progress. Runs on main
 # each get their own group, so they always finish.
@@ -33,8 +26,46 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # The same docs list as the push paths above.
+      - id: diff
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          code=true
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            files="$(git diff --name-only --no-renames "$BASE_SHA...HEAD")"
+            printf '%s\n' "$files"
+            code=false
+            while IFS= read -r file; do
+              case "$file" in
+                docs/HELP.md|docs/PRIVACY.md|docs/api/*|CHANGELOG.md|README.md) code=true ;;
+                ""|docs/*|*.md) ;;
+                *) code=true ;;
+              esac
+            done <<< "$files"
+          fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
+  lint:
+    name: Lint
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    uses: ./.github/workflows/lint.yml
+
   runtime-dependencies:
     name: Runtime dependency lock
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -63,6 +94,8 @@ jobs:
   # Fast checks that need no browser and no backend suite.
   checks:
     name: Frontend build, unit tests and contracts
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -109,6 +142,8 @@ jobs:
   # and holds it.
   backend:
     name: Backend tests (${{ matrix.shard }}/4)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -189,6 +224,8 @@ jobs:
   # scripts/ci-e2e-durations.json).
   e2e:
     name: Browser tests (${{ matrix.shard }}/2)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -236,6 +273,8 @@ jobs:
   # Kept off the full suite on purpose. The assertion stays under 0.5s.
   health-timing:
     name: Health stays under 0.5s
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -261,6 +300,8 @@ jobs:
 
   # H6: prove the shippable image builds, entrypoint starts, and /api/health answers.
   docker-smoke:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -361,6 +402,8 @@ jobs:
   # The browser run happens when the pull request touches playback.
   playback-fixtures:
     name: Playback fixtures
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -464,3 +507,37 @@ jobs:
         env:
           CI: true
 
+  # The one check main requires. Skipped jobs pass only for a docs-only change.
+  all-checks:
+    name: All checks passed
+    if: always()
+    needs:
+      - changes
+      - lint
+      - runtime-dependencies
+      - checks
+      - backend
+      - coverage
+      - e2e
+      - health-timing
+      - docker-smoke
+      - playback-fixtures
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check every job's result
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          needs = json.loads(os.environ["NEEDS"])
+          docs_only = needs["changes"]["outputs"].get("code") == "false"
+          ok = {"success", "skipped"} if docs_only else {"success"}
+          bad = {name: job["result"] for name, job in needs.items() if job["result"] not in ok}
+          if needs["changes"]["result"] != "success":
+              bad["changes"] = needs["changes"]["result"]
+          for name, job in needs.items():
+              print(f"{job['result']:10} {name}")
+          raise SystemExit(f"Not green: {bad}" if bad else 0)
+          PY
