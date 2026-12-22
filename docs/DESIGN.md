@@ -68,7 +68,7 @@ Quiet oval controls must remain discoverable: selectors use a `selectable-oval` 
 
 ## Unified shell layout
 
-The SPA is TypeScript (`React Router 7`, `Vite 5`). Projectionist serves one React application (`frontend/src/App.tsx`) with a shared **AppShell** across authenticated screens (`frontend/src/lib/primaryNav.ts`):
+The SPA is TypeScript (`React Router 7`, `Vite 6`). Projectionist serves one React application (`frontend/src/App.tsx`) with a shared **AppShell** across authenticated screens (`frontend/src/lib/primaryNav.ts`):
 
 | Region | Contents |
 |--------|----------|
