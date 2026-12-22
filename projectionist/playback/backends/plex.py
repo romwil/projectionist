@@ -56,7 +56,8 @@ def header_block(headers: dict[str, str]) -> str:
 
 
 def rewrap_command(ffmpeg: str, playlist_url: str, headers: dict[str, str], *, video_codec: str = "") -> list[str]:
-    """Re-mux Plex's TS HLS into fMP4 HLS with zero-based timestamps. Never re-encodes."""
+    """Re-mux Plex's TS HLS into fMP4 HLS with zero-based timestamps. The picture is copied;
+    the sound becomes AAC, because Plex may send MP3, which some browsers refuse in MP4."""
     command = [
         ffmpeg,
         "-nostats",
@@ -73,10 +74,12 @@ def rewrap_command(ffmpeg: str, playlist_url: str, headers: dict[str, str], *, v
         "0:v:0?",
         "-map",
         "0:a:0?",
-        "-c",
+        "-c:v",
         "copy",
-        "-bsf:a",
-        "aac_adtstoasc",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "256k",
     ]
     if video_codec.lower() in {"hevc", "h265"}:
         command += ["-tag:v", "hvc1"]

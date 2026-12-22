@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## [1.59.2] — 2026-12-22
+
+Two Native Play fixes found while checking 1.59.1, which this release replaces. They matter only with `features.native_play` on.
+
+### Highlights
+
+- **HD AV1 titles really do play their original picture.** Projectionist misread how demanding an AV1 title is and converted it even when the browser could play it. Now it copies the picture and starts sooner.
+- **Titles that need Plex start again.** When Plex sent MP3 sound, playback stopped with "We can't play this right now". It now plays.
+
+### Fixed
+
+- The planner compared ffprobe's AV1 level index (8 means level 4.0) with a browser's `5.1` as if they were the same scale, so AV1 above level 3.1 was treated as unplayable.
+- The Plex step of a Native Play session repackaged sound with an AAC-only filter, and ffmpeg stopped at once on MP3. Sound is now encoded to AAC; the picture is still copied. Its master playlist no longer names the original file's codecs, because Plex may send others.
+
+### Verification
+
+- Real MP3 and AAC streams through the repackaging step; AV1 levels 4.0, 5.1 and 6.0 against a browser that plays up to 5.1; QA on `:8792` with the switch on.
+
 ## [1.59.1] — 2026-12-22
 
 Native Play fixes from its first days in use, and Live no longer pauses when you touch it. The Native Play fixes matter only with `features.native_play` on; the Live fix is for everyone.
