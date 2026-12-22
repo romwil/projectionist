@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **Overnight copies are saved beside the original**, as `.projectionist` files, the same way next-episode copies are. **Admin → Household playback** has a **Make copies overnight** switch, off by default. Both kinds share one disk budget; overnight copies use up to 90% of it and never delete another copy to fit.
+- `GET /api/playback/copies` returns `overnight` in place of `output_dir`, `used_bytes` counts every copy, and `beside.copies[]` rows say whether a copy is `encoded`. `PUT` takes `overnight` and `budget_gib`.
+
+### Removed
+
+- The copy folder setting (`engine.copy_output_dir`). If you had set one, overnight copies are off until you turn on the new switch. Files in the old folder are no longer used and can be deleted.
+
+### Fixed
+
+- Starting something to watch now stops an overnight encode instead of waiting for it.
+- One title that can't be copied no longer holds up the rest of the overnight queue.
+
 ## [1.59.0] — 2026-12-20
 
 Native Play gets steadier and faster to start. Native Play is on only when `features.native_play` is on; with it off, nothing changes.

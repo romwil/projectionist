@@ -18,7 +18,7 @@ Native Play (`projectionist/playback/`) turns the engine into a single managed s
 
 For every play, `build_chain(asset, profile, ...)` builds a deduplicated, cheapest-first chain of `PlanStep(kind, plan, reason)` entries:
 
-1. **`copy` (`direct` or `remux`)** — if a ready pre-optimized copy exists locally (either in an owner-configured copy folder or as a `<name>.projectionist` copy beside the original) and fits the device profile.
+1. **`copy` (`direct` or `remux`)** — if a ready pre-optimized copy exists locally (a `<name>.projectionist` file beside the original) and fits the device profile.
 2. **`file` (`direct`, `remux`, `try`, or `audio`)** — Projectionist reads the mapped file directly via `projectionist/playback/backends/file.py`, applying the Dolby Vision rule (`plan_native`).
 3. **`file` (`transcode`)** — bounded software **1080p H.264** transcode on this server when the file is readable, is not already `direct`/`remux`, and is **not 4K or HDR** (`is_4k_or_hdr(asset)`).
 4. **`plex` (`transcode`)** — always the final step, with no slot cap of ours. When captions require Plex burn-in (`force_reason`), the chain starts directly at `plex:transcode`.
@@ -42,7 +42,7 @@ For every play, `build_chain(asset, profile, ...)` builds a deduplicated, cheape
 | `POST /api/playback/sessions/{id}/subtitles` | Switch active subtitle track on the session |
 | `POST /api/playback/sessions/{id}/ping` | Heartbeat / playhead update (renews token TTL and reports timeline to Plex) |
 | `GET /api/playback/sessions/{id}/stats` | Current plan, epoch, failover count, and backend status |
-| `GET /api/playback/copies` | List ready copies (owner copy folder and beside-original `.projectionist` copies) |
+| `GET /api/playback/copies` | Overnight switch, queue, disk budget, and the `.projectionist` copies beside the originals |
 | `GET /api/admin/playback/sessions` | Owner-only list of active sessions across the household |
 
 Client and server playback events (`play_events`, migration 92) roll up into the owner's **"How playback is going"** card on **Admin → Playback** (`/admin/playback`), showing start times, plan mix, and fallback rates.
@@ -399,7 +399,7 @@ curl -s -b 'curatorx_session=YOUR_SESSION' \
 | ENG-011 | Library playability report on Admin → Playback, including quality ceiling and per-tier drilldown (**shipped**) | ENG-001, ENG-002 |
 | ENG-012 | Audio-only transcode tier (copy video, encode profile audio) (**shipped**) | ENG-003, ENG-011 |
 | ENG-013 | Source-transcode tier (`source_reason`: `codec`, `level`, or `bit_depth`) (**shipped**) | ENG-003 |
-| ENG-014 | Pre-optimized versions (overnight 1080p copy queue inside owner disk budget; `copy` tier is wired in `build_chain`) (**shipped**; idle until the owner sets a copy folder) | ENG-011 |
+| ENG-014 | Pre-optimized versions (overnight 1080p copies saved beside the originals as `.projectionist` files, inside the owner disk budget; `copy` tier is wired in `build_chain`) (**shipped**; idle until the owner turns on Make copies overnight) | ENG-011 |
 | ENG-015 | Prepare the film while the preroll plays + warm-up screen (**shipped**) | ENG-003 |
 | ENG-008 | Scrub thumbnails: media-source index files or idle sprite sheets (**shipped** in 1.49.0) | ENG-003 |
 | ENG-009 | Live Studio stations on engine sessions (same stations, new stream; Plex DVR virtual-tuner attach stays parked) | ENG-003; ARCH-007 |

@@ -109,7 +109,7 @@ test.describe("Admin Overview, Libraries & Playback board layouts", () => {
       route.fulfill({ json: { running: false, profiles: [], message: "No playability report yet." } }),
     );
     await page.route("**/api/playback/copies**", (route) =>
-      route.fulfill({ json: { output_dir: "", budget_bytes: 200 * 1024 * 1024 * 1024, used_bytes: 0, queue: [] } }),
+      route.fulfill({ json: { overnight: false, budget_bytes: 200 * 1024 * 1024 * 1024, used_bytes: 0, queue: [] } }),
     );
     await page.route("**/api/playback/quality-ceiling", (route) =>
       route.fulfill({ json: { quality_ceiling: "1080p" } }),

@@ -55,12 +55,12 @@ async function mockHouseholdPlaybackApis(page: import("@playwright/test").Page) 
   });
   await page.route("**/api/playback/copies**", async (route) => {
     if (route.request().method() === "PUT") {
-      const body = route.request().postDataJSON() as { output_dir?: string; budget_gib?: number };
-      if (String(body.output_dir || "").includes("<") || String(body.output_dir || "").includes("..")) {
+      const body = route.request().postDataJSON() as { overnight?: boolean; budget_gib?: number };
+      if (Number(body.budget_gib) <= 0) {
         await route.fulfill({
           status: 400,
           contentType: "application/json",
-          body: JSON.stringify({ detail: "That folder is not allowed." }),
+          body: JSON.stringify({ detail: "The disk budget has to be greater than zero." }),
         });
         return;
       }
@@ -68,7 +68,7 @@ async function mockHouseholdPlaybackApis(page: import("@playwright/test").Page) 
         status: 200,
         contentType: "application/json",
         body: JSON.stringify({
-          output_dir: body.output_dir || "",
+          overnight: Boolean(body.overnight),
           budget_bytes: Math.round(Number(body.budget_gib || 200) * 1024 * 1024 * 1024),
           used_bytes: 0,
           queue: [],
@@ -80,7 +80,7 @@ async function mockHouseholdPlaybackApis(page: import("@playwright/test").Page) 
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({
-        output_dir: "",
+        overnight: false,
         budget_bytes: 200 * 1024 * 1024 * 1024,
         used_bytes: 0,
         queue: [],
@@ -167,13 +167,17 @@ test.describe("Household playback", () => {
     );
     await expect(page.getByTestId("away-address")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Library playability", level: 4 })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Copies ahead of time", level: 4 })).toBeVisible();
-    await expect(page.getByLabel("Output folder")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Copies beside your files", level: 4 })).toBeVisible();
+    await expect(page.getByLabel("Output folder")).toHaveCount(0);
+    const overnight = page.getByRole("switch", { name: "Make copies overnight" });
+    await expect(overnight).not.toBeChecked();
     await expect(page.getByLabel("Disk budget (GiB)")).toBeVisible();
 
-    await page.getByLabel("Output folder").fill("../<script>");
+    await page.getByTestId("copies-overnight").locator("label").click();
+    await expect(overnight).toBeChecked();
+    await page.getByLabel("Disk budget (GiB)").fill("0");
     await page.getByTestId("copies-save").click();
-    await expect(page.getByTestId("copies-error")).toHaveText("That folder is not allowed.");
+    await expect(page.getByTestId("copies-error")).toHaveText("The disk budget has to be greater than zero.");
 
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByTestId("play-through-household-note")).toBeVisible();
