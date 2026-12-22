@@ -414,30 +414,15 @@ export async function tryPlayLiveVideo(video: JsParam) {
 }
 
 /**
- * Toggle pause ↔ play for live HLS. Pause freezes; play resumes (caller may startLoad).
- * @param {HTMLMediaElement|null|undefined} video
- * @returns {Promise<"playing"|"paused"|"ready"|"idle">}
- */
-export async function toggleLiveVideoPlayback(video: JsParam) {
-  if (!video) return "idle";
-  if (!video.paused) {
-    video.pause();
-    return "paused";
-  }
-  return tryPlayLiveVideo(video);
-}
-
-/**
  * Map TheaterPlayer `onStatus` onto Live chrome.
  *
- * Live `paused` is a **user** pause (`togglePlayback`). The shell also emits
+ * Live has no pause: nothing the viewer does stops it. The shell still emits
  * `paused` for remount, `video.load()`, and `recoverMediaError` — those must
  * not paint “Paused · tap to play” while media is playing, and a later
  * `playing` must clear a false pause.
  *
- * Because Theater `paused` is ignored while chrome is `playing`, user pause
- * must write `statusRef` itself (`commitLiveUserPlaybackStatus`) or a later
- * `onPause` maps `playing + paused` back to `playing` and hides the overlay.
+ * A tap that starts a stopped picture writes `statusRef` itself
+ * (`commitLiveUserPlaybackStatus`) so the next event maps from the right state.
  *
  * Live `ready` is blocked autoplay / gesture needed. Manifest parsed is not ready.
  */

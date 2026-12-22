@@ -11,10 +11,12 @@ Native Play fixes from its first days in use. Native Play is on only when `featu
 - **AV1 titles start in seconds.** Titles with AV1 or VP9 video and audio the browser can't play used to wait up to half a minute and then switch to a full conversion. They now play their original picture straight away.
 - **A long pause keeps your place.** Pausing for more than a couple of minutes no longer ends the play. It's still there when you press Play, up to a day later.
 - **Resume lands where you left off.** A resumed title could start several seconds ahead or behind while it was still being prepared. It now starts at your spot.
+- **Live TV can't be paused any more.** Touching the picture paused a channel. A tap now shows the controls, and Space, K and headphone buttons no longer stop it either.
 - **A paused movie gets ready for next time.** If a movie is being repackaged as you watch, pausing it for a while makes its `.projectionist` copy, so it starts at once from then on.
 
 ### Fixed
 
+- The Live player used the film player's play/pause toggle for taps, Space and K. Those now only show the controls, or start a picture the browser blocked. The dialog for a programme that ended while paused is gone with it.
 - The copied-video packer read every codec as H.264 or HEVC, so AV1 and VP9 never published a segment and the session failed over as stalled. Key frames are now read from the AV1 OBU header and the VP9 frame header; a codec with no reader is cut at every keyframe fragment.
 - The master playlist names AV1 in `CODECS`, and leaves `CODECS` out when the video codec has no name here instead of listing the audio alone.
 - The web player's keepalive while paused now covers Native Play sessions, and a paused session is closed after 24 hours of silence instead of 2 minutes. Playing sessions still close after 2 minutes.
