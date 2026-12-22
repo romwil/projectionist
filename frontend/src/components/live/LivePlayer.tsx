@@ -37,6 +37,7 @@ import {
   commitLiveUserPlaybackStatus,
   tryPlayLiveVideo,
 } from "../../lib/liveChannels.js";
+import { holdLiveMediaSession } from "../../lib/mediaSession.js";
 import { toggleTheaterFullscreen } from "../../lib/theaterPlayer.js";
 import {
   clampSubtitleDelay,
@@ -936,7 +937,8 @@ export default function LivePlayer({
     const video = videoRef.current;
     if (!video || status === "loading" || status === "error") return;
     bumpOsd();
-    if (!video.paused) return;
+    // A bumper or hold card has no picture to start.
+    if (!mediaSrc || !video.paused) return;
     hlsRef.current?.startLoad?.();
     clearStallSignals();
     const next = await tryPlayLiveVideo(video);
@@ -951,19 +953,7 @@ export default function LivePlayer({
   // Headphones, media keys and the lock screen pause a video on their own unless
   // the page answers for them.
   useEffect(() => {
-    const target = navigator.mediaSession;
-    if (!target?.setActionHandler) return undefined;
-    const set = (handler: (() => void) | null) => {
-      for (const action of ["play", "pause"] as const) {
-        try {
-          target.setActionHandler(action, handler);
-        } catch {
-          // This browser does not offer that action.
-        }
-      }
-    };
-    set(() => void startIfStoppedRef.current());
-    return () => set(null);
+    return holdLiveMediaSession(navigator.mediaSession as never, () => void startIfStoppedRef.current());
   }, []);
 
   function onKeyDown(event: any) {

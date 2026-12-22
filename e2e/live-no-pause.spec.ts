@@ -107,3 +107,35 @@ test("a tap still starts a picture the system stopped", async ({ page }) => {
   );
   await expect.poll(() => paused(page)).toBe(false);
 });
+
+test("a key on a hold card shows no Tap to play", async ({ page }) => {
+  resetMockCertifications();
+  await mockCuratorApis(page);
+  await mockFeatures(page, {
+    live_channels_enabled: true,
+    live_channels_ready: true,
+    user: { id: "owner-1", display_name: "Owner", role: "owner" },
+  });
+  await mockLiveChannelsHousehold(page, { enabled: true, ready: true });
+  await page.route("**/api/live-channels/tune", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        ok: true,
+        is_flex: true,
+        stream_url: "",
+        offset_ms: 0,
+        remaining_ms: 60_000,
+      }),
+    }),
+  );
+  await page.goto("/live?mode=watch");
+  const player = page.getByTestId("live-player");
+  await expect(player).toBeVisible();
+  await controlsFaded(page);
+  await player.press("k");
+  await expect(player).not.toHaveAttribute("data-osd", "hidden");
+  await page.waitForTimeout(500);
+  await expect(page.getByTestId("live-player-tap")).toHaveCount(0);
+});
