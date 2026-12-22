@@ -119,6 +119,8 @@ class NativePlayService:
         self._contexts: dict[str, _Context] = {}
         self._pause_copies: set[str] = set()
         self._lock = threading.RLock()
+        # Saving a position: a progress report never writes after its session's stop.
+        self._position_lock = threading.Lock()
         if prewarmer is None:
             from projectionist.playback.prewarm import Prewarmer
 
@@ -571,16 +573,17 @@ class NativePlayService:
         if state in {"playing", "paused"} and session.state != "stopped":
             session.state = state
         self.runtime.touch(session)
-        if not self.store.save(session, reopen=False):
-            # The player left while this report was on its way; the stop had the last position.
-            return {"ok": True, "session_id": session.id, "plan": "", "reason": ""}
-        backend = self.runtime.backend(session)
-        note = getattr(backend, "note_position", None)
-        if callable(note):
-            note(session.position_ms)
-        update_local_view_offset(
-            self._db(), session.rating_key, session.position_ms, int(duration_ms or session.duration_ms or 0), user_id=session.user_id
-        )
+        with self._position_lock:
+            if not self.store.save(session, reopen=False):
+                # The session is over; its stop had the last position.
+                return {"ok": True, "session_id": session.id, "plan": "", "reason": ""}
+            backend = self.runtime.backend(session)
+            note = getattr(backend, "note_position", None)
+            if callable(note):
+                note(session.position_ms)
+            update_local_view_offset(
+                self._db(), session.rating_key, session.position_ms, int(duration_ms or session.duration_ms or 0), user_id=session.user_id
+            )
         if background is not None:
             background.add_task(self._report_to_plex, session, state, session.position_ms, int(duration_ms or 0))
         step = session.step
@@ -589,6 +592,8 @@ class NativePlayService:
     def _report_to_plex(self, session: PlaybackSession, state: str, time_ms: int, duration_ms: int) -> None:
         """Plex keeps watched state: a Plex run reports through its own session, others as the engine does."""
         try:
+            if state != "stopped" and self.store.load(session.id).state == "stopped":
+                return
             backend = self.runtime.backend(session)
             library = getattr(backend, "library", None)
             if library is not None:
@@ -673,9 +678,10 @@ class NativePlayService:
             library.view_offset_ms = session.position_ms
         step = session.step
         self.runtime.stop(session)
-        update_local_view_offset(
-            self._db(), session.rating_key, session.position_ms, int(session.duration_ms or 0), user_id=session.user_id
-        )
+        with self._position_lock:
+            update_local_view_offset(
+                self._db(), session.rating_key, session.position_ms, int(session.duration_ms or 0), user_id=session.user_id
+            )
         self._emit(session, "stop", path=step.kind if step else "", position_ms=session.position_ms)
         if library is None and background is not None:
             background.add_task(self._report_to_plex, session, "stopped", session.position_ms, 0)

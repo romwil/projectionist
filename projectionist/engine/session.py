@@ -151,6 +151,8 @@ class EngineSession:
     last_activity_at: float = 0.0
     # When the last Plex timeline went out (engine plays report to Plex themselves).
     plex_reported_at: float = 0.0
+    # Set by the stop route: a progress report still on its way changes nothing.
+    closed: bool = False
     # Internal state for in-session quality switching and multi-audio (never emitted in public()).
     probe: Optional[ProbeResult] = field(default=None, repr=False)
     profile: Optional[DeviceProfile] = field(default=None, repr=False)

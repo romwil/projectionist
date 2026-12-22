@@ -338,6 +338,42 @@ class SwitchOnTests(_Base):
                 self.assertEqual((stored.state, stored.position_ms), ("stopped", 92_000))
                 self.assertEqual([call.kwargs["state"] for call in to_plex.call_args_list], ["stopped"])
 
+    def test_a_progress_report_after_the_stop_changes_nothing(self) -> None:
+        for when in ("loaded before the stop", "arrives after the stop", "stop lands before the Plex report"):
+            with self.subTest(when=when):
+                service = self.install_service()
+                sid = self.open_native().json()["session_id"]
+                load, report = service.load_owned, service._report_to_plex
+
+                def stop(service=service, load=load, report=report, sid=sid):
+                    service.load_owned, service._report_to_plex = load, report
+                    self.client.post(f"/api/playback/sessions/{sid}/stop", json={"time_ms": 92_000})
+
+                def load_then_stop(*args, load=load, stop=stop):
+                    session = load(*args)
+                    stop()
+                    return session
+
+                def stop_then_report(*args, report=report, stop=stop):
+                    stop()
+                    report(*args)
+
+                with patch("projectionist.engine.plex_report.report_engine_progress_to_plex") as to_plex, patch(
+                    "projectionist.library.playback.update_local_view_offset"
+                ) as saved:
+                    if when.startswith("loaded"):
+                        service.load_owned = load_then_stop
+                    elif when.startswith("arrives"):
+                        stop()
+                    else:
+                        service._report_to_plex = stop_then_report
+                    late = self.client.post(f"/api/playback/sessions/{sid}/progress", json={"time_ms": 90_000})
+                self.assertEqual(late.status_code, 200, late.text)
+                stored = service.store.load(sid)
+                self.assertEqual((stored.state, stored.position_ms), ("stopped", 92_000))
+                self.assertEqual(saved.call_args.args[2], 92_000)
+                self.assertEqual([call.kwargs["state"] for call in to_plex.call_args_list], ["stopped"])
+
     def _with_folder(self, service, session_id: str) -> Path:
         run = service.session_root(session_id) / "runs" / "file-001"
         run.mkdir(parents=True, exist_ok=True)

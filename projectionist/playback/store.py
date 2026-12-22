@@ -30,8 +30,8 @@ class SessionStore:
         self._db = db
 
     def save(self, session: PlaybackSession, *, reopen: bool = True) -> bool:
-        """Write the session. With ``reopen=False`` a row stopped since it was loaded
-        stays as it is, and the answer is False."""
+        """Write the session. With ``reopen=False`` a stopped row stays as it is, and
+        the answer is False."""
         row = session.to_row()
         with self._db.connect() as conn:
             written = conn.execute(
@@ -41,7 +41,7 @@ class SessionStore:
                 "ON CONFLICT(id) DO UPDATE SET position_ms=excluded.position_ms, "
                 "state=excluded.state, data_json=excluded.data_json, "
                 "last_seen_at=excluded.last_seen_at, profile_id=excluded.profile_id"
-                + ("" if reopen else " WHERE playback_sessions.state != 'stopped' OR excluded.state = 'stopped'"),
+                + ("" if reopen else " WHERE playback_sessions.state != 'stopped'"),
                 (
                     row["id"],
                     row["user_id"],

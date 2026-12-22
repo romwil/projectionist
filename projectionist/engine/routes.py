@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import os
 import subprocess
+import threading
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -567,8 +568,14 @@ def read_playback_session(
     return _session_body(session, user, handoff=handoff)
 
 
+# Saving a position: a progress report never writes after its session's stop.
+_POSITION_LOCK = threading.Lock()
+
+
 def _report_to_plex(session: Any, *, state: str, time_ms: int, duration_ms: int) -> None:
     """Engine plays have no Plex session: send Plex the timeline so it keeps watch state."""
+    if session.closed and state != "stopped":
+        return
     from projectionist.engine.plex_report import report_engine_progress_to_plex
 
     try:
@@ -612,21 +619,23 @@ def playback_session_progress(
         session = get_engine_session(session_id, user_id=str(getattr(user, "id", "") or ""))
     except PlaybackError as error:
         raise HTTPException(status_code=error.status_code, detail=error.message) from error
-    note_playback_progress(session, int(payload.time_ms))
-    update_local_view_offset(
-        _db(),
-        session.rating_key,
-        int(payload.time_ms),
-        int(payload.duration_ms),
-        user_id=str(getattr(user, "id", "") or "") or session.user_id,
-    )
-    background_tasks.add_task(
-        _report_to_plex,
-        session,
-        state=payload.state,
-        time_ms=int(payload.time_ms),
-        duration_ms=int(payload.duration_ms),
-    )
+    with _POSITION_LOCK:
+        if not session.closed:
+            note_playback_progress(session, int(payload.time_ms))
+            update_local_view_offset(
+                _db(),
+                session.rating_key,
+                int(payload.time_ms),
+                int(payload.duration_ms),
+                user_id=str(getattr(user, "id", "") or "") or session.user_id,
+            )
+            background_tasks.add_task(
+                _report_to_plex,
+                session,
+                state=payload.state,
+                time_ms=int(payload.time_ms),
+                duration_ms=int(payload.duration_ms),
+            )
     return {
         "ok": True,
         "session_id": session.session_id,
@@ -751,15 +760,17 @@ def close_playback_session(
             getattr(session, "plan", ""),
             reason,
         )
-    if body and body.time_ms is not None:
-        note_playback_progress(session, body.time_ms)
-        update_local_view_offset(
-            _db(),
-            session.rating_key,
-            body.time_ms,
-            body.duration_ms or int(getattr(session, "duration_ms", 0) or 0),
-            user_id=str(getattr(user, "id", "") or "") or session.user_id,
-        )
+    with _POSITION_LOCK:
+        session.closed = True
+        if body and body.time_ms is not None:
+            note_playback_progress(session, body.time_ms)
+            update_local_view_offset(
+                _db(),
+                session.rating_key,
+                body.time_ms,
+                body.duration_ms or int(getattr(session, "duration_ms", 0) or 0),
+                user_id=str(getattr(user, "id", "") or "") or session.user_id,
+            )
     _stop_library_fallback(session, user)
     stopped_offset_ms = int(session.view_offset_ms or 0)
     # Tear down ffmpeg and drop session ownership BEFORE contacting Plex so a slow
