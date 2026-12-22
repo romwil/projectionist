@@ -253,6 +253,11 @@ async function attachControllableVideo(
         },
       });
       video.dispatchEvent(new Event("timeupdate"));
+      // A playing video reports its time several times a second; do the same, so a
+      // player that is still mounting catches the next one.
+      const ticking = video as HTMLVideoElement & { __ticker?: number };
+      window.clearInterval(ticking.__ticker);
+      ticking.__ticker = window.setInterval(() => video.dispatchEvent(new Event("timeupdate")), 250);
       if (startPlaying) {
         video.dispatchEvent(new Event("playing"));
       }
