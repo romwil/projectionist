@@ -4,7 +4,7 @@
 
 ## [1.59.1] — 2026-12-22
 
-Native Play fixes from its first days in use. Native Play is on only when `features.native_play` is on; with it off, nothing changes.
+Native Play fixes from its first days in use, and Live no longer pauses when you touch it. The Native Play fixes matter only with `features.native_play` on; the Live fix is for everyone.
 
 ### Highlights
 
