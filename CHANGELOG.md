@@ -2,6 +2,41 @@
 
 ## [Unreleased]
 
+## [1.59.3] — 2026-12-22
+
+Live opens cleanly, shows the right captions and no longer competes with itself for an antenna tuner. Overnight copies now sit beside the original file.
+
+### Highlights
+
+- **Live opens with "Tuning in".** You no longer see an off-the-air notice while the guide loads. That page now appears only when Live really is off.
+- **The right captions in Live.** Live could show captions from the film that had just ended. They now belong to what's on screen.
+- **Changing channel takes one try.** An antenna channel could say both tuners were in use when it was already on. It now joins the channel that's running.
+- **Copies live next to your movies.** Copies made overnight are saved beside the original, so there's no copy folder to set up.
+
+### Changed
+
+- **Opening Live shows "Tuning in"** while the guide loads. "Not on the air yet" appears only once the server has said Live is off.
+- **Overnight copies are saved beside the original**, as `.projectionist` files, the same way next-episode copies are. **Admin → Household playback** has a **Make copies overnight** switch, off by default. Both kinds share one disk budget; overnight copies use up to 90% of it and never delete another copy to fit, unless you asked for that title.
+- `GET /api/playback/copies` returns `overnight` in place of `output_dir`, `used_bytes` counts every copy, and `beside.copies[]` rows say whether a copy is `encoded`. `PUT` takes `overnight` and `budget_gib`.
+
+### Removed
+
+- The copy folder setting (`engine.copy_output_dir`). If you had set one, overnight copies are off until you turn on the new switch. Files in the old folder are no longer used and can be deleted.
+
+### Fixed
+
+- **Live could show another film's captions.** The captions request read a saved On Now list, which could still name the programme that had just ended, and its captions then ran over the next one. It now reads the schedule, as tuning does. The player also checks that the captions belong to the title on screen.
+- **"Both antenna tuners are in use" for a channel that was already on.** Two requests for one antenna channel at the same moment each went for a tuner, and one could be refused because of the other. The second now waits and joins the first.
+- Changing channel in Live tuned the new channel, then the old one, then the new one again. It now tunes once.
+- A saved On Now list moves on when its programme ends, so On Now rows no longer name something that is over.
+- A guide that fails to load says so and offers **Try again**. It used to look as if Live wasn't set up.
+- Starting something that has to be converted now stops an overnight encode instead of waiting for it. Anything else plays alongside it; the encode runs at idle priority.
+- One title that can't be copied no longer holds up the rest of the overnight queue, and it gets another try the next night.
+
+### Verification
+
+- Overlapping requests for one antenna channel, including when the first one fails; channel changes counted in a real browser; captions checked against the title on air; a real overnight encode saved beside its source.
+
 ## [1.59.2] — 2026-12-22
 
 Two Native Play fixes found while checking 1.59.1, which this release replaces. They matter only with `features.native_play` on.
@@ -4673,7 +4708,6 @@ Live Channels Repair hardening on top of 1.29.28: timeout-tolerant Tunarr DVR de
 - Focused remap/attach/repair suites — passed.
 - `pytest tests/test_version.py` — lockstep **1.29.29**.
 
-
 ## [1.29.28] — 2026-07-31
 
 Projectionist `/live` actually plays and shows real guide titles: nested Tunarr program parsing, root-relative HLS rewrite, and flex “Up next” placeholders that prefer the next real show.
@@ -4724,7 +4758,6 @@ Live Channels Plex remap honesty: force HDHR scan, Mapped N/N or hard error, and
 - `cd frontend && npm run lint` — 0 errors (pre-existing warnings OK).
 - `cd frontend && npm run build` — passed.
 - `pytest tests/test_version.py` — lockstep **1.29.27**.
-
 
 ## [1.29.26] — 2026-07-31
 
@@ -4881,7 +4914,6 @@ Live Channels: turn off Tunarr libraries that sit outside Projectionist’s conf
 - `.venv/bin/python -m pytest tests/` — 1536 passed, 6 skipped; coverage **76.6%** (≥74%).
 - Focused ContinuityFillerTests for skip + disable unconfigured sections — passed.
 - `pytest tests/test_version.py` — lockstep **1.29.21**.
-
 
 ## [1.29.20] — 2026-07-30
 

@@ -17,7 +17,7 @@ const PROFILE_HASHES: Record<string, string> = {
   "playability-report": `${HOUSEHOLD_PLAYBACK_PATH}#playability`,
   copies: `${HOUSEHOLD_PLAYBACK_PATH}#copies`,
   "copies-ahead": `${HOUSEHOLD_PLAYBACK_PATH}#copies`,
-  "copies-folder": `${HOUSEHOLD_PLAYBACK_PATH}#copies`,
+  "copies-overnight": `${HOUSEHOLD_PLAYBACK_PATH}#copies`,
   "copies-budget": `${HOUSEHOLD_PLAYBACK_PATH}#copies`,
 };
 

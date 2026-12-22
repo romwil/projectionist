@@ -1,6 +1,6 @@
 # Screenshot baseline
 
-A picture of every screen in the UI redo inventory (`docs/roadmap/inbox/2026-11-30-ui-redo-foundations.md`, Parts 2 and 3), so each redo pull request shows exactly what it changed, and the token pass can prove it changed nothing.
+A picture of every screen in the UI redo inventory (`docs/roadmap/accepted/2026-11-30-ui-redo-foundations.md`, Parts 2 and 3), so each redo pull request shows exactly what it changed, and the token pass can prove it changed nothing.
 
 - Compare: `npm run test:visual`
 - Refresh after an intended change: `npm run test:visual:update`, then commit the images in the private store.

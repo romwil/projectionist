@@ -1289,6 +1289,19 @@ html:has([data-theater-mode="true"]) #root {
   text-align: center;
   text-wrap: balance;
 }
+.tuning-interstitial-title {
+  display: block;
+  font-size: 1.5em;
+  font-weight: 700;
+}
+/* The whole Live page while its guide loads: over the header and guide, under dialogs. */
+.live-page:has(> .live-tuning-in) {
+  position: relative;
+}
+.tuning-interstitial.live-tuning-in {
+  z-index: 20;
+  overflow: hidden;
+}
 
 /* Host preroll bumper overlay.
  * Below .theater-osd (z-index 5) so a frozen first frame cannot trap Ch± / keys.

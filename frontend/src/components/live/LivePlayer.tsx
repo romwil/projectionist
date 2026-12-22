@@ -23,6 +23,7 @@ import {
   flexSlateCopy,
   liveCaptionAiringKey,
   liveCaptionsDefaultTrack,
+  liveCaptionsMatchAiring,
   liveFlexHoldMs,
   livePadHandoff,
   liveHlsErrorPolicy,
@@ -58,6 +59,9 @@ import PrerollStage from "../theater/PrerollStage";
 import SubtitleOverlay from "../theater/SubtitleOverlay";
 import SubtitlePicker from "../theater/SubtitlePicker";
 import useSubtitleCues from "../theater/useSubtitleCues.js";
+
+/** Between captions requests when the answer is for another title. */
+const CAPTION_RETRY_MS = 3000;
 
 /**
  * Fullscreen-capable HLS player with cable-box OSD + subtitle picker.
@@ -198,7 +202,8 @@ export default function LivePlayer({
     flexExpiredRetriesRef.current = 0;
     lastFlexEdgeRef.current = "";
   }
-  const nowPlexKey = osd?.plexRatingKey || channel?.now?.plex_rating_key || "";
+  // Once the schedule names what's on, an older `channel.now` must not fill in for a missing key.
+  const nowPlexKey = osd?.plexRatingKey || (osd?.title ? "" : channel?.now?.plex_rating_key) || "";
   const ccAiringKey = liveCaptionAiringKey(channelId, nowPlexKey, channel?.now?.start);
   const ccAiringKeyRef = useRef(ccAiringKey);
   ccAiringKeyRef.current = ccAiringKey;
@@ -405,10 +410,21 @@ export default function LivePlayer({
     }
     let cancelled = false;
     setCcDownloadNote("");
+    setPlexCc(null); // the last title's captions go at once, not after the retries
     (async () => {
       try {
-        const listed = await getLiveChannelSubtitles(channelId);
+        let listed = await getLiveChannelSubtitles(channelId);
+        // Another title's captions are worse than none: ask again, then go without.
+        for (let tries = 0; !cancelled && tries < 3 && !liveCaptionsMatchAiring(listed, nowPlexKey); tries += 1) {
+          await new Promise((resolve) => window.setTimeout(resolve, CAPTION_RETRY_MS));
+          if (cancelled) return;
+          listed = await getLiveChannelSubtitles(channelId);
+        }
         if (cancelled) return;
+        if (!liveCaptionsMatchAiring(listed, nowPlexKey)) {
+          setPlexCc(null);
+          return;
+        }
         const first = mergeLiveCcTracks([], listed);
         let downloaded = null;
         if (first.needsFetch && listed?.can_download && !listed?.is_flex) {

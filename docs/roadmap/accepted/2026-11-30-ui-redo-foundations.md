@@ -159,3 +159,10 @@ Add a Playwright project (next to `playwright.playback.config.ts`) that captures
 - with the existing API mocks (`e2e/fixtures/api-mocks.ts`).
 
 Commit the images under `e2e/visual/baseline/`. Each redo PR then diffs against them, and the token pass must diff to zero.
+
+---
+## Processing note (agent, 2026-12-22)
+- Created: none. The redo shipped for everyone in 1.50.0, and the token pass finished with Brand v2 in 1.51.0 (EXP-001).
+- Updated: EXP-001, EXP-002, EXP-003, EXP-007, EXP-012.
+- Outbox: none.
+- Needs the person: nothing.

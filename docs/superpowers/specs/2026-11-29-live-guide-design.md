@@ -1,7 +1,7 @@
 # Live Guide redesign — design
 
 **Status:** proposed · **Date:** 2026-11-29 · **Area:** web app, `/live`
-**Companion drop:** `docs/roadmap/inbox/2026-11-29-live-guide.md`
+**Companion drop:** `docs/roadmap/accepted/2026-11-29-live-guide.md`
 
 ## Why
 

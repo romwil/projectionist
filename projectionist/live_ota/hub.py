@@ -421,6 +421,8 @@ class StreamHub:
         self._lock = threading.RLock()
         self._streams: Dict[str, LiveStream] = {}
         self._by_channel: Dict[str, str] = {}
+        # Channels whose first viewer is opening a tuner; others wait and join that stream.
+        self._opening: Dict[str, threading.Event] = {}
         # PSIP idle sweep: tuner_id -> cancel event. A viewer's tune always wins.
         self._sweeps: Dict[str, threading.Event] = {}
         self._reaper: Optional[threading.Thread] = None
@@ -566,30 +568,22 @@ class StreamHub:
         if quality not in QUALITIES:
             quality = "high"
         candidates = list(candidates)
-        with self._lock:
-            quality, stepped = self._pick_quality(quality, remote=remote, user_id=user_id)
-            stream = self._live_stream_for(channel_id)
-            if stream is None and self.encoder_count() >= self.limits.max_encoders:
-                raise StreamsBusy(
-                    "Antenna TV is already running as many streams as this server allows.",
-                    on_now=self.channels_on(),
-                )
-            options = [] if stream is not None else self._usable(candidates)
-        joined = stream is not None
-        if stream is None:
-            if self.cancel_sweeps():
-                # The sweep's read closes within one chunk; the 805 retry covers the overlap.
-                logger.info("live_ota: PSIP sweep stopped for a viewer")
-            # The device connect happens outside the lock so other viewers' fetches never wait on it.
-            candidate, reader = self._connect(options, has_candidates=bool(candidates))
+        while True:
             with self._lock:
-                stream = self._live_stream_for(channel_id)
-                if stream is not None:
-                    reader.close()  # someone else tuned it meanwhile; join theirs
-                    joined = True
-                else:
-                    stream = self._register(channel_id, candidate, reader)
-                    stream.candidates = candidates
+                opening = self._opening.get(channel_id)
+                if opening is None:
+                    self._opening[channel_id] = threading.Event()
+                    break
+            # A second read of the same channel would take another tuner, or be told
+            # "tuners busy" about its own channel.
+            opening.wait()
+        try:
+            stream, quality, stepped, joined = self._join_or_open(
+                channel_id, candidates, user_id=user_id, quality=quality, remote=remote
+            )
+        finally:
+            with self._lock:
+                self._opening.pop(channel_id).set()
         with self._lock:
             if quality not in stream.encoders:
                 if self.encoder_count() >= self.limits.max_encoders:
@@ -618,6 +612,42 @@ class StreamHub:
             user_id,
         )
         return TuneTicket(stream.id, token, quality, joined, remote, stream.tuner_id, stepped)
+
+    def _join_or_open(
+        self,
+        channel_id: str,
+        candidates: List[TunerCandidate],
+        *,
+        user_id: str,
+        quality: str,
+        remote: bool,
+    ) -> tuple[LiveStream, str, bool, bool]:
+        """The channel's stream, opening a tuner if none is on: (stream, quality, stepped down, joined)."""
+        with self._lock:
+            quality, stepped = self._pick_quality(quality, remote=remote, user_id=user_id)
+            stream = self._live_stream_for(channel_id)
+            if stream is None and self.encoder_count() >= self.limits.max_encoders:
+                raise StreamsBusy(
+                    "Antenna TV is already running as many streams as this server allows.",
+                    on_now=self.channels_on(),
+                )
+            options = [] if stream is not None else self._usable(candidates)
+        joined = stream is not None
+        if stream is None:
+            if self.cancel_sweeps():
+                # The sweep's read closes within one chunk; the 805 retry covers the overlap.
+                logger.info("live_ota: PSIP sweep stopped for a viewer")
+            # The device connect happens outside the lock so other viewers' fetches never wait on it.
+            candidate, reader = self._connect(options, has_candidates=bool(candidates))
+            with self._lock:
+                stream = self._live_stream_for(channel_id)
+                if stream is not None:
+                    reader.close()  # someone else tuned it meanwhile; join theirs
+                    joined = True
+                else:
+                    stream = self._register(channel_id, candidate, reader)
+                    stream.candidates = candidates
+        return stream, quality, stepped, joined
 
     def _live_stream_for(self, channel_id: str) -> Optional[LiveStream]:
         stream_id = self._by_channel.get(channel_id)

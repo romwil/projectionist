@@ -206,6 +206,23 @@ test.describe("Live · Antenna (mocked)", () => {
     if (process.env.ANTENNA_SHOTS) await page.screenshot({ path: `${process.env.ANTENNA_SHOTS}/busy.png` });
   });
 
+  test("changing channel tunes once, and never back to the old channel", async ({ page }) => {
+    await mockGuide(page, MIXED);
+    const tuned: string[] = [];
+    await page.route("**/api/live-channels/tune", async (route: Route) => {
+      tuned.push(String(route.request().postDataJSON()?.channel_id));
+      await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+    });
+    await page.goto("/live?channel=ch-2&mode=watch");
+    await expect.poll(() => tuned).toEqual(["ch-2"]);
+    tuned.length = 0;
+    await page.getByTestId("live-osd-ch-down").click();
+    await expect(page).not.toHaveURL(/channel=ch-2(&|$)/);
+    await page.waitForTimeout(1000);
+    expect(tuned).toHaveLength(1);
+    expect(tuned[0]).not.toBe("ch-2");
+  });
+
   test("leaving the page gives the tuner back (pagehide)", async ({ page }) => {
     const ch = antenna(6, 1, "WBBB");
     await mockGuide(page, [...MIXED, ch]);

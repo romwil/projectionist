@@ -1827,7 +1827,7 @@ def live_channels_channel_subtitles_endpoint(
     user=Depends(get_current_user_dep),
 ) -> Dict[str, Any]:
     """Richer `/live` CC metadata for the now-playing airing (Plex tracks when mapped)."""
-    from projectionist.live_channels.guide_cache import get_on_now_snapshot
+    from projectionist.live_channels.guide import build_on_now_snapshot
     from projectionist.library.subtitles import live_subtitles_payload
     from projectionist.youth.rating_gate import resolve_youth_max_rating, youth_gate_active
 
@@ -1848,7 +1848,9 @@ def live_channels_channel_subtitles_endpoint(
     youth_ceiling = None
     if youth_gate_active(user):
         youth_ceiling = resolve_youth_max_rating(settings)
-    snap = get_on_now_snapshot(settings, youth_max_rating=youth_ceiling, db=_db())
+    # Read the schedule, like tune does. A saved on-now list can name the programme
+    # that just ended, and its captions would play over the next one.
+    snap = build_on_now_snapshot(settings, youth_max_rating=youth_ceiling)
     channel = next(
         (c for c in snap.get("channels") or [] if str(c.get("id")) == cid),
         None,

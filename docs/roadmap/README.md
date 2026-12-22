@@ -6,22 +6,31 @@ The single list of planned platform work for the next era of Projectionist: our 
 
 Status values: `proposed` · `accepted` · `in progress` · `shipped (x.y.z)` · `done` · `parked` · `declined`.
 
+## Where it stands (2026-12-22)
+
+Checked against the code on `main` at 1.59.0. Statuses below name the release that carried the work.
+
+| Series | Shipped | Still open |
+|--------|---------|------------|
+| **ENG** playback engine | Every tier from direct play to a capped software transcode, copies, trickplay, preroll warm start | Native Play phase 2 onward (ENG-016), picture captions (ENG-005), hardware encode (ENG-006), Live on the engine (ENG-009), Jellyfin (ENG-010) |
+| **SES** shared sessions | All nine | Nothing |
+| **TML** timeline | Schema and dialogue import (TML-001, TML-002) | Nothing calls the import yet, so the tables stay empty. TML-003 through TML-008 |
+| **TRK** tracks | Nothing | All ten, after the timeline |
+| **NAT** client contract | NAT-001 through NAT-004 | Device wording (NAT-005), push (NAT-006) |
+| **EXP** experience | Everything except the four items at right | Design gallery (EXP-011), owner RSS (EXP-017), where to watch (EXP-023), Trakt (EXP-024) |
+| **SEC** front door | SEC-017 through SEC-027, SEC-037 through SEC-040 | Container hardening (SEC-035), identity (SEC-028 through SEC-034), the app door (SEC-036), and the two test sets that wait on them |
+| **PRD** community launch | The first-run wizard screens | The rest of PRD-026, PRD-027, PRD-028 |
+
 ## Sequencing
 
-Three lanes run at the same time. The engine lane is the playback tiers, then Jellyfin (ENG-010). ENG-010 follows ENG-012, ENG-013, ENG-005, and ENG-014, includes the Jellyfin side of the source-transcode tier (ENG-013), and comes before any public community launch. Native clients run in their own repository, in parallel. This board does not record their screens or plans. The server-for-sessions lane is SES-001 through SES-009, then the timeline (TML), then tracks (TRK). NAT items thread through as each capability ships. The public community launch is the last milestone and has no date. Its install template, hardware passthrough docs, first-run onboarding, privacy statement, and security review are written when that work starts.
-
-The numbered list is the subject order inside that plan.
-
-1. **ENG** — the playback engine. Shipped through ENG-007 and ENG-004, including text captions extracted ahead of play. The web profile comes from the browser's own codec checks. ENG-011, the library playability report, is done. ENG-012 serves an audio-only transcode: the video is copied and the audio is encoded for the device. ENG-013 asks the media source to transcode a picture the device cannot play, and records why. The member still plays on that source's existing path. ENG-014 makes compatible copies inside the owner's disk budget. Next, not started: ENG-005, then ENG-010. ENG-006 stays waiting. ENG-015 prepares the film while the preroll plays. The server session and the web hand-off are on main (pull request 298, `54649269`). They are not in production 1.45.5. The playability report now names the codecs in the video-transcode bucket for each device. Level stays blank until the listing or ffprobe confirms it. HDR comes from Plex's stored media analysis when that database is available: HDR10 and HLG stay distinct, and a missing transfer stays blank. Watch count and file size come from Plex metadata, which is enough to rank a copy ahead of time. ENG-006 is not started. Engine sessions are opt-in (`engine_opt_in`). Play through Projectionist stays off until an owner turns it on
-2. **SES** — shared sessions (extends the pairing and throw work), SES-001 through SES-009, in the sessions lane. Signed-in clients learn the home and away addresses (`household_addresses`). Rooms (`rooms`) are the named screens, without what is playing. A session (`session_object`) has an owner, a screen, a position, and a level. The live channel (`shared_sessions`) authorizes commands and stamps them with server time. Joining (`session_join`) is a code on the screen or the starter's approval. A Youth member asks first (`youth_join`); approval tightens the room, and push waits. A device in the session can read a caption feed (`session_captions`). The starter can move the same session to another screen (`session_handoff`). A media file can be fingerprinted (`timeline_files`), and dialogue can be imported from the subtitle cache (`timeline_dialogue`). The web client lists rooms, starts a film with Play in…, and follows that session as a remote (SES-008, pull request 311, `b2d3b226`). That is on main and not in production 1.45.5.
-3. **TML** — the timeline layer, after the session items
-4. **TRK** — tracks: Moments, Booth Notes, Class / Study, after the timeline
-5. **NAT** — the client contract, threaded through the lanes as each capability ships
-6. **EXP** — experience convergence (parallel). Lane B’s next item is **EXP-001** (design tokens). EXP-013, EXP-004, EXP-005, EXP-006, EXP-014, EXP-015, EXP-016, EXP-019, and EXP-020 are done. EXP-019 is the installable web app (pull request 309, `a0d72b62`; the image serves the shell in pull request 334, `89fc56c8`). EXP-020 is holiday shelves (section 1 in pull request 317; sections 2 and 3 in pull request 326, `a452fb37`). EXP-017 (owner RSS for local headlines) is proposed and later. UV index and air quality on the weather boards are hooks and wait for the person. EXP-018 is the warm-up lines file, the step names, and the web screen, on main (pull request 298, `54649269`). The slowed fixture is still ahead. Push waits. None of this is in production 1.45.5. EXP-021, recommendation reasons with no raw plot phrase, is the small priority for the next playback release. EXP-022, the weekly letter, follows that release. EXP-023, where to watch, starts when the front-door lane finishes.
-7. **SEC** — the public front door, continued from the review series at the next free numbers (SEC-017 onward). SEC-017 through SEC-027 are on main. Checked 2026-11-26: trusted `CF-Connecting-IP` is done (SEC-017, pull request 319, `fa442d2f`). These gates stay. They are the community baseline and defense in depth. Cloudflare Access on the public hostname stays on permanently. There is no Access-removal item. Edge rules are a written plan and are not applied here. Next, in order: container hardening (SEC-035), identity items 1–3 (SEC-028, SEC-029, SEC-030), the app door (SEC-036), then built-in passkeys and TOTP (SEC-031) and the rest of identity. Each identity pull request waits for an approval comment before it merges. The pentest items (SEC-037 through SEC-042) do not run against production.
-8. **Community launch** — still last, still no date, and still after Jellyfin (ENG-010). PRD-026, PRD-027, and PRD-028 are the setup, Doctor, and remote-access guide. They start after SEC-035 and SEC-036. They are not this run.
-
-**Before the next production rollout.** Two defects from QA 1.41.1 are recorded below. They are not new capability items. The database-file fix lands before production moves. The Safari stall is investigated before any further playlist change. This record does not edit `docs/RELEASE.md`; the fix lane adds the empty-database check to that file’s pre-rollout checklist.
+1. **ENG** — Native Play (ENG-016) is the playback path. Phases 0 and 1 shipped in 1.55.0 and 1.58.2, behind `features.native_play` (off by default). 1.59.0 added the decode-error handoff, next-episode pre-warm, and copies beside the original. Next is phase 2: a keyframe index, a short first segment, and a transcode scheduler. ENG-005 and ENG-006 follow it. ENG-010 comes before any public community launch and includes the Jellyfin side of the source-transcode tier (ENG-013).
+2. **SES** — finished. Clients read `rooms`, `session_object`, `shared_sessions`, `session_join`, `youth_join`, `session_captions`, and `session_handoff`. The Youth join push waits for NAT-006.
+3. **TML** — the next step is wiring dialogue import to the titles people play, then TML-005 and TML-006. The Watch player can already ask the curator with a playhead (1.49.0). It does not yet read the dialogue.
+4. **TRK** — after TML-005. A household ceiling on LLM spend (PERF-011) comes first.
+5. **NAT** — threaded through as each capability ships. Native clients run in their own repository. This board does not record their screens or plans.
+6. **EXP** — EXP-023 is the next member-facing item. UV index and air quality on the weather boards stay hooks and wait for the person.
+7. **SEC** — in order: container hardening (SEC-035), identity (SEC-028, SEC-029, SEC-030), the app door (SEC-036), then passkeys (SEC-031) and the rest of identity. Pull requests 342 (SEC-035) and 345 (SEC-028) have been open since 2026-11-26 and need a rebase. Each identity pull request waits for an approval comment before it merges. Cloudflare Access on the public hostname stays on permanently. Edge rules are a written plan and are not applied here. The pentest items do not run against production.
+8. **Community launch** — last, with no date, after Jellyfin (ENG-010). PRD-026, PRD-027, and PRD-028 follow SEC-035 and SEC-036.
 
 ## Board
 
@@ -32,16 +41,17 @@ The numbered list is the subject order inside that plan.
 | ENG-003 | Session API with device profiles; VOD fMP4 HLS remux | done | [PLAYBACK_ENGINE](../PLAYBACK_ENGINE.md#roadmap-items) |
 | ENG-004 | WebVTT caption renditions (household cache first). Text captions are extracted ahead of play. Picture captions stay on the Plex path | done | [PLAYBACK_ENGINE](../PLAYBACK_ENGINE.md#roadmap-items) |
 | ENG-005 | Image-caption OCR job | proposed | [PLAYBACK_ENGINE](../PLAYBACK_ENGINE.md#roadmap-items) |
-| ENG-006 | Own video transcode: software 1080p H.264 above a benchmark, plus VAAPI/NVENC. The report names the codecs that would need it and can rank a copy ahead of time. This stays waiting | accepted | [PLAYBACK_ENGINE](../PLAYBACK_ENGINE.md#roadmap-items) |
+| ENG-006 | Own video transcode. A bounded software 1080p H.264 transcode (never 4K or HDR) shipped in 1.58.2 inside Native Play. Hardware encode (VAAPI, Quick Sync, NVENC) and the startup benchmark are ahead | in progress | [PLAYBACK_ENGINE](../PLAYBACK_ENGINE.md#roadmap-items) |
 | ENG-007 | Web player on engine sessions, behind an off-by-default setting. The profile comes from the browser's codec checks | done | [PLAYBACK_ENGINE](../PLAYBACK_ENGINE.md#roadmap-items) |
-| ENG-008 | Scrub thumbnails | proposed | [PLAYBACK_ENGINE](../PLAYBACK_ENGINE.md#roadmap-items) |
+| ENG-008 | Scrub thumbnails (trickplay), from the media source’s index files or an idle sprite job | shipped (1.49.0) | [PLAYBACK_ENGINE](../PLAYBACK_ENGINE.md#roadmap-items) |
 | ENG-009 | Live Channels on engine sessions (ARCH-007 facade; PRD-007 freeze lifted) | proposed | [PLAYBACK_ENGINE](../PLAYBACK_ENGINE.md#roadmap-items) |
 | ENG-010 | Jellyfin media source | proposed | [PLAYBACK_ENGINE](../PLAYBACK_ENGINE.md#roadmap-items) |
 | ENG-011 | Library playability report for each device profile | done | [PLAYBACK_ENGINE](../PLAYBACK_ENGINE.md#library-playability-report) |
 | ENG-012 | Audio-only transcode tier | done | [PLAYBACK_ENGINE](../PLAYBACK_ENGINE.md#roadmap-items) |
 | ENG-013 | Source-transcode tier. A picture the device cannot play is asked of the media source, with a reason. Members see the same playback | done | [PLAYBACK_ENGINE](../PLAYBACK_ENGINE.md#roadmap-items) |
-| ENG-014 | Pre-optimized versions inside a disk budget. The owner chooses a folder outside the Plex libraries. The job starts with titles above 1080p, then the most-watched, until the disk budget. One encode at a time, from 1:00 a.m. to 6:00 a.m. A ready copy plays as direct or remux | done | [PLAYBACK_ENGINE](../PLAYBACK_ENGINE.md#roadmap-items) |
-| ENG-015 | Prepare the film while the preroll plays. The server starts the film session at Play, records `ready_at_handoff`, and moves to the library path if the engine stops during the bumper. The web hand-off is on main (pull request 298, `54649269`). Not in production 1.45.5 | done | [PLAYBACK_ENGINE](../PLAYBACK_ENGINE.md#prepare-the-film-during-the-preroll) |
+| ENG-014 | Pre-optimized versions inside a disk budget, saved beside the original as a `.projectionist` file. The owner turns the overnight job on. Titles above 1080p first, then the most-watched. One encode at a time, from 1:00 a.m. to 6:00 a.m. A ready copy plays as direct or remux | done | [PLAYBACK_ENGINE](../PLAYBACK_ENGINE.md#roadmap-items) |
+| ENG-015 | Prepare the film while the preroll plays. The server starts the film session at Play, records `ready_at_handoff`, and moves to the library path if the engine stops during the bumper | shipped (1.46.0) | [PLAYBACK_ENGINE](../PLAYBACK_ENGINE.md#prepare-the-film-during-the-preroll) |
+| ENG-016 | Native Play: one playback session with file, copy, and media-server backends behind it, for every client. Off by default (`features.native_play`). Phase 0, measurement (1.55.0). Phase 1, server and web (1.58.2). Decode-error handoff, next-episode pre-warm, and copies beside the original (1.59.0). Ahead: keyframe index, short first segment, transcode scheduler, copy ordering, on by default | in progress | [PLAYBACK_ENGINE](../PLAYBACK_ENGINE.md#roadmap-items) |
 | SES-001 | Device credentials for every handheld sign-in path (same work as NAT-002) | done | [SHARED_SESSIONS](../SHARED_SESSIONS.md#roadmap-items) |
 | SES-002 | Rooms registry + visibility | done | [SHARED_SESSIONS](../SHARED_SESSIONS.md#rooms) |
 | SES-003 | Session object (owner, screen, position, level) | done | [SHARED_SESSIONS](../SHARED_SESSIONS.md#roadmap-items) |
@@ -49,14 +59,14 @@ The numbered list is the subject order inside that plan.
 | SES-005 | Join flow + guest permissions | done | [SHARED_SESSIONS](../SHARED_SESSIONS.md#roadmap-items) |
 | SES-006 | Handheld captions | done | [SHARED_SESSIONS](../SHARED_SESSIONS.md#roadmap-items) |
 | SES-007 | Handoff between screens | done | [SHARED_SESSIONS](../SHARED_SESSIONS.md#roadmap-items) |
-| SES-008 | Web client as a second screen. Settings → Rooms, Play in…, and the live-channel remote are on main (pull request 311, `b2d3b226`). The remote reads a playing engine session (pull request 335, `e0d8d6bb`). Not in production 1.45.5 | done | [SHARED_SESSIONS](../SHARED_SESSIONS.md#roadmap-items) |
+| SES-008 | Web client as a second screen: Settings → Rooms, Play in…, the live-channel remote, and the phone Remote (1.49.0) | shipped (1.46.0) | [SHARED_SESSIONS](../SHARED_SESSIONS.md#roadmap-items) |
 | SES-009 | Youth join approval tightens the session ceiling | done | [SHARED_SESSIONS](../SHARED_SESSIONS.md#privacy-and-youth) |
 | TML-001 | Timeline schema + file fingerprinting | done | [TIMELINE](../TIMELINE.md#roadmap-items) |
-| TML-002 | Dialogue import from the household subtitle cache | done | [TIMELINE](../TIMELINE.md#roadmap-items) |
+| TML-002 | Dialogue import from the household subtitle cache. The route works, but nothing calls it on its own yet | done | [TIMELINE](../TIMELINE.md#roadmap-items) |
 | TML-003 | Scene / shot detection job | proposed | [TIMELINE](../TIMELINE.md#roadmap-items) |
 | TML-004 | Speaker hints | proposed | [TIMELINE](../TIMELINE.md#roadmap-items) |
 | TML-005 | `timeline_context` agent tool + spoiler guard | proposed | [TIMELINE](../TIMELINE.md#roadmap-items) |
-| TML-006 | Chat turns carry session context | proposed | [TIMELINE](../TIMELINE.md#roadmap-items) |
+| TML-006 | Chat turns carry session context. The Watch player already sends the title and playhead (1.49.0). Shared sessions and the dialogue around that moment are ahead | proposed | [TIMELINE](../TIMELINE.md#roadmap-items) |
 | TML-007 | Series index across episodes | proposed | [TIMELINE](../TIMELINE.md#roadmap-items) |
 | TML-008 | Owner timeline coverage view | proposed | [TIMELINE](../TIMELINE.md#roadmap-items) |
 | TRK-001 | Track + cue schema, storage, validation | proposed | [TRACKS](../TRACKS.md#roadmap-items) |
@@ -73,31 +83,31 @@ The numbered list is the subject order inside that plan.
 | NAT-002 | Handheld device credentials for every web sign-in path | done | [NATIVE_CLIENTS](../NATIVE_CLIENTS.md#roadmap-items) |
 | NAT-003 | OpenAPI snapshot + client route tags + CI drift check | done | [NATIVE_CLIENTS](../NATIVE_CLIENTS.md#roadmap-items) |
 | NAT-004 | Response fixtures | done | [NATIVE_CLIENTS](../NATIVE_CLIENTS.md#roadmap-items) |
-| NAT-005 | Settings → Devices + device kind on claim/list | proposed | [NATIVE_CLIENTS](../NATIVE_CLIENTS.md#roadmap-items) |
+| NAT-005 | Settings → Devices + device kind on claim/list. The kind is stored. The page still speaks only of Apple TV | in progress | [NATIVE_CLIENTS](../NATIVE_CLIENTS.md#roadmap-items) |
 | NAT-006 | Content-free push, including security approvals | accepted | [NATIVE_CLIENTS](../NATIVE_CLIENTS.md#roadmap-items) |
-| EXP-001 | Design tokens as source of truth | proposed | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
-| EXP-002 | One navigation model | proposed | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
-| EXP-003 | Explore, cinema-first | proposed | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
+| EXP-001 | Design tokens as source of truth (web and email) | shipped (1.51.0) | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
+| EXP-002 | One navigation model | shipped (1.50.0) | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
+| EXP-003 | Explore, cinema-first | shipped (1.50.0) | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
 | EXP-004 | Voice pass on *why* sentences | done | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
 | EXP-005 | Member-vocabulary sweep | done | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
 | EXP-006 | Art never looks broken | done | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
-| EXP-007 | Search for watching, not managing | proposed | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
-| EXP-008 | Live guide polish (absorbed into Live Guide redesign) | accepted | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
-| EXP-009 | Inbox as letters | proposed | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
-| EXP-010 | Chat, quieter | proposed | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
+| EXP-007 | Search for watching, not managing | shipped (1.50.0) | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
+| EXP-008 | Live guide polish (part of the Live Guide redesign) | shipped (1.49.0) | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
+| EXP-009 | Inbox as letters. It became the bell panel: For you and Activity | shipped (1.49.0) | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
+| EXP-010 | Chat, quieter | shipped (1.49.0) | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
 | EXP-011 | Design gallery | proposed | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
-| EXP-012 | Title detail keeps navigation | proposed | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
+| EXP-012 | Title detail keeps navigation | shipped (1.50.0) | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
 | EXP-013 | Explore is the default home | done | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
 | EXP-014 | Weather boards on the web, every width. UV and air quality are hooks | done | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
 | EXP-015 | Weather headline controls, including Youth. Local headlines stay a news search | done | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
 | EXP-016 | Poster depth on the web: light, edge, generated placeholders | done | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
 | EXP-017 | Optional owner RSS for local weather headlines | proposed | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
-| EXP-018 | Warm-up lines, step names, and the web screen are on main (pull request 298, `54649269`). Humor stays On. The slowed fixture is still ahead. Not in production 1.45.5 | accepted | [EXPERIENCE](../EXPERIENCE.md#warm-up-screen) |
-| EXP-019 | Installable web app. Manifest, shell worker, quiet install, media keys, shortcuts. On main (pull request 309, `a0d72b62`). The image serves the shell (pull request 334, `89fc56c8`). Push waits. Not in production 1.45.5 | done | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
-| EXP-020 | Holiday shelves: theme, roles, grounded notes, owner preview, one admin page. Capability `holiday_shelves`. Section 1 is pull request 317. Sections 2 and 3 are pull request 326, `a452fb37`. Not in production 1.45.5 | done | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
-| EXP-021 | Recommendation reasons use a ranked link. Raw plot phrases never become a sentence. Priority for the next playback release | accepted | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
-| EXP-022 | A weekly letter with inline posters. Follows the playback release that includes EXP-021 | accepted | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
-| EXP-023 | Where to watch, from TMDB providers, with JustWatch attribution. Starts when the front-door lane finishes | accepted | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
+| EXP-018 | Warm-up lines, step names, and the web screen | shipped (1.46.0) | [EXPERIENCE](../EXPERIENCE.md#warm-up-screen) |
+| EXP-019 | Installable web app: manifest, shell worker, quiet install, media keys, shortcuts. Push waits on NAT-006 | shipped (1.46.2) | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
+| EXP-020 | Holiday shelves: theme, roles, grounded notes, owner preview, one admin page. Capability `holiday_shelves` | shipped (1.46.2) | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
+| EXP-021 | Recommendation reasons use a ranked link. Raw plot phrases never become a sentence | shipped (1.46.4) | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
+| EXP-022 | A weekly letter with inline posters | shipped (1.48.0) | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
+| EXP-023 | Where to watch, from TMDB providers, with JustWatch attribution. Not started | accepted | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
 | EXP-024 | Optional Trakt history. Not now | proposed | [EXPERIENCE](../EXPERIENCE.md#roadmap-items) |
 | SEC-017 | Use the tunnel client address for rate limits | done | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-018 | Throttle sign-in failures per account | done | [SECURITY](../SECURITY.md#roadmap-items) |
@@ -110,34 +120,51 @@ The numbered list is the subject order inside that plan.
 | SEC-025 | Notice a new sign-in | done | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-026 | Review the public handshake | done | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-027 | Give engine media tokens a lifetime. Pull request 333, `4c6a21ed` | done | [SECURITY](../SECURITY.md#roadmap-items) |
-| SEC-028 | Remove the Plex-token sign-in | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
+| SEC-028 | Remove the Plex-token sign-in. The route and the field are still on `main`. Pull request 345 is open | in progress | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-029 | Linked accounts on the person, and the move off the Plex columns | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-030 | Pick a media-server user on the invite, then three onboarding steps | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
-| SEC-031 | Built-in passkeys and TOTP, in an isolated module. No companion container | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
+| SEC-031 | Built-in passkeys, in an isolated module. No companion container. TOTP and recovery codes already shipped with SEC-019 | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-032 | Plex sign-in is an owner option, off by default | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-033 | Ask existing members to add a passkey or a password | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-034 | The login page and anonymous features list only the enabled methods | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
-| SEC-035 | Harden the container and maintain the Unraid template. Access stays on | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
+| SEC-035 | Harden the container and maintain the Unraid template. No Docker socket, with a CI check, shipped in 1.46.4. Read-only libraries and dropped privileges are in pull request 342, still open. Access stays on | in progress | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-036 | Two doors: an app door for bearer clients, plus QR and Bonjour | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
-| SEC-037 | CI security scanners, failing on high or critical fixable issues | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
-| SEC-038 | A generated authorization matrix for every route and role | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
-| SEC-039 | Checklist cases for metadata, tokens, proxy trust, and SSRF | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
-| SEC-040 | Attacker-box skeleton and rules of engagement. It does not run yet | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
+| SEC-037 | CI security scanners, failing on high or critical fixable issues. `npm audit` covers production dependencies only | shipped (1.46.4) | [SECURITY](../SECURITY.md#roadmap-items) |
+| SEC-038 | A generated authorization matrix for every route and role | shipped (1.46.4) | [SECURITY](../SECURITY.md#roadmap-items) |
+| SEC-039 | Checklist cases for metadata, tokens, proxy trust, and SSRF. A DNS answer that changes at connect time is still an open limit | shipped (1.46.4) | [SECURITY](../SECURITY.md#roadmap-items) |
+| SEC-040 | Attacker-box skeleton and rules of engagement. It does not run yet | shipped (1.46.4) | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-041 | App-door cases, once that door exists | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-042 | Passkey ceremony tests, after built-in passkeys have merged | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
-| PRD-026 | First-run setup and the install paths. After two doors and container hardening | accepted | [PRODUCT](../PRODUCT.md#community-launch) |
+| PRD-026 | First-run setup and the install paths. The wizard screens shipped in 1.49.0. The install guide, path map, and remote-access choice are ahead | in progress | [PRODUCT](../PRODUCT.md#community-launch) |
 | PRD-027 | Doctor, the owner console, and a member diagnostic report | accepted | [PRODUCT](../PRODUCT.md#community-launch) |
 | PRD-028 | Guided remote access, a confirm-first Cloudflare assistant, and a test from outside | accepted | [PRODUCT](../PRODUCT.md#community-launch) |
 
+## Shipped without an item ID
+
+Work that was planned in its own spec and never had a row above.
+
+| What | Release |
+|------|---------|
+| Live Guide redesign and native Live administration | 1.47.0 |
+| Per-member Continue Watching, resume, and next episode. Subtitle timing and matching. The owner’s clips between Live programs | 1.48.0 |
+| Watch player: subtitle source and timing, Skip intro, autoplay choices, audio tracks, quality, Ask the curator, end card | 1.49.0 |
+| Admin, Settings, sign-in, and setup rebuilt | 1.49.0 – 1.49.1 |
+| New-episode arrivals from four sources, and Year in review | 1.49.1 |
+| The redesigned web app for everyone. The classic screens are gone | 1.50.0 |
+| Brand v2 across web and email | 1.51.0 |
+| Live Antenna: over-the-air channels from a network tuner, guide providers, ratings, tuner health | 1.52.2 – 1.53.0 |
+| Courses, and the full quality ladder in Watch | 1.54.0 |
+| Live Studio: the schedule engine, Channel Studio, Curator-programmed channels, station IDs and breaks | 1.55.0 – 1.57.0 |
+
 ## Known defects (not roadmap items)
 
-Bugs stay off the item list. Both of these shipped in 1.41.2.
+Bugs stay off the item list.
 
 | Defect | Status | Owning doc |
 |--------|--------|------------|
 | An empty or invalid `projectionist.db` hides the real database and can stop startup. Skip that file, log the skip, and refuse to start when two real databases are present. Do not delete or overwrite anything automatically | Shipped in 1.41.2. The pre-rollout check is in `docs/RELEASE.md` | [DATA_MODEL](../DATA_MODEL.md#which-database-file-opens) |
 | Safari on the Plex path stops after one burst (QA 1.41.1). `BANDWIDTH` is the measured peak plus 10 percent. `AVERAGE-BANDWIDTH` is the container average | Shipped in 1.41.2. A 15-minute Safari watch is still the proof the stall is gone | [PLAYBACK_ENGINE](../PLAYBACK_ENGINE.md#known-defect-safari-stops-after-one-burst-qa-1411) |
-| QA 1.42.0: a device credential opened an engine session, then the header-free playlist returned 401 because the household gate ignored the path token. The preroll played. The film did not | Fixed on main. Not in the 1.42.0 image. Clients must send `engine_opt_in` | [PLAYBACK_ENGINE](../PLAYBACK_ENGINE.md#playlist-401-on-a-device-credential-2026-11-21) |
+| QA 1.42.0: a device credential opened an engine session, then the header-free playlist returned 401 because the household gate ignored the path token. The preroll played. The film did not | Fixed after 1.42.0. Clients must send `engine_opt_in` | [PLAYBACK_ENGINE](../PLAYBACK_ENGINE.md#playlist-401-on-a-device-credential-2026-11-21) |
 
 SES-001 and NAT-002 describe the same work from two sides; build them as one change.
 
@@ -201,6 +228,9 @@ SES-001 and NAT-002 describe the same work from two sides; build them as one cha
 | 2026-11-26 | **Cloudflare Access stays on the public hostname permanently.** The ten gates and the media-token lifetime stay on main as the community baseline and as defense in depth. There is no Access-removal item. Trusted `CF-Connecting-IP` is done (SEC-017, pull request 319, `fa442d2f`): that header is the client only when the direct peer is on the trusted-proxy list |
 | 2026-11-26 | **Passkeys are built in.** `py_webauthn` for passkeys and `pyotp` for TOTP, in an isolated identity module (SEC-031). No Pocket ID companion, and no `id.<your-domain>`. Generic OIDC stays. The order is SEC-028, SEC-029, SEC-030, then the app door (SEC-036) after container hardening (SEC-035), then SEC-031, SEC-032, SEC-033, and SEC-034. Each identity pull request waits for an explicit approval comment before it merges |
 | 2026-11-26 | **Recommendation reasons are the priority for the next playback release** (EXP-021). A shared plot phrase never becomes a sentence. The weekly letter (EXP-022) follows that release. Where to watch (EXP-023) starts when the front-door lane finishes. Setup, Doctor, and guided remote access (PRD-026, PRD-027, PRD-028) are the community-launch track, after two doors and container hardening, and are not this run |
+| 2026-12-16 | **Native Play is one playback session with backends behind it** (ENG-016). The media server becomes one backend, not a second path. Copies made ahead of time are the main tool, and the software transcode stays capped |
+| 2026-12-22 | **The board was checked against the code at 1.59.0.** Items that shipped between 1.46.0 and 1.59.0 now say so. Older entries in this log keep their original wording, including “not in production” notes that no longer hold |
+| 2026-12-22 | **Copies live beside the original, never in a separate folder** (ENG-014). The copy folder setting is removed. A switch, off by default, starts the overnight job. This replaces the 2026-11-22 folder decision |
 
 ## Superseded review rows (carry-forward)
 

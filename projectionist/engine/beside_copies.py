@@ -1,10 +1,12 @@
-"""Copies kept beside their original (Native Play).
+"""Copies kept beside their original.
 
 A copy is one visible file next to its original, with the same name and a
 ``.projectionist`` extension (``Show - S01E01 - Title.projectionist``), so
 anyone browsing the drive sees what it is, which app made it and how big it is.
-Inside it is a normal MP4: the video copied as it is, the audio in a format
-every client plays. Renaming it to ``.mp4`` plays it anywhere.
+Inside it is a normal MP4, and renaming it to ``.mp4`` plays it anywhere. Two
+things make them: the next-episode pre-warm (video copied as it is, audio in a
+format every client plays) and the overnight pass (``engine.copies``: a 1080p
+H.264 encode of a title some screens can't decode).
 
 Media servers only scan known video extensions, so none list it; the folder's
 ``.plexignore`` also gets a ``*.projectionist`` line (added to an existing file,
@@ -13,7 +15,8 @@ never replacing it, and taken out again once the folder has no copies left).
 Notes live under ``DATA_DIR/engine/beside-copies/<rating_key>.json``: where the
 copy is, what it holds, and the original's size and modified time. When the
 original changes or goes away, the copy is deleted. Copies count against the
-owner's copy budget; the least recently played go first when room is needed.
+owner's copy budget. When room is needed the least recently played go first,
+and an overnight encode, which takes hours to remake, goes after the others.
 """
 
 from __future__ import annotations
@@ -39,6 +42,8 @@ IGNORE_LINES = ("*.projectionist", "*.projectionist.part")
 # Audio an MP4 carries and the planner can pass through untouched.
 _MP4_AUDIO = {"aac", "ac3", "eac3", "mp3", "alac", "flac", "opus"}
 _LOCK = threading.RLock()
+# Copies being made now, and the space each may need: partial file -> bytes.
+_MAKING: dict[Path, int] = {}
 
 Runner = Callable[[list[str], Path], str]
 
@@ -116,23 +121,42 @@ def audio_plan(stream: Optional[MediaStream], plan: str) -> tuple[str, int]:
     return "aac", min(channels, 2)
 
 
+def encoded_size(video: MediaStream) -> tuple[int, int]:
+    """The picture size of an encode: the original's, held inside 1920x1080, even."""
+    width, height = int(video.width or 0), int(video.height or 0)
+    if width <= 0 or height <= 0:
+        return 0, 0
+    ratio = min(1.0, 1920 / width, 1080 / height)
+    return max(2, int(width * ratio / 2) * 2), max(2, int(height * ratio / 2) * 2)
+
+
 def ffmpeg_args(
     source: Path,
     destination: Path,
     *,
     video: MediaStream,
+    encode: bool = False,
     audio: Optional[MediaStream],
     audio_mode: str,
     audio_channels: int,
 ) -> list[str]:
-    """Video copied as it is; audio copied or made AAC; one MP4 file, fast start."""
+    """One MP4 file, fast start. Video copied, or made 1080p H.264 when ``encode``."""
     argv = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", str(source)]
     argv += ["-map", f"0:{int(video.index)}"]
     if audio is not None and audio_mode != "none":
         argv += ["-map", f"0:{int(audio.index)}"]
-    argv += ["-c:v", "copy"]
-    if str(video.codec or "").lower() in {"hevc", "h265"}:
-        argv += ["-tag:v", "hvc1"]
+    if encode:
+        # ffmpeg measures the picture itself: a rotated one has its sides swapped by now.
+        argv += [
+            "-vf",
+            "scale=w='min(1920,iw)':h='min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
+        ]
+        argv += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20"]
+        argv += ["-profile:v", "high", "-pix_fmt", "yuv420p"]
+    else:
+        argv += ["-c:v", "copy"]
+        if str(video.codec or "").lower() in {"hevc", "h265"}:
+            argv += ["-tag:v", "hvc1"]
     if audio is not None and audio_mode == "copy":
         argv += ["-c:a", "copy"]
     elif audio is not None and audio_mode == "aac":
@@ -163,35 +187,48 @@ def make_copy(
     budget_bytes: int,
     runner: Runner,
     now: Callable[[], float] = time.time,
+    evict: str = "any",
 ) -> str:
-    """Make one copy beside ``source``. Returns ready, made, budget, skipped or failed."""
+    """Make one copy beside ``source``. Returns ready, made, budget, skipped or failed.
+
+    ``plan`` ``"transcode"`` encodes the picture to 1080p H.264 with AAC stereo.
+    Any other plan copies the picture. An encode takes the place of a copy that kept
+    the original's picture. ``evict`` is passed to ``make_room``.
+    """
     key = _valid_key(rating_key)
     source = Path(source)
     with _LOCK:
-        if ready_asset(data_dir, key, touch=False) is not None:
+        if is_ready(data_dir, key, encoded=plan == "transcode"):
             return "ready"
+        part = part_path_for(source)
+        if part in _MAKING:
+            return "failed"  # the same file is being copied right now
         stamp = _source_stamp(source)
         video = next((s for s in probe.streams if s.codec_type == "video"), None)
         if stamp is None or video is None:
             return "skipped"
-        if not make_room(data_dir, stamp[0], budget_bytes):
+        if not make_room(data_dir, stamp[0], budget_bytes, evict=evict):
             return "budget"
         final = copy_path_for(source)
-        part = part_path_for(source)
         try:
             ensure_plexignore(source.parent)
         except OSError as error:
             logger.info("copy for %s: the folder is not writable (%s)", key, error)
             return "skipped"
+        _MAKING[part] = stamp[0]
     audio = _pick_audio(probe)
-    mode, channels = audio_plan(audio, plan)
-    command = ffmpeg_args(source, part, video=video, audio=audio, audio_mode=mode, audio_channels=channels)
+    encode = plan == "transcode"
+    mode, channels = audio_plan(audio, "audio" if encode else plan)
+    command = ffmpeg_args(
+        source, part, video=video, encode=encode, audio=audio, audio_mode=mode, audio_channels=channels
+    )
     try:
         outcome = runner(command, part)
     except Exception as error:  # noqa: BLE001 - a failed copy only means no copy
         logger.info("copy for %s failed: %s", key, error)
         outcome = "failed"
     with _LOCK:
+        _MAKING.pop(part, None)
         if outcome != "complete" or not part.is_file() or part.stat().st_size <= 0:
             part.unlink(missing_ok=True)
             release_plexignore(source.parent)
@@ -210,7 +247,24 @@ def make_copy(
                 default=True,
                 title=audio.title,
             )
-        copy_video = MediaStream(**{**asdict(video), "index": 0, "default": True})
+        if encode:
+            width, height = encoded_size(video)
+            copy_video = MediaStream(
+                index=0,
+                codec_type="video",
+                codec="h264",
+                profile="High",
+                level="41",
+                width=width,
+                height=height,
+                frame_rate=video.frame_rate,
+                bit_depth=8,
+                pix_fmt="yuv420p",
+                hdr_known=True,
+                default=True,
+            )
+        else:
+            copy_video = MediaStream(**{**asdict(video), "index": 0, "default": True})
         _write_note(
             _note_path(data_dir, key),
             {
@@ -223,11 +277,19 @@ def make_copy(
                 "video": asdict(copy_video),
                 "audio": asdict(copy_audio) if copy_audio is not None else None,
                 "source_audio_index": int(audio.index) if audio is not None else None,
+                "encoded": encode,
                 "made_at": float(now()),
                 "last_used_at": float(now()),
             },
         )
         return "made"
+
+
+def is_ready(data_dir: Path, rating_key: str, *, encoded: bool = False) -> bool:
+    """Whether a copy is there. ``encoded`` asks for one with a 1080p H.264 picture."""
+    if ready_asset(data_dir, rating_key, touch=False) is None:
+        return False
+    return not encoded or bool((_read_note(_note_path(data_dir, rating_key)) or {}).get("encoded"))
 
 
 def ready_asset(data_dir: Path, rating_key: str, *, touch: bool = True) -> Optional[MediaAsset]:
@@ -320,6 +382,7 @@ def list_copies(data_dir: Path) -> list[dict[str, Any]]:
                 "rating_key": str(note.get("rating_key") or path.stem),
                 "file_name": final.name,
                 "size_bytes": int(size),
+                "encoded": bool(note.get("encoded")),
                 "made_at": float(note.get("made_at") or 0),
                 "last_used_at": float(note.get("last_used_at") or 0),
             }
@@ -331,15 +394,26 @@ def used_bytes(data_dir: Path) -> int:
     return sum(int(row["size_bytes"]) for row in list_copies(data_dir))
 
 
-def make_room(data_dir: Path, needed_bytes: int, budget_bytes: int) -> bool:
-    """Delete least-recently-played copies until ``needed_bytes`` fits the budget."""
+def make_room(data_dir: Path, needed_bytes: int, budget_bytes: int, *, evict: str = "any") -> bool:
+    """Whether ``needed_bytes`` fits the budget, deleting copies when allowed.
+
+    ``evict`` is ``"any"`` (quick copies first, then encodes, each least recently
+    played first), ``"quick"`` (never an encode) or ``"none"``.
+    """
     budget = max(0, int(budget_bytes or 0))
     needed = max(0, int(needed_bytes or 0))
     if needed > budget:
         return False
     with _LOCK:
-        rows = sorted(list_copies(data_dir), key=lambda row: row["last_used_at"])
-        used = sum(int(row["size_bytes"]) for row in rows)
+        rows = list_copies(data_dir)
+        used = sum(int(row["size_bytes"]) for row in rows) + sum(_MAKING.values())
+        if evict == "none":
+            rows = []
+        elif evict == "quick":
+            rows = [row for row in rows if not row["encoded"]]
+        rows.sort(key=lambda row: (row["encoded"], row["last_used_at"]))
+        if used - sum(int(row["size_bytes"]) for row in rows) + needed > budget:
+            return False  # nothing we may delete makes enough room, so delete nothing
         while rows and used + needed > budget:
             oldest = rows.pop(0)
             remove(data_dir, oldest["rating_key"])
