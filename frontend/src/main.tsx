@@ -27,6 +27,9 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
 // pick up the new build (guarded so a real outage can't loop).
 const CHUNK_RELOAD_KEY = "projectionist:chunk-reload-at";
 window.addEventListener("vite:preloadError", (event) => {
+  // Offline, a reload would swap the app for the browser's own error page.
+  // lazyPage waits for the connection instead.
+  if (navigator.onLine === false) return;
   const last = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) || 0);
   if (Date.now() - last < 30_000) return;
   sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));

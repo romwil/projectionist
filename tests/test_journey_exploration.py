@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import unittest
 
-from tests.test_api_contract import ApiContractTests
+from tests.api_contract_base import ApiContractCase
 
 
-class JourneyExplorationApiTests(ApiContractTests):
+class JourneyExplorationApiTests(ApiContractCase):
     def test_journey_exploration_shape(self) -> None:
         resp = self.client.get("/api/journey/exploration")
         self.assertEqual(resp.status_code, 200)

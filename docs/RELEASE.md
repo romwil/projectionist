@@ -40,20 +40,15 @@ protect `main` before the next release PR:
 2. Enable **Require a pull request before merging** and **Require status checks
    to pass before merging**; enable **Require branches to be up to date before
    merging**.
-3. Select the active workflow checks from `.github/workflows/ci.yml`,
-   `.github/workflows/lint.yml`, and `.github/workflows/security.yml`:
-   - `Runtime dependency lock`
-   - `Frontend build, unit tests and contracts`
-   - `Backend tests (1/4)` through `Backend tests (4/4)` and `Backend coverage (74% floor)`
-   - `Browser tests (1/2)` and `Browser tests (2/2)`
-   - `Health stays under 0.5s`
-   - `Playback fixtures` (runs on playback-touching PRs)
-   - `Backend (ruff + mypy)` and `Frontend (eslint + prettier)`
-   - `Public tree`, `No Docker socket`, `gitleaks`, `pip-audit and npm audit`, and `semgrep`
+3. Select two checks:
+   - `All checks passed` (`.github/workflows/ci.yml`): passes only when every CI
+     and lint job in that run passed. New jobs go in its `needs` list, so this
+     setting does not change when jobs are added, renamed or re-sharded.
+   - `Public tree` (`.github/workflows/security.yml`).
 4. Leave administrators subject to the rule; do not allow force pushes or
    deletions.
 
-Docs-only pull requests skip the heavy `ci.yml` and `lint.yml` jobs automatically while still running `security.yml` (`Public tree`, `No Docker socket`, `gitleaks`, `pip-audit and npm audit`, `semgrep`).
+Docs-only pull requests skip the test and lint jobs; `All checks passed` still reports, so they can merge. `security.yml` always runs (`Public tree`, `No Docker socket`, `gitleaks`, `pip-audit and npm audit`, `semgrep`).
 
 Equivalent API call (run by that administrator with a `repo`-scoped `gh`
 login) sets `required_status_checks.contexts` to the checks above alongside `enforce_admins: true`, `allow_force_pushes: false`, `allow_deletions: false`, and `required_conversation_resolution: true`.

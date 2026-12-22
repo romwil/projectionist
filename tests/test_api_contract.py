@@ -6,34 +6,14 @@ import importlib
 import os
 import tempfile
 import unittest
-from pathlib import Path
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
+from tests.api_contract_base import ApiContractCase
 
-class ApiContractTests(unittest.TestCase):
-    def setUp(self) -> None:
-        self._tmpdir = tempfile.TemporaryDirectory()
-        os.environ["DATA_DIR"] = self._tmpdir.name
-        os.environ["PROJECTIONIST_SKIP_DOTENV"] = "1"
-        os.environ["LLM_PROVIDER"] = "ollama"
-        import projectionist.web.jobs as jobs
 
-        jobs._manager = None
-        import projectionist.web.app as app_mod
-
-        importlib.reload(app_mod)
-        self.client = TestClient(app_mod.app)
-
-    def tearDown(self) -> None:
-        import projectionist.web.jobs as jobs
-
-        jobs._manager = None
-        os.environ.pop("PROJECTIONIST_SKIP_DOTENV", None)
-        os.environ.pop("LLM_PROVIDER", None)
-        self._tmpdir.cleanup()
-
+class ApiContractTests(ApiContractCase):
     def test_health_includes_version(self) -> None:
         resp = self.client.get("/api/health")
         self.assertEqual(resp.status_code, 200)
