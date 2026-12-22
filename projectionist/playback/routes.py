@@ -771,6 +771,9 @@ class NativePlayService:
             captions=context.captions,
             measured_peak_bps=measured_peak_bps(run) if run is not None else 0,
         )
+        if step is not None and step.kind == "plex":
+            # Plex decides what it sends; the file's own codecs may be wrong, so name none.
+            renditions.video_codec = ""
         self.runtime.touch(session)
         self.store.save(session)
         return compose_master(session, renditions)

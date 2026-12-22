@@ -151,7 +151,9 @@ def _clamp_level(codec: str, raw: str) -> str:
     ceiling = _MAX_LEVEL.get(codec, value)
     if value <= 0:
         raise ProfileError(f"Unknown level {raw!r} for {codec}")
-    return f"{min(value, ceiling):g}"
+    text = f"{min(value, ceiling):g}"
+    # Keep the ".0": an AV1 level without a dot means ffprobe's index, not a level.
+    return text if "." in text else f"{text}.0"
 
 
 def _validate(profile: DeviceProfile, client: str) -> DeviceProfile:
