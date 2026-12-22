@@ -587,9 +587,9 @@ export default function ChatFullPage() {
               New conversation
             </button>
             <Link to={librarySavedPath()} className="cf-saved-link" data-testid="chat-saved-link">
-              <span className="material-symbols-outlined" aria-hidden="true">
-                bookmarks
-              </span>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+                <path d="M6 4h12v16l-6-4.5L6 20V4z" />
+              </svg>
               Saved
             </Link>
             <button

@@ -134,9 +134,10 @@
 .cf-saved-link {
   display: inline-flex;
   align-items: center;
+  flex: 0 0 auto;
   gap: 6px;
-  margin-top: 8px;
   color: inherit;
+  font-size: var(--text-sm);
   text-decoration: none;
   opacity: 0.8;
 }

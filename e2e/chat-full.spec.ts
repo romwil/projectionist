@@ -52,6 +52,7 @@ async function setupChatFullEnv(
   page: Page,
   options: {
     theme?: "lights_down" | "lights_up";
+    weekendReply?: string;
   } = {},
 ) {
   const { theme = "lights_down" } = options;
@@ -144,7 +145,7 @@ async function setupChatFullEnv(
         blocks: [
           {
             type: "text",
-            content: "Start with Harbor Express — upbeat, quick, and easy to drop into.",
+            content: options.weekendReply ?? "Start with Harbor Express — upbeat, quick, and easy to drop into.",
           },
         ],
       },
@@ -785,4 +786,38 @@ test.describe("Ask the curator, full page (chat-full)", () => {
       expect(violations, JSON.stringify(violations, null, 2)).toEqual([]);
     });
   }
+});
+
+for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]] as const) {
+  test(`${name}: long numbered lists keep every digit of their numbers`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const lines = (from: number, to: number) =>
+      Array.from({ length: to - from + 1 }, (_, i) => `${from + i}. Example ${from + i}`).join("\n");
+    await setupChatFullEnv(page, { weekendReply: `${lines(1, 100)}\n\n---\n\n${lines(101, 112)}` });
+    await page.goto("/chat?thread=thread-weekend");
+    const lists = page.locator(".cf-msg-md ol");
+    await expect(lists).toHaveCount(2);
+    // Room beside the list, against the width of its widest number.
+    const spare = await lists.evaluateAll((els) =>
+      els.map((el, i) => {
+        const style = getComputedStyle(el);
+        const ctx = document.createElement("canvas").getContext("2d")!;
+        ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        return parseFloat(style.paddingLeft) - ctx.measureText(i === 0 ? "100. " : "112. ").width;
+      }),
+    );
+    for (const room of spare) expect(room).toBeGreaterThanOrEqual(0);
+  });
+}
+
+test("the Saved link shows a drawn icon, not a letter", async ({ page }) => {
+  await page.setViewportSize(DESKTOP);
+  await setupChatFullEnv(page);
+  await page.goto("/chat");
+  const saved = page.getByTestId("chat-saved-link");
+  await expect(saved.locator("svg")).toBeVisible();
+  await expect(saved).toHaveText("Saved");
+  // One line each: the button and the link share the row.
+  const button = await page.getByTestId("chat-new-thread").evaluate((el) => el.scrollHeight <= el.clientHeight);
+  expect(button).toBe(true);
 });
