@@ -42,3 +42,9 @@ Each phase ships behind `features.live_ota_enabled` (default off) and ends at a 
 
 - Exact HDHomeRun model in the maintainer's rig and whether it is ATSC 3.0 capable.
 - Watch Together on antenna channels: v1 or later.
+
+---
+## Processing note (agent, 2026-12-22)
+- Created: none. All three phases shipped, in 1.52.2 and 1.53.0. The board lists them under Shipped without an item ID.
+- Outbox: none.
+- Needs the person: nothing for this filing. Watch Together on antenna channels stays open.
