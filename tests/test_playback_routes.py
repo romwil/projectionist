@@ -318,6 +318,26 @@ class SwitchOnTests(_Base):
         self.assertEqual(saved.call_args.args[2], 92_000)
         self.assertEqual(service.store.load(sid).position_ms, 92_000)
 
+    def test_a_report_still_running_when_the_stop_lands_does_not_reopen_the_session(self) -> None:
+        for name in ("progress", "ping"):
+            with self.subTest(name=name):
+                service = self.install_service()
+                sid = self.open_native().json()["session_id"]
+                touch = service.runtime.touch
+
+                def stop_lands_now(session, touch=touch, sid=sid, service=service):
+                    service.runtime.touch = touch
+                    self.client.post(f"/api/playback/sessions/{sid}/stop", json={"time_ms": 92_000})
+                    touch(session)
+
+                service.runtime.touch = stop_lands_now
+                with patch("projectionist.engine.plex_report.report_engine_progress_to_plex") as to_plex:
+                    late = self.client.post(f"/api/playback/sessions/{sid}/{name}", json={"time_ms": 90_000})
+                self.assertEqual(late.status_code, 200, late.text)
+                stored = service.store.load(sid)
+                self.assertEqual((stored.state, stored.position_ms), ("stopped", 92_000))
+                self.assertEqual([call.kwargs["state"] for call in to_plex.call_args_list], ["stopped"])
+
     def _with_folder(self, service, session_id: str) -> Path:
         run = service.session_root(session_id) / "runs" / "file-001"
         run.mkdir(parents=True, exist_ok=True)

@@ -2034,7 +2034,6 @@ def report_progress(
         int(session.duration_ms or 0),
         user_id=session.user_id,
     )
-    _put_session(session)
     return {"ok": True, "throttled": False}
 
 

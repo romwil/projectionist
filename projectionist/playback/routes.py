@@ -571,7 +571,9 @@ class NativePlayService:
         if state in {"playing", "paused"} and session.state != "stopped":
             session.state = state
         self.runtime.touch(session)
-        self.store.save(session)
+        if not self.store.save(session, reopen=False):
+            # The player left while this report was on its way; the stop had the last position.
+            return {"ok": True, "session_id": session.id, "plan": "", "reason": ""}
         backend = self.runtime.backend(session)
         note = getattr(backend, "note_position", None)
         if callable(note):
@@ -614,7 +616,8 @@ class NativePlayService:
 
     def ping(self, session: PlaybackSession) -> dict[str, Any]:
         self.runtime.touch(session)
-        self.store.save(session)
+        if not self.store.save(session, reopen=False):
+            return {"ok": True, "state": "stopped"}
         backend = self.runtime.backend(session)
         ping = getattr(backend, "ping", None)
         if callable(ping):
