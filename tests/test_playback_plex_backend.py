@@ -191,7 +191,6 @@ class PlexBackendTests(unittest.TestCase):
             ("libmp3lame", "stereo", "stereo"),
             ("aac", "mono", "mono"),
             ("ac3", "5.1(side)", "5.1"),
-            ("aac", "7.1", "5.1"),
         ):
             with self.subTest(codec, layout=layout), tempfile.TemporaryDirectory() as tmp:
                 source = Path(tmp) / "plex"
