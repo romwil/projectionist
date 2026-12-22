@@ -14,16 +14,16 @@ A version is **not released** until Docker Hub has `romwil/projectionist:X.Y.Z` 
 
 | Step | What | Gate |
 |------|------|------|
-| **0. Prepare** | Semver bump + CHANGELOG + tests on a **PR branch** (branch protection → no direct push to `main`) | CI green; versions lockstep |
-| **1. Hub** | `./scripts/docker-release.sh X.Y.Z` → `romwil/projectionist:{X.Y.Z,X.Y,latest}`; then push the listing: `docker pushrm romwil/projectionist --file docs/DOCKERHUB.md` | `docker buildx imagetools inspect romwil/projectionist:X.Y.Z` succeeds; **Hub description pushed** (Hub page matches `docs/DOCKERHUB.md`, no `curatorx` link) |
+| **Candidate** | From `main` with every change merged and CI green: `./scripts/docker-release.sh X.Y.Z-rc1`. Pull it onto QA `:8792` (Path B) and do the **full QA pass** there | Doctor, signed-in smoke, browser smoke and a try of what is new all pass. Otherwise fix on `main` and publish `-rc2` |
+| **0. Prepare** | Version bump + CHANGELOG + tests on a **PR branch** (branch protection → no direct push to `main`) | CI green; versions lockstep |
+| **1. Hub** | `./scripts/docker-release.sh X.Y.Z` → `romwil/projectionist:X.Y.Z` (`--move-pointers` moves `:X.Y` and `:latest` after QA or production); then push the listing: `docker pushrm romwil/projectionist --file docs/DOCKERHUB.md` | `docker buildx imagetools inspect romwil/projectionist:X.Y.Z` succeeds; **Hub description pushed** (Hub page matches `docs/DOCKERHUB.md`, no `curatorx` link) |
 | **2. GitHub** | Merge PR → `main`. `docker-release.sh` creates annotated tag `vX.Y.Z` after the changelog heading check, then `gh release create` | Tag + release match Hub version |
-| **3. CA proof** | On the maintainer host (or equivalent), **pull** that Hub tag onto QA / a disposable container — same path Unraid CA will use | Running image digest matches Hub; **not** a Path A host `docker build` |
+| **3. CA proof** | On the maintainer host (or equivalent), **pull** that Hub tag onto QA / a disposable container — same path Unraid CA will use. Doctor and smoke are enough when only version files and the changelog changed since the candidate; otherwise repeat the full QA pass | Running image digest matches Hub; **not** a Path A host `docker build` |
 | **4. Prod** | `ssh "$PROJECTIONIST_DEPLOY_HOST" 'cd /mnt/user/appdata/projectionist && ./rollout.sh X.Y.Z'` (pull-only; not Mac mount) | LAN `http://<host>:8788/api/health` + `/app/.build-info` show `X.Y.Z` |
-
-**Test a candidate first.** Before step 0, publish `./scripts/docker-release.sh X.Y.Z-rc1` from `main`, pull it onto QA `:8792` (Path B), and do the full QA pass there. If QA finds a problem, fix it on `main` and publish `-rc2`. Cut `X.Y.Z` once, when a candidate passes; if only the version files and changelog changed since that candidate, the final image needs just the doctor and smoke checks. Candidates never go to production and never move `:latest` or `:X.Y`.
 
 Order notes:
 
+- **Candidates come first.** A version number is used once, after a candidate passes. Candidates never go to production and never move `:latest` or `:X.Y`.
 - **Per-PR delivery gate:** merge only after the required `main` CI checks are
   green; publish with `./scripts/docker-release.sh X.Y.Z`; prove that exact Hub
   tag on QA `:8792` through Path B; run prod `rollout.sh` only when the user
@@ -71,44 +71,47 @@ login) sets `required_status_checks.contexts` to the checks above alongside `enf
 | Treat `docker compose up --build` / local laptop image as CA / Unraid proof | Same gap — not multi-arch Hub manifests |
 | Push straight to `main` / skip the PR | Violates branch protection; bypasses review + CI |
 | Promote production from a local build or untagged WIP | Prod must pull a published Hub tag via `rollout.sh` |
-| Reuse an old version number for a new Hub push | Breaks digest expectations; always bump semver for a new ship |
+| Reuse an old version number for a new Hub push | Breaks digest expectations; always bump the version for a new ship |
 
-### Semver rules
+### Version numbers
 
-| Change | Bump | Example |
-|--------|------|---------|
-| Bugfix / hotfix (single-flight cancel, typo, crash) | **patch** | `1.58.1` → `1.58.2` |
-| New feature / user-visible capability | **minor** | `1.58.2` → `1.59.0` |
-| Intentional breaking change | **major** | only when deliberately breaking |
+| Release | Number | What goes in it | Example |
+|---------|--------|-----------------|---------|
+| **Minor** | `x.x.Y` | The usual release: fixes, polish, speed, and additions to features that already exist | `1.59.4` → `1.59.5` |
+| **Major** | `x.Y.0` | A headline new feature or a new area of the app | `1.59.5` → `1.60.0` |
+| **Ultra major** | `Y.0.0` | A new generation of Projectionist, or a deliberate breaking change | `1.60.0` → `2.0.0` |
 
+- **When in doubt, it is a minor release.** Several merged pull requests, a database migration or a new setting don't make a release major. The maintainer decides on every ultra major.
+- A release that finishes or repairs a major feature is a minor release on that line.
+- A problem found in a candidate changes only the candidate number (`-rc1` → `-rc2`), never the version.
 - Always bump for a new Hub publish — never republish new bits under an already-shipped `X.Y.Z`.
 - Keep GitHub tag `vX.Y.Z`, CHANGELOG heading, lockstep files, and Hub tags on the **same** number.
 
-### Dot (patch) release — quick path
+### Minor (dot) release — quick path
 
-**Dot release** = bump **Z** only (`1.58.1` → `1.58.2`). Use for bugfixes, hotfixes, and small UX fixes on the current minor line. Use a **minor** bump (`1.58.x` → `1.59.0`) when shipping a new user-visible capability.
+A **minor release** bumps the last number only (`1.59.4` → `1.59.5`). This is the default. See [Version numbers](#version-numbers) for when to bump the middle one.
 
-`scripts/patch-release.sh` codifies patch release prep for agents and maintainers.
+`scripts/patch-release.sh` codifies minor release prep for agents and maintainers.
 
 | Kind | Example commit message | Version bump |
 |------|------------------------|--------------|
-| Patch / dot | `v1.58.2: …` or `chore(release): 1.58.2` | Z +1, same X.Y |
-| Minor feature | `v1.59.0: …` | Y +1, Z → 0 |
+| Minor | `v1.59.5: …` or `chore(release): 1.59.5` | last number +1 |
+| Major | `v1.60.0: …` | middle number +1, last → 0 |
 
-**Prep (PR branch, before Hub):**
+**Prep (PR branch, after a candidate passes, before Hub):**
 
 1. Finish fixes on a **PR branch** (never direct `main`).
 2. Write `## [X.Y.Z] — YYYY-MM-DD` in `CHANGELOG.md` (Highlights + technical + Verification).
 3. Run the patch prep helper (bumps lockstep files + Unraid XML + `release-notes.json`):
 
    ```bash
-   ./scripts/patch-release.sh --dry-run                    # preview next patch (needs CHANGELOG heading)
+   ./scripts/patch-release.sh --dry-run                    # preview next minor release (needs CHANGELOG heading)
    ./scripts/patch-release.sh 1.58.2 \
      --xml-summary "One-line Unraid <Changes> blurb" \
      --run-tests                                           # optional full gates
    ```
 
-   Omit `1.58.2` to auto-bump patch on `projectionist.__version__`. `--check` validates CHANGELOG + lockstep without writing files.
+   Omit `1.58.2` to bump the last number of `projectionist.__version__`. `--check` validates CHANGELOG + lockstep without writing files.
 
 4. Review diff; commit `vX.Y.Z: <Highlights-style title>` (or `chore(release): X.Y.Z` when version-only).
 
@@ -134,7 +137,7 @@ login) sets `required_status_checks.contexts` to the checks above alongside `enf
 
 ## Preflight
 
-1. Confirm the intended semver `X.Y.Z` (see [Semver rules](#semver-rules) above).
+1. Confirm the intended version `X.Y.Z` (see [Version numbers](#version-numbers) above) and which candidate passed QA.
 2. Confirm no conflicting in-flight version bump on the branch (`git status`, recent `CHANGELOG.md` / `_version.py`).
 3. Ensure Docker buildx + Hub login are available before the image step (`docker buildx version`, `docker info`). On Mac without Desktop, Colima must be running ([DOCKER.md](DOCKER.md)).
 
@@ -402,7 +405,8 @@ A follow-up `chore: refresh release-notes.json timestamp for vX.Y.Z` commit some
 
 ```text
 □ User explicitly asked to release / commit+push this ship
-□ Semver chosen (patch hotfix → e.g. 1.58.1 → 1.58.2 via ./scripts/patch-release.sh; minor for features)
+□ Version chosen: minor x.x.Y by default (./scripts/patch-release.sh), major x.Y.0 for a headline feature, ultra major Y.0.0 only when the maintainer says so
+□ Candidate X.Y.Z-rcN published from main and passed the full QA pass on :8792 (doctor, smoke, browser smoke, what is new)
 □ No conflicting WIP version bump; PR into main (no direct main push)
 □ Versions aligned (_version.py, root + frontend package.json + lockfiles, pyproject.toml, both Unraid XMLs identical, README badge) — or run ./scripts/patch-release.sh after CHANGELOG
 □ Tests: pytest (≥74% cov), npm run test:unit, npm run lint (0 errors), npm run build
@@ -410,12 +414,11 @@ A follow-up `chore: refresh release-notes.json timestamp for vX.Y.Z` commit some
 □ CHANGELOG: release heading for X.Y.Z, Highlights + technical + Verification
 □ Docs updated if user-facing
 □ (Recommended) Security-touching: pentest harness green
-□ (Recommended) Chrome/gating: Interactive UI QA on :8792 against Hub-pulled tag (Path B), never :8788, never :8790
 □ Posters visible on Explore
 □ ./scripts/generate-release-notes.sh --require-version X.Y.Z
 □ 1. ./scripts/docker-release.sh X.Y.Z  → Hub has romwil/projectionist:X.Y.Z
 □ 2. Merge PR → main (never direct-push/bypass); docker-release.sh creates and pushes vX.Y.Z only after the changelog heading is on that commit; gh release create with Highlights
-□ 3. CA proof: pull Hub tag (Path B) — NOT host docker build (Path A)
+□ 3. CA proof: pull Hub tag (Path B) — NOT host docker build (Path A); doctor + smoke if only version files and the changelog changed since the candidate
 □ 4. Prod only if asked: ./rollout.sh X.Y.Z (pull-only)
 □ Before that rollout, check the production data dir for a stray empty database file (a 0-byte projectionist.db next to the real database). Move it aside. Do not delete a non-empty database.
 □ Spin down projectionist-qa (:8792) unless QA campaign still running — never touch prod :8788; never stop the :8790 app

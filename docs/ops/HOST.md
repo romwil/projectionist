@@ -205,10 +205,11 @@ Member-facing copy and owner API examples: in-app `/help` and [HELP.md](../HELP.
 
 Canonical ship order (full detail: [RELEASE.md](../RELEASE.md)):
 
-0. **Prepare (dot/patch)** — on a PR branch: CHANGELOG `## [X.Y.Z]`, then `./scripts/patch-release.sh [--run-tests]` (lockstep bump + release-notes). Minor features: bump Y manually or extend the script.
+0. **Candidate** — from `main`: `./scripts/docker-release.sh X.Y.Z-rc1`, pull it onto QA (Path B), full QA pass. Fix on `main` and publish `-rc2` if it fails.
+   Then **prepare** on a PR branch: CHANGELOG `## [X.Y.Z]`, then `./scripts/patch-release.sh [--run-tests]` (lockstep bump + release-notes). That bumps the last number (a minor release); bump the middle one by hand for a major. See [Version numbers](../RELEASE.md#version-numbers).
 1. **Hub** — `./scripts/docker-release.sh X.Y.Z` so `romwil/projectionist:X.Y.Z` exists.
 2. **GitHub** — PR → `main` (branch protection — never bypass; use a PR even for hotfixes), then annotated tag + `gh release` **after merge** matching that version.
-3. **CA proof** — pull Hub tag onto QA / disposable container (**Path B**). This is the Unraid CA install path.
+3. **CA proof** — pull Hub tag onto QA / disposable container (**Path B**). This is the Unraid CA install path. Doctor + smoke are enough if only version files changed since the candidate.
 4. **Prod** — only when asked: `ssh "$PROJECTIONIST_DEPLOY_HOST" 'cd /mnt/user/appdata/projectionist && ./rollout.sh X.Y.Z'` (pull-only). Never stop prod while iterating on QA.
 
 After a successful Docker Hub publish, **spin down** maintainer QA (`projectionist-qa` on `:8792`) unless an active QA/test campaign is in progress. **Never** stop production `projectionist` / port **`:8788`**. **Never** stop the `:8790` app.
