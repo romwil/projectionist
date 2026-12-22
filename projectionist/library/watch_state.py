@@ -472,6 +472,9 @@ def member_server_token(settings: Any, account_token: str) -> str:
         logger.warning("Could not ask Plex for a member's server token: %s", type(error).__name__)
         token, ttl = (kept[0] if kept else ""), _SERVER_TOKEN_RETRY_S
     with _SERVER_TOKENS_LOCK:
+        latest = _SERVER_TOKENS.get(key)
+        if not token and latest and latest[0] and time.monotonic() < latest[1]:
+            return latest[0]  # another request got the token while this one failed
         _SERVER_TOKENS[key] = (token, now + ttl)
     return token
 

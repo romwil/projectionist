@@ -69,6 +69,17 @@ class MemberServerTokenTests(unittest.TestCase):
         self.clock += watch_state._SERVER_TOKEN_RETRY_S + 1
         self.assertEqual(self.token(), "newer")
 
+    def test_a_failed_lookup_keeps_a_token_another_request_just_got(self) -> None:
+        def slow_failure(_token, _machine_id, **_):
+            with patch(f"{WS}.fetch_plex_server_token", lambda *a, **k: "member-server-token"):
+                self.token()
+            raise RuntimeError("down")
+
+        with patch(f"{WS}.fetch_plex_server_token", slow_failure):
+            self.assertEqual(self.token(), "member-server-token")
+        self.assertEqual(self.token(), "member-server-token")
+        self.assertEqual(self.asked, [])
+
     def test_a_member_without_a_server_token_never_borrows_one(self) -> None:
         for answer in ("", RuntimeError("down")):
             with self.subTest(answer=answer):
