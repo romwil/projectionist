@@ -488,6 +488,15 @@ def _sanitize_chat_blocks(blocks: List[Dict[str, Any]], registry: ToolRegistry) 
     return sanitize(blocks, audience="member", settings=registry.settings)
 
 
+async def _check_title_links(blocks: List[Dict[str, Any]], registry: ToolRegistry, db: Database) -> List[Dict[str, Any]]:
+    """Point every title link at the title it names (models invent ids)."""
+    from projectionist.agent.title_links import remember_titles, repair_blocks, tmdb_lookup
+
+    known = dict(registry.known_titles)
+    remember_titles(known, [card.model_dump() for card in registry.cards])
+    return await run_db(repair_blocks, blocks, db, lookup=tmdb_lookup(registry.settings), known=known)
+
+
 def _finalize_chat_blocks(blocks: List[Dict[str, Any]], registry: ToolRegistry) -> List[Dict[str, Any]]:
     """Youth scrub (cards + known blocked titles) then privacy sanitize."""
     # Require an explicit True — MagicMock attributes are truthy and must not
@@ -699,7 +708,7 @@ class CuratorAgent:
 
         _accumulate_response_text(response)
 
-        for _ in range(MAX_TOOL_ROUNDS):
+        for tool_round in range(MAX_TOOL_ROUNDS):
             tool_calls = _extract_tool_calls(response)
             if not tool_calls:
                 break
@@ -743,7 +752,9 @@ class CuratorAgent:
                         "content": tool_content,
                     }
                 )
-            # Force a prose wrap-up without tools after fail-closed gap/discover.
+            # Force a prose wrap-up without tools after fail-closed gap/discover, and
+            # when the rounds run out: a reply never ends on "let me try again".
+            stop_retrying = stop_retrying or tool_round == MAX_TOOL_ROUNDS - 1
             next_tools = None if stop_retrying else tool_defs
             response = await tracked_chat(
                 self.db,
@@ -794,7 +805,7 @@ class CuratorAgent:
         _append_review_prompt_blocks(blocks, registry)
         _append_review_conflict_blocks(blocks, registry)
         _append_suggested_reply_block(blocks, registry)
-        blocks = _finalize_chat_blocks(blocks, registry)
+        blocks = _finalize_chat_blocks(await _check_title_links(blocks, registry, self.db), registry)
 
         user_id = uuid.uuid4().hex
         assistant_id = uuid.uuid4().hex
@@ -975,7 +986,7 @@ async def stream_agent(
     stream_round = 0
     last_finish_reason = ""
 
-    for _ in range(MAX_TOOL_ROUNDS):
+    for tool_round in range(MAX_TOOL_ROUNDS):
         round_text = ""
         last_finish_reason = ""
         current_tool_calls: Dict[int, Dict[str, Any]] = {}
@@ -1127,7 +1138,7 @@ async def stream_agent(
             # Next LLM round's tokens need a separator after tool work.
             if text_segments:
                 pending_segment_sep = True
-            if stop_retrying:
+            if stop_retrying or tool_round == MAX_TOOL_ROUNDS - 1:
                 # One final prose turn without tools, then end the stream loop.
                 # Skip a second paid call when the wrap-up stream already produced
                 # a final completion (partial stream + buffered chat was double-pay).
@@ -1220,7 +1231,7 @@ async def stream_agent(
     _append_review_prompt_blocks(blocks, registry)
     _append_review_conflict_blocks(blocks, registry)
     _append_suggested_reply_block(blocks, registry)
-    blocks = _finalize_chat_blocks(blocks, registry)
+    blocks = _finalize_chat_blocks(await _check_title_links(blocks, registry, db), registry)
 
     user_msg_id = uuid.uuid4().hex
     assistant_id = uuid.uuid4().hex
@@ -1320,7 +1331,7 @@ async def _emit_buffered(
     _append_review_prompt_blocks(blocks, registry)
     _append_review_conflict_blocks(blocks, registry)
     _append_suggested_reply_block(blocks, registry)
-    blocks = _finalize_chat_blocks(blocks, registry)
+    blocks = _finalize_chat_blocks(await _check_title_links(blocks, registry, db), registry)
 
     user_msg_id = uuid.uuid4().hex
     assistant_id = uuid.uuid4().hex

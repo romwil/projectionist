@@ -4,7 +4,7 @@
     "items": [
       {
         "added_at": null,
-        "backdrop_url": "/api/library/art/movie/949?id_type=tmdb&kind=backdrop",
+        "backdrop_url": "/api/library/art/movie/949?id_type=tmdb&kind=backdrop&v=0643424b",
         "cast": [],
         "collection_name": "",
         "completion_confidence": {
@@ -29,7 +29,7 @@
         "media_type": "movie",
         "original_language": "",
         "plex_played_event_count": 0,
-        "poster_url": "/api/library/art/movie/949?id_type=tmdb&kind=poster",
+        "poster_url": "/api/library/art/movie/949?id_type=tmdb&kind=poster&v=644e5123",
         "rating_key": "movie-1",
         "runtime_minutes": null,
         "sittings_observed": 0,

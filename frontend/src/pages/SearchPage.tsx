@@ -118,8 +118,12 @@ export default function SearchPage() {
     };
   }, []);
 
-  // Keep input synced when navigating with browser Back/Forward.
+  // Follow Back/Forward and links. Our own writes are skipped: they hold the trimmed
+  // query from a moment ago, and the box may already have a trailing space or more.
+  const writtenQueryRef = useRef(urlQuery);
   useEffect(() => {
+    if (urlQuery === writtenQueryRef.current) return;
+    writtenQueryRef.current = urlQuery;
     setInputValue(urlQuery);
     setSettledQuery(urlQuery);
   }, [urlQuery]);
@@ -177,6 +181,7 @@ export default function SearchPage() {
         const next = new URLSearchParams(searchParams);
         if (clean) next.set("q", clean);
         else next.delete("q");
+        writtenQueryRef.current = clean;
         setSearchParams(next);
       }
     }, SEARCH_DEBOUNCE_MS);
@@ -302,6 +307,7 @@ export default function SearchPage() {
     const next = new URLSearchParams(searchParams);
     if (clean) next.set("q", clean);
     else next.delete("q");
+    writtenQueryRef.current = clean;
     setSearchParams(next);
   }
 

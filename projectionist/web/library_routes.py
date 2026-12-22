@@ -53,7 +53,6 @@ from projectionist.library.feeds import (
     neighbors_payload,
 )
 from projectionist.library.query import (
-    aggregate_library,
     filters_from_mapping,
     library_overview,
     query_library,
@@ -1957,10 +1956,12 @@ def library_aggregate_endpoint(
             "keywords": keywords,
         }
     )
+    from projectionist.library.aggregate_cache import cached_aggregate
+
     filters = _apply_youth_filters(filters, user)
     example_limit = max(0, min(int(top_examples), 10))
     return _sanitize_library_payload(
-        aggregate_library(_db(), normalized, filters, top_examples=example_limit),  # type: ignore[arg-type]
+        cached_aggregate(_db(), normalized, filters, top_examples=example_limit),
         user,
     )
 
@@ -2204,11 +2205,16 @@ async def _backfill_one_saved_library_summary(db, *, user_id: str) -> None:
         db.update_saved_library_summary(page["id"], user_id=user_id, summary=summary)
 
 
-def _saved_library_response(page: Dict[str, Any], user) -> Dict[str, Any]:
+def _saved_library_response(page: Dict[str, Any], user, *, check_links: bool = False) -> Dict[str, Any]:
     """Attach only display-safe persona metadata to a member-visible saved page."""
     persona_id = page.get("persona_id")
     persona = _db().get_persona_template(persona_id) if persona_id else None
     content = normalize_saved_library_content(page.get("content"))
+    if check_links and isinstance(content, dict) and isinstance(content.get("blocks"), list):
+        from projectionist.agent.title_links import repair_blocks, tmdb_lookup
+
+        lookup = tmdb_lookup(_settings(), deadline_s=3.0)
+        content = {**content, "blocks": repair_blocks(content["blocks"], _db(), lookup=lookup)}
     if persona:
         page = {
             **page,
@@ -2290,7 +2296,7 @@ def get_saved_library_page(page_id: str, user=Depends(get_current_user_dep)) -> 
     page = _db().get_saved_library_page(page_id, user_id=user_id)
     if page is None:
         raise HTTPException(status_code=404, detail="Saved page not found")
-    return _saved_library_response(page, user)
+    return _saved_library_response(page, user, check_links=True)
 
 
 @router.delete("/api/saved-library/{page_id}")

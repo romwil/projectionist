@@ -2,6 +2,40 @@
 
 ## [Unreleased]
 
+## [1.59.4] — 2026-12-22
+
+The Library page opens at once, filters work on every Explore list, and the Curator's links, lists and Live channel drafts do what they say.
+
+### Highlights
+
+- **The Library page opens at once.** Your last recently-added list shows straight away and refreshes behind the page.
+- **Filters cover the whole list.** On Continue watching and Explore's other "See all" pages, Type did nothing and the other filters only looked at the page on screen.
+- **You can see when something is loading.** A thin moving line at the top of the screen shows while something you asked for is on its way.
+- **Live fits your phone.** The player's buttons stay on one line, above the tab bar.
+- **The Curator links to the right title.** Every title link is checked, and the Curator can fill a list with every title you own that matches.
+
+### Fixed
+
+- The server looks up watch state for a whole Library page in one go instead of title by title, and remembers the genre, decade and language lists until the library changes. Youth accounts always wait for the server's list.
+- Continue watching, For you, Unfinished, Revisit these, On this day and Afterglow filter and sort the whole list before splitting it into pages, so the count matches what's shown.
+- When a title's picture changes, for example after a rematch, the old picture is no longer shown from a cache. Poster addresses carry a version (`&v=`).
+- Title links in Curator replies are checked against the library, then TMDB. A wrong one is corrected, or becomes a search when the title isn't in the library. Saved pages and older chats are checked when they're opened.
+- Search no longer removes a space while you type.
+- Long numbered lists in chat keep all their digits, and the Saved link shows its icon.
+- Live's Watch page was taller than a phone's screen, so it scrolled and the tab bar covered the player's buttons.
+- The Posters / List switch shows which one is on, and the bell no longer has a solid orange background.
+
+### Changed
+
+- The Curator can fill a list with every owned title that matches a filter (`from_library` on `create_list` and `add_to_list`), and reports the real count. A list takes up to 5,000 titles at a time; the Curator says so when more match.
+- Live channel drafts accept long descriptions (up to 2,000 characters) and treat "around the clock" as an all-day channel. When a draft fails, the Curator says why instead of trying again.
+- A Curator reply that runs out of tool steps ends with an answer.
+- The loading line counts requests made just after a tap, a key or a page load. Background polling doesn't show it.
+
+### Verification
+
+- Unit, server and browser tests for each fix, including three phone widths for Live; QA on `:8792`.
+
 ## [1.59.3] — 2026-12-22
 
 Live opens cleanly, shows the right captions and no longer competes with itself for an antenna tuner. Overnight copies now sit beside the original file.

@@ -14,7 +14,10 @@
 }
 
 @media (max-width: 899.98px) {
+  /* Watch too, so its buttons sit above the tab bar. Weather is a scrolling page on a phone. */
+  .app-root.live-shell:has(.live-page--watch):not(:has(.weather-channel)),
   .app-root.live-shell:has(.live-page--guide) {
+    min-height: 0;
     height: calc(100vh - var(--shell-tabbar-h, 60px) - env(safe-area-inset-bottom, 0px));
     height: calc(100dvh - var(--shell-tabbar-h, 60px) - env(safe-area-inset-bottom, 0px));
   }

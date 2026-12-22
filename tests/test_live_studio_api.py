@@ -238,6 +238,38 @@ class LiveStudioApiTests(unittest.TestCase):
         bad = dict(body["channel"], number=None, blocks=[dict(body["channel"]["blocks"][0], source_ids=["#9"])])
         self.assertEqual(self.client.post("/api/admin/live-studio/channels", json=bad).status_code, 400)
 
+    def test_a_long_description_drafts_and_a_refusal_says_why(self) -> None:
+        import asyncio
+        from unittest.mock import patch
+
+        from projectionist.agent.tools import ToolRegistry
+        from projectionist.config_store import load_merged_settings
+        from projectionist.library.db import DEFAULT_LENS_ID
+
+        registry = ToolRegistry(
+            self.db, load_merged_settings(self.data_dir), DEFAULT_LENS_ID, user_id="owner", user_role="owner"
+        )
+        sentence = "Show A around the clock, in order, with filler between episodes. " * 15 + "Start every show on the quarter hour."
+        seen = []
+
+        def llm(messages):
+            seen.append(messages[1]["content"])
+            return json.dumps({"name": "Example", "sources": [{"use": "S1"}]})
+
+        def draft():
+            return json.loads(asyncio.run(registry.execute("draft_live_channel", {"sentence": sentence})))
+
+        with patch("projectionist.live_channels.studio_draft.household_llm", return_value=llm):
+            out = draft()
+        self.assertTrue(out.get("ok"), out)
+        self.assertIn("quarter hour", seen[0], "the whole description reaches the curator")
+        with patch(
+            "projectionist.live_channels.studio_draft.household_llm", return_value=lambda _m: "no"
+        ):
+            out = draft()
+        self.assertTrue(out["error"])
+        self.assertTrue(out["stop_retrying"], "rewording the same thing never helps")
+
     def test_draft_without_an_llm_is_a_keyword_match_and_a_bad_answer_is_422(self) -> None:
         from unittest.mock import patch
 

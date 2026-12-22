@@ -14,7 +14,7 @@ from typing import Any, Callable, Dict, List, Literal, Optional, Tuple, Union
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from projectionist.config_store import Settings
 from projectionist.live_channels import studio_store as store
@@ -421,7 +421,7 @@ def studio_create_channel(payload: ChannelIn, user=Depends(require_role("owner")
 
 
 class DraftIn(BaseModel):
-    sentence: str = Field(min_length=3, max_length=500)
+    sentence: str = Field(min_length=3, max_length=2000)
 
 
 def build_draft(settings: Settings, db: Any, *, user_id: str, sentence: str) -> Dict[str, Any]:
@@ -430,20 +430,30 @@ def build_draft(settings: Settings, db: Any, *, user_id: str, sentence: str) -> 
     Shared by the Studio's draft route and the Curator's ``draft_live_channel`` tool. The result is
     kept for an hour under ``id`` so a chat link can open the same draft in the Studio.
     """
-    from projectionist.live_channels.studio_draft import build_catalogue, draft_channel, household_llm, remember
+    from projectionist.live_channels.studio_draft import (
+        DraftError,
+        build_catalogue,
+        draft_channel,
+        household_llm,
+        remember,
+    )
 
     catalogue = build_catalogue(settings, db, owner_user_id=user_id)
     result = draft_channel(sentence, catalogue, household_llm(settings, db, user_id=user_id))
     draft = result["draft"]
-    channel = ChannelIn(
-        name=draft["name"],
-        enabled=False,
-        youth_safe=draft["youth_safe"],
-        rules=Rules(**{**draft["rules"], "intent": sentence.strip()}),
-        look={"summary": draft["summary"]} if draft["summary"] else {},
-        sources=[SourceIn(**s) for s in draft["sources"]],
-        blocks=[BlockIn(**b) for b in draft["blocks"]],
-    )
+    try:
+        channel = ChannelIn(
+            name=draft["name"],
+            enabled=False,
+            youth_safe=draft["youth_safe"],
+            rules=Rules(**{**draft["rules"], "intent": sentence.strip()[:500].strip()}),
+            look={"summary": draft["summary"]} if draft["summary"] else {},
+            sources=[SourceIn(**s) for s in draft["sources"]],
+            blocks=[BlockIn(**b) for b in draft["blocks"]],
+        )
+    except ValidationError as error:
+        logger.warning("live studio draft didn't fit a channel: %s", error)
+        raise DraftError("The curator's channel didn't fit Live Studio. Try a simpler description.") from error
     response = {
         "sentence": sentence.strip(),
         "channel": channel.model_dump(exclude_none=True),

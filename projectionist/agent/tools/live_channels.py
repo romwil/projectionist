@@ -114,7 +114,8 @@ class LiveChannelsToolsMixin:
                 build_draft, self.settings, self.db, user_id=str(self.user_id or ""), sentence=sentence
             )
         except DraftError as error:
-            return json.dumps({"error": str(error)})
+            # Rewording the same request never helps: tell the owner why, in this reply.
+            return json.dumps({"error": str(error), "stop_retrying": True})
 
         channel = draft["channel"]
         url = f"/admin/live-channels?draft={draft['id']}"
