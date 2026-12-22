@@ -26,10 +26,17 @@ on:
       - "CHANGELOG.md"
       - "README.md"
 
+# A newer push to a pull request replaces the run in progress. Runs on main
+# each get their own group, so they always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   backend:
     name: Backend (ruff + mypy)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
@@ -51,6 +58,7 @@ jobs:
   frontend:
     name: Frontend (eslint + prettier)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
