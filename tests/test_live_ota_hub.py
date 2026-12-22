@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from typing import Iterator, List
@@ -147,6 +148,53 @@ class HubTests(unittest.TestCase):
         self.busy_urls.add(busy.url)
         with self.assertRaises(TunersBusy):
             self.hub.tune("ota:c", [busy], user_id="u1")
+
+    def _race(self, first_error: Exception | None = None) -> tuple[list, list]:
+        """Two tunes of one channel overlap while the device has one free tuner."""
+        entered, release = threading.Event(), threading.Event()
+        opened: List[str] = []
+
+        def open_source(url: str) -> FakeReader:
+            opened.append(url)
+            if len(opened) == 1:
+                entered.set()
+                release.wait(5)
+                if first_error is not None:
+                    raise first_error
+            elif not release.is_set():
+                raise DeviceBusy("805")
+            return FakeReader(url)
+
+        self.hub._open_source = open_source
+        results: list = []
+
+        def tune(user: str) -> None:
+            try:
+                results.append(self.hub.tune("ota:a", [cand()], user_id=user))
+            except Exception as error:  # noqa: BLE001
+                results.append(error)
+
+        threads = [threading.Thread(target=tune, args=(user,)) for user in ("u1", "u2")]
+        threads[0].start()
+        self.assertTrue(entered.wait(5))
+        threads[1].start()
+        threads[1].join(0.3)  # time to reach the device, if it is going to
+        release.set()
+        for thread in threads:
+            thread.join(5)
+        return results, opened
+
+    def test_overlapping_tunes_of_one_channel_share_one_tuner(self) -> None:
+        results, opened = self._race()
+        self.assertEqual([r for r in results if isinstance(r, Exception)], [])
+        self.assertEqual(len({r.stream_id for r in results}), 1)
+        self.assertEqual(len(opened), 1)
+
+    def test_a_waiting_tune_tries_for_itself_when_the_first_fails(self) -> None:
+        results, opened = self._race(NoSignal("807 No Video Data"))
+        self.assertEqual(sum(isinstance(r, NoSignalError) for r in results), 1)
+        self.assertEqual(sum(not isinstance(r, Exception) for r in results), 1)
+        self.assertEqual(len(opened), 2)
 
     def test_no_signal_is_not_busy(self) -> None:
         dead = cand("t1")

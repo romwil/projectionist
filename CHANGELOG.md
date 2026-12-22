@@ -9,6 +9,8 @@
 ### Fixed
 
 - **Live could show another film's captions.** The captions request read a saved On Now list, which could still name the programme that had just ended, and its captions then ran over the next one. It now reads the schedule, as tuning does. The player also checks that the captions belong to the title on screen.
+- **"Both antenna tuners are in use" for a channel that was already on.** Two requests for one antenna channel at the same moment each went for a tuner, and one could be refused because of the other. The second now waits and joins the first.
+- Changing channel in Live tuned the new channel, then the old one, then the new one again. It now tunes once.
 - A saved On Now list moves on when its programme ends, so On Now rows no longer name something that is over.
 - A guide that fails to load says so and offers **Try again**. It used to look as if Live wasn't set up.
 

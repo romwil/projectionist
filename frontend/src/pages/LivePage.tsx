@@ -251,7 +251,12 @@ export default function LivePage({ popout = false }: LivePageProps) {
     else if (modeParam === "watch") setMode("watch");
   }, [modeParam, popout]);
 
+  // Follow the address bar only when it changes. After a tune it is a moment behind, and
+  // following it then would tune the old channel again, then the new one a second time.
+  const seenChannelParamRef = useRef(channelParam);
   useEffect(() => {
+    if (seenChannelParamRef.current === channelParam) return;
+    seenChannelParamRef.current = channelParam;
     if (channelParam && channelParam !== activeChannelId) {
       setActiveChannelId(channelParam);
       setSelectedProgram(null);
