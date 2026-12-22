@@ -45,7 +45,9 @@ import {
   feedPaginationSummary,
   getExploreSectionConfig,
   normalizeFeed,
-  pagedFromUnpaged,
+  matchesExploreMediaType,
+  pageLoadedFeed,
+  UNPAGED_FEED_MAX,
   parseExploreSectionQuery,
   sortExploreSectionItems,
 } from "../lib/exploreFeeds.js";
@@ -55,12 +57,12 @@ import { allowWatchlistPin } from "../lib/watchlistPin.js";
 const FEED_LOADERS = {
   "recently-added": getExploreFeedRecentlyAdded,
   "recent-releases": getExploreFeedRecentReleases,
-  "continue-watching": pagedFromUnpaged(getExploreFeedContinueWatching),
-  "for-you": pagedFromUnpaged(getExploreFeedForYou),
-  unfinished: pagedFromUnpaged(getExploreFeedUnfinished),
-  "revisit-these": pagedFromUnpaged(getExploreFeedRevisitThese),
-  "on-this-day": pagedFromUnpaged(getExploreFeedOnThisDay),
-  afterglow: pagedFromUnpaged(getExploreFeedAfterglow),
+  "continue-watching": getExploreFeedContinueWatching,
+  "for-you": getExploreFeedForYou,
+  unfinished: getExploreFeedUnfinished,
+  "revisit-these": getExploreFeedRevisitThese,
+  "on-this-day": getExploreFeedOnThisDay,
+  afterglow: getExploreFeedAfterglow,
 };
 
 const MEDIA_TABS = [
@@ -70,6 +72,7 @@ const MEDIA_TABS = [
 ];
 
 function matchesBrowseFilters(item: any, query: any) {
+  if (!matchesExploreMediaType(item, query.mediaType)) return false;
   if (query.year && String(item?.year || "") !== String(query.year)) return false;
   if (!matchesMediaBrowseWatchState(item, query.watch_state)) return false;
   if (query.genres?.length) {
@@ -110,6 +113,11 @@ export default function ExploreSectionPage() {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [columns, setColumns] = useState<any | null>(null);
+  // These feeds arrive whole: filters, sorting and pages need no new request.
+  const loadedWhole = Boolean(config?.unpaged);
+  const requestLimit = loadedWhole ? UNPAGED_FEED_MAX : query.limit;
+  const requestOffset = loadedWhole ? 0 : query.offset;
+  const requestType = loadedWhole ? null : query.mediaType;
 
   useEffect(() => {
     if (!config) return undefined;
@@ -117,15 +125,11 @@ export default function ExploreSectionPage() {
     if (!loader) return undefined;
     let cancelled = false;
     setState((prev: any) => ({ ...prev, loading: true, error: "" }));
-    setSelected(new Set());
-    setActionStatus("");
-    setDeleteOpen(false);
-    setDeleteError("");
     loader({
-      limit: query.limit,
-      offset: query.offset,
+      limit: requestLimit,
+      offset: requestOffset,
       days: config.defaultDays,
-      mediaType: query.mediaType,
+      mediaType: requestType,
     })
       .then((payload: any) => {
         if (cancelled) return;
@@ -151,7 +155,15 @@ export default function ExploreSectionPage() {
     return () => {
       cancelled = true;
     };
-  }, [config, query.limit, query.offset, query.mediaType]);
+  }, [config, requestLimit, requestOffset, requestType]);
+
+  // A selection belongs to the page it was made on.
+  useEffect(() => {
+    setSelected(new Set());
+    setActionStatus("");
+    setDeleteOpen(false);
+    setDeleteError("");
+  }, [config, query]);
 
   useEffect(() => {
     return subscribeLibraryItemsDeleted((deleted) => {
@@ -174,7 +186,7 @@ export default function ExploreSectionPage() {
     });
   }, []);
 
-  const sortedItems = useMemo(
+  const matchingItems = useMemo(
     () =>
       sortExploreSectionItems(
         state.items.filter((item: any) => matchesBrowseFilters(item, query)),
@@ -183,6 +195,12 @@ export default function ExploreSectionPage() {
       ),
     [state.items, query],
   );
+
+  const loadedPage = useMemo(
+    () => (loadedWhole ? pageLoadedFeed(matchingItems, query) : null),
+    [loadedWhole, matchingItems, query],
+  );
+  const sortedItems = loadedPage ? loadedPage.items : matchingItems;
 
   const filterOptions = useMemo(
     () => ({
@@ -195,8 +213,11 @@ export default function ExploreSectionPage() {
   );
 
   const summary = useMemo(
-    () => feedPaginationSummary(state.payload || { items: state.items, total: state.items.length }),
-    [state.items, state.payload],
+    () =>
+      feedPaginationSummary(
+        loadedPage || state.payload || { items: state.items, total: state.items.length },
+      ),
+    [loadedPage, state.items, state.payload],
   );
 
   const pinnableKeys = useMemo(
@@ -544,7 +565,9 @@ export default function ExploreSectionPage() {
         hasItems={sortedItems.length > 0}
         empty={
           <p className="explore-empty status status-secondary" data-testid="explore-section-empty">
-            {state.note || "No titles in this section yet."}
+            {state.items.length
+              ? "No titles match these filters."
+              : state.note || "No titles in this section yet."}
           </p>
         }
       >

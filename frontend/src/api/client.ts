@@ -1,3 +1,4 @@
+import { beginWork } from "../lib/working.js";
 import { createId } from "../lib/id.js";
 import { isServerDownStatus, noteServerTrouble } from "../lib/serverHealth.js";
 import { formatApiError, parseApiErrorBody } from "../lib/apiError.js";
@@ -107,6 +108,15 @@ function throwApiError(text: string, statusText: string, status: number): never 
 }
 
 export async function api<T = JsonObject>(path: string, options: RequestInit = {}): Promise<T> {
+  const endWork = beginWork();
+  try {
+    return await request<T>(path, options);
+  } finally {
+    endWork();
+  }
+}
+
+async function request<T>(path: string, options: RequestInit): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${API}${path}`, {

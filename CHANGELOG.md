@@ -8,10 +8,14 @@
 - **Posters follow the title.** When a title's picture changes, for example after a rematch, the old picture is no longer shown from a cache. Poster addresses carry a version (`&v=`).
 - **Title links in Curator replies open the title they name.** Every link is checked against the library, then TMDB; a wrong one is corrected, or becomes a search when the title isn't in the library. Saved pages and older chats are checked when they're opened.
 - Search no longer removes a space while you type.
+- **Filters on Explore's "See all" pages work.** On Continue watching, For you, Unfinished, Revisit these, On this day and Afterglow, Type did nothing and the other filters only looked at the page on screen. They now cover the whole list, at once, and the count matches.
+- Live on a phone: the player's buttons stay on one line and above the tab bar. Watch filled more than the screen, so the page scrolled and the bar covered them.
+- The Posters / List switch shows which one is on, and the bell no longer has a solid orange background.
 - Long numbered lists in chat keep all their digits, and the Saved link shows its icon.
 
 ### Changed
 
+- A thin moving line at the top of the screen shows when something you asked for is still loading. Background refreshes don't show it.
 - The Curator can fill a list with every owned title that matches a filter (`from_library` on `create_list` and `add_to_list`), and reports the real count.
 - Live channel drafts accept long descriptions (up to 2,000 characters) and treat "around the clock" as an all-day channel. When a draft fails, the Curator says why instead of trying again.
 - A Curator reply that runs out of tool steps ends with an answer.
