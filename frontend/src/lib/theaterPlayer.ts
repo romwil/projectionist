@@ -285,14 +285,22 @@ export function libraryBufferingCopy(health: JsParam) {
   return "";
 }
 
-/** Where the player should start in the attached playlist, or undefined to let hls.js choose. */
+/**
+ * Where the player should start in the attached playlist, or undefined to let hls.js choose.
+ * An engine playlist begins at `start_offset_ms` on the title's timeline (a resume starts on
+ * the keyframe before it), so the start is the distance from there, not the title position:
+ * a start past the playlist's end sends hls.js to the live edge.
+ */
 export function playerStartPositionSec(
-  session: { engine?: boolean; view_offset_ms?: unknown } | null | undefined,
+  session: { engine?: boolean; view_offset_ms?: unknown; start_offset_ms?: unknown } | null | undefined,
 ): number | undefined {
   if (!session) return undefined;
   const raw = Number(session.view_offset_ms);
   const offsetMs = Number.isFinite(raw) ? Math.max(0, raw) : 0;
-  if (session.engine) return offsetMs / 1000;
+  if (session.engine) {
+    const origin = Number(session.start_offset_ms);
+    return Math.max(0, offsetMs - (Number.isFinite(origin) ? Math.max(0, origin) : 0)) / 1000;
+  }
   return offsetMs === 0 ? 0 : undefined;
 }
 

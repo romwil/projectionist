@@ -35,9 +35,9 @@ import {
   liveShowsTapHint,
   liveUiStatusFromTheater,
   commitLiveUserPlaybackStatus,
-  toggleLiveVideoPlayback,
   tryPlayLiveVideo,
 } from "../../lib/liveChannels.js";
+import { holdLiveMediaSession } from "../../lib/mediaSession.js";
 import { toggleTheaterFullscreen } from "../../lib/theaterPlayer.js";
 import {
   clampSubtitleDelay,
@@ -49,13 +49,6 @@ import {
 } from "../../lib/subtitleCues.js";
 import { formatLiveStreamError, liveStreamHealthCopy } from "../../lib/liveChannelsCopy.js";
 import { pickLiveSoftStallPhrase } from "../../lib/liveStreamSoftStallCopy.js";
-import {
-  isPauseBoundaryDismissed,
-  pauseBoundaryForPlaybackStatus,
-  pauseBoundaryOnPauseGesture,
-  programEndSecFromOsd,
-  shouldPromptPausePastBoundary,
-} from "../../lib/livePauseBoundary.js";
 import { livePrerollCueId, normalizePrerollPayload } from "../../lib/prerollClient.js";
 import LiveProgramHoverCard from "./LiveProgramHoverCard";
 import LiveTunersBusy, { type TunersBusyDetail } from "./LiveTunersBusy";
@@ -166,12 +159,9 @@ export default function LivePlayer({
   const [ccDownloadNote, setCcDownloadNote] = useState("");
   const [subDelay, setSubDelay] = useState(0);
   const [preroll, setPreroll] = useState<any>(null); // null = none/ready; object = playing; undefined = resolving
-  const [pauseBoundary, setPauseBoundary] = useState<any>(null);
   const [flexSlate, setFlexSlate] = useState("");
   const [tunedPad, setTunedPad] = useState({ isFlex: false, hasFiller: false, inProgramme: false });
   const [ident, setIdent] = useState<StationIdentCard | null>(null);
-  const pauseProgramEndRef = useRef<any>(null);
-  const finishThenLiveRef = useRef(false);
   const remountLiveRef = useRef<any>(null);
   const tuneOffsetSecRef = useRef<number | null>(null);
   const [tuneOffsetSec, setTuneOffsetSec] = useState<number>(0);
@@ -198,13 +188,10 @@ export default function LivePlayer({
   if (prerollEpoch !== channelId) {
     setPrerollEpoch(channelId);
     setPreroll(null);
-    setPauseBoundary(null);
     setFlexSlate("");
     setIdent(null);
     setTunedPad({ isFlex: false, hasFiller: false, inProgramme: false });
     prerollCueRef.current = "";
-    finishThenLiveRef.current = false;
-    pauseProgramEndRef.current = null;
     tuneOffsetSecRef.current = null;
     lastFilePositionRef.current = null;
     flexPadWasOnRef.current = false;
@@ -531,40 +518,6 @@ export default function LivePlayer({
     }
   }, [osd?.isFlex]);
 
-  // While paused, ask when wall-clock crosses the program that was airing.
-  useEffect(() => {
-    if (status !== "paused") return undefined;
-    if (pauseProgramEndRef.current == null) {
-      pauseProgramEndRef.current = programEndSecFromOsd(osd);
-    }
-    const tick = () => {
-      if (
-        shouldPromptPausePastBoundary({
-          paused: true,
-          programEndsAtSec: pauseProgramEndRef.current,
-          nowSec: Date.now() / 1000,
-          dismissed: isPauseBoundaryDismissed(pauseBoundary),
-        })
-      ) {
-        setPauseBoundary((prev: any) => (prev?.open ? prev : { open: true }));
-      }
-    };
-    tick();
-    const id = window.setInterval(tick, 1000);
-    return () => window.clearInterval(id);
-  }, [status, osdTick, pauseBoundary, osd]);
-
-  // Rejoin/Finish sets `{ open: false }` so this pause does not immediately
-  // re-prompt. Resume bypasses togglePlayback, which used to leave that
-  // dismissal stuck. Drop it once playback leaves pause.
-  useEffect(() => {
-    if (status === "paused") return;
-    setPauseBoundary((prev: any) => {
-      const next = pauseBoundaryForPlaybackStatus(prev, status);
-      return next === prev ? prev : next;
-    });
-  }, [status]);
-
   function syncTracks() {
     const video = videoRef.current;
     if (!video) return;
@@ -711,12 +664,6 @@ export default function LivePlayer({
   }
 
   function handleEnded() {
-    if (finishThenLiveRef.current) {
-      finishThenLiveRef.current = false;
-      setPauseBoundary(null);
-      pauseProgramEndRef.current = null;
-      remountLiveRef.current?.();
-    }
     setScheduleEpoch((epoch) => epoch + 1);
   }
 
@@ -733,7 +680,6 @@ export default function LivePlayer({
   const handleAttachApi = useCallback((api: any) => {
     remountLiveRef.current = api?.remount
       ? () => {
-          finishThenLiveRef.current = false;
           rebaseLiveCaptionsForRemount({ snapshot: true });
           api.remount();
         }
@@ -982,67 +928,33 @@ export default function LivePlayer({
     bumpOsd();
   }
 
-  async function togglePlayback() {
+  /**
+   * Live is broadcast TV: it can't be paused. A tap, Space, K or a media key only
+   * shows the controls, or starts a picture that isn't running (autoplay blocked,
+   * or stopped by the system, such as a phone call).
+   */
+  async function startIfStopped() {
     const video = videoRef.current;
-    if (!video || status === "loading" || status === "error" || pauseBoundary?.open) return;
+    if (!video || status === "loading" || status === "error") return;
     bumpOsd();
-    const wasPaused = video.paused;
-    if (wasPaused) {
-      // Resume segment fetching after a live pause.
-      hlsRef.current?.startLoad?.();
-      clearStallSignals();
-      pauseProgramEndRef.current = null;
-      setPauseBoundary(null);
-    }
-    const next = await toggleLiveVideoPlayback(video);
-    if (next === "paused") {
-      hlsRef.current?.stopLoad?.();
-      clearStallSignals();
-      pauseProgramEndRef.current = programEndSecFromOsd(osd);
-      setPauseBoundary((prev: any) => {
-        const nextBoundary = pauseBoundaryOnPauseGesture(prev);
-        return nextBoundary === prev ? prev : nextBoundary;
-      });
-    }
+    // A bumper or hold card has no picture to start.
+    if (!mediaSrc || !video.paused) return;
+    hlsRef.current?.startLoad?.();
+    clearStallSignals();
+    const next = await tryPlayLiveVideo(video);
     commitLiveUserPlaybackStatus(statusRef, next);
     setStatus(next);
   }
 
-  function rejoinLiveNow() {
-    // Suppress only for the rest of this pause. Cleared when playback resumes
-    // and again at the start of the next pause gesture.
-    setPauseBoundary({ open: false });
-    pauseProgramEndRef.current = null;
-    finishThenLiveRef.current = false;
-    if (remountLiveRef.current) remountLiveRef.current();
-    else {
-      rebaseLiveCaptionsForRemount({ snapshot: true });
-      setAttachKey((key) => key + 1);
-    }
-    const video = videoRef.current;
-    if (video) {
-      hlsRef.current?.startLoad?.();
-      tryPlayLiveVideo(video).then((next) => {
-        commitLiveUserPlaybackStatus(statusRef, next);
-        setStatus(next);
-      });
-    }
-  }
-
-  function finishThenRejoinLive() {
-    finishThenLiveRef.current = true;
-    // Same dismissal window as Rejoin: stay shut inside this boundary, then
-    // allow a later pause to prompt again.
-    setPauseBoundary({ open: false });
-    const video = videoRef.current;
-    if (video) {
-      hlsRef.current?.startLoad?.();
-      tryPlayLiveVideo(video).then((next) => {
-        commitLiveUserPlaybackStatus(statusRef, next);
-        setStatus(next);
-      });
-    }
-  }
+  const startIfStoppedRef = useRef(startIfStopped);
+  useEffect(() => {
+    startIfStoppedRef.current = startIfStopped;
+  });
+  // Headphones, media keys and the lock screen pause a video on their own unless
+  // the page answers for them.
+  useEffect(() => {
+    return holdLiveMediaSession(navigator.mediaSession as never, () => void startIfStoppedRef.current());
+  }, []);
 
   function onKeyDown(event: any) {
     const key = event.key;
@@ -1067,7 +979,7 @@ export default function LivePlayer({
       bumpOsd();
     } else if (key === " " || key === "k" || key === "K") {
       event.preventDefault();
-      togglePlayback();
+      startIfStopped();
     } else if (key === "c" || key === "C") {
       event.preventDefault();
       setCcOpen((open) => !open);
@@ -1354,7 +1266,7 @@ export default function LivePlayer({
       onTimeUpdate={handleTimeUpdate}
       onEnded={handleEnded}
       onStageActivate={() => {
-        togglePlayback();
+        startIfStopped();
       }}
       onKeyDown={onKeyDown}
       dataAttrs={{
@@ -1382,7 +1294,7 @@ export default function LivePlayer({
             className="live-player-status live-player-status--gesture"
             data-testid="live-player-tap"
           >
-            <p>{status === "paused" ? "Paused · tap to play" : "Tap to play"}</p>
+            <p>Tap to play</p>
           </div>
         ) : null
       }
@@ -1437,27 +1349,6 @@ export default function LivePlayer({
         <div className="live-flex-slate" data-testid="live-flex-slate">
           <p className="live-flex-slate-kicker">{osd?.name || "Station"}</p>
           <h2 className="live-flex-slate-title">{flexSlate}</h2>
-        </div>
-      ) : null}
-
-      {pauseBoundary?.open ? (
-        <div className="live-pause-boundary" data-testid="live-pause-boundary" role="dialog" aria-modal="true">
-          <div className="live-pause-boundary-card">
-            <p className="live-pause-boundary-kicker">Program ended while you were paused</p>
-            <h2 className="live-pause-boundary-title">What now?</h2>
-            <p className="live-pause-boundary-copy muted">
-              Finishing a paused file stretches the linear clock for this station —
-              other stations stay on the guide. Rejoin live jumps to what&apos;s on now.
-            </p>
-            <div className="live-pause-boundary-actions">
-              <button type="button" className="primary" data-testid="live-rejoin-live" onClick={rejoinLiveNow}>
-                Rejoin live
-              </button>
-              <button type="button" className="ghost" data-testid="live-finish-then-live" onClick={finishThenRejoinLive}>
-                Finish this, then rejoin live
-              </button>
-            </div>
-          </div>
         </div>
       ) : null}
 

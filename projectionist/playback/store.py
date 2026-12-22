@@ -16,6 +16,9 @@ from projectionist.playback.session import PlaybackSession
 
 # A session whose client has not been heard from in this long is closed.
 IDLE_CLOSE_S = 120.0
+# A paused player may go quiet (a sleeping laptop, a background tab). It keeps its
+# place for a day; its media is on disk, so waiting costs no work.
+PAUSED_IDLE_CLOSE_S = 24 * 3600.0
 
 
 class SessionNotFound(KeyError):
@@ -107,16 +110,23 @@ class SessionStore:
         return sorted(int(row[0]) for row in rows if int(row[0]) in live)
 
     def close_idle(self, now: Optional[float] = None, idle_s: float = IDLE_CLOSE_S) -> list[str]:
-        """Stop sessions not heard from in ``idle_s``. Returns their ids."""
+        """Stop sessions not heard from in ``idle_s`` (a day when paused). Returns their ids."""
         moment = time.time() if now is None else float(now)
-        cutoff = moment - float(idle_s)
         closed: list[str] = []
-        for session in self.active():
-            if float(session.last_seen_at or 0.0) < cutoff:
-                session.state = "stopped"
-                self.save(session)
-                closed.append(session.id)
+        for session in self.idle(moment, idle_s):
+            session.state = "stopped"
+            self.save(session)
+            closed.append(session.id)
         return closed
+
+    def idle(self, now: float, idle_s: float = IDLE_CLOSE_S) -> list[PlaybackSession]:
+        """Open sessions quiet for longer than their limit."""
+        return [
+            session
+            for session in self.active()
+            if float(now) - float(session.last_seen_at or 0.0)
+            > (max(float(idle_s), PAUSED_IDLE_CLOSE_S) if session.state == "paused" else float(idle_s))
+        ]
 
     def recover_after_restart(
         self, now: Optional[float] = None, idle_s: float = IDLE_CLOSE_S

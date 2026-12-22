@@ -29,6 +29,38 @@ type SessionTarget = {
 
 const ACTIONS = ["play", "pause", "seekto", "seekbackward", "seekforward"] as const;
 
+/** A film (playing, paused or shrunk) owns the media keys; Live only answers when none does. */
+let filmOwnsKeys = false;
+let liveHandler: (() => void) | null = null;
+
+function setLiveHandlers(target: SessionTarget, handler: (() => void) | null) {
+  for (const name of ["play", "pause"] as const) {
+    try {
+      target.setActionHandler(name, handler ? () => handler() : null);
+    } catch {
+      // This browser does not offer that action.
+    }
+  }
+}
+
+/**
+ * Answer play and pause for Live, so the browser doesn't pause the channel by itself.
+ * Returns a release for when Live closes.
+ */
+export function holdLiveMediaSession(
+  target: SessionTarget | null | undefined,
+  handler: () => void,
+): () => void {
+  if (!target) return () => {};
+  liveHandler = handler;
+  if (!filmOwnsKeys) setLiveHandlers(target, handler);
+  return () => {
+    if (liveHandler !== handler) return;
+    liveHandler = null;
+    if (!filmOwnsKeys) setLiveHandlers(target, null);
+  };
+}
+
 /** Absolute artwork URL, or empty when the title has no poster. */
 export function mediaSessionArtwork(posterUrl: string, origin = ""): string {
   const raw = String(posterUrl || "").trim();
@@ -56,6 +88,7 @@ export function syncPlaybackMediaSession(
   origin = "",
 ) {
   if (!target || typeof MediaMetadata === "undefined") return;
+  filmOwnsKeys = true;
   const meta = mediaSessionMetadata(input, origin);
   target.metadata = new MediaMetadata(meta);
   target.playbackState = input.paused ? "paused" : "playing";
@@ -105,6 +138,7 @@ export function syncPlaybackMediaSession(
 
 export function clearPlaybackMediaSession(target: SessionTarget | null | undefined) {
   if (!target) return;
+  filmOwnsKeys = false;
   target.metadata = null;
   target.playbackState = "none";
   for (const name of ACTIONS) {
@@ -114,4 +148,5 @@ export function clearPlaybackMediaSession(target: SessionTarget | null | undefin
       // Ignore unsupported actions.
     }
   }
+  if (liveHandler) setLiveHandlers(target, liveHandler);
 }

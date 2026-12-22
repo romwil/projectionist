@@ -57,6 +57,14 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(self.store.load(fresh.id).state, "starting")
         self.assertEqual([s.id for s in self.store.active()], [fresh.id])
 
+    def test_a_paused_session_keeps_its_place_for_a_day(self) -> None:
+        paused = make(now=1_000.0)
+        paused.state = "paused"
+        self.store.save(paused)
+        self.assertEqual(self.store.close_idle(now=1_000.0 + 23 * 3600), [])
+        self.assertEqual(self.store.recover_after_restart(now=1_000.0 + 23 * 3600), ([], [paused.id]))
+        self.assertEqual(self.store.close_idle(now=1_000.0 + 25 * 3600), [paused.id])
+
     def test_restart_marks_recent_sessions_for_respawn(self) -> None:
         recent = make(now=1_000.0, position_ms=600_000)
         recent.last_seen_at = 990.0

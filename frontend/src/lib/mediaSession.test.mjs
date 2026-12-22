@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   clearPlaybackMediaSession,
+  holdLiveMediaSession,
   mediaSessionArtwork,
   mediaSessionMetadata,
   syncPlaybackMediaSession,
@@ -73,5 +74,48 @@ describe("media session", () => {
 
   it("omits artwork when the title has none", () => {
     assert.deepEqual(mediaSessionMetadata({ title: "Untitled" }).artwork, []);
+  });
+
+  it("Live answers play and pause only while no film owns the media keys", () => {
+    const handlers = new Map();
+    const target = {
+      metadata: null,
+      playbackState: "none",
+      setActionHandler(name, handler) {
+        handlers.set(name, handler);
+      },
+    };
+    globalThis.MediaMetadata = class MediaMetadata {};
+    const calls = [];
+    const film = {
+      title: "Example",
+      onPlay: () => calls.push("film play"),
+      onPause: () => calls.push("film pause"),
+    };
+
+    // A film shrunk beside Live keeps the keys, whoever publishes last.
+    syncPlaybackMediaSession(target, film);
+    const release = holdLiveMediaSession(target, () => calls.push("live"));
+    handlers.get("pause")();
+    syncPlaybackMediaSession(target, film);
+    handlers.get("play")();
+    assert.deepEqual(calls, ["film pause", "film play"]);
+
+    // The film closes: Live answers, so the browser doesn't pause it by itself.
+    clearPlaybackMediaSession(target);
+    handlers.get("pause")();
+    handlers.get("play")();
+    assert.deepEqual(calls.slice(2), ["live", "live"]);
+
+    // Leaving Live hands the keys back, and never takes them from a film.
+    release();
+    assert.equal(handlers.get("pause"), null);
+    const again = holdLiveMediaSession(target, () => calls.push("live"));
+    syncPlaybackMediaSession(target, film);
+    again();
+    handlers.get("pause")();
+    assert.equal(calls.at(-1), "film pause");
+    clearPlaybackMediaSession(target);
+    assert.equal(handlers.get("pause"), null);
   });
 });

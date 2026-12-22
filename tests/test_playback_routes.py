@@ -300,6 +300,58 @@ class SwitchOnTests(_Base):
         self.assertTrue(admin["native_play"])
         self.assertNotIn(sid, [row["session_id"] for row in admin["sessions"]])
 
+    def _with_folder(self, service, session_id: str) -> Path:
+        run = service.session_root(session_id) / "runs" / "file-001"
+        run.mkdir(parents=True, exist_ok=True)
+        (run / "seg_0000.m4s").write_bytes(b"x")
+        return service.session_root(session_id)
+
+    def test_stop_deletes_the_session_folder_and_no_other(self) -> None:
+        service = self.install_service()
+        first = self.open_native().json()["session_id"]
+        second = self.open_native().json()["session_id"]
+        gone, kept = self._with_folder(service, first), self._with_folder(service, second)
+        self.assertEqual(self.client.post(f"/api/playback/sessions/{first}/stop", json={}).status_code, 200)
+        self.assertFalse(gone.exists())
+        self.assertTrue((kept / "runs" / "file-001" / "seg_0000.m4s").is_file())
+
+    def test_a_pause_outlasts_the_idle_limit_and_then_plays_on(self) -> None:
+        service = self.install_service()
+        now = [service.clock()]
+        service.clock = lambda: now[0]
+        service.runtime.clock = service.clock
+        body = self.open_native().json()
+        sid = body["session_id"]
+        self.made[-1].produce(6.0, 2, finished=True, files=True)
+        folder = self._with_folder(service, sid)
+        self.client.post(f"/api/playback/sessions/{sid}/progress", json={"time_ms": 5000, "state": "paused"})
+        now[0] += 3600
+        self.assertEqual(service.close_idle(), [])
+        media = body["master_url"].rsplit("/", 1)[0]
+        self.assertEqual(self.client.get(f"{media}/e1/r1/seg_0001.m4s").status_code, 200)
+        self.client.post(f"/api/playback/sessions/{sid}/progress", json={"time_ms": 6000, "state": "playing"})
+        now[0] += 121
+        self.assertEqual(service.close_idle(), [sid])
+        self.assertFalse(folder.exists())
+
+    def test_prune_removes_only_folders_no_open_session_owns(self) -> None:
+        from projectionist.playback.folders import prune_session_folders, remove_session_folder, sessions_root
+
+        service = self.install_service()
+        live = self._with_folder(service, self.open_native().json()["session_id"])
+        orphan, young = self._with_folder(service, "orphan"), self._with_folder(service, "young")
+        outside = self.data_dir / "outside"
+        outside.mkdir()
+        link = sessions_root(self.data_dir) / "link"
+        link.symlink_to(outside)
+        for folder in (live, orphan):
+            os.utime(folder, (1, 1))
+        self.assertEqual(prune_session_folders(self.db, self.data_dir), 1)
+        self.assertFalse(orphan.exists())
+        self.assertTrue(live.exists() and young.exists() and outside.exists() and link.is_symlink())
+        for name in ("", ".", "..", "../sessions", "link"):
+            self.assertFalse(remove_session_folder(self.data_dir, name))
+
     def test_shim_start_returns_a_native_session(self) -> None:
         self.install_service()
         with patch("projectionist.web.playback_routes.start_playback") as plex_start:

@@ -28,7 +28,7 @@ import {
   nativePlaybackTransport,
   failNativePlayback,
 } from "../../api/client";
-import { openSession } from "../../lib/playbackSession";
+import { nativeSessionForPlayer, openSession } from "../../lib/playbackSession";
 import { offersCopy } from "../../lib/prepareForScreen";
 import {
   chooseWebPlayback,
@@ -181,6 +181,11 @@ import {
 } from "../../lib/warmupScreen.js";
 
 /** Signed-in profile, for per-profile subtitle Size and Position. */
+/** A seek, quality or failover answer, shaped the way the player's session was at open. */
+function reshapeSession(raw: any): any {
+  return raw?.native ? nativeSessionForPlayer(raw) : engineSessionForPlayer(raw);
+}
+
 function watchProfileId() {
   const snap: any = peekAuthSnapshot();
   return snap?.user?.id ?? "";
@@ -903,8 +908,10 @@ export default function LibraryPlayer({
       resumeHoldRef.current = { sessionId, targetMs: target };
       return undefined;
     }
-    const targetSec = target / 1000;
-    const knownDurationSec = Number(session.duration_ms) > 0 ? Number(session.duration_ms) / 1000 : null;
+    // Playlist time: the playlist begins at start_offset_ms on the title's timeline.
+    const targetSec = playerStartPositionSec(session) || 0;
+    const knownDurationSec =
+      Number(session.duration_ms) > originMs ? (Number(session.duration_ms) - originMs) / 1000 : null;
     // The engine's remux writes a growing (event) playlist. A seek past what it
     // has written so far is clamped to its end, so a resume at 40 minutes could
     // land minutes early. Hold the picture until the playlist reaches the
@@ -1271,14 +1278,17 @@ export default function LibraryPlayer({
   );
 
   useEffect(() => {
-    if (status !== "paused" || !session?.session_id || session?.engine) return undefined;
+    // A native session closes when its player goes quiet, like a Plex one: a paused
+    // player with everything buffered asks for nothing, so it says it is still here.
+    const quiet = Boolean(session?.engine && !session?.native);
+    if (status !== "paused" || !session?.session_id || quiet) return undefined;
     const id = window.setInterval(() => {
       const current = sessionRef.current;
-      if (!current?.session_id || current.engine) return;
+      if (!current?.session_id || (current.engine && !current.native)) return;
       void pingLibraryPlayback(current.session_id).catch(() => {});
     }, 25_000);
     return () => window.clearInterval(id);
-  }, [status, session?.session_id, session?.engine]);
+  }, [status, session?.session_id, session?.engine, session?.native]);
 
   useEffect(() => {
     if (!waitSince || preroll || pictureOn) return undefined;
@@ -1597,7 +1607,7 @@ export default function LibraryPlayer({
               quality: String(open.quality?.current || "original"),
               offsetMs: 0,
             });
-            const normalized = engineSessionForPlayer(raw);
+            const normalized = reshapeSession(raw);
             restarted = {
               ...open,
               ...(normalized || raw),
@@ -1823,7 +1833,7 @@ export default function LibraryPlayer({
                 quality: String(payload.quality?.current || "original"),
                 offsetMs: target,
               });
-              const normalized = engineSessionForPlayer(raw);
+              const normalized = reshapeSession(raw);
               active = {
                 ...payload,
                 ...(normalized || raw),
@@ -2323,7 +2333,12 @@ export default function LibraryPlayer({
     seekCommittedMsRef.current = offsetMs;
     setSeeking(true);
     try {
-      const next = await request(current.session_id, offsetMs);
+      let next = await request(current.session_id, offsetMs);
+      if (next?.native) {
+        // The new epoch begins at start_offset_ms (a keyframe at or before the target): play it from there.
+        next = { ...current, ...(reshapeSession(next) || next), view_offset_ms: 0 };
+        seekCommittedMsRef.current = Number(next.start_offset_ms ?? offsetMs) || 0;
+      }
       sessionRef.current = next;
       setSession(next);
       setNowMs(offsetMs);
@@ -2452,7 +2467,7 @@ export default function LibraryPlayer({
           quality: qualityId,
           offsetMs: target,
         });
-        next = engineSessionForPlayer(raw) || {
+        next = reshapeSession(raw) || {
           ...current,
           ...raw,
           engine: true,

@@ -3,7 +3,8 @@
 Each engine play writes HLS segments to ``<data>/engine/sessions/<id>``. A stop
 removes its folder; this task stops sessions idle for a day (their media
 token expired long before) and removes folders no live session owns, such as
-those left by a restart or a player that never said stop.
+those left by a restart or a player that never said stop. Native Play's
+folders (``<data>/playback/sessions/<id>``) get the same sweep.
 """
 
 from __future__ import annotations
@@ -28,14 +29,17 @@ async def run(
     settings: Settings,
     should_stop: Callable[[], bool],
 ) -> Dict[str, Any]:
-    del db, settings
+    del settings
     if should_stop():
         return {"status": "interrupted"}
     from projectionist.logging_config import resolve_data_dir
 
     data_dir = Path(getattr(run, "data_dir", None) or resolve_data_dir())
     result = prune_engine_session_folders(data_dir)
-    return {"status": "completed", **result}
+    from projectionist.playback.folders import prune_session_folders
+
+    native_removed = prune_session_folders(db, data_dir)
+    return {"status": "completed", **result, "native_removed": native_removed}
 
 
 def register(scheduler: IdleScheduler) -> None:

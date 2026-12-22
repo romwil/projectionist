@@ -9,6 +9,8 @@ import { mockCuratorApis, resetMockCertifications } from "./fixtures/api-mocks";
  *  - Start over sends start_over; quality goes to the native session
  *  - the end of the chain shows the server's honest sentence
  *  - media this player can't parse or decode goes back to the session (/failed), which moves down its chain
+ *  - a resume starts at the resume point inside its own playlist, never at the live edge
+ *  - a paused native session says it is still here, so the server keeps it
  * With the capability absent, the existing Watch specs cover today's paths.
  */
 
@@ -45,8 +47,29 @@ const QUALITY = {
   ],
 };
 
-type Stub = { backend?: "file" | "plex"; endOfChain?: boolean; undecodable?: boolean };
-type Calls = { opens: any[]; libraryStarts: number; stops: any[]; quality: any[]; master: number; failed: any[] };
+/** Still being written (no ENDLIST): without a start position hls.js joins this near its end. */
+const MEDIA_GROWING = `#EXTM3U
+#EXT-X-VERSION:7
+#EXT-X-TARGETDURATION:4
+#EXT-X-PLAYLIST-TYPE:EVENT
+#EXT-X-MAP:URI="r1/init.mp4"
+${Array.from({ length: 20 }, (_, i) => `#EXTINF:4.0,\nr1/seg_${String(i).padStart(4, "0")}.m4s`).join("\n")}
+`;
+
+/** A real init segment (synthetic 640x480 AV1 + AAC), so hls.js goes on to the first media segment. */
+const INIT_MP4 = Buffer.from(
+  "AAAAIGZ0eXBpc281AAACAGlzbzVpc282YXYwMW1wNDEAAAS7bW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAC7gAAAAAAAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAd90cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAoAAAAHgAAAAAAF7bWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAA+gAAAAABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABJm1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAOZzdGJsAAAAmnN0c2QAAAAAAAAAAQAAAIphdjAxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAoAB4ABIAAAASAAAAAAAAAABFkxhdmM2My4xLjEwMSBsaWJzdnRhdjEAAAAAAAAAAAAAGP//AAAAGmF2MUOBBAwACgwCAAAlJif++AXwAIAAAAAKZmllbAEAAAAAEHBhc3AAAAABAAAAAQAAABBzdHRzAAAAAAAAAAAAAAAQc3RzYwAAAAAAAAAAAAAAFHN0c3oAAAAAAAAAAAAAAAAAAAAQc3RjbwAAAAAAAAAAAAABv3RyYWsAAABcdGtoZAAAAAMAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAQEAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAVttZGlhAAAAIG1kaGQAAAAAAAAAAAAAAAAAALuAAAAAAFXEAAAAAAAtaGRscgAAAAAAAAAAc291bgAAAAAAAAAAAAAAAFNvdW5kSGFuZGxlcgAAAAEGbWluZgAAABBzbWhkAAAAAAAAAAAAAAAkZGluZgAAABxkcmVmAAAAAAAAAAEAAAAMdXJsIAAAAAEAAADKc3RibAAAAH5zdHNkAAAAAAAAAAEAAABubXA0YQAAAAAAAAABAAAAAAAAAAAAAgAQAAAAALuAAAAAAAA2ZXNkcwAAAAADgICAJQACAASAgIAXQBUAAAAAA+gAAAPoAAWAgIAFEZBW5QAGgICAAQIAAAAUYnRydAAAAAAAA+gAAAPoAAAAABBzdHRzAAAAAAAAAAAAAAAQc3RzYwAAAAAAAAAAAAAAFHN0c3oAAAAAAAAAAAAAAAAAAAAQc3RjbwAAAAAAAAAAAAAASG12ZXgAAAAgdHJleAAAAAAAAAABAAAAAQAAAAAAAAAAAAAAAAAAACB0cmV4AAAAAAAAAAIAAAABAAAAAAAAAAAAAAAAAAAAYXVkdGEAAABZbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAsaWxzdAAAACSpdG9vAAAAHGRhdGEAAAABAAAAAExhdmY2My4xLjEwMQ==",
+  "base64",
+);
+
+type Stub = {
+  backend?: "file" | "plex";
+  endOfChain?: boolean;
+  undecodable?: boolean;
+  session?: Record<string, unknown>;
+  media?: string;
+};
+type Calls = { opens: any[]; libraryStarts: number; stops: any[]; quality: any[]; master: number; failed: any[]; segments: string[]; pings: number };
 
 function sessionBody(sid: string, version: number, extra: Record<string, unknown> = {}) {
   const master = `/api/playback/sessions/${sid}/tok-${sid}/master.m3u8`;
@@ -81,7 +104,7 @@ function sessionBody(sid: string, version: number, extra: Record<string, unknown
 }
 
 async function stubNative(page: Page, opts: Stub = {}): Promise<Calls> {
-  const calls: Calls = { opens: [], libraryStarts: 0, stops: [], quality: [], master: 0, failed: [] };
+  const calls: Calls = { opens: [], libraryStarts: 0, stops: [], quality: [], master: 0, failed: [], segments: [], pings: 0 };
   resetMockCertifications();
   await mockCuratorApis(page);
   const user = { id: "u-member", display_name: "Sam", role: "member", ui_theme: "lights_down" };
@@ -105,6 +128,7 @@ async function stubNative(page: Page, opts: Stub = {}): Promise<Calls> {
   );
   await page.route("**/api/library/playback/**", async (route) => {
     if (route.request().url().endsWith("/start")) calls.libraryStarts += 1;
+    if (route.request().url().endsWith("/nat-1/ping")) calls.pings += 1;
     await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "not here" }) });
   });
   let version = 1;
@@ -121,11 +145,11 @@ async function stubNative(page: Page, opts: Stub = {}): Promise<Calls> {
         return;
       }
       // The server answers "starting" until the first segment exists; the player polls.
-      await json(200, sessionBody("nat-1", version, { backend: opts.backend ?? "file", state: "starting" }));
+      await json(200, sessionBody("nat-1", version, { backend: opts.backend ?? "file", state: "starting", ...opts.session }));
       return;
     }
     if (req.method() === "GET" && url.pathname === "/api/playback/sessions/nat-1") {
-      await json(200, sessionBody("nat-1", version, { backend: opts.backend ?? "file" }));
+      await json(200, sessionBody("nat-1", version, { backend: opts.backend ?? "file", ...opts.session }));
       return;
     }
     if (req.method() === "POST" && url.pathname.endsWith("/quality")) {
@@ -177,13 +201,18 @@ async function stubNative(page: Page, opts: Stub = {}): Promise<Calls> {
       return;
     }
     if (url.pathname.endsWith("/media.m3u8")) {
-      await route.fulfill({ status: 200, contentType: "application/vnd.apple.mpegurl", body: MEDIA_WITH_FAILOVER });
+      await route.fulfill({ status: 200, contentType: "application/vnd.apple.mpegurl", body: opts.media ?? MEDIA_WITH_FAILOVER });
       return;
     }
     if (url.pathname.endsWith("/stats")) {
       await json(200, { backend: "file", swaps: [{ from: "file", to: "plex", at_ms: 4000, reason: "backend_dead" }] });
       return;
     }
+    if (url.pathname.endsWith("/init.mp4") && opts.media) {
+      await route.fulfill({ status: 200, contentType: "video/mp4", body: INIT_MP4 });
+      return;
+    }
+    if (url.pathname.endsWith(".m4s")) calls.segments.push(url.pathname.split("/").pop() || "");
     // Segments: hold briefly, then an empty body (the player never decodes in this mock).
     await new Promise<void>((resolve) => setTimeout(resolve, 3000));
     if (page.isClosed()) return;
@@ -262,6 +291,32 @@ test.describe("Watch → Native Play session", () => {
     await expect.poll(() => calls.master, { timeout: 15_000 }).toBeGreaterThan(1);
     expect(calls.opens.length).toBe(1);
     expect(calls.libraryStarts).toBe(0);
+  });
+
+  test("a resume starts at the resume point in its playlist, not at the live edge", async ({ page }) => {
+    // The playlist begins on the keyframe at 40:00; the member left off 5 s later, in the second segment.
+    const calls = await stubNative(page, {
+      media: MEDIA_GROWING,
+      session: { view_offset_ms: 2_405_000, start_offset_ms: 2_400_000, position_ms: 2_405_000, can_resume: true },
+    });
+    await openWatch(page);
+    await page.getByRole("button", { name: /^resume/i }).first().click();
+    await expect.poll(() => calls.segments[0] ?? "", { timeout: 15_000 }).not.toBe("");
+    expect(["seg_0000.m4s", "seg_0001.m4s"]).toContain(calls.segments[0]);
+  });
+
+  test("a paused native session keeps telling the server it is still here", async ({ page }) => {
+    await page.clock.install();
+    const calls = await stubNative(page, {
+      session: { view_offset_ms: 2_405_000, start_offset_ms: 2_400_000, can_resume: true },
+    });
+    await openWatch(page);
+    await expect.poll(() => calls.opens.length).toBe(1);
+    await expect.poll(async () => {
+      await page.clock.runFor(26_000);
+      return calls.pings;
+    }).toBeGreaterThan(1);
+    expect(calls.stops).toEqual([]);
   });
 
   test("the end of the chain shows the server's sentence", async ({ page }) => {
