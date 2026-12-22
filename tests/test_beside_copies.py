@@ -73,6 +73,32 @@ class BesideCopyTests(_Base):
         kept = {row["rating_key"]: row["encoded"] for row in beside_copies.list_copies(self.data_dir)}
         self.assertEqual(kept, {"1": True, "3": False})
 
+    def test_an_encode_takes_the_place_of_a_quick_copy(self) -> None:
+        self.assertEqual(self.make("audio"), "made")
+        self.assertEqual(self.make("transcode"), "made")
+        self.assertEqual([r["encoded"] for r in beside_copies.list_copies(self.data_dir)], [True])
+        self.assertEqual(self.make("audio"), "ready")
+
+    def test_two_copies_at_once_share_the_budget(self) -> None:
+        other = self.show / "other.mkv"
+        other.write_bytes(b"x" * 1000)
+        inner: list[str] = []
+
+        def runner(command: list[str], destination: Path) -> str:
+            for key, source in (("3", other), ("200002", self.source)):
+                inner.append(
+                    beside_copies.make_copy(
+                        self.data_dir, key, source, _probe(), plan="audio", budget_bytes=1500, runner=self.runner
+                    )
+                )
+            return self.runner(command, destination)
+
+        made = beside_copies.make_copy(
+            self.data_dir, "200002", self.source, _probe(), plan="audio", budget_bytes=1500, runner=runner
+        )
+        self.assertEqual((made, inner), ("made", ["budget", "failed"]))
+        self.assertEqual(beside_copies._MAKING, {})
+
     def test_no_copy_is_deleted_when_that_would_not_make_enough_room(self) -> None:
         self.make()
         self.assertFalse(beside_copies.make_room(self.data_dir, 900, 1000, evict="none"))

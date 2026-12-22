@@ -110,7 +110,7 @@ export default function CopiesAhead() {
         testId="copies-overnight"
         label="Make copies overnight"
         checked={overnight}
-        disabled={busy}
+        disabled={busy || !body}
         onChange={(next) => void save(next)}
         help="Makes a 1080p version of titles some screens can’t play as they are. Titles above 1080p first, then the most-watched, one at a time, from 1:00 a.m. to 6:00 a.m."
       />
@@ -124,7 +124,7 @@ export default function CopiesAhead() {
           onChange={(event) => setBudget(event.target.value)}
         />
       </label>
-      <button type="button" data-testid="copies-save" disabled={busy} onClick={() => void save()}>
+      <button type="button" data-testid="copies-save" disabled={busy || !body} onClick={() => void save()}>
         {busy ? "Saving…" : "Save budget"}
       </button>
       {error ? (

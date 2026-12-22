@@ -42,6 +42,8 @@ IGNORE_LINES = ("*.projectionist", "*.projectionist.part")
 # Audio an MP4 carries and the planner can pass through untouched.
 _MP4_AUDIO = {"aac", "ac3", "eac3", "mp3", "alac", "flac", "opus"}
 _LOCK = threading.RLock()
+# Copies being made now, and the space each may need: partial file -> bytes.
+_MAKING: dict[Path, int] = {}
 
 Runner = Callable[[list[str], Path], str]
 
@@ -144,8 +146,11 @@ def ffmpeg_args(
     if audio is not None and audio_mode != "none":
         argv += ["-map", f"0:{int(audio.index)}"]
     if encode:
-        width, height = encoded_size(video)
-        argv += ["-vf", f"scale={width}:{height}"] if width and height else []
+        # ffmpeg measures the picture itself: a rotated one has its sides swapped by now.
+        argv += [
+            "-vf",
+            "scale=w='min(1920,iw)':h='min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
+        ]
         argv += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20"]
         argv += ["-profile:v", "high", "-pix_fmt", "yuv420p"]
     else:
@@ -187,13 +192,17 @@ def make_copy(
     """Make one copy beside ``source``. Returns ready, made, budget, skipped or failed.
 
     ``plan`` ``"transcode"`` encodes the picture to 1080p H.264 with AAC stereo.
-    Any other plan copies the picture. ``evict`` is passed to ``make_room``.
+    Any other plan copies the picture. An encode takes the place of a copy that kept
+    the original's picture. ``evict`` is passed to ``make_room``.
     """
     key = _valid_key(rating_key)
     source = Path(source)
     with _LOCK:
-        if ready_asset(data_dir, key, touch=False) is not None:
+        if is_ready(data_dir, key, encoded=plan == "transcode"):
             return "ready"
+        part = part_path_for(source)
+        if part in _MAKING:
+            return "failed"  # the same file is being copied right now
         stamp = _source_stamp(source)
         video = next((s for s in probe.streams if s.codec_type == "video"), None)
         if stamp is None or video is None:
@@ -201,12 +210,12 @@ def make_copy(
         if not make_room(data_dir, stamp[0], budget_bytes, evict=evict):
             return "budget"
         final = copy_path_for(source)
-        part = part_path_for(source)
         try:
             ensure_plexignore(source.parent)
         except OSError as error:
             logger.info("copy for %s: the folder is not writable (%s)", key, error)
             return "skipped"
+        _MAKING[part] = stamp[0]
     audio = _pick_audio(probe)
     encode = plan == "transcode"
     mode, channels = audio_plan(audio, "audio" if encode else plan)
@@ -219,6 +228,7 @@ def make_copy(
         logger.info("copy for %s failed: %s", key, error)
         outcome = "failed"
     with _LOCK:
+        _MAKING.pop(part, None)
         if outcome != "complete" or not part.is_file() or part.stat().st_size <= 0:
             part.unlink(missing_ok=True)
             release_plexignore(source.parent)
@@ -273,6 +283,13 @@ def make_copy(
             },
         )
         return "made"
+
+
+def is_ready(data_dir: Path, rating_key: str, *, encoded: bool = False) -> bool:
+    """Whether a copy is there. ``encoded`` asks for one with a 1080p H.264 picture."""
+    if ready_asset(data_dir, rating_key, touch=False) is None:
+        return False
+    return not encoded or bool((_read_note(_note_path(data_dir, rating_key)) or {}).get("encoded"))
 
 
 def ready_asset(data_dir: Path, rating_key: str, *, touch: bool = True) -> Optional[MediaAsset]:
@@ -389,7 +406,7 @@ def make_room(data_dir: Path, needed_bytes: int, budget_bytes: int, *, evict: st
         return False
     with _LOCK:
         rows = list_copies(data_dir)
-        used = sum(int(row["size_bytes"]) for row in rows)
+        used = sum(int(row["size_bytes"]) for row in rows) + sum(_MAKING.values())
         if evict == "none":
             rows = []
         elif evict == "quick":

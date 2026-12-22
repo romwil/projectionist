@@ -213,6 +213,34 @@ class OvernightPassTests(unittest.TestCase):
         self.assertEqual(view["used_bytes"], 30)
         self.assertEqual([row["rating_key"] for row in view["queue"]], ["two"])
 
+    def test_a_quick_copy_is_replaced_once_nobody_is_likely_to_be_playing_it(self) -> None:
+        source = self._source("one")
+
+        def runner(command: list[str], part: Path) -> str:
+            part.write_bytes(b"q" * 20)
+            return "complete"
+
+        played = _when(1, 0).timestamp()
+        beside_copies.make_copy(
+            self.data_dir, "one", source, _probe("mkv", "vp9", "opus"),
+            plan="audio", budget_bytes=1000, runner=runner, now=lambda: played,
+        )
+        self.assertEqual(self._run([self._row("one")], hour=2)["status"], "idle")
+        view = describe_copies([self._row("one")], self.data_dir, budget_bytes=1000)
+        self.assertEqual([row["rating_key"] for row in view["queue"]], ["one"])
+        played -= 24 * 60 * 60
+        beside_copies.remove(self.data_dir, "one")
+        beside_copies.make_copy(
+            self.data_dir, "one", source, _probe("mkv", "vp9", "opus"),
+            plan="audio", budget_bytes=1000, runner=runner, now=lambda: played,
+        )
+        self.assertEqual(self._run([self._row("one")], hour=2)["status"], "ready")
+        self.assertTrue(beside_copies.list_copies(self.data_dir)[0]["encoded"])
+
+    def test_a_requested_title_is_always_in_the_queue(self) -> None:
+        view = describe_copies([self._row("one", requested=True, file_size=95)], self.data_dir, budget_bytes=100)
+        self.assertEqual([row["rating_key"] for row in view["queue"]], ["one"])
+
     def test_the_job_hands_ffmpeg_to_the_slot_so_a_play_can_stop_it(self) -> None:
         import asyncio
         import subprocess

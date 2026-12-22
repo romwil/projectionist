@@ -203,7 +203,7 @@ class QualityCeilingTests(unittest.TestCase):
             self.assertEqual(result["rating_key"], "wide")
             self.assertTrue(result["ready"])
             self.assertIn("libx264", calls[0])
-            self.assertIn("scale=1920:1080", calls[0])
+            self.assertIn("min(1920,iw)", " ".join(calls[0]))
             self.assertTrue((root / "wide.projectionist").is_file())
 
 

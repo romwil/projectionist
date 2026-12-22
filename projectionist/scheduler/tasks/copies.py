@@ -19,7 +19,7 @@ from projectionist.scheduler.engine import IdleScheduler, TaskDefinition
 TASK_NAME = "ahead_of_time_copies"
 INTERVAL_SECONDS = 15 * 60
 TIMEOUT_SECONDS = 5 * 60 * 60
-# Titles that did not work, until the server restarts.
+# Titles that did not work tonight.
 _FAILURES: dict[str, int] = {}
 
 
@@ -34,6 +34,7 @@ async def run(db: Database, settings: Settings, should_stop: Callable[[], bool])
     from projectionist.engine.copies import in_copy_window, run_copy_pass
 
     if not in_copy_window(now):
+        _FAILURES.clear()  # what went wrong may be fixed by tomorrow night
         return {"status": "asleep", "processed": 0, "has_more": False}
     from projectionist.logging_config import resolve_data_dir
 

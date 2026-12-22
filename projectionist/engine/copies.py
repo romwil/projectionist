@@ -27,6 +27,8 @@ _OVERNIGHT_SHARE = 0.9
 _MAX_FAILURES = 3
 # Titles looked up in one pass before giving up until the next one.
 _MAX_LOOKUPS = 20
+# A quick copy played this recently may still be on screen, so an encode leaves it alone.
+_RECENT_PLAY_S = 6 * 60 * 60
 
 Runner = Callable[[list[str], Path], str]
 AssetFn = Callable[[str], MediaAsset]
@@ -85,11 +87,16 @@ def run_copy_pass(
     misses = failures if failures is not None else {}
     budget = max(0, int(budget_bytes or 0))
     lookups = 0
+    recent = {
+        row["rating_key"]
+        for row in beside_copies.list_copies(data_dir)
+        if now.timestamp() - row["last_used_at"] < _RECENT_PLAY_S
+    }
     for row in sorted(titles, key=_sort_key):
         key = str(row.get("rating_key") or "").strip()
         if not key or "/" in key or key in {".", ".."} or misses.get(key, 0) >= _MAX_FAILURES:
             continue
-        if beside_copies.ready_asset(data_dir, key, touch=False) is not None:
+        if beside_copies.is_ready(data_dir, key, encoded=True) or key in recent:
             continue
         requested = bool(row.get("requested"))
         limit = budget if requested else int(budget * _OVERNIGHT_SHARE)
@@ -142,7 +149,7 @@ def describe_copies(
 ) -> dict[str, Any]:
     """Used bytes, and the titles still to copy that fit the budget. No source paths."""
     copies = beside_copies.list_copies(data_dir)
-    made = {row["rating_key"] for row in copies}
+    made = {row["rating_key"] for row in copies if row["encoded"]}
     used = sum(int(row["size_bytes"]) for row in copies)
     remaining = int(max(0, int(budget_bytes or 0)) * _OVERNIGHT_SHARE) - used
     queue: list[dict[str, Any]] = []
@@ -151,7 +158,8 @@ def describe_copies(
         if not key or key in made:
             continue
         size = _size(row.get("file_size"))
-        if size > remaining:
+        # A title someone asked for may use the whole budget, so it is always listed.
+        if size > remaining and not row.get("requested"):
             break
         remaining -= size
         queue.append(

@@ -202,7 +202,8 @@ export default function LivePlayer({
     flexExpiredRetriesRef.current = 0;
     lastFlexEdgeRef.current = "";
   }
-  const nowPlexKey = osd?.plexRatingKey || channel?.now?.plex_rating_key || "";
+  // Once the schedule names what's on, an older `channel.now` must not fill in for a missing key.
+  const nowPlexKey = osd?.plexRatingKey || (osd?.title ? "" : channel?.now?.plex_rating_key) || "";
   const ccAiringKey = liveCaptionAiringKey(channelId, nowPlexKey, channel?.now?.start);
   const ccAiringKeyRef = useRef(ccAiringKey);
   ccAiringKeyRef.current = ccAiringKey;
@@ -409,6 +410,7 @@ export default function LivePlayer({
     }
     let cancelled = false;
     setCcDownloadNote("");
+    setPlexCc(null); // the last title's captions go at once, not after the retries
     (async () => {
       try {
         let listed = await getLiveChannelSubtitles(channelId);

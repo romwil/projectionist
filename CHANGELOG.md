@@ -30,8 +30,8 @@ Live opens cleanly, shows the right captions and no longer competes with itself 
 - Changing channel in Live tuned the new channel, then the old one, then the new one again. It now tunes once.
 - A saved On Now list moves on when its programme ends, so On Now rows no longer name something that is over.
 - A guide that fails to load says so and offers **Try again**. It used to look as if Live wasn't set up.
-- Starting something to watch now stops an overnight encode instead of waiting for it.
-- One title that can't be copied no longer holds up the rest of the overnight queue.
+- Starting something that has to be converted now stops an overnight encode instead of waiting for it. Anything else plays alongside it; the encode runs at idle priority.
+- One title that can't be copied no longer holds up the rest of the overnight queue, and it gets another try the next night.
 
 ### Verification
 
