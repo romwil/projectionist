@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import threading
 import time
@@ -10,6 +11,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set
 
 from projectionist.config_store import Settings
 from projectionist.connectors.plex import PlexClient, cached_machine_identifier
+from projectionist.connectors.plex_account import fetch_plex_server_token
 from projectionist.library.db import Database
 from projectionist.watch_tracker.models import WatchEventInput
 from projectionist.watch_tracker.store import ingest_watch_events
@@ -433,13 +435,65 @@ def set_library_item_watched(
     }
 
 
+# A member's token for this server lasts; asking again a few times a day notices a changed share.
+_SERVER_TOKEN_TTL_S = 6 * 3600.0
+_SERVER_TOKEN_RETRY_S = 60.0
+_SERVER_TOKENS: Dict[str, tuple[str, float]] = {}  # hashed key -> (token, monotonic expiry)
+_SERVER_TOKENS_LOCK = threading.Lock()
+
+
+def member_server_token(settings: Any, account_token: str) -> str:
+    """This member's token for the household's Plex server, or "" when Plex gives none.
+
+    A plex.tv account token looks accepted on a home network, because Plex may trust any
+    local address, but the server's transcoder refuses it for everyone except the owner.
+    """
+    account = str(account_token or "").strip()
+    server = str(getattr(settings, "plex_token", "") or "").strip()
+    if not account or account == server:
+        return account
+    plex_url = str(getattr(settings, "plex_url", "") or "").strip()
+    machine_id = cached_machine_identifier(plex_url, server or account, timeout=5)
+    if not machine_id:
+        return ""
+    key = hashlib.sha256(f"{machine_id}:{account}".encode()).hexdigest()
+    now = time.monotonic()
+    with _SERVER_TOKENS_LOCK:
+        kept = _SERVER_TOKENS.get(key)
+    if kept and now < kept[1]:
+        return kept[0]
+    try:
+        token, ttl = fetch_plex_server_token(account, machine_id), _SERVER_TOKEN_TTL_S
+        if not token:
+            logger.warning("Plex doesn't list the household server for this member")
+            ttl = _SERVER_TOKEN_RETRY_S
+    except Exception as error:  # noqa: BLE001
+        # plex.tv is out of reach: the last answer still works on the server.
+        logger.warning("Could not ask Plex for a member's server token: %s", type(error).__name__)
+        token, ttl = (kept[0] if kept else ""), _SERVER_TOKEN_RETRY_S
+    with _SERVER_TOKENS_LOCK:
+        latest = _SERVER_TOKENS.get(key)
+        if not token and latest and latest[0] and time.monotonic() < latest[1]:
+            return latest[0]  # another request got the token while this one failed
+        _SERVER_TOKENS[key] = (token, now + ttl)
+    return token
+
+
+def _is_owner(db: Database, user_id: Any) -> bool:
+    row = db.get_user(str(user_id or ""))
+    return row is not None and str(row["role"] or "") == "owner"
+
+
 def resolve_plex_watch_token(
     db: Database,
     settings: Settings,
     *,
     user_id: Optional[str],
 ) -> Dict[str, Any]:
-    """Prefer Sign-in-with-Plex account token; else server ``plex_token``.
+    """This member's own token for the Plex server; else server ``plex_token``.
+
+    A member signed in with Plex whose server token can't be had gets none: their account
+    token would fail, and the server token would act as somebody else.
 
     Server-token writes apply to the Plex admin/account that owns the server
     token (household-wide), not a specific household member.
@@ -452,6 +506,10 @@ def resolve_plex_watch_token(
         if fallback:
             token = fallback
             source = "server_plex_token"
+    elif source == "plex_token_enc":
+        mine = member_server_token(settings, token)
+        if mine or not _is_owner(db, resolved.get("user_id")):
+            token = mine
     return {
         "token": token or None,
         "source": source,

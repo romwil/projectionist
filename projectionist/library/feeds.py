@@ -2179,7 +2179,7 @@ def member_plex_client(
     *,
     timeout: Optional[int] = None,
 ) -> Optional["PlexClient"]:
-    """A Plex client on **this member's own** account token, or ``None``.
+    """A Plex client on **this member's own** token for the server, or ``None``.
 
     Members who didn't sign in with Plex have no Plex shelf; the server token
     is never used for a member's Continue Watching.
@@ -2188,9 +2188,9 @@ def member_plex_client(
     if not uid or not str(getattr(settings, "plex_url", "") or "").strip():
         return None
     try:
-        from projectionist.watchlist.plex_sync import resolve_account_token
+        from projectionist.library.watch_state import resolve_plex_watch_token
 
-        resolved = resolve_account_token(db, settings, user_id=uid)
+        resolved = resolve_plex_watch_token(db, settings, user_id=uid)
     except Exception:  # noqa: BLE001
         return None
     token = str(resolved.get("token") or "").strip()
