@@ -13,6 +13,7 @@ import re
 import threading
 import time
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 from urllib.parse import parse_qs, quote
 
@@ -81,6 +82,27 @@ class _Library:
         return ids.pop() if len(ids) == 1 else None
 
 
+_LIBRARY_TTL_S = 60.0
+_LIBRARIES: Dict[str, Tuple[Any, float, _Library]] = {}
+
+
+def _library(db: Any) -> _Library:
+    """The library's titles, shared by every message of a thread for a minute."""
+    path = str(getattr(db, "path", "") or id(db))
+    with db.connect() as conn:
+        token = tuple(conn.execute("SELECT COUNT(*), COALESCE(MAX(id), 0) FROM library_items").fetchone())
+    with _NAMES_LOCK:
+        kept = _LIBRARIES.get(path)
+    if kept and kept[0] == token and time.monotonic() - kept[1] < _LIBRARY_TTL_S:
+        return kept[2]
+    fresh = _Library(db)
+    with _NAMES_LOCK:
+        if len(_LIBRARIES) >= 4:
+            _LIBRARIES.clear()
+        _LIBRARIES[path] = (token, time.monotonic(), fresh)
+    return fresh
+
+
 def tmdb_lookup(settings: Any, *, deadline_s: float = 4.0) -> Lookup:
     """Every name TMDB has for an id. ``[]`` when the id doesn't exist, ``None`` when unsure."""
     api_key = str(getattr(settings, "tmdb_api_key", "") or "").strip()
@@ -114,6 +136,34 @@ def tmdb_lookup(settings: Any, *, deadline_s: float = 4.0) -> Lookup:
     return lookup
 
 
+def _close(name: str, other: str) -> bool:
+    """Whether two names are the same title written differently (shortened, "Ch.1")."""
+    if len(other) > 3 and (other in name or name in other):
+        return True
+    ours, theirs = set(name.split()), set(other.split())
+    if {t for t in ours if t.isdigit()} != {t for t in theirs if t.isdigit()}:
+        return False
+    return len(ours) >= 3 and len(ours & theirs) >= 0.75 * min(len(ours), len(theirs))
+
+
+class _Link:
+    """One title link: what it says and where it points."""
+
+    def __init__(self, match: re.Match[str], text: str) -> None:
+        self.raw = match.group(0)
+        self.shown = match.group(1)
+        self.kind = "movie" if match.group(2) == "movie" else "show"
+        self.ident = match.group(3)
+        self.id_type = (parse_qs((match.group(4) or "").lstrip("?")).get("id_type") or ["tmdb"])[0]
+        label = re.sub(r"[*_`]+", "", self.shown).strip()
+        year = _YEAR_IN_LABEL_RE.search(label) or _YEAR_AFTER_RE.match(text[match.end() : match.end() + 16])
+        self.year = int(year.group(1)) if year else None
+        self.title = _YEAR_IN_LABEL_RE.sub("", label)
+        self.name = "" if self.title.casefold() in _NOT_TITLES else _norm(self.title)
+        # "open it" is words, not a title.
+        self.looks_like_title = bool(self.title) and (self.title[0].isupper() or self.title[0].isdigit())
+
+
 def repair_title_links(
     text: str,
     db: Any,
@@ -122,45 +172,50 @@ def repair_title_links(
     known: Optional[Mapping[Tuple[str, int], str]] = None,
 ) -> str:
     text = str(text or "")
-    if "/title/" not in text:
+    links = [_Link(match, text) for match in _LINK_RE.finditer(text)] if "/title/" in text else []
+    if not links:
         return text
-    library: Optional[_Library] = None
+    library = _library(db)
 
-    def fix(match: re.Match[str]) -> str:
-        nonlocal library
-        label = re.sub(r"[*_`]+", "", match.group(1)).strip()
-        kind = "movie" if match.group(2) == "movie" else "show"
-        ident = match.group(3)
-        id_type = (parse_qs((match.group(4) or "").lstrip("?")).get("id_type") or ["tmdb"])[0]
-        year_match = _YEAR_IN_LABEL_RE.search(label) or _YEAR_AFTER_RE.match(text[match.end() : match.end() + 16])
-        year = int(year_match.group(1)) if year_match else None
-        title = _YEAR_IN_LABEL_RE.sub("", label)
-        name = _norm(title)
-        if not name or title.casefold() in _NOT_TITLES:
-            return match.group(0)
-        if library is None:
-            library = _Library(db)
-        here = library.by_id.get((kind, id_type, ident))
-        if here is None and id_type == "tmdb":
-            here = (known or {}).get((kind, int(ident)))
-        owned = library.named(kind, name, year)
-        if here is not None and _norm(here) == name and (owned is None or year is None or id_type != "tmdb"):
-            return match.group(0)
+    def points_at(link: _Link) -> Optional[str]:
+        here = library.by_id.get((link.kind, link.id_type, link.ident))
+        if here is None and link.id_type == "tmdb":
+            here = (known or {}).get((link.kind, int(link.ident)))
+        return here
+
+    # Ids neither the library nor the tools know are asked for together, not one by one.
+    unknown = {
+        (link.kind, int(link.ident)): None
+        for link in links
+        if link.name and link.looks_like_title and link.id_type == "tmdb" and _norm(points_at(link)) != link.name
+    }
+    names: Dict[Tuple[str, int], Optional[List[str]]] = {}
+    if unknown:
+        with ThreadPoolExecutor(max_workers=min(6, len(unknown))) as pool:
+            names = dict(zip(unknown, pool.map(lambda key: lookup(*key), unknown)))
+
+    def fix(link: _Link) -> str:
+        if not link.name:
+            return link.raw
+        here = points_at(link)
+        owned = library.named(link.kind, link.name, link.year)
+        if here is not None and _norm(here) == link.name and (owned is None or link.year is None or link.id_type != "tmdb"):
+            return link.raw
+        found = names.get((link.kind, int(link.ident))) if link.id_type == "tmdb" else None
+        called = {_norm(name) for name in found or []}
+        # Another real title of the same name (a remake the household doesn't own).
+        if here is None and link.name in called:
+            return link.raw
         if owned is not None:
-            return match.group(0) if id_type == "tmdb" and str(owned) == ident else f"[{match.group(1)}](/title/{kind}/{owned})"
-        if here is not None and (name in _norm(here) or _norm(here) in name):
-            return match.group(0)
-        if id_type != "tmdb" or not (title[0].isupper() or title[0].isdigit()):
-            return match.group(0)
-        names = lookup(kind, int(ident))
-        if names is None:
-            return match.group(0)
-        found = {_norm(n) for n in names}
-        if name in found or any(len(n) > 3 and (n in name or name in n) for n in found):
-            return match.group(0)
-        return f"[{match.group(1)}](/search?q={quote(title)})"
+            if link.id_type == "tmdb" and str(owned) == link.ident:
+                return link.raw
+            return f"[{link.shown}](/title/{link.kind}/{owned})"
+        if found is None or link.name in called or any(_close(link.name, name) for name in called):
+            return link.raw
+        return f"[{link.shown}](/search?q={quote(link.title)})"
 
-    return _LINK_RE.sub(fix, text)
+    fixed = iter([fix(link) for link in links])
+    return _LINK_RE.sub(lambda _match: next(fixed), text)
 
 
 def repair_blocks(
