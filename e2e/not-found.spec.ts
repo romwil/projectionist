@@ -169,4 +169,42 @@ test.describe("404 page and offline bar", () => {
     await context.setOffline(false);
     await expect(offlineBar).toHaveCount(0);
   });
+
+  test("losing the connection while code loads keeps the app, and the next page opens once back", async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await stubSignedInShell(page);
+    // The shell preloads the title drawer. Hold it, so the connection drops mid-download.
+    let preloading = false;
+    let drop = () => {};
+    const connectionDrops = new Promise<void>((resolve) => {
+      drop = resolve;
+    });
+    await page.route("**/assets/TitleDetailDrawer-*.js", async (route) => {
+      if (preloading) return route.continue();
+      preloading = true;
+      await connectionDrops;
+      return route.abort("internetdisconnected");
+    });
+
+    await page.goto("/missing-reel-route");
+    await expect(page.getByTestId("not-found-page")).toBeVisible();
+    await expect.poll(() => preloading).toBe(true);
+    await context.setOffline(true);
+    drop();
+    await page.waitForTimeout(1000);
+    await expect(page.getByTestId("offline-bar")).toBeVisible();
+    await expect(page.getByTestId("not-found-page")).toBeVisible();
+
+    // A page whose code is not here yet waits, with the bar up, then opens.
+    await page.getByTestId("primary-topbar").getByRole("link", { name: "Library" }).click();
+    await expect(page).toHaveURL(/\/library/);
+    await page.waitForTimeout(500);
+    await expect(page.getByTestId("offline-bar")).toBeVisible();
+    await context.setOffline(false);
+    await expect(page.getByTestId("not-found-page")).toHaveCount(0);
+    await expect(page.getByTestId("primary-topbar")).toBeVisible();
+  });
 });

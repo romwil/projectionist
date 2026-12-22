@@ -425,7 +425,8 @@ test.describe("Phone Remote (remote-phone)", () => {
     const state = await setupRemoteMocks(page);
 
     await page.goto("/remote");
-    await expect(page.getByTestId("remote-card")).toBeVisible();
+    // The card shows before the rooms load; keys only have a room to go to after.
+    await expect(page.getByTestId("remote-now-playing")).toBeVisible();
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("Enter");
     await expect

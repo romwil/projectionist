@@ -226,7 +226,6 @@ test.describe("Live · Antenna (mocked)", () => {
   test("leaving the page gives the tuner back (pagehide)", async ({ page }) => {
     const ch = antenna(6, 1, "WBBB");
     await mockGuide(page, [...MIXED, ch]);
-    const leaves: Array<{ url: string; body: unknown }> = [];
     await page.route("**/api/live-channels/tune", (route: Route) =>
       route.fulfill({
         status: 200,
@@ -234,17 +233,29 @@ test.describe("Live · Antenna (mocked)", () => {
         body: JSON.stringify({ session_id: "s-1", token: "t-1", stream_url: "/api/live-ota/streams/s-1/t-1/index.m3u8" }),
       }),
     );
-    await page.route("**/api/live-ota/streams/*/leave", async (route: Route) => {
-      leaves.push({ url: route.request().url(), body: route.request().postDataJSON() });
-      await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+    // Playwright no longer reports a request sent while the page unloads, so record
+    // the call itself. keepalive is what lets it outlive the page.
+    await page.addInitScript(() => {
+      const send = window.fetch;
+      window.fetch = (input, init) => {
+        if (String(input).includes("/leave")) {
+          const { method, body, keepalive } = init ?? {};
+          sessionStorage.setItem("test:leave", JSON.stringify({ url: String(input), method, body, keepalive }));
+        }
+        return send(input, init);
+      };
     });
     await page.goto(`/live?channel=${encodeURIComponent(ch.id)}&mode=watch`);
     await expect.poll(() => page.evaluate(() => document.querySelector("video") !== null)).toBe(true);
     // A full navigation skips React cleanup; only pagehide can return the tuner.
     await page.waitForTimeout(500);
     await page.goto("/explore");
-    await expect.poll(() => leaves.length).toBeGreaterThan(0);
-    expect(leaves[0].url).toContain("/api/live-ota/streams/s-1/leave");
-    expect(leaves[0].body).toEqual({ token: "t-1" });
+    const leave = await page.evaluate(() => JSON.parse(sessionStorage.getItem("test:leave") ?? "null"));
+    expect(leave).toEqual({
+      url: "/api/live-ota/streams/s-1/leave",
+      method: "POST",
+      body: JSON.stringify({ token: "t-1" }),
+      keepalive: true,
+    });
   });
 });
