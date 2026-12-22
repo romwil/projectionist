@@ -6,6 +6,7 @@ import LivePlayer from "../components/live/LivePlayer";
 import LiveSourceFilter from "../components/live/LiveSourceFilter";
 import LiveTuneShare from "../components/live/LiveTuneShare";
 import WeatherChannelPlayer from "../components/live/WeatherChannelPlayer";
+import TuningInterstitial from "../components/theater/TuningInterstitial";
 import AppShell from "../layouts/AppShell";
 import { peekAuthSnapshot } from "../lib/authGate.js";
 import { ROUTES } from "../lib/backNav.js";
@@ -71,12 +72,15 @@ export default function LivePage({ popout = false }: LivePageProps) {
   const modeParam = String(searchParams.get("mode") || "").trim().toLowerCase();
   const weatherMode = isWeatherChannelId(channelParam) || modeParam === "weather";
 
+  /** False until the server has answered: only then can we say Live isn't set up. */
+  const [featureKnown, setFeatureKnown] = useState(false);
   const [featureReady, setFeatureReady] = useState(false);
   const [featureOn, setFeatureOn] = useState(false);
   const [guide, setGuide] = useState(() => readLiveGuideCache());
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(() => !readLiveGuideCache()?.ready);
   const [gaveUp, setGaveUp] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [horizonHours, setHorizonHours] = useState(GUIDE_HORIZON_INITIAL_HOURS);
   const guideRef = useRef(guide);
   const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -147,6 +151,7 @@ export default function LivePage({ popout = false }: LivePageProps) {
           timeoutMs: LIVE_GUIDE_WAIT_MS,
         });
         const enabled = Boolean(snapshot?.enabled);
+        setFeatureKnown(true);
         setFeatureOn(enabled);
         const emptyLineup =
           snapshot?.reason === "lineup_missing" ||
@@ -190,7 +195,14 @@ export default function LivePage({ popout = false }: LivePageProps) {
 
   useEffect(() => {
     loadGuide({ hours: horizonHours });
-  }, [loadGuide, horizonHours]);
+  }, [loadGuide, horizonHours, attempt]);
+
+  function tryAgain() {
+    setGaveUp(false);
+    setError("");
+    setLoading(true);
+    setAttempt((n) => n + 1);
+  }
 
   useEffect(() => {
     if (guide?.ready) {
@@ -208,7 +220,7 @@ export default function LivePage({ popout = false }: LivePageProps) {
         settleTimerRef.current = null;
       }
     };
-  }, [guide?.ready]);
+  }, [guide?.ready, attempt]);
 
   useEffect(() => {
     if (!gaveUp || guide?.ready) return;
@@ -397,7 +409,7 @@ export default function LivePage({ popout = false }: LivePageProps) {
     gaveUp,
   });
   const empty =
-    !featureOn || (!guidePending && !stallMessage && !guide?.ready)
+    featureKnown && (!featureOn || (!guidePending && !stallMessage && !guide?.ready))
       ? liveUserEmptyCopy({
           featureOn,
           featureReady,
@@ -565,17 +577,24 @@ export default function LivePage({ popout = false }: LivePageProps) {
         </div>
       </header>
 
+      <TuningInterstitial
+        active={guidePending && !weatherMode}
+        title="Tuning in"
+        testId="live-tuning-in"
+        className="live-tuning-in"
+      />
+
       {stallMessage ? (
         <p className="live-page-error" data-testid="live-guide-error">
-          {stallMessage}
+          {stallMessage}{" "}
+          <button type="button" className="ghost" data-testid="live-guide-retry" onClick={tryAgain}>
+            Try again
+          </button>
         </p>
       ) : null}
 
       {guidePending && !weatherMode ? (
         <div className="live-guide-skeleton" data-testid="live-guide-skeleton" aria-busy="true">
-          <p className="live-page-status live-page-status--inline" data-testid="live-warming">
-            Filling in the guide…
-          </p>
           {Array.from({ length: 6 }, (_, row) => (
             <div key={row} className="live-guide-skeleton-row" />
           ))}

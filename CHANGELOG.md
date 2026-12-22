@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **Opening Live shows "Tuning in"** while the guide loads. "Not on the air yet" appears only once the server has said Live is off.
+
+### Fixed
+
+- **Live could show another film's captions.** The captions request read a saved On Now list, which could still name the programme that had just ended, and its captions then ran over the next one. It now reads the schedule, as tuning does. The player also checks that the captions belong to the title on screen.
+- A saved On Now list moves on when its programme ends, so On Now rows no longer name something that is over.
+- A guide that fails to load says so and offers **Try again**. It used to look as if Live wasn't set up.
+
 ## [1.59.1] — 2026-12-22
 
 Native Play fixes from its first days in use, and Live no longer pauses when you touch it. The Native Play fixes matter only with `features.native_play` on; the Live fix is for everyone.

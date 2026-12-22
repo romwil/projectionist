@@ -81,6 +81,23 @@ class LiveChannelsApiTests(unittest.TestCase):
         )
         self.assertEqual(resp.status_code, 200, resp.text)
 
+    def test_captions_follow_the_programme_on_air_not_a_saved_on_now_list(self) -> None:
+        def row(key: str) -> dict:
+            now = {"title": key, "plex_rating_key": key, "start": time.time() - 60, "stop": time.time() + 600}
+            return {"ready": True, "channels": [{"id": "ch-1", "now": now, "next": None}]}
+
+        def payload(settings, *, channel_id, now_program, db=None):
+            return {"plex_rating_key": now_program["plex_rating_key"]}
+
+        with patch("projectionist.live_channels.guide.build_on_now_snapshot", return_value=row("on-air")), patch(
+            "projectionist.live_channels.guide_cache.get_on_now_snapshot", return_value=row("ended")
+        ), patch("projectionist.library.subtitles.live_subtitles_payload", side_effect=payload), patch(
+            "projectionist.web.live_channels_routes._refuse_hidden_channel"
+        ), patch("projectionist.web.live_channels_routes._settings") as loaded:
+            loaded.return_value.features.live_channels_enabled = True
+            body = self.client.get("/api/live-channels/channels/ch-1/subtitles").json()
+        self.assertEqual(body["plex_rating_key"], "on-air")
+
     @unittest.skip("Tunarr HTTP removed")
     def test_setup_test_tunarr_records_certification(self) -> None:
         with patch(

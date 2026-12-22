@@ -89,8 +89,8 @@ def rebase_snapshot_to_now(
 ) -> Dict[str, Any]:
     """Re-derive each channel's now/next (and progress) from its cached programs.
 
-    Only rows that carry normalized ``programs`` are touched; on-now snapshots
-    without programs are returned unchanged. Never raises.
+    On-now rows carry no programme list, so they can only move on from now to
+    next. Older than that, a row claims nothing until the refresh lands. Never raises.
     """
     ts = time.time() if now is None else float(now)
     channels_in = snapshot.get("channels")
@@ -100,7 +100,7 @@ def rebase_snapshot_to_now(
     for channel in channels_in:
         programs = channel.get("programs") if isinstance(channel, Mapping) else None
         if not isinstance(programs, list) or not programs:
-            channels.append(channel)
+            channels.append(_advance_on_now(channel, ts) if isinstance(channel, Mapping) else channel)
             continue
         slots = _slots_from_normalized(programs, ts)
         if slots["now"] is None and slots["next"] is None:
@@ -113,6 +113,24 @@ def rebase_snapshot_to_now(
     out = dict(snapshot)
     out["channels"] = channels
     return out
+
+
+def _advance_on_now(channel: Mapping[str, Any], ts: float) -> Dict[str, Any]:
+    """An on-now row whose programme has ended: what was next, if that is on, else nothing."""
+    row = dict(channel)
+    now = row.get("now")
+    if isinstance(now, Mapping):
+        _start, stop = program_airing_bounds(now)
+        if stop is None or ts < stop:
+            return row
+        row["now"] = None
+    upcoming = row.get("next")
+    if isinstance(upcoming, Mapping):
+        start, stop = program_airing_bounds(upcoming)
+        if start is not None and start <= ts:
+            row["now"] = _with_progress(upcoming, ts) if stop is None or ts < stop else None
+            row["next"] = None
+    return row
 
 
 def _with_progress(program: Mapping[str, Any], ts: float) -> Dict[str, Any]:
