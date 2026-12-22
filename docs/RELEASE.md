@@ -20,6 +20,8 @@ A version is **not released** until Docker Hub has `romwil/projectionist:X.Y.Z` 
 | **3. CA proof** | On the maintainer host (or equivalent), **pull** that Hub tag onto QA / a disposable container — same path Unraid CA will use | Running image digest matches Hub; **not** a Path A host `docker build` |
 | **4. Prod** | `ssh "$PROJECTIONIST_DEPLOY_HOST" 'cd /mnt/user/appdata/projectionist && ./rollout.sh X.Y.Z'` (pull-only; not Mac mount) | LAN `http://<host>:8788/api/health` + `/app/.build-info` show `X.Y.Z` |
 
+**Test a candidate first.** Before step 0, publish `./scripts/docker-release.sh X.Y.Z-rc1` from `main`, pull it onto QA `:8792` (Path B), and do the full QA pass there. If QA finds a problem, fix it on `main` and publish `-rc2`. Cut `X.Y.Z` once, when a candidate passes; if only the version files and changelog changed since that candidate, the final image needs just the doctor and smoke checks. Candidates never go to production and never move `:latest` or `:X.Y`.
+
 Order notes:
 
 - **Per-PR delivery gate:** merge only after the required `main` CI checks are

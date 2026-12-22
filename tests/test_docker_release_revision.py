@@ -115,6 +115,49 @@ class DockerReleaseRevisionTests(unittest.TestCase):
             self.assertIn(f"vcs={tagged}", capture.read_text(encoding="utf-8"))
             self.assertEqual(self._head(repo), tagged)
 
+    def test_candidate_publishes_only_its_own_tag_without_a_heading(self) -> None:
+        with self._repo() as (repo, tagged, _earlier):
+            capture = repo / "docker-capture.txt"
+            result = _run(
+                ["bash", "scripts/docker-release.sh", "1.3.0-rc1"], repo, self._env(repo, capture)
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            self.assertEqual(_run(["git", "rev-parse", "v1.3.0-rc1^{commit}"], repo).stdout.strip(), tagged)
+            self.assertIn(f"vcs={tagged}", capture.read_text(encoding="utf-8"))
+            build = next(
+                line
+                for line in (repo / "docker-log.txt").read_text(encoding="utf-8").splitlines()
+                if line.startswith("buildx build")
+            )
+            self.assertIn("PROJECTIONIST_VERSION=1.3.0-rc1", build)
+            self.assertEqual(build.count("-t romwil/projectionist:"), 1)
+            self.assertIn("-t romwil/projectionist:1.3.0-rc1", build)
+
+    def test_candidate_never_moves_pointers(self) -> None:
+        with self._repo() as (repo, _tagged, _earlier):
+            for flags in (["--move-pointers"], ["--date-tag"], ["--also-line", "1.3"]):
+                with self.subTest(flags=flags):
+                    result = _run(
+                        ["bash", "scripts/docker-release.sh", "1.3.0-rc1", *flags],
+                        repo,
+                        self._env(repo, repo / "docker-capture.txt"),
+                    )
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("release candidate", result.stderr)
+            self.assertFalse((repo / "docker-log.txt").exists())
+
+    def test_malformed_versions_are_refused(self) -> None:
+        with self._repo() as (repo, _tagged, _earlier):
+            for version in ("1.3", "v1.3.0", "1.3.0-rc", "1.3.0-beta1"):
+                with self.subTest(version=version):
+                    result = _run(
+                        ["bash", "scripts/docker-release.sh", version],
+                        repo,
+                        self._env(repo, repo / "docker-capture.txt"),
+                    )
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("X.Y.Z-rcN", result.stderr)
+
     def _repo(self):
         return _ReleaseRepo()
 
