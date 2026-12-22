@@ -876,54 +876,6 @@
   }
 }
 
-/* Pause past program boundary */
-.live-pause-boundary {
-  position: absolute;
-  inset: 0;
-  z-index: 8;
-  display: grid;
-  place-items: center;
-  background: rgba(0, 0, 0, 0.55);
-  padding: 1rem;
-}
-.live-pause-boundary-card {
-  width: min(26rem, 100%);
-  padding: 1.25rem 1.35rem;
-  border-radius: 0.75rem;
-  background: var(--surface-raised);
-  color: var(--text);
-  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
-  display: grid;
-  gap: 0.55rem;
-}
-.live-pause-boundary-kicker {
-  margin: 0;
-  font-size: var(--text-xs);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  opacity: 0.75;
-}
-.live-pause-boundary-title {
-  margin: 0;
-  font-family: var(--pj-font-display);
-  font-size: 1.45rem;
-}
-.live-pause-boundary-copy {
-  margin: 0;
-  font-size: 0.95rem;
-  line-height: 1.45;
-}
-.live-pause-boundary-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.55rem;
-  margin-top: 0.35rem;
-}
-.live-pause-boundary-actions .primary,
-.live-pause-boundary-actions .ghost {
-  min-height: var(--tap-min, 44px);
-}
-
 /* Weather Channel cable experience — dark amber theater, sky behind the type */
 .weather-place-picker--channel {
   position: relative;

@@ -399,7 +399,7 @@ Owners (or single-workspace installs with no login) also configure sync and idle
 
 - **Make copies overnight** (off until you turn it on) makes a 1080p version of titles some screens can't play as they are. Titles above 1080p go first, then the most-watched. One is made at a time, from 1:00 a.m. to 6:00 a.m., and it stops when someone starts watching.
 - **Next-episode copies.** With Native Play on, starting an episode gets the next one ready for the same device. If it only needs new audio or a new container, that is saved as a copy too.
-- **Disk budget** (200 GiB unless you change it) covers both. Overnight copies use up to 90% of it and never delete another copy to fit. When a next-episode copy needs room, the least recently played next-episode copies go first.
+- **Disk budget** (200 GiB unless you change it) covers both. Overnight copies use up to 90% of it and never delete another copy to fit, unless you asked for that title: then next-episode copies can go. When a next-episode copy needs room, the least recently played next-episode copies go first.
 - **Saved copies** lists each file with its size. **Remove copy** deletes one.
 
 **Admin → Household → Playback** also has **Away address** for the owner. That is the address people use when they are not on the home network. Playback links stay relative, so the same film works at home and away. Leave it blank until you have one. A path, a query, or a username in the address is refused. Play through Projectionist is on the same screen, and the line under the switch says it affects everyone in the household. Profile keeps pause, text size, and the default page.

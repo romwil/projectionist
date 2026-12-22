@@ -51,7 +51,6 @@ import {
   liveShowsTapHint,
   liveUiStatusFromTheater,
   commitLiveUserPlaybackStatus,
-  toggleLiveVideoPlayback,
   tryPlayLiveVideo,
 } from "./liveChannels.ts";
 
@@ -330,20 +329,7 @@ describe("liveChannels helpers", () => {
     assert.equal(globalThis.__projectionistLiveDiag[1].event, "c");
   });
 
-  it("toggles live playback and muted-first autoplay recovery", async () => {
-    const playing = {
-      paused: false,
-      muted: false,
-      pause() {
-        this.paused = true;
-      },
-      async play() {
-        this.paused = false;
-      },
-    };
-    assert.equal(await toggleLiveVideoPlayback(playing), "paused");
-    assert.equal(playing.paused, true);
-
+  it("recovers blocked live autoplay muted first", async () => {
     const blocked = {
       paused: true,
       muted: false,
@@ -360,8 +346,6 @@ describe("liveChannels helpers", () => {
     assert.equal(await tryPlayLiveVideo(blocked), "playing");
     assert.equal(blocked.muted, false);
     assert.equal(blocked.paused, false);
-
-    assert.equal(await toggleLiveVideoPlayback(null), "idle");
   });
 
   it("maps Theater lifecycle events without a false Live pause tap-hint", () => {

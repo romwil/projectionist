@@ -11,6 +11,8 @@ device profile, one title at a time, at idle CPU and disk priority:
 - it needs a video transcode or Plex: nothing is done now. A live transcode
   ahead of time would hold CPU for the whole episode.
 
+A movie that stays paused gets the same treatment for itself (the service asks).
+
 Nothing here starts under tests unless a test asks for it.
 """
 

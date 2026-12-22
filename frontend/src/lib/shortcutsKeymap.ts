@@ -269,7 +269,7 @@ export const LIVE_SHORTCUT_ENTRIES: readonly ShortcutEntry[] = [
     keycaps: ["Space", "K"],
     keys: "Space, K",
     bindings: [" ", "k"],
-    description: "Play or pause live playback",
+    description: "Start live playback if it hasn't begun (Live can't be paused)",
   },
   {
     id: "live-mute",
