@@ -58,6 +58,85 @@ class IdrFragmentTests(unittest.TestCase):
         self.assertTrue(fragment_starts_on_idr(fragment(large_idr), "h264"))
 
 
+def _mdat(body: bytes) -> bytes:
+    return b"\x00\x00\x00\x08moof" + (len(body) + 8).to_bytes(4, "big") + b"mdat" + body
+
+
+class OtherCodecFragmentTests(unittest.TestCase):
+    """AV1 and VP9 carry no NAL units, so an IDR never appears in them."""
+
+    def test_av1_key_frames_start_a_segment(self) -> None:
+        sequence = bytes([0x0A, 0x03, 0, 0, 0])
+        long_metadata = bytes([0x2A, 0x80 | 0x48, 0x01]) + b"\x00" * 200  # a two-byte LEB128 size
+        key = bytes([0x32, 0x02, 0b0001_0000, 0])
+        inter = bytes([0x32, 0x02, 0b0011_0000, 0])
+        hidden_key = bytes([0x32, 0x02, 0b0000_0000, 0])
+        shown_again = bytes([0x1A, 0x01, 0b1000_0000])
+        no_size_key = bytes([0x30, 0b0001_0000, 0])
+        for body, expected in (
+            (sequence + key, True),
+            (sequence + long_metadata + key, True),
+            (no_size_key, True),
+            (inter + key, False),
+            (hidden_key, False),
+            (shown_again, False),
+            (sequence, False),
+            (bytes([0x32, 0x7F, 0x10]), False),
+            (b"", False),
+        ):
+            with self.subTest(body=body[:12].hex()):
+                self.assertIs(fragment_starts_on_idr(_mdat(body), "av1"), expected)
+
+    def test_vp9_key_frames_start_a_segment(self) -> None:
+        self.assertTrue(fragment_starts_on_idr(_mdat(bytes([0b1000_0010])), "vp9"))
+        self.assertFalse(fragment_starts_on_idr(_mdat(bytes([0b1000_0110])), "vp9"))
+        self.assertFalse(fragment_starts_on_idr(_mdat(bytes([0b1000_1000])), "vp9"))
+        self.assertTrue(fragment_starts_on_idr(_mdat(bytes([0b1011_0000])), "vp9"))
+        self.assertFalse(fragment_starts_on_idr(_mdat(bytes([0b1011_0010])), "vp9"))
+
+    def test_an_unknown_codec_is_cut_at_every_fragment_instead_of_never(self) -> None:
+        self.assertTrue(fragment_starts_on_idr(_mdat(b"\x00\x01"), "vvc"))
+
+
+def _has_encoder(name: str) -> bool:
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg or not shutil.which("ffprobe"):
+        return False
+    listed = subprocess.run([ffmpeg, "-hide_banner", "-encoders"], capture_output=True, text=True, check=False)
+    return f" {name} " in listed.stdout
+
+
+class CopiedOtherCodecTests(unittest.TestCase):
+    """A real clip: the first segment is there long before the file ends."""
+
+    def _pack(self, codec: str, encoder: list[str]) -> list[str]:
+        ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "clip.mkv"
+            made = subprocess.run(
+                [ffmpeg, "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=24",
+                 "-f", "lavfi", "-i", "sine=440", "-t", "6", *encoder, "-g", "48", "-c:a", "libopus", str(source)],
+                capture_output=True, text=True, check=False,
+            )
+            if made.returncode != 0:
+                self.skipTest(f"cannot encode {codec} here")
+            out = Path(tmp) / "out"
+            command = audio_transcode_command(ffmpeg, source, "aac", channels=1, max_channels=2, output="frag")
+            pack_copied_hls(out, command, video_codec=codec)
+            segments = sorted(out.glob("seg_*.m4s"))
+            for segment in segments:
+                self.assertTrue(fragment_starts_on_idr(segment.read_bytes(), codec), segment.name)
+            return [segment.name for segment in segments]
+
+    @unittest.skipUnless(_has_encoder("libsvtav1"), "libsvtav1 is required")
+    def test_av1_is_cut_at_each_key_frame(self) -> None:
+        self.assertEqual(len(self._pack("av1", ["-c:v", "libsvtav1", "-preset", "12"])), 3)
+
+    @unittest.skipUnless(_has_encoder("libvpx-vp9"), "libvpx-vp9 is required")
+    def test_vp9_is_cut_at_each_key_frame(self) -> None:
+        self.assertEqual(len(self._pack("vp9", ["-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8"])), 3)
+
+
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "ffmpeg is required")
 class OpenGopSegmentTests(unittest.TestCase):
     def test_open_gop_segments_start_on_idr_and_decode(self) -> None:

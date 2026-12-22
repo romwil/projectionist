@@ -16,6 +16,10 @@ This packs ffmpeg's fragmented MP4 and publishes a segment only when the
 first video slice really is an IDR. A length that does not fit is not an
 IDR. Recovery-point fragments stay in the segment that began at the previous
 IDR, so the decoder still has the frames they use.
+
+AV1 and VP9 are not NAL streams: their key frames are read from the OBU or
+frame header instead. A codec with no reader here is cut at every fragment,
+because ffmpeg only starts a fragment on a packet it calls a keyframe.
 """
 
 from __future__ import annotations
@@ -74,13 +78,81 @@ def copied_hls_command(
     return cmd
 
 
+_CODEC_KINDS = {
+    "": "h264",
+    "h264": "h264",
+    "avc": "h264",
+    "avc1": "h264",
+    "hevc": "hevc",
+    "h265": "hevc",
+    "hvc1": "hevc",
+    "hev1": "hevc",
+    "av1": "av1",
+    "av01": "av1",
+    "vp9": "vp9",
+    "vp09": "vp9",
+}
+_OBU_FRAME_HEADER = 3
+_OBU_FRAME = 6
+
+
+def _leb128(payload: bytes, i: int) -> tuple[int, int]:
+    """The value at ``i`` and the index after it. ``-1`` when it does not fit."""
+    value = 0
+    for n in range(8):
+        if i + n >= len(payload):
+            return -1, i
+        byte = payload[i + n]
+        value |= (byte & 0x7F) << (7 * n)
+        if not byte & 0x80:
+            return value, i + n + 1
+    return -1, i
+
+
+def _av1_starts_on_key_frame(payload: bytes, i: int) -> bool:
+    """True when the first frame at ``i`` is a shown AV1 key frame."""
+    while i < len(payload):
+        header = payload[i]
+        obu_type = (header >> 3) & 0x0F
+        i += 2 if header & 0x04 else 1
+        size = len(payload) - i
+        if header & 0x02:
+            size, i = _leb128(payload, i)
+        if size < 0 or i + size > len(payload):
+            return False
+        if obu_type in {_OBU_FRAME_HEADER, _OBU_FRAME}:
+            if size < 1:
+                return False
+            # show_existing_frame(1)=0, frame_type(2)=KEY_FRAME, show_frame(1)=1
+            return payload[i] >> 4 == 0b0001
+        i += size
+    return False
+
+
+def _vp9_starts_on_key_frame(payload: bytes, i: int) -> bool:
+    """True when the frame at ``i`` is a VP9 key frame."""
+    if i >= len(payload) or payload[i] >> 6 != 0b10:
+        return False
+    bits = payload[i]
+    # frame_marker(2), profile low and high (2), a reserved bit for profile 3,
+    # show_existing_frame(1), frame_type(1): 0 is a key frame.
+    shift = 2 if (bits >> 4) & 0b11 == 0b11 else 3
+    return (bits >> (shift - 1)) & 0b11 == 0
+
+
 def fragment_starts_on_idr(payload: bytes, codec: str = "h264") -> bool:
-    """True when the first video slice in ``payload`` is an IDR."""
-    kind = "hevc" if str(codec or "").strip().lower() in {"hevc", "h265"} else "h264"
+    """True when the first picture in ``payload`` is one a decoder can start on."""
+    kind = _CODEC_KINDS.get(str(codec or "").strip().lower())
+    if kind is None:
+        return True
     idx = payload.find(b"mdat")
     if idx < 0:
         return False
     i = idx + 4
+    if kind == "av1":
+        return _av1_starts_on_key_frame(payload, i)
+    if kind == "vp9":
+        return _vp9_starts_on_key_frame(payload, i)
     idr = _IDR[kind]
     vcl = _VCL[kind]
     # Stay on the length prefixes. A slice larger than the old two-megabyte

@@ -152,6 +152,10 @@ test("an engine start position reaches hls.js; without one hls.js keeps its defa
 test("playerStartPositionSec pins engine offsets and Plex 0:00 starts, leaving Plex resumes alone", () => {
   assert.equal(playerStartPositionSec({ engine: true, view_offset_ms: 90000 }), 90);
   assert.equal(playerStartPositionSec({ engine: true, view_offset_ms: 0 }), 0);
+  // A resume's playlist begins at the keyframe before the resume point, not at 0:00.
+  assert.equal(playerStartPositionSec({ engine: true, view_offset_ms: 2_403_500, start_offset_ms: 2_400_000 }), 3.5);
+  assert.equal(playerStartPositionSec({ engine: true, view_offset_ms: 2_400_000, start_offset_ms: 2_400_000 }), 0);
+  assert.equal(playerStartPositionSec({ engine: true, view_offset_ms: 0, start_offset_ms: 600_000 }), 0);
   assert.equal(playerStartPositionSec({ view_offset_ms: 0 }), 0);
   assert.equal(playerStartPositionSec({}), 0);
   assert.equal(playerStartPositionSec({ view_offset_ms: 754000 }), undefined);

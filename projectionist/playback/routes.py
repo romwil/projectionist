@@ -31,6 +31,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from projectionist.playback.backends.base import content_type_for, safe_child
+from projectionist.playback.folders import remove_session_folder, sessions_root
 from projectionist.playback.playlist import (
     compose_master,
     compose_media,
@@ -116,6 +117,7 @@ class NativePlayService:
             clock=clock,
         )
         self._contexts: dict[str, _Context] = {}
+        self._pause_copies: set[str] = set()
         self._lock = threading.RLock()
         if prewarmer is None:
             from projectionist.playback.prewarm import Prewarmer
@@ -125,7 +127,7 @@ class NativePlayService:
 
     # --- folders ----------------------------------------------------------
     def session_root(self, session_id: str) -> Path:
-        return self.data_dir / "playback" / "sessions" / session_id
+        return sessions_root(self.data_dir) / session_id
 
     # --- backends ---------------------------------------------------------
     def _factory(self, session: PlaybackSession, step: PlanStep) -> Any:
@@ -620,7 +622,31 @@ class NativePlayService:
                 ping()
             except Exception:  # noqa: BLE001
                 logger.debug("backend ping failed", exc_info=True)
+        self._copy_while_paused(session)
         return {"ok": True, "state": session.state}
+
+    def _copy_while_paused(self, session: PlaybackSession) -> None:
+        """A paused movie that is being repackaged live gets its copy made now, so the
+        resume and the next play are a direct play. A paused player pings about every
+        25 s, so a quick pause never gets here. Asked once per session."""
+        step = session.step
+        if (
+            session.state != "paused"
+            or step is None
+            or step.kind != "file"
+            or step.plan not in {"remux", "audio", "try"}
+            or session.quality != "original"
+            or str((session.info or {}).get("media_type") or "") != "movie"
+        ):
+            return
+        with self._lock:
+            if session.id in self._pause_copies:
+                return
+            self._pause_copies.add(session.id)
+        try:
+            self.prewarmer.request(session.rating_key, self.context(session).profile)
+        except Exception:  # noqa: BLE001 - a copy never disturbs playback
+            logger.info("copy while paused failed", exc_info=True)
 
     def first_frame(self, session: PlaybackSession, arrived: bool) -> dict[str, Any]:
         from projectionist.engine.tries import record_first_frame
@@ -650,9 +676,15 @@ class NativePlayService:
         self._emit(session, "stop", path=step.kind if step else "", position_ms=session.position_ms)
         if library is None and background is not None:
             background.add_task(self._report_to_plex, session, "stopped", session.position_ms, 0)
-        with self._lock:
-            self._contexts.pop(session.id, None)
+        self._forget(session.id)
         return {"ok": True, "stopped": True}
+
+    def _forget(self, session_id: str) -> None:
+        """A closed session: drop what it holds in memory and delete its segments."""
+        with self._lock:
+            self._contexts.pop(session_id, None)
+            self._pause_copies.discard(session_id)
+        remove_session_folder(self.data_dir, session_id)
 
     # --- media --------------------------------------------------------------
     def media(self, session_id: str, token: str, path: str) -> Response:
@@ -802,15 +834,20 @@ class NativePlayService:
 
     def startup(self) -> tuple[list[str], list[str]]:
         """After a restart: close idle sessions, mark the rest to re-spawn on their next request."""
-        return self.store.recover_after_restart(now=self.clock())
+        closed, respawn = self.store.recover_after_restart(now=self.clock())
+        for session_id in closed:
+            self._forget(session_id)
+        return closed, respawn
 
     def close_idle(self) -> list[str]:
         closed = []
-        for session in self.store.active():
-            if self.clock() - float(session.last_seen_at or 0) > 120 and self.runtime.backend(session) is not None:
+        for session in self.store.idle(self.clock()):
+            if self.runtime.backend(session) is not None:
                 self.runtime.stop(session)
                 closed.append(session.id)
         closed += self.store.close_idle(now=self.clock())
+        for session_id in closed:
+            self._forget(session_id)
         return closed
 
 
