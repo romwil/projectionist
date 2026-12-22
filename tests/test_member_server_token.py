@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 from projectionist.config_store import Settings
 from projectionist.connectors import plex_account
@@ -68,6 +69,18 @@ class MemberServerTokenTests(unittest.TestCase):
         self.assertEqual(self.token(), "member-server-token")
         self.clock += watch_state._SERVER_TOKEN_RETRY_S + 1
         self.assertEqual(self.token(), "newer")
+
+    def test_a_sign_in_plex_rejects_loses_the_kept_token(self) -> None:
+        for status, expected in ((401, None), (403, None), (500, "member-server-token")):
+            with self.subTest(status=status):
+                watch_state._SERVER_TOKENS.clear()
+                self.asked.clear()
+                error = RuntimeError(f"HTTP {status}")
+                error.__cause__ = HTTPError("https://plex.tv", status, "", None, None)  # type: ignore[arg-type]
+                self.answers = ["member-server-token", error]
+                self.token()
+                self.clock += watch_state._SERVER_TOKEN_TTL_S + 1
+                self.assertEqual(self.token(), expected)
 
     def test_a_failed_lookup_keeps_a_token_another_request_just_got(self) -> None:
         def slow_failure(_token, _machine_id, **_):
