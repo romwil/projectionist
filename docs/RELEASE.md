@@ -24,6 +24,7 @@ A version is **not released** until Docker Hub has `romwil/projectionist:X.Y.Z` 
 Order notes:
 
 - **Candidates come first.** A version number is used once, after a candidate passes. Candidates never go to production and never move `:latest` or `:X.Y`.
+- **A candidate still reports the last released version** in `/api/health`, About and the sign-in page, because the version files are only bumped in the release PR. Check which candidate is running from the image tag or `/app/.build-info`.
 - **Per-PR delivery gate:** merge only after the required `main` CI checks are
   green; publish with `./scripts/docker-release.sh X.Y.Z`; prove that exact Hub
   tag on QA `:8792` through Path B; run prod `rollout.sh` only when the user
