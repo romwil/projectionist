@@ -125,6 +125,12 @@ class PlannerTests(unittest.TestCase):
         plan = plan_playback(_av("mkv", "hevc", "eac3", level="153"), SAFARI)
         self.assertEqual(plan["plan"], "remux")
 
+    def test_av1_level_index_and_the_browser_level_use_the_same_scale(self) -> None:
+        profile = _web([VideoCapability("av1", "5.1", bit_depth=10), VideoCapability("h264", "5.2")], ["aac"])
+        # ffprobe's index: 8 is level 4.0 (1080p), 13 is 5.1, 16 is 6.0.
+        for level, plan in (("8", "remux"), ("13", "remux"), ("16", "source-transcode")):
+            self.assertEqual(plan_playback(_av("mkv", "av1", "aac", level=level), profile)["plan"], plan, level)
+
     def test_hevc_level_idc_and_the_browser_level_use_the_same_scale(self) -> None:
         profile = _web(
             [VideoCapability("hevc", "5.1", bit_depth=10), VideoCapability("h264", "5.2")],

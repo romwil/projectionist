@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [1.59.3] — 2026-12-22
+
+Live opens cleanly, shows the right captions and no longer competes with itself for an antenna tuner. Overnight copies now sit beside the original file.
+
+### Highlights
+
+- **Live opens with "Tuning in".** You no longer see an off-the-air notice while the guide loads. That page now appears only when Live really is off.
+- **The right captions in Live.** Live could show captions from the film that had just ended. They now belong to what's on screen.
+- **Changing channel takes one try.** An antenna channel could say both tuners were in use when it was already on. It now joins the channel that's running.
+- **Copies live next to your movies.** Copies made overnight are saved beside the original, so there's no copy folder to set up.
+
 ### Changed
 
 - **Opening Live shows "Tuning in"** while the guide loads. "Not on the air yet" appears only once the server has said Live is off.
@@ -21,6 +32,28 @@
 - A guide that fails to load says so and offers **Try again**. It used to look as if Live wasn't set up.
 - Starting something to watch now stops an overnight encode instead of waiting for it.
 - One title that can't be copied no longer holds up the rest of the overnight queue.
+
+### Verification
+
+- Overlapping requests for one antenna channel, including when the first one fails; channel changes counted in a real browser; captions checked against the title on air; a real overnight encode saved beside its source.
+
+## [1.59.2] — 2026-12-22
+
+Two Native Play fixes found while checking 1.59.1, which this release replaces. They matter only with `features.native_play` on.
+
+### Highlights
+
+- **HD AV1 titles really do play their original picture.** Projectionist misread how demanding an AV1 title is and converted it even when the browser could play it. Now it copies the picture and starts sooner.
+- **Titles that need Plex start again.** When Plex sent MP3 sound, playback stopped with "We can't play this right now". It now plays.
+
+### Fixed
+
+- The planner compared ffprobe's AV1 level index (8 means level 4.0) with a browser's `5.1` as if they were the same scale, so AV1 above level 3.1 was treated as unplayable.
+- The Plex step of a Native Play session repackaged sound with an AAC-only filter, and ffmpeg stopped at once on MP3. Sound is now encoded to AAC; the picture is still copied. Its master playlist no longer names the original file's codecs, because Plex may send others.
+
+### Verification
+
+- Real MP3 and AAC streams through the repackaging step; AV1 levels 4.0, 5.1 and 6.0 against a browser that plays up to 5.1; QA on `:8792` with the switch on.
 
 ## [1.59.1] — 2026-12-22
 
@@ -4675,7 +4708,6 @@ Live Channels Repair hardening on top of 1.29.28: timeout-tolerant Tunarr DVR de
 - Focused remap/attach/repair suites — passed.
 - `pytest tests/test_version.py` — lockstep **1.29.29**.
 
-
 ## [1.29.28] — 2026-07-31
 
 Projectionist `/live` actually plays and shows real guide titles: nested Tunarr program parsing, root-relative HLS rewrite, and flex “Up next” placeholders that prefer the next real show.
@@ -4726,7 +4758,6 @@ Live Channels Plex remap honesty: force HDHR scan, Mapped N/N or hard error, and
 - `cd frontend && npm run lint` — 0 errors (pre-existing warnings OK).
 - `cd frontend && npm run build` — passed.
 - `pytest tests/test_version.py` — lockstep **1.29.27**.
-
 
 ## [1.29.26] — 2026-07-31
 
@@ -4883,7 +4914,6 @@ Live Channels: turn off Tunarr libraries that sit outside Projectionist’s conf
 - `.venv/bin/python -m pytest tests/` — 1536 passed, 6 skipped; coverage **76.6%** (≥74%).
 - Focused ContinuityFillerTests for skip + disable unconfigured sections — passed.
 - `pytest tests/test_version.py` — lockstep **1.29.21**.
-
 
 ## [1.29.20] — 2026-07-30
 
