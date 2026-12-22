@@ -126,25 +126,26 @@ export const EXPLORE_SECTIONS: Record<string, any> = {
 export const UNPAGED_FEED_MAX = 60;
 
 /**
- * Wrap a limit-only feed loader so the section page can page it: load up to
- * UNPAGED_FEED_MAX once per call and return the requested slice with a total.
+ * One page of a feed that was loaded whole. Filters and sorting apply to every
+ * title first, so the total and the page count describe what is shown.
  */
-export function pagedFromUnpaged(load: (opts: { limit: number }) => Promise<any>) {
-  return async ({ limit, offset }: { limit?: number; offset?: number } = {}) => {
-    const payload = await load({ limit: UNPAGED_FEED_MAX });
-    const all = Array.isArray(payload?.items) ? payload.items : [];
-    const size = Number(limit) > 0 ? Number(limit) : all.length;
-    const start = Math.max(0, Number(offset) || 0);
-    const items = all.slice(start, start + size);
-    return {
-      ...payload,
-      items,
-      total: all.length,
-      offset: start,
-      limit: size,
-      has_more: start + items.length < all.length,
-    };
+export function pageLoadedFeed(items: LibraryItem[], { limit, offset }: { limit: number; offset: number }) {
+  const lastStart = Math.max(0, Math.ceil(items.length / limit) - 1) * limit;
+  const start = Math.min(Math.max(0, offset), lastStart);
+  const page = items.slice(start, start + limit);
+  return {
+    items: page,
+    total: items.length,
+    offset: start,
+    limit,
+    has_more: start + page.length < items.length,
   };
+}
+
+/** Movies are movies; shows, seasons and episodes are all TV. */
+export function matchesExploreMediaType(item: LibraryItem | null | undefined, mediaType: string | null) {
+  if (!mediaType) return true;
+  return (String(item?.media_type || "").toLowerCase() === "movie") === (mediaType === "movie");
 }
 
 export function getExploreSectionConfig(sectionId: JsParam) {

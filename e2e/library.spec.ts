@@ -334,3 +334,35 @@ test.describe("Library", () => {
     expect(phoneSerious, JSON.stringify(phoneSerious.map((v) => [v.id, v.nodes.map((n) => n.target)]), null, 2)).toEqual([]);
   });
 });
+
+test("the page paints the last known list at once, then refreshes it", async ({ page }) => {
+  resetMockCertifications();
+  await mockCuratorApis(page);
+  await signIn(page, OWNER);
+  await mockLibraryDataset(page);
+  await page.goto("/library");
+  const grid = page.getByTestId("library-grid");
+  await expect(grid).toContainText("Placeholder Feature 1");
+
+  // Next visit: the server is slow and has one new title.
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/library/query**", async (route) => {
+    await held;
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        items: [{ ...PLACEHOLDER_ITEMS[0], id: 1, rating_key: "rk-new", title: "Placeholder Arrival" }],
+        total_matched: 1,
+        has_more: false,
+      }),
+    });
+  });
+  await page.reload();
+  await expect(grid).toContainText("Placeholder Feature 1");
+  release();
+  await expect(grid).toContainText("Placeholder Arrival");
+});

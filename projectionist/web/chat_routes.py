@@ -280,6 +280,15 @@ def get_chat_thread_messages(
     if not thread:
         raise HTTPException(status_code=404, detail="Thread not found")
     messages = db.chat_history(session_id, limit=limit)
+    # Replies kept from before links were checked can point at the wrong title.
+    from projectionist.agent.title_links import repair_blocks, tmdb_lookup
+
+    lookup = tmdb_lookup(_settings(), deadline_s=2.0)
+    # Newest first: the time for TMDB checks goes to the replies being read.
+    for index in reversed(range(len(messages))):
+        message = messages[index]
+        if message.get("role") == "assistant" and isinstance(message.get("blocks"), list):
+            messages[index] = {**message, "blocks": repair_blocks(message["blocks"], db, lookup=lookup)}
     # Re-gate persisted title_cards for Youth (pre-fix threads often lack
     # content_rating and would otherwise leak over-ceiling posters on reopen).
     from projectionist.youth.scrub import scrub_youth_history_messages
