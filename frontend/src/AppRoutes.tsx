@@ -1,4 +1,5 @@
 import { Suspense, useEffect } from "react";
+import WorkingBar from "./components/WorkingBar";
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useAuthGate } from "./components/UserMenu";
 import { resolveDefaultHome } from "./lib/defaultHome";
@@ -121,6 +122,7 @@ export default function AppRoutes() {
     <>
       <SkipLink />
       <SearchShortcut />
+      <WorkingBar />
       {/* A11Y-004: title every route + focus the new page's h1 + announce it. */}
       <RouteAnnouncer />
       {/* UX-014: real phone/iPad primary nav, hidden over the player and

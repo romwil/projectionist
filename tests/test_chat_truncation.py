@@ -93,6 +93,39 @@ class StreamTruncationTests(unittest.IsolatedAsyncioTestCase):
         done = await self._run([_token("A short answer."), _finish("stop")])
         self.assertNotIn("truncated", done["message"]["blocks"][0])
 
+    async def test_running_out_of_tool_rounds_still_ends_with_an_answer(self) -> None:
+        from projectionist.agent import curator
+
+        calls = []
+
+        def stream(*_args, tools=None, **_kwargs):
+            calls.append(tools)
+
+            async def _gen():
+                if tools is None:
+                    yield _token("I couldn't draft it: the tool refused.")
+                    yield _finish("stop")
+                    return
+                call = {"index": 0, "id": f"c{len(calls)}", "function": {"name": "list_lists", "arguments": "{}"}}
+                yield _token(f"Let me try again {len(calls)}:")
+                yield {"choices": [{"index": 0, "delta": {"tool_calls": [call]}, "finish_reason": "tool_calls"}]}
+
+            return _gen()
+
+        settings = Settings(**SETTINGS)
+        with mock.patch.object(curator, "get_chat_provider"), mock.patch.object(
+            curator, "tracked_stream", side_effect=stream
+        ):
+            events = [
+                json.loads(line)
+                async for line in curator.stream_agent(
+                    self.db, settings, "rounds-s1", "make a channel", user_id="adult", user_role="member"
+                )
+            ]
+        done = next(e for e in events if e["type"] == "done")
+        self.assertTrue(done["message"]["blocks"][0]["content"].endswith("the tool refused."))
+        self.assertEqual(len(calls), curator.MAX_TOOL_ROUNDS + 1)
+
 
 if __name__ == "__main__":
     unittest.main()

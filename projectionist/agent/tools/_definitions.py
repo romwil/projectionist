@@ -14,6 +14,34 @@ from projectionist import authz
 from projectionist.config_store import Settings
 
 
+_LIBRARY_FILTER = {
+    "type": "object",
+    "description": (
+        "Fill the list with EVERY owned title matching these filters (same names as query_library; no page "
+        "limit). Use this instead of copying items by hand whenever the list is 'all my ...', a genre, an "
+        "era or more than about 20 titles. The result's items_added is the true count."
+    ),
+    "properties": {
+        "media_type": {"type": "string", "enum": ["movie", "show"]},
+        "year_from": {"type": "integer"},
+        "year_to": {"type": "integer"},
+        "genres": {"type": "string", "description": "Comma-separated genre names"},
+        "directors": {"type": "string"},
+        "cast": {"type": "string"},
+        "keywords": {"type": "string", "description": "Comma-separated theme keywords"},
+        "countries": {"type": "string"},
+        "content_ratings": {"type": "string"},
+        "original_language": {"type": "string"},
+        "collection_name": {"type": "string"},
+        "query": {"type": "string", "description": "Words in the title or summary"},
+        "runtime_max": {"type": "integer"},
+        "vote_min": {"type": "number"},
+        "recently_added_days": {"type": "integer"},
+        "unwatched_only": {"type": "boolean"},
+        "sort": {"type": "string", "enum": ["title", "year", "vote_average", "added_at", "runtime_minutes"]},
+    },
+}
+
 TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
     {
         "type": "function",
@@ -1308,7 +1336,10 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
                 "Draft a whole Live Studio channel from the owner's sentence: what it airs (lists, collections, "
                 "shows, genres) and when (weekly blocks such as 'Saturday 8-11am cartoons' or 'Fridays 8pm a movie'). "
                 "Owner only. Nothing is saved: the result links to Live Studio, where the owner previews the first "
-                "day and accepts or tweaks it. Pass the owner's words as they said them."
+                "day and accepts or tweaks it. Pass the owner's words as they said them, once. Every channel already "
+                "runs 24/7, starts programmes on the quarter hour (:00, :15, :30, :45) and fills gaps with filler, "
+                "so never ask for nights, time slots or block lengths: if none were given, it plays all day. If the "
+                "titles are on a list, name that list. If it returns an error, tell the owner why; don't reword and retry."
             ),
             "parameters": {
                 "type": "object",
@@ -1353,6 +1384,7 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
                         "type": "boolean",
                         "description": "Publish to household Collections shelves (owner only; default false)",
                     },
+                    "from_library": _LIBRARY_FILTER,
                     "items": {
                         "type": "array",
                         "items": {
@@ -1395,8 +1427,9 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
         "function": {
             "name": "add_to_list",
             "description": (
-                "Add a title to a named Projectionist curated list by list_id or list_name. "
-                "Requires title + media_type and prefers canonical tmdb_id (for both movies and shows). "
+                "Add a title to a named Projectionist curated list by list_id or list_name, or many at once "
+                "with from_library (every owned title matching a filter; ones already there are skipped). "
+                "One title requires title + media_type and prefers canonical tmdb_id (for both movies and shows). "
                 "Never put a TMDB id in tvdb_id. No confirmation token."
             ),
             "parameters": {
@@ -1404,6 +1437,7 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
                 "properties": {
                     "list_id": {"type": "string"},
                     "list_name": {"type": "string"},
+                    "from_library": _LIBRARY_FILTER,
                     "title": {"type": "string"},
                     "media_type": {"type": "string", "enum": ["movie", "show"]},
                     "tmdb_id": {"type": "integer"},
@@ -1413,7 +1447,6 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
                     "group_title": {"type": "string", "description": "Course module title"},
                     "group_subtitle": {"type": "string", "description": "Course module subtitle"},
                 },
-                "required": ["title", "media_type"],
             },
         },
     },

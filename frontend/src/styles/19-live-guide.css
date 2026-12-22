@@ -1414,10 +1414,18 @@ html[data-theme="lights-up"] .live-guide-cell.is-hairline.is-focused {
   .lw-osd-bottom .live-osd-title {
     font-size: 26px;
   }
+  /* What's next gets its own line; the buttons always share one. */
   .lw-osd-row {
     flex-wrap: wrap;
+    gap: 10px 2px;
   }
   .lw-osd-row .live-osd-next {
     flex: 1 1 100%;
+  }
+  .lw-osd-guide {
+    padding: 0 12px;
+  }
+  .lw-osd-kbd {
+    display: none;
   }
 }

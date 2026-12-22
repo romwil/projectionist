@@ -42,6 +42,11 @@ def _settings() -> SimpleNamespace:
     )
 
 
+def _address(url: str) -> str:
+    """An art address without its picture version (``&v=``)."""
+    return url.partition("&v=")[0]
+
+
 class ArtPolicyTests(unittest.TestCase):
     def test_plex_thumb_uses_the_server_token_and_drops_the_leaked_one(self) -> None:
         plan = plan_art_fetch(
@@ -127,11 +132,11 @@ class CachedArtUrlTests(unittest.TestCase):
         }
         pointed = point_cached_art(card, _settings())
         self.assertEqual(
-            pointed["poster_url"],
+            _address(pointed["poster_url"]),
             "/api/library/art/movie/900001?id_type=tmdb&kind=poster",
         )
         self.assertEqual(
-            pointed["backdrop_url"],
+            _address(pointed["backdrop_url"]),
             "/api/library/art/movie/900001?id_type=tmdb&kind=backdrop",
         )
         self.assertNotIn("LEAKED", json.dumps(pointed))
@@ -168,6 +173,49 @@ class CachedArtUrlTests(unittest.TestCase):
         )
         self.assertEqual(cleaned.get("poster_url") or "", "")
         self.assertNotIn("SECRET", json.dumps(cleaned))
+
+
+class ChangedArtTests(unittest.TestCase):
+    """A title whose picture changed (a rematch, a new poster) never shows the old one."""
+
+    def test_the_address_changes_with_the_picture(self) -> None:
+        def address(url: str) -> str:
+            card = {"media_type": "movie", "tmdb_id": 5, "in_library": True, "poster_url": url}
+            return point_cached_art(card, _settings())["poster_url"]
+
+        old = address("/library/metadata/5/thumb/1")
+        self.assertEqual(old, address("/library/metadata/5/thumb/1"))
+        self.assertNotEqual(old, address("/library/metadata/5/thumb/2"))
+        self.assertTrue(old.startswith("/api/library/art/movie/5?id_type=tmdb&kind=poster&v="))
+
+    def test_a_cached_picture_of_the_old_poster_is_fetched_again(self) -> None:
+        reset_poster_caches_for_tests()
+        row = {"media_type": "movie", "tmdb_id": 5, "poster_url": "/library/metadata/5/thumb/1"}
+        db = SimpleNamespace(library_item_by_tmdb=lambda *_: dict(row))
+        fetched = []
+
+        async def fetch(plan, _settings):
+            fetched.append(plan.url)
+            return JPEG + str(len(fetched)).encode(), "image/jpeg"
+
+        async def _run() -> None:
+            with tempfile.TemporaryDirectory() as tmp, patch(
+                "projectionist.library.cached_art.fetch_art", side_effect=fetch
+            ), patch("projectionist.youth.apply.title_allowed_for_user", return_value=True):
+
+                async def load():
+                    body, _, _ = await load_cached_art(
+                        db, _settings(), media_type="movie", item_id="5", id_type="tmdb",
+                        kind="poster", user=None, data_dir=tmp,
+                    )
+                    return body[-1:]
+
+                self.assertEqual([await load(), await load()], [b"1", b"1"])
+                row["poster_url"] = "/library/metadata/5/thumb/2"
+                self.assertEqual([await load(), await load()], [b"2", b"2"])
+                self.assertEqual(len(fetched), 2)
+
+        asyncio.run(_run())
 
 
 class YouthArtTests(unittest.TestCase):
@@ -291,8 +339,8 @@ class CachedArtApiTests(unittest.TestCase):
         item = listed.json()["items"][0]
         poster = item["poster_url"]
         backdrop = item["backdrop_url"]
-        self.assertEqual(poster, "/api/library/art/movie/900001?id_type=tmdb&kind=poster")
-        self.assertEqual(backdrop, "/api/library/art/movie/900001?id_type=tmdb&kind=backdrop")
+        self.assertEqual(_address(poster), "/api/library/art/movie/900001?id_type=tmdb&kind=poster")
+        self.assertEqual(_address(backdrop), "/api/library/art/movie/900001?id_type=tmdb&kind=backdrop")
         self.assertNotIn("LEAKED", listed.text)
         self.assertNotIn(TOKEN, listed.text)
         self.assertTrue(self.client.get("/api/features").json()["features"]["cached_art"])
@@ -332,7 +380,15 @@ class CachedArtApiTests(unittest.TestCase):
         self.assertEqual(again.content, JPEG)
 
     def test_feeds_share_the_hub_poster_address(self) -> None:
-        art = "/api/library/art/movie/900001?id_type=tmdb&kind=poster"
+        art = point_cached_art(
+            {
+                "media_type": "movie",
+                "tmdb_id": 900001,
+                "in_library": True,
+                "poster_url": f"{PLEX}/library/metadata/5/thumb/9?X-Plex-Token=LEAKED",
+            },
+            _settings(),
+        )["poster_url"]
         db = self._jobs.get_job_manager().db
         now = int(time.time())
         db.upsert_library_item(
@@ -413,7 +469,7 @@ class SharedArtSerializerTests(unittest.TestCase):
             "backdrop_url": "https://image.tmdb.org/t/p/w780/bg.jpg",
         }
         expected = serialize_library_art(card, _settings())["poster_url"]
-        self.assertEqual(expected, "/api/library/art/movie/900001?id_type=tmdb&kind=poster")
+        self.assertEqual(_address(expected), "/api/library/art/movie/900001?id_type=tmdb&kind=poster")
         related = serialize_library_art({"items": [{"peer": dict(card)}]}, _settings())
         holiday = serialize_library_art({"items": [dict(card)]}, _settings())
         self.assertEqual(related["items"][0]["peer"]["poster_url"], expected)

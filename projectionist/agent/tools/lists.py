@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 
 from projectionist.agent.tools._helpers import (
@@ -14,6 +15,10 @@ from projectionist.agent.tools._helpers import (
     logger,
     uuid,
 )
+
+# A list filled from the library: how many titles it may take, and how many the model sees back.
+MAX_LIBRARY_ITEMS = 5000
+_SAMPLE = 20
 
 _TITLE_CLEAN_RE = re.compile(r"[^a-z0-9]+")
 
@@ -52,6 +57,18 @@ def _item_extras(entry: Mapping[str, Any]) -> Dict[str, str]:
         "group_title": str(entry.get("group_title") or "")[:200],
         "group_subtitle": str(entry.get("group_subtitle") or "")[:300],
     }
+
+
+def _sample_note(added: List[Dict[str, Any]], taken: int, total: int) -> Dict[str, str]:
+    if total > taken:
+        return {
+            "note": f"Not complete: a list takes {taken} titles at a time and {total} match. "
+            "Tell the member, and suggest a narrower filter."
+        }
+    if len(added) <= _SAMPLE:
+        return {}
+    return {"note": f"All {len(added)} titles are on the list; items shows the first {_SAMPLE}."}
+
 
 class ListsToolsMixin:
     def _resolve_list_item_identity(
@@ -386,6 +403,11 @@ class ListsToolsMixin:
         raw_items = args.get("items") or []
         if not isinstance(raw_items, list):
             return json.dumps({"error": "items must be an array"})
+        matched: Optional[List[Dict[str, Any]]] = None
+        if args.get("from_library") is not None:
+            matched, total, problem = await asyncio.to_thread(self._library_matches, args["from_library"])
+            if problem:
+                return json.dumps({"error": problem})
         user_id = self.user_id if self.settings.features.multi_user_enabled else None
         try:
             created = self.db.create_curated_list(
@@ -427,6 +449,11 @@ class ListsToolsMixin:
             except (ValueError, TypeError) as error:
                 failed.append({"title": resolved["title"], "error": str(error)})
 
+        if matched is not None:
+            result = await asyncio.to_thread(self._add_library_rows, list_id, matched)
+            added.extend(result["added"])
+            failed.extend(result["failed"])
+
         published = False
         publish_error: Optional[str] = None
         if publish:
@@ -448,8 +475,10 @@ class ListsToolsMixin:
             "scope": "projectionist",
             "published": published,
             "items_added": len(added),
-            "items": added,
+            "items": added[:_SAMPLE] if matched is not None else added,
         }
+        if matched is not None:
+            payload.update(library_matched=total, **_sample_note(added, len(matched), total))
         if failed:
             payload["items_failed"] = failed
         if publish and not published:
@@ -459,7 +488,7 @@ class ListsToolsMixin:
             )
         elif failed:
             payload["warning"] = (
-                f"{len(failed)} of {len(raw_items)} item(s) could not be added; "
+                f"{len(failed)} of {len(raw_items) + len(matched or [])} item(s) could not be added; "
                 "tell the user which ones."
             )
         self.record_action_result(
@@ -475,6 +504,94 @@ class ListsToolsMixin:
         )
         return json.dumps(payload)
 
+    def _library_matches(self, raw: Any) -> tuple[List[Dict[str, Any]], int, Optional[str]]:
+        """Every owned title a ``query_library`` filter matches: (rows, true total, error)."""
+        from projectionist.library.query import MAX_QUERY_LIMIT, filters_from_mapping, query_library
+
+        wanted = {
+            key: value
+            for key, value in (raw if isinstance(raw, Mapping) else {}).items()
+            if value not in (None, "", [], False)
+        }
+        if wanted.pop("semantic_query", None):
+            return [], 0, "from_library can't use semantic_query: it ranks titles, it doesn't choose them. Use filters."
+        if not set(wanted) - {"sort", "sort_dir", "limit", "offset"}:
+            return [], 0, "from_library needs at least one filter, for example genres or year_from and year_to."
+        rows: List[Dict[str, Any]] = []
+        total = 0
+        while len(rows) < MAX_LIBRARY_ITEMS:
+            page = {**wanted, "limit": MAX_QUERY_LIMIT, "offset": len(rows)}
+            result = query_library(self.db, self._apply_youth_filters(filters_from_mapping(page)))
+            total = int(result.get("total_matched") or 0)
+            rows.extend(result["items"])
+            if not result.get("has_more") or not result["items"]:
+                break
+        if not rows:
+            return [], 0, "No owned titles match those filters, so nothing was changed."
+        return rows[:MAX_LIBRARY_ITEMS], total, None
+
+    def _add_library_rows(self, list_id: str, rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+        added: List[Dict[str, Any]] = []
+        failed: List[Dict[str, Any]] = []
+        for row in rows:
+            title = str(row.get("title") or "")
+            try:
+                item = self.db.add_curated_list_item(
+                    item_id=str(uuid.uuid4()),
+                    list_id=list_id,
+                    user_id=None,
+                    tmdb_id=_parse_pos_int(row.get("tmdb_id")),
+                    tvdb_id=_parse_pos_int(row.get("tvdb_id")),
+                    media_type=str(row.get("media_type") or ""),
+                    title=title,
+                    library_item_id=_parse_pos_int(row.get("id")),
+                    added_by_user_id=self.user_id or None,
+                    skip_owner_check=True,
+                )
+            except (ValueError, TypeError) as error:
+                failed.append({"title": title, "error": str(error)})
+                continue
+            added.append(
+                {
+                    "title": item.get("title"),
+                    "media_type": item.get("media_type"),
+                    "tmdb_id": item.get("tmdb_id"),
+                    "in_library": True,
+                    "title_url": _item_title_url(item),
+                }
+            )
+        return {"added": added, "failed": failed}
+
+    async def _add_library_to_list(self, list_id: str, raw: Any) -> str:
+        """Add every owned title a filter matches that isn't on the list yet."""
+        rows, total, problem = await asyncio.to_thread(self._library_matches, raw)
+        if problem:
+            return json.dumps({"error": problem})
+        full = self.db.get_curated_list_by_id(list_id, include_items=True) or {}
+        here = {(i.get("media_type"), i.get("tmdb_id") or f"tvdb{i.get('tvdb_id')}") for i in full.get("items") or []}
+        new = [r for r in rows if (r.get("media_type"), r.get("tmdb_id") or f"tvdb{r.get('tvdb_id')}") not in here]
+        result = await asyncio.to_thread(self._add_library_rows, list_id, new)
+        name = str(full.get("name") or "list")
+        added = result["added"]
+        payload: Dict[str, Any] = {
+            "list_id": list_id,
+            "library_matched": total,
+            "items_added": len(added),
+            "already_on_list": len(rows) - len(new),
+            "items": added[:_SAMPLE],
+            **_sample_note(added, len(rows), total),
+        }
+        if result["failed"]:
+            payload["items_failed"] = result["failed"]
+        if added:
+            self.record_action_result(
+                action_type="add_to_list",
+                status="ok",
+                label=f"Added {len(added)} titles to {name}",
+                target={"type": "list", "id": list_id, "label": "Open list", "url": f"/lists?list={list_id}"},
+            )
+        return json.dumps(payload)
+
     async def _tool_add_to_list(self, args: Mapping[str, Any]) -> str:
         denied = self._deny_personal_mutation_if_gated()
         if denied:
@@ -482,6 +599,8 @@ class ListsToolsMixin:
         list_id, _id_map, error = self._edit_target(args)
         if error or not list_id:
             return json.dumps({"error": error or "List not found"})
+        if args.get("from_library") is not None:
+            return await self._add_library_to_list(str(list_id), args["from_library"])
         resolved, err = self._resolve_list_item_identity(args)
         if err or resolved is None:
             return json.dumps({"error": err or "title and tmdb_id are required"})

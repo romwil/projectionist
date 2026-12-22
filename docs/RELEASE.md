@@ -40,11 +40,12 @@ protect `main` before the next release PR:
 2. Enable **Require a pull request before merging** and **Require status checks
    to pass before merging**; enable **Require branches to be up to date before
    merging**.
-3. Select two checks:
+3. Select these checks:
    - `All checks passed` (`.github/workflows/ci.yml`): passes only when every CI
      and lint job in that run passed. New jobs go in its `needs` list, so this
      setting does not change when jobs are added, renamed or re-sharded.
-   - `Public tree` (`.github/workflows/security.yml`).
+   - `Public tree`, `No Docker socket`, `gitleaks`, `pip-audit and npm audit`
+     and `semgrep` (`.github/workflows/security.yml`), which run on every PR.
 4. Leave administrators subject to the rule; do not allow force pushes or
    deletions.
 

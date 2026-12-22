@@ -193,8 +193,10 @@
 .media-browse-view-toggle button {
   border: 0;
   border-radius: 0;
+  background: transparent;
+  color: var(--muted);
 }
-.media-browse-view-toggle .is-active {
+.media-browse-view-toggle button.is-active {
   background: var(--accent);
   color: var(--accent-text);
 }

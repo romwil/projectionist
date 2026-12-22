@@ -1,0 +1,34 @@
+/* The line at the top of the screen while something you asked for loads. */
+.working-bar {
+  position: fixed;
+  top: env(safe-area-inset-top, 0px);
+  left: 0;
+  right: 0;
+  z-index: var(--z-toast);
+  height: 3px;
+  overflow: hidden;
+  background: var(--accent-soft);
+  pointer-events: none;
+}
+.working-bar span {
+  display: block;
+  width: 40%;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+  animation: working-bar-slide 1.1s ease-in-out infinite;
+}
+@keyframes working-bar-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .working-bar span {
+    width: 100%;
+    animation: none;
+  }
+}

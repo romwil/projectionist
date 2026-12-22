@@ -304,45 +304,49 @@ def list_user_watch_summary(
     rating_key: str,
 ) -> Dict[str, Any]:
     """Return accepted tracker state for one user and one playable title."""
+    with db.connect() as conn:
+        return _watch_summary(conn, user_id=user_id, rating_key=rating_key)
+
+
+def _watch_summary(conn: sqlite3.Connection, *, user_id: str, rating_key: str) -> Dict[str, Any]:
     uid = str(user_id or "").strip()
     key = str(rating_key or "").strip()
     confidence = {"certain": 0, "likely": 0, "plex_event_only": 0}
-    with db.connect() as conn:
-        sessions = conn.execute(
-            """
-            SELECT COUNT(*) AS logical_viewings,
-                   COALESCE(SUM(event_count), 0) AS sittings_observed
-            FROM watch_sessions
-            WHERE user_id = ? AND rating_key = ?
-            """,
-            (uid, key),
-        ).fetchone()
-        completion_rows = conn.execute(
-            """
-            SELECT confidence, COUNT(*) AS count
-            FROM watch_completions
-            WHERE user_id = ? AND rating_key = ?
-              AND superseded_by_completion_id IS NULL
-            GROUP BY confidence
-            """,
-            (uid, key),
-        ).fetchall()
-        timeline_rows = conn.execute(
-            """
-            SELECT c.completed_at_ms, c.confidence, c.basis, c.threshold_pct,
-                   s.event_count AS sittings_observed
-            FROM watch_completions c
-            JOIN watch_sessions s ON s.id = c.session_id
-            WHERE c.user_id = ? AND c.rating_key = ?
-              AND c.superseded_by_completion_id IS NULL
-            ORDER BY c.completed_at_ms DESC, c.id DESC
-            """,
-            (uid, key),
-        ).fetchall()
-        event_count = conn.execute(
-            "SELECT COUNT(*) AS count FROM watch_events WHERE user_id = ? AND rating_key = ?",
-            (uid, key),
-        ).fetchone()
+    sessions = conn.execute(
+        """
+        SELECT COUNT(*) AS logical_viewings,
+               COALESCE(SUM(event_count), 0) AS sittings_observed
+        FROM watch_sessions
+        WHERE user_id = ? AND rating_key = ?
+        """,
+        (uid, key),
+    ).fetchone()
+    completion_rows = conn.execute(
+        """
+        SELECT confidence, COUNT(*) AS count
+        FROM watch_completions
+        WHERE user_id = ? AND rating_key = ?
+          AND superseded_by_completion_id IS NULL
+        GROUP BY confidence
+        """,
+        (uid, key),
+    ).fetchall()
+    timeline_rows = conn.execute(
+        """
+        SELECT c.completed_at_ms, c.confidence, c.basis, c.threshold_pct,
+               s.event_count AS sittings_observed
+        FROM watch_completions c
+        JOIN watch_sessions s ON s.id = c.session_id
+        WHERE c.user_id = ? AND c.rating_key = ?
+          AND c.superseded_by_completion_id IS NULL
+        ORDER BY c.completed_at_ms DESC, c.id DESC
+        """,
+        (uid, key),
+    ).fetchall()
+    event_count = conn.execute(
+        "SELECT COUNT(*) AS count FROM watch_events WHERE user_id = ? AND rating_key = ?",
+        (uid, key),
+    ).fetchone()
     for row in completion_rows:
         name = str(row["confidence"])
         if name in confidence:
@@ -383,30 +387,34 @@ def list_user_show_watch_summary(
     rating_key: str,
 ) -> Dict[str, Any]:
     """Roll episode correlation units up to one show for one user."""
+    with db.connect() as conn:
+        return _show_watch_summary(conn, user_id=user_id, rating_key=rating_key)
+
+
+def _show_watch_summary(conn: sqlite3.Connection, *, user_id: str, rating_key: str) -> Dict[str, Any]:
     uid = str(user_id or "").strip()
     key = str(rating_key or "").strip()
     confidence = {"certain": 0, "likely": 0, "plex_event_only": 0}
-    with db.connect() as conn:
-        rows = conn.execute(
-            """
-            SELECT rating_key, confidence, completed_at_ms
-            FROM watch_completions
-            WHERE user_id = ? AND parent_rating_key = ? AND media_type = 'episode'
-              AND superseded_by_completion_id IS NULL
-            ORDER BY completed_at_ms DESC
-            """,
-            (uid, key),
-        ).fetchall()
-        in_progress = conn.execute(
-            """
-            SELECT COUNT(DISTINCT s.rating_key) AS count
-            FROM watch_sessions s
-            LEFT JOIN watch_completions c ON c.session_id = s.id
-            WHERE s.user_id = ? AND s.parent_rating_key = ? AND s.media_type = 'episode'
-              AND c.id IS NULL
-            """,
-            (uid, key),
-        ).fetchone()
+    rows = conn.execute(
+        """
+        SELECT rating_key, confidence, completed_at_ms
+        FROM watch_completions
+        WHERE user_id = ? AND parent_rating_key = ? AND media_type = 'episode'
+          AND superseded_by_completion_id IS NULL
+        ORDER BY completed_at_ms DESC
+        """,
+        (uid, key),
+    ).fetchall()
+    in_progress = conn.execute(
+        """
+        SELECT COUNT(DISTINCT s.rating_key) AS count
+        FROM watch_sessions s
+        LEFT JOIN watch_completions c ON c.session_id = s.id
+        WHERE s.user_id = ? AND s.parent_rating_key = ? AND s.media_type = 'episode'
+          AND c.id IS NULL
+        """,
+        (uid, key),
+    ).fetchone()
     for row in rows:
         name = str(row["confidence"])
         if name in confidence:
@@ -473,10 +481,41 @@ def attach_user_watch_summaries(
     uid = str(user_id or "").strip()
     if not uid:
         return payload
-    cache: Dict[tuple[str, str], Dict[str, Any]] = {}
-    from projectionist.library.member_progress import resume_offset_ms
+    offset_keys: set[str] = set()
+    if not _collect_title_keys(payload, offset_keys):
+        return payload
+    from projectionist.library.member_progress import progress_for_keys
 
-    offsets: Dict[str, int] = {}
+    offsets = {
+        key: 0 if int(row.get("completed") or 0) else max(0, int(row.get("offset_ms") or 0))
+        for key, row in progress_for_keys(db, uid, sorted(offset_keys)).items()
+    }
+    # One connection for the whole payload: opening one per title made a page of
+    # 48 posters take over a second.
+    with db.connect() as conn:
+        return _attach_summaries(conn, payload, uid=uid, offsets=offsets)
+
+
+def _collect_title_keys(value: Any, offset_keys: set[str]) -> bool:
+    """Whether ``value`` holds any title; collects the ones that show a resume position."""
+    if isinstance(value, list):
+        return any([_collect_title_keys(item, offset_keys) for item in value])
+    if not isinstance(value, Mapping):
+        return False
+    found = any([_collect_title_keys(child, offset_keys) for child in value.values()])
+    key = str(value.get("rating_key") or "").strip()
+    media_type = str(value.get("media_type") or "").strip().lower()
+    if not key or media_type not in {"movie", "show", "episode"}:
+        return found
+    if media_type != "show" and "view_offset_ms" in value:
+        offset_keys.add(key)
+    return True
+
+
+def _attach_summaries(
+    conn: sqlite3.Connection, payload: Any, *, uid: str, offsets: Mapping[str, int]
+) -> Any:
+    cache: Dict[tuple[str, str], Dict[str, Any]] = {}
 
     def _walk(value: Any) -> Any:
         if isinstance(value, list):
@@ -496,14 +535,14 @@ def attach_user_watch_summaries(
             summary = cache.get(cache_key)
             if summary is None:
                 summary = (
-                    list_user_show_watch_summary(
-                        db,
+                    _show_watch_summary(
+                        conn,
                         user_id=uid,
                         rating_key=rating_key,
                     )
                     if media_type == "show"
-                    else list_user_watch_summary(
-                        db,
+                    else _watch_summary(
+                        conn,
                         user_id=uid,
                         rating_key=rating_key,
                     )
@@ -515,9 +554,7 @@ def attach_user_watch_summaries(
             # Progress on a card or title page is this member's own, never the
             # household's (Continue Watching cards already carry the member's).
             if "view_offset_ms" in value and value.get("card_kind") != "continue_watching":
-                if rating_key not in offsets:
-                    offsets[rating_key] = 0 if media_type == "show" else resume_offset_ms(db, uid, rating_key)
-                value["view_offset_ms"] = offsets[rating_key]
+                value["view_offset_ms"] = 0 if media_type == "show" else offsets.get(rating_key, 0)
             if str(summary.get("tracker_coverage") or "none") != "none":
                 if "sittings_observed" in summary:
                     value["play_sessions"] = int(summary.get("sittings_observed") or 0)

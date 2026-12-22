@@ -321,6 +321,12 @@ test("typing never auto-calls Search beyond, renders scopes, supports keyboard a
   await expect(page).toHaveURL(/q=harbor/);
   await expect(searchInput).toHaveValue("harbor signal");
 
+  // Typing after Back still searches, and keeps what is typed.
+  await searchInput.press("End");
+  await searchInput.pressSequentially(" x");
+  await expect(page).toHaveURL(/q=harbor(\+|%20)signal(\+|%20)x/);
+  await expect(searchInput).toHaveValue("harbor signal x");
+
   // Escape clears and keeps focus in input.
   await searchInput.focus();
   await page.keyboard.press("Escape");
@@ -379,4 +385,21 @@ test("accessibility: desktop and phone pass axe WCAG 2.1 AA in both themes", asy
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     .analyze();
   expect(phoneAudit.violations, "Phone results violations").toEqual([]);
+});
+
+test("a pause while typing never takes back a space or a letter", async ({ page }) => {
+  await stubSearchShell(page);
+  await stubSearchApis(page);
+  await page.goto("/search");
+  const searchInput = page.getByRole("searchbox", { name: "Search titles, people, or a plot" });
+  await searchInput.click();
+  // The search runs mid-phrase: the trimmed words go to the address bar, not the box.
+  await searchInput.pressSequentially("paper ");
+  await expect(page).toHaveURL(/q=paper$/);
+  await page.waitForTimeout(100);
+  await expect(searchInput).toHaveValue("paper ");
+  await searchInput.pressSequentially("lanterns ");
+  await expect(page).toHaveURL(/q=paper(\+|%20)lanterns$/);
+  await page.waitForTimeout(100);
+  await expect(searchInput).toHaveValue("paper lanterns ");
 });

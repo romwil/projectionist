@@ -113,12 +113,26 @@ type buildMarkdownComponentsProps = {
   onConfirmTitleLink?: (target: ConfirmTitleLinkTarget) => void;
 };
 
+/** Digits in a numbered list's highest number, so its numbers get enough room. */
+function listNumberDigits(node: any, start: any): number {
+  const items = (node?.children || []).filter((child: any) => child?.tagName === "li").length;
+  return String((Number(start) || 1) + Math.max(items, 1) - 1).length;
+}
+
 function buildMarkdownComponents({
   onOpenFootnote,
   titleLinkMode = "default",
   onConfirmTitleLink,
 }: buildMarkdownComponentsProps) {
   return {
+    ol: ({ node, children, start, ...props }: any) => {
+      const digits = listNumberDigits(node, start);
+      return (
+        <ol {...props} start={start} style={digits > 1 ? { paddingLeft: `${digits + 1.5}ch` } : undefined}>
+          {children}
+        </ol>
+      );
+    },
     a: ({ href, children, ...props }: any) => {
       if (isFootnoteRefLink(href, props)) {
         const id = footnoteIdFromHref(href, childText(children));

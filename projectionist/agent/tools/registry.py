@@ -64,6 +64,8 @@ class ToolRegistry(
         self.persona_id = persona_id
         self.session_id = session_id
         self._cards: List[TitleCard] = []
+        # (kind, TMDB id) -> title for everything the tools returned this turn.
+        self.known_titles: Dict[tuple[str, int], str] = {}
         self._discussed_cards: List[TitleCard] = []
         self._pending_token_entries: List[Dict[str, str]] = []
         self._recommendation_context = False
@@ -305,11 +307,14 @@ class ToolRegistry(
         logger.debug("Executing tool %s", name)
         try:
             result = await handler(arguments)
-            if not self.user_id:
-                return result
             try:
                 parsed = json.loads(result)
             except (TypeError, json.JSONDecodeError):
+                return result
+            from projectionist.agent.title_links import remember_titles
+
+            remember_titles(self.known_titles, parsed)
+            if not self.user_id:
                 return result
             from projectionist.watch_tracker.store import attach_user_watch_summaries
 

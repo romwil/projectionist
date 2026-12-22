@@ -17,7 +17,8 @@ from projectionist.library.art_egress import (
     fetch_art,
     plan_art_fetch,
 )
-from projectionist.theater.poster_cache import get_poster_cache
+from projectionist.library.db_io import run_db
+from projectionist.theater.poster_cache import CachedPoster, get_poster_cache, source_fingerprint
 
 ART_CACHE_NAME = "library-art-cache"
 _KINDS = frozenset({"poster", "backdrop", "thumb"})
@@ -28,8 +29,10 @@ class ArtNotFound(Exception):
     """No art for this title, or this viewer may not see it."""
 
 
-def art_route(media_type: str, id_type: str, item_id: str, kind: str) -> str:
-    query = urlencode((("id_type", id_type), ("kind", kind)))
+def art_route(media_type: str, id_type: str, item_id: str, kind: str, *, version: str = "") -> str:
+    """Address of a title's art. ``version`` changes with the picture, so a browser that
+    kept the old one asks again."""
+    query = urlencode((("id_type", id_type), ("kind", kind), *((("v", version),) if version else ())))
     return f"/api/library/art/{quote(media_type, safe='')}/{quote(str(item_id), safe='')}?{query}"
 
 
@@ -139,8 +142,10 @@ def point_cached_art(payload: Any, settings: object) -> Any:
         media_type, id_type, item_id = identity
         for kind, field in (("poster", "poster_url"), ("backdrop", "backdrop_url")):
             raw = payload.get(field)
-            if isinstance(raw, str) and plan_art_fetch(raw, settings) is not None:
-                out[field] = art_route(media_type, id_type, item_id, kind)
+            plan = plan_art_fetch(raw, settings) if isinstance(raw, str) else None
+            if plan is not None:
+                version = source_fingerprint(plan.url)[:8]
+                out[field] = art_route(media_type, id_type, item_id, kind, version=version)
         return out
     if isinstance(payload, list):
         return [point_cached_art(item, settings) for item in payload]
@@ -284,7 +289,8 @@ async def load_cached_art(
     art_kind = str(kind or "").strip().lower()
     if art_kind not in _KINDS:
         raise ArtNotFound()
-    row = resolve_art_row(db, media_type, item_id, id_type)
+    # A page asks for dozens at once: database and disk reads stay off the event loop.
+    row = await run_db(resolve_art_row, db, media_type, item_id, id_type)
     if row is None:
         raise ArtNotFound()
     from projectionist.youth.apply import title_allowed_for_user
@@ -338,13 +344,20 @@ async def load_cached_art(
     if cache is not None:
         if cache.is_negative(cache_key):
             raise ArtNotFound()
-        hit = cache.get(cache_key)
-        if hit is not None:
+        # A picture kept from another address (a rematch, a new poster) is not this
+        # title's any more. Episode stills may come from a fallback address, so they aren't compared.
+        wanted = source_fingerprint(plan.url) if plan is not None and not can_try_tmdb_still else ""
+
+        def _current(poster: Optional[CachedPoster]) -> bool:
+            return poster is not None and wanted in ("", poster.source_fingerprint)
+
+        hit = await run_db(cache.get, cache_key)
+        if hit is not None and _current(hit):
             return hit.body, hit.content_type, hit.etag
 
         async def _load():
-            again = cache.get(cache_key)
-            if again is not None:
+            again = await run_db(cache.get, cache_key)
+            if _current(again):
                 return again
             try:
                 body, media, source_url = await _fetch_primary_or_fallback()
