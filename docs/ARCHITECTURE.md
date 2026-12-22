@@ -184,7 +184,7 @@ flowchart LR
 
 ### Frontend (Vite / React)
 
-The SPA is TypeScript (`React Router 7`, `Vite 5`); `npm run build` runs `tsc --noEmit` before Vite.
+The SPA is TypeScript (`React Router 7`, `Vite 6`); `npm run build` runs `tsc --noEmit` before Vite.
 
 - **Brand v2 unified shell** — desktop top bar (`Explore`, `Live`, `Library`, `Search`, `Ask the curator`, Bell with `For you` + `Activity`, Account menu) and mobile bottom bar (<900 px). Lights Down (`#15110e`) and Lights Up (`#f2f2f1`) palettes with tungsten amber (`#ff843d`).
 - **Explore & Library hubs** — `/explore` feeds, Related titles (`/explore/related`), Tags (`/explore/tags`), and the 5-tab `/library` hub (Browse, My list, Shelves, Collections + Courses, Saved).
