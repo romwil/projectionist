@@ -462,18 +462,22 @@ def member_server_token(settings: Any, account_token: str) -> str:
         kept = _SERVER_TOKENS.get(key)
     if kept and now < kept[1]:
         return kept[0]
+    rejected = False
     try:
         token, ttl = fetch_plex_server_token(account, machine_id), _SERVER_TOKEN_TTL_S
         if not token:
             logger.warning("Plex doesn't list the household server for this member")
             ttl = _SERVER_TOKEN_RETRY_S
     except Exception as error:  # noqa: BLE001
-        # plex.tv is out of reach: the last answer still works on the server.
-        logger.warning("Could not ask Plex for a member's server token: %s", type(error).__name__)
-        token, ttl = (kept[0] if kept else ""), _SERVER_TOKEN_RETRY_S
+        # Out of reach: the last answer still works on the server. Signed out: it no longer counts.
+        rejected = getattr(error.__cause__, "code", None) in (401, 403)
+        logger.warning(
+            "Plex no longer accepts a member's sign-in" if rejected else "Could not ask Plex for a member's server token"
+        )
+        token, ttl = (kept[0] if kept and not rejected else ""), _SERVER_TOKEN_RETRY_S
     with _SERVER_TOKENS_LOCK:
         latest = _SERVER_TOKENS.get(key)
-        if not token and latest and latest[0] and time.monotonic() < latest[1]:
+        if not token and not rejected and latest and latest[0] and time.monotonic() < latest[1]:
             return latest[0]  # another request got the token while this one failed
         _SERVER_TOKENS[key] = (token, now + ttl)
     return token
