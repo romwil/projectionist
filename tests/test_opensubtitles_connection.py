@@ -19,6 +19,7 @@ from projectionist.web.session_tokens import clear_session_secret_cache
 from projectionist.web.setup import service_credential_stored
 from projectionist.web.setup import test_opensubtitles as check_opensubtitles
 from tests.owner_claim_helpers import grant_owner_claim
+from tests.plex_sign_in import sign_in_plex_token
 
 _OS_ENV = (
     "PROJECTIONIST_OPENSUBTITLES_API_KEY",
@@ -130,7 +131,7 @@ class OpenSubtitlesConnectionApiTests(unittest.TestCase):
             "projectionist.web.auth.fetch_plex_account",
             return_value={"id": plex_id, "title": title, "email": f"{title}@example.com"},
         ):
-            resp = self.client.post("/api/auth/plex", json={"auth_token": f"token-{plex_id}"})
+            resp = sign_in_plex_token(self.client, f"token-{plex_id}")
         self.assertEqual(resp.status_code, 200, resp.text)
 
     def test_saving_masks_the_key_and_reports_file_source(self) -> None:

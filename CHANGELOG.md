@@ -2,10 +2,24 @@
 
 ## [Unreleased]
 
+### Security
+
+- Signing in by pasting a Plex token is gone, from the sign-in page and from the server (`POST /api/auth/plex`). **Continue with Plex** works as before, and nobody signed in is signed out.
+- The container starts with the least it needs: read-only system folders, no added privileges, and no capabilities for the app. The compose files, `rollout.sh` and the Unraid template all do this; media folders stay read-write. Existing installs get it when they are recreated from a current file. See `docs/DOCKER.md`.
+- The log warns when a Docker socket is mounted, and the Unraid template no longer joins the host's Docker group.
+
+### Changed
+
+- The container's health check asks whether Projectionist is ready, not only running.
+- SQLite's scratch files go to `/config`, so compacting a large database can't run out of room in `/tmp`.
+
 ### Fixed
 
 - Household members can play a title from its page and from Search. Title answers left out the ID that Play needs, so the web page said "Not in your library". Youth members get it only for titles within their limit, and episodes now carry their show's rating so the limit covers them too. Outside AI apps in privacy mode still never get it.
+- Native Play playlists say where to begin (`EXT-X-START`): the asked position, also after a seek, a quality or audio change, or a change of source. Apple's player joined a growing playlist near its end, so a film could start many minutes in.
+- Pictures encoded by the server get a keyframe every 6 seconds, so segments are 6 seconds long. They could be 10 seconds or more, which delayed the first picture.
 - Closing the tab, or leaving the player by Back to a page that has to load again, now stops the stream and saves your place. Before, the server could keep playing to nobody.
+- The Unraid template is valid XML again. Release notes in it had unescaped characters.
 
 ## [1.59.5] — 2026-12-22
 

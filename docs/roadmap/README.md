@@ -127,7 +127,7 @@ Checked against the code on `main` at 1.59.0. Statuses below name the release th
 | SEC-032 | Plex sign-in is an owner option, off by default | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-033 | Ask existing members to add a passkey or a password | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-034 | The login page and anonymous features list only the enabled methods | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
-| SEC-035 | Harden the container and maintain the Unraid template. No Docker socket, with a CI check, shipped in 1.46.4. Read-only libraries and dropped privileges are in pull request 342, still open. Access stays on | in progress | [SECURITY](../SECURITY.md#roadmap-items) |
+| SEC-035 | Harden the container and maintain the Unraid template. No Docker socket, with a CI check, shipped in 1.46.4. Dropped privileges and a read-only system are on `main`, not released. Library folders stay read-write for copies and Investigate. Access stays on | in progress | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-036 | Two doors: an app door for bearer clients, plus QR and Bonjour | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-037 | CI security scanners, failing on high or critical fixable issues. `npm audit` covers production dependencies only | shipped (1.46.4) | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-038 | A generated authorization matrix for every route and role | shipped (1.46.4) | [SECURITY](../SECURITY.md#roadmap-items) |

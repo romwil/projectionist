@@ -16,7 +16,7 @@
   <WebUI>http://[IP]:[PORT:8788]/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/romwil/projectionist/main/templates/projectionist.xml</TemplateURL>
   <Icon>https://raw.githubusercontent.com/romwil/projectionist/main/unraid/projectionist-icon.png</Icon>
-  <ExtraParams>--add-host=host.docker.internal:host-gateway --group-add 281</ExtraParams>
+  <ExtraParams>--add-host=host.docker.internal:host-gateway --read-only --tmpfs /tmp:rw,nosuid,size=256m,mode=1777 --cap-drop=ALL --cap-add=CHOWN --cap-add=DAC_OVERRIDE --cap-add=SETGID --cap-add=SETUID --security-opt=no-new-privileges:true</ExtraParams>
   <PostArgs/>
   <CPUset/>
   <Requires>Plex Media Server on your LAN. Optional: Radarr, Sonarr, Tautulli, Fanart.tv, and an LLM API key or Ollama on the Unraid host.</Requires>
@@ -67,7 +67,7 @@ Instant Engine resume from saved offset without paused remux catch-up, plus offs
 Seasonal shelf '?' reasons-why cards now float unclipped beside and above the poster with no internal scrolling
 
 ### 1.53.3
-TV episode arrivals in New in the collection, sticky Live Guide preview & time headers, Chat mini detail drawer, and Engine full-duration scrub-ahead
+TV episode arrivals in New in the collection, sticky Live Guide preview &amp; time headers, Chat mini detail drawer, and Engine full-duration scrub-ahead
 
 ### 1.53.2
 Curator replies render and save again, Confirm is back, a full quality ladder, smoother high-bitrate playback, and subtitle formatting kept.
@@ -495,7 +495,7 @@ Year in Review beats get honest: multi-day rewatches only, Plex stars when we ca
 - Full notes: https://github.com/romwil/projectionist/blob/main/CHANGELOG.md
 
 ### 1.31.3
-- Pin MCP Python SDK to v1 (`mcp>=1.28,<2`) so FastMCP imports keep working
+- Pin MCP Python SDK to v1 (`mcp>=1.28,&lt;2`) so FastMCP imports keep working
 - Full notes: https://github.com/romwil/projectionist/blob/main/CHANGELOG.md
 
 ### 1.31.2
@@ -535,7 +535,7 @@ Year in Review beats get honest: multi-day rewatches only, Plex stars when we ca
 - Full notes: https://github.com/romwil/projectionist/blob/main/CHANGELOG.md
 
 ### 1.30.0
-- Unified gaps & delight: Live habit, holidays/seasonal rails, village, household social, Phase E stretch
+- Unified gaps &amp; delight: Live habit, holidays/seasonal rails, village, household social, Phase E stretch
 - Full notes: https://github.com/romwil/projectionist/blob/main/CHANGELOG.md
 
 ### 1.29.49
@@ -679,7 +679,7 @@ Year in Review beats get honest: multi-day rewatches only, Plex stars when we ca
 - Full notes: https://github.com/romwil/projectionist/blob/main/CHANGELOG.md
 
 ### 1.29.13
-- Mail & alerts Admin UI: clearer sections, progressive disclosure, save/test feedback
+- Mail &amp; alerts Admin UI: clearer sections, progressive disclosure, save/test feedback
 - Full notes: https://github.com/romwil/projectionist/blob/main/CHANGELOG.md
 
 ### 1.29.12
@@ -987,7 +987,7 @@ Projectionist is a private movie-and-TV companion for your Plex household: ask f
 
 **Updating (important)**
 - Repository default: `romwil/projectionist:latest` (pin `:1.59` / `:1.59.5` if preferred). During the compatibility window the same digests are also published as `romwil/curatorx:*`.
-- If **Force Update** reports **TOTAL DATA PULLED: 0 B** and the app stays on an old version, Docker kept a stale local tag. SSH: `docker pull romwil/projectionist:latest` then Force Update / Apply, or `cd /mnt/user/appdata/projectionist && ./rollout.sh latest`. Do not wipe `/config`.
+- If **Force Update** reports **TOTAL DATA PULLED: 0 B** and the app stays on an old version, Docker kept a stale local tag. SSH: `docker pull romwil/projectionist:latest` then Force Update / Apply, or `cd /mnt/user/appdata/projectionist &amp;&amp; ./rollout.sh latest`. Do not wipe `/config`.
 - Full notes: https://github.com/romwil/projectionist/blob/main/docs/wiki/Unraid.md
 
 **Config path**

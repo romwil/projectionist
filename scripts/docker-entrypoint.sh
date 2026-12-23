@@ -29,6 +29,21 @@ set -e
 config_dir="${PROJECTIONIST_CONFIG_DIR:-/config}"
 sweep_mode="${PROJECTIONIST_OWNERSHIP_SWEEP:-fast}"
 
+# A mounted Docker socket is root on the host, and this image never uses one.
+if [ -S /var/run/docker.sock ]; then
+    echo "projectionist: warning: a Docker socket is mounted at /var/run/docker.sock. Projectionist does not use it. Remove that mount." >&2
+fi
+
+# Scratch folder for SQLite (SQLITE_TMPDIR in the Dockerfile). Without it SQLite
+# falls back to /tmp, which may be too small to compact a large database.
+sqlite_tmp="${SQLITE_TMPDIR:-}"
+if [ -n "$sqlite_tmp" ] && [ ! -d "$sqlite_tmp" ]; then
+    mkdir -p "$sqlite_tmp" 2>/dev/null || echo "projectionist: warning: could not create ${sqlite_tmp}" >&2
+    if [ "$(id -u)" = "0" ] && [ -d "$sqlite_tmp" ]; then
+        chown projectionist:projectionist "$sqlite_tmp"
+    fi
+fi
+
 if [ "$(id -u)" = "0" ]; then
     cfg_uid="$(stat -c '%u' "$config_dir" 2>/dev/null || echo 0)"
     cfg_gid="$(stat -c '%g' "$config_dir" 2>/dev/null || echo 0)"

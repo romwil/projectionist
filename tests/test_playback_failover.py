@@ -49,6 +49,33 @@ class FailoverTests(unittest.TestCase):
         self.assertEqual(text.count("#EXT-X-DISCONTINUITY\n"), 1)
         self.assertIn("r2/seg_0001.m4s", text)
 
+    def test_the_start_point_follows_each_epoch_and_survives_a_swap(self) -> None:
+        def tag(session):
+            return next(line for line in compose_media(session).splitlines() if line.startswith("#EXT-X-START"))
+
+        session = self.rt.open(make(position_ms=600_000))
+        session.runs[0].start_ms = 596_500  # the keyframe before the asked position
+        self.h.made[0].produce(6.0, 4)
+        opened = "#EXT-X-START:TIME-OFFSET=3.500,PRECISE=YES"
+        self.assertEqual(tag(session), opened)
+
+        session.position_ms = 612_000  # the viewer watches on, then the source is switched mid-film
+        self.h.made[0].state = "dead"
+        self.rt.watch_backend(session)
+        self.h.made[1].produce(6.0, 2)
+        self.assertEqual(tag(session), opened)
+        self.assertEqual(tag(self.h.store.load(session.id)), opened)  # kept over a restart
+
+        self.rt.seek(session, 1_200_000)
+        session.runs[-1].start_ms = 1_199_000
+        self.h.made[1].produce(6.0, 1)
+        self.assertEqual(tag(session), "#EXT-X-START:TIME-OFFSET=1.000,PRECISE=YES")
+
+        self.rt.set_quality(session, "720p", at_ms=1_300_000)
+        session.runs[-1].start_ms = 1_300_000
+        self.h.made[1].produce(6.0, 1)
+        self.assertEqual(tag(session), "#EXT-X-START:TIME-OFFSET=0.000,PRECISE=YES")
+
     def test_failover_while_paused_keeps_position(self) -> None:
         session = self.rt.open(make(position_ms=1_000_000))
         session.state = "paused"

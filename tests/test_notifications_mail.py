@@ -33,6 +33,7 @@ from projectionist.web.rate_limit import clear_rate_limits
 from projectionist.web.session_tokens import clear_session_secret_cache
 from tests.admin_job_helpers import reset_admin_jobs, wait_admin_job
 from tests.owner_claim_helpers import grant_owner_claim
+from tests.plex_sign_in import sign_in_plex_token
 
 
 class MailTransportTests(unittest.TestCase):
@@ -150,7 +151,7 @@ class NotificationPlatformTests(unittest.TestCase):
             "thumb": None,
         }
         with patch("projectionist.web.auth.fetch_plex_account", return_value=profile):
-            resp = self.client.post("/api/auth/plex", json={"auth_token": f"tok-{plex_id}"})
+            resp = sign_in_plex_token(self.client, f"tok-{plex_id}")
         self.assertEqual(resp.status_code, 200)
         return resp.json()["user"]
 

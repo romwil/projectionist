@@ -22,6 +22,8 @@ _TRACK_ID = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 
 Runner = Callable[..., object]
 
+SEGMENT_SECONDS = 6
+
 _CODECS = {
     "h264": "avc1.640028",
     "hevc": "hvc1.1.6.L120.90",
@@ -691,6 +693,9 @@ def quality_transcode_command(
             f"{bitrate}k",
             "-bufsize",
             f"{bitrate * 2}k",
+            # Segments can only be cut on a keyframe; x264 alone may leave 250 frames between them.
+            "-force_key_frames",
+            f"expr:gte(t,n_forced*{SEGMENT_SECONDS})",
         ]
     )
     if not video_only:
@@ -704,7 +709,7 @@ def quality_transcode_command(
             "-f",
             "hls",
             "-hls_time",
-            "6",
+            str(SEGMENT_SECONDS),
             "-hls_playlist_type",
             "event",
             "-hls_segment_type",

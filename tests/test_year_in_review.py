@@ -42,6 +42,7 @@ from projectionist.year_in_review.signals import collect_social_signals
 from projectionist.watch_tracker.rollups import build_year_rollup
 from projectionist.reviews.store import save_review
 from projectionist.watch_tracker.models import TitleRollup, YearRollup
+from tests.plex_sign_in import sign_in_plex_token
 
 
 class YearInReviewTests(unittest.TestCase):
@@ -881,7 +882,7 @@ class YearInReviewSixCardContractTests(unittest.TestCase):
             "projectionist.web.auth.fetch_plex_account",
             return_value={"id": plex_id, "title": title, "email": f"{title.lower()}@example.com"},
         ):
-            resp = self.client.post("/api/auth/plex", json={"auth_token": f"tok-{plex_id}"})
+            resp = sign_in_plex_token(self.client, f"tok-{plex_id}")
         self.assertEqual(resp.status_code, 200, resp.text)
         return str(resp.json()["user"]["id"])
 

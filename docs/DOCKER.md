@@ -125,6 +125,25 @@ Open **http://localhost:8788**.
 
 ---
 
+## What the container can and can't do
+
+The compose files, `rollout.sh` and the Unraid template start Projectionist with the least it needs:
+
+- **No Docker socket.** If one is mounted, the log warns at startup. Remove the mount; nothing uses it.
+- **The system folders are read-only.** Projectionist writes to `/config`, to your media folders, and to a 256 MB `/tmp` in memory. SQLite's scratch files go to `/config/.sqlite-tmp`, so compacting a large database needs that much free space in `/config`.
+- **Almost no privileges.** All capabilities are dropped except the four the startup script needs to repair `/config` ownership and switch to uid 1000. The app itself runs with none, and can't gain any.
+- **Media folders stay read-write.** Investigate Apply renames episode files, and copies are saved next to the original. You can mount them `:ro` if you use neither.
+- **Healthy means ready.** The health check asks `/api/ready`: startup has finished, and the settings and database can be read and written.
+- **Port 8791 (Lobby) is for your home network only.** Never put it on a tunnel or a public proxy.
+
+An install made from an older template or script keeps its old settings until it is recreated from a current one. With a plain `docker run`, add:
+
+```bash
+--read-only --tmpfs /tmp:rw,nosuid,size=256m,mode=1777 \
+--cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add SETGID --cap-add SETUID \
+--security-opt no-new-privileges:true
+```
+
 ## Docker Compose (all platforms)
 
 ```bash

@@ -42,7 +42,7 @@ own port, which proxies `/api` to `:8788`).
 
 ### Rate limits in API tests
 `tests/test_api_authz.py` (and several other API suites) call `clear_rate_limits()` in `setUp` /
-`tearDown` so cumulative `POST /api/auth/plex` calls do not trip the in-process 10/60s limiter.
+`tearDown` so cumulative sign-in calls do not trip the in-process limiter.
 If you add suites that hit rate-limited auth routes heavily, clear the limiter between tests the
 same way — otherwise later cases can see 429 and missing `user` keys.
 

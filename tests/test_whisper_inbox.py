@@ -33,6 +33,7 @@ from projectionist.web.session_tokens import clear_session_secret_cache
 from tests.test_household_bridges import _insert_completion
 from tests.admin_job_helpers import reset_admin_jobs
 from tests.owner_claim_helpers import grant_owner_claim
+from tests.plex_sign_in import sign_in_plex_token
 
 
 BAKE_PLOT = "Amateur bakers compete around a signature bake inside a failing colony."
@@ -410,7 +411,7 @@ class WhisperApiTests(unittest.TestCase):
     def _login(self, *, plex_id: int, title: str, email: str) -> dict:
         profile = {"id": plex_id, "title": title, "email": email, "thumb": None}
         with patch("projectionist.web.auth.fetch_plex_account", return_value=profile):
-            resp = self.client.post("/api/auth/plex", json={"auth_token": f"tok-{plex_id}"})
+            resp = sign_in_plex_token(self.client, f"tok-{plex_id}")
         self.assertEqual(resp.status_code, 200)
         return resp.json()["user"]
 
