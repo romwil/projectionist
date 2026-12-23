@@ -252,11 +252,16 @@ def compose_media(session: PlaybackSession) -> Optional[str]:
     """Every run of the current epoch, in order, with a discontinuity at each swap.
 
     ``None`` while not one segment is ready (the route waits, then answers 503).
+
+    ``EXT-X-START`` says where to begin: the asked position, which is a little after
+    the first segment when a resume starts on an earlier keyframe. Without it Apple's
+    player joins a growing playlist near its end, minutes into the film.
     """
     runs = session.epoch_runs()
     blocks: list[list[str]] = []
     longest = 1.0
     finished = False
+    lead_ms = 0
     for position, run in enumerate(runs):
         init, segments, done = run_segments(run)
         if not segments:
@@ -264,6 +269,8 @@ def compose_media(session: PlaybackSession) -> Optional[str]:
         block: list[str] = []
         if blocks:
             block.append("#EXT-X-DISCONTINUITY")
+        elif session.target_ms is not None:
+            lead_ms = max(0, int(session.target_ms) - int(run.start_ms))
         if init and _NAME_SAFE.fullmatch(init):
             block.append(f'#EXT-X-MAP:URI="r{run.index}/{init}"')
         for segment in segments:
@@ -281,6 +288,7 @@ def compose_media(session: PlaybackSession) -> Optional[str]:
         "#EXT-X-MEDIA-SEQUENCE:0",
         "#EXT-X-DISCONTINUITY-SEQUENCE:0",
         "#EXT-X-PLAYLIST-TYPE:EVENT",
+        f"#EXT-X-START:TIME-OFFSET={lead_ms / 1000:.3f},PRECISE=YES",
         "#EXT-X-INDEPENDENT-SEGMENTS",
     ]
     for block in blocks:

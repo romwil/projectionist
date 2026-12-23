@@ -154,9 +154,21 @@ class MediaTests(unittest.TestCase):
         swap = lines.index("#EXT-X-DISCONTINUITY")
         self.assertEqual(lines[swap - 1], "r1/seg_0001.m4s")  # frozen: the third segment is left out
         self.assertEqual(lines[swap + 1], '#EXT-X-MAP:URI="r2/init.mp4"')
-        self.assertEqual(lines[7], '#EXT-X-MAP:URI="r1/init.mp4"')
+        self.assertEqual(lines[8], '#EXT-X-MAP:URI="r1/init.mp4"')
         self.assertEqual(lines[-1], "#EXT-X-ENDLIST")
         self.assertNotIn("r1/seg_0002.m4s", text)
+
+    def test_playback_starts_where_it_was_asked_to(self) -> None:
+        # A resume starts on the keyframe before the asked position; a row saved by an older version has no target.
+        for target, start, expected in ((0, 0, "0.000"), (603_250, 600_000, "3.250"), (600_000, 600_000, "0.000"), (None, 600_000, "0.000")):
+            with self.subTest(target=target, start=start):
+                session = make()
+                session.target_ms = target
+                session.runs = [write_run(self.root, 1, 2, start_ms=start)]
+                session.position_ms = 900_000  # the viewer has moved on; the tag stays
+                text = compose_media(session)
+                self.assertEqual(text.count("#EXT-X-START:"), 1)
+                self.assertIn(f"#EXT-X-START:TIME-OFFSET={expected},PRECISE=YES", text)
 
     def test_only_the_current_epoch_is_listed(self) -> None:
         session = make()
