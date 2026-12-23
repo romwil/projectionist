@@ -661,7 +661,9 @@ def _episode_api_item(
     *,
     member_row: Optional[Mapping[str, Any]] = None,
     per_member: bool = False,
+    content_rating: str = "",
 ) -> Dict[str, Any]:
+    """One episode. ``content_rating`` is the show's: episodes have none of their own."""
     from projectionist.library.cached_art import art_route
 
     row_keys = set(row.keys()) if hasattr(row, "keys") else set()
@@ -706,6 +708,7 @@ def _episode_api_item(
     return {
         "id": int(row["id"]) if row["id"] is not None else None,
         "show_title": show_title,
+        "content_rating": content_rating,
         "rating_key": ep_key,
         "season_rating_key": season_rk or None,
         "season_number": int(row["season_number"]) if row["season_number"] is not None else None,
@@ -737,7 +740,8 @@ def get_episode_detail(db: Database, rating_key: str) -> Dict[str, Any]:
             """
             SELECT e.*, s.title AS show_title, s.rating_key AS show_rating_key,
                    s.tmdb_id AS show_tmdb_id, s.tvdb_id AS show_tvdb_id,
-                   s.poster_url AS show_poster_url, s.id AS show_item_id
+                   s.poster_url AS show_poster_url, s.id AS show_item_id,
+                   s.content_rating AS show_content_rating
             FROM library_episodes e
             JOIN library_items s ON s.id = e.show_item_id
             WHERE e.rating_key = ?
@@ -766,7 +770,8 @@ def get_episode_detail(db: Database, rating_key: str) -> Dict[str, Any]:
     from projectionist.library.playback import first_sentence_summary
 
     show_title = str(row["show_title"] or "")
-    item = _episode_api_item(show_title, row)
+    content_rating = str(row["show_content_rating"] or "")
+    item = _episode_api_item(show_title, row, content_rating=content_rating)
     item["summary"] = str(row["summary"] or "") if "summary" in row.keys() else ""
     prev_ep = None
     next_ep = None
@@ -777,6 +782,7 @@ def get_episode_detail(db: Database, rating_key: str) -> Dict[str, Any]:
             prior = neighbors[index - 1]
             prior_air = normalize_iso_date(prior["aired_at"] if "aired_at" in prior.keys() else None)
             prev_ep = {
+                "content_rating": content_rating,
                 "rating_key": str(prior["rating_key"] or "").strip() or None,
                 "title": str(prior["title"] or ""),
                 "season_number": int(prior["season_number"]) if prior["season_number"] is not None else None,
@@ -795,6 +801,7 @@ def get_episode_detail(db: Database, rating_key: str) -> Dict[str, Any]:
                 following["aired_at"] if "aired_at" in following.keys() else None
             )
             next_ep = {
+                "content_rating": content_rating,
                 "rating_key": next_key or None,
                 "title": str(following["title"] or ""),
                 "season_number": next_season,
@@ -814,6 +821,7 @@ def get_episode_detail(db: Database, rating_key: str) -> Dict[str, Any]:
         "show": {
             "id": show_item_id,
             "title": show_title,
+            "content_rating": content_rating,
             "rating_key": str(row["show_rating_key"] or "").strip() or None,
             "tmdb_id": int(row["show_tmdb_id"]) if row["show_tmdb_id"] is not None else None,
             "tvdb_id": int(row["show_tvdb_id"]) if row["show_tvdb_id"] is not None else None,
@@ -873,7 +881,8 @@ def query_episodes(
             [*params, capped_limit, capped_offset],
         ).fetchall()
 
-    items = [_episode_api_item(show_title, r) for r in rows]
+    content_rating = str(show_row["content_rating"] or "")
+    items = [_episode_api_item(show_title, r, content_rating=content_rating) for r in rows]
     returned = len(items)
     total_matched = int(total)
     return {
@@ -957,6 +966,7 @@ def query_show_seasons(
 
     show_item_id = int(show_row["id"])
     show_title = str(show_row["title"])
+    content_rating = str(show_row["content_rating"] or "")
     show_tmdb_id = int(show_row["tmdb_id"]) if show_row["tmdb_id"] is not None else None
     cap = max(1, min(int(max_episodes or _SHOW_SEASONS_EPISODE_CAP), _SHOW_SEASONS_EPISODE_CAP))
     uid = str(user_id or "").strip()
@@ -1036,6 +1046,7 @@ def query_show_seasons(
             row,
             member_row=member_by_key.get(ep_key) if per_member else None,
             per_member=per_member,
+            content_rating=content_rating,
         )
         if not bucket["season_rating_key"] and item.get("season_rating_key"):
             bucket["season_rating_key"] = item["season_rating_key"]
@@ -1082,6 +1093,7 @@ def query_show_seasons(
     return {
         "show_id": show_item_id,
         "show_title": show_title,
+        "content_rating": content_rating,
         "rating_key": str(show_row["rating_key"] or "").strip() or None,
         "tmdb_id": show_tmdb_id,
         "tvdb_id": int(show_row["tvdb_id"]) if show_row["tvdb_id"] is not None else None,

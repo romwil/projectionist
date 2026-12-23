@@ -436,7 +436,8 @@ Legend: **Y** = may see or receive · **—** = not exposed · **\*** = the prov
 | Cached art route (`/api/library/art/...`) | Derived, not stored | Y | Y | — | — | — |
 | Plex tokenized poster URLs | Library index | — | — | — | — | — |
 | `tmdb_id` / `tvdb_id` | Library index | Y | Y | Y | Y | Y\* |
-| Plex `rating_key`, file size, `in_radarr` / `in_sonarr` | Library index | — | Y | — | Y | Y\* (tools) |
+| Plex `rating_key` (the title's number, needed to play it) | Library index | Y (Youth: only titles within the limit) | Y | — | Y | Y\* (tools) |
+| File size, `in_radarr` / `in_sonarr` | Library index | — | Y | — | Y | Y\* (tools) |
 | Chats and messages | Database | Own | Server files and backups | — | — | Own chat\* |
 | Private memory and preference facts | Database | Own | Youth accounts since Youth mode started; server files and backups | — | — | Own chat\* (Youth: local model or none) |
 | Mapped watch evidence | Database | Own | Server files; aggregate health | — | Household taste tools | Own chat\* |

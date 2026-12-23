@@ -291,7 +291,8 @@ class WatchTrackerApiTests(unittest.TestCase):
         self.assertEqual(item["tracked_completions"], 1)
         self.assertEqual(item["completion_confidence"]["certain"], 1)
         self.assertEqual(item["plex_played_event_count"], 4)
-        self.assertNotIn("rating_key", item)
+        self.assertEqual(item["rating_key"], "movie-shared")
+        self.assertNotIn("view_count", item)
 
     def test_owner_evidence_diagnostics_are_sanitized_and_member_forbidden(self) -> None:
         self._enable_multi_user()

@@ -120,7 +120,7 @@ class LibraryAudienceApiTests(unittest.TestCase):
         self.assertGreaterEqual(body.get("total_matched", 0), 1)
         item = body["items"][0]
         self.assertEqual(item["title"], "Jaws")
-        self.assertNotIn("rating_key", item)
+        self.assertEqual(item["rating_key"], "rk-secret")  # every play route needs it
         self.assertNotIn("file_size", item)
         self.assertNotIn("LIVE_TOKEN", resp.text)
         self.assertEqual(item.get("watch_state"), "unwatched")
