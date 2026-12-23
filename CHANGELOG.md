@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Household members can play a title from its page and from Search. Title answers left out the ID that Play needs, so the web page said "Not in your library". Youth members get it only for titles within their limit, and episodes now carry their show's rating so the limit covers them too. Outside AI apps in privacy mode still never get it.
+
 ## [1.59.6] — 2026-12-22
 
 Films start at the right place and stop when you leave, and signing in is safer.
@@ -25,7 +29,6 @@ Films start at the right place and stop when you leave, and signing in is safer.
 
 ### Fixed
 
-- Household members can play a title from its page and from Search. Title answers left out the ID that Play needs, so the web page said "Not in your library". Youth members get it only for titles within their limit, and episodes now carry their show's rating so the limit covers them too. Outside AI apps in privacy mode still never get it.
 - Native Play playlists say where to begin (`EXT-X-START`): the asked position, also after a seek, a quality or audio change, or a change of source. Apple's player joined a growing playlist near its end, so a film could start many minutes in.
 - Pictures encoded by the server get a keyframe every 6 seconds, so segments are 6 seconds long. They could be 10 seconds or more, which delayed the first picture.
 - Closing the tab, or leaving the player by Back to a page that has to load again, now stops the stream and saves your place. Before, the server could keep playing to nobody.
