@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Closing the tab, or leaving the player by Back to a page that has to load again, now stops the stream and saves your place. Before, the server could keep playing to nobody.
+
 ### Security
 
 - Signing in by pasting a Plex token is gone, from the sign-in page and from the server (`POST /api/auth/plex`). **Continue with Plex** works as before, and nobody signed in is signed out.

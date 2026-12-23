@@ -1333,11 +1333,29 @@
       },
       "StopSessionBody": {
         "properties": {
+          "duration_ms": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Duration Ms",
+            "type": "integer"
+          },
           "reason": {
             "default": "",
             "maxLength": 500,
             "title": "Reason",
             "type": "string"
+          },
+          "time_ms": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Ms"
           }
         },
         "title": "StopSessionBody",
