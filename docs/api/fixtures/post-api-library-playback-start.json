@@ -36,7 +36,7 @@
     "media_type": "movie",
     "next_episode": null,
     "plex_watch_url": "https://app.plex.tv/desktop/#!/server/machine-1/details?key=%2Flibrary%2Fmetadata%2Fmovie-1",
-    "poster_url": "https://image.tmdb.org/t/p/w500/heat.jpg",
+    "poster_url": "/api/library/art/movie/movie-1?id_type=rating_key&kind=poster&v=644e5123",
     "quality": {
       "available": [
         {

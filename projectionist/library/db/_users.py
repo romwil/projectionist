@@ -19,6 +19,7 @@ from typing import (
     Optional,
 )
 
+from ._connection_pool import PooledConnection, file_id
 from ._shared import (
     SQLITE_BUSY_TIMEOUT_MS,
     SQLITE_SYNCHRONOUS,
@@ -899,13 +900,16 @@ class UsersAuthMixin:
                 self.path,
                 timeout=SQLITE_BUSY_TIMEOUT_MS / 1000.0,
                 check_same_thread=False,
+                factory=PooledConnection,
             )
         else:
             conn = sqlite3.connect(
                 self.path,
                 timeout=SQLITE_BUSY_TIMEOUT_MS / 1000.0,
                 check_same_thread=False,
+                factory=PooledConnection,
             )
+        conn.file_id = file_id(self.path)
         conn.row_factory = sqlite3.Row
         conn.execute(f"PRAGMA busy_timeout = {int(SQLITE_BUSY_TIMEOUT_MS)}")
         # WAL lets readers proceed while a writer commits; persistent on the DB file.
@@ -919,16 +923,22 @@ class UsersAuthMixin:
         return conn
 
     @contextmanager
-    def connect(self) -> Generator[sqlite3.Connection, None, None]:
-        """Short-lived WAL connection for readers (and for work already on the writer).
+    def connect(self, *, reuse: bool = True) -> Generator[sqlite3.Connection, None, None]:
+        """A WAL connection of the caller's own, for as long as the block runs.
 
         Concurrent reads stay on the caller thread. Mutating hot paths should use
         ``run_write`` so commits are owned by the dedicated write serializer.
+        Connections are kept open between callers (see ``_connection_pool``); pass
+        ``reuse=False`` when the block changes a setting that outlives it, such as
+        ``PRAGMA secure_delete``.
         """
-        conn = self._open_connection()
+        pool = self._connection_pool if reuse else None
+        conn = (pool.take() if pool is not None else None) or self._open_connection()
+        clean = False
         try:
             yield conn
             conn.commit()
+            clean = True
         except Exception:
             try:
                 conn.rollback()
@@ -936,5 +946,8 @@ class UsersAuthMixin:
                 pass
             raise
         finally:
-            conn.close()
+            if clean and pool is not None:
+                pool.give_back(conn)
+            else:
+                conn.close()
 

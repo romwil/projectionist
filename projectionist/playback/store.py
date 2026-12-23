@@ -21,6 +21,14 @@ IDLE_CLOSE_S = 120.0
 PAUSED_IDLE_CLOSE_S = 24 * 3600.0
 
 
+# The saved row's stream (epoch, then runs) is the one being written, or an older one.
+_NOT_NEWER = (
+    "(COALESCE(json_extract(playback_sessions.data_json, '$.epoch'), 0), "
+    "COALESCE(json_array_length(playback_sessions.data_json, '$.runs'), 0)) <= "
+    "(json_extract(excluded.data_json, '$.epoch'), json_array_length(excluded.data_json, '$.runs'))"
+)
+
+
 class SessionNotFound(KeyError):
     pass
 
@@ -31,7 +39,10 @@ class SessionStore:
 
     def save(self, session: PlaybackSession, *, reopen: bool = False) -> bool:
         """Write the session. A stopped row stays as it is, and the answer is False.
-        Only the runtime passes ``reopen``, when it starts a session's stream."""
+        Only the runtime passes ``reopen``, when it starts a session's stream.
+
+        A copy loaded before another request started a new stream never overwrites it:
+        only "still here" (or the stop) is written, and ``session`` catches up."""
         row = session.to_row()
         with self._db.connect() as conn:
             written = conn.execute(
@@ -41,7 +52,7 @@ class SessionStore:
                 "ON CONFLICT(id) DO UPDATE SET position_ms=excluded.position_ms, "
                 "state=excluded.state, data_json=excluded.data_json, "
                 "last_seen_at=excluded.last_seen_at, profile_id=excluded.profile_id"
-                + ("" if reopen else " WHERE playback_sessions.state != 'stopped'"),
+                + ("" if reopen else f" WHERE playback_sessions.state != 'stopped' AND {_NOT_NEWER}"),
                 (
                     row["id"],
                     row["user_id"],
@@ -55,8 +66,30 @@ class SessionStore:
                     row["last_seen_at"],
                 ),
             )
+            if written.rowcount > 0:
+                conn.commit()
+                return True
+            stopping = session.state == "stopped"
+            seen = conn.execute(
+                "UPDATE playback_sessions SET last_seen_at = MAX(last_seen_at, ?), "
+                "state = CASE WHEN ? THEN 'stopped' ELSE state END, "
+                "position_ms = CASE WHEN ? THEN ? ELSE position_ms END "
+                "WHERE id = ? AND state != 'stopped'",
+                (row["last_seen_at"], stopping, stopping, row["position_ms"], row["id"]),
+            )
             conn.commit()
-            return written.rowcount > 0
+        if seen.rowcount <= 0:
+            return False
+        session.adopt(self.load(session.id))
+        return True
+
+    def newer(self, session: PlaybackSession) -> Optional[PlaybackSession]:
+        """The saved session when another request has started a new stream since this copy was loaded."""
+        try:
+            saved = self.load(session.id)
+        except SessionNotFound:
+            return None
+        return saved if saved.version() > session.version() else None
 
     def is_stopped(self, session_id: str) -> bool:
         with self._db.connect() as conn:

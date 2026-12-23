@@ -146,6 +146,48 @@ class RuntimeTests(unittest.TestCase):
         self.assertFalse(loaded.needs_respawn)
         self.assertEqual(loaded.epoch, 2)
 
+    def test_a_progress_save_cannot_undo_a_change_made_meanwhile(self) -> None:
+        # Start over sends a progress save and the remembered audio track at the same moment.
+        # The save loaded its copy first and lands last: it must not bring the old stream back.
+        opened = self.h.runtime.open(make(position_ms=600_000))
+        late = self.h.store.load(opened.id)
+        self.h.runtime.set_audio(self.h.store.load(opened.id), "2", 0)
+        late.position_ms = 600_500
+        late.last_seen_at = opened.last_seen_at + 30
+        self.assertTrue(self.h.store.save(late))
+        saved = self.h.store.load(opened.id)
+        self.assertEqual((saved.epoch, len(saved.runs), saved.audio_id, saved.position_ms), (2, 2, "2", 0))
+        self.assertEqual(saved.last_seen_at, opened.last_seen_at + 30)
+        # The caller now holds what is really playing.
+        self.assertEqual((late.epoch, late.audio_id), (2, "2"))
+
+    def test_a_late_save_that_stops_the_session_still_stops_it(self) -> None:
+        opened = self.h.runtime.open(make())
+        late = self.h.store.load(opened.id)
+        self.h.runtime.seek(self.h.store.load(opened.id), 60_000)
+        late.state, late.position_ms = "stopped", 61_000
+        self.h.store.save(late)
+        saved = self.h.store.load(opened.id)
+        self.assertEqual((saved.state, saved.position_ms, saved.epoch), ("stopped", 61_000, 2))
+        self.assertFalse(self.h.store.save(self.h.store.load(opened.id)))
+
+    def test_changes_at_the_same_moment_build_on_each_other(self) -> None:
+        opened = self.h.runtime.open(make(position_ms=600_000))
+        quality, audio = self.h.store.load(opened.id), self.h.store.load(opened.id)
+        self.h.runtime.set_quality(quality, "original", 0)
+        self.h.runtime.set_audio(audio, "2")
+        saved = self.h.store.load(opened.id)
+        self.assertEqual((saved.epoch, len(saved.runs), saved.audio_id), (3, 3, "2"))
+        self.assertEqual(saved.position_ms, 0)
+        self.assertEqual(len({run.directory for run in saved.runs}), 3)
+
+    def test_the_stall_check_looks_at_the_stream_that_is_playing(self) -> None:
+        opened = self.h.runtime.open(make())
+        late = self.h.store.load(opened.id)
+        self.h.runtime.seek(self.h.store.load(opened.id), 60_000)
+        self.h.runtime.watch_backend(late)
+        self.assertEqual((late.epoch, len(late.runs)), (2, 2))
+
     def test_end_of_chain_is_honest(self) -> None:
         self.h.failing = {"copy", "file", "plex"}
         with self.assertRaises(EndOfChain) as caught:

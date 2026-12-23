@@ -39,6 +39,7 @@ def open_existing_database(
     *,
     timeout: float,
     check_same_thread: bool = True,
+    factory: type[sqlite3.Connection] = sqlite3.Connection,
 ) -> sqlite3.Connection:
     """Open ``path`` read-write. A missing path raises and is not created.
 
@@ -55,6 +56,7 @@ def open_existing_database(
         uri=True,
         timeout=timeout,
         check_same_thread=check_same_thread,
+        factory=factory,
     )
 
 

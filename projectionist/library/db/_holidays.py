@@ -31,7 +31,14 @@ class HolidaysMixin:
     """CRUD for holiday observances and per-scope rail title curation."""
 
     def ensure_holiday_defaults(self) -> int:
-        """Seed builtin observances when the table is empty. Returns inserted count."""
+        """Seed builtin observances when the table is empty. Returns inserted count.
+
+        Every holiday read calls this, so look first: only an empty table needs
+        a turn in the write queue.
+        """
+        with self.connect() as conn:
+            if conn.execute("SELECT 1 FROM holiday_observances LIMIT 1").fetchone():
+                return 0
 
         def _write() -> int:
             with self.connect() as conn:

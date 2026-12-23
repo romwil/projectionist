@@ -251,7 +251,7 @@ class ChatThreadsMixin:
         user_id: Optional[str] = None,
         include_orphans: bool = False,
     ) -> bool:
-        with self.connect() as conn:
+        with self.connect(reuse=False) as conn:
             if user_id is None:
                 row = conn.execute("SELECT id FROM chat_sessions WHERE id = ?", (session_id,)).fetchone()
             elif include_orphans:

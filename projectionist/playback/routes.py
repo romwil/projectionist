@@ -31,6 +31,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
+from projectionist.library.cached_art import player_art
 from projectionist.playback.backends.base import content_type_for, safe_child
 from projectionist.playback.folders import remove_session_folder, sessions_root
 from projectionist.playback.playlist import (
@@ -53,6 +54,7 @@ from projectionist.playback.session import (
     read_run_playlist,
 )
 from projectionist.playback.store import SessionNotFound, SessionStore
+from projectionist.privacy.schema import strip_plex_token_from_url
 from projectionist.web.auth import get_current_user_dep, require_role
 
 logger = logging.getLogger(__name__)
@@ -311,8 +313,9 @@ class NativePlayService:
                 source_bitrate_kbps=int((getattr(probe, "bitrate", 0) or 0) / 1000),
             ),
             "title": str(info.get("title") or ""),
-            "poster_url": str(info.get("poster_url") or ""),
-            "backdrop_url": str(info.get("backdrop_url") or ""),
+            # A play opened before 1.59.7 may still hold Plex's own address, token and all.
+            "poster_url": strip_plex_token_from_url(info.get("poster_url") or ""),
+            "backdrop_url": strip_plex_token_from_url(info.get("backdrop_url") or ""),
             "duration_ms": int(session.duration_ms or 0),
             "view_offset_ms": opened_at_ms,
             "can_resume": bool(info.get("can_resume", should_resume_from_offset(opened_at_ms))),
@@ -386,7 +389,9 @@ class NativePlayService:
         profile = client_profile(getattr(payload, "profile", None), client=client)
         try:
             key = validate_rating_key(getattr(payload, "rating_key", ""))
-            playable = resolve_playable_item(db, key, user_id=str(getattr(user, "id", "") or "") or None)
+            playable = player_art(
+                resolve_playable_item(db, key, user_id=str(getattr(user, "id", "") or "") or None), settings
+            )
             assert_session_allowed(user, settings, playable)
         except (YouthBlockedError, PlaybackError) as error:
             raise HTTPException(status_code=error.status_code, detail=error.message) from error
@@ -577,10 +582,15 @@ class NativePlayService:
         if state in {"playing", "paused"} and session.state != "stopped":
             session.state = state
         self.runtime.touch(session)
+        reported = session.version()
         with self._position_lock:
             if not self.store.save(session):
                 # The session is over; its stop had the last position.
                 return {"ok": True, "session_id": session.id, "plan": "", "reason": ""}
+            if session.version() != reported:
+                # A seek or a new track landed first: this place belongs to the stream it replaced.
+                step = session.step
+                return {"ok": True, "session_id": session.id, "plan": step.plan if step else "", "reason": step.reason if step else ""}
             backend = self.runtime.backend(session)
             note = getattr(backend, "note_position", None)
             if callable(note):
@@ -799,15 +809,18 @@ class NativePlayService:
         return compose_master(session, renditions)
 
     def _media_playlist(self, session: PlaybackSession, epoch: int) -> str:
+        replaced = HTTPException(status_code=404, detail="This playlist was replaced by a seek.")
         if epoch != session.epoch:
             # An old epoch's playlist after a seek: the player is about to reload the master.
-            raise HTTPException(status_code=404, detail="This playlist was replaced by a seek.")
+            raise replaced
         deadline = time.monotonic() + self.first_segment_wait_s
         while True:
             try:
                 self.runtime.watch_backend(session)
             except (EndOfChain, SessionEnded) as error:
                 raise HTTPException(status_code=error.status_code, detail=error.message) from error
+            if epoch != session.epoch:
+                raise replaced
             text = compose_media(session)
             if text is not None:
                 self.runtime.touch(session)

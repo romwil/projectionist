@@ -167,6 +167,27 @@ class SwitchOnTests(_Base):
         caps = self.client.get("/api/features").json()["capabilities"]
         self.assertEqual(caps.get("native_play"), 1)
 
+    def test_a_play_never_carries_the_plex_token(self) -> None:
+        self.db.upsert_library_item(
+            {
+                "rating_key": "100001",
+                "media_type": "movie",
+                "title": "Placeholder Film",
+                "duration_ms": 600_000,
+                "poster_url": "http://plex.test:32400/library/metadata/100001/thumb/1?X-Plex-Token=server-token",
+            }
+        )
+        self.install_service()
+        body = self.open_native().json()
+        self.assertTrue(body["poster_url"].startswith("/api/library/art/movie/100001?"), body["poster_url"])
+        self.assertNotIn("server-token", json.dumps(body))
+        # A play opened by an older version saved Plex's own address.
+        store = self.native_routes.get_service().store
+        session = store.load(body["session_id"])
+        session.info["poster_url"] = "http://plex.test:32400/library/metadata/1/thumb/1?X-Plex-Token=server-token"
+        store.save(session)
+        self.assertNotIn("server-token", self.client.get(f"/api/playback/sessions/{session.id}").text)
+
     def test_open_returns_one_master_and_serves_it(self) -> None:
         self.install_service()
         opened = self.open_native()
