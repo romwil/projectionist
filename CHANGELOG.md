@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## [1.59.7] — 2026-12-22
+
+Projectionist stays quick while someone browses, and the web player helps itself when a film won't start.
+
+### Highlights
+
+- **No more freezes while browsing.** Opening Explore could hold up everything else for 10 to 30 seconds, for everyone in the household. Pages, playback and the Curator now keep answering.
+- **A film that won't start tries again by itself.** If the browser takes the video but shows no picture, the player starts over, then tries another way of playing it, then tells you what to do.
+
+### Fixed
+
+- **Database connections are reused.** Every read opened a new connection, which is slow on Unraid's shared folders, and "Pick for me" needed about a thousand of them.
+- **Holiday defaults** are read before anything is written, so pages no longer wait behind the write queue.
+- **Try again** in the web player rebuilds the player in place on a Native Play session.
+- The playback log records what the browser reported when no picture arrived.
+
 ## [1.59.6] — 2026-12-22
 
 Films start at the right place and stop when you leave, and signing in is safer.
