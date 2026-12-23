@@ -1,6 +1,42 @@
 {
-  "generated_at": "2026-12-22T17:45:16Z",
+  "generated_at": "2026-12-23T03:02:20Z",
   "releases": [
+    {
+      "version": "1.59.6",
+      "date": "2026-12-22",
+      "summary": "Films start at the right place and stop when you leave, and signing in is safer.",
+      "highlights": [
+        "**Films start where they should.** On Apple devices a film could start many minutes in. It now starts at the beginning, or where you left off.",
+        "**Leaving stops the stream.** Closing the tab saves your place, and the server no longer keeps playing to nobody."
+      ],
+      "sections": [
+        {
+          "title": "Security",
+          "bullets": [
+            "Signing in by pasting a Plex token is gone, from the sign-in page and from the server (`POST /api/auth/plex`). **Continue with Plex** works as before, and nobody signed in is signed out.",
+            "The container starts with the least it needs: read-only system folders, no added privileges, and no capabilities for the app. The compose files, `rollout.sh` and the Unraid template all do this; media folders stay read-write. Existing installs get it when they are recreated from a current file. See `docs/DOCKER.md`.",
+            "The log warns when a Docker socket is mounted, and the Unraid template no longer joins the host's Docker group."
+          ]
+        },
+        {
+          "title": "Changed",
+          "bullets": [
+            "The container's health check asks whether Projectionist is ready, not only running.",
+            "SQLite's scratch files go to `/config`, so compacting a large database can't run out of room in `/tmp`.",
+            "The web player uses hls.js 1.7.5, and the frontend builds with Vite 6.4.6, which clears two security alerts."
+          ]
+        },
+        {
+          "title": "Fixed",
+          "bullets": [
+            "Native Play playlists say where to begin (`EXT-X-START`): the asked position, also after a seek, a quality or audio change, or a change of source. Apple's player joined a growing playlist near its end, so a film could start many minutes in.",
+            "Pictures encoded by the server get a keyframe every 6 seconds, so segments are 6 seconds long. They could be 10 seconds or more, which delayed the first picture.",
+            "Closing the tab, or leaving the player by Back to a page that has to load again, now stops the stream and saves your place. Before, the server could keep playing to nobody.",
+            "The Unraid template is valid XML again. Release notes in it had unescaped characters."
+          ]
+        }
+      ]
+    },
     {
       "version": "1.59.5",
       "date": "2026-12-22",
