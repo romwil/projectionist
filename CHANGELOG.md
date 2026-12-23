@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Security
+
+- The container starts with the least it needs: read-only system folders, no added privileges, and no capabilities for the app. The compose files, `rollout.sh` and the Unraid template all do this; media folders stay read-write. Existing installs get it when they are recreated from a current file. See `docs/DOCKER.md`.
+- The log warns when a Docker socket is mounted, and the Unraid template no longer joins the host's Docker group.
+
+### Changed
+
+- The container's health check asks whether Projectionist is ready, not only running.
+- SQLite's scratch files go to `/config`, so compacting a large database can't run out of room in `/tmp`.
+
+### Fixed
+
+- The Unraid template is valid XML again. Release notes in it had unescaped characters.
+
 ## [1.59.5] — 2026-12-22
 
 Household members can watch Live programmes, and anything else that plays through Plex.

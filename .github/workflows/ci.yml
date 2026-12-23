@@ -338,6 +338,9 @@ jobs:
             -e PROJECTIONIST_SKIP_DOTENV=1 \
             -e PROJECTIONIST_SETUP_STATE=active \
             -v "${cfg}:/config" \
+            --read-only --tmpfs /tmp:rw,nosuid,size=256m,mode=1777 \
+            --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add SETGID --cap-add SETUID \
+            --security-opt no-new-privileges:true \
             projectionist:ci-smoke
           cleanup() {
             docker logs projectionist-ci-smoke 2>&1 | tail -n 80 || true

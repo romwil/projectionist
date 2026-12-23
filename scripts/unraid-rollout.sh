@@ -190,6 +190,16 @@ run_plain_docker() {
     -p "${THEATER_HOST_PORT}:8791"
     -v "${CONFIG_DIR}:/config"
     --add-host=host.docker.internal:host-gateway
+    # Least privilege, the same as docker-compose.unraid.yml. The entrypoint needs
+    # these four capabilities to repair /config ownership and drop to uid 1000.
+    --read-only
+    --tmpfs /tmp:rw,nosuid,size=256m,mode=1777
+    --cap-drop ALL
+    --cap-add CHOWN
+    --cap-add DAC_OVERRIDE
+    --cap-add SETGID
+    --cap-add SETUID
+    --security-opt no-new-privileges:true
   )
   _mount_media_rw() {
     local host_path="$1" container_path="$2" label="$3"
