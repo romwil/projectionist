@@ -1,8 +1,6 @@
 """Owner purge-candidate delete: default full remove + optional index undo."""
 
-
 from __future__ import annotations
-from projectionist.web.plex_session import sign_in_plex_token
 
 import importlib
 import json
@@ -17,6 +15,7 @@ from fastapi.testclient import TestClient
 from projectionist.web.auth import SESSION_COOKIE_NAME, clear_pin_bindings
 from projectionist.web.rate_limit import clear_rate_limits
 from projectionist.web.session_tokens import clear_session_secret_cache, create_session_token
+from tests.plex_sign_in import sign_in_plex_token
 
 _STACK_ENV_KEYS = (
     "PLEX_URL",

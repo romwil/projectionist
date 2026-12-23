@@ -19,6 +19,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict, Optional
 
+from projectionist.live_channels.filler import settings_filler_binds
 from projectionist.live_channels.status import _live_job_snapshot, build_live_channels_status
 from projectionist.swr_cache import SwrCache
 
@@ -110,7 +111,7 @@ def _warming_status(settings: Any) -> Dict[str, Any]:
             "channel_number_base": int(getattr(tunarr, "channel_number_base", 100) or 100)
             if tunarr
             else 100,
-            "filler_binds": list(getattr(tunarr, "filler_binds", None) or []) if tunarr else [],
+            "filler_binds": settings_filler_binds(settings),
             "media_binds": list(getattr(tunarr, "media_binds", None) or []) if tunarr else [],
             "pad_flex_max_minutes": int(getattr(tunarr, "pad_flex_max_minutes", 15) or 15)
             if tunarr
@@ -213,4 +214,6 @@ def get_craft_options(settings: Any, db: Any, *, owner_user_id: str) -> Dict[str
         return skeleton
 
     result = CRAFT_CACHE.get(key, _build, warming=_warming, cold_wait=STATUS_COLD_WAIT_SECONDS)
-    return result.annotated()
+    from projectionist.live_channels.craft import refresh_list_rows
+
+    return refresh_list_rows(result.annotated(), db, owner_user_id)

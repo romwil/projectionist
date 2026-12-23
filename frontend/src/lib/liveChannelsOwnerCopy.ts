@@ -16,22 +16,23 @@ function withCase(before: JsParam, phrase: string) {
 
 // Ordered: specific phrases first so generic ones do not eat them.
 const OWNER_TEXT_RULES: Array<[RegExp, string]> = [
-  [/chrisbenincasa\/tunarr:[\w.-]+/gi, "the broadcast engine"],
+  [/chrisbenincasa\/tunarr:[\w.-]+/gi, "Projectionist Live"],
   [/Tunarr\s+XMLTV(\s+URL)?/gi, "channel guide$1"],
   [/\bXMLTV\s+guide\b/gi, "channel guide"],
   [/\bXMLTV\b/gi, "guide feed"],
-  [/\bTunarr\s+Live\s+TV\b/gi, "Projectionist Live TV"],
-  [/\bTunarr\s+tuner\b/gi, "Projectionist tuner"],
-  [/\bTunarr\s+URL(\s+or\s+managed\s+Docker)?\b/gi, "broadcast address"],
+  [/\bTunarr\s+Live\s+TV\b/gi, "Projectionist Live"],
+  [/\bTunarr\s+tuner\b/gi, "household Live"],
+  [/\bTunarr\s+URL(\s+or\s+managed\s+Docker)?\b/gi, "Live address"],
   [/\bhost\.docker\.internal\b/gi, "the host"],
-  [/\bDocker\s+orchestration\b/gi, "Automatic engine start"],
-  [/\bDocker\s+(?:container|image|socket)s?\b/gi, "container host"],
+  [/\bDocker\s+orchestration\b/gi, "automatic start"],
+  [/\bDocker\s+(?:container|image|socket)s?\b/gi, "host"],
   [/\bmanaged\s+Docker\b/gi, "managed start"],
-  [/\bDocker\b/g, "container host"],
-  [/\b(to|from|on|at|in|into|of) Tunarr\b(?!\s+(?:channels?|lineups?|stations?|Live|XMLTV|URL|tuner))/gi, "$1 the broadcast"],
+  [/\bDocker\b/g, "host"],
+  [/\b(to|from|on|at|in|into|of) Tunarr\b(?!\s+(?:channels?|lineups?|stations?|Live|XMLTV|URL|tuner))/gi, "$1 Live"],
   [/\bTunarr\s+(channels?|lineups?|stations?)\b/gi, "Projectionist $1"],
-  [/\bTunarr(?:'s|’s)?\b/gi, "broadcast engine"],
-  [/\bTV engine\b/gi, "broadcast"],
+  [/\bTunarr(?:'s|’s)?\b/gi, "Projectionist Live"],
+  [/\bbroadcast engine\b/gi, "Projectionist Live"],
+  [/\bTV engine\b/gi, "Live"],
   [/\bStation(s?)\b/g, "Channel$1"],
   [/\bstation(s?)\b/g, "channel$1"],
 ];
@@ -54,14 +55,19 @@ export function ownerLiveText(value: unknown) {
       return withCase(before, phrase);
     });
   }
-  return out.replace(/broadcast engine engine/gi, "broadcast engine");
+  return out.replace(/Projectionist Live Live/gi, "Projectionist Live");
 }
 
 /** Operator words that must not appear in owner-facing Live copy. */
 export const LIVE_OWNER_JARGON = /tunarr|xmltv|docker|chrisbenincasa|hdhr|\bpms\b|meili/i;
 
-/** The four ways to start a channel — each maps to one publish API. */
+/** The ways to start a channel — each maps to one publish API. */
 export const CHANNEL_KINDS = [
+  {
+    id: "describe",
+    title: "Describe a channel",
+    blurb: "Describe what you want in plain text and let the curator build it from your library.",
+  },
   {
     id: "show",
     title: "A show, nonstop",
@@ -141,7 +147,7 @@ export function liveStationState(
       key: "launching",
       tone: "info",
       title: "Going on air…",
-      detail: "Starting the broadcast and adding your channels to Plex Live TV.",
+      detail: "Building your household lineup so Live can tune in Projectionist.",
     };
   }
   if (!status || status.warming) {
@@ -193,8 +199,8 @@ export function liveStationState(
     tone: "ok",
     title: `${channels} channel${channels === 1 ? "" : "s"} on the air`,
     detail: plexKnown
-      ? `Plex Live TV sees all ${expected}.`
-      : "Watch in Projectionist Live, or in Plex Live TV.",
+      ? `Watch in Projectionist Live. Plex may also list ${expected} of these stations if you set that up yourself.`
+      : "Watch in Projectionist Live.",
   };
 }
 
@@ -231,9 +237,9 @@ export function launchBlockers(preflight: JsParam) {
 /** Ordered phases shown while launching. */
 export const LAUNCH_PHASES = [
   { id: "check", label: "Checking your setup" },
-  { id: "engine", label: "Warming up the broadcast" },
+  { id: "engine", label: "Warming up Live" },
   { id: "lineup", label: "Building the lineup" },
-  { id: "plex", label: "Adding to Plex Live TV" },
+  { id: "plex", label: "Ready for Projectionist Live" },
 ];
 
 /** Did a runPublishJob result represent success? */

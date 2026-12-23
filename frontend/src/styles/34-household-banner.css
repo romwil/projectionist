@@ -1,0 +1,96 @@
+/* Household message banner (design/specs/tokens-v2.md, design/boards/system/banner).
+   Tokens only. It flows under the top bar (not sticky), so it never sits on top
+   of the offline bar and scrolls away with the page. */
+
+.household-banner {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 32px;
+  font-family: var(--pj-font-ui);
+  font-size: 13.5px;
+  line-height: 1.35;
+  color: var(--pj-text);
+  background: var(--pj-s2);
+  border-bottom: 1px solid var(--pj-line);
+  box-shadow: inset 3px 0 0 var(--accent-line);
+  flex-shrink: 0;
+}
+
+.household-banner-icon {
+  font-size: 18px;
+  color: var(--pj-ink);
+  flex-shrink: 0;
+}
+
+.household-banner-text {
+  margin: 0;
+  padding: 10px 0;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.household-banner-text b {
+  color: var(--pj-ink);
+  font-weight: 700;
+}
+
+.household-banner-meta {
+  flex: 0 0 auto;
+  font-family: var(--pj-font-mono);
+  font-size: 12px;
+  color: var(--pj-text2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.household-banner-close {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--tap-min, 44px);
+  min-height: var(--tap-min, 44px);
+  margin-right: -12px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--pj-r2);
+  background: transparent;
+  color: var(--pj-text2);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.household-banner-close .material-symbols-outlined {
+  font-size: 18px;
+}
+
+.household-banner-close:hover {
+  color: var(--pj-text);
+}
+
+.household-banner-close:focus-visible {
+  outline: 2px solid var(--accent-line);
+  outline-offset: -4px;
+  border-radius: var(--pj-r2);
+}
+
+/* Admin and Settings pin explicit grid rows: give the banner its own row. */
+.admin-shell:has(> .household-banner),
+.settings-shell:has(> .household-banner) {
+  grid-template-rows: auto auto 1fr auto;
+}
+
+@media (max-width: 899.98px) {
+  .household-banner {
+    padding: 0 var(--margin-mobile);
+  }
+}
+
+@media print {
+  .household-banner {
+    display: none;
+  }
+}

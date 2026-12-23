@@ -93,4 +93,4 @@ Docs (DESIGN principle 2, HELP start-here) already say Explore is home. This ite
 - `default_page = chat` still redirects to `/chat`.
 - Accounts that were `auto` behave as Explore after migration.
 - Help describes Explore as home; Auto is not described as Chat-when-LLM.
-- No release / Hub / Automat rollout in this change.
+- No release / Hub / the maintainer host rollout in this change.

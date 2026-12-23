@@ -114,16 +114,16 @@ export function liveStreamHealthCopy(health: JsParam, options: JsParam = {}) {
 
 /** Admin glossary: ops label → craft-facing label. */
 export const LIVE_ADMIN_GLOSSARY: Record<string, any> = {
-  "Broadcast engine": "Broadcast",
+  "Broadcast engine": "Projectionist Live",
   "Filler programming paths": "Between-show breaks",
   "Pad flex max": "Gap fill (minutes)",
   Programming: "Play order",
-  Recipe: "Station source",
+  Recipe: "Channel source",
   "Continuity ready": "Breaks ready",
-  "Remounting Tunarr": "Restarting the broadcast",
+  "Remounting Tunarr": "Refreshing Live",
   "Plex Tunarr map": "Plex channel map",
-  "Broadcast engine running": "Broadcast running",
-  "Broadcast engine unreachable": "Broadcast offline",
+  "Broadcast engine running": "Live running",
+  "Broadcast engine unreachable": "Live offline",
   "Broadcast healthy": "On the air",
   Installation: "Setup",
 };
@@ -145,7 +145,7 @@ export function liveHealthSentence(status: JsParam) {
   const stations = Number(status.channel_count ?? 0);
   const airing = Array.isArray(status.airing) ? status.airing.length : 0;
   const parts = [
-    engineUp ? "Broadcast running" : "Broadcast offline",
+    engineUp ? "Live running" : "Live offline",
     `${stations} channel${stations === 1 ? "" : "s"}`,
   ];
   if (airing > 0) parts.push(`${airing} airing now`);
@@ -184,7 +184,7 @@ export function liveInfrastructureFacts(status: JsParam) {
   }
   return {
     engineUp,
-    engineLabel: engineUp ? "Broadcast running" : "Broadcast offline",
+    engineLabel: engineUp ? "Live running" : "Live offline",
     guideOk: Boolean(mappingOk),
     guideLabel,
     lastAttachLabel: lastAttach.at
@@ -206,7 +206,7 @@ export function liveOverviewLine(status: JsParam) {
   const facts = liveInfrastructureFacts(status);
   const stations = Number(status.channel_count ?? 0);
   return [
-    facts.engineUp ? "Broadcast running" : "Broadcast offline",
+    facts.engineUp ? "Live running" : "Live offline",
     `${stations} channel${stations === 1 ? "" : "s"}`,
     facts.guideLabel,
     facts.tunerLabel,

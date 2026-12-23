@@ -23,6 +23,7 @@ Not part of the TMDB date/plot gap and does not need a TMDB key.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import time
@@ -31,7 +32,10 @@ from typing import Any, Callable, Dict, List, Optional
 from projectionist.config_store import Settings
 from projectionist.library import subtitle_state
 from projectionist.library.db import Database
-from projectionist.library.episode_investigate.capabilities import opensubtitles_api_key
+from projectionist.library.episode_investigate.capabilities import (
+    opensubtitles_api_key,
+    opensubtitles_credentials,
+)
 from projectionist.library.subtitle_cache import ensure_household_subtitle, household_language
 from projectionist.scheduler.autotune import resolve_batch_size
 from projectionist.scheduler.engine import IdleScheduler, TaskDefinition
@@ -81,17 +85,62 @@ def save_backfill(db: Database, data: Dict[str, Any]) -> Dict[str, Any]:
     return payload
 
 
-def opensubtitles_paused_until(db: Database) -> float:
+def opensubtitles_credentials_tag(settings: Any) -> str:
+    """Short one-way tag for the key and account in use. Never the key itself.
+
+    A download limit belongs to the key (paid API package or 5 a day per IP)
+    or to the signed-in account. A pause recorded for one pair must not hold
+    back a different key or account.
+    """
+    key = opensubtitles_api_key(settings)
+    if not key:
+        return ""
+    username, _password = opensubtitles_credentials(settings)
+    raw = f"{key}|{str(username or '').strip().lower()}".encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()[:16]
+
+
+def opensubtitles_paused_until(db: Database, settings: Any = None) -> float:
+    """When the quota pause ends. With ``settings``, only a pause for those credentials counts.
+
+    A pause stored before it named its credentials (a bare number) is ignored:
+    it cannot say which key hit the limit, and the next quota answer records
+    a new one.
+    """
+    raw = db.get_config(OPENSUBTITLES_PAUSE_KEY)
+    if not raw:
+        return 0.0
     try:
-        return float(db.get_config(OPENSUBTITLES_PAUSE_KEY) or 0)
+        data = json.loads(raw)
+    except (TypeError, json.JSONDecodeError):
+        return 0.0
+    if not isinstance(data, dict):
+        return 0.0
+    try:
+        until = float(data.get("until") or 0)
     except (TypeError, ValueError):
         return 0.0
+    if settings is not None and str(data.get("credentials") or "") != opensubtitles_credentials_tag(
+        settings
+    ):
+        return 0.0
+    return until
 
 
-def _pause_opensubtitles(db: Database, reset_at: Optional[float]) -> float:
+def _pause_opensubtitles(
+    db: Database, reset_at: Optional[float], settings: Any = None
+) -> float:
     now = time.time()
     until = float(reset_at) if reset_at and float(reset_at) > now else now + QUOTA_PAUSE_SECONDS
-    db.set_config(OPENSUBTITLES_PAUSE_KEY, str(until))
+    db.set_config(
+        OPENSUBTITLES_PAUSE_KEY,
+        json.dumps(
+            {
+                "until": until,
+                "credentials": opensubtitles_credentials_tag(settings) if settings is not None else "",
+            }
+        ),
+    )
     return until
 
 
@@ -125,7 +174,7 @@ def backfill_status(db: Database, settings: Any, *, running: bool = False) -> Di
     configured = bool(opensubtitles_api_key(settings))
     summary = subtitle_state.backlog_summary(db, language, opensubtitles_configured=configured)
     state = load_backfill(db)
-    paused_until = opensubtitles_paused_until(db)
+    paused_until = opensubtitles_paused_until(db, settings)
     return {
         "task": TASK_NAME,
         "state": str(state.get("state") or ""),
@@ -147,7 +196,7 @@ async def run(
 
     backfill = load_backfill(db)
     now = time.time()
-    paused_until = opensubtitles_paused_until(db)
+    paused_until = opensubtitles_paused_until(db, settings)
     if backfill.get("state") == STATE_PAUSED_QUOTA and paused_until <= now:
         backfill = save_backfill(db, {**backfill, "state": STATE_RUNNING})
     backfill_active = backfill.get("state") == STATE_RUNNING
@@ -191,13 +240,19 @@ async def run(
             if should_stop():
                 interrupted = True
                 break
-            if backfill_active and load_backfill(db).get("state") == STATE_STOPPING:
+            if backfill_active and load_backfill(db).get("state") in {STATE_STOPPING, STATE_STOPPED}:
                 stopped = True
                 break
             if os_called_last:
                 await _sleep(REQUEST_PAUSE_SECONDS)
                 if should_stop():
                     interrupted = True
+                    break
+                if backfill_active and load_backfill(db).get("state") in {
+                    STATE_STOPPING,
+                    STATE_STOPPED,
+                }:
+                    stopped = True
                     break
             seen.add(key)
             result = ensure_household_subtitle(settings, key, db=db)
@@ -210,7 +265,7 @@ async def run(
             elif result.get("reason") != "quota":
                 failed += 1
             if result.get("quota"):
-                until = _pause_opensubtitles(db, result.get("quota_reset_at"))
+                until = _pause_opensubtitles(db, result.get("quota_reset_at"), settings)
                 emit_task_event(
                     "OpenSubtitles download limit reached; pausing until it resets",
                     paused_until=until,

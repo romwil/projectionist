@@ -1,0 +1,14 @@
+PROJECTIONIST
+
+SECURITY
+New sign-in to your account
+A new device signed in to your account.
+
+Device: Sample Browser on Sample OS
+When: Wednesday, December 2, 9:14 PM
+
+Review sign-ins: https://projectionist-sample/settings/profile
+If this was you, nothing to do.
+
+Security notices can't be turned off.
+Open Projectionist: https://projectionist-sample/

@@ -3,7 +3,14 @@ import test from "node:test";
 
 import {
   addShelfIdFirst,
+  computeSeasonalWhyPosition,
   curateClickPlan,
+  defaultObservanceId,
+  mixLine,
+  nextOccurrence,
+  shelfRoleChip,
+  shortDay,
+  sortObservances,
   holidaySummary,
   inputToTerms,
   moveShelfId,
@@ -172,7 +179,7 @@ test("Explore titles the rail with the theme, and the list states stay plain", (
       schedule: [{ id: "christmas", window_start: "2026-12-04", window_end: "2026-12-29" }],
       shelfCount: 10,
     }),
-    "2026-12-04 – 2026-12-29 · 10 on the shelf · Live block on",
+    "On Explore Dec 4 – Dec 29 · shelf of 10 · Live block on",
   );
 });
 
@@ -200,4 +207,77 @@ test("seasonal card meta prefers curator notes for Explore posters", () => {
   assert.equal(seasonalCardMeta({ why: "Only why" }), "Only why");
   assert.equal(seasonalCardMeta({ anniversary_text: "Released today" }), "Released today");
   assert.equal(seasonalCardMeta({}), null);
+});
+
+test("the Observances list runs on now, then soonest, then off", () => {
+  const today = new Date(2026, 11, 4);
+  const items = [
+    { id: "new-years-day", name: "New Year's Day", enabled: true, grounding_date: "2026-01-01", post_shoulder_days: 5 },
+    { id: "halloween", name: "Halloween", enabled: false, grounding_date: "2026-10-31", post_shoulder_days: 1 },
+    { id: "christmas", name: "Christmas", enabled: true, grounding_date: "2026-12-25", post_shoulder_days: 4 },
+    { id: "thanksgiving", name: "Thanksgiving", enabled: true, grounding_date: "2026-11-26", post_shoulder_days: 2 },
+    { id: "solstice", name: "Winter Solstice", enabled: true, grounding_date: "2026-12-21", post_shoulder_days: 1 },
+  ];
+  const schedule = [{ id: "thanksgiving", active_now: true }];
+  assert.equal(nextOccurrence(items[0], today), "2027-01-01");
+  assert.equal(nextOccurrence(items[2], today), "2026-12-25");
+  const sorted = sortObservances(items, schedule, today).map((row) => row.id);
+  assert.deepEqual(sorted, ["thanksgiving", "solstice", "christmas", "new-years-day", "halloween"]);
+  assert.equal(defaultObservanceId(sortObservances(items, schedule, today), schedule), "thanksgiving");
+  assert.equal(defaultObservanceId([items[1]], []), "halloween");
+  assert.equal(shortDay("2026-12-25"), "Dec 25");
+  assert.equal(shortDay(""), "");
+});
+
+test("the theme card's mix line and the role chips follow the board", () => {
+  assert.equal(
+    mixLine({ Classic: 3, Family: 3, "New this year": 1, "Deep cut": 2, "After bedtime": 1 }),
+    "Mix: 3 classics · 3 family · 1 new this year · 2 deep cuts · 1 after bedtime",
+  );
+  assert.equal(mixLine({ Classic: 1, Family: 0 }), "Mix: 1 classic");
+  assert.equal(mixLine({}), "Mix: the curator's choice");
+  assert.equal(shelfRoleChip("Deep cut"), "deepcut");
+  assert.equal(shelfRoleChip("Staff pick"), "");
+});
+
+test("computeSeasonalWhyPosition floats beside the poster and clamps cleanly inside the viewport", () => {
+  // Plenty of room on the right -> opens to the right of the poster aligned at its top.
+  assert.deepEqual(
+    computeSeasonalWhyPosition({
+      anchor: { top: 200, left: 60, right: 180, bottom: 380, width: 120, height: 180 },
+      popover: { width: 320, height: 150 },
+      viewport: { width: 1440, height: 900 },
+    }),
+    { left: 190, top: 200, placement: "right" },
+  );
+
+  // Near the right edge -> flips to the left of the poster without clipping.
+  assert.deepEqual(
+    computeSeasonalWhyPosition({
+      anchor: { top: 200, left: 1200, right: 1320, bottom: 380, width: 120, height: 180 },
+      popover: { width: 320, height: 150 },
+      viewport: { width: 1440, height: 900 },
+    }),
+    { left: 870, top: 200, placement: "left" },
+  );
+
+  // Tall note near the bottom edge -> clamps vertically so all text stays visible without scrolling.
+  assert.deepEqual(
+    computeSeasonalWhyPosition({
+      anchor: { top: 760, left: 100, right: 220, bottom: 940, width: 120, height: 180 },
+      popover: { width: 320, height: 220 },
+      viewport: { width: 1440, height: 900 },
+    }),
+    { left: 230, top: 668, placement: "right" },
+  );
+
+  // Narrow phone viewport where neither side fits beside the poster -> drops below, clamped horizontally.
+  assert.deepEqual(
+    computeSeasonalWhyPosition({
+      anchor: { top: 180, left: 140, right: 260, bottom: 360, width: 120, height: 180 },
+      popover: { width: 320, height: 160 },
+      viewport: { width: 390, height: 844 },
+    }),
+    { left: 40, top: 370, placement: "below" },
+  );
 });

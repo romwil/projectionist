@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { getWeeklyLetter, saveWeeklyLetterSettings, sendWeeklyLetterNow } from "../../api/client";
 import InlineAlert from "../InlineAlert";
 import SettingsPanel from "../settings/SettingsPanel";
+import SettingsToggle from "../settings/SettingsToggle";
 
 /**
  * Owner controls for the weekly household letter (Ops → Newsletters).
@@ -76,24 +77,20 @@ export default function WeeklyLetterPanel({ testIdPrefix = "newsletters" }: Week
       lead="A short letter about the house — unwatched hours, dead weight, and disk — lands in your inbox once a week. It never starts a purge; open Health when you want the house lighter."
       testId={`${testIdPrefix}-letter-panel`}
     >
-      <label className="settings-toggle" data-testid={`${testIdPrefix}-letter-weekly`}>
-        <input
-          type="checkbox"
-          checked={Boolean(state?.weekly)}
-          disabled={!state || busy}
-          onChange={(event) => save({ weekly: event.target.checked })}
-        />
-        <span>Send me the letter every week</span>
-      </label>
-      <label className="settings-toggle" data-testid={`${testIdPrefix}-letter-email`}>
-        <input
-          type="checkbox"
-          checked={Boolean(state?.email) && mailReady}
-          disabled={!state || busy || !mailReady}
-          onChange={(event) => save({ email: event.target.checked })}
-        />
-        <span>Also email it to me</span>
-      </label>
+      <SettingsToggle
+        checked={Boolean(state?.weekly)}
+        disabled={!state || busy}
+        onChange={(checked) => save({ weekly: checked })}
+        label="Send me the letter every week"
+        testId={`${testIdPrefix}-letter-weekly`}
+      />
+      <SettingsToggle
+        checked={Boolean(state?.email) && mailReady}
+        disabled={!state || busy || !mailReady}
+        onChange={(checked) => save({ email: checked })}
+        label="Also email it to me"
+        testId={`${testIdPrefix}-letter-email`}
+      />
       <p className="settings-field-hint" data-testid={`${testIdPrefix}-letter-email-hint`}>
         {mailReady ? (
           "Uses the same outbound mail as the newsletters."

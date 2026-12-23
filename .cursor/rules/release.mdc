@@ -14,11 +14,12 @@ GitHub release, or pushing Docker images, **read and follow**
 
 A version is **not released** until Hub has `romwil/projectionist:X.Y.Z`. Order:
 
-1. **Prepare** on a PR branch (semver + CHANGELOG + tests; no direct `main` push). For dot/patch ships, run `./scripts/patch-release.sh` after the CHANGELOG section exists (see [docs/RELEASE.md](../../docs/RELEASE.md) § Dot release).
+0. **Candidate** — from `main` with everything merged and green: `./scripts/docker-release.sh X.Y.Z-rc1`, pull it onto QA (Path B), full QA pass. Fix on `main` and publish `-rc2` if it fails.
+1. **Prepare** on a PR branch (version + CHANGELOG + tests; no direct `main` push). For minor releases, run `./scripts/patch-release.sh` after the CHANGELOG section exists (see [docs/RELEASE.md](../../docs/RELEASE.md) § Minor release).
 2. **Hub** — `./scripts/docker-release.sh X.Y.Z`
 3. **GitHub** — merge PR → `main`. `docker-release.sh` creates and pushes `vX.Y.Z` only after the changelog heading is on that commit, then `gh release create`
-4. **CA proof** — pull Hub tag (Path B); **not** Path A host `docker build` on Automat
-5. **Prod** — only when asked: `ssh automat 'cd /mnt/user/appdata/projectionist && ./rollout.sh X.Y.Z'` (Hub pull-only; see [automat-environments.mdc](automat-environments.mdc) — not Mac mount, not `root@10.10.1.202`)
+4. **CA proof** — pull Hub tag (Path B), doctor + smoke; **not** Path A host `docker build` on the maintainer host
+5. **Prod** — only when asked: `ssh "$PROJECTIONIST_DEPLOY_HOST" 'cd /mnt/user/appdata/projectionist && ./rollout.sh X.Y.Z'` (Hub pull-only; see [environments.mdc](environments.mdc) — not Mac mount, not `root@<host>`)
 
 
 ## Hard rules
@@ -35,7 +36,13 @@ A version is **not released** until Hub has `romwil/projectionist:X.Y.Z`. Order:
 - **CA proof ≠ Path A:** do not treat a host-built QA image or local `docker build` as Unraid CA / release proof. Pull the Hub tag (Path B).
 - **Do not** claim version `X.Y.Z` is released if Hub lacks `romwil/projectionist:X.Y.Z`.
 - **Do not** bump version in-tree without a matching Hub publish in the same ship.
-- **Semver:** patch for hotfixes (dot release: `./scripts/patch-release.sh` → e.g. `1.33.3` → `1.33.4`); minor for features; never reuse a shipped `X.Y.Z` for new bits.
+- **Version numbers:** a **minor** release bumps the last number (`1.59.4` → `1.59.5`,
+  `./scripts/patch-release.sh`) and is the default, including for additions to existing
+  features. A **major** release bumps the middle (`1.60.0`) for a headline new feature or
+  area. An **ultra major** (`2.0.0`) is the maintainer's call only. Never reuse a shipped
+  `X.Y.Z` for new bits.
+- **Candidates:** a problem found in QA before the version is published bumps `-rcN`, not the
+  version. Never roll a candidate to production or move `:latest` / `:X.Y` to one.
 - **Do not** bump versions or cut a release while unrelated WIP (another agent’s feature)
   is mid-edit on the same files unless the user coordinates it.
 - Keep versions in lockstep (enforced by `tests/test_version.py` except the README badge):
@@ -55,7 +62,7 @@ A version is **not released** until Hub has `romwil/projectionist:X.Y.Z`. Order:
   alternate registries or skip the script’s Unraid-compatible manifest flags.
 - After a successful Hub publish, **spin down maintainer QA** (`projectionist-qa` on `:8792`)
   unless an active QA/test campaign is in progress. Never stop prod `projectionist` / `:8788`.
-  Never stop smartmap / `:8790` to free a port. QA must not bind `:8790`.
+  Never stop the `:8790` app to free a port. QA must not bind `:8790`.
   Runbook: `/Volumes/appdata/projectionist-qa-scripts/qa-runs/QA-LIFECYCLE.md`.
 
 Checklist, anti-patterns, exact test commands, `gh release` notes shape, and failure

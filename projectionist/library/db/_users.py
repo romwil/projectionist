@@ -298,9 +298,12 @@ class UsersAuthMixin:
         weather_location: Any = ...,
         default_page: Any = ...,
         email_muted_kinds: Any = ...,
+        play_through_just_for_me: Any = ...,
+        playback: Any = ...,
+        default_persona_id: Any = ...,
     ) -> Dict[str, Any]:
         with self.connect() as conn:
-            existing = conn.execute("SELECT id FROM users WHERE id = ?", (user_id,)).fetchone()
+            existing = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
             if existing is None:
                 raise ValueError("User not found")
             cols = self._table_columns(conn, "users")
@@ -379,6 +382,23 @@ class UsersAuthMixin:
                     cleaned_default_page = "explore"
                 updates.append("default_page = ?")
                 params.append(cleaned_default_page)
+            if play_through_just_for_me is not ... and "play_through_just_for_me" in cols:
+                updates.append("play_through_just_for_me = ?")
+                params.append(1 if play_through_just_for_me else 0)
+            if playback is not ... and "playback_prefs_json" in cols:
+                from projectionist.web.playback_prefs import merge_playback_prefs
+
+                existing_keys = set(existing.keys()) if hasattr(existing, "keys") else set()
+                current_raw = (
+                    existing["playback_prefs_json"] if "playback_prefs_json" in existing_keys else None
+                )
+                merged_pb = merge_playback_prefs(current_raw, playback or {})
+                updates.append("playback_prefs_json = ?")
+                params.append(json.dumps(merged_pb, sort_keys=True) if merged_pb else None)
+            if default_persona_id is not ... and "default_persona_id" in cols:
+                cleaned_persona = str(default_persona_id or "").strip() or None
+                updates.append("default_persona_id = ?")
+                params.append(cleaned_persona)
             if email_muted_kinds is not ... and "email_muted_kinds" in cols:
                 from projectionist.mail.unsubscribe import PROGRAM_LABELS
 
@@ -692,11 +712,22 @@ class UsersAuthMixin:
             elif cleaned_default_page in {"auto", "explore"}:
                 default_page = "explore"
         from projectionist.mail.unsubscribe import email_muted_kinds
+        from projectionist.web.playback_prefs import resolve_playback_prefs
+
+        playback = resolve_playback_prefs(
+            row["playback_prefs_json"] if "playback_prefs_json" in keys else None,
+            is_youth=is_youth,
+        )
+        default_persona_id = None
+        if "default_persona_id" in keys and row["default_persona_id"] is not None:
+            default_persona_id = str(row["default_persona_id"]).strip() or None
 
         return {
             "id": str(row["id"]),
             "display_name": str(row["display_name"]),
             "preferred_name": preferred_name,
+            "default_persona_id": default_persona_id,
+            "curator_id": default_persona_id,
             "email_muted_kinds": sorted(email_muted_kinds(row if "email_muted_kinds" in keys else None)),
             "ui_font_size": ui_font_size,
             "ui_theme": ui_theme,
@@ -726,6 +757,10 @@ class UsersAuthMixin:
                 "plex_token_enc" in keys and row["plex_token_enc"]
             ),
             "auth_method": str(row["auth_method"]) if "auth_method" in keys and row["auth_method"] is not None else "plex",
+            "play_through_just_for_me": (
+                "play_through_just_for_me" in keys and bool(int(row["play_through_just_for_me"] or 0))
+            ),
+            "playback": playback,
             "session_epoch": (
                 int(row["session_epoch"])
                 if "session_epoch" in keys and row["session_epoch"] is not None

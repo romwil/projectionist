@@ -50,11 +50,11 @@ def test_live_ready_with_stations_and_no_tunarr_url(tmp_path: Path):
 
 
 def test_tunarr_url_is_not_required_and_does_not_make_live_ready(tmp_path: Path):
-    empty = _settings(enabled=True, url="http://10.10.1.202:18765", data_dir=tmp_path)
+    empty = _settings(enabled=True, url="http://192.168.1.202:18765", data_dir=tmp_path)
     assert live_channels_nav_ready(empty) is False
 
     _save_station(tmp_path)
-    with_url = _settings(enabled=True, url="http://10.10.1.202:18765", data_dir=tmp_path)
+    with_url = _settings(enabled=True, url="http://192.168.1.202:18765", data_dir=tmp_path)
     without_url = _settings(enabled=True, url="  ", data_dir=tmp_path)
     assert live_channels_nav_ready(with_url) is True
     assert live_channels_nav_ready(without_url) is True

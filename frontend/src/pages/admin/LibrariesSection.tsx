@@ -4,8 +4,16 @@ import { useConfirmModal } from "../../hooks/useConfirmModal";
 import useLibraryJobs from "../../hooks/useLibraryJobs.js";
 import Button from "../../components/Button";
 import InlineAlert from "../../components/InlineAlert";
+import KitIcon from "../../components/kit/KitIcon";
+import KitRow from "../../components/kit/KitRow";
+import StatusPill from "../../components/kit/StatusPill";
 import SettingsToggle from "../../components/settings/SettingsToggle";
 import AdminExecutionCard from "../../components/AdminExecutionCard";
+import {
+  arrivalsHealthLine,
+  formatRelativeMinutes,
+  type ArrivalsHealthSummary,
+} from "../../lib/healthSummary";
 import {
   PATH_CONFLICT_HINT,
   USE_PLEX_CONFIRM,
@@ -21,7 +29,18 @@ import {
   type LibrariesHubTabId,
 } from "../../lib/librariesHub.js";
 import InvestigateShowCombobox from "../../components/InvestigateShowCombobox";
-import { api } from "../../api/client";
+import {
+  api,
+  deletePlexWebhook,
+  getAdminHealthSummary,
+  getPlexWebhookStatus,
+  registerPlexWebhook,
+  type PlexWebhookStatus,
+} from "../../api/client";
+import {
+  describePlexWebhookRow,
+  formatManualWebhookExample,
+} from "../../lib/plexWebhookAdmin";
 import LibrariesHubChrome from "./LibrariesHubChrome";
 import RematchStudio from "./RematchStudio";
 import RepairMiss from "./RepairMiss";
@@ -163,7 +182,124 @@ export default function LibrariesSection({
   const [hiddenRepairs, setHiddenRepairs] = useState<Set<string>>(() => new Set());
   const [sonarrPicked, setSonarrPicked] = useState<Set<string>>(() => new Set());
   const [activeTab, setActiveTab] = useState<LibrariesHubTabId>(() => resolveLibrariesHubTab(hash));
+  const [arrivalsHealth, setArrivalsHealth] = useState<ArrivalsHealthSummary | null>(null);
+  const [arrivalsNow, setArrivalsNow] = useState<number>(() => Date.now() / 1000);
+  const [showWebhookHowto, setShowWebhookHowto] = useState(false);
+  const [webhookStatus, setWebhookStatus] = useState<PlexWebhookStatus | null>(null);
+  const [webhookBaseUrl, setWebhookBaseUrl] = useState("");
+  const [webhookBusy, setWebhookBusy] = useState<"" | "register" | "disconnect">("");
+  const [webhookNotice, setWebhookNotice] = useState<{
+    type: "ok" | "error";
+    message: string;
+  } | null>(null);
   const { confirm, modal } = useConfirmModal();
+
+  async function refreshArrivalsHealth() {
+    try {
+      const body = await getAdminHealthSummary();
+      if (!body) return;
+      const summary = body as unknown as {
+        arrivals?: ArrivalsHealthSummary | null;
+        generated_at?: number;
+      };
+      if (summary.arrivals) setArrivalsHealth(summary.arrivals);
+      if (typeof summary.generated_at === "number") setArrivalsNow(summary.generated_at);
+    } catch {
+      /* best-effort health snapshot for the Arrivals card */
+    }
+  }
+
+  useEffect(() => {
+    let alive = true;
+    getAdminHealthSummary()
+      .then((body) => {
+        if (!alive || !body) return;
+        const summary = body as unknown as {
+          arrivals?: ArrivalsHealthSummary | null;
+          generated_at?: number;
+        };
+        if (summary.arrivals) setArrivalsHealth(summary.arrivals);
+        if (typeof summary.generated_at === "number") setArrivalsNow(summary.generated_at);
+      })
+      .catch(() => {
+        /* best-effort health snapshot for the Arrivals card */
+      });
+    getPlexWebhookStatus()
+      .then((status) => {
+        if (!alive || !status) return;
+        setWebhookStatus(status);
+        setWebhookBaseUrl((current) =>
+          current.trim() ? current : status.registered_origin || status.suggested_base_url || "",
+        );
+      })
+      .catch(() => {
+        /* best-effort Plex webhook status snapshot */
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  async function handleRegisterPlexWebhook() {
+    setWebhookBusy("register");
+    setWebhookNotice(null);
+    try {
+      const next = await registerPlexWebhook(webhookBaseUrl);
+      setWebhookStatus(next);
+      if (next.registered_origin || next.suggested_base_url) {
+        setWebhookBaseUrl(next.registered_origin || next.suggested_base_url);
+      }
+      setWebhookNotice({
+        type: "ok",
+        message: next.registered_origin
+          ? `Webhook registered on Plex for ${next.registered_origin}.`
+          : "Webhook registered on Plex.",
+      });
+      void refreshArrivalsHealth();
+    } catch (error) {
+      setWebhookNotice({
+        type: "error",
+        message: (error as Error)?.message || "Could not register the Plex webhook.",
+      });
+    } finally {
+      setWebhookBusy("");
+    }
+  }
+
+  async function handleDisconnectPlexWebhook() {
+    setWebhookBusy("disconnect");
+    setWebhookNotice(null);
+    try {
+      const next = await deletePlexWebhook();
+      setWebhookStatus(next);
+      setWebhookNotice({
+        type: "ok",
+        message:
+          "Removed Projectionist's webhook from Plex. Existing third-party webhooks were preserved.",
+      });
+      void refreshArrivalsHealth();
+    } catch (error) {
+      setWebhookNotice({
+        type: "error",
+        message: (error as Error)?.message || "Could not remove the Plex webhook.",
+      });
+    } finally {
+      setWebhookBusy("");
+    }
+  }
+
+  async function updateArrivalsSetting(patch: Record<string, unknown>) {
+    updateSettings?.(patch);
+    try {
+      await persistSettings?.(patch);
+    } catch (error) {
+      setActionFeedback?.(
+        "arrivals",
+        "error",
+        (error as Error)?.message || "Could not save arrivals setting.",
+      );
+    }
+  }
 
   function formatLastSync(lastSync: any) {
     return formatLastSyncRelative(lastSync);
@@ -400,8 +536,47 @@ export default function LibrariesSection({
     } as Partial<Record<LibrariesHubTabId, number>>;
   }, [repairRegister, radarrRegister?.busy, sonarrMissing?.busy]);
 
+  const lastSyncLabel = libraryStats?.last_sync
+    ? formatLastSyncRelative(libraryStats.last_sync) || "Synced"
+    : "—";
+
+  function libraryRoleForSection(section: any): "movie" | "show" | "none" {
+    const key = String(section?.key ?? "");
+    if (key && key === String(settings?.plex_movie_section ?? "")) return "movie";
+    if (key && key === String(settings?.plex_tv_section ?? "")) return "show";
+    return "none";
+  }
+
+  function handleTableRoleChange(section: any, nextRole: string) {
+    const key = String(section?.key ?? "");
+    if (!key || !handleSectionChange) return;
+    const prevRole = libraryRoleForSection(section);
+    if (nextRole === "movie") {
+      handleSectionChange("plex_movie_section", key);
+      if (prevRole === "show") handleSectionChange("plex_tv_section", "");
+    } else if (nextRole === "show") {
+      handleSectionChange("plex_tv_section", key);
+      if (prevRole === "movie") handleSectionChange("plex_movie_section", "");
+    } else if (nextRole === "none") {
+      if (prevRole === "movie") handleSectionChange("plex_movie_section", "");
+      if (prevRole === "show") handleSectionChange("plex_tv_section", "");
+    }
+  }
+
   return (
         <div className="libraries-hub" data-testid="libraries-hub">
+        <div className="olp-top-bar">
+          <Button
+            variant="primary"
+            size="sm"
+            data-testid="libraries-header-sync-button"
+            onClick={handleLibrarySync}
+            disabled={syncingLibrary}
+          >
+            {syncingLibrary ? "Syncing…" : "Sync library"}
+          </Button>
+        </div>
+
         <LibrariesHubChrome
           activeTab={activeTab}
           attention={attention}
@@ -414,6 +589,506 @@ export default function LibrariesSection({
           id="libraries-panel-sync"
           data-testid="libraries-panel-sync"
         >
+        <section className="olp-card" data-testid="libraries-plex-table-card" style={{ marginBottom: 18 }}>
+          <p className="olp-ch">Plex libraries</p>
+          {sections.length > 0 ? (
+            <div className="olp-tbl-wrap">
+              <table className="olp-tbl" data-testid="libraries-plex-table">
+                <thead>
+                  <tr>
+                    <th>Plex library</th>
+                    <th>Used for</th>
+                    <th>Titles</th>
+                    <th>Last sync</th>
+                    <th>Active</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sections.map((section: any) => {
+                    const role = libraryRoleForSection(section);
+                    const isActive = role !== "none";
+                    const titleCount =
+                      role === "movie"
+                        ? (libraryStats?.movies ?? "—")
+                        : role === "show"
+                          ? (libraryStats?.shows ?? "—")
+                          : "—";
+                    return (
+                      <tr key={String(section.key)} data-testid={`libraries-plex-row-${section.key}`}>
+                        <td>
+                          <strong>{section.title}</strong>
+                        </td>
+                        <td>
+                          <select
+                            className="olp-sel"
+                            aria-label={`Used for ${section.title}`}
+                            data-testid={`libraries-plex-role-${section.key}`}
+                            value={role}
+                            onChange={(event) => handleTableRoleChange(section, event.target.value)}
+                          >
+                            <option value="movie">Movies</option>
+                            <option value="show">TV</option>
+                            <option value="kids" disabled>
+                              Kids (youth-safe) — Coming soon
+                            </option>
+                            <option value="none">Not used</option>
+                          </select>
+                        </td>
+                        <td>{typeof titleCount === "number" ? titleCount.toLocaleString() : titleCount}</td>
+                        <td className="olp-tbl-muted">{isActive ? lastSyncLabel : "—"}</td>
+                        <td>
+                          <StatusPill tone={isActive ? "ok" : "mut"}>
+                            {isActive ? "On" : "Off"}
+                          </StatusPill>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="olp-row">
+              <div className="olp-row-copy">
+                <p className="olp-row-title">No Plex libraries loaded yet</p>
+                <p className="olp-row-desc">
+                  Connect Plex or reload libraries to map Movies and TV.
+                </p>
+              </div>
+              <div className="olp-row-actions">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  data-testid="libraries-reload-plex-button"
+                  onClick={() => runTest?.("plex")}
+                  disabled={testing === "plex"}
+                >
+                  {testing === "plex" ? "Loading…" : "Reload libraries"}
+                </Button>
+              </div>
+            </div>
+          )}
+        </section>
+
+        <div className="olp-g2 olp-board-grid" data-testid="libraries-board-cards">
+          <section className="olp-card">
+            <p className="olp-ch">Sonarr and Radarr</p>
+            <div className="olp-row">
+              <div className="olp-row-copy">
+                <p className="olp-row-title">Find everything missing</p>
+                <p className="olp-row-desc">
+                  Ask Sonarr for every missing episode from the last scan. Asks before it queues.
+                </p>
+              </div>
+              <div className="olp-row-actions">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  data-testid="libraries-card-find-missing"
+                  onClick={() => selectHubTab("arr")}
+                >
+                  Find missing
+                </Button>
+              </div>
+            </div>
+            <div className="olp-row">
+              <div className="olp-row-copy">
+                <p className="olp-row-title">Register what&apos;s on disk</p>
+                <p className="olp-row-desc">Tell Radarr about films already in Plex.</p>
+              </div>
+              <div className="olp-row-actions">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  data-testid="libraries-card-register"
+                  onClick={() => selectHubTab("arr")}
+                >
+                  Register
+                </Button>
+              </div>
+            </div>
+          </section>
+
+          <section className="olp-card">
+            <p className="olp-ch">Ratings and removals</p>
+            <div className="olp-row">
+              <div className="olp-row-copy">
+                <p className="olp-row-title">Type DELETE before removing titles</p>
+                <p className="olp-row-desc">
+                  A second check before anything leaves the library.
+                </p>
+              </div>
+              <div className="olp-row-actions">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={settings?.ask_delete_confirmation !== false}
+                  aria-label="Type DELETE before removing titles"
+                  className={`kit-switch ${settings?.ask_delete_confirmation !== false ? "is-on" : ""}`}
+                  data-testid="libraries-card-delete-confirm"
+                  onClick={() =>
+                    handleAskDeleteConfirmationToggle?.(settings?.ask_delete_confirmation === false)
+                  }
+                />
+              </div>
+            </div>
+            <div className="olp-row">
+              <div className="olp-row-copy">
+                <p className="olp-row-title">Ratings and removals</p>
+                <p className="olp-row-desc">
+                  Review titles the household rated 1 star before removing them.
+                </p>
+              </div>
+              <span className="olp-coming-soon">Coming soon</span>
+            </div>
+          </section>
+
+          <section className="olp-card">
+            <p className="olp-ch">Fix-ups</p>
+            <div className="olp-row">
+              <div className="olp-row-copy">
+                <p className="olp-row-title">Identify</p>
+                <p className="olp-row-desc">Fix titles Plex matched wrongly.</p>
+              </div>
+              <div className="olp-row-actions">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  data-testid="libraries-card-identify"
+                  onClick={() => selectHubTab("rematch")}
+                >
+                  Open
+                </Button>
+              </div>
+            </div>
+            <div className="olp-row">
+              <div className="olp-row-copy">
+                <p className="olp-row-title">Investigate episodes</p>
+                <p className="olp-row-desc">Missing, doubled or out-of-order episodes.</p>
+              </div>
+              <div className="olp-row-actions">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  data-testid="libraries-card-investigate"
+                  onClick={() => selectHubTab("repair")}
+                >
+                  Open
+                </Button>
+              </div>
+            </div>
+          </section>
+
+          <section className="olp-card">
+            <p className="olp-ch">Collections and arrivals</p>
+            <div className="olp-row">
+              <div className="olp-row-copy">
+                <p className="olp-row-title">Collections</p>
+                <p className="olp-row-desc">
+                  {settings?.features?.plex_collections_enabled
+                    ? "Curator Plex collections are enabled."
+                    : "Choose how Plex collections appear and clean up."}
+                </p>
+              </div>
+              <div className="olp-row-actions">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  data-testid="libraries-card-collections"
+                  onClick={() => selectHubTab("plex")}
+                >
+                  Choose
+                </Button>
+              </div>
+            </div>
+            <div className="olp-row">
+              <div className="olp-row-copy">
+                <p className="olp-row-title">Arrivals</p>
+                <p className="olp-row-desc">
+                  How new episodes are noticed · configure sources below.
+                </p>
+              </div>
+              <div className="olp-row-actions">
+                <a
+                  href="#library-arrivals"
+                  className="btn-link ghost"
+                  data-testid="libraries-card-arrivals"
+                >
+                  Open
+                </a>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        {(() => {
+          const pollMinutes = Number(settings?.arrivals_poll_minutes) || 15;
+          const pollEnabled = settings?.arrivals_poll_enabled !== false;
+          const eventsEnabled = settings?.arrivals_event_stream !== false;
+          const arrEnabled = settings?.arrivals_arr_poll_enabled !== false;
+          const cardsEnabled = settings?.arrivals_new_episode_cards !== false;
+          const sources = arrivalsHealth?.sources || {};
+          const pollStat = sources["plex-poll"];
+          const eventsStat = sources["plex-events"];
+          const webhookStat = sources["plex-webhook"];
+          const arrStat = sources["arr-imports"];
+          const arrConfigured =
+            arrStat?.configured ??
+            Boolean(settings?.sonarr_url || settings?.radarr_url);
+          const webhookRow = describePlexWebhookRow(webhookStatus, webhookStat, arrivalsNow);
+          const manualWebhookUrl = formatManualWebhookExample(
+            webhookBaseUrl || webhookStatus?.suggested_base_url || "",
+          );
+
+          return (
+            <>
+              <section
+                className="kit-card kit-card--rows arrivals-card"
+                data-testid="arrivals-card"
+                id="library-arrivals"
+              >
+                <KitRow
+                  title="Arrivals"
+                  description="How Projectionist hears about new episodes and films. More than one source is fine; duplicates are merged."
+                >
+                  <select
+                    className="arrivals-card-select"
+                    aria-label="Arrival poll interval"
+                    data-testid="arrivals-poll-interval"
+                    value={pollMinutes}
+                    onChange={(event) =>
+                      void updateArrivalsSetting({
+                        arrivals_poll_minutes: Number(event.target.value),
+                      })
+                    }
+                  >
+                    {[5, 10, 15, 30, 60].map((minutes) => (
+                      <option key={minutes} value={minutes}>
+                        Poll every {minutes} min
+                      </option>
+                    ))}
+                  </select>
+                </KitRow>
+
+                <div className="arrivals-source-row" data-testid="arrivals-source-plex-poll">
+                  <span className="arrivals-source-icon" aria-hidden="true">
+                    <KitIcon name="play_circle" size={18} />
+                  </span>
+                  <div className="arrivals-source-copy">
+                    <p className="arrivals-source-title">Plex · polling</p>
+                    <p className="arrivals-source-meta">
+                      Every {pollMinutes} min ·{" "}
+                      {pollStat?.last_at != null
+                        ? `last ${formatRelativeMinutes(pollStat.last_at, arrivalsNow)}`
+                        : "no arrivals yet"}
+                      {pollStat?.count_24h ? ` · ${pollStat.count_24h} new` : ""}
+                    </p>
+                  </div>
+                  <div className="arrivals-source-controls">
+                    <StatusPill tone={pollEnabled ? "ok" : "mut"}>
+                      {pollEnabled ? "On" : "Off"}
+                    </StatusPill>
+                    <SettingsToggle
+                      checked={pollEnabled}
+                      onChange={(checked) =>
+                        void updateArrivalsSetting({ arrivals_poll_enabled: checked })
+                      }
+                      label="Enable Plex polling"
+                      hideLabel
+                      testId="arrivals-toggle-poll"
+                      id="arrivals-toggle-poll-input"
+                    />
+                  </div>
+                </div>
+
+                <div className="arrivals-source-row" data-testid="arrivals-source-plex-events">
+                  <span className="arrivals-source-icon" aria-hidden="true">
+                    <KitIcon name="bolt" size={18} />
+                  </span>
+                  <div className="arrivals-source-copy">
+                    <p className="arrivals-source-title">Plex · event stream</p>
+                    <p className="arrivals-source-meta">
+                      {eventsEnabled
+                        ? eventsStat?.last_at != null
+                          ? `Connected · last event ${formatRelativeMinutes(eventsStat.last_at, arrivalsNow)}`
+                          : "Connected · no events yet"
+                        : "Paused"}
+                    </p>
+                  </div>
+                  <div className="arrivals-source-controls">
+                    <StatusPill tone={eventsEnabled ? "ok" : "mut"}>
+                      {eventsEnabled ? "Live" : "Off"}
+                    </StatusPill>
+                    <SettingsToggle
+                      checked={eventsEnabled}
+                      onChange={(checked) =>
+                        void updateArrivalsSetting({ arrivals_event_stream: checked })
+                      }
+                      label="Enable Plex event stream"
+                      hideLabel
+                      testId="arrivals-toggle-events"
+                      id="arrivals-toggle-events-input"
+                    />
+                  </div>
+                </div>
+
+                <div className="arrivals-source-row" data-testid="arrivals-source-plex-webhook">
+                  <span className="arrivals-source-icon" aria-hidden="true">
+                    <KitIcon name="webhook" size={18} />
+                  </span>
+                  <div className="arrivals-source-copy">
+                    <p className="arrivals-source-title">Plex · webhook</p>
+                    <p className="arrivals-source-meta">{webhookRow.metaLine}</p>
+                  </div>
+                  <div className="arrivals-source-controls">
+                    <StatusPill tone={webhookRow.pillTone}>{webhookRow.pillLabel}</StatusPill>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      data-testid="arrivals-webhook-howto-btn"
+                      onClick={() => setShowWebhookHowto((prev) => !prev)}
+                    >
+                      How to
+                    </Button>
+                  </div>
+                </div>
+                {webhookRow.canAutoConfigure || webhookRow.isRegistered ? (
+                  <div
+                    className="arrivals-webhook-setup"
+                    data-testid="arrivals-webhook-setup-panel"
+                  >
+                    <div className="arrivals-webhook-setup-row">
+                      <label
+                        className="arrivals-webhook-url-field"
+                        htmlFor="arrivals-webhook-base-url-input"
+                      >
+                        <span className="arrivals-webhook-url-label">
+                          Projectionist LAN address
+                        </span>
+                        <input
+                          id="arrivals-webhook-base-url-input"
+                          className="arrivals-webhook-url-input"
+                          type="url"
+                          value={webhookBaseUrl}
+                          onChange={(event) => setWebhookBaseUrl(event.target.value)}
+                          placeholder="http://192.0.2.10:8788"
+                          disabled={webhookBusy !== ""}
+                          data-testid="arrivals-webhook-base-url"
+                        />
+                      </label>
+                      <div className="arrivals-webhook-actions">
+                        <Button
+                          variant={webhookRow.isRegistered ? "secondary" : "primary"}
+                          size="sm"
+                          disabled={webhookBusy !== ""}
+                          onClick={() => void handleRegisterPlexWebhook()}
+                          data-testid="arrivals-webhook-register-btn"
+                        >
+                          {webhookBusy === "register"
+                            ? "Saving…"
+                            : webhookRow.primaryActionLabel}
+                        </Button>
+                        {webhookRow.isRegistered ? (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={webhookBusy !== ""}
+                            onClick={() => void handleDisconnectPlexWebhook()}
+                            data-testid="arrivals-webhook-disconnect-btn"
+                          >
+                            {webhookBusy === "disconnect" ? "Disconnecting…" : "Disconnect"}
+                          </Button>
+                        ) : null}
+                      </div>
+                    </div>
+                    {webhookNotice ? (
+                      <p
+                        className={`arrivals-webhook-feedback arrivals-webhook-feedback--${webhookNotice.type}`}
+                        role={webhookNotice.type === "error" ? "alert" : "status"}
+                        data-testid="arrivals-webhook-feedback"
+                      >
+                        {webhookNotice.message}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+                {showWebhookHowto ? (
+                  <div className="arrivals-webhook-howto" data-testid="arrivals-webhook-howto">
+                    In Plex Settings → Webhooks (requires Plex Pass), add{" "}
+                    <code>{manualWebhookUrl}</code> where <code>&lt;secret&gt;</code> is your
+                    Projectionist webhook secret. Automatic setup creates this secret for you and
+                    preserves any existing third-party webhooks. Projectionist ingests{" "}
+                    <code>library.new</code> events and merges duplicates with the event stream and
+                    poll.
+                  </div>
+                ) : null}
+
+                <div className="arrivals-source-row" data-testid="arrivals-source-arr-imports">
+                  <span className="arrivals-source-icon" aria-hidden="true">
+                    <KitIcon name="download" size={18} />
+                  </span>
+                  <div className="arrivals-source-copy">
+                    <p className="arrivals-source-title">Sonarr / Radarr · imports</p>
+                    <p className="arrivals-source-meta">
+                      {arrConfigured
+                        ? `Every ${pollMinutes} min · ${
+                            arrStat?.last_at != null
+                              ? `last ${formatRelativeMinutes(arrStat.last_at, arrivalsNow)}`
+                              : "no imports yet"
+                          }`
+                        : "Connect Sonarr or Radarr to poll imports"}
+                    </p>
+                  </div>
+                  <div className="arrivals-source-controls">
+                    <StatusPill tone={arrConfigured && arrEnabled ? "ok" : "mut"}>
+                      {!arrConfigured ? "Not set up" : arrEnabled ? "On" : "Off"}
+                    </StatusPill>
+                    <SettingsToggle
+                      checked={arrEnabled}
+                      onChange={(checked) =>
+                        void updateArrivalsSetting({ arrivals_arr_poll_enabled: checked })
+                      }
+                      label="Enable Sonarr and Radarr imports"
+                      hideLabel
+                      testId="arrivals-toggle-arr"
+                      id="arrivals-toggle-arr-input"
+                    />
+                  </div>
+                </div>
+              </section>
+
+              <section
+                className="kit-card kit-card--rows arrivals-card"
+                data-testid="arrivals-cards-settings"
+              >
+                <KitRow
+                  title="New episode cards"
+                  description="Only for members who are caught up, and only for episodes that aired after they finished the last one. Bell only; the weekly letter covers email."
+                >
+                  <SettingsToggle
+                    checked={cardsEnabled}
+                    onChange={(checked) =>
+                      void updateArrivalsSetting({ arrivals_new_episode_cards: checked })
+                    }
+                    label="Enable new episode cards"
+                    hideLabel
+                    testId="arrivals-toggle-cards"
+                    id="arrivals-toggle-cards-input"
+                  />
+                </KitRow>
+                <KitRow
+                  title="Health"
+                  description={`${arrivalsHealthLine(arrivalsHealth, arrivalsNow)}. A source quiet for two poll intervals shows a warning here and in Admin → Health.`}
+                  testId="arrivals-health-row"
+                >
+                  <StatusPill tone={arrivalsHealth?.stale ? "warn" : "ok"}>
+                    {arrivalsHealth?.stale ? "Quiet" : "Healthy"}
+                  </StatusPill>
+                </KitRow>
+              </section>
+            </>
+          );
+        })()}
         <section className="config-section" data-testid="library-sync-card" id="library-sync">
           <h2>Sync library</h2>
           <p className="wizard-note">

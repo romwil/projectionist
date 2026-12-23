@@ -155,9 +155,25 @@ Weather services get coordinates and place names, never who is watching. Your br
 
 A place you save is stored on your profile and reused, so it isn't looked up again.
 
+### Live Antenna (tuners)
+
+Live Antenna reads a tuner on your home network directly. Finding and playing it stays inside the house. Projectionist only calls outside services for it when the owner turns them on in Admin → Live → Antenna:
+
+| Call | What is sent | When |
+|---|---|---|
+| **SiliconDust tuner discovery** | One request to `api.hdhomerun.com/discover` (your public IP is visible to SiliconDust) | Each tuner search, only with `live_ota.cloud_discovery` on (off by default) |
+| **HDHomeRun guide** | The tuner's `DeviceAuth` to `api.hdhomerun.com` (its XMLTV guide) | About once a day, only after the owner turns on the HDHomeRun guide |
+| **Schedules Direct** | Your Schedules Direct username and password hash, postal code and lineup to `json.schedulesdirect.org`; programme pictures are fetched by the server | Each guide refresh (every 6 hours) and when a picture is first shown, only after the owner adds Schedules Direct |
+| **XMLTV URL** | A plain request to the address the owner enters (often a grabber on your own network) | Each guide refresh |
+| **Programme pictures from an XMLTV guide** | A request from the server to the picture's host (never from the viewer's browser); only public hosts, or the guide's own host | When a picture is first shown; cached after |
+
+Tuner stream addresses and the tuner's `DeviceAuth` stay on the server; `DeviceAuth`, a Tvheadend login, the Schedules Direct password hash and XMLTV passwords are stored encrypted and never shown again. Channel logos are fetched from the tuner (or a link the owner pastes) by the server and cached under `DATA_DIR`, so viewers' browsers never contact the tuner or the logo host. Tuner health notifications go to owners' inboxes only, never by email.
+
 ### Subtitles
 
 Subtitle enrichment, the owner's **Backfill subtitles**, Play, or Live may download a caption file from OpenSubtitles and keep it on the server; the lookup sends a file hash or an IMDB id, and there is no OpenSubtitles call when the key is empty.
+
+When an OpenSubtitles account is set, Projectionist sends its username and password to opensubtitles.com to sign in, about once a day. The password is stored encrypted and never shown again.
 
 ### Watchlist and your Plex account
 
@@ -253,6 +269,7 @@ Account removal runs as one database transaction, so a failure part-way leaves t
 | Invites you sent (who sent them) | No | No | Name removed | `invites` |
 | Problems you reported about a title (your name is removed, the note stays) | Yes | No | Name removed | `media_issues` |
 | Notes other members got from you (your name is removed) | No | No | Name removed | `user_notifications` |
+| Household messages you sent (your name is removed, the note stays until it expires) | Yes | No | Name removed | `household_messages` |
 | Curator voices you shared with the household (your name is removed) | Yes | No | Name removed | `persona_templates` |
 | Library clean-up actions you ran (who ran them) | No | No | Name removed | `grooming_action_log` |
 | Temporary Plex collections you made (who made them) | No | No | Name removed | `ephemeral_plex_collections` |
@@ -260,10 +277,14 @@ Account removal runs as one database transaction, so a failure part-way leaves t
 | A request you made to join a session | Yes | No | Deleted | `session_approvals` |
 | Session join requests you were asked to decide | No | No | Name removed | `session_approvals` |
 | Security log entries about your account | No | No | **Kept** | `security_audit_log` |
+| Continue Watching and resume points | Yes | Yes | Deleted | `user_title_progress` |
 | Plex viewing: finished titles | Yes | Yes | Deleted | `watch_completions` |
 | Plex viewing: session links | No | Yes | Deleted | `watch_session_events` |
 | Plex viewing: sessions | Yes | Yes | Deleted | `watch_sessions` |
 | Plex viewing: play, pause, and stop events | Yes | Yes | Deleted | `watch_events` |
+| Playback measurements (first picture, seeks, stalls; kept 90 days) | Yes | Yes | Deleted | `play_events` |
+| Plays in progress (title, position and device; closed after 2 idle minutes) | Yes | Yes | Deleted | `playback_sessions` |
+| Live channel programmes you tuned in to (for the owner's viewing insights; kept 90 days) | Yes | Yes | Deleted | `live_tunes` |
 | Picks you probably watched in Plex within 7 days (likely, not confirmed) | Yes | Yes | Deleted | `pick_watched_likely` |
 | Your linked Plex account on the Plex server | Yes | Yes | Deleted | `watch_source_identities` |
 | Thumbs up or down on curator replies | Yes | Yes | Deleted | `message_feedback` |
@@ -275,7 +296,9 @@ Account removal runs as one database transaction, so a failure part-way leaves t
 | Activity counts (chat turns and plays, never your words) | Yes | Yes | Deleted | `system_telemetry_stream` |
 | Memory audit trail (when notes were added, exported, or purged) | Yes | Yes | Deleted | `user_memory_events` |
 | Watchlist | Yes | Yes | Deleted | `watchlist_pins` |
+| Lists shared with you or from your lists | Yes | Yes | Deleted | `curated_list_shares` |
 | Titles on your lists | Yes | Yes | Deleted | `curated_list_items` |
+| Titles you added to shared lists (your name is removed) | No | No | Name removed | `curated_list_items` |
 | Lists you made, private or published | Yes | Yes | Deleted | `curated_lists` |
 | Course progress | Yes | Yes | Deleted | `user_course_progress` |
 | Course sessions | Yes | Yes | Deleted | `user_syllabus_sessions` |
@@ -283,10 +306,12 @@ Account removal runs as one database transaction, so a failure part-way leaves t
 | Pending rating prompts | Yes | Yes | Deleted | `rating_prompt_queue` |
 | Actions you started that were never confirmed | Yes | Yes | Deleted | `pending_actions` |
 | One-shot Send to Apple TV intents for your paired devices | Yes | Yes | Deleted | `device_throw_intents` |
-| Apple TV sign-in codes waiting to be claimed | Yes | Yes | Deleted | `device_pair_pending` |
+| Device and browser sign-in codes waiting to be claimed | Yes | Yes | Deleted | `device_pair_pending` |
 | Paired Apple TV companions | Yes | Yes | Deleted | `paired_devices` |
 | Browsers that have signed in to your account | Yes | Yes | Deleted | `sign_in_clients` |
 | Inbox: newsletters, nudges, whispers, and alerts | Yes | Yes | Deleted | `user_notifications` |
+| Notification channel preferences | Yes | Yes | Deleted | `user_notification_prefs` |
+| Household message banners you closed | Yes | Yes | Deleted | `household_message_dismissals` |
 | Titles someone recommended to you, and ones you recommended | Yes | Yes | Deleted | `user_recommendations` |
 | Taste profile | Yes | Yes | Deleted | `user_taste_profile` |
 | Weekly picks rail | Yes | Yes | Deleted | `user_weekly_rails` |
@@ -342,7 +367,7 @@ When the owner runs **Admin → Libraries → Investigate episodes**, Projection
 |--------|---------------------|------|
 | **Vision stills** | Up to five JPEG frames from the episode file to the chat LLM | Vision is on and the model accepts images |
 | **Identify (ACRCloud)** | A short (~12 s) audio clip to `identify-*.acrcloud.com` | Identify keys are configured |
-| **OpenSubtitles hash** | A file hash, not the video, to look up a subtitle match | `PROJECTIONIST_OPENSUBTITLES_API_KEY` (or the UI key) is set |
+| **OpenSubtitles hash** | A file hash, not the video, to look up a subtitle match | An OpenSubtitles key is set (Admin → Connections or `PROJECTIONIST_OPENSUBTITLES_API_KEY`) |
 
 Stills and clips are cached under the data directory for the current job so you can review them. Older job folders are removed when a new job starts.
 

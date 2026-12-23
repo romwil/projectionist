@@ -22,7 +22,12 @@ function groupedByDate(pages: any) {
   }, {});
 }
 
-export default function LibraryPage() {
+type LibraryPageProps = {
+  /** Inside the Library hub's Saved tab: the list only, no shell or heading. */
+  embedded?: boolean;
+};
+
+export default function LibraryPage({ embedded = false }: LibraryPageProps) {
   const { pageId } = useParams();
   const navigate = useNavigate();
   const { confirm, modal } = useConfirmModal();
@@ -132,10 +137,9 @@ export default function LibraryPage() {
       </AppShell>
     );
   }
-  return (
-    <AppShell className="app-root explore-page" title="Library" actions={<BackLink fallbackTo={libraryHubPath()} />}>
-      <main className="explore-main"><section className="explore-section">
-        <div className="section-heading"><p className="eyebrow">Your saved curator responses</p><h1>Library</h1></div>
+  const listBody = (
+    <section className="explore-section">
+        {embedded ? null : <div className="section-heading"><p className="eyebrow">Your saved curator responses</p><h1>Library</h1></div>}
         <label className="library-search">
           <span className="material-symbols-outlined" aria-hidden="true">search</span>
           <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search saved responses" aria-label="Search saved responses" />
@@ -160,7 +164,14 @@ export default function LibraryPage() {
             />
           </article>
         ))}</div>)}
-      </section></main>
+      </section>
+  );
+  if (embedded) {
+    return <div data-testid="library-hub-panel-saved">{listBody}{modal}</div>;
+  }
+  return (
+    <AppShell className="app-root explore-page" title="Library" actions={<BackLink fallbackTo={libraryHubPath()} />}>
+      <main className="explore-main">{listBody}</main>
       {modal}
     </AppShell>
   );

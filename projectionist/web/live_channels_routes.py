@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from projectionist.config_store import Settings, save_settings
 from projectionist.live_channels.stream_warm import get_stream_warm_scheduler
+from projectionist.live_channels.studio_audience import hidden_channel_ids
 from projectionist.web.auth import get_current_user_dep, require_role
 
 logger = logging.getLogger(__name__)
@@ -183,7 +184,7 @@ class LiveChannelsRefillChannelPayload(BaseModel):
 
 
 class LiveChannelsStationSettingsPayload(BaseModel):
-    media_scope: str = "both"
+    media_scope: Optional[str] = None
     subtitles_enabled: Optional[bool] = None
     # Display name on Tunarr / Plex Live TV (max 48). Omit to leave unchanged.
     name: Optional[str] = None
@@ -194,6 +195,21 @@ class LiveChannelsStationSettingsPayload(BaseModel):
     craft_filters: Optional[Dict[str, Any]] = None
     # Rotational queue padding. Omit to leave unchanged; {} clears it.
     queue_pad: Optional[Dict[str, Any]] = None
+    # Per-channel curator LLM fill (PRD-007 lifted). Default off.
+    llm_fill: Optional[bool] = None
+    llm_fill_intent: Optional[str] = None
+    # Channel number on the dial (1–9999). Omit to leave unchanged.
+    number: Optional[int] = None
+    # Swap the channel's list / Plex collection. Omit to leave unchanged.
+    collection_id: Optional[str] = None
+    collection_title: Optional[str] = None
+    # "sequential" or "shuffle". Omit to leave unchanged.
+    programming_mode: Optional[str] = None
+    youth_safe: Optional[bool] = None
+    confirm: bool = False
+
+
+class LiveChannelsRefillAllPayload(BaseModel):
     confirm: bool = False
 
 
@@ -329,7 +345,7 @@ def live_channels_publish_starters_endpoint(
         )
         raise HTTPException(
             status_code=502,
-            detail=_safe_error_detail(error, "Could not publish starters to Tunarr"),
+            detail=_safe_error_detail(error, "Could not create the starter channels"),
         ) from error
 
     result["media_source"] = wire
@@ -342,16 +358,8 @@ def _finalize_live_channels_publish(
     *,
     on_phase: Any = None,
 ) -> Dict[str, Any]:
-    """Persist publish timestamps, refresh Plex channel map, append note."""
-    from projectionist.live_channels.plex_attach import refresh_plex_live_tv_channels
-
-    def _phase(phase: str, message: str = "") -> None:
-        if on_phase is not None:
-            try:
-                on_phase(phase, message)
-            except Exception:  # noqa: BLE001
-                pass
-
+    """Persist publish timestamps and the station recipes written during publish."""
+    del on_phase
     tunarr = asdict(settings.tunarr)
     if result.get("ok") or result.get("count_published") or result.get("count_programming_updated"):
         tunarr["last_publish_at"] = str(result.get("published_at") or "")
@@ -362,57 +370,20 @@ def _finalize_live_channels_publish(
             (first.get("error") if isinstance(first, dict) else "") or "publish failed"
         )[:240]
 
-    plex_sync: Dict[str, Any] = {"ok": False, "skipped": True}
-    if result.get("ok") or result.get("count_published") or result.get("count_programming_updated"):
-        _phase("plex_sync", "Refreshing Plex Live TV channel map…")
-        try:
-            plex_sync = refresh_plex_live_tv_channels(settings)
-        except Exception as error:  # noqa: BLE001
-            plex_sync = {
-                "ok": False,
-                "attach_needed": True,
-                "mapped": 0,
-                "expected": 0,
-                "message": str(error)[:200],
-                "error": str(error)[:200],
-            }
-        note = str(result.get("note") or "").rstrip()
-        sync_msg = str(plex_sync.get("message") or plex_sync.get("error") or "")
-        mapped = int(plex_sync.get("mapped") or 0)
-        expected = int(plex_sync.get("expected") or 0)
-        if plex_sync.get("ok") and sync_msg:
-            result["note"] = f"{note} {sync_msg}".strip() if note else sync_msg
-        elif not plex_sync.get("ok"):
-            # Never silent: incomplete map or missing device is a hard publish warning.
-            if expected and mapped < expected:
-                hint = (
-                    sync_msg
-                    or f"Plex mapped only {mapped}/{expected} Tunarr channels — "
-                    "use Repair Plex tuner/guide."
-                )
-            else:
-                hint = (
-                    sync_msg
-                    or "Plex Live TV sync failed — use Repair Plex tuner/guide."
-                )
-            result["note"] = f"{note} {hint}".strip() if note else hint
-            result["plex_sync_failed"] = True
-        elif sync_msg:
-            result["note"] = f"{note} Plex sync: {sync_msg}".strip() if note else sync_msg
-
-        # Persist last mapping snapshot for Admin status even when publish succeeds.
-        if plex_sync.get("mapped") is not None or plex_sync.get("expected") is not None:
-            tunarr["last_plex_mapped"] = int(plex_sync.get("mapped") or 0)
-            tunarr["last_plex_expected"] = int(plex_sync.get("expected") or 0)
-            tunarr["last_plex_sync_ok"] = bool(plex_sync.get("ok"))
-            tunarr["last_plex_sync_message"] = str(
-                plex_sync.get("message") or plex_sync.get("error") or ""
-            )[:240]
-
+    # Live plays in Projectionist; publishing no longer touches Plex's own Live TV / DVR.
     # Persist station_meta (collection_id / programming_mode) written during publish.
     tunarr["station_meta"] = dict(getattr(settings.tunarr, "station_meta", None) or {})
     save_settings(DATA_DIR, Settings.from_mapping({**asdict(settings), "tunarr": tunarr}))
-    result["plex_sync"] = plex_sync
+    try:
+        from projectionist.live_channels.guide_cache import invalidate_live_guide_cache
+        from projectionist.live_channels.status_cache import CRAFT_CACHE, invalidate_live_status_cache
+
+        invalidate_live_guide_cache()
+        invalidate_live_status_cache()
+        CRAFT_CACHE.invalidate()
+    except Exception:  # noqa: BLE001
+        pass
+    result["plex_sync"] = {"ok": True, "skipped": True}
     return result
 
 
@@ -625,6 +596,77 @@ def live_channels_from_show_endpoint(
     }
 
 
+class LiveChannelsFromDescriptionPayload(BaseModel):
+    description: str = ""
+    name: str = ""
+    channel_number: int = 0
+    programming_mode: str = ""
+    media_scope: str = ""
+    confirm: bool = False
+
+
+@router.post("/api/admin/live-channels/channels/from-description")
+def live_channels_from_description_endpoint(
+    payload: LiveChannelsFromDescriptionPayload,
+    user=Depends(require_role("owner")),
+) -> Dict[str, Any]:
+    """Preview or create a native Live channel from a plain-text description."""
+    del user
+    settings = _settings()
+    if not settings.features.live_channels_enabled:
+        raise HTTPException(status_code=400, detail="Live Channels is not enabled")
+    description = str(payload.description or "").strip()
+    if not description:
+        raise HTTPException(status_code=400, detail="Please describe the channel you want to create.")
+
+    from projectionist.live_channels.curator_channel import (
+        create_channel_from_description,
+        propose_channel_from_description,
+    )
+
+    try:
+        if not payload.confirm:
+            proposal = propose_channel_from_description(
+                _db(),
+                settings,
+                description,
+                preferred_name=payload.name,
+                channel_number=payload.channel_number,
+                programming_mode=payload.programming_mode,
+                media_scope=payload.media_scope,
+            )
+            return {
+                "ok": True,
+                "preview": True,
+                "name": proposal["name"],
+                "number": proposal["number"],
+                "description": proposal["description"],
+                "media_scope": proposal["media_scope"],
+                "programming_mode": proposal["programming_mode"],
+                "youth_safe": proposal["youth_safe"],
+                "matched_count": proposal["matched_count"],
+                "program_count": proposal["program_count"],
+                "sample_titles": proposal["sample_titles"],
+            }
+        result = create_channel_from_description(
+            _db(),
+            settings,
+            description,
+            name=payload.name,
+            channel_number=payload.channel_number,
+            programming_mode=payload.programming_mode,
+            media_scope=payload.media_scope,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+    if result.get("ok"):
+        tunarr = asdict(settings.tunarr)
+        tunarr["station_meta"] = dict(getattr(settings.tunarr, "station_meta", None) or {})
+        save_settings(DATA_DIR, Settings.from_mapping({**asdict(settings), "tunarr": tunarr}))
+    return result
+
+
 @router.post("/api/admin/live-channels/craft-preview")
 def live_channels_craft_preview_endpoint(
     payload: LiveChannelsCraftPreviewPayload,
@@ -826,7 +868,7 @@ def live_channels_publish_channel_endpoint(
             )
             raise HTTPException(
                 status_code=502,
-                detail=_safe_error_detail(error, "Could not publish channel to Tunarr"),
+                detail=_safe_error_detail(error, "Could not create the channel"),
             ) from error
         store.set_done(str(result.get("note") or "Publish finished."), result=result)
         return {**result, "accepted": True, "async": False}
@@ -859,6 +901,71 @@ def live_channels_publish_channel_endpoint(
         "message": accepted.get("message")
         or "Publish started — progress updates below.",
         "mode": "craft",
+    }
+
+
+@router.post("/api/admin/live-channels/refill-all")
+def live_channels_refill_all_endpoint(
+    payload: Optional[LiveChannelsRefillAllPayload] = None,
+    user=Depends(require_role("owner")),
+) -> Dict[str, Any]:
+    """Rebuild every channel that has a saved recipe, one after another."""
+    del user
+    body = payload or LiveChannelsRefillAllPayload()
+    if not body.confirm:
+        raise HTTPException(status_code=400, detail="Rebuilding all channels requires confirm=true")
+    settings = _settings()
+    if not settings.features.live_channels_enabled:
+        raise HTTPException(status_code=400, detail="Live Channels is not enabled")
+    from projectionist.live_channels.job import (
+        KIND_REFILL,
+        begin_owned_job,
+        live_job_busy_detail,
+        owned_store,
+    )
+    from projectionist.live_channels.publish import (
+        refresh_stations_with_stored_recipes,
+        tunarr_client_from_settings,
+    )
+
+    if not begin_owned_job(KIND_REFILL):
+        raise HTTPException(status_code=409, detail=live_job_busy_detail())
+    store = owned_store()
+    store.set_phase("refilling", "Rebuilding every channel…")
+    try:
+        result = refresh_stations_with_stored_recipes(
+            tunarr_client_from_settings(settings),
+            settings=settings,
+            limit=80,
+            force=True,
+        )
+    except Exception as error:  # noqa: BLE001
+        store.set_error(str(error)[:400])
+        raise HTTPException(
+            status_code=502,
+            detail=_safe_error_detail(error, "Could not rebuild channels"),
+        ) from error
+    refreshed = list(result.get("refreshed") or [])
+    errors = list(result.get("errors") or [])
+    ok_count = sum(1 for row in refreshed if row.get("ok"))
+    total = len(refreshed) + len(errors)
+    message = (
+        f"Rebuilt {ok_count} of {total} channels."
+        if total
+        else "No channels with a saved recipe to rebuild."
+    )
+    tunarr = asdict(settings.tunarr)
+    if ok_count:
+        tunarr["last_publish_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    save_settings(DATA_DIR, Settings.from_mapping({**asdict(settings), "tunarr": tunarr}))
+    store.set_done(message, result=result)
+    return {
+        "ok": not errors,
+        "rebuilt": ok_count,
+        "total": total,
+        "refreshed": refreshed,
+        "errors": errors,
+        "message": message,
     }
 
 
@@ -966,16 +1073,16 @@ def live_channels_station_settings_endpoint(
     )
     if payload.name is not None and not rename_to:
         raise HTTPException(status_code=400, detail="Station name cannot be empty")
-    scope = normalize_media_scope(payload.media_scope)
-    set_station_media_scope(settings, cid, scope)
+    notes: List[str] = []
+    if payload.media_scope is not None:
+        scope = normalize_media_scope(payload.media_scope)
+        set_station_media_scope(settings, cid, scope)
+        notes.append(f"Station media scope set to {scope}.")
     craft_touched = (
         payload.craft_filters is not None
         or payload.motif is not None
         or payload.cluster_tag is not None
     )
-    notes: List[str] = [
-        f"Station media scope set to {scope}.",
-    ]
     if craft_touched:
         craft_payload = (
             normalize_craft_filters(payload.craft_filters or {}).to_dict()
@@ -993,6 +1100,56 @@ def live_channels_station_settings_endpoint(
     if payload.queue_pad is not None:
         set_station_meta(settings, cid, queue_pad=payload.queue_pad)
         notes.append("Queue padding saved.")
+    if payload.programming_mode is not None:
+        mode = str(payload.programming_mode or "").strip().lower()
+        if mode not in {"sequential", "shuffle"}:
+            raise HTTPException(status_code=400, detail="programming_mode must be sequential or shuffle")
+        set_station_meta(settings, cid, programming_mode=mode)
+        notes.append("Plays in order." if mode == "sequential" else "Plays shuffled.")
+    if payload.youth_safe is not None:
+        set_station_meta(settings, cid, youth_safe=bool(payload.youth_safe))
+        notes.append("Youth-safe on." if payload.youth_safe else "Youth-safe off.")
+    if payload.collection_id is not None:
+        new_collection = str(payload.collection_id or "").strip()
+        if not new_collection:
+            raise HTTPException(status_code=400, detail="Choose a list or collection")
+        rating_keys: List[str] = []
+        hints: List[str] = []
+        try:
+            from projectionist.live_channels.publish import (
+                _FULL_RUN_FILL_CAP,
+                plex_collection_children,
+            )
+
+            for row in plex_collection_children(settings, new_collection, limit=_FULL_RUN_FILL_CAP) or []:
+                if row.get("rating_key"):
+                    rating_keys.append(str(row["rating_key"]))
+                if row.get("title"):
+                    hints.append(str(row["title"]))
+        except Exception:  # noqa: BLE001
+            rating_keys, hints = [], []
+        # A Projectionist list resolves by id at refill; a Plex collection by its children.
+        set_station_meta(
+            settings,
+            cid,
+            source="collection",
+            collection_id=new_collection,
+            collection_title=str(payload.collection_title or "").strip(),
+            item_rating_keys=rating_keys,
+            item_hints=hints,
+        )
+        notes.append("Source changed.")
+    if payload.llm_fill is not None or payload.llm_fill_intent is not None:
+        set_station_meta(
+            settings,
+            cid,
+            llm_fill=payload.llm_fill,
+            llm_fill_intent=payload.llm_fill_intent,
+        )
+        if payload.llm_fill:
+            notes.append("Curator LLM fill on — set intent in Chat, then publish.")
+        elif payload.llm_fill is False:
+            notes.append("Curator LLM fill off — heuristic craft applies.")
     notes.append("Refill to apply filters and scope to the lineup.")
     subtitles_enabled = None
     if payload.subtitles_enabled is not None:
@@ -1008,7 +1165,21 @@ def live_channels_station_settings_endpoint(
             if isinstance(ch, Mapping)
         )
         if not found:
-            raise HTTPException(status_code=404, detail="Channel not found on Tunarr")
+            raise HTTPException(status_code=404, detail="Channel not found")
+        if payload.number is not None:
+            number = int(payload.number or 0)
+            if not 1 <= number <= 9999:
+                raise HTTPException(status_code=400, detail="Channel number must be 1–9999")
+            taken = any(
+                int(ch.get("number") or 0) == number
+                and str(ch.get("id") or ch.get("uuid") or "") != cid
+                for ch in client.list_channels()
+                if isinstance(ch, Mapping)
+            )
+            if taken:
+                raise HTTPException(status_code=409, detail=f"Channel {number} is already in use")
+            client.update_channel(cid, {"number": number})
+            notes.insert(0, f"Now on channel {number}.")
         if rename_to:
             renamed = apply_channel_name(client, cid, name=rename_to)
             channel_name = str(renamed.get("name") or rename_to)
@@ -1034,7 +1205,7 @@ def live_channels_station_settings_endpoint(
     except Exception as error:  # noqa: BLE001
         raise HTTPException(
             status_code=502,
-            detail=_safe_error_detail(error, "Could not verify channel on Tunarr"),
+            detail=_safe_error_detail(error, "Could not update the channel"),
         ) from error
 
     tunarr = asdict(settings.tunarr)
@@ -1051,6 +1222,11 @@ def live_channels_station_settings_endpoint(
         "craft_filters": dict(craft.get("craft_filters") or {}),
         "source": craft.get("source") or "",
         "queue_pad": dict(craft.get("queue_pad") or {}),
+        "llm_fill": bool(craft.get("llm_fill")),
+        "llm_fill_intent": str(craft.get("llm_fill_intent") or ""),
+        "programming_mode": str(craft.get("programming_mode") or ""),
+        "collection_id": str(craft.get("collection_id") or ""),
+        "youth_safe": bool(craft.get("youth_safe")),
         "refill_required": True,
         "message": " ".join(notes),
     }
@@ -1440,7 +1616,10 @@ def live_channels_tunarr_logs_endpoint(
 
 
 @router.get("/api/live-channels/on-now")
-def live_channels_on_now_endpoint(user=Depends(get_current_user_dep)) -> Dict[str, Any]:
+def live_channels_on_now_endpoint(
+    sources: Optional[str] = None,
+    user=Depends(get_current_user_dep),
+) -> Dict[str, Any]:
     """Household-readable guide snapshot (channel name + now/next). Empty-safe.
 
     Owners and members may call this. Youth accounts filter rated titles via the
@@ -1463,6 +1642,9 @@ def live_channels_on_now_endpoint(user=Depends(get_current_user_dep)) -> Dict[st
         _db(),
         settings,
     )
+    snapshot = _blend_sources(
+        snapshot, settings, user, sources=sources, youth_ceiling=youth_ceiling, include_programs=False
+    )
     # Soft, deduped ready nudge for opt-in members (never blocks the response).
     try:
         maybe_deliver_live_channels_ready_nudge(
@@ -1479,6 +1661,7 @@ def live_channels_on_now_endpoint(user=Depends(get_current_user_dep)) -> Dict[st
 @router.get("/api/live-channels/guide")
 def live_channels_guide_endpoint(
     hours: float = 6.0,
+    sources: Optional[str] = None,
     user=Depends(get_current_user_dep),
 ) -> Dict[str, Any]:
     """Wider channel × time guide for the Projectionist `/live` EPG (1–12 hours).
@@ -1496,7 +1679,7 @@ def live_channels_guide_endpoint(
         youth_ceiling = resolve_youth_max_rating(settings)
     from projectionist.library.cached_art import serialize_live_guide
 
-    return serialize_live_guide(
+    snapshot = serialize_live_guide(
         get_guide_snapshot(
             settings,
             youth_max_rating=youth_ceiling,
@@ -1506,6 +1689,136 @@ def live_channels_guide_endpoint(
         _db(),
         settings,
     )
+    return _blend_sources(
+        snapshot,
+        settings,
+        user,
+        sources=sources,
+        youth_ceiling=youth_ceiling,
+        include_programs=True,
+        hours=float(snapshot.get("hours") or hours or 6.0),
+    )
+
+
+def _blend_sources(
+    snapshot: Dict[str, Any],
+    settings: Settings,
+    user,
+    *,
+    sources: Optional[str],
+    youth_ceiling: Optional[str],
+    include_programs: bool,
+    hours: float = 3.0,
+) -> Dict[str, Any]:
+    """Merge antenna rows into a station snapshot (LiveSource facade, blended guide).
+
+    Every row gains ``number_display``, ``sort_key``, ``source`` and ``affiliate``.
+    With Antenna off, or no antenna channels, the station rows keep today's order.
+    ``?sources=`` limits the rows to the named sources.
+    """
+    from projectionist.live_ota.antenna import youth_blocked
+    from projectionist.live_ota.guide import (
+        SOURCE_OTA,
+        SOURCE_PROJECTIONIST,
+        antenna_rows,
+        merge_rows,
+        parse_sources,
+    )
+
+    if not isinstance(snapshot, dict):
+        return snapshot
+    wanted = parse_sources(sources)
+    stations = list(snapshot.get("channels") or [])
+    hidden = hidden_channel_ids(settings, user)
+    if hidden:
+        # Live Studio channels the owner didn't choose this member for.
+        stations = [row for row in stations if str(row.get("id")) not in hidden]
+    if wanted is not None and SOURCE_PROJECTIONIST not in wanted:
+        stations = []
+    ota_rows: List[Dict[str, Any]] = []
+    if settings.features.live_ota_enabled and (wanted is None or SOURCE_OTA in wanted):
+        try:
+            ota_rows = antenna_rows(
+                _db(),
+                window_seconds=int(max(1.0, min(hours, 12.0)) * 3600),
+                include_programs=include_programs,
+                youth_max_rating=youth_ceiling,
+                youth_unrated_blocked=youth_blocked(user, settings),
+            )
+        except Exception:  # noqa: BLE001 - a broken antenna lineup never hides the stations
+            logger.exception("Live Antenna guide rows failed")
+            ota_rows = []
+    out = dict(snapshot)
+    out["channels"] = merge_rows(stations, ota_rows, order=settings.live_ota.guide_order)
+    out["count"] = len(out["channels"])
+    projectionist_warming = (
+        bool(snapshot.get("warming"))
+        and not stations
+        and bool(settings.features.live_channels_enabled)
+        and (wanted is None or SOURCE_PROJECTIONIST in wanted)
+    )
+    out["projectionist_warming"] = projectionist_warming
+    present = []
+    if stations or (wanted is None and snapshot.get("enabled") and not projectionist_warming):
+        present.append(SOURCE_PROJECTIONIST)
+    if ota_rows:
+        present.append(SOURCE_OTA)
+        out["enabled"] = True
+        out["ready"] = True
+    if projectionist_warming:
+        out["warming"] = True
+    out["sources"] = present
+    return out
+
+
+def _visible_count(snap: Mapping[str, Any], hidden: set) -> int:
+    if not hidden:
+        return int(snap.get("count") or 0)
+    return len([c for c in snap.get("channels") or [] if str(c.get("id")) not in hidden])
+
+
+def _refuse_hidden_channel(settings: Settings, user, channel_id: str) -> None:
+    """A Live Studio channel this member can't watch answers like a channel that isn't there."""
+    if str(channel_id) in hidden_channel_ids(settings, user):
+        raise HTTPException(status_code=404, detail="That channel is not in the lineup.")
+
+
+@router.get("/api/live/sources")
+def live_sources_endpoint(user=Depends(get_current_user_dep)) -> Dict[str, Any]:
+    """Which Live sources this household has, for the guide filter and its counts.
+
+    Antenna appears only when the flag is on and at least one channel is enabled.
+    """
+    from projectionist.live_channels.guide_cache import get_on_now_snapshot
+    from projectionist.live_ota import store as ota_store
+    from projectionist.live_ota.antenna import youth_blocked
+
+    settings = _settings()
+    out: List[Dict[str, Any]] = []
+    if settings.features.live_channels_enabled:
+        snap = get_on_now_snapshot(settings, youth_max_rating=None, db=_db())
+        out.append(
+            {
+                "id": "projectionist",
+                "label": "Projectionist",
+                "icon": "live_tv",
+                "ready": bool(snap.get("ready")),
+                "channel_count": _visible_count(snap, hidden_channel_ids(settings, user)),
+            }
+        )
+    if settings.features.live_ota_enabled and not youth_blocked(user, settings):
+        count = len(ota_store.list_channels(_db(), viewer=True))
+        if count:
+            out.append(
+                {
+                    "id": "ota",
+                    "label": "Antenna",
+                    "icon": "settings_input_antenna",
+                    "ready": True,
+                    "channel_count": count,
+                }
+            )
+    return {"sources": out}
 
 
 @router.get("/api/live-channels/channels/{channel_id}/subtitles")
@@ -1514,20 +1827,30 @@ def live_channels_channel_subtitles_endpoint(
     user=Depends(get_current_user_dep),
 ) -> Dict[str, Any]:
     """Richer `/live` CC metadata for the now-playing airing (Plex tracks when mapped)."""
-    from projectionist.live_channels.guide_cache import get_on_now_snapshot
+    from projectionist.live_channels.guide import build_on_now_snapshot
     from projectionist.library.subtitles import live_subtitles_payload
     from projectionist.youth.rating_gate import resolve_youth_max_rating, youth_gate_active
 
     settings = _settings()
+    cid = str(channel_id or "").strip()
+    from projectionist.live_ota import is_ota_channel_id
+
+    if is_ota_channel_id(cid):
+        if not settings.features.live_ota_enabled:
+            raise HTTPException(status_code=404, detail="That channel is not in the lineup.")
+        # Broadcast captions ride in the video (CEA-608/708 in H.264 SEI); no sidecar files.
+        return {"channel_id": cid, "embedded_cea608": True, "tracks": []}
     if not settings.features.live_channels_enabled:
         raise HTTPException(status_code=400, detail="Live Channels is not enabled")
-    cid = str(channel_id or "").strip()
     if not cid:
         raise HTTPException(status_code=400, detail="channel_id is required")
+    _refuse_hidden_channel(settings, user, cid)
     youth_ceiling = None
     if youth_gate_active(user):
         youth_ceiling = resolve_youth_max_rating(settings)
-    snap = get_on_now_snapshot(settings, youth_max_rating=youth_ceiling, db=_db())
+    # Read the schedule, like tune does. A saved on-now list can name the programme
+    # that just ended, and its captions would play over the next one.
+    snap = build_on_now_snapshot(settings, youth_max_rating=youth_ceiling)
     channel = next(
         (c for c in snap.get("channels") or [] if str(c.get("id")) == cid),
         None,
@@ -1558,6 +1881,7 @@ def live_channels_channel_subtitles_download_endpoint(
     cid = str(channel_id or "").strip()
     if not cid:
         raise HTTPException(status_code=400, detail="channel_id is required")
+    _refuse_hidden_channel(settings, user, cid)
     youth_ceiling = None
     if youth_gate_active(user):
         youth_ceiling = resolve_youth_max_rating(settings)
@@ -1595,11 +1919,48 @@ def live_channels_channel_subtitles_download_endpoint(
 
 class LiveChannelsTunePayload(BaseModel):
     channel_id: str = ""
+    # Antenna only: high | medium | low. Omitted → by home/away.
+    quality: Optional[str] = None
+
+
+def _tune_antenna(settings: Settings, user, channel_id: str, *, request: Request, quality: Optional[str]) -> Dict[str, Any]:
+    """Antenna channels: the stream hub, never a library Play session."""
+    from projectionist.live_ota.antenna import tune_antenna
+    from projectionist.live_ota.hub import HubError
+    from projectionist.web.rate_limit import client_ip
+
+    if not settings.features.live_ota_enabled:
+        raise HTTPException(status_code=404, detail="That channel is not in the lineup.")
+    try:
+        return tune_antenna(
+            _db(),
+            settings,
+            user,
+            channel_id,
+            client_ip=client_ip(request),
+            quality=quality,
+            data_dir=DATA_DIR,
+        )
+    except HubError as error:
+        from projectionist.live_ota.hub import peek_hub
+
+        hub = peek_hub()
+        watching = hub.watching_counts() if hub is not None and error.on_now else {}
+        raise HTTPException(
+            status_code=error.status_code,
+            detail={
+                "code": error.code,
+                "message": error.message,
+                "on_now": error.on_now,
+                "watching": {cid: watching.get(cid, 0) for cid in error.on_now},
+            },
+        ) from error
 
 
 @router.post("/api/live-channels/tune")
 def live_channels_tune_endpoint(
     payload: LiveChannelsTunePayload,
+    request: Request,
     user=Depends(get_current_user_dep),
 ) -> Dict[str, Any]:
     """Warm a station for Projectionist `/live` at the live edge (no start-over).
@@ -1615,11 +1976,16 @@ def live_channels_tune_endpoint(
     from projectionist.youth.rating_gate import resolve_youth_max_rating, youth_gate_active
 
     settings = _settings()
+    channel_id = str(payload.channel_id or "").strip()
+    from projectionist.live_channels.sources import source_for_channel
+
+    if source_for_channel(channel_id) == "ota":
+        return _tune_antenna(settings, user, channel_id, request=request, quality=payload.quality)
     if not settings.features.live_channels_enabled:
         raise HTTPException(status_code=400, detail="Live Channels is not enabled")
-    channel_id = str(payload.channel_id or "").strip()
     if not channel_id:
         raise HTTPException(status_code=400, detail="channel_id is required")
+    _refuse_hidden_channel(settings, user, channel_id)
 
     youth_ceiling = None
     if youth_gate_active(user):
@@ -1693,6 +2059,7 @@ def _live_channels_stream_response(
     cid = str(channel_id or "").strip()
     if not cid:
         raise HTTPException(status_code=400, detail="channel_id is required")
+    _refuse_hidden_channel(settings, user, cid)
 
     if youth_gate_active(user):
         ceiling = resolve_youth_max_rating(settings)

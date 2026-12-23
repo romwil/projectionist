@@ -23,10 +23,14 @@ import {
   LIVE_STALL_NOTICE_MS,
   liveGuideHref,
   liveProgramKey,
+  flexExpiredBackoffMs,
   flexPlaybackPlan,
   flexSlateCopy,
   livePadHandoff,
+  stationIdentCard,
   liveFlexHoldMs,
+  liveStartPositionSec,
+  isFutureGuideProgram,
   BETWEEN_PROGRAMS_TITLE,
   liveStreamUrl,
   liveWatchHref,
@@ -47,7 +51,6 @@ import {
   liveShowsTapHint,
   liveUiStatusFromTheater,
   commitLiveUserPlaybackStatus,
-  toggleLiveVideoPlayback,
   tryPlayLiveVideo,
 } from "./liveChannels.ts";
 
@@ -326,20 +329,7 @@ describe("liveChannels helpers", () => {
     assert.equal(globalThis.__projectionistLiveDiag[1].event, "c");
   });
 
-  it("toggles live playback and muted-first autoplay recovery", async () => {
-    const playing = {
-      paused: false,
-      muted: false,
-      pause() {
-        this.paused = true;
-      },
-      async play() {
-        this.paused = false;
-      },
-    };
-    assert.equal(await toggleLiveVideoPlayback(playing), "paused");
-    assert.equal(playing.paused, true);
-
+  it("recovers blocked live autoplay muted first", async () => {
     const blocked = {
       paused: true,
       muted: false,
@@ -356,8 +346,6 @@ describe("liveChannels helpers", () => {
     assert.equal(await tryPlayLiveVideo(blocked), "playing");
     assert.equal(blocked.muted, false);
     assert.equal(blocked.paused, false);
-
-    assert.equal(await toggleLiveVideoPlayback(null), "idle");
   });
 
   it("maps Theater lifecycle events without a false Live pause tap-hint", () => {
@@ -441,6 +429,25 @@ describe("liveChannels helpers", () => {
     assert.ok(osd.percent > 0);
   });
 
+  it("an engine pad clip plays and the pad's end time is the hard cut", () => {
+    const nowMs = 1_700_000_000_000;
+    const plan = flexPlaybackPlan(
+      {
+        is_flex: true,
+        ends_at: nowMs / 1000 + 12,
+        stream_url: "/api/playback/sessions/sess-1/tok/master.m3u8",
+        playback_kind: "hls",
+        engine_session: true,
+        session_id: "sess-1",
+      },
+      nowMs,
+    );
+    assert.equal(plan.play, true);
+    assert.equal(plan.slate, false);
+    assert.equal(plan.progressive, false);
+    assert.equal(plan.holdMs, 12_000);
+  });
+
   it("flex tune with a filler URL plays instead of leaving a black video", () => {
     const nowMs = 1_700_000_000_000;
     const plan = flexPlaybackPlan(
@@ -481,6 +488,54 @@ describe("liveChannels helpers", () => {
       flexSlateCopy({ nextTitle: "Heat" }),
       "Between programs — up next: Heat",
     );
+  });
+
+  it("liveStartPositionSec pins Projectionist channels to playlist start and leaves OTA at live edge", () => {
+    assert.equal(liveStartPositionSec("6de1cfec-2ed0-412b-af5a-b55ecc77d4db"), 0);
+    assert.equal(liveStartPositionSec("6de1cfec-2ed0-412b-af5a-b55ecc77d4db", 420), 420);
+    assert.equal(liveStartPositionSec("holiday-winter-solstice"), 0);
+    assert.equal(liveStartPositionSec("ota:6-1-wpvi-hd"), undefined);
+    assert.equal(liveStartPositionSec(""), undefined);
+  });
+
+  it("isFutureGuideProgram distinguishes airing-now from upcoming shows", () => {
+    const nowSec = 1_700_000_000;
+    assert.equal(isFutureGuideProgram({ start: nowSec - 600, stop: nowSec + 1200 }, nowSec), false);
+    assert.equal(isFutureGuideProgram({ start: nowSec, stop: nowSec + 1800 }, nowSec), false);
+    assert.equal(isFutureGuideProgram({ start: nowSec + 300, stop: nowSec + 3600 }, nowSec), true);
+  });
+
+  it("appendWeatherChannel skips Weather while Projectionist channels are still warming", () => {
+    const warming = {
+      ready: true,
+      projectionistWarming: true,
+      windowStart: 1_700_000_000,
+      windowEnd: 1_700_021_600,
+      channels: [{ id: "ota:6-1", source: "ota", name: "WPVI", number: 6, programs: [] }],
+    };
+    const out = appendWeatherChannel(warming);
+    assert.equal(out.channels.length, 1);
+    assert.equal(out.channels[0].id, "ota:6-1");
+  });
+
+  it("flexPlaybackPlan backs off expired ends_at instead of looping every second", () => {
+    const nowMs = 1_700_000_000_000;
+    const stale = {
+      is_flex: true,
+      ends_at: nowMs / 1000 - 4,
+      stream_url: "/api/playback/sessions/sess-1/tok/master.m3u8",
+      playback_kind: "hls",
+    };
+    const first = flexPlaybackPlan(stale, nowMs, { consecutiveExpired: 0 });
+    const second = flexPlaybackPlan(stale, nowMs, { consecutiveExpired: 1 });
+    const third = flexPlaybackPlan(stale, nowMs, { consecutiveExpired: 2 });
+    const capped = flexPlaybackPlan(stale, nowMs, { consecutiveExpired: 10 });
+    assert.equal(first.expired, true);
+    assert.equal(first.holdMs, flexExpiredBackoffMs(0));
+    assert.equal(first.holdMs, 5_000);
+    assert.equal(second.holdMs, 10_000);
+    assert.equal(third.holdMs, 20_000);
+    assert.equal(capped.holdMs, 30_000);
   });
 
   it("live pad handoff never flashes a bumper over slate, then attaches the next movie", () => {
@@ -1141,5 +1196,31 @@ describe("guide programme from–to labels", () => {
       "Heat, 8:00–9:30 PM, The heist, R",
     );
     assert.equal(guideProgramAccessibleName("Heat", "", "  "), "Heat");
+  });
+});
+
+describe("Live Studio station IDs and breaks (phase 4)", () => {
+  it("holds a programme until its break (cut_at) so the player retunes there", () => {
+    const now = 1_000_000_000;
+    const plan = flexPlaybackPlan({ stream_url: "/s.m3u8", is_flex: false, cut_at: now / 1000 + 90 }, now);
+    assert.equal(plan.play, true);
+    assert.equal(plan.holdMs, 90_000);
+    const past = flexPlaybackPlan({ stream_url: "/s.m3u8", is_flex: false, cut_at: now / 1000 }, now);
+    assert.equal(past.holdMs, 0);
+  });
+
+  it("an ident or a break opens the pad even though the guide row is the programme", () => {
+    const pad = livePadHandoff({ isFlex: false, tunedIsFlex: true, tunedHasFiller: false, tunedInProgramme: true });
+    assert.equal(pad.showSlate, true);
+    assert.equal(pad.attachProgram, false);
+    const clip = livePadHandoff({ isFlex: false, tunedIsFlex: true, tunedHasFiller: true, tunedInProgramme: true });
+    assert.equal(clip.stage, "filler");
+  });
+
+  it("builds the station ID card", () => {
+    const at = new Date(2026, 2, 2, 20, 27).getTime() / 1000;
+    const card = stationIdentCard({ name: "Friday Noir", number: 104, logo_url: "", up_next: "Show A", starts_at: at });
+    assert.deepEqual(card, { name: "Friday Noir", initials: "FN", logoUrl: "", line: "104 · Up next 8:27 · Show A" });
+    assert.equal(stationIdentCard({}).name, "Station");
   });
 });

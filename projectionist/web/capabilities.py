@@ -10,6 +10,8 @@ signed-in feature flag is the boolean shipped with EXP-006. The capability is
 
 from __future__ import annotations
 
+from typing import Any
+
 # First published contract. Clients branch on this number and on capabilities,
 # never on the server version string.
 API_CONTRACT = 3
@@ -18,10 +20,15 @@ API_CONTRACT = 3
 CACHED_ART_ENABLED = True
 
 
-def client_capabilities() -> dict[str, int]:
-    """Capability names a client may read on every ``GET /api/features``."""
-    return {
+def client_capabilities(settings: Any = None) -> dict[str, int]:
+    """Capability names a client may read on every ``GET /api/features``.
+
+    ``native_play`` is present (``1``) only while ``features.native_play`` is on,
+    so the manifest is unchanged while the switch is off.
+    """
+    capabilities = {
         "device_pairing": 1,
+        "device_code": 1,  # 11h browser sign-in with a short code and /link approval
         "throw": 1,
         "playback_engine": 1,  # ENG-003 session API, VOD fMP4 remux
         "preroll_warm_start": 1,  # ENG-015 prepare the film while a preroll plays
@@ -46,4 +53,14 @@ def client_capabilities() -> dict[str, int]:
         "youth_join": 1,  # SES-009 approval tightens the room; push waits
         "session_captions": 1,  # SES-006 handheld caption feed
         "session_handoff": 1,  # SES-007 same session, new screen
+        "play_events": 1,  # clients report player events to POST /api/playback/events
+        # Live Studio programme contract: tune ident/break/cut_at, guide layout and why,
+        # PNG channel logos. features.live_studio says whether the household turned it on.
+        "live_studio": 1,
     }
+    features = getattr(settings, "features", None)
+    if bool(getattr(features, "native_play", False)):
+        # Native Play session contract: POST /api/playback/sessions with client and
+        # profile, one master URL per session, seek/quality/audio/subtitles, stats.
+        capabilities["native_play"] = 1
+    return capabilities

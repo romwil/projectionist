@@ -3,13 +3,71 @@ name: CI
 on:
   push:
     branches: [main, fix/feed-art-urls]
+    # Docs-only changes run no tests. HELP.md, PRIVACY.md, the API fixtures,
+    # CHANGELOG.md and README.md feed the app or its tests, so they still do.
+    paths:
+      - "**"
+      - "!docs/**"
+      - "!**/*.md"
+      - "docs/HELP.md"
+      - "docs/PRIVACY.md"
+      - "docs/api/**"
+      - "CHANGELOG.md"
+      - "README.md"
+  # Pull requests always run, so "All checks passed" always reports. The
+  # changes job skips the tests when only docs changed.
   pull_request:
     branches: [main, base/v1.45.4]
 
+# A newer push to a pull request replaces the run in progress. Runs on main
+# each get their own group, so they always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # The same docs list as the push paths above.
+      - id: diff
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          code=true
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            files="$(git diff --name-only --no-renames "$BASE_SHA...HEAD")"
+            printf '%s\n' "$files"
+            code=false
+            while IFS= read -r file; do
+              case "$file" in
+                docs/HELP.md|docs/PRIVACY.md|docs/api/*|CHANGELOG.md|README.md) code=true ;;
+                ""|docs/*|*.md) ;;
+                *) code=true ;;
+              esac
+            done <<< "$files"
+          fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
+  lint:
+    name: Lint
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    uses: ./.github/workflows/lint.yml
+
   runtime-dependencies:
     name: Runtime dependency lock
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
@@ -28,9 +86,18 @@ jobs:
         uses: pypa/gh-action-pip-audit@v1.1.0
         with:
           inputs: requirements/runtime.lock
+          # Pillow ImageMath crash, no fixed release yet (accepted 2026-12-22). The app
+          # only draws logos with Pillow and never calls ImageMath. Remove this line
+          # when Pillow ships a fix.
+          ignore-vulns: CVE-2026-137940
 
-  test:
+  # Fast checks that need no browser and no backend suite.
+  checks:
+    name: Frontend build, unit tests and contracts
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -69,24 +136,147 @@ jobs:
       - name: Frontend unit tests
         run: cd frontend && npm run test:unit
 
-      - name: Install Playwright
-        run: |
-          npm ci
-          npx playwright install --with-deps chromium
+  # The backend suite, split by file across four runners (balanced by the
+  # times in scripts/ci-test-durations.json). One shard alone covers far less
+  # than 74%, so the floor is off here; the coverage job adds the shards up
+  # and holds it.
+  backend:
+    name: Backend tests (${{ matrix.shard }}/4)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
 
-      - name: Run tests with coverage
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Python package
+        run: pip install ".[web,dev,mcp]"
+
+      # Some backend tests read the built web app.
+      - name: Build frontend
+        run: |
+          cd frontend
+          npm ci
+          npm run build
+
+      - name: Run this shard
+        env:
+          CI: true
+          COVERAGE_FILE: .coverage.shard${{ matrix.shard }}
         run: |
           # Health timing runs in its own job so this suite's load cannot
           # push it over the 0.5s bound.
-          python -m pytest tests/ -v --cov=projectionist --cov-report=term-missing --cov-fail-under=74 -k "not test_health_answers_while_a_slow_library_query_runs"
-          npm run test:e2e
+          python -m pytest $(python scripts/ci-test-shard.py ${{ matrix.shard }} 4) -v \
+            --cov=projectionist --cov-report= --cov-fail-under=0 \
+            -k "not test_health_answers_while_a_slow_library_query_runs"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-shard-${{ matrix.shard }}
+          path: .coverage.shard${{ matrix.shard }}
+          include-hidden-files: true
+          retention-days: 1
+
+  coverage:
+    name: Backend coverage (74% floor)
+    needs: backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install Python package
+        run: pip install ".[web,dev,mcp]"
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: coverage-shard-*
+          merge-multiple: true
+
+      - name: Combine and check
+        run: |
+          python -m coverage combine .coverage.shard*
+          python -m coverage report --show-missing --fail-under=74
+
+  # The browser suite, split across two runners by measured time (see
+  # scripts/ci-e2e-durations.json).
+  e2e:
+    name: Browser tests (${{ matrix.shard }}/2)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+
+      - name: Install Python package
+        run: pip install ".[web,dev,mcp]"
+
+      - name: Install and build frontend
+        run: |
+          cd frontend
+          npm ci
+          npm run build
+
+      - name: Install Playwright
+        run: |
+          npm ci
+          # No --with-deps: the runner image already has the libraries Chromium
+          # needs, and the Ubuntu mirror sometimes takes 10+ minutes for them.
+          npx playwright install chromium
+
+      - name: Run this shard
         env:
           CI: true
+        run: npx playwright test $(python scripts/ci-test-shard.py ${{ matrix.shard }} 2 e2e)
 
   # Kept off the full suite on purpose. The assertion stays under 0.5s.
   health-timing:
     name: Health stays under 0.5s
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
@@ -110,7 +300,10 @@ jobs:
 
   # H6: prove the shippable image builds, entrypoint starts, and /api/health answers.
   docker-smoke:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -151,6 +344,11 @@ jobs:
             docker rm -f projectionist-ci-smoke >/dev/null 2>&1 || true
           }
           trap cleanup EXIT
+          if docker inspect projectionist-ci-smoke --format '{{range .Mounts}}{{.Source}} {{.Destination}}{{"\n"}}{{end}}' | grep -q 'docker.sock'; then
+            echo "CI container has a Docker socket mounted"
+            exit 1
+          fi
+          echo "CI container has no Docker socket"
           healthy=""
           for _ in $(seq 1 45); do
             if curl -fsS "http://127.0.0.1:8788/api/health" | grep -q '"status"' \
@@ -190,11 +388,24 @@ jobs:
           fi
           echo "ready reports the missing database"
 
+      - name: Trivy (critical, fixable)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: projectionist:ci-smoke
+          format: table
+          exit-code: "1"
+          severity: CRITICAL
+          ignore-unfixed: true
+          vuln-type: os,library
+
   # Real Chrome playback of generated clips. The job always reports a result.
   # The browser run happens when the pull request touches playback.
   playback-fixtures:
     name: Playback fixtures
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -296,3 +507,37 @@ jobs:
         env:
           CI: true
 
+  # The one check main requires. Skipped jobs pass only for a docs-only change.
+  all-checks:
+    name: All checks passed
+    if: always()
+    needs:
+      - changes
+      - lint
+      - runtime-dependencies
+      - checks
+      - backend
+      - coverage
+      - e2e
+      - health-timing
+      - docker-smoke
+      - playback-fixtures
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check every job's result
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          needs = json.loads(os.environ["NEEDS"])
+          docs_only = needs["changes"]["outputs"].get("code") == "false"
+          ok = {"success", "skipped"} if docs_only else {"success"}
+          bad = {name: job["result"] for name, job in needs.items() if job["result"] not in ok}
+          if needs["changes"]["result"] != "success":
+              bad["changes"] = needs["changes"]["result"]
+          for name, job in needs.items():
+              print(f"{job['result']:10} {name}")
+          raise SystemExit(f"Not green: {bad}" if bad else 0)
+          PY

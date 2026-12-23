@@ -17,7 +17,10 @@ from projectionist.library.continue_watching_progress import (
 )
 from projectionist.library.db import Database
 from projectionist.library.explore_hub import get_explore_hub, invalidate_explore_hub_cache
+from projectionist.library.member_progress import record_progress
 from projectionist.library.playback import update_local_view_offset
+
+MEMBER = "member-a"
 
 
 class ContinueWatchingAfterPlayTests(unittest.TestCase):
@@ -57,14 +60,15 @@ class ContinueWatchingAfterPlayTests(unittest.TestCase):
                 }
             )
             settings = Settings()
-            previous = get_explore_hub(db, settings, rail_limit=8, bypass_cache=True)
+            record_progress(db, MEMBER, "cw-movie", 60_000, 6_000_000)
+            previous = get_explore_hub(db, settings, user_id=MEMBER, rail_limit=8, bypass_cache=True)
             previous_rail = previous["rails"]["continue_watching"]
             self.assertEqual(previous_rail["items"][0]["view_offset_ms"], 60_000)
             self.assertFalse(previous["warming"])
 
-            update_local_view_offset(db, "cw-movie", 1_800_000, 6_000_000)
+            update_local_view_offset(db, "cw-movie", 1_800_000, 6_000_000, user_id=MEMBER)
 
-            current = get_explore_hub(db, settings, rail_limit=8)
+            current = get_explore_hub(db, settings, user_id=MEMBER, rail_limit=8)
             rail = current["rails"]["continue_watching"]
             self.assertTrue(current["cached"])
             self.assertFalse(current["warming"])
@@ -108,13 +112,14 @@ class ContinueWatchingAfterPlayTests(unittest.TestCase):
             settings = Settings(plex_url="http://plex.test:32400", plex_token="token")
             from unittest.mock import patch
 
-            with patch.object(explore_hub, "PlexClient", StaleOnDeck):
-                previous = get_explore_hub(db, settings, rail_limit=8, bypass_cache=True)
-                self.assertEqual(previous["rails"]["continue_watching"]["source"], "plex_on_deck")
+            # StaleOnDeck stands for the member's own Plex account.
+            with patch.object(explore_hub, "member_plex_client", lambda *_a, **_k: StaleOnDeck()):
+                previous = get_explore_hub(db, settings, user_id=MEMBER, rail_limit=8, bypass_cache=True)
+                self.assertEqual(previous["rails"]["continue_watching"]["source"], "member_and_plex_account")
                 self.assertEqual(previous["rails"]["continue_watching"]["items"][0]["view_offset_ms"], 60_000)
 
-                update_local_view_offset(db, "cw-movie", 1_800_000, 6_000_000)
-                painted = get_explore_hub(db, settings, rail_limit=8)
+                update_local_view_offset(db, "cw-movie", 1_800_000, 6_000_000, user_id=MEMBER)
+                painted = get_explore_hub(db, settings, user_id=MEMBER, rail_limit=8)
                 self.assertEqual(painted["rails"]["continue_watching"]["items"][0]["view_offset_ms"], 1_800_000)
                 self.assertNotEqual(
                     painted["rails"]["continue_watching"]["items"][0]["view_offset_ms"],
@@ -122,7 +127,7 @@ class ContinueWatchingAfterPlayTests(unittest.TestCase):
                 )
                 self.assertFalse(painted["warming"])
 
-                cache_key = "youth=0|uid=|limit=8"
+                cache_key = f"youth=0|uid={MEMBER}|limit=8"
                 explore_hub._refresh_continue_watching_cache(
                     cache_key,
                     db,
@@ -130,8 +135,8 @@ class ContinueWatchingAfterPlayTests(unittest.TestCase):
                 )
 
             clear_continue_watching_progress_notes()
-            self.assertEqual(notes_for_db(db), [])
-            stored = get_explore_hub(db, settings, rail_limit=8)
+            self.assertEqual(notes_for_db(db, MEMBER), [])
+            stored = get_explore_hub(db, settings, user_id=MEMBER, rail_limit=8)
             self.assertEqual(stored["rails"]["continue_watching"]["items"][0]["view_offset_ms"], 1_800_000)
             self.assertNotEqual(stored["rails"]["continue_watching"], previous["rails"]["continue_watching"])
             self.assertFalse(stored["warming"])
@@ -191,9 +196,9 @@ class ContinueWatchingAfterPlayTests(unittest.TestCase):
                 ],
                 "total": 1,
             }
-            note_playback_progress(db, "am-s1e1", 0, 1_800_000, finished=True)
-            note_playback_progress(db, "am-s1e2", 36_000, 1_800_000, finished=False)
-            rail = apply_known_continue_watching(db, on_deck)
+            note_playback_progress(db, "am-s1e1", 0, 1_800_000, finished=True, user_id=MEMBER)
+            note_playback_progress(db, "am-s1e2", 36_000, 1_800_000, finished=False, user_id=MEMBER)
+            rail = apply_known_continue_watching(db, on_deck, user_id=MEMBER)
             self.assertEqual(len(rail["items"]), 1)
             self.assertEqual(rail["items"][0]["title"], "The Armstrong & Miller Show")
             self.assertEqual(rail["items"][0]["rating_key"], "show-am")
@@ -247,8 +252,8 @@ class ContinueWatchingAfterPlayTests(unittest.TestCase):
                 ],
                 "total": 1,
             }
-            note_playback_progress(db, "am-s1e1", 0, 1_800_000, finished=True)
-            rail = apply_known_continue_watching(db, on_deck)
+            note_playback_progress(db, "am-s1e1", 0, 1_800_000, finished=True, user_id=MEMBER)
+            rail = apply_known_continue_watching(db, on_deck, user_id=MEMBER)
             self.assertEqual(len(rail["items"]), 1)
             self.assertEqual(rail["items"][0]["play_rating_key"], "am-s1e2")
 

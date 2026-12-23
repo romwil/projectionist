@@ -46,6 +46,17 @@ class WatchlistToolsMixin:
         except ValueError as error:
             return json.dumps({"error": str(error)})
         push = push_pin_to_plex(self.db, self.settings, pin, user_id=self.user_id)
+        self.record_action_result(
+            action_type="add_to_watchlist",
+            status="ok",
+            label=f"Added {title} to Watchlist",
+            target={
+                "type": "watchlist",
+                "id": str(pin["id"]),
+                "label": "Open list",
+                "url": "/lists?tab=watchlist",
+            },
+        )
         return json.dumps({"pin": pin, "plex_push": push})
 
     async def _tool_remove_from_watchlist(self, args: Mapping[str, Any]) -> str:
@@ -80,6 +91,18 @@ class WatchlistToolsMixin:
             return json.dumps({"error": "Watchlist pin not found"})
         removed = self.db.delete_watchlist_pin(str(pin["id"]), user_id=user_id)
         plex = remove_pin_from_plex(self.db, self.settings, pin, user_id=self.user_id)
+        if removed:
+            self.record_action_result(
+                action_type="remove_from_watchlist",
+                status="ok",
+                label=f"Removed {pin.get('title') or 'title'} from Watchlist",
+                target={
+                    "type": "watchlist",
+                    "id": str(pin["id"]),
+                    "label": "Open list",
+                    "url": "/lists?tab=watchlist",
+                },
+            )
         return json.dumps({"removed": bool(removed), "plex_remove": plex, "pin": pin})
 
     async def _tool_curate_watchlist(self, args: Mapping[str, Any]) -> str:

@@ -32,11 +32,8 @@ test("named member headline and home chip", () => {
   assert.equal(whisperWhy({ why: "Will, after Heat this one keeps that same mood." }).includes("Will"), true);
 });
 
-test("chat home opens the dedicated whisper route", () => {
-  const workspaceJsx = readFileSync(new URL("../components/ChatWorkspace.tsx", import.meta.url), "utf8");
+test("dedicated whisper route stays registered", () => {
   const routesJsx = readFileSync(new URL("../AppRoutes.tsx", import.meta.url), "utf8");
-  assert.match(workspaceJsx, /WhisperInboxLink/);
-  assert.match(workspaceJsx, /<WhisperInboxLink/);
   assert.match(routesJsx, /path="\/whisper"/);
   assert.equal(WHISPER_PATH, "/whisper");
 });

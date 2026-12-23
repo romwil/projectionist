@@ -17,7 +17,6 @@ import {
   pickResumeThread,
   resumeChipFromThread,
 } from "./chatLayout.ts";
-import { readAllStyles } from "./readStyles.mjs";
 
 describe("chatLayout containment", () => {
   it("exposes stable class names for the transcript shell", () => {
@@ -52,43 +51,7 @@ describe("chatLayout containment", () => {
   });
 });
 
-describe("new reply chip placement", () => {
-  const styles = readAllStyles();
-
-  it("does not use sticky positioning that would overlay transcript bubbles", () => {
-    const chipBlock = styles.match(/\.new-reply-chip\s*\{[^}]*\}/s)?.[0] || "";
-    assert.match(chipBlock, /flex-shrink:\s*0/);
-    assert.match(chipBlock, /align-self:\s*center/);
-    assert.doesNotMatch(chipBlock, /position:\s*sticky/);
-    assert.doesNotMatch(styles, /\.chat-scroll-region[^{]*\{[^}]*\.new-reply-chip/s);
-  });
-
-  it("workspace-main is the flex column that owns transcript, chip, and composer", () => {
-    const block = styles.match(/\.workspace-main\s*\{[^}]*\}/s)?.[0] || "";
-    assert.match(block, /display:\s*flex/);
-    assert.match(block, /flex-direction:\s*column/);
-  });
-
-  it("renders as a sibling between the scroll region and the composer", () => {
-    const appJsx = readFileSync(new URL("../components/ChatWorkspace.tsx", import.meta.url), "utf8");
-    const workspace = appJsx.match(/<main className="workspace-main"[^>]*>[\s\S]*?<\/main>/)?.[0] || "";
-    assert.match(workspace, /<NewReplyChip\b/);
-
-    const scrollOpenAt = workspace.indexOf(`<div className="${CHAT_SCROLL_REGION_CLASS}"`);
-    const chipAt = workspace.indexOf("<NewReplyChip");
-    const composerAt = workspace.search(/className="composer[\s"]/);
-    assert.ok(scrollOpenAt >= 0, "chat-scroll-region opens in workspace-main");
-    assert.ok(chipAt > scrollOpenAt, "chip follows the transcript");
-    assert.ok(composerAt > chipAt, "chip precedes the composer");
-
-    const betweenScrollAndChip = workspace.slice(scrollOpenAt, chipAt);
-    const opens = (betweenScrollAndChip.match(/<div\b/g) || []).length;
-    const closes = (betweenScrollAndChip.match(/<\/div>/g) || []).length;
-    assert.equal(opens, closes, "chat-scroll-region is closed before NewReplyChip");
-  });
-});
-
-describe("1.36.5 whisper/tonight chat home", () => {
+describe("phone play viewports and saved library links", () => {
   it("treats phone portrait and landscape as phone Play viewports", () => {
     assert.equal(PHONE_PLAY_MAX_WIDTH, 390);
     assert.equal(PHONE_PLAY_MAX_SHORT_EDGE, 500);
@@ -138,34 +101,10 @@ describe("1.36.5 whisper/tonight chat home", () => {
     );
   });
 
-  it("saves to the holdable shelf without a prompt H1 and shows resume + shelf on chat home", () => {
-    const appJsx = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-    const chatSessionJs = readFileSync(new URL("../hooks/useChatSession.ts", import.meta.url), "utf8");
-    const workspaceJsx = readFileSync(new URL("../components/ChatWorkspace.tsx", import.meta.url), "utf8");
+  it("links saved library pages into /chat?saved_library=", () => {
     const libraryJsx = readFileSync(new URL("../pages/LibraryPage.tsx", import.meta.url), "utf8");
-    assert.doesNotMatch(appJsx, /window\.prompt\(/);
-    assert.doesNotMatch(workspaceJsx, /window\.prompt\(/);
-    assert.match(workspaceJsx, /data-testid="holdable-shelf"/);
-    assert.match(workspaceJsx, /savedLibraryChatHref\(page\.id\)/);
     assert.match(savedLibraryChatHref("sunday-stack"), /\/chat\?saved_library=/);
-    assert.doesNotMatch(workspaceJsx, /\/\?saved_library=/);
     assert.doesNotMatch(libraryJsx, /\/\?saved_library=/);
     assert.match(libraryJsx, /savedLibraryChatHref\(/);
-    assert.match(appJsx, /resumeChipFromThread/);
-    assert.match(chatSessionJs, /refreshSavedShelf/);
-    assert.match(chatSessionJs, /savedLibraryStartedRef\.current = false/);
-    assert.match(appJsx, /arrServiceConnected/);
-  });
-
-  it("pins the composer at 390 so Play cannot push it off the phone fold", () => {
-    const styles = readAllStyles();
-    assert.match(
-      styles,
-      /@media \(max-width: 390px\)[\s\S]*?\.composer[\s\S]*?position:\s*sticky/s,
-    );
-    assert.match(
-      styles,
-      /@media \(max-width: 390px\)[\s\S]*?\.composer[\s\S]*?margin-top:\s*auto/s,
-    );
   });
 });

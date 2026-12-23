@@ -3,6 +3,7 @@ import Hls from "hls.js";
 import type { ErrorData } from "hls.js";
 import { LIVE_STALL_ESCALATE_MS, LIVE_STALL_NOTICE_MS } from "../../lib/liveChannels.js";
 import { FOCUSABLE_SELECTOR } from "../../lib/focusContract";
+import { isEditableShortcutTarget } from "../../lib/shortcutsKeymap";
 import BufferingIndicator from "./BufferingIndicator";
 import TuningInterstitial from "./TuningInterstitial";
 import {
@@ -119,6 +120,8 @@ export type TheaterPlayerProps = {
   holdToDoubleSpeed?: boolean;
   /** Library Play: hide the blurred poster border and use a black letterbox. */
   blackFrame?: boolean;
+  /** External mute (Guide-from-Watch preview). Does not remount the video. */
+  muted?: boolean;
   /** Library Play only: delayed buffering OSD. Live has its own chips. */
   bufferingEnabled?: boolean;
   /** Load the playlist without starting playback. The preroll is still on screen. */
@@ -139,6 +142,12 @@ export type TheaterPlayerProps = {
   onHlsError?: (data: ErrorData, ctx: TheaterHlsErrorContext) => boolean | void;
   /** Engine playlist WebVTT. Live and the Plex path keep their own overlay. */
   playlistSubtitles?: boolean;
+  /**
+   * Where a new `src` starts, in seconds (engine sessions). Without it an
+   * EVENT playlist starts at its live edge. A recovery remount keeps the
+   * current playhead instead.
+   */
+  startPositionSec?: number;
   onManifestParsed?: (hls: Hls) => void;
   onSubtitleTracks?: (hls: Hls) => void;
   onAttachApi?: (api: TheaterAttachApi | null) => void;
@@ -217,6 +226,7 @@ export default function TheaterPlayer({
   holdToDoubleSpeed = false,
   /** Library Play: hide the blurred poster border and use a black letterbox. */
   blackFrame = false,
+  muted = false,
   /** Library Play only: delayed buffering OSD. Live has its own chips. */
   bufferingEnabled = false,
   deferPlay = false,
@@ -235,6 +245,7 @@ export default function TheaterPlayer({
    */
   onHlsError,
   playlistSubtitles = false,
+  startPositionSec,
   onManifestParsed,
   onSubtitleTracks,
   onAttachApi,
@@ -269,6 +280,7 @@ export default function TheaterPlayer({
   const holdToDoubleSpeedRef = useRef(holdToDoubleSpeed);
   const bufferingEnabledRef = useRef(bufferingEnabled);
   const deferPlayRef = useRef(deferPlay);
+  const startPositionRef = useRef(startPositionSec);
   const playMediaRef = useRef(playMedia);
   const onHlsErrorRef = useRef(onHlsError);
   const onManifestParsedRef = useRef(onManifestParsed);
@@ -296,6 +308,7 @@ export default function TheaterPlayer({
     holdToDoubleSpeedRef.current = holdToDoubleSpeed;
     bufferingEnabledRef.current = bufferingEnabled;
     deferPlayRef.current = deferPlay;
+    startPositionRef.current = startPositionSec;
     playMediaRef.current = playMedia;
     onHlsErrorRef.current = onHlsError;
     onManifestParsedRef.current = onManifestParsed;
@@ -461,6 +474,12 @@ export default function TheaterPlayer({
   });
 
   useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.muted = Boolean(muted);
+  }, [muted]);
+
+  useEffect(() => {
     bumpOsd();
     return () => {
       if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
@@ -474,8 +493,10 @@ export default function TheaterPlayer({
     if (!video || !src) return undefined;
 
     let destroyed = false;
+    let hlsAttached = false;
     let attachTimer: ReturnType<typeof setTimeout> | null = null;
     let stallTimer: ReturnType<typeof setTimeout> | null = null;
+    let cleanupNativeHls: (() => void) | null = null;
     ignoreMediaPauseRef.current = true;
     onStatusRef.current?.("loading");
 
@@ -541,8 +562,14 @@ export default function TheaterPlayer({
         hlsRef.current.destroy();
         hlsRef.current = null;
       }
+      // First attach of this src: the caller's start. A recovery remount: stay put.
+      const startPositionSec =
+        hlsAttached && video.currentTime > 0 ? video.currentTime : startPositionRef.current;
+      hlsAttached = true;
       const hls = new Hls(
-        theaterHlsConfig({ engine: playlistSubtitles }) as ConstructorParameters<typeof Hls>[0],
+        theaterHlsConfig({ engine: playlistSubtitles, startPositionSec }) as ConstructorParameters<
+          typeof Hls
+        >[0],
       );
       hlsRef.current = hls;
       onHlsRefRef.current?.(hls);
@@ -565,7 +592,8 @@ export default function TheaterPlayer({
         if (handled) return;
         if (!data.fatal) return;
         if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-          hls.startLoad();
+          const resumeAt = Number.isFinite(video.currentTime) && video.currentTime > 0 ? video.currentTime : undefined;
+          hls.startLoad(resumeAt);
           return;
         }
         if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
@@ -625,13 +653,44 @@ export default function TheaterPlayer({
       attachHls();
     } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
       ignoreMediaPauseRef.current = true;
-      video.src = src;
-      video.addEventListener("loadedmetadata", () => {
+      const onNativeFirstPlaying = () => {
+        video.removeEventListener("playing", onNativeFirstPlaying);
+        if (destroyed) return;
+        const start = Number(startPositionRef.current);
+        if (startPositionRef.current != null && Number.isFinite(start) && start >= 0) {
+          if (video.currentTime - start > 1.5) {
+            try {
+              video.currentTime = start;
+            } catch {
+              // Best-effort clamp if Safari still refuses to seek.
+            }
+          }
+        }
+      };
+      const onNativeLoadedMetadata = () => {
         if (!destroyed) {
+          // Native HLS (Safari) has no startPosition: seek before playing.
+          const start = Number(startPositionRef.current);
+          if (startPositionRef.current != null && Number.isFinite(start) && start >= 0) {
+            if (Math.abs(video.currentTime - start) > 1.5) {
+              try {
+                video.currentTime = start;
+              } catch {
+                // Seeking may be refused until the first segment is in.
+              }
+            }
+          }
           muteNativeSubs();
           startAutoplay();
         }
-      });
+      };
+      video.addEventListener("loadedmetadata", onNativeLoadedMetadata);
+      video.addEventListener("playing", onNativeFirstPlaying);
+      cleanupNativeHls = () => {
+        video.removeEventListener("loadedmetadata", onNativeLoadedMetadata);
+        video.removeEventListener("playing", onNativeFirstPlaying);
+      };
+      video.src = src;
     } else {
       onStatusRef.current?.("error");
     }
@@ -647,6 +706,7 @@ export default function TheaterPlayer({
       ignoreMediaPauseRef.current = true;
       if (attachTimer != null) window.clearTimeout(attachTimer);
       if (stallTimer != null) window.clearTimeout(stallTimer);
+      cleanupNativeHls?.();
       onAttachApiRef.current?.(null);
       video.textTracks?.removeEventListener?.("addtrack", muteNativeSubs);
       if (hlsRef.current) {
@@ -750,6 +810,7 @@ export default function TheaterPlayer({
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (isEditableShortcutTarget(event.target)) return;
     const key = event.key;
     if (key === "f" || key === "F") {
       event.preventDefault();
@@ -859,7 +920,7 @@ export default function TheaterPlayer({
         className="live-player-video theater-player-video"
         playsInline
         autoPlay
-        muted={false}
+        muted={muted}
         controls={false}
         hidden={!showVideo}
         data-testid={videoTestId}

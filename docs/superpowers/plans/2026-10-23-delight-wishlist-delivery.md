@@ -1,11 +1,11 @@
 # Delight wishlist delivery (from BA briefs)
 
 **Date:** 2026-10-23  
-**Status:** Delivery series on Automat **1.37.60**. Docs-only briefs already live in [DELIGHT-WISHLIST.md](../../DELIGHT-WISHLIST.md). Do not Hub / Automat until asked.
+**Status:** Delivery series on the maintainer host **1.37.60**. Docs-only briefs already live in [DELIGHT-WISHLIST.md](../../DELIGHT-WISHLIST.md). Do not Hub / the maintainer host until asked.
 
 **Source of briefs:** [docs/DELIGHT-WISHLIST.md](../../DELIGHT-WISHLIST.md). This plan **does not invent product** — each patch maps 1:1 to brief IDs. Keep that file as the brief; do not turn it back into slogans.
 
-**Baseline:** Automat **1.37.60** already live (For you junk-copy refuse + iPad 2× selection).
+**Baseline:** the maintainer host **1.37.60** already live (For you junk-copy refuse + iPad 2× selection).
 
 Hard non-goals stay locked: no Tunarr, no HDHomeRun, no IdleScheduler rewrite, no Postgres, no “on Netflix,” no 2× on Live, no gift queue / trust diary. Spikes **RS-01–05** are not ship gates.
 
@@ -103,8 +103,8 @@ Worktrees per patch. Tests at the brief Success lines. Version lockstep via `./s
 - Merge PR #151; point PRODUCT “next delight” at the BA file + this delivery plan, not Phase 6.
 - Wishlist baseline is **1.37.60 shipped**.
 - Each patch: unit tests at Success lines; MCP tests for TN-01/LIB-02/OP-01/LP-02/NW-01; no Tunarr resurrection (RA-01).
-- Interactive UI QA on `:8792` only if a patch changes Explore/Play/Live chrome. SSH Automat via `automat-tailscale` when remote.
+- Interactive UI QA on `:8792` only if a patch changes Explore/Play/Live chrome. SSH the maintainer host via its Tailscale alias when remote.
 
 ## Ship order when asked
 
-Hub-first: merge → `./scripts/patch-release.sh` → `./scripts/docker-release.sh X.Y.Z` → `ssh automat-tailscale 'cd /mnt/user/appdata/projectionist && ./rollout.sh X.Y.Z'` → `curl -s http://10.10.1.202:8788/api/health`. Never stop `:8790`. Docs-only #151 does not need a Hub pull by itself.
+Hub-first: merge → `./scripts/patch-release.sh` → `./scripts/docker-release.sh X.Y.Z` → `ssh "$PROJECTIONIST_DEPLOY_HOST" 'cd /mnt/user/appdata/projectionist && ./rollout.sh X.Y.Z'` → `curl -s http://<host>:8788/api/health`. Never stop `:8790`. Docs-only #151 does not need a Hub pull by itself.

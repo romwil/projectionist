@@ -12,6 +12,12 @@ from projectionist.config_store import Settings
 from projectionist.digest.service import build_weekly_digest
 from projectionist.library.db import Database
 from projectionist.library.feeds import feed_recently_added
+from projectionist.mail.kit.build import (
+    member_letter_email,
+    monthly_curation_email,
+    visible_continue_rows,
+    youth_item_visible,
+)
 from projectionist.notifications.recommendation_reasons import (
     library_row_for_ref,
     specific_bridge,
@@ -20,8 +26,8 @@ from projectionist.notifications.recommendation_reasons import (
 )
 from projectionist.notifications.good_news import persona_from_db
 from projectionist.notifications.service import deliver_notification
-from projectionist.persona.display import curator_display_name
-from projectionist.youth.rating_gate import youth_visible_rows
+from projectionist.persona.display import GENERIC_CURATOR_NAME, curator_display_name, voice_label
+from projectionist.youth.rating_gate import youth_gate_active, youth_visible_rows
 
 logger = logging.getLogger(__name__)
 
@@ -29,8 +35,8 @@ logger = logging.getLogger(__name__)
 DIGEST_PICK_CAP = 8
 
 
-def _persona_voice_line(db: Database, *, for_guest: bool = False) -> str:
-    """Short voice line from the default (or guest-oriented) persona."""
+def _household_voice(db: Database, *, for_guest: bool = False) -> Optional[Dict[str, Any]]:
+    """The household default voice (or the guest-oriented one for guests)."""
     try:
         personas = db.list_persona_templates()
     except Exception:  # noqa: BLE001
@@ -45,14 +51,77 @@ def _persona_voice_line(db: Database, *, for_guest: bool = False) -> str:
         name = str(persona.get("name") or "").lower()
         if "guest" in name or "host" in name or "concierge" in name:
             guest = persona
-    chosen = guest if for_guest and guest else default or (personas[0] if personas else None)
-    if not chosen:
+    return guest if for_guest and guest else default or (personas[0] if personas else None)
+
+
+def _member_voice(db: Database, user: Optional[Mapping[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The member's own chosen voice (``users.default_persona_id``), when set and readable."""
+    user_id = str((user or {}).get("id") or "").strip()
+    persona_id = str((user or {}).get("default_persona_id") or "").strip()
+    if not persona_id and user_id:
+        try:
+            persona_id = str(db.get_user_default_persona_id(user_id) or "").strip()
+        except Exception:  # noqa: BLE001
+            persona_id = ""
+    if not persona_id:
+        return None
+    try:
+        persona = db.get_persona_template(persona_id)
+    except Exception:  # noqa: BLE001
+        return None
+    return persona if isinstance(persona, dict) else None
+
+
+def member_curator(
+    db: Database,
+    user: Optional[Mapping[str, Any]] = None,
+    *,
+    for_guest: bool = False,
+) -> Dict[str, Any]:
+    """Who speaks to this member: their own voice, else the household's.
+
+    A member who picked their own voice hears that voice by its picker label.
+    Otherwise the household rule applies (the owner's curator name, else the
+    default voice, else "Your curator").
+    """
+    own = _member_voice(db, user)
+    household = _household_voice(db, for_guest=for_guest)
+    if own is not None and household is not None and own.get("id") == household.get("id"):
+        own = None  # The household voice keeps the household name (the owner's curator name).
+    if own is not None:
+        name = voice_label(own) or GENERIC_CURATOR_NAME
+        voice: Optional[Dict[str, Any]] = own
+    else:
+        voice = household
+        name = curator_display_name(persona_from_db(db)[0], voice)
+    tagline = str((voice or {}).get("tagline") or (voice or {}).get("description") or "").strip()
+    return {"name": name, "tagline": tagline, "voice": voice}
+
+
+def _persona_voice_line(
+    db: Database,
+    *,
+    for_guest: bool = False,
+    user: Optional[Mapping[str, Any]] = None,
+) -> str:
+    """Short voice line from the member's curator (their own voice, else the household's)."""
+    curator = member_curator(db, user, for_guest=for_guest)
+    if curator["voice"] is None:
         return "Your curator picked a few for you this week."
-    name = curator_display_name(persona_from_db(db)[0], chosen)
-    tagline = str(chosen.get("tagline") or chosen.get("description") or "").strip()
-    if tagline:
-        return f"{name} here — {tagline}"
-    return f"{name} picked a few for you this week."
+    if curator["tagline"]:
+        return f"{curator['name']} here — {curator['tagline']}"
+    return f"{curator['name']} picked a few for you this week."
+
+
+def _pick_line(item: Mapping[str, Any]) -> str:
+    """One pick in the letter body: its title (and year) next to its reason."""
+    title = str(item.get("title") or "").strip() or "Untitled"
+    year = item.get("year")
+    try:
+        label = f"{title} ({int(year)})" if year else title
+    except (TypeError, ValueError):
+        label = title
+    return f"{label}: {item['why']}"
 
 
 QUIET_WEEK_LINE = (
@@ -180,7 +249,7 @@ def build_member_newsletter(
     preferred = str(user.get("preferred_name") or user.get("display_name") or "there").strip()
     role = str(user.get("role") or "member")
     for_guest = role == "guest"
-    voice = _persona_voice_line(db, for_guest=for_guest)
+    voice = _persona_voice_line(db, for_guest=for_guest, user=user)
     new_block = digest.get("new_this_week") or {}
     titles = list(new_block.get("titles") or [])
     watched = youth_visible_rows(
@@ -248,12 +317,25 @@ def build_member_newsletter(
             break
     picks = structured_digest_picks(linked)
     if linked:
-        reason_block = "\n".join(str(item["why"]) for item in linked)
+        reason_block = "\n".join(_pick_line(item) for item in linked)
     else:
         reason_block = QUIET_WEEK_LINE
     subject = f"This week for you, {preferred}"
     message = f"Hi {preferred},\n\n{voice}\n\n{reason_block}"
     body = f"{message}\n\n{NEWSLETTER_FOOTER}\n"
+    if youth_gate_active(user):
+        visible_new_titles: List[Dict[str, Any]] = []
+        for item in titles:
+            if not isinstance(item, dict):
+                continue
+            row = library_row_for_ref(db, item)
+            if row is None or not youth_visible_rows([row], user=user, settings=settings):
+                continue
+            visible_new_titles.append(item)
+        new_count = len(visible_new_titles)
+    else:
+        visible_new_titles = [t for t in titles if isinstance(t, dict)]
+        new_count = int(new_block.get("count") or len(visible_new_titles))
     return {
         "quiet": not linked,
         "subject": subject,
@@ -263,7 +345,28 @@ def build_member_newsletter(
         "title": subject,
         "blurb": reason_block.split("\n", 1)[0],
         "picks": picks,
+        # The kit letter is built from these (lazily, only when the member is emailed).
+        "linked": linked,
+        "new_titles": visible_new_titles,
+        "new_count": new_count,
     }
+
+
+def member_letter_has_content(
+    db: Database,
+    user: Mapping[str, Any],
+    content: Mapping[str, Any],
+    *,
+    settings: Optional[Settings] = None,
+) -> bool:
+    """A quiet week still sends when there is something to pick up or something new."""
+    for item in content.get("linked") or ():
+        if isinstance(item, Mapping) and youth_item_visible(db, settings, user, item):
+            return True
+    for item in content.get("new_titles") or ():
+        if isinstance(item, Mapping) and youth_item_visible(db, settings, user, item):
+            return True
+    return bool(visible_continue_rows(db, settings, user, limit=1))
 
 
 def deliver_weekly_newsletters(
@@ -313,10 +416,22 @@ def deliver_weekly_newsletters(
             skipped_opt_out += 1
             continue
         content = build_member_newsletter(db, settings, user=user, now=now)
-        if content.get("quiet"):
-            # The quiet-week line is for the owner preview; a "nothing for you" note teaches members to ignore the inbox.
+        if not member_letter_has_content(db, user, content, settings=settings):
+            # Nothing to say at all (no picks, nothing to pick up, nothing new): send nothing.
             skipped_empty += 1
             continue
+
+        def render_letter(user=user, content=content) -> Any:
+            return member_letter_email(
+                db,
+                settings,
+                user,
+                linked=content.get("linked") or [],
+                new_titles=content.get("new_titles") or [],
+                new_count=int(content.get("new_count") or 0),
+                now=now,
+            )
+
         result = deliver_notification(
             db,
             settings,
@@ -332,6 +447,7 @@ def deliver_weekly_newsletters(
             related_id=f"weekly-{int((now or time.time()) // (7 * 86400))}",
             email_subject=content["subject"],
             outbound_body=content["outbound_body"],
+            render=render_letter,
         )
         if result.get("notification"):
             delivered += 1
@@ -410,6 +526,9 @@ def build_owner_monthly_curation(
         "title": subject,
         "blurb": blurb,
         "picks": picks,
+        "month_label": month_label,
+        "list_count": list_count,
+        "arrivals": titles,
     }
 
 
@@ -444,6 +563,14 @@ def deliver_owner_monthly_curation(
             },
             related_id=f"monthly-owner-{bucket}",
             email_subject=content["subject"],
+            render=lambda owner=owner: monthly_curation_email(
+                db,
+                settings,
+                owner,
+                month_label=content["month_label"],
+                titles=content["arrivals"],
+                list_count=content["list_count"],
+            ),
         )
         if result.get("notification"):
             delivered += 1

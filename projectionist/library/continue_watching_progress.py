@@ -20,8 +20,8 @@ logger = logging.getLogger(__name__)
 PROGRESS_NOTE_TTL_SECONDS = 15 * 60.0
 
 _LOCK = threading.Lock()
-# (db path, rating key) -> note
-_NOTES: Dict[tuple[str, str], Dict[str, Any]] = {}
+# (db path, member id, rating key) -> note. Notes are per member, never shared.
+_NOTES: Dict[tuple[str, str, str], Dict[str, Any]] = {}
 _REFRESHERS: list[Callable[[Any], None]] = []
 _CANDIDATES: list[Callable[[str], None]] = []
 
@@ -49,8 +49,8 @@ def _db_path(db: Any) -> str:
     return str(path or id(db))
 
 
-def _note_key(db: Any, rating_key: str) -> tuple[str, str]:
-    return (_db_path(db), str(rating_key or "").strip())
+def _note_key(db: Any, user_id: str, rating_key: str) -> tuple[str, str, str]:
+    return (_db_path(db), str(user_id or "").strip(), str(rating_key or "").strip())
 
 
 def note_playback_progress(
@@ -60,10 +60,12 @@ def note_playback_progress(
     duration_ms: int = 0,
     *,
     finished: bool = False,
+    user_id: Optional[str] = None,
 ) -> None:
-    """Remember progress this process just wrote and refresh Continue Watching."""
+    """Remember progress this member just made and refresh Continue Watching."""
     key = str(rating_key or "").strip()
-    if not key or db is None:
+    uid = str(user_id or "").strip()
+    if not key or db is None or not uid:
         return
     show_key = _show_rating_key_for(db, key)
     note = {
@@ -80,11 +82,11 @@ def note_playback_progress(
             stale = [
                 stored
                 for stored, existing in _NOTES.items()
-                if stored[0] == path and str(existing.get("show_rating_key") or "") == show_key
+                if stored[0] == path and stored[1] == uid and str(existing.get("show_rating_key") or "") == show_key
             ]
             for stored in stale:
                 _NOTES.pop(stored, None)
-        _NOTES[_note_key(db, key)] = note
+        _NOTES[_note_key(db, uid, key)] = note
         _drop_expired_locked()
     for callback in list(_REFRESHERS):
         try:
@@ -109,12 +111,20 @@ def _drop_expired_locked(now: Optional[float] = None) -> None:
         _NOTES.pop(key, None)
 
 
-def notes_for_db(db: Any) -> list[Dict[str, Any]]:
+def notes_for_db(db: Any, user_id: Optional[str] = None) -> list[Dict[str, Any]]:
+    """This member's recent progress notes (none without a member)."""
     path = _db_path(db)
+    uid = str(user_id or "").strip()
+    if not uid:
+        return []
     now = time.time()
     with _LOCK:
         _drop_expired_locked(now)
-        return [dict(note) for (note_path, _key), note in _NOTES.items() if note_path == path]
+        return [
+            dict(note)
+            for (note_path, note_user, _key), note in _NOTES.items()
+            if note_path == path and note_user == uid
+        ]
 
 
 def _item_matches(item: Dict[str, Any], rating_key: str, *, show_rating_key: str = "") -> bool:
@@ -229,11 +239,11 @@ def _card_for_note(db: Any, note: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     return _feed_item(row, **extra)
 
 
-def apply_known_continue_watching(db: Any, rail: Dict[str, Any]) -> Dict[str, Any]:
-    """Return ``rail`` with in-app progress merged over a Plex or local snapshot."""
+def apply_known_continue_watching(db: Any, rail: Dict[str, Any], *, user_id: Optional[str] = None) -> Dict[str, Any]:
+    """Return ``rail`` with this member's in-app progress merged over a snapshot."""
     if not isinstance(rail, dict):
         return rail
-    notes = sorted(notes_for_db(db), key=lambda note: float(note.get("noted_at") or 0))
+    notes = sorted(notes_for_db(db, user_id), key=lambda note: float(note.get("noted_at") or 0))
     had_notes = bool(notes)
     items = [dict(item) for item in (rail.get("items") or []) if isinstance(item, dict)]
     for note in notes:

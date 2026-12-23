@@ -163,7 +163,7 @@ class AudioTranscodeTests(unittest.TestCase):
                 seen["cmd"] = list(cmd)
                 Path(cwd, "stream.m3u8").write_text("#EXTM3U\n#EXT-X-ENDLIST\n", encoding="utf-8")
 
-            session = self._open(asset, chrome, runner, title="30 Days of Night")
+            session = self._open(asset, chrome, runner, title="Example Stall Film")
             args = _ffmpeg_args(list(seen["cmd"]))
             playlist = args[args.index("-hls_playlist_type") + 1]
             self.assertEqual(playlist, "event")
@@ -212,7 +212,7 @@ class AudioTranscodeTests(unittest.TestCase):
             media = Path(tmp) / "film.mkv"
             media.write_bytes(b"mkv")
             asset = _asset("hevc", "dts", level="186", bit_depth=10)
-            asset.rating_key = "134335"
+            asset.rating_key = "900002"
             asset.local_path = str(media)
             seen: dict[str, object] = {}
 
@@ -220,7 +220,7 @@ class AudioTranscodeTests(unittest.TestCase):
                 seen["cmd"] = list(cmd)
                 Path(cwd, "stream.m3u8").write_text("#EXTM3U\n#EXT-X-ENDLIST\n", encoding="utf-8")
 
-            session = self._open(asset, SAFARI, runner, title="Mulholland Drive")
+            session = self._open(asset, SAFARI, runner, title="Example HEVC Film")
             joined = " ".join(_ffmpeg_args(list(seen["cmd"])))
             self.assertEqual(session.plan, "try")
             self.assertTrue(session.playable)
@@ -233,7 +233,7 @@ class AudioTranscodeTests(unittest.TestCase):
 
             record_first_frame(
                 Path(tmp),
-                rating_key="134335",
+                rating_key="900002",
                 profile_id=SAFARI.id,
                 arrived=False,
             )
@@ -242,7 +242,7 @@ class AudioTranscodeTests(unittest.TestCase):
                 del cmd, cwd
                 raise AssertionError("a remembered miss must not start another audio transcode")
 
-            again = self._open(asset, SAFARI, refused, title="Mulholland Drive")
+            again = self._open(asset, SAFARI, refused, title="Example HEVC Film")
             self.assertEqual(again.plan, "source-transcode")
             self.assertFalse(again.playable)
             self.assertEqual(again.master_url(), "")
@@ -415,3 +415,82 @@ class AudioTranscodeTests(unittest.TestCase):
             self.assertEqual(inner[inner.index("-c:v") + 1], "copy")
             self.assertNotIn("libx264", inner)
             self.assertTrue(seen.get("terminated"))
+
+    def test_copy_seek_commands_use_noaccurate_seek_for_av_sync(self) -> None:
+        from projectionist.engine.audio import (
+            AudioRendition,
+            audio_rendition_command,
+            audio_transcode_command,
+        )
+        from projectionist.engine.remux import (
+            _parse_framecrc_first_pts,
+            remux_command,
+            video_only_remux_command,
+        )
+
+        media = Path("/movies/film.mkv")
+        # Single-stream remux, video-only remux, and audio-transcode with copied video
+        # must all pair -noaccurate_seek before -ss so video and audio anchor to the same IDR.
+        for cmd in (
+            remux_command("ffmpeg", media, offset_s=1234.5),
+            video_only_remux_command("ffmpeg", media, offset_s=1234.5),
+            audio_transcode_command("ffmpeg", media, "aac", offset_s=1234.5),
+        ):
+            self.assertIn("-noaccurate_seek", cmd)
+            self.assertIn("-ss", cmd)
+            self.assertLess(cmd.index("-noaccurate_seek"), cmd.index("-ss"))
+            self.assertLess(cmd.index("-ss"), cmd.index("-i"))
+
+        # Multi-audio rendition paired with copy-video remux (accurate_seek=False) uses -noaccurate_seek
+        aac_rendition = AudioRendition(
+            track_id="1",
+            index=1,
+            audio_ordinal=0,
+            language="English",
+            language_code="eng",
+            channels=2,
+            channel_layout="stereo",
+            codec="eac3",
+            title="",
+            default=True,
+            needs_transcode=True,
+            output_codec="aac",
+            output_channels=2,
+        )
+        copy_rendition = AudioRendition(
+            track_id="2",
+            index=2,
+            audio_ordinal=1,
+            language="English",
+            language_code="eng",
+            channels=2,
+            channel_layout="stereo",
+            codec="aac",
+            title="Commentary",
+            default=False,
+            needs_transcode=False,
+            output_codec="aac",
+            output_channels=2,
+        )
+        remux_audio = audio_rendition_command(
+            "ffmpeg", media, aac_rendition, offset_s=1234.5, accurate_seek=False
+        )
+        self.assertIn("-noaccurate_seek", remux_audio)
+        self.assertLess(remux_audio.index("-noaccurate_seek"), remux_audio.index("-ss"))
+
+        # Multi-audio rendition paired with quality transcode (accurate_seek=True) omits
+        # -noaccurate_seek and encodes AAC even for copy-eligible tracks so audio trims to offset_s.
+        tx_audio = audio_rendition_command(
+            "ffmpeg", media, copy_rendition, offset_s=1234.5, accurate_seek=True
+        )
+        self.assertNotIn("-noaccurate_seek", tx_audio)
+        self.assertIn("-ss", tx_audio)
+        self.assertEqual(tx_audio[tx_audio.index("-c:a") + 1], "aac")
+
+        # framecrc parser extracts exact keyframe PTS in seconds.
+        sample_crc = (
+            "#tb 0: 1/1000\n"
+            "#media_type 0: video\n"
+            "0,    5177834,    5177917,       41,   206946, 0x9ce8c05a\n"
+        )
+        self.assertAlmostEqual(_parse_framecrc_first_pts(sample_crc) or 0.0, 5177.917, places=3)

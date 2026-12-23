@@ -3,8 +3,14 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import {
   addWatchlistPin,
   deleteLibraryItems,
+  getExploreFeedAfterglow,
+  getExploreFeedContinueWatching,
+  getExploreFeedForYou,
+  getExploreFeedOnThisDay,
   getExploreFeedRecentReleases,
   getExploreFeedRecentlyAdded,
+  getExploreFeedRevisitThese,
+  getExploreFeedUnfinished,
 } from "../api/client";
 import BackLink from "../components/BackLink";
 import ManageToggle from "../components/ManageToggle";
@@ -19,6 +25,11 @@ import { useAuthGate } from "../components/UserMenu";
 import { useRemovalProgressSession } from "../hooks/useRemovalProgressSession.js";
 import AppShell from "../layouts/AppShell";
 import { exploreSectionPath } from "../lib/browseLinks.js";
+import {
+  evictDeletedItemsFromList,
+  notifyLibraryItemsDeleted,
+  subscribeLibraryItemsDeleted,
+} from "../lib/exploreHubCache.js";
 import { ROUTES } from "../lib/backNav.js";
 import {
   BULK_DELETE_EMPTY_SELECTION_MESSAGE,
@@ -34,6 +45,9 @@ import {
   feedPaginationSummary,
   getExploreSectionConfig,
   normalizeFeed,
+  matchesExploreMediaType,
+  pageLoadedFeed,
+  UNPAGED_FEED_MAX,
   parseExploreSectionQuery,
   sortExploreSectionItems,
 } from "../lib/exploreFeeds.js";
@@ -43,6 +57,12 @@ import { allowWatchlistPin } from "../lib/watchlistPin.js";
 const FEED_LOADERS = {
   "recently-added": getExploreFeedRecentlyAdded,
   "recent-releases": getExploreFeedRecentReleases,
+  "continue-watching": getExploreFeedContinueWatching,
+  "for-you": getExploreFeedForYou,
+  unfinished: getExploreFeedUnfinished,
+  "revisit-these": getExploreFeedRevisitThese,
+  "on-this-day": getExploreFeedOnThisDay,
+  afterglow: getExploreFeedAfterglow,
 };
 
 const MEDIA_TABS = [
@@ -52,6 +72,7 @@ const MEDIA_TABS = [
 ];
 
 function matchesBrowseFilters(item: any, query: any) {
+  if (!matchesExploreMediaType(item, query.mediaType)) return false;
   if (query.year && String(item?.year || "") !== String(query.year)) return false;
   if (!matchesMediaBrowseWatchState(item, query.watch_state)) return false;
   if (query.genres?.length) {
@@ -92,6 +113,11 @@ export default function ExploreSectionPage() {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [columns, setColumns] = useState<any | null>(null);
+  // These feeds arrive whole: filters, sorting and pages need no new request.
+  const loadedWhole = Boolean(config?.unpaged);
+  const requestLimit = loadedWhole ? UNPAGED_FEED_MAX : query.limit;
+  const requestOffset = loadedWhole ? 0 : query.offset;
+  const requestType = loadedWhole ? null : query.mediaType;
 
   useEffect(() => {
     if (!config) return undefined;
@@ -99,15 +125,11 @@ export default function ExploreSectionPage() {
     if (!loader) return undefined;
     let cancelled = false;
     setState((prev: any) => ({ ...prev, loading: true, error: "" }));
-    setSelected(new Set());
-    setActionStatus("");
-    setDeleteOpen(false);
-    setDeleteError("");
     loader({
-      limit: query.limit,
-      offset: query.offset,
+      limit: requestLimit,
+      offset: requestOffset,
       days: config.defaultDays,
-      mediaType: query.mediaType,
+      mediaType: requestType,
     })
       .then((payload: any) => {
         if (cancelled) return;
@@ -133,9 +155,39 @@ export default function ExploreSectionPage() {
     return () => {
       cancelled = true;
     };
-  }, [config, query.limit, query.offset, query.mediaType]);
+  }, [config, requestLimit, requestOffset, requestType]);
 
-  const sortedItems = useMemo(
+  // A selection belongs to the page it was made on, in either view.
+  const pageKey = JSON.stringify({ ...query, view: undefined });
+  useEffect(() => {
+    setSelected(new Set());
+    setActionStatus("");
+    setDeleteOpen(false);
+    setDeleteError("");
+  }, [config, pageKey]);
+
+  useEffect(() => {
+    return subscribeLibraryItemsDeleted((deleted) => {
+      setState((prev: any) => {
+        const nextItems = evictDeletedItemsFromList(prev.items, deleted);
+        if (nextItems === prev.items) return prev;
+        const removed = prev.items.length - nextItems.length;
+        const prevTotal = Number(prev.payload?.total);
+        const nextTotal = Number.isFinite(prevTotal)
+          ? Math.max(nextItems.length, prevTotal - removed)
+          : nextItems.length;
+        return {
+          ...prev,
+          items: nextItems,
+          payload: prev.payload
+            ? { ...prev.payload, items: nextItems, total: nextTotal }
+            : prev.payload,
+        };
+      });
+    });
+  }, []);
+
+  const matchingItems = useMemo(
     () =>
       sortExploreSectionItems(
         state.items.filter((item: any) => matchesBrowseFilters(item, query)),
@@ -144,6 +196,12 @@ export default function ExploreSectionPage() {
       ),
     [state.items, query],
   );
+
+  const loadedPage = useMemo(
+    () => (loadedWhole ? pageLoadedFeed(matchingItems, query) : null),
+    [loadedWhole, matchingItems, query],
+  );
+  const sortedItems = loadedPage ? loadedPage.items : matchingItems;
 
   const filterOptions = useMemo(
     () => ({
@@ -156,8 +214,11 @@ export default function ExploreSectionPage() {
   );
 
   const summary = useMemo(
-    () => feedPaginationSummary(state.payload || { items: state.items, total: state.items.length }),
-    [state.items, state.payload],
+    () =>
+      feedPaginationSummary(
+        loadedPage || state.payload || { items: state.items, total: state.items.length },
+      ),
+    [loadedPage, state.items, state.payload],
   );
 
   const pinnableKeys = useMemo(
@@ -308,6 +369,7 @@ export default function ExploreSectionPage() {
       );
       const drop = okKeys.size ? okKeys : mode === "full" ? okKeys : new Set(ratingKeys);
       if (drop.size) {
+        notifyLibraryItemsDeleted({ ratingKeys: Array.from(drop, String) });
         setState((prev: any) => {
           const nextItems = prev.items.filter((item: any) => {
             const key = String(item?.rating_key || item?.plex_rating_key || "").trim();
@@ -504,7 +566,9 @@ export default function ExploreSectionPage() {
         hasItems={sortedItems.length > 0}
         empty={
           <p className="explore-empty status status-secondary" data-testid="explore-section-empty">
-            {state.note || "No titles in this section yet."}
+            {state.items.length
+              ? "No titles match these filters."
+              : state.note || "No titles in this section yet."}
           </p>
         }
       >

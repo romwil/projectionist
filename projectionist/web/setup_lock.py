@@ -177,7 +177,7 @@ def is_setup_lock_document(method: str, path: str) -> bool:
     cleaned = (path or "").split("?", 1)[0]
     if cleaned.startswith("/api/") or cleaned.startswith("/mcp"):
         return False
-    if cleaned.startswith("/assets/") or cleaned.startswith("/static/"):
+    if cleaned.startswith("/assets/") or cleaned.startswith("/static/") or cleaned.startswith("/fonts/"):
         return False
     leaf = cleaned.rsplit("/", 1)[-1]
     return "." not in leaf

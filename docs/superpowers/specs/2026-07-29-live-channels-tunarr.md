@@ -7,7 +7,7 @@
 
 Projectionist fully manages a [Tunarr](https://github.com/chrisbenincasa/tunarr) sibling that feeds **Plex Live TV**. Owners get a guided enable wizard and library-aware programming; households get “on now” awareness. Plex remains the watch surface. This is not a Coax clone, not an in-app player, and not a full EPG product.
 
-**Test bed:** Ops pilot and resource measurement happen on **Automat** (maintainer Unraid host). Product docs stay in-repo; host-local runbooks stay on Automat.
+**Test bed:** Ops pilot and resource measurement happen on **The maintainer host** (maintainer Unraid host). Product docs stay in-repo; host-local runbooks stay on the maintainer host.
 
 ---
 
@@ -132,7 +132,7 @@ No Tunarr / Live TV code exists today. Build on existing patterns:
 
 ## 7. Phased delivery
 
-1. **Phase 0 — ops pilot (Automat):** Manual Tunarr → Plex; API-only programming; measure size / RAM / CPU; confirm OpenAPI covers config vocabulary.
+1. **Phase 0 — ops pilot (the maintainer host):** Manual Tunarr → Plex; API-only programming; measure size / RAM / CPU; confirm OpenAPI covers config vocabulary.
 2. **Phase 1 — recipes + OpenAPI client:** Taste / motif / collection → publish; youth gate on recipe build.
 3. **Phase 2 — flag + wizard + Docker lifecycle:** `live_channels_enabled`, certified-service tests, preflight (incl. Pass honesty), pull progress, starter pack, health strip.
 4. **Phase 3 — household delight:** On-now on Dashboard / weekly rail; inbox nudges.
@@ -146,7 +146,7 @@ No Tunarr / Live TV code exists today. Build on existing patterns:
 - Homegrown HDHomeRun emulator
 - Embedding Tunarr in the Projectionist Python image
 - Tunarr UI as a supported workflow
-- Treating Automat host paths as in-repo product docs
+- Treating maintainer host paths as in-repo product docs
 
 ---
 

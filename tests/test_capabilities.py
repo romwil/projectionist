@@ -23,10 +23,13 @@ from tests.owner_claim_helpers import grant_owner_claim
 
 SHIPPED = {
     "device_pairing": 1,
+    "device_code": 1,
     "throw": 1,
     "playback_engine": 1,
     "preroll_warm_start": 1,
     "warmup_screen": 1,
+    "play_events": 1,
+    "live_studio": 1,
     "native_sign_in": 1,
     "cached_art": 1 if CACHED_ART_ENABLED else 0,
     "household_addresses": 1,

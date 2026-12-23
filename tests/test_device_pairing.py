@@ -1,8 +1,6 @@
 """Apple TV sign-in codes, device bearer, revoke, and throw."""
 
-
 from __future__ import annotations
-from projectionist.web.plex_session import sign_in_plex_token
 
 import importlib
 import json
@@ -30,6 +28,7 @@ from projectionist.devices.pairing import (
 from projectionist.web.rate_limit import clear_rate_limits
 from projectionist.web.session_tokens import SESSION_COOKIE_NAME, clear_session_secret_cache
 from tests.owner_claim_helpers import grant_owner_claim
+from tests.plex_sign_in import sign_in_plex_token
 
 _CODE = re.compile(rf"^[{CODE_ALPHABET}]{{4}}-[{CODE_ALPHABET}]{{4}}$")
 

@@ -7,6 +7,7 @@ same pattern as ``live_channels_routes``.
 from __future__ import annotations
 
 from pathlib import Path
+import re
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.exception_handlers import http_exception_handler
@@ -76,6 +77,8 @@ def _frontend_public_file(*parts: str) -> Path | None:
 @router.get("/setup", response_class=HTMLResponse)
 @router.get("/join", response_class=HTMLResponse)
 @router.get("/login", response_class=HTMLResponse)
+@router.get("/sign-in/code", response_class=HTMLResponse)
+@router.get("/link", response_class=HTMLResponse)
 def index() -> HTMLResponse:
     return _serve_index()
 
@@ -92,8 +95,9 @@ def config_page() -> HTMLResponse:
 @router.get("/explore/browse", response_class=HTMLResponse)
 @router.get("/explore/engagement", response_class=HTMLResponse)
 @router.get("/explore/section/{section_id}", response_class=HTMLResponse)
-def explore_page(section_id: str = "") -> HTMLResponse:
-    del section_id
+@router.get("/explore/tag/{kind}/{slug}", response_class=HTMLResponse)
+def explore_page(section_id: str = "", kind: str = "", slug: str = "") -> HTMLResponse:
+    del section_id, kind, slug
     return _serve_index()
 
 
@@ -157,6 +161,11 @@ def privacy_page() -> HTMLResponse:
 
 @router.get("/about", response_class=HTMLResponse)
 def about_page() -> HTMLResponse:
+    return _serve_index()
+
+
+@router.get("/year-in-review", response_class=HTMLResponse)
+def year_in_review_index_page() -> HTMLResponse:
     return _serve_index()
 
 
@@ -250,6 +259,64 @@ def icon_512() -> FileResponse:
     return _public_file("icon-512.png", "image/png", "public, max-age=86400")
 
 
+@router.get("/favicon.ico")
+def favicon_ico() -> FileResponse:
+    return _public_file("favicon.ico", "image/x-icon", "public, max-age=86400")
+
+
+@router.get("/favicon-16.png")
+def favicon_16() -> FileResponse:
+    return _public_file("favicon-16.png", "image/png", "public, max-age=86400")
+
+
+@router.get("/favicon-32.png")
+def favicon_32() -> FileResponse:
+    return _public_file("favicon-32.png", "image/png", "public, max-age=86400")
+
+
+@router.get("/favicon-48.png")
+def favicon_48() -> FileResponse:
+    return _public_file("favicon-48.png", "image/png", "public, max-age=86400")
+
+
+@router.get("/apple-touch-icon.png")
+def apple_touch_icon() -> FileResponse:
+    return _public_file("apple-touch-icon.png", "image/png", "public, max-age=86400")
+
+
+@router.get("/icon-maskable-512.png")
+def icon_maskable_512() -> FileResponse:
+    return _public_file("icon-maskable-512.png", "image/png", "public, max-age=86400")
+
+
+_SAFE_FONT_FILENAME = re.compile(r"^[A-Za-z0-9._-]+$")
+
+
+@router.get("/fonts/{filename}")
+def self_hosted_font(filename: str) -> FileResponse:
+    """VIS-014 / PRIV-009: serve self-hosted Brand v2 woff2 fonts and OFL texts."""
+    if not _SAFE_FONT_FILENAME.fullmatch(filename) or ".." in filename:
+        raise HTTPException(status_code=404, detail="Font not found")
+    lower = filename.lower()
+    if lower.endswith(".woff2"):
+        media_type = "font/woff2"
+        cache_control = "public, max-age=31536000, immutable"
+    elif lower.endswith(".txt"):
+        media_type = "text/plain; charset=utf-8"
+        cache_control = "public, max-age=86400"
+    else:
+        raise HTTPException(status_code=404, detail="Font not found")
+    path = _frontend_public_file("fonts", filename)
+    if path is None:
+        raise HTTPException(status_code=404, detail="Font not found")
+    return FileResponse(path, media_type=media_type, headers={"Cache-Control": cache_control})
+
+
+@router.get("/og-card.jpg")
+def og_card_jpg() -> FileResponse:
+    return _public_file("og-card.jpg", "image/jpeg", "public, max-age=86400")
+
+
 @router.get("/admin", response_class=HTMLResponse)
 @router.get("/admin/{section}", response_class=HTMLResponse)
 def admin_page(section: str = "") -> HTMLResponse:
@@ -264,8 +331,8 @@ def settings_page(section: str = "") -> HTMLResponse:
     return _serve_index()
 
 
-# API, assets, and MCP keep their own 404s so a broken fetch is not hidden by HTML.
-_NON_DOCUMENT_PREFIXES = ("/api/", "/api", "/assets/", "/static/", "/mcp")
+# API, assets, fonts, and MCP keep their own 404s so a broken fetch is not hidden by HTML.
+_NON_DOCUMENT_PREFIXES = ("/api/", "/api", "/assets/", "/fonts/", "/static/", "/mcp")
 
 
 def _wants_spa_shell(request: Request) -> bool:

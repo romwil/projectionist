@@ -423,6 +423,8 @@ def set_station_meta(
     item_rating_keys: Optional[Sequence[str]] = None,
     item_hints: Optional[Sequence[str]] = None,
     queue_pad: Optional[Mapping[str, Any]] = None,
+    llm_fill: Optional[bool] = None,
+    llm_fill_intent: Optional[str] = None,
 ) -> None:
     """Persist station recipe fields on ``settings.tunarr.station_meta`` (in-memory).
 
@@ -482,6 +484,14 @@ def set_station_meta(
             row["queue_pad"] = normalized_pad
         else:
             row.pop("queue_pad", None)
+    if llm_fill is not None:
+        row["llm_fill"] = bool(llm_fill)
+    if llm_fill_intent is not None:
+        intent = str(llm_fill_intent or "").strip()
+        if intent:
+            row["llm_fill_intent"] = intent[:4000]
+        else:
+            row.pop("llm_fill_intent", None)
     meta[cid] = row
 
 
@@ -517,6 +527,8 @@ def station_craft_snapshot(settings: Any, channel_id: str) -> Dict[str, Any]:
             bool(row["subtitles_enabled"]) if "subtitles_enabled" in row else None
         ),
         "queue_pad": _stored_queue_pad(row),
+        "llm_fill": bool(row.get("llm_fill")),
+        "llm_fill_intent": str(row.get("llm_fill_intent") or "").strip(),
     }
 
 
@@ -922,12 +934,33 @@ def publish_recipes(
             settings=settings,
             stats=stats,
         )
-        prog_body = programming_body_for_recipe(
-            recipe,
-            programs=programs,
-            pad_lineups=True,
-            max_flex_ms=max_flex_ms,
-        )
+        from projectionist.live_channels.lineup_client import LocalLineupClient
+
+        prog_body = None
+        if not programs and isinstance(client, LocalLineupClient):
+            from projectionist.live_channels.curator_channel import (
+                build_native_lineup_body,
+                resolve_native_programs_for_recipe,
+            )
+
+            native_programs = resolve_native_programs_for_recipe(recipe, settings=settings)
+            if native_programs:
+                programs = native_programs
+                stats["matched"] = len(native_programs)
+                stats["match_total"] = len(native_programs)
+                stats["full_run"] = recipe.source in {"show", "collection"}
+                prog_body = build_native_lineup_body(
+                    native_programs,
+                    programming_mode=recipe.programming_mode,
+                    max_flex_ms=max_flex_ms,
+                )
+        if prog_body is None:
+            prog_body = programming_body_for_recipe(
+                recipe,
+                programs=programs,
+                pad_lineups=True,
+                max_flex_ms=max_flex_ms,
+            )
         programming = (
             client.set_channel_programming(channel_id, prog_body)
             if prog_body is not None
@@ -1217,7 +1250,7 @@ def publish_recipes(
     icon_probe = probe_icon_url(resolved_icon) if resolved_icon else {
         "ok": False,
         "url": "",
-        "message": "No station art URL — Plex will not show a Tunarr stock logo.",
+        "message": "No channel art yet; the guide shows the channel number.",
     }
 
     return {
@@ -1656,12 +1689,32 @@ def refill_channel_lineup(
         settings=settings,
         stats=stats,
     )
-    prog_body = programming_body_for_recipe(
-        recipe,
-        programs=programs,
-        pad_lineups=pad_lineups,
-        max_flex_ms=pad_flex_max_ms(settings),
-    )
+    from projectionist.live_channels.lineup_client import LocalLineupClient
+
+    prog_body = None
+    if not programs and isinstance(client, LocalLineupClient):
+        from projectionist.live_channels.curator_channel import (
+            build_native_lineup_body,
+            resolve_native_programs_for_recipe,
+        )
+
+        native_programs = resolve_native_programs_for_recipe(recipe, settings=settings)
+        if native_programs:
+            programs = native_programs
+            stats["matched"] = len(native_programs)
+            stats["match_total"] = len(native_programs)
+            prog_body = build_native_lineup_body(
+                native_programs,
+                programming_mode=recipe.programming_mode,
+                max_flex_ms=pad_flex_max_ms(settings) if pad_lineups else 0,
+            )
+    if prog_body is None:
+        prog_body = programming_body_for_recipe(
+            recipe,
+            programs=programs,
+            pad_lineups=pad_lineups,
+            max_flex_ms=pad_flex_max_ms(settings),
+        )
     programming = (
         client.set_channel_programming(cid, prog_body) if prog_body is not None else {}
     )
@@ -1766,8 +1819,11 @@ def refresh_stations_with_stored_recipes(
     *,
     settings: Any = None,
     limit: int = 40,
+    force: bool = False,
 ) -> Dict[str, Any]:
     """Refill stations that have a persisted recipe (post-sync / arrivals).
+
+    ``force`` (Admin → Rebuild all) ignores the after-sync switch.
 
     Additive — does not delete or create stations. Skips when Live Channels /
     Tunarr URL are unset. Best-effort; individual station errors are collected.
@@ -1778,7 +1834,7 @@ def refresh_stations_with_stored_recipes(
     if not bool(getattr(features, "live_channels_enabled", False)):
         return {"ok": True, "refreshed": [], "errors": [], "skipped": True, "note": "Live Channels off."}
     tunarr = getattr(settings, "tunarr", None)
-    if not bool(getattr(tunarr, "auto_refresh_stations_after_sync", True)):
+    if not force and not bool(getattr(tunarr, "auto_refresh_stations_after_sync", True)):
         return {
             "ok": True,
             "refreshed": [],

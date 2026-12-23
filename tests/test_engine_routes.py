@@ -7,6 +7,7 @@ import json
 import os
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -62,6 +63,8 @@ class EngineRouteTests(unittest.TestCase):
 
         importlib.reload(app_mod)
         self.client = TestClient(app_mod.app)
+        turned = self.client.patch("/api/auth/me", json={"play_through_just_for_me": True})
+        self.assertEqual(turned.status_code, 200, turned.text)
         self.db = jobs.get_job_manager().db
         self.db.upsert_library_item(
             {
@@ -119,6 +122,28 @@ class EngineRouteTests(unittest.TestCase):
         self.assertEqual(body["container"], "mkv")
         self.assertEqual(body["identity"]["tmdb_id"], 8856)
         self.assertEqual(body["identity"]["imdb_id"], "tt0103596")
+        self.assertEqual(body["streams"][0]["codec"], "h264")
+
+    def test_owner_media_details_include_the_file(self) -> None:
+        self.client.put(
+            "/api/playback/path-mappings",
+            json={
+                "mappings": [
+                    {"plex_prefix": "/data/media/movies", "container_prefix": str(self.data_dir)}
+                ]
+            },
+        )
+        with patch(
+            "projectionist.engine.routes.plex_part_paths",
+            return_value=["/data/media/movies/film.mkv"],
+        ), patch("projectionist.engine.source.probe_file", return_value=_probe()):
+            resp = self.client.get("/api/playback/media/121986/details")
+        self.assertEqual(resp.status_code, 200, resp.text)
+        body = resp.json()
+        self.assertEqual(body["file"]["name"], "film.mkv")
+        self.assertEqual(body["file"]["size_bytes"], 337_500_000)
+        self.assertEqual(body["file"]["bitrate_bps"], 4_500_000)
+        self.assertNotIn("server-token", resp.text)
         self.assertEqual(body["streams"][0]["codec"], "h264")
 
     def test_bad_mapping_is_rejected(self) -> None:
@@ -211,12 +236,17 @@ class EngineRouteTests(unittest.TestCase):
         self.assertIn("#EXT-X-ENDLIST", self.client.get(body["master_url"].rsplit("/", 1)[0] + "/av/stream.m3u8").text)
         broken = body["master_url"].replace(body["master_url"].split("/")[5], "not-the-token")
         self.assertEqual(self.client.get(broken).status_code, 404)
-        progress = self.client.post(
-            f"/api/playback/sessions/{body['session_id']}/progress",
-            json={"time_ms": 15000, "duration_ms": 600000},
-        )
+        with patch("projectionist.engine.plex_report.report_engine_progress_to_plex") as to_plex:
+            progress = self.client.post(
+                f"/api/playback/sessions/{body['session_id']}/progress",
+                json={"time_ms": 15000, "duration_ms": 600000, "state": "paused"},
+            )
         self.assertEqual(progress.status_code, 200, progress.text)
         self.assertEqual(int(self.db.library_item_by_rating_key("121986")["view_offset_ms"]), 15000)
+        # Engine plays have no Plex session: the route tells Plex itself, so Plex marks watched.
+        to_plex.assert_called_once()
+        self.assertEqual(to_plex.call_args.kwargs["state"], "paused")
+        self.assertEqual(to_plex.call_args.kwargs["time_ms"], 15000)
 
         def fake_audio(source, directory, **kwargs):
             from projectionist.engine.remux import write_master
@@ -295,6 +325,124 @@ class EngineRouteTests(unittest.TestCase):
                 json={"rating_key": "121986", "profile": "apple-tv-4k-3", "engine_opt_in": True},
             )
 
+    def test_engine_session_exposes_can_resume_and_start_over_zeros_offset(self) -> None:
+        """Continue Watching offset opens a resume gate; start_over does not."""
+        from projectionist.library.playback import update_local_view_offset
+
+        self._map_movie()
+        me = self.client.get("/api/auth/me").json()["user"]["id"]
+        update_local_view_offset(self.db, "121986", 180_000, 600_000, user_id=me)
+
+        def fake_start(source, directory, **kwargs):
+            from projectionist.engine.remux import write_master
+
+            directory = Path(directory)
+            write_master(
+                directory,
+                kwargs.get("probe"),
+                file_size=100,
+                duration_ms=int(kwargs.get("duration_ms") or 600_000),
+                captions=kwargs.get("captions"),
+            )
+            av = directory / "av"
+            av.mkdir(parents=True, exist_ok=True)
+            (av / "stream.m3u8").write_text("#EXTM3U\n#EXT-X-ENDLIST\n", encoding="utf-8")
+            return None
+
+        with patch(
+            "projectionist.engine.routes.plex_part_paths",
+            return_value=["/data/media/movies/film.mkv"],
+        ), patch("projectionist.engine.source.probe_file", return_value=_probe()), patch(
+            "projectionist.engine.session.start_remux",
+            side_effect=fake_start,
+        ):
+            resumed = self.client.post(
+                "/api/playback/sessions",
+                json={"rating_key": "121986", "profile": "apple-tv-4k-3", "engine_opt_in": True},
+            )
+            started_over = self.client.post(
+                "/api/playback/sessions",
+                json={
+                    "rating_key": "121986",
+                    "profile": "apple-tv-4k-3",
+                    "engine_opt_in": True,
+                    "start_over": True,
+                },
+            )
+            update_local_view_offset(self.db, "121986", 60_000, 600_000, user_id=me)
+            subthreshold = self.client.post(
+                "/api/playback/sessions",
+                json={"rating_key": "121986", "profile": "apple-tv-4k-3", "engine_opt_in": True},
+            )
+        self.assertEqual(resumed.status_code, 200, resumed.text)
+        resume_body = resumed.json()
+        self.assertEqual(resume_body["view_offset_ms"], 180_000)
+        self.assertTrue(resume_body["can_resume"])
+        self.assertEqual(resume_body["media_type"], "movie")
+        self.assertEqual(started_over.status_code, 200, started_over.text)
+        over_body = started_over.json()
+        self.assertEqual(over_body["view_offset_ms"], 0)
+        self.assertFalse(over_body["can_resume"])
+        self.assertEqual(subthreshold.status_code, 200, subthreshold.text)
+        quiet = subthreshold.json()
+        self.assertEqual(quiet["view_offset_ms"], 0)
+        self.assertFalse(quiet["can_resume"])
+
+    def test_stop_logs_the_players_reason_on_one_line(self) -> None:
+        """A first-frame fallback says why; the log line is one line, and no body still stops."""
+        self._map_movie()
+
+        def fake_start(source, directory, **kwargs):
+            from projectionist.engine.remux import write_master
+
+            directory = Path(directory)
+            write_master(
+                directory,
+                kwargs.get("probe"),
+                file_size=100,
+                duration_ms=int(kwargs.get("duration_ms") or 600_000),
+                captions=kwargs.get("captions"),
+            )
+            av = directory / "av"
+            av.mkdir(parents=True, exist_ok=True)
+            (av / "stream.m3u8").write_text("#EXTM3U\n#EXT-X-ENDLIST\n", encoding="utf-8")
+            return None
+
+        def open_session() -> str:
+            opened = self.client.post(
+                "/api/playback/sessions",
+                json={"rating_key": "121986", "profile": "apple-tv-4k-3", "engine_opt_in": True},
+            )
+            self.assertEqual(opened.status_code, 200, opened.text)
+            return opened.json()["session_id"]
+
+        with patch(
+            "projectionist.engine.routes.plex_part_paths",
+            return_value=["/data/media/movies/film.mkv"],
+        ), patch("projectionist.engine.source.probe_file", return_value=_probe()), patch(
+            "projectionist.engine.session.start_remux",
+            side_effect=fake_start,
+        ):
+            first = open_session()
+            with self.assertLogs("projectionist.engine.routes", level="INFO") as logs:
+                stopped = self.client.post(
+                    f"/api/playback/sessions/{first}/stop",
+                    json={"reason": "Engine session made no progress\nfor 10 seconds\x1b[31m"},
+                )
+            self.assertEqual(stopped.status_code, 200, stopped.text)
+            line = next(row for row in logs.output if "left by the player" in row)
+            self.assertIn("Engine session made no progress for 10 seconds", line)
+            self.assertIn(first, line)
+            self.assertNotIn("\n", line)
+            self.assertNotIn("\x1b", line)
+
+            second = open_session()
+            with patch("projectionist.engine.plex_report.report_engine_progress_to_plex") as to_plex:
+                bare = self.client.post(f"/api/playback/sessions/{second}/stop")
+            self.assertEqual(bare.status_code, 200, bare.text)
+            to_plex.assert_called_once()
+            self.assertEqual(to_plex.call_args.kwargs["state"], "stopped")
+
     def test_household_webvtt_plays_through_the_engine(self) -> None:
         from projectionist.engine.captions import CAPTION_FALLBACK_REASON
 
@@ -363,7 +511,9 @@ class EngineRouteTests(unittest.TestCase):
                 "duration_ms": 600_000,
             }
         )
+        # A Japanese-language film with Japanese audio needs captions.
         probe = _probe()
+        probe.streams[1] = replace(probe.streams[1], language="jpn")
         probe.streams.append(
             MediaStream(
                 index=4,
@@ -416,6 +566,7 @@ class EngineRouteTests(unittest.TestCase):
             plex_user_id="plex-device",
             role="owner",
         )
+        self.db.update_user_profile("owner-device", play_through_just_for_me=True)
         issued = issue_device_credential(
             self.db, user_id="owner-device", kind="iphone", label="Phone"
         )
@@ -518,6 +669,7 @@ class EngineRouteTests(unittest.TestCase):
             plex_user_id="plex-device",
             role="owner",
         )
+        self.db.update_user_profile("owner-device", play_through_just_for_me=True)
         issued = issue_device_credential(
             self.db, user_id="owner-device", kind="iphone", label="Living Room"
         )
@@ -616,7 +768,7 @@ class EngineRouteTests(unittest.TestCase):
             {
                 "rating_key": "121986",
                 "media_type": "movie",
-                "title": "Adventures of Zatoichi",
+                "title": "Example Subtitled Film",
                 "original_language": "ja",
                 "duration_ms": 600_000,
             }
@@ -661,12 +813,14 @@ class EngineRouteTests(unittest.TestCase):
             {
                 "rating_key": "121986",
                 "media_type": "movie",
-                "title": "Adventures of Zatoichi",
+                "title": "Example Subtitled Film",
                 "original_language": "ja",
                 "duration_ms": 600_000,
             }
         )
+        # A Japanese-language film with Japanese audio needs captions.
         probe = _probe()
+        probe.streams[1] = replace(probe.streams[1], language="jpn")
         probe.streams.append(
             MediaStream(index=2, codec_type="subtitle", codec="subrip", language="eng", subtitle_kind="text")
         )

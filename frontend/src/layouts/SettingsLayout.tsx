@@ -5,18 +5,11 @@ import { applyAuthSnapshot, loadAuthSessionUser, loadAuthSnapshot } from "../lib
 import PrimaryTopbar from "../components/PrimaryTopbar";
 import InstallProjectionist from "../components/InstallProjectionist";
 import { ROUTES } from "../lib/backNav.js";
-import { SETTINGS_NAV } from "../lib/settingsNav.js";
+import { SETTINGS_NAV, SETTINGS_NAV_GROUPS } from "../lib/settingsNav.js";
 import { applyLiveChannelsFeature, initialLiveChannelsReady } from "../lib/liveNavReady.js";
 import { applyUiTheme, loadStoredUiTheme } from "../lib/uiPrefs.js";
 
 export { SETTINGS_NAV };
-
-type SettingsNavItem = {
-  to: string;
-  id: string;
-  label: string;
-  end?: boolean;
-};
 
 type NotificationsPayload = {
   unread_count?: number;
@@ -165,19 +158,24 @@ export default function SettingsLayout() {
           <h1 className="settings-rail-title">Settings</h1>
         </div>
         <nav className="settings-rail-nav" aria-label="Settings sections">
-          {(SETTINGS_NAV as SettingsNavItem[]).map((item) => (
-            <NavLink
-              key={item.id}
-              to={item.to}
-              end={Boolean(item.end)}
-              className={({ isActive }) =>
-                `settings-rail-link ${isActive ? "settings-rail-link-active" : ""}`
-              }
-              data-testid={`settings-nav-${item.id}`}
-              onClick={() => setDrawerOpen(false)}
-            >
-              {item.label}
-            </NavLink>
+          {SETTINGS_NAV_GROUPS.map((group) => (
+            <div key={group.id} className="settings-rail-group" data-testid={`settings-nav-group-${group.id}`}>
+              <p className="settings-rail-heading">{group.label}</p>
+              {group.links.map((item) => (
+                <NavLink
+                  key={item.id}
+                  to={item.to}
+                  end={Boolean(item.end)}
+                  className={({ isActive }) =>
+                    `settings-rail-link ${isActive ? "settings-rail-link-active" : ""}`
+                  }
+                  data-testid={`settings-nav-${item.id}`}
+                  onClick={() => setDrawerOpen(false)}
+                >
+                  {item.label}
+                </NavLink>
+              ))}
+            </div>
           ))}
         </nav>
         <div className="settings-rail-footer">

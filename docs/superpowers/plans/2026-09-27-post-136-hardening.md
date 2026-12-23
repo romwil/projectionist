@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Close leftover perimeter, poll, and storage findings on `origin/release/1.36` after Automat **1.36.2**, without Hub/prod rollout unless asked.
+**Goal:** Close leftover perimeter, poll, and storage findings on `origin/release/1.36` after the maintainer host **1.36.2**, without Hub/prod rollout unless asked.
 
-**Architecture:** One hardening sprint, not a new Delight phase. Thread A finishes remaining Medium perimeter work (jobs traceback first — it locks `jobs.py`). Thread C runs in parallel on frontend polls and Identify honesty copy. Thread B Highs wait until A releases `jobs.py`, then `library_stats` COUNT and `start_sync` single-flight land, with WAL/cap/eviction as stretch. Thread D, AGPL #42, Hub, and Automat stay parked.
+**Architecture:** One hardening sprint, not a new Delight phase. Thread A finishes remaining Medium perimeter work (jobs traceback first — it locks `jobs.py`). Thread C runs in parallel on frontend polls and Identify honesty copy. Thread B Highs wait until A releases `jobs.py`, then `library_stats` COUNT and `start_sync` single-flight land, with WAL/cap/eviction as stretch. Thread D, AGPL #42, Hub, and the maintainer host stay parked.
 
 **Tech Stack:** Python 3.12 FastAPI, SQLite/WAL, React SPA (`frontend/src`), pytest, frontend `node --test` on `frontend/src/lib/*.test.mjs`. Source of truth for tickets: [docs/review-findings-25sept2026.md](../../review-findings-25sept2026.md).
 
@@ -16,9 +16,9 @@
 - File-lock before editing. `jobs.py`: A traceback (Task 1) before B `start_sync` (Task 8), or one owner lands both. Thread D waits until A/B clear `projectionist/web/app.py` and `projectionist/web/jobs.py`.
 - Keep cookie `curatorx_session` and compose/CA `${CURATORX_*}` twins. Do not restore `X-CuratorX-Webhook-Secret`.
 - HDMI/kiosk: idle poll backoff **8–10s even when `document.hidden` is unreliable**. WAL close is `PRAGMA wal_checkpoint(PASSIVE)` only — never `TRUNCATE`.
-- UI proof QA `:8792` only. Never prod `:8788`, never smartmap `:8790`. Never Repair Plex. Never Apply Investigate on live household files.
+- UI proof QA `:8792` only. Never prod `:8788`, never the `:8790` app. Never Repair Plex. Never Apply Investigate on live household files.
 - Defensive security only. New frontend tests: semantic locators. `clear_rate_limits()` in auth-heavy suites.
-- Do not couple AGPL ([PR #42](https://github.com/romwil/projectionist/pull/42)), Hub `docker-release.sh`, QA `:8792` campaign, or Automat `rollout.sh` to this sprint.
+- Do not couple AGPL ([PR #42](https://github.com/romwil/projectionist/pull/42)), Hub `docker-release.sh`, QA `:8792` campaign, or the maintainer host `rollout.sh` to this sprint.
 - CHANGELOG under **Unreleased**. Do not bump 1.36.3 unless asked to ship. Update findings-file checkboxes when a finding lands.
 - One PR per thread slice is fine (A mediums can be one PR after traceback lands, or traceback solo then the rest).
 
@@ -806,7 +806,7 @@ Park whisper seed (P4-MED-02) if the week fills. Seed from `watch_tracker` / per
             logger.exception("WAL PASSIVE checkpoint failed during Database.close")
 ```
 
-Never `TRUNCATE`. Do not Repair Plex. Do not touch smartmap `:8790`.
+Never `TRUNCATE`. Do not Repair Plex. Do not touch the `:8790` app.
 
 - [ ] **Step 2: Test + commit**
 
@@ -854,7 +854,7 @@ Drop empty-after-cutoff keys, else evict oldest stale buckets. Same lock.
 - Thread D: `auth_routes` / `setup_routes` factory injection; carve `library_routes.py` / `chat_routes.py`; CuratorX user-visible strings; ConfigPage/App composition after C.
 - AGPL #42 (MIT through 1.36.2).
 - Hub `docker-release.sh`, QA `:8792` campaign, prod `rollout.sh`.
-- Investigate Apply / rematch on live Automat library.
+- Investigate Apply / rematch on live the maintainer host library.
 - Inventing Phase 7 / new Delight gifts.
 - P4-MED-02 whisper seed if the week fills.
 - Bugbot leftover from #51: second saved-library chip tap on `/chat` is a no-op (`savedLibraryStartedRef` in `App.jsx`).

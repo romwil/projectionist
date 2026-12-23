@@ -344,15 +344,116 @@ def iter_slots(
                 break
 
 
+def studio_enabled(settings: Any) -> bool:
+    """True when ``features.live_studio`` is on (Live Studio's programme is in charge)."""
+    features = getattr(settings, "features", None) if settings is not None else None
+    return bool(getattr(features, "live_studio", False))
+
+
+def with_studio_channels(settings: Any, doc: Mapping[str, Any]) -> Dict[str, Any]:
+    """With Live Studio on, its channels replace the lineup's (ids match after import).
+
+    A lineup channel Live Studio hasn't imported yet keeps the old loop; a
+    channel the owner switched off in Live Studio leaves the guide.
+    """
+    out = dict(doc)
+    if not studio_enabled(settings):
+        return out
+    from projectionist.live_channels import studio_store
+
+    try:
+        with studio_store.connect_ro(settings) as conn:
+            if conn is None or not studio_store.tables_ready(conn):
+                return out
+            rows = studio_store.list_channels(conn)
+    except sqlite3.Error as error:
+        logger.warning("Live Studio channels unreadable; using the lineup: %s", error)
+        return out
+    if not rows:
+        return out
+    lineup = doc.get("channels") if isinstance(doc.get("channels"), Mapping) else {}
+    studio_ids = {str(row["id"]) for row in rows}
+    channels: Dict[str, Any] = {
+        cid: ch for cid, ch in lineup.items() if str(cid) not in studio_ids
+    }
+    for row in rows:
+        if not row.get("enabled"):
+            continue
+        cid = str(row["id"])
+        base = dict(lineup.get(cid) or {}) if isinstance(lineup.get(cid), Mapping) else {}
+        look = row.get("look") or {}
+        if look.get("holiday_id") and not base:
+            # Holiday channels keep their own sync; once it retires the lineup channel, it leaves.
+            continue
+        base.update(
+            {
+                "id": cid,
+                "name": row.get("name") or base.get("name") or "Channel",
+                "number": row.get("number"),
+                # The uploaded (or imported) logo, else the auto logo as a PNG (guide, Apple apps).
+                "icon_url": row.get("icon_url") or base.get("icon_url") or _auto_logo_url(row),
+                "guide_flex_title": look.get("guide_flex_title") or base.get("guide_flex_title") or "",
+                "studio": True,
+            }
+        )
+        if look.get("holiday_id"):
+            base["source"] = "holiday"
+            base["holiday_id"] = look["holiday_id"]
+        channels[cid] = base
+    out["channels"] = channels
+    return out
+
+
+def _auto_logo_url(channel: Mapping[str, Any]) -> str:
+    from projectionist.live_channels.studio_look import auto_logo_key
+
+    return f"/api/live-studio/logos/{channel['id']}?v={auto_logo_key(channel)}"
+
+
+def _studio_programs(
+    settings: Any, channel: Mapping[str, Any], start_ms: int, end_ms: int
+) -> Optional[List[Dict[str, Any]]]:
+    """Airings from Live Studio, or None to fall back to the loop."""
+    from projectionist.live_channels import studio_store
+    from projectionist.live_channels.programme import read_guide_programs
+
+    try:
+        with studio_store.connect_ro(settings) as conn:
+            if conn is None or not studio_store.tables_ready(conn):
+                return None
+            programs = read_guide_programs(
+                conn,
+                str(channel.get("id") or ""),
+                start_ms=start_ms,
+                end_ms=end_ms,
+                flex_title=BETWEEN_PROGRAMS_TITLE,
+            )
+    except sqlite3.Error as error:
+        logger.warning("Live Studio programme unreadable; using the loop: %s", error)
+        return None
+    if not programs and channel.get("items"):
+        return None
+    return programs
+
+
 def guide_programs(
     channel: Mapping[str, Any],
     *,
     now: float,
     window_seconds: int,
+    settings: Any = None,
 ) -> List[Dict[str, Any]]:
-    """Published slots overlapping ``[now, now + window)``, including the airing on now."""
+    """Published slots overlapping ``[now, now + window)``, including the airing on now.
+
+    A Live Studio channel (see :func:`with_studio_channels`) reads its airings;
+    everything else is the looping cycle.
+    """
     now_ms = int(float(now) * 1000)
     end_ms = now_ms + max(1, int(window_seconds)) * 1000
+    if channel.get("studio") and studio_enabled(settings):
+        studio = _studio_programs(settings, channel, now_ms, end_ms)
+        if studio is not None:
+            return studio
     programs: List[Dict[str, Any]] = []
     for item, start_ms, stop_ms in iter_slots(channel, start_ms=now_ms, end_ms=end_ms):
         start_s = start_ms / 1000.0
@@ -409,11 +510,14 @@ def snapshot_if_scheduled(
     include_programs: bool = False,
 ) -> Optional[Dict[str, Any]]:
     """Guide snapshot from our store, or None when no lineup has been saved."""
-    doc = ensure_schedule(settings)
+    doc = with_studio_channels(settings, ensure_schedule(settings))
     channels_doc = doc.get("channels") if isinstance(doc.get("channels"), Mapping) else {}
     if not channels_doc:
         return None
-    from projectionist.live_channels.airing_why import enrich_channels_with_airing_why
+    from projectionist.live_channels.airing_why import (
+        enrich_channels_with_airing_why,
+        station_airing_why,
+    )
     from projectionist.live_channels.guide import (
         DUAL_WATCH_HINT,
         _channel_row_from_guide,
@@ -440,7 +544,7 @@ def snapshot_if_scheduled(
         cid = str(channel.get("id") or "").strip()
         if not cid:
             continue
-        programs = guide_programs(channel, now=ts, window_seconds=window)
+        programs = guide_programs(channel, now=ts, window_seconds=window, settings=settings)
         slots = pick_now_and_next(programs, now=ts)
         meta = {
             "name": channel.get("name"),
@@ -459,6 +563,13 @@ def snapshot_if_scheduled(
         notice = str(channel.get("library_repeat_note") or "").strip()
         if notice:
             row["pool_notice"] = notice
+        if str(channel.get("source") or "").strip().lower() == "holiday":
+            row["source"] = "holiday"
+            if channel.get("holiday_id"):
+                row["holiday_id"] = str(channel.get("holiday_id"))
+            why = station_airing_why(settings, cid, meta=channel)
+            if why:
+                row["airing_why"] = why
         rows.append(row)
     _sort_channels(rows)
     ceiling = str(youth_max_rating or "").strip()
@@ -496,27 +607,30 @@ def admin_channel_rows(settings: Any, doc: Mapping[str, Any]) -> List[Dict[str, 
         if not isinstance(channel, Mapping):
             continue
         craft = station_craft_snapshot(settings, str(cid))
-        rows.append(
-            {
-                "id": str(cid),
-                "name": channel.get("name"),
-                "number": channel.get("number"),
-                "has_continuity": False,
-                "filler_collections_count": 0,
-                "guide_flex_title": str(channel.get("guide_flex_title") or ""),
-                "media_scope": resolve_media_scope(settings, channel_id=str(cid), default="both"),
-                "subtitles_enabled": resolve_subtitles_enabled(settings, channel_id=str(cid)),
-                "source": craft.get("source") or "",
-                "motif": craft.get("motif") or "",
-                "cluster_tag": craft.get("cluster_tag") or "",
-                "collection_id": craft.get("collection_id") or "",
-                "collection_title": craft.get("collection_title") or "",
-                "programming_mode": craft.get("programming_mode") or "",
-                "craft_filters": dict(craft.get("craft_filters") or {}),
-                "youth_safe": bool(craft.get("youth_safe")),
-                "queue_pad": dict(craft.get("queue_pad") or {}),
-            }
-        )
+        row: Dict[str, Any] = {
+            "id": str(cid),
+            "name": channel.get("name"),
+            "number": channel.get("number"),
+            "has_continuity": False,
+            "filler_collections_count": 0,
+            "guide_flex_title": str(channel.get("guide_flex_title") or ""),
+            "media_scope": resolve_media_scope(settings, channel_id=str(cid), default="both"),
+            "subtitles_enabled": resolve_subtitles_enabled(settings, channel_id=str(cid)),
+            "source": craft.get("source") or str(channel.get("source") or ""),
+            "motif": craft.get("motif") or str(channel.get("holiday_theme") or ""),
+            "cluster_tag": craft.get("cluster_tag") or "",
+            "collection_id": craft.get("collection_id") or "",
+            "collection_title": craft.get("collection_title") or "",
+            "programming_mode": craft.get("programming_mode") or "",
+            "craft_filters": dict(craft.get("craft_filters") or {}),
+            "youth_safe": bool(craft.get("youth_safe")),
+            "queue_pad": dict(craft.get("queue_pad") or {}),
+            "llm_fill": bool(craft.get("llm_fill")),
+            "llm_fill_intent": str(craft.get("llm_fill_intent") or "").strip(),
+        }
+        if channel.get("holiday_id"):
+            row["holiday_id"] = str(channel.get("holiday_id"))
+        rows.append(row)
     rows.sort(
         key=lambda row: (
             int(row["number"]) if str(row.get("number") or "").lstrip("-").isdigit() else 10**9,
@@ -644,6 +758,184 @@ def _filler_keys_from_tunarr(data_dir: Path, channel_id: str) -> List[str]:
     return keys
 
 
+def _local_filler_source(
+    settings: Any,
+    user: Any,
+    channel_id: str,
+    current: Mapping[str, Any],
+    ts: float,
+    *,
+    filler: Optional[Mapping[str, Any]] = None,
+) -> Optional[Dict[str, Any]]:
+    """Next clip from the owner's filler folders, played through the engine.
+
+    ``filler`` is a Live Studio channel's choice of folders (and trailers); None is
+    every filler folder, as before.
+    """
+    from projectionist.live_channels.filler_session import start_filler_clip
+
+    try:
+        pad_seed = float(current.get("start") or current.get("started_at") or ts)
+    except (TypeError, ValueError):
+        pad_seed = ts
+    remaining_ms: Optional[int] = None
+    try:
+        remaining_ms = int((float(current.get("ends_at") or current.get("stop")) - ts) * 1000)
+    except (TypeError, ValueError):
+        remaining_ms = None
+    try:
+        started = start_filler_clip(
+            settings,
+            user,
+            channel_id,
+            pad_seed=pad_seed,
+            remaining_ms=remaining_ms,
+            now=ts,
+            data_dir=resolve_data_dir(settings),
+            folders=(filler or {}).get("folders"),
+            trailers=bool((filler or {}).get("trailers")),
+        )
+    except Exception as error:  # noqa: BLE001 - a broken pool falls through to the slate
+        logger.warning("live filler pool failed for %s: %s", channel_id, error)
+        return None
+    if not started:
+        return None
+    return {**started, "offset_ms": 0, "filler": True}
+
+
+def _stop_local_filler(user_id: str, channel_id: str) -> None:
+    """A programme is starting: the pad's clip session is done."""
+    from projectionist.live_channels.filler_session import stop_filler_sessions
+
+    try:
+        stop_filler_sessions(user_id, channel_id)
+    except Exception:  # noqa: BLE001
+        logger.debug("live filler session stop failed", exc_info=True)
+
+
+def _studio_rules(settings: Any, channel: Mapping[str, Any]) -> Dict[str, Any]:
+    """A Live Studio channel's rules (filler, station IDs, breaks); empty when unreadable."""
+    from projectionist.live_channels import studio_store
+
+    try:
+        with studio_store.connect_ro(settings) as conn:
+            if conn is None or not studio_store.tables_ready(conn):
+                return {}
+            row = studio_store.get_channel(conn, str(channel.get("id") or ""))
+    except sqlite3.Error:
+        return {}
+    rules = (row or {}).get("rules")
+    return dict(rules) if isinstance(rules, Mapping) else {}
+
+
+def _log_tune(db: Any, settings: Any, channel_id: str, user_id: str, current: Mapping[str, Any], ts: float) -> None:
+    """Viewing insights: this member tuned in to this airing. Never blocks playback."""
+    airing_id = str(current.get("airing_id") or "")
+    if not (user_id and airing_id):
+        return
+    from projectionist.live_channels import studio_store
+    from projectionist.live_channels.studio_insights import record_tune
+
+    try:
+        with studio_store.connect(settings, db=db) as conn:
+            if conn is not None:
+                record_tune(conn, channel_id=channel_id, user_id=user_id, airing_id=airing_id, at_ms=int(ts * 1000))
+    except sqlite3.Error:
+        logger.debug("live tune not logged", exc_info=True)
+
+
+def _airing_started_at(current: Mapping[str, Any], ts: float, elapsed_ms: int) -> float:
+    for key in ("started_at", "start"):
+        try:
+            value = float(current.get(key))  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            continue
+        if value > 0:
+            return value
+    return ts - elapsed_ms / 1000.0
+
+
+def _pad_source(
+    db: Any,
+    settings: Any,
+    user: Any,
+    channel: Mapping[str, Any],
+    channel_id: str,
+    current: Mapping[str, Any],
+    ts: float,
+    base: Dict[str, Any],
+    next_title: str,
+    *,
+    rules: Mapping[str, Any],
+    start_playback_fn: Any,
+) -> Dict[str, Any]:
+    """A pad between programmes or a mid-programme break: a filler clip, or the slate."""
+    from projectionist.live_channels.studio_layout import filler_rule
+
+    filler = filler_rule(rules) if rules else None
+    use_clips = filler is None or filler["mode"] == "clips"
+    if use_clips:
+        local = _local_filler_source(settings, user, channel_id, current, ts, filler=filler)
+        if local is not None:
+            base.update(local)
+            return base
+    keys = filler_rating_keys(channel) if use_clips else []
+    if use_clips:
+        for key in _filler_keys_from_tunarr(resolve_data_dir(settings), channel_id):
+            if key not in keys:
+                keys.append(key)
+    seed = float(current.get("start") or current.get("started_at") or ts)
+    if keys:
+        if start_playback_fn is None:
+            from projectionist.library.playback import start_playback as start_playback_fn
+        for filler_key in _keys_in_play_order(keys, seed):
+            try:
+                payload = start_playback_fn(
+                    db,
+                    settings,
+                    rating_key=filler_key,
+                    user=user,
+                    start_over=True,
+                    offset_ms=0,
+                )
+            except Exception as error:  # noqa: BLE001
+                logger.warning("flex filler playback failed for %s: %s", filler_key, error)
+                payload = None
+            if isinstance(payload, Mapping) and str(payload.get("stream_url") or "").strip():
+                base.update(
+                    {
+                        "stream_url": str(payload.get("stream_url") or ""),
+                        "rating_key": filler_key,
+                        "session_id": str(payload.get("session_id") or ""),
+                        "offset_ms": 0,
+                        "duration_ms": payload.get("duration_ms"),
+                        "playback_kind": "hls",
+                        "filler": True,
+                    }
+                )
+                return base
+    base.update(
+        {
+            "stream_url": "",
+            "rating_key": "",
+            "session_id": "",
+            "offset_ms": 0,
+            "playback_kind": "",
+            "filler": False,
+            "slate": True,
+            "slate_title": BETWEEN_PROGRAMS_TITLE,
+            "reason": "no_filler" if use_clips else "card_only",
+        }
+    )
+    if base.get("break"):
+        base["slate_copy"] = f"Back after the break: {next_title}" if next_title else "Back after the break"
+    elif next_title:
+        base["slate_copy"] = f"{BETWEEN_PROGRAMS_TITLE} — up next: {next_title}"
+    else:
+        base["slate_copy"] = BETWEEN_PROGRAMS_TITLE
+    return base
+
+
 def play_source_for_channel(
     db: Any,
     settings: Any,
@@ -663,14 +955,14 @@ def play_source_for_channel(
     Returns None when this channel is not in our lineup (caller may still use
     the legacy Tunarr tune path).
     """
-    doc = ensure_schedule(settings)
+    doc = with_studio_channels(settings, ensure_schedule(settings))
     channel = _channel(doc, channel_id)
     if channel is None:
         return None
     from projectionist.live_channels.guide import pick_now_and_next
 
     ts = time.time() if now is None else float(now)
-    programs = guide_programs(channel, now=ts, window_seconds=6 * 3600)
+    programs = guide_programs(channel, now=ts, window_seconds=6 * 3600, settings=settings)
     slots = pick_now_and_next(programs, now=ts)
     current = slots.get("now") if isinstance(slots.get("now"), Mapping) else None
     nxt = slots.get("next") if isinstance(slots.get("next"), Mapping) else None
@@ -699,60 +991,67 @@ def play_source_for_channel(
     }
     if notice:
         base["pool_notice"] = notice
+    user_id = str(getattr(user, "id", "") or "")
+    rules = _studio_rules(settings, channel) if channel.get("studio") else {}
     if current.get("is_flex"):
-        keys = filler_rating_keys(channel)
-        for key in _filler_keys_from_tunarr(resolve_data_dir(settings), str(channel_id)):
-            if key not in keys:
-                keys.append(key)
-        seed = float(current.get("start") or current.get("started_at") or ts)
-        if keys:
-            if start_playback_fn is None:
-                from projectionist.library.playback import start_playback as start_playback_fn
-            for filler_key in _keys_in_play_order(keys, seed):
-                try:
-                    payload = start_playback_fn(
-                        db,
-                        settings,
-                        rating_key=filler_key,
-                        user=user,
-                        start_over=True,
-                        offset_ms=0,
-                    )
-                except Exception as error:  # noqa: BLE001
-                    logger.warning("flex filler playback failed for %s: %s", filler_key, error)
-                    payload = None
-                if isinstance(payload, Mapping) and str(payload.get("stream_url") or "").strip():
-                    base.update(
-                        {
-                            "stream_url": str(payload.get("stream_url") or ""),
-                            "rating_key": filler_key,
-                            "session_id": str(payload.get("session_id") or ""),
-                            "offset_ms": 0,
-                            "duration_ms": payload.get("duration_ms"),
-                            "playback_kind": "hls",
-                            "filler": True,
-                        }
-                    )
-                    return base
-        slate_next = next_title
-        base.update(
-            {
-                "stream_url": "",
-                "rating_key": "",
-                "session_id": "",
-                "offset_ms": 0,
-                "playback_kind": "",
-                "filler": False,
-                "slate": True,
-                "slate_title": BETWEEN_PROGRAMS_TITLE,
-                "reason": "no_filler",
-            }
+        return _pad_source(
+            db, settings, user, channel, str(channel_id), current, ts, base, next_title,
+            rules=rules, start_playback_fn=start_playback_fn,
         )
-        if slate_next:
-            base["slate_copy"] = f"{BETWEEN_PROGRAMS_TITLE} — up next: {slate_next}"
-        else:
-            base["slate_copy"] = BETWEEN_PROGRAMS_TITLE
-        return base
+    try:
+        elapsed_ms = max(0, int(float(current.get("seconds_elapsed") or 0) * 1000))
+    except (TypeError, ValueError):
+        elapsed_ms = 0
+    layout = current.get("layout") if isinstance(current.get("layout"), Mapping) else None
+    if layout:
+        from projectionist.live_channels import studio_layout
+
+        started = _airing_started_at(current, ts, elapsed_ms)
+        part = studio_layout.position(layout, elapsed_ms)
+        programme_title = _programme_display_title(current) or str(current.get("title") or "")
+        if part["part"] == "ident":
+            _stop_local_filler(user_id, str(channel_id))
+            ident_end = started + int(part["until_ms"]) / 1000.0
+            base.update(
+                {
+                    "is_flex": True,
+                    "ends_at": ident_end,
+                    "next_title": programme_title,
+                    "stream_url": "",
+                    "rating_key": "",
+                    "session_id": "",
+                    "offset_ms": 0,
+                    "playback_kind": "",
+                    "filler": False,
+                    "slate": True,
+                    "slate_title": str(channel.get("name") or ""),
+                    "slate_copy": f"Up next: {programme_title}" if programme_title else str(channel.get("name") or ""),
+                    "ident": {
+                        "name": str(channel.get("name") or ""),
+                        "number": channel.get("number"),
+                        "logo_url": str(channel.get("icon_url") or ""),
+                        "up_next": programme_title,
+                        "starts_at": ident_end,
+                    },
+                }
+            )
+            return base
+        if part["part"] == "break":
+            break_end = started + int(part["until_ms"]) / 1000.0
+            length = int(layout["breaks"][int(part["index"])]["len_ms"]) / 1000.0
+            pad = {"start": break_end - length, "ends_at": break_end, "is_flex": True}
+            base.update({"is_flex": True, "ends_at": break_end, "next_title": programme_title, "break": True})
+            return _pad_source(
+                db, settings, user, channel, str(channel_id), pad, ts, base, programme_title,
+                rules=rules, start_playback_fn=start_playback_fn,
+            )
+        elapsed_ms = int(part["offset_ms"])
+        if part.get("until_ms") is not None:
+            # The player retunes here for the break (older players play straight through).
+            base["cut_at"] = started + int(part["until_ms"]) / 1000.0
+    _stop_local_filler(user_id, str(channel_id))
+    if channel.get("studio"):
+        _log_tune(db, settings, str(channel_id), user_id, current, ts)
     rating_key = str(current.get("plex_rating_key") or "").strip()
     if not rating_key:
         base.update(
@@ -764,10 +1063,6 @@ def play_source_for_channel(
             }
         )
         return base
-    try:
-        elapsed_ms = max(0, int(float(current.get("seconds_elapsed") or 0) * 1000))
-    except (TypeError, ValueError):
-        elapsed_ms = 0
     if start_playback_fn is None:
         from projectionist.library.playback import start_playback as start_playback_fn
 
@@ -883,7 +1178,7 @@ def live_guide_for_mcp(
     path = schedule_path(settings)
     if not path.is_file():
         return {"error": "lineup_missing"}
-    doc = load_schedule(settings)
+    doc = with_studio_channels(settings, load_schedule(settings))
     channels_doc = doc.get("channels") if isinstance(doc.get("channels"), Mapping) else {}
 
     ts = time.time() if now is None else float(now)
@@ -901,7 +1196,7 @@ def live_guide_for_mcp(
     for stored in ordered:
         if needle and not _mcp_channel_matches(stored, needle):
             continue
-        programs = guide_programs(stored, now=ts, window_seconds=window)
+        programs = guide_programs(stored, now=ts, window_seconds=window, settings=settings)
         now_row, next_row = _immediate_now_next(programs, now=ts)
         notice = str(stored.get("library_repeat_note") or "").strip()
         pool_size = _mcp_pool_size(stored)

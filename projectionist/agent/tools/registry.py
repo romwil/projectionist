@@ -26,6 +26,7 @@ from projectionist.agent.tools.plex import PlexToolsMixin
 from projectionist.agent.tools.reviews import ReviewsToolsMixin
 from projectionist.agent.tools.watchlist import WatchlistToolsMixin
 from projectionist.agent.tools.lists import ListsToolsMixin
+from projectionist.agent.tools.live_channels import LiveChannelsToolsMixin
 from projectionist.agent.tools.tonight import TonightToolsMixin
 
 class ToolRegistry(
@@ -37,6 +38,7 @@ class ToolRegistry(
     ReviewsToolsMixin,
     WatchlistToolsMixin,
     ListsToolsMixin,
+    LiveChannelsToolsMixin,
     TonightToolsMixin,
 ):
     def __init__(
@@ -62,6 +64,8 @@ class ToolRegistry(
         self.persona_id = persona_id
         self.session_id = session_id
         self._cards: List[TitleCard] = []
+        # (kind, TMDB id) -> title for everything the tools returned this turn.
+        self.known_titles: Dict[tuple[str, int], str] = {}
         self._discussed_cards: List[TitleCard] = []
         self._pending_token_entries: List[Dict[str, str]] = []
         self._recommendation_context = False
@@ -76,6 +80,8 @@ class ToolRegistry(
         # Curator village: at most one sibling consult per user turn.
         self._consult_used = False
         self._persona_consults: List[Dict[str, Any]] = []
+        # Structured outcomes for mutating curator actions (e.g. watchlist / list / play).
+        self._action_results: List[Dict[str, Any]] = []
 
     def _deny_personal_mutation_if_gated(self) -> Optional[str]:
         """H5: under multi-user, block personal writes unless the household opts in.
@@ -257,6 +263,27 @@ class ToolRegistry(
     def persona_consults(self) -> List[Dict[str, Any]]:
         return self._persona_consults
 
+    @property
+    def action_results(self) -> List[Dict[str, Any]]:
+        return self._action_results
+
+    def record_action_result(
+        self,
+        *,
+        action_type: str,
+        status: str = "ok",
+        label: str,
+        target: Optional[Mapping[str, Any]] = None,
+    ) -> None:
+        entry: Dict[str, Any] = {
+            "type": str(action_type),
+            "status": str(status),
+            "label": str(label),
+        }
+        if target:
+            entry["target"] = dict(target)
+        self._action_results.append(entry)
+
     def note_turn_audit_label(self, label: Optional[str]) -> None:
         cleaned = str(label or "").strip()
         if cleaned:
@@ -280,11 +307,14 @@ class ToolRegistry(
         logger.debug("Executing tool %s", name)
         try:
             result = await handler(arguments)
-            if not self.user_id:
-                return result
             try:
                 parsed = json.loads(result)
             except (TypeError, json.JSONDecodeError):
+                return result
+            from projectionist.agent.title_links import remember_titles
+
+            remember_titles(self.known_titles, parsed)
+            if not self.user_id:
                 return result
             from projectionist.watch_tracker.store import attach_user_watch_summaries
 

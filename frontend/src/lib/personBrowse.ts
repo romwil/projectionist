@@ -22,6 +22,9 @@ export function creditRoleBucket(item: LibraryItem | null | undefined) {
   if (department === "directing" || department.includes("direct")) {
     return "director";
   }
+  if (department === "writing" || /\b(writer|screenplay|story|novel|teleplay)\b/.test(job)) {
+    return "writer";
+  }
   return "other";
 }
 

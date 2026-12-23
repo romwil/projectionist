@@ -1,0 +1,125 @@
+"""Native Play phase 1: failover keeps the position and the stable playlist."""
+
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from projectionist.engine.copies import load_copy_requests, remember_copy_request
+from projectionist.library.db import Database
+from projectionist.playback.playlist import compose_media
+from projectionist.playback.session import EndOfChain
+from tests.playback_helpers import Harness, make
+
+
+class FailoverTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.db = Database(self.root / "play.db")
+        self.h = Harness(self.root, self.db)
+        self.rt = self.h.runtime
+
+    def tearDown(self) -> None:
+        self.db.close()
+        self._tmp.cleanup()
+
+    def test_failover_resumes_at_seek_target_not_old_position(self) -> None:
+        session = self.rt.open(make(position_ms=30_000))
+        self.h.made[0].produce(6.0, 3)
+        session.position_ms = 42_000  # progress before the seek
+        self.rt.seek(session, 600_000)
+        self.assertEqual(self.h.made[0].started_at, [30_000, 600_000])
+        self.h.made[0].state = "dead"  # dies before producing anything after the seek
+        self.rt.watch_backend(session)
+        self.assertEqual(session.step.kind, "file")
+        self.assertEqual(self.h.made[1].started_at, [600_000])
+        self.assertEqual(session.swaps[-1]["at_ms"], 600_000)
+        self.assertEqual(session.swaps[-1]["reason"], "backend_dead")
+
+    def test_failover_continues_from_what_the_dead_run_produced(self) -> None:
+        session = self.rt.open(make(position_ms=600_000))
+        self.h.made[0].produce(6.0, 4)  # 24 s past 600 000
+        self.h.made[0].state = "dead"
+        self.rt.watch_backend(session)
+        self.assertEqual(self.h.made[1].started_at, [624_000])
+        self.h.made[1].produce(6.0, 2)
+        text = compose_media(session)
+        self.assertEqual(text.count("#EXT-X-DISCONTINUITY\n"), 1)
+        self.assertIn("r2/seg_0001.m4s", text)
+
+    def test_failover_while_paused_keeps_position(self) -> None:
+        session = self.rt.open(make(position_ms=1_000_000))
+        session.state = "paused"
+        session.position_ms = 1_000_000
+        self.h.made[0].state = "dead"
+        self.rt.watch_backend(session)
+        self.assertEqual(self.h.made[1].started_at, [1_000_000])
+        self.assertEqual(session.position_ms, 1_000_000)
+        self.assertEqual(session.state, "paused")
+
+    def test_stalled_playlist_fails_over_after_15_seconds(self) -> None:
+        session = self.rt.open(make())
+        self.h.made[0].produce(6.0, 1)
+        self.rt.watch_backend(session)  # first sight of the playlist
+        self.h.now += 14
+        self.rt.watch_backend(session)
+        self.assertEqual(session.step.kind, "copy")
+        self.h.now += 2
+        self.rt.watch_backend(session)
+        self.assertEqual(session.step.kind, "file")
+        self.assertEqual(session.swaps[-1]["reason"], "backend_stalled")
+
+    def test_a_finished_run_is_not_stalled(self) -> None:
+        session = self.rt.open(make())
+        self.h.made[0].produce(6.0, 2, finished=True)
+        self.rt.watch_backend(session)
+        self.h.now += 600
+        self.rt.watch_backend(session)
+        self.assertEqual(session.step.kind, "copy")
+
+    def test_failover_emits_a_fallback_event(self) -> None:
+        session = self.rt.open(make())
+        self.h.made[0].state = "dead"
+        self.rt.watch_backend(session)
+        kind, detail = self.h.events[-1]
+        self.assertEqual(kind, "fallback")
+        self.assertEqual(detail["reason"], "backend_dead")
+        self.assertEqual(detail["path"], "file")
+
+    def test_end_of_chain_returns_honest_error(self) -> None:
+        session = self.rt.open(make(rating_key="rk-7"))
+        for _ in range(2):
+            self.h.made[-1].state = "dead"
+            self.rt.watch_backend(session)
+        self.assertEqual(session.step.kind, "plex")
+        self.h.made[-1].state = "dead"
+        with self.assertRaises(EndOfChain) as caught:
+            self.rt.watch_backend(session)
+        self.assertEqual(caught.exception.status_code, 503)
+        self.assertIn("can't play this right now", caught.exception.message)
+        self.assertEqual(session.state, "stopped")
+        self.assertEqual(self.h.ended, ["rk-7"])
+
+    def test_end_of_chain_queues_the_title_first_for_a_copy(self) -> None:
+        remember_copy_request(self.root, "rk-1")
+        remember_copy_request(self.root, "rk-7", first=True)
+        self.assertEqual(load_copy_requests(self.root), ["rk-7", "rk-1"])
+        remember_copy_request(self.root, "rk-1", first=True)
+        self.assertEqual(load_copy_requests(self.root), ["rk-1", "rk-7"])
+        remember_copy_request(self.root, "rk-9")
+        self.assertEqual(load_copy_requests(self.root), ["rk-1", "rk-7", "rk-9"])
+
+    def test_stopping_one_session_does_not_touch_another_during_failover(self) -> None:
+        a = self.rt.open(make())
+        b = self.rt.open(make())
+        self.h.made[0].state = "dead"
+        self.rt.watch_backend(a)
+        self.rt.stop(a)
+        self.assertFalse(self.h.made[1].stopped)
+        self.assertEqual(b.step.kind, "copy")
+
+
+if __name__ == "__main__":
+    unittest.main()

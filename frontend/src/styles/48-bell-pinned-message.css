@@ -1,0 +1,95 @@
+/* Pinned household-message card in the bell panel (design/specs/tokens-v2.md,
+   design/boards/system/bell-for-you.html & bell-phone.html). Tokens only. */
+
+.bp-msg-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pj-space-3);
+  padding: 8px 14px 10px;
+  border-bottom: 1px solid var(--pj-line);
+}
+
+.bp-msg {
+  padding: 11px 14px;
+  border-radius: var(--pj-r2);
+  background: var(--pj-s2);
+  box-shadow: inset 0 0 0 1px var(--pj-line), inset 3px 0 0 var(--accent-line);
+  min-width: 0;
+}
+
+.bp-msg-k {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--pj-font-ui);
+  font-size: var(--text-xs);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--pj-ink);
+  min-width: 0;
+}
+
+.bp-msg-ic {
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.bp-msg-k-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.bp-msg-close {
+  margin: -6px -6px -6px auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--pj-r1);
+  background: transparent;
+  color: var(--pj-text2);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.bp-msg-close .material-symbols-outlined {
+  font-size: 16px;
+}
+
+.bp-msg-close:hover {
+  background: var(--pj-s3);
+  color: var(--pj-text);
+}
+
+.bp-msg-close:focus-visible {
+  outline: 2px solid var(--accent-line);
+  outline-offset: 2px;
+}
+
+.bp-msg-b {
+  margin: 6px 0 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--pj-text);
+  overflow-wrap: anywhere;
+}
+
+.bp-msg-m {
+  margin: 5px 0 0;
+  font-family: var(--pj-font-mono);
+  font-size: 12px;
+  color: var(--pj-text2);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 700px) {
+  .bp-msg-close {
+    min-width: 36px;
+    min-height: 36px;
+    margin: -10px -8px -10px auto;
+  }
+}

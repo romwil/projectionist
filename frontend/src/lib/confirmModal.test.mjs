@@ -33,12 +33,12 @@ describe("ConfirmModal chrome", () => {
   const styles = readAllStyles();
 
   it("reuses RecommendModal overlay chrome, not a native dialog", () => {
-    assert.match(modal, /className="recommend-modal-backdrop"/);
+    assert.match(modal, /className="recommend-modal-backdrop confirm-modal-backdrop"/);
     assert.match(modal, /className="recommend-modal confirm-modal"/);
     assert.match(modal, /role="dialog"/);
     assert.match(modal, /aria-modal="true"/);
-    assert.match(modal, /className="ghost"/);
-    assert.match(modal, /className=\{danger \? "primary danger" : "primary"\}/);
+    assert.match(modal, /className="ghost confirm-modal-secondary"/);
+    assert.match(modal, /className=\{danger \? "primary danger confirm-modal-primary" : "primary confirm-modal-primary"\}/);
     assert.equal(/<dialog[\s>]/.test(modal), false, "must not use native <dialog>");
     assert.equal(/window\.confirm/.test(modal), false);
     assert.match(hook, /from "\.\.\/components\/ConfirmModal"/);

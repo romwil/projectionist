@@ -1,0 +1,33 @@
+{
+  "body": {
+    "backend": "file",
+    "chain": [
+      {
+        "kind": "file",
+        "plan": "remux",
+        "reason": "MKV container; HEVC + E-AC-3 playable on reported (hevc up to 5.1, 10-bit; eac3)"
+      },
+      {
+        "kind": "plex",
+        "plan": "transcode",
+        "reason": "Plex transcodes it when nothing on this server can"
+      }
+    ],
+    "epoch": 4,
+    "health": "ok",
+    "plan": "remux",
+    "position_ms": 601000,
+    "quality": "720p",
+    "reason": "MKV container; HEVC + E-AC-3 playable on reported (hevc up to 5.1, 10-bit; eac3)",
+    "runs": 4,
+    "session_id": "00000000-0000-4000-8000-000000000001",
+    "state": "playing",
+    "step_index": 0,
+    "swaps": []
+  },
+  "content_type": "application/json",
+  "example_path": "/api/playback/sessions/00000000-0000-4000-8000-000000000001/stats",
+  "method": "GET",
+  "path": "/api/playback/sessions/{session_id}/stats",
+  "status": 200
+}

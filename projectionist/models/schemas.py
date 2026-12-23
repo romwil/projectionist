@@ -91,6 +91,12 @@ class TitleDetail(TitleCard):
     countries: List[str] = Field(default_factory=list)
     status: str = ""
     plot_knowledge: Optional[PlotKnowledge] = None
+    curator: Optional[Dict[str, Any]] = None
+    reason: Optional[Dict[str, Any]] = None
+    resume: Optional[Dict[str, Any]] = None
+    on_list: bool = False
+    watchlist_pin_id: Optional[str] = None
+    playability: Optional[Dict[str, Any]] = None
 
 
 class ChatMessageBlock(BaseModel):
@@ -109,11 +115,40 @@ class ChatMessage(BaseModel):
     lens_id: Optional[str] = None
 
 
+ChatContextType = Literal["title", "person", "channel", "episode", "page"]
+
+
+class ChatContextPayload(BaseModel):
+    """Optional page/item context passed when asking the curator from a surface."""
+
+    type: ChatContextType
+    id: str = Field(..., min_length=1, max_length=200)
+    title: Optional[str] = Field(default=None, max_length=200)
+    position_s: Optional[int] = Field(default=None, ge=0, le=604800)
+
+    @field_validator("id")
+    @classmethod
+    def _clean_id(cls, value: str) -> str:
+        cleaned = str(value).strip()
+        if not cleaned:
+            raise ValueError("context.id must not be blank")
+        return cleaned
+
+    @field_validator("title")
+    @classmethod
+    def _clean_title(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = " ".join(str(value).split())
+        return cleaned or None
+
+
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=8000)
     session_id: Optional[str] = None
     lens_id: Optional[str] = None
     persona_id: Optional[str] = None
+    context: Optional[ChatContextPayload] = None
 
 
 class ActionConfirmRequest(BaseModel):
@@ -345,6 +380,26 @@ class WatchlistSyncRequest(BaseModel):
     direction: str = "both"
 
 
+class CuratedListOwner(BaseModel):
+    id: Optional[str] = None
+    name: str
+
+
+class CuratedListShare(BaseModel):
+    member_id: str
+    name: str
+    can_edit: bool = False
+
+
+class CuratedListShareRequest(BaseModel):
+    member_id: str = Field(..., min_length=1)
+    can_edit: bool = False
+
+
+class CuratedListReorderRequest(BaseModel):
+    item_ids: List[str] = Field(default_factory=list)
+
+
 class CuratedListItem(BaseModel):
     id: str
     list_id: str
@@ -355,6 +410,21 @@ class CuratedListItem(BaseModel):
     library_item_id: Optional[int] = None
     position: int = 0
     note: str = ""
+    # Course module this title belongs to ("" = no module).
+    group_title: str = ""
+    group_subtitle: str = ""
+    added_by_user_id: Optional[str] = None
+    added_by_name: Optional[str] = None
+    year: Optional[int] = None
+    runtime_min: Optional[int] = None
+    duration_ms: Optional[int] = None
+    poster_url: Optional[str] = None
+    rating_key: Optional[str] = None
+    in_library: bool = False
+    content_rating: Optional[str] = None
+    # The requesting member's own progress (courses): watched / in_progress / unwatched.
+    watch_state: Optional[str] = None
+    view_offset_ms: Optional[int] = None
     created_at: float
 
 
@@ -369,6 +439,20 @@ class CuratedList(BaseModel):
     created_at: float
     updated_at: float
     item_count: int = 0
+    # Courses: the requesting member's progress (None for other kinds).
+    watched_count: Optional[int] = None
+    in_progress_count: Optional[int] = None
+    next_item_id: Optional[str] = None
+    owner: Optional[CuratedListOwner] = None
+    shared_with: List[CuratedListShare] = Field(default_factory=list)
+    source: Literal["mine", "shared", "curator"] = "mine"
+    curator_name: str = ""
+    copied_from_list_id: Optional[str] = None
+    can_edit: bool = True
+    is_owner: bool = True
+    total_runtime_ms: int = 0
+    total_runtime_min: int = 0
+    preview_posters: List[str] = Field(default_factory=list)
     items: Optional[List[CuratedListItem]] = None
 
 
@@ -376,6 +460,7 @@ class CuratedListCreate(BaseModel):
     name: str = Field(..., min_length=1)
     description: str = ""
     list_kind: Literal["list", "playlist", "course"] = "list"
+    curator_name: Optional[str] = None
 
 
 class CuratedListUpdate(BaseModel):
@@ -391,11 +476,14 @@ class CuratedListItemCreate(BaseModel):
     media_type: MediaType
     title: str = Field(..., min_length=1)
     library_item_id: Optional[int] = None
+    note: str = Field(default="", max_length=2000)
 
 
 class CuratedListItemUpdate(BaseModel):
-    note: Optional[str] = Field(default=None, max_length=2000)
+    note: Optional[str] = Field(default=None, max_length=4000)
     position: Optional[int] = Field(default=None, ge=0, le=10000)
+    group_title: Optional[str] = Field(default=None, max_length=200)
+    group_subtitle: Optional[str] = Field(default=None, max_length=300)
 
 
 class CuratedListCollectionResponse(BaseModel):
@@ -511,3 +599,47 @@ class PersonaTemplateUpdate(BaseModel):
     val_formality: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     system_prompt_override: Optional[str] = None
     accent_color: Optional[str] = None
+
+
+class SeasonEpisodeItem(BaseModel):
+    """Single episode entry returned by TV season/episode library routes."""
+
+    id: Optional[int] = None
+    show_title: str = ""
+    rating_key: Optional[str] = None
+    season_number: Optional[int] = None
+    episode_number: Optional[int] = None
+    title: str = ""
+    runtime_minutes: Optional[int] = None
+    view_count: int = 0
+    unwatched: bool = True
+    file_size: int = 0
+    aired_at: Optional[str] = None
+    air_date: Optional[str] = None
+
+
+class ShowSeasonItem(BaseModel):
+    """Season bucket returned by ``GET /api/library/tv/seasons``."""
+
+    season_number: Optional[int] = None
+    episode_count: int = 0
+    watched_count: int = 0
+    file_size_bytes: int = 0
+    air_date_first: Optional[str] = None
+    air_date_last: Optional[str] = None
+    episodes: List[SeasonEpisodeItem] = Field(default_factory=list)
+
+
+class ShowSeasonsResponse(BaseModel):
+    """Response payload for ``GET /api/library/tv/seasons``."""
+
+    show_id: Optional[int] = None
+    show_title: str = ""
+    rating_key: Optional[str] = None
+    tmdb_id: Optional[int] = None
+    tvdb_id: Optional[int] = None
+    total_seasons: int = 0
+    total_episodes: int = 0
+    file_size_bytes: int = 0
+    truncated: bool = False
+    seasons: List[ShowSeasonItem] = Field(default_factory=list)

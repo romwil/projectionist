@@ -57,13 +57,13 @@ describe("liveChannelsCopy", () => {
   });
 
   it("maps Admin glossary labels", () => {
-    assert.equal(liveAdminLabel("Broadcast engine"), "Broadcast");
+    assert.equal(liveAdminLabel("Broadcast engine"), "Projectionist Live");
     assert.equal(liveAdminLabel("Filler programming paths"), "Between-show breaks");
     assert.equal(liveAdminLabel("Pad flex max"), "Gap fill (minutes)");
     assert.equal(liveAdminLabel("Programming"), "Play order");
-    assert.equal(liveAdminLabel("Recipe"), "Station source");
+    assert.equal(liveAdminLabel("Recipe"), "Channel source");
     assert.equal(liveAdminLabel("Continuity ready"), "Breaks ready");
-    assert.equal(liveAdminLabel("Remounting Tunarr"), "Restarting the broadcast");
+    assert.equal(liveAdminLabel("Remounting Tunarr"), "Refreshing Live");
     assert.equal(liveAdminLabel("Plex Tunarr map"), "Plex channel map");
     assert.equal(liveAdminLabel("Installation"), "Setup");
   });
@@ -75,7 +75,7 @@ describe("liveChannelsCopy", () => {
       airing: [{ id: "a" }, { id: "b" }],
       last_publish_at: "2026-08-01",
     });
-    assert.match(sentence, /Broadcast running/);
+    assert.match(sentence, /Live running/);
     assert.match(sentence, /3 channels/);
     assert.match(sentence, /2 airing now/);
     assert.doesNotMatch(sentence, /XMLTV/);
@@ -91,7 +91,7 @@ describe("liveChannelsCopy", () => {
       },
       stream_warm: { kept_hot: 1 },
     });
-    assert.equal(facts.engineLabel, "Broadcast running");
+    assert.equal(facts.engineLabel, "Live running");
     assert.equal(facts.tunerLabel, "Plex tuner not responding");
     assert.equal(facts.guideOk, true);
     assert.match(facts.guideLabel, /Plex map unknown|Plex guide/);
@@ -136,7 +136,7 @@ describe("liveChannelsCopy", () => {
         plex_livetv: { mapping_ok: true, mapped: 6, expected: 6, tuner_alive: true },
       },
     });
-    assert.match(line, /Broadcast running/);
+    assert.match(line, /Live running/);
     assert.match(line, /6 channels/);
     assert.match(line, /Plex map 6\/6/);
     assert.match(line, /Plex tuner connected/);

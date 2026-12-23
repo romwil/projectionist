@@ -6,17 +6,18 @@ import csv
 import io
 import json
 import logging
+import time
 import uuid
 from datetime import date
 from typing import Any, Callable, Dict, List, Literal, Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from projectionist.agent.providers import get_chat_provider
 from projectionist.config_store import Settings
-from projectionist.connectors.plex import PlexClient, cached_plex_friendly_name
+from projectionist.connectors.plex import cached_plex_friendly_name
 from projectionist.library.derived_caches import (
     get_knowledge_coverage as get_cached_knowledge_coverage,
     get_library_health as get_cached_library_health,
@@ -40,6 +41,7 @@ from projectionist.library.feeds import (
     feed_continue_watching,
     feed_director_spotlight,
     feed_genre_spotlight,
+    feed_new_episodes_for_member,
     feed_on_this_day,
     feed_recent_releases,
     feed_recently_added,
@@ -51,13 +53,17 @@ from projectionist.library.feeds import (
     neighbors_payload,
 )
 from projectionist.library.query import (
-    aggregate_library,
     filters_from_mapping,
     library_overview,
     query_library,
     query_library_async,
 )
-from projectionist.library.watch_state import set_library_item_watched, sync_watched_to_plex
+from projectionist.library.watch_state import (
+    resolve_watched_bulk_target,
+    schedule_watched_bulk_plex_sync,
+    schedule_watched_plex_sync,
+    set_library_item_watched,
+)
 from projectionist.scheduler.tasks.purge_candidates import (
     BUFFER_TARGET,
     DEFAULT_LIMIT as PURGE_BUFFER_DEFAULT_LIMIT,
@@ -192,6 +198,17 @@ def _apply_youth_filters(filters, user):
 
 class LibraryItemWatchedPayload(BaseModel):
     rating_key: str = Field(min_length=1, max_length=64)
+    watched: bool = True
+
+
+class LibraryItemsWatchedBulkPayload(BaseModel):
+    rating_keys: Optional[List[str]] = None
+    season_rating_key: Optional[str] = Field(default=None, max_length=64)
+    show_rating_key: Optional[str] = Field(default=None, max_length=64)
+    show_id: Optional[int] = None
+    season_number: Optional[int] = None
+    up_to_rating_key: Optional[str] = Field(default=None, max_length=64)
+    up_to_season_number: Optional[int] = None
     watched: bool = True
 
 
@@ -545,6 +562,10 @@ async def delete_library_items(
 
     deleted = db.delete_library_items_by_rating_keys(keys)
     drop_cached_purge_keys(db, keys)
+    if deleted > 0:
+        from projectionist.library.explore_hub import invalidate_explore_hub_cache
+
+        invalidate_explore_hub_cache()
     return {"mode": "index", "deleted": deleted}
 
 
@@ -611,13 +632,95 @@ def set_library_item_watched_endpoint(
     payload: LibraryItemWatchedPayload,
     user=Depends(get_current_user_dep),
 ) -> Dict[str, Any]:
-    """Mark an in-library title watched/unwatched locally and on Plex when configured.
+    """Mark an in-library movie, episode, season, or show watched/unwatched locally; sync Plex in the background.
 
-    Plex uses the caller's Sign-in-with-Plex token when present; otherwise the
-    server ``plex_token`` (admin/account watched state — household-wide).
+    Local state is written immediately and treated as truth. Plex sync runs on
+    a background worker with a short timeout and one retry; failures are
+    recorded in the job manager so they appear in Activity ("Needs you").
     """
+    started = time.perf_counter()
     settings = _settings()
     db = _db()
+    member_id = _scoped_user_id(user) or user.id
+    watched_flag = bool(payload.watched)
+    raw_key = str(payload.rating_key or "").strip()
+
+    from projectionist.library.continue_watching_progress import note_playback_progress
+    from projectionist.library.member_progress import mark_watched, mark_watched_bulk
+
+    # Detect season rating key or show rating key so one call marks all child episodes
+    # for this member in one transaction and sends a single Plex season/show scrobble.
+    season_match = False
+    with db.connect() as conn:
+        season_match = (
+            conn.execute(
+                "SELECT 1 FROM library_episodes WHERE season_rating_key = ? LIMIT 1",
+                (raw_key,),
+            ).fetchone()
+            is not None
+        )
+    existing_item = None if season_match else db.library_item_by_rating_key(raw_key)
+    is_show = existing_item is not None and str(existing_item["media_type"] or "") == "show"
+
+    if season_match or is_show:
+        try:
+            target = resolve_watched_bulk_target(
+                db,
+                season_rating_key=raw_key if season_match else None,
+                show_rating_key=raw_key if is_show else None,
+            )
+        except ValueError as error:
+            raise HTTPException(
+                status_code=404 if "not found" in str(error).lower() else 400,
+                detail=_safe_error_detail(error, "Could not update watched state"),
+            ) from error
+        episode_keys = list(target["episode_rating_keys"])
+        plex_sync_keys = list(target["plex_sync_keys"])
+        bulk_result = mark_watched_bulk(db, member_id, episode_keys, watched=watched_flag)
+        for ep_key in episode_keys:
+            note_playback_progress(db, ep_key, 0, finished=watched_flag, user_id=member_id)
+        label = str(target.get("label") or "").strip() or ("Season" if season_match else "Show")
+
+        def _on_bulk_success(_result: Dict[str, Any]) -> None:
+            get_job_manager().clear_watched_sync_failure(rating_key=raw_key, user_id=member_id)
+
+        def _on_bulk_failure(result: Dict[str, Any]) -> None:
+            detail = str(result.get("plex_error_detail") or "").strip()
+            verb = "watched" if watched_flag else "unwatched"
+            msg = (
+                f"Couldn't sync {verb} state to Plex ({detail})."
+                if detail
+                else f"Couldn't sync {verb} state to Plex."
+            )
+            get_job_manager().record_watched_sync_failure(
+                rating_key=raw_key,
+                title=label,
+                watched=watched_flag,
+                user_id=member_id,
+                error=msg,
+            )
+
+        schedule_watched_bulk_plex_sync(
+            db,
+            settings,
+            plex_sync_keys,
+            watched=watched_flag,
+            user_id=member_id,
+            on_success=_on_bulk_success,
+            on_failure=_on_bulk_failure,
+        )
+        return {
+            "rating_key": raw_key,
+            "media_type": "season" if season_match else "show",
+            "title": label,
+            "watched": watched_flag,
+            "updated_count": len(bulk_result["updated_rating_keys"]),
+            "changed_count": len(bulk_result["changed_rating_keys"]),
+            "updated_rating_keys": bulk_result["updated_rating_keys"],
+            "changed_rating_keys": bulk_result["changed_rating_keys"],
+            "plex_sync_keys": plex_sync_keys,
+        }
+
     try:
         item = set_library_item_watched(
             db,
@@ -630,24 +733,174 @@ def set_library_item_watched_endpoint(
             detail=_safe_error_detail(error, "Could not update watched state"),
         ) from error
 
-    plex = sync_watched_to_plex(
-        db,
-        settings,
-        payload.rating_key,
-        watched=payload.watched,
-        user_id=_scoped_user_id(user) or user.id,
-    )
     # Same in-process note playback uses so Continue Watching drops a finished
     # episode before the next Plex on-deck snapshot arrives.
-    from projectionist.library.continue_watching_progress import note_playback_progress
-
+    mark_watched(db, member_id, payload.rating_key, watched=watched_flag)
     note_playback_progress(
         db,
         payload.rating_key,
         0,
-        finished=bool(payload.watched),
+        finished=watched_flag,
+        user_id=member_id,
     )
-    return {**item, **plex}
+
+    title_label = str(item.get("title") or "").strip() or "Title"
+    rating_key = str(item.get("rating_key") or payload.rating_key)
+
+    def _on_sync_success(_result: Dict[str, Any]) -> None:
+        get_job_manager().clear_watched_sync_failure(
+            rating_key=rating_key,
+            user_id=member_id,
+        )
+
+    def _on_sync_failure(result: Dict[str, Any]) -> None:
+        detail = str(result.get("plex_error_detail") or "").strip()
+        verb = "watched" if watched_flag else "unwatched"
+        msg = (
+            f"Couldn't sync {verb} state to Plex ({detail})."
+            if detail
+            else f"Couldn't sync {verb} state to Plex."
+        )
+        get_job_manager().record_watched_sync_failure(
+            rating_key=rating_key,
+            title=title_label,
+            watched=watched_flag,
+            user_id=member_id,
+            error=msg,
+        )
+
+    schedule_watched_plex_sync(
+        db,
+        settings,
+        rating_key,
+        watched=watched_flag,
+        user_id=member_id,
+        on_success=_on_sync_success,
+        on_failure=_on_sync_failure,
+    )
+    elapsed_ms = (time.perf_counter() - started) * 1000.0
+    logger.debug(
+        "set_library_item_watched rating_key=%s watched=%s elapsed_ms=%.1f",
+        rating_key,
+        watched_flag,
+        elapsed_ms,
+    )
+    return item
+
+
+@router.post("/api/library/items/watched/bulk")
+def set_library_items_watched_bulk_endpoint(
+    payload: LibraryItemsWatchedBulkPayload,
+    user=Depends(get_current_user_dep),
+) -> Dict[str, Any]:
+    """Mark a season, multiple episodes, a show, or everything up to an episode watched/unwatched.
+
+    Writes strictly to the signed-in member's ``user_title_progress`` in a
+    single transaction and schedules compact Plex sync calls (one call per full
+    season when ``season_rating_key`` is known) on the background worker.
+    """
+    started = time.perf_counter()
+    settings = _settings()
+    db = _db()
+    member_id = _scoped_user_id(user) or user.id
+    watched_flag = bool(payload.watched)
+
+    try:
+        target = resolve_watched_bulk_target(
+            db,
+            rating_keys=payload.rating_keys,
+            season_rating_key=payload.season_rating_key,
+            show_rating_key=payload.show_rating_key,
+            show_id=payload.show_id,
+            season_number=payload.season_number,
+            up_to_rating_key=payload.up_to_rating_key,
+            up_to_season_number=payload.up_to_season_number,
+        )
+    except ValueError as error:
+        raise HTTPException(
+            status_code=404 if "not found" in str(error).lower() else 400,
+            detail=_safe_error_detail(error, "Could not update watched state"),
+        ) from error
+
+    episode_keys = list(target["episode_rating_keys"])
+    plex_sync_keys = list(target["plex_sync_keys"])
+    label = str(target.get("label") or "").strip() or "Episodes"
+
+    from projectionist.library.continue_watching_progress import note_playback_progress
+    from projectionist.library.member_progress import mark_watched_bulk
+
+    bulk_result = mark_watched_bulk(db, member_id, episode_keys, watched=watched_flag)
+    for ep_key in episode_keys:
+        note_playback_progress(db, ep_key, 0, finished=watched_flag, user_id=member_id)
+
+    job_key = (
+        str(payload.season_rating_key or "").strip()
+        or str(payload.up_to_rating_key or "").strip()
+        or str(payload.show_rating_key or "").strip()
+        or (plex_sync_keys[0] if plex_sync_keys else (episode_keys[0] if episode_keys else "bulk"))
+    )
+
+    def _on_sync_success(_result: Dict[str, Any]) -> None:
+        get_job_manager().clear_watched_sync_failure(
+            rating_key=job_key,
+            user_id=member_id,
+        )
+
+    def _on_sync_failure(result: Dict[str, Any]) -> None:
+        detail = str(result.get("plex_error_detail") or "").strip()
+        verb = "watched" if watched_flag else "unwatched"
+        msg = (
+            f"Couldn't sync {verb} state to Plex ({detail})."
+            if detail
+            else f"Couldn't sync {verb} state to Plex."
+        )
+        get_job_manager().record_watched_sync_failure(
+            rating_key=job_key,
+            title=label,
+            watched=watched_flag,
+            user_id=member_id,
+            error=msg,
+        )
+
+    schedule_watched_bulk_plex_sync(
+        db,
+        settings,
+        plex_sync_keys,
+        watched=watched_flag,
+        user_id=member_id,
+        on_success=_on_sync_success,
+        on_failure=_on_sync_failure,
+    )
+
+    watched_episodes: Optional[int] = None
+    total_episodes: Optional[int] = None
+    show_item_id = target.get("show_item_id")
+    if show_item_id is not None:
+        seasons_summary = query_show_seasons(db, show_id=int(show_item_id), user_id=member_id)
+        if not seasons_summary.get("error"):
+            watched_episodes = int(seasons_summary.get("watched_episodes") or 0)
+            total_episodes = int(seasons_summary.get("total_episodes") or 0)
+
+    elapsed_ms = (time.perf_counter() - started) * 1000.0
+    logger.debug(
+        "set_library_items_watched_bulk count=%d plex_calls=%d watched=%s elapsed_ms=%.1f",
+        len(bulk_result["updated_rating_keys"]),
+        len(plex_sync_keys),
+        watched_flag,
+        elapsed_ms,
+    )
+    return {
+        "watched": watched_flag,
+        "label": label,
+        "updated_count": len(bulk_result["updated_rating_keys"]),
+        "changed_count": len(bulk_result["changed_rating_keys"]),
+        "updated_rating_keys": bulk_result["updated_rating_keys"],
+        "changed_rating_keys": bulk_result["changed_rating_keys"],
+        "plex_sync_keys": plex_sync_keys,
+        "show_id": show_item_id,
+        "watched_episodes": watched_episodes,
+        "total_episodes": total_episodes,
+    }
 
 
 @router.get("/api/library/items/{rating_key}/subtitles")
@@ -741,6 +994,12 @@ def library_item_subtitle_file_endpoint(
     try:
         text = fetch_subtitle_vtt(client, match)
     except Exception as error:  # noqa: BLE001
+        logger.warning(
+            "Subtitle proxy failed for %s/%s: %s",
+            rating_key,
+            stream_id,
+            error,
+        )
         raise HTTPException(
             status_code=502,
             detail="This subtitle track isn’t available as text.",
@@ -976,8 +1235,11 @@ def library_feed_explore_hub(
         else value
         for key, value in rails.items()
     }
+    from projectionist.library.title_member_context import resolve_member_curator
+
     payload = {
         **payload,
+        "curator": resolve_member_curator(_db(), user),
         "rails": sanitized_rails,
         "overview": _sanitize_library_payload(
             payload.get("overview") or {}, user, attach_watch=False
@@ -1029,6 +1291,27 @@ def library_feed_recently_added_episodes(
     )
 
 
+@router.get("/api/library/feeds/new-episodes")
+def library_feed_new_episodes(
+    limit: int = 12,
+    days: int = 30,
+    offset: int = 0,
+    user=Depends(get_current_user_dep),
+) -> Dict[str, Any]:
+    """Explore rail: newly aired episodes for shows this member is caught up on."""
+    member_id = str(getattr(user, "id", "") or "") or None
+    return _sanitize_library_payload(
+        feed_new_episodes_for_member(
+            _db(),
+            user_id=member_id,
+            limit=limit,
+            days=days,
+            offset=offset,
+        ),
+        user,
+    )
+
+
 @router.get("/api/library/feeds/recent-releases")
 def library_feed_recent_releases(
     limit: int = 12,
@@ -1072,20 +1355,16 @@ def library_feed_continue_watching(
     limit: int = 12,
     user=Depends(get_current_user_dep),
 ) -> Dict[str, Any]:
-    """Explore Continue Watching rail — Plex on-deck / in-progress (not live sessions)."""
+    """Explore Continue Watching rail: this member's own progress (not live sessions)."""
+    from projectionist.library.feeds import member_plex_client
     from projectionist.youth.rating_gate import youth_gate_active
 
     settings = _settings()
-    plex_client = None
-    # Plex on-deck is the server account's viewing; Youth never gets it.
-    if settings.plex_url and settings.plex_token and not youth_gate_active(user):
-        plex_client = PlexClient(
-            settings.plex_url,
-            settings.plex_token,
-            movie_section=settings.plex_movie_section or None,
-            tv_section=settings.plex_tv_section or None,
-        )
-    payload = feed_continue_watching(_db(), limit=limit, plex_client=plex_client)
+    db = _db()
+    member_id = str(getattr(user, "id", "") or "") or None
+    # The member's own Plex account only (never the server token); Youth never.
+    plex_client = None if youth_gate_active(user) else member_plex_client(db, settings, member_id)
+    payload = feed_continue_watching(db, user_id=member_id, limit=limit, plex_client=plex_client)
     _note_caption_titles(payload.get("items"), reason="continue-watching")
     return _sanitize_library_payload(payload, user)
 
@@ -1470,6 +1749,7 @@ async def library_query_endpoint(
     in_sonarr: Optional[bool] = None,
     missing_tmdb_id: bool = False,
     in_progress_only: bool = False,
+    watched_only: bool = False,
     sort: str = "title",
     sort_dir: Optional[Literal["asc", "desc"]] = None,
     offset: int = 0,
@@ -1513,6 +1793,7 @@ async def library_query_endpoint(
             "in_sonarr": in_sonarr,
             "missing_tmdb_id": missing_tmdb_id,
             "in_progress_only": in_progress_only,
+            "watched_only": watched_only,
             "sort": sort,
             "sort_dir": sort_dir,
             "offset": offset,
@@ -1588,7 +1869,7 @@ async def library_export_csv(
 ) -> StreamingResponse:
     """Export the current filtered library view after applying the normal privacy boundary."""
     raw: Dict[str, Any] = dict(request.query_params)
-    for key in ("unwatched_only", "missing_tmdb_id", "in_progress_only"):
+    for key in ("unwatched_only", "missing_tmdb_id", "in_progress_only", "watched_only"):
         if key in raw:
             raw[key] = str(raw[key]).lower() in {"1", "true", "yes", "on"}
     raw["limit"] = 5000
@@ -1675,10 +1956,12 @@ def library_aggregate_endpoint(
             "keywords": keywords,
         }
     )
+    from projectionist.library.aggregate_cache import cached_aggregate
+
     filters = _apply_youth_filters(filters, user)
     example_limit = max(0, min(int(top_examples), 10))
     return _sanitize_library_payload(
-        aggregate_library(_db(), normalized, filters, top_examples=example_limit),  # type: ignore[arg-type]
+        cached_aggregate(_db(), normalized, filters, top_examples=example_limit),
         user,
     )
 
@@ -1735,9 +2018,13 @@ def library_tv_episode_detail_endpoint(
     rating_key: str,
     user=Depends(get_current_user_dep),
 ) -> Dict[str, Any]:
-    payload = get_episode_detail(_db(), rating_key)
+    db = _db()
+    payload = get_episode_detail(db, rating_key)
     if payload.get("error"):
         raise HTTPException(status_code=404, detail=str(payload["error"]))
+    from projectionist.library.episode_context import attach_episode_context
+
+    attach_episode_context(db, _settings(), _scoped_user_id(user) or user.id, payload)
     _note_caption_titles([rating_key], reason="title")
     return _sanitize_library_payload(payload, user)
 
@@ -1761,6 +2048,8 @@ def library_tv_seasons_endpoint(
         show_id=show_id,
         tmdb_id=tmdb_id,
         tvdb_id=tvdb_id,
+        user_id=_scoped_user_id(user) or user.id,
+        settings=_settings(),
     )
     if payload.get("error"):
         raise HTTPException(status_code=404, detail=str(payload["error"]))
@@ -1916,11 +2205,16 @@ async def _backfill_one_saved_library_summary(db, *, user_id: str) -> None:
         db.update_saved_library_summary(page["id"], user_id=user_id, summary=summary)
 
 
-def _saved_library_response(page: Dict[str, Any], user) -> Dict[str, Any]:
+def _saved_library_response(page: Dict[str, Any], user, *, check_links: bool = False) -> Dict[str, Any]:
     """Attach only display-safe persona metadata to a member-visible saved page."""
     persona_id = page.get("persona_id")
     persona = _db().get_persona_template(persona_id) if persona_id else None
     content = normalize_saved_library_content(page.get("content"))
+    if check_links and isinstance(content, dict) and isinstance(content.get("blocks"), list):
+        from projectionist.agent.title_links import repair_blocks, tmdb_lookup
+
+        lookup = tmdb_lookup(_settings(), deadline_s=3.0)
+        content = {**content, "blocks": repair_blocks(content["blocks"], _db(), lookup=lookup)}
     if persona:
         page = {
             **page,
@@ -2002,7 +2296,7 @@ def get_saved_library_page(page_id: str, user=Depends(get_current_user_dep)) -> 
     page = _db().get_saved_library_page(page_id, user_id=user_id)
     if page is None:
         raise HTTPException(status_code=404, detail="Saved page not found")
-    return _saved_library_response(page, user)
+    return _saved_library_response(page, user, check_links=True)
 
 
 @router.delete("/api/saved-library/{page_id}")
@@ -2066,6 +2360,8 @@ def share_saved_library_page(
         recipient_ids.append(rid)
     if not recipient_ids:
         raise HTTPException(status_code=400, detail="Choose at least one recipient")
+    from projectionist.mail.kit.build import notice_email, user_for
+    from projectionist.mail.links import front_door
     from projectionist.notifications import deliver_notification
 
     delivered = []
@@ -2087,12 +2383,74 @@ def share_saved_library_page(
                 from_user_id=user.id,
                 related_id=page["id"],
                 email_subject=f"{from_name} shared “{page_name}”",
+                render=lambda rid=rid: notice_email(
+                    db,
+                    settings,
+                    user_for(db, rid),
+                    kind="library-share",
+                    subject=f"{from_name} shared “{page_name}”",
+                    eyebrow=f"{from_name} shared a page with you",
+                    headline=page_name,
+                    sentence=note or f"{from_name} shared a saved curator page with you.",
+                    button_label="Open the page",
+                    button_url=front_door(settings, f"/library/{page['id']}"),
+                    why="You are getting this because a member of your household shared it with you.",
+                ),
             )
             delivered.append({"user_id": rid, "notification": result.get("notification")})
         except Exception:  # noqa: BLE001
             logger.exception("Failed to share saved library page with %s", rid)
     return {"count": len(delivered), "items": delivered}
 
+
+
+@router.get("/api/explore/tags/{kind}/{slug}")
+def explore_tag_page(
+    kind: str,
+    slug: str,
+    media_type: str = Query(default="all", alias="type"),
+    max_runtime: Optional[int] = Query(default=None),
+    unseen: bool = Query(default=False),
+    sort: str = Query(default="popular"),
+    limit: int = Query(default=28, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    user=Depends(get_current_user_dep),
+) -> Dict[str, Any]:
+    """Explore tag page for mood, genre, decade, studio, or person."""
+    from projectionist.library.explore_tags import (
+        ExploreTagNotFoundError,
+        ExploreTagValidationError,
+        enrich_explore_tag_items,
+        query_explore_tag,
+    )
+    from projectionist.youth.apply import youth_max_for_user
+
+    settings = _settings()
+    youth_max = youth_max_for_user(user, settings)
+    uid = str(getattr(user, "id", "") or "") or None
+    try:
+        payload = query_explore_tag(
+            _db(),
+            kind=kind,
+            slug=slug,
+            media_type=media_type,
+            max_runtime=max_runtime,
+            unseen=unseen,
+            sort=sort,
+            limit=limit,
+            offset=offset,
+            user_id=uid,
+            youth_max_content_rating=youth_max,
+        )
+    except ExploreTagValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    except ExploreTagNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from None
+
+    sanitized = _sanitize_library_payload(payload, user)
+    if isinstance(sanitized, dict) and isinstance(sanitized.get("items"), list):
+        sanitized["items"] = enrich_explore_tag_items(sanitized["items"])
+    return sanitized
 
 
 def register_library_routes(
@@ -2108,3 +2466,47 @@ def register_library_routes(
     _settings_factory = settings_factory
     _safe_error_detail_fn = safe_error_detail
     app.include_router(router)
+
+
+@router.get("/api/person/{tmdb_person_id}/beyond")
+def person_beyond(
+    tmdb_person_id: int,
+    user=Depends(get_current_user_dep),
+) -> Dict[str, Any]:
+    """A person's credits that are not in the library, with queue state.
+
+    Runs only when a member presses Search beyond on the Person page. Items
+    have the shape of ``/api/search/external`` plus ``role``.
+    """
+    settings = _settings()
+    if not settings.tmdb_api_key:
+        raise HTTPException(
+            status_code=503,
+            detail="Search beyond the collection isn't available right now.",
+        )
+    from projectionist.connectors.tmdb import TMDBClient
+    from projectionist.library.person_beyond import beyond_cards, beyond_credits
+
+    db = _db()
+    try:
+        client = TMDBClient(settings.tmdb_api_key)
+        raw = client.person_details(tmdb_person_id, append_to_response="combined_credits")
+    except RuntimeError:
+        raise HTTPException(
+            status_code=400, detail="Could not search beyond the collection."
+        ) from None
+    if not isinstance(raw, dict) or not raw.get("id"):
+        raise HTTPException(status_code=404, detail="Person not found")
+    credits = beyond_credits(
+        raw.get("combined_credits"),
+        owned_movies=db.owned_tmdb_ids("movie"),
+        owned_shows=db.owned_tmdb_ids("show"),
+    )
+    items = beyond_cards(db, settings, client, credits)
+    sanitized = _sanitize_library_payload(items, user)
+    return {
+        "tmdb_person_id": int(tmdb_person_id),
+        "total": len(credits),
+        "returned": len(sanitized) if isinstance(sanitized, list) else 0,
+        "items": sanitized,
+    }

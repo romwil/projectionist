@@ -51,12 +51,12 @@ const PAGES: PageSpec[] = [
   {
     id: "explore",
     path: "/explore",
-    content: "Library Pulse settled (not “Loading pulse…”)",
+    content: "Explore settled (not hero skeleton)",
     jsonNeedle: "/api/library/feeds/hub",
   },
   {
     id: "movies",
-    path: "/search?media_type=movie",
+    path: "/library?type=movie",
     content: "movie results or empty library (not “Loading…”)",
     jsonNeedle: "/api/library/query",
   },
@@ -116,20 +116,21 @@ function installReleasePerf(pageId: string) {
   function ready() {
     if (pageId === "about") return heading("The story") ? "The story" : "";
     if (pageId === "explore") {
-      if (!heading("Library Pulse")) return "";
-      if (document.body && document.body.innerText.includes("Loading pulse")) return "";
-      return "Library Pulse";
+      if (!document.querySelector("[data-testid='ex-new-root']")) return "";
+      if (document.querySelector("[data-testid='ex-hero-skeleton']")) return "";
+      if (heading("Explore")) return "Explore";
+      return "";
     }
     if (pageId === "movies") {
-      const sections = [...document.querySelectorAll("section")];
-      for (const section of sections) {
-        const paras = [...section.querySelectorAll("p")].map(textOf);
-        const loading = paras.some((item) => item === "Loading…");
-        const empty = paras.find((item) => item.startsWith("No titles match") || item.startsWith("No library titles"));
-        const cards = section.querySelectorAll("a[href*='/title/']").length;
-        if (loading) return "";
-        if (empty) return empty;
-        if (cards) return "movie grid";
+      const bodyText = document.body ? document.body.innerText : "";
+      if (bodyText.includes("Loading…")) return "";
+      if (document.querySelectorAll("a[href*='/title/']").length > 0) return "movie grid";
+      if (
+        bodyText.includes("No movies match") ||
+        bodyText.includes("No titles") ||
+        bodyText.includes("nothing in")
+      ) {
+        return "empty library";
       }
       return "";
     }

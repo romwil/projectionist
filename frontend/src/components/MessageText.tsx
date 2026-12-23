@@ -11,6 +11,7 @@ import {
 } from "../lib/chatFootnotes.js";
 import { isAllowedMarkdownHref } from "../lib/markdownHref.js";
 import { linkifyKnownTitles, titleItemFromHref } from "../lib/titleDigIn.js";
+import { isWatchTitleLinkHref } from "../lib/watchCurator";
 import TitleDetailLink from "./TitleDetailLink";
 import "./MessageText.css";
 
@@ -22,13 +23,56 @@ const markdownSanitizeSchema = {
   },
 };
 
+export type TitleLinkMode = "default" | "new-tab" | "confirm";
+export type ConfirmTitleLinkTarget = { href: string; label: string };
+
 /** Props for MarkdownTitleLink. `any` = API/handler bags until Wave 4 client generics. */
 type MarkdownTitleLinkProps = {
   href?: any;
   children?: React.ReactNode;
+  titleLinkMode?: TitleLinkMode;
+  onConfirmTitleLink?: (target: ConfirmTitleLinkTarget) => void;
 };
 
-function MarkdownTitleLink({ href, children }: MarkdownTitleLinkProps) {
+function MarkdownTitleLink({
+  href,
+  children,
+  titleLinkMode = "default",
+  onConfirmTitleLink,
+}: MarkdownTitleLinkProps) {
+  const rawHref = String(href || "").trim();
+  const isTitleOrLibrary = isWatchTitleLinkHref(rawHref);
+  if (isTitleOrLibrary && titleLinkMode === "new-tab") {
+    return (
+      <a
+        href={rawHref}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="message-title-link"
+        data-testid="message-title-link"
+      >
+        {children}
+      </a>
+    );
+  }
+  if (isTitleOrLibrary && titleLinkMode === "confirm") {
+    return (
+      <a
+        href={rawHref}
+        className="message-title-link"
+        data-testid="message-title-link"
+        onClick={(event) => {
+          event.preventDefault();
+          onConfirmTitleLink?.({
+            href: rawHref,
+            label: childText(children).trim() || "this title",
+          });
+        }}
+      >
+        {children}
+      </a>
+    );
+  }
   const item = titleItemFromHref(href);
   if (item) {
     return (
@@ -65,10 +109,30 @@ function childText(children: any): string {
 /** Props for buildMarkdownComponents. `any` = API/handler bags until Wave 4 client generics. */
 type buildMarkdownComponentsProps = {
   onOpenFootnote?: (...args: any[]) => void;
+  titleLinkMode?: TitleLinkMode;
+  onConfirmTitleLink?: (target: ConfirmTitleLinkTarget) => void;
 };
 
-function buildMarkdownComponents({ onOpenFootnote }: buildMarkdownComponentsProps) {
+/** Digits in a numbered list's highest number, so its numbers get enough room. */
+function listNumberDigits(node: any, start: any): number {
+  const items = (node?.children || []).filter((child: any) => child?.tagName === "li").length;
+  return String((Number(start) || 1) + Math.max(items, 1) - 1).length;
+}
+
+function buildMarkdownComponents({
+  onOpenFootnote,
+  titleLinkMode = "default",
+  onConfirmTitleLink,
+}: buildMarkdownComponentsProps) {
   return {
+    ol: ({ node, children, start, ...props }: any) => {
+      const digits = listNumberDigits(node, start);
+      return (
+        <ol {...props} start={start} style={digits > 1 ? { paddingLeft: `${digits + 1.5}ch` } : undefined}>
+          {children}
+        </ol>
+      );
+    },
     a: ({ href, children, ...props }: any) => {
       if (isFootnoteRefLink(href, props)) {
         const id = footnoteIdFromHref(href, childText(children));
@@ -87,7 +151,15 @@ function buildMarkdownComponents({ onOpenFootnote }: buildMarkdownComponentsProp
           </button>
         );
       }
-      return <MarkdownTitleLink href={href}>{children}</MarkdownTitleLink>;
+      return (
+        <MarkdownTitleLink
+          href={href}
+          titleLinkMode={titleLinkMode}
+          onConfirmTitleLink={onConfirmTitleLink}
+        >
+          {children}
+        </MarkdownTitleLink>
+      );
     },
     table: ({ children }: any) => (
       <div className="markdown-table-wrap">
@@ -135,6 +207,8 @@ type MessageTextProps = {
   titleRefs?: any;
   headingActionLabel?: string;
   headingActions?: any;
+  titleLinkMode?: TitleLinkMode;
+  onConfirmTitleLink?: (target: ConfirmTitleLinkTarget) => void;
 };
 
 export default function MessageText({
@@ -144,6 +218,8 @@ export default function MessageText({
   titleRefs = [],
   headingActionLabel = "",
   headingActions = null,
+  titleLinkMode = "default",
+  onConfirmTitleLink,
 }: MessageTextProps) {
   const text = linkifyKnownTitles(content, titleRefs);
   const footnotes = useMemo(() => parseMarkdownFootnotes(text), [text]);
@@ -151,8 +227,13 @@ export default function MessageText({
   const openNote = findFootnote(footnotes, openId);
   const hasMarkdownLinks = text.includes("](/title/");
   const markdownComponents = useMemo(
-    () => buildMarkdownComponents({ onOpenFootnote: setOpenId }),
-    [],
+    () =>
+      buildMarkdownComponents({
+        onOpenFootnote: setOpenId,
+        titleLinkMode,
+        onConfirmTitleLink,
+      }),
+    [titleLinkMode, onConfirmTitleLink],
   );
   const components = headingActions && headingActionLabel
     ? {

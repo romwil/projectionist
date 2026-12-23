@@ -29,14 +29,14 @@ Port, host, and campaign procedure stay in their own files — do not fork them 
 
 - Mocked e2e port **8799**, never **8788**: [e2e-port-8788.mdc](e2e-port-8788.mdc)
 - Interactive UI QA (authored IDs, `:8792`): [interactive-ui-qa skill](../skills/interactive-ui-qa/SKILL.md)
-- Hub-first ship / Automat: [release.mdc](release.mdc)
+- Hub-first ship / the maintainer host: [release.mdc](release.mdc)
 
 ## Testing triad
 
 | Slot | This repo | Proves |
 |------|-----------|--------|
 | **Unit** (generic name: Vitest) | `cd frontend && npm run test:unit` — Node `node --test` on `frontend/src/lib/*.test.mjs`. **Not Vitest.** Do not migrate the runner to satisfy the name. | Isolated lib contracts, validation, malformed-payload fuzz. In-memory. |
-| **Playwright** | `npm run test:e2e` via `scripts/start-e2e-server.mjs` on **8799**. Campaigns: skill on **QA `:8792`**. Never prod `:8788`. Never smartmap `:8790`. | Journeys, physical layout, 390×844, slow-socket, browser races. |
+| **Playwright** | `npm run test:e2e` via `scripts/start-e2e-server.mjs` on **8799**. Campaigns: skill on **QA `:8792`**. Never prod `:8788`. Never the `:8790` app. | Journeys, physical layout, 390×844, slow-socket, browser races. |
 | **axe-core** | WCAG 2.1 AA. **Not a CI job today** — editor/browser audit, or a local Playwright+axe check. Do not invent a fail-the-build number. | Semantics, focus traps, keyboard escape, Lights Down contrast. |
 
 ## Guardrails
@@ -49,7 +49,7 @@ Stay **defensive**. No exploit PoCs, no offensive pentest payloads.
 
 ## Cadence
 
-Hub-first. Tags live on `release/1.36`. **Prod Automat waits for end-gate.**
+Hub-first. Tags live on `release/1.36`. **Prod the maintainer host waits for end-gate.**
 
 ### Minor / patch / sprint PRs (1.36.x)
 
@@ -58,7 +58,7 @@ Hub-first. Tags live on `release/1.36`. **Prod Automat waits for end-gate.**
 - axe: editor/passive OK. Full-page audit only if shell/layout chrome moved (`App.jsx` chat, `AppShell.jsx`, `PrimaryTopbar.jsx`, `GlassDoor.jsx` / `/login`, `AdminLayout.jsx`).
 - Gate: zero unit failures. ESLint **0 errors** at release; **pre-existing warnings are allowed** (`eslint.config.js` downgrades). New code must not add warnings. `npm run build` succeeds. No bundle-size CI budget — flag an unexplained huge jump in review only.
 
-### Major / structural / end-gate (merge `release/1.36` → main, Interactive UI QA, Hub, Automat)
+### Major / structural / end-gate (merge `release/1.36` → main, Interactive UI QA, Hub, the maintainer host)
 
 - Full unit suite.
 - Playwright: **desktop + 390×844** (existing `mobile` project). 1080p if cheap. **Do not** require 4K or kiosk. Auth, session revoke, route gates. Layout under throttle. Streaming / job-card races must not stall or thrash.

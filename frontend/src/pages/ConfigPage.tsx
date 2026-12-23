@@ -43,6 +43,7 @@ import {
   saveSettings,
   syncUserSeerr,
   testService,
+  runOpenSubtitlesDiagnostics,
   updateUserRole,
 } from "../api/client";
 import AdvancedSettings from "../components/AdvancedSettings";
@@ -57,10 +58,20 @@ import { seerrSyncConfirmOptions } from "../lib/seerrHousehold.js";
 import {
   canToggleSecretVisibility,
   isSecretConfigured,
+  isSecretRevealable,
   secretPlaceholder,
   seerrSecretPlaceholder,
 } from "../lib/secretField.js";
 import { startVisibleBusyPoll } from "../lib/visibleBusyPoll.js";
+import {
+  cardSavePayload,
+  clearDrafts,
+  hasDrafts,
+  markDraft,
+  otherDraftValues,
+  testFailureMessage,
+} from "../lib/connectionDrafts.js";
+import type { ConnectionDrafts } from "../lib/connectionDrafts.js";
 
 const ADMIN_SECTIONS = new Set([
   "overview",
@@ -85,7 +96,10 @@ const SECTION_TITLES: Record<string, string> = {
 };
 
 const SECTION_LEADS: Record<string, string> = {
-  libraries: "Sync, Arr jobs, repair, and Plex mapping in one hub.",
+  overview: "What needs you, and how the household is doing.",
+  connections: "The services Projectionist talks to. Keys are stored encrypted and never shown again.",
+  libraries: "Which Plex libraries Projectionist uses, and how to keep them tidy.",
+  household: "Everyone in the household, their curator, and what they can see.",
   advanced: "Integrations & keys",
 };
 
@@ -96,6 +110,8 @@ const SECRET_FIELDS = [
   "tmdb_api_key",
   "tvdb_api_key",
   "fanart_api_key",
+  "opensubtitles_api_key",
+  "opensubtitles_password",
   "omdb_api_key",
   "tautulli_api_key",
   "llm_api_key",
@@ -113,6 +129,9 @@ const FIELD_LABELS: Record<string, string> = {
   tmdb_api_key: "API key",
   tvdb_api_key: "TVDB API key",
   fanart_api_key: "API key",
+  opensubtitles_api_key: "API key",
+  opensubtitles_username: "Account username",
+  opensubtitles_password: "Account password",
   omdb_api_key: "OMDb API key",
   long_synopsis_source: "Long synopsis source",
   tautulli_url: "Tautulli URL",
@@ -141,6 +160,11 @@ const FIELD_HELP: Record<string, string> = {
   tmdb_api_key: "Powers posters, details, and discovery for titles not yet in your library.",
   tvdb_api_key: "Optional TV metadata research. A TVDB v4 API key/subscription is required.",
   fanart_api_key: "Optional richer backdrop art. Leave blank if you only need TMDB.",
+  opensubtitles_api_key:
+    "Optional. Downloads subtitles your Plex files don’t have, and helps Investigate match episodes. Uses opensubtitles.com (consumer API key).",
+  opensubtitles_username:
+    "Optional. Your OpenSubtitles username (not your email address). Sign in so downloads use your account’s daily allowance (VIP: 1,000 a day). If your API key has a paid API package instead, leave this blank: that quota applies without sign-in.",
+  opensubtitles_password: "Stored encrypted. Leave blank to keep the saved password.",
   omdb_api_key:
     "Optional. Adds IMDb-aligned plot research when configured; also supports long synopsis enrichment.",
   long_synopsis_source:
@@ -191,7 +215,8 @@ function SecretInput({
   onToggleVisible: () => void;
 }) {
   // Drafts reveal client-side; stored secrets load via owner-only reveal endpoint.
-  const configured = isSecretConfigured(settings, field);
+  // A write-only secret (the OpenSubtitles password) only toggles a typed draft.
+  const configured = isSecretConfigured(settings, field) && isSecretRevealable(field);
   const canReveal = canToggleSecretVisibility(value, { configured });
   const revealed = canReveal && visible && String(value ?? "").length > 0;
   return (
@@ -329,6 +354,8 @@ function serviceCredentialsPresent(service: string, settings: JsParam) {
       return Boolean(settings.tmdb_api_key_set);
     case "fanart":
       return Boolean(settings.fanart_api_key_set);
+    case "opensubtitles":
+      return Boolean(settings.opensubtitles_api_key_set);
     case "tautulli":
       return Boolean(settings.tautulli_url && settings.tautulli_api_key_set);
     case "seerr":
@@ -372,8 +399,24 @@ const INFRASTRUCTURE_SERVICES = [
 const OPTIONAL_SERVICES = [
   { id: "tmdb", label: "TMDB", fields: ["tmdb_api_key"] },
   { id: "fanart", label: "Fanart.tv", fields: ["fanart_api_key"] },
+  {
+    id: "opensubtitles",
+    label: "OpenSubtitles",
+    fields: ["opensubtitles_api_key", "opensubtitles_username", "opensubtitles_password"],
+  },
   { id: "tautulli", label: "Tautulli", fields: ["tautulli_url", "tautulli_api_key"] },
 ];
+
+/** Fields each Connections block saves (its Save button, or a passing Test). */
+const CONNECTION_FIELDS: Record<string, string[]> = {
+  llm: ["llm_base_url", "llm_api_key", "llm_model"],
+  plex: ["plex_url", "plex_token"],
+  radarr: ["radarr_url", "radarr_api_key"],
+  sonarr: ["sonarr_url", "sonarr_api_key"],
+  folders: ["tv_root", "movies_root"],
+  research: ["omdb_api_key", "tvdb_api_key"],
+  ...Object.fromEntries(OPTIONAL_SERVICES.map(({ id, fields }) => [id, fields])),
+};
 
 function wizardPersonaPreview(persona: JsParam) {
   if (!persona) return "";
@@ -464,7 +507,21 @@ export default function ConfigPage() {
   const [mcpKeyBusy, setMcpKeyBusy] = useState<JsParam>(null);
   const [modelCatalog, setModelCatalog] = useState<JsParam>(null);
   const [modelCatalogLoading, setModelCatalogLoading] = useState(false);
+  const [connectionDrafts, setConnectionDrafts] = useState<ConnectionDrafts>({});
+  const [savingConnection, setSavingConnection] = useState<string | null>(null);
+  const [osDiagnostics, setOsDiagnostics] = useState<JsParam>(null);
   const { confirm, modal } = useConfirmModal();
+
+  const hasUnsavedConnections = hasDrafts(connectionDrafts);
+  useEffect(() => {
+    if (!hasUnsavedConnections) return undefined;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [hasUnsavedConnections]);
 
   useEffect(() => {
     if (typeof setWizardMode === "function") {
@@ -712,6 +769,59 @@ export default function ConfigPage() {
     setSettings((prev: JsParam) => ({ ...prev, ...patch }));
   }
 
+  /** A typed edit on Admin → Connections: kept on screen and marked unsaved. */
+  function editConnectionField(field: string, value: unknown) {
+    setConnectionDrafts((prev) => markDraft(prev, field, settings?.[field] ?? ""));
+    updateSettings({ [field]: value });
+  }
+
+  async function runOsDiagnostics() {
+    setOsDiagnostics({ loading: true });
+    try {
+      const result = await runOpenSubtitlesDiagnostics(settings);
+      setOsDiagnostics({ loading: false, result });
+    } catch (error) {
+      setOsDiagnostics({ loading: false, error: (error as ApiError).message });
+    }
+  }
+
+  async function saveConnection(area: string) {
+    const fields = CONNECTION_FIELDS[area] || [];
+    setSavingConnection(area);
+    clearActionFeedback(area);
+    try {
+      const payload = cardSavePayload(settings, connectionDrafts, fields);
+      const saved = await saveSettings(payload);
+      const others = otherDraftValues(settings, connectionDrafts, fields);
+      setSettings((prev: JsParam) => ({ ...prev, ...payload, ...saved, ...others }));
+      setConnectionDrafts((prev) => clearDrafts(prev, fields));
+      setVisibleSecrets((prev) => {
+        const next = { ...prev };
+        for (const field of fields) delete next[field];
+        return next;
+      });
+      setActionFeedback(
+        area,
+        "success",
+        area === "folders" || area === "research"
+          ? "Saved."
+          : "Saved. Test to check the connection.",
+        { skipStatus: true },
+      );
+      try {
+        await refreshWizard();
+      } catch {
+        // Certifications refresh on the next load; the save itself succeeded.
+      }
+    } catch (error) {
+      setActionFeedback(area, "error", `Not saved: ${(error as ApiError).message}`, {
+        skipStatus: true,
+      });
+    } finally {
+      setSavingConnection(null);
+    }
+  }
+
   function updateFeatureFlags(patch: JsParam) {
     setSettings((prev: JsParam) => ({
       ...prev,
@@ -737,6 +847,13 @@ export default function ConfigPage() {
     setSettings((prev: JsParam) => ({
       ...prev,
       tunarr: { ...(prev?.tunarr || {}), ...patch },
+    }));
+  }
+
+  function updateLiveSettings(patch: JsParam) {
+    setSettings((prev: JsParam) => ({
+      ...prev,
+      live: { ...(prev?.live || {}), ...patch },
     }));
   }
 
@@ -1017,7 +1134,11 @@ export default function ConfigPage() {
         visible={Boolean(visibleSecrets[field])}
         revealing={revealingSecret === field}
         onToggleVisible={() => toggleSecretVisibility(field)}
-        onChange={(event) => updateSettings({ [field]: event.target.value })}
+        onChange={(event) =>
+          options.onEdit
+            ? options.onEdit(field, event.target.value)
+            : updateSettings({ [field]: event.target.value })
+        }
       />
     );
   }
@@ -1308,18 +1429,26 @@ export default function ConfigPage() {
     if (!silent) clearActionFeedback(service);
     try {
       const result = await testService(service, settingsPayloadForTest(service, settings));
+      const serviceFields = CONNECTION_FIELDS[service] || [];
+      const message = result.ok
+        ? result.message
+        : testFailureMessage(result.message, hasDrafts(connectionDrafts, serviceFields));
       setTestResults((prev: JsParam) => ({
         ...prev,
         [service]: {
           state: result.ok ? "success" : "error",
-          message: result.message,
+          message,
           version: result.version,
           movie_count: result.movie_count,
           series_count: result.series_count,
         },
       }));
       if (!silent) {
-        setActionFeedback(service, result.ok ? "success" : "error", result.message);
+        setActionFeedback(service, result.ok ? "success" : "error", message);
+      }
+      if (result.ok) {
+        // A passing Test stores this service's fields on the server.
+        setConnectionDrafts((prev) => clearDrafts(prev, serviceFields));
       }
       if (result.sections) {
         setSections(result.sections);
@@ -1328,12 +1457,33 @@ export default function ConfigPage() {
       if (result.hints) setOnboardingHints(result.hints);
       else if (result.hint) setOnboardingHints([result.hint]);
 
+      let nextSettings = settings;
+      if (result.ok) {
+        try {
+          const saved = await getSettings();
+          nextSettings = {
+            ...settings,
+            ...saved,
+            ...otherDraftValues(settings, connectionDrafts, serviceFields),
+          };
+          setSettings(nextSettings);
+        } catch (error) {
+          if (!silent) {
+            setActionFeedback(
+              service,
+              "error",
+              `Verified, but failed to reload settings: ${(error as ApiError).message}`,
+            );
+          }
+        }
+      }
+      const connected = Boolean(result.ok) && serviceCredentialsPresent(service, nextSettings);
       setCertifications((prev: JsParam) => ({
         ...prev,
         [service]: {
           ...(prev[service] || {}),
-          certified: Boolean(result.ok),
-          connection_status: result.ok ? "verified" : "failed",
+          certified: connected,
+          connection_status: connected ? "verified" : "failed",
         },
       }));
 
@@ -1364,12 +1514,16 @@ export default function ConfigPage() {
         await refreshWizard();
       }
     } catch (error) {
+      const message = testFailureMessage(
+        (error as ApiError).message,
+        hasDrafts(connectionDrafts, CONNECTION_FIELDS[service] || []),
+      );
       setTestResults((prev: JsParam) => ({
         ...prev,
-        [service]: { state: "error", message: (error as ApiError).message },
+        [service]: { state: "error", message },
       }));
       if (!silent) {
-        setActionFeedback(service, "error", (error as ApiError).message);
+        setActionFeedback(service, "error", message);
       }
       setCertifications((prev: JsParam) => ({
         ...prev,
@@ -1586,7 +1740,10 @@ export default function ConfigPage() {
                           Optional
                         </span>
                         <CertifiedBadge
-                          certified={certifications.llm?.certified}
+                          certified={
+                            Boolean(certifications.llm?.certified) &&
+                            serviceCredentialsPresent("llm", settings)
+                          }
                           testing={testing === "llm"}
                           serviceId="llm"
                         />
@@ -1667,7 +1824,10 @@ export default function ConfigPage() {
                         </span>
                       ) : null}
                       <CertifiedBadge
-                        certified={certifications[id]?.certified}
+                        certified={
+                          Boolean(certifications[id]?.certified) &&
+                          serviceCredentialsPresent(id, settings)
+                        }
                         testing={testing === id}
                         serviceId={id}
                       />
@@ -1967,6 +2127,7 @@ export default function ConfigPage() {
             settings={settings}
             sections={sections}
             featureFlags={featureFlags}
+            appVersion={appVersion}
             setShowWizard={setShowWizard}
             handleExportMyTaste={handleExportMyTaste}
             exportingTaste={exportingTaste}
@@ -2007,6 +2168,14 @@ export default function ConfigPage() {
             refreshModelCatalog={refreshModelCatalog}
             runTest={runTest}
             testing={testing}
+            editField={editConnectionField}
+            saveConnection={saveConnection}
+            savingConnection={savingConnection}
+            osDiagnostics={osDiagnostics}
+            runOsDiagnostics={runOsDiagnostics}
+            unsavedConnection={(area: string) =>
+              hasDrafts(connectionDrafts, CONNECTION_FIELDS[area] || [])
+            }
             certifications={certifications}
             testResults={testResults}
             actionAlert={actionAlert}
@@ -2065,6 +2234,7 @@ export default function ConfigPage() {
             settings={settings}
             persistSettings={persistSettings}
             updateTunarrSettings={updateTunarrSettings}
+            updateLiveSettings={updateLiveSettings}
             updateFeatureFlags={updateFeatureFlags}
             setSettings={setSettings}
             testing={testing}

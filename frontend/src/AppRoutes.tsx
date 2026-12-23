@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect } from "react";
+import { Suspense, useEffect } from "react";
+import WorkingBar from "./components/WorkingBar";
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useAuthGate } from "./components/UserMenu";
 import { resolveDefaultHome } from "./lib/defaultHome";
@@ -7,47 +8,54 @@ import { isSearchShortcut } from "./lib/searchShortcut.js";
 import RouteAnnouncer from "./components/RouteAnnouncer";
 import PrimaryBottomNav from "./components/PrimaryBottomNav";
 import SkipLink from "./components/SkipLink";
+import { lazyPage } from "./lib/lazyPage";
 
-const App = lazy(() => import("./App"));
-const AdminRoutes = lazy(() => import("./routes/AdminRoutes"));
-const TitleDetailPage = lazy(() => import("./pages/TitleDetailPage"));
-const LoginPage = lazy(() => import("./pages/LoginPage"));
-const PrivacyPage = lazy(() => import("./pages/PrivacyPage"));
-const AboutPage = lazy(() => import("./pages/AboutPage"));
-const HelpPage = lazy(() => import("./pages/HelpPage"));
-const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
-const SettingsLayout = lazy(() => import("./layouts/SettingsLayout"));
-const ProfilePage = lazy(() => import("./pages/settings/ProfilePage"));
-const VoicePage = lazy(() => import("./pages/settings/VoicePage"));
-const WatchlistSettingsPage = lazy(() => import("./pages/settings/WatchlistSettingsPage"));
-const ListsSettingsPage = lazy(() => import("./pages/settings/ListsSettingsPage"));
-const TasteSettingsPage = lazy(() => import("./pages/settings/TasteSettingsPage"));
-const NotificationsSettingsPage = lazy(() => import("./pages/settings/NotificationsSettingsPage"));
-const MyDataPage = lazy(() => import("./pages/settings/MyDataPage"));
-const AppleTvPage = lazy(() => import("./pages/settings/AppleTvPage"));
-const RoomApprovalsPage = lazy(() => import("./pages/settings/RoomApprovalsPage"));
-const RoomsPage = lazy(() => import("./pages/settings/RoomsPage"));
-const SessionRemotePage = lazy(() => import("./pages/SessionRemotePage"));
-const LivePage = lazy(() => import("./pages/LivePage"));
-const LiveWatchPage = lazy(() => import("./pages/LiveWatchPage"));
-const LibraryWatchPage = lazy(() => import("./pages/LibraryWatchPage"));
-const EpisodeDetailPage = lazy(() => import("./pages/EpisodeDetailPage"));
-const ExplorePage = lazy(() => import("./pages/ExplorePage"));
-const ExploreSectionPage = lazy(() => import("./pages/ExploreSectionPage"));
-const SearchPage = lazy(() => import("./pages/SearchPage"));
-const InboxPage = lazy(() => import("./pages/InboxPage"));
-const WhisperInboxPage = lazy(() => import("./pages/WhisperInboxPage"));
-const PersonPage = lazy(() => import("./pages/PersonPage"));
-const TagPage = lazy(() => import("./pages/TagPage"));
-const TagsPage = lazy(() => import("./pages/TagsPage"));
-const RelatedTitlesPage = lazy(() => import("./pages/RelatedTitlesPage"));
-const ListsPage = lazy(() => import("./pages/ListsPage"));
-const CollectionsPage = lazy(() => import("./pages/CollectionsPage"));
-const LibraryPage = lazy(() => import("./pages/LibraryPage"));
-const LibraryHubPage = lazy(() => import("./pages/LibraryHubPage"));
-const JoinPage = lazy(() => import("./pages/JoinPage"));
-const SetupWizardPage = lazy(() => import("./pages/SetupWizardPage"));
-const YearInReviewPage = lazy(() => import("./pages/YearInReviewPage"));
+const ChatPage = lazyPage(() => import("./pages/ChatPage"));
+const AdminRoutes = lazyPage(() => import("./routes/AdminRoutes"));
+const TitleDetailPage = lazyPage(() => import("./pages/TitleDetailPage"));
+const LoginPage = lazyPage(() => import("./pages/LoginPage"));
+const SignInCodePage = lazyPage(() => import("./pages/SignInCodePage"));
+const DeviceLinkPage = lazyPage(() => import("./pages/DeviceLinkPage"));
+const PrivacyPage = lazyPage(() => import("./pages/PrivacyPage"));
+const AboutPage = lazyPage(() => import("./pages/AboutPage"));
+const HelpPage = lazyPage(() => import("./pages/HelpPage"));
+const NotFoundPage = lazyPage(() => import("./pages/NotFoundPage"));
+const SettingsLayout = lazyPage(() => import("./layouts/SettingsLayout"));
+const ProfilePage = lazyPage(() => import("./pages/settings/ProfilePage"));
+const PlaybackSettingsPage = lazyPage(() => import("./pages/settings/PlaybackSettingsPage"));
+const CuratorSettingsPage = lazyPage(() => import("./pages/settings/CuratorSettingsPage"));
+const VoicePage = lazyPage(() => import("./pages/settings/VoicePage"));
+const WatchlistSettingsPage = lazyPage(() => import("./pages/settings/WatchlistSettingsPage"));
+const ListsSettingsPage = lazyPage(() => import("./pages/settings/ListsSettingsPage"));
+const TasteSettingsPage = lazyPage(() => import("./pages/settings/TasteSettingsPage"));
+const NotificationsSettingsPage = lazyPage(() => import("./pages/settings/NotificationsSettingsPage"));
+const MyDataPage = lazyPage(() => import("./pages/settings/MyDataPage"));
+const AppleTvPage = lazyPage(() => import("./pages/settings/AppleTvPage"));
+const RoomApprovalsPage = lazyPage(() => import("./pages/settings/RoomApprovalsPage"));
+const RoomsPage = lazyPage(() => import("./pages/settings/RoomsPage"));
+const RemotePhonePage = lazyPage(() => import("./pages/RemotePhonePage"));
+const SessionRemotePage = lazyPage(() => import("./pages/SessionRemotePage"));
+const LivePage = lazyPage(() => import("./pages/LivePage"));
+const LiveWatchPage = lazyPage(() => import("./pages/LiveWatchPage"));
+const LibraryWatchPage = lazyPage(() => import("./pages/LibraryWatchPage"));
+const EpisodeDetailPage = lazyPage(() => import("./pages/EpisodeDetailPage"));
+const ExplorePage = lazyPage(() => import("./pages/ExplorePage"));
+const ExploreSectionPage = lazyPage(() => import("./pages/ExploreSectionPage"));
+const ExploreTagPage = lazyPage(() => import("./pages/ExploreTagPage"));
+const SearchPage = lazyPage(() => import("./pages/SearchPage"));
+const InboxPage = lazyPage(() => import("./pages/InboxPage"));
+const WhisperInboxPage = lazyPage(() => import("./pages/WhisperInboxPage"));
+const PersonPage = lazyPage(() => import("./pages/PersonPage"));
+const TagPage = lazyPage(() => import("./pages/TagPage"));
+const TagsPage = lazyPage(() => import("./pages/TagsPage"));
+const RelatedTitlesPage = lazyPage(() => import("./pages/RelatedTitlesPage"));
+const ListDetailPage = lazyPage(() => import("./pages/ListDetailPage"));
+const CollectionsPage = lazyPage(() => import("./pages/CollectionsPage"));
+const LibraryPage = lazyPage(() => import("./pages/LibraryPage"));
+const LibraryHubPage = lazyPage(() => import("./pages/LibraryHubPage"));
+const JoinPage = lazyPage(() => import("./pages/JoinPage"));
+const SetupWizardPage = lazyPage(() => import("./pages/SetupWizardPage"));
+const YearInReviewPage = lazyPage(() => import("./pages/YearInReviewPage"));
 
 /**
  * SPA route table — extracted from main.jsx (H1 remaining shell carve).
@@ -114,6 +122,7 @@ export default function AppRoutes() {
     <>
       <SkipLink />
       <SearchShortcut />
+      <WorkingBar />
       {/* A11Y-004: title every route + focus the new page's h1 + announce it. */}
       <RouteAnnouncer />
       {/* UX-014: real phone/iPad primary nav, hidden over the player and
@@ -122,15 +131,17 @@ export default function AppRoutes() {
       <Suspense fallback={<main className="app-loading">Loading…</main>}>
       <Routes>
       <Route path="/" element={<HomeRedirect />} />
-      <Route path="/chat" element={<App />} />
+      <Route path="/chat" element={<ChatPage />} />
       <Route path="/search" element={<SearchPage />} />
       <Route path="/inbox" element={<InboxPage />} />
       <Route path="/whisper" element={<WhisperInboxPage />} />
+      <Route path="/year-in-review" element={<YearInReviewPage />} />
       <Route path="/year-in-review/:year" element={<YearInReviewPage />} />
       {/* BD-2: My Journey is now the badges & achievements section of the profile page. */}
       <Route path="/my-journey" element={<Navigate to="/settings/profile#badges" replace />} />
       <Route path="/explore" element={<ExplorePage />} />
       <Route path="/explore/tags" element={<TagsPage />} />
+      <Route path="/explore/tag/:kind/:slug" element={<ExploreTagPage />} />
       <Route path="/explore/related" element={<RelatedTitlesPage />} />
       <Route path="/explore/plot-lab" element={<Navigate to="/explore/related" replace />} />
       <Route path="/explore/browse" element={<RedirectExploreBrowse />} />
@@ -142,22 +153,28 @@ export default function AppRoutes() {
       <Route path="/live/popout" element={<LiveWatchPage />} />
       <Route path="/watch/:ratingKey/popout" element={<LibraryWatchPage popout />} />
       <Route path="/watch/:ratingKey" element={<LibraryWatchPage />} />
+      <Route path="/remote" element={<RemotePhonePage />} />
+      <Route path="/rooms/:roomId/remote" element={<RemotePhonePage />} />
       <Route path="/remote/:sessionId" element={<SessionRemotePage />} />
       <Route path="/title/episode/:ratingKey" element={<EpisodeDetailPage />} />
       <Route path="/library" element={<LibraryHubPage />} />
       <Route path="/library/saved" element={<LibraryPage />} />
       <Route path="/library/saved/:pageId" element={<LibraryPage />} />
-      <Route path="/library/shelves/:listId" element={<ListsPage />} />
+      <Route path="/library/shelves/:listId" element={<ListDetailPage />} />
       <Route path="/library/collections/:listId" element={<CollectionsPage />} />
       <Route path="/library/:pageId" element={<RedirectLegacyLibraryPage />} />
-      <Route path="/lists" element={<Navigate to="/library" replace />} />
+      <Route path="/lists" element={<Navigate to="/library?tab=shelves" replace />} />
       <Route path="/lists/:listId" element={<RedirectLegacyListDetail />} />
       <Route path="/collections" element={<Navigate to="/library?tab=collections" replace />} />
       <Route path="/collections/:listId" element={<RedirectLegacyCollectionDetail />} />
       <Route path="/tour" element={<Navigate to="/login" replace />} />
       <Route path="/setup" element={<SetupWizardPage />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/sign-in/code" element={<SignInCodePage />} />
+      <Route path="/link" element={<DeviceLinkPage />} />
       <Route path="/join" element={<JoinPage />} />
+      <Route path="/invite" element={<JoinPage />} />
+      <Route path="/invite/:token" element={<JoinPage />} />
       <Route path="/privacy" element={<PrivacyPage />} />
       <Route path="/about" element={<AboutPage />} />
       <Route path="/help" element={<HelpPage />} />
@@ -166,10 +183,11 @@ export default function AppRoutes() {
       <Route path="/settings" element={<SettingsLayout />}>
         <Route index element={<Navigate to="profile" replace />} />
         <Route path="profile" element={<ProfilePage />} />
-        <Route path="playback" element={<Navigate to="/admin/playback" replace />} />
+        <Route path="playback" element={<PlaybackSettingsPage />} />
         <Route path="profile/playback" element={<Navigate to="/admin/playback" replace />} />
         <Route path="voice" element={<VoicePage />} />
         <Route path="taste" element={<TasteSettingsPage />} />
+        <Route path="curator" element={<CuratorSettingsPage />} />
         <Route path="notifications" element={<NotificationsSettingsPage />} />
         <Route path="watchlist" element={<WatchlistSettingsPage />} />
         <Route path="lists" element={<ListsSettingsPage />} />

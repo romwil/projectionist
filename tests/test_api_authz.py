@@ -1,8 +1,6 @@
 """API authorization when multi-user auth is enabled."""
 
-
 from __future__ import annotations
-from projectionist.web.plex_session import sign_in_plex_token
 
 import importlib
 import json
@@ -21,6 +19,7 @@ from projectionist.web.session_tokens import (
     ensure_session_secret,
 )
 from tests.owner_claim_helpers import grant_owner_claim
+from tests.plex_sign_in import sign_in_plex_token
 
 
 class ApiAuthzTests(unittest.TestCase):
@@ -111,6 +110,12 @@ class ApiAuthzTests(unittest.TestCase):
             json={"token": "not-a-real-token", "confirmed": True},
         )
         self.assertEqual(confirm.status_code, 401)
+
+        room_cmd = self.client.post(
+            "/api/rooms/00000000-0000-4000-8000-0000000000aa/command",
+            json={"command": "pause"},
+        )
+        self.assertEqual(room_cmd.status_code, 401)
 
     def test_member_cannot_put_settings_owner_can(self) -> None:
         self._enable_multi_user_via_api()
@@ -431,6 +436,7 @@ class ApiAuthzTests(unittest.TestCase):
         documented = {
             ("GET", "/api/health"),
             ("GET", "/api/features"),
+            ("GET", "/api/curators"),
             ("POST", "/api/access-requests"),
             ("GET", "/api/invites/validate"),
             ("POST", "/api/invites/redeem/local"),
@@ -445,10 +451,15 @@ class ApiAuthzTests(unittest.TestCase):
             ("POST", "/api/mail/unsubscribe"),
             ("POST", "/api/devices/pair/issue"),
             ("POST", "/api/devices/pair/rotate"),
+            ("POST", "/api/auth/device-code"),
         }
         self.assertEqual(PUBLIC_HANDSHAKE_EXACT, documented)
         self.assertTrue(is_public_handshake("GET", "/api/auth/plex/pin/42"))
         self.assertTrue(is_public_handshake("GET", "/api/devices/pair/pending/abcDEF_123-pending"))
+        self.assertTrue(
+            is_public_handshake("GET", "/api/auth/device-code/abcDEF_123456789012345678")
+        )
+        self.assertFalse(is_public_handshake("POST", "/api/auth/device-code/approve"))
         self.assertTrue(
             is_public_handshake(
                 "GET",
@@ -464,6 +475,18 @@ class ApiAuthzTests(unittest.TestCase):
         self.assertFalse(is_public_handshake("POST", "/api/playback/sessions"))
         self.assertFalse(
             is_public_handshake("GET", "/api/playback/sessions/11111111-1111-1111-1111-111111111111")
+        )
+        self.assertFalse(
+            is_public_handshake(
+                "POST",
+                "/api/playback/sessions/11111111-1111-1111-1111-111111111111/quality",
+            )
+        )
+        self.assertFalse(
+            is_public_handshake(
+                "POST",
+                "/api/library/playback/11111111-1111-1111-1111-111111111111/quality",
+            )
         )
         self.assertFalse(is_public_handshake("POST", "/api/devices/pair/claim"))
         self.assertFalse(is_public_handshake("GET", "/api/devices"))
@@ -500,6 +523,20 @@ class ApiAuthzTests(unittest.TestCase):
         self.assertNotEqual(guessed_segment.status_code, 401)
         self.assertEqual(guessed_segment.status_code, 404)
         self.assertEqual(self.client.post("/api/playback/sessions", json={}).status_code, 401)
+        self.assertEqual(
+            self.client.post(
+                "/api/playback/sessions/11111111-1111-1111-1111-111111111111/quality",
+                json={"quality": "720p"},
+            ).status_code,
+            401,
+        )
+        self.assertEqual(
+            self.client.post(
+                "/api/library/playback/11111111-1111-1111-1111-111111111111/quality",
+                json={"quality": "720p"},
+            ).status_code,
+            401,
+        )
         self.assertEqual(pending.json()["status"], "issue_again")
 
         self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
@@ -555,6 +592,86 @@ class ApiAuthzTests(unittest.TestCase):
             self.assertFalse(setup_mode.is_setup_mode(db))
             self.assertFalse(setup_mode.is_setup_mode(db))
             self.assertEqual(resolve.call_count, 1)
+
+    def test_audio_switch_routes_require_auth_and_session_ownership(self) -> None:
+        from projectionist.engine.session import (
+            EngineSession,
+            _SESSIONS as ENGINE_SESSIONS,
+            reset_engine_sessions,
+        )
+        from projectionist.library.playback import (
+            PlaybackSession,
+            _sessions as PLEX_SESSIONS,
+            reset_playback_sessions,
+        )
+
+        self._enable_multi_user_via_api()
+        self.client.cookies.clear()
+        self.assertEqual(
+            self.client.post(
+                "/api/library/playback/sess-1/audio",
+                json={"audio_stream_id": "202", "offset_ms": 1000},
+            ).status_code,
+            401,
+        )
+        self.assertEqual(
+            self.client.post(
+                "/api/playback/sessions/sess-1/audio",
+                json={"audio_stream_id": "2"},
+            ).status_code,
+            401,
+        )
+
+        reset_playback_sessions()
+        reset_engine_sessions()
+        try:
+            self._login_as(1, "Owner")
+            member_a = self.client.get("/api/auth/me").json()["user"]["id"]
+            self.client.post("/api/auth/logout")
+            self._login_as(2, "Member")
+
+            plex_session = PlaybackSession(
+                session_id="plex-authz-1",
+                user_id=member_a,
+                rating_key="rk-authz",
+                media_type="movie",
+                title="Sample Feature",
+                plex_base="http://plex.test:32400",
+                token="tok-a",
+                part_id="part-1",
+                selected_audio_stream_id="201",
+                audio_tracks=[{"id": "201", "language": "English", "channels": 2, "selected": True}],
+            )
+            PLEX_SESSIONS[plex_session.session_id] = plex_session
+            resp_plex = self.client.post(
+                f"/api/library/playback/{plex_session.session_id}/audio",
+                json={"audio_stream_id": "201", "offset_ms": 0},
+            )
+            self.assertEqual(resp_plex.status_code, 403)
+
+            eng_session = EngineSession(
+                session_id="eng-authz-1",
+                token="tok-eng",
+                rating_key="rk-authz",
+                user_id=member_a,
+                plan="remux",
+                reason="ok",
+                playable=True,
+                title="Sample Feature",
+                duration_ms=1_200_000,
+                view_offset_ms=0,
+                profile_id="chrome",
+            )
+            ENGINE_SESSIONS[eng_session.session_id] = eng_session
+            resp_eng = self.client.post(
+                f"/api/playback/sessions/{eng_session.session_id}/audio",
+                json={"audio_stream_id": "1"},
+            )
+            self.assertEqual(resp_eng.status_code, 404)
+        finally:
+            reset_playback_sessions()
+            reset_engine_sessions()
+
 
 
 if __name__ == "__main__":

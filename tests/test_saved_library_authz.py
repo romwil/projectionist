@@ -6,9 +6,7 @@ empty ``user_id`` to the DB: a signed-out or unscoped request must be rejected
 able to read another member's saved page (404).
 """
 
-
 from __future__ import annotations
-from projectionist.web.plex_session import sign_in_plex_token
 
 import importlib
 import json
@@ -22,6 +20,7 @@ from fastapi.testclient import TestClient
 
 from projectionist.web.rate_limit import clear_rate_limits
 from projectionist.web.session_tokens import clear_session_secret_cache
+from tests.plex_sign_in import sign_in_plex_token
 
 
 class SavedLibraryAuthzTests(unittest.TestCase):

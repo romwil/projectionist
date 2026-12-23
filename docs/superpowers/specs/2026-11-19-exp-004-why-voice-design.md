@@ -9,7 +9,7 @@
 
 ## 0. Verification on 1.40.1 (required before changing templates)
 
-**Source:** Automat prod container `projectionist` image `romwil/projectionist:1.40.1`, `DATA_DIR=/config`, `feed_for_you(db, limit=50)` against `/config/projectionist.db` (2026-11-19). Browser login was required for HTTP; sampling used in-container Python (read-only).
+**Source:** production container `projectionist` image `romwil/projectionist:1.40.1`, `DATA_DIR=/config`, `feed_for_you(db, limit=50)` against `/config/projectionist.db` (2026-11-19). Browser login was required for HTTP; sampling used in-container Python (read-only).
 
 | Screenshot claim (older reviews) | On 1.40.1 prod sample (n=28 cards) |
 |----------------------------------|-------------------------------------|
@@ -84,5 +84,5 @@ Empty / omit the card is better than a bad why (existing For you behavior).
 
 - EXP-003 cinema layout
 - Re-indexing neighbors / rewriting stored `plot_link_json` offline (read path already rebuilds via honesty)
-- Release / version bump / Automat rollout
+- Release / version bump / the maintainer host rollout
 - Changing PRIV-001 seed scoping

@@ -1,3 +1,4 @@
+import ConnectionsOverview from "./ConnectionsOverview";
 import InlineAlert from "../../components/InlineAlert";
 import {
   LLM_MODEL_DEFAULTS,
@@ -50,6 +51,12 @@ export default function ConnectionsSection({
   refreshModelCatalog,
   runTest,
   testing,
+  editField,
+  saveConnection,
+  savingConnection,
+  unsavedConnection,
+  osDiagnostics,
+  runOsDiagnostics,
   certifications,
   testResults,
   actionAlert,
@@ -62,9 +69,46 @@ export default function ConnectionsSection({
   FIELD_HELP,
   fieldLabel,
 }: ConnectionsSectionProps) {
+  const edit = (field: string, value: unknown) =>
+    editField ? editField(field, value) : updateSettings({ [field]: value });
+  const secretInput = (field: string, options: Record<string, unknown> = {}) =>
+    renderSecretInput(field, { ...options, onEdit: editField });
+  const saveControls = (area: string, label = "Save") => {
+    const unsaved = Boolean(unsavedConnection?.(area));
+    const saving = savingConnection === area;
+    return (
+      <>
+        {unsaved ? (
+          <span className="wizard-note connection-unsaved" data-testid={`connection-unsaved-${area}`}>
+            Unsaved changes
+          </span>
+        ) : null}
+        <button
+          type="button"
+          className={unsaved ? "primary" : "ghost"}
+          onClick={() => saveConnection?.(area)}
+          disabled={!saveConnection || saving}
+          data-testid={`connection-save-${area}`}
+        >
+          {saving ? "Saving…" : label}
+        </button>
+      </>
+    );
+  };
+  const areaAlert = (area: string) =>
+    actionAlert?.area === area && actionAlert?.message ? (
+      <InlineAlert type={actionAlert.type} message={actionAlert.message} />
+    ) : null;
   return (
     <>
-      <section className="config-section">
+      <ConnectionsOverview
+        settings={settings}
+        certifications={certifications || {}}
+        testResults={testResults || {}}
+        testing={testing}
+        runTest={runTest}
+      />
+      <section className="config-section" id="connections-llm">
         <h2>Language model</h2>
         <p className="wizard-note">The AI that powers chat recommendations. Bring your own key or run Ollama locally.</p>
         <div className="connections-field-grid" data-testid="connections-llm-fields">
@@ -80,13 +124,13 @@ export default function ConnectionsSection({
             <input
               type="text"
               value={settings.llm_base_url ?? ""}
-              onChange={(event) => updateSettings({ llm_base_url: event.target.value })}
+              onChange={(event) => edit("llm_base_url", event.target.value)}
               placeholder={(LLM_PROVIDER_DEFAULTS as any)[settings.llm_provider] || "https://api.openai.com/v1"}
             />
           </label>
           <label>
             <span>API key</span>
-            {renderSecretInput("llm_api_key", {
+            {secretInput("llm_api_key", {
               placeholder: secretPlaceholder(settings, "llm_api_key", "Required except for Ollama"),
             })}
           </label>
@@ -96,7 +140,7 @@ export default function ConnectionsSection({
               type="text"
               list="llm-model-options-connections"
               value={settings.llm_model ?? ""}
-              onChange={(event) => updateSettings({ llm_model: event.target.value })}
+              onChange={(event) => edit("llm_model", event.target.value)}
               placeholder={(LLM_MODEL_DEFAULTS as any)[settings.llm_provider] || "gpt-4o-mini"}
               data-testid="llm-model-input-llm-model-options-connections"
             />
@@ -121,7 +165,7 @@ export default function ConnectionsSection({
                       key={row.id}
                       type="button"
                       className="ghost"
-                      onClick={() => updateSettings({ llm_model: row.id })}
+                      onClick={() => edit("llm_model", row.id)}
                     >
                       {row.id}
                       <span className="llm-model-hint">cheaper</span>
@@ -144,6 +188,7 @@ export default function ConnectionsSection({
           );
         })()}
         <div className="connections-llm-actions">
+          {saveControls("llm")}
           <button type="button" className="primary" onClick={() => runTest("llm")} disabled={testing === "llm"}>
             Test connection
           </button>
@@ -160,7 +205,7 @@ export default function ConnectionsSection({
         })()}
       </section>
 
-      <section className="config-section">
+      <section className="config-section" id="connections-stack">
         <h2>Plex, Radarr &amp; Sonarr</h2>
         <p className="wizard-note">
           Library and download stack. Plex is required; Radarr and Sonarr unlock add/remove after you confirm in chat.
@@ -184,6 +229,7 @@ export default function ConnectionsSection({
                     />
                   </div>
                   <div className="service-card-actions">
+                    {saveControls(id)}
                     <button type="button" className="primary" onClick={() => runTest(id)} disabled={testing === id}>
                       {testing === id ? "Testing…" : "Test"}
                     </button>
@@ -194,13 +240,15 @@ export default function ConnectionsSection({
                     <label key={field}>
                       <span>{fieldLabel?.(field)}</span>
                       {SECRET_FIELDS.includes(field) ? (
-                        renderSecretInput(field, { placeholder: FIELD_PLACEHOLDERS[field] })
+                        secretInput(field, {
+                          placeholder: secretPlaceholder(settings, field, FIELD_PLACEHOLDERS[field] || ""),
+                        })
                       ) : (
                         <input
                           type="text"
                           value={settings[field] ?? ""}
                           placeholder={FIELD_PLACEHOLDERS[field] || ""}
-                          onChange={(event) => updateSettings({ [field]: event.target.value })}
+                          onChange={(event) => edit(field, event.target.value)}
                         />
                       )}
                       {FIELD_HELP[field] ? (
@@ -242,7 +290,7 @@ export default function ConnectionsSection({
             <input
               type="text"
               value={settings.tv_root ?? ""}
-              onChange={(event) => updateSettings({ tv_root: event.target.value })}
+              onChange={(event) => edit("tv_root", event.target.value)}
               placeholder="/tv or /mnt/user/data/media/tv"
               data-testid="tv-library-path"
             />
@@ -255,7 +303,7 @@ export default function ConnectionsSection({
             <input
               type="text"
               value={settings.movies_root ?? ""}
-              onChange={(event) => updateSettings({ movies_root: event.target.value })}
+              onChange={(event) => edit("movies_root", event.target.value)}
               placeholder="/movies or /mnt/user/data/media/movies"
               data-testid="movie-library-path"
             />
@@ -264,13 +312,15 @@ export default function ConnectionsSection({
             ) : null}
           </label>
         </div>
+        <div className="connections-llm-actions">{saveControls("folders", "Save folders")}</div>
+        {areaAlert("folders")}
       </section>
 
-      <section className="config-section">
+      <section className="config-section" id="connections-optional">
         <h2>Optional enrichments</h2>
         <p className="wizard-note">
           TMDB improves discovery and artwork. Wikipedia research is available without a key; OMDb and TVDB are optional
-          research sources. Fanart.tv and Tautulli are optional extras.
+          research sources. Fanart.tv, OpenSubtitles and Tautulli are optional extras.
         </p>
         <div className="service-cards">
           {OPTIONAL_SERVICES.map(({ id, label, fields }: any) => {
@@ -287,6 +337,7 @@ export default function ConnectionsSection({
                     />
                   </div>
                   <div className="service-card-actions">
+                    {saveControls(id)}
                     <button type="button" className="primary" onClick={() => runTest(id)} disabled={testing === id}>
                       {testing === id ? "Testing…" : "Test"}
                     </button>
@@ -297,13 +348,15 @@ export default function ConnectionsSection({
                     <label key={field}>
                       <span>{fieldLabel?.(field)}</span>
                       {SECRET_FIELDS.includes(field) ? (
-                        renderSecretInput(field, { placeholder: FIELD_PLACEHOLDERS[field] })
+                        secretInput(field, {
+                          placeholder: secretPlaceholder(settings, field, FIELD_PLACEHOLDERS[field] || ""),
+                        })
                       ) : (
                         <input
                           type="text"
                           value={settings[field] ?? ""}
                           placeholder={FIELD_PLACEHOLDERS[field] || ""}
-                          onChange={(event) => updateSettings({ [field]: event.target.value })}
+                          onChange={(event) => edit(field, event.target.value)}
                         />
                       )}
                       {FIELD_HELP[field] ? (
@@ -326,6 +379,44 @@ export default function ConnectionsSection({
                     />
                   ) : null;
                 })()}
+                {id === "opensubtitles" && runOsDiagnostics ? (
+                  <div className="os-diagnostics" data-testid="os-diagnostics">
+                    <button
+                      type="button"
+                      className="ghost"
+                      onClick={() => runOsDiagnostics()}
+                      disabled={osDiagnostics?.loading}
+                      data-testid="os-diagnostics-run"
+                    >
+                      {osDiagnostics?.loading ? "Checking…" : "Run diagnostics"}
+                    </button>
+                    {osDiagnostics?.error ? (
+                      <InlineAlert type="error" message={osDiagnostics.error} />
+                    ) : null}
+                    {osDiagnostics?.result?.steps?.length ? (
+                      <ol className="os-diagnostics-steps" data-testid="os-diagnostics-steps">
+                        {osDiagnostics.result.steps.map((row: any, index: number) => (
+                          <li
+                            key={`${row.step}-${index}`}
+                            className={`os-diagnostics-step os-diagnostics-${row.status}`}
+                            data-status={row.status}
+                          >
+                            <span className="os-diagnostics-mark" aria-hidden="true">
+                              {row.status === "ok"
+                                ? "✓"
+                                : row.status === "fail"
+                                  ? "✗"
+                                  : row.status === "warn"
+                                    ? "!"
+                                    : "–"}
+                            </span>
+                            <strong>{row.step}</strong> {row.detail}
+                          </li>
+                        ))}
+                      </ol>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
             );
           })}
@@ -338,17 +429,19 @@ export default function ConnectionsSection({
         <div className="service-fields">
           <label>
             <span>OMDb API key (optional)</span>
-            {renderSecretInput("omdb_api_key", {
+            {secretInput("omdb_api_key", {
               placeholder: secretPlaceholder(settings, "omdb_api_key", "Optional IMDb-aligned research"),
             })}
           </label>
           <label>
             <span>TVDB API key (optional)</span>
-            {renderSecretInput("tvdb_api_key", {
+            {secretInput("tvdb_api_key", {
               placeholder: secretPlaceholder(settings, "tvdb_api_key", "Optional TVDB v4 key"),
             })}
           </label>
         </div>
+        <div className="connections-llm-actions">{saveControls("research", "Save research keys")}</div>
+        {areaAlert("research")}
       </section>
     </>
   );

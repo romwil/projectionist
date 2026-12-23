@@ -181,12 +181,14 @@ class PlexMediaSource:
         is_file: Optional[IsFileFn] = None,
         probe: Optional[ProbeFn] = None,
         identity_lookup: Optional[IdentityLookup] = None,
+        resolve_local: Optional[Callable[[str], Optional[str]]] = None,
     ) -> None:
         self.mappings = list(mappings or [])
         self.path_lookup = path_lookup
         self.is_file = is_file or (lambda candidate: Path(candidate).is_file())
         self.probe: ProbeFn = probe if probe is not None else probe_file
         self.identity_lookup = identity_lookup or (lambda _key: {})
+        self.resolve_local = resolve_local
 
     def source_transcode(self, *, reason: str, source_reason: str) -> dict[str, Any]:
         """Plex transcodes on its own playback path.
@@ -321,17 +323,16 @@ class PlexMediaSource:
         mapped = map_plex_path(source_path, self.mappings)
         if mapped is not None:
             local = mapped if self._exists(mapped) else None
-            if local is None:
-                return MediaAsset(
-                    rating_key=key,
-                    source_path=source_path,
-                    local_path=None,
-                    readable=False,
-                    reason="No path mapping for this file",
-                    identity=identity,
-                )
         else:
             local = source_path if self._exists(source_path) else None
+        if local is None:
+            if self.resolve_local is not None:
+                try:
+                    found = self.resolve_local(source_path)
+                except Exception:  # noqa: BLE001
+                    found = None
+                if found and self._exists(found):
+                    local = found
             if local is None:
                 return MediaAsset(
                     rating_key=key,

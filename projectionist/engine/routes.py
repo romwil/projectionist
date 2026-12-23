@@ -8,17 +8,22 @@ mappings; members can ask what the engine can read for a title.
 from __future__ import annotations
 
 import logging
+import os
 import subprocess
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from projectionist.config_store import Settings, save_settings
 from projectionist.engine.pathmap import PathMapError, normalize_mappings
 from projectionist.engine.source import PlexMediaSource, public_media
-from projectionist.library.playback import PlaybackError, validate_rating_key
+from projectionist.library.playback import (
+    PlaybackError,
+    effective_start_offset_ms,
+    validate_rating_key,
+)
 from projectionist.web.auth import get_current_user_dep, require_role
 
 logger = logging.getLogger(__name__)
@@ -94,12 +99,15 @@ def household_media_source(settings: Settings, db: Any):
 
 def plex_media_source(settings: Settings, db: Any) -> PlexMediaSource:
     """The household media source. Plex is the first one that can transcode."""
+    from projectionist.library.episode_investigate.path_map import resolve_engine_media_path
+
     engine = getattr(settings, "engine", None)
     mappings = list(getattr(engine, "path_mappings", []) or [])
     return PlexMediaSource(
         mappings=mappings,
         path_lookup=lambda key: plex_part_paths(settings, key),
         identity_lookup=lambda key: identity_from_db(db, key),
+        resolve_local=lambda path: resolve_engine_media_path(path, settings),
     )
 
 
@@ -176,6 +184,31 @@ def playback_media(rating_key: str, user=Depends(get_current_user_dep)) -> dict[
     return public_media(asset)
 
 
+@router.get("/api/playback/media/{rating_key}/details")
+def playback_media_details(
+    rating_key: str, user=Depends(require_role("owner"))
+) -> dict[str, Any]:
+    """Owner's Media info: everything in ``/media`` plus the file itself."""
+    del user
+    try:
+        key = validate_rating_key(rating_key)
+    except PlaybackError as error:
+        raise HTTPException(status_code=error.status_code, detail=error.message) from error
+    asset = describe_title(_settings(), _db(), _dir(), key)
+    payload = public_media(asset)
+    probe = asset.probe
+    source = str(asset.source_path or "")
+    payload["file"] = {
+        "name": Path(source).name if source else "",
+        # Owners manage the library; members never get this route.
+        "path": source,
+        "size_bytes": int(probe.size) if probe else 0,
+        "bitrate_bps": int(probe.bitrate) if probe else 0,
+        "format_name": probe.format_name if probe else "",
+    }
+    return payload
+
+
 @router.get("/api/playback/plan")
 def playback_plan(
     rating_key: str = "",
@@ -225,11 +258,16 @@ class PlaybackSessionPayload(BaseModel):
     engine_opt_in: bool = False
     # The client is about to play a preroll. Preparation starts with this post.
     preroll: bool = False
+    # Native Play: which client opened the session (web, appletv, iphone, ipad, mac).
+    # Read only while features.native_play is on.
+    client: str = ""
 
 
 class PlaybackProgressBody(BaseModel):
     time_ms: int = Field(default=0, ge=0)
     duration_ms: int = Field(default=0, ge=0)
+    # playing | paused | stopped | buffering; anything else counts as playing.
+    state: str = Field(default="playing", max_length=16)
 
 
 class FirstFrameBody(BaseModel):
@@ -275,11 +313,22 @@ def open_playback_session(
         key = validate_rating_key(payload.rating_key)
     except PlaybackError as error:
         raise HTTPException(status_code=error.status_code, detail=error.message) from error
+    from projectionist.playback.routes import get_service, native_play_on
+
+    if native_play_on(_settings()):
+        # Native Play: one session for every client; engine_opt_in no longer decides.
+        return get_service().open(payload, user)
     if not payload.engine_opt_in:
+        return declined_engine_session(key)
+    household_on = bool(
+        getattr(getattr(_settings(), "engine", None), "play_through_projectionist", False)
+    )
+    just_for_me = bool(getattr(user, "play_through_just_for_me", False))
+    if not household_on and not just_for_me:
         return declined_engine_session(key)
     profile = _profile_from_body(payload.profile)
     try:
-        playable = resolve_playable_item(_db(), key)
+        playable = resolve_playable_item(_db(), key, user_id=str(getattr(user, "id", "") or "") or None)
         assert_session_allowed(user, _settings(), playable)
     except YouthBlockedError as error:
         raise HTTPException(status_code=error.status_code, detail=error.message) from error
@@ -293,12 +342,14 @@ def open_playback_session(
         str(playable.get("rating_key") or key),
         source=source,
     )
-    if payload.start_over:
-        offset = 0
-    elif payload.offset_ms is not None:
-        offset = int(payload.offset_ms)
+    if payload.offset_ms is not None and not payload.start_over:
+        # Explicit join point (e.g. Live) — not Continue Watching resume.
+        offset = max(0, int(payload.offset_ms))
     else:
-        offset = int(playable.get("view_offset_ms") or 0)
+        offset = effective_start_offset_ms(
+            playable.get("view_offset_ms"),
+            start_over=bool(payload.start_over),
+        )
     from projectionist.engine.caption_prep import has_unprepared_text, note_caption_titles
     from projectionist.engine.captions import caption_fallback_reason, prepare_webvtt_renditions
     from projectionist.library.subtitle_cache import title_subtitle_context
@@ -319,6 +370,23 @@ def open_playback_session(
     )
     if has_unprepared_text(asset, data_dir=_dir()):
         note_caption_titles([asset.rating_key], data_dir=_dir(), reason="play", force=True)
+    try:
+        from projectionist.engine.trickplay import note_trickplay_titles
+
+        trickplay_on = bool(
+            getattr(getattr(_settings(), "engine", None), "trickplay_enabled", True)
+        )
+        note_trickplay_titles(
+            [asset.rating_key],
+            data_dir=_dir(),
+            reason="play",
+            enabled=trickplay_on,
+        )
+    except Exception:  # noqa: BLE001
+        logger.debug("trickplay enqueue on engine play skipped", exc_info=True)
+    from projectionist.library.playback import resolve_episode_markers
+
+    markers = resolve_episode_markers(_db(), _settings(), playable)
     session = open_engine_session(
         asset,
         profile,
@@ -334,8 +402,61 @@ def open_playback_session(
         source=source,
         ready_copy=_ready_copy(str(playable.get("rating_key") or key)),
         warm=bool(payload.preroll),
+        media_type=str(playable.get("media_type") or ""),
+        show_title=str(playable.get("show_title") or ""),
+        season=playable.get("season"),
+        episode=playable.get("episode"),
+        next_episode=playable.get("next_episode"),
+        markers=markers,
+        show_rating_key=str(playable.get("show_rating_key") or ""),
     )
+    _emit_open_events(session, user)
     return _session_body(session, user)
+
+
+def _emit_open_events(session: Any, user: Any) -> None:
+    """Record the open (or the hand-off to Plex). Never lets a logging error reach the play."""
+    try:
+        from projectionist.playback_log.events import emit_server_event, fallback_reason_code
+
+        user_id = str(getattr(user, "id", "") or "")
+        common = {"rating_key": session.rating_key, "profile_id": str(session.profile_id or "")}
+        if session.playable:
+            emit_server_event(
+                _db(), session.session_id, user_id, "open", path="engine", plan=session.plan, **common
+            )
+        else:
+            emit_server_event(
+                _db(),
+                session.session_id,
+                user_id,
+                "fallback",
+                path="plex",
+                reason=fallback_reason_code(str(session.reason or "")),
+                message=str(session.reason or "")[:200],
+                plan=session.plan,
+                **common,
+            )
+    except Exception:  # noqa: BLE001
+        logger.warning("could not record engine open event", exc_info=True)
+
+
+def _emit_stop_event(session: Any, user: Any, position_ms: int) -> None:
+    try:
+        from projectionist.playback_log.events import emit_server_event
+
+        emit_server_event(
+            _db(),
+            session.session_id,
+            str(getattr(user, "id", "") or ""),
+            "stop",
+            path="engine" if session.playable else "plex",
+            rating_key=session.rating_key,
+            profile_id=str(session.profile_id or ""),
+            position_ms=position_ms,
+        )
+    except Exception:  # noqa: BLE001
+        logger.warning("could not record engine stop event", exc_info=True)
 
 
 def _session_body(session: Any, user: Any, *, handoff: bool = False) -> dict[str, Any]:
@@ -371,6 +492,7 @@ def _start_library_fallback(session: Any, user: Any) -> Optional[dict[str, Any]]
                 rating_key=session.rating_key,
                 user=user,
                 start_over=True,
+                parent_session_id=session.session_id,
             )
         else:
             started = start_playback(
@@ -379,6 +501,7 @@ def _start_library_fallback(session: Any, user: Any) -> Optional[dict[str, Any]]
                 rating_key=session.rating_key,
                 user=user,
                 offset_ms=int(session.view_offset_ms),
+                parent_session_id=session.session_id,
             )
     except (LibraryPlaybackError, OSError) as error:
         logger.info(
@@ -431,6 +554,12 @@ def read_playback_session(
 ) -> dict[str, Any]:
     from projectionist.engine.session import get_engine_session
 
+    from projectionist.playback.routes import get_service, native_session_id
+
+    if native_session_id(session_id):
+        native = get_service()
+        owned = native.load_owned(session_id, user)
+        return native.read(owned)
     try:
         session = get_engine_session(session_id, user_id=str(getattr(user, "id", "") or ""))
     except PlaybackError as error:
@@ -438,23 +567,65 @@ def read_playback_session(
     return _session_body(session, user, handoff=handoff)
 
 
+def _report_to_plex(session: Any, *, state: str, time_ms: int, duration_ms: int) -> None:
+    """Engine plays have no Plex session: send Plex the timeline so it keeps watch state."""
+    from projectionist.engine.plex_report import report_engine_progress_to_plex
+
+    try:
+        report_engine_progress_to_plex(
+            session,
+            db=_db(),
+            settings=_settings(),
+            state=state,
+            time_ms=time_ms,
+            # The title's real length: a remux in progress can report only what is encoded so far.
+            duration_ms=int(getattr(session, "duration_ms", 0) or duration_ms or 0),
+        )
+    except Exception:  # noqa: BLE001 - Plex reporting must never break playback
+        logger.debug("engine Plex timeline skipped", exc_info=True)
+
+
 @router.post("/api/playback/sessions/{session_id}/progress")
 def playback_session_progress(
     session_id: str,
     payload: PlaybackProgressBody,
+    background_tasks: BackgroundTasks,
     user=Depends(get_current_user_dep),
 ) -> dict[str, Any]:
     """Write Continue Watching for an engine session. Does not touch a Plex transcode."""
     from projectionist.engine.session import get_engine_session, note_playback_progress
     from projectionist.library.playback import update_local_view_offset
 
+    from projectionist.playback.routes import get_service, native_session_id
+
+    if native_session_id(session_id):
+        native = get_service()
+        owned = native.load_owned(session_id, user)
+        return native.progress(
+            owned,
+            time_ms=int(payload.time_ms),
+            duration_ms=int(payload.duration_ms),
+            state=payload.state,
+            background=background_tasks,
+        )
     try:
         session = get_engine_session(session_id, user_id=str(getattr(user, "id", "") or ""))
     except PlaybackError as error:
         raise HTTPException(status_code=error.status_code, detail=error.message) from error
     note_playback_progress(session, int(payload.time_ms))
     update_local_view_offset(
-        _db(), session.rating_key, int(payload.time_ms), int(payload.duration_ms)
+        _db(),
+        session.rating_key,
+        int(payload.time_ms),
+        int(payload.duration_ms),
+        user_id=str(getattr(user, "id", "") or "") or session.user_id,
+    )
+    background_tasks.add_task(
+        _report_to_plex,
+        session,
+        state=payload.state,
+        time_ms=int(payload.time_ms),
+        duration_ms=int(payload.duration_ms),
     )
     return {
         "ok": True,
@@ -476,6 +647,12 @@ def record_playback_first_frame(
     different pair. A client that cannot report yet may omit the call.
     """
     from projectionist.engine.session import get_engine_session
+    from projectionist.playback.routes import get_service, native_session_id
+
+    if native_session_id(session_id):
+        native = get_service()
+        owned = native.load_owned(session_id, user)
+        return native.first_frame(owned, bool(payload.arrived))
     from projectionist.engine.tries import record_first_frame
 
     try:
@@ -499,16 +676,133 @@ def record_playback_first_frame(
     }
 
 
+class StopSessionBody(BaseModel):
+    # Why the player left the engine (its first-frame fallback). Logged only.
+    reason: str = Field(default="", max_length=500)
+
+
+class PlaybackQualityBody(BaseModel):
+    quality: str = "original"
+    offset_ms: Optional[int] = Field(default=None, ge=0)
+    offset_sec: Optional[float] = Field(default=None, ge=0)
+
+
+class EngineAudioPayload(BaseModel):
+    audio_stream_id: str = Field(default="", min_length=1, max_length=64)
+
+
+@router.post("/api/playback/sessions/{session_id}/audio")
+def select_playback_session_audio(
+    session_id: str,
+    payload: EngineAudioPayload,
+    user=Depends(get_current_user_dep),
+) -> dict[str, Any]:
+    """Select an engine audio track and start on-demand transcoding when needed."""
+    from projectionist.engine.session import get_engine_session, select_engine_audio
+
+    from projectionist.playback.routes import get_service, native_session_id
+
+    if native_session_id(session_id):
+        native = get_service()
+        owned = native.load_owned(session_id, user)
+        return native.set_audio(owned, payload.audio_stream_id, None)
+    try:
+        session = get_engine_session(session_id, user_id=str(getattr(user, "id", "") or ""))
+        return select_engine_audio(session, payload.audio_stream_id)
+    except PlaybackError as error:
+        raise HTTPException(status_code=error.status_code, detail=error.message) from error
+
+
+def _log_line(text: str, *, limit: int = 200) -> str:
+    """One printable line: no newlines or control characters in the log."""
+    cleaned = "".join(ch if ch.isprintable() else " " for ch in str(text or ""))
+    return " ".join(cleaned.split())[:limit]
+
+
 @router.post("/api/playback/sessions/{session_id}/stop")
-def close_playback_session(session_id: str, user=Depends(get_current_user_dep)) -> dict[str, Any]:
+def close_playback_session(
+    session_id: str,
+    background_tasks: BackgroundTasks,
+    body: Optional[StopSessionBody] = None,
+    user=Depends(get_current_user_dep),
+) -> dict[str, Any]:
     from projectionist.engine.session import get_engine_session, stop_engine_session
 
+    from projectionist.playback.routes import get_service, native_session_id
+
+    if native_session_id(session_id):
+        native = get_service()
+        owned = native.load_owned(session_id, user)
+        return native.stop(owned, background=background_tasks)
     try:
         session = get_engine_session(session_id, user_id=str(getattr(user, "id", "") or ""))
     except PlaybackError as error:
         raise HTTPException(status_code=error.status_code, detail=error.message) from error
+    reason = _log_line(body.reason if body else "")
+    if reason:
+        logger.info(
+            "engine session %s (title %s, plan %s) left by the player: %s",
+            session.session_id,
+            session.rating_key,
+            getattr(session, "plan", ""),
+            reason,
+        )
     _stop_library_fallback(session, user)
-    return stop_engine_session(session)
+    stopped_offset_ms = int(session.view_offset_ms or 0)
+    # Tear down ffmpeg and drop session ownership BEFORE contacting Plex so a slow
+    # Plex timeline call never delays teardown or opens a duplicate-stop race.
+    result = stop_engine_session(session)
+    _emit_stop_event(session, user, stopped_offset_ms)
+    background_tasks.add_task(
+        _report_to_plex,
+        session,
+        state="stopped",
+        time_ms=stopped_offset_ms,
+        duration_ms=0,
+    )
+    return result
+
+
+@router.post("/api/playback/sessions/{session_id}/quality")
+def switch_playback_session_quality(
+    session_id: str,
+    payload: PlaybackQualityBody,
+    user=Depends(get_current_user_dep),
+) -> dict[str, Any]:
+    """Switch an engine session's quality ceiling (or back to Original) at the current offset."""
+    from projectionist.engine.session import (
+        get_engine_session,
+        switch_engine_session_quality,
+    )
+
+    from projectionist.playback.routes import get_service, native_session_id
+
+    if native_session_id(session_id):
+        native = get_service()
+        owned = native.load_owned(session_id, user)
+        if payload.offset_ms is not None:
+            native_offset: Optional[int] = int(payload.offset_ms)
+        elif payload.offset_sec is not None:
+            native_offset = max(0, int(round(float(payload.offset_sec) * 1000)))
+        else:
+            native_offset = None
+        return native.set_quality(owned, payload.quality, native_offset)
+    try:
+        session = get_engine_session(session_id, user_id=str(getattr(user, "id", "") or ""))
+        if payload.offset_ms is not None:
+            offset_ms: Optional[int] = int(payload.offset_ms)
+        elif payload.offset_sec is not None:
+            offset_ms = max(0, int(round(float(payload.offset_sec) * 1000)))
+        else:
+            offset_ms = None
+        switch_engine_session_quality(
+            session,
+            quality=payload.quality,
+            offset_ms=offset_ms,
+        )
+    except PlaybackError as error:
+        raise HTTPException(status_code=error.status_code, detail=error.message) from error
+    return _session_body(session, user)
 
 
 @router.get("/api/playback/sessions/{session_id}/{token}/{asset_path:path}")
@@ -521,7 +815,10 @@ def playback_session_media(session_id: str, token: str, asset_path: str):
         resolve_session_file,
         session_for_token,
     )
+    from projectionist.playback.routes import media_response, native_session_id
 
+    if native_session_id(session_id):
+        return media_response(session_id, token, asset_path)
     try:
         session = session_for_token(session_id, token)
         note_session_media(session, asset_path)
@@ -529,15 +826,20 @@ def playback_session_media(session_id: str, token: str, asset_path: str):
     except PlaybackError as error:
         raise HTTPException(status_code=error.status_code, detail=error.message) from error
     media_type = "application/octet-stream"
+    headers: dict[str, str] = {}
     if path.suffix == ".m3u8":
         media_type = "application/vnd.apple.mpegurl"
+        headers["Cache-Control"] = "no-store"
     elif path.suffix == ".m4s":
         media_type = "video/iso.segment"
+        headers["Cache-Control"] = "private, max-age=3600, immutable"
     elif path.suffix == ".mp4":
         media_type = "video/mp4"
+        headers["Cache-Control"] = "private, max-age=3600, immutable"
     elif path.suffix == ".vtt":
         media_type = "text/vtt"
-    return FileResponse(path, media_type=media_type, filename=path.name)
+        headers["Cache-Control"] = "private, max-age=3600, immutable"
+    return FileResponse(path, media_type=media_type, filename=path.name, headers=headers)
 
 
 class PlayabilityPayload(BaseModel):
@@ -563,9 +865,9 @@ class CopyRequestPayload(BaseModel):
 
 
 class CopiesPayload(BaseModel):
-    """Owner folder and disk budget for copies made ahead of time."""
+    """The overnight switch (unchanged when left out) and the disk budget for copies."""
 
-    output_dir: str = ""
+    overnight: Optional[bool] = None
     budget_gib: float = 200
 
 
@@ -751,13 +1053,9 @@ def copy_for_quality_target(
         detail = getattr(error, "message", None) or str(error)
         status = int(getattr(error, "status_code", 400) or 400)
         raise HTTPException(status_code=status, detail=detail) from error
-    folder = str(getattr(_settings().engine, "copy_output_dir", "") or "").strip()
     message = "Queued a 1080p copy for the overnight pass."
-    if not folder:
-        message = (
-            "Queued a 1080p copy. Choose a folder under Copies made ahead "
-            "before that pass can write the file."
-        )
+    if not bool(getattr(_settings().engine, "overnight_copies", False)):
+        message = "Queued a 1080p copy. Turn on Make copies overnight for it to be made."
     return {
         "rating_key": key,
         "requested": True,
@@ -791,40 +1089,24 @@ def mark_quality_target_replaced(
 
 
 def _ready_copy(rating_key: str):
-    from projectionist.engine.copies import ready_copy_asset
+    """A finished copy kept beside the original."""
+    from projectionist.engine.beside_copies import ready_asset
 
-    folder = str(getattr(_settings().engine, "copy_output_dir", "") or "").strip()
-    if not folder:
-        return None
-    return ready_copy_asset(Path(folder), rating_key)
+    return ready_asset(_dir(), rating_key)
 
 
-def _copy_library_paths() -> list[Path]:
+def _library_write_problem() -> str:
+    """One sentence when every library folder this server can see is read-only."""
     settings = _settings()
-    found: list[Path] = []
-    for raw in (
-        getattr(settings, "movies_root", ""),
-        getattr(settings, "tv_root", ""),
-    ):
-        text = str(raw or "").strip()
-        if text:
-            found.append(Path(text))
+    roots = [getattr(settings, "movies_root", ""), getattr(settings, "tv_root", "")]
     for row in list(getattr(settings.engine, "path_mappings", []) or []):
         if isinstance(row, dict):
-            source = str(row.get("from") or "").strip()
-            if source:
-                found.append(Path(source))
-    try:
-        from projectionist.library.episode_investigate.path_map import plex_library_locations
-
-        for kind in ("movie", "show"):
-            for item in plex_library_locations(settings, section_type=kind):
-                text = str(item or "").strip()
-                if text:
-                    found.append(Path(text))
-    except Exception:  # noqa: BLE001 — a missing Plex answer is a path we cannot check
-        logger.info("copy folder check could not read Plex library paths")
-    return found
+            roots.append(row.get("container_prefix") or row.get("to"))
+    seen = [Path(str(raw).strip()) for raw in roots if str(raw or "").strip()]
+    seen = [path for path in seen if path.is_dir()]
+    if seen and not any(os.access(path, os.W_OK) for path in seen):
+        return "Projectionist can only read your library folders. Give it write access to save copies there."
+    return ""
 
 
 def _copy_titles() -> list[dict[str, Any]]:
@@ -855,35 +1137,35 @@ def request_copy(payload: CopyRequestPayload, user=Depends(get_current_user_dep)
 
 @router.get("/api/playback/copies")
 def get_copies(user=Depends(require_role("owner"))) -> dict[str, Any]:
-    """Queue and used space for copies made ahead of time. No source paths."""
+    """The overnight switch, the queue, the space used, and each copy. No source paths."""
     del user
     from projectionist.engine.copies import describe_copies
 
     engine = _settings().engine
-    folder = str(engine.copy_output_dir or "")
-    view = describe_copies(
-        _copy_titles(),
-        Path(folder) if folder else None,
-        budget_bytes=int(engine.copy_budget_bytes),
-    )
-    view["output_dir"] = folder
+    view = describe_copies(_copy_titles(), _dir(), budget_bytes=int(engine.copy_budget_bytes))
+    view["overnight"] = bool(engine.overnight_copies)
+    from projectionist.engine.beside_copies import list_copies
+
+    beside = list_copies(_dir())
+    view["beside"] = {
+        "used_bytes": sum(int(row["size_bytes"]) for row in beside),
+        "copies": beside,
+    }
     return view
 
 
 @router.put("/api/playback/copies")
 def put_copies(payload: CopiesPayload, user=Depends(require_role("owner"))) -> dict[str, Any]:
-    """Save the output folder and budget. Refuse a folder inside a Plex library."""
+    """Save the overnight switch and the disk budget."""
     del user
     from dataclasses import asdict
 
-    from projectionist.engine.copies import DEFAULT_BUDGET_BYTES, copy_folder_problem
+    from projectionist.engine.copies import DEFAULT_BUDGET_BYTES
 
-    folder = str(payload.output_dir or "").strip()
-    if not folder:
-        raise HTTPException(status_code=400, detail="Choose a folder for the copies.")
-    problem = copy_folder_problem(Path(folder), _copy_library_paths())
-    if problem:
-        raise HTTPException(status_code=400, detail=problem)
+    if payload.overnight:
+        problem = _library_write_problem()
+        if problem:
+            raise HTTPException(status_code=400, detail=problem)
     try:
         gib = float(payload.budget_gib)
     except (TypeError, ValueError):
@@ -895,7 +1177,8 @@ def put_copies(payload: CopiesPayload, user=Depends(require_role("owner"))) -> d
         budget = DEFAULT_BUDGET_BYTES
     existing = _settings()
     current = asdict(existing.engine)
-    current["copy_output_dir"] = folder
+    if payload.overnight is not None:
+        current["overnight_copies"] = payload.overnight
     current["copy_budget_bytes"] = budget
     updated = Settings.from_mapping({**asdict(existing), "engine": current})
     save_settings(_dir(), updated)
@@ -906,19 +1189,148 @@ def put_copies(payload: CopiesPayload, user=Depends(require_role("owner"))) -> d
 def delete_copy(rating_key: str, user=Depends(require_role("owner"))) -> dict[str, Any]:
     """Remove one ready copy. The source file stays where it is."""
     del user
-    from projectionist.engine.copies import remove_copy
+    from projectionist.engine.beside_copies import remove as remove_beside
 
     try:
         key = validate_rating_key(rating_key)
     except PlaybackError as error:
         raise HTTPException(status_code=error.status_code, detail=error.message) from error
-    folder = str(_settings().engine.copy_output_dir or "").strip()
-    if folder:
-        try:
-            remove_copy(Path(folder), key)
-        except ValueError as error:
-            raise HTTPException(status_code=400, detail=str(error)) from error
+    try:
+        remove_beside(_dir(), key)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
     return get_copies(user=None)
+
+
+_STRICT_INDEX_RE = None
+
+
+def _parse_nonneg_index(raw: str) -> int:
+    global _STRICT_INDEX_RE
+    if _STRICT_INDEX_RE is None:
+        import re
+
+        _STRICT_INDEX_RE = re.compile(r"^\d{1,6}$")
+    text = str(raw or "").strip()
+    if not _STRICT_INDEX_RE.fullmatch(text):
+        raise HTTPException(status_code=400, detail="Thumbnail index is not valid.")
+    return int(text)
+
+
+def _resolve_thumbs_session(session_id: str, user: Any) -> tuple[str, str, str]:
+    """Resolve either a Plex library playback session or an Engine session.
+
+    Returns ``(rating_key, part_id, plex_indexes)`` after verifying session
+    existence and user ownership.
+    """
+    from projectionist.engine.session import get_engine_session
+    from projectionist.library.playback import get_session, validate_session_id
+
+    try:
+        sid = validate_session_id(session_id)
+    except PlaybackError as error:
+        raise HTTPException(status_code=error.status_code, detail=error.message) from error
+
+    from projectionist.playback.routes import get_service, native_session_id
+
+    if native_session_id(sid):
+        native = get_service().load_owned(sid, user)
+        return (str(native.rating_key), "", "")
+    uid = str(getattr(user, "id", "") or "")
+    try:
+        plex_session = get_session(sid, user_id=uid)
+        return (
+            str(plex_session.rating_key),
+            str(getattr(plex_session, "part_id", "") or ""),
+            str(getattr(plex_session, "plex_indexes", "") or ""),
+        )
+    except PlaybackError as error:
+        if error.status_code == 403:
+            raise HTTPException(status_code=403, detail=error.message) from error
+
+    try:
+        engine_session = get_engine_session(sid, user_id=uid)
+        return (str(engine_session.rating_key), "", "")
+    except PlaybackError as error:
+        raise HTTPException(status_code=error.status_code, detail=error.message) from error
+
+
+@router.get("/api/playback/{session_id}/thumbs")
+@router.get("/api/playback/{session_id}/thumbs/index.json")
+def get_playback_thumbs_index(
+    session_id: str,
+    user=Depends(get_current_user_dep),
+) -> dict[str, Any]:
+    """Scrubber thumbnail index for an active Plex or Engine playback session."""
+    from projectionist.engine.trickplay import (
+        ensure_plex_bif,
+        load_trickplay_manifest,
+        note_trickplay_titles,
+        public_thumbs_index,
+    )
+
+    rating_key, part_id, plex_indexes = _resolve_thumbs_session(session_id, user)
+    data_dir = _dir()
+    settings = _settings()
+    manifest = load_trickplay_manifest(data_dir, rating_key)
+    if manifest is None:
+        manifest = ensure_plex_bif(
+            settings,
+            data_dir,
+            rating_key,
+            part_id=part_id,
+            plex_indexes=plex_indexes,
+        )
+    if manifest is None:
+        trickplay_on = bool(getattr(getattr(settings, "engine", None), "trickplay_enabled", True))
+        note_trickplay_titles([rating_key], data_dir=data_dir, reason="play", enabled=trickplay_on)
+    return public_thumbs_index(manifest, session_id)
+
+
+@router.get("/api/playback/{session_id}/thumbs/sheet/{sheet_index}.jpg")
+def get_playback_thumbs_sheet(
+    session_id: str,
+    sheet_index: str,
+    user=Depends(get_current_user_dep),
+):
+    """Serve one cached 10×10 JPEG sprite sheet for an active playback session."""
+    from fastapi.responses import FileResponse
+
+    from projectionist.engine.trickplay import read_sprite_sheet
+
+    rating_key, _part_id, _indexes = _resolve_thumbs_session(session_id, user)
+    idx = _parse_nonneg_index(sheet_index)
+    sheet_path = read_sprite_sheet(_dir(), rating_key, idx)
+    if sheet_path is None:
+        raise HTTPException(status_code=404, detail="Thumbnail sheet not available.")
+    return FileResponse(
+        sheet_path,
+        media_type="image/jpeg",
+        headers={"Cache-Control": "private, max-age=3600"},
+    )
+
+
+@router.get("/api/playback/{session_id}/thumbs/{frame_index}.jpg")
+def get_playback_thumbs_frame(
+    session_id: str,
+    frame_index: str,
+    user=Depends(get_current_user_dep),
+):
+    """Serve one JPEG frame from a cached Plex BIF archive for an active session."""
+    from fastapi.responses import Response
+
+    from projectionist.engine.trickplay import read_bif_frame
+
+    rating_key, _part_id, _indexes = _resolve_thumbs_session(session_id, user)
+    idx = _parse_nonneg_index(frame_index)
+    chunk = read_bif_frame(_dir(), rating_key, idx)
+    if chunk is None:
+        raise HTTPException(status_code=404, detail="Thumbnail frame not available.")
+    return Response(
+        content=chunk,
+        media_type="image/jpeg",
+        headers={"Cache-Control": "private, max-age=3600"},
+    )
 
 
 def register_engine_routes(
@@ -934,3 +1346,6 @@ def register_engine_routes(
     _db_factory = db_factory
     _data_dir = Path(data_dir)
     app.include_router(router)
+    from projectionist.playback.routes import router as native_router
+
+    app.include_router(native_router)

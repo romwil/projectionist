@@ -1,0 +1,267 @@
+/* What's new modal (design/boards/system/whats-new, design/specs/tokens-v2.md).
+   Tokens only — adapts cleanly to Lights Down and Lights Up. */
+
+.whats-new-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 130;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6);
+  background: var(--pj-scrim);
+}
+
+.whats-new-panel {
+  position: relative;
+  width: min(620px, 100%);
+  max-height: calc(100dvh - var(--space-8));
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--pj-r3);
+  border: 1px solid var(--pj-line);
+  overflow: hidden;
+  background: var(--pj-s1);
+  color: var(--pj-text);
+  box-shadow: var(--pj-e2-shadow);
+}
+
+.whats-new-art {
+  position: relative;
+  flex: 0 0 auto;
+  height: 196px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--pj-bg);
+  border-bottom: 1px solid var(--pj-line);
+}
+
+.whats-new-illustration {
+  max-width: 100%;
+}
+
+button.whats-new-close {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+  z-index: 1;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--pj-r2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: var(--pj-text2);
+  line-height: 1;
+}
+
+button.whats-new-close .material-symbols-outlined {
+  font-size: 20px;
+}
+
+button.whats-new-close:hover:not(:disabled) {
+  filter: none;
+  background: var(--pj-s2);
+  color: var(--pj-text);
+}
+
+button.whats-new-close:focus-visible {
+  outline: 2px solid var(--accent-line);
+  outline-offset: 2px;
+}
+
+.whats-new-body {
+  padding: 22px 26px 24px;
+  overflow-y: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.whats-new-kicker {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--pj-font-ui);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  line-height: 1.25;
+  text-transform: uppercase;
+  color: var(--pj-text2);
+}
+
+.whats-new-version {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: var(--pj-r1);
+  background: var(--pj-s2);
+  box-shadow: inset 0 0 0 1px var(--pj-line);
+  font-family: var(--pj-font-mono);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  color: var(--pj-ink);
+}
+
+.whats-new-title {
+  margin: 8px 0 var(--space-4);
+  font-family: var(--pj-font-display);
+  font-weight: 700;
+  font-size: 36px;
+  line-height: 0.96;
+  letter-spacing: -0.005em;
+  color: var(--pj-text);
+}
+
+.whats-new-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.whats-new-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 11px 0;
+  border-top: 1px solid var(--pj-line);
+}
+
+.whats-new-item-icon {
+  font-size: 20px;
+  color: var(--pj-text2);
+  margin-top: 2px;
+  flex: 0 0 auto;
+}
+
+.whats-new-item-copy {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.whats-new-item-name {
+  display: block;
+  font-family: var(--pj-font-ui);
+  font-size: var(--text-md);
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--pj-text);
+}
+
+.whats-new-item-desc {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--pj-font-ui);
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--pj-text2);
+}
+
+.whats-new-fallback {
+  margin: 0;
+  padding: 10px 0;
+  border-top: 1px solid var(--pj-line);
+  font-family: var(--pj-font-ui);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+  color: var(--pj-text2);
+}
+
+.whats-new-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-4);
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--pj-line);
+}
+
+.whats-new-read-full {
+  font-family: var(--pj-font-ui);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--pj-text2);
+  text-decoration: none;
+  transition: color var(--pj-dur-quick, 160ms) var(--pj-ease, ease);
+}
+
+.whats-new-read-full:hover,
+.whats-new-read-full:focus-visible {
+  color: var(--pj-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+button.whats-new-got-it {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: 40px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: var(--pj-r2);
+  background: var(--pj-accent);
+  color: var(--pj-onacc);
+  font-family: var(--pj-font-ui);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+button.whats-new-got-it:hover:not(:disabled) {
+  filter: none;
+  background: var(--accent-2);
+}
+
+button.whats-new-got-it:focus-visible {
+  outline: 2px solid var(--accent-line);
+  outline-offset: 2px;
+}
+
+@media (max-width: 699px) {
+  .whats-new-backdrop {
+    padding: var(--margin-mobile);
+  }
+
+  .whats-new-panel {
+    width: 100%;
+    max-height: calc(100dvh - 32px);
+  }
+
+  .whats-new-art {
+    height: 164px;
+  }
+
+  .whats-new-illustration {
+    max-width: 174px;
+  }
+
+  .whats-new-body {
+    padding: 18px 20px 22px;
+  }
+
+  .whats-new-title {
+    font-size: 32px;
+  }
+
+  .whats-new-actions {
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+
+  button.whats-new-got-it {
+    min-height: var(--tap-min);
+    height: auto;
+  }
+}

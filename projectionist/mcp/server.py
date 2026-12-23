@@ -51,7 +51,7 @@ mcp = FastMCP(
         "owner-named TMDB/TVDB id (optional source on the pending token). "
         "Confirming *arr changes over MCP requires a key scoped for active "
         "curation, otherwise a human confirms on the authenticated Projectionist "
-        "web plane. LAN :8788 is version truth; projectionist.automat.vip is not."
+        "web plane. LAN :8788 is version truth; the public hostname is not."
     ),
 )
 

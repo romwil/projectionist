@@ -363,5 +363,195 @@ class WebhookSecretCompareTests(unittest.TestCase):
         self.assertTrue(webhook_secrets_match("same-secret", "same-secret"))
 
 
+def _library_new_episode_payload(
+    *,
+    rating_key: str | None = "sample-ep-101",
+    grandparent_rating_key: str = "sample-show-1",
+    media_type: str = "episode",
+) -> dict:
+    metadata: dict = {
+        "librarySectionType": "show" if media_type == "episode" else media_type,
+        "librarySectionID": "2",
+        "type": media_type,
+        "title": "Sample Episode",
+        "grandparentTitle": "Sample Show",
+        "grandparentRatingKey": grandparent_rating_key,
+        "parentRatingKey": "sample-season-1",
+        "addedAt": 1_700_000_500,
+    }
+    if rating_key is not None:
+        metadata["ratingKey"] = rating_key
+    return {
+        "event": "library.new",
+        "user": False,
+        "owner": True,
+        "Metadata": metadata,
+    }
+
+
+class PlexLibraryNewWebhookTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmpdir = tempfile.TemporaryDirectory()
+        self.db = Database(Path(self._tmpdir.name) / "webhooks_arrivals.db")
+        self.settings = Settings(
+            plex_url="http://plex.example.test:32400",
+            plex_token="test-token",
+        )
+
+    def tearDown(self) -> None:
+        self._tmpdir.cleanup()
+
+    def test_library_new_episode_calls_process_arrivals_once(self) -> None:
+        with patch(
+            "projectionist.web.webhooks.process_arrivals",
+            return_value={"processed": 1, "upserted": 1, "deduped": 0, "errors": 0},
+        ) as mock_pipeline:
+            result = handle_plex_webhook(
+                self.db,
+                _library_new_episode_payload(),
+                settings=self.settings,
+            )
+
+        self.assertTrue(result["handled"])
+        self.assertEqual(result["event"], "library.new")
+        self.assertEqual(result["rating_key"], "sample-ep-101")
+        self.assertEqual(result["media_type"], "episode")
+        self.assertEqual(result["upserted"], 1)
+        mock_pipeline.assert_called_once()
+        _db_arg, settings_arg, events_arg = mock_pipeline.call_args.args
+        self.assertIs(settings_arg, self.settings)
+        self.assertEqual(len(events_arg), 1)
+        event = events_arg[0]
+        self.assertEqual(event.source, "plex-webhook")
+        self.assertEqual(event.platform, "plex")
+        self.assertEqual(event.kind, "added")
+        self.assertEqual(event.media_type, "episode")
+        self.assertEqual(event.item_key, "sample-ep-101")
+        self.assertEqual(event.ids.get("show_rating_key"), "sample-show-1")
+
+    def test_library_new_missing_rating_key_is_ignored(self) -> None:
+        with patch("projectionist.web.webhooks.process_arrivals") as mock_pipeline:
+            result = handle_plex_webhook(
+                self.db,
+                _library_new_episode_payload(rating_key=None),
+                settings=self.settings,
+            )
+
+        self.assertFalse(result["handled"])
+        self.assertEqual(result["reason"], "missing_rating_key")
+        mock_pipeline.assert_not_called()
+
+    def test_library_new_unknown_rating_key_is_ignored_with_reason(self) -> None:
+        with patch(
+            "projectionist.web.webhooks.process_arrivals",
+            return_value={"processed": 0, "upserted": 0, "deduped": 0, "errors": 1},
+        ) as mock_pipeline:
+            result = handle_plex_webhook(
+                self.db,
+                _library_new_episode_payload(rating_key="sample-missing-999"),
+                settings=self.settings,
+            )
+
+        self.assertFalse(result["handled"])
+        self.assertEqual(result["reason"], "unknown_rating_key")
+        self.assertEqual(result["rating_key"], "sample-missing-999")
+        mock_pipeline.assert_called_once()
+
+    def test_library_new_unsupported_media_type_is_ignored(self) -> None:
+        with patch("projectionist.web.webhooks.process_arrivals") as mock_pipeline:
+            result = handle_plex_webhook(
+                self.db,
+                _library_new_episode_payload(media_type="track"),
+                settings=self.settings,
+            )
+
+        self.assertFalse(result["handled"])
+        self.assertEqual(result["reason"], "unsupported_media_type")
+        self.assertEqual(result["type"], "track")
+        mock_pipeline.assert_not_called()
+
+    def test_media_scrobble_does_not_invoke_arrival_pipeline(self) -> None:
+        self.db.upsert_plex_user(
+            user_id="plex-4242",
+            display_name="Member A",
+            email=None,
+            plex_user_id="4242",
+            role="owner",
+        )
+        with patch("projectionist.web.webhooks.process_arrivals") as mock_pipeline:
+            result = handle_plex_webhook(
+                self.db,
+                _episode_scrobble_payload(view_offset=5_400_000, duration=6_000_000),
+                settings=self.settings,
+            )
+
+        self.assertTrue(result["handled"])
+        self.assertTrue(result["queued"])
+        mock_pipeline.assert_not_called()
+
+
+class PlexLibraryNewWebhookApiTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmpdir = tempfile.TemporaryDirectory()
+        os.environ["DATA_DIR"] = self._tmpdir.name
+        os.environ["PROJECTIONIST_SKIP_DOTENV"] = "1"
+        os.environ["LLM_PROVIDER"] = "ollama"
+        self._secret = "test-webhook-secret"
+        save_settings(
+            Path(self._tmpdir.name),
+            Settings(
+                webhook_secret=self._secret,
+                plex_url="http://plex.example.test:32400",
+                plex_token="test-token",
+            ),
+        )
+        import projectionist.web.jobs as jobs
+
+        jobs._manager = None
+        import projectionist.web.app as app_mod
+
+        importlib.reload(app_mod)
+        self.client = TestClient(app_mod.app)
+        self._headers = {"X-Projectionist-Webhook-Secret": self._secret}
+
+    def tearDown(self) -> None:
+        import projectionist.web.jobs as jobs
+
+        jobs._manager = None
+        os.environ.pop("PROJECTIONIST_SKIP_DOTENV", None)
+        os.environ.pop("LLM_PROVIDER", None)
+        self._tmpdir.cleanup()
+
+    def test_post_library_new_multipart_feeds_arrivals_pipeline(self) -> None:
+        payload = json.dumps(_library_new_episode_payload())
+        with patch(
+            "projectionist.web.webhooks.process_arrivals",
+            return_value={"processed": 1, "upserted": 1, "deduped": 0, "errors": 0},
+        ) as mock_pipeline:
+            response = self.client.post(
+                "/api/webhooks/plex",
+                files={"payload": (None, payload, "application/json")},
+                headers=self._headers,
+            )
+
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertTrue(body["handled"])
+        self.assertEqual(body["event"], "library.new")
+        self.assertEqual(body["upserted"], 1)
+        mock_pipeline.assert_called_once()
+
+    def test_post_library_new_rejects_bad_secret(self) -> None:
+        with patch("projectionist.web.webhooks.process_arrivals") as mock_pipeline:
+            response = self.client.post(
+                "/api/webhooks/plex",
+                json=_library_new_episode_payload(),
+                headers={"X-Projectionist-Webhook-Secret": "wrong-secret"},
+            )
+
+        self.assertEqual(response.status_code, 401)
+        mock_pipeline.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

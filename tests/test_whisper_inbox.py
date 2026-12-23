@@ -1,8 +1,6 @@
 """Named-member whisper inbox: 12-word why, not Good News, not a grab ping."""
 
-
 from __future__ import annotations
-from projectionist.web.plex_session import sign_in_plex_token
 
 import importlib
 import json
@@ -35,6 +33,7 @@ from projectionist.web.session_tokens import clear_session_secret_cache
 from tests.test_household_bridges import _insert_completion
 from tests.admin_job_helpers import reset_admin_jobs
 from tests.owner_claim_helpers import grant_owner_claim
+from tests.plex_sign_in import sign_in_plex_token
 
 
 BAKE_PLOT = "Amateur bakers compete around a signature bake inside a failing colony."
@@ -92,6 +91,18 @@ def _neighbor(db: Database, seed_id: int, peer_id: int, *, seed_plot: str = "", 
             """,
             (int(seed_id), int(peer_id), 0.9, 0.1, explainable, link_json or "{}"),
         )
+    if link:
+        credit = [
+            {
+                "tmdb_person_id": 55,
+                "name": "Adam McKay",
+                "department": "Directing",
+                "job": "Director",
+                "billing_order": 0,
+            }
+        ]
+        db.upsert_credits_for_item(int(seed_id), credit)
+        db.upsert_credits_for_item(int(peer_id), credit)
 
 
 class WhisperCopyTests(unittest.TestCase):
@@ -219,7 +230,7 @@ class WhisperDeliveryTests(unittest.TestCase):
         stored = self.db.list_notifications_for_user(member["id"], kinds=["nudge"])
         self.assertTrue(stored)
         stored_body = str(stored[0].get("body") or "")
-        self.assertIn("amateur bakers", stored_body)
+        self.assertIn("Adam McKay", stored_body)
         self.assertTrue(stored_body.rstrip().endswith("."))
         self.assertNotIn("still belongs", stored_body)
         self.assertNotEqual(member_rows[0]["id"], owner_rows[0]["id"])

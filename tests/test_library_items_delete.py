@@ -1,8 +1,6 @@
 """Owner-only library index delete by rating_key."""
 
-
 from __future__ import annotations
-from projectionist.web.plex_session import sign_in_plex_token
 
 import importlib
 import json
@@ -18,6 +16,7 @@ from projectionist.web.auth import SESSION_COOKIE_NAME, clear_pin_bindings
 from projectionist.web.rate_limit import clear_rate_limits
 from projectionist.web.session_tokens import clear_session_secret_cache, create_session_token
 from tests.owner_claim_helpers import grant_owner_claim
+from tests.plex_sign_in import sign_in_plex_token
 
 
 # Env keys that load_merged_settings may inherit from a prior test's dotenv load
@@ -373,6 +372,57 @@ class LibraryItemsDeleteApiTests(unittest.TestCase):
 
         remaining = jobs.get_job_manager().db.search_keyword("No Radarr")
         self.assertEqual(len(remaining), 1)
+
+    def test_index_delete_invalidates_explore_hub_cache(self) -> None:
+        self._seed_item("rk-cache-drop", title="Sample Cached Film", tmdb_id=404)
+        with patch("projectionist.library.explore_hub.invalidate_explore_hub_cache") as inv:
+            resp = self.client.post(
+                "/api/library/items/delete",
+                json={"rating_keys": ["rk-cache-drop"], "mode": "index"},
+            )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["deleted"], 1)
+        inv.assert_called_once()
+
+    def test_full_remove_invalidates_explore_hub_cache_when_deleted(self) -> None:
+        self._seed_item("rk-cache-full", title="Sample Full Remove Film", tmdb_id=405)
+        path = Path(self._tmpdir.name) / "settings.json"
+        path.write_text(
+            json.dumps(
+                {
+                    "llm_provider": "ollama",
+                    "radarr_url": "http://radarr.test",
+                    "radarr_api_key": "radarr-key",
+                    "plex_url": "http://plex.test:32400",
+                    "plex_token": "tok",
+                }
+            ),
+            encoding="utf-8",
+        )
+        from projectionist.connectors.arr_errors import ArrTitleNotFoundError
+
+        with (
+            patch(
+                "projectionist.library.full_remove.resolve_arr_removal_target",
+                side_effect=ArrTitleNotFoundError(
+                    "Radarr", title="Sample Full Remove Film", external_id=405
+                ),
+            ),
+            patch("projectionist.library.full_remove.PlexClient") as plex_cls,
+            patch("projectionist.library.explore_hub.invalidate_explore_hub_cache") as inv,
+        ):
+            plex = MagicMock()
+            plex.media_file_parts.return_value = [
+                {"file": "/movies/Sample/Sample.mkv", "size": 1000, "media_id": "1"}
+            ]
+            plex_cls.return_value = plex
+            resp = self.client.post(
+                "/api/library/items/delete",
+                json={"rating_keys": ["rk-cache-full"], "mode": "full"},
+            )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["deleted"], 1)
+        inv.assert_called_once()
 
 
 if __name__ == "__main__":

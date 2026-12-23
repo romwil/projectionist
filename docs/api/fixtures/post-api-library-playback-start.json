@@ -1,14 +1,216 @@
 {
   "body": {
+    "audio_tracks": [
+      {
+        "channel_layout": "5.1",
+        "channels": 6,
+        "codec": "eac3",
+        "default": true,
+        "display_title": "English (EAC3 5.1)",
+        "id": "101",
+        "language": "English",
+        "language_code": "eng",
+        "selected": true,
+        "title": ""
+      },
+      {
+        "channel_layout": "stereo",
+        "channels": 2,
+        "codec": "aac",
+        "default": false,
+        "display_title": "English (AAC Stereo)",
+        "id": "102",
+        "language": "English",
+        "language_code": "eng",
+        "selected": false,
+        "title": "Director Commentary"
+      }
+    ],
     "can_resume": false,
     "duration_ms": 10200000,
     "episode": null,
+    "markers": {
+      "credits": null,
+      "intro": null
+    },
     "media_type": "movie",
     "next_episode": null,
     "plex_watch_url": "https://app.plex.tv/desktop/#!/server/machine-1/details?key=%2Flibrary%2Fmetadata%2Fmovie-1",
     "poster_url": "https://image.tmdb.org/t/p/w500/heat.jpg",
+    "quality": {
+      "available": [
+        {
+          "bitrate_kbps": null,
+          "height": null,
+          "id": "original",
+          "label": "Original",
+          "resolution": "",
+          "short_label": "Original"
+        },
+        {
+          "bitrate_kbps": 20000,
+          "height": 1080,
+          "id": "1080p-20",
+          "label": "1080p \u00b7 20 Mbps",
+          "resolution": "1920x1080",
+          "short_label": "1080p"
+        },
+        {
+          "bitrate_kbps": 12000,
+          "height": 1080,
+          "id": "1080p-12",
+          "label": "1080p \u00b7 12 Mbps",
+          "resolution": "1920x1080",
+          "short_label": "1080p"
+        },
+        {
+          "bitrate_kbps": 10000,
+          "height": 1080,
+          "id": "1080p-10",
+          "label": "1080p \u00b7 10 Mbps",
+          "resolution": "1920x1080",
+          "short_label": "1080p"
+        },
+        {
+          "bitrate_kbps": 8000,
+          "height": 1080,
+          "id": "1080p",
+          "label": "1080p \u00b7 8 Mbps",
+          "resolution": "1920x1080",
+          "short_label": "1080p"
+        },
+        {
+          "bitrate_kbps": 4000,
+          "height": 720,
+          "id": "720p",
+          "label": "720p \u00b7 4 Mbps",
+          "resolution": "1280x720",
+          "short_label": "720p"
+        },
+        {
+          "bitrate_kbps": 3000,
+          "height": 720,
+          "id": "720p-3",
+          "label": "720p \u00b7 3 Mbps",
+          "resolution": "1280x720",
+          "short_label": "720p"
+        },
+        {
+          "bitrate_kbps": 2000,
+          "height": 720,
+          "id": "720p-2",
+          "label": "720p \u00b7 2 Mbps",
+          "resolution": "1280x720",
+          "short_label": "720p"
+        },
+        {
+          "bitrate_kbps": 1500,
+          "height": 480,
+          "id": "480p",
+          "label": "480p \u00b7 1.5 Mbps",
+          "resolution": "854x480",
+          "short_label": "480p"
+        },
+        {
+          "bitrate_kbps": 700,
+          "height": 328,
+          "id": "328p",
+          "label": "328p \u00b7 0.7 Mbps",
+          "resolution": "576x328",
+          "short_label": "328p"
+        }
+      ],
+      "current": "original",
+      "delivery": "transcode",
+      "source": "",
+      "source_summary": "",
+      "steps": [
+        {
+          "bitrate_kbps": null,
+          "height": null,
+          "id": "original",
+          "label": "Original",
+          "resolution": "",
+          "short_label": "Original"
+        },
+        {
+          "bitrate_kbps": 20000,
+          "height": 1080,
+          "id": "1080p-20",
+          "label": "1080p \u00b7 20 Mbps",
+          "resolution": "1920x1080",
+          "short_label": "1080p"
+        },
+        {
+          "bitrate_kbps": 12000,
+          "height": 1080,
+          "id": "1080p-12",
+          "label": "1080p \u00b7 12 Mbps",
+          "resolution": "1920x1080",
+          "short_label": "1080p"
+        },
+        {
+          "bitrate_kbps": 10000,
+          "height": 1080,
+          "id": "1080p-10",
+          "label": "1080p \u00b7 10 Mbps",
+          "resolution": "1920x1080",
+          "short_label": "1080p"
+        },
+        {
+          "bitrate_kbps": 8000,
+          "height": 1080,
+          "id": "1080p",
+          "label": "1080p \u00b7 8 Mbps",
+          "resolution": "1920x1080",
+          "short_label": "1080p"
+        },
+        {
+          "bitrate_kbps": 4000,
+          "height": 720,
+          "id": "720p",
+          "label": "720p \u00b7 4 Mbps",
+          "resolution": "1280x720",
+          "short_label": "720p"
+        },
+        {
+          "bitrate_kbps": 3000,
+          "height": 720,
+          "id": "720p-3",
+          "label": "720p \u00b7 3 Mbps",
+          "resolution": "1280x720",
+          "short_label": "720p"
+        },
+        {
+          "bitrate_kbps": 2000,
+          "height": 720,
+          "id": "720p-2",
+          "label": "720p \u00b7 2 Mbps",
+          "resolution": "1280x720",
+          "short_label": "720p"
+        },
+        {
+          "bitrate_kbps": 1500,
+          "height": 480,
+          "id": "480p",
+          "label": "480p \u00b7 1.5 Mbps",
+          "resolution": "854x480",
+          "short_label": "480p"
+        },
+        {
+          "bitrate_kbps": 700,
+          "height": 328,
+          "id": "328p",
+          "label": "328p \u00b7 0.7 Mbps",
+          "resolution": "576x328",
+          "short_label": "328p"
+        }
+      ],
+      "summary": "Original \u00b7 transcode"
+    },
     "rating_key": "movie-1",
     "season": null,
+    "selected_audio_stream_id": "101",
     "session_id": "00000000-0000-4000-8000-000000000001",
     "show_rating_key": "",
     "show_title": "",

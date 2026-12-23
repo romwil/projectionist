@@ -3,9 +3,10 @@ import { describe, it } from "node:test";
 import { liveTuneAbsoluteUrl, tuneLinkCardDataUrl } from "./liveTuneLink.ts";
 
 describe("liveTuneLink", () => {
-  it("builds an absolute watch deep-link", () => {
+  it("builds an absolute /live/watch deep-link with no token", () => {
     const url = liveTuneAbsoluteUrl("abc-123", { origin: "http://tv.local:8788" });
-    assert.equal(url, "http://tv.local:8788/live?channel=abc-123");
+    assert.equal(url, "http://tv.local:8788/live/watch?channel=abc-123");
+    assert.doesNotMatch(url, /token|session|auth/i);
   });
 
   it("builds a CSP-safe SVG link card data URL", () => {

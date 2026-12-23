@@ -1,15 +1,14 @@
 name: Lint
 
+# Called by ci.yml, so its result counts toward "All checks passed".
 on:
-  push:
-    branches: [main, fix/feed-art-urls]
-  pull_request:
-    branches: [main, base/v1.45.4]
+  workflow_call:
 
 jobs:
   backend:
     name: Backend (ruff + mypy)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
@@ -31,6 +30,7 @@ jobs:
   frontend:
     name: Frontend (eslint + prettier)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 

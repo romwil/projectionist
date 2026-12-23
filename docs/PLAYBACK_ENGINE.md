@@ -2,11 +2,50 @@
 
 How Projectionist plays a title from your library: one stream engine, owned by Projectionist, shared by every client — the web app, native apps, and anything that speaks the API. Plex is the first **media source**, not the player.
 
-**Status:** ENG-001 through ENG-004, ENG-007, and the library playability report (ENG-011) are in the tree. The web player uses an engine session only when the owner turns on Play through Projectionist. That household switch is `features.play_through_projectionist` (also `PUT /api/playback/engine-setting`) and it is off by default. Turning it off changes the next play, with no restart. An engine session is also opt-in on the request: `POST /api/playback/sessions` starts a remux only when `engine_opt_in` is true. `playback_engine` on `GET /api/features` means this server can. It does not mean a client must. When the engine can turn a title's captions into WebVTT — the household subtitle file first, then an embedded text track — that title plays through the engine and the session does not record a caption fallback. Picture captions still stay on the Plex path until ENG-005, and the session records why. A plan the engine cannot remux does the same. Fullscreen controls stay the web player's. ENG-015, preparing the film while the preroll plays, is accepted and not started. Item IDs (`ENG-…`) are tracked in [docs/roadmap/](roadmap/README.md).
+**Status:** **Native Play** (`features.native_play`, `projectionist/playback/`) shipped in **1.58.2–1.59.0** with a unified fallback chain (`copy → file → bounded 1080p transcode → plex`), automatic and player-reported decode-error failover across per-attempt run folders, beside-original `.projectionist` copies with next-episode pre-warm, SQLite session persistence (`playback_sessions`), and the **"How playback is going"** telemetry card on **Admin → Playback**. The earlier engine milestones (ENG-001 through ENG-004, ENG-007, ENG-011, ENG-012, ENG-013, and ENG-015 preroll warm-start + warm-up screen) are all shipped in the tree. When `features.native_play` is off, the web player uses an engine session only when the owner turns on `features.play_through_projectionist` (`PUT /api/playback/engine-setting`) and the client sends `engine_opt_in: true`. Still ahead: image-caption OCR (ENG-005), pre-optimized overnight copies (ENG-014), hardware video encode (ENG-006), and Jellyfin as a media source (ENG-010). Item IDs (`ENG-…`) are tracked in [docs/roadmap/](roadmap/README.md).
 **Audience:** Developers / contributors, owners for the honest limits.
 **Related:** [SHARED_SESSIONS.md](SHARED_SESSIONS.md) · [TIMELINE.md](TIMELINE.md) · [TRACKS.md](TRACKS.md) · [NATIVE_CLIENTS.md](NATIVE_CLIENTS.md) · [ARCHITECTURE.md](ARCHITECTURE.md)
 
-Jump to: [Why](#why-own-the-stream) · [Today](#today-the-plex-transcode-path) · [Target](#the-target-engine) · [Stream plans](#stream-plans) · [Captions](#captions) · [Devices](#device-profiles) · [Playability report](#library-playability-report) · [Sources](#media-sources) · [QA baseline](#qa-baseline-2026-11-21) · [Playlist 401](#playlist-401-on-a-device-credential-2026-11-21) · [Limits](#honest-limits) · [Items](#roadmap-items) · [Open decisions](#open-decisions)
+Jump to: [Native Play](#native-play-shipped-in-158x159x) · [Why](#why-own-the-stream) · [Plex fallback](#the-plex-transcode-path-fallback) · [Engine design](#the-engine-architecture) · [Stream plans](#stream-plans) · [Captions](#captions) · [Devices](#device-profiles) · [Playability report](#library-playability-report) · [Sources](#media-sources) · [QA baseline](#qa-baseline-2026-11-21) · [Playlist 401](#playlist-401-on-a-device-credential-2026-11-21) · [Limits](#honest-limits) · [Items](#roadmap-items) · [Open decisions](#open-decisions)
+
+---
+
+## Native Play (shipped in 1.58.x–1.59.x)
+
+Native Play (`projectionist/playback/`) turns the engine into a single managed session service (`NativePlayService`, `SessionStore`, `SessionRuntime`) behind `features.native_play` (`capabilities.native_play: 1` on `GET /api/features`). When the switch is off, `/api/playback/sessions` behaves as before and the Native Play-only child routes return `404`. When the switch is on, `/api/playback/sessions` handles playback directly and legacy `/api/library/playback/*` becomes a thin shim onto the same service.
+
+### Fallback chain (`projectionist/playback/chain.py`)
+
+For every play, `build_chain(asset, profile, ...)` builds a deduplicated, cheapest-first chain of `PlanStep(kind, plan, reason)` entries:
+
+1. **`copy` (`direct` or `remux`)** — if a ready pre-optimized copy exists locally (a `<name>.projectionist` file beside the original) and fits the device profile.
+2. **`file` (`direct`, `remux`, `try`, or `audio`)** — Projectionist reads the mapped file directly via `projectionist/playback/backends/file.py`, applying the Dolby Vision rule (`plan_native`).
+3. **`file` (`transcode`)** — bounded software **1080p H.264** transcode on this server when the file is readable, is not already `direct`/`remux`, and is **not 4K or HDR** (`is_4k_or_hdr(asset)`).
+4. **`plex` (`transcode`)** — always the final step, with no slot cap of ours. When captions require Plex burn-in (`force_reason`), the chain starts directly at `plex:transcode`.
+
+### Epochs, run folders, failover, and pre-warm
+
+- **SQLite session store (`playback_sessions`, migration 97):** `SessionStore` persists active sessions so a server restart mid-play respawns the backend seamlessly on the next playlist/segment read.
+- **Epoch and run isolation (`e{N}/r{M}/`):** Seeks and audio/quality changes start a new epoch (`e{N}`). Each failover attempt within an epoch writes into its own run folder (`r{M}`), so a stopped packer's partial playlist never collides with the next attempt.
+- **Automatic and player-reported failover:** `SessionRuntime` waits up to `FIRST_SEGMENT_WAIT_S` (30 s) for a starting run's first segment. If a run exits fatally or stalls without producing a segment — or if the player reports media it cannot decode or parse via `POST /api/playback/sessions/{id}/failed` (`position_ms`, `reason`) — `NativePlayService` advances to the next `PlanStep` in the chain (for example `file:audio → file:transcode → plex:transcode`), emits a `fallback` event with a discontinuity and fresh init segment, and stops the failed child process cleanly.
+- **Next-episode pre-warm and beside copies (`projectionist/playback/prewarm.py`, `projectionist/engine/beside_copies.py`):** Opening an episode plans the next episode in order for the same device profile at idle CPU/disk priority. Direct play reads the start of the file ahead; `remux`, `audio`, and `try` plans save an MP4 copy beside the original as `<name>.projectionist` (adding `*.projectionist` to `.plexignore`, removing copies when the original changes or is deleted, and pruning least-recently-played copies within budget). Titles needing a video transcode or Plex are skipped.
+- **Header-free media URLs:** Playlist and segment URLs live at `/api/playback/sessions/{id}/{token}/master.m3u8` (and relative `e{N}/r{M}/…` paths) so AirPlay, picture-in-picture, and system players can fetch media without an `Authorization` header. Authenticated session routes enforce ownership (403 for another member's session); an invalid media token returns 404.
+
+### Session routes & telemetry
+
+| Route | Purpose |
+|-------|---------|
+| `POST /api/playback/sessions` | Open a session for a `rating_key`, client (`web` / `appletv` / `iphone` / `ipad` / `mac`), and device profile |
+| `GET /api/playback/sessions/{id}/{token}/master.m3u8` | Header-free master playlist (`compose_master`), media playlists, WebVTT tracks, and segments |
+| `POST /api/playback/sessions/{id}/seek` | Start a new epoch at a target offset |
+| `POST /api/playback/sessions/{id}/failed` | Report undecodable/unparsable media (`position_ms`, `reason`) to advance down the fallback chain in a new epoch |
+| `POST /api/playback/sessions/{id}/subtitles` | Switch active subtitle track on the session |
+| `POST /api/playback/sessions/{id}/ping` | Heartbeat / playhead update (renews token TTL and reports timeline to Plex) |
+| `GET /api/playback/sessions/{id}/stats` | Current plan, epoch, failover count, and backend status |
+| `GET /api/playback/copies` | Overnight switch, queue, disk budget, and the `.projectionist` copies beside the originals |
+| `GET /api/admin/playback/sessions` | Owner-only list of active sessions across the household |
+
+Client and server playback events (`play_events`, migration 92) roll up into the owner's **"How playback is going"** card on **Admin → Playback** (`/admin/playback`), showing start times, plan mix, and fallback rates.
 
 ---
 
@@ -26,19 +65,19 @@ When Projectionist produces the HLS itself — caption tracks inside the playlis
 
 ---
 
-## Today: the Plex transcode path
+## The Plex transcode path (fallback)
 
-The shipped path, for reference (`projectionist/library/playback.py`):
+The legacy and last-resort fallback path (`projectionist/library/playback.py`):
 
 1. `POST /api/library/playback/start` opens a Plex universal session: `protocol=hls`, `directPlay=0`, `directStream=1`, `directStreamAudio=1`, `copyts=1`, `subtitles=none` (or `burn` with `advancedSubtitles=burn` for the last-resort image-caption path).
 2. Projectionist rewrites the playlist onto `/api/library/playback/{session_id}/…`, so the Plex token never reaches a client.
 3. The web player plays it with **hls.js** (`TheaterPlayer.tsx`, `LivePlayer.tsx`); captions come from `/api/library/items/{key}/subtitles/{id}/file` (WebVTT) and are drawn as an overlay (`lib/subtitleCues.ts`), with the element’s own text tracks muted.
 
-This path stays as the **Plex fallback plan** (below) until the engine covers every case it does.
+Under Native Play this path serves as the final `plex:transcode` step in the fallback chain; when `features.native_play` is off it remains the default unless the client opts into an engine session.
 
 ### Known defect: Safari stops after one burst (QA 1.41.1)
 
-Seen on QA 1.41.1, on this Plex path, which the web keeps until ENG-007 is switched on. The master playlist advertised `BANDWIDTH=3410779` (the file’s average bitrate plus 25%). Safari fetched `00000.ts` through `00009.ts` and then stopped. Several segments still ran at about 4.7–5.1 Mbps, above that advertisement. In HLS, `BANDWIDTH` is the peak segment bitrate and `AVERAGE-BANDWIDTH` is the average.
+Seen on QA 1.41.1, on this Plex path. The master playlist advertised `BANDWIDTH=3410779` (the file’s average bitrate plus 25%). Safari fetched `00000.ts` through `00009.ts` and then stopped. Several segments still ran at about 4.7–5.1 Mbps, above that advertisement. In HLS, `BANDWIDTH` is the peak segment bitrate and `AVERAGE-BANDWIDTH` is the average.
 
 The write-up is `docs/specs/2026-11-20-safari-playback-stall.md`. Safari stops requesting the next segment when a segment’s bitrate exceeds the variant `BANDWIDTH`.
 
@@ -46,7 +85,7 @@ The write-up is `docs/specs/2026-11-20-safari-playback-stall.md`. Safari stops r
 
 ---
 
-## The target engine
+## The engine architecture
 
 ```
              ┌────────────────────────────────────────────────┐
@@ -270,27 +309,27 @@ First playability sample on QA, image `romwil/projectionist:1.42.0`, digest `sha
 
 | Client | Title | Container / codec | Plan | Result |
 |---|---|---|---|---|
-| Chrome | Purgatory | MP4, H.264, AAC | direct | Resumed near 7:30. Seek past the buffer (about 10:23 to 25:23) played. Pause and resume worked. Still the engine path after 18 minutes. |
-| Safari | Purgatory | MP4, H.264, AAC | direct | After reload, resumed at 25:55. One far seek waited until the full playlist was present (933 segments). The next seek, to about 53:20, played. Pause and resume worked. 15 minutes 49 seconds after that seek. |
+| Chrome | Example Direct Film | MP4, H.264, AAC | direct | Resumed near 7:30. Seek past the buffer (about 10:23 to 25:23) played. Pause and resume worked. Still the engine path after 18 minutes. |
+| Safari | Example Direct Film | MP4, H.264, AAC | direct | After reload, resumed at 25:55. One far seek waited until the full playlist was present (933 segments). The next seek, to about 53:20, played. Pause and resume worked. 15 minutes 49 seconds after that seek. |
 | Chrome and Safari | The Swan Princess: Escape from Castle Mountain | MKV, H.264, AAC | remux | Playable session. |
-| Chrome and Safari | Mulholland Drive | MKV, HEVC | full | Not playable. HEVC is above what the web profile accepts. |
+| Chrome and Safari | Example HEVC Film | MKV, HEVC | full | Not playable. HEVC is above what the web profile accepts. |
 | Chrome and Safari | Peep Show “Local Zero” | MKV, H.264, AAC | remux | Playable, and the session wrote a WebVTT rendition. |
 | Chrome profile | The Dick Van Dyke Show S3E16 | MKV, H.264, E-AC-3 | audio | Playable. The video is copied and E-AC-3 is encoded to the profile's audio, usually AAC. |
 | Safari profile | The Dick Van Dyke Show S3E16 | MKV, H.264, E-AC-3 | remux | Playable, with a WebVTT rendition. |
-| Chrome and Safari | Adventures of Zatoichi | MKV, English SubRip | plex-fallback | Captions were not ready as WebVTT within 20 seconds. |
+| Chrome and Safari | Example Subtitled Film | MKV, English SubRip | plex-fallback | Captions were not ready as WebVTT within 20 seconds. |
 | Chrome and Safari | 13 Assassins | picture captions only | plex-fallback | Captions are not ready as WebVTT. |
 
 Apple TV, same run: an engine session opened, the playlist returned 401, and playback did not fall back to the library session. That 401 is the next section. This table is the failure, recorded before the fix.
 
 Direct MP4 H.264/AAC, MKV H.264/AAC remux, and WebVTT for a text caption all stay. Every case the engine cannot serve falls back to Plex and records the reason. That part of the run is the baseline to keep.
 
-Text captions are now extracted before Play, off the 20-second limit that stopped *Adventures of Zatoichi* on this image. A text track that is already WebVTT plays through the engine. One that is still being prepared falls back and records that the captions are not ready yet, which is not a path error. *13 Assassins* still falls back because its captions are pictures.
+Text captions are now extracted before Play, off the 20-second limit that stopped *Example Subtitled Film* on this image. A text track that is already WebVTT plays through the engine. One that is still being prepared falls back and records that the captions are not ready yet, which is not a path error. *13 Assassins* still falls back because its captions are pictures.
 
-The HEVC row is what a profile without an HEVC answer planned, including a Safari-shaped body whose id was `web`. The web player now asks the browser at play time. *Mulholland Drive* is HEVC Main 10, level 186 (6.2), 10-bit, HDR10, 1920×1032. Where the profile lists HEVC only up to 5.1, the first plan is `try`. A remembered miss is `source-transcode` with reason `level`, and Play uses the Plex path. A file whose level and bit depth fit, on a device that did not report HDR, stays a remux. HDR10 on a device that reported HDR is a try even when the level fits. E-AC-3 remuxes only when the profile lists it. When the profile does not list the audio and the video is playable, the session copies the video and encodes the profile's audio. A video the profile cannot play is `source-transcode` and stays on the Plex path. The engine does not encode that picture.
+The HEVC row is what a profile without an HEVC answer planned, including a Safari-shaped body whose id was `web`. The web player now asks the browser at play time. *Example HEVC Film* is HEVC Main 10, level 186 (6.2), 10-bit, HDR10, 1920×1032. Where the profile lists HEVC only up to 5.1, the first plan is `try`. A remembered miss is `source-transcode` with reason `level`, and Play uses the Plex path. A file whose level and bit depth fit, on a device that did not report HDR, stays a remux. HDR10 on a device that reported HDR is a try even when the level fits. E-AC-3 remuxes only when the profile lists it. When the profile does not list the audio and the video is playable, the session copies the video and encodes the profile's audio. A video the profile cannot play is `source-transcode` and stays on the Plex path. The engine does not encode that picture.
 
 ## Playlist 401 on a device credential (2026-11-21)
 
-On that QA image, with `playback_engine` at 1 and accounts turned on, a paired Apple TV opened an engine session for *Purgatory*. `POST /api/playback/sessions` returned 200. The playlist request then returned 401 twice. The preroll played. The film did not. The app did not open a library session.
+On that QA image, with `playback_engine` at 1 and accounts turned on, a paired Apple TV opened an engine session for *Example Direct Film*. `POST /api/playback/sessions` returned 200. The playlist request then returned 401 twice. The preroll played. The film did not. The app did not open a library session.
 
 The post succeeded because the household gate accepts `Authorization: Bearer` with the device credential. The session’s `master_url` is `/api/playback/sessions/{id}/{token}/master.m3u8`. The playlist route (`playback_session_media`) authenticates that path token with `session_for_token` and does not read `Authorization`. The player requested the URL with neither the device bearer nor a `curatorx_session` cookie. That is the header-free shape AirPlay and picture-in-picture need. With accounts on, `multi_user_api_auth_middleware` still required a bearer or a session cookie for every `/api/` path that was not a public handshake, and this playlist path was not one, so the gate returned 401 `Authentication required` before the route could check the token. A wrong path token would have been 404 from the route, not 401. The player retried the playlist, which is the second 401. The preroll is a separate library request that sends the device bearer, so the gate allowed it. The app had already accepted the playable engine session, so a later playlist failure did not start library playback. Chrome and Safari on the same run played, because the video element sends the session cookie and that cookie satisfies the same gate. Single-owner mode never applies the gate.
 
@@ -303,13 +342,13 @@ The fix on main, not in the 1.42.0 image: a client gets a playable engine sessio
 - **Dolby Vision profile 7** (dual-layer UHD rips) cannot be passed through to Apple devices as-is; the plan falls back to HDR10 base layer or transcode, and says which.
 - **OCR is not perfect.** Image-caption OCR can misread italics and stylized fonts. OCR’d tracks are labeled as such in the caption menu.
 - **The engine needs file access.** If Projectionist cannot read the media (no mount, no mapping), the Plex fallback plan remains the path.
-- **Live Channels** keep their scope freeze (PRD-007): the engine replaces the *stream* under existing stations; it adds no channel types.
+- **Live Studio & Live Antenna:** the engine may replace the *stream* under existing household stations (`ENG-009`); Plex DVR virtual-tuner attach stays parked. Reading a real antenna tuner is shipped through Live Antenna (`projectionist/live_ota/`, [LIVE_OTA_DRIVERS.md](LIVE_OTA_DRIVERS.md)), which has its own shared stream hub and encoders.
 
 ---
 
 ## Prepare the film during the preroll
 
-ENG-015 is on the server. The playback-start fixes it follows shipped in 1.45.2: one title's transcode-start timeout does not open the shared circuit, a playlist waits while ffmpeg is starting and is a 404 only for an unknown or expired session, and a session can say `preparing`, `ready`, or `failed`. ENG-015 does not define those fixes. The web player preloads the film during the last seconds of the preroll, and the warm-up screen is on main with EXP-018 (pull request 298, `54649269`). The slowed fixture is still ahead. This is not in production 1.45.5.
+ENG-015 is shipped. The playback-start fixes it follows shipped in 1.45.2: one title's transcode-start timeout does not open the shared circuit, a playlist waits while ffmpeg is starting and is a 404 only for an unknown or expired session, and a session can say `preparing`, `ready`, or `failed`. The web player preloads the film during the last seconds of the preroll, and the warm-up screen shipped with EXP-018 (`capabilities.warmup_screen: 1`).
 
 **Why.** A preroll is time the member is already watching. The server can wake the disk, probe, extract text captions, and start the engine or the library transcode during those seconds, so the first frame is ready when the preroll ends. The warm-up screen ([EXP-018](EXPERIENCE.md#warm-up-screen)) is then the rare case.
 
@@ -338,11 +377,11 @@ curl -s -b 'curatorx_session=YOUR_SESSION' \
   http://your-host:8788/api/playback/sessions
 ```
 
-**Honest limits.** Preparation shares the audio-encode and library-transcode caps. A preroll that is off, or a title that does not take one, starts the film the way it does today. Live's scope freeze (PRD-007) is unchanged: this is on-demand playback, not a new channel type.
+**Honest limits.** Preparation shares the audio-encode and library-transcode caps. A preroll that is off, or a title that does not take one, starts the film the way it does today. This is on-demand playback, not a new Live channel type (PRD-007 schedule/lineup work is separate).
 
 **Privacy.** Preparation time stays on the household session record. Nothing new leaves the house.
 
-**Status.** The server session, the web preload, and the warm-up screen are on main (pull request 298, `54649269`). `preroll_warm_start` is `1`. The slowed fixture is still ahead. This is not in production 1.45.5.
+**Status.** Shipped in production (`preroll_warm_start` is `1`, `warmup_screen` is `1`).
 
 ---
 
@@ -350,33 +389,32 @@ curl -s -b 'curatorx_session=YOUR_SESSION' \
 
 | ID | Item | Depends on |
 |----|------|------------|
-| ENG-001 | Media source interface + Plex path mapping + cached `ffprobe` | — |
-| ENG-002 | Planner (`direct` / `remux` / `try` / `audio` / `source-transcode` / `plex-fallback`) with recorded reason; dry-run `GET /api/playback/plan`. `try` is a remux when HEVC is above the advertised level, or when the picture is HDR10 and the device reported HDR. A remembered miss is not tried again | ENG-001 |
-| ENG-003 | Session API `POST /api/playback/sessions` with device profiles; VOD fMP4 HLS remux; session-scoped segment URLs. *Proposed:* attribution for “evenings that started from a Projectionist pick” (PRD-005 north star) rides owned playback | ENG-002 |
-| ENG-004 | WebVTT caption renditions in the master playlist (household cache first). Text subtitle streams are extracted to WebVTT ahead of play (a new arrival, Continue Watching, For you, or the title page) so a large file does not miss a play-time limit. A library scan does not enqueue every title. The title being played is first. One low-priority ffmpeg runs at a time, and a restart continues the queue. A text track that is not ready yet records that the captions are not ready, and the next play uses the cache. Picture captions keep the Plex fallback. The playability report can count those two reasons apart | ENG-003 |
-| ENG-005 | Image-caption OCR job (jobs engine, cached, labeled). Tier 4 in the playback stack. Unchanged by the 2026-11-21 findings: picture captions stay on the Plex path until this exists | ENG-004 |
-| ENG-006 | Own video transcode, re-scoped 2026-11-21. (a) Software 1080p H.264 on CPU-rich servers, only after the owner opts in and a startup benchmark clears a threshold, with a low concurrency cap. 4K, HEVC/AV1 output, and HDR tone-mapping in software are never chosen. (b) Hardware VAAPI/QSV and NVENC when an encoder test-open succeeds. Both wait until a library playability run shows enough titles need them on the profiles that would use a GPU. The report names the codecs in the video-transcode bucket for each device. Level stays blank until the listing or ffprobe confirms it. HDR is read from stored media analysis when that database is available, and a missing transfer stays blank. This item is not started | ENG-003, ENG-011 |
-| ENG-007 | Web player adoption, behind *Play through Projectionist* (off by default). The web sends `engine_opt_in: true` with the session. The profile is built at play time from `canPlayType`, `MediaSource.isTypeSupported`, and `MediaCapabilities.decodingInfo` for HEVC (`hvc1`, including 10-bit), AV1, E-AC-3, AC-3, FLAC, Opus, and ALAC. A yes on the mp4 codec string counts. A yes on the bare audio container does not. The plan records which answer it used. *Mulholland Drive* plans `try` where the profile's HEVC level is below 6.2, and `source-transcode` after a remembered miss or where the profile has no HEVC row. Safari adds `hdr: ["hdr10"]` when `matchMedia('(dynamic-range: high)')` matches and HEVC probed. H.264 + FLAC remuxes only when the browser reports FLAC | ENG-003 |
-| ENG-011 | Library playability report. The owner starts it from Admin → Household → Playback. It plans first from Plex stream metadata, shows those shares while ffprobe confirms in the background, and does not start on a timer. The report shows the share that is direct, remux, try the remux, audio-only, captions not ready yet, needs OCR, or needs a video transcode, plus progress, the top reasons, each title’s tier, and what a GPU would change. It does not transcode. The owner sets a quality ceiling on that page (`quality_ceiling`, default `1080p`). The report counts titles above it and lists each title, resolution, codec, size, and path. Make a 1080p copy queues that one title on the ENG-014 overnight path. Mark as replaced records the title, drops it from the list, and the planner treats it as replaced | ENG-001, ENG-002 |
-| ENG-012 | Audio-only transcode tier. Copy the video, convert the audio to the device profile’s first encodeable codec, serve segments like a remux, and share the one heavy-ffmpeg slot. A Play probe does not wait on that slot. A DTS or TrueHD film whose video the profile can play is served this way. HEVC above the advertised level is a `try` that still copies the video and encodes the audio; a remembered miss stays on the Plex path. The Chrome E-AC-3 row is the first web case | ENG-003, ENG-011 |
-| ENG-013 | Source-transcode tier. A picture the profile cannot play is plan `source-transcode`, with `source_reason` of `codec`, `level`, or `bit_depth`, and `provider` naming the media source (`plex` today). `PlexMediaSource.source_transcode` records that offer and does not start ffmpeg. `playable` stays false, so a member still uses the source's existing playback. `playback_engine` stays `1`. A file the engine cannot read stays `plex-fallback`. The Jellyfin side of this tier is part of ENG-010 | ENG-003 |
-| ENG-014 | Pre-optimized versions. The owner chooses a folder outside every Plex library and a disk budget (200 GiB unless they change it). The job follows the copy ranking: above 1080p first, then watch count. One idle-priority encode runs from 1:00 a.m. to 6:00 a.m. A partial file is not a ready copy. A finished copy plays as direct or remux instead of a live transcode. Admin → Household → Playback shows the queue, used space, and remove | ENG-011 |
-| ENG-015 | Prepare the film while the preroll plays. The film session starts at Play and reports `preparing`, then `ready` when the first segments exist. Back during the preroll stops that work. The server session and the web hand-off are on main (pull request 298, `54649269`). Not in production 1.45.5. See [Prepare the film during the preroll](#prepare-the-film-during-the-preroll) | ENG-003 |
-| ENG-008 | Scrub thumbnails (trickplay image sprites / I-frame playlist) | ENG-003 |
-| ENG-009 | Live Channels on engine sessions (same stations, new stream). Build as the Live facade ARCH-007 asked for; PRD-007 freeze still holds (no new channel types) | ENG-003; ARCH-007 |
-| ENG-010 | Jellyfin media source. Follows ENG-012, ENG-013, ENG-005, and ENG-014, includes the Jellyfin side of the source-transcode tier, and comes before any public community launch | ENG-001 |
+| ENG-001 | Media source interface + Plex path mapping + cached `ffprobe` (**shipped**) | — |
+| ENG-002 | Planner (`direct` / `remux` / `try` / `audio` / `source-transcode` / `plex-fallback`) with recorded reason; dry-run `GET /api/playback/plan` (**shipped**) | ENG-001 |
+| ENG-003 | Session API `POST /api/playback/sessions` with device profiles; VOD fMP4 HLS remux; session-scoped segment URLs (**shipped**) | ENG-002 |
+| ENG-004 | WebVTT caption renditions in the master playlist (household cache first; background pre-extraction of embedded text streams before Play; picture captions stay on Plex until ENG-005) (**shipped**) | ENG-003 |
+| ENG-005 | Image-caption OCR job (jobs engine, cached, labeled). Picture captions stay on the Plex path until this exists (*ahead*) | ENG-004 |
+| ENG-006 | Own video transcode. Native Play phase 1 (1.58.2) ships bounded software 1080p H.264 transcode (never 4K or HDR) inside the fallback chain. Hardware encode (VAAPI/QSV/NVENC) and startup benchmark detection (`playback_hardware`) remain *ahead* | ENG-003, ENG-011 |
+| ENG-007 | Web player adoption, with runtime browser capability probing (`canPlayType`, `MediaSource.isTypeSupported`, `MediaCapabilities.decodingInfo`) (**shipped**) | ENG-003 |
+| ENG-011 | Library playability report on Admin → Playback, including quality ceiling and per-tier drilldown (**shipped**) | ENG-001, ENG-002 |
+| ENG-012 | Audio-only transcode tier (copy video, encode profile audio) (**shipped**) | ENG-003, ENG-011 |
+| ENG-013 | Source-transcode tier (`source_reason`: `codec`, `level`, or `bit_depth`) (**shipped**) | ENG-003 |
+| ENG-014 | Pre-optimized versions (overnight 1080p copies saved beside the originals as `.projectionist` files, inside the owner disk budget; `copy` tier is wired in `build_chain`) (**shipped**; idle until the owner turns on Make copies overnight) | ENG-011 |
+| ENG-015 | Prepare the film while the preroll plays + warm-up screen (**shipped**) | ENG-003 |
+| ENG-008 | Scrub thumbnails: media-source index files or idle sprite sheets (**shipped** in 1.49.0) | ENG-003 |
+| ENG-009 | Live Studio stations on engine sessions (same stations, new stream; Plex DVR virtual-tuner attach stays parked) | ENG-003; ARCH-007 |
+| ENG-016 | Native Play: one session with `copy`, `file`, and `plex` backends (`features.native_play`, off by default). Phases 0 and 1 **shipped**. *Ahead:* keyframe index, short first segment, transcode scheduler, copy ordering, on by default | ENG-003, ENG-014 |
+| ENG-010 | Jellyfin media source, including the Jellyfin side of the source-transcode tier, ahead of any public community launch | ENG-001 |
 
 ## Open decisions
 
-- **Client order (decided 2026-11-20, re-sequenced the same day):** Apple clients adopt ENG-003 first. The web follows immediately as ENG-007, behind a household setting that is off by default, not after the rest of the engine series. Until that setting is on, the web stays on the Plex path.
-- **Path naming:** keep `/api/library/playback/*` and switch its backend, or introduce `/api/playback/sessions/*` and deprecate the old routes after ENG-007. *Proposed:* new namespace, old routes stay as the Plex fallback until parity. **Spike (2026-11-19):** path-token session URLs under a new namespace worked for Safari/WebKit and tvOS `AVPlayer` without `Authorization` headers — keeps the proposed ENG-003 shape.
-- **Segment cache:** on-the-fly remux per session vs. a short-lived on-disk segment cache under `DATA_DIR` shared by concurrent viewers. *Proposed:* on-the-fly first; cache only if measurements demand it. **Spike:** serving a pre-built `-c copy` fMP4 package was ~0% CPU idle; no evidence yet that remux needs a shared disk cache for single-viewer Apple playback.
-- **HDR on the web:** whether to tone-map or refuse HDR → SDR on browsers without HDR support.
-- **Browser audio vs remux (ENG-002 / ENG-006):** *3 Ninjas* H.264+AC-3 remux played on Apple clients and was **rejected** by desktop Chromium/hls.js (`manifestIncompatibleCodecsError`). *Proposed:* treat AC-3/E-AC-3 remux as Apple-profile; browser profiles that lack those codecs get **audio transcode** (or an AAC rendition) before the web player adopts the engine.
-- **Caption packaging (ENG-004):** a household `DATA_DIR/subtitles/{rating_key}/{lang}.srt` is one WebVTT file plus a one-segment VOD subtitle playlist in the master `SUBTITLES` group. Embedded text tracks are extracted to the same shape ahead of Play, and cached beside that file, when that language is not already in the household cache. Play does not extract. Segmenting the VTT waits until a client requires it. Picture captions stay on the Plex path until ENG-005. The spike showed that shape is selectable in WebKit and tvOS AVPlayer.
-- **Spike evidence:** [2026-11-19-engine-spike-findings.md](superpowers/specs/2026-11-19-engine-spike-findings.md) (throwaway code on `spike/engine-remux`, not merged).
-- **Opt-in (decided 2026-11-21):** an engine session is only for a client that sends `engine_opt_in`. The capability is “this server can.” The household switch does not force a client onto the engine. Playlist URLs stay header-free, and a device credential can fetch them.
-- **Playback tiers (decided 2026-11-21), cheapest first:** direct, remux, audio-only transcode, captions as text (ENG-005), source transcode, own video transcode (ENG-006, opt-in), pre-optimized copies. The planner records the tier, the reason, and the profile answer that chose them. Software video transcode is 1080p H.264 only, above a startup benchmark, with a low cap. The browser runtime profile is done: the web asks the browser at play time. Text captions are extracted ahead of play. ENG-011, the library playability report, is in the tree. ENG-012 serves audio-only: copy the video, encode the profile's audio, one heavy ffmpeg at a time, and a Play probe does not wait. ENG-013 asks the media source to transcode a picture the profile cannot play, records `source-transcode` plus the reason, and does not start ffmpeg. Members still play on the source's existing path. ENG-014 makes compatible copies inside the owner's disk budget. Next, not started: ENG-005, then ENG-010 (Jellyfin, including the Jellyfin side of the source-transcode tier) before any public community launch. ENG-006 stays accepted and not started: the breakdown does not yet show a measured need. ENG-015 is accepted and not started. It follows the playback-start fixes already underway and does not pull ENG-005 or ENG-006 forward. Startup detection (core count, a one-time 1080p encode benchmark, Quick Sync or VAAPI, NVENC, and which encoders ffmpeg actually opens) lands with ENG-006 as a `playback_hardware` capability. No hardware is required to run Projectionist. Live channel normalization (ENG-009) is not in this stack.
+- **Client order (decided 2026-11-20):** Apple clients and web both speak `/api/playback/sessions` and declare runtime device profiles. Native Play (`features.native_play`, shipped in 1.58.2) makes the fallback chain the unified path on the server.
+- **Path naming (decided):** `/api/playback/sessions/*` is the canonical session namespace; `/api/library/playback/*` stays as a thin compatibility shim when Native Play is on (or the legacy Plex path when off).
+- **Segment cache:** on-the-fly remux per session vs. a short-lived on-disk segment cache under `DATA_DIR` shared by concurrent viewers. *Current:* per-session run folders (`e{N}/r{M}/`); shared disk cache only if measurements demand it.
+- **HDR on the web:** whether to tone-map or refuse HDR → SDR on browsers without HDR support (Native Play's software transcode never touches 4K or HDR, handing those to Plex).
+- **Browser audio vs remux:** browsers that lack AC-3 / E-AC-3 / DTS / TrueHD / FLAC get `audio` transcode (copy video, encode profile audio).
+- **Caption packaging (ENG-004):** household `DATA_DIR/subtitles/{rating_key}/{lang}.srt` and pre-extracted embedded text tracks become WebVTT renditions in the master `SUBTITLES` group. Picture captions stay on Plex until ENG-005.
+- **Playback tiers (cheapest first):** `copy` → `file` (`direct` / `remux` / `try` / `audio`) → bounded software 1080p H.264 `file:transcode` (never 4K or HDR) → `plex:transcode`. Next ahead: Native Play phase 2 (ENG-016), image-caption OCR (ENG-005), hardware video encode (ENG-006), and Jellyfin (ENG-010).
 
 ## See also
 

@@ -9,7 +9,7 @@ from projectionist.config_store import FeatureFlags, Settings
 
 
 # Frozen on the P1-B carve — bump only when adding/removing a real tool.
-FROZEN_TOOL_COUNT = 65
+FROZEN_TOOL_COUNT = 70
 
 
 class AgentToolRegistryCarveTests(unittest.TestCase):
@@ -55,7 +55,10 @@ class AgentToolRegistryCarveTests(unittest.TestCase):
                 )
             )
         }
-        self.assertEqual(len(names), FROZEN_TOOL_COUNT)
+        # Exactly one Live channel tool is offered: create_live_channel (classic) or
+        # draft_live_channel (features.live_studio), never both.
+        self.assertEqual(len(names), FROZEN_TOOL_COUNT - 1)
+        self.assertEqual(len({"create_live_channel", "draft_live_channel"} & names), 1)
         self.assertTrue(names <= {tool["function"]["name"] for tool in TOOL_DEFINITIONS})
 
 

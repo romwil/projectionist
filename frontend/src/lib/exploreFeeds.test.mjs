@@ -10,6 +10,8 @@ import {
   feedPaginationSummary,
   formatTotalRuntimeMinutes,
   getExploreSectionConfig,
+  matchesExploreMediaType,
+  pageLoadedFeed,
   normalizeFeed,
   normalizeMediaTypeFilter,
   normalizeMotifFacets,
@@ -360,4 +362,41 @@ test("ownerEmptyStateCta deep-links owners to Scheduled Tasks for cold caches", 
     ownerEmptyStateCta("No titles match the selected motifs.", { isOwner: true }),
     null,
   );
+});
+
+test("every Explore rail has a See all section", () => {
+  for (const id of [
+    "recently-added",
+    "recent-releases",
+    "continue-watching",
+    "for-you",
+    "unfinished",
+    "revisit-these",
+    "on-this-day",
+    "afterglow",
+  ]) {
+    assert.equal(getExploreSectionConfig(id)?.id, id, id);
+  }
+});
+
+test("a feed loaded whole is paged after filtering", () => {
+  const items = Array.from({ length: 30 }, (_, i) => ({ id: i, media_type: i % 3 ? "movie" : "show" }));
+  const page2 = pageLoadedFeed(items, { limit: 12, offset: 12 });
+  assert.deepEqual(page2.items.map((item) => item.id), [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]);
+  assert.equal(page2.total, 30);
+  assert.equal(page2.has_more, true);
+  assert.equal(pageLoadedFeed(items, { limit: 12, offset: 24 }).items.length, 6);
+
+  const shows = items.filter((item) => matchesExploreMediaType(item, "show"));
+  const tv = pageLoadedFeed(shows, { limit: 12, offset: 24 });
+  assert.equal(tv.total, 10);
+  assert.equal(tv.offset, 0);
+  assert.ok(tv.items.every((item) => item.media_type === "show"));
+  assert.equal(pageLoadedFeed([], { limit: 12, offset: 12 }).items.length, 0);
+});
+
+test("episodes and seasons count as TV", () => {
+  assert.equal(matchesExploreMediaType({ media_type: "episode" }, "show"), true);
+  assert.equal(matchesExploreMediaType({ media_type: "movie" }, "show"), false);
+  assert.equal(matchesExploreMediaType({ media_type: "movie" }, null), true);
 });

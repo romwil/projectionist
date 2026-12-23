@@ -46,7 +46,7 @@ class LibrarySyncCountryTests(unittest.TestCase):
 
     def test_row_from_plex_item_enriches_country_language_with_tmdb(self) -> None:
         item = PlexLibraryItem(
-            rating_key="218935",
+            rating_key="900003",
             media_type="movie",
             title="The 'Burbs",
             year=1989,

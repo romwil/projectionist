@@ -10,11 +10,10 @@ from typing import Any, AsyncIterator, Dict, List, Mapping, Optional
 
 from projectionist.agent.providers import get_chat_provider
 from projectionist.agent.tools import (
-    UNTRUSTED_MEMORY_TOOLS,
     ToolRegistry,
     build_system_prompt,
     build_tool_definitions,
-    wrap_untrusted_data,
+    fence_tool_result,
 )
 from projectionist.config_store import Settings, uses_seerr_request_path
 from projectionist.library.db import DEFAULT_LENS_ID, Database
@@ -458,9 +457,44 @@ def _append_persona_consult_blocks(blocks: List[Dict[str, Any]], registry: ToolR
             blocks.append(block)
 
 
+def _append_action_result_blocks(blocks: List[Dict[str, Any]], registry: ToolRegistry) -> None:
+    """Surface structured curator tool outcomes as persisted ``action_result`` blocks."""
+    actions = getattr(registry, "action_results", None)
+    if not isinstance(actions, list) or not actions:
+        return
+    for action in actions:
+        if isinstance(action, Mapping) and action.get("type"):
+            blocks.append({"type": "action_result", "action": dict(action)})
+
+
+def _attach_action_results(
+    message: Dict[str, Any],
+    envelope: Dict[str, Any],
+    blocks: List[Dict[str, Any]],
+) -> None:
+    """Attach structured ``actions`` / ``action`` on both the message and outer payload."""
+    from projectionist.library.db._chat import extract_action_results_from_blocks
+
+    actions = extract_action_results_from_blocks(blocks)
+    if actions:
+        message["actions"] = actions
+        message["action"] = actions[0]
+        envelope["actions"] = actions
+        envelope["action"] = actions[0]
+
+
 def _sanitize_chat_blocks(blocks: List[Dict[str, Any]], registry: ToolRegistry) -> List[Dict[str, Any]]:
     """Persist and return member-safe message blocks without local media metadata."""
     return sanitize(blocks, audience="member", settings=registry.settings)
+
+
+async def _check_title_links(blocks: List[Dict[str, Any]], registry: ToolRegistry, db: Database) -> List[Dict[str, Any]]:
+    """Point every title link at the title it names (models invent ids)."""
+    from projectionist.agent.title_links import remember_titles, repair_blocks, tmdb_lookup
+
+    known = dict(registry.known_titles)
+    remember_titles(known, [card.model_dump() for card in registry.cards])
+    return await run_db(repair_blocks, blocks, db, lookup=tmdb_lookup(registry.settings), known=known)
 
 
 def _finalize_chat_blocks(blocks: List[Dict[str, Any]], registry: ToolRegistry) -> List[Dict[str, Any]]:
@@ -566,7 +600,13 @@ class CuratorAgent:
             session_id=session_id,
         )
 
-    async def run(self, session_id: str, user_message: str) -> Dict[str, Any]:
+    async def run(
+        self,
+        session_id: str,
+        user_message: str,
+        *,
+        page_context: Optional[Any] = None,
+    ) -> Dict[str, Any]:
         self.db.ensure_chat_session(session_id, self.lens_id, user_id=self.user_id)
         thread_persona_id = self.db.get_thread_persona_id(session_id)
         registry = self._registry(persona_id=thread_persona_id, session_id=session_id)
@@ -618,6 +658,8 @@ class CuratorAgent:
                     user_role=self.user_role,
                     is_youth=self.is_youth,
                     memory_paused=curator_memory_paused(self.settings, is_youth=self.is_youth),
+                    page_context=page_context,
+                    settings=self.settings,
                 ),
             }
         ]
@@ -666,7 +708,7 @@ class CuratorAgent:
 
         _accumulate_response_text(response)
 
-        for _ in range(MAX_TOOL_ROUNDS):
+        for tool_round in range(MAX_TOOL_ROUNDS):
             tool_calls = _extract_tool_calls(response)
             if not tool_calls:
                 break
@@ -702,11 +744,7 @@ class CuratorAgent:
                     )
                 except Exception:
                     logger.debug("Failed to record tool-invocation telemetry", exc_info=True)
-                tool_content = (
-                    wrap_untrusted_data(result)
-                    if str(name) in UNTRUSTED_MEMORY_TOOLS
-                    else result
-                )
+                tool_content = fence_tool_result(str(name), result)
                 messages.append(
                     {
                         "role": "tool",
@@ -714,7 +752,9 @@ class CuratorAgent:
                         "content": tool_content,
                     }
                 )
-            # Force a prose wrap-up without tools after fail-closed gap/discover.
+            # Force a prose wrap-up without tools after fail-closed gap/discover, and
+            # when the rounds run out: a reply never ends on "let me try again".
+            stop_retrying = stop_retrying or tool_round == MAX_TOOL_ROUNDS - 1
             next_tools = None if stop_retrying else tool_defs
             response = await tracked_chat(
                 self.db,
@@ -761,10 +801,11 @@ class CuratorAgent:
                 blocks, registry, final_text=text, user_message=user_message
             )
         _append_persona_consult_blocks(blocks, registry)
+        _append_action_result_blocks(blocks, registry)
         _append_review_prompt_blocks(blocks, registry)
         _append_review_conflict_blocks(blocks, registry)
         _append_suggested_reply_block(blocks, registry)
-        blocks = _finalize_chat_blocks(blocks, registry)
+        blocks = _finalize_chat_blocks(await _check_title_links(blocks, registry, self.db), registry)
 
         user_id = uuid.uuid4().hex
         assistant_id = uuid.uuid4().hex
@@ -778,18 +819,21 @@ class CuratorAgent:
         mark_persona_consults_promised(session_id, blocks)
         context_label = _sync_thread_context_label(self.db, session_id, registry.turn_audit_label)
 
-        return {
+        message_payload: Dict[str, Any] = {
+            "id": assistant_id,
+            "role": "assistant",
+            "blocks": blocks,
+            "lens_id": self.lens_id,
+        }
+        result_payload: Dict[str, Any] = {
             "session_id": session_id,
             "lens_id": self.lens_id,
-            "message": {
-                "id": assistant_id,
-                "role": "assistant",
-                "blocks": blocks,
-                "lens_id": self.lens_id,
-            },
+            "message": message_payload,
             "pending_tokens": registry.pending_tokens,
             "context_label": context_label,
         }
+        _attach_action_results(message_payload, result_payload, blocks)
+        return result_payload
 
 
 def _parse_tool_arguments(raw: Any) -> tuple[Dict[str, Any], Optional[str]]:
@@ -844,6 +888,7 @@ async def stream_agent(
     user_role: Optional[str] = None,
     persona_id: Optional[str] = None,
     is_youth: bool = False,
+    page_context: Optional[Any] = None,
 ) -> AsyncIterator[str]:
     """Stream agent responses with true token-by-token LLM streaming.
 
@@ -911,6 +956,8 @@ async def stream_agent(
                 user_role=user_role,
                 is_youth=is_youth,
                 memory_paused=curator_memory_paused(settings, is_youth=is_youth),
+                page_context=page_context,
+                settings=settings,
             ),
         },
     ]
@@ -937,9 +984,11 @@ async def stream_agent(
     text_segments: List[str] = []
     pending_segment_sep = False
     stream_round = 0
+    last_finish_reason = ""
 
-    for _ in range(MAX_TOOL_ROUNDS):
+    for tool_round in range(MAX_TOOL_ROUNDS):
         round_text = ""
+        last_finish_reason = ""
         current_tool_calls: Dict[int, Dict[str, Any]] = {}
         streamed_any_token = False
         purpose = PURPOSE_CHAT if stream_round == 0 else PURPOSE_CHAT_TOOL
@@ -958,6 +1007,8 @@ async def stream_agent(
             ):
                 choice = (chunk.get("choices") or [{}])[0]
                 delta = choice.get("delta") or {}
+                if choice.get("finish_reason"):
+                    last_finish_reason = str(choice.get("finish_reason"))
 
                 content = delta.get("content")
                 if content:
@@ -1003,6 +1054,9 @@ async def stream_agent(
                 meta={"fallback": "buffered"},
             )
             round_text = _extract_text(response)
+            last_finish_reason = str(
+                ((response.get("choices") or [{}])[0] or {}).get("finish_reason") or ""
+            )
             if round_text:
                 if pending_segment_sep and text_segments:
                     yield json.dumps({"type": "token", "content": _STREAM_SEGMENT_SEP}) + "\n"
@@ -1077,16 +1131,14 @@ async def stream_agent(
                     )
                 except Exception:
                     logger.debug("Failed to record stream tool-invocation telemetry", exc_info=True)
-                tool_content = (
-                    wrap_untrusted_data(result) if str(name) in UNTRUSTED_MEMORY_TOOLS else result
-                )
+                tool_content = fence_tool_result(str(name), result)
                 messages.append({"role": "tool", "tool_call_id": call.get("id"), "content": tool_content})
                 summary = household_tool_summary(result)
                 yield json.dumps({"type": "tool_result", "name": name, "summary": summary}) + "\n"
             # Next LLM round's tokens need a separator after tool work.
             if text_segments:
                 pending_segment_sep = True
-            if stop_retrying:
+            if stop_retrying or tool_round == MAX_TOOL_ROUNDS - 1:
                 # One final prose turn without tools, then end the stream loop.
                 # Skip a second paid call when the wrap-up stream already produced
                 # a final completion (partial stream + buffered chat was double-pay).
@@ -1105,6 +1157,8 @@ async def stream_agent(
                     ):
                         choice = (chunk.get("choices") or [{}])[0]
                         delta = choice.get("delta") or {}
+                        if choice.get("finish_reason"):
+                            last_finish_reason = str(choice.get("finish_reason"))
                         content = delta.get("content")
                         if content:
                             if pending_segment_sep and text_segments:
@@ -1149,7 +1203,11 @@ async def stream_agent(
     final_text = join_assistant_text_segments(text_segments)
     blocks: List[Dict[str, Any]] = []
     if final_text:
-        blocks.append({"type": "text", "content": final_text})
+        text_block: Dict[str, Any] = {"type": "text", "content": final_text}
+        if last_finish_reason == "length":
+            # The model hit its output ceiling mid-answer; the client offers Continue.
+            text_block["truncated"] = True
+        blocks.append(text_block)
     elif registry.cards:
         blocks.append({"type": "text", "content": "Here are the results I found."})
     else:
@@ -1169,10 +1227,11 @@ async def stream_agent(
         )
 
     _append_persona_consult_blocks(blocks, registry)
+    _append_action_result_blocks(blocks, registry)
     _append_review_prompt_blocks(blocks, registry)
     _append_review_conflict_blocks(blocks, registry)
     _append_suggested_reply_block(blocks, registry)
-    blocks = _finalize_chat_blocks(blocks, registry)
+    blocks = _finalize_chat_blocks(await _check_title_links(blocks, registry, db), registry)
 
     user_msg_id = uuid.uuid4().hex
     assistant_id = uuid.uuid4().hex
@@ -1191,18 +1250,21 @@ async def stream_agent(
 
     mark_persona_consults_promised(session_id, blocks)
 
-    yield json.dumps({
+    stream_message: Dict[str, Any] = {
+        "id": assistant_id,
+        "role": "assistant",
+        "blocks": blocks,
+        "lens_id": resolved_lens,
+    }
+    done_payload: Dict[str, Any] = {
         "type": "done",
-        "message": {
-            "id": assistant_id,
-            "role": "assistant",
-            "blocks": blocks,
-            "lens_id": resolved_lens,
-        },
+        "message": stream_message,
         "pending_tokens": registry.pending_tokens,
         "lens_id": resolved_lens,
         "context_label": context_label,
-    }) + "\n"
+    }
+    _attach_action_results(stream_message, done_payload, blocks)
+    yield json.dumps(done_payload) + "\n"
 
 
 def _sync_thread_context_label(
@@ -1265,10 +1327,11 @@ async def _emit_buffered(
             blocks, registry, final_text=text, user_message=user_message
         )
     _append_persona_consult_blocks(blocks, registry)
+    _append_action_result_blocks(blocks, registry)
     _append_review_prompt_blocks(blocks, registry)
     _append_review_conflict_blocks(blocks, registry)
     _append_suggested_reply_block(blocks, registry)
-    blocks = _finalize_chat_blocks(blocks, registry)
+    blocks = _finalize_chat_blocks(await _check_title_links(blocks, registry, db), registry)
 
     user_msg_id = uuid.uuid4().hex
     assistant_id = uuid.uuid4().hex
@@ -1287,15 +1350,18 @@ async def _emit_buffered(
 
     mark_persona_consults_promised(session_id, blocks)
 
-    yield json.dumps({
+    buffered_message: Dict[str, Any] = {
+        "id": assistant_id,
+        "role": "assistant",
+        "blocks": blocks,
+        "lens_id": lens_id,
+    }
+    buffered_done: Dict[str, Any] = {
         "type": "done",
-        "message": {
-            "id": assistant_id,
-            "role": "assistant",
-            "blocks": blocks,
-            "lens_id": lens_id,
-        },
+        "message": buffered_message,
         "pending_tokens": registry.pending_tokens,
         "lens_id": lens_id,
         "context_label": context_label,
-    }) + "\n"
+    }
+    _attach_action_results(buffered_message, buffered_done, blocks)
+    yield json.dumps(buffered_done) + "\n"

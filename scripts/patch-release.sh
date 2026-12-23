@@ -30,7 +30,7 @@ usage() {
   cat <<'EOF'
 Usage: patch-release.sh [OPTIONS] [X.Y.Z]
 
-Prepare a dot (patch) release on the current branch.
+Prepare a minor (dot, x.x.Y) release on the current branch.
 
   X.Y.Z              Target version (default: bump patch on projectionist.__version__)
 
@@ -52,7 +52,7 @@ After this script (when user asks to ship):
   CA proof: pull Hub tag (Path B) — not host docker build
   Prod (if asked): cd …/appdata/projectionist && ./rollout.sh X.Y.Z
 
-See docs/RELEASE.md § Dot (patch) release.
+See docs/RELEASE.md § Minor (dot) release.
 EOF
 }
 
@@ -356,7 +356,7 @@ Dot release ${TARGET_VERSION} — tree prep done. Ship checklist:
   □ When user asks to ship:
       1. ./scripts/docker-release.sh ${TARGET_VERSION}
       2. Merge PR → main → docker-release.sh creates v${TARGET_VERSION} after the changelog heading check → gh release create
-      3. CA proof: pull Hub tag (Path B) — not Automat host build (Path A)
+      3. CA proof: pull Hub tag (Path B) — not a host build (Path A)
       4. Prod if asked: cd …/appdata/projectionist && ./rollout.sh ${TARGET_VERSION}
       5. Spin down projectionist-qa (:8790) unless QA campaign active
 

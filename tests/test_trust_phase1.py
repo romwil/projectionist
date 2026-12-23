@@ -6,9 +6,7 @@ member's reviews through the agent (SEC-009), take an ownerless server
 (SEC-008), or get a "You watched" line from someone else's history (PRIV-001).
 """
 
-
 from __future__ import annotations
-from projectionist.web.plex_session import sign_in_plex_token
 
 import asyncio
 import importlib
@@ -47,6 +45,7 @@ from projectionist.web.session_tokens import clear_session_secret_cache
 
 from tests.test_household_bridges import _insert_completion, _title
 from tests.test_phase2_trust_core import _HouseholdApp, _multi_user_settings, _tool_names
+from tests.plex_sign_in import sign_in_plex_token
 
 ACQUIRE_TOOLS = {"add_to_radarr", "add_to_sonarr"}
 

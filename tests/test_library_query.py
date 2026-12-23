@@ -614,6 +614,25 @@ class LibraryQueryTests(unittest.TestCase):
                 {"Unwatched"},
             )
 
+    def test_watched_only_means_fully_watched_not_partly(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Database(Path(tmp) / "test.db")
+            rows = [
+                {"rating_key": "m-done", "media_type": "movie", "title": "Played Movie", "view_count": 2},
+                {"rating_key": "m-part", "media_type": "movie", "title": "Partial Movie", "view_count": 0, "view_offset_ms": 9_000},
+                {"rating_key": "m-new", "media_type": "movie", "title": "Unseen Movie", "view_count": 0},
+                {"rating_key": "s-done", "media_type": "show", "title": "Finished Show", "view_count": 0, "total_episode_count": 8, "unwatched_episode_count": 0},
+                {"rating_key": "s-part", "media_type": "show", "title": "Partial Show", "view_count": 0, "total_episode_count": 8, "unwatched_episode_count": 3},
+                {"rating_key": "s-new", "media_type": "show", "title": "Unseen Show", "view_count": 0, "total_episode_count": 8, "unwatched_episode_count": 8},
+            ]
+            for row in rows:
+                db.upsert_library_item(row)
+            result = query_library(db, LibraryFilters(watched_only=True))
+            self.assertEqual(
+                {item["title"] for item in result["items"]},
+                {"Played Movie", "Finished Show"},
+            )
+
     def test_query_missing_from_radarr(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             db = Database(Path(tmp) / "test.db")

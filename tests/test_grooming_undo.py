@@ -1,8 +1,6 @@
 """Reversible grooming action log + safe undo (M4)."""
 
-
 from __future__ import annotations
-from projectionist.web.plex_session import sign_in_plex_token
 
 import importlib
 import json
@@ -18,6 +16,7 @@ from projectionist.library.db import Database
 from projectionist.web.auth import SESSION_COOKIE_NAME, clear_pin_bindings
 from projectionist.web.rate_limit import clear_rate_limits
 from projectionist.web.session_tokens import clear_session_secret_cache, create_session_token
+from tests.plex_sign_in import sign_in_plex_token
 
 
 def _seed(db: Database, rating_key: str, title: str) -> None:

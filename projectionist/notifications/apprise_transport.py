@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
 from dataclasses import dataclass
-from typing import Iterable, List, Optional, Sequence
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from projectionist.config_store import AppriseSettings, Settings
 from projectionist.connectors.outbound_guard import (
@@ -131,6 +132,7 @@ def send_apprise(
     urls: Optional[Iterable[str]] = None,
     config_body: str | None = None,
     tag: str | None = None,
+    attachments: Optional[Iterable[Tuple[bytes, str]]] = None,
 ) -> AppriseSendResult:
     """Notify one or more Apprise URLs / config entries.
 
@@ -177,19 +179,39 @@ def send_apprise(
     if not len(app):
         raise AppriseSendError("No valid Apprise destinations were loaded.")
 
-    with public_only_outbound():
-        try:
-            ok = app.notify(
-                title=str(title or "Projectionist").strip() or "Projectionist",
-                body=str(body or title or "").strip() or str(title or "Notification"),
-                tag=notify_tag,
-            )
-        except Exception as exc:  # noqa: BLE001
+    # A poster goes along where the service takes attachments; others skip it.
+    attach_paths: List[str] = []
+    for data, content_type in list(attachments or [])[:1]:
+        import tempfile
+
+        suffix = ".png" if "png" in str(content_type) else ".jpg"
+        with tempfile.NamedTemporaryFile(prefix="projectionist-", suffix=suffix, delete=False) as handle:
+            handle.write(data)
+            attach_paths.append(handle.name)
+
+    try:
+        with public_only_outbound():
+            try:
+                notify_kwargs: Dict[str, Any] = {
+                    "title": str(title or "Projectionist").strip() or "Projectionist",
+                    "body": str(body or title or "").strip() or str(title or "Notification"),
+                    "tag": notify_tag,
+                }
+                if attach_paths:
+                    notify_kwargs["attach"] = attach_paths
+                ok = app.notify(**notify_kwargs)
+            except Exception as exc:  # noqa: BLE001
+                blocked = last_block_reason()
+                if blocked:
+                    raise AppriseSendError(f"{_BLOCKED_PREFIX}: {blocked}") from exc
+                raise AppriseSendError(str(exc) or "Apprise notify failed") from exc
             blocked = last_block_reason()
-            if blocked:
-                raise AppriseSendError(f"{_BLOCKED_PREFIX}: {blocked}") from exc
-            raise AppriseSendError(str(exc) or "Apprise notify failed") from exc
-        blocked = last_block_reason()
+    finally:
+        for path in attach_paths:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
 
     if blocked:
         raise AppriseSendError(f"{_BLOCKED_PREFIX}: {blocked}")

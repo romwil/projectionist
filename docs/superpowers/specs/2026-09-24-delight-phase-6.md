@@ -6,7 +6,7 @@
 **Locked plan:** Cursor plan `persona_delight_top_10_a8ebd6a0` (`~/.cursor/plans/persona_delight_top_10_a8ebd6a0.plan.md`)  
 **Wishlist pointer:** [DELIGHT-WISHLIST.md](../../DELIGHT-WISHLIST.md) (living persona roadmap; this spec is Archive)
 
-Prod today is **1.35.5**. This program is the **1.36** minor. Each sprint is a GitHub release (`v1.36.x` + feature title). **Automat prod waits until the full build is green on QA.** During the build we merge and tag GitHub (and Path-B Hub onto `:8792` if we need a live look). We do **not** `rollout.sh` prod per sprint.
+Prod today is **1.35.5**. This program is the **1.36** minor. Each sprint is a GitHub release (`v1.36.x` + feature title). **Production waits until the full build is green on QA.** During the build we merge and tag GitHub (and Path-B Hub onto `:8792` if we need a live look). We do **not** `rollout.sh` prod per sprint.
 
 North star: chat-first, explain-the-why, library you own, confirm-before-fleet.
 
@@ -17,9 +17,9 @@ North star: chat-first, explain-the-why, library you own, confirm-before-fleet.
 | Live Plex sessions | No now-watching / session polling |
 | Streaming availability | No Netflix / Max / “where else to watch” connectors |
 | Public pages | No new unauthenticated product surfaces |
-| smartmap | **Never stop** `:8790` to free a port. QA **never** binds `:8790` |
+| The :8790 app | **Never stop** `:8790` to free a port. QA **never** binds `:8790` |
 | QA | Ephemeral sidecar **`:8792`** only; spin down after the campaign |
-| Prod | Automat `:8788` only at the **end gate**, pull-only `rollout.sh` |
+| Prod | The maintainer host `:8788` only at the **end gate**, pull-only `rollout.sh` |
 | Plex | **Never Repair Plex** as a QA or agent action |
 | Craft | No Postgres / Redis rewrite. No yanking `CURATORX_*` without a CA note. H8 embeddings only if measured |
 
@@ -29,7 +29,7 @@ flowchart TB
   W1 --> W2[Wave 2 three agents]
   W2 --> W3[Wave 3 three agents]
   W3 --> QA[QA 8792 Interactive UI]
-  QA --> Prod[Automat 8788]
+  QA --> Prod[the maintainer host 8788]
 ```
 
 ---
@@ -65,7 +65,7 @@ flowchart TB
 1. All sprints merged on `release/1.36`; CHANGELOG complete; merge `release/1.36` → `main` (or keep tagging from the release branch per [RELEASE.md](../../RELEASE.md)).
 2. Path B: Hub-publish the **final** 1.36 tag (or last sprint tag), pull onto QA **`:8792` only**.
 3. **Interactive UI QA** (`.cursor/skills/interactive-ui-qa/SKILL.md`): member + owner, desktop + **390×844**, authored checklists covering Investigate, rematch, evening, owner letter, scholar, plus mobile chrome. Fix/re-verify on QA. Never `:8788`, never `:8790`.
-4. When you are happy: Automat prod **pull-only** `rollout.sh` on `:8788`. Spin QA down. smartmap stays up.
+4. When you are happy: production **pull-only** `rollout.sh` on `:8788`. Spin QA down. The :8790 app stays up.
 
 **During sprints:** PR → `release/1.36` → GitHub tag. Optional Hub image for that tag **only** to pull QA `:8792`. Never prod `:8788`. Never `:8790`.
 
@@ -218,6 +218,6 @@ Refresh only — do not rewrite the 2026-07 architecture review note (local-only
 
 - [DELIGHT-WISHLIST.md](../../DELIGHT-WISHLIST.md) — living delight roadmap; Phases 1–6 (including this program) live in its Archive
 - [RELEASE.md](../../RELEASE.md) — Hub-first ship path
-- [AUTOMAT.md](../../ops/AUTOMAT.md) — prod `:8788`, smartmap `:8790`, QA `:8792`
+- [HOST.md](../../ops/HOST.md) — prod `:8788`, the `:8790` app, QA `:8792`
 - [2026-07-29-live-channels-deferred.md](../plans/2026-07-29-live-channels-deferred.md) — residual Live trust (hygiene-reconciled 2026-09-24)
 - Interactive UI QA skill: `.cursor/skills/interactive-ui-qa/SKILL.md`

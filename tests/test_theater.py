@@ -196,7 +196,7 @@ class SnapshotTests(unittest.TestCase):
                 enabled=True,
                 idle_mode="now_available",
                 header_mode="static",
-                static_label="AUTOMAT",
+                static_label="MARQUEE",
             ),
         )
         snap = build_board_snapshot(
@@ -206,7 +206,7 @@ class SnapshotTests(unittest.TestCase):
             fetch_sessions=False,
             feed="recently_released",
         )
-        self.assertEqual(snap["header_label"], "AUTOMAT")
+        self.assertEqual(snap["header_label"], "MARQUEE")
         self.assertEqual(snap["status_label"], "RECENTLY RELEASED")
 
     def test_snapshot_status_label_now_playing(self) -> None:
@@ -214,7 +214,7 @@ class SnapshotTests(unittest.TestCase):
             theater=TheaterSettings(
                 enabled=True,
                 header_mode="static",
-                static_label="AUTOMAT",
+                static_label="MARQUEE",
             ),
         )
         snap = build_board_snapshot(
@@ -224,7 +224,7 @@ class SnapshotTests(unittest.TestCase):
             fetch_sessions=False,
             feed="trending",
         )
-        self.assertEqual(snap["header_label"], "AUTOMAT")
+        self.assertEqual(snap["header_label"], "MARQUEE")
         self.assertEqual(snap["status_label"], "NOW PLAYING")
 
     def test_snapshot_header_label_follows_feed(self) -> None:
@@ -377,7 +377,7 @@ class TheaterAppTests(unittest.TestCase):
         self.assertFalse(theater_peer_allowed(request))
 
         lan = MagicMock()
-        lan.client = MagicMock(host="10.10.1.50", port=12345)
+        lan.client = MagicMock(host="192.168.1.150", port=12345)
         self.assertTrue(theater_peer_allowed(lan))
 
         with patch("projectionist.theater.app.theater_peer_allowed", return_value=False):

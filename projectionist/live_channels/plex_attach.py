@@ -574,7 +574,7 @@ def xmltv_lineup_uri(xmltv: str, *, friendly_name: str = "Projectionist") -> str
     """Plex EPG lineup URI for an HTTP XMLTV guide URL."""
     guide = normalize_tunarr_base(xmltv)
     name = str(friendly_name or "Projectionist").strip() or "Projectionist"
-    # PMS accepts the raw URL in the lineup path (verified on Automat / PMS Pass).
+    # PMS accepts the raw URL in the lineup path (verified on a real PMS with Plex Pass).
     return f"lineup://tv.plex.providers.epg.xmltv/{guide}#{name}"
 
 
@@ -1084,7 +1084,7 @@ def _is_safe_dead_grabber(device: Any, *, tunarr_base: str, manual_address: str)
         return False
     if "silicondust" in make and device_id:
         return False
-    # Empty deviceId + unknown make (Automat: stale :7007 M3U) is the common junk.
+    # Empty deviceId + unknown make (seen in the field: a stale :7007 M3U) is the common junk.
     if not device_id and (make in {"", "unknown"} or "channels.m3u" in uri):
         return True
     return False
@@ -1168,7 +1168,7 @@ def attach_tunarr_xmltv_to_plex(
 ) -> Dict[str, Any]:
     """Move Tunarr onto its own Plex DVR with Tunarr XMLTV via PMS API.
 
-    Verified on Automat: Plex refuses to mix cloud EPG + XMLTV on one DVR
+    Verified on a real PMS: Plex refuses to mix cloud EPG + XMLTV on one DVR
     (``Lineup is from a different provider``). Safe path is:
     register/find Tunarr device → remove it from any commercial-EPG DVR →
     ``POST /livetv/dvrs`` with ``lineup://tv.plex.providers.epg.xmltv/<url>#Name`` →
@@ -1286,7 +1286,7 @@ def attach_tunarr_xmltv_to_plex(
         }
 
     # Dead HDHR: re-POST the tuner so Plex rediscovers Tunarr. Do not delete
-    # the XMLTV DVR here — PMS DELETE /livetv/dvrs/{key} hangs on Automat and
+    # the XMLTV DVR here — PMS DELETE /livetv/dvrs/{key} hangs on a real PMS and
     # 503s the guide. Repair (force_recreate) is the only delete path.
     status = str(device.attrib.get("status") or "").strip().lower()
     state = str(device.attrib.get("state") or "").strip().lower()

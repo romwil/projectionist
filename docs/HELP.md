@@ -85,7 +85,7 @@ Try one of these — they're good first prompts because each exercises a differe
 
 **Your watch history separates tracked completions from Plex played events.** Open an in-library movie to see **Your watch history**: each completion carries **Certain**, **Likely**, or **Plex played event** evidence and a **Why this count?** explanation. Show pages stay episode-first, with completed episodes, repeat episode completions, and recent activity—never “show watched N times.” Movie cards show a concise tracked-completion count only when Projectionist has evidence tied to your signed-in Plex identity.
 
-> **You ask:** “Did I really rewatch *Zatoichi* three times?”
+> **You ask:** “Did I really rewatch *The Third Man* three times?”
 > The curator prefers your tracked completions when coverage exists, names the confidence behind each one, and keeps the older Plex marked-played count as a labeled fallback when coverage does not exist.
 
 **How this works / honest limit:** Projectionist conservatively joins your played history, progress samples, and terminal events into logical viewings. **Certain** means it observed a completion boundary crossing; **Likely** means it reconstructed one from strong evidence; **Plex played event** means Plex reported played without enough progress detail. None proves uninterrupted playback, attention, or who was in front of the screen, and frequency alone never makes a title a favourite.
@@ -145,12 +145,26 @@ Those discovery rails only appear when your library has enough matching metadata
 
 ### Live
 
-When the household owner turns **Live Channels** on and publishes stations, **[Live](/live)** appears in the top bar after Explore. It's cable-box TV from *your* library — Guide, Watch, and Weather in Projectionist, playing through the same library player as **Play**. Antenna / **Plex → Live TV** (if you have it) is separate Plex gear; Projectionist does not run that tuner stack.
+When the household owner turns **Live Channels** on and publishes stations, **[Live](/live)** appears in the top bar after Explore. It's cable-box TV from *your* library — Guide, Watch, and Weather in Projectionist, playing through the same library player as **Play**. If your household has an antenna tuner, its broadcast channels are in the same guide too (see **Antenna channels** below). **Plex → Live TV** (if you have it) is separate Plex gear that Projectionist doesn't manage.
+
+#### Using the Live Guide
+
+Selecting is not tuning. Focus moves freely; the preview (and Share) follow what you select. Playback starts only when you ask.
+
+| Input | Focus | Details | Tune |
+|---|---|---|---|
+| Touch, wide | tap a cell | `i` badge or long-press opens the sheet | tap the focused cell again, or **Watch** |
+| Phone (compact) | — | tap opens the program sheet | **Watch** in the sheet or strip |
+| Mouse | hover previews; click focuses | **Details** | double-click, or **Watch** |
+| Keyboard | arrows; Page Up/Down ≈ ±1 hour; Home = now | `i` | Enter |
+| From Watch | **Guide** button or `G` | — | Esc / **Back to fullscreen** returns |
+
+Share is the icon only — it builds a QR and a `/live/watch?channel=…` link with no session token. Short between-program pads collapse to a hairline; empty rows say so in one sentence.
 
 **Shortest path tonight**
 
 1. Open **[Live](/live)** from the top bar (after Explore).
-2. On Live, use **Guide** for the channel × time grid, or **Watch** to tune the selected station. Click a channel’s name and number on the left — or a show in the grid — to start watching. Hover a show to read the synopsis; near the bottom of the guide the card opens upward so **Open title details** stays on screen. **Weather** sits at the end of the lineup. A guide you have already seen paints immediately; if a refresh never finishes, Live says so instead of leaving “Filling in the guide…” up.
+2. On Live, use **Guide** for the channel × time grid. Tap or click a show to focus it in the preview — then **Watch** (or Enter / a second tap) to tune. On a phone, the first tap opens a sheet with Watch. **Weather** sits at the end of the lineup. A guide you have already seen paints immediately; if a refresh never finishes, Live says so instead of leaving “Filling in the guide…” up.
 3. Prefer a dedicated TV window? Tap **Pop out** — Projectionist opens a watch-first window and leaves the original tab on the guide so you aren't running two streams of the same channel.
 
 **While you watch.** Arrow keys change channels; Space / `K` pauses; `C` opens captions when we have a text track; `F` toggles fullscreen. Live captions start at the part of the show that’s on now, not at the top of the file. Tap the video stage to pause or resume. **Paused · tap to play** is only when you paused or autoplay needs a tap — recovering the stream does not flash it. When a station is between shows (Continuity / pad), a quiet lower-third stays on screen with what’s up next and a countdown to the next real title — even after the full cable OSD fades. Ch±, captions, and fullscreen still motion-reveal on idle.
@@ -162,6 +176,21 @@ When the household owner turns **Live Channels** on and publishes stations, **[L
 **Tuning & pause.** Channel changes and cold tunes show the same static + wry **tuning** interstitial as Play seeks. A random movie trailer plays only when a movie is starting on that station — not on every tune, not before a show, and not as the **Between programs** pad (that pad is commercials or a named slate). It plays through with no title and no skip. If the bumper never starts or freezes on the first frame, Live skips it and the lineup continues; a bumper that is already playing is not cut short. Channel controls stay above the overlay. Projectionist picks that trailer for this browser. If you pause and the scheduled program ends while you’re still paused, Projectionist asks clearly: **Rejoin live** (jump to what’s airing now) or **Finish this, then rejoin live** (keep the piece you paused, then catch wherever live has moved — Projectionist owns the schedule, so finishing stretches reality on purpose).
 
 **Weather Channel.** Tune **Weather** at the end of the Live guide (an all-day **Local forecast** block — not another movie grid). On a wide screen the boards take turns: right now, the next 12 hours, the 5-day, the almanac, headlines, and radar. A ticker adds what the board on screen is not already showing. On a tablet the same channel scales down. On a phone it is one scrolling page, with chips for Now, 5-day, Radar, Headlines, and Almanac. Youth members do not see headlines unless the owner allows them. **Change place** to search a ZIP, city and state, or city and country — the choice is saved on your profile. Until you do, you see the household default. Forecast and place search come from Open-Meteo (leaves the LAN — see Privacy). Music plays only when the owner has chosen a folder; if they haven’t, the forecast still runs and says so.
+
+#### Antenna channels
+
+When the owner connects an antenna tuner, local broadcast channels sit in the Live guide beside the Projectionist channels, with their real numbers: **6.1** sorts between station 6 and station 7.
+
+- **Telling them apart.** Each row starts with a small icon: an antenna for broadcast channels, a TV for Projectionist channels. The same icon sits beside **LIVE** while you watch.
+- **Show only some.** At the top of the guide, **All · Projectionist · Antenna** narrows the grid; each shows how many channels it has. Press `F` to switch, or open [Live with only antenna channels](/live?filter=ota). Live remembers your choice. The filter only shows when your household has both kinds.
+- **No guide yet?** A channel without guide data shows one **Live broadcast** bar. It still plays.
+- **Tuners.** Under the guide, a strip shows each tuner: free, in use (and on which channels), or offline, plus how far the guide runs. When every tuner is busy, Watch offers the channels that are already on; joining one never needs a free tuner. Anyone watching the same channel shares one tuner.
+- **Away from home.** Antenna TV plays away from home too, at a quality that suits the connection. Pick **High**, **Medium** or **Low** from the player's quality menu if it stutters.
+- **Captions.** **CC** shows the station's own captions.
+
+> **Example:** Press `F` until **Antenna** is lit, arrow to **6.1**, and press Enter. The news is on in a few seconds, at the live point. There's no pausing back or starting over: it's live TV.
+
+**Honest limits.** There's no recording (no DVR) and no start-over. If the signal drops, the player says so and tries again; if another tuner gets the same channel, Projectionist switches to it on its own. Some channels (encrypted ATSC 3.0 ones) can't play at all, so the owner can't turn them on. Youth accounts see antenna channels, but a programme rated above the account's limit doesn't play.
 
 ### Weekly taste picks
 
@@ -366,7 +395,12 @@ Owners (or single-workspace installs with no login) also configure sync and idle
 
 **[Admin → Household → Playback](/admin/playback)** includes **Library playability** for the owner. It does not start when you open Admin, when the server starts, or when the library is scanned. **Refresh report** plans from the stream list Plex already has (container, codecs, profile, level, bit depth) and shows those shares while it is still running. ffprobe then confirms the files in the background, one at a time. The tiers are serve the file, remux, audio-only, captions that are not ready yet, picture captions, ask the media source to transcode, or not playable through the engine. The report does not transcode, and it does not change the next Play. When Play through Projectionist is on, an audio-only title plays from Projectionist: the picture is copied and the sound is converted. A remux publishes its playlist while that copy is still running, so Play does not wait until the copy finishes. A title whose picture this device cannot play still uses the usual player.
 
-**Copies ahead of time** is on the same screen. Choose an output folder that sits outside every Plex library, and a disk budget in GiB (200 unless you change it). **Save copy folder** queues titles above 1080p first, then the most-watched, until the budget. One encode runs at a time, from 1:00 a.m. to 6:00 a.m. A partial file is not played. A finished copy plays directly or as a remux. The screen shows space used and can remove a copy. Nothing is copied until you save a folder.
+**Copies beside your files** is on the same screen. A copy sits next to its original, with the same name and a `.projectionist` extension (for example `Example Show - S01E02 - Example.projectionist`). It's a normal MP4: rename it to `.mp4` and any player opens it. Plex, Jellyfin, Emby and Kodi skip it, and the folder's `.plexignore` gets a `*.projectionist` line (your own lines stay). A copy is deleted when its original is replaced or removed. Projectionist needs write access to your library folders to save one.
+
+- **Make copies overnight** (off until you turn it on) makes a 1080p version of titles some screens can't play as they are. Titles above 1080p go first, then the most-watched. One is made at a time, from 1:00 a.m. to 6:00 a.m., and it stops when someone starts watching.
+- **Next-episode copies.** With Native Play on, starting an episode gets the next one ready for the same device. If it only needs new audio or a new container, that is saved as a copy too.
+- **Disk budget** (200 GiB unless you change it) covers both. Overnight copies use up to 90% of it and never delete another copy to fit, unless you asked for that title: then next-episode copies can go. When a next-episode copy needs room, the least recently played next-episode copies go first.
+- **Saved copies** lists each file with its size. **Remove copy** deletes one.
 
 **Admin → Household → Playback** also has **Away address** for the owner. That is the address people use when they are not on the home network. Playback links stay relative, so the same film works at home and away. Leave it blank until you have one. A path, a query, or a username in the address is refused. Play through Projectionist is on the same screen, and the line under the switch says it affects everyone in the household. Profile keeps pause, text size, and the default page.
 
@@ -395,7 +429,7 @@ If an older install still has a legacy custom prompt, Admin shows a one-click **
 
 ### Library folders (Investigate / ffmpeg)
 
-Bind the host TV and movie libraries **read-write** into the container (`/tv` and `/movies`, or the same host path). Investigate Apply renames episode files on disk — a read-only bind will fail. Set **Admin → Connections → Library folders** (`tv_root` / `movies_root`), or host env `PROJECTIONIST_TV_MEDIA` / `PROJECTIONIST_MOVIE_MEDIA` (those win when set). Unraid/Automat defaults: `/mnt/user/data/media/tv` and `/mnt/user/data/media/movies`.
+Bind the host TV and movie libraries **read-write** into the container (`/tv` and `/movies`, or the same host path). Investigate Apply renames episode files on disk — a read-only bind will fail. Set **Admin → Connections → Library folders** (`tv_root` / `movies_root`), or host env `PROJECTIONIST_TV_MEDIA` / `PROJECTIONIST_MOVIE_MEDIA` (those win when set). Unraid/the maintainer host defaults: `/mnt/user/data/media/tv` and `/mnt/user/data/media/movies`.
 
 ### Investigate episodes (wrong file vs wrong show)
 
@@ -403,7 +437,7 @@ Bind the host TV and movie libraries **read-write** into the container (`/tv` an
 
 Type a show title to filter the list (keyboard arrows + Enter work), then optionally pick a season for a long series. Season defaults to **All seasons**; the season list only offers seasons that have files in Sonarr (Plex’s season count can be ahead of what’s on disk). With vision on (default when the chat LLM accepts images), fusion uses **five** stills (they leave the LAN to the chat LLM), runtime, and OpenSubtitles **hash** lookups (the hash leaves the LAN when a key is configured — not the video file). Prefer a season scope on long series so vision’s episode catalog is not truncated. **Apply** remaps same-show rows only (rename on disk, Sonarr ManualImport onto the proposed episode, Plex refresh). Undo covers the last apply batch.
 
-**Reading the review table:** **Certain** means two independent signals agree and starts selected; **Likely** from OpenSubtitles or confident vision also starts selected; **Uncertain** stays off. A **runtime-only Likely** (unique duration, no hash or vision episode vote) starts unchecked — expand **Open stills** and compare to TMDB before checking Apply. If vision confirms the show but not the episode, that row stays Uncertain until OpenSubtitles or a manual stills-vs-TMDB check. If every row is Uncertain, confirm `PROJECTIONIST_OPENSUBTITLES_API_KEY` on the host (Unraid kit `.env`), leave vision on, then verify stills rather than Apply blindly. Identify (ACRCloud) is optional show-level audio — configure it under **Admin → Libraries** or via host env; it does not pick season/episode.
+**Reading the review table:** **Certain** means two independent signals agree and starts selected; **Likely** from OpenSubtitles or confident vision also starts selected; **Uncertain** stays off. A **runtime-only Likely** (unique duration, no hash or vision episode vote) starts unchecked — expand **Open stills** and compare to TMDB before checking Apply. If vision confirms the show but not the episode, that row stays Uncertain until OpenSubtitles or a manual stills-vs-TMDB check. Add an OpenSubtitles key in Admin → Connections. If every row is Uncertain, confirm that key (or `PROJECTIONIST_OPENSUBTITLES_API_KEY` on the host, which wins when set), leave vision on, then verify stills rather than Apply blindly. Identify (ACRCloud) is optional show-level audio — configure it under **Admin → Libraries** or via host env; it does not pick season/episode.
 
 **Worked example — right show, wrong episode:** the filename says *Expedition Unknown* S17E5, but playback is a different episode of the same series. Leave vision on, scope **Season 17** (not a higher empty season), then Apply only rows where file stills match the proposed TMDB stills. Runtime alone is a weak signal when most episodes are the same length — that is why runtime-only Likely does not auto-check. Identify (below) may confirm the series and still leave the row Uncertain — that is expected.
 
@@ -440,10 +474,10 @@ A step ticks itself when the number already says you're fine (kinship at 50% or 
 Similar-cache % can look full while Named kinship stays low; empty More Like This shelves queue idle catch-up. After overnight idle, re-read coverage:
 
 ```bash
-# Automat LAN (authoritative). Quote with_explainable_neighbors_opened_pct.
+# production LAN (authoritative). Quote with_explainable_neighbors_opened_pct.
 # Global Similar cache / Named kinship can look full while opened titles stay sparse.
-curl -s http://10.10.1.202:8788/api/library/knowledge-coverage | python3 -m json.tool
-curl -s http://10.10.1.202:8788/api/library/kinship-miss | python3 -m json.tool
+curl -s http://<host>:8788/api/library/knowledge-coverage | python3 -m json.tool
+curl -s http://<host>:8788/api/library/kinship-miss | python3 -m json.tool
 ```
 
 ### Setup checklist
@@ -452,7 +486,7 @@ curl -s http://10.10.1.202:8788/api/library/kinship-miss | python3 -m json.tool
 
 ### Secrets & connections
 
-The **Secrets & connections** card on Overview shows, for each service, whether its saved key can actually be read with this server's secrets key. **Connected** means the key decrypts and the service passed its last test. **Key can't be read** means a key is saved but this server can't decrypt it — usually the secrets key changed (a restore onto a new box, or `PROJECTIONIST_SECRETS_KEY` removed). Re-enter that key under **Admin → Connections**. **Marked connected, no key** means the service was verified before but no key is saved now. **Key saved, not tested** means run **Test** once. The card shows the last test time when there is one. It never contacts the services itself; use **Test** on Connections for that. It also tells you whether the server uses a dedicated secrets key or one derived from the session secret — set `PROJECTIONIST_SECRETS_KEY` so a restore keeps your keys readable.
+The **Secrets & connections** card on Overview shows, for each service, whether its saved key can actually be read with this server's secrets key. **Connected** means the key decrypts and the service passed its last test. **Key can't be read** means a key is saved but this server can't decrypt it — usually the secrets key changed (a restore onto a new box, or `PROJECTIONIST_SECRETS_KEY` removed). Re-enter that key under **Admin → Connections**. **Marked connected, no key** means the service was verified before but no key is saved now. **Key saved, not tested** means run **Test** once. On **Admin → Connections**, **Save** stores what you typed without contacting the service, and **Test** checks it and saves it when it passes. A failed Test says **Not saved**; use Save if you want to keep the key anyway. The card shows the last test time when there is one. It never contacts the services itself; use **Test** on Connections for that. It also tells you whether the server uses a dedicated secrets key or one derived from the session secret — set `PROJECTIONIST_SECRETS_KEY` so a restore keeps your keys readable.
 
 ### Tasks catch-up
 
@@ -734,6 +768,13 @@ Any curated list can become a members-visible **collection**, and an ordered **c
 - Create or open a list under **Lists**, set its kind to **course** if you want an ordered sequence, and use the owner **Course authoring** panel to reorder items and add a per-step note.
 - Toggle **Publish** to make it visible to members under **Collections**; toggle it off to make it private again.
 
+**Taking a course.** Open a course from **Lists** (your own, or one the household published):
+
+- Titles are grouped into **modules**. Each module shows how many you've watched and a **Mark studied** button for when you've worked through it.
+- Each title shows **Watched** or **In progress** from your own watch history (nobody else's), its note in full, **Play** or **Resume**, and **Discuss**, which opens chat with the course, the title and its note. If the conversation changes how you'd describe the title, the Curator offers to update the note in your own copy; it never edits a published course for everyone.
+- The progress bar and **Continue course** sit at the top; Continue plays the next title you haven't finished.
+- A course with no modules or notes shows **Ask the Curator to organize this course**, which asks the Curator to add both.
+
 ```bash
 # Publish a list to members (owner-only)
 curl -s -X PATCH http://localhost:8788/api/lists/LIST_ID \
@@ -993,7 +1034,7 @@ When `header_mode` is **dynamic**, idle boards show **RECENTLY ADDED**, **RECENT
 
 **Security:** Theater routes are unauthenticated but **LAN-gated** (RFC1918 / loopback / Docker bridge). Never expose `:8791` on a public VIP or through Cloudflare/NPM. See [SECURITY.md](SECURITY.md).
 
-**Ops notes:** Multiple kiosks with different `?feed=` values share one Plex poll per watcher tick; poster responses use ETag/304 and a shared cache under `{DATA_DIR}/theater-poster-cache`. Maintainer rollout: [docs/ops/AUTOMAT.md](ops/AUTOMAT.md).
+**Ops notes:** Multiple kiosks with different `?feed=` values share one Plex poll per watcher tick; poster responses use ETag/304 and a shared cache under `{DATA_DIR}/theater-poster-cache`. Maintainer rollout: [docs/ops/HOST.md](ops/HOST.md).
 
 ---
 
@@ -1017,7 +1058,7 @@ Live turns your library into always-on channels that household members watch in 
 
 **Setup tab.** **Health** and **Refresh status** cover whether stations have lineups and whether Live is on. **Advanced** holds **Between-show breaks**, gap fill, Weather Channel music, and related craft controls. Setup no longer asks for a separate broadcast address, image, or API key, and it does not start another container or rebuild a Plex tuner.
 
-**Preroll bumpers (Play + Live):** Bind a host folder of short videos at `/preroll` — Automat default `/mnt/user/data/media/preroll`. Unraid CA / Compose / `rollout.sh` all accept `PROJECTIONIST_PREROLL_MEDIA`. Each movie play draws a random video from that library. Live draws one only when the guide says a movie is starting now or about to air (within a few minutes); a show or a movie already underway does not. **Between programs** uses commercials or a named slate, not a bumper. Bumpers are not skippable and do not show a title. Each browser picks on its own (there is no shared bumper clock). If a Live bumper never starts or freezes on the first frame, it times out and the lineup continues; channel controls stay above the overlay. Missing folder → the picture starts with no bumper (HTTP 204).
+**Preroll bumpers (Play + Live):** Bind a host folder of short videos at `/preroll` — the maintainer host default `/mnt/user/data/media/preroll`. Unraid CA / Compose / `rollout.sh` all accept `PROJECTIONIST_PREROLL_MEDIA`. Each movie play draws a random video from that library. Live draws one only when the guide says a movie is starting now or about to air (within a few minutes); a show or a movie already underway does not. **Between programs** uses commercials or a named slate, not a bumper. Bumpers are not skippable and do not show a title. Each browser picks on its own (there is no shared bumper clock). If a Live bumper never starts or freezes on the first frame, it times out and the lineup continues; channel controls stay above the overlay. Missing folder → the picture starts with no bumper (HTTP 204).
 
 **Weather place:** Household default is `PROJECTIONIST_WEATHER_PLACE` / `PROJECTIONIST_WEATHER_LAT` / `PROJECTIONIST_WEATHER_LON`. Anyone can override it from the Weather Channel (**Change place**) or **Settings → Profile**. Search accepts a ZIP, city and state, or city and country and calls Open-Meteo geocoding once (see Privacy). Saving stores the label and coordinates on that user’s profile. Later forecasts reuse those coordinates.
 
@@ -1028,6 +1069,60 @@ Live turns your library into always-on channels that household members watch in 
 **Break length and shuffle.** Under **Advanced → Between-show breaks**, set gap fill toward :00/:30 cuts; **0** means back-to-back. After a library sync, channels with a stored recipe refill automatically when auto-refresh is on. Shuffled channels reshuffle within their full resolved pool across days; show and collection channels fill with every episode, not a short loop. A channel with rotation padding keeps its order instead.
 
 While a Live job is running, a sticky rail says what is working and other mutating Live buttons stay off — you can still refresh status, switch tabs, and edit forms.
+
+### Live Studio (owners)
+
+With **Live Studio** on (Admin → Live), each channel has a Studio page: **Pool**, **Schedule**, **Programme** and **Look & health**. Clients read the contract in [LIVE_STUDIO_API.md](LIVE_STUDIO_API.md).
+
+**Between programmes** (Look & health), all off until you turn them on:
+
+- **Station IDs.** The channel's card (logo or initials, name, what's next) for 5 seconds before each programme, or once an hour.
+- **Filler.** The filler folders this channel uses, and **Trailers** from your preroll folder. With Filler off, gaps show an up-next card.
+- **Breaks.** **Light** (about one a half hour, a minute long, programmes of 20 minutes or more) or **Classic TV** (about every 9 minutes, two minutes long). No break in the first or last 3 minutes; the first falls after the intro when the episode has one. Changes apply to airings built after them; **Rebuild** to apply them now.
+
+**Who can watch.** **Everyone**, or **Chosen members**. A member who isn't chosen doesn't see the channel in the guide and gets no notes about its specials. Owners always see every channel; youth members also need a youth-safe channel.
+
+**Viewing.** For the last 30 days: who watched, at what hours, how many stayed for the next programme, which part of the day loses the most viewers, and the most-watched programmes. It counts each member's first tune into a programme, kept 90 days ([PRIVACY.md](PRIVACY.md)).
+
+**Logos.** A channel without an uploaded logo gets one drawn for it, so the guide and the Apple apps always show a logo.
+
+### Antenna (owners)
+
+**Admin → Live → Antenna** connects a network tuner so its broadcast channels play in Live. Turn on **Antenna channels** in Admin → Live first; the **Antenna** tab appears. Nothing records, and nothing leaves your network unless you turn on one of the outside services below.
+
+**Set it up (about five minutes):**
+
+1. **Find a tuner.** Projectionist searches your network and lists what answers: HDHomeRun tuners, and servers that speak the HDHomeRun language (Threadfin, Dispatcharr, xTeVe). In Docker's default bridge networking the broadcast search can't see your LAN, so it sweeps a network range instead; enter yours (for example `192.168.1.0/24`) if it doesn't guess right. You can always **Add by address**, **Add an M3U source** (a playlist plus an optional XMLTV guide), or **Add Tvheadend** (address, user name and password) for USB, PCIe and DVB tuners Tvheadend runs.
+2. **Adopt.** Projectionist saves the tuner and names it; rename it under **More**.
+3. **Scan channels.** HDHomeRun and Tvheadend tuners scan for broadcast channels (3–6 minutes). A scan uses every tuner on the device, so anyone watching antenna TV on it is stopped first. You get a notification with what it found.
+4. **Choose channels.** New main and HD channels start on; subchannels (`.2`, `.3`, …) start off so a scan doesn't add a dozen shopping channels. Turn channels on or off, rename them (click the name), and give them a logo (click the logo tile: upload an image or paste a link). **Turn on all HD** and **Turn off subchannels** do it in bulk. A scan never changes your names, numbers or logos.
+5. **Add a guide.** Every antenna channel gets the station's own broadcast guide (PSIP) with no setup, usually a day or two ahead. For a fuller guide, add Schedules Direct (about 14 days, a paid subscription), the HDHomeRun guide (with a SiliconDust DVR subscription), or an XMLTV address from a grabber you run yourself. Tvheadend and M3U sources bring their own guide address.
+
+**Keep an eye on it.**
+
+- **Tuner card.** Online or offline (and since when), how many tuners are in use and on which channels, the live signal and quality on each busy tuner, and firmware updates. **More → Check now** asks the tuner straight away.
+- **Notifications.** You get a notification when a tuner has been offline for 15 minutes (and when it's back), when a channel loses its signal, and when a scan finishes. They go to your inbox (and Apprise, if you use it), never email.
+- **Failover.** If two tuners carry the same channel and one drops mid-show, the stream moves to the other without stopping anyone. An offline tuner is skipped when someone tunes.
+- **Streams.** The Streams panel lists every antenna stream: channel, tuner, who's watching (at home or away, and at which quality), how long it's been on, and ffmpeg's log, with **Stop**. It also shows encoders in use against the limit.
+- **Motion.** **Balanced** (30 frames a second) suits news and most shows. **Full motion** (60) is smoother for sports and costs about twice the CPU. New streams use the choice.
+- **Health.** [Health](/health) has an Antenna line: tuners online and how far the guide runs.
+
+**How it works.** Browsers can't play broadcast video (MPEG-2 with AC-3 audio), so every antenna stream is transcoded to H.264 on this server. One tuner read feeds everyone on that channel, and each quality in use (High 720p, Medium 540p, Low 360p) is one encoder. Software encoding takes about two CPU cores per stream, so the default is 2 encoders at once; raise `max_concurrent_streams` only if the host has the headroom. Viewers away from home share an upload budget (10 Mb/s by default) and each member can watch 2 antenna channels away at once.
+
+```json
+{
+  "live_ota": {
+    "max_concurrent_streams": 2,
+    "profile": "balanced",
+    "remote_upload_budget_mbps": 10,
+    "lan_cidrs": ["192.168.50.0/24"]
+  }
+}
+```
+
+Those keys live in `settings.json`; every one is listed in [CONFIGURATION.md](CONFIGURATION.md#live-antenna). `lan_cidrs` adds ranges that count as home (for example a second VLAN). Behind a reverse proxy or tunnel, don't cache or buffer `.m3u8` playlists ([DOCKER.md](DOCKER.md#live-antenna-tuners-and-networking)).
+
+**Honest limits (Antenna).** No DVR, no start-over, no pause beyond a few seconds. Encrypted ATSC 3.0 channels and ATSC 3.0 AC-4 audio can't play. Hardware encoding isn't used yet. Projectionist reads the tuner itself; it doesn't set up Plex Live TV or emulate an HDHomeRun for Plex. Drivers and how to add one: [LIVE_OTA_DRIVERS.md](LIVE_OTA_DRIVERS.md).
 
 **Honest limits.** Projectionist does not attach HDHomeRun / XMLTV devices to Plex or rebuild Plex Live TV tuners. Those Tunarr-era paths are sunset — see [PRODUCT.md](PRODUCT.md). If a station won’t play, rebuild its lineup from the channel’s Settings and confirm the title still has a playable Plex rating key.
 

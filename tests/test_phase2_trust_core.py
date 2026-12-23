@@ -177,7 +177,15 @@ class AgentToolPolicyTests(unittest.IsolatedAsyncioTestCase):
         member = _tool_names(build_tool_definitions(settings, role="member"))
         youth = _tool_names(build_tool_definitions(settings, role="member", is_youth=True))
         unknown = _tool_names(build_tool_definitions(settings))
-        self.assertTrue(OWNER_ONLY_TOOL_NAMES <= owner)
+        # Live Studio decides which channel tool the owner gets: create_live_channel on the
+        # classic engine, draft_live_channel with live_studio on. Never both.
+        self.assertTrue(OWNER_ONLY_TOOL_NAMES - {"draft_live_channel"} <= owner)
+        studio = _multi_user_settings(seerr_enabled=True, plex_collections_enabled=True, live_studio=True)
+        studio_owner = _tool_names(build_tool_definitions(studio, role="owner"))
+        self.assertTrue(OWNER_ONLY_TOOL_NAMES - {"create_live_channel"} <= studio_owner)
+        for role_kwargs in ({"role": "member"}, {"role": "member", "is_youth": True}, {}):
+            names = _tool_names(build_tool_definitions(studio, **role_kwargs))
+            self.assertFalse(names & OWNER_ONLY_TOOL_NAMES, names & OWNER_ONLY_TOOL_NAMES)
         for names in (member, youth, unknown):
             self.assertFalse(names & OWNER_ONLY_TOOL_NAMES, names & OWNER_ONLY_TOOL_NAMES)
         self.assertIn("approve_seerr_request", owner)
@@ -470,7 +478,7 @@ class YouthSurfaceTests(unittest.TestCase):
         payload = {"rails": {"continue_watching": rail}}
         with patch(
             "projectionist.library.continue_watching_progress.apply_known_continue_watching",
-            side_effect=lambda _db, r: r,
+            side_effect=lambda _db, r, **_kw: r,
         ):
             youth = explore_hub._public_copy(
                 payload, cached=True, stale=False, db=self.db, youth_settings=self.settings
@@ -486,11 +494,13 @@ class YouthSurfaceTests(unittest.TestCase):
         with patch.object(
             explore_hub,
             "feed_continue_watching",
-            side_effect=lambda _db, limit, plex_client: seen.append(plex_client) or {},
+            side_effect=lambda _db, user_id, limit, plex_client: seen.append(plex_client) or {},
         ):
             for is_youth in (True, False):
                 builders = dict(
-                    explore_hub._slow_rail_builders(self.db, capped=5, plex=plex, is_youth=is_youth)
+                    explore_hub._slow_rail_builders(
+                        self.db, capped=5, member_plex=plex, user_id="member-a", is_youth=is_youth
+                    )
                 )
                 builders["continue_watching"]()
         self.assertEqual(seen, [None, plex])

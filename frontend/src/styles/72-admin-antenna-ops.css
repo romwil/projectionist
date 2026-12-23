@@ -1,0 +1,158 @@
+/* Admin · Live · Antenna, phase 3 (design/specs/live-antenna.md "Phase 3"):
+   Tvheadend form, tuner health, Streams panel. */
+
+.ant-form-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+@media (max-width: 560px) {
+  .ant-form-pair {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ant-health-note {
+  margin: 6px 0 8px;
+  font-size: 13px;
+}
+
+/* Lineup: channel logo (cached copy, else initials) and its editor. */
+.ant-ch-cell {
+  white-space: nowrap;
+}
+
+.ant-logo-wrap {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+  margin-right: 10px;
+}
+
+.ant-logo {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--surface-2, rgba(255, 255, 255, 0.06));
+  color: var(--muted);
+  font: 600 10px/1 var(--font-mono, ui-monospace, monospace);
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.ant-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.ant-logo:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ant-logo-pop {
+  position: absolute;
+  z-index: 20;
+  top: 34px;
+  left: 0;
+  display: grid;
+  gap: 8px;
+  width: 280px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-raised);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  white-space: normal;
+}
+
+.ant-logo-pop label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.ant-logo-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ant-logo-pop .lls-muted {
+  font-size: 12px;
+}
+
+/* Streams panel */
+.ant-streams {
+  margin-top: 16px;
+}
+
+.ant-streams-h {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 16px 0;
+}
+
+.ant-streams-h .lls-ch {
+  margin: 0;
+  padding: 0;
+}
+
+.ant-seg {
+  display: inline-flex;
+  margin-left: auto;
+  padding: 3px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.ant-seg button {
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.ant-seg button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.ant-stream-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.ant-log {
+  max-height: 220px;
+  margin: 0;
+  padding: 10px;
+  overflow: auto;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.3);
+  font: 12px/1.5 var(--font-mono, ui-monospace, monospace);
+  white-space: pre-wrap;
+}
+
+html[data-theme="lights-up"] .ant-seg {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+html[data-theme="lights-up"] .ant-log {
+  background: rgba(0, 0, 0, 0.05);
+}

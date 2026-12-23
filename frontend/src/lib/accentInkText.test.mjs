@@ -18,7 +18,7 @@ function cssFiles(dir) {
 
 /**
  * VIS-003: --accent is a fill. On Lights Up paper it fails contrast as text,
- * so text uses --accent-ink (#735c00 in Lights Up) and fills pair with --accent-text.
+ * so text uses --accent-ink (#a7460e in Lights Up) and fills pair with --accent-text.
  */
 describe("accent text uses --accent-ink (VIS-003)", () => {
   it("no stylesheet sets text color to the raw --accent fill", () => {
@@ -36,7 +36,8 @@ describe("accent text uses --accent-ink (VIS-003)", () => {
 
   it("Lights Up keeps the darker ink token", () => {
     const tokens = readFileSync(join(srcRoot, "styles/01-tokens.css"), "utf8");
-    assert.match(tokens, /--accent-ink:\s*#735c00/i);
+    assert.match(tokens, /html\[data-theme="lights-up"\][\s\S]*?--pj-ink:\s*#a04209/i);
+    assert.match(tokens, /html\[data-theme="lights-up"\][\s\S]*?--accent-ink:\s*var\(--pj-ink\)/);
   });
 
   it("the gold search submit pairs the fill with --accent-text", () => {

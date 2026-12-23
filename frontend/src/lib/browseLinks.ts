@@ -23,6 +23,27 @@ export function exploreTagsPath() {
   return ROUTES.tags;
 }
 
+export function slugifyTag(value: JsParam): string {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  return raw
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+export function exploreTagPath(
+  kind: "mood" | "genre" | "decade" | "studio" | "person",
+  value: JsParam,
+): string | null {
+  const slug = slugifyTag(value);
+  if (!slug) return null;
+  return `/explore/tag/${encodeURIComponent(kind)}/${encodeURIComponent(slug)}`;
+}
+
 export function explorePlotLabPath() {
   return ROUTES.plotLab;
 }

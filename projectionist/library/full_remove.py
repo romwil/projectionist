@@ -1015,6 +1015,9 @@ class RemovalProgress:
         self._finalized = True
         if self.deleted_keys:
             drop_cached_purge_keys(self.db, self.deleted_keys)
+            from projectionist.library.explore_hub import invalidate_explore_hub_cache
+
+            invalidate_explore_hub_cache()
         if self.result is None:
             self.result = self._payload()
             if self.on_before_complete is not None:

@@ -5,7 +5,43 @@
 import { expect, test } from "@playwright/test";
 import { mockAuthUser, mockCuratorApis, mockFeatures, mockSetupStatus, resetMockCertifications } from "./fixtures/api-mocks";
 
+const SAMPLE_REPORT = {
+  days: 7,
+  clients: {
+    appletv: {
+      plays: 4,
+      ttff_p50_ms: 1800,
+      ttff_p95_ms: 4200,
+      seek_p50_ms: 600,
+      seek_p95_ms: 1500,
+      stalls_per_hour: 0.5,
+      plex_share: 0.25,
+      wrong_start_count: 2,
+    },
+    web: {
+      plays: 2,
+      ttff_p50_ms: 900,
+      ttff_p95_ms: 1200,
+      seek_p50_ms: null,
+      seek_p95_ms: null,
+      stalls_per_hour: 0,
+      plex_share: 0,
+      wrong_start_count: 0,
+    },
+  },
+  top_fallback_titles: [
+    { rating_key: "rk-1", title: "Sample Feature", count: 3, reason: "no_audio" },
+  ],
+};
+
+async function mockPlaybackReport(page: import("@playwright/test").Page, body: unknown) {
+  await page.route("**/api/admin/playback/report**", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  });
+}
+
 async function mockHouseholdPlaybackApis(page: import("@playwright/test").Page) {
+  await mockPlaybackReport(page, { days: 7, clients: {}, top_fallback_titles: [] });
   await page.route("**/api/playback/playability**", async (route) => {
     await route.fulfill({
       status: 200,
@@ -19,12 +55,12 @@ async function mockHouseholdPlaybackApis(page: import("@playwright/test").Page) 
   });
   await page.route("**/api/playback/copies**", async (route) => {
     if (route.request().method() === "PUT") {
-      const body = route.request().postDataJSON() as { output_dir?: string; budget_gib?: number };
-      if (String(body.output_dir || "").includes("<") || String(body.output_dir || "").includes("..")) {
+      const body = route.request().postDataJSON() as { overnight?: boolean; budget_gib?: number };
+      if (Number(body.budget_gib) <= 0) {
         await route.fulfill({
           status: 400,
           contentType: "application/json",
-          body: JSON.stringify({ detail: "That folder is not allowed." }),
+          body: JSON.stringify({ detail: "The disk budget has to be greater than zero." }),
         });
         return;
       }
@@ -32,7 +68,7 @@ async function mockHouseholdPlaybackApis(page: import("@playwright/test").Page) 
         status: 200,
         contentType: "application/json",
         body: JSON.stringify({
-          output_dir: body.output_dir || "",
+          overnight: Boolean(body.overnight),
           budget_bytes: Math.round(Number(body.budget_gib || 200) * 1024 * 1024 * 1024),
           used_bytes: 0,
           queue: [],
@@ -44,7 +80,7 @@ async function mockHouseholdPlaybackApis(page: import("@playwright/test").Page) 
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({
-        output_dir: "",
+        overnight: false,
         budget_bytes: 200 * 1024 * 1024 * 1024,
         used_bytes: 0,
         queue: [],
@@ -131,13 +167,17 @@ test.describe("Household playback", () => {
     );
     await expect(page.getByTestId("away-address")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Library playability", level: 4 })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Copies ahead of time", level: 4 })).toBeVisible();
-    await expect(page.getByLabel("Output folder")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Copies beside your files", level: 4 })).toBeVisible();
+    await expect(page.getByLabel("Output folder")).toHaveCount(0);
+    const overnight = page.getByRole("switch", { name: "Make copies overnight" });
+    await expect(overnight).not.toBeChecked();
     await expect(page.getByLabel("Disk budget (GiB)")).toBeVisible();
 
-    await page.getByLabel("Output folder").fill("../<script>");
+    await page.getByTestId("copies-overnight").locator("label").click();
+    await expect(overnight).toBeChecked();
+    await page.getByLabel("Disk budget (GiB)").fill("0");
     await page.getByTestId("copies-save").click();
-    await expect(page.getByTestId("copies-error")).toHaveText("That folder is not allowed.");
+    await expect(page.getByTestId("copies-error")).toHaveText("The disk budget has to be greater than zero.");
 
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByTestId("play-through-household-note")).toBeVisible();
@@ -152,6 +192,34 @@ test.describe("Household playback", () => {
     await expect(page.getByTestId("away-address")).toHaveCount(0);
     await expect(page.getByTestId("playability-report")).toHaveCount(0);
     await expect(page.getByTestId("copies-ahead")).toHaveCount(0);
+  });
+
+  test("owner sees how playback is going, per device", async ({ page }) => {
+    await mockFeatures(page, { multi_user_enabled: true });
+    await mockAuthUser(page, { id: "owner-1", display_name: "Household Owner", role: "owner" });
+    await mockPlaybackReport(page, SAMPLE_REPORT);
+    await page.goto("/admin/playback");
+    const card = page.getByTestId("playback-report");
+    await expect(card.getByText("How playback is going")).toBeVisible();
+    const tv = page.getByTestId("playback-report-row-appletv");
+    await expect(tv).toContainText("Apple TV");
+    await expect(tv).toContainText("1.8 s / 4.2 s");
+    await expect(tv).toContainText("0.6 s");
+    await expect(tv).toContainText("0.5");
+    await expect(tv).toContainText("25%");
+    await expect(page.getByTestId("playback-report-clients").locator("th", { hasText: "Wrong start" })).toBeVisible();
+    await expect(tv.locator("td").last()).toHaveText("2");
+    await expect(page.getByTestId("playback-report-row-web")).toContainText("Web");
+    await expect(page.getByTestId("playback-report-row-mac")).toHaveCount(0);
+    await expect(page.getByTestId("playback-report-fallbacks")).toContainText("Sample Feature");
+    await expect(page.getByTestId("playback-report-fallbacks")).toContainText("No audio");
+  });
+
+  test("playback report says so when nothing was played", async ({ page }) => {
+    await mockFeatures(page, { multi_user_enabled: true });
+    await mockAuthUser(page, { id: "owner-1", display_name: "Household Owner", role: "owner" });
+    await page.goto("/admin/playback");
+    await expect(page.getByTestId("playback-report-empty")).toHaveText("No plays recorded yet.");
   });
 
   test("an old Profile playback anchor lands on Household → Playback", async ({ page }) => {
@@ -179,7 +247,7 @@ test.describe("Household playback", () => {
     await expect(page.getByTestId("household-playback")).toBeVisible();
     await expect(page.getByTestId("play-through-household-note")).toBeVisible();
 
-    await page.goto("/settings/playback");
+    await page.goto("/settings/profile/playback");
     await expect(page).toHaveURL(/\/admin\/playback$/);
   });
 

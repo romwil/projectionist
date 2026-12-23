@@ -5,23 +5,22 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { WATCH_LONG_SKIP_SECONDS, WATCH_SKIP_SECONDS } from "./shortcutsKeymap";
 import {
+  engineSeekNeedsRestart,
+  stableDurationMs,
   HOLD_PLAYBACK_RATE,
   OSD_IDLE_MS,
   RESUME_THRESHOLD_MS,
   SCRUB_MAX,
   SEEK_PICTURE_TIMEOUT_MS,
   SEEK_RESTART_DEBOUNCE_MS,
-  SKIP_LONG_SECONDS,
-  SKIP_SECONDS,
   canLocalSeekTo,
   capturePlaybackHoldFrame,
   createScrubCommit,
   dispatchPictureTap,
   bottomThirdTapResult,
   centerPlayHoldAfterOsdHide,
-  playerClosePlacement,
-  longSkipFits,
   pictureTapIntent,
   canResumeAttachedStream,
   clampTime,
@@ -47,6 +46,7 @@ import {
   libraryWatchTo,
   msFromScrubPct,
   playbackSrcForSeek,
+  playerStartPositionSec,
   playheadMsFromMedia,
   notePlayingBeforeHide,
   scrubPctFromMs,
@@ -105,8 +105,8 @@ test("skip-zone math splits left / center / right thirds", () => {
   assert.equal(skipZoneFromClientX(199, 300), "center");
   assert.equal(skipZoneFromClientX(201, 300), "right");
   assert.equal(skipZoneFromClientX("x", 0), "center");
-  assert.equal(skipDeltaForZone("left"), -SKIP_SECONDS);
-  assert.equal(skipDeltaForZone("right"), SKIP_SECONDS);
+  assert.equal(skipDeltaForZone("left"), -WATCH_LONG_SKIP_SECONDS);
+  assert.equal(skipDeltaForZone("right"), WATCH_LONG_SKIP_SECONDS);
   assert.equal(skipDeltaForZone("center"), 0);
 });
 
@@ -137,6 +137,30 @@ test("an engine playlist lets hls.js paint WebVTT while Live stays off", () => {
   const engine = theaterHlsConfig({ engine: true });
   assert.equal(engine.enableWebVTT, true);
   assert.equal(engine.renderTextTracksNatively, true);
+});
+
+test("an engine start position reaches hls.js; without one hls.js keeps its default", () => {
+  assert.equal("startPosition" in theaterHlsConfig(), false);
+  assert.equal("startPosition" in theaterHlsConfig({ engine: true }), false);
+  assert.equal(theaterHlsConfig({ startPositionSec: 0 }).startPosition, 0);
+  assert.equal(theaterHlsConfig({ engine: true, startPositionSec: 0 }).startPosition, 0);
+  assert.equal(theaterHlsConfig({ engine: true, startPositionSec: 430 }).startPosition, 430);
+  assert.equal("startPosition" in theaterHlsConfig({ startPositionSec: Number.NaN }), false);
+  assert.equal("startPosition" in theaterHlsConfig({ startPositionSec: -1 }), false);
+});
+
+test("playerStartPositionSec pins engine offsets and Plex 0:00 starts, leaving Plex resumes alone", () => {
+  assert.equal(playerStartPositionSec({ engine: true, view_offset_ms: 90000 }), 90);
+  assert.equal(playerStartPositionSec({ engine: true, view_offset_ms: 0 }), 0);
+  // A resume's playlist begins at the keyframe before the resume point, not at 0:00.
+  assert.equal(playerStartPositionSec({ engine: true, view_offset_ms: 2_403_500, start_offset_ms: 2_400_000 }), 3.5);
+  assert.equal(playerStartPositionSec({ engine: true, view_offset_ms: 2_400_000, start_offset_ms: 2_400_000 }), 0);
+  assert.equal(playerStartPositionSec({ engine: true, view_offset_ms: 0, start_offset_ms: 600_000 }), 0);
+  assert.equal(playerStartPositionSec({ view_offset_ms: 0 }), 0);
+  assert.equal(playerStartPositionSec({}), 0);
+  assert.equal(playerStartPositionSec({ view_offset_ms: 754000 }), undefined);
+  assert.equal(playerStartPositionSec(null), undefined);
+  assert.equal(playerStartPositionSec(undefined), undefined);
 });
 
 test("theaterHlsConfig uses credentialed XHR (session cookies on proxy)", () => {
@@ -209,7 +233,7 @@ test("theaterKeyAction maps J/K/L and Minecraft A/S/D aliases", () => {
   assert.equal(theaterKeyAction("x"), null);
 });
 
-test("library play arrows seek ±15 and space toggles unless typing", () => {
+test("library play arrows seek ±10 and space toggles unless typing", () => {
   const calls = [];
   const skipBy = (delta) => calls.push(["skip", delta]);
   const togglePlayback = () => calls.push(["toggle"]);
@@ -231,9 +255,9 @@ test("library play arrows seek ±15 and space toggles unless typing", () => {
   assert.equal(fire(" ", { tagName: "DIV" }), true);
   assert.deepEqual(calls, [
     ["prevent", "ArrowLeft"],
-    ["skip", -SKIP_SECONDS],
+    ["skip", -WATCH_SKIP_SECONDS],
     ["prevent", "ArrowRight"],
-    ["skip", SKIP_SECONDS],
+    ["skip", WATCH_SKIP_SECONDS],
     ["prevent", " "],
     ["toggle"],
   ]);
@@ -277,10 +301,10 @@ test("library play arrows seek ±15 and space toggles unless typing", () => {
     );
   }
   assert.deepEqual(alias, [
-    ["skip", -SKIP_SECONDS],
-    ["skip", -SKIP_SECONDS],
-    ["skip", SKIP_SECONDS],
-    ["skip", SKIP_SECONDS],
+    ["skip", -WATCH_SKIP_SECONDS],
+    ["skip", -WATCH_SKIP_SECONDS],
+    ["skip", WATCH_SKIP_SECONDS],
+    ["skip", WATCH_SKIP_SECONDS],
     ["toggle"],
     ["toggle"],
   ]);
@@ -330,7 +354,10 @@ test("hold pointerdown suppresses iOS text selection outside chrome", () => {
   };
   assert.equal(suppressHoldTextSelection(stageEvent, { getSelection: () => selection }), true);
   assert.deepEqual(calls, ["prevent", "clear"]);
-  assert.equal(clearTheaterTextSelection(() => selection), true);
+  assert.equal(
+    clearTheaterTextSelection(() => selection),
+    true,
+  );
 
   calls.length = 0;
   const chromeEvent = {
@@ -540,8 +567,8 @@ test("Live remount rebases captions on remountLiveRef and recover, not only atta
   assert.match(attachApi, /rebaseLiveCaptionsForRemount\(\{ snapshot: true \}\)/);
   assert.match(attachApi, /api\.remount\(\)/);
   const recover = live.slice(
-    live.indexOf("if (policy.action === \"remount\")"),
-    live.indexOf("if (policy.action === \"fatal\")"),
+    live.indexOf('if (policy.action === "remount")'),
+    live.indexOf('if (policy.action === "fatal")'),
   );
   assert.match(recover, /rebaseLiveCaptionsForRemount\(\{ snapshot: true \}\)/);
   assert.match(recover, /recoverMediaError/);
@@ -716,9 +743,15 @@ test("More black-frame toggle switches stage chrome class and background", () =>
   assert.equal(black.className, "theater-player--black-frame");
   assert.equal(black.dataPlayFrame, "black");
   assert.equal(black.hidePoster, true);
-  const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../styles/13-watch.css"), "utf8");
+  const css = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "../styles/13-watch.css"),
+    "utf8",
+  );
   assert.match(css, /\.theater-player\.theater-player--black-frame\s*\{[^}]*background:\s*#000/s);
-  assert.match(css, /\.theater-player\.theater-player--black-frame \.theater-stage-poster\s*\{[^}]*display:\s*none/s);
+  assert.match(
+    css,
+    /\.theater-player\.theater-player--black-frame \.theater-stage-poster\s*\{[^}]*display:\s*none/s,
+  );
 });
 
 test("Play wires iOS fullscreen, black frame, and title-clock captions", () => {
@@ -749,7 +782,10 @@ test("Play wires iOS fullscreen, black frame, and title-clock captions", () => {
   assert.match(stage, /playStageChrome\(blackFrame\)/);
   assert.match(css, /\.theater-player\.theater-player--black-frame/);
   assert.match(css, /background:\s*#000/);
-  assert.match(css, /\.theater-osd-skip,\s*\n\.theater-osd-secondary\s*\{[^}]*user-select:\s*none/s);
+  assert.match(
+    css,
+    /\.theater-osd-skip,\s*\n\.theater-osd-secondary\s*\{[^}]*user-select:\s*none/s,
+  );
   assert.doesNotMatch(picker, /can’t draw|can't draw/);
   assert.match(picker, /stepSubtitleDelay/);
   assert.match(picker, /sync-earlier/);
@@ -887,19 +923,40 @@ test("seek reload changes the playlist src once per committed epoch", () => {
 });
 
 test("held seek does not present the video until a frame can paint", () => {
-  assert.equal(shouldRevealPlaybackPicture({ holdingSeek: false, readyState: 0, videoWidth: 0 }), true);
-  assert.equal(shouldRevealPlaybackPicture({ holdingSeek: true, readyState: 0, videoWidth: 0 }), false);
-  assert.equal(shouldRevealPlaybackPicture({ holdingSeek: true, readyState: 1, videoWidth: 1280 }), false);
-  assert.equal(shouldRevealPlaybackPicture({ holdingSeek: true, readyState: 2, videoWidth: 0 }), false);
-  assert.equal(shouldRevealPlaybackPicture({ holdingSeek: true, readyState: 2, videoWidth: 16 }), true);
-  assert.equal(shouldRevealPlaybackPicture({ holdingSeek: true, readyState: 4, videoWidth: 1920 }), true);
+  assert.equal(
+    shouldRevealPlaybackPicture({ holdingSeek: false, readyState: 0, videoWidth: 0 }),
+    true,
+  );
+  assert.equal(
+    shouldRevealPlaybackPicture({ holdingSeek: true, readyState: 0, videoWidth: 0 }),
+    false,
+  );
+  assert.equal(
+    shouldRevealPlaybackPicture({ holdingSeek: true, readyState: 1, videoWidth: 1280 }),
+    false,
+  );
+  assert.equal(
+    shouldRevealPlaybackPicture({ holdingSeek: true, readyState: 2, videoWidth: 0 }),
+    false,
+  );
+  assert.equal(
+    shouldRevealPlaybackPicture({ holdingSeek: true, readyState: 2, videoWidth: 16 }),
+    true,
+  );
+  assert.equal(
+    shouldRevealPlaybackPicture({ holdingSeek: true, readyState: 4, videoWidth: 1920 }),
+    true,
+  );
   assert.equal(capturePlaybackHoldFrame(null), "");
   assert.equal(capturePlaybackHoldFrame({ videoWidth: 0, videoHeight: 0 }), "");
 });
 
 test("seek playhead follows a 0-based transcoder timeline and copyts", () => {
   const committed = 10 * 60 * 1000 + 11 * 1000;
-  assert.equal(seekTimelineOriginMs({ currentTimeSec: 0.4, committedOffsetMs: committed }), committed);
+  assert.equal(
+    seekTimelineOriginMs({ currentTimeSec: 0.4, committedOffsetMs: committed }),
+    committed,
+  );
   assert.equal(seekTimelineOriginMs({ currentTimeSec: 611, committedOffsetMs: committed }), 0);
   const origin = seekTimelineOriginMs({ currentTimeSec: 0.2, committedOffsetMs: committed });
   assert.equal(playheadMsFromMedia({ currentTimeSec: 4, originMs: origin }), committed + 4000);
@@ -918,7 +975,10 @@ test("Play seek holds the picture instead of the static tuning overlay", () => {
   assert.doesNotMatch(player, /\.setPointerCapture/);
   assert.match(stage, /shouldRevealPlaybackPicture/);
   assert.match(stage, /data-picture-hold=\{pictureHold \? "true" : "false"\}/);
-  assert.match(css, /\.theater-player-video\[data-picture-hold="true"\]\s*\{\s*visibility:\s*hidden;/);
+  assert.match(
+    css,
+    /\.theater-player-video\[data-picture-hold="true"\]\s*\{\s*visibility:\s*hidden;/,
+  );
 });
 
 test("bottom third open keeps the normal idle and a second tap hides", () => {
@@ -980,13 +1040,6 @@ test("paused center Play outlives the bar by one idle timeout", () => {
   assert.deepEqual(tick(OSD_IDLE_MS + hold.hideAfterMs), { osd: false, center: false });
 });
 
-test("Close sits on the player bar and not in More", () => {
-  const place = playerClosePlacement();
-  assert.equal(place.onBar, true);
-  assert.equal(place.inMoreMenu, false);
-  assert.equal(place.label, "Close");
-});
-
 test("bottom third toggles the overlay and does not pause", () => {
   assert.equal(pictureTapIntent(0, 900), "toggle");
   assert.equal(pictureTapIntent(599, 900), "toggle");
@@ -1014,21 +1067,162 @@ test("bottom third toggles the overlay and does not pause", () => {
   assert.deepEqual(calls, ["pause"]);
 });
 
-test("long skip is ±30 only in wide landscape", () => {
-  assert.equal(SKIP_LONG_SECONDS, 30);
-  assert.equal(SKIP_SECONDS, 15);
-  assert.equal(longSkipFits({ width: 1024, height: 768 }), true);
-  assert.equal(longSkipFits({ width: 1180, height: 820 }), true);
-  assert.equal(longSkipFits({ width: 768, height: 1024 }), false);
-  assert.equal(longSkipFits({ width: 844, height: 390 }), false);
-  assert.equal(longSkipFits({ width: 390, height: 844 }), false);
-  assert.equal(longSkipFits({ width: 0, height: 0 }), false);
-});
-
 test("libraryWatchTo carries a pick id only when given", () => {
   assert.deepEqual(libraryWatchTo("99", { pathname: "/chat", search: "" }, { rec: "chat:m1" }), {
     pathname: "/watch/99",
     state: { from: "/chat", rec: "chat:m1" },
   });
   assert.equal("rec" in libraryWatchTo("99", { pathname: "/chat", search: "" }, {}).state, false);
+});
+
+test("Start over reuses an open engine session; Plex and bare engine stop on the right route", () => {
+  const root = dirname(fileURLToPath(import.meta.url));
+  const library = readFileSync(join(root, "../components/theater/LibraryPlayer.tsx"), "utf8");
+  const beginStart = library.indexOf("const begin = useCallback(");
+  assert.ok(beginStart >= 0, "begin callback");
+  const beginBody = library.slice(beginStart, library.indexOf("[key],", beginStart));
+
+  // Engine session with stream_url: Start over reuses the open remux (no new open, no stop).
+  const reuseMatch = beginBody.match(
+    /if \(startOver && open\?\.engine && open\.session_id && open\.stream_url\) \{([\s\S]*?)\n {6}\}/,
+  );
+  assert.ok(reuseMatch, "engine Start over reuse block");
+  const reuseBlock = reuseMatch[1];
+  assert.doesNotMatch(reuseBlock, /openEnginePlayback/);
+  assert.doesNotMatch(reuseBlock, /stopEnginePlayback|stopLibraryPlayback/);
+  assert.match(reuseBlock, /view_offset_ms:\s*0/);
+  assert.match(reuseBlock, /progressEnginePlayback\(open\.session_id,\s*\{[\s\S]*?time_ms:\s*0/);
+  assert.match(reuseBlock, /setResumeOpen\(false\)/);
+  assert.match(reuseBlock, /setStatus\("ready"\);\s*return;/);
+
+  // Remaining Start over stop routes by engine vs Plex before opening a new session.
+  assert.match(
+    beginBody,
+    /if \(sessionRef\.current\?\.session_id && startOver\) \{\s*const previous = sessionRef\.current;\s*try \{\s*if \(previous\.engine\) \{\s*await stopEnginePlayback\(previous\.session_id\);\s*\} else \{\s*await stopLibraryPlayback\(previous\.session_id, \{ time_ms: 0 \}\);/,
+  );
+  assert.match(beginBody, /startLibraryPlayback\(key,\s*\{[\s\S]*?startOver/);
+  assert.match(beginBody, /openEnginePlayback\(key,\s*\{[\s\S]*?startOver/);
+});
+
+test("Start over on an engine remux starts at 0:00, not the EVENT playlist's live edge", () => {
+  const root = dirname(fileURLToPath(import.meta.url));
+  const library = readFileSync(join(root, "../components/theater/LibraryPlayer.tsx"), "utf8");
+  const theater = readFileSync(join(root, "../components/theater/TheaterPlayer.tsx"), "utf8");
+
+  // Engine offsets and Plex 0:00 starts pin the stream's start via playerStartPositionSec.
+  assert.match(library, /startPositionSec=\{playerStartPositionSec\(session\)\}/);
+  // hls.js gets it on the first attach; a recovery remount keeps the playhead.
+  assert.match(
+    theater,
+    /hlsAttached && video\.currentTime > 0 \? video\.currentTime : startPositionRef\.current/,
+  );
+  assert.match(theater, /theaterHlsConfig\(\{ engine: playlistSubtitles, startPositionSec \}\)/);
+  // Native HLS (Safari) seeks to it on loadedmetadata and once on first playing if still past start.
+  assert.match(
+    theater,
+    /Native HLS \(Safari\) has no startPosition[\s\S]*?video\.currentTime = start;/,
+  );
+  assert.match(
+    theater,
+    /onNativeFirstPlaying[\s\S]*?removeEventListener\("playing", onNativeFirstPlaying\)[\s\S]*?video\.currentTime - start > 1\.5[\s\S]*?video\.currentTime = start;/,
+  );
+});
+
+test("an engine first-frame fallback to Plex keeps Start over (no jump to the old resume point)", () => {
+  const root = dirname(fileURLToPath(import.meta.url));
+  const library = readFileSync(join(root, "../components/theater/LibraryPlayer.tsx"), "utf8");
+  const start = library.indexOf("const runEngineFirstFrameFallback = useCallback(");
+  assert.ok(start >= 0, "fallback callback");
+  const body = library.slice(
+    start,
+    library.indexOf("[applyEngineFallback, key, noteTryFrame]", start),
+  );
+  assert.match(
+    body,
+    /startLibraryPlayback\(key, \{\s*startOver: !\(Number\(current\.view_offset_ms\) > 0\),/,
+  );
+  assert.doesNotMatch(body, /startOver: false/);
+});
+
+test("stableDurationMs keeps the title's runtime while an EVENT playlist grows", () => {
+  const runtime = 5_400_000;
+  assert.equal(stableDurationMs({ knownMs: runtime, mediaDurationSec: 780 }), runtime);
+  assert.equal(stableDurationMs({ knownMs: runtime, mediaDurationSec: 1200 }), runtime);
+});
+
+test("stableDurationMs falls back to media duration, never shrinking, with the seek origin", () => {
+  assert.equal(stableDurationMs({ mediaDurationSec: 600 }), 600_000);
+  assert.equal(stableDurationMs({ mediaDurationSec: 300, currentMs: 600_000 }), 600_000);
+  assert.equal(stableDurationMs({ mediaDurationSec: 600, originMs: 1_200_000 }), 1_800_000);
+  assert.equal(stableDurationMs({ mediaDurationSec: Infinity, currentMs: 42 }), 42);
+});
+
+test("engineSeekNeedsRestart restarts beyond encoded EVENT edge or before origin, never inside window or direct play", () => {
+  // 2h movie, ffmpeg has remuxed the first 5 minutes (300s) from origin 0.
+  assert.equal(
+    engineSeekNeedsRestart({
+      targetSec: 120,
+      originSec: 0,
+      mediaDurationSec: 300,
+      titleDurationSec: 7200,
+      plan: "remux",
+    }),
+    false,
+  );
+  // Scrubbing to 1:15:00 (4500s) is past the remuxed 300s edge -> must restart at -ss 4500.
+  assert.equal(
+    engineSeekNeedsRestart({
+      targetSec: 4500,
+      originSec: 0,
+      mediaDurationSec: 300,
+      titleDurationSec: 7200,
+      plan: "remux",
+    }),
+    true,
+  );
+  // After restarting at 4500s with 120s encoded so far:
+  // - seeking within [4500, 4618] is local
+  assert.equal(
+    engineSeekNeedsRestart({
+      targetSec: 4560,
+      originSec: 4500,
+      mediaDurationSec: 120,
+      titleDurationSec: 7200,
+      plan: "remux",
+    }),
+    false,
+  );
+  // - seeking backward to 600s (< origin 4500s) restarts
+  assert.equal(
+    engineSeekNeedsRestart({
+      targetSec: 600,
+      originSec: 4500,
+      mediaDurationSec: 120,
+      titleDurationSec: 7200,
+      plan: "remux",
+    }),
+    true,
+  );
+  // - direct MP4 play never restarts
+  assert.equal(
+    engineSeekNeedsRestart({
+      targetSec: 4500,
+      originSec: 0,
+      mediaDurationSec: 300,
+      titleDurationSec: 7200,
+      plan: "direct",
+    }),
+    false,
+  );
+  // - fully encoded VOD playlist (mediaDuration ~= titleDuration) never restarts forward
+  assert.equal(
+    engineSeekNeedsRestart({
+      targetSec: 7198,
+      originSec: 0,
+      mediaDurationSec: 7200,
+      titleDurationSec: 7200,
+      plan: "remux",
+    }),
+    false,
+  );
 });

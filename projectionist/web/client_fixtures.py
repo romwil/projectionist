@@ -15,7 +15,7 @@ import os
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 from unittest.mock import patch
 from uuid import UUID
 
@@ -119,6 +119,12 @@ def _uuid4() -> UUID:
     return UUID("00000000-0000-4000-8000-000000000001")
 
 
+def _fake_stream(url: str, *, headers: Any = None, timeout: int = 30, chunk_size: int = 64 * 1024):
+    """Streaming twin of ``_fake_fetch`` for media segments."""
+    body, content_type, status, _final = _fake_fetch(url, headers=headers, timeout=timeout)
+    return iter([body]), content_type, status
+
+
 def _fake_fetch(url: str, *, headers: Any = None, timeout: int = 30, method: str = "GET"):
     _ = (headers, timeout, method)
     if str(url).endswith(".ts"):
@@ -145,6 +151,126 @@ def _weather_service(data_dir: Path):
         return FetchResult(forecast.read_bytes())
 
     return WeatherService(data_dir, fetch=fake_fetch, autostart=False)
+
+
+
+def _record_native_session(client: Any, keep: Callable[..., None], data_dir: Path) -> None:
+    """Native Play routes with the switch on, a canned file backend and a placeholder title.
+
+    The switch goes back off afterwards; every fixture above was recorded with it off.
+    """
+    from projectionist.engine.probe import MediaStream, ProbeResult
+    from projectionist.engine.routes import _db, _settings
+    from projectionist.engine.source import MediaAsset
+    import projectionist.playback.routes as native_routes
+    from tests.playback_helpers import FakeBackend
+
+    media = data_dir / "fixture-film.mkv"
+    media.write_bytes(b"fixture")
+    asset = MediaAsset(
+        rating_key="movie-1",
+        source_path="/media/fixture-film.mkv",
+        local_path=str(media),
+        readable=True,
+        reason="",
+        probe=ProbeResult(
+            container="mkv",
+            format_name="matroska,webm",
+            duration_s=10_200.0,
+            bitrate=8_000_000,
+            size=100,
+            streams=[
+                MediaStream(
+                    index=0, codec_type="video", codec="hevc", profile="Main 10", level="120",
+                    bit_depth=10, bit_depth_known=True, hdr_known=True, width=1920, height=1080,
+                ),
+                MediaStream(index=1, codec_type="audio", codec="eac3", language="eng", channels=6, default=True),
+                MediaStream(index=2, codec_type="audio", codec="aac", language="eng", channels=2, title="Commentary"),
+            ],
+        ),
+    )
+    made: list[Any] = []
+
+    def backend(session: Any, step: Any, context: Any) -> Any:
+        made.append(FakeBackend(step.kind, data_dir / "native-runs" / f"{len(made):03d}"))
+        return made[-1]
+
+    service = native_routes.NativePlayService(
+        db_factory=_db,
+        settings_factory=_settings,
+        data_dir=data_dir,
+        backend_factory=backend,
+        clock=lambda: 1_700_000_000.0,
+        first_segment_wait_s=0.0,
+    )
+    native_routes.set_service(service)
+    profile = {
+        "id": "reported",
+        "containers": ["mp4", "hls-fmp4", "hls-ts"],
+        "video": [
+            {"codec": "hevc", "max_level": "5.1", "hdr": ["hdr10", "dolby-vision"], "bit_depth": 10},
+            {"codec": "h264", "max_level": "5.2"},
+        ],
+        "audio": ["aac", "ac3", "eac3"],
+        "captions": ["webvtt"],
+        "max_channels": 6,
+    }
+    try:
+        with (
+            patch("projectionist.playback.routes.native_play_on", return_value=True),
+            patch("projectionist.playback.session.secrets.token_urlsafe", return_value="native-fixture-token"),
+            patch("projectionist.engine.routes.describe_title", return_value=asset),
+            patch("projectionist.engine.routes.household_media_source", return_value=None),
+            patch("projectionist.library.playback.resolve_episode_markers", return_value={}),
+        ):
+            opened = client.post(
+                "/api/playback/sessions",
+                json={"rating_key": "movie-1", "client": "appletv", "profile": profile},
+            )
+            keep("POST", "/api/playback/sessions", opened)
+            body = opened.json()
+            sid = str(body.get("session_id") or "")
+            base = f"/api/playback/sessions/{sid}"
+            if made:
+                made[-1].produce(4.0, 2)
+            keep("GET", "/api/playback/sessions/{session_id}", client.get(base), example_path=base)
+            master = str(body.get("master_url") or f"{base}/native-fixture-token/master.m3u8")
+            keep(
+                "GET",
+                "/api/playback/sessions/{session_id}/{token}/{asset_path:path}",
+                client.get(master),
+                example_path=master,
+            )
+            for name, payload in (
+                ("seek", {"position_ms": 600_000}),
+                ("quality", {"quality": "720p", "offset_ms": 600_000}),
+                ("audio", {"audio_stream_id": "2"}),
+                ("subtitles", {"subtitle_id": None}),
+                ("progress", {"time_ms": 601_000, "duration_ms": 10_200_000, "state": "playing"}),
+                ("first-frame", {"arrived": True}),
+                ("ping", {}),
+            ):
+                keep(
+                    "POST",
+                    f"/api/playback/sessions/{{session_id}}/{name}",
+                    client.post(f"{base}/{name}", json=payload),
+                    example_path=f"{base}/{name}",
+                )
+            keep("GET", "/api/playback/sessions/{session_id}/stats", client.get(f"{base}/stats"), example_path=f"{base}/stats")
+            keep(
+                "POST",
+                "/api/playback/sessions/{session_id}/failed",
+                client.post(f"{base}/failed", json={"position_ms": 601_000, "reason": "bufferAppendError"}),
+                example_path=f"{base}/failed",
+            )
+            keep(
+                "POST",
+                "/api/playback/sessions/{session_id}/stop",
+                client.post(f"{base}/stop", json={}),
+                example_path=f"{base}/stop",
+            )
+    finally:
+        native_routes.set_service(None)
 
 
 def collect_client_fixtures() -> dict[str, dict[str, Any]]:
@@ -242,6 +368,40 @@ def collect_client_fixtures() -> dict[str, dict[str, Any]]:
                 return_value="machine-1",
             ),
             patch("projectionist.library.playback.fetch_plex_bytes", side_effect=_fake_fetch),
+            patch("projectionist.library.playback.open_plex_stream", side_effect=_fake_stream),
+            patch(
+                "projectionist.library.playback.read_playback_media_info",
+                return_value={
+                    "video": {},
+                    "part_id": "9001",
+                    "audio_tracks": [
+                        {
+                            "id": "101",
+                            "language": "English",
+                            "language_code": "eng",
+                            "channels": 6,
+                            "channel_layout": "5.1",
+                            "codec": "eac3",
+                            "title": "",
+                            "display_title": "English (EAC3 5.1)",
+                            "default": True,
+                            "selected": True,
+                        },
+                        {
+                            "id": "102",
+                            "language": "English",
+                            "language_code": "eng",
+                            "channels": 2,
+                            "channel_layout": "stereo",
+                            "codec": "aac",
+                            "title": "Director Commentary",
+                            "display_title": "English (AAC Stereo)",
+                            "default": False,
+                            "selected": False,
+                        },
+                    ],
+                },
+            ),
             patch("projectionist.library.cached_art.load_cached_art", side_effect=_fake_art),
             patch(
                 "projectionist.web.theater_delight_routes.get_weather_service",
@@ -537,6 +697,24 @@ def collect_client_fixtures() -> dict[str, dict[str, Any]]:
                 example_path=f"/api/library/playback/{session_id}/subtitles",
             )
             keep(
+                "POST",
+                "/api/library/playback/{session_id}/audio",
+                client.post(
+                    f"/api/library/playback/{session_id}/audio",
+                    json={"audio_stream_id": "102", "offset_ms": 1000},
+                ),
+                example_path=f"/api/library/playback/{session_id}/audio",
+            )
+            keep(
+                "POST",
+                "/api/library/playback/{session_id}/quality",
+                client.post(
+                    f"/api/library/playback/{session_id}/quality",
+                    json={"quality": "720p", "offset_ms": 1000},
+                ),
+                example_path=f"/api/library/playback/{session_id}/quality",
+            )
+            keep(
                 "GET",
                 "/api/library/playback/{session_id}/index.m3u8",
                 client.get(f"/api/library/playback/{session_id}/index.m3u8"),
@@ -556,6 +734,29 @@ def collect_client_fixtures() -> dict[str, dict[str, Any]]:
             )
             keep(
                 "POST",
+                "/api/playback/events",
+                client.post(
+                    "/api/playback/events",
+                    json={
+                        "events": [
+                            {
+                                "event_id": "event-0001",
+                                "session_id": session_id,
+                                "client": "appletv",
+                                "profile_id": "profile-a",
+                                "rating_key": "movie-1",
+                                "path": "plex",
+                                "kind": "first_frame",
+                                "at": 1_700_000_000.0,
+                                "value_ms": 1200,
+                                "detail": {},
+                            }
+                        ]
+                    },
+                ),
+            )
+            keep(
+                "POST",
                 "/api/library/playback/{session_id}/stop",
                 client.post(
                     f"/api/library/playback/{session_id}/stop",
@@ -563,6 +764,7 @@ def collect_client_fixtures() -> dict[str, dict[str, Any]]:
                 ),
                 example_path=f"/api/library/playback/{session_id}/stop",
             )
+            _record_native_session(client, keep, data_dir)
             keep("GET", "/api/live-channels/on-now", client.get("/api/live-channels/on-now"))
             keep(
                 "GET",
@@ -574,6 +776,14 @@ def collect_client_fixtures() -> dict[str, dict[str, Any]]:
                 "POST",
                 "/api/live-channels/tune",
                 client.post("/api/live-channels/tune", json={"channel_id": "station-a"}),
+            )
+            keep("GET", "/api/live/sources", client.get("/api/live/sources"))
+            ota_stream = "0" * 16
+            keep(
+                "POST",
+                "/api/live-ota/streams/{stream_id}/leave",
+                client.post(f"/api/live-ota/streams/{ota_stream}/leave", json={"token": "example-token"}),
+                example_path=f"/api/live-ota/streams/{ota_stream}/leave",
             )
             weather_response = client.get("/api/live/weather")
             keep("GET", "/api/live/weather", weather_response)

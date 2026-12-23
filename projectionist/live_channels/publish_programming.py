@@ -89,7 +89,9 @@ def craft_soft_cap_honesty(
         payload["note"] = (
             f"Motif / taste craft samples about {_DEFAULT_FILL_LIMIT}–{_SOFT_FILL_CAP} "
             f"programs (soft cap) — not the full-run {_FULL_RUN_FILL_CAP} used for "
-            f"collection/show stations.{count_bit}"
+            f"collection/show stations.{count_bit} "
+            "Genre and decade both apply when set; a short pool repeats on-theme "
+            "titles or shortens blocks rather than airing off-theme."
         )
     return payload
 
@@ -936,6 +938,16 @@ def collect_programs_for_recipe(
                 break
         return out
 
+    def _search_program_hits(payload: Any) -> List[Mapping[str, Any]]:
+        """Normalize search_programs responses (dict with 'results' or bare list)."""
+        if isinstance(payload, Mapping):
+            raw = payload.get("results") or []
+        elif isinstance(payload, list):
+            raw = payload
+        else:
+            raw = []
+        return [hit for hit in raw if isinstance(hit, Mapping)]
+
     def _resolve_show_uuid_for_key_or_title(*, key: str = "", title: str = "") -> str:
         """Find a Tunarr show uuid from a Plex ratingKey or show title."""
         wanted_key = str(key or "").strip()
@@ -957,9 +969,7 @@ def collect_programs_for_recipe(
             payload = client.search_programs(str(query), limit=20)
         except Exception:  # noqa: BLE001
             return ""
-        for hit in payload.get("results") or []:
-            if not isinstance(hit, Mapping):
-                continue
+        for hit in _search_program_hits(payload):
             hit_type = str(hit.get("type") or "").strip().lower()
             hit_title = str(hit.get("title") or "").strip()
             hit_keys = _extract_plex_rating_keys(hit)
@@ -1127,9 +1137,7 @@ def collect_programs_for_recipe(
                     payload = client.search_programs(wanted, limit=8)
                 except Exception:  # noqa: BLE001
                     payload = {}
-                for hit in payload.get("results") or []:
-                    if not isinstance(hit, Mapping):
-                        continue
+                for hit in _search_program_hits(payload):
                     pid = str(hit.get("uuid") or hit.get("id") or "")
                     catalog_hit = next((p for p in pool if p["id"] == pid), None)
                     if catalog_hit:
@@ -1202,9 +1210,7 @@ def collect_programs_for_recipe(
                 payload = client.search_programs(term, limit=40)
             except Exception:  # noqa: BLE001
                 continue
-            for hit in payload.get("results") or []:
-                if not isinstance(hit, Mapping):
-                    continue
+            for hit in _search_program_hits(payload):
                 # Search hits often omit duration — reuse catalog duration when known.
                 dur = 0
                 try:

@@ -15,6 +15,7 @@ from fastapi import Request
 
 from projectionist.public_url import sanitize_stored_public_base_url
 from projectionist.web.ingress import (
+    is_docker_nat_peer,
     is_tailscale_or_cgnat,
     parse_ip,
     request_is_external,
@@ -96,6 +97,106 @@ def host_is_home(netloc: str) -> bool:
     if is_tailscale_or_cgnat(parsed):
         return True
     return bool(parsed.is_private or parsed.is_loopback or parsed.is_link_local)
+
+
+def is_loopback_host(netloc: str) -> bool:
+    """True for localhost, loopback IPs, unspecified IPs, or the test client host."""
+    name = _hostname(netloc).lower().rstrip(".")
+    if not name or name in {"localhost", "ip6-localhost", "testserver", "testclient"}:
+        return True
+    parsed = parse_ip(name)
+    if parsed is None:
+        return False
+    return bool(parsed.is_loopback or parsed.is_unspecified)
+
+
+def host_is_reachable_lan(netloc: str) -> bool:
+    """True for a home/LAN host that another machine on the LAN (like Plex) can reach.
+
+    Excludes loopback (localhost, 127.0.0.1, ::1), unspecified addresses, and
+    default Docker bridge ranges (172.16.0.0/12).
+    """
+    if not host_is_home(netloc) or is_loopback_host(netloc):
+        return False
+    name = _hostname(netloc).lower().rstrip(".")
+    parsed = parse_ip(name)
+    if parsed is not None and is_docker_nat_peer(parsed):
+        return False
+    return True
+
+
+def normalize_webhook_base_url(raw: str) -> str:
+    """Validate and normalize a webhook base URL (scheme + host[:port], no creds/path)."""
+    text = str(raw or "").strip()
+    if not text:
+        raise ValueError("Webhook base URL is required.")
+    if len(text) > 200:
+        raise ValueError("Webhook base URL is too long.")
+    if any(ch.isspace() for ch in text):
+        raise ValueError("Webhook base URL cannot contain spaces.")
+    parts = urlsplit(text)
+    if parts.scheme.lower() not in {"http", "https"}:
+        raise ValueError("Webhook base URL must start with http:// or https://.")
+    if parts.username or parts.password:
+        raise ValueError("Webhook base URL cannot include credentials.")
+    if parts.query or parts.fragment:
+        raise ValueError("Webhook base URL cannot include a query string or fragment.")
+    host = parts.hostname
+    if not host:
+        raise ValueError("Webhook base URL needs a valid host.")
+    if parts.path.rstrip("/") != "":
+        raise ValueError("Use the base Projectionist address only, without a path.")
+    try:
+        port = parts.port
+    except ValueError as err:
+        raise ValueError("Webhook base URL has an invalid port.") from err
+    display_host = f"[{host}]" if ":" in host else host
+    port_suffix = f":{port}" if port else ""
+    return f"{parts.scheme.lower()}://{display_host}{port_suffix}"
+
+
+def sanitize_stored_webhook_base_url(raw: str) -> str:
+    """Return a normalized stored webhook base URL, or empty string if invalid."""
+    text = str(raw or "").strip()
+    if not text:
+        return ""
+    try:
+        return normalize_webhook_base_url(text)
+    except ValueError:
+        return ""
+
+
+def request_lan_origin(request: Request | None) -> str:
+    """Verified non-loopback LAN origin from the current request, or empty string."""
+    if request is None or not peer_may_publish_home(request):
+        return ""
+    origin = request_origin(request)
+    if not origin or "://" not in origin:
+        return ""
+    host = origin.split("://", 1)[1]
+    if not host_is_reachable_lan(host):
+        return ""
+    remember_home(origin)
+    return origin
+
+
+def suggested_webhook_base_url(settings: Any, request: Request | None = None) -> str:
+    """Best known reachable base URL for Plex webhooks.
+
+    Priority: saved ``webhook_base_url`` > verified LAN origin of this request >
+    previously observed non-loopback LAN origin. Never silently falls back to
+    ``network.public_base_url`` (which may sit behind reverse-proxy auth).
+    """
+    saved = sanitize_stored_webhook_base_url(getattr(settings, "webhook_base_url", ""))
+    if saved:
+        return saved
+    lan = request_lan_origin(request)
+    if lan:
+        return lan
+    home = observed_home()
+    if home and "://" in home and host_is_reachable_lan(home.split("://", 1)[1]):
+        return home
+    return ""
 
 
 def peer_may_publish_home(request: Request) -> bool:

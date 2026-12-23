@@ -139,6 +139,97 @@ class FeedHelperTests(unittest.TestCase):
             self.assertEqual(shows["total"], 3)
             self.assertTrue(all(item["media_type"] == "show" for item in shows["items"]))
 
+    def test_recently_added_includes_tv_episodes_with_24h_burst_classification(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Database(Path(tmp) / "test.db")
+            now = int(time.time())
+            # 1. Existing weekly show: 2 episodes in 30d window, 1 week apart (latest burst = 1 ep)
+            weekly = db.upsert_library_item(
+                {
+                    "rating_key": "show-weekly",
+                    "media_type": "show",
+                    "title": "Only Murders",
+                    "year": 2021,
+                    "added_at": now - 120 * 86400,
+                }
+            )
+            # 2. Existing show with a 3-episode batch drop today (latest burst = 3 eps)
+            batch = db.upsert_library_item(
+                {
+                    "rating_key": "show-batch",
+                    "media_type": "show",
+                    "title": "Poker Face",
+                    "year": 2023,
+                    "added_at": now - 120 * 86400,
+                }
+            )
+            # 3. Brand-new show added today with 2 episodes imported alongside it
+            new_show = db.upsert_library_item(
+                {
+                    "rating_key": "show-new",
+                    "media_type": "show",
+                    "title": "Bosch",
+                    "year": 2014,
+                    "added_at": now - 3600,
+                }
+            )
+            # 4. Newly added movie (interleaved by timestamp)
+            db.upsert_library_item(
+                {
+                    "rating_key": "movie-mid",
+                    "media_type": "movie",
+                    "title": "Mid Movie",
+                    "year": 2026,
+                    "added_at": now - 1800,
+                }
+            )
+            with db.connect() as conn:
+                conn.executemany(
+                    """
+                    INSERT INTO library_episodes
+                        (show_item_id, rating_key, season_number, episode_number, title, added_at)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    [
+                        (weekly, "ep-w1", 6, 2, "Last Week", now - 8 * 86400),
+                        (weekly, "ep-w2", 6, 3, "The Hothouse Flower", now - 600),
+                        (batch, "ep-b1", 1, 6, "Exit Stage Death", now - 2400),
+                        (batch, "ep-b2", 1, 7, "The Future of the Sport", now - 2300),
+                        (batch, "ep-b3", 1, 8, "The Orpheus Syndrome", now - 2200),
+                        (new_show, "ep-n1", 1, 1, "Chapter One", now - 3500),
+                        (new_show, "ep-n2", 1, 2, "Chapter Two", now - 3400),
+                    ],
+                )
+
+            all_feed = feed_recently_added(db, limit=10, days=30)
+            self.assertEqual(
+                [item["title"] for item in all_feed["items"]],
+                ["Only Murders", "Mid Movie", "Poker Face", "Bosch"],
+            )
+            by_title = {item["title"]: item for item in all_feed["items"]}
+
+            # Weekly show: 1 episode in latest 24h burst -> single-episode arrival
+            self.assertEqual(by_title["Only Murders"]["recent_arrival_kind"], "episode")
+            self.assertEqual(by_title["Only Murders"]["episode_rating_key"], "ep-w2")
+            self.assertEqual(by_title["Only Murders"]["episode_label"], "S6E3 · The Hothouse Flower")
+            self.assertEqual(by_title["Only Murders"]["new_episode_count"], 1)
+
+            # Batch drop on existing show -> multi-episode show card
+            self.assertEqual(by_title["Poker Face"]["recent_arrival_kind"], "episodes")
+            self.assertEqual(by_title["Poker Face"]["episode_label"], "3 new episodes")
+            self.assertEqual(by_title["Poker Face"]["new_episode_count"], 3)
+
+            # Brand-new show -> normal show card
+            self.assertEqual(by_title["Bosch"]["recent_arrival_kind"], "show")
+
+            # TV-only tab returns all 3 shows (ordered by latest arrival)
+            tv_feed = feed_recently_added(db, limit=10, days=30, media_type="show")
+            self.assertEqual(tv_feed["total"], 3)
+            self.assertEqual(
+                [item["title"] for item in tv_feed["items"]],
+                ["Only Murders", "Poker Face", "Bosch"],
+            )
+
     def test_recently_added_returns_distinct_rating_keys_for_shared_tmdb(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             db = Database(Path(tmp) / "test.db")
@@ -541,11 +632,40 @@ class FeedHelperTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             db = Database(Path(tmp) / "test.db")
             settings = Settings(plex_url="http://plex.test:32400", plex_token="token")
-            with patch.object(hub_mod, "PlexClient", _FakePlex):
-                payload = hub_mod.build_explore_hub(db, settings, rail_limit=4)
+            own = {"token": "member-token", "source": "plex_token_enc"}
+            with patch("projectionist.connectors.plex.PlexClient", _FakePlex), patch(
+                "projectionist.library.watch_state.resolve_account_token", return_value=own
+            ), patch("projectionist.library.watch_state.member_server_token", return_value="member-server-token"):
+                payload = hub_mod.build_explore_hub(db, settings, user_id="member-a", rail_limit=4)
             self.assertIn("continue_watching", payload["rails"])
             self.assertLessEqual(created["timeout"], hub_mod.HUB_PLEX_TIMEOUT_SECONDS)
             self.assertGreater(created["timeout"], 0)
+
+    def test_member_continue_watching_never_uses_the_server_token(self) -> None:
+        """Plex's shelf only on the member's own Plex account; the server token never."""
+        from projectionist.library import explore_hub as hub_mod
+        from projectionist.library.feeds import member_plex_client
+
+        created: list[str] = []
+
+        class _FakePlex:
+            def __init__(self, _url, token, **_kwargs) -> None:
+                created.append(token)
+
+            def on_deck(self, **_kwargs):
+                return []
+
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Database(Path(tmp) / "test.db")
+            settings = Settings(plex_url="http://plex.test:32400", plex_token="server-token")
+            server = {"token": "server-token", "source": "server_plex_token"}
+            with patch("projectionist.connectors.plex.PlexClient", _FakePlex), patch(
+                "projectionist.library.watch_state.resolve_account_token", return_value=server
+            ):
+                self.assertIsNone(member_plex_client(db, settings, "member-a"))
+                hub_mod.build_explore_hub(db, settings, user_id="member-a", rail_limit=4)
+                self.assertIsNone(member_plex_client(db, settings, None))
+            self.assertNotIn("server-token", created)
 
     def test_hub_survives_legacy_db_missing_episode_added_at(self) -> None:
         """Prod footgun: migration 10 ran before 1.37.11 stuffed added_at into phase4."""
@@ -775,9 +895,16 @@ class FeedHelperTests(unittest.TestCase):
                     "last_viewed_at": now,
                 }
             )
-            payload = feed_continue_watching(db, limit=12)
+            # Progress is the member's own; the shared view_offset_ms above is never read.
+            from projectionist.library.member_progress import record_progress
+
+            self.assertEqual(feed_continue_watching(db, user_id="member-a", limit=12)["items"], [])
+            record_progress(db, "member-a", "cw-movie", 1_200_000, 6_000_000)
+            record_progress(db, "member-a", "done-movie", 5_900_000, 6_000_000)
+            payload = feed_continue_watching(db, user_id="member-a", limit=12)
+            self.assertEqual(feed_continue_watching(db, user_id="member-b", limit=12)["items"], [])
             self.assertEqual(payload["feed"], "continue-watching")
-            self.assertEqual(payload["source"], "local")
+            self.assertEqual(payload["source"], "member")
             self.assertEqual(len(payload["items"]), 1)
             self.assertEqual(payload["items"][0]["title"], "Half Watched")
             self.assertEqual(payload["items"][0]["card_kind"], "continue_watching")
@@ -834,8 +961,9 @@ class FeedHelperTests(unittest.TestCase):
                         ),
                     ]
 
-            payload = feed_continue_watching(db, limit=12, plex_client=FakePlex())
-            self.assertEqual(payload["source"], "plex_on_deck")
+            # FakePlex stands for the member's own Plex account.
+            payload = feed_continue_watching(db, user_id="member-a", limit=12, plex_client=FakePlex())
+            self.assertEqual(payload["source"], "member_and_plex_account")
             self.assertEqual(len(payload["items"]), 2)
             self.assertEqual(payload["items"][0]["title"], "The Wire")
             self.assertEqual(payload["items"][0]["play_rating_key"], "ep-9")
@@ -881,15 +1009,16 @@ class FeedHelperTests(unittest.TestCase):
                     seen["limit"] = limit
                     return deck[:limit]
 
-            short = feed_continue_watching(db, limit=12, plex_client=FakePlex())
+            short = feed_continue_watching(db, user_id="member-a", limit=12, plex_client=FakePlex())
             self.assertEqual(len(short["items"]), 12)
 
             payload = feed_continue_watching(
                 db,
+                user_id="member-a",
                 limit=EXPLORE_RAIL_LIMIT,
                 plex_client=FakePlex(),
             )
-            self.assertEqual(payload["source"], "plex_on_deck")
+            self.assertEqual(payload["source"], "member_and_plex_account")
             self.assertEqual(seen["limit"], EXPLORE_RAIL_LIMIT)
             self.assertGreater(seen["limit"], 12)
             self.assertEqual(len(payload["items"]), 20)
@@ -906,8 +1035,8 @@ class FeedHelperTests(unittest.TestCase):
             from projectionist.library import explore_hub as hub_mod
 
             settings = Settings(plex_url="http://plex.test:32400", plex_token="token")
-            with patch.object(hub_mod, "PlexClient", _HubPlex):
-                hub = build_explore_hub(db, settings)
+            with patch.object(hub_mod, "member_plex_client", lambda *_a, **_k: _HubPlex()):
+                hub = build_explore_hub(db, settings, user_id="member-a")
             self.assertNotIn("tonight_table", hub["rails"])
             self.assertEqual(list(hub["rails"])[-1], "afterglow")
             self.assertEqual(hub["rail_limit"], EXPLORE_RAIL_LIMIT)

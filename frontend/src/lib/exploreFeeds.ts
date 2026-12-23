@@ -62,7 +62,91 @@ export const EXPLORE_SECTIONS: Record<string, any> = {
     /** Server feed order (release/first-air date DESC). */
     defaultSortLabel: "Release date",
   },
+  /*
+   * The Explore rails' "See all" pages. These feeds take only a
+   * limit, so the page loads up to UNPAGED_FEED_MAX and pages on the client.
+   */
+  "continue-watching": {
+    id: "continue-watching",
+    title: "Continue watching",
+    subtitle: "Pick up where you left off",
+    supportsMediaType: false,
+    feed: "continue-watching",
+    unpaged: true,
+    defaultSortLabel: "Last watched",
+  },
+  "for-you": {
+    id: "for-you",
+    title: "For you",
+    subtitle: "Picked from what you've watched",
+    supportsMediaType: false,
+    feed: "for-you",
+    unpaged: true,
+    defaultSortLabel: "Best match",
+  },
+  unfinished: {
+    id: "unfinished",
+    title: "Unfinished",
+    subtitle: "Started, then set aside",
+    supportsMediaType: false,
+    feed: "unfinished",
+    unpaged: true,
+    defaultSortLabel: "Last watched",
+  },
+  "revisit-these": {
+    id: "revisit-these",
+    title: "Revisit these",
+    subtitle: "Shows you left partway through",
+    supportsMediaType: false,
+    feed: "revisit-these",
+    unpaged: true,
+    defaultSortLabel: "Default",
+  },
+  "on-this-day": {
+    id: "on-this-day",
+    title: "On this day",
+    subtitle: "Released on today's date",
+    supportsMediaType: false,
+    feed: "on-this-day",
+    unpaged: true,
+    defaultSortLabel: "Default",
+  },
+  afterglow: {
+    id: "afterglow",
+    title: "Afterglow",
+    subtitle: "Companions to what you watched recently",
+    supportsMediaType: false,
+    feed: "afterglow",
+    unpaged: true,
+    defaultSortLabel: "Default",
+  },
 };
+
+/** The most a "See all" page loads from a feed that takes only a limit. */
+export const UNPAGED_FEED_MAX = 60;
+
+/**
+ * One page of a feed that was loaded whole. Filters and sorting apply to every
+ * title first, so the total and the page count describe what is shown.
+ */
+export function pageLoadedFeed(items: LibraryItem[], { limit, offset }: { limit: number; offset: number }) {
+  const lastStart = Math.max(0, Math.ceil(items.length / limit) - 1) * limit;
+  const start = Math.min(Math.max(0, offset), lastStart);
+  const page = items.slice(start, start + limit);
+  return {
+    items: page,
+    total: items.length,
+    offset: start,
+    limit,
+    has_more: start + page.length < items.length,
+  };
+}
+
+/** Movies are movies; shows, seasons and episodes are all TV. */
+export function matchesExploreMediaType(item: LibraryItem | null | undefined, mediaType: string | null) {
+  if (!mediaType) return true;
+  return (String(item?.media_type || "").toLowerCase() === "movie") === (mediaType === "movie");
+}
 
 export function getExploreSectionConfig(sectionId: JsParam) {
   const key = String(sectionId || "").trim();

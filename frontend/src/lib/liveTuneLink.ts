@@ -4,12 +4,15 @@ import { liveWatchHref } from "./liveChannels.js";
 import type {JsonObject, JsParam} from "../api/types";
 
 /**
- * @param {string} channelId
- * @param {{ origin?: string, popout?: boolean }} [options]
- * @returns {string}
+ * Front-door watch URL for Share / QR — always `/live/watch?channel=<id>`,
+ * never a session token. `popout` is accepted for back-compat but ignored.
  */
-export function liveTuneAbsoluteUrl(channelId: string, { origin = "", popout = false }: JsParam = {}) {
-  const path = liveWatchHref(channelId, { popout });
+export function liveTuneAbsoluteUrl(
+  channelId: string,
+  { origin = "", popout: _popout = true }: JsParam = {},
+) {
+  void _popout;
+  const path = liveWatchHref(channelId, { popout: true });
   const base = String(origin || (typeof window !== "undefined" ? window.location.origin : "")).replace(
     /\/$/,
     "",

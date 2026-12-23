@@ -11,7 +11,7 @@ Living pen-test brief for operators on the current Projectionist product surface
 | Setup connection tests, chat, jobs, sync, *arr confirm tokens | Supply-chain / dependency CVE hunting |
 | Plex webhook ingress | Isolating several households on one server |
 | Dual-mode MCP + library privacy sanitizers | |
-| Default Docker / Unraid packaging assumptions (non-root `curatorx`) | |
+| Default Docker / Unraid packaging assumptions (non-root `projectionist`, UID/GID 1000) | |
 
 **Trust assumption:** TLS encrypts the pipe; it does not replace household auth. Fresh installs start in **SETUP_MODE** (cinematic wizard only). After the wizard commits, **ACTIVE_MODE** is permanent: unauthenticated callers get the exhaustive public handshake below — not library browse, not guest tour, not self-serve signup. Single-owner anonymous admin remains LAN-only and is blocked by the **WAN interlock** when the visible client IP is public. `ipaddress.is_private` is not proof of LAN (Docker `172.16.0.0/12` is RFC1918) and is not proof of WAN (RFC 6598 `100.64.0.0/10` Tailscale/CGNAT).
 
@@ -47,13 +47,13 @@ There is **no** `/api/auth/` prefix leak. Ingress matches **explicit method+path
 |--------|------|--------|
 | `GET` | `/api/health` | Liveness |
 | `GET` | `/api/features` | Stripped flags (no guest/tour). Also `api_contract` and `capabilities` — names and numbers only, no household secrets |
+| `GET` | `/api/curators` | Static built-in curator presets for invite onboarding (no database read, no household or member data). Rate limited |
 | `POST` | `/api/access-requests` | Queue only; **3 / IP / hour**; honeypot below |
-| `GET` | `/api/invites/validate` | HMAC-verified token; fail closed. Returns the inviter’s display name, role, expiry, Youth flag, and allowed methods — not another member’s email |
+| `GET` | `/api/invites/validate` | HMAC-verified token; fail closed. Returns the inviter’s display name, role, expiry, Youth flag, allowed methods, assigned curator, and Youth rating ceiling — not another member’s email |
 | `POST` | `/api/invites/redeem/local` | Local fallback on the same invite. A `client` object returns a device credential instead of a cookie |
 | `POST` | `/api/auth/local/login` | Existing local users only. A `client` object returns a device credential instead of a cookie |
 | `POST` | `/api/auth/plex/pin` | Start PIN. Browser gets a nonce cookie. A `client` object gets `pin_nonce` in the body and no cookie |
 | `GET` | `/api/auth/plex/pin/{id}` | Default poll (login/join) completes the household session (cookie + user) even with a leftover cookie. Native callers send `X-Projectionist-Pin-Nonce` and receive a device credential once. `?peek=1` (Link Plex / ProfilePage) never binds; bind is `POST /api/auth/plex/link`. New Plex identity without invite → **403** |
-| `POST` | `/api/auth/plex` | Existing Plex users; new identity without invite → **403** join-link copy. A `client` object returns a device credential instead of a cookie |
 | `GET` | `/api/auth/oidc/authorize` | If OIDC enabled. Browser start |
 | `POST` | `/api/auth/oidc/authorize` | If OIDC enabled. Native start: PKCE S256, `client` required. The provider redirect stays the configured server callback |
 | `GET` | `/api/auth/oidc/callback` | If OIDC enabled. Native state answers 302 to `projectionist://auth/callback` with a single-use code, never the credential |
@@ -64,7 +64,10 @@ There is **no** `/api/auth/` prefix leak. Ingress matches **explicit method+path
 | `POST` | `/api/devices/pair/issue` | Apple TV sign-in code. Short code, expiry, pending id. No library data, no device credential. Rate limited |
 | `POST` | `/api/devices/pair/rotate` | New code for a pending id. The previous code dies. Unknown or already claimed: tell the TV to issue again |
 | `GET` | `/api/devices/pair/pending/{id}` | Pattern match, like the Plex PIN poll. Pending, or the device credential **once** after claim. Not a library read |
+| `POST` | `/api/auth/device-code` | Browser code sign-in. Short 6-character code (5-minute TTL) plus a 192-bit poll token. No session or account data. Rate limited |
+| `GET` | `/api/auth/device-code/{poll_token}` | Pattern match. Pending, or sets the browser session cookie **once** after a signed-in member approves the code at `/link`. Unknown, expired, or spent tokens all answer 410 |
 | `GET` | `/api/playback/sessions/{id}/{token}/…` | Pattern match. The token in the path is the credential for that session's playlist and segments. Opening the session, progress, and stop still need a member credential. A missing or wrong token is **404**, not a library listing |
+| `GET` | `/api/live-ota/streams/{stream}/{token}/…` | Pattern match (`LIVE_OTA_STREAM_MEDIA_PATH`). Per-viewer path token for Live Antenna playlists and segments; tuning and leaving still need a signed-in member session |
 
 Not public: `GET /api/auth/me`, `POST /api/auth/local/register`, `GET /api/guest/tour` (404), whole `/api/auth/` prefix, setup wizard endpoints after ACTIVE_MODE (404). `/api/webhooks/*` stays **secret-gated** (S8). `/mcp` stays **API-key-gated** — do not publish MCP on the WAN hostname.
 
@@ -117,7 +120,7 @@ See [MCP.md](MCP.md) and [PRIVACY.md](PRIVACY.md).
 | **S10** | Medium | Seerr path could skip confirmation. | Tool args submit Seerr requests immediately. | **Mitigated** | Seerr tool path always returns a confirmation token. |
 | **S11** | Medium | Settings JSON stores API keys in plaintext under `/config`. | Read volume / backup / host filesystem → fleet credentials. | **Mitigated** | File mode `0600` on every save. **H4 Hybrid:** UI-persisted secrets are encrypted at rest (`PROJECTIONIST_SECRETS_KEY` or material derived from the session secret); env-supplied secrets still win and are not written back as plaintext. Back up the secrets key with `/config` (see [Rotating secrets & keys](#rotating-secrets--keys) and [DOCKER.md](DOCKER.md) backups). |
 | **S12** | Low | Docs understated multi-user API enforcement. | Operators misread network-peer risk. | **Mitigated** | Docs + middleware aligned for multi-user. |
-| **S13** | Low | Final Docker image runs as root (no `USER`). | Container breakout has root inside the image. | **Mitigated** | Entrypoint script auto-chowns `/config` to `curatorx` (UID/GID 1000) and drops privileges via `gosu`. Compatible with existing root-owned volumes and Kubernetes `runAsUser`. |
+| **S13** | Low | Final Docker image runs as root (no `USER`). | Container breakout has root inside the image. | **Mitigated** | Entrypoint script auto-chowns `/config` to `projectionist` (UID/GID 1000) and drops privileges via `gosu`. Compatible with existing root-owned volumes and Kubernetes `runAsUser`. |
 | **S14** | High | Rate limiter trusted `X-Forwarded-For` on direct LAN binds. | Rotate spoofed IPs to bypass auth throttles / PIN brute force. | **Mitigated** | The rate-limit key never uses the first `X-Forwarded-For` hop. `CF-Connecting-IP` is used only when the direct peer is on the trusted-proxy list (SEC-017). `PROJECTIONIST_TRUST_PROXY_HEADERS` still gates `Secure` cookies and forwarded protocol, not the rate-limit key. |
 | **S15** | Medium | FastAPI served `/docs` and `/openapi.json` without auth. | Map mutate endpoints and auth deps from the LAN. | **Mitigated** | Docs disabled by default; set `PROJECTIONIST_EXPOSE_OPENAPI=1` for local development only. |
 | **P1** | High | Library payloads emitted live `X-Plex-Token` in thumbs. | Privacy MCP / member browse exfiltrates server token. | **Mitigated** | Sanitizer allowlists `image.tmdb.org` only. |
@@ -146,7 +149,7 @@ See [MCP.md](MCP.md) and [PRIVACY.md](PRIVACY.md).
 7. Restrict who can mount/read the `/config` volume (encrypted secrets + session secret + recovery-key hash).
 8. Keep **`PROJECTIONIST_EXPOSE_OPENAPI` unset** in production.
 9. After ACTIVE_MODE, setup endpoints **404**. Recovery is owner login + Admin, or `PROJECTIONIST_OWNER_USERNAME` + `PROJECTIONIST_OWNER_PASSWORD` and a restart (the username must match the existing owner) — not the wizard. See [Owner recovery](HELP.md#owner-recovery).
-10. Automat LAN hosts and QA vs prod: [ops/AUTOMAT.md](ops/AUTOMAT.md).
+10. Production LAN hosts and QA vs prod: [ops/HOST.md](ops/HOST.md).
 
 ## Rotating secrets & keys
 
@@ -164,7 +167,7 @@ Every credential Projectionist holds lives in one of two places: your **`setting
 
 ### Update in the UI (recommended)
 
-Sign in as the **owner**, open **Settings**, paste the new value into the matching field (LLM API key, Plex token, Radarr/Sonarr/TMDB keys, webhook secret…), and **Save**. Saving rewrites `settings.json` (encrypted fields) and re-applies `0600` automatically.
+Sign in as the **owner**, open **Admin → Connections** (or **Admin → Advanced** for MCP keys), paste the new value into the matching field (LLM API key, Plex token, Radarr/Sonarr/TMDB keys, webhook secret…), and **Save**. Saving rewrites `settings.json` (encrypted fields) and re-applies `0600` automatically.
 
 ### Update by editing the file (headless / scripted)
 
@@ -188,12 +191,12 @@ If your platform doesn't support POSIX permissions (some network mounts), the `0
 
 | Secret | Field / var | Rotate at the source by… | Then update in Projectionist |
 |--------|-------------|--------------------------|-------------------------|
-| **LLM API key** | `llm_api_key` | Revoking the key in your LLM vendor's console and minting a new one | Settings → save (or edit file + restart) |
-| **Plex token** | `plex_token` | Signing out other sessions / re-linking Plex to force a fresh token | Settings → save |
-| ***arr keys** | `radarr_api_key`, `sonarr_api_key` | Regenerating the API key in Radarr/Sonarr **Settings → General** | Settings → save |
-| **Metadata keys** | `tmdb_api_key`, `tvdb_api_key`, `omdb_api_key`, `fanart_api_key` | Regenerating the key in each provider's developer dashboard | Settings → save |
-| **Webhook secret** | `webhook_secret` / `PROJECTIONIST_WEBHOOK_SECRET` | Choosing a new random value (`openssl rand -hex 24`) | Settings → save or env, then update the Plex webhook URL to match |
-| **MCP keys** | `PROJECTIONIST_MCP_API_KEY`, `PROJECTIONIST_MCP_FULL_API_KEY` (env) | Choosing new random values (privacy and full keys **must differ**) | Update the env vars / Compose and restart |
+| **LLM API key** | `llm_api_key` | Revoking the key in your LLM vendor's console and minting a new one | Admin → Connections → Save (or edit file + restart) |
+| **Plex token** | `plex_token` | Signing out other sessions / re-linking Plex to force a fresh token | Admin → Connections → Save |
+| ***arr keys** | `radarr_api_key`, `sonarr_api_key` | Regenerating the API key in Radarr/Sonarr **Settings → General** | Admin → Connections → Save |
+| **Metadata keys** | `tmdb_api_key`, `tvdb_api_key`, `omdb_api_key`, `fanart_api_key` | Regenerating the key in each provider's developer dashboard | Admin → Connections → Save |
+| **Webhook secret** | `webhook_secret` / `PROJECTIONIST_WEBHOOK_SECRET` | Choosing a new random value (`openssl rand -hex 24`) | Admin → Libraries / Connections → Save or env, then update the Plex webhook URL to match |
+| **MCP keys** | `PROJECTIONIST_MCP_API_KEY`, `PROJECTIONIST_MCP_FULL_API_KEY` (env) | Choosing new random values (privacy and full keys **must differ**) | Admin → Advanced (or update env vars / Compose and restart) |
 | **Secrets key** | `PROJECTIONIST_SECRETS_KEY` (env) | Generating a long random value (`openssl rand -base64 48`) | Set env and restart — **note:** rotating without re-saving settings leaves old ciphertext undecryptable |
 | **Session secret** | `PROJECTIONIST_SESSION_SECRET` (env) or `session_secret` file | Generating a long random value (`openssl rand -base64 48`) | Set the env var (or delete the file to auto-regenerate) and restart — **note:** rotating this invalidates every signed-in session |
 
@@ -201,7 +204,7 @@ If your platform doesn't support POSIX permissions (some network mounts), the `0
 
 ## Roadmap items
 
-Public front door (accepted 2026-11-24). The household sign-in is the login on the public hostname. These items close the gaps that login has to stand on. SEC-017 through SEC-022 are the gate: they have to be on production and checked before anyone removes the extra login in front of the hostname. That removal is a separate decision. Nothing here publishes a new image.
+Public front door (accepted 2026-11-24). The household sign-in is the login on the public hostname. SEC-017 through SEC-022 are the gate those logins stand on. Checked 2026-11-26: SEC-017 through SEC-027 are on main, including trusted `CF-Connecting-IP` (SEC-017). These gates stay. They are the community baseline and defense in depth. Cloudflare Access on the public hostname stays on permanently. There is no item that turns Access off. Nothing here publishes a new image or applies an edge change.
 
 How the rate-limit address works today:
 
@@ -224,7 +227,50 @@ The same list can live in `{DATA_DIR}/settings.json` under `network.trusted_prox
 | SEC-024 | Keep MCP on the LAN unless the owner says otherwise | The tool endpoint is not part of the public sign-in surface. | An external request (SEC-020) to `/mcp` is refused unless the owner turns on remote MCP. Failed MCP authentication is logged. | SEC-020 | done |
 | SEC-025 | Notice a new sign-in | The owner and the account holder hear about a new device or browser. | A new device or browser signing in to any account writes an inbox letter for the owner and, when an email is set, for the account holder. Push stays the existing content-free path (NAT-006) and is not sent by this item. The owner can revoke the device from Settings → Devices. | NAT-005 | done |
 | SEC-026 | Review the public handshake | The routes that answer before sign-in are listed, and each token is hard to guess. | Every `PUBLIC_HANDSHAKE_EXACT` entry and the path-token patterns (engine media, PIN poll, pair pending) are checked for at least 128 bits of token entropy, a TTL, and a rate limit. No response reveals whether an account exists. The findings are written in this file. | SEC-017, SEC-018 | done |
-| SEC-027 | Give engine media tokens a lifetime | A playlist URL stops working when the film stops, and when nobody has been watching. | The path token is refused when the session has ended. It also expires 6 hours after the last time playback moved: a media playlist or segment request, or a playhead that changed. The same token stays in the URL. | SEC-026 | done |
+| SEC-027 | Give engine media tokens a lifetime | A playlist URL stops working when the film stops, and when nobody has been watching. | The path token is refused when the session has ended. It also expires 6 hours after the last time playback moved: a media playlist or segment request, or a playhead that changed. The same token stays in the URL. On main (pull request 333, `4c6a21ed`). | SEC-026 | done |
+| SEC-028 | Remove the Plex-token sign-in | A pasted Plex token is not a Projectionist login. | The Plex-token field is gone from every sign-in surface, and `auth_plex_token` is gone. A test refuses that route. | — | done |
+| SEC-029 | Keep linked accounts on the person | Plex, and later Jellyfin and Seerr, say what you can play. They do not say who you are. | A migration stores the Plex server user id, and the plex.tv account id when it is known, on the person. The Seerr user id moves to that same record. Revoking the link deletes the stored token. Watchlist sync and personal Plex watch state say so when no token is connected. History, Explore, Chat, and Projectionist's own Continue Watching keep working from the owner-side link. | SEC-028 | accepted |
+| SEC-030 | Invite by media-server user, then three steps | The owner attaches the library identity. The invitee never signs in to Plex to join. | Creating an invite picks a Plex Home or shared user from the owner's token, plus the role and the Youth profile. Redeeming it is three steps: a Projectionist sign-in, the links the owner made with an optional Connect Plex, and a done step. Jellyfin users wait on ENG-010. | SEC-029 | accepted |
+| SEC-031 | Build passkeys and TOTP into an isolated module | The household can sign in without a companion container, and an owner still cannot use a password alone. | Passkeys use `py_webauthn`. TOTP uses `pyotp`. Both live in an isolated identity module. An owner or admin enrolls a passkey, or a password plus TOTP, and receives recovery codes once. A plain password is never enough for those roles. Generic OIDC stays. There is no Pocket ID container and no separate identity hostname. | SEC-030, SEC-036 | accepted |
+| SEC-032 | Make Plex sign-in an owner option, off by default | Households that want Plex on the login page can turn it on. Everyone else never sees it. | With the option off, no login surface mentions Plex. With it on, Plex sign-in still ends in a Projectionist account, and the Plex identity is a linked account. | SEC-031 | accepted |
+| SEC-033 | Ask existing members to add another method | People who signed in with Plex keep working, and then gain a passkey or a password. | The next sign-in offers a passkey or a password, with a skippable reminder and an owner-set deadline. The old Plex identity becomes a linked account and keeps its token if there was one. The owner can turn Plex sign-in off only after their own account has a passkey or a password plus TOTP. | SEC-031, SEC-032 | accepted |
+| SEC-034 | List only the methods the household turned on | The login page does not advertise a method the owner disabled. | The login page and a session-less `GET /api/features` list only enabled methods. With Plex sign-in off, that list has no Plex wording. | SEC-022, SEC-032 | accepted |
+| SEC-035 | Harden the container and maintain the Unraid template | A compromised app must not be root on the host, and the community template must match the repo. | No shipped template or compose file mounts the Docker socket, and CI fails if one appears. QA and maintainer tooling stay out of the core image. Library mounts are read-only unless the owner opts in to Investigate Apply. The runtime drops privileges. Port 8791 is LAN-only or removed, and it is never on the tunnel. `unraid/projectionist.xml` matches `docker-compose.unraid.yml`, and `docs/UNRAID.md` explains the safe defaults. Production adopts that template with the IP move, inside the written change plan, after the current run config is captured. This item does not turn Access off, and this lane does not adopt the template on the host. | SEC-017 | in progress |
+| SEC-036 | Split the front door from the app door | People keep the household's gate. Apps use a credential-only door that AVPlayer can call. | `:8788` stays the web app. `:8789` serves tagged bearer routes, media tokens, and Apple TV pairing only. Cookies are ignored and none are set. A test checks that every route there is tagged and bearer-only, and that every untagged route is 404. HTTPS is required off the LAN. Signed-in features publish `home`, `away`, and `app_away`. Settings → Devices can show a one-time pairing token in a QR code. The server advertises `_projectionist._tcp` with a name and a fingerprint and no secret. Admin shows an exposure card. `docs/REMOTE-ACCESS.md` covers Tailscale, Cloudflare Tunnel plus Access, a reverse proxy with forward-auth, and port forwarding. | SEC-035 | accepted |
+| SEC-037 | Fail CI on secrets, high advisories, and a Docker socket | A pull request should catch a leaked secret, a high advisory, and a socket mount before it merges. | CI runs gitleaks, semgrep or CodeQL, pip-audit, and npm audit, and fails on high. Trivy on a release image fails on a critical issue that has a fix. CI also fails if a Docker socket is present. | SEC-035 | done |
+| SEC-038 | Generate an authorization matrix | Every route has a test for anonymous, guest, Youth, member, another member, and owner, including another member's ids. | The matrix runs in TestClient and in the household end-to-end spec. | NAT-003 | done |
+| SEC-039 | Add the checklist cases that the library can carry | Hostile titles, subtitles, and plot text must not run, and a forged proxy header must not be trusted. | Lab or QA cases cover stored XSS in metadata and subtitle cues, prompt injection through library data, token URLs, forged `CF-Connecting-IP` from a non-connector, DNS-rebinding SSRF, and resource abuse. Resource abuse stays in the lab or on QA. | SEC-017, SEC-027 | done |
+| SEC-040 | Write the attacker-box skeleton and the rules of engagement | The outside path can be tested later without pointing tools at production today. | `PROTOCOL.md` and the harness README name the lab, QA, and a future staging edge. No secrets are committed. The workflow does not run until the staging edge exists and the person approves it. Production stays passive-only, and this item does not start that either. | — | done |
+| SEC-041 | Test the app door once it exists | An open app door should answer 401 or 404, and it should refuse a cookie. | Unauthenticated routes on the app door are 401 or 404. The path allow-list holds in the app. Cookie auth is refused. Media tokens and pairing routes behave as SEC-036 specifies. | SEC-036 | accepted |
+| SEC-042 | Test the passkey ceremony after the module lands | A wrong origin, a replayed assertion, or a rolled-back counter must fail. | Ceremony tests start only after SEC-031 has merged. | SEC-031 | accepted |
+
+### Identity, two doors, and the pentest (2026-11-26)
+
+**Order.** Container hardening (SEC-035) comes before the app door. Identity items 1–3 are SEC-028, SEC-029, and SEC-030. The app door (SEC-036) comes after hardening and before built-in passkeys. SEC-031 then adds passkeys with `py_webauthn` and TOTP with `pyotp` in an isolated module, with owner and admin enforcement. SEC-032, SEC-033, and SEC-034 follow, one pull request at a time. Each identity pull request waits for an explicit approval comment before it merges.
+
+**Client contract.** *Proposed:* anonymous `GET /api/features` grows no new household facts. It lists only enabled sign-in methods. *Proposed* capability names, shipped at 1 when the item lands and absent until then: `passkeys`, `linked_accounts`, and `app_door`. Signed-in features add `addresses.app_away` beside `home` and `away`. Native clients still finish in the system web sheet and receive a device credential (NAT-002). The platform handoffs are in `docs/roadmap/outbox/`. This file does not specify a client screen.
+
+**Honest limits.** *Proposed:* the app door listens by default, and the exposure card says when it is on. *Proposed:* port 8791 stays LAN-only until the person says to remove it, and it is never put on the tunnel. *Proposed:* the Unraid template's Community Applications default is PUID/PGID 99:100, and the maintainer host keeps uid 1000 when it adopts the template. Generic OIDC stays. A Pocket ID companion is not built.
+
+**Privacy.** A linked-account token is a household secret. Revoking the link deletes it. Passkeys and TOTP secrets stay on the household server. The app-door advertisement carries a name and a fingerprint, not a secret. The pairing token is single-use and short-lived.
+
+### Gate status, checked 2026-11-26
+
+Read against `origin/main` at `d410cccb`. Every front-door gate is already in that tree. Nothing in this check was missing, so this pass does not add a second implementation. These gates stay. They are the community baseline and defense in depth for any exposed install. Cloudflare Access stays on `<public-hostname>`. This table is not a step toward turning Access off.
+
+| Drop item | What it is | Where it lives | Status |
+|-----------|------------|----------------|--------|
+| 1 | `CF-Connecting-IP` is the rate-limit key only when the socket peer is on the trusted-proxy list. The first `X-Forwarded-For` hop is never the key. | `projectionist/web/rate_limit.py` (`client_ip`), `tests/test_rate_limit.py` | Present (SEC-017) |
+| 2 | Ten failed sign-ins for one username, or ten failed redeems for one invite, lock for 15 minutes and then double, up to 24 hours. The error does not say whether the account exists. A new lock is an audit row the owner reads in Admin → Health and Logs. | `projectionist/web/account_throttle.py`, `projectionist/web/auth.py`, `tests/test_account_throttle.py` | Present (SEC-018) |
+| 3 | An owner or admin password needs a sign-in code. Members may keep a password. A new password is refused when it is too short or on the bundled common-password list. | `projectionist/web/auth.py`, `projectionist/web/totp.py`, `tests/test_owner_totp.py` | Present (SEC-019) |
+| 4 | `cf-ray` or `cf-connecting-ip` from a trusted connector is outside the house. A public base URL keeps household login on, and an external request cannot re-enter setup. | `projectionist/web/ingress.py`, `tests/test_tunnel_external.py`, `tests/test_ingress.py` | Present (SEC-020) |
+| 5 | Art, playlists, segments, subtitles, avatars, and every `/api/` response are private. Content-addressed static files stay public. | `projectionist/web/private_cache.py`, `tests/test_private_cache.py` | Present (SEC-021) |
+| 6 | A signed-out `GET /api/features` is the sign-in card: capability flags and sign-in methods, without home or away addresses, library facts, or the server version. | `projectionist/web/auth.py`, `tests/test_anonymous_features.py` | Present (SEC-022) |
+| 7 | A cookie write whose `Origin` or `Referer` is not this household is rejected. A bearer client is exempt. | `projectionist/web/origin_check.py`, `tests/test_cookie_origin.py` | Present (SEC-023) |
+| 8 | `/mcp` from outside the house is refused unless the owner turns on remote MCP. A failed MCP sign-in is logged. | `projectionist/web/ingress.py`, `tests/test_mcp_remote.py` | Present (SEC-024) |
+| 9 | A new device or browser writes an inbox letter for the owner and, when an email is set, for the account holder. The owner revokes the device from Settings → Devices. | `projectionist/web/sign_in_notice.py`, `tests/test_sign_in_notice.py` | Present (SEC-025) |
+| 10 | The public handshake review records entropy, lifetime, and rate limits. The typed TV code stays 40 bits and 5 minutes. | This file, `tests/test_api_authz.py` | Present (SEC-026) |
+| Media token | An engine media token stops working when the session ends, and 6 hours after playback last moved. A playlist, a segment, or a moved playhead renews it. | `projectionist/engine/session.py`, `tests/test_engine_session.py` | Present (SEC-027) |
 
 ### Public handshake review (SEC-026)
 

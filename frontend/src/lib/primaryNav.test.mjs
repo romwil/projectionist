@@ -11,21 +11,22 @@ import {
   buildPrimaryBottomNavItems,
   buildPrimaryDrawerItems,
   buildPrimaryNavItems,
+  buildShellNav,
   isPrimaryNavActive,
   primaryNavVisibleIds,
   shouldHidePrimaryBottomNav,
 } from "./primaryNav.ts";
 
 describe("primaryNav", () => {
-  it("orders peers Search → Chat → Explore → Live → Inbox → Admin → Settings", () => {
+  it("orders tabs Explore → Live → Library → Search, then Ask, the bell, and the account rows", () => {
     assert.deepEqual(
       PRIMARY_NAV_ITEMS.map((item) => item.id),
-      ["search", "chat", "explore", "live", "inbox", "admin", "settings"],
+      ["explore", "live", "library", "search", "chat", "inbox", "settings", "admin"],
     );
     const owner = buildPrimaryNavItems({ role: "owner", isOwner: true });
     assert.deepEqual(
       owner.map((item) => item.id),
-      ["search", "chat", "explore", "inbox", "admin", "settings"],
+      ["explore", "library", "search", "chat", "inbox", "settings", "admin"],
     );
     const withLive = buildPrimaryNavItems({
       role: "owner",
@@ -34,15 +35,44 @@ describe("primaryNav", () => {
     });
     assert.deepEqual(
       withLive.map((item) => item.id),
-      ["search", "chat", "explore", "live", "inbox", "admin", "settings"],
+      ["explore", "live", "library", "search", "chat", "inbox", "settings", "admin"],
     );
-    assert.equal(owner.at(-2).id, "admin");
-    assert.equal(owner.at(-1).id, "settings");
+  });
+
+  it("sorts the peers into the shell's slots", () => {
+    const shell = buildShellNav({ role: "owner", isOwner: true, liveChannelsReady: true });
+    assert.deepEqual(
+      shell.tabs.map((item) => item.id),
+      ["explore", "live", "library", "search"],
+    );
+    assert.deepEqual(
+      shell.tabs.map((item) => item.label),
+      ["Explore", "Live", "Library", "Search"],
+    );
+    assert.equal(shell.action?.id, "chat");
+    assert.equal(shell.action?.label, "Ask the curator");
+    assert.equal(shell.action?.shortLabel, "Ask");
+    assert.equal(shell.action?.icon, "auto_awesome");
+    assert.equal(shell.action?.testId, "topbar-ask-link");
+    assert.equal(shell.inbox?.testId, "topbar-inbox-button");
+    assert.deepEqual(
+      shell.account.map((item) => [item.id, item.testId]),
+      [
+        ["settings", "account-menu-settings"],
+        ["admin", "account-menu-admin"],
+      ],
+    );
+    assert.equal(shell.tabs.find((item) => item.id === "library")?.testId, "topbar-library-link");
+  });
+
+  it("hides Live from the tabs when there are no channels", () => {
+    const shell = buildShellNav({ role: "member", liveChannelsReady: false });
+    assert.equal(shell.tabs.some((item) => item.id === "live"), false);
   });
 
   it("hides Admin for members (BD-2: no My Journey peer)", () => {
     const ids = primaryNavVisibleIds({ role: "member", isOwner: false });
-    assert.deepEqual(ids, ["search", "chat", "explore", "inbox", "settings"]);
+    assert.deepEqual(ids, ["explore", "library", "search", "chat", "inbox", "settings"]);
     assert.equal(ids.includes("my-journey"), false);
   });
 
@@ -53,13 +83,7 @@ describe("primaryNav", () => {
       multiUserEnabled: true,
       authReady: false,
     });
-    assert.deepEqual(unresolved, [
-      "search",
-      "chat",
-      "explore",
-      "inbox",
-      "settings",
-    ]);
+    assert.deepEqual(unresolved, ["explore", "library", "search", "chat", "inbox", "settings"]);
     assert.equal(unresolved.includes("admin"), false);
     assert.equal(unresolved.includes("live"), false);
 
@@ -69,14 +93,7 @@ describe("primaryNav", () => {
       authReady: false,
       liveChannelsReady: true,
     });
-    assert.deepEqual(unresolvedWithLive, [
-      "search",
-      "chat",
-      "explore",
-      "live",
-      "inbox",
-      "settings",
-    ]);
+    assert.deepEqual(unresolvedWithLive, ["explore", "live", "library", "search", "chat", "inbox", "settings"]);
     assert.equal(unresolvedWithLive.includes("admin"), false);
 
     const memberAfterReady = primaryNavVisibleIds({
@@ -86,13 +103,7 @@ describe("primaryNav", () => {
       authReady: true,
     });
     assert.equal(memberAfterReady.includes("admin"), false);
-    assert.deepEqual(memberAfterReady, [
-      "search",
-      "chat",
-      "explore",
-      "inbox",
-      "settings",
-    ]);
+    assert.deepEqual(memberAfterReady, ["explore", "library", "search", "chat", "inbox", "settings"]);
 
     const itemsUnresolved = buildPrimaryNavItems({
       role: "owner",
@@ -158,20 +169,18 @@ describe("primaryNav", () => {
     assert.deepEqual(
       owner.map((item) => item.testId),
       [
+        "app-nav-explore",
+        "app-nav-library",
         "app-nav-search",
         "app-nav-chat",
-        "app-nav-explore",
         "app-nav-inbox",
-        "app-nav-admin",
         "app-nav-settings",
+        "app-nav-admin",
       ],
     );
     assert.ok(owner.every((item) => item.kind === "primary" && item.label && item.to));
     const beforeAuth = buildPrimaryDrawerItems({ isOwner: true, authReady: false });
-    assert.deepEqual(
-      beforeAuth.map((item) => item.id),
-      ["search", "chat", "explore", "inbox", "settings"],
-    );
+    assert.deepEqual(beforeAuth.map((item) => item.id), ["explore", "library", "search", "chat", "inbox", "settings"]);
     assert.equal(beforeAuth.some((item) => item.id === "admin"), false);
   });
 
@@ -193,14 +202,7 @@ describe("primaryNav", () => {
         authReady: false,
         liveChannelsReady: initialLiveChannelsReady(memory),
       });
-      assert.deepEqual(ids, [
-        "search",
-        "chat",
-        "explore",
-        "live",
-        "inbox",
-        "settings",
-      ]);
+      assert.deepEqual(ids, ["explore", "live", "library", "search", "chat", "inbox", "settings"]);
       assert.equal(ids.includes("admin"), false);
     } finally {
       delete globalThis.window;
@@ -217,45 +219,42 @@ describe("primaryNav", () => {
       true,
     );
   });
+
+  it("marks Library active on the hub and its sub-pages", () => {
+    const library = { id: "library", to: ROUTES.library };
+    assert.equal(isPrimaryNavActive(library, "/library"), true);
+    assert.equal(isPrimaryNavActive(library, "/library/saved"), true);
+    assert.equal(isPrimaryNavActive(library, "/librarything"), false);
+  });
 });
 
-describe("buildPrimaryBottomNavItems (UX-014)", () => {
-  it("passes through the base 5-item member set unchanged", () => {
+describe("buildPrimaryBottomNavItems (app shell)", () => {
+  it("is the top bar's tabs plus Ask, from the same model", () => {
     const items = buildPrimaryBottomNavItems({ role: "member", isOwner: false });
-    assert.deepEqual(items.map((item) => item.id), [
-      "search",
-      "chat",
-      "explore",
-      "inbox",
-      "settings",
-    ]);
+    assert.deepEqual(items.map((item) => item.id), ["explore", "library", "search", "chat"]);
+    assert.equal(items.at(-1).shortLabel, "Ask");
   });
 
-  it("keeps Live on the bar for an owner and moves Admin and Settings to the drawer (UX-002)", () => {
-    const opts = { role: "owner", isOwner: true, liveChannelsReady: true };
-    const items = buildPrimaryBottomNavItems(opts);
-    assert.equal(items.length, 5);
-    assert.deepEqual(items.map((item) => item.id), ["search", "chat", "explore", "live", "inbox"]);
-    const drawer = buildPrimaryDrawerItems(opts).map((item) => item.id);
-    assert.ok(drawer.includes("admin") && drawer.includes("settings"));
-  });
-
-  it("keeps Live on the bar for members and youth, with Settings in the drawer (UX-002)", () => {
+  it("fits Live as the fifth tab, with Settings and Admin in the account menu", () => {
     for (const opts of [
+      { role: "owner", isOwner: true, liveChannelsReady: true },
       { role: "member", isOwner: false, liveChannelsReady: true },
-      { role: "youth", isOwner: false, isYouth: true, liveChannelsReady: true },
+      { role: "member", isOwner: false, isYouth: true, liveChannelsReady: true },
     ]) {
       const items = buildPrimaryBottomNavItems(opts);
-      assert.equal(items.length, 5, opts.role);
-      assert.ok(items.some((item) => item.id === "live"), opts.role);
-      assert.ok(!items.some((item) => item.id === "settings"), opts.role);
-      assert.ok(buildPrimaryDrawerItems(opts).some((item) => item.id === "settings"), opts.role);
+      assert.deepEqual(
+        items.map((item) => item.id),
+        ["explore", "live", "library", "search", "chat"],
+        opts.role,
+      );
+      assert.equal(items.some((item) => item.placement === "account"), false, opts.role);
     }
   });
 
-  it("without Live, an owner keeps Settings and gives Admin to the drawer", () => {
-    const items = buildPrimaryBottomNavItems({ role: "owner", isOwner: true });
-    assert.deepEqual(items.map((item) => item.id), ["search", "chat", "explore", "inbox", "settings"]);
+  it("uses the youth labels Browse and Ask", () => {
+    const items = buildPrimaryBottomNavItems({ role: "member", isYouth: true });
+    assert.equal(items.find((item) => item.id === "explore")?.label, "Browse");
+    assert.equal(items.find((item) => item.id === "chat")?.shortLabel, "Ask");
   });
 });
 

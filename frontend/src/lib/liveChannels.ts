@@ -69,6 +69,16 @@ export function liveCaptionAiringKey(channelId: unknown, plexRatingKey: unknown,
 }
 
 /**
+ * True when a captions answer is for the title the player shows. Around a
+ * programme change the server and this clock can disagree for a moment.
+ */
+export function liveCaptionsMatchAiring(payload: JsParam, plexRatingKey: unknown) {
+  const showing = String(plexRatingKey || "");
+  if (!showing || !payload || payload.embedded_cea608 || payload.plex_rating_key === undefined) return true;
+  return String(payload.plex_rating_key || "") === showing;
+}
+
+/**
  * Live default-on, separate from the auto-select-after-fetch rule: a movie whose
  * `original_language` is not the household language turns captions on once a
  * drawable track exists. Episodes, flex/filler, household-language films, and
@@ -92,6 +102,32 @@ export function liveStreamUrl(channelId: string) {
   return `/api/live-channels/stream/${id}/index.m3u8`;
 }
 
+/** Backoff schedule (ms) when a flex tune arrives with an already-expired `ends_at`. */
+export const FLEX_EXPIRED_BACKOFF_MS = [5_000, 10_000, 20_000, 30_000];
+
+export function flexExpiredBackoffMs(consecutiveExpired = 0): number {
+  const n = Math.max(0, Math.floor(Number(consecutiveExpired) || 0));
+  const idx = Math.min(n, FLEX_EXPIRED_BACKOFF_MS.length - 1);
+  return FLEX_EXPIRED_BACKOFF_MS[idx];
+}
+
+/**
+ * Initial HLS start position for Live playback.
+ * Projectionist channels play from a server-offset Plex/engine playlist with no
+ * `#EXT-X-ENDLIST`; passing `0` keeps `hls.js` at the first segment of that
+ * offset playlist instead of jumping minutes forward to the transcode live edge.
+ * Antenna (OTA) broadcasts omit `startPosition` to join the live broadcast edge.
+ */
+export function liveStartPositionSec(
+  channelId: unknown,
+  offsetSec: number | null | undefined = 0,
+): number | undefined {
+  const id = String(channelId || "").trim();
+  if (!id || isAntennaChannelId(id)) return undefined;
+  const n = Number(offsetSec);
+  return Number.isFinite(n) && n >= 0 ? n : 0;
+}
+
 /**
  * What to put in the live video element after tune.
  * A flex pad keeps its Up next chrome (`holdMs`) and still plays when tune
@@ -99,14 +135,38 @@ export function liveStreamUrl(channelId: string) {
  * pretend the default channel playlist is that filler.
  * @param {object|null|undefined} tuned
  * @param {number} [nowMs]
+ * @param {{ consecutiveExpired?: number }} [opts]
  */
-export function flexPlaybackPlan(tuned: JsParam, nowMs = Date.now()) {
+export function flexPlaybackPlan(
+  tuned: JsParam,
+  nowMs = Date.now(),
+  { consecutiveExpired = 0 }: { consecutiveExpired?: number } = {},
+) {
   const url = String(tuned?.stream_url || "").trim();
   const isFlex = Boolean(tuned?.is_flex);
   let holdMs = 0;
+  let expired = false;
   if (isFlex) {
     const endsAt = Number(tuned?.ends_at);
-    holdMs = Number.isFinite(endsAt) ? Math.max(1000, endsAt * 1000 - nowMs) : 15000;
+    if (Number.isFinite(endsAt)) {
+      const remainingMs = endsAt * 1000 - nowMs;
+      if (remainingMs <= 1000) {
+        expired = true;
+        holdMs = flexExpiredBackoffMs(consecutiveExpired);
+      } else {
+        holdMs = remainingMs;
+      }
+    } else {
+      holdMs = 15000;
+    }
+  }
+  // Live Studio: a programme with a break coming is cut there (the player retunes).
+  if (!isFlex) {
+    const cutAt = Number(tuned?.cut_at);
+    if (Number.isFinite(cutAt) && cutAt > 0) {
+      const untilCut = cutAt * 1000 - nowMs;
+      if (untilCut > 1000) holdMs = untilCut;
+    }
   }
   const kind = String(tuned?.playback_kind || "").trim().toLowerCase();
   const hostPreroll = isLivePrerollAssetUrl(url);
@@ -119,6 +179,7 @@ export function flexPlaybackPlan(tuned: JsParam, nowMs = Date.now()) {
   return {
     url,
     holdMs,
+    expired,
     progressive,
     play,
     slate,
@@ -150,6 +211,35 @@ function asHoldSeconds(value: unknown) {
 
 export type LivePadStage = "filler" | "slate" | "bumper" | "program";
 
+export type StationIdentCard = {
+  name: string;
+  initials: string;
+  logoUrl: string;
+  line: string;
+};
+
+/** A Live Studio station ID (tune ``ident``): logo, name, "104 · Up next 8:27 · Show A". */
+export function stationIdentCard(raw: JsParam): StationIdentCard {
+  const name = String(raw?.name || "").trim() || "Station";
+  const initials =
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w: string) => w[0]?.toUpperCase() || "")
+      .join("") || "TV";
+  const number = raw?.number != null && String(raw.number).trim() !== "" ? String(raw.number) : "";
+  const startsAt = Number(raw?.starts_at);
+  let clock = "";
+  if (Number.isFinite(startsAt) && startsAt > 0) {
+    const d = new Date(startsAt * 1000);
+    clock = `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")}`;
+  }
+  const upNext = String(raw?.up_next || "").trim();
+  const parts = [number, clock ? `Up next ${clock}` : "Up next", upNext].filter(Boolean);
+  return { name, initials, logoUrl: String(raw?.logo_url || "").trim(), line: parts.join(" · ") };
+}
+
 export type LivePadHandoff = {
   stage: LivePadStage;
   /** Host preroll overlay. False during a flex pad and when coming off one. */
@@ -173,10 +263,13 @@ export function livePadHandoff({
   tunedIsFlex = false,
   tunedHasFiller = false,
   prerollActive = false,
+  tunedInProgramme = false,
 }: JsParam = {}): LivePadHandoff {
   const left = asHoldSeconds(secondsRemaining);
   const remainingDone = Number.isFinite(left) && left <= 0.5;
-  const padClockOpen = Boolean(isFlex) && !remainingDone;
+  // A station ID or a mid-programme break is a pad the guide doesn't show (the
+  // guide row is the programme), so the tune result opens the pad clock.
+  const padClockOpen = (Boolean(isFlex) && !remainingDone) || Boolean(tunedInProgramme);
   if (!padClockOpen) {
     const fromPad = Boolean(tunedIsFlex) || Boolean(isFlex);
     if (fromPad) {
@@ -331,30 +424,15 @@ export async function tryPlayLiveVideo(video: JsParam) {
 }
 
 /**
- * Toggle pause ↔ play for live HLS. Pause freezes; play resumes (caller may startLoad).
- * @param {HTMLMediaElement|null|undefined} video
- * @returns {Promise<"playing"|"paused"|"ready"|"idle">}
- */
-export async function toggleLiveVideoPlayback(video: JsParam) {
-  if (!video) return "idle";
-  if (!video.paused) {
-    video.pause();
-    return "paused";
-  }
-  return tryPlayLiveVideo(video);
-}
-
-/**
  * Map TheaterPlayer `onStatus` onto Live chrome.
  *
- * Live `paused` is a **user** pause (`togglePlayback`). The shell also emits
+ * Live has no pause: nothing the viewer does stops it. The shell still emits
  * `paused` for remount, `video.load()`, and `recoverMediaError` — those must
  * not paint “Paused · tap to play” while media is playing, and a later
  * `playing` must clear a false pause.
  *
- * Because Theater `paused` is ignored while chrome is `playing`, user pause
- * must write `statusRef` itself (`commitLiveUserPlaybackStatus`) or a later
- * `onPause` maps `playing + paused` back to `playing` and hides the overlay.
+ * A tap that starts a stopped picture writes `statusRef` itself
+ * (`commitLiveUserPlaybackStatus`) so the next event maps from the right state.
  *
  * Live `ready` is blocked autoplay / gesture needed. Manifest parsed is not ready.
  */
@@ -732,6 +810,13 @@ export function formatProgramTimeRange(
   return `${clockFaceLabel(start)}–${clockFaceLabel(stop)}`;
 }
 
+/** True when a guide programme has not started yet (strictly in the future). */
+export function isFutureGuideProgram(program: JsParam, nowSec = Date.now() / 1000): boolean {
+  if (!program || typeof program !== "object") return false;
+  const start = finiteEpoch(program.start ?? program.started_at);
+  return start != null && start > Number(nowSec);
+}
+
 /**
  * Guide-cell from–to label from the programme's schedule start and stop.
  * Does not invent a time when either bound is missing.
@@ -757,8 +842,10 @@ export function guideProgramAccessibleName(...parts: unknown[]): string {
 }
 
 /** "4 Drama" — channel number then name, the prefix every guide cell is announced with. */
-export function guideChannelLabel(channel: { number?: unknown; name?: unknown } | null | undefined): string {
-  const number = channel?.number;
+export function guideChannelLabel(
+  channel: { number?: unknown; numberDisplay?: unknown; name?: unknown } | null | undefined,
+): string {
+  const number = channel?.numberDisplay ?? channel?.number;
   const name = String(channel?.name ?? "").trim();
   const num = number == null ? "" : String(number).trim();
   return [num, name].filter(Boolean).join(" ");
@@ -811,9 +898,11 @@ function toOsdProgram(program: JsParam) {
   if (!title) return null;
   const { start, stop } = programAiringBounds(program);
   const episodeTitle = String(program.episode_title || "").trim();
+  const yearRaw = Number(program.year);
   return {
     ...program,
     title,
+    year: Number.isFinite(yearRaw) && yearRaw > 1000 ? Math.trunc(yearRaw) : program.year ?? null,
     episode_title: episodeTitle || null,
     episode: program.episode ?? program.episode_number ?? null,
     content_rating: String(program.content_rating || program.rating || "").trim() || null,
@@ -825,6 +914,9 @@ function toOsdProgram(program: JsParam) {
     is_paused: Boolean(program.is_paused ?? program.isPaused),
     plex_rating_key: program.plex_rating_key || program.plexRatingKey || null,
     show_plex_rating_key: program.show_plex_rating_key || program.showPlexRatingKey || null,
+    why: String(program.why || "").trim() || null,
+    airing_id: program.airing_id || null,
+    special: Boolean(program.special),
   };
 }
 
@@ -1026,12 +1118,18 @@ export function buildOsdModel(channel: JsParam, nowMs = Date.now(), { selectedPr
     episode = `Up next: ${nextTitle}`;
   }
   const poolNotice = String(channel.pool_notice || channel.poolNotice || "").trim();
+  const yearRaw = Number(now?.year);
+  const year =
+    !isFlex && Number.isFinite(yearRaw) && yearRaw > 1000 ? Math.trunc(yearRaw) : null;
   return {
     id: String(channel.id || ""),
     number: channel.number == null ? null : Number(channel.number),
+    numberLabel: channelNumberLabel(channel),
+    source: channelSource(channel),
     name: String(channel.name || "Channel").trim() || "Channel",
     iconUrl: String(channel.icon_url || channel.iconUrl || "").trim(),
     title,
+    year,
     episode,
     poolNotice,
     rating: isFlex ? "" : String(now?.content_rating || "").trim(),
@@ -1134,7 +1232,32 @@ function normalizeGuideProgram(program: JsParam) {
     is_flex: isFlex,
     plex_rating_key: program.plex_rating_key || null,
     show_plex_rating_key: program.show_plex_rating_key || null,
+    why: String(program.why || "").trim() || null,
+    airing_id: program.airing_id || null,
+    special: Boolean(program.special),
+    isLiveBroadcast: Boolean(program.is_live_broadcast || program.isLiveBroadcast),
   };
+}
+
+/** Antenna channel ids start with `ota:`; everything else is a Projectionist channel. */
+export function isAntennaChannelId(channelId: unknown) {
+  return String(channelId || "").startsWith("ota:");
+}
+
+/** `ota` (antenna) or `projectionist`. Holiday and weather rows count as Projectionist. */
+export function channelSource(channel: JsParam): "ota" | "projectionist" {
+  if (!channel || typeof channel !== "object") return "projectionist";
+  if (channel.source === "ota" || isAntennaChannelId(channel.id)) return "ota";
+  return "projectionist";
+}
+
+/** Broadcast numbers keep their minor (`6.1`); Projectionist numbers stay whole. */
+export function channelNumberLabel(channel: JsParam): string | null {
+  if (!channel || typeof channel !== "object") return null;
+  const display = String(channel.number_display ?? channel.numberDisplay ?? "").trim();
+  if (display) return display;
+  if (channel.number == null || channel.number === "") return null;
+  return String(channel.number);
 }
 
 /** Synthetic last-dial station. Not a Tunarr channel. */
@@ -1146,7 +1269,7 @@ export const WEATHER_CHANNEL_ID = "weather";
  * @param {ReturnType<typeof normalizeGuide>} guide
  */
 export function appendWeatherChannel(guide: JsParam) {
-  if (!guide?.ready || !Array.isArray(guide.channels) || !guide.channels.length) return guide;
+  if (!guide?.ready || guide?.projectionistWarming || !Array.isArray(guide.channels) || !guide.channels.length) return guide;
   if (guide.channels.some((channel: JsParam) => channel?.id === WEATHER_CHANNEL_ID || channel?.kind === "weather")) {
     return guide;
   }
@@ -1219,6 +1342,10 @@ export function normalizeGuide(snapshot: JsParam) {
         name: String(channel.name || "Channel").trim() || "Channel",
         number: channel.number == null ? null : Number(channel.number),
         iconUrl: String(channel.icon_url || "").trim(),
+        source: channelSource(channel),
+        numberDisplay: channelNumberLabel(channel),
+        sortKey: Array.isArray(channel.sort_key) ? channel.sort_key.map(Number) : null,
+        affiliate: String(channel.affiliate || "").trim(),
         now: channel.now || null,
         next: channel.next || null,
         poolNotice: String(channel.pool_notice || channel.poolNotice || "").trim(),
@@ -1234,6 +1361,7 @@ export function normalizeGuide(snapshot: JsParam) {
     warming: Boolean(snapshot.warming),
     stale: Boolean(snapshot.stale),
     reason: String(snapshot.reason || ""),
+    projectionistWarming: Boolean(snapshot.projectionist_warming),
     generatedAt,
     windowStart: generatedAt,
     windowEnd: generatedAt + windowSeconds,

@@ -461,8 +461,9 @@ class LibraryLookupMixin:
                 INSERT INTO library_episodes (
                     show_item_id, rating_key, season_number, episode_number, title,
                     runtime_minutes, view_count, last_viewed_at, file_size, aired_at,
-                    summary, view_offset_ms, duration_ms, plex_user_rating_stars, added_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    summary, view_offset_ms, duration_ms, plex_user_rating_stars, added_at,
+                    thumb_url, markers_json, season_rating_key
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(rating_key) DO UPDATE SET
                     show_item_id=excluded.show_item_id,
                     season_number=excluded.season_number,
@@ -477,7 +478,19 @@ class LibraryLookupMixin:
                     view_offset_ms=excluded.view_offset_ms,
                     duration_ms=excluded.duration_ms,
                     plex_user_rating_stars=excluded.plex_user_rating_stars,
-                    added_at=excluded.added_at
+                    added_at=excluded.added_at,
+                    thumb_url=CASE
+                        WHEN excluded.thumb_url != '' THEN excluded.thumb_url
+                        ELSE library_episodes.thumb_url
+                    END,
+                    markers_json=CASE
+                        WHEN excluded.markers_json != '' THEN excluded.markers_json
+                        ELSE library_episodes.markers_json
+                    END,
+                    season_rating_key=CASE
+                        WHEN excluded.season_rating_key != '' THEN excluded.season_rating_key
+                        ELSE library_episodes.season_rating_key
+                    END
                 """
 
     @staticmethod
@@ -498,7 +511,42 @@ class LibraryLookupMixin:
             episode.get("duration_ms"),
             episode.get("plex_user_rating_stars"),
             episode.get("added_at"),
+            str(episode.get("thumb_url") or "").strip(),
+            str(episode.get("markers_json") or "").strip(),
+            str(episode.get("season_rating_key") or "").strip(),
         )
+
+    def update_episode_playback_metadata(
+        self,
+        rating_key: str,
+        *,
+        markers_json: Optional[str] = None,
+        thumb_url: Optional[str] = None,
+    ) -> None:
+        """Persist lazily-fetched markers and/or episode thumb path on one episode row."""
+        key = str(rating_key or "").strip()
+        if not key:
+            return
+        updates: List[str] = []
+        params: List[Any] = []
+        if markers_json is not None:
+            updates.append("markers_json = ?")
+            params.append(str(markers_json).strip())
+        if thumb_url is not None and str(thumb_url).strip():
+            updates.append("thumb_url = ?")
+            params.append(str(thumb_url).strip())
+        if not updates:
+            return
+        params.append(key)
+
+        def _write() -> None:
+            with self.connect() as conn:
+                conn.execute(
+                    f"UPDATE library_episodes SET {', '.join(updates)} WHERE rating_key = ?",
+                    params,
+                )
+
+        self.run_write(_write, label="update_episode_playback_metadata")
 
     def delete_episodes_for_show(self, show_item_id: int) -> None:
         with self.connect() as conn:

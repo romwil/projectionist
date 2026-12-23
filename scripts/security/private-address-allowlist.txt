@@ -1,0 +1,8 @@
+# Private (RFC 1918) address ranges allowed in this repo's tracked files.
+# Use these for examples, test fixtures and docs. Any other private address fails
+# scripts/security/check-public-tree.py. Real household or maintainer addresses never go here.
+10.0.0.0/24
+10.1.0.0/16
+10.255.255.0/24
+172.16.0.0/12
+192.168.0.0/16

@@ -17,12 +17,15 @@ class WarmupLineTests(unittest.TestCase):
     def test_lines_are_versioned_and_cover_every_step(self) -> None:
         document = load_warmup_lines()
         self.assertGreaterEqual(document["version"], 1)
-        self.assertGreaterEqual(len(document["general"]), 8)
+        self.assertGreaterEqual(len(document["general"]), 100)
         self.assertEqual(set(document["steps"]), set(STEPS))
         for name in STEPS:
-            self.assertGreaterEqual(len(document["steps"][name]), 2)
+            self.assertGreaterEqual(len(document["steps"][name]), 8)
             for line in document["steps"][name]:
                 self.assertNotIn("fuck", line.lower())
+        for line in document["general"]:
+            self.assertNotIn("fuck", line.lower())
+
 
     def test_an_unknown_step_is_rejected(self) -> None:
         class _Session:

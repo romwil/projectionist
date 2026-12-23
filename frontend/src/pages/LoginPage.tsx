@@ -1,22 +1,28 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
+  createAccessRequest,
   formatApiError,
   getAuthMe,
   getFeatures,
-  createAccessRequest,
   loginWithLocal,
   pollPlexPinLogin,
   startOidcLogin,
   startPlexPinLogin,
 } from "../api/client";
-import GlassDoor from "../components/GlassDoor";
-import InlineAlert from "../components/InlineAlert";
+import BrandLamp from "../components/BrandLamp";
+import AuthHostStrip from "../components/auth/AuthHostStrip";
+import ProjectorIllustration from "../components/brand/ProjectorIllustration";
+import { applyUiTheme, loadStoredUiTheme } from "../lib/uiPrefs";
 import { resolveDefaultHome } from "../lib/defaultHome";
 import {
+  hasDeviceCodeSignIn,
   loginDoorDecision,
-  loginLede,
-  resolveAuthMethods,
+  parseInviteInput,
+  resolveSafeNextPath,
+  resolveSignInMethods,
+  shouldExpandLocalForm,
+  signInSubtitle,
 } from "../lib/loginScreen";
 import { startPlexPinPoll } from "../lib/plexPinPoll";
 
@@ -33,6 +39,7 @@ export default function LoginPage() {
   const pollRef = useRef<any>(null);
   const popupRef = useRef<any>(null);
 
+  const [showLocal, setShowLocal] = useState(false);
   const [localUsername, setLocalUsername] = useState("");
   const [localPassword, setLocalPassword] = useState("");
   const [signInCode, setSignInCode] = useState("");
@@ -40,6 +47,11 @@ export default function LoginPage() {
     secret: string;
     recoveryCodes: string[];
   } | null>(null);
+
+  const [showInvite, setShowInvite] = useState(false);
+  const [inviteValue, setInviteValue] = useState("");
+  const [inviteError, setInviteError] = useState("");
+
   const [requestName, setRequestName] = useState("");
   const [requestEmail, setRequestEmail] = useState("");
   const [requestMessage, setRequestMessage] = useState("");
@@ -48,15 +60,12 @@ export default function LoginPage() {
   const [requestBusy, setRequestBusy] = useState(false);
   const [showRequest, setShowRequest] = useState(false);
 
-  // A11Y-001: after a failed sign-in, focus goes to Username or Password
-  // rather than being dropped (or staying on a now-disabled Sign in button).
+  const primaryActionRef = useRef<HTMLButtonElement | null>(null);
   const usernameRef = useRef<HTMLInputElement | null>(null);
   const passwordRef = useRef<HTMLInputElement | null>(null);
-  // A11Y-001: after "Need an invite?" reveals the request form, focus moves
-  // inside it instead of staying on the toggle button's old position.
+  const inviteInputRef = useRef<HTMLInputElement | null>(null);
   const requestNameRef = useRef<HTMLInputElement | null>(null);
-  // Which local-login field to focus once the failed-login render (loading
-  // back to false, inputs re-enabled) actually commits — see effect below.
+  const initialFocusDoneRef = useRef(false);
   const [focusFieldOnError, setFocusFieldOnError] = useState<"username" | "password" | null>(null);
 
   useEffect(() => {
@@ -66,9 +75,29 @@ export default function LoginPage() {
   }, [showRequest]);
 
   useEffect(() => {
+    if (showInvite) {
+      inviteInputRef.current?.focus();
+    }
+  }, [showInvite]);
+
+  useEffect(() => {
+    if (showLocal) {
+      usernameRef.current?.focus();
+    }
+  }, [showLocal]);
+
+  useEffect(() => {
+    const pref = loadStoredUiTheme();
+    applyUiTheme(pref, { persist: false });
+    if (pref !== "system" || typeof window === "undefined" || !window.matchMedia) return undefined;
+    const mq = window.matchMedia("(prefers-color-scheme: light)");
+    const onChange = () => applyUiTheme("system", { persist: false });
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  useEffect(() => {
     if (!focusFieldOnError || loading) return;
-    // Inputs are disabled while `loading`; wait for that render to commit
-    // (inputs re-enabled) before moving focus, or `.focus()` is a no-op.
     (focusFieldOnError === "username" ? usernameRef : passwordRef).current?.focus();
     setFocusFieldOnError(null);
   }, [focusFieldOnError, loading]);
@@ -79,14 +108,12 @@ export default function LoginPage() {
    * redirect-to-login (useAuthGate) and is checked for an internal path.
    */
   async function postLoginDestination(featuresData: any = features): Promise<string> {
-    const from = (location.state as { from?: string } | null)?.from;
-    if (
-      typeof from === "string" &&
-      from.startsWith("/") &&
-      !from.startsWith("//") &&
-      from !== "/login"
-    ) {
-      return from;
+    const safeNext = resolveSafeNextPath(
+      (location.state as { from?: string } | null)?.from,
+      location.search,
+    );
+    if (safeNext) {
+      return safeNext;
     }
     const llmConfigured = Boolean(featuresData?.features?.llm_configured);
     try {
@@ -119,6 +146,15 @@ export default function LoginPage() {
     // Mount-only: postLoginDestination reads `location`/`features` by closure at call time.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navigate]);
+
+  // auth.md Accessibility: focus lands on the primary button once sign-in options load.
+  useEffect(() => {
+    if (!features || initialFocusDoneRef.current) return;
+    initialFocusDoneRef.current = true;
+    const active = document.activeElement;
+    if (active && active !== document.body && active !== document.documentElement) return;
+    primaryActionRef.current?.focus();
+  }, [features]);
 
   useEffect(() => {
     return () => {
@@ -171,6 +207,12 @@ export default function LoginPage() {
         setError(formatApiError(pollError));
       },
     });
+  }
+
+  async function handlePasskeySignIn() {
+    setError(
+      "Passkey sign-in isn't available in this browser yet. Choose another sign-in option below.",
+    );
   }
 
   async function handlePlexSignIn() {
@@ -229,11 +271,6 @@ export default function LoginPage() {
       } else {
         setError(formatApiError(signInError));
       }
-      // A11Y-001: land focus on whichever field most likely needs fixing,
-      // instead of leaving it on the submit button (which may now be
-      // disabled mid-render) or dropping it to <body>. The fields are still
-      // `disabled` until `loading` flips back to false below, so the actual
-      // `.focus()` call is deferred to the effect above.
       setFocusFieldOnError(localUsername.trim() ? "password" : "username");
     } finally {
       setLoading(false);
@@ -257,297 +294,505 @@ export default function LoginPage() {
     }
   }
 
-  const methods = resolveAuthMethods(features?.auth_methods);
+  function handleInviteSubmit(event: any) {
+    event.preventDefault();
+    const token = parseInviteInput(inviteValue);
+    if (!token) {
+      setInviteError("Paste a join link or invite code to continue.");
+      inviteInputRef.current?.focus();
+      return;
+    }
+    setInviteError("");
+    navigate(`/join?token=${encodeURIComponent(token)}`);
+  }
+
+  const methods = resolveSignInMethods(features?.auth_methods);
   const featuresLoading = features == null && !error;
-  // UX-011: `features` is set only once we know nobody is signed in, so no
-  // form paints for a session that is about to be redirected.
+  const passkeyEnabled = methods.includes("passkey");
   const plexEnabled = methods.includes("plex");
-  const localEnabled = methods.includes("local");
   const oidcEnabled = methods.includes("oidc");
+  const localEnabled = methods.includes("local");
+  const primaryMethod = methods[0] || "";
+  const localOnly = shouldExpandLocalForm(features?.auth_methods);
+  const localFormVisible = localEnabled && (localOnly || showLocal);
   const oidcProviderName =
     features?.oidc_provider_name || features?.auth?.oidc_provider_name || "SSO";
+  const oidcLabel =
+    oidcProviderName && oidcProviderName !== "SSO"
+      ? `Single sign-on · ${oidcProviderName}`
+      : "Single sign-on";
   const noMethods = features != null && methods.length === 0;
+  const deviceCodeEnabled = hasDeviceCodeSignIn(features);
   const accessRequestsOn =
     features != null && features?.features?.access_requests_enabled !== false;
-  const lede = featuresLoading ? "Loading sign-in options…" : loginLede(methods);
-  const householdName = features?.household_domain || "Projectionist";
-
-  const methodDivider = (
-    <div className="login-divider" role="separator">
-      <span>or</span>
-    </div>
-  );
+  const subtitle = featuresLoading ? "Loading sign-in options…" : signInSubtitle(features?.auth_methods);
+  const hostLabel = typeof window !== "undefined" ? window.location.host : "";
 
   return (
-    <GlassDoor
-      testId="login-page"
-      eyebrow={householdName}
-      title="Sign in"
-      lede={lede}
-      footer={
-        <p className="login-footer">
-          <Link to="/help" data-testid="help-link">
-            Help
-          </Link>
-          {" · "}
-          <Link to="/privacy" data-testid="privacy-link">
-            Privacy &amp; data use
-          </Link>
-          {" · "}
-          <Link to="/about" data-testid="about-link">
-            About
-          </Link>
+    <div className="au" data-testid="login-page">
+      <aside className="au-l" aria-label="Projectionist" data-testid="auth-signin-brand">
+        <div className={`au-art${error ? " au-art--error" : ""}`}>
+          <ProjectorIllustration width={440} auth />
+        </div>
+        <div className="au-wm">
+          <span className="au-wm-mark" aria-hidden="true">
+            <BrandLamp pulse={error ? "error" : "idle"} />
+          </span>
+          Projectionist
+        </div>
+        <p className="au-tag">
+          Movies and TV from your household&apos;s own collection, with a curator who knows what you
+          like.
         </p>
-      }
-    >
-      {error ? <InlineAlert type="error" message={error} /> : null}
-
-      {noMethods ? (
-        <InlineAlert
-          type="error"
-          message="No sign-in methods are enabled. Ask the owner to check Configuration."
-        />
-      ) : null}
-
-      {plexEnabled ? (
-        <div className="login-form" data-testid="plex-login-section">
-          {!waitingForPlex ? (
-            <button
-              type="button"
-              className="login-primary"
-              data-testid="sign-in-with-plex"
-              disabled={loading}
-              onClick={handlePlexSignIn}
-            >
-              {loading ? "Starting Plex…" : "Sign in with Plex"}
-            </button>
+        <p className="au-srv" data-testid="auth-signin-status">
+          {hostLabel ? `Projectionist at ${hostLabel}` : "Projectionist"}
+          {" · "}
+          {featuresLoading ? (
+            <span>connecting…</span>
+          ) : features ? (
+            <span className="au-srv-ok">connected</span>
           ) : (
-            <div className="login-waiting" data-testid="plex-pin-waiting">
-              <p className="login-help">
-                Finish signing in in the Plex window. This page updates when you are done.
-              </p>
-              {authUrl ? (
-                <a
-                  className="login-secondary-link"
-                  href={authUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  data-testid="open-plex-auth-link"
-                >
-                  Open Plex sign-in
-                </a>
-              ) : null}
+            <span className="au-srv-err">unavailable</span>
+          )}
+        </p>
+      </aside>
+
+      <main id="main" tabIndex={-1} className="au-r">
+        <div className="au-card" data-testid="auth-signin-card">
+          <h1 className="au-h">Sign in</h1>
+          <AuthHostStrip />
+          <p className="au-s">{subtitle}</p>
+
+          {error ? (
+            <div className="au-error" role="alert" data-testid="auth-signin-error">
+              <span className="material-symbols-outlined" aria-hidden="true">
+                error
+              </span>
+              <span className="au-error-text">{error}</span>
+            </div>
+          ) : null}
+
+          {noMethods ? (
+            <div className="au-error" role="alert" data-testid="auth-signin-no-methods">
+              <span className="material-symbols-outlined" aria-hidden="true">
+                error
+              </span>
+              <span className="au-error-text">
+                No sign-in methods are enabled. Ask the owner to check Configuration.
+              </span>
+            </div>
+          ) : null}
+
+          {passkeyEnabled ? (
+            <div className="au-method" data-testid="passkey-login-section">
               <button
+                ref={primaryMethod === "passkey" ? primaryActionRef : undefined}
                 type="button"
-                className="login-cancel"
-                data-testid="cancel-plex-login"
-                onClick={stopPinWait}
+                className="au-btn au-btn--primary"
+                data-testid="sign-in-with-passkey"
+                disabled={loading || waitingForPlex}
+                onClick={handlePasskeySignIn}
               >
-                Cancel
+                <span className="material-symbols-outlined" aria-hidden="true">
+                  passkey
+                </span>
+                Sign in with a passkey
               </button>
             </div>
-          )}
-        </div>
-      ) : null}
+          ) : null}
 
-      {oidcEnabled ? (
-        <div className="login-form" data-testid="oidc-login-section">
-          {plexEnabled ? methodDivider : null}
-          <button
-            type="button"
-            className="login-primary login-oidc"
-            data-testid="oidc-login-button"
-            disabled={loading || waitingForPlex}
-            onClick={handleOidcLogin}
-          >
-            {loading ? "Redirecting…" : `Sign in with ${oidcProviderName}`}
-          </button>
-        </div>
-      ) : null}
+          {plexEnabled ? (
+            <div className="au-method" data-testid="plex-login-section">
+              {!waitingForPlex ? (
+                <button
+                  ref={primaryMethod === "plex" ? primaryActionRef : undefined}
+                  type="button"
+                  className={
+                    primaryMethod === "plex"
+                      ? "au-btn au-btn--primary"
+                      : "au-btn au-btn--ghost"
+                  }
+                  data-testid="sign-in-with-plex"
+                  disabled={loading}
+                  onClick={handlePlexSignIn}
+                >
+                  <span
+                    className={
+                      primaryMethod === "plex"
+                        ? "material-symbols-outlined"
+                        : "material-symbols-outlined au-btn-accent-icon"
+                    }
+                    aria-hidden="true"
+                  >
+                    play_circle
+                  </span>
+                  {loading ? "Starting Plex…" : "Continue with Plex"}
+                </button>
+              ) : (
+                <div className="au-subform" data-testid="plex-pin-waiting">
+                  <p className="au-subform-help">
+                    Finish signing in in the Plex window. This page updates when you are done.
+                  </p>
+                  <div className="au-subform-actions">
+                    {authUrl ? (
+                      <a
+                        className="au-link-btn"
+                        href={authUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        data-testid="open-plex-auth-link"
+                      >
+                        Open Plex sign-in
+                      </a>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="au-text-btn"
+                      data-testid="cancel-plex-login"
+                      onClick={stopPinWait}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : null}
 
-      {localEnabled ? (
-        <div className="login-form" data-testid="local-login-section">
-          {plexEnabled || oidcEnabled ? methodDivider : null}
-          <form onSubmit={handleLocalLogin}>
-            <label className="login-field">
-              <span>Username</span>
-              <input
-                ref={usernameRef}
-                type="text"
-                data-testid="local-username"
-                value={localUsername}
-                onChange={(e) => setLocalUsername(e.target.value)}
-                autoComplete="username"
-                disabled={loading || waitingForPlex || featuresLoading}
-              />
-            </label>
-            <label className="login-field">
-              <span>Password</span>
-              <input
-                ref={passwordRef}
-                type="password"
-                data-testid="local-password"
-                value={localPassword}
-                onChange={(e) => setLocalPassword(e.target.value)}
-                autoComplete="current-password"
-                disabled={loading || waitingForPlex || featuresLoading}
-              />
-            </label>
-            {signInSetup ? (
-              <div className="login-help" data-testid="sign-in-code-setup">
-                <p>Add this key to an authenticator app, then enter the 6-digit code.</p>
-                <p data-testid="sign-in-code-secret">{signInSetup.secret}</p>
-                {signInSetup.recoveryCodes.length ? (
-                  <ul data-testid="sign-in-recovery-codes">
-                    {signInSetup.recoveryCodes.map((entry) => (
-                      <li key={entry}>{entry}</li>
-                    ))}
-                  </ul>
-                ) : null}
-              </div>
-            ) : null}
-            {signInSetup || error === "A sign-in code is required." ? (
-              <label className="login-field">
-                <span>Sign-in code</span>
-                <input
-                  type="text"
-                  data-testid="local-sign-in-code"
-                  value={signInCode}
-                  onChange={(e) => setSignInCode(e.target.value)}
-                  autoComplete="one-time-code"
-                  inputMode="numeric"
-                  disabled={loading || waitingForPlex || featuresLoading}
-                />
-              </label>
-            ) : null}
-            <button
-              type="submit"
-              className="login-primary"
-              data-testid="local-login-submit"
-              disabled={loading || waitingForPlex || featuresLoading}
-            >
-              {featuresLoading ? "Loading…" : loading ? "Signing in…" : "Sign in"}
-            </button>
-          </form>
-        </div>
-      ) : null}
+          {oidcEnabled ? (
+            <div className="au-method" data-testid="oidc-login-section">
+              <button
+                ref={primaryMethod === "oidc" ? primaryActionRef : undefined}
+                type="button"
+                className={
+                  primaryMethod === "oidc" ? "au-btn au-btn--primary" : "au-btn au-btn--ghost"
+                }
+                data-testid="oidc-login-button"
+                disabled={loading || waitingForPlex}
+                onClick={handleOidcLogin}
+              >
+                <span className="material-symbols-outlined" aria-hidden="true">
+                  badge
+                </span>
+                {loading ? "Redirecting…" : oidcLabel}
+              </button>
+            </div>
+          ) : null}
 
-      {accessRequestsOn ? (
-        <div className="login-form login-request-access" data-testid="request-access-section">
-          {plexEnabled || oidcEnabled || localEnabled ? methodDivider : null}
-          {!showRequest ? (
+          {localEnabled ? (
+            <div className="au-method" data-testid="local-login-section">
+              {!localOnly ? (
+                <button
+                  type="button"
+                  className="au-btn au-btn--ghost"
+                  data-testid="local-login-toggle"
+                  aria-expanded={showLocal}
+                  disabled={loading || waitingForPlex}
+                  onClick={() => setShowLocal((open) => !open)}
+                >
+                  <span className="material-symbols-outlined" aria-hidden="true">
+                    password
+                  </span>
+                  Username and password
+                </button>
+              ) : null}
+
+              {localFormVisible ? (
+                <form className="au-subform" onSubmit={handleLocalLogin}>
+                  <label className="login-field">
+                    <span>Username</span>
+                    <input
+                      ref={usernameRef}
+                      type="text"
+                      data-testid="local-username"
+                      value={localUsername}
+                      onChange={(e) => setLocalUsername(e.target.value)}
+                      autoComplete="username"
+                      disabled={loading || waitingForPlex || featuresLoading}
+                    />
+                  </label>
+                  <label className="login-field">
+                    <span>Password</span>
+                    <input
+                      ref={passwordRef}
+                      type="password"
+                      data-testid="local-password"
+                      value={localPassword}
+                      onChange={(e) => setLocalPassword(e.target.value)}
+                      autoComplete="current-password"
+                      disabled={loading || waitingForPlex || featuresLoading}
+                    />
+                  </label>
+                  {signInSetup ? (
+                    <div className="au-subform-help" data-testid="sign-in-code-setup">
+                      <p>Add this key to an authenticator app, then enter the 6-digit code.</p>
+                      <p className="au-totp-secret" data-testid="sign-in-code-secret">
+                        {signInSetup.secret}
+                      </p>
+                      {signInSetup.recoveryCodes.length ? (
+                        <ul className="au-totp-codes" data-testid="sign-in-recovery-codes">
+                          {signInSetup.recoveryCodes.map((entry) => (
+                            <li key={entry}>{entry}</li>
+                          ))}
+                        </ul>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  {signInSetup || error === "A sign-in code is required." ? (
+                    <label className="login-field">
+                      <span>Sign-in code</span>
+                      <input
+                        type="text"
+                        data-testid="local-sign-in-code"
+                        value={signInCode}
+                        onChange={(e) => setSignInCode(e.target.value)}
+                        autoComplete="one-time-code"
+                        inputMode="numeric"
+                        disabled={loading || waitingForPlex || featuresLoading}
+                      />
+                    </label>
+                  ) : null}
+                  <button
+                    ref={primaryMethod === "local" ? primaryActionRef : undefined}
+                    type="submit"
+                    className="au-btn au-btn--primary"
+                    data-testid="local-login-submit"
+                    disabled={loading || waitingForPlex || featuresLoading}
+                  >
+                    {featuresLoading ? "Loading…" : loading ? "Signing in…" : "Sign in"}
+                  </button>
+                </form>
+              ) : null}
+            </div>
+          ) : null}
+
+          <div className="au-or" role="separator">
+            OR
+          </div>
+
+          <div data-testid="invite-link-section">
             <button
               type="button"
-              className="login-secondary"
-              data-testid="need-invite-toggle"
-              onClick={() => setShowRequest(true)}
+              className="au-ln"
+              data-testid="invite-link-toggle"
+              aria-expanded={showInvite}
+              onClick={() => {
+                setShowInvite((open) => !open);
+                setInviteError("");
+              }}
             >
-              Need an invite?
+              <span className="material-symbols-outlined" aria-hidden="true">
+                mail
+              </span>
+              <span className="au-ln-copy">
+                <strong>I have an invite</strong>
+                <span>Paste the link, or open it from your messages</span>
+              </span>
+              <span className="material-symbols-outlined au-chev" aria-hidden="true">
+                chevron_right
+              </span>
             </button>
-          ) : (
-            <>
-              <h2 className="login-request-title">Request access</h2>
-              <p className="login-help">
-                Ask the household admin for a join link, or send a request below.
-              </p>
-              <form
-                onSubmit={async (event) => {
-                  event.preventDefault();
-                  setRequestBusy(true);
-                  setRequestStatus(null);
-                  try {
-                    await createAccessRequest({
-                      display_name: requestName.trim(),
-                      email: requestEmail.trim() || undefined,
-                      message: requestMessage.trim() || undefined,
-                      organization_url: organizationUrl,
-                    });
-                    setRequestStatus({
-                      type: "success",
-                      message: "Request sent. The owner will see it in their inbox.",
-                    });
-                    setRequestName("");
-                    setRequestEmail("");
-                    setRequestMessage("");
-                  } catch (err: any) {
-                    setRequestStatus({
-                      type: "error",
-                      message: formatApiError(err) || "Could not send request.",
-                    });
-                  } finally {
-                    setRequestBusy(false);
-                  }
-                }}
-              >
-                <label className="hp-field" aria-hidden="true">
-                  Organization URL
+            {showInvite ? (
+              <form className="au-subform" data-testid="invite-link-form" onSubmit={handleInviteSubmit}>
+                <label className="login-field">
+                  <span>Invite link or code</span>
                   <input
+                    ref={inviteInputRef}
                     type="text"
-                    name="organization_url"
-                    tabIndex={-1}
+                    data-testid="invite-link-input"
+                    value={inviteValue}
+                    onChange={(e) => {
+                      setInviteValue(e.target.value);
+                      if (inviteError) setInviteError("");
+                    }}
+                    placeholder="Paste your join link"
                     autoComplete="off"
-                    value={organizationUrl}
-                    onChange={(e) => setOrganizationUrl(e.target.value)}
-                    data-testid="access-request-honeypot"
                   />
                 </label>
-                <label className="login-field">
-                  <span>Your name</span>
-                  <input
-                    ref={requestNameRef}
-                    type="text"
-                    data-testid="access-request-name"
-                    value={requestName}
-                    onChange={(e) => setRequestName(e.target.value)}
-                    placeholder="Name"
-                    required
-                    minLength={2}
-                    disabled={requestBusy}
-                  />
-                </label>
-                <label className="login-field">
-                  <span>Email (optional)</span>
-                  <input
-                    type="email"
-                    data-testid="access-request-email"
-                    value={requestEmail}
-                    onChange={(e) => setRequestEmail(e.target.value)}
-                    placeholder="you@example.com"
-                    disabled={requestBusy}
-                  />
-                </label>
-                <label className="login-field">
-                  <span>Note (optional)</span>
-                  <textarea
-                    data-testid="access-request-message"
-                    value={requestMessage}
-                    onChange={(e) => setRequestMessage(e.target.value)}
-                    placeholder="How do you know this household?"
-                    rows={2}
-                    disabled={requestBusy}
-                  />
-                </label>
-                {requestStatus ? (
-                  <p
-                    className={`status ${requestStatus.type === "error" ? "status-error" : "status-success"}`}
-                    data-testid="access-request-status"
-                  >
-                    {requestStatus.message}
+                {inviteError ? (
+                  <p className="au-status au-status--err" role="alert" data-testid="invite-link-error">
+                    {inviteError}
                   </p>
                 ) : null}
-                <button
-                  type="submit"
-                  className="login-secondary"
-                  data-testid="access-request-submit"
-                  disabled={requestBusy || requestName.trim().length < 2}
-                >
-                  {requestBusy ? "Sending…" : "Send request"}
-                </button>
+                <div className="au-subform-actions">
+                  <button
+                    type="submit"
+                    className="au-btn au-btn--primary"
+                    data-testid="invite-link-submit"
+                  >
+                    Continue to invite
+                  </button>
+                </div>
               </form>
-            </>
-          )}
+            ) : null}
+          </div>
+
+          {deviceCodeEnabled ? (
+            <Link to="/sign-in/code" className="au-ln" data-testid="sign-in-with-code-link">
+              <span className="material-symbols-outlined" aria-hidden="true">
+                devices
+              </span>
+              <span className="au-ln-copy">
+                <strong>Use a code from another device</strong>
+                <span>Approve this browser from a phone that&apos;s signed in</span>
+              </span>
+              <span className="material-symbols-outlined au-chev" aria-hidden="true">
+                chevron_right
+              </span>
+            </Link>
+          ) : null}
+
+          {accessRequestsOn ? (
+            <div data-testid="request-access-section">
+              <button
+                type="button"
+                className="au-ln"
+                data-testid="need-invite-toggle"
+                aria-expanded={showRequest}
+                onClick={() => setShowRequest((open) => !open)}
+              >
+                <span className="material-symbols-outlined" aria-hidden="true">
+                  person_add
+                </span>
+                <span className="au-ln-copy">
+                  <strong>Ask for access</strong>
+                  <span>The owner gets a note and can let you in</span>
+                </span>
+                <span className="material-symbols-outlined au-chev" aria-hidden="true">
+                  chevron_right
+                </span>
+              </button>
+              {showRequest ? (
+                <div className="au-subform">
+                  <div className="au-subform-head">
+                    <h2 className="au-subform-title">Ask for access</h2>
+                    <button
+                      type="button"
+                      className="au-text-btn"
+                      onClick={() => setShowRequest(false)}
+                    >
+                      Close
+                    </button>
+                  </div>
+                  <p className="au-subform-help">
+                    Ask the household owner for a join link, or send a note below.
+                  </p>
+                  <form
+                    className="au-subform-fields"
+                    onSubmit={async (event) => {
+                      event.preventDefault();
+                      setRequestBusy(true);
+                      setRequestStatus(null);
+                      try {
+                        await createAccessRequest({
+                          display_name: requestName.trim(),
+                          email: requestEmail.trim() || undefined,
+                          message: requestMessage.trim() || undefined,
+                          organization_url: organizationUrl,
+                        });
+                        setRequestStatus({
+                          type: "success",
+                          message: "Request sent. The owner will see it in their inbox.",
+                        });
+                        setRequestName("");
+                        setRequestEmail("");
+                        setRequestMessage("");
+                      } catch (err: any) {
+                        setRequestStatus({
+                          type: "error",
+                          message: formatApiError(err) || "Could not send request.",
+                        });
+                      } finally {
+                        setRequestBusy(false);
+                      }
+                    }}
+                  >
+                    <label className="hp-field" aria-hidden="true">
+                      Organization URL
+                      <input
+                        type="text"
+                        name="organization_url"
+                        tabIndex={-1}
+                        autoComplete="off"
+                        value={organizationUrl}
+                        onChange={(e) => setOrganizationUrl(e.target.value)}
+                        data-testid="access-request-honeypot"
+                      />
+                    </label>
+                    <label className="login-field">
+                      <span>Your name</span>
+                      <input
+                        ref={requestNameRef}
+                        type="text"
+                        data-testid="access-request-name"
+                        value={requestName}
+                        onChange={(e) => setRequestName(e.target.value)}
+                        placeholder="Name"
+                        required
+                        minLength={2}
+                        disabled={requestBusy}
+                      />
+                    </label>
+                    <label className="login-field">
+                      <span>Email (optional)</span>
+                      <input
+                        type="email"
+                        data-testid="access-request-email"
+                        value={requestEmail}
+                        onChange={(e) => setRequestEmail(e.target.value)}
+                        placeholder="you@example.com"
+                        disabled={requestBusy}
+                      />
+                    </label>
+                    <label className="login-field">
+                      <span>Note (optional)</span>
+                      <textarea
+                        data-testid="access-request-message"
+                        value={requestMessage}
+                        onChange={(e) => setRequestMessage(e.target.value)}
+                        placeholder="How do you know this household?"
+                        rows={2}
+                        disabled={requestBusy}
+                      />
+                    </label>
+                    {requestStatus ? (
+                      <p
+                        className={`au-status ${requestStatus.type === "error" ? "au-status--err" : "au-status--ok"}`}
+                        role={requestStatus.type === "error" ? "alert" : "status"}
+                        data-testid="access-request-status"
+                      >
+                        {requestStatus.message}
+                      </p>
+                    ) : null}
+                    <button
+                      type="submit"
+                      className="au-btn au-btn--ghost"
+                      data-testid="access-request-submit"
+                      disabled={requestBusy || requestName.trim().length < 2}
+                    >
+                      {requestBusy ? "Sending…" : "Send request"}
+                    </button>
+                  </form>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          <nav className="au-foot" aria-label="Help and legal">
+            <Link to="/help" data-testid="help-link">
+              Help
+            </Link>
+            <span aria-hidden="true">·</span>
+            <Link to="/privacy" data-testid="privacy-link">
+              Privacy &amp; data use
+            </Link>
+            <span aria-hidden="true">·</span>
+            <Link to="/about" data-testid="about-link">
+              About
+            </Link>
+          </nav>
         </div>
-      ) : null}
-    </GlassDoor>
+      </main>
+    </div>
   );
 }

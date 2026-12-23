@@ -5,6 +5,7 @@ export const TASK_LABELS: Record<string, any> = {
   anniversary_scanner: "Anniversary scanner",
   enthusiast_nudge: "Enthusiast nudges",
   data_retention: "Data retention",
+  engine_session_cleanup: "Clean up playback scratch folders",
   facet_taxonomy_audit: "Review unrecognized genre/tag names",
   coverage_deficit_audit: "Find missing plot knowledge",
   entity_memory_enrichment: "Research missing title details",
@@ -49,7 +50,7 @@ export function describeSubtitleBackfill(status: JsParam) {
     errorLine: lastError ? `Last error: ${lastError}` : "",
     keyNote: status.opensubtitles_configured
       ? ""
-      : "OpenSubtitles isn’t set up, so only subtitles Plex already has are saved.",
+      : "OpenSubtitles isn’t set up (Admin → Connections), so only subtitles Plex already has are saved.",
   };
 }
 

@@ -16,6 +16,7 @@ export const ADMIN_NAV = [
   { to: "/admin/libraries", id: "libraries", label: "Libraries" },
   { kind: "heading", id: "heading-members", label: "Household" },
   { to: "/admin/household", id: "household", label: "Members" },
+  { to: "/admin/messages", id: "messages", label: "Messages" },
   { to: "/admin/playback", id: "playback", label: "Playback" },
   { to: "/admin/access", id: "access", label: "Access" },
   { to: "/admin/youth", id: "youth", label: "Youth" },

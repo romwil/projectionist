@@ -1,0 +1,3 @@
+# Synthetic test password literals in earlier commit (replaced with lower-entropy test value).
+8829f1f4c6867aca5c681207234f9c5e1fbf16a6:tests/test_curators_api.py:generic-api-key:166
+8829f1f4c6867aca5c681207234f9c5e1fbf16a6:tests/test_curators_api.py:generic-api-key:177

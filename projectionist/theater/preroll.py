@@ -1,6 +1,6 @@
 """Host preroll bumpers for Play movies and Live movie starts.
 
-Media lives on the host (Automat default ``/mnt/user/data/media/preroll``),
+Media lives on the host (Unraid default ``/mnt/user/data/media/preroll``),
 bind-mounted into the container at ``/preroll``. Every movie play draws a
 **random** trailer from that library. Live draws one only when the guide says
 a movie is starting or about to air — not on every tune, and not before a

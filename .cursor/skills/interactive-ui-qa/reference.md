@@ -13,7 +13,7 @@ Each ID:
 | **steps** | Required interactions (page-load alone ≠ pass) |
 | **pass** | Observable pass criteria |
 
-Target: `http://10.10.1.202:8792` (never prod `:8788`, never smartmap `:8790`). Creds: `projectionist-qa-scripts/.env.qa`.
+Target: `http://<host>:8792` (never prod `:8788`, never the `:8790` app). Creds: `projectionist-qa-scripts/.env.qa`.
 Phone campaigns set the browser to **390×844**. If QA `:8792` is down or not on this branch, run the same IDs against local mocked e2e **`:8799`** (or Vite) — never an SSH tunnel to prod.
 
 **Dual-role native-mobile campaign** (delta tags `mobile` + living-room / admin):
@@ -382,7 +382,7 @@ Topbar and hamburger drawer share one model (`primaryNav.js`): whatever peers a 
 - **roles:** `owner`
 - **tags:** `admin`, `live`, `theme`
 - **source:** `frontend/src/pages/admin/LiveChannelsSection.jsx`, `frontend/src/lib/liveChannelsCopy.js`
-- **steps:** Sign in as owner. Open Admin → Live Channels (`/admin/live-channels`). On **Stations**, inspect `live-channels-health-strip` / `live-channels-infra-facts`. Confirm live `Plex map N/N` (or unknown) + tuner alive/dead — not a last-attach receipt as current map. Confirm **Refresh Plex map** (`live-channels-strip-refresh`) and **Rebuild tuner in Plex** (`live-channels-strip-rebuild`). Confirm no primary button labeled Repair. Do **not** click Rebuild on Automat Plex.
+- **steps:** Sign in as owner. Open Admin → Live Channels (`/admin/live-channels`). On **Stations**, inspect `live-channels-health-strip` / `live-channels-infra-facts`. Confirm live `Plex map N/N` (or unknown) + tuner alive/dead — not a last-attach receipt as current map. Confirm **Refresh Plex map** (`live-channels-strip-refresh`) and **Rebuild tuner in Plex** (`live-channels-strip-rebuild`). Confirm no primary button labeled Repair. Do **not** click Rebuild on the maintainer host Plex.
 - **pass:** Infrastructure strip visible. Refresh is the default Plex action. Rebuild is secondary with a strong confirm. Last attach is a subtitle (`live-channels-last-attach`) only. Screenshot required (Lights Up or Lights Down).
 
 ### `admin.live-channels-job-rail`
@@ -390,7 +390,7 @@ Topbar and hamburger drawer share one model (`primaryNav.js`): whatever peers a 
 - **roles:** `owner`
 - **tags:** `admin`, `live`
 - **source:** `frontend/src/pages/admin/LiveChannelsSection.jsx`, `frontend/src/lib/liveChannelsJob.js`
-- **steps:** On Live Channels Stations, confirm mutating buttons (Refresh / Rebuild / Refill / Publish) exist. If a Live job is already in flight, confirm `live-channels-job-rail` (`aria-live`) and that those mutating buttons are disabled. If idle, optional: click **Refresh status** only (safe). Do **not** click Refresh Plex map or Rebuild against Automat Plex unless the campaign explicitly uses a simulated busy. To prove the rail without hitting Plex, a simulated busy (or leftover in-flight job) is enough.
+- **steps:** On Live Channels Stations, confirm mutating buttons (Refresh / Rebuild / Refill / Publish) exist. If a Live job is already in flight, confirm `live-channels-job-rail` (`aria-live`) and that those mutating buttons are disabled. If idle, optional: click **Refresh status** only (safe). Do **not** click Refresh Plex map or Rebuild against the maintainer host Plex unless the campaign explicitly uses a simulated busy. To prove the rail without hitting Plex, a simulated busy (or leftover in-flight job) is enough.
 - **pass:** Rail copy matches “Working: … · Don’t start another Live job.” Dual-click of two mutating Live actions is not possible while busy. Refresh status remains enabled.
 
 ### `admin.live-channels-setup-plex`
@@ -414,7 +414,7 @@ Topbar and hamburger drawer share one model (`primaryNav.js`): whatever peers a 
 - **roles:** `*` (unauthenticated LAN; use theater host port, not main QA `:8792`/`:8793`)
 - **tags:** `lobby`, `theater`
 - **source:** `projectionist/theater/static/index.html`, `projectionist/theater/static/theater.css`, `projectionist/theater/app.py`
-- **steps:** Open the QA theater base URL (e.g. `http://10.10.1.202:8795/` when QA is up on `:8792`). Confirm pure black stage, lightbox bezel, header plate, and **no** title/viewer metadata text on the board. If theater is disabled, confirm the quiet disabled note instead.
+- **steps:** Open the QA theater base URL (e.g. `http://<host>:8795/` when QA is up on `:8792`). Confirm pure black stage, lightbox bezel, header plate, and **no** title/viewer metadata text on the board. If theater is disabled, confirm the quiet disabled note instead.
 - **pass:** Kiosk shell renders (enabled: board or empty well; disabled: `disabled-note`). Zero descriptive metadata text on the poster board. Screenshot required.
 
 ### `theater.sse-hydrate`
@@ -1136,7 +1136,7 @@ after direct URL navigation.
 
 ## Native mobile (phone ~390×844)
 
-Run these with the browser viewport at **390×844**. Target QA `:8792` when the sidecar is up on this branch; otherwise local mocked e2e `:8799` / Vite. Never prod `:8788`. Never smartmap `:8790`.
+Run these with the browser viewport at **390×844**. Target QA `:8792` when the sidecar is up on this branch; otherwise local mocked e2e `:8799` / Vite. Never prod `:8788`. Never the `:8790` app.
 
 Dual-role: **member living-room first**, then a **full admin/owner second pass**.
 
@@ -1304,7 +1304,7 @@ Dual-role: **member living-room first**, then a **full admin/owner second pass**
 
 ## 1.36 Delight surfaces
 
-Investigate is **Admin → Libraries → Investigate episodes** (`#episode-investigate` / `episode-investigate-card`). There is no `/investigate` route. Never click **Repair Plex**. Do not Apply a rematch or Investigate job against Automat library files unless the campaign explicitly uses a disposable show.
+Investigate is **Admin → Libraries → Investigate episodes** (`#episode-investigate` / `episode-investigate-card`). There is no `/investigate` route. Never click **Repair Plex**. Do not Apply a rematch or Investigate job against the maintainer host library files unless the campaign explicitly uses a disposable show.
 
 ### `admin.investigate-surface`
 

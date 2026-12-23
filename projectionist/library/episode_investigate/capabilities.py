@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import shutil
-from typing import Any, Dict, Mapping, Optional
+from typing import Any, Dict, Mapping, Optional, Tuple
 
 FFMPEG_NOTE = (
     "This running container cannot find ffmpeg on PATH. Image includes ffmpeg; "
@@ -68,6 +68,7 @@ def llm_accepts_images(settings: Any) -> bool:
 
 
 def opensubtitles_api_key(settings: Any = None) -> str:
+    """OpenSubtitles key. The environment wins over the saved key (Admin → Connections)."""
     env = str(
         os.environ.get("PROJECTIONIST_OPENSUBTITLES_API_KEY")
         or os.environ.get("OPENSUBTITLES_API_KEY")
@@ -78,6 +79,17 @@ def opensubtitles_api_key(settings: Any = None) -> str:
     if settings is not None:
         return str(getattr(settings, "opensubtitles_api_key", "") or "").strip()
     return ""
+
+
+def opensubtitles_credentials(settings: Any = None) -> Tuple[str, str]:
+    """(username, password) for the OpenSubtitles account. The environment wins."""
+    username = str(os.environ.get("PROJECTIONIST_OPENSUBTITLES_USERNAME") or "").strip()
+    password = str(os.environ.get("PROJECTIONIST_OPENSUBTITLES_PASSWORD") or "")
+    if not username and settings is not None:
+        username = str(getattr(settings, "opensubtitles_username", "") or "").strip()
+    if not password and settings is not None:
+        password = str(getattr(settings, "opensubtitles_password", "") or "")
+    return username, password
 
 
 def acrcloud_config(settings: Any = None) -> Dict[str, Any]:

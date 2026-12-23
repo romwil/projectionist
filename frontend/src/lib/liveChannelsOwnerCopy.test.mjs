@@ -16,13 +16,13 @@ describe("ownerLiveText", () => {
   it("rewrites operator vocabulary into Projectionist words", () => {
     assert.equal(
       ownerLiveText("Publish this station to Tunarr?"),
-      "Publish this channel to the broadcast?",
+      "Publish this channel to Live?",
     );
     assert.equal(ownerLiveText("Tunarr XMLTV URL"), "Channel guide URL");
     assert.equal(ownerLiveText("Scanning Tunarr channels in Plex…"), "Scanning Projectionist channels in Plex…");
-    assert.equal(ownerLiveText("Tunarr URL or managed Docker"), "Broadcast address");
-    assert.equal(ownerLiveText("Docker orchestration"), "Automatic engine start");
-    assert.equal(ownerLiveText("TV engine ready"), "Broadcast ready");
+    assert.equal(ownerLiveText("Tunarr URL or managed Docker"), "Live address");
+    assert.equal(ownerLiveText("Docker orchestration"), "Automatic start");
+    assert.equal(ownerLiveText("TV engine ready"), "Live ready");
   });
 
   it("never leaves jargon behind for common API messages", () => {
@@ -41,17 +41,17 @@ describe("ownerLiveText", () => {
   });
 
   it("capitalizes at sentence start and tolerates empty input", () => {
-    assert.match(ownerLiveText("Tunarr is down."), /^Broadcast engine is down\./);
+    assert.match(ownerLiveText("Tunarr is down."), /^Projectionist Live is down\./);
     assert.equal(ownerLiveText(null), "");
     assert.equal(ownerLiveText(undefined), "");
   });
 });
 
 describe("create flow", () => {
-  it("offers four owner-language ways to start a channel", () => {
+  it("offers owner-language ways to start a channel including plain-text description", () => {
     assert.deepEqual(
       CHANNEL_KINDS.map((k) => k.id),
-      ["show", "collection", "mood", "suggest"],
+      ["describe", "show", "collection", "mood", "suggest"],
     );
     for (const kind of CHANNEL_KINDS) {
       assert.doesNotMatch(`${kind.title} ${kind.blurb}`, LIVE_OWNER_JARGON);

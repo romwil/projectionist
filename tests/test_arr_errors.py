@@ -21,7 +21,7 @@ from projectionist.connectors.radarr import RadarrMovie
 
 
 PATH_VALIDATOR_HTTP = (
-    "HTTP 400 from http://10.10.1.210/api/v3/movie: "
+    "HTTP 400 from http://192.168.1.210/api/v3/movie: "
     + json.dumps(
         [
             {
@@ -223,7 +223,7 @@ class ArrErrorHelperTests(unittest.TestCase):
 
     def test_unrelated_http_error_stays_error_without_json_dump(self) -> None:
         raw = (
-            "HTTP 401 from http://10.10.1.210/api/v3/movie: "
+            "HTTP 401 from http://192.168.1.210/api/v3/movie: "
             '{"error":"Unauthorized"}'
         )
         classified = classify_radarr_add_error(RuntimeError(raw))

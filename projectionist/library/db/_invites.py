@@ -34,6 +34,7 @@ class InvitesMixin:
         expected_plex_user_id: Optional[str] = None,
         expected_oidc_sub: Optional[str] = None,
         access_request_id: Optional[str] = None,
+        curator_id: Optional[str] = None,
         invite_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         cleaned_role = str(role or "member").strip().lower()
@@ -44,6 +45,7 @@ class InvitesMixin:
         plex_clean = str(expected_plex_user_id or "").strip() or None
         oidc_clean = str(expected_oidc_sub or "").strip() or None
         request_clean = str(access_request_id or "").strip() or None
+        curator_clean = str(curator_id or "").strip() or None
         hash_clean = str(token_hash or "").strip()
         if not hash_clean:
             raise ValueError("token_hash is required")
@@ -57,8 +59,8 @@ class InvitesMixin:
                     id, token_hash, expires_at, status, email,
                     expected_plex_user_id, expected_oidc_sub, role, is_youth,
                     allowed_methods, created_by, created_at,
-                    redeemed_at, redeemed_user_id, access_request_id
-                ) VALUES (?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?)
+                    redeemed_at, redeemed_user_id, access_request_id, curator_id
+                ) VALUES (?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)
                 """,
                 (
                     iid,
@@ -73,6 +75,7 @@ class InvitesMixin:
                     created_by,
                     now,
                     request_clean,
+                    curator_clean,
                 ),
             )
             row = conn.execute("SELECT * FROM invites WHERE id = ?", (iid,)).fetchone()
@@ -183,9 +186,19 @@ class InvitesMixin:
         role: str,
         email: Optional[str] = None,
         is_youth: bool = False,
+        preferred_name: Optional[str] = None,
+        default_persona_id: Optional[str] = None,
+        ui_theme: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Insert a local user and burn the invite in one SQLite transaction."""
         now = time.time()
+        cleaned_pref = str(preferred_name or "").strip()[:80] or None
+        cleaned_persona = str(default_persona_id or "").strip() or None
+        cleaned_theme = (
+            str(ui_theme).strip().lower()
+            if str(ui_theme or "").strip().lower() in {"lights_up", "lights_down", "system"}
+            else None
+        )
         try:
             with self.connect() as conn:
                 begin_immediate(conn)
@@ -193,8 +206,9 @@ class InvitesMixin:
                     """
                     INSERT INTO users (
                         id, display_name, email, role, password_hash, auth_method,
-                        created_at, last_login_at, is_youth, youth_since
-                    ) VALUES (?, ?, ?, ?, ?, 'local', ?, ?, ?, ?)
+                        created_at, last_login_at, is_youth, youth_since,
+                        preferred_name, default_persona_id, ui_theme
+                    ) VALUES (?, ?, ?, ?, ?, 'local', ?, ?, ?, ?, ?, ?, COALESCE(?, 'system'))
                     """,
                     (
                         user_id,
@@ -206,6 +220,9 @@ class InvitesMixin:
                         now,
                         1 if is_youth else 0,
                         now if is_youth else None,
+                        cleaned_pref,
+                        cleaned_persona,
+                        cleaned_theme,
                     ),
                 )
                 cursor = conn.execute(
@@ -242,9 +259,19 @@ class InvitesMixin:
         seerr_user_id: Optional[int] = None,
         seerr_permissions: Optional[int] = None,
         is_youth: bool = False,
+        preferred_name: Optional[str] = None,
+        default_persona_id: Optional[str] = None,
+        ui_theme: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Insert/upsert Plex or OIDC user and burn the invite in one transaction."""
         now = time.time()
+        cleaned_pref = str(preferred_name or "").strip()[:80] or None
+        cleaned_persona = str(default_persona_id or "").strip() or None
+        cleaned_theme = (
+            str(ui_theme).strip().lower()
+            if str(ui_theme or "").strip().lower() in {"lights_up", "lights_down", "system"}
+            else None
+        )
         try:
             with self.connect() as conn:
                 begin_immediate(conn)
@@ -254,15 +281,18 @@ class InvitesMixin:
                         INSERT INTO users (
                             id, display_name, email, role, plex_user_id, avatar_url,
                             seerr_user_id, seerr_permissions, created_at, last_login_at,
-                            is_youth, youth_since
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            is_youth, youth_since, preferred_name, default_persona_id, ui_theme
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, 'system'))
                         ON CONFLICT(plex_user_id) DO UPDATE SET
                             display_name = excluded.display_name,
                             email = excluded.email,
                             avatar_url = excluded.avatar_url,
                             seerr_user_id = COALESCE(excluded.seerr_user_id, users.seerr_user_id),
                             seerr_permissions = COALESCE(excluded.seerr_permissions, users.seerr_permissions),
-                            last_login_at = excluded.last_login_at
+                            last_login_at = excluded.last_login_at,
+                            preferred_name = COALESCE(excluded.preferred_name, users.preferred_name),
+                            default_persona_id = COALESCE(excluded.default_persona_id, users.default_persona_id),
+                            ui_theme = COALESCE(?, users.ui_theme)
                         """,
                         (
                             user_id,
@@ -277,6 +307,10 @@ class InvitesMixin:
                             now,
                             1 if is_youth else 0,
                             now if is_youth else None,
+                            cleaned_pref,
+                            cleaned_persona,
+                            cleaned_theme,
+                            cleaned_theme,
                         ),
                     )
                     bound = conn.execute(
@@ -289,12 +323,16 @@ class InvitesMixin:
                         """
                         INSERT INTO users (
                             id, display_name, email, role, oidc_sub, auth_method,
-                            created_at, last_login_at, is_youth, youth_since
-                        ) VALUES (?, ?, ?, ?, ?, 'oidc', ?, ?, ?, ?)
+                            created_at, last_login_at, is_youth, youth_since,
+                            preferred_name, default_persona_id, ui_theme
+                        ) VALUES (?, ?, ?, ?, ?, 'oidc', ?, ?, ?, ?, ?, ?, COALESCE(?, 'system'))
                         ON CONFLICT(oidc_sub) DO UPDATE SET
                             display_name = excluded.display_name,
                             email = excluded.email,
-                            last_login_at = excluded.last_login_at
+                            last_login_at = excluded.last_login_at,
+                            preferred_name = COALESCE(excluded.preferred_name, users.preferred_name),
+                            default_persona_id = COALESCE(excluded.default_persona_id, users.default_persona_id),
+                            ui_theme = COALESCE(?, users.ui_theme)
                         """,
                         (
                             oidc_user_id,
@@ -306,6 +344,10 @@ class InvitesMixin:
                             now,
                             1 if is_youth else 0,
                             now if is_youth else None,
+                            cleaned_pref,
+                            cleaned_persona,
+                            cleaned_theme,
+                            cleaned_theme,
                         ),
                     )
                     bound = conn.execute(
@@ -422,6 +464,11 @@ class InvitesMixin:
             "access_request_id": (
                 str(row["access_request_id"])
                 if "access_request_id" in keys and row["access_request_id"] is not None
+                else None
+            ),
+            "curator_id": (
+                str(row["curator_id"])
+                if "curator_id" in keys and row["curator_id"] is not None
                 else None
             ),
         }

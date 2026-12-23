@@ -3,11 +3,19 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
-import { isLocalOnlyJoin, joinLede, joinMethods, openInAppUrl } from "./joinPage.ts";
+import {
+  formatInviteExpiry,
+  isLocalOnlyJoin,
+  joinLede,
+  joinMethods,
+  joinStepLabel,
+  openInAppUrl,
+  resolveInitialCuratorId,
+} from "./joinPage.ts";
 
 const src = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-describe("join page copy (GRO-009)", () => {
+describe("join page copy and onboarding helpers (GRO-009 / 11h)", () => {
   it("never mentions Plex on a local-only install", () => {
     const methods = joinMethods(["local"], ["plex", "local"]);
     assert.deepEqual(methods, { plex: false, oidc: false, local: true });
@@ -47,10 +55,64 @@ describe("join page copy (GRO-009)", () => {
     assert.equal(url.searchParams.has("credential"), false);
   });
 
+  it("resolves initial curator cleanly for adult and youth invites", () => {
+    const curators = [
+      { id: "classic-curator", youth_friendly: true },
+      { id: "blunt-archivist", youth_friendly: false },
+      { id: "enthusiastic-scout", youth_friendly: true },
+    ];
+    assert.equal(
+      resolveInitialCuratorId({
+        invite: { is_youth: false, curator_id: null, curator: null },
+        curators,
+        defaultCuratorId: "classic-curator",
+        defaultYouthCuratorId: "enthusiastic-scout",
+      }),
+      "classic-curator"
+    );
+    assert.equal(
+      resolveInitialCuratorId({
+        invite: { is_youth: false, curator_id: "blunt-archivist", curator: null },
+        curators,
+        defaultCuratorId: "classic-curator",
+        defaultYouthCuratorId: "enthusiastic-scout",
+      }),
+      "blunt-archivist"
+    );
+    assert.equal(
+      resolveInitialCuratorId({
+        invite: { is_youth: true, curator_id: "enthusiastic-scout", curator: null },
+        curators,
+        defaultCuratorId: "classic-curator",
+        defaultYouthCuratorId: "enthusiastic-scout",
+      }),
+      "enthusiastic-scout"
+    );
+    assert.equal(
+      resolveInitialCuratorId({
+        invite: { is_youth: true, curator_id: null, curator: null },
+        curators,
+        defaultCuratorId: "classic-curator",
+        defaultYouthCuratorId: "enthusiastic-scout",
+      }),
+      "enthusiastic-scout"
+    );
+  });
+
+  it("formats expiry dates safely and labels steps", () => {
+    assert.equal(formatInviteExpiry(null), "");
+    assert.equal(formatInviteExpiry(0), "");
+    assert.match(formatInviteExpiry(1796428800), /[A-Z][a-z]{2}\s+\d{1,2}/);
+    assert.equal(joinStepLabel(1, false), "Pick your curator");
+    assert.equal(joinStepLabel(1, true), "Your account");
+    assert.equal(joinStepLabel(2, false), "Sign in");
+    assert.equal(joinStepLabel(3, false), "Ready");
+  });
+
   it("JoinPage renders Plex words only behind plexEnabled or an active Plex wait", () => {
     const source = readFileSync(join(src, "pages", "JoinPage.tsx"), "utf8");
-    const view = source.slice(source.indexOf("  return (\n    <GlassDoor"));
-    assert.match(view, /lede=\{joinLede\(/);
+    const view = source.slice(source.indexOf('  return (\n    <div className="au"'));
+    assert.match(source, /joinLede\(/);
     assert.match(view, /showLocal \|\| localOnly \?/);
     const jsxPlex = [...view.matchAll(/>[^<>{}]*Plex[^<>{}]*</g)].map((m) => ({ text: m[0], at: m.index }));
     for (const { text, at } of jsxPlex) {

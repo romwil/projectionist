@@ -1,8 +1,6 @@
 """Env-seeded owner + first-owner race close (review finding H2)."""
 
-
 from __future__ import annotations
-from projectionist.web.plex_session import sign_in_plex_token
 
 import importlib
 import os
@@ -17,6 +15,7 @@ from fastapi.testclient import TestClient
 from projectionist.library.db import BOOTSTRAP_OWNER_ID, Database
 from projectionist.web import auth
 from projectionist.web.session_tokens import clear_session_secret_cache
+from tests.plex_sign_in import sign_in_plex_token
 
 _OWNER_ENV_KEYS = ("PROJECTIONIST_OWNER_USERNAME", "PROJECTIONIST_OWNER_PASSWORD",
                    "PROJECTIONIST_OWNER_USERNAME", "PROJECTIONIST_OWNER_PASSWORD")

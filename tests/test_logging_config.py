@@ -118,6 +118,38 @@ class LoggingConfigTests(unittest.TestCase):
         self.assertIn("token=***", output)
         self.assertNotIn("topsecret", output)
 
+    def test_sanitize_log_message_redacts_plex_webhook_path_token(self) -> None:
+        raw_bare = 'POST /api/webhooks/plex/super-secret-path-token-123 HTTP/1.1 200'
+        cleaned_bare = sanitize_log_message(raw_bare)
+        self.assertNotIn("super-secret-path-token-123", cleaned_bare)
+        self.assertIn("/api/webhooks/plex/***", cleaned_bare)
+
+        raw_full = (
+            "Webhook target http://192.0.2.10:8788/api/webhooks/plex/tok_abc-XYZ_99?foo=bar"
+        )
+        cleaned_full = sanitize_log_message(raw_full)
+        self.assertNotIn("tok_abc-XYZ_99", cleaned_full)
+        self.assertIn("http://192.0.2.10:8788/api/webhooks/plex/***?foo=bar", cleaned_full)
+
+    def test_redaction_filter_redacts_plex_webhook_path_token_in_access_log(self) -> None:
+        buffer = io.StringIO()
+        handler = logging.StreamHandler(buffer)
+        handler.setFormatter(logging.Formatter("%(message)s"))
+        handler.addFilter(_RedactionFilter())
+        test_logger = logging.getLogger("projectionist.tests.redaction.webhook")
+        test_logger.handlers.clear()
+        test_logger.addHandler(handler)
+        test_logger.setLevel(logging.INFO)
+        test_logger.propagate = False
+
+        test_logger.info(
+            '192.0.2.10:54321 - "POST /api/webhooks/plex/very-secret-webhook-token HTTP/1.1" 200'
+        )
+
+        output = buffer.getvalue()
+        self.assertNotIn("very-secret-webhook-token", output)
+        self.assertIn("/api/webhooks/plex/***", output)
+
 
 if __name__ == "__main__":
     unittest.main()

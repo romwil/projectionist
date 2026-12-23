@@ -4,7 +4,9 @@ import {
   downloadLiveChannelSubtitles,
   fetchNextPreroll,
   getLiveChannelSubtitles,
+  stopEnginePlayback,
   tuneLiveChannel,
+  leaveAntennaStream,
 } from "../../api/client";
 import {
   buildFlexLowerThird,
@@ -16,12 +18,16 @@ import {
   LIVE_STALL_ESCALATE_MS,
   LIVE_STALL_NOTICE_MS,
   flexPlaybackPlan,
+  stationIdentCard,
+  type StationIdentCard,
   flexSlateCopy,
   liveCaptionAiringKey,
   liveCaptionsDefaultTrack,
+  liveCaptionsMatchAiring,
   liveFlexHoldMs,
   livePadHandoff,
   liveHlsErrorPolicy,
+  liveStartPositionSec,
   liveStreamUrl,
   mergeLiveCcTracks,
   recordLivePlaybackDiag,
@@ -30,9 +36,9 @@ import {
   liveShowsTapHint,
   liveUiStatusFromTheater,
   commitLiveUserPlaybackStatus,
-  toggleLiveVideoPlayback,
   tryPlayLiveVideo,
 } from "../../lib/liveChannels.js";
+import { holdLiveMediaSession } from "../../lib/mediaSession.js";
 import { toggleTheaterFullscreen } from "../../lib/theaterPlayer.js";
 import {
   clampSubtitleDelay,
@@ -44,20 +50,18 @@ import {
 } from "../../lib/subtitleCues.js";
 import { formatLiveStreamError, liveStreamHealthCopy } from "../../lib/liveChannelsCopy.js";
 import { pickLiveSoftStallPhrase } from "../../lib/liveStreamSoftStallCopy.js";
-import {
-  isPauseBoundaryDismissed,
-  pauseBoundaryForPlaybackStatus,
-  pauseBoundaryOnPauseGesture,
-  programEndSecFromOsd,
-  shouldPromptPausePastBoundary,
-} from "../../lib/livePauseBoundary.js";
 import { livePrerollCueId, normalizePrerollPayload } from "../../lib/prerollClient.js";
 import LiveProgramHoverCard from "./LiveProgramHoverCard";
+import LiveTunersBusy, { type TunersBusyDetail } from "./LiveTunersBusy";
+import { isAntennaChannelId } from "../../lib/liveChannels.js";
 import TheaterPlayer from "../theater/TheaterPlayer";
 import PrerollStage from "../theater/PrerollStage";
 import SubtitleOverlay from "../theater/SubtitleOverlay";
 import SubtitlePicker from "../theater/SubtitlePicker";
 import useSubtitleCues from "../theater/useSubtitleCues.js";
+
+/** Between captions requests when the answer is for another title. */
+const CAPTION_RETRY_MS = 3000;
 
 /**
  * Fullscreen-capable HLS player with cable-box OSD + subtitle picker.
@@ -71,6 +75,15 @@ type LivePlayerProps = {
   compact?: boolean;
   autoFullscreen?: boolean;
   className?: string;
+  /** Guide-from-Watch preview: mute without remounting the video. */
+  muted?: boolean;
+  /**
+   * True while the shell is CSS-shrunk into the Guide preview slot.
+   * Used to recover the video layer after expanding back to Watch.
+   */
+  previewLayout?: boolean;
+  /** Opens the Guide with the video kept live in the preview (the Guide button and G). */
+  onOpenGuide?: () => void;
 };
 
 export default function LivePlayer({
@@ -81,7 +94,38 @@ export default function LivePlayer({
   compact = false,
   autoFullscreen = false,
   className = "",
+  muted = false,
+  previewLayout = false,
+  onOpenGuide,
 }: LivePlayerProps) {
+  const [userMuted, setUserMuted] = useState(false);
+  /** Antenna: both tuners in use — the join sheet. */
+  const [tunersBusy, setTunersBusy] = useState<TunersBusyDetail | null>(null);
+  /** Antenna: this viewer's hub ticket, given back on leave. */
+  const antennaTicketRef = useRef<{ streamId: string; token: string } | null>(null);
+
+  // A full page navigation, tab close or reload skips React cleanup, so the tuner would
+  // stay held until the hub's idle timeout. Give it back on pagehide (keepalive fetch).
+  // A back/forward-cache restore then has no ticket: reload so the channel tunes again.
+  useEffect(() => {
+    let leftOnHide = false;
+    const onPageHide = () => {
+      const ticket = antennaTicketRef.current;
+      if (!ticket) return;
+      antennaTicketRef.current = null;
+      leftOnHide = true;
+      leaveAntennaStream(ticket.streamId, ticket.token).catch(() => {});
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted && leftOnHide) window.location.reload();
+    };
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("pageshow", onPageShow);
+    };
+  }, []);
   const videoRef = useRef<any>(null);
   const nextHoverLeaveTimer = useRef<any>(null);
   const [nextHover, setNextHover] = useState<any>(null);
@@ -119,15 +163,18 @@ export default function LivePlayer({
   const [ccDownloadNote, setCcDownloadNote] = useState("");
   const [subDelay, setSubDelay] = useState(0);
   const [preroll, setPreroll] = useState<any>(null); // null = none/ready; object = playing; undefined = resolving
-  const [pauseBoundary, setPauseBoundary] = useState<any>(null);
   const [flexSlate, setFlexSlate] = useState("");
-  const [tunedPad, setTunedPad] = useState({ isFlex: false, hasFiller: false });
-  const pauseProgramEndRef = useRef<any>(null);
-  const finishThenLiveRef = useRef(false);
+  const [tunedPad, setTunedPad] = useState({ isFlex: false, hasFiller: false, inProgramme: false });
+  const [ident, setIdent] = useState<StationIdentCard | null>(null);
   const remountLiveRef = useRef<any>(null);
   const tuneOffsetSecRef = useRef<number | null>(null);
+  const [tuneOffsetSec, setTuneOffsetSec] = useState<number>(0);
+  // A pad clip plays from an engine session. Stop it when the player moves on.
+  const fillerSessionRef = useRef<string>("");
   const lastFilePositionRef = useRef<number | null>(null);
   const flexPadWasOnRef = useRef(false);
+  const flexExpiredRetriesRef = useRef(0);
+  const lastFlexEdgeRef = useRef<string>("");
 
   const channelId = channel?.id || "";
   const osd = buildOsdModel(channel, osdTick, { selectedProgram });
@@ -137,6 +184,7 @@ export default function LivePlayer({
     tunedIsFlex: tunedPad.isFlex,
     tunedHasFiller: tunedPad.hasFiller,
     prerollActive: Boolean(preroll),
+    tunedInProgramme: tunedPad.inProgramme,
   });
   const liveCue = padHandoff.allowBumper ? livePrerollCueId(osd, osdTick) : "";
   const prerollCueRef = useRef("");
@@ -144,17 +192,18 @@ export default function LivePlayer({
   if (prerollEpoch !== channelId) {
     setPrerollEpoch(channelId);
     setPreroll(null);
-    setPauseBoundary(null);
     setFlexSlate("");
-    setTunedPad({ isFlex: false, hasFiller: false });
+    setIdent(null);
+    setTunedPad({ isFlex: false, hasFiller: false, inProgramme: false });
     prerollCueRef.current = "";
-    finishThenLiveRef.current = false;
-    pauseProgramEndRef.current = null;
     tuneOffsetSecRef.current = null;
     lastFilePositionRef.current = null;
     flexPadWasOnRef.current = false;
+    flexExpiredRetriesRef.current = 0;
+    lastFlexEdgeRef.current = "";
   }
-  const nowPlexKey = osd?.plexRatingKey || channel?.now?.plex_rating_key || "";
+  // Once the schedule names what's on, an older `channel.now` must not fill in for a missing key.
+  const nowPlexKey = osd?.plexRatingKey || (osd?.title ? "" : channel?.now?.plex_rating_key) || "";
   const ccAiringKey = liveCaptionAiringKey(channelId, nowPlexKey, channel?.now?.start);
   const ccAiringKeyRef = useRef(ccAiringKey);
   ccAiringKeyRef.current = ccAiringKey;
@@ -361,10 +410,21 @@ export default function LivePlayer({
     }
     let cancelled = false;
     setCcDownloadNote("");
+    setPlexCc(null); // the last title's captions go at once, not after the retries
     (async () => {
       try {
-        const listed = await getLiveChannelSubtitles(channelId);
+        let listed = await getLiveChannelSubtitles(channelId);
+        // Another title's captions are worse than none: ask again, then go without.
+        for (let tries = 0; !cancelled && tries < 3 && !liveCaptionsMatchAiring(listed, nowPlexKey); tries += 1) {
+          await new Promise((resolve) => window.setTimeout(resolve, CAPTION_RETRY_MS));
+          if (cancelled) return;
+          listed = await getLiveChannelSubtitles(channelId);
+        }
         if (cancelled) return;
+        if (!liveCaptionsMatchAiring(listed, nowPlexKey)) {
+          setPlexCc(null);
+          return;
+        }
         const first = mergeLiveCcTracks([], listed);
         let downloaded = null;
         if (first.needsFetch && listed?.can_download && !listed?.is_flex) {
@@ -447,12 +507,15 @@ export default function LivePlayer({
   // in the tune effect and clear this hold, so China II never attached.
   useEffect(() => {
     if (!channelId || !osd?.isFlex) return undefined;
+    const edgeKey = `${channelId}:${String(osd.nextStart ?? "")}`;
+    if (edgeKey && lastFlexEdgeRef.current === edgeKey) return undefined;
     const wait = liveFlexHoldMs({
       nextStart: osd.nextStart,
       secondsRemaining: osd.secondsRemaining,
       nowMs: Date.now(),
     });
     const timer = window.setTimeout(() => {
+      if (edgeKey) lastFlexEdgeRef.current = edgeKey;
       setScheduleEpoch((epoch) => epoch + 1);
     }, wait);
     return () => window.clearTimeout(timer);
@@ -470,40 +533,6 @@ export default function LivePlayer({
       setScheduleEpoch((epoch) => epoch + 1);
     }
   }, [osd?.isFlex]);
-
-  // While paused, ask when wall-clock crosses the program that was airing.
-  useEffect(() => {
-    if (status !== "paused") return undefined;
-    if (pauseProgramEndRef.current == null) {
-      pauseProgramEndRef.current = programEndSecFromOsd(osd);
-    }
-    const tick = () => {
-      if (
-        shouldPromptPausePastBoundary({
-          paused: true,
-          programEndsAtSec: pauseProgramEndRef.current,
-          nowSec: Date.now() / 1000,
-          dismissed: isPauseBoundaryDismissed(pauseBoundary),
-        })
-      ) {
-        setPauseBoundary((prev: any) => (prev?.open ? prev : { open: true }));
-      }
-    };
-    tick();
-    const id = window.setInterval(tick, 1000);
-    return () => window.clearInterval(id);
-  }, [status, osdTick, pauseBoundary, osd]);
-
-  // Rejoin/Finish sets `{ open: false }` so this pause does not immediately
-  // re-prompt. Resume bypasses togglePlayback, which used to leave that
-  // dismissal stuck. Drop it once playback leaves pause.
-  useEffect(() => {
-    if (status === "paused") return;
-    setPauseBoundary((prev: any) => {
-      const next = pauseBoundaryForPlaybackStatus(prev, status);
-      return next === prev ? prev : next;
-    });
-  }, [status]);
 
   function syncTracks() {
     const video = videoRef.current;
@@ -651,12 +680,6 @@ export default function LivePlayer({
   }
 
   function handleEnded() {
-    if (finishThenLiveRef.current) {
-      finishThenLiveRef.current = false;
-      setPauseBoundary(null);
-      pauseProgramEndRef.current = null;
-      remountLiveRef.current?.();
-    }
     setScheduleEpoch((epoch) => epoch + 1);
   }
 
@@ -673,7 +696,6 @@ export default function LivePlayer({
   const handleAttachApi = useCallback((api: any) => {
     remountLiveRef.current = api?.remount
       ? () => {
-          finishThenLiveRef.current = false;
           rebaseLiveCaptionsForRemount({ snapshot: true });
           api.remount();
         }
@@ -709,14 +731,45 @@ export default function LivePlayer({
     // recoveries remount HLS on the same URL (see liveHlsErrorPolicy).
     (async () => {
       let plan = flexPlaybackPlan(null);
+      const antenna = isAntennaChannelId(channelId);
+      setTunersBusy(null);
       try {
         const tuned = await tuneLiveChannel(channelId);
+        if (antenna && tuned?.session_id && tuned?.token) {
+          const ticket = { streamId: String(tuned.session_id), token: String(tuned.token) };
+          if (destroyed) {
+            leaveAntennaStream(ticket.streamId, ticket.token).catch(() => {});
+            return;
+          }
+          antennaTicketRef.current = ticket;
+        }
+        if (tuned?.engine_session && tuned?.session_id) {
+          if (destroyed) {
+            stopEnginePlayback(String(tuned.session_id)).catch(() => {});
+            return;
+          }
+          fillerSessionRef.current = String(tuned.session_id);
+        }
         if (destroyed) return;
         const rawOffset = Number(tuned?.offset_ms);
-        tuneOffsetSecRef.current =
+        const parsedOffsetSec =
           Number.isFinite(rawOffset) && rawOffset >= 0 ? rawOffset / 1000 : null;
-        plan = flexPlaybackPlan(tuned);
-        setTunedPad({ isFlex: Boolean(tuned?.is_flex), hasFiller: Boolean(plan.play) });
+        tuneOffsetSecRef.current = parsedOffsetSec;
+        setTuneOffsetSec(parsedOffsetSec ?? 0);
+        plan = flexPlaybackPlan(tuned, Date.now(), {
+          consecutiveExpired: flexExpiredRetriesRef.current,
+        });
+        if (plan.expired) {
+          flexExpiredRetriesRef.current += 1;
+        } else {
+          flexExpiredRetriesRef.current = 0;
+        }
+        setTunedPad({
+          isFlex: Boolean(tuned?.is_flex),
+          hasFiller: Boolean(plan.play),
+          inProgramme: Boolean(tuned?.ident || tuned?.break),
+        });
+        setIdent(tuned?.ident && typeof tuned.ident === "object" ? stationIdentCard(tuned.ident) : null);
         setFlexSlate(plan.slate ? plan.slateCopy || flexSlateCopy({ nextTitle: osd?.nextDisplay || osd?.nextTitle || tuned?.next_title }) : "");
         if (plan.url) {
           url = plan.url;
@@ -728,6 +781,28 @@ export default function LivePlayer({
           mediaUrl: url,
           message: String((err as any)?.message || err || "tune failed"),
         });
+        if (antenna) {
+          // Antenna has no library stream to fall back to: say why, or offer the join sheet.
+          if (destroyed) return;
+          const detail = (err as any)?.body?.detail;
+          const code = String(detail?.code || "");
+          setMediaSrc("");
+          if (code === "tuners_busy" || code === "streams_busy") {
+            setTunersBusy({
+              channelId,
+              onNow: Array.isArray(detail?.on_now) ? detail.on_now.map(String) : [],
+              watching: detail?.watching && typeof detail.watching === "object" ? detail.watching : {},
+            });
+            setStatus("idle");
+            return;
+          }
+          setStatus("error");
+          setError(
+            String(detail?.message || "").trim() ||
+              (code === "no_signal" ? "There's no signal on this channel right now." : "Antenna TV isn't reachable right now."),
+          );
+          return;
+        }
         // Best-effort — player still attempts the stream; errors surface via hls.js.
       }
       if (destroyed) return;
@@ -754,6 +829,15 @@ export default function LivePlayer({
 
     return () => {
       destroyed = true;
+      if (fillerSessionRef.current) {
+        stopEnginePlayback(fillerSessionRef.current).catch(() => {});
+        fillerSessionRef.current = "";
+      }
+      if (antennaTicketRef.current) {
+        const ticket = antennaTicketRef.current;
+        antennaTicketRef.current = null;
+        leaveAntennaStream(ticket.streamId, ticket.token).catch(() => {});
+      }
       if (holdTimer) window.clearTimeout(holdTimer);
       if (recoverTimerRef.current) {
         clearTimeout(recoverTimerRef.current);
@@ -860,67 +944,33 @@ export default function LivePlayer({
     bumpOsd();
   }
 
-  async function togglePlayback() {
+  /**
+   * Live is broadcast TV: it can't be paused. A tap, Space, K or a media key only
+   * shows the controls, or starts a picture that isn't running (autoplay blocked,
+   * or stopped by the system, such as a phone call).
+   */
+  async function startIfStopped() {
     const video = videoRef.current;
-    if (!video || status === "loading" || status === "error" || pauseBoundary?.open) return;
+    if (!video || status === "loading" || status === "error") return;
     bumpOsd();
-    const wasPaused = video.paused;
-    if (wasPaused) {
-      // Resume segment fetching after a live pause.
-      hlsRef.current?.startLoad?.();
-      clearStallSignals();
-      pauseProgramEndRef.current = null;
-      setPauseBoundary(null);
-    }
-    const next = await toggleLiveVideoPlayback(video);
-    if (next === "paused") {
-      hlsRef.current?.stopLoad?.();
-      clearStallSignals();
-      pauseProgramEndRef.current = programEndSecFromOsd(osd);
-      setPauseBoundary((prev: any) => {
-        const nextBoundary = pauseBoundaryOnPauseGesture(prev);
-        return nextBoundary === prev ? prev : nextBoundary;
-      });
-    }
+    // A bumper or hold card has no picture to start.
+    if (!mediaSrc || !video.paused) return;
+    hlsRef.current?.startLoad?.();
+    clearStallSignals();
+    const next = await tryPlayLiveVideo(video);
     commitLiveUserPlaybackStatus(statusRef, next);
     setStatus(next);
   }
 
-  function rejoinLiveNow() {
-    // Suppress only for the rest of this pause. Cleared when playback resumes
-    // and again at the start of the next pause gesture.
-    setPauseBoundary({ open: false });
-    pauseProgramEndRef.current = null;
-    finishThenLiveRef.current = false;
-    if (remountLiveRef.current) remountLiveRef.current();
-    else {
-      rebaseLiveCaptionsForRemount({ snapshot: true });
-      setAttachKey((key) => key + 1);
-    }
-    const video = videoRef.current;
-    if (video) {
-      hlsRef.current?.startLoad?.();
-      tryPlayLiveVideo(video).then((next) => {
-        commitLiveUserPlaybackStatus(statusRef, next);
-        setStatus(next);
-      });
-    }
-  }
-
-  function finishThenRejoinLive() {
-    finishThenLiveRef.current = true;
-    // Same dismissal window as Rejoin: stay shut inside this boundary, then
-    // allow a later pause to prompt again.
-    setPauseBoundary({ open: false });
-    const video = videoRef.current;
-    if (video) {
-      hlsRef.current?.startLoad?.();
-      tryPlayLiveVideo(video).then((next) => {
-        commitLiveUserPlaybackStatus(statusRef, next);
-        setStatus(next);
-      });
-    }
-  }
+  const startIfStoppedRef = useRef(startIfStopped);
+  useEffect(() => {
+    startIfStoppedRef.current = startIfStopped;
+  });
+  // Headphones, media keys and the lock screen pause a video on their own unless
+  // the page answers for them.
+  useEffect(() => {
+    return holdLiveMediaSession(navigator.mediaSession as never, () => void startIfStoppedRef.current());
+  }, []);
 
   function onKeyDown(event: any) {
     const key = event.key;
@@ -930,13 +980,27 @@ export default function LivePlayer({
     } else if (key === "ArrowDown") {
       event.preventDefault();
       stepChannel(1);
+    } else if (key === "PageUp") {
+      event.preventDefault();
+      stepChannel(-1);
+    } else if (key === "PageDown") {
+      event.preventDefault();
+      stepChannel(1);
+    } else if ((key === "g" || key === "G") && onOpenGuide) {
+      event.preventDefault();
+      onOpenGuide();
+    } else if (key === "m" || key === "M") {
+      event.preventDefault();
+      setUserMuted((value) => !value);
+      bumpOsd();
     } else if (key === " " || key === "k" || key === "K") {
       event.preventDefault();
-      togglePlayback();
+      startIfStopped();
     } else if (key === "c" || key === "C") {
       event.preventDefault();
       setCcOpen((open) => !open);
       bumpOsd();
+
     } else if (key === "Escape") {
       setCcOpen(false);
       bumpOsd();
@@ -955,118 +1019,195 @@ export default function LivePlayer({
   const showHealthChip =
     Boolean(healthCopy) && status !== "loading" && status !== "error" && !error;
 
+  const nowSec = Date.now() / 1000;
+  const startedAt =
+    osd?.secondsElapsed != null ? formatWallTime(nowSec - Number(osd.secondsElapsed)) : "";
+  const endsAt =
+    osd?.secondsRemaining != null ? formatWallTime(nowSec + Number(osd.secondsRemaining)) : "";
+  const nextLabel = osd?.nextDisplay || osd?.nextTitle || "";
+
+  // design/boards/live-guide/desktop-live-watch: channel chip and LIVE pill on top; ON NOW,
+  // the title, wall-clock progress, Up next and the control row along the bottom.
   const liveOsd = (
-    <div className="live-osd-inner">
-      <div className="live-osd-channel">
-        {osd?.iconUrl ? (
-          <img className="live-osd-logo" src={osd.iconUrl} alt="" />
-        ) : (
-          <span className="live-osd-ch-num" data-testid="live-osd-number">
-            {osd?.number != null ? osd.number : "—"}
-          </span>
-        )}
-        <div className="live-osd-meta">
-          <p className="live-osd-station" data-testid="live-osd-station">
-            {osd?.number != null ? `${osd.number} · ` : ""}
+    <div className="live-osd-inner lw-osd">
+      <div className="lw-osd-top">
+        <span className="lw-osd-bug">
+          {osd?.iconUrl ? <img className="live-osd-logo" src={osd.iconUrl} alt="" /> : null}
+          <b className="live-osd-ch-num" data-testid="live-osd-number">
+            {osd?.numberLabel ?? (osd?.number != null ? osd.number : "—")}
+          </b>
+          <span className="live-osd-station" data-testid="live-osd-station">
             {osd?.name || "Channel"}
-          </p>
-          <h2 className="live-osd-title" data-testid="live-osd-title">
-            {osd?.title || (status === "loading" ? "Tuning…" : "Nothing scheduled")}
-          </h2>
-          {osd?.poolNotice ? (
-            <p className="live-osd-pool-notice" data-testid="live-osd-pool-notice">
-              {osd.poolNotice}
-            </p>
-          ) : null}
-          {osd?.episode && !isCompact ? (
-            <p className="live-osd-episode" data-testid="live-osd-episode">
-              {osd.episode}
-            </p>
-          ) : null}
-        </div>
+          </span>
+        </span>
         {osd?.rating ? (
           <span className="live-osd-rating" data-testid="live-osd-rating">
             {osd.rating}
           </span>
         ) : null}
-      </div>
-
-      <div className="live-osd-progress-row">
-        <span data-testid="live-osd-elapsed">{formatClock(osd?.secondsElapsed)}</span>
-        <div
-          className="live-osd-progress"
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(osd?.percent || 0)}
-          data-testid="live-osd-progress"
-        >
-          <span
-            className="live-osd-progress-fill"
-            style={{ width: `${Math.max(0, Math.min(100, osd?.percent || 0))}%` }}
-          />
-        </div>
-        <span data-testid="live-osd-remaining">
-          {osd?.secondsRemaining != null ? `${formatClock(osd.secondsRemaining)} left` : ""}
+        <span className="lw-osd-live live-tally is-on">
+          <i aria-hidden="true" />
+          {osd?.source === "ota" ? (
+            <span
+              className="material-symbols-outlined lw-osd-src"
+              role="img"
+              aria-label="Antenna channel"
+              data-testid="live-row-source-icon"
+            >
+              settings_input_antenna
+            </span>
+          ) : null}
+          LIVE
         </span>
       </div>
 
-      {!isCompact && (osd?.nextDisplay || osd?.nextTitle) ? (
-        <p
-          className="live-osd-next"
-          data-testid="live-osd-next"
-          onMouseEnter={(event) => {
-            if (nextHoverLeaveTimer.current) {
-              clearTimeout(nextHoverLeaveTimer.current);
-              nextHoverLeaveTimer.current = null;
-            }
-            if (!osd?.nextProgram || osd.nextProgram.is_flex) {
-              setNextHover(null);
-              return;
-            }
-            const rect = event.currentTarget.getBoundingClientRect();
-            setNextHover({
-              program: osd.nextProgram,
-              anchor: { top: rect.top, bottom: rect.bottom, left: rect.left },
-            });
-          }}
-          onMouseLeave={() => {
-            if (nextHoverLeaveTimer.current) clearTimeout(nextHoverLeaveTimer.current);
-            nextHoverLeaveTimer.current = setTimeout(() => setNextHover(null), 160);
-          }}
-        >
-          Next · {osd.nextDisplay || osd.nextTitle}
-          {osd.nextStart ? ` · ${formatWallTime(osd.nextStart)}` : ""}
-        </p>
-      ) : null}
-      {isCompact && (osd?.nextDisplay || osd?.nextTitle) ? (
-        <p className="live-osd-next live-osd-next--compact" data-testid="live-osd-next">
-          Next · {osd.nextDisplay || osd.nextTitle}
-        </p>
-      ) : null}
+      <div className="lw-osd-bottom">
+        <p className="lw-osd-kicker">ON NOW</p>
+        <h2 className="live-osd-title" data-testid="live-osd-title">
+          {osd?.title || (status === "loading" ? "Tuning…" : "Nothing scheduled")}
+          {osd?.year ? (
+            <span className="live-osd-year" data-testid="live-osd-year">
+              {" "}
+              ({osd.year})
+            </span>
+          ) : null}
+        </h2>
+        {osd?.poolNotice ? (
+          <p className="live-osd-pool-notice" data-testid="live-osd-pool-notice">
+            {osd.poolNotice}
+          </p>
+        ) : null}
+        {osd?.episode && !isCompact ? (
+          <p className="live-osd-episode" data-testid="live-osd-episode">
+            {osd.episode}
+          </p>
+        ) : null}
 
-      <div className="live-osd-actions">
-        <button type="button" className="ghost live-osd-btn" onClick={() => stepChannel(-1)} data-testid="live-osd-ch-up">
-          Ch −
-        </button>
-        <button type="button" className="ghost live-osd-btn" onClick={() => stepChannel(1)} data-testid="live-osd-ch-down">
-          Ch +
-        </button>
-        <button
-          type="button"
-          className="ghost live-osd-btn"
-          onClick={() => {
-            setCcOpen((open) => !open);
-            bumpOsd();
-          }}
-          data-testid="live-osd-cc"
-          aria-expanded={ccOpen}
-        >
-          CC
-        </button>
-        <button type="button" className="ghost live-osd-btn" onClick={toggleFullscreen} data-testid="live-osd-fs">
-          Fullscreen
-        </button>
+        <div className="live-osd-progress-row">
+          <span data-testid="live-osd-elapsed">{startedAt}</span>
+          <div
+            className="live-osd-progress"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(osd?.percent || 0)}
+            aria-label={osd?.secondsRemaining != null ? `${formatClock(osd.secondsRemaining)} left` : "Progress"}
+            data-testid="live-osd-progress"
+          >
+            <span
+              className="live-osd-progress-fill"
+              style={{ width: `${Math.max(0, Math.min(100, osd?.percent || 0))}%` }}
+            />
+          </div>
+          <span data-testid="live-osd-remaining">{endsAt}</span>
+        </div>
+
+        <div className="lw-osd-row">
+          {nextLabel ? (
+            <p
+              className="live-osd-next"
+              data-testid="live-osd-next"
+              onMouseEnter={(event) => {
+                if (isCompact) return;
+                if (nextHoverLeaveTimer.current) {
+                  clearTimeout(nextHoverLeaveTimer.current);
+                  nextHoverLeaveTimer.current = null;
+                }
+                if (!osd?.nextProgram || osd.nextProgram.is_flex) {
+                  setNextHover(null);
+                  return;
+                }
+                const rect = event.currentTarget.getBoundingClientRect();
+                setNextHover({
+                  program: osd.nextProgram,
+                  anchor: { top: rect.top, bottom: rect.bottom, left: rect.left },
+                });
+              }}
+              onMouseLeave={() => {
+                if (nextHoverLeaveTimer.current) clearTimeout(nextHoverLeaveTimer.current);
+                nextHoverLeaveTimer.current = setTimeout(() => setNextHover(null), 160);
+              }}
+            >
+              <b>UP NEXT</b>
+              {nextLabel}
+              {osd?.nextStart && !isCompact ? ` · ${formatWallTime(osd.nextStart)}` : ""}
+            </p>
+          ) : null}
+          <span className="lw-osd-spacer" />
+          {onOpenGuide ? (
+            <button
+              type="button"
+              className="lw-osd-guide"
+              onClick={onOpenGuide}
+              data-testid="live-osd-guide"
+              aria-keyshortcuts="G"
+            >
+              <span className="material-symbols-outlined" aria-hidden="true">grid_view</span>
+              Guide
+              <kbd className="lw-osd-kbd">G</kbd>
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="lw-osd-icon"
+            onClick={() => stepChannel(-1)}
+            data-testid="live-osd-ch-up"
+            aria-label="Channel up"
+            title="Channel up (PgUp)"
+          >
+            <span className="material-symbols-outlined" aria-hidden="true">keyboard_arrow_up</span>
+          </button>
+          <button
+            type="button"
+            className="lw-osd-icon"
+            onClick={() => stepChannel(1)}
+            data-testid="live-osd-ch-down"
+            aria-label="Channel down"
+            title="Channel down (PgDn)"
+          >
+            <span className="material-symbols-outlined" aria-hidden="true">keyboard_arrow_down</span>
+          </button>
+          <button
+            type="button"
+            className="lw-osd-icon"
+            onClick={() => {
+              setUserMuted((value) => !value);
+              bumpOsd();
+            }}
+            data-testid="live-osd-volume"
+            aria-pressed={muted || userMuted}
+            aria-label={muted || userMuted ? "Unmute" : "Mute"}
+            title={muted || userMuted ? "Unmute (M)" : "Mute (M)"}
+          >
+            <span className="material-symbols-outlined" aria-hidden="true">
+              {muted || userMuted ? "volume_off" : "volume_up"}
+            </span>
+          </button>
+          <button
+            type="button"
+            className="lw-osd-icon"
+            onClick={() => {
+              setCcOpen((open) => !open);
+              bumpOsd();
+            }}
+            data-testid="live-osd-cc"
+            aria-expanded={ccOpen}
+            aria-label="Subtitles"
+            title="Subtitles (C)"
+          >
+            <span className="material-symbols-outlined" aria-hidden="true">subtitles</span>
+          </button>
+          <button
+            type="button"
+            className="lw-osd-icon"
+            onClick={toggleFullscreen}
+            data-testid="live-osd-fs"
+            aria-label="Fullscreen"
+            title="Fullscreen (F)"
+          >
+            <span className="material-symbols-outlined" aria-hidden="true">fullscreen</span>
+          </button>
+        </div>
       </div>
 
       {ccOpen ? (
@@ -1117,6 +1258,7 @@ export default function LivePlayer({
       videoTestId="live-player-video"
       osdTestId="live-osd"
       autoFullscreen={autoFullscreen}
+      muted={muted || userMuted}
       loading={!preroll && status === "loading"}
       loadingCopy="Tuning…"
       error={error}
@@ -1134,12 +1276,13 @@ export default function LivePlayer({
       playMedia={tryPlayLiveVideo}
       mediaMode={mediaMode as any}
       attachKey={attachKey}
+      startPositionSec={liveStartPositionSec(channelId, tuneOffsetSec)}
       onWaiting={handleWaiting}
       onStalled={handleStalled}
       onTimeUpdate={handleTimeUpdate}
       onEnded={handleEnded}
       onStageActivate={() => {
-        togglePlayback();
+        startIfStopped();
       }}
       onKeyDown={onKeyDown}
       dataAttrs={{
@@ -1167,7 +1310,7 @@ export default function LivePlayer({
             className="live-player-status live-player-status--gesture"
             data-testid="live-player-tap"
           >
-            <p>{status === "paused" ? "Paused · tap to play" : "Tap to play"}</p>
+            <p>Tap to play</p>
           </div>
         ) : null
       }
@@ -1181,6 +1324,21 @@ export default function LivePlayer({
         />
       ) : null}
 
+      {tunersBusy ? (
+        <LiveTunersBusy
+          detail={tunersBusy}
+          channels={channels}
+          onJoin={(id) => {
+            setTunersBusy(null);
+            onChannelChange?.(id);
+          }}
+          onClose={() => {
+            setTunersBusy(null);
+            onOpenGuide?.();
+          }}
+        />
+      ) : null}
+
       {preroll && padHandoff.allowBumper ? (
         <PrerollStage
           src={preroll.url}
@@ -1189,31 +1347,24 @@ export default function LivePlayer({
         />
       ) : null}
 
-      {!preroll && padHandoff.showSlate && flexSlate ? (
+      {!preroll && padHandoff.showSlate && ident ? (
+        <div className="live-flex-slate live-ident" data-testid="live-ident">
+          {ident.logoUrl ? (
+            <img className="live-ident-logo" src={ident.logoUrl} alt="" />
+          ) : (
+            <span className="live-ident-logo live-ident-logo--text" aria-hidden="true">
+              {ident.initials}
+            </span>
+          )}
+          <div>
+            <h2 className="live-ident-name">{ident.name}</h2>
+            <p className="live-ident-next">{ident.line}</p>
+          </div>
+        </div>
+      ) : !preroll && padHandoff.showSlate && flexSlate ? (
         <div className="live-flex-slate" data-testid="live-flex-slate">
           <p className="live-flex-slate-kicker">{osd?.name || "Station"}</p>
           <h2 className="live-flex-slate-title">{flexSlate}</h2>
-        </div>
-      ) : null}
-
-      {pauseBoundary?.open ? (
-        <div className="live-pause-boundary" data-testid="live-pause-boundary" role="dialog" aria-modal="true">
-          <div className="live-pause-boundary-card">
-            <p className="live-pause-boundary-kicker">Program ended while you were paused</p>
-            <h2 className="live-pause-boundary-title">What now?</h2>
-            <p className="live-pause-boundary-copy muted">
-              Finishing a paused file stretches the linear clock for this station —
-              other stations stay on the guide. Rejoin live jumps to what&apos;s on now.
-            </p>
-            <div className="live-pause-boundary-actions">
-              <button type="button" className="primary" data-testid="live-rejoin-live" onClick={rejoinLiveNow}>
-                Rejoin live
-              </button>
-              <button type="button" className="ghost" data-testid="live-finish-then-live" onClick={finishThenRejoinLive}>
-                Finish this, then rejoin live
-              </button>
-            </div>
-          </div>
         </div>
       ) : null}
 

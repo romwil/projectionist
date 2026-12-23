@@ -1,16 +1,27 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { bulkActionProgressView, shouldShowBulkActionProgress } from "../lib/bulkActionProgress.js";
+import { shouldShowBulkActionProgress } from "../lib/bulkActionProgress.js";
 import { createId } from "../lib/id.js";
 
 type BulkProgressState = "running" | "success" | "error" | string;
 
-type BulkProgress = {
+export type BulkProgress = {
   id: string;
   label: string;
   current: number;
   total: number;
   state: BulkProgressState;
+  /** Epoch seconds, once it finished. */
+  finishedAt?: number;
 };
+
+export type BulkProgressSnapshot = {
+  active: BulkProgress | null;
+  /** Finished in this session, newest first (the bell's Activity → Done / Needs you). */
+  history: BulkProgress[];
+  clearFinished: () => void;
+};
+
+const HISTORY_MAX = 5;
 
 type BulkStartOptions = {
   label?: string;
@@ -31,6 +42,11 @@ type BulkActionProgressApi = {
 };
 
 const BulkActionProgressContext = createContext<BulkActionProgressApi | null>(null);
+const BulkProgressStateContext = createContext<BulkProgressSnapshot>({
+  active: null,
+  history: [],
+  clearFinished: () => {},
+});
 
 type BulkActionProgressProviderProps = {
   children?: React.ReactNode;
@@ -38,6 +54,7 @@ type BulkActionProgressProviderProps = {
 
 export function BulkActionProgressProvider({ children }: BulkActionProgressProviderProps) {
   const [progress, setProgress] = useState<BulkProgress | null>(null);
+  const [history, setHistory] = useState<BulkProgress[]>([]);
   const clearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => () => clearTimeout(clearTimerRef.current ?? undefined), []);
@@ -66,25 +83,34 @@ export function BulkActionProgressProvider({ children }: BulkActionProgressProvi
     if (!id) return;
     setProgress((active) => {
       if (active?.id !== id) return active;
-      return {
-        ...active,
-        label: label || active.label,
-        current: active.total,
-        state,
-      };
+      const done = { ...active, label: label || active.label, current: active.total, state, finishedAt: Date.now() / 1000 };
+      setHistory((items) => [done, ...items.filter((item) => item.id !== id)].slice(0, HISTORY_MAX));
+      return done;
     });
     clearTimeout(clearTimerRef.current ?? undefined);
     clearTimerRef.current = setTimeout(clear, state === "error" ? 5000 : 3000);
   }, [clear]);
 
-  const value = useMemo(() => ({ start, update, finish, clear }), [clear, finish, start, update]);
+  const clearFinished = useCallback(() => setHistory([]), []);
 
+  const value = useMemo(() => ({ start, update, finish, clear }), [clear, finish, start, update]);
+  const snapshot = useMemo(
+    () => ({ active: progress?.state === "running" ? progress : null, history, clearFinished }),
+    [clearFinished, history, progress],
+  );
+
+  // The bar is retired (design/specs/system.md §1): the bell's Activity tab and
+  // the avatar's progress ring read this state instead.
   return (
     <BulkActionProgressContext.Provider value={value}>
-      {children}
-      <BulkActionProgress progress={progress} onDismiss={clear} />
+      <BulkProgressStateContext.Provider value={snapshot}>{children}</BulkProgressStateContext.Provider>
     </BulkActionProgressContext.Provider>
   );
+}
+
+/** What bulk actions are running or finished, for the bell and the avatar ring. */
+export function useBulkProgressState() {
+  return useContext(BulkProgressStateContext);
 }
 
 export function useBulkActionProgress() {
@@ -93,44 +119,4 @@ export function useBulkActionProgress() {
     throw new Error("useBulkActionProgress must be used inside BulkActionProgressProvider");
   }
   return context;
-}
-
-type BulkActionProgressProps = {
-  progress?: BulkProgress | null;
-  onDismiss?: (...args: any[]) => void;
-};
-
-export default function BulkActionProgress({ progress, onDismiss }: BulkActionProgressProps) {
-  if (!progress) return null;
-  const view = bulkActionProgressView(progress);
-  const completed = progress.state !== "running";
-
-  return (
-    <aside
-      className={`bulk-action-progress is-${progress.state}`}
-      aria-live="polite"
-      aria-atomic="true"
-      data-testid="bulk-action-progress"
-    >
-      <div className="bulk-action-progress-copy">
-        <p className="bulk-action-progress-label">{view.label}</p>
-        {view.count ? <span className="bulk-action-progress-count">{view.count}</span> : null}
-      </div>
-      <div
-        className="bulk-action-progress-bar"
-        role="progressbar"
-        aria-label={view.label}
-        aria-valuenow={view.percent}
-        aria-valuemin={0}
-        aria-valuemax={100}
-      >
-        <span className="bulk-action-progress-fill" style={{ width: `${view.percent}%` }} />
-      </div>
-      {completed ? (
-        <button type="button" className="bulk-action-progress-dismiss" onClick={onDismiss} aria-label="Dismiss action status">
-          ×
-        </button>
-      ) : null}
-    </aside>
-  );
 }

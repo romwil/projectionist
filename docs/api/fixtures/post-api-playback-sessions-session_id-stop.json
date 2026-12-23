@@ -1,0 +1,11 @@
+{
+  "body": {
+    "ok": true,
+    "stopped": true
+  },
+  "content_type": "application/json",
+  "example_path": "/api/playback/sessions/00000000-0000-4000-8000-000000000001/stop",
+  "method": "POST",
+  "path": "/api/playback/sessions/{session_id}/stop",
+  "status": 200
+}

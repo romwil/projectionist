@@ -1,0 +1,280 @@
+/* Recovery surfaces: offline bar and Not found (404) page
+   (tokens-specimens.html §04, design/boards/system/offline-not-found).
+   Tokens only — zero colour literals so Lights Down and Lights Up both match. */
+
+/* ---- offline bar ("Can't reach Projectionist", tokens-specimens.html §04) ---- */
+.offline-bar {
+  position: sticky;
+  top: var(--shell-bar-h);
+  z-index: calc(var(--z-nav) - 1);
+  flex-shrink: 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--pj-space-4);
+  min-height: 48px;
+  padding: var(--pj-space-3) var(--pj-space-7);
+  font-family: var(--pj-font-ui);
+  font-size: 13.5px;
+  line-height: 1.35;
+  text-align: left;
+  background: color-mix(in srgb, var(--pj-err) 12%, var(--pj-s1));
+  color: var(--pj-text);
+  border-bottom: 1px solid color-mix(in srgb, var(--pj-err) 45%, transparent);
+}
+
+.offline-bar-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--pj-err);
+}
+
+.offline-bar-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+}
+
+.offline-bar-title {
+  font-weight: 700;
+  color: var(--pj-text);
+  white-space: nowrap;
+}
+
+.offline-bar-meta {
+  font-family: var(--pj-font-mono);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--pj-text2);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+button.offline-bar-retry {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--pj-r2);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--pj-field);
+  color: var(--pj-text);
+  font-family: var(--pj-font-ui);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--pj-dur-quick, 160ms) var(--pj-ease, ease);
+}
+
+button.offline-bar-retry:hover:not(:disabled) {
+  filter: none;
+  background: var(--pj-s2);
+}
+
+button.offline-bar-retry:focus-visible {
+  outline: 2px solid var(--accent-line);
+  outline-offset: 2px;
+}
+
+/* The classic top bar scrolls with the page, so the bar simply follows it. */
+.offline-bar.offline-bar--classic {
+  position: relative;
+  top: auto;
+}
+
+/* Admin and Settings shells pin explicit grid rows (1: topbar, 2: rail/main,
+   3: footer); fix the offline bar under the top bar so it never creates a row. */
+.admin-shell > .offline-bar,
+.settings-shell > .offline-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: var(--shell-bar-h);
+}
+
+@media (max-width: 899.98px) {
+  .offline-bar,
+  .admin-shell > .offline-bar,
+  .settings-shell > .offline-bar {
+    top: calc(var(--shell-bar-h-phone) + env(safe-area-inset-top, 0px));
+    padding: var(--pj-space-3) var(--pj-space-5);
+  }
+
+  .offline-bar-copy {
+    flex-direction: column;
+    gap: 2px;
+  }
+}
+
+@media print {
+  .offline-bar {
+    display: none;
+  }
+}
+
+/* ---- not found (404) ---- */
+.not-found-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  background: var(--pj-bg);
+}
+
+.not-found-page {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-7) clamp(var(--space-6), 8vw, 140px);
+  background: var(--pj-bg);
+}
+
+.not-found-layout {
+  width: 100%;
+  max-width: 1160px;
+  display: flex;
+  align-items: center;
+  gap: 60px;
+}
+
+.not-found-art {
+  flex: 0 1 420px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.not-found-art .projector-illustration {
+  max-width: 100%;
+}
+
+.not-found-copy {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.not-found-kicker {
+  margin: 0 0 var(--pj-space-3);
+  font-family: var(--pj-font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--pj-ink);
+}
+
+.not-found-copy h1 {
+  margin: 0;
+  font-family: var(--pj-font-display);
+  font-weight: 700;
+  font-size: 56px;
+  line-height: 0.95;
+  letter-spacing: -0.005em;
+  color: var(--pj-text);
+}
+
+.not-found-copy .not-found-lede {
+  margin: var(--pj-space-5) 0 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--pj-text2);
+  max-width: 46ch;
+}
+
+.not-found-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: var(--pj-space-6);
+}
+
+.not-found-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: 40px;
+  border-radius: var(--pj-r2);
+  font-family: var(--pj-font-ui);
+  font-size: var(--text-sm);
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    filter var(--pj-dur-quick, 160ms) var(--pj-ease, ease),
+    background-color var(--pj-dur-quick, 160ms) var(--pj-ease, ease),
+    color var(--pj-dur-quick, 160ms) var(--pj-ease, ease);
+}
+
+.not-found-btn--primary {
+  padding: 0 18px;
+  background: var(--pj-accent);
+  color: var(--pj-onacc);
+  font-weight: 700;
+}
+
+.not-found-btn--primary:hover {
+  filter: brightness(1.06);
+  color: var(--pj-onacc);
+}
+
+.not-found-btn--ghost {
+  padding: 0 var(--space-4);
+  background: transparent;
+  color: var(--pj-text);
+  box-shadow: inset 0 0 0 1px var(--pj-field);
+  font-weight: 600;
+}
+
+.not-found-btn--ghost:hover {
+  background: var(--pj-s2);
+  color: var(--pj-text);
+}
+
+.not-found-btn--ghost .material-symbols-outlined {
+  font-size: 18px;
+}
+
+.not-found-btn:focus-visible {
+  outline: 2px solid var(--accent-line);
+  outline-offset: 2px;
+}
+
+@media (max-width: 699.98px) {
+  .not-found-page {
+    padding: var(--space-6) var(--margin-mobile);
+  }
+
+  .not-found-layout {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-6);
+  }
+
+  .not-found-art {
+    flex: 0 0 auto;
+    width: min(280px, 100%);
+    align-self: center;
+  }
+
+  .not-found-copy h1 {
+    font-size: 38px;
+  }
+
+  .not-found-btn {
+    min-height: var(--tap-min);
+  }
+}

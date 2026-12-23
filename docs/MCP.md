@@ -75,7 +75,7 @@ Privacy (default):
     "projectionist": {
       "command": "projectionist-mcp",
       "env": {
-        "DATA_DIR": "/mnt/user/appdata/curatorx/config",
+        "DATA_DIR": "/mnt/user/appdata/projectionist/config",
         "PROJECTIONIST_MCP_MODE": "privacy"
       }
     }
@@ -91,7 +91,7 @@ Full (trusted LAN automation only):
     "projectionist-full": {
       "command": "projectionist-mcp",
       "env": {
-        "DATA_DIR": "/mnt/user/appdata/curatorx/config",
+        "DATA_DIR": "/mnt/user/appdata/projectionist/config",
         "PROJECTIONIST_MCP_MODE": "full",
         "PROJECTIONIST_MCP_FULL_API_KEY": "generate-a-long-random-secret"
       }
@@ -182,9 +182,9 @@ Per-member newsletter preview is **not** an MCP tool (PRIV-004) — owners previ
 
 **Live recipes (LP-01).** There is **no** MCP publish/shuffle tool. A programming assistant builds a candidate list from owned `library_query` hits (`in_library` / playable `rating_key`). `discover_missing_titles` hits are refused as programmes. The owner still publishes in Admin (Go on air / Rebuild).
 
-**Version truth (RA-01).** Automat LAN `http://10.10.1.202:8788` is prod version / health / admin UI truth. `https://projectionist.automat.vip` is member-facing CDN/proxy — not version truth. QA UI is `:8792` only. Do not resurrect Tunarr orchestration or HDHomeRun attach.
+**Version truth (RA-01).** Production LAN `http://<host>:8788` is prod version / health / admin UI truth. `https://<public-hostname>` is member-facing CDN/proxy — not version truth. QA UI is `:8792` only. Projectionist does not attach a virtual tuner to Plex DVR (Live Studio schedules household stations and Live Antenna reads real tuners directly).
 
-**Active-curation scope (H3).** A full key can always *propose* and *cancel*. Whether it may *confirm/execute* its own proposals is a scope bound to key issuance: set `mcp_full_confirm_enabled` (Admin → rotate the full key with the active-curation scope) or `PROJECTIONIST_MCP_FULL_CONFIRM=1` for stdio / Unraid CA. Without the scope, `confirm_pending_action` returns `requires_human_confirmation` and the pending token survives so a human can confirm it in the web UI status dock (or `POST /api/actions/confirm`). This lets you issue read+propose keys for untrusted models and reserve self-confirming keys for trusted in-stack automation.
+**Active-curation scope (H3).** A full key can always *propose* and *cancel*. Whether it may *confirm/execute* its own proposals is a scope bound to key issuance: set `mcp_full_confirm_enabled` (Admin → Advanced → rotate the full key with the active-curation scope) or `PROJECTIONIST_MCP_FULL_CONFIRM=1` for stdio / Unraid CA. Without the scope, `confirm_pending_action` returns `requires_human_confirmation` and the pending token survives so a human can confirm it in the web UI (Ask the curator or Bell → Activity, or `POST /api/actions/confirm`). This lets you issue read+propose keys for untrusted models and reserve self-confirming keys for trusted in-stack automation.
 
 ## See also
 

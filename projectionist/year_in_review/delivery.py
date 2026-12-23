@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from projectionist.config_store import Settings
 from projectionist.library.db import Database
+from projectionist.mail.kit.build import year_in_review_email
 from projectionist.notifications.service import deliver_notification
 from projectionist.year_in_review.snapshot import build_reel_for_user, mark_notified
 
@@ -148,6 +149,9 @@ def deliver_year_in_review(
             email_subject=title,
             year=int(year),
             force_inbox=force,
+            render=lambda user=user: year_in_review_email(
+                db, settings, user, year=int(year), tease=status_hint == "tease"
+            ),
         )
         if result.get("notification"):
             delivered += 1

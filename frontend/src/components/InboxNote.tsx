@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import TitleDetailLink from "./TitleDetailLink";
 import {
   formatInboxWhen,
@@ -7,12 +8,16 @@ import {
   isAgentInboxNote,
 } from "../lib/inboxMailbox.js";
 import { digestPicks, isEnthusiastNudge, normalizeRecommendation } from "../lib/recommendationInbox.js";
-import { titleDetailPath } from "../lib/titleLinks.js";
+import { pickTitlePath, titleDetailPath, warnUnlinkedPickOnce } from "../lib/titleLinks.js";
 
 type InboxPick = {
   title?: string;
+  media_type?: string;
   tmdb_id?: string | number;
+  tmdb_person_id?: string | number;
   rating_key?: string | number;
+  plex_rating_key?: string | number;
+  tvdb_id?: string | number;
 };
 
 type InboxReply = {
@@ -107,13 +112,23 @@ export default function InboxNote({
       {picks.length ? (
         <div className="inbox-note-picks">
           {picks.map((pick: InboxPick) => {
-            const path = titleDetailPath(pick);
-            return path ? (
-              <TitleDetailLink key={`${pick.title}-${pick.tmdb_id || pick.rating_key}`} item={pick} className="inbox-hit">
+            const path = pickTitlePath(pick);
+            const key = `${pick.title}-${pick.tmdb_id || pick.rating_key || pick.plex_rating_key || pick.tmdb_person_id || "unlinked"}`;
+            if (!path) {
+              warnUnlinkedPickOnce(pick, "InboxNote");
+              return <span key={key}>{pick.title}</span>;
+            }
+            if (path.startsWith("/person/")) {
+              return (
+                <Link key={key} to={path} className="inbox-hit">
+                  {pick.title}
+                </Link>
+              );
+            }
+            return (
+              <TitleDetailLink key={key} item={pick} className="inbox-hit">
                 {pick.title}
               </TitleDetailLink>
-            ) : (
-              <span key={pick.title}>{pick.title}</span>
             );
           })}
         </div>

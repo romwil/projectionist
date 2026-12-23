@@ -14,7 +14,9 @@ def register_setup_routes(app):
     import projectionist.web.app as app_mod
     from projectionist import security_audit as sa
     from projectionist.web.setup import (
+        merge_live_settings_payload,
         merge_youth_settings_payload,
+        preserve_arrivals_settings,
         preserve_engine_settings,
         preserve_mcp_remote,
         preserve_network_settings,
@@ -54,7 +56,17 @@ def register_setup_routes(app):
     normalize_path_settings = app_mod.normalize_path_settings
     normalize_plex_type = app_mod.normalize_plex_type
     normalize_settings_llm = app_mod.normalize_settings_llm
-    record_service_integration = app_mod.record_service_integration
+    complete_service_test = app_mod.complete_service_test
+
+    def _finish_test(service: str, payload: TestPayload, result: Dict[str, Any], **extra: Any) -> None:
+        complete_service_test(
+            _db(),
+            app_mod.DATA_DIR,
+            service,
+            payload.model_dump(),
+            ok=bool(result.get("ok")),
+            **extra,
+        )
     require_role = app_mod.require_role
     resolve_radarr_root_folder = app_mod.resolve_radarr_root_folder
     resolve_sonarr_root_folder = app_mod.resolve_sonarr_root_folder
@@ -64,6 +76,7 @@ def register_setup_routes(app):
     set_session_cookie = app_mod.set_session_cookie
     sync_settings_to_db = app_mod.sync_settings_to_db
     test_fanart = app_mod.test_fanart
+    test_opensubtitles = app_mod.test_opensubtitles
     test_llm = app_mod.test_llm
     test_plex = app_mod.test_plex
     test_radarr = app_mod.test_radarr
@@ -189,6 +202,10 @@ def register_setup_routes(app):
             plex_token=payload.plex_token,
         )
         set_session_cookie(response, str(result["user"]["id"]), request, db=_db())
+        if result.get("plex_bound"):
+            from projectionist.web.webhooks import auto_configure_plex_webhook
+
+            auto_configure_plex_webhook(_settings(), DATA_DIR, request=request)
         return result
 
     @router.get("/api/setup/wizard")
@@ -247,11 +264,20 @@ def register_setup_routes(app):
         merged = merge_secret_fields(payload.model_dump(), existing)
         merge_theater_settings_payload(payload, existing, merged)
         merge_youth_settings_payload(payload, existing, merged)
+        merge_live_settings_payload(payload, existing, merged)
         preserve_omitted_ask_delete_confirmation(payload, existing, merged)
+        preserve_arrivals_settings(payload, existing, merged)
         preserve_engine_settings(payload, existing, merged)
         preserve_network_settings(payload, existing, merged)
         preserve_require_totp(payload, existing, merged)
         preserve_mcp_remote(payload, existing, merged)
+        # Live Antenna's switch is owned by Admin → Live; a save that leaves it out keeps it.
+        _features_sent = getattr(getattr(payload, "features", None), "model_fields_set", set()) or set()
+        for _owned_flag in ("live_ota_enabled", "live_studio", "native_play"):
+            if _owned_flag not in _features_sent and isinstance(merged.get("features"), dict):
+                merged["features"][_owned_flag] = bool(
+                    getattr(existing.features, _owned_flag, False)
+                )
         settings = _normalize_mcp_image_sizes(
             normalize_path_settings(normalize_settings_llm(Settings.from_mapping(merged)))
         )
@@ -322,6 +348,16 @@ def register_setup_routes(app):
 
             if not has_real_owner(_db()):
                 set_owner_claim_cookie(response, issue_owner_claim(_db()), request)
+        plex_fields_provided = (
+            ("plex_token" in payload.model_fields_set and bool(str(payload.plex_token or "").strip()))
+            or (settings.plex_url != existing.plex_url)
+            or (settings.plex_token != existing.plex_token)
+        )
+        if plex_fields_provided and settings.plex_url and settings.plex_token:
+            from projectionist.web.webhooks import auto_configure_plex_webhook
+
+            auto_configure_plex_webhook(settings, DATA_DIR, request=request)
+            settings = _settings()
         return _mask_settings(settings)
 
     class AskDeleteConfirmationPayload(BaseModel):
@@ -429,12 +465,12 @@ def register_setup_routes(app):
         del user
         resolved = _resolve_test_payload(payload)
         result = test_plex(resolved["plex_url"], resolved["plex_token"])
-        record_service_integration(
-            _db(),
+        _finish_test(
             "plex",
+            payload,
+            result,
             base_url=payload.plex_url or resolved["plex_url"],
             api_token=resolved["plex_token"],
-            ok=bool(result.get("ok")),
         )
         return result
 
@@ -450,12 +486,12 @@ def register_setup_routes(app):
             resolved["radarr_api_key"],
             configured_root_folder=resolve_radarr_root_folder(settings),
         )
-        record_service_integration(
-            _db(),
+        _finish_test(
             "radarr",
+            payload,
+            result,
             base_url=resolved["radarr_url"],
             api_token=resolved["radarr_api_key"],
-            ok=bool(result.get("ok")),
         )
         return result
 
@@ -471,12 +507,12 @@ def register_setup_routes(app):
             resolved["sonarr_api_key"],
             configured_root_folder=resolve_sonarr_root_folder(settings),
         )
-        record_service_integration(
-            _db(),
+        _finish_test(
             "sonarr",
+            payload,
+            result,
             base_url=resolved["sonarr_url"],
             api_token=resolved["sonarr_api_key"],
-            ok=bool(result.get("ok")),
         )
         return result
 
@@ -485,12 +521,7 @@ def register_setup_routes(app):
         del user
         resolved = _resolve_test_payload(payload)
         result = test_tmdb(resolved["tmdb_api_key"])
-        record_service_integration(
-            _db(),
-            "tmdb",
-            api_token=resolved["tmdb_api_key"],
-            ok=bool(result.get("ok")),
-        )
+        _finish_test("tmdb", payload, result, api_token=resolved["tmdb_api_key"])
         return result
 
     @router.post("/api/setup/test/fanart")
@@ -500,13 +531,62 @@ def register_setup_routes(app):
         del user
         resolved = _resolve_test_payload(payload)
         result = test_fanart(resolved["fanart_api_key"])
-        record_service_integration(
-            _db(),
-            "fanart",
-            api_token=resolved["fanart_api_key"],
-            ok=bool(result.get("ok")),
+        _finish_test("fanart", payload, result, api_token=resolved["fanart_api_key"])
+        return result
+
+    @router.post("/api/setup/test/opensubtitles")
+    def api_test_opensubtitles(
+        payload: TestPayload, user=Depends(require_role("owner"))
+    ) -> Dict[str, Any]:
+        del user
+        resolved = _resolve_test_payload(payload)
+        result = test_opensubtitles(
+            resolved["opensubtitles_api_key"],
+            resolved.get("opensubtitles_username", ""),
+            resolved.get("opensubtitles_password", ""),
+        )
+        _finish_test(
+            "opensubtitles", payload, result, api_token=resolved["opensubtitles_api_key"]
         )
         return result
+
+    @router.post("/api/setup/opensubtitles/diagnostics")
+    def api_opensubtitles_diagnostics(
+        payload: TestPayload, user=Depends(require_role("owner"))
+    ) -> Dict[str, Any]:
+        """Step-by-step OpenSubtitles check. Saves nothing and certifies nothing."""
+        del user
+        import os
+
+        from projectionist.config_store import Settings
+        from projectionist.web.setup import opensubtitles_diagnostics
+
+        typed = payload.model_dump()
+        resolved = _resolve_test_payload(payload)
+        env_key = str(
+            os.environ.get("PROJECTIONIST_OPENSUBTITLES_API_KEY")
+            or os.environ.get("OPENSUBTITLES_API_KEY")
+            or ""
+        ).strip()
+        stored = Settings.load(DATA_DIR / "settings.json")
+        file_key = str(stored.opensubtitles_api_key or "").strip()
+        typed_key = str(typed.get("opensubtitles_api_key") or "").strip()
+        key_source = "form" if typed_key else ("env" if env_key else ("file" if file_key else ""))
+        typed_user = str(typed.get("opensubtitles_username") or "").strip()
+        env_user = str(os.environ.get("PROJECTIONIST_OPENSUBTITLES_USERNAME") or "").strip()
+        typed_password = str(typed.get("opensubtitles_password") or "")
+        env_password = str(os.environ.get("PROJECTIONIST_OPENSUBTITLES_PASSWORD") or "")
+        return opensubtitles_diagnostics(
+            api_key=str(resolved.get("opensubtitles_api_key") or ""),
+            key_source=key_source,
+            username=str(resolved.get("opensubtitles_username") or ""),
+            username_source="form" if typed_user else ("env" if env_user else "file"),
+            password=str(resolved.get("opensubtitles_password") or ""),
+            password_source="form" if typed_password else ("env" if env_password else "file"),
+            saved_key_shadowed=bool(
+                not typed_key and env_key and file_key and file_key != env_key
+            ),
+        )
 
     @router.post("/api/setup/test/tautulli")
     def api_test_tautulli(
@@ -515,12 +595,12 @@ def register_setup_routes(app):
         del user
         resolved = _resolve_test_payload(payload)
         result = test_tautulli(resolved["tautulli_url"], resolved["tautulli_api_key"])
-        record_service_integration(
-            _db(),
+        _finish_test(
             "tautulli",
+            payload,
+            result,
             base_url=resolved["tautulli_url"],
             api_token=resolved["tautulli_api_key"],
-            ok=bool(result.get("ok")),
         )
         return result
 
@@ -529,12 +609,12 @@ def register_setup_routes(app):
         del user
         resolved = _resolve_test_payload(payload)
         result = test_seerr(resolved["seerr_url"], resolved["seerr_api_key"])
-        record_service_integration(
-            _db(),
+        _finish_test(
             "seerr",
+            payload,
+            result,
             base_url=resolved["seerr_url"],
             api_token=resolved["seerr_api_key"],
-            ok=bool(result.get("ok")),
         )
         return result
 
@@ -545,12 +625,12 @@ def register_setup_routes(app):
         del user
         resolved = _resolve_test_payload(payload)
         result = test_tunarr(resolved.get("tunarr_url") or "")
-        record_service_integration(
-            _db(),
+        _finish_test(
             "tunarr",
+            payload,
+            result,
             base_url=resolved.get("tunarr_url") or "",
             api_token="",
-            ok=bool(result.get("ok")),
         )
         return result
 
@@ -564,12 +644,12 @@ def register_setup_routes(app):
             resolved["llm_api_key"],
             resolved["llm_model"],
         )
-        record_service_integration(
-            _db(),
+        _finish_test(
             "llm",
+            payload,
+            result,
             base_url=resolved["llm_base_url"],
             api_token=resolved["llm_api_key"],
-            ok=bool(result.get("ok")),
         )
         return result
 
@@ -587,5 +667,97 @@ def register_setup_routes(app):
             }
             for s in client.list_sections()
         ]
+
+    class SetupLibrarySelectionPayload(BaseModel):
+        key: str = Field(default="", max_length=64)
+        title: str = Field(min_length=1, max_length=200)
+        role: str = Field(default="movies", max_length=32)
+        youth_safe: bool = False
+        item_count: Optional[int] = None
+        path: str = Field(default="", max_length=512)
+
+    class FirstRunSetupPayload(BaseModel):
+        step: Optional[str] = Field(default=None, max_length=32)
+        skip: bool = False
+        complete: Optional[bool] = None
+        dismiss_reminder: Optional[bool] = None
+        plex_url: Optional[str] = Field(default=None, max_length=512)
+        plex_token: Optional[str] = Field(default=None, max_length=512)
+        movie_section: Optional[str] = Field(default=None, max_length=200)
+        tv_section: Optional[str] = Field(default=None, max_length=200)
+        kids_section: Optional[str] = Field(default=None, max_length=200)
+        selected_libraries: Optional[List[SetupLibrarySelectionPayload]] = None
+        curator_name: Optional[str] = Field(default=None, max_length=120)
+        tmdb_api_key: Optional[str] = Field(default=None, max_length=512)
+        invite_reviewed: Optional[bool] = None
+
+    def _run_first_run_setup_update(
+        payload: FirstRunSetupPayload,
+        user: Any,
+        *,
+        request: Optional[Request] = None,
+        step_override: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        from projectionist.web.first_run_setup import apply_first_run_setup_update
+
+        selected = (
+            [item.model_dump() for item in payload.selected_libraries]
+            if payload.selected_libraries is not None
+            else None
+        )
+        try:
+            state = apply_first_run_setup_update(
+                db=_db(),
+                settings=_settings(),
+                data_dir=app_mod.DATA_DIR,
+                actor_id=str(getattr(user, "id", "") or "") or None,
+                step=step_override if step_override is not None else payload.step,
+                skip=bool(payload.skip),
+                complete=payload.complete,
+                dismiss_reminder=payload.dismiss_reminder,
+                plex_url=payload.plex_url,
+                plex_token=payload.plex_token,
+                movie_section=payload.movie_section,
+                tv_section=payload.tv_section,
+                kids_section=payload.kids_section,
+                selected_libraries=selected,
+                curator_name=payload.curator_name,
+                tmdb_api_key=payload.tmdb_api_key,
+                invite_reviewed=payload.invite_reviewed,
+            )
+        except ValueError as err:
+            raise HTTPException(status_code=400, detail=str(err)) from err
+        if (payload.plex_url or payload.plex_token) and _settings().plex_url and _settings().plex_token:
+            from projectionist.web.webhooks import auto_configure_plex_webhook
+
+            auto_configure_plex_webhook(_settings(), app_mod.DATA_DIR, request=request)
+        return state
+
+    @router.get("/api/setup")
+    def get_first_run_setup(user=Depends(require_role("owner"))) -> Dict[str, Any]:
+        """Owner-only first-run setup state machine (11h, design/specs/auth.md §4)."""
+        del user
+        from projectionist.web.first_run_setup import build_first_run_setup_state
+
+        return build_first_run_setup_state(_settings(), _db())
+
+    @router.post("/api/setup")
+    def post_first_run_setup(
+        payload: FirstRunSetupPayload,
+        request: Request,
+        user=Depends(require_role("owner")),
+    ) -> Dict[str, Any]:
+        """Save first-run setup step choices, complete setup, or dismiss the reminder."""
+        return _run_first_run_setup_update(payload, user, request=request)
+
+    @router.post("/api/setup/{step}")
+    def post_first_run_setup_step(
+        step: str,
+        payload: FirstRunSetupPayload,
+        request: Request,
+        user=Depends(require_role("owner")),
+    ) -> Dict[str, Any]:
+        """Advance or skip one first-run setup step (plex, libraries, invite, done)."""
+        return _run_first_run_setup_update(payload, user, request=request, step_override=step)
 
     app.include_router(router)

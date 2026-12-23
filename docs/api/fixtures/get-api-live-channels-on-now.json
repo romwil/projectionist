@@ -7,8 +7,10 @@
     "error": "",
     "generated_at": 1700000000,
     "plex_hint": "Watch here or in Plex Live TV \u2014 same stations, both first-class.",
+    "projectionist_warming": false,
     "ready": false,
     "reason": "live_channels_disabled",
+    "sources": [],
     "stale": false,
     "warming": false,
     "watch_hint": "Watch here or in Plex Live TV \u2014 same stations, both first-class."

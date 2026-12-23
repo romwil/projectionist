@@ -49,6 +49,7 @@ type HoverModel = {
   eyebrow?: string;
   subtitle?: string;
   rating?: string;
+  why?: string;
   digInItem?: Record<string, unknown> | null;
 };
 
@@ -159,6 +160,14 @@ export default function LiveProgramHoverCard({
       {model.subtitle ? <p className="live-program-hover-subtitle">{model.subtitle}</p> : null}
       {metaBits.length ? <p className="live-program-hover-meta">{metaBits.join(" · ")}</p> : null}
       {model.overview ? <p className="live-program-hover-overview">{model.overview}</p> : null}
+      {model.why ? (
+        <p className="live-program-why" data-testid="live-program-hover-why">
+          <span className="material-symbols-outlined" aria-hidden="true">
+            auto_awesome
+          </span>
+          {model.why}
+        </p>
+      ) : null}
     </div>
   );
 

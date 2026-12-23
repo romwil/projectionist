@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   canToggleSecretVisibility,
   isSecretConfigured,
+  isSecretRevealable,
   secretPlaceholder,
   seerrSecretPlaceholder,
 } from "./secretField.ts";
@@ -66,5 +67,13 @@ describe("canToggleSecretVisibility", () => {
   it("allows Show when a stored secret is configured (reveal fetch)", () => {
     assert.equal(canToggleSecretVisibility("", { configured: true }), true);
     assert.equal(canToggleSecretVisibility(null, { configured: true }), true);
+  });
+});
+
+describe("isSecretRevealable", () => {
+  it("never offers to reveal a saved OpenSubtitles password", () => {
+    assert.equal(isSecretRevealable("opensubtitles_password"), false);
+    assert.equal(isSecretRevealable("opensubtitles_api_key"), true);
+    assert.equal(isSecretRevealable("seerr.api_key"), true);
   });
 });

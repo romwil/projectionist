@@ -13,7 +13,7 @@ function megabytes(bytes: unknown): string {
  * on enable, never baked into the image), voice and pace, optional Windy
  * webcams key, and a read-only preview of the scripts now on air.
  */
-export default function WeatherNarrationPanel() {
+export default function WeatherNarrationPanel({ embedded = false }: { embedded?: boolean }) {
   const [status, setStatus] = useState<Status | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -66,38 +66,54 @@ export default function WeatherNarrationPanel() {
   }> = status?.previews || [];
 
   return (
-    <div className="service-card weather-narration-card" data-testid="weather-narration-panel">
-      <div className="service-card-header">
-        <div className="service-card-title">
-          <h3>Weather Channel narration</h3>
-        </div>
-      </div>
-      <p className="wizard-note">
+    <div
+      className={embedded ? "wx-panel wx-panel--embedded" : "service-card wx-panel"}
+      data-testid="weather-narration-panel"
+    >
+      {!embedded ? <h3 className="wx-title">Weather Channel narration</h3> : null}
+      <p className="wx-lead">
         A local voice on this server reads each forecast segment. The voice model downloads once
         when you turn narration on ({megabytes(narration.download_bytes)} for this voice). If the
         voice is off or fails, viewers see captions instead. Browsers never synthesize speech.
       </p>
-      <label className="checkbox-row">
-        <input
-          type="checkbox"
-          data-testid="weather-narration-enabled"
-          checked={!!narration.enabled}
-          disabled={busy || !status}
-          onChange={(e) =>
-            save(
-              { narration_enabled: e.target.checked },
-              e.target.checked
-                ? narration.installed
-                  ? "Narration on."
-                  : "Narration on. Downloading the voice model…"
-                : "Narration off. The forecast is captioned.",
-            )
-          }
-        />
-        <span>Narrate the forecast</span>
-      </label>
+
+      <div className="wx-row">
+        <div className="wx-row-copy">
+          <label className="wx-row-title" htmlFor="weather-narration-enabled">
+            Narrate the forecast
+          </label>
+          <p className="wx-row-desc">
+            {narration.enabled && narration.installed
+              ? "Voice installed on this server."
+              : "Read each forecast segment aloud with a local voice."}
+          </p>
+        </div>
+        <label className="kit-switch">
+          <input
+            id="weather-narration-enabled"
+            type="checkbox"
+            role="switch"
+            data-testid="weather-narration-enabled"
+            checked={!!narration.enabled}
+            disabled={busy || !status}
+            aria-label="Narrate the forecast"
+            onChange={(e) =>
+              save(
+                { narration_enabled: e.target.checked },
+                e.target.checked
+                  ? narration.installed
+                    ? "Narration on."
+                    : "Narration on. Downloading the voice model…"
+                  : "Narration off. The forecast is captioned.",
+              )
+            }
+          />
+          <span className="kit-switch-track" aria-hidden="true" />
+        </label>
+      </div>
+
       {downloading ? (
-        <div className="weather-narration-progress" data-testid="weather-narration-progress">
+        <div className="wx-progress" data-testid="weather-narration-progress">
           <progress max={total || 1} value={done} aria-label="Voice model download" />
           <span>
             {megabytes(done)} of {megabytes(total)}
@@ -105,26 +121,27 @@ export default function WeatherNarrationPanel() {
         </div>
       ) : null}
       {narration.download_error ? (
-        <p className="field-help" role="status">
+        <p className="wx-note" role="status">
           Voice download failed: {narration.download_error}
         </p>
       ) : null}
       {narration.enabled && narration.installed ? (
-        <p className="field-help" data-testid="weather-narration-ready">
+        <p className="wx-note" data-testid="weather-narration-ready">
           Voice installed.
         </p>
       ) : null}
       {narration.enabled && narration.engine_available === false ? (
-        <p className="field-help">
+        <p className="wx-note">
           The {engine?.label || narration.engine} engine is not installed in this image, so viewers
           get captions.
         </p>
       ) : null}
 
-      <div className="settings-grid">
-        <label>
-          <span>Voice engine</span>
+      <div className="wx-fields">
+        <label className="wx-field">
+          <span className="wx-field-label">Voice engine</span>
           <select
+            className="lls-sel wx-control"
             data-testid="weather-tts-engine"
             value={narration.engine || ""}
             disabled={busy || !status}
@@ -139,136 +156,166 @@ export default function WeatherNarrationPanel() {
             ))}
           </select>
         </label>
-        <label>
-          <span>Voice</span>
-          <select
-            data-testid="weather-tts-voice"
-            value={narration.voice || ""}
-            disabled={busy || !status}
-            onChange={(e) => save({ tts_voice: e.target.value }, "Voice saved.")}
-          >
-            {(engine?.voices || []).map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <span>Pace</span>
-          <select
-            data-testid="weather-tts-rate"
-            value={String(narration.rate ?? 1)}
-            disabled={busy || !status}
-            onChange={(e) => save({ tts_rate: Number(e.target.value) }, "Pace saved.")}
-          >
-            <option value="0.9">Relaxed</option>
-            <option value="1">Normal</option>
-            <option value="1.1">Brisk</option>
-          </select>
-        </label>
-      </div>
 
-      <div className="settings-grid">
-        <label>
-          <span>Windy webcams key (optional)</span>
-          <input
-            type="password"
-            autoComplete="off"
-            data-testid="weather-windy-key"
-            placeholder={
-              status?.windy_api_key_set
-                ? "Saved — enter a new key to replace"
-                : "Not set — no webcams board"
-            }
-            value={windyKey}
-            onChange={(e) => setWindyKey(e.target.value)}
-          />
-        </label>
-      </div>
-      <div className="button-row">
-        <button
-          type="button"
-          className="ghost"
-          disabled={busy || !windyKey.trim()}
-          onClick={async () => {
-            await save(
-              { windy_api_key: windyKey.trim() },
-              "Windy key saved. Webcams appear on the next refresh.",
-            );
-            setWindyKey("");
-          }}
-        >
-          Save key
-        </button>
-        {status?.windy_api_key_set ? (
-          <button
-            type="button"
-            className="ghost"
-            disabled={busy}
-            onClick={() =>
-              save({ clear_windy_api_key: true }, "Windy key removed. No webcams board.")
-            }
-          >
-            Remove key
-          </button>
-        ) : null}
-      </div>
+        <div className="wx-field-split">
+          <label className="wx-field">
+            <span className="wx-field-label">Voice</span>
+            <select
+              className="lls-sel wx-control"
+              data-testid="weather-tts-voice"
+              value={narration.voice || ""}
+              disabled={busy || !status}
+              onChange={(e) => save({ tts_voice: e.target.value }, "Voice saved.")}
+            >
+              {(engine?.voices || []).map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.label}
+                </option>
+              ))}
+            </select>
+          </label>
 
-      <div className="service-card-header">
-        <div className="service-card-title">
-          <h3>Headlines</h3>
+          <label className="wx-field">
+            <span className="wx-field-label">Pace</span>
+            <select
+              className="lls-sel wx-control"
+              data-testid="weather-tts-rate"
+              value={String(narration.rate ?? 1)}
+              disabled={busy || !status}
+              onChange={(e) => save({ tts_rate: Number(e.target.value) }, "Pace saved.")}
+            >
+              <option value="0.9">Relaxed</option>
+              <option value="1">Normal</option>
+              <option value="1.1">Brisk</option>
+            </select>
+          </label>
+        </div>
+
+        <div className="wx-field">
+          <label className="wx-field-label" htmlFor="weather-windy-key-input">
+            Windy webcams key (optional)
+          </label>
+          <div className="wx-key-row">
+            <input
+              id="weather-windy-key-input"
+              className="lls-inp wx-control"
+              type="password"
+              autoComplete="off"
+              data-testid="weather-windy-key"
+              placeholder={
+                status?.windy_api_key_set
+                  ? "Saved — enter a new key to replace"
+                  : "Not set — no webcams board"
+              }
+              value={windyKey}
+              onChange={(e) => setWindyKey(e.target.value)}
+            />
+            <button
+              type="button"
+              className="ghost"
+              disabled={busy || !windyKey.trim()}
+              onClick={async () => {
+                await save(
+                  { windy_api_key: windyKey.trim() },
+                  "Windy key saved. Webcams appear on the next refresh.",
+                );
+                setWindyKey("");
+              }}
+            >
+              Save key
+            </button>
+            {status?.windy_api_key_set ? (
+              <button
+                type="button"
+                className="ghost"
+                disabled={busy}
+                onClick={() =>
+                  save({ clear_windy_api_key: true }, "Windy key removed. No webcams board.")
+                }
+              >
+                Remove key
+              </button>
+            ) : null}
+          </div>
         </div>
       </div>
-      <p className="wizard-note">
-        Local, national, and world headlines sit on the weather channel. Local headlines stay a news
-        search for the place. Youth members do not see headlines unless you allow it. Turning
-        headlines off also stops the news fetches.
-      </p>
-      <label className="checkbox-row" htmlFor="weather-headlines-enabled">
-        <input
-          id="weather-headlines-enabled"
-          type="checkbox"
-          data-testid="weather-headlines-enabled"
-          checked={status?.headlines_enabled !== false}
-          disabled={busy || !status}
-          onChange={(e) =>
-            save(
-              { headlines_enabled: e.target.checked },
-              e.target.checked ? "Headlines on." : "Headlines off. The news feeds stop.",
-            )
-          }
-        />
-        <span>Show headlines</span>
-      </label>
-      <label className="checkbox-row" htmlFor="weather-youth-headlines">
-        <input
-          id="weather-youth-headlines"
-          type="checkbox"
-          data-testid="weather-youth-headlines"
-          checked={!!status?.youth_headlines}
-          disabled={busy || !status || status?.headlines_enabled === false}
-          onChange={(e) =>
-            save(
-              { youth_headlines: e.target.checked },
-              e.target.checked
-                ? "Youth members can see headlines."
-                : "Youth members do not see headlines.",
-            )
-          }
-        />
-        <span>Youth members can see headlines</span>
-      </label>
 
-      {status?.alerts_note ? <p className="field-help">{status.alerts_note}</p> : null}
-      <p className="field-help">
+      <div className="wx-section">
+        <h3 className="wx-subhead">Headlines</h3>
+        <p className="wx-lead">
+          Local, national, and world headlines sit on the weather channel. Local headlines stay a
+          news search for the place. Youth members do not see headlines unless you allow it. Turning
+          headlines off also stops the news fetches.
+        </p>
+
+        <div className="wx-row">
+          <div className="wx-row-copy">
+            <label className="wx-row-title" htmlFor="weather-headlines-enabled">
+              Show headlines
+            </label>
+            <p className="wx-row-desc">Include local, national, and world news cards on air.</p>
+          </div>
+          <label className="kit-switch">
+            <input
+              id="weather-headlines-enabled"
+              type="checkbox"
+              role="switch"
+              data-testid="weather-headlines-enabled"
+              checked={status?.headlines_enabled !== false}
+              disabled={busy || !status}
+              aria-label="Show headlines"
+              onChange={(e) =>
+                save(
+                  { headlines_enabled: e.target.checked },
+                  e.target.checked ? "Headlines on." : "Headlines off. The news feeds stop.",
+                )
+              }
+            />
+            <span className="kit-switch-track" aria-hidden="true" />
+          </label>
+        </div>
+
+        <div className="wx-row">
+          <div className="wx-row-copy">
+            <label className="wx-row-title" htmlFor="weather-youth-headlines">
+              Youth members can see headlines
+            </label>
+            <p className="wx-row-desc">
+              Off by default so Youth accounts see weather without news headlines.
+            </p>
+          </div>
+          <label className="kit-switch">
+            <input
+              id="weather-youth-headlines"
+              type="checkbox"
+              role="switch"
+              data-testid="weather-youth-headlines"
+              checked={!!status?.youth_headlines}
+              disabled={busy || !status || status?.headlines_enabled === false}
+              aria-label="Youth members can see headlines"
+              onChange={(e) =>
+                save(
+                  { youth_headlines: e.target.checked },
+                  e.target.checked
+                    ? "Youth members can see headlines."
+                    : "Youth members do not see headlines.",
+                )
+              }
+            />
+            <span className="kit-switch-track" aria-hidden="true" />
+          </label>
+        </div>
+      </div>
+
+      {status?.alerts_note ? <p className="wx-note">{status.alerts_note}</p> : null}
+      <p className="wx-note">
         {status?.llm_configured
           ? "Scripts are written by your household AI from the forecast numbers, then checked against them."
           : "No household AI is set up, so scripts use built-in templates."}
       </p>
 
       {previews.length ? (
-        <details className="weather-script-preview" data-testid="weather-script-preview">
+        <details className="weather-script-preview wx-preview" data-testid="weather-script-preview">
           <summary>Scripts on air now</summary>
           {previews.map((preview) => (
             <div key={preview.place}>
@@ -291,7 +338,7 @@ export default function WeatherNarrationPanel() {
       ) : null}
 
       {message ? (
-        <p className="muzak-folder-status" role="status" data-testid="weather-narration-status">
+        <p className="wx-status" role="status" data-testid="weather-narration-status">
           {message}
         </p>
       ) : null}

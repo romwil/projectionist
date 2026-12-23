@@ -22,10 +22,20 @@
 #
 # Flags: --provenance=false --sbom=false
 #
+# Release candidates: a version ending in -rcN (1.8.11-rc1) publishes only that
+# tag, from the current commit, so QA can test a Hub image before the version
+# exists. No CHANGELOG heading is needed, and :latest and :X.Y never move to one.
+#
 # Usage:
+#   ./scripts/docker-release.sh 1.8.11-rc1            # candidate for QA
 #   ./scripts/docker-release.sh 1.8.11
 #   ./scripts/docker-release.sh 1.8.11 --also-line 1.8
 #   ./scripts/docker-release.sh 1.8.11 --date-tag          # also :latest-YYYYMMDD
+#   ./scripts/docker-release.sh 1.8.11 --move-pointers     # after QA or production
+#
+# Publish pushes only :X.Y.Z. :latest and :X.Y move later, with --move-pointers,
+# after that version passes QA or reaches production. 1.46.3 already moved
+# those pointers at publish; this script refuses to move them again.
 #
 set -euo pipefail
 
@@ -37,10 +47,17 @@ if [[ -z "$VERSION" || "$VERSION" == --* ]]; then
   echo "Usage: $0 <version> [--also-line X.Y] [--date-tag]" >&2
   exit 1
 fi
+if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc[1-9][0-9]*)?$ ]]; then
+  echo "Version must be X.Y.Z or X.Y.Z-rcN (got ${VERSION})." >&2
+  exit 1
+fi
+CANDIDATE=0
+[[ "$VERSION" == *-rc* ]] && CANDIDATE=1
 shift || true
 
 ALSO_LINE=""
 DATE_TAG=0
+MOVE_POINTERS=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --also-line)
@@ -51,6 +68,10 @@ while [[ $# -gt 0 ]]; do
       DATE_TAG=1
       shift
       ;;
+    --move-pointers)
+      MOVE_POINTERS=1
+      shift
+      ;;
     *)
       echo "Unknown arg: $1" >&2
       exit 1
@@ -58,9 +79,30 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+if [[ "$CANDIDATE" -eq 1 && ( "$MOVE_POINTERS" -eq 1 || "$DATE_TAG" -eq 1 || -n "$ALSO_LINE" ) ]]; then
+  echo "${VERSION} is a release candidate. Only :${VERSION} is published for it." >&2
+  exit 1
+fi
+
 if [[ -z "$ALSO_LINE" ]]; then
   # Derive line tag from semver X.Y.Z → X.Y
   ALSO_LINE="$(echo "$VERSION" | awk -F. '{print $1"."$2}')"
+fi
+
+IMAGE="romwil/projectionist"
+
+if [[ "$MOVE_POINTERS" -eq 1 ]]; then
+  if [[ "$VERSION" == "1.46.3" ]]; then
+    echo "1.46.3 already moved ${IMAGE}:1.46 and ${IMAGE}:latest. Refusing to move them again." >&2
+    exit 1
+  fi
+  echo "Moving ${IMAGE}:${ALSO_LINE} and ${IMAGE}:latest to ${IMAGE}:${VERSION}"
+  echo "Run this only after ${VERSION} passes QA or reaches production."
+  docker buildx imagetools create \
+    -t "${IMAGE}:${ALSO_LINE}" \
+    -t "${IMAGE}:latest" \
+    "${IMAGE}:${VERSION}"
+  exit 0
 fi
 
 IMAGE="romwil/projectionist"
@@ -101,8 +143,9 @@ if [[ ! "${RELEASE_COMMIT}" =~ ^[0-9a-f]{40}$ ]]; then
 fi
 
 # Heading check before any tag is created or pushed. git show reads the
-# committed tree, so an uncommitted changelog line does not count.
-if ! python3 - "${VERSION}" "${RELEASE_COMMIT}" "${TAG_NAME}" <<'PY'
+# committed tree, so an uncommitted changelog line does not count. A candidate
+# has no heading yet.
+if [[ "$CANDIDATE" -eq 0 ]] && ! python3 - "${VERSION}" "${RELEASE_COMMIT}" "${TAG_NAME}" <<'PY'
 import re
 import subprocess
 import sys
@@ -181,10 +224,9 @@ verify_published_revision() {
   fi
 }
 
+# Version tag only. :latest and the minor line move with --move-pointers.
 TAGS=(
   -t "${IMAGE}:${VERSION}"
-  -t "${IMAGE}:${ALSO_LINE}"
-  -t "${IMAGE}:latest"
 )
 
 if [[ "$DATE_TAG" -eq 1 ]]; then
@@ -202,12 +244,21 @@ BUILD_DIR="${BUILD_PARENT}/tree"
 git worktree add --detach "${BUILD_DIR}" "${RELEASE_COMMIT}"
 
 echo "Generating release notes from ${TAG_NAME} (${RELEASE_COMMIT})"
-( cd "${BUILD_DIR}" && ./scripts/generate-release-notes.sh --require-version "${VERSION}" )
+if [[ "$CANDIDATE" -eq 1 ]]; then
+  ( cd "${BUILD_DIR}" && ./scripts/generate-release-notes.sh )
+else
+  ( cd "${BUILD_DIR}" && ./scripts/generate-release-notes.sh --require-version "${VERSION}" )
+fi
 
 echo "Writing version-stable dependency manifests (.docker-deps/)"
 ( cd "${BUILD_DIR}" && ./scripts/docker-dep-manifests.sh )
 
-echo "Building ${IMAGE}:${VERSION} (+ :${ALSO_LINE} :latest) for ${PLATFORMS}"
+echo "Building ${IMAGE}:${VERSION} for ${PLATFORMS}"
+if [[ "$CANDIDATE" -eq 1 ]]; then
+  echo "Release candidate: for QA only."
+else
+  echo "Not moving ${IMAGE}:${ALSO_LINE} or ${IMAGE}:latest until --move-pointers."
+fi
 echo "Source commit: ${TAG_NAME} ${RELEASE_COMMIT}"
 echo "Build identity: version=${VERSION} created=${BUILD_DATE} revision=${RELEASE_COMMIT}"
 echo "Flags: --provenance=false --sbom=false (Unraid-compatible Docker v2 manifests)"
@@ -234,8 +285,7 @@ docker buildx imagetools inspect "${IMAGE}:${VERSION}" | head -30
 echo ""
 echo "=== Digests (paste into release notes / Unraid verify) ==="
 for ref in \
-  "${IMAGE}:${VERSION}" \
-  "${IMAGE}:latest"
+  "${IMAGE}:${VERSION}"
 do
   echo "Tag ${ref}:"
   docker buildx imagetools inspect "${ref}" --format '{{.Manifest.Digest}}' 2>/dev/null \
@@ -253,6 +303,8 @@ echo ""
 echo "=== Revision label (must match ${TAG_NAME}) ==="
 verify_published_revision "${IMAGE}:${VERSION}" "${RELEASE_COMMIT}" "${TAG_NAME}"
 echo "org.opencontainers.image.revision=${RELEASE_COMMIT}"
+
+[[ "$CANDIDATE" -eq 1 ]] && exit 0
 
 echo ""
 echo "Unraid owners: Force Update can report TOTAL DATA PULLED: 0 B when the local"

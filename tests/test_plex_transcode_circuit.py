@@ -1,6 +1,6 @@
 """One title's transcode-start timeout must not open the shared Plex circuit.
 
-Marriage Story (HEVC Main 10, 3600×2160) sat on a library transcode start.
+Example 4K Film (HEVC Main 10, 3600×2160) sat on a library transcode start.
 Timeouts during that start opened the one breaker keyed by the Plex host.
 The next title could not play, and its subtitle list failed because that
 breaker was open.
@@ -25,7 +25,7 @@ from projectionist.library.playback import (
 
 PLEX = "http://plex.test:32400"
 MARRIAGE = "40984"
-ZATOICHI = "218935"
+SUBTITLED_FILM = "900003"
 
 
 def _start_url(rating_key: str) -> str:
@@ -66,8 +66,8 @@ class TranscodeStartCircuitTests(unittest.TestCase):
         start must still reach Plex.
         """
         marriage = _start_url(MARRIAGE)
-        zatoichi = _start_url(ZATOICHI)
-        subtitles = f"{PLEX}/library/metadata/{ZATOICHI}"
+        subtitled_film = _start_url(SUBTITLED_FILM)
+        subtitles = f"{PLEX}/library/metadata/{SUBTITLED_FILM}"
         calls = {"subtitles": 0, "next_start": 0}
 
         def fake_open(request, timeout=30):  # noqa: ARG001
@@ -76,9 +76,9 @@ class TranscodeStartCircuitTests(unittest.TestCase):
                 raise TimeoutError("timed out")
             if url.startswith(subtitles):
                 calls["subtitles"] += 1
-                xml = b"<MediaContainer><Video ratingKey='218935'/></MediaContainer>"
+                xml = b"<MediaContainer><Video ratingKey='900003'/></MediaContainer>"
                 return _Body(xml, url=url)
-            if "start.m3u8" in url and ZATOICHI in url:
+            if "start.m3u8" in url and SUBTITLED_FILM in url:
                 calls["next_start"] += 1
                 return _Body(b"#EXTM3U\n", url=url)
             raise AssertionError(f"unexpected url {url}")
@@ -91,7 +91,7 @@ class TranscodeStartCircuitTests(unittest.TestCase):
                 with self.assertRaises(Exception):
                     request_xml(marriage, timeout=30)
             request_xml(subtitles, timeout=20)
-            fetch_plex_bytes(zatoichi, timeout=30)
+            fetch_plex_bytes(subtitled_film, timeout=30)
 
         self.assertFalse(host_circuits.is_open(PLEX))
         self.assertFalse(host_circuits.is_open(subtitles))
@@ -99,14 +99,14 @@ class TranscodeStartCircuitTests(unittest.TestCase):
         self.assertEqual(calls["next_start"], 1)
 
     def test_timeouts_during_one_start_do_not_block_the_next_title(self) -> None:
-        """While Marriage Story's start is still waiting, other Plex calls time
-        out. Those timeouts must not open the breaker Zatoichi's playback and
+        """While Example 4K Film's start is still waiting, other Plex calls time
+        out. Those timeouts must not open the breaker Example Subtitled Film's playback and
         subtitles use.
         """
         marriage = _start_url(MARRIAGE)
-        zatoichi = _start_url(ZATOICHI)
+        subtitled_film = _start_url(SUBTITLED_FILM)
         sessions = f"{PLEX}/status/sessions"
-        subtitles = f"{PLEX}/library/metadata/{ZATOICHI}"
+        subtitles = f"{PLEX}/library/metadata/{SUBTITLED_FILM}"
         started = threading.Event()
         release = threading.Event()
         calls = {"subtitles": 0, "next_start": 0}
@@ -122,12 +122,12 @@ class TranscodeStartCircuitTests(unittest.TestCase):
             if url.startswith(subtitles):
                 calls["subtitles"] += 1
                 return _Body(
-                    b"<MediaContainer><Video ratingKey='218935'><Media><Part>"
+                    b"<MediaContainer><Video ratingKey='900003'><Media><Part>"
                     b"<Stream streamType='3' id='1' codec='srt' languageCode='en'/>"
                     b"</Part></Media></Video></MediaContainer>",
                     url=url,
                 )
-            if "start.m3u8" in url and ZATOICHI in url:
+            if "start.m3u8" in url and SUBTITLED_FILM in url:
                 calls["next_start"] += 1
                 return _Body(b"#EXTM3U\n", url=url)
             raise AssertionError(f"unexpected url {url}")
@@ -152,7 +152,7 @@ class TranscodeStartCircuitTests(unittest.TestCase):
             worker.join(5)
             self.assertFalse(worker.is_alive())
             request_xml(subtitles, timeout=20)
-            fetch_plex_bytes(zatoichi, timeout=30)
+            fetch_plex_bytes(subtitled_film, timeout=30)
 
         self.assertFalse(host_circuits.is_open(PLEX))
         self.assertFalse(host_circuits.is_open(subtitles))
@@ -160,14 +160,14 @@ class TranscodeStartCircuitTests(unittest.TestCase):
         self.assertEqual(calls["next_start"], 1)
 
     def test_a_metadata_timeout_does_not_open_the_breaker_or_block_the_next_title(self) -> None:
-        """Marriage Story's metadata lookups timed out while no start was held.
+        """Example 4K Film's metadata lookups timed out while no start was held.
 
         Those three timeouts used to open the host breaker. The next title
         then could not ask Plex for anything. A failed /identity still opens it.
         """
         metadata = f"{PLEX}/library/metadata/{MARRIAGE}"
         identity = f"{PLEX}/identity"
-        zatoichi = _start_url(ZATOICHI)
+        subtitled_film = _start_url(SUBTITLED_FILM)
         calls = {"next": 0}
 
         def fake_open(request, timeout=30):  # noqa: ARG001
@@ -176,7 +176,7 @@ class TranscodeStartCircuitTests(unittest.TestCase):
                 raise TimeoutError("timed out")
             if "/identity" in url:
                 raise TimeoutError("timed out")
-            if "start.m3u8" in url and ZATOICHI in url:
+            if "start.m3u8" in url and SUBTITLED_FILM in url:
                 calls["next"] += 1
                 return _Body(b"#EXTM3U\n", url=url)
             raise AssertionError(f"unexpected url {url}")
@@ -189,7 +189,7 @@ class TranscodeStartCircuitTests(unittest.TestCase):
                 with self.assertRaises(Exception):
                     request_xml(metadata, timeout=8)
             self.assertFalse(host_circuits.is_open(PLEX))
-            fetch_plex_bytes(zatoichi, timeout=30)
+            fetch_plex_bytes(subtitled_film, timeout=30)
             self.assertEqual(calls["next"], 1)
             for _ in range(QUARANTINE_THRESHOLD):
                 with self.assertRaises(Exception):
@@ -231,7 +231,7 @@ class TranscodeStartCircuitTests(unittest.TestCase):
                     request_xml(sessions, timeout=10)
             self.assertTrue(host_circuits.is_open(PLEX))
             with self.assertRaises(Exception):
-                request_xml(f"{PLEX}/library/metadata/{ZATOICHI}", timeout=20)
+                request_xml(f"{PLEX}/library/metadata/{SUBTITLED_FILM}", timeout=20)
             release.set()
             worker.join(5)
 

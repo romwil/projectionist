@@ -134,8 +134,19 @@ if require_version:
         )
         sys.exit(1)
 
+generated_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+if out_path.is_file():
+    try:
+        existing = json.loads(out_path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        existing = None
+    if isinstance(existing, dict) and existing.get("releases") == releases:
+        prior = existing.get("generated_at")
+        if isinstance(prior, str) and prior.strip():
+            generated_at = prior
+
 payload = {
-    "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    "generated_at": generated_at,
     "releases": releases,
 }
 

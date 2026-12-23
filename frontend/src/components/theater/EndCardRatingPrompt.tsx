@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { saveReview } from "../../api/client";
+import { movieEndCardHeading } from "../../lib/watchNew";
+import Poster from "../Poster";
 import { StarRatingPicker, formatStarsLabel } from "../ReviewPromptCard";
 
 /**
@@ -10,19 +12,30 @@ import { StarRatingPicker, formatStarsLabel } from "../ReviewPromptCard";
 type EndCardRatingPromptProps = {
   detail?: {
     title?: string;
+    year?: string | number | null;
+    poster_url?: string | null;
     rating_key?: string | number | null;
     plex_rating_key?: string | number | null;
     tmdb_id?: string | number | null;
     tvdb_id?: string | number | null;
     user_stars?: number | null;
   } | null;
-  onSkip?: () => void;
+  onMoreLikeThis?: () => void;
+  onBackToTitle?: () => void;
 };
 
-export default function EndCardRatingPrompt({ detail, onSkip }: EndCardRatingPromptProps) {
+export default function EndCardRatingPrompt({
+  detail,
+  onMoreLikeThis,
+  onBackToTitle,
+}: EndCardRatingPromptProps) {
+  const titleIdentity = String(
+    detail?.rating_key || detail?.plex_rating_key || detail?.tmdb_id || "",
+  );
   const [stars, setStars] = useState(
     Number(detail?.user_stars) > 0 ? Number(detail?.user_stars) : 0,
   );
+  const [userEdited, setUserEdited] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [plexConflict, setPlexConflict] = useState<any | null>(null);
@@ -30,10 +43,26 @@ export default function EndCardRatingPrompt({ detail, onSkip }: EndCardRatingPro
 
   useEffect(() => {
     setStars(Number(detail?.user_stars) > 0 ? Number(detail?.user_stars) : 0);
+    setUserEdited(false);
     setSavedStars(null);
     setError("");
     setPlexConflict(null);
-  }, [detail?.rating_key, detail?.tmdb_id, detail?.user_stars]);
+    // Reset only when switching to a different movie so progressive enrichment
+    // for the same title does not clear an in-progress selection or saved state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [titleIdentity]);
+
+  useEffect(() => {
+    const incoming = Number(detail?.user_stars);
+    if (!userEdited && savedStars == null && incoming > 0) {
+      setStars(incoming);
+    }
+  }, [detail?.user_stars, userEdited, savedStars]);
+
+  function handleSelectStars(next: number) {
+    setUserEdited(true);
+    setStars(next);
+  }
 
   async function handleSave(replacePlexRating = false) {
     if (!stars || saving) return;
@@ -64,79 +93,125 @@ export default function EndCardRatingPrompt({ detail, onSkip }: EndCardRatingPro
     }
   }
 
-  if (savedStars) {
-    return (
-      <p
-        className="theater-end-rating-saved"
-        role="status"
-        data-testid="library-end-card-rating-saved"
-      >
-        Saved {formatStarsLabel(savedStars)}★ for {detail?.title || "this title"}.
-      </p>
-    );
-  }
+  const title = String(detail?.title || "").trim();
+  const heading = movieEndCardHeading(title);
+  const posterItemId = detail?.rating_key || detail?.plex_rating_key || detail?.tmdb_id || title;
 
   return (
-    <div className="theater-end-rating" data-testid="library-end-card-rating">
-      <StarRatingPicker
-        value={stars}
-        onChange={setStars}
-        disabled={saving}
-        label={`Rate ${detail?.title || "this title"}`}
-        compact
-      />
-      {plexConflict ? (
-        <div className="review-plex-conflict" data-testid="review-plex-conflict">
-          <p>Plex has {formatStarsLabel(plexConflict.plex_stars)}★ — keep or replace?</p>
-          <div className="theater-resume-actions">
-            <button
-              type="button"
-              className="title-cta title-cta-ghost"
-              disabled={saving}
-              onClick={() => {
-                setPlexConflict(null);
-                onSkip?.();
-              }}
-            >
-              Keep Plex rating
-            </button>
-            <button
-              type="button"
-              className="title-cta title-cta-primary"
-              disabled={saving}
-              onClick={() => handleSave(true)}
-            >
-              Replace on Plex
-            </button>
-          </div>
+    <aside
+      className="pl-endcard"
+      data-testid="library-end-card"
+      data-theater-chrome="true"
+      aria-labelledby="pl-end-card-heading"
+    >
+      <div className="pl-endcard-head">
+        <div className="pl-endcard-poster" data-testid="pl-end-card-poster">
+          <Poster
+            src={detail?.poster_url}
+            title={title || "Untitled"}
+            year={detail?.year}
+            itemId={posterItemId}
+          />
         </div>
-      ) : (
-        <div className="theater-resume-actions">
-          <button
-            type="button"
-            className="title-cta title-cta-primary"
-            data-testid="library-end-card-rate-save"
-            disabled={!stars || saving}
-            onClick={() => handleSave(false)}
+        <div className="pl-endcard-copy">
+          <h2
+            id="pl-end-card-heading"
+            className="pl-endcard-title"
+            data-testid="pl-end-card-title"
           >
-            {saving ? "Saving…" : "Save rating"}
-          </button>
-          <button
-            type="button"
-            className="title-cta title-cta-ghost"
-            data-testid="library-end-card-rate-skip"
-            disabled={saving}
-            onClick={onSkip}
-          >
-            Skip
-          </button>
+            {heading}
+          </h2>
+          {detail?.year ? <p className="pl-endcard-meta">{detail.year}</p> : null}
         </div>
-      )}
-      {error ? (
-        <p className="status status-error" data-testid="library-end-card-rating-error">
-          {error}
-        </p>
-      ) : null}
-    </div>
+      </div>
+
+      <div className="pl-endcard-rating" data-testid="library-end-card-rating">
+        {savedStars ? (
+          <p
+            className="pl-endcard-saved"
+            role="status"
+            data-testid="library-end-card-rating-saved"
+          >
+            Saved {formatStarsLabel(savedStars)}★ for {title || "this title"}.
+          </p>
+        ) : (
+          <>
+            <div className="pl-endcard-rating-row">
+              <StarRatingPicker
+                value={stars}
+                onChange={handleSelectStars}
+                disabled={saving}
+                label={`Rate ${title || "this title"}`}
+                compact
+              />
+              {!plexConflict ? (
+                <button
+                  type="button"
+                  className="pl-endcard-save"
+                  data-testid="library-end-card-rate-save"
+                  disabled={!stars || saving}
+                  onClick={() => handleSave(false)}
+                >
+                  {saving ? "Saving…" : "Save rating"}
+                </button>
+              ) : null}
+            </div>
+            {plexConflict ? (
+              <div className="pl-endcard-conflict" data-testid="review-plex-conflict">
+                <p className="pl-endcard-conflict-copy">
+                  Plex has {formatStarsLabel(plexConflict.plex_stars)}★ — keep or replace?
+                </p>
+                <div className="pl-endcard-conflict-actions">
+                  <button
+                    type="button"
+                    className="td-btn-ghost"
+                    disabled={saving}
+                    onClick={() => setPlexConflict(null)}
+                  >
+                    Keep Plex rating
+                  </button>
+                  <button
+                    type="button"
+                    className="td-btn-primary"
+                    disabled={saving}
+                    onClick={() => handleSave(true)}
+                  >
+                    Replace on Plex
+                  </button>
+                </div>
+              </div>
+            ) : null}
+            {error ? (
+              <p
+                className="pl-endcard-error"
+                role="alert"
+                data-testid="library-end-card-rating-error"
+              >
+                {error}
+              </p>
+            ) : null}
+          </>
+        )}
+      </div>
+
+      <div className="pl-endcard-actions">
+        <button
+          type="button"
+          className="td-btn-primary"
+          data-testid="pl-end-more-like-this"
+          onClick={onMoreLikeThis}
+        >
+          More like this
+        </button>
+        <button
+          type="button"
+          className="td-btn-ghost"
+          data-testid="pl-end-back-to-title"
+          onClick={onBackToTitle}
+        >
+          Back to the title
+        </button>
+      </div>
+    </aside>
   );
 }

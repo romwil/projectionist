@@ -98,6 +98,16 @@ def scrub_youth_chat_blocks(
                 ]
                 out.append({**dict(block), "payload": {**payload, "replies": scrubbed}})
                 continue
+        if btype == "action_result" and blocked:
+            action = block.get("action")
+            if isinstance(action, Mapping):
+                scrubbed_action = dict(action)
+                if isinstance(scrubbed_action.get("label"), str):
+                    scrubbed_action["label"] = _scrub_titles_from_text(
+                        scrubbed_action["label"], blocked
+                    )
+                out.append({**dict(block), "action": scrubbed_action})
+                continue
         out.append(dict(block))
     return out
 

@@ -43,6 +43,24 @@ def _chunk(items: List[Dict[str, Any]], size: int) -> List[List[Dict[str, Any]]]
     return [items[i : i + size] for i in range(0, len(items), size)]
 
 
+def _module_chunks(items: List[Dict[str, Any]]) -> List[List[Dict[str, Any]]]:
+    """One chunk per course module (consecutive items sharing ``group_title``).
+
+    Ungrouped courses fall back to fixed batches of ``SESSION_BATCH_SIZE``.
+    """
+    if not any(str(it.get("group_title") or "").strip() for it in items):
+        return _chunk(items, SESSION_BATCH_SIZE)
+    chunks: List[List[Dict[str, Any]]] = []
+    current_key: Optional[str] = None
+    for it in items:
+        key = str(it.get("group_title") or "").strip()
+        if not chunks or key != current_key:
+            chunks.append([])
+            current_key = key
+        chunks[-1].append(it)
+    return chunks
+
+
 def _session_dict(row: Any) -> Dict[str, Any]:
     try:
         item_ids = json.loads(row["item_ids_json"] or "[]")
@@ -78,13 +96,31 @@ def build_syllabus_for_course(
     _ensure_syllabus_table(db)
     course = db.get_published_list(list_id, include_items=True)
     if course is None:
-        owned = db.get_curated_list(list_id, user_id=None, include_items=True)
-        if owned and str(owned.get("list_kind") or "") == "course":
-            course = owned
+        # The member's own course (or, single-user, the household's).
+        for owner in (user_id, None):
+            owned = db.get_curated_list(list_id, user_id=owner, include_items=True)
+            if owned and str(owned.get("list_kind") or "") == "course":
+                course = owned
+                break
     if course is None or str(course.get("list_kind") or "") != "course":
-        raise ValueError("Published course not found")
+        raise ValueError("Course not found")
 
+    items = list(course.get("items") or [])
+    chunks = _module_chunks(items) or [[]]
     existing = list_syllabus_sessions(db, user_id=user_id, list_id=list_id)
+    if existing:
+        wanted = [[str(it.get("id") or "") for it in chunk if it.get("id")] for chunk in chunks]
+        have = [list(session.get("item_ids") or []) for session in existing]
+        studied = any(session.get("completed_at") for session in existing)
+        if have != wanted and not studied:
+            # The course was reorganized (e.g. into modules) before any study
+            # started: rebuild the sessions to match.
+            with db.connect() as conn:
+                conn.execute(
+                    "DELETE FROM user_syllabus_sessions WHERE user_id = ? AND list_id = ?",
+                    (user_id, list_id),
+                )
+            existing = []
     if existing:
         return {
             "list_id": list_id,
@@ -93,18 +129,18 @@ def build_syllabus_for_course(
             "created": False,
         }
 
-    items = list(course.get("items") or [])
-    chunks = _chunk(items, SESSION_BATCH_SIZE) or [[]]
     now = time.time()
     sessions: List[Dict[str, Any]] = []
     with db.connect() as conn:
         for index, chunk in enumerate(chunks):
             titles = [str(it.get("title") or "Untitled") for it in chunk]
             notes = [str(it.get("note") or "").strip() for it in chunk if str(it.get("note") or "").strip()]
-            session_title = (
+            module = str(chunk[0].get("group_title") or "").strip() if chunk else ""
+            module_sub = str(chunk[0].get("group_subtitle") or "").strip() if chunk else ""
+            session_title = module or (
                 f"Session {index + 1}: " + (" & ".join(titles[:2]) if titles else "Open study")
             )
-            focus = notes[0] if notes else (
+            focus = module_sub or (notes[0] if notes else None) or (
                 f"Study {', '.join(titles)} — note technique, context, and what to watch for next."
                 if titles
                 else "Open study session for this course."
@@ -236,7 +272,7 @@ def mark_syllabus_session(
 def _course_name(db: Database, list_id: str) -> str:
     course = db.get_published_list(list_id, include_items=False)
     if course is None:
-        course = db.get_curated_list(list_id, user_id=None, include_items=False)
+        course = db.get_curated_list_by_id(list_id, include_items=False)
     return str((course or {}).get("name") or "this course")
 
 

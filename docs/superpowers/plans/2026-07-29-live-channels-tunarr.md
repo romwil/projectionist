@@ -14,7 +14,7 @@
 
 **Tracking convention:** This **plan file** = phase/task progress (`[x]` / partial notes). **`deferred.md`** = living gaps, discoveries, and residual quality work — do not duplicate that list here; link out. When closing a gap, flip status in deferred and check the related task here.
 
-**Test bed:** Phase 0 ops pilot and resource numbers on **Automat** (maintainer Unraid). Keep host runbooks out of the product tree.
+**Test bed:** Phase 0 ops pilot and resource numbers on **The maintainer host** (maintainer Unraid). Keep host runbooks out of the product tree.
 
 ---
 
@@ -24,13 +24,13 @@ Prefer this section + task checkboxes over older chat claims. Residual gaps live
 
 | Spec phase | Status | Notes |
 |------------|--------|-------|
-| Phase 0 — ops pilot | **Remaining** | Automat: exact Tunarr `1.3.x` pin, RAM/CPU, HDHR/XMLTV, OpenAPI gap list |
+| Phase 0 — ops pilot | **Remaining** | The maintainer host: exact Tunarr `1.3.x` pin, RAM/CPU, HDHR/XMLTV, OpenAPI gap list |
 | Phase 1 — recipes + OpenAPI client | **Done** (core) | Residual: `schedule-slots` client; richer programming IDs (see below) |
 | Phase 2 — flag + wizard + Docker | **Done** (owner wizard + publish APIs) | Admin Live Channels: preflight / lifecycle / starters publish / plex-attach / `CERTIFIED_SERVICES` `tunarr`. Not first-run `WIZARD_STEPS`. Unraid hardening waits on Phase 0 |
 | Phase 3 — household delight | **Done** (core) | On-now + Dashboard/Explore + ready nudge. Residuals (weekly-rail, e2e, nudge reset) in deferred — do not regress |
 | Ship docs | **Partial** | `CONFIGURATION.md` done; HELP + CHANGELOG Highlights still Task 7 |
 
-**Remaining focus (not Phase 2 redo):** Automat Phase 0 pilot · richer Tunarr program IDs (publish still empty/manual shells) · HELP/CHANGELOG Task 7 · e2e `FeatureFlags` + `live_channels_enabled`.
+**Remaining focus (not Phase 2 redo):** the maintainer host Phase 0 pilot · richer Tunarr program IDs (publish still empty/manual shells) · HELP/CHANGELOG Task 7 · e2e `FeatureFlags` + `live_channels_enabled`.
 
 **Owner UX:** Admin guided checklist (enable → preflight → lifecycle → publish starters → Plex attach) is **done**. Full first-run onboarding wizard integration is **not**.
 
@@ -122,11 +122,11 @@ Exact shapes follow existing setup / features response conventions in `projectio
 
 ---
 
-### Task 0: Ops pilot + OpenAPI gap check (Automat)
+### Task 0: Ops pilot + OpenAPI gap check (the maintainer host)
 
-**Files:** none in-repo required (host runbook on Automat); capture findings into the spec’s Phase 0 notes or a short appendix if durable.
+**Files:** none in-repo required (host runbook on the maintainer host); capture findings into the spec’s Phase 0 notes or a short appendix if durable.
 
-- [ ] Pin Tunarr `1.3.x` on Automat; stand up 2 channels → Plex Live TV
+- [ ] Pin Tunarr `1.3.x` on the maintainer host; stand up 2 channels → Plex Live TV
 - [ ] Measure image size / RAM / CPU under soft-transcode (1 stream)
 - [ ] Confirm OpenAPI covers channels, programming, fillers, media sources without Tunarr UI
 - [ ] List API gaps → Projectionist backlog (not Tunarr UI fallthrough)
@@ -202,7 +202,7 @@ Exact shapes follow existing setup / features response conventions in `projectio
 - [x] Broadcast health strip data from status endpoint
 - [x] `POST /api/setup/test/tunarr` + certification recording
 - [ ] First-run onboarding wizard step(s) for Live Channels (if product still wants that)
-- [ ] Unraid-specific volume/network hardening + exact image pin after Automat pilot
+- [ ] Unraid-specific volume/network hardening + exact image pin after the maintainer host pilot
 
 ---
 
@@ -235,7 +235,7 @@ Exact shapes follow existing setup / features response conventions in `projectio
 - [ ] Member weekly-rail slot when multi-user + flag on
 - [x] Soft inbox ready nudge; respect `nudge_opt_in`; once-ever via `related_id=live-channels-ready`
 - [ ] Playwright e2e for on-now; nudge reset on disable/re-enable (see deferred residuals)
-- [ ] Live Tunarr guide field-shape validation (Automat)
+- [ ] Live Tunarr guide field-shape validation (the maintainer host)
 
 ---
 
@@ -256,7 +256,7 @@ Exact shapes follow existing setup / features response conventions in `projectio
 |------------|-------|------------------------|
 | Phase 0 — ops pilot | Task 0 | open |
 | Phase 1 — recipes + OpenAPI client | Tasks 1, 3 | core done; schedule-slots / rich lineup residual |
-| Phase 2 — flag + wizard + Docker | Tasks 2, 4, 5 | Admin guided surface done; first-run wizard + Automat pin open |
+| Phase 2 — flag + wizard + Docker | Tasks 2, 4, 5 | Admin guided surface done; first-run wizard + the maintainer host pin open |
 | Phase 3 — household delight | Task 6 | on-now + nudge done; weekly-rail slot / e2e open |
 | Plex attach (with Phase 2) | Task 5 | done (API + Admin UI) |
 | Ship docs | Task 7 | CONFIGURATION done; HELP + CHANGELOG open |

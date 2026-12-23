@@ -1,0 +1,16 @@
+PROJECTIONIST
+
+ACCESS REQUEST
+Ada wants to join
+Ada asked for access to your Projectionist.
+
+Name: Ada Sample
+Email: ada@example.com
+
+Approve: https://projectionist-sample/admin/access-requests
+Decline: https://projectionist-sample/admin/access-requests
+
+You are getting this because of your notification settings.
+Open Projectionist: https://projectionist-sample/
+Email settings: https://projectionist-sample/settings/notifications
+Unsubscribe: https://projectionist-sample/api/mail/unsubscribe/sample-token

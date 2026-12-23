@@ -1,0 +1,128 @@
+/* Admin · Live · Antenna · Guide card and the lineup's Guide column
+   (design/boards/live-antenna/admin-antenna.html). Built from the Admin kit. */
+
+.agd-msg {
+  margin: 0 20px 8px;
+}
+.agd-links {
+  display: flex;
+  gap: 12px;
+  margin-top: 4px;
+}
+.agd-host {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.agd-form {
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
+.agd-form .agd-form-actions {
+  display: flex;
+  gap: 8px;
+}
+.agd-form .agd-form-actions button {
+  align-self: auto;
+}
+.agd-lineups {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+.agd-lineups legend {
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+.agd-form label.agd-radio {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-weight: 400;
+}
+.agd-seg {
+  display: flex;
+  gap: 6px;
+}
+.agd-cover {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin: 0;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* Guide column */
+.agd-change {
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.agd-change:hover,
+.agd-change:focus-visible {
+  text-decoration: underline;
+}
+.agd-change:disabled {
+  color: var(--muted);
+  cursor: default;
+  text-decoration: none;
+}
+.agd-change--inline {
+  margin-left: 8px;
+}
+.agd-links .agd-change {
+  margin-left: 0;
+}
+.agd-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 320px;
+}
+.agd-pick select {
+  min-width: 0;
+  flex: 1 1 180px;
+}
+.agd-err {
+  display: block;
+  font-size: 12px;
+  color: var(--danger);
+}
+
+/* Live guide preview header, antenna channel without programme art:
+   the channel logo, else the call sign (design/specs/live-antenna.md). */
+.live-guide-preview-chart {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.live-guide-preview-chlogo {
+  max-width: 42%;
+  max-height: 46%;
+  object-fit: contain;
+}
+.live-guide-preview-callsign {
+  font-family: var(--font-display);
+  font-size: clamp(28px, 4vw, 56px);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text);
+  opacity: 0.85;
+}
+.live-guide-preview--compact .live-guide-preview-callsign {
+  font-size: 16px;
+}

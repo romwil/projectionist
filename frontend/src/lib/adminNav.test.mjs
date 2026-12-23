@@ -47,13 +47,15 @@ describe("adminNav", () => {
       "Integrations & keys",
     );
     assert.equal(adminNavLinks().find((item) => item.id === "household")?.label, "Members");
+    assert.equal(adminNavLinks().find((item) => item.id === "messages")?.label, "Messages");
+    assert.equal(adminNavLinks().find((item) => item.id === "messages")?.to, "/admin/messages");
     assert.equal(adminNavLinks().find((item) => item.id === "playback")?.label, "Playback");
     assert.equal(adminNavLinks().find((item) => item.id === "playback")?.to, "/admin/playback");
     assert.equal(
       adminNavLinks().some((item) => item.id === "dashboard" || item.id === "usage" || item.id === "issues"),
       false,
     );
-    assert.equal(adminNavLinks().length, 19);
+    assert.equal(adminNavLinks().length, 20);
   });
 
   it("groups the rail as Overview / Setup / Household / Experience / Health / Advanced", () => {
@@ -76,14 +78,14 @@ describe("adminNav", () => {
     assert.ok(groups.slice(1).every((group) => group.hideHeading === false));
     assert.equal(
       groups.reduce((sum, group) => sum + group.links.length, 0),
-      19,
+      20,
     );
     assert.deepEqual(
       groups.map((group) => group.links.map((item) => item.id)),
       [
         ["overview"],
         ["connections", "libraries"],
-        ["household", "playback", "access", "youth"],
+        ["household", "messages", "playback", "access", "youth"],
         ["live-channels", "lobby", "holidays", "seerr"],
         ["tasks", "health", "taxonomy", "logs"],
         ["persona", "mail", "newsletters", "advanced"],

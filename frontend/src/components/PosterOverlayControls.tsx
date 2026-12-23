@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { toast } from "../lib/toast";
 import { createPortal } from "react-dom";
 import { Link, useLocation } from "react-router-dom";
 import { api } from "../api/client";
@@ -47,8 +48,6 @@ export default function PosterOverlayControls({
   const [trailerKey, setTrailerKey] = useState(() => String(item?.trailer_youtube_key || "").trim());
   const [trailerOpen, setTrailerOpen] = useState(false);
   const [trailerLoading, setTrailerLoading] = useState(false);
-  const [trailerNotice, setTrailerNotice] = useState("");
-  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const showWatch = canWatchOnPlex(item);
   const playTo = showWatch ? libraryWatchTo(plexPlayRatingKey(item), (location as any)) : null;
   const hasWatchBadge = watchProgressState(item) !== "unwatched";
@@ -62,16 +61,8 @@ export default function PosterOverlayControls({
     return () => document.removeEventListener("keydown", close);
   }, [trailerOpen]);
 
-  useEffect(() => {
-    return () => {
-      if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
-    };
-  }, []);
-
   function showTrailerNotice(message: any) {
-    setTrailerNotice(message);
-    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
-    noticeTimerRef.current = setTimeout(() => setTrailerNotice(""), 2800);
+    toast({ id: `${testPrefix}-trailer-flash`, text: message, testId: `${testPrefix}-trailer-flash` });
   }
 
   function applyTrailerOutcome(outcome: any) {
@@ -167,14 +158,6 @@ export default function PosterOverlayControls({
           ) : null}
         </div>
       ) : null}
-      {trailerNotice && typeof document !== "undefined"
-        ? createPortal(
-            <div className="menu-action-flash" role="status" aria-live="polite" data-testid={`${testPrefix}-trailer-flash`}>
-              {trailerNotice}
-            </div>,
-            document.body,
-          )
-        : null}
       {trailerOpen && trailerKey ? (
         <div className="trailer-modal-backdrop" data-testid={`${testPrefix}-trailer-modal`} onClick={() => setTrailerOpen(false)} role="presentation">
           <div className="trailer-modal" role="dialog" aria-modal="true" aria-label={`${item.title || "Title"} trailer`} onClick={(event) => event.stopPropagation()}>

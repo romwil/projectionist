@@ -78,23 +78,33 @@ class McpApiKeyMiddleware(BaseHTTPMiddleware):
         return await call_next(request)
 
 
-class McpParentAuthMiddleware(BaseHTTPMiddleware):
-    """Gate ``/mcp`` on the parent app so slash-redirect cannot run before auth."""
+class McpParentAuthMiddleware:
+    """Gate ``/mcp`` on the parent app so slash-redirect cannot run before auth (pure ASGI)."""
 
-    async def dispatch(self, request: Request, call_next) -> Response:
-        path = request.url.path
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        path = str(scope.get("path") or "")
         if path != "/mcp" and not path.startswith("/mcp/"):
-            return await call_next(request)
+            await self.app(scope, receive, send)
+            return
+        request = Request(scope)
         if external_mcp_refused(request):
-            logger.warning("MCP refused from outside the house path=%s", request.url.path)
-            return _refused_outside()
+            logger.warning("MCP refused from outside the house path=%s", path)
+            await _refused_outside()(scope, receive, send)
+            return
         mode, _detail, _status = resolve_http_mcp_auth(extract_mcp_key(request.headers))
         if mode is None:
-            logger.warning("MCP auth failed path=%s", request.url.path)
-            return _unauthorized()
+            logger.warning("MCP auth failed path=%s", path)
+            await _unauthorized()(scope, receive, send)
+            return
         set_mcp_mode(mode)
-        request.state.mcp_mode = mode
-        return await call_next(request)
+        scope.setdefault("state", {})["mcp_mode"] = mode
+        await self.app(scope, receive, send)
 
 
 def install_mcp_parent_auth(app) -> None:

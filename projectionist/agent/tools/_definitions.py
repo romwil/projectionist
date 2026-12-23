@@ -14,6 +14,34 @@ from projectionist import authz
 from projectionist.config_store import Settings
 
 
+_LIBRARY_FILTER = {
+    "type": "object",
+    "description": (
+        "Fill the list with EVERY owned title matching these filters (same names as query_library; no page "
+        "limit). Use this instead of copying items by hand whenever the list is 'all my ...', a genre, an "
+        "era or more than about 20 titles. The result's items_added is the true count."
+    ),
+    "properties": {
+        "media_type": {"type": "string", "enum": ["movie", "show"]},
+        "year_from": {"type": "integer"},
+        "year_to": {"type": "integer"},
+        "genres": {"type": "string", "description": "Comma-separated genre names"},
+        "directors": {"type": "string"},
+        "cast": {"type": "string"},
+        "keywords": {"type": "string", "description": "Comma-separated theme keywords"},
+        "countries": {"type": "string"},
+        "content_ratings": {"type": "string"},
+        "original_language": {"type": "string"},
+        "collection_name": {"type": "string"},
+        "query": {"type": "string", "description": "Words in the title or summary"},
+        "runtime_max": {"type": "integer"},
+        "vote_min": {"type": "number"},
+        "recently_added_days": {"type": "integer"},
+        "unwatched_only": {"type": "boolean"},
+        "sort": {"type": "string", "enum": ["title", "year", "vote_average", "added_at", "runtime_minutes"]},
+    },
+}
+
 TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
     {
         "type": "function",
@@ -1221,12 +1249,107 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
         "function": {
             "name": "list_lists",
             "description": (
-                "List the user's named Projectionist curated lists (local shelves; not Plex Lists). "
-                "Returns id, name, description, and item_count."
+                "Every Projectionist list, collection and course this member can open: their "
+                "own, ones shared with them, curator lists (including ones you made) and "
+                "household collections. Not Plex collections. Returns id, name, list_kind, "
+                "source (mine/shared/curator/household), can_edit and item_count. To see the "
+                "titles on one, call get_list."
             ),
             "parameters": {
                 "type": "object",
-                "properties": {},
+                "properties": {
+                    "list_kind": {
+                        "type": "string",
+                        "enum": ["list", "playlist", "course"],
+                        "description": "Only this kind.",
+                    },
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_list",
+            "description": (
+                "Open one Projectionist list, collection or course and return its titles "
+                "(item_id, title, year, tmdb_id, in_library, note, module) plus, for courses, "
+                "the member's own progress. Find it by list_id or name (partial names work). "
+                "Use this before saying what is or isn't on a list."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "list_id": {"type": "string"},
+                    "list_name": {"type": "string"},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "create_live_channel",
+            "description": (
+                "Create a Projectionist Live TV channel from a plain-text description of what the owner wants "
+                "(e.g. 'late-night 70s kaiju & sci-fi double features' or 'cozy British baking shows'). "
+                "Owner only. Set preview=true to inspect matched library titles before publishing, or "
+                "preview=false (default) to create and schedule the channel in the Live Guide immediately."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "description": {
+                        "type": "string",
+                        "description": "Plain-text description of the channel's theme, vibe, genres, decade, or titles",
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "Optional custom channel name (derived automatically if omitted)",
+                    },
+                    "channel_number": {
+                        "type": "integer",
+                        "description": "Optional channel number (auto-assigned if omitted or 0)",
+                    },
+                    "programming_mode": {
+                        "type": "string",
+                        "enum": ["shuffle", "sequential"],
+                    },
+                    "media_scope": {
+                        "type": "string",
+                        "enum": ["both", "movies", "tv"],
+                    },
+                    "preview": {
+                        "type": "boolean",
+                        "description": "True to preview matched titles without creating the channel yet",
+                    },
+                },
+                "required": ["description"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "draft_live_channel",
+            "description": (
+                "Draft a whole Live Studio channel from the owner's sentence: what it airs (lists, collections, "
+                "shows, genres) and when (weekly blocks such as 'Saturday 8-11am cartoons' or 'Fridays 8pm a movie'). "
+                "Owner only. Nothing is saved: the result links to Live Studio, where the owner previews the first "
+                "day and accepts or tweaks it. Pass the owner's words as they said them, once. Every channel already "
+                "runs 24/7, starts programmes on the quarter hour (:00, :15, :30, :45) and fills gaps with filler, "
+                "so never ask for nights, time slots or block lengths: if none were given, it plays all day. If the "
+                "titles are on a list, name that list. If it returns an error, tell the owner why; don't reword and retry."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "sentence": {
+                        "type": "string",
+                        "description": "The owner's description of the channel, in their words",
+                    },
+                },
+                "required": ["sentence"],
             },
         },
     },
@@ -1238,8 +1361,12 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
                 "Create a Projectionist list, collection, or course (the default for any "
                 "'make me a collection/course' ask unless the user says Plex). "
                 "Set publish=true to make it a household-visible collection (owner only); "
-                "list_kind=course for a cinema course. Pass items (title, media_type, tmdb_id or "
-                "tvdb_id) to fill it in the same call. Result reports items_added / items_failed / "
+                "list_kind=course for a cinema course: give every course item a group_title "
+                "(its module, in viewing order) and a note (Markdown study note). "
+                "Pass items (title, media_type, tmdb_id "
+                "for BOTH movies and TV shows — never put a TMDB id in tvdb_id; optional "
+                "library_item_id and tvdb_id) to fill it in the same call. Result reports "
+                "items (with verified title_url and in_library) / items_added / items_failed / "
                 "published. No confirmation token required. For a Plex-only shelf use "
                 "create_plex_collection instead."
             ),
@@ -1257,6 +1384,7 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
                         "type": "boolean",
                         "description": "Publish to household Collections shelves (owner only; default false)",
                     },
+                    "from_library": _LIBRARY_FILTER,
                     "items": {
                         "type": "array",
                         "items": {
@@ -1264,8 +1392,27 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
                             "properties": {
                                 "title": {"type": "string"},
                                 "media_type": {"type": "string", "enum": ["movie", "show"]},
-                                "tmdb_id": {"type": "integer"},
-                                "tvdb_id": {"type": "integer"},
+                                "tmdb_id": {
+                                    "type": "integer",
+                                    "description": "Primary canonical TMDB id for both movies and TV shows",
+                                },
+                                "tvdb_id": {
+                                    "type": "integer",
+                                    "description": "Optional TVDB id for TV shows only (never pass a TMDB id here)",
+                                },
+                                "note": {
+                                    "type": "string",
+                                    "description": "Course study note for this title (Markdown): why it matters, what to watch for",
+                                },
+                                "group_title": {
+                                    "type": "string",
+                                    "description": "Course module this title belongs to, e.g. 'Module 1: Origins' (courses)",
+                                },
+                                "group_subtitle": {
+                                    "type": "string",
+                                    "description": "One-line module subtitle (optional)",
+                                },
+                                "library_item_id": {"type": "integer"},
                             },
                             "required": ["title", "media_type"],
                         },
@@ -1280,20 +1427,52 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
         "function": {
             "name": "add_to_list",
             "description": (
-                "Add a title to a named Projectionist curated list by list_id or list_name. "
-                "Requires title + media_type and tmdb_id or tvdb_id. No confirmation token."
+                "Add a title to a named Projectionist curated list by list_id or list_name, or many at once "
+                "with from_library (every owned title matching a filter; ones already there are skipped). "
+                "One title requires title + media_type and prefers canonical tmdb_id (for both movies and shows). "
+                "Never put a TMDB id in tvdb_id. No confirmation token."
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "list_id": {"type": "string"},
                     "list_name": {"type": "string"},
+                    "from_library": _LIBRARY_FILTER,
                     "title": {"type": "string"},
                     "media_type": {"type": "string", "enum": ["movie", "show"]},
                     "tmdb_id": {"type": "integer"},
                     "tvdb_id": {"type": "integer"},
+                    "library_item_id": {"type": "integer"},
+                    "note": {"type": "string", "description": "Course study note (Markdown)"},
+                    "group_title": {"type": "string", "description": "Course module title"},
+                    "group_subtitle": {"type": "string", "description": "Course module subtitle"},
                 },
-                "required": ["title", "media_type"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "update_list_item",
+            "description": (
+                "Change one title's study note and/or course module on a Projectionist list or "
+                "course (list_id or list_name, plus item_id, tmdb_id or title). Use it to organize "
+                "an existing course into modules, or to record what the member took away after "
+                "discussing a title — only after they agree. A curator course is copied into the "
+                "member's own list on first edit. No confirmation token."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "list_id": {"type": "string"},
+                    "list_name": {"type": "string"},
+                    "item_id": {"type": "string"},
+                    "title": {"type": "string"},
+                    "tmdb_id": {"type": "integer"},
+                    "note": {"type": "string", "description": "New study note (Markdown); replaces the old one"},
+                    "group_title": {"type": "string"},
+                    "group_subtitle": {"type": "string"},
+                },
             },
         },
     },
@@ -1343,13 +1522,37 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
         "type": "function",
         "function": {
             "name": "list_plex_collections",
-            "description": "List Plex collections in the user's movie or TV library section.",
+            "description": (
+                "List Plex collections (names only) in the movie and TV library sections. "
+                "Leave media_type out to see both. To see what is inside one, call "
+                "get_plex_collection_items."
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "media_type": {"type": "string", "enum": ["movie", "show"]},
                 },
-                "required": ["media_type"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_plex_collection_items",
+            "description": (
+                "The titles inside one Plex collection, with year, tmdb_id and whether each "
+                "is in the library. Name the collection (partial names work) or pass its "
+                "rating_key from list_plex_collections. Use this before saying a title is or "
+                "isn't in a collection."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "collection": {"type": "string", "description": "Collection name."},
+                    "collection_rating_key": {"type": "string"},
+                    "media_type": {"type": "string", "enum": ["movie", "show"]},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 200},
+                },
             },
         },
     },
@@ -1686,6 +1889,8 @@ def build_tool_definitions(
         omitted |= PLEX_COLLECTION_TOOL_NAMES
     if not settings.features.seerr_enabled:
         omitted |= SEERR_TOOL_NAMES
+    # Live Studio drafts channels (pool + blocks); the one-loop channel tool is the classic engine's.
+    omitted.add("create_live_channel" if settings.features.live_studio else "draft_live_channel")
     if not omitted:
         return list(TOOL_DEFINITIONS)
     return [

@@ -32,6 +32,7 @@ const ROUTE_TITLES: RouteTitleEntry[] = [
   { pattern: "/search", title: () => "Search" },
   { pattern: "/inbox", title: () => "Inbox" },
   { pattern: "/whisper", title: () => "Whisper Inbox" },
+  { pattern: "/year-in-review", title: () => "Year in Review" },
   { pattern: "/year-in-review/:year", title: ({ year }) => `Year in Review ${year || ""}`.trim() },
   { pattern: "/my-journey", title: () => "My Journey" },
   { pattern: "/explore/tags", title: () => "Tags" },
@@ -39,6 +40,13 @@ const ROUTE_TITLES: RouteTitleEntry[] = [
   { pattern: "/explore/plot-lab", title: () => "Related Titles" },
   { pattern: "/explore/browse", title: () => "Browse" },
   { pattern: "/explore/engagement", title: () => "My Journey" },
+  {
+    pattern: "/explore/tag/:kind/:slug",
+    title: ({ slug }) => {
+      const label = titleCaseSlug(slug);
+      return label ? `${label} — Explore` : "Explore";
+    },
+  },
   {
     pattern: "/explore/section/:sectionId",
     title: ({ sectionId }) => {
@@ -67,6 +75,8 @@ const ROUTE_TITLES: RouteTitleEntry[] = [
   { pattern: "/tour", title: () => "Sign in" },
   { pattern: "/setup", title: () => "Setup" },
   { pattern: "/login", title: () => "Sign in" },
+  { pattern: "/sign-in/code", title: () => "Sign in with a code" },
+  { pattern: "/link", title: () => "Sign in another device" },
   { pattern: "/join", title: () => "Join" },
   { pattern: "/privacy", title: () => "Privacy & data use" },
   { pattern: "/about", title: () => "About" },
@@ -90,10 +100,14 @@ const ROUTE_TITLES: RouteTitleEntry[] = [
   { pattern: "/admin/sync", title: () => "Libraries" },
   { pattern: "/admin/:section", title: ({ section }) => titleCaseSlug(section) || "Admin" },
   { pattern: "/admin", title: () => "Admin Overview" },
+  { pattern: "/remote", title: () => "Remote" },
+  { pattern: "/rooms/:roomId/remote", title: () => "Remote" },
   { pattern: "/remote/:sessionId", title: () => "Remote" },
   { pattern: "/settings/rooms", title: () => "Rooms" },
   { pattern: "/settings/profile", title: () => "Profile" },
+  { pattern: "/settings/playback", title: () => "Playback" },
   { pattern: "/settings/voice", title: () => "Voice" },
+  { pattern: "/settings/curator", title: () => "Your curator" },
   { pattern: "/settings/taste", title: () => "Taste" },
   { pattern: "/settings/notifications", title: () => "Notifications" },
   { pattern: "/settings/watchlist", title: () => "Watchlist Settings" },

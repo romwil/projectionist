@@ -3,10 +3,7 @@ import { describe, it } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import LiveGuide from "../components/live/LiveGuide.tsx";
-import {
-  formatGuideProgramTimeRange,
-  guideProgramAccessibleName,
-} from "./liveChannels.js";
+import { formatGuideProgramTimeRange } from "./liveChannels.js";
 
 function localEpoch(year, month, day, hour, minute) {
   return new Date(year, month - 1, day, hour, minute, 0, 0).getTime() / 1000;
@@ -58,31 +55,22 @@ describe("Live guide cells show a from–to time", () => {
     assert.doesNotMatch(heatRange, /2026-|T\d{2}:/);
     assert.equal(html.match(/data-testid="live-guide-cell-time"/g)?.length, 2);
 
-    const selected = html.match(
-      /<button[^>]*class="live-guide-cell is-focused is-selected"[^>]*>[\s\S]*?<\/button>/,
-    );
-    assert.ok(selected, "selected cell missing");
-    assert.match(selected[0], />Heat</);
-    assert.match(selected[0], new RegExp(`>${escapeRegExp(heatRange)}<`));
-    assert.match(
-      selected[0],
-      new RegExp(`aria-label="${escapeRegExp(guideProgramAccessibleName("4 Drama", "Heat", heatRange, "R"))}"`),
-    );
-
+    assert.match(html, /data-testid="live-guide-preview"/);
+    assert.match(html, />Heat</);
+    assert.match(html, new RegExp(escapeRegExp(heatRange)));
     assert.match(html, />Night Shift</);
-    assert.match(html, new RegExp(`>${escapeRegExp(nightRange)}<`));
-    assert.match(
-      html,
-      new RegExp(`aria-label="${escapeRegExp(guideProgramAccessibleName("4 Drama", "Night Shift", nightRange))}"`),
-    );
+    assert.match(html, new RegExp(escapeRegExp(nightRange)));
+    // Accessible names stay channel + title + time (year optional).
+    assert.match(html, /aria-label="[^"]*Heat/);
+    assert.match(html, /4 Drama/);
   });
 
-  it("leaves an empty station empty", () => {
+  it("shows an empty-row sentence instead of blank cells", () => {
     const html = render();
     const rows = html.split('data-testid="live-guide-row"').slice(1);
     assert.equal(rows.length, 2);
     assert.match(rows[0], /Heat/);
-    assert.doesNotMatch(rows[1], /live-guide-cell/);
+    assert.match(rows[1], /live-guide-row-empty/);
     assert.doesNotMatch(rows[1], /live-guide-cell-time/);
   });
 

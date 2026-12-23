@@ -10,17 +10,17 @@ from projectionist.theater.weather_channel.service import LocationState, Weather
 from projectionist.theater.weather_channel.sources import almanac
 
 SEGMENT_LABELS = {
-    "current": "Current conditions",
-    "overview": "The overview",
+    "current": "Right now",
+    "overview": "The day ahead",
     "hourly": "Next 12 hours",
-    "five_day": "5-day forecast",
-    "alerts": "Weather bulletin",
-    "regional": "Regional observations",
+    "five_day": "5-day outlook",
+    "alerts": "Weather alerts",
+    "regional": "Around the region",
     "radar": "Radar",
     "satellite": "Satellite",
-    "webcams": "Around the area",
+    "webcams": "Webcams",
     "almanac": "Almanac",
-    "seasonal": "Seasonal",
+    "seasonal": "The season",
     "headlines": "Headlines",
 }
 LOCAL_ON_THE_8S = ("current", "overview", "hourly")

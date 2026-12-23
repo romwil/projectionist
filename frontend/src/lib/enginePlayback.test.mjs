@@ -11,6 +11,7 @@ import {
   playThroughProjectionist,
   safariReportsHdr,
   enginePlaybackClock,
+  evaluateEngineResumeHold,
   settleEngineFirstFrame,
 } from "./enginePlayback.ts";
 
@@ -27,6 +28,22 @@ test("the household switch defaults the web player to the Plex path", async () =
   assert.equal(engineCalls, 0);
   assert.equal(played.stream_url, "/plex");
   assert.equal(playThroughProjectionist(null), false);
+});
+
+test("just for me uses the engine while the household switch stays off", async () => {
+  let engineCalls = 0;
+  const played = await chooseWebPlayback({
+    features: {
+      features: { play_through_projectionist: false, play_through_just_for_me: true },
+    },
+    openEngine: async () => {
+      engineCalls += 1;
+      return { playable: true, master_url: "/engine", plan: "remux" };
+    },
+    startPlex: async () => ({ stream_url: "/plex", engine: false }),
+  });
+  assert.equal(engineCalls, 1);
+  assert.equal(played.stream_url, "/engine");
 });
 
 test("a playable remux uses the engine master and keeps the Plex path for captions", async () => {
@@ -408,6 +425,65 @@ test("segments that are still arriving keep the engine session, and ten seconds 
   assert.equal(playing.fallback, false);
 });
 
+test("slow preparation does not exhaust the post-ready stall clock, and native HLS buffering counts as progress", () => {
+  // Long preparation (e.g. disk spin-up >= 10 s): stale quietMs must clamp to sinceReadyMs.
+  const justReady = enginePlaybackClock({
+    state: "ready",
+    sinceCreatedMs: 14000,
+    sinceReadyMs: 0,
+    videoWidth: 0,
+    readyState: 0,
+    segmentBytes: 0,
+    playheadSeconds: 0,
+    quietMs: 14000,
+  });
+  assert.equal(justReady.fallback, false);
+  assert.equal(justReady.reason, "");
+
+  // Mid-window after slow preparation: still inside the 10 s post-ready grace period.
+  const midWindow = enginePlaybackClock({
+    state: "ready",
+    sinceCreatedMs: 22000,
+    sinceReadyMs: 8000,
+    videoWidth: 0,
+    readyState: 0,
+    segmentBytes: 0,
+    playheadSeconds: 0,
+    quietMs: 22000,
+  });
+  assert.equal(midWindow.fallback, false);
+  assert.equal(midWindow.reason, "");
+
+  // True post-ready stall after slow preparation still falls back once 10 s elapse with no progress.
+  const stalledAfterReady = enginePlaybackClock({
+    state: "ready",
+    sinceCreatedMs: 25000,
+    sinceReadyMs: 11000,
+    videoWidth: 0,
+    readyState: 0,
+    segmentBytes: 0,
+    playheadSeconds: 0,
+    quietMs: 11000,
+  });
+  assert.equal(stalledAfterReady.fallback, true);
+  assert.match(stalledAfterReady.reason, /10 seconds/);
+
+  // Native HLS playback has no hls.js byte counter, so advancing video.buffered keeps the session alive.
+  const nativeBuffered = enginePlaybackClock({
+    state: "ready",
+    sinceCreatedMs: 14000,
+    sinceReadyMs: 12000,
+    videoWidth: 0,
+    readyState: 1,
+    segmentBytes: 0,
+    bufferedSeconds: 12,
+    playheadSeconds: 0,
+    quietMs: 2000,
+  });
+  assert.equal(nativeBuffered.fallback, false);
+  assert.equal(nativeBuffered.reason, "");
+});
+
 test("FLAC, Opus, and ALAC are included only when the mp4 codec check says yes", async () => {
   const reported = browserPlaybackProfile(
     (type) =>
@@ -555,5 +631,98 @@ test("chrome 157 accepts these HEVC strings and rejects bare hvc1, hev1, and L99
   assert.equal(
     bare.video.some((row) => row.codec === "hevc"),
     false,
+  );
+});
+
+test("engine resume hold waits while growing, seeks once covered, and releases on end, stall, or timeout", () => {
+  // Still growing toward 2400 s and making progress: keep holding.
+  assert.deepEqual(
+    evaluateEngineResumeHold({
+      targetSec: 2400,
+      seekableEndSec: 1200,
+      playlistEnded: false,
+      durationSec: 3960,
+      stalledMs: 2000,
+      elapsedMs: 12000,
+    }),
+    { action: "hold" },
+  );
+
+  // Seekable covers the target: seek straight to 2400 s.
+  assert.deepEqual(
+    evaluateEngineResumeHold({
+      targetSec: 2400,
+      seekableEndSec: 2404,
+      playlistEnded: false,
+      durationSec: 3960,
+      stalledMs: 0,
+      elapsedMs: 18000,
+    }),
+    { action: "seek", seekToSec: 2400, reason: "covered" },
+  );
+
+  // Target at or past the title's duration is clamped so it remains reachable.
+  assert.deepEqual(
+    evaluateEngineResumeHold({
+      targetSec: 3965,
+      seekableEndSec: 3959.2,
+      playlistEnded: false,
+      durationSec: 3960,
+      stalledMs: 0,
+      elapsedMs: 1000,
+    }),
+    { action: "seek", seekToSec: 3959, reason: "covered" },
+  );
+
+  // Remux finished short of the saved offset: release immediately and clamp to seekable end.
+  assert.deepEqual(
+    evaluateEngineResumeHold({
+      targetSec: 2400,
+      seekableEndSec: 1800,
+      playlistEnded: true,
+      durationSec: 3960,
+      stalledMs: 0,
+      elapsedMs: 5000,
+    }),
+    { action: "seek", seekToSec: 1799.5, reason: "ended" },
+  );
+
+  // Remux stalled without growing seekable: release after stall limit to best available position.
+  assert.deepEqual(
+    evaluateEngineResumeHold({
+      targetSec: 2400,
+      seekableEndSec: 900,
+      playlistEnded: false,
+      durationSec: 3960,
+      stalledMs: 15_000,
+      elapsedMs: 25_000,
+    }),
+    { action: "seek", seekToSec: 899.5, reason: "stalled" },
+  );
+
+  // Stall before any seekable range arrives still releases at 0 rather than hanging.
+  assert.deepEqual(
+    evaluateEngineResumeHold({
+      targetSec: 2400,
+      seekableEndSec: null,
+      playlistEnded: false,
+      durationSec: 3960,
+      stalledMs: 15_000,
+      elapsedMs: 15_000,
+    }),
+    { action: "seek", seekToSec: 0, reason: "stalled" },
+  );
+
+  // Overall ceiling releases even if seekable keeps trickling slowly.
+  assert.deepEqual(
+    evaluateEngineResumeHold({
+      targetSec: 2400,
+      seekableEndSec: 1500,
+      playlistEnded: false,
+      durationSec: 3960,
+      stalledMs: 500,
+      elapsedMs: 120_000,
+    }),
+    { action: "seek", seekToSec: 1499.5, reason: "timeout" },
   );
 });

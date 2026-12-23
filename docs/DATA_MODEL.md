@@ -282,6 +282,9 @@ Titles on a curated list (TMDB/TVDB identity; optional library link).
 | `title` | TEXT | Display title |
 | `library_item_id` | INTEGER FK nullable | Best-effort link to `library_items.id` |
 | `position` | INTEGER | Order within the list |
+| `note` | TEXT | Markdown note shown with the title (course notes) |
+| `group_title` | TEXT | Module heading; consecutive items with one title form a module (migration 90) |
+| `group_subtitle` | TEXT | Optional module subheading (migration 90) |
 | `created_at` | REAL | Unix timestamp |
 
 Unique per `(list_id, media_type, tmdb_id, tvdb_id)`.
@@ -543,6 +546,42 @@ Proactive near-completion prompts (≥85% watched) surfaced in chat for the
 
 Unique on `(user_id, rating_key)`. Multi-user installs enqueue via Plex webhook
 `Account.id` → user mapping; library sync only attributes scans in single-user mode.
+
+---
+
+## Live Antenna (`ota_*`)
+
+Migrations 87 and 88 (`live_ota_guide`). Live Antenna is off until `features.live_ota_enabled` is on. Design: [2026-12-09-live-antenna-design.md](superpowers/specs/2026-12-09-live-antenna-design.md).
+
+| Table | Key | Holds |
+|---|---|---|
+| `ota_tuners` | `id` (uuid); unique `(driver, device_id)` | Adopted tuners and M3U sources: driver, model, firmware, `base_url`, tuner count, status. Driver is `hdhomerun`, `tvheadend` or `m3u`. `secret_enc` (HDHomeRun `DeviceAuth`, Tvheadend login, M3U credentials) is encrypted with `secrets_crypto` and never returned by the API. |
+| `ota_tuner_channels` | `(tuner_id, guide_number)` | Raw scan results. `stream_path` stays on the server. `state` is `present`, `missing` (gone in the last scan) or `unavailable` (encrypted, AC-4 audio, or a public address in an M3U). |
+| `ota_channels` | `id` (`ota:<number>-<name>`) | The antenna lineup viewers see. `sources_json` lists tuner channels in priority order. `edited_fields` names the fields the owner changed, which a scan never overwrites. |
+| `ota_guide_providers` | `id` (`<kind>:<id>`; `psip` for the broadcast guide) | Guide sources: `kind` (`psip`, `schedules_direct`, `hdhomerun`, `xmltv_url`, `xmltv_file`, `m3u_epg`), `priority` (lower wins a time slot), `config_json`, `last_status` (`ok`, `failed`, `not_entitled`), `last_error`, `guide_until`. `secret_enc` (XMLTV basic-auth password, the SHA-1 of the Schedules Direct password) is encrypted and never returned. |
+| `ota_guide_channels` | `(provider_id, guide_channel_id)` | Each provider's channel list from its last refresh: display names, parsed number and call sign, icon. Feeds matching and the editor's pick list. |
+| `ota_guide_matches` | `(channel_id, provider_id)` | Which guide channel each antenna channel reads from each provider: `method` (`number_callsign`, `number`, `callsign`, `manual`), `confidence`, `locked` (an owner pick; matching never changes it; a locked row with no guide channel means "no guide from this source"). `ota_channels.guide_provider_id`/`guide_channel_id`/`match_method` mirror the best enabled provider. |
+| `ota_programs` | `(provider_id, guide_channel_id, start)` | Guide programmes from every provider. A refresh replaces a provider's upcoming rows for the channels it sent in one transaction; rows that ended over 6 hours ago are pruned. `rating` feeds the youth gate; `icon_url` is served through `/api/live-ota/art/...` (Schedules Direct art is kept as `sd:<uri>`). |
+
+On disk, not in SQLite: channel logos live in `DATA_DIR/live_ota/logos/` (owner uploads, plus copies of logos fetched from the tuner, refreshed weekly). Tuner health (online/offline, last check, notification timers) and live stream state are held in memory and rebuilt after a restart.
+
+
+## Live Studio (`live_*`)
+
+Migration 91 (`live_studio`). Read only while `features.live_studio` is on; otherwise the looping `DATA_DIR/live_lineup.json` engine stays in charge and these tables are left alone. This is Live Studio phase 1 (the engine); the owner screens come later.
+
+| Table | Key | Holds |
+|---|---|---|
+| `live_channels` | `id` (the lineup channel's id after import); unique `number` | Name, icon, `enabled`, `sort_order`, `youth_safe`, `rules_json` (order, `no_repeat_days`, `skip_watched_days`, `youth_max_rating`, `pad_max_ms`, `rebuild_at`; phase 3: `intent` (the owner's sentence), `restock` (`off`/`suggest`/`auto`), `holiday_takeover` (`enabled`, `start_min`, `end_min`)), `look_json` (guide filler title, holiday id), `programme_built_at`. |
+| `live_sources` | `id` | A channel's pool: `kind` (`list`, `collection`, `show`, `filter`, `items`, `holiday`, `recently_added`), `ref`, `label`, `weight` (Low 1, Normal 2, High 4), `rules_json` (order and other per-source overrides, season range, `skip_specials`; an imported source also keeps its old `recipe` and the cycle's `sequence`; the Curator's restock source has `restock` and `rating_keys`; a holiday source on a channel that joins holidays has `holiday_id`, `lineup_channel_id` and `takeover_only`, so it airs only in its takeover block). |
+| `live_blocks` | `id` | When things air: `days` (seven `0`/`1` characters, Monday first), `start_min`/`end_min` (minutes from local midnight; an end at or before the start runs past midnight), `pattern` (`mix`, `marathon`, `pairs`, `feature`), `source_ids_json` (empty = the whole pool). A channel with no blocks is one all-day Mix. |
+| `live_cursors` | `(channel_id, source_id, show_key)` | Where each source is: `next_season`/`next_episode` per show, and the order state in `state_json` (position, shuffle deck). |
+| `live_airings` | `id`; index `(channel_id, starts_at_ms)` | The materialised programme, 14 days ahead: `kind` (`content`, `flex`, `special`), title fields, `source_id`, `block_id`, `pinned`, `why`, `cursor_json` (the source's state before this draw, so a rebuild can rewind), and `layout_json` (migration 95: a station ID `ident_ms` before the programme and mid-programme `breaks`, each `at_ms` in the file and `len_ms` long; `ends_at_ms` includes them). A rebuild keeps everything that starts in the next 6 hours and every pinned airing. |
+| `live_specials` | `id` | A pinned airing (`kind = airing`) or a temporary block (`takeover`) with `payload_json` and `notify` (on: everyone who can watch the channel gets a bell card). A holiday takeover's payload carries `holiday_id`. |
+| `live_curator_suggestions` | `id`; index `(channel_id, kind, created_at)` | Migration 94. The Curator's `restock` picks (`payload_json.picks`, each with a `why`) and weekly `tuneup` weight changes (`payload_json.changes`), with `status` `pending`/`applied`/`dismissed`. Owners hear about them through the `live-studio` bell kind. |
+| `live_tunes` | `id`; unique `(user_id, airing_id)`; index `(channel_id, at_ms)` | Migration 96. The first time a member tuned in to a Live Studio airing (`at_ms`), for the channel's Viewing insights on Look & health: who, when, and whether they stayed for the next programme. Kept 90 days (data retention); erased with a member's activity. |
+
+The importer (`live_channels/studio_import.py`) turns each lineup channel and its `station_meta` recipe into one channel with one source, starting at the title on now. It never writes `live_lineup.json`, so turning the flag off is the rollback.
 
 ---
 

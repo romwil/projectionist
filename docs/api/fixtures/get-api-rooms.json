@@ -2,9 +2,14 @@
   "body": {
     "rooms": [
       {
+        "can_control": false,
         "id": "00000000-0000-4000-8000-000000000001",
         "kind": "tv",
-        "name": "Apple TV"
+        "name": "Apple TV",
+        "now_playing": null,
+        "session_id": null,
+        "started_by": null,
+        "status": "idle"
       }
     ]
   },

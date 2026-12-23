@@ -8,7 +8,7 @@ import os
 import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Type
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Type
 
 from projectionist.envcompat import resolve_env
 
@@ -34,6 +34,10 @@ ENV_TO_FIELD = {
     "TMDB_API_KEY": "tmdb_api_key",
     "TVDB_API_KEY": "tvdb_api_key",
     "FANART_API_KEY": "fanart_api_key",
+    "OPENSUBTITLES_API_KEY": "opensubtitles_api_key",
+    "PROJECTIONIST_OPENSUBTITLES_API_KEY": "opensubtitles_api_key",
+    "PROJECTIONIST_OPENSUBTITLES_USERNAME": "opensubtitles_username",
+    "PROJECTIONIST_OPENSUBTITLES_PASSWORD": "opensubtitles_password",
     "OMDB_API_KEY": "omdb_api_key",
     "PROJECTIONIST_LONG_SYNOPSIS_SOURCE": "long_synopsis_source",
     "TAUTULLI_URL": "tautulli_url",
@@ -45,6 +49,9 @@ ENV_TO_FIELD = {
     "LLM_EMBEDDING_MODEL": "llm_embedding_model",
     "LLM_EMBEDDING_BASE_URL": "llm_embedding_base_url",
     "PROJECTIONIST_WEBHOOK_SECRET": "webhook_secret",
+    "PROJECTIONIST_WEBHOOK_BASE_URL": "webhook_base_url",
+    "PROJECTIONIST_ARRIVALS_POLL_MINUTES": "arrivals_poll_minutes",
+    "PROJECTIONIST_ARRIVALS_EVENT_STREAM": "arrivals_event_stream",
     "PROJECTIONIST_MCP_API_KEY": "mcp_api_key",
     "PROJECTIONIST_MCP_FULL_API_KEY": "mcp_full_api_key",
 }
@@ -509,6 +516,14 @@ class FeatureFlags:
     # Projectionist Live Channels. Off until the owner enables them.
     # Nav readiness is "enabled and at least one station", not a Tunarr URL.
     live_channels_enabled: bool = False
+    # Live Antenna: over-the-air tuner channels in Live. Off until phase gates pass.
+    live_ota_enabled: bool = False
+    # Live Studio (phase 1): channels read their programme from SQLite airings.
+    # Off: the looping live_lineup.json engine stays in charge.
+    live_studio: bool = False
+    # Native Play (phase 1): one PlaybackSession with copy, file and Plex backends.
+    # Off: the engine and library playback paths stay exactly as they are.
+    native_play: bool = False
 
 
 @dataclass
@@ -544,7 +559,8 @@ class TunarrSettings:
       ``docker_orchestration`` (``1``/``true``/``yes``/``on``)
     - ``PROJECTIONIST_TUNARR_IMAGE`` — when set, wins over ``image_tag``
     - ``PROJECTIONIST_TUNARR_MEDIA_BINDS`` — when set, wins over ``media_binds``
-    - ``PROJECTIONIST_TUNARR_FILLER_BINDS`` — when set, wins over ``filler_binds``
+    - ``PROJECTIONIST_TUNARR_FILLER_BINDS`` — deprecated; filler folders now live in
+      ``live.filler_binds`` (``LiveSettings``). Still honoured when set.
     """
 
     # Base URL of a running Tunarr instance (e.g. http://192.168.1.50:8000).
@@ -552,7 +568,7 @@ class TunarrSettings:
     # start a sibling later). May be host.docker.internal for sibling containers.
     url: str = ""
     # LAN-reachable Tunarr base for Plex Live TV attach paste URLs (never
-    # host.docker.internal). Example Automat: http://10.10.1.202:18765
+    # host.docker.internal). Example: http://192.168.1.202:18765
     # Env gap-fill: PROJECTIONIST_TUNARR_PUBLIC_URL.
     public_url: str = ""
     # Preferred host port for managed Tunarr HTTP (probed; defaults to 18765).
@@ -574,10 +590,9 @@ class TunarrSettings:
     # empty MPEG-TS — Plex shows "This live TV session has ended."
     # Env (wins when set): PROJECTIONIST_TUNARR_MEDIA_BINDS (comma-separated).
     media_binds: List[str] = field(default_factory=list)
-    # Host folders of short programming (bumpers / trailers / interstitials).
-    # Mounted into Tunarr and unioned into one continuity filler list.
-    # Env (wins when set): PROJECTIONIST_TUNARR_FILLER_BINDS (comma-separated).
-    # Bare host paths auto-map to ``/data/filler/<basename>:ro``.
+    # DEPRECATED legacy copy of ``live.filler_binds``. Read once to migrate old
+    # settings files (see ``_migrate_filler_binds``) and mirrored on save so a
+    # rollback to an older image keeps the folders. New code reads ``live``.
     filler_binds: List[str] = field(default_factory=list)
     # Container path of the Weather Channel music folder (owner Live admin).
     # Empty = no muzak. Must stay under a container-visible media root.
@@ -621,6 +636,85 @@ class TunarrSettings:
 
 
 @dataclass
+class LiveSettings:
+    """Live channel settings that are Projectionist's own (not the old broadcast sibling's).
+
+    ``filler_binds``: host folders of short programming (bumpers / trailers /
+    interstitials) that Live plays between programs. Entries are
+    ``host:container[:ro]``; a bare host path maps to ``/data/filler/<basename>:ro``.
+    Admin → Live → Filler folders edits this list. The container path must be
+    mounted into the app by the host (``PROJECTIONIST_FILLER_BINDS`` in
+    ``scripts/unraid-rollout.sh``, a Docker ``-v`` only; the app never reads it).
+    """
+
+    filler_binds: List[str] = field(default_factory=list)
+
+
+@dataclass
+class LiveOtaSettings:
+    """Live Antenna (network tuner) settings. See docs/superpowers/specs/2026-12-09-live-antenna-design.md.
+
+    Values are clamped at load so a hand-edited settings file cannot set a
+    zero cap, a negative budget or an unknown quality.
+    """
+
+    max_concurrent_streams: int = 2
+    profile: str = "balanced"
+    remote_default_quality: str = "medium"
+    remote_upload_budget_mbps: int = 10
+    remote_streams_per_member: int = 2
+    lan_cidrs: List[str] = field(default_factory=list)
+    idle_stop_seconds: int = 30
+    guide_order: str = "by_number"
+    psip_sweep: bool = True
+    discovery_cidrs: List[str] = field(default_factory=list)
+    cloud_discovery: bool = False
+    youth_unrated: str = "allow"
+    allow_public_addresses: bool = False
+
+    def __post_init__(self) -> None:
+        def _int(value: object, default: int, low: int, high: int) -> int:
+            try:
+                number = int(value)  # type: ignore[call-overload]
+            except (TypeError, ValueError):
+                return default
+            return max(low, min(high, number))
+
+        def _choice(value: object, default: str, allowed: set[str]) -> str:
+            text = str(value or "").strip().lower()
+            return text if text in allowed else default
+
+        def _cidrs(value: object) -> List[str]:
+            import ipaddress
+
+            out: List[str] = []
+            for item in value if isinstance(value, list) else []:
+                try:
+                    out.append(str(ipaddress.ip_network(str(item).strip(), strict=False)))
+                except ValueError:
+                    continue
+            return out
+
+        self.max_concurrent_streams = _int(self.max_concurrent_streams, 2, 1, 16)
+        self.profile = _choice(self.profile, "balanced", {"balanced", "full_motion"})
+        self.remote_default_quality = _choice(
+            self.remote_default_quality, "medium", {"high", "medium", "low"}
+        )
+        self.remote_upload_budget_mbps = _int(self.remote_upload_budget_mbps, 10, 1, 1000)
+        self.remote_streams_per_member = _int(self.remote_streams_per_member, 2, 0, 8)
+        self.lan_cidrs = _cidrs(self.lan_cidrs)
+        self.idle_stop_seconds = _int(self.idle_stop_seconds, 30, 10, 600)
+        self.guide_order = _choice(
+            self.guide_order, "by_number", {"by_number", "antenna_first", "projectionist_first"}
+        )
+        self.psip_sweep = _settings_flag(self.psip_sweep, True)
+        self.discovery_cidrs = _cidrs(self.discovery_cidrs)
+        self.cloud_discovery = _settings_flag(self.cloud_discovery, False)
+        self.youth_unrated = _choice(self.youth_unrated, "allow", {"allow", "block"})
+        self.allow_public_addresses = _settings_flag(self.allow_public_addresses, False)
+
+
+@dataclass
 class MailSettings:
     """Owner-configured outbound mail (SMTP and/or Resend)."""
 
@@ -651,6 +745,8 @@ class AppriseSettings:
     config: str = ""
     # Optional Apprise tag filter when notifying (empty = all).
     tag: str = ""
+    # Sign-in and other security notices go by email only unless the owner turns this on.
+    security_notices: bool = False
 
 
 @dataclass
@@ -735,11 +831,13 @@ class EngineSettings:
     path_mappings: list = field(default_factory=list)
     # ENG-007. Off until the owner turns on Play through Projectionist.
     play_through_projectionist: bool = False
-    # ENG-014. Empty until the owner chooses a folder outside the Plex libraries.
-    copy_output_dir: str = ""
+    # ENG-014. Overnight copies beside the originals. Off until the owner turns it on.
+    overnight_copies: bool = False
     copy_budget_bytes: int = 200 * 1024 * 1024 * 1024
     # Owner quality ceiling. Titles above this are listed on the playability report.
     quality_ceiling: str = "1080p"
+    # Watch scrubber thumbnails (trickplay): background sprite job default on.
+    trickplay_enabled: bool = True
 
     def __post_init__(self) -> None:
         from projectionist.engine.pathmap import salvage_mappings
@@ -751,7 +849,7 @@ class EngineSettings:
             self.play_through_projectionist = flag.strip().lower() in {"1", "true", "yes", "on"}
         else:
             self.play_through_projectionist = bool(flag)
-        self.copy_output_dir = str(self.copy_output_dir or "").strip()
+        self.overnight_copies = _settings_flag(self.overnight_copies, False)
         try:
             budget = int(self.copy_budget_bytes)
         except (TypeError, ValueError):
@@ -760,6 +858,7 @@ class EngineSettings:
             budget = 200 * 1024 * 1024 * 1024
         self.copy_budget_bytes = budget
         self.quality_ceiling = normalize_quality_ceiling(self.quality_ceiling)
+        self.trickplay_enabled = _settings_flag(self.trickplay_enabled, True)
 
 
 def _settings_flag(value: object, default: bool) -> bool:
@@ -798,6 +897,8 @@ NESTED_SETTINGS_TYPES.update(
         "auth": AuthSettings,
         "seerr": SeerrSettings,
         "tunarr": TunarrSettings,
+        "live": LiveSettings,
+        "live_ota": LiveOtaSettings,
         "mail": MailSettings,
         "apprise": AppriseSettings,
         "youth": YouthSettings,
@@ -829,6 +930,9 @@ class Settings:
     tmdb_api_key: str = ""
     tvdb_api_key: str = ""
     fanart_api_key: str = ""
+    opensubtitles_api_key: str = ""
+    opensubtitles_username: str = ""
+    opensubtitles_password: str = ""
     omdb_api_key: str = ""
     # Long-synopsis idle source: "wikipedia" (default), "omdb", "auto", or "off".
     # Missing/unset → wikipedia. Explicit empty / off / none / disabled → trickle off.
@@ -848,6 +952,13 @@ class Settings:
     library_sync_interval_hours: int = 24
     # Preferred local hour (0–23) for daily sync; None = interval-only scheduling.
     library_sync_hour: Optional[int] = None
+    # Incremental arrival poll cadence (minutes, allowed 5–60).
+    arrivals_poll_minutes: int = 15
+    # Per-source arrival toggles & member bell card fan-out.
+    arrivals_poll_enabled: bool = True
+    arrivals_event_stream: bool = True
+    arrivals_arr_poll_enabled: bool = True
+    arrivals_new_episode_cards: bool = True
     tv_page_size: int = 500
     library_enrich_workers: int = 6
     sync_reviews_to_plex: bool = True
@@ -859,6 +970,9 @@ class Settings:
     # Explicit allowlist: empty keeps all reported repairs owner-approved.
     auto_repair_issue_codes: list[str] = field(default_factory=list)
     webhook_secret: str = ""
+    webhook_base_url: str = ""
+    plex_webhook_registered_origin: str = ""
+    plex_webhook_registered_at: float = 0.0
     # Dual-mode MCP HTTP keys (PROJECTIONIST_MCP_* env).
     mcp_api_key: str = ""
     mcp_full_api_key: str = ""
@@ -877,6 +991,8 @@ class Settings:
     auth: AuthSettings = field(default_factory=AuthSettings)
     seerr: SeerrSettings = field(default_factory=SeerrSettings)
     tunarr: TunarrSettings = field(default_factory=TunarrSettings)
+    live: LiveSettings = field(default_factory=LiveSettings)
+    live_ota: LiveOtaSettings = field(default_factory=LiveOtaSettings)
     mail: MailSettings = field(default_factory=MailSettings)
     apprise: AppriseSettings = field(default_factory=AppriseSettings)
     youth: YouthSettings = field(default_factory=YouthSettings)
@@ -894,6 +1010,7 @@ class Settings:
 
     @classmethod
     def from_mapping(cls, data: Mapping[str, Any]) -> "Settings":
+        data = _migrate_filler_binds(data)
         known = {field.name for field in cls.__dataclass_fields__.values()}  # type: ignore[attr-defined]
         filtered: Dict[str, Any] = {}
         for key in known:
@@ -913,6 +1030,27 @@ class Settings:
                 else:
                     hour = int(value)
                     filtered[key] = hour if 0 <= hour <= 23 else None
+            elif key == "arrivals_poll_minutes":
+                if value is None or value == "":
+                    filtered[key] = 15
+                else:
+                    filtered[key] = max(5, min(60, int(value)))
+            elif key in {
+                "arrivals_poll_enabled",
+                "arrivals_event_stream",
+                "arrivals_arr_poll_enabled",
+                "arrivals_new_episode_cards",
+            }:
+                filtered[key] = _settings_flag(value, True)
+            elif key in {"webhook_base_url", "plex_webhook_registered_origin"}:
+                from projectionist.web.addresses import sanitize_stored_webhook_base_url
+
+                filtered[key] = sanitize_stored_webhook_base_url(str(value or ""))
+            elif key == "plex_webhook_registered_at":
+                try:
+                    filtered[key] = max(0.0, float(value or 0.0))
+                except (TypeError, ValueError):
+                    filtered[key] = 0.0
             elif key.endswith("_hours") or key in {"tv_page_size", "library_enrich_workers"}:
                 filtered[key] = int(value) if value is not None else value
             else:
@@ -930,6 +1068,7 @@ class Settings:
             "radarr_quality_profile_id",
             "sonarr_quality_profile_id",
             "library_sync_interval_hours",
+            "arrivals_poll_minutes",
             "tv_page_size",
             "library_enrich_workers",
         ):
@@ -951,8 +1090,141 @@ class Settings:
     def save(self, path: Path) -> None:
         from projectionist.secrets_crypto import encrypt_settings_mapping
 
-        payload = encrypt_settings_mapping(asdict(self), data_dir=path.parent)
+        before = _saved_settings_or_none(path)
+        data = asdict(self)
+        _mirror_filler_binds_for_rollback(data)
+        kept = _keep_file_secrets_over_env(data, before)
+        payload = encrypt_settings_mapping(data, data_dir=path.parent)
         _atomic_write_json(path, payload)
+        _log_settings_write(before, data, kept=kept)
+
+
+def _migrate_filler_binds(data: Mapping[str, Any]) -> Mapping[str, Any]:
+    """Carry the old ``tunarr.filler_binds`` into ``live.filler_binds``.
+
+    Runs only when the new key has never been written (absent), so an owner who
+    clears the list in Admin does not get the old folders back. Nothing is
+    removed from the old key.
+    """
+    live = data.get("live")
+    if isinstance(live, Mapping) and "filler_binds" in live:
+        return data
+    tunarr = data.get("tunarr")
+    legacy = tunarr.get("filler_binds") if isinstance(tunarr, Mapping) else None
+    if not isinstance(legacy, (list, tuple)) or not legacy:
+        return data
+    migrated = dict(data)
+    migrated["live"] = {**(dict(live) if isinstance(live, Mapping) else {}), "filler_binds": list(legacy)}
+    logger.info("Settings: moved %d filler folder(s) from tunarr.filler_binds to live.filler_binds", len(legacy))
+    return migrated
+
+
+def _mirror_filler_binds_for_rollback(data: Dict[str, Any]) -> None:
+    """Keep the deprecated ``tunarr.filler_binds`` equal to ``live.filler_binds`` on disk.
+
+    One release of dual-write so rolling back to an image that only knows the
+    old key does not lose the owner's folders. Remove the mirror (and the old
+    field) after that.
+    """
+    live = data.get("live") or {}
+    tunarr = data.get("tunarr")
+    if isinstance(tunarr, dict):
+        tunarr["filler_binds"] = list(live.get("filler_binds") or [])
+
+
+def _saved_settings_or_none(path: Path) -> Optional[Dict[str, Any]]:
+    """What settings.json holds now (secrets decrypted), or None when it is absent or unreadable."""
+    if not path.exists():
+        return None
+    try:
+        return asdict(Settings.load(path))
+    except Exception:  # noqa: BLE001
+        logger.debug("Could not read %s before writing it", path, exc_info=True)
+        return None
+
+
+def _secret_env_overrides() -> Dict[str, str]:
+    """Top-level secret fields whose value comes from the environment right now."""
+    from projectionist.secrets_crypto import SETTINGS_SECRET_FIELDS
+
+    secrets = set(SETTINGS_SECRET_FIELDS)
+    out: Dict[str, str] = {}
+    for env_name, field_name in ENV_TO_FIELD.items():
+        if field_name not in secrets:
+            continue
+        value = resolve_env(env_name)
+        if value is not None:
+            out[field_name] = value
+    return out
+
+
+def _keep_file_secrets_over_env(data: Dict[str, Any], before: Optional[Mapping[str, Any]]) -> List[str]:
+    """Never write an environment secret into settings.json.
+
+    Writers load the merged settings, where the environment wins for secrets,
+    and save the whole object. Without this, any save while a key is set on
+    the host copies that key over the one saved in Admin. A secret that still
+    equals its environment value keeps the file's own value. A new value the
+    owner typed is written as usual. Returns the fields kept.
+    """
+    kept: List[str] = []
+    for field_name, env_value in _secret_env_overrides().items():
+        if str(data.get(field_name) or "") != env_value:
+            continue
+        data[field_name] = (before or {}).get(field_name, "") or ""
+        kept.append(field_name)
+    return kept
+
+
+def _settings_writer() -> str:
+    """``module:function`` of the code that asked for this write (outside this module)."""
+    import inspect
+
+    frame = inspect.currentframe()
+    try:
+        current = frame.f_back if frame else None
+        while current is not None:
+            module = str(current.f_globals.get("__name__") or "")
+            if module != __name__:
+                return f"{module}:{current.f_code.co_name}"
+            current = current.f_back
+    finally:
+        del frame
+    return "unknown"
+
+
+def _log_settings_write(
+    before: Optional[Mapping[str, Any]], after: Mapping[str, Any], *, kept: Sequence[str] = ()
+) -> None:
+    """Name the writer and the changed fields. Names only: values never reach the log."""
+    from projectionist.secrets_crypto import SETTINGS_SECRET_FIELDS
+
+    writer = _settings_writer()
+    if before is None:
+        logger.info("settings.json written by %s (new file)", writer)
+        return
+    changed = [
+        name
+        for name in sorted(set(before) | set(after))
+        if before.get(name) != after.get(name)
+    ]
+    if changed:
+        logger.info("settings.json written by %s (changed: %s)", writer, ", ".join(changed))
+    cleared = [
+        name
+        for name in SETTINGS_SECRET_FIELDS
+        if str(before.get(name) or "").strip() and not str(after.get(name) or "").strip()
+    ]
+    if cleared:
+        logger.warning(
+            "settings.json write by %s clears saved secret(s): %s", writer, ", ".join(cleared)
+        )
+    if kept:
+        logger.info(
+            "settings.json write by %s kept the saved value of %s (the environment sets it)",
+            writer,
+            ", ".join(kept),
+        )
 
 
 class SettingsCorruptError(RuntimeError):
@@ -1088,6 +1360,7 @@ def load_merged_settings(data_dir: Path) -> Settings:
         "radarr_quality_profile_id",
         "sonarr_quality_profile_id",
         "library_sync_interval_hours",
+        "arrivals_poll_minutes",
         "tv_page_size",
         "library_enrich_workers",
     ):
@@ -1171,6 +1444,8 @@ def secret_field_sources(data_dir: Path) -> Dict[str, str]:
         "tmdb_api_key",
         "tvdb_api_key",
         "fanart_api_key",
+        "opensubtitles_api_key",
+        "opensubtitles_password",
         "omdb_api_key",
         "tautulli_api_key",
         "llm_api_key",

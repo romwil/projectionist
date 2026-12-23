@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Optional, Set
 from projectionist.config_store import Settings
 from projectionist.library.db import Database
 from projectionist.library.feeds import feed_recently_added
+from projectionist.mail.kit.build import one_title_email, user_for
 from projectionist.notifications.good_news import format_good_news, persona_from_db
 from projectionist.persona.display import curator_display_name, default_voice
 from projectionist.notifications.service import deliver_notification
@@ -179,6 +180,17 @@ def notify_arrivals(
                 poster_url=item.get("poster_url"),
                 related_id=related,
                 email_subject=headline,
+                render=lambda uid=uid, is_gap=is_gap: one_title_email(
+                    db,
+                    settings,
+                    user_for(db, uid),
+                    kind="arrival",
+                    eyebrow="A gap in the shelves, filled" if is_gap else "On your list, now here",
+                    item=item,
+                    subject=headline,
+                    why=why,
+                    footer_why="You are getting this because a title you were waiting for arrived.",
+                ),
             )
             if result.get("notification"):
                 created += 1

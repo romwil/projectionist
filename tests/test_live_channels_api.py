@@ -81,6 +81,23 @@ class LiveChannelsApiTests(unittest.TestCase):
         )
         self.assertEqual(resp.status_code, 200, resp.text)
 
+    def test_captions_follow_the_programme_on_air_not_a_saved_on_now_list(self) -> None:
+        def row(key: str) -> dict:
+            now = {"title": key, "plex_rating_key": key, "start": time.time() - 60, "stop": time.time() + 600}
+            return {"ready": True, "channels": [{"id": "ch-1", "now": now, "next": None}]}
+
+        def payload(settings, *, channel_id, now_program, db=None):
+            return {"plex_rating_key": now_program["plex_rating_key"]}
+
+        with patch("projectionist.live_channels.guide.build_on_now_snapshot", return_value=row("on-air")), patch(
+            "projectionist.live_channels.guide_cache.get_on_now_snapshot", return_value=row("ended")
+        ), patch("projectionist.library.subtitles.live_subtitles_payload", side_effect=payload), patch(
+            "projectionist.web.live_channels_routes._refuse_hidden_channel"
+        ), patch("projectionist.web.live_channels_routes._settings") as loaded:
+            loaded.return_value.features.live_channels_enabled = True
+            body = self.client.get("/api/live-channels/channels/ch-1/subtitles").json()
+        self.assertEqual(body["plex_rating_key"], "on-air")
+
     @unittest.skip("Tunarr HTTP removed")
     def test_setup_test_tunarr_records_certification(self) -> None:
         with patch(
@@ -523,7 +540,7 @@ class LiveChannelsApiTests(unittest.TestCase):
 
 
     def test_plex_attach_guide(self) -> None:
-        self._enable(public_url="http://10.10.1.202:18765")
+        self._enable(public_url="http://192.168.1.202:18765")
         with patch(
             "projectionist.live_channels.plex_attach.attach_tunarr_xmltv_to_plex",
             return_value={
@@ -542,7 +559,7 @@ class LiveChannelsApiTests(unittest.TestCase):
         self.assertEqual(body["dvr_key"], "12")
 
     def test_plex_attach_guide_fails_on_short_map(self) -> None:
-        self._enable(public_url="http://10.10.1.202:18765")
+        self._enable(public_url="http://192.168.1.202:18765")
         with patch(
             "projectionist.live_channels.plex_attach.attach_tunarr_xmltv_to_plex",
             return_value={
@@ -560,7 +577,7 @@ class LiveChannelsApiTests(unittest.TestCase):
         self.assertIn("4/6", resp.json()["detail"])
 
     def test_plex_repair(self) -> None:
-        self._enable(public_url="http://10.10.1.202:18765")
+        self._enable(public_url="http://192.168.1.202:18765")
         with patch(
             "projectionist.live_channels.plex_attach.repair_plex_tunarr_livetv",
             return_value={
@@ -582,7 +599,7 @@ class LiveChannelsApiTests(unittest.TestCase):
     def test_plex_refresh_conflicts_when_job_busy(self) -> None:
         from projectionist.live_channels.job import KIND_PLEX_REFRESH, owned_store
 
-        self._enable(public_url="http://10.10.1.202:18765")
+        self._enable(public_url="http://192.168.1.202:18765")
         store = owned_store()
         self.assertTrue(store.begin(KIND_PLEX_REFRESH))
         resp = self.client.post("/api/admin/live-channels/plex-attach-guide")
@@ -592,7 +609,7 @@ class LiveChannelsApiTests(unittest.TestCase):
     def test_plex_attach_guide_clears_busy_when_attach_raises(self) -> None:
         from projectionist.live_channels.job import KIND_PLEX_REFRESH, begin_owned_job, owned_store
 
-        self._enable(public_url="http://10.10.1.202:18765")
+        self._enable(public_url="http://192.168.1.202:18765")
         with patch(
             "projectionist.live_channels.plex_attach.attach_tunarr_xmltv_to_plex",
             side_effect=RuntimeError("plex dvr exploded"),
@@ -608,7 +625,7 @@ class LiveChannelsApiTests(unittest.TestCase):
     def test_plex_repair_clears_busy_when_repair_raises(self) -> None:
         from projectionist.live_channels.job import KIND_PLEX_REBUILD, begin_owned_job, owned_store
 
-        self._enable(public_url="http://10.10.1.202:18765")
+        self._enable(public_url="http://192.168.1.202:18765")
         with patch(
             "projectionist.live_channels.plex_attach.repair_plex_tunarr_livetv",
             side_effect=RuntimeError("tuner rebuild exploded"),
@@ -633,7 +650,7 @@ class LiveChannelsApiTests(unittest.TestCase):
     def test_plex_attach_uses_public_url_not_docker_internal(self) -> None:
         self._enable(
             url="http://host.docker.internal:8000",
-            public_url="http://10.10.1.202:8000",
+            public_url="http://192.168.1.202:8000",
         )
         with patch(
             "projectionist.live_channels.plex_attach.probe_tuner_discovery",
@@ -650,8 +667,8 @@ class LiveChannelsApiTests(unittest.TestCase):
             resp = self.client.get("/api/admin/live-channels/plex-attach")
         self.assertEqual(resp.status_code, 200, resp.text)
         body = resp.json()
-        self.assertEqual(body["tuner_url"], "http://10.10.1.202:8000/")
-        self.assertEqual(body["guide_url"], "http://10.10.1.202:8000/api/xmltv.xml")
+        self.assertEqual(body["tuner_url"], "http://192.168.1.202:8000/")
+        self.assertEqual(body["guide_url"], "http://192.168.1.202:8000/api/xmltv.xml")
         self.assertNotIn("host.docker.internal", body["tuner_url"])
         self.assertFalse(body.get("docker_only_url"))
 
@@ -1065,6 +1082,123 @@ class LiveChannelsApiTests(unittest.TestCase):
         self.assertEqual(delete.status_code, 200, delete.text)
         self.assertTrue(delete.json()["deleted"])
         client.delete_channel.assert_called_once_with("ch-del")
+
+    def test_station_settings_llm_fill_preserves_scope_and_native_refill_succeeds(self) -> None:
+        self._enable()
+        from projectionist.live_channels.lineup_client import LocalLineupClient
+
+        settings = self.app_mod._settings()
+        local = LocalLineupClient(settings)
+        created = local.create_channel({"name": "Sample Action", "number": 104})
+        cid = created["id"]
+
+        # Seed media_scope="movies" and an unmatched item_hint so refill hits search_programs.
+        first = self.client.patch(
+            f"/api/admin/live-channels/channels/{cid}/settings",
+            json={
+                "confirm": True,
+                "name": "Sample Action",
+                "media_scope": "movies",
+                "motif": "action",
+            },
+        )
+        self.assertEqual(first.status_code, 200, first.text)
+        self.assertEqual(first.json()["media_scope"], "movies")
+
+        # Partial PATCH toggling llm_fill without media_scope must preserve "movies".
+        second = self.client.patch(
+            f"/api/admin/live-channels/channels/{cid}/settings",
+            json={"confirm": True, "llm_fill": True},
+        )
+        self.assertEqual(second.status_code, 200, second.text)
+        body = second.json()
+        self.assertTrue(body["llm_fill"])
+        self.assertEqual(body["media_scope"], "movies")
+
+        # Refill with an item_hint that misses the pool must not 502 with AttributeError.
+        refill = self.client.post(
+            f"/api/admin/live-channels/channels/{cid}/refill",
+            json={
+                "confirm": True,
+                "recipe": {
+                    "name": "Sample Action",
+                    "number": 104,
+                    "source": "motif",
+                    "media_scope": "movies",
+                    "item_hints": ["Missing Hint Show"],
+                },
+            },
+        )
+        self.assertEqual(refill.status_code, 200, refill.text)
+        self.assertIn("ok", refill.json())
+
+
+    def test_station_settings_edits_number_mode_source_and_youth(self) -> None:
+        self._enable()
+        from projectionist.live_channels.lineup_client import LocalLineupClient
+
+        local = LocalLineupClient(self.app_mod._settings())
+        cid = local.create_channel({"name": "Sample One", "number": 110})["id"]
+        local.create_channel({"name": "Sample Two", "number": 111})
+
+        taken = self.client.patch(
+            f"/api/admin/live-channels/channels/{cid}/settings",
+            json={"confirm": True, "number": 111},
+        )
+        self.assertEqual(taken.status_code, 409, taken.text)
+
+        with patch(
+            "projectionist.live_channels.publish.plex_collection_children",
+            return_value=[],
+        ):
+            res = self.client.patch(
+                f"/api/admin/live-channels/channels/{cid}/settings",
+                json={
+                    "confirm": True,
+                    "number": 120,
+                    "programming_mode": "shuffle",
+                    "collection_id": "list-abc",
+                    "collection_title": "Example List",
+                    "youth_safe": True,
+                },
+            )
+        self.assertEqual(res.status_code, 200, res.text)
+        body = res.json()
+        self.assertEqual(body["programming_mode"], "shuffle")
+        self.assertEqual(body["collection_id"], "list-abc")
+        self.assertTrue(body["youth_safe"])
+        self.assertEqual(LocalLineupClient(self.app_mod._settings()).get_channel(cid)["number"], 120)
+        meta = self.app_mod._settings().tunarr.station_meta[cid]
+        self.assertEqual(meta["source"], "collection")
+        self.assertEqual(meta["item_rating_keys"], [])
+
+        bad = self.client.patch(
+            f"/api/admin/live-channels/channels/{cid}/settings",
+            json={"confirm": True, "programming_mode": "random"},
+        )
+        self.assertEqual(bad.status_code, 400)
+
+    def test_refill_all_rebuilds_every_channel_with_a_recipe(self) -> None:
+        self._enable()
+        refused = self.client.post("/api/admin/live-channels/refill-all", json={})
+        self.assertEqual(refused.status_code, 400)
+        with patch(
+            "projectionist.live_channels.publish.refresh_stations_with_stored_recipes",
+            return_value={
+                "ok": True,
+                "refreshed": [
+                    {"channel_id": "a", "ok": True},
+                    {"channel_id": "b", "ok": True},
+                ],
+                "errors": [{"channel_id": "c", "error": "boom"}],
+            },
+        ) as refresh:
+            res = self.client.post("/api/admin/live-channels/refill-all", json={"confirm": True})
+        self.assertEqual(res.status_code, 200, res.text)
+        self.assertEqual(res.json()["rebuilt"], 2)
+        self.assertEqual(res.json()["total"], 3)
+        self.assertEqual(res.json()["message"], "Rebuilt 2 of 3 channels.")
+        self.assertTrue(refresh.call_args.kwargs["force"])
 
 
 if __name__ == "__main__":

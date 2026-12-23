@@ -20,9 +20,11 @@ The static on Live was right for the retro antenna feel, and it stays: as a shor
    - A soft projector beam that flickers.
    - "Now starting · *room*", then the title, year and runtime.
    - **One joke line at a time** (~4 s each).
-   - Under it, a small **honest status line** with a counter (for example "Preparing the sound for your speakers · 6 s"), plus "Press Back to cancel" (web: Esc).
+   - Under it, a small **honest status line** with a counter (for example "Preparing the sound for your speakers · 6 s").
+   - An always-visible **Back** control (web: Esc also works during the wait). The old "Press Back to cancel" hint is gone — the button is the cancel path.
    - On Live the art is the program's or channel's art.
-3. **Lines follow the real state.** The server's session state names the current step: `waking_disk`, `probing`, `remuxing`, `encoding_audio`, `preparing_captions`, `falling_back`, `waiting_on_plex`, `buffering`. The client picks from that step's pool first, then the general pool. No line repeats within a session, and the line never lies about something serious (an error is never a joke).
+3. **Lines follow the real state.** The server's session state names the current step: `waking_disk`, `probing`, `remuxing`, `encoding_audio`, `preparing_captions`, `falling_back`, `waiting_on_plex`, `buffering`. The client picks **uniformly at random among unused** lines (step pool first if any remain, else general). No line repeats within a session, and the line never lies about something serious (an error is never a joke). The bank is intentionally large (~100+ general, ~8–12 per step) so a long wait still feels fresh.
+
 4. **Fallback is seamless.** When the first-frame fallback switches to the library path, the screen stays up and moves to the `falling_back` pool. The member never sees a failure for a successful fallback.
 5. **After ~45 s with no first frame**, the jokes stop. A plain message offers **Keep waiting** / **Try again** / **Back**, with the honest reason.
 6. **Owner setting:** Warm-up humor **On** (default) / **Dry** (status line only, art kept) / **Off** (minimal spinner on the art). Lines are written to be fine for every member, Youth included; no swearing and no adult references.

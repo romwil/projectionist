@@ -250,6 +250,42 @@ def _library_episodes_summary(db: "SchemaMigrationsMixin", conn: sqlite3.Connect
         )
 
 
+def _library_episodes_markers_and_thumb(
+    db: "SchemaMigrationsMixin", conn: sqlite3.Connection
+) -> None:
+    """Cache episode still paths and Plex intro/credits markers on episode rows."""
+    del db
+    columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(library_episodes)")}
+    if not columns:
+        return
+    if "thumb_url" not in columns:
+        conn.execute(
+            "ALTER TABLE library_episodes ADD COLUMN thumb_url TEXT NOT NULL DEFAULT ''"
+        )
+    if "markers_json" not in columns:
+        conn.execute(
+            "ALTER TABLE library_episodes ADD COLUMN markers_json TEXT NOT NULL DEFAULT ''"
+        )
+
+
+def _library_episodes_season_rating_key(
+    db: "SchemaMigrationsMixin", conn: sqlite3.Connection
+) -> None:
+    """Store Plex parentRatingKey (season key) so whole-season watched syncs in one call."""
+    del db
+    columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(library_episodes)")}
+    if not columns:
+        return
+    if "season_rating_key" not in columns:
+        conn.execute(
+            "ALTER TABLE library_episodes ADD COLUMN season_rating_key TEXT NOT NULL DEFAULT ''"
+        )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_episodes_season_rating_key "
+        "ON library_episodes(season_rating_key)"
+    )
+
+
 def _table_exists(conn: sqlite3.Connection, name: str) -> bool:
     return (
         conn.execute(
@@ -338,6 +374,136 @@ def _member_autoconfirm_adds(db: "SchemaMigrationsMixin", conn: sqlite3.Connecti
         conn.execute(
             "ALTER TABLE users ADD COLUMN autoconfirm_adds INTEGER NOT NULL DEFAULT 0"
         )
+
+
+def _user_title_progress(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Per-member progress (Continue Watching, resume, next episode), backfilled from
+    member-attributed watch sessions only. Never from the shared view_offset_ms columns."""
+    del db
+    from projectionist.library.member_progress import sync_with_connection
+
+    sync_with_connection(conn)
+
+
+def _household_messages(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Owner notes to the household (design/specs/system.md §3): the message, who
+    closed its banner, and the ``household-message`` inbox kind."""
+    del db
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS household_messages (
+            id TEXT PRIMARY KEY,
+            body TEXT NOT NULL,
+            from_user_id TEXT,
+            audience TEXT NOT NULL DEFAULT 'everyone',
+            member_ids_json TEXT NOT NULL DEFAULT '[]',
+            banner INTEGER NOT NULL DEFAULT 1,
+            via_mail INTEGER NOT NULL DEFAULT 0,
+            via_push INTEGER NOT NULL DEFAULT 0,
+            created_at REAL NOT NULL,
+            expires_at REAL NOT NULL,
+            withdrawn_at REAL,
+            FOREIGN KEY (from_user_id) REFERENCES users(id) ON DELETE SET NULL
+        )
+        """
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_household_messages_created ON household_messages(created_at DESC)"
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS household_message_dismissals (
+            message_id TEXT NOT NULL,
+            user_id TEXT NOT NULL,
+            dismissed_at REAL NOT NULL,
+            PRIMARY KEY (message_id, user_id),
+            FOREIGN KEY (message_id) REFERENCES household_messages(id) ON DELETE CASCADE,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+        """
+    )
+    _widen_notification_kind(conn, "household-message")
+
+
+def _user_notification_prefs(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Per-member notification matrix (design/specs/settings-admin.md)."""
+    del db
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS user_notification_prefs (
+            user_id TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            app INTEGER NOT NULL DEFAULT 1,
+            email INTEGER NOT NULL DEFAULT 0,
+            push INTEGER NOT NULL DEFAULT 0,
+            updated_at REAL NOT NULL,
+            PRIMARY KEY (user_id, kind),
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+        """
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_user_notification_prefs_user "
+        "ON user_notification_prefs(user_id)"
+    )
+
+
+def _ui_new_look(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Legacy per-profile "New look" switch column; unused since 1.50.0 (drop in a later cleanup migration)."""
+    del db
+    columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(users)")}
+    if "ui_new_look" not in columns:
+        # Column kept for now (no destructive migration); unused since 1.50.0.
+        conn.execute("ALTER TABLE users ADD COLUMN ui_new_look INTEGER NOT NULL DEFAULT 0")
+
+
+def _play_through_just_for_me(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Per-member engine opt-in. The household switch stays a separate flag."""
+    del db
+    columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(users)")}
+    if "play_through_just_for_me" not in columns:
+        conn.execute(
+            "ALTER TABLE users ADD COLUMN play_through_just_for_me INTEGER NOT NULL DEFAULT 0"
+        )
+
+
+def _playback_prefs(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Per-member playback defaults (Settings -> Playback)."""
+    del db
+    columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(users)")}
+    if "playback_prefs_json" not in columns:
+        conn.execute("ALTER TABLE users ADD COLUMN playback_prefs_json TEXT")
+
+
+def _curated_list_sharing(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """11j Lists & Watchlist: sharing, curator attribution, copy-on-edit, item author."""
+    del db
+    list_cols = {str(row[1]) for row in conn.execute("PRAGMA table_info(curated_lists)")}
+    if "curator_name" not in list_cols:
+        conn.execute(
+            "ALTER TABLE curated_lists ADD COLUMN curator_name TEXT NOT NULL DEFAULT ''"
+        )
+    if "copied_from_list_id" not in list_cols:
+        conn.execute("ALTER TABLE curated_lists ADD COLUMN copied_from_list_id TEXT")
+    item_cols = {str(row[1]) for row in conn.execute("PRAGMA table_info(curated_list_items)")}
+    if "added_by_user_id" not in item_cols:
+        conn.execute("ALTER TABLE curated_list_items ADD COLUMN added_by_user_id TEXT")
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS curated_list_shares (
+            id TEXT NOT NULL DEFAULT '',
+            list_id TEXT NOT NULL,
+            member_id TEXT NOT NULL,
+            can_edit INTEGER NOT NULL DEFAULT 0,
+            created_at REAL NOT NULL,
+            PRIMARY KEY (list_id, member_id),
+            FOREIGN KEY (list_id) REFERENCES curated_lists(id) ON DELETE CASCADE,
+            FOREIGN KEY (member_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_curated_list_shares_member
+            ON curated_list_shares(member_id);
+        """
+    )
 
 
 def _subtitle_state(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
@@ -530,6 +696,474 @@ def _timeline_files(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> No
     )
 
 
+def _device_code_sign_in(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """11h browser code sign-in shares device_pair_pending with purpose + consumed_at."""
+    del db
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(device_pair_pending)")}
+    if "purpose" not in cols:
+        conn.execute(
+            "ALTER TABLE device_pair_pending ADD COLUMN purpose TEXT NOT NULL DEFAULT 'tv'"
+        )
+    if "consumed_at" not in cols:
+        conn.execute(
+            "ALTER TABLE device_pair_pending ADD COLUMN consumed_at REAL"
+        )
+
+
+def _invite_curator(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """11h Join: optional curator preset stored on household invites (locks Youth invites)."""
+    del db
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(invites)")}
+    if "curator_id" not in cols:
+        conn.execute("ALTER TABLE invites ADD COLUMN curator_id TEXT")
+
+
+def _arrival_events(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Dedupe log for arrival monitoring across poll, webhook, and event sources."""
+    del db
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS arrival_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            platform TEXT NOT NULL,
+            item_key TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            source TEXT NOT NULL,
+            occurred_at REAL NOT NULL,
+            processed_at REAL NOT NULL,
+            UNIQUE (platform, item_key, kind)
+        );
+        CREATE INDEX IF NOT EXISTS idx_arrival_events_processed_at
+            ON arrival_events(processed_at);
+        CREATE INDEX IF NOT EXISTS idx_arrival_events_source_processed
+            ON arrival_events(source, processed_at);
+        """
+    )
+
+
+def _play_events(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Client player events (time to first frame, seeks, stalls, fallbacks)."""
+    del db
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS play_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            event_id TEXT NOT NULL,
+            session_id TEXT NOT NULL,
+            user_id TEXT NOT NULL,
+            client TEXT NOT NULL,
+            profile_id TEXT NOT NULL DEFAULT '',
+            rating_key TEXT NOT NULL DEFAULT '',
+            path TEXT NOT NULL DEFAULT '',
+            kind TEXT NOT NULL,
+            at REAL NOT NULL,
+            value_ms INTEGER,
+            detail_json TEXT NOT NULL DEFAULT '{}',
+            UNIQUE (event_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_play_events_at ON play_events(at);
+        CREATE INDEX IF NOT EXISTS idx_play_events_session ON play_events(session_id);
+        """
+    )
+
+
+def _live_block_labels(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Live Studio blocks get a name and an optional feature source (phase 2 Schedule)."""
+    del db
+    columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(live_blocks)")}
+    if "label" not in columns:
+        conn.execute("ALTER TABLE live_blocks ADD COLUMN label TEXT NOT NULL DEFAULT ''")
+    if "feature_source_id" not in columns:
+        conn.execute("ALTER TABLE live_blocks ADD COLUMN feature_source_id TEXT NOT NULL DEFAULT ''")
+
+
+def _live_curator(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Live Studio phase 3: Curator suggestions (restock, tune-ups) and their bell kind."""
+    del db
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS live_curator_suggestions (
+            id TEXT PRIMARY KEY,
+            channel_id TEXT NOT NULL REFERENCES live_channels(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL CHECK (kind IN ('restock', 'tuneup')),
+            status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'applied', 'dismissed')),
+            payload_json TEXT NOT NULL DEFAULT '{}',
+            created_at REAL NOT NULL,
+            resolved_at REAL
+        );
+        CREATE INDEX IF NOT EXISTS idx_live_curator_suggestions_channel
+            ON live_curator_suggestions(channel_id, kind, created_at DESC);
+        """
+    )
+    _widen_notification_kind(conn, "live-studio")
+
+
+def _live_airing_layout(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Live Studio phase 4: an airing's station ID and mid-programme breaks."""
+    del db
+    columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(live_airings)")}
+    if "layout_json" not in columns:
+        conn.execute("ALTER TABLE live_airings ADD COLUMN layout_json TEXT NOT NULL DEFAULT '{}'")
+
+
+def _live_tunes(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Live Studio phase 4: who tuned in to which airing, for the channel's viewing insights (kept 90 days)."""
+    del db
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS live_tunes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            channel_id TEXT NOT NULL REFERENCES live_channels(id) ON DELETE CASCADE,
+            user_id TEXT NOT NULL,
+            airing_id TEXT NOT NULL,
+            at_ms INTEGER NOT NULL,
+            UNIQUE (user_id, airing_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_live_tunes_channel_at ON live_tunes(channel_id, at_ms);
+        """
+    )
+
+
+def _playback_sessions(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Native Play phase 1: sessions that survive a restart, and the processes behind them."""
+    del db
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS playback_sessions (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            client TEXT NOT NULL DEFAULT '',
+            profile_id TEXT NOT NULL DEFAULT '',
+            rating_key TEXT NOT NULL DEFAULT '',
+            position_ms INTEGER NOT NULL DEFAULT 0,
+            state TEXT NOT NULL DEFAULT 'starting',
+            data_json TEXT NOT NULL DEFAULT '{}',
+            opened_at REAL NOT NULL,
+            last_seen_at REAL NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_playback_sessions_state ON playback_sessions(state, last_seen_at);
+        CREATE INDEX IF NOT EXISTS idx_playback_sessions_user ON playback_sessions(user_id);
+        CREATE TABLE IF NOT EXISTS playback_processes (
+            pid INTEGER NOT NULL,
+            session_id TEXT NOT NULL,
+            started_at REAL NOT NULL,
+            PRIMARY KEY (pid, session_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_playback_processes_session ON playback_processes(session_id);
+        """
+    )
+
+
+def _notification_new_episode_kind(
+    db: "SchemaMigrationsMixin", conn: sqlite3.Connection
+) -> None:
+    """Allow the ``new-episode`` bell-only inbox notification kind."""
+    del db
+    _widen_notification_kind(conn, "new-episode")
+
+
+def _live_ota(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Live Antenna: tuners, their scanned channels, the antenna lineup, guide providers and programmes."""
+    del db
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS ota_tuners (
+            id TEXT PRIMARY KEY,
+            driver TEXT NOT NULL,
+            device_id TEXT,
+            name TEXT NOT NULL,
+            model TEXT,
+            firmware TEXT,
+            base_url TEXT NOT NULL,
+            lineup_url TEXT,
+            epg_url TEXT,
+            tuner_count INTEGER NOT NULL DEFAULT 1,
+            source_type TEXT,
+            atsc3 INTEGER NOT NULL DEFAULT 0,
+            secret_enc TEXT,
+            enabled INTEGER NOT NULL DEFAULT 1,
+            status TEXT NOT NULL DEFAULT 'online',
+            last_seen_at REAL,
+            last_scan_at REAL,
+            adopted_at REAL NOT NULL,
+            UNIQUE (driver, device_id)
+        );
+        CREATE TABLE IF NOT EXISTS ota_tuner_channels (
+            tuner_id TEXT NOT NULL REFERENCES ota_tuners(id) ON DELETE CASCADE,
+            guide_number TEXT NOT NULL,
+            guide_name TEXT,
+            stream_path TEXT NOT NULL,
+            video_codec TEXT,
+            audio_codec TEXT,
+            is_hd INTEGER,
+            encrypted INTEGER NOT NULL DEFAULT 0,
+            state TEXT NOT NULL DEFAULT 'present',
+            last_signal INTEGER,
+            last_snr INTEGER,
+            last_checked_at REAL,
+            PRIMARY KEY (tuner_id, guide_number)
+        );
+        CREATE TABLE IF NOT EXISTS ota_channels (
+            id TEXT PRIMARY KEY,
+            display_number TEXT NOT NULL,
+            sort_major INTEGER NOT NULL,
+            sort_minor INTEGER NOT NULL DEFAULT 0,
+            custom_order INTEGER,
+            name TEXT NOT NULL,
+            callsign TEXT,
+            affiliate TEXT,
+            logo_url TEXT,
+            enabled INTEGER NOT NULL DEFAULT 1,
+            sources_json TEXT NOT NULL,
+            guide_provider_id TEXT,
+            guide_channel_id TEXT,
+            match_method TEXT,
+            match_confidence REAL,
+            match_locked INTEGER NOT NULL DEFAULT 0,
+            edited_fields TEXT NOT NULL DEFAULT '[]',
+            created_at REAL NOT NULL,
+            updated_at REAL NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS ota_guide_providers (
+            id TEXT PRIMARY KEY,
+            kind TEXT NOT NULL,
+            name TEXT NOT NULL,
+            priority INTEGER NOT NULL DEFAULT 100,
+            config_json TEXT NOT NULL DEFAULT '{}',
+            secret_enc TEXT,
+            enabled INTEGER NOT NULL DEFAULT 1,
+            last_refresh_at REAL,
+            last_status TEXT,
+            last_error TEXT,
+            guide_until REAL
+        );
+        CREATE TABLE IF NOT EXISTS ota_programs (
+            provider_id TEXT NOT NULL,
+            guide_channel_id TEXT NOT NULL,
+            start REAL NOT NULL,
+            stop REAL NOT NULL,
+            title TEXT NOT NULL,
+            subtitle TEXT,
+            description TEXT,
+            episode_ns TEXT,
+            episode_onscreen TEXT,
+            categories_json TEXT,
+            rating_system TEXT,
+            rating TEXT,
+            icon_url TEXT,
+            is_new INTEGER,
+            is_premiere INTEGER,
+            PRIMARY KEY (provider_id, guide_channel_id, start)
+        );
+        CREATE INDEX IF NOT EXISTS ota_programs_window
+            ON ota_programs (guide_channel_id, stop, start);
+        """
+    )
+
+
+def _live_ota_guide(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Live Antenna guide: each provider's channel list, and per-provider matches to antenna channels."""
+    del db
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS ota_guide_channels (
+            provider_id TEXT NOT NULL,
+            guide_channel_id TEXT NOT NULL,
+            display_names_json TEXT NOT NULL DEFAULT '[]',
+            number TEXT,
+            callsign TEXT,
+            icon_url TEXT,
+            updated_at REAL NOT NULL,
+            PRIMARY KEY (provider_id, guide_channel_id)
+        );
+        CREATE TABLE IF NOT EXISTS ota_guide_matches (
+            channel_id TEXT NOT NULL,
+            provider_id TEXT NOT NULL,
+            guide_channel_id TEXT,
+            method TEXT NOT NULL,
+            confidence REAL NOT NULL DEFAULT 0,
+            locked INTEGER NOT NULL DEFAULT 0,
+            updated_at REAL NOT NULL,
+            PRIMARY KEY (channel_id, provider_id)
+        );
+        CREATE INDEX IF NOT EXISTS ota_programs_provider_stop ON ota_programs (provider_id, stop);
+        """
+    )
+
+
+def _curated_list_item_modules(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Course modules: each list item can carry a module title and subtitle."""
+    del db
+    cols = {str(row[1]) for row in conn.execute("PRAGMA table_info(curated_list_items)")}
+    if "group_title" not in cols:
+        conn.execute(
+            "ALTER TABLE curated_list_items ADD COLUMN group_title TEXT NOT NULL DEFAULT ''"
+        )
+    if "group_subtitle" not in cols:
+        conn.execute(
+            "ALTER TABLE curated_list_items ADD COLUMN group_subtitle TEXT NOT NULL DEFAULT ''"
+        )
+
+
+def _curated_list_item_identity_repair(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Reconcile curated_list_items rows with missing tmdb_id or library_item_id against library_items.
+
+    Fixes legacy rows where an LLM stored a show's TMDB id in tvdb_id or left
+    library_item_id NULL for owned titles.
+    """
+    del db
+    tables = {str(r[0]) for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    if "curated_list_items" not in tables or "library_items" not in tables:
+        return
+    rows = conn.execute(
+        """
+        SELECT id, list_id, tmdb_id, tvdb_id, media_type, title, library_item_id
+        FROM curated_list_items
+        WHERE tmdb_id IS NULL OR library_item_id IS NULL
+        """
+    ).fetchall()
+    for row in rows:
+        item_id = str(row["id"])
+        media_type = str(row["media_type"] or "movie").strip().lower()
+        title = str(row["title"] or "").strip()
+        tmdb_id = row["tmdb_id"]
+        tvdb_id = row["tvdb_id"]
+        lib = None
+        if tmdb_id is not None:
+            lib = conn.execute(
+                "SELECT id, title, tmdb_id, tvdb_id FROM library_items WHERE media_type = ? AND tmdb_id = ? LIMIT 1",
+                (media_type, int(tmdb_id)),
+            ).fetchone()
+        if lib is None and media_type == "show" and tvdb_id is not None:
+            lib = conn.execute(
+                "SELECT id, title, tmdb_id, tvdb_id FROM library_items WHERE media_type = 'show' AND tvdb_id = ? LIMIT 1",
+                (int(tvdb_id),),
+            ).fetchone()
+            if lib is None and tmdb_id is None:
+                swapped = conn.execute(
+                    "SELECT id, title, tmdb_id, tvdb_id FROM library_items WHERE media_type = 'show' AND tmdb_id = ? LIMIT 1",
+                    (int(tvdb_id),),
+                ).fetchone()
+                if swapped is not None and str(swapped["title"] or "").strip().casefold() == title.casefold():
+                    lib = swapped
+        if lib is None and title:
+            matches = conn.execute(
+                "SELECT id, title, tmdb_id, tvdb_id FROM library_items WHERE media_type = ? AND lower(trim(title)) = lower(?) LIMIT 2",
+                (media_type, title),
+            ).fetchall()
+            if len(matches) == 1:
+                lib = matches[0]
+        if lib is None:
+            continue
+        new_tmdb = int(lib["tmdb_id"]) if lib["tmdb_id"] is not None else tmdb_id
+        new_tvdb = int(lib["tvdb_id"]) if lib["tvdb_id"] is not None else (None if new_tmdb == tvdb_id else tvdb_id)
+        new_lib_id = int(lib["id"])
+        try:
+            conn.execute(
+                """
+                UPDATE curated_list_items
+                SET tmdb_id = ?, tvdb_id = ?, library_item_id = ?
+                WHERE id = ?
+                """,
+                (new_tmdb, new_tvdb, new_lib_id, item_id),
+            )
+        except sqlite3.IntegrityError:
+            # Duplicate identity already exists in the same list — leave intact.
+            continue
+
+
+def _live_studio(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Live Studio phase 1: channels, a pool of sources, week blocks, cursors and a materialised programme.
+
+    Read only while ``features.live_studio`` is on; ``live_lineup.json`` stays untouched.
+    """
+    del db
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS live_channels (
+            id TEXT PRIMARY KEY,
+            number INTEGER UNIQUE,
+            name TEXT NOT NULL DEFAULT '',
+            icon_url TEXT NOT NULL DEFAULT '',
+            enabled INTEGER NOT NULL DEFAULT 1,
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            youth_safe INTEGER NOT NULL DEFAULT 0,
+            rules_json TEXT NOT NULL DEFAULT '{}',
+            look_json TEXT NOT NULL DEFAULT '{}',
+            programme_built_at REAL,
+            created_at REAL NOT NULL,
+            updated_at REAL NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS live_sources (
+            id TEXT PRIMARY KEY,
+            channel_id TEXT NOT NULL REFERENCES live_channels(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL,
+            ref TEXT NOT NULL DEFAULT '',
+            label TEXT NOT NULL DEFAULT '',
+            weight INTEGER NOT NULL DEFAULT 2,
+            rules_json TEXT NOT NULL DEFAULT '{}',
+            position INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS live_sources_channel ON live_sources (channel_id, position);
+        CREATE TABLE IF NOT EXISTS live_blocks (
+            id TEXT PRIMARY KEY,
+            channel_id TEXT NOT NULL REFERENCES live_channels(id) ON DELETE CASCADE,
+            days TEXT NOT NULL DEFAULT '1111111',
+            start_min INTEGER NOT NULL,
+            end_min INTEGER NOT NULL,
+            pattern TEXT NOT NULL DEFAULT 'mix',
+            source_ids_json TEXT NOT NULL DEFAULT '[]',
+            position INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS live_blocks_channel ON live_blocks (channel_id, position);
+        CREATE TABLE IF NOT EXISTS live_cursors (
+            channel_id TEXT NOT NULL REFERENCES live_channels(id) ON DELETE CASCADE,
+            source_id TEXT NOT NULL,
+            show_key TEXT NOT NULL DEFAULT '',
+            next_season INTEGER,
+            next_episode INTEGER,
+            state_json TEXT NOT NULL DEFAULT '{}',
+            updated_at REAL NOT NULL,
+            PRIMARY KEY (channel_id, source_id, show_key)
+        );
+        CREATE TABLE IF NOT EXISTS live_airings (
+            id TEXT PRIMARY KEY,
+            channel_id TEXT NOT NULL REFERENCES live_channels(id) ON DELETE CASCADE,
+            starts_at_ms INTEGER NOT NULL,
+            ends_at_ms INTEGER NOT NULL,
+            kind TEXT NOT NULL DEFAULT 'content',
+            rating_key TEXT NOT NULL DEFAULT '',
+            title TEXT NOT NULL DEFAULT '',
+            show_title TEXT NOT NULL DEFAULT '',
+            season INTEGER,
+            episode INTEGER,
+            media_type TEXT NOT NULL DEFAULT '',
+            content_rating TEXT NOT NULL DEFAULT '',
+            year INTEGER,
+            summary TEXT NOT NULL DEFAULT '',
+            source_id TEXT,
+            block_id TEXT,
+            pinned INTEGER NOT NULL DEFAULT 0,
+            why TEXT NOT NULL DEFAULT '',
+            show_key TEXT NOT NULL DEFAULT '',
+            cursor_json TEXT NOT NULL DEFAULT '{}'
+        );
+        CREATE INDEX IF NOT EXISTS live_airings_channel_start ON live_airings (channel_id, starts_at_ms);
+        CREATE TABLE IF NOT EXISTS live_specials (
+            id TEXT PRIMARY KEY,
+            channel_id TEXT NOT NULL REFERENCES live_channels(id) ON DELETE CASCADE,
+            starts_at_ms INTEGER NOT NULL,
+            ends_at_ms INTEGER NOT NULL,
+            kind TEXT NOT NULL,
+            payload_json TEXT NOT NULL DEFAULT '{}',
+            notify INTEGER NOT NULL DEFAULT 0,
+            created_at REAL NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS live_specials_channel ON live_specials (channel_id, starts_at_ms);
+        """
+    )
+
+
 def _build_migrations() -> List[Migration]:
     def wrap(method_name: str) -> MigrationFn:
         def _run(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
@@ -611,6 +1245,30 @@ def _build_migrations() -> List[Migration]:
         (71, "totp_secrets", wrap("_migrate_totp_secrets")),
         (72, "sign_in_clients", _sign_in_clients),
         (73, "holiday_shelf_theme", wrap("_migrate_holiday_shelf_theme")),
+        (74, "play_through_just_for_me", _play_through_just_for_me),
+        (75, "ui_new_look", _ui_new_look),
+        (76, "user_title_progress", _user_title_progress),
+        (77, "household_messages", _household_messages),
+        (78, "device_code_sign_in", _device_code_sign_in),
+        (79, "user_notification_prefs", _user_notification_prefs),
+        (80, "playback_prefs", _playback_prefs),
+        (81, "invite_curator", _invite_curator),
+        (82, "curated_list_sharing", _curated_list_sharing),
+        (83, "library_episodes_markers_and_thumb", _library_episodes_markers_and_thumb),
+        (84, "arrival_events", _arrival_events),
+        (85, "notification_new_episode_kind", _notification_new_episode_kind),
+        (86, "library_episodes_season_rating_key", _library_episodes_season_rating_key),
+        (87, "live_ota", _live_ota),
+        (88, "live_ota_guide", _live_ota_guide),
+        (89, "curated_list_item_identity_repair", _curated_list_item_identity_repair),
+        (90, "curated_list_item_modules", _curated_list_item_modules),
+        (91, "live_studio", _live_studio),
+        (92, "play_events", _play_events),
+        (93, "live_block_labels", _live_block_labels),
+        (94, "live_curator", _live_curator),
+        (95, "live_airing_layout", _live_airing_layout),
+        (96, "live_tunes", _live_tunes),
+        (97, "playback_sessions", _playback_sessions),
     ]
 
 

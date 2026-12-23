@@ -278,7 +278,7 @@ class FakeSonarr:
                     season=1,
                     episode=2,
                     title="Unaired",
-                    air="2026-12-01T00:00:00Z",
+                    air="2027-12-01T00:00:00Z",
                 ),
             ],
         }

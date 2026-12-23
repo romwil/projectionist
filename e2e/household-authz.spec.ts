@@ -1,6 +1,8 @@
 /**
  * Household authz e2e (M9): local login, OIDC entrypoint, member Admin deny.
  * Mocked against the Playwright temp server — no live IdP / QA sidecar required.
+ * The generated route matrix (anonymous, guest, Youth, member, other member, owner)
+ * runs in tests/test_authz_matrix.py. This file checks the same roles on the shell.
  */
 import { expect, test } from "@playwright/test";
 import {
@@ -43,7 +45,7 @@ test.describe("Household authz", () => {
     await page.getByTestId("local-login-submit").click();
 
     await expect(page).toHaveURL(/\/explore$/);
-    await expect(page.getByTestId("explore-hub-links")).toBeVisible();
+    await expect(page.getByTestId("explore-page")).toBeVisible();
     await expect(page.getByTestId("login-page")).toHaveCount(0);
   });
 
@@ -76,7 +78,7 @@ test.describe("Household authz", () => {
     await expect(page.getByText("oidc-authorize-ok")).toBeVisible();
   });
 
-  test("member has no Admin topbar link and /admin redirects to Settings", async ({ page }) => {
+  test("member has no Admin menu link and /admin redirects to Settings", async ({ page }) => {
     await mockFeatures(page, { multi_user_enabled: true });
     await mockAuthUser(page, {
       id: "member-1",
@@ -86,12 +88,49 @@ test.describe("Household authz", () => {
 
     await page.goto("/chat");
     await page.getByTestId("composer-input").waitFor();
-    await expect(page.getByTestId("workspace-main")).toBeVisible();
-    await expect(page.getByTestId("topbar-admin-link")).toHaveCount(0);
+    await expect(page.getByTestId("chat-full-layout")).toBeVisible();
+    await page.getByTestId("account-menu-button").click();
+    await expect(page.getByTestId("account-menu")).toBeVisible();
+    await expect(page.getByTestId("account-menu-admin")).toHaveCount(0);
 
     await page.goto("/admin");
     await expect(page).toHaveURL(/\/settings/);
     await expect(page.getByTestId("admin-layout")).toHaveCount(0);
+  });
+
+  test("youth has no Admin link and /admin redirects to Settings", async ({ page }) => {
+    await mockFeatures(page, { multi_user_enabled: true });
+    await mockAuthUser(page, {
+      id: "youth-1",
+      display_name: "Household Youth",
+      role: "member",
+      is_youth: true,
+    });
+
+    await page.goto("/chat");
+    await page.getByTestId("composer-input").waitFor();
+    await page.getByTestId("account-menu-button").click();
+    await expect(page.getByTestId("account-menu")).toBeVisible();
+    await expect(page.getByTestId("account-menu-admin")).toHaveCount(0);
+
+    await page.goto("/admin");
+    await expect(page).toHaveURL(/\/settings/);
+    await expect(page.getByTestId("admin-layout")).toHaveCount(0);
+  });
+
+  test("another member has no Admin link", async ({ page }) => {
+    await mockFeatures(page, { multi_user_enabled: true });
+    await mockAuthUser(page, {
+      id: "member-2",
+      display_name: "Other Member",
+      role: "member",
+    });
+
+    await page.goto("/chat");
+    await page.getByTestId("composer-input").waitFor();
+    await page.getByTestId("account-menu-button").click();
+    await expect(page.getByTestId("account-menu")).toBeVisible();
+    await expect(page.getByTestId("account-menu-admin")).toHaveCount(0);
   });
 
   test("owner still sees Admin and can open the shell", async ({ page }) => {
@@ -104,9 +143,10 @@ test.describe("Household authz", () => {
 
     await page.goto("/chat");
     await page.getByTestId("composer-input").waitFor();
-    await expect(page.getByTestId("topbar-admin-link")).toBeVisible();
+    await page.getByTestId("account-menu-button").click();
+    await expect(page.getByTestId("account-menu-admin")).toBeVisible();
 
-    await page.getByTestId("topbar-admin-link").click();
+    await page.getByTestId("account-menu-admin").click();
     await expect(page).toHaveURL(/\/admin/);
     await expect(page.getByTestId("admin-layout")).toBeVisible({ timeout: 30_000 });
   });

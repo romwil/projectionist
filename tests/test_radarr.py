@@ -270,7 +270,7 @@ class RadarrClientTests(unittest.TestCase):
 
         def fake_request_json(url, *, method="GET", headers=None, body=None, timeout=30):
             if method == "POST":
-                raise RuntimeError(f"HTTP 400 from http://10.10.1.210/api/v3/movie: {error_body}")
+                raise RuntimeError(f"HTTP 400 from http://192.168.1.210/api/v3/movie: {error_body}")
             return {}
 
         with patch.object(client, "movie_by_tmdb_id", return_value=None), patch.object(

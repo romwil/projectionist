@@ -1,6 +1,6 @@
 # End-to-end UI testing
 
-CuratorX uses [Playwright](https://playwright.dev/) for browser tests against the full stack (FastAPI + built React SPA).
+Projectionist uses [Playwright](https://playwright.dev/) for browser tests against the full stack (FastAPI + built React SPA).
 
 For **value-based backend unit tests** (assert exact tool/SQL results, not just response shape), see the root [TESTING.md](../TESTING.md).
 
@@ -23,14 +23,14 @@ Run these layers before tagging a Community Applications release. Default CI and
 | Mocked Playwright | `npm run test:e2e` | No |
 | Release page-speed budgets | `npm run test:release-perf` (before Hub; see [RELEASE.md](RELEASE.md)) | No |
 | Security pentest checklist (optional) | `python3 scripts/security/pentest/run-checklist.py` | No |
-| Live service ping (optional) | `CURATORX_LIVE_INTEGRATION=1 …` (below) | Yes |
+| Live service ping (optional) | `PROJECTIONIST_LIVE_INTEGRATION=1 …` (below) | Yes |
 | Live stack Playwright (optional) | `npm run test:e2e:live-stack` | Running server |
 
 ### Still impossible without a real Plex account / OAuth
 
 Even with live flags and API keys, these flows stay out of automated CA gates:
 
-- Full **Plex OAuth PIN** browser sign-in (tv.plex.tv pin dance) — e2e uses mocked `POST /api/auth/plex` + pasted token UI instead
+- Full **Plex OAuth PIN** browser sign-in (tv.plex.tv pin dance) — e2e uses a mocked PIN instead
 - Writing real library ratings / collections against a production Plex (unit tests mock the client)
 - End-to-end LLM chat quality (chat e2e echoes mocked `/api/chat`)
 - Seerr member request path with a linked Plex user identity from a live OAuth session
@@ -43,7 +43,7 @@ Before Community Applications release, run the non-e2e suites (no live Plex/LLM 
 # Backend (from repo root, with venv activated or via .venv)
 .venv/bin/python -m unittest discover -s tests -v
 
-# Frontend unit tests (slash commands, id fallback, arr confirm copy, dock targets)
+# Frontend unit tests
 cd frontend && npm run test:unit
 ```
 
@@ -68,7 +68,7 @@ Regression suite for multi-user API enforcement (`tests/test_api_authz.py`). Whe
 | Settings write gated | `PUT /api/settings` | **401** |
 | Chat gated | `POST /api/chat` | **401** |
 | Action confirm gated | `POST /api/actions/confirm` | **401** |
-| Allowlist still public | Exhaustive handshake in [SECURITY.md](SECURITY.md) (`PUBLIC_HANDSHAKE_EXACT`: health, features, access-requests, invite validate/redeem, local login, Plex PIN + poll, Plex login, OIDC, logout, mail unsubscribe, Apple TV pair issue/rotate + pending poll). Engine playlist and segment URLs are a separate pattern: the path token is the credential, and a guess is **404**. Not `/api/auth/*` prefix. Claim, throw, opening a playback session, and member routes stay session-gated. | **200** / 4xx from the handler — never **401** |
+| Allowlist still public | Exhaustive handshake in [SECURITY.md](SECURITY.md) (`PUBLIC_HANDSHAKE_EXACT`: health, features, curators, access-requests, invite validate/redeem, local login, Plex PIN + poll, Plex login, OIDC, logout, mail unsubscribe, Apple TV pair issue/rotate + pending poll, browser device-code issue + poll). Engine playback and Live Antenna playlist/segment URLs are separate pattern matches: the path token is the credential, and a guess is **404**. Not `/api/auth/*` prefix. Claim, throw, opening a playback session, and member routes stay session-gated. | **200** / 4xx from the handler — never **401** |
 | Closed by default | `GET /api/auth/me`, `POST /api/auth/local/register`, `GET /api/guest/tour` | **401** / **403** / **404** |
 | Webhook allowlist | `POST /api/webhooks/plex` (with valid secret when required) | Not forced through session auth |
 
@@ -76,7 +76,7 @@ When multi-user is **off**, preserve trusted-LAN single-owner behavior (bootstra
 `tests/test_ca_release.py` must stay green). Full finding list: [SECURITY.md](SECURITY.md).
 
 Live integration tests (`tests/test_live_integrations.py`) are **skipped** during discover unless
-`CURATORX_LIVE_INTEGRATION=1` is set — see [Live service integrations](#live-service-integrations-optional).
+`PROJECTIONIST_LIVE_INTEGRATION=1` is set — see [Live service integrations](#live-service-integrations-optional).
 
 ## Quick start
 
@@ -120,7 +120,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Tests start a temporary CuratorX server on **http://127.0.0.1:8799** (override with `E2E_PORT` / `E2E_BASE_URL`).
+Tests start a temporary Projectionist server on **http://127.0.0.1:8799** (override with `E2E_PORT` / `E2E_BASE_URL`).
 
 ### Port 8788 trap (do not use for mocked e2e)
 
@@ -140,18 +140,20 @@ E2E_PORT=8799 npm run test:e2e
 
 | Suite | Coverage |
 |-------|----------|
-| `e2e/chat.spec.ts` | Single chat workspace (composer, cards, threads) |
-| `e2e/setup-banner.spec.ts` | Incomplete setup banner on `/` |
-| `e2e/config-wizard.spec.ts` | 3-step onboarding wizard |
-| `e2e/config-maintenance.spec.ts` | Maintenance dashboard + library sync card |
-| `e2e/login.spec.ts` | Multi-user gate → `/login`, Plex sign-in UI, mocked auth |
-| `e2e/drag-to-dock.spec.ts` | Status dock drop hint only while dragging |
+| `e2e/app-shell.spec.ts`, `e2e/bell-panel.spec.ts` | Brand v2 top bar, mobile bottom bar, Bell (`For you` + `Activity`) and Account menu |
+| `e2e/explore.spec.ts`, `e2e/library.spec.ts`, `e2e/search.spec.ts` | Explore hub, 5-tab Library hub, Search, Related titles, Tags |
+| `e2e/chat.spec.ts`, `e2e/chat-full.spec.ts` | Ask the curator (`/chat`), threads, cards, composer |
+| `e2e/watch.spec.ts`, `e2e/watch-native-play.spec.ts`, `e2e/warmup-screen.spec.ts` | Watch theater, Native Play sessions, audio/quality/subtitle menus, warm-up screen |
+| `e2e/live-studio-*.spec.ts`, `e2e/live-antenna.spec.ts`, `e2e/weather-channel.spec.ts` | Live Studio, Live Antenna, blended guide, Weather Channel |
+| `e2e/courses-findable.spec.ts`, `e2e/course-view.spec.ts`, `e2e/year-in-review.spec.ts` | Courses and Year in Review |
+| `e2e/auth-*.spec.ts`, `e2e/login.spec.ts`, `e2e/config-wizard.spec.ts` | Setup bootstrap wizard, first-run setup, sign-in doors, device codes, TOTP |
+| `e2e/admin-*.spec.ts`, `e2e/settings-*.spec.ts` | Admin groups and Settings screens |
 | `e2e/ca-release.spec.ts` | Health + app load, sync progress friendly label/%, no Phase labels |
-| `e2e/live.spec.ts` | Opt-in real-stack smoke (`CURATORX_E2E_LIVE=1`) |
-| `e2e/mobile-native.spec.ts` | Playwright **mobile** project (Chromium + iPhone 12 viewport 390×844): member living-room + admin chrome (sticky composer, 44px taps, no 100vw overflow, title sheet, Live, notifications, Overview / Libraries / Live Channels). Mocked on **8799** only |
+| `e2e/live.spec.ts` | Opt-in real-stack smoke (`PROJECTIONIST_E2E_LIVE=1`) |
+| `e2e/mobile-native.spec.ts` | Playwright **mobile** project (Chromium + iPhone 12 viewport 390×844): member living-room + admin chrome (bottom bar, 44px taps, no 100vw overflow, title sheet, Live, notifications, Overview / Libraries / Live). Mocked on **8799** only |
 | `e2e/playback-fixtures.spec.ts` | Google Chrome playback of generated clips through the fixture media source. Not part of `npm run test:e2e`. See [Playback fixtures](testing/playback-fixtures.md) |
 
-Playwright projects: `chromium` (Desktop Chrome, ignores `mobile-native.spec.ts`) and `mobile` (Chromium + iPhone 12 390×844, only `e2e/mobile-native.spec.ts`). Interactive UI QA phone IDs live under tag `mobile` in `.cursor/skills/interactive-ui-qa/reference.md` (dual-role member + owner). QA sidecar is **`:8792`** (ephemeral); never point these suites at prod `:8788` or smartmap `:8790`.
+Playwright projects: `chromium` (Desktop Chrome, ignores `mobile-native.spec.ts`) and `mobile` (Chromium + iPhone 12 390×844, only `e2e/mobile-native.spec.ts`). Interactive UI QA phone IDs live under tag `mobile` in `.cursor/skills/interactive-ui-qa/reference.md` (dual-role member + owner). QA sidecar is **`:8792`** (ephemeral); never point these suites at prod `:8788` or the `:8790` app.
 
 Playback fixtures (`npm run test:e2e:playback`) are a separate Playwright config on the same **8799** port. They generate clips with ffmpeg and play them in Google Chrome. HEVC and Safari stay on the manual checklist in [playback-fixtures.md](testing/playback-fixtures.md). Pull requests that touch playback run that job. The default `npm run test:e2e` ignores that spec.
 
@@ -167,7 +169,7 @@ as Configuration → Test. Skipped unless explicitly enabled:
 
 ```bash
 # From repo root; load secrets from environment and/or .env / config/settings.json
-export CURATORX_LIVE_INTEGRATION=1
+export PROJECTIONIST_LIVE_INTEGRATION=1
 # Optional: DATA_DIR=./config  (defaults to ./config)
 # Required per service you want exercised:
 #   PLEX_URL + PLEX_TOKEN
@@ -181,7 +183,7 @@ export CURATORX_LIVE_INTEGRATION=1
 CI with repository secrets:
 
 ```bash
-CURATORX_LIVE_INTEGRATION=1 \
+PROJECTIONIST_LIVE_INTEGRATION=1 \
   PLEX_URL="$PLEX_URL" PLEX_TOKEN="$PLEX_TOKEN" \
   RADARR_URL="$RADARR_URL" RADARR_API_KEY="$RADARR_API_KEY" \
   SONARR_URL="$SONARR_URL" SONARR_API_KEY="$SONARR_API_KEY" \
@@ -189,7 +191,7 @@ CURATORX_LIVE_INTEGRATION=1 \
   .venv/bin/python -m unittest tests.test_live_integrations -v
 ```
 
-Unset `CURATORX_LIVE_INTEGRATION` (or leave it unset) for normal discover — every live case skips cleanly.
+Unset `PROJECTIONIST_LIVE_INTEGRATION` (or leave it unset) for normal discover — every live case skips cleanly.
 Individual services also skip when that service’s URL/key pair is missing.
 
 ## Live Playwright against a real stack (optional)
@@ -199,17 +201,17 @@ Two related switches:
 | Env | Effect |
 |-----|--------|
 | `E2E_MOCK_APIS=0` | Disable route mocks; browser hits the real API (`npm run test:e2e:live`) |
-| `CURATORX_E2E_LIVE=1` | Run `e2e/live.spec.ts` smoke against a running server (`npm run test:e2e:live-stack`) |
+| `PROJECTIONIST_E2E_LIVE=1` | Run `e2e/live.spec.ts` smoke against a running server (`npm run test:e2e:live-stack`; legacy `CURATORX_E2E_LIVE=1` also accepted) |
 
 ```bash
 # Stack already up (Docker or local web):
 docker compose up -d
-CURATORX_E2E_LIVE=1 E2E_MOCK_APIS=0 E2E_BASE_URL=http://127.0.0.1:8788 npm run test:e2e:live-stack
+PROJECTIONIST_E2E_LIVE=1 E2E_MOCK_APIS=0 E2E_BASE_URL=http://127.0.0.1:8788 npm run test:e2e:live-stack
 ```
 
-Without `CURATORX_E2E_LIVE=1`, `e2e/live.spec.ts` skips so default `npm run test:e2e` stays green offline.
+Without `PROJECTIONIST_E2E_LIVE=1`, `e2e/live.spec.ts` skips so default `npm run test:e2e` stays green offline.
 
-Multi-role GUI / auth-ON sidecar tooling is **maintainer-local only** (not in this repo). Keep personal runbooks on the host deploy kit under `projectionist-qa-scripts` on `automat` (`:8792` only — never prod `:8788`, never smartmap `:8790`):
+Multi-role GUI / auth-ON sidecar tooling is **maintainer-local only** (not in this repo). Keep personal runbooks on the host deploy kit under `projectionist-qa-scripts` on `$PROJECTIONIST_DEPLOY_HOST` (`:8792` only — never prod `:8788`, never the `:8790` app):
 
 | Host path | Contents |
 |-----------|----------|
@@ -232,6 +234,10 @@ npm test
 This executes `python -m unittest discover`, `frontend` production build, and Playwright.
 
 For CA release readiness without Playwright (or when no browser deps are installed), prefer the **CA / release unit tests** section above.
+
+## Screenshot baseline (maintainer-only)
+
+Maintainer-only, stored privately. The screenshot baseline for the UI redo (`npm run test:visual` to compare, `npm run test:visual:update` to refresh) reads its images from `VISUAL_BASELINE_DIR`, which defaults to `../projectionist-program/visual/baseline`. The images are never committed to this repo: `e2e/visual/baseline/` is ignored, and CI fails on any image under `e2e/visual/` (`scripts/security/check-public-tree.py`). Without the private folder, `npm run test:visual` stops and says so. Contributors can still run `npm run test:visual:update` to make a local baseline of their own.
 
 ## Maintenance
 

@@ -122,7 +122,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             db = Database(Path(tmp) / "test.db")
             for idx, title in enumerate(
                 (
-                    "Adventures of Zatoichi",
+                    "Example Subtitled Film",
                     "The Adventures of Baron Munchausen",
                     "The Adventures of Sherlock Holmes",
                 )
@@ -621,7 +621,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
     def test_query_item_to_tool_item_movie_exposes_partial_progress_not_a_play(self) -> None:
         tool_item = _query_item_to_tool_item(
             {
-                "title": "Zatoichi",
+                "title": "Example Subtitled Film",
                 "media_type": "movie",
                 "view_count": 0,
                 "view_offset_ms": 1_200_000,
@@ -639,7 +639,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
     def test_movie_can_have_prior_completion_and_current_partial_sitting(self) -> None:
         tool_item = _query_item_to_tool_item(
             {
-                "title": "Zatoichi Returns",
+                "title": "Example Subtitled Sequel",
                 "media_type": "movie",
                 "view_count": 1,
                 "view_offset_ms": 1_200_000,

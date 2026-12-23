@@ -1,16 +1,9 @@
-import type {JsonObject, LibraryItem, JsParam} from "../api/types";
-import {
-  classifyLiveStreamHealth,
-  stepLiveStreamHealthUi,
-} from "./liveChannels.js";
+import type { JsonObject, LibraryItem, JsParam } from "../api/types";
+import { classifyLiveStreamHealth, stepLiveStreamHealthUi } from "./liveChannels.js";
+import { WATCH_LONG_SKIP_SECONDS, WATCH_SKIP_SECONDS } from "./shortcutsKeymap";
 
 /** Shared in-app theater helpers — skip zones, resume, progress, HLS attach. */
 
-export const SKIP_SECONDS = 15;
-/** Extra skip shown only when the Play bar is landscape and wide enough. */
-export const SKIP_LONG_SECONDS = 30;
-/** iPad-class landscape. Phone landscape stays on ±15 so the bar does not wrap over the slider. */
-export const LONG_SKIP_MIN_WIDTH = 1000;
 export const RESUME_THRESHOLD_MS = 2 * 60 * 1000;
 export const PROGRESS_THROTTLE_MS = 10_000;
 export const DOUBLE_TAP_MS = 300;
@@ -38,7 +31,11 @@ export function libraryWatchPopoutPath(ratingKey: string) {
 }
 
 /** `rec` names the pick that surfaced this title (e.g. `chat:<message id>`); the server verifies it. */
-export function libraryWatchTo(ratingKey: string, fromLocation: JsParam = null, { rec = "" }: JsParam = {}) {
+export function libraryWatchTo(
+  ratingKey: string,
+  fromLocation: JsParam = null,
+  { rec = "" }: JsParam = {},
+) {
   const pathname = libraryWatchPath(ratingKey);
   if (!pathname) return null;
   const from =
@@ -60,8 +57,8 @@ export function skipZoneFromClientX(clientX: unknown, width: unknown) {
 }
 
 export function skipDeltaForZone(zone: JsParam) {
-  if (zone === "left") return -SKIP_SECONDS;
-  if (zone === "right") return SKIP_SECONDS;
+  if (zone === "left") return -WATCH_LONG_SKIP_SECONDS;
+  if (zone === "right") return WATCH_LONG_SKIP_SECONDS;
   return 0;
 }
 
@@ -94,7 +91,10 @@ export function dispatchPictureTap({ offsetY, height, togglePlayback, toggleOsd 
  * The pointerdown snapshot matters: the click's own mousemove can reveal the
  * bar before the gesture delay fires, and that follow-up must not hide it.
  */
-export function bottomThirdTapResult({ visibleAtPointerDown = false, idleMs = OSD_IDLE_MS }: JsParam = {}) {
+export function bottomThirdTapResult({
+  visibleAtPointerDown = false,
+  idleMs = OSD_IDLE_MS,
+}: JsParam = {}) {
   if (visibleAtPointerDown) return { effect: "hide", hideAfterMs: 0 };
   return { effect: "show", hideAfterMs: idleMs };
 }
@@ -103,11 +103,6 @@ export function bottomThirdTapResult({ visibleAtPointerDown = false, idleMs = OS
 export function centerPlayHoldAfterOsdHide({ paused = false, idleMs = OSD_IDLE_MS }: JsParam = {}) {
   if (!paused) return { visible: false, hideAfterMs: 0 };
   return { visible: true, hideAfterMs: idleMs };
-}
-
-/** Close leaves the player from the bar. Back stays out of More. */
-export function playerClosePlacement() {
-  return { onBar: true, inMoreMenu: false, label: "Close" };
 }
 
 export function shouldResumeFromOffset(viewOffsetMs: number) {
@@ -222,13 +217,11 @@ export function createStageGesture({ onSingle, onDouble, delay = DOUBLE_TAP_MS }
  * Hold-to-2x: a press longer than the single-tap window must not pause on release.
  * Live TV must not call this — linear clock stays 1x.
  */
-export function holdToRateShouldCancelTap(
-  {
+export function holdToRateShouldCancelTap({
   downAtMs,
   upAtMs,
   delayMs = DOUBLE_TAP_MS,
-}: JsParam = {},
-) {
+}: JsParam = {}) {
   const down = Number(downAtMs);
   const up = Number(upAtMs);
   const delay = Number(delayMs);
@@ -272,16 +265,14 @@ export function stepLibraryBufferingUi(state: JsParam, input: JsParam) {
  * Hide when a current frame is present and we are no longer waiting.
  * Seek-fail copy owns the stage — do not fight it.
  */
-export function shouldShowLibraryBufferingChip(
-  {
+export function shouldShowLibraryBufferingChip({
   displayedHealth = "ok",
   hasError = false,
   seekFailed = false,
   readyState = 0,
   videoWidth = 0,
   waiting = false,
-}: JsParam = {},
-) {
+}: JsParam = {}) {
   if (hasError || seekFailed) return false;
   if (displayedHealth !== "buffering" && displayedHealth !== "stalled") return false;
   if (!waiting && Number(readyState) >= 2 && Number(videoWidth) > 0) return false;
@@ -294,8 +285,39 @@ export function libraryBufferingCopy(health: JsParam) {
   return "";
 }
 
-export function theaterHlsConfig({ engine = false }: { engine?: boolean } = {}) {
+/**
+ * Where the player should start in the attached playlist, or undefined to let hls.js choose.
+ * An engine playlist begins at `start_offset_ms` on the title's timeline (a resume starts on
+ * the keyframe before it), so the start is the distance from there, not the title position:
+ * a start past the playlist's end sends hls.js to the live edge.
+ */
+export function playerStartPositionSec(
+  session: { engine?: boolean; view_offset_ms?: unknown; start_offset_ms?: unknown } | null | undefined,
+): number | undefined {
+  if (!session) return undefined;
+  const raw = Number(session.view_offset_ms);
+  const offsetMs = Number.isFinite(raw) ? Math.max(0, raw) : 0;
+  if (session.engine) {
+    const origin = Number(session.start_offset_ms);
+    return Math.max(0, offsetMs - (Number.isFinite(origin) ? Math.max(0, origin) : 0)) / 1000;
+  }
+  return offsetMs === 0 ? 0 : undefined;
+}
+
+export function theaterHlsConfig({
+  engine = false,
+  startPositionSec,
+}: { engine?: boolean; startPositionSec?: number } = {}) {
+  // An engine remux playlist is EVENT (no ENDLIST) while ffmpeg copies, and a
+  // Plex transcode playlist grows the same way, so hls.js treats both as live
+  // and starts near the newest segment unless told where to start. That edge
+  // can be minutes in when Play or Start over attaches, so a Plex start from 0
+  // passes startPosition: 0 too.
+  const start = Number(startPositionSec);
   return {
+    ...(startPositionSec != null && Number.isFinite(start) && start >= 0
+      ? { startPosition: start }
+      : {}),
     enableWorker: false,
     lowLatencyMode: false,
     backBufferLength: 30,
@@ -341,17 +363,6 @@ export function msFromScrubPct(pct: JsParam, durationMs: number) {
   const p = Number(pct);
   if (!Number.isFinite(p)) return 0;
   return Math.round((Math.max(0, Math.min(SCRUB_MAX, p)) / SCRUB_MAX) * d);
-}
-
-/**
- * True when ±30 skip buttons fit the Play bar: landscape and at least iPad width.
- * Portrait and phone landscape stay on ±15.
- */
-export function longSkipFits(viewport: JsParam) {
-  const width = Number(viewport?.width);
-  const height = Number(viewport?.height);
-  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return false;
-  return width > height && width >= LONG_SKIP_MIN_WIDTH;
 }
 
 /**
@@ -416,7 +427,9 @@ export function createScrubCommit({ onCommit, quietMs = 180, lostEndMs = 700 }: 
 export function canLocalSeekTo(video: JsParam, offsetSeconds: unknown) {
   const target = Number(offsetSeconds);
   if (!video || !Number.isFinite(target)) return false;
-  return bufferedRanges(video).some((range) => target >= (range as JsParam).start && target <= (range as JsParam).end);
+  return bufferedRanges(video).some(
+    (range) => target >= (range as JsParam).start && target <= (range as JsParam).end,
+  );
 }
 
 /**
@@ -441,13 +454,11 @@ export function playbackSrcForSeek(streamUrl: JsParam, seekEpoch = 0) {
  * frame (HAVE_CURRENT_DATA and a non-zero video width) may be shown.
  * Outside a seek hold the picture is always presentable.
  */
-export function shouldRevealPlaybackPicture(
-  {
+export function shouldRevealPlaybackPicture({
   holdingSeek = false,
   readyState = 0,
   videoWidth = 0,
-}: JsParam = {},
-) {
+}: JsParam = {}) {
   if (!holdingSeek) return true;
   const ready = Number(readyState);
   const width = Number(videoWidth);
@@ -501,7 +512,7 @@ export function capturePlaybackHoldFrame(video: JsParam) {
 /**
  * Map a keydown key to a theater action.
  * Includes YouTube-style J/K/L, Minecraft-style A/S/D (case-insensitive),
- * ArrowLeft/ArrowRight (±SKIP_SECONDS, same as the −15/+15 buttons), and Space.
+ * ArrowLeft/ArrowRight (±WATCH_SKIP_SECONDS, same as the −10/+10 buttons), and Space.
  * @returns {"toggle"|"skipBack"|"skipForward"|"mute"|"captions"|"fullscreen"|"escape"|null}
  */
 export function theaterKeyAction(key: string) {
@@ -526,21 +537,30 @@ export function isPlayShortcutBlockedTarget(target: JsParam) {
 
 /**
  * Library `/watch` transport keys. Calls the same `skipBy` as the on-screen
- * −15/+15 buttons (ArrowLeft/A/J back, ArrowRight/D/L forward) and the same
+ * −10/+10 buttons (ArrowLeft/A/J back, ArrowRight/D/L forward) and the same
  * toggle as the Pause/Play button (Space/S/K). Does not touch ±30.
  * Scrubber range inputs are blocked so Left/Right keep native slider behavior.
  * Returns true when the event was consumed (including Space key-repeat, which
  * is swallowed so the page does not scroll).
  */
-export function dispatchLibraryPlayKey(event: JsParam, { skipBy, togglePlayback, onFullscreen }: JsParam = {}) {
+export function dispatchLibraryPlayKey(
+  event: JsParam,
+  { skipBy, togglePlayback, onFullscreen, skipSeconds = WATCH_SKIP_SECONDS }: JsParam = {},
+) {
   if (!event || isPlayShortcutBlockedTarget(event.target)) return false;
   const action = theaterKeyAction(event.key);
-  if (action !== "toggle" && action !== "skipBack" && action !== "skipForward" && action !== "fullscreen") return false;
+  if (
+    action !== "toggle" &&
+    action !== "skipBack" &&
+    action !== "skipForward" &&
+    action !== "fullscreen"
+  )
+    return false;
   event.preventDefault?.();
   if (event.repeat && action === "toggle") return true;
   if (action === "toggle") togglePlayback?.();
-  else if (action === "skipBack") skipBy?.(-SKIP_SECONDS);
-  else if (action === "skipForward") skipBy?.(SKIP_SECONDS);
+  else if (action === "skipBack") skipBy?.(-skipSeconds);
+  else if (action === "skipForward") skipBy?.(skipSeconds);
   else onFullscreen?.();
   return true;
 }
@@ -627,7 +647,10 @@ export function isIosSafariUserAgent(userAgent = "", { maxTouchPoints }: JsParam
  * iOS Safari does not fullscreen a div the way desktop does. Use the media
  * element's webkitEnterFullscreen when the UA and the video both support it.
  */
-export function shouldUseWebkitVideoFullscreen(video: JsParam, { userAgent, maxTouchPoints }: JsParam = {}) {
+export function shouldUseWebkitVideoFullscreen(
+  video: JsParam,
+  { userAgent, maxTouchPoints }: JsParam = {},
+) {
   if (!video || typeof video.webkitEnterFullscreen !== "function") return false;
   if (video.webkitSupportsFullscreen === false) return false;
   const ua = userAgent ?? (typeof navigator !== "undefined" ? navigator.userAgent : "");
@@ -653,8 +676,14 @@ function exitWebkitVideoFullscreen(video: JsParam) {
  * last fallback when neither API exists.
  * @returns {"exit"|"enter"|"webkit"|"immersive"|"noop"}
  */
-export function toggleTheaterFullscreen(root: JsParam,
-  { immersiveClass = "theater-player--immersive", video = null, userAgent, maxTouchPoints }: JsParam = {},
+export function toggleTheaterFullscreen(
+  root: JsParam,
+  {
+    immersiveClass = "theater-player--immersive",
+    video = null,
+    userAgent,
+    maxTouchPoints,
+  }: JsParam = {},
 ) {
   if (!root && !video) return "noop";
   const hasDocument = typeof document !== "undefined";
@@ -758,7 +787,11 @@ export function nextEpisodeEndCardAction(next: JsParam, currentRatingKey = "") {
  * Run the end-card Next Episode control.
  * Plays via `navigate(watchPath)` or surfaces `onMessage` when playback cannot start.
  */
-export function runNextEpisodeEndCard(next: JsParam, currentRatingKey = "", { navigate, onMessage }: JsParam = {}) {
+export function runNextEpisodeEndCard(
+  next: JsParam,
+  currentRatingKey = "",
+  { navigate, onMessage }: JsParam = {},
+) {
   const decision = nextEpisodeEndCardAction(next, currentRatingKey);
   if (decision.action === "play") {
     if (typeof navigate === "function") navigate(decision.path);
@@ -778,4 +811,59 @@ export const EXPLORE_PATH = "/explore";
 export function runEndCardBackToExplore({ navigate }: JsParam = {}) {
   if (typeof navigate === "function") navigate(EXPLORE_PATH);
   return { action: "explore", path: EXPLORE_PATH };
+}
+
+/**
+ * Title length for the scrubber. The session's `duration_ms` (the library's
+ * runtime) wins: an engine/Plex HLS EVENT playlist reports only what has been
+ * produced so far, so `video.duration` grows during playback. Without a known
+ * runtime, take the media duration (plus the seek origin) but never shrink.
+ */
+export function stableDurationMs({
+  knownMs = 0,
+  mediaDurationSec = Number.NaN,
+  originMs = 0,
+  currentMs = 0,
+}: JsParam = {}) {
+  const known = Number(knownMs) || 0;
+  if (known > 0) return known;
+  const media = Number(mediaDurationSec);
+  if (!Number.isFinite(media) || media <= 0) return Number(currentMs) || 0;
+  const fromMedia = Math.round(media * 1000) + Math.max(0, Number(originMs) || 0);
+  return Math.max(Number(currentMs) || 0, fromMedia);
+}
+
+/**
+ * Whether an engine seek target lies outside the currently encoded HLS playlist
+ * window and must restart ffmpeg at the requested offset (`-ss`) instead of
+ * clamping to the growing EVENT edge.
+ */
+export function engineSeekNeedsRestart({
+  targetSec = 0,
+  originSec = 0,
+  mediaDurationSec = Number.NaN,
+  titleDurationSec = 0,
+  plan = "remux",
+  edgeMarginSec = 2,
+}: {
+  targetSec?: number;
+  originSec?: number;
+  mediaDurationSec?: number;
+  titleDurationSec?: number;
+  plan?: string;
+  edgeMarginSec?: number;
+} = {}): boolean {
+  if (String(plan || "").toLowerCase() === "direct") return false;
+  const target = Number(targetSec);
+  const origin = Math.max(0, Number(originSec) || 0);
+  if (!Number.isFinite(target) || target < 0) return false;
+  if (origin > 0 && target < origin) return true;
+  const media = Number(mediaDurationSec);
+  const title = Number(titleDurationSec);
+  if (!Number.isFinite(media) || media <= 0) return false;
+  const encodedEnd = origin + media;
+  if (Number.isFinite(title) && title > encodedEnd + 5 && target > encodedEnd - edgeMarginSec) {
+    return true;
+  }
+  return false;
 }

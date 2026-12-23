@@ -1,0 +1,15 @@
+PROJECTIONIST
+
+A WHISPER FROM ADA
+“You have to see this one.”
+Ada thought you'd like this.
+
+Sample Film One (1999)
+Film · 1h 40m
+A short synopsis for Sample Film One.
+Play in Projectionist: https://projectionist-sample/watch/1999
+
+You are getting this because a member of your household sent it to you.
+Open Projectionist: https://projectionist-sample/
+Email settings: https://projectionist-sample/settings/notifications
+Unsubscribe: https://projectionist-sample/api/mail/unsubscribe/sample-token

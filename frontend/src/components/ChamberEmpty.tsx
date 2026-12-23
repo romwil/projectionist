@@ -10,7 +10,7 @@ type ChamberEmptyProps = {
 };
 
 /**
- * Shared empty-state grammar: Fraunces headline, DM Sans body, optional amber CTA.
+ * Shared empty-state grammar: display headline, UI body, optional tungsten CTA.
  * Matches `/live` and Explore empty-block rhythm for Inbox / My Journey / peers.
  */
 export default function ChamberEmpty({

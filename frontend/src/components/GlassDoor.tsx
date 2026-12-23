@@ -1,3 +1,5 @@
+import BrandProjector from "./BrandProjector";
+
 type GlassDoorProps = {
   eyebrow?: React.ReactNode;
   title?: any;
@@ -28,6 +30,7 @@ export default function GlassDoor({
         <div className="glass-door-wash" />
       </div>
       <main id="main" tabIndex={-1} className="glass-door-card">
+        <BrandProjector />
         <p className="eyebrow glass-door-eyebrow">{eyebrow}</p>
         {title ? <h1 className="glass-door-title">{title}</h1> : null}
         {lede ? <p className="login-lede glass-door-lede">{lede}</p> : null}

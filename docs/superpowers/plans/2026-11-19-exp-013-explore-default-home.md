@@ -10,7 +10,7 @@
 
 ## Global Constraints
 
-- No version bump, Hub publish, or Automat rollout.
+- No version bump, Hub publish, or the maintainer host rollout.
 - Do not touch Live / PRD-007 frozen surfaces.
 - Do not commit `docs/reviews/` or `.cursor/review/`.
 - Docs meet `docs/DOCS_STYLE.md`.

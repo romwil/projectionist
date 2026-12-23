@@ -32,7 +32,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from curatorx.library.db import DEFAULT_LENS_ID, Database
+from projectionist.library.db import DEFAULT_LENS_ID, Database
 
 
 class TestLibraryCountsValues(unittest.TestCase):
@@ -123,7 +123,7 @@ pytest tests/ -v
 Run with coverage:
 
 ```bash
-pytest tests/ --cov=curatorx --cov-report=term-missing
+pytest tests/ --cov=projectionist --cov-report=term-missing
 ```
 
 Run a specific test file:
@@ -140,6 +140,20 @@ pytest tests/test_db_query_validation.py::TestTelemetrySummary::test_counts_grou
 ```
 
 Coverage is configured in `pyproject.toml` and runs automatically with `pytest`. The release / CI floor is **74%** (`--cov-fail-under=74` in local addopts and `.github/workflows/ci.yml`).
+
+## Screenshot baseline (UI redo)
+
+Every screen in the UI redo inventory, at 1440×900, 1194×834 and 390×844, in Lights Down and Lights Up. Maintainer-only, stored privately: the images are not in this repo. `VISUAL_BASELINE_DIR` points at them (default `../projectionist-program/visual/baseline`). See [docs/TESTING.md](docs/TESTING.md#screenshot-baseline-maintainer-only) and `e2e/visual/README.md`.
+
+```bash
+npm run test:visual
+```
+
+After an intended visual change, refresh the images and commit them in the private store:
+
+```bash
+npm run test:visual:update
+```
 
 ## Security / penetration tests
 
@@ -159,7 +173,7 @@ See [docs/security/pentests/README.md](docs/security/pentests/README.md). Focuse
 
 ## Adding Tests for New Tools
 
-Every new `_tool_*` method in `curatorx/agent/tools.py` must have a corresponding value-based test before merging:
+Every new `_tool_*` method in `projectionist/agent/tools/` must have a corresponding value-based test before merging:
 
 1. **Create a test class** named `Test<ToolName>Values` in the appropriate test file.
 2. **Seed known data** — don't rely on fixtures that hide what's in the database.

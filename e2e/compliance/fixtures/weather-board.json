@@ -1,0 +1,600 @@
+{
+ "enabled": true,
+ "place": "[Your town]",
+ "latitude": 45.0,
+ "longitude": -100.0,
+ "location_source": "household",
+ "household_place": "[Your town]",
+ "country": "",
+ "is_us": true,
+ "error": "",
+ "boards": {
+  "current": {
+   "temp": 58,
+   "feels_like": 55,
+   "code": 1,
+   "sky": "Mostly sunny",
+   "is_day": true,
+   "wind": 12,
+   "wind_dir": "NW",
+   "gusts": 21,
+   "humidity": 48,
+   "dew_point": 39,
+   "pressure_inhg": 30.12,
+   "pressure_trend": "rising",
+   "visibility_mi": 10.0,
+   "time": "2026-11-20T15:42"
+  },
+  "hourly": [
+   {
+    "time": "2026-11-20T16:00",
+    "label": "4 PM",
+    "temp": 58,
+    "precip": 0,
+    "code": 1,
+    "sky": "Mostly sunny"
+   },
+   {
+    "time": "2026-11-20T17:00",
+    "label": "5 PM",
+    "temp": 60,
+    "precip": 0,
+    "code": 1,
+    "sky": "Mostly sunny"
+   },
+   {
+    "time": "2026-11-20T18:00",
+    "label": "6 PM",
+    "temp": 61,
+    "precip": 0,
+    "code": 1,
+    "sky": "Mostly sunny"
+   },
+   {
+    "time": "2026-11-20T19:00",
+    "label": "7 PM",
+    "temp": 60,
+    "precip": 5,
+    "code": 1,
+    "sky": "Mostly sunny"
+   },
+   {
+    "time": "2026-11-20T20:00",
+    "label": "8 PM",
+    "temp": 57,
+    "precip": 10,
+    "code": 1,
+    "sky": "Mostly sunny"
+   },
+   {
+    "time": "2026-11-20T21:00",
+    "label": "9 PM",
+    "temp": 54,
+    "precip": 20,
+    "code": 1,
+    "sky": "Mostly sunny"
+   },
+   {
+    "time": "2026-11-20T22:00",
+    "label": "10 PM",
+    "temp": 52,
+    "precip": 30,
+    "code": 1,
+    "sky": "Mostly sunny"
+   },
+   {
+    "time": "2026-11-20T23:00",
+    "label": "11 PM",
+    "temp": 50,
+    "precip": 40,
+    "code": 1,
+    "sky": "Mostly sunny"
+   },
+   {
+    "time": "2026-11-21T00:00",
+    "label": "12 AM",
+    "temp": 49,
+    "precip": 35,
+    "code": 1,
+    "sky": "Mostly sunny"
+   },
+   {
+    "time": "2026-11-21T01:00",
+    "label": "1 AM",
+    "temp": 48,
+    "precip": 20,
+    "code": 1,
+    "sky": "Mostly sunny"
+   },
+   {
+    "time": "2026-11-21T02:00",
+    "label": "2 AM",
+    "temp": 47,
+    "precip": 10,
+    "code": 1,
+    "sky": "Mostly sunny"
+   },
+   {
+    "time": "2026-11-21T03:00",
+    "label": "3 AM",
+    "temp": 46,
+    "precip": 5,
+    "code": 1,
+    "sky": "Mostly sunny"
+   }
+  ],
+  "five_day": [
+   {
+    "date": "2026-11-20",
+    "weekday": "FRI",
+    "weekday_name": "Friday",
+    "high": 61,
+    "low": 44,
+    "precip": 10,
+    "code": 1,
+    "sky": "Mostly sunny",
+    "sunrise": "2026-11-20T06:52",
+    "sunset": "2026-11-20T16:41"
+   },
+   {
+    "date": "2026-11-21",
+    "weekday": "SAT",
+    "weekday_name": "Saturday",
+    "high": 55,
+    "low": 41,
+    "precip": 60,
+    "code": 1,
+    "sky": "Mostly sunny",
+    "sunrise": "2026-11-21T06:52",
+    "sunset": "2026-11-21T16:41"
+   },
+   {
+    "date": "2026-11-22",
+    "weekday": "SUN",
+    "weekday_name": "Sunday",
+    "high": 49,
+    "low": 38,
+    "precip": 80,
+    "code": 1,
+    "sky": "Mostly sunny",
+    "sunrise": "2026-11-22T06:52",
+    "sunset": "2026-11-22T16:41"
+   },
+   {
+    "date": "2026-11-23",
+    "weekday": "MON",
+    "weekday_name": "Monday",
+    "high": 52,
+    "low": 35,
+    "precip": 20,
+    "code": 1,
+    "sky": "Mostly sunny",
+    "sunrise": "2026-11-23T06:52",
+    "sunset": "2026-11-23T16:41"
+   },
+   {
+    "date": "2026-11-24",
+    "weekday": "TUE",
+    "weekday_name": "Tuesday",
+    "high": 63,
+    "low": 40,
+    "precip": 0,
+    "code": 1,
+    "sky": "Mostly sunny",
+    "sunrise": "2026-11-24T06:52",
+    "sunset": "2026-11-24T16:41"
+   }
+  ],
+  "overview": {
+   "text": "A bright afternoon, clouds by evening, a clear cold night.",
+   "days": [
+    {
+     "date": "2026-11-20",
+     "weekday": "FRI",
+     "weekday_name": "Friday",
+     "high": 61,
+     "low": 44,
+     "precip": 10,
+     "code": 1,
+     "sky": "Mostly sunny",
+     "sunrise": "2026-11-20T06:52",
+     "sunset": "2026-11-20T16:41"
+    },
+    {
+     "date": "2026-11-21",
+     "weekday": "SAT",
+     "weekday_name": "Saturday",
+     "high": 55,
+     "low": 41,
+     "precip": 60,
+     "code": 1,
+     "sky": "Mostly sunny",
+     "sunrise": "2026-11-21T06:52",
+     "sunset": "2026-11-21T16:41"
+    }
+   ]
+  },
+  "almanac": {
+   "day_length_min": 589,
+   "day_length_change_s": -120,
+   "sunrise": "6:52 AM",
+   "sunset": "4:41 PM",
+   "moon": {
+    "name": "Waning crescent",
+    "age_days": 25.5,
+    "illumination": 12
+   },
+   "record_high": {
+    "value": 74,
+    "year": "[year]"
+   },
+   "record_low": {
+    "value": 12,
+    "year": "[year]"
+   },
+   "today_label": "[N]° above the [N]-year normal",
+   "trivia": "[The server's trivia line for this place and date, from its own archive]",
+   "archive_years": 30
+  },
+  "alerts": {
+   "supported": true,
+   "items": [
+    {
+     "id": "a1",
+     "event": "Winter Storm Warning",
+     "severity": "Severe",
+     "area": "[Your county]",
+     "area_short": "[Your county]",
+     "onset_label": "2:14 PM",
+     "ends_label": "6:00 AM Thursday",
+     "description": "* WHAT...Heavy snow, 6 to 10 inches, heaviest after midnight. Travel will be very difficult.\n\n* WHERE...[Your county].",
+     "instruction": "",
+     "sender": "the National Weather Service",
+     "is_warning": true
+    },
+    {
+     "id": "a2",
+     "event": "Wind Advisory",
+     "severity": "Moderate",
+     "area_short": "[Your county]",
+     "ends_label": "9 PM",
+     "description": "Gusts to 45 mph on the ridges.",
+     "is_warning": false
+    },
+    {
+     "id": "a3",
+     "event": "Special Weather Statement",
+     "severity": "Minor",
+     "area_short": "[Your county]",
+     "ends_label": "Friday",
+     "description": "Icy spots on untreated roads.",
+     "is_warning": false
+    }
+   ]
+  },
+  "radar": {
+   "source": "[Radar source]",
+   "marker": {
+    "x": 0.4911,
+    "y": 0.4472
+   },
+   "frames": [
+    {
+     "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==#0",
+     "time": "2026-11-20T14:12:00"
+    },
+    {
+     "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==#1",
+     "time": "2026-11-20T14:30:00"
+    },
+    {
+     "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==#2",
+     "time": "2026-11-20T14:47:00"
+    },
+    {
+     "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==#3",
+     "time": "2026-11-20T15:05:00"
+    },
+    {
+     "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==#4",
+     "time": "2026-11-20T15:22:00"
+    },
+    {
+     "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==#5",
+     "time": "2026-11-20T15:40:00"
+    }
+   ]
+  },
+  "regional": [
+   {
+    "name": "[North town]",
+    "region": "",
+    "latitude": 45.6,
+    "longitude": -100.6,
+    "temp": 54,
+    "sky": "Cloudy",
+    "code": 3
+   },
+   {
+    "name": "[East city]",
+    "region": "",
+    "latitude": 45.4,
+    "longitude": -99.0,
+    "temp": 51,
+    "sky": "Rain",
+    "code": 61
+   },
+   {
+    "name": "[Coast]",
+    "region": "",
+    "latitude": 44.6,
+    "longitude": -98.8,
+    "temp": 56,
+    "sky": "Sunny",
+    "code": 0
+   },
+   {
+    "name": "[South town]",
+    "region": "",
+    "latitude": 44.4,
+    "longitude": -100.2,
+    "temp": 60,
+    "sky": "Sunny",
+    "code": 0
+   }
+  ],
+  "satellite": {
+   "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==#0",
+   "time": "2026-11-20T20:30:00Z",
+   "source": "NOAA GOES-East GeoColor"
+  },
+  "webcams": [
+   {
+    "title": "[Downtown]",
+    "city": "",
+    "time": "2026-11-20T15:40:00",
+    "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==#0"
+   },
+   {
+    "title": "[The lake]",
+    "city": "",
+    "time": "2026-11-20T15:40:00",
+    "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==#0"
+   },
+   {
+    "title": "[Ridge road]",
+    "city": "",
+    "time": "2026-11-20T15:40:00",
+    "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==#0"
+   },
+   {
+    "title": "[Airport]",
+    "city": "",
+    "time": "2026-11-20T15:40:00",
+    "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==#0"
+   }
+  ],
+  "seasonal": {
+   "uv_index": 4,
+   "uv_label": "moderate",
+   "aqi": 32,
+   "aqi_label": "good",
+   "frost": {
+    "last_spring": "Apr 28",
+    "first_fall": "Oct 2"
+   },
+   "next_season": {
+    "name": "winter",
+    "days": 31
+   }
+  }
+ },
+ "segments": [
+  {
+   "id": "current",
+   "label": "Right now"
+  },
+  {
+   "id": "hourly",
+   "label": "Next 12 hours"
+  },
+  {
+   "id": "five_day",
+   "label": "5-day outlook"
+  },
+  {
+   "id": "almanac",
+   "label": "Almanac"
+  },
+  {
+   "id": "headlines",
+   "label": "Headlines"
+  },
+  {
+   "id": "radar",
+   "label": "Radar"
+  },
+  {
+   "id": "overview",
+   "label": "The day ahead"
+  },
+  {
+   "id": "alerts",
+   "label": "Weather alerts"
+  },
+  {
+   "id": "regional",
+   "label": "Around the region"
+  },
+  {
+   "id": "satellite",
+   "label": "Satellite"
+  },
+  {
+   "id": "webcams",
+   "label": "Webcams"
+  },
+  {
+   "id": "seasonal",
+   "label": "The season"
+  }
+ ],
+ "local_on_the_8s": [],
+ "scripts": {
+  "radar": [
+   {
+    "text": "Rain to the east, moving away.",
+    "source": "template",
+    "audio_url": null
+   }
+  ],
+  "regional": [
+   {
+    "text": "Mild everywhere, rain only out east. More text.",
+    "source": "template",
+    "audio_url": null
+   }
+  ],
+  "satellite": [
+   {
+    "text": "The storm is still well offshore.",
+    "source": "template",
+    "audio_url": null
+   }
+  ],
+  "webcams": [
+   {
+    "text": "Grey skies downtown, sun breaking over the lake.",
+    "source": "template",
+    "audio_url": null
+   }
+  ]
+ },
+ "scripts_version": 1,
+ "chyron": [
+  {
+   "group": "NOW",
+   "text": "Sample data"
+  },
+  {
+   "group": "NOW",
+   "text": "NW wind easing after sunset"
+  },
+  {
+   "group": "HOURLY",
+   "text": "Pressure rising"
+  },
+  {
+   "group": "5-DAY",
+   "text": "Clear tonight, low 44°"
+  }
+ ],
+ "chyron_summary": "Sample data.",
+ "headlines": {
+  "status": "ready",
+  "enabled": true,
+  "local_source": "search",
+  "failed": [],
+  "scopes": [
+   {
+    "scope": "local",
+    "label": "[Your town]",
+    "available": true,
+    "items": [
+     {
+      "title": "[Headline as published — up to two lines]",
+      "source": "[Source]",
+      "age": "12 min ago"
+     },
+     {
+      "title": "[Headline as published — up to two lines]",
+      "source": "[Source]",
+      "age": "48 min ago"
+     },
+     {
+      "title": "[Headline as published — up to two lines]",
+      "source": "[Source]",
+      "age": "1 h ago"
+     },
+     {
+      "title": "[Headline as published — up to two lines]",
+      "source": "[Source]",
+      "age": "2 h ago"
+     }
+    ]
+   },
+   {
+    "scope": "national",
+    "label": "[Your country]",
+    "available": true,
+    "items": [
+     {
+      "title": "[Headline as published — up to two lines]",
+      "source": "[Source]",
+      "age": "12 min ago"
+     },
+     {
+      "title": "[Headline as published — up to two lines]",
+      "source": "[Source]",
+      "age": "48 min ago"
+     },
+     {
+      "title": "[Headline as published — up to two lines]",
+      "source": "[Source]",
+      "age": "1 h ago"
+     },
+     {
+      "title": "[Headline as published — up to two lines]",
+      "source": "[Source]",
+      "age": "2 h ago"
+     }
+    ]
+   },
+   {
+    "scope": "world",
+    "label": "World",
+    "available": true,
+    "items": [
+     {
+      "title": "[Headline as published — up to two lines]",
+      "source": "[Source]",
+      "age": "12 min ago"
+     },
+     {
+      "title": "[Headline as published — up to two lines]",
+      "source": "[Source]",
+      "age": "48 min ago"
+     },
+     {
+      "title": "[Headline as published — up to two lines]",
+      "source": "[Source]",
+      "age": "1 h ago"
+     },
+     {
+      "title": "[Headline as published — up to two lines]",
+      "source": "[Source]",
+      "age": "2 h ago"
+     }
+    ]
+   }
+  ]
+ },
+ "music": {
+  "tracks": [],
+  "note": "No soundtrack."
+ },
+ "muzak": null,
+ "muzak_note": "No soundtrack.",
+ "narration": {
+  "enabled": false,
+  "ready": false
+ },
+ "egress": [
+  {
+   "host": "api.open-meteo.com",
+   "purpose": "forecast"
+  }
+ ],
+ "preroll_root_found": false,
+ "intro_preroll": null
+}

@@ -7,7 +7,6 @@ import {
   getLiveChannelsLifecycleStatus,
   getLiveChannelsPublishStatus,
   getLiveChannelsStatus,
-  getLiveChannelsTunarrLogs,
   postLiveChannelsContinuityRepair,
   postLiveChannelsLifecycle,
 } from "../api/client";
@@ -74,9 +73,6 @@ export default function useLiveChannelsAdmin({
   /** Per-card success/error for Live Channels (not the page-bottom banner). */
   const [liveBlockFeedback, setLiveBlockFeedback] = useState<Record<string, JsParam>>({});
   const [selectedStarters, setSelectedStarters] = useState<Record<string, JsParam>>({});
-  const [tunarrLogsOpen, setTunarrLogsOpen] = useState(false);
-  const [tunarrLogs, setTunarrLogs] = useState<JsParam>(null);
-  const [tunarrLogsBusy, setTunarrLogsBusy] = useState(false);
   const [liveChannelsTab, setLiveChannelsTab] = useState<string | null>(null); // null = auto by launch state
   const [collectionFilter, setCollectionFilter] = useState("");
   const enginePollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -102,7 +98,7 @@ export default function useLiveChannelsAdmin({
       liveCraft.media_scope,
     ],
   );
-  const fillerBinds = settings?.tunarr?.filler_binds || [];
+  const fillerBinds = settings?.live?.filler_binds || [];
   useEffect(() => {
     if (!settings?.features?.live_channels_enabled) {
       setLiveChannelsStatus(null);
@@ -261,22 +257,6 @@ export default function useLiveChannelsAdmin({
     }
   }
 
-  async function refreshTunarrLogs() {
-    setTunarrLogsBusy(true);
-    try {
-      const payload = await getLiveChannelsTunarrLogs(200);
-      setTunarrLogs(payload);
-    } catch (error) {
-      setTunarrLogs({
-        ok: false,
-        text: "",
-        source: "",
-        message: (error as ApiError).message || "Could not load broadcast engine logs.",
-      });
-    } finally {
-      setTunarrLogsBusy(false);
-    }
-  }
   async function handleLiveChannelsEnabled(enabled: boolean) {
     if (
       !enabled &&
@@ -931,10 +911,6 @@ export default function useLiveChannelsAdmin({
     setLiveStarters,
     selectedStarters,
     setSelectedStarters,
-    tunarrLogsOpen,
-    setTunarrLogsOpen,
-    tunarrLogs,
-    tunarrLogsBusy,
     liveChannelsTab,
     setLiveChannelsTab,
     stationSettingsOpen,
@@ -952,7 +928,6 @@ export default function useLiveChannelsAdmin({
     startBroadcastEngine,
     runContinuityJob,
     runPublishJob,
-    refreshTunarrLogs,
     formatPublishFeedback,
     setActionFeedback,
     clearActionFeedback,

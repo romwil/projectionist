@@ -30,8 +30,8 @@ describe("householdPlaybackRedirect", () => {
     );
   });
 
-  it("sends retired playback routes to the admin section", () => {
-    assert.equal(householdPlaybackRedirect("/settings/playback", ""), "/admin/playback");
+  it("sends retired profile playback routes to the admin section", () => {
+    assert.equal(householdPlaybackRedirect("/settings/playback", ""), null);
     assert.equal(
       householdPlaybackRedirect("/settings/profile/playback", "#ignored"),
       "/admin/playback",

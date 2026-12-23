@@ -101,6 +101,11 @@
   },
   {
     "method": "GET",
+    "path": "/api/live/sources",
+    "file": "get-api-live-sources.json"
+  },
+  {
+    "method": "GET",
     "path": "/api/live/weather",
     "file": "get-api-live-weather.json"
   },
@@ -113,6 +118,21 @@
     "method": "GET",
     "path": "/api/live/weather/image/{image_id}",
     "file": "get-api-live-weather-image-image_id.json"
+  },
+  {
+    "method": "GET",
+    "path": "/api/playback/sessions/{session_id}",
+    "file": "get-api-playback-sessions-session_id.json"
+  },
+  {
+    "method": "GET",
+    "path": "/api/playback/sessions/{session_id}/stats",
+    "file": "get-api-playback-sessions-session_id-stats.json"
+  },
+  {
+    "method": "GET",
+    "path": "/api/playback/sessions/{session_id}/{token}/{asset_path:path}",
+    "file": "get-api-playback-sessions-session_id-token-asset_path-path.json"
   },
   {
     "method": "GET",
@@ -216,8 +236,18 @@
   },
   {
     "method": "POST",
+    "path": "/api/library/playback/{session_id}/audio",
+    "file": "post-api-library-playback-session_id-audio.json"
+  },
+  {
+    "method": "POST",
     "path": "/api/library/playback/{session_id}/progress",
     "file": "post-api-library-playback-session_id-progress.json"
+  },
+  {
+    "method": "POST",
+    "path": "/api/library/playback/{session_id}/quality",
+    "file": "post-api-library-playback-session_id-quality.json"
   },
   {
     "method": "POST",
@@ -238,6 +268,66 @@
     "method": "POST",
     "path": "/api/live-channels/tune",
     "file": "post-api-live-channels-tune.json"
+  },
+  {
+    "method": "POST",
+    "path": "/api/live-ota/streams/{stream_id}/leave",
+    "file": "post-api-live-ota-streams-stream_id-leave.json"
+  },
+  {
+    "method": "POST",
+    "path": "/api/playback/events",
+    "file": "post-api-playback-events.json"
+  },
+  {
+    "method": "POST",
+    "path": "/api/playback/sessions",
+    "file": "post-api-playback-sessions.json"
+  },
+  {
+    "method": "POST",
+    "path": "/api/playback/sessions/{session_id}/audio",
+    "file": "post-api-playback-sessions-session_id-audio.json"
+  },
+  {
+    "method": "POST",
+    "path": "/api/playback/sessions/{session_id}/failed",
+    "file": "post-api-playback-sessions-session_id-failed.json"
+  },
+  {
+    "method": "POST",
+    "path": "/api/playback/sessions/{session_id}/first-frame",
+    "file": "post-api-playback-sessions-session_id-first-frame.json"
+  },
+  {
+    "method": "POST",
+    "path": "/api/playback/sessions/{session_id}/ping",
+    "file": "post-api-playback-sessions-session_id-ping.json"
+  },
+  {
+    "method": "POST",
+    "path": "/api/playback/sessions/{session_id}/progress",
+    "file": "post-api-playback-sessions-session_id-progress.json"
+  },
+  {
+    "method": "POST",
+    "path": "/api/playback/sessions/{session_id}/quality",
+    "file": "post-api-playback-sessions-session_id-quality.json"
+  },
+  {
+    "method": "POST",
+    "path": "/api/playback/sessions/{session_id}/seek",
+    "file": "post-api-playback-sessions-session_id-seek.json"
+  },
+  {
+    "method": "POST",
+    "path": "/api/playback/sessions/{session_id}/stop",
+    "file": "post-api-playback-sessions-session_id-stop.json"
+  },
+  {
+    "method": "POST",
+    "path": "/api/playback/sessions/{session_id}/subtitles",
+    "file": "post-api-playback-sessions-session_id-subtitles.json"
   },
   {
     "method": "POST",

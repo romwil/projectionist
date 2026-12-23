@@ -4,11 +4,17 @@ Provides fixtures and helpers that eliminate copy-pasted setup across test files
 """
 
 import json
+import os
 import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional
 
 import pytest
+
+# Never read the developer's real .env during tests. Importing projectionist.web.app
+# loads .env unless this is set, and a module-level import at collection time would
+# put real host secrets (Plex token, provider keys) into os.environ for the whole run.
+os.environ["PROJECTIONIST_SKIP_DOTENV"] = "1"
 
 # CI (Linux GH runners) can fail unittest teardown with
 # `OSError: [Errno 39] Directory not empty` when SQLite/WAL or a leftover
@@ -214,6 +220,12 @@ async def execute_tool(
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
+
+
+@pytest.fixture(autouse=True)
+def _skip_dotenv():
+    """Many tearDowns pop the skip flag; set it again before every test."""
+    os.environ["PROJECTIONIST_SKIP_DOTENV"] = "1"
 
 
 @pytest.fixture(autouse=True)

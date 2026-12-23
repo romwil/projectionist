@@ -9,7 +9,7 @@ const css = readFileSync(cssPath, "utf8");
 const marker = "/*\n * lights-up-live-surfaces";
 const lightsUp = css.slice(css.indexOf(marker));
 
-const DARK_CHAMBER = /#07080c|#050608|#100e0c|#f4efe4|#ffb800|rgba\(\s*8\s*,\s*9\s*,\s*14|rgba\(\s*28\s*,\s*32\s*,\s*41|rgba\(\s*16\s*,\s*18\s*,\s*24|rgba\(\s*40\s*,\s*34\s*,\s*20|rgba\(\s*230\s*,\s*226\s*,\s*214/;
+const DARK_CHAMBER = /#07080c|#050608|#100e0c|#f4efe4|#ff6b3d|rgba\(\s*8\s*,\s*9\s*,\s*14|rgba\(\s*28\s*,\s*32\s*,\s*41|rgba\(\s*16\s*,\s*18\s*,\s*24|rgba\(\s*40\s*,\s*34\s*,\s*20|rgba\(\s*230\s*,\s*226\s*,\s*214/;
 
 function ruleBody(source, selector) {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -80,32 +80,8 @@ html[data-theme="lights-up"] .live-guide-cell.is-focused`,
     assert.doesNotMatch(card, /rgba\(\s*16\s*,\s*18\s*,\s*24/);
   });
 
-  it("paints the weather board, ticker, and corner controls with theme tokens", () => {
-    const board = ruleBody(lightsUp, `html[data-theme="lights-up"] .weather-channel`);
-    assert.match(board, /--wx-ink:\s*var\(--text\)/);
-    assert.match(board, /--wx-amber:\s*var\(--accent-2\)/);
-    assert.match(board, /--wx-dim:\s*var\(--muted\)/);
-    assert.match(board, /background:\s*var\(--bg\)/);
-    assert.match(board, /color:\s*var\(--text\)/);
-    assert.doesNotMatch(board, /#100e0c|#f4efe4|#ffb800/);
-
-    const sky = ruleBody(
-      lightsUp,
-      `html[data-theme="lights-up"] .weather-channel .weather-channel-sky`,
-    );
-    assert.match(sky, /var\(--bg\)/);
-    assert.match(sky, /var\(--workspace-wash-a\)/);
-    assert.doesNotMatch(sky, /#100e0c|#0a0908|#14110d/);
-
-    const frames = ruleBody(lightsUp, `html[data-theme="lights-up"] .weather-channel .ghost`);
-    assert.match(frames, /background:\s*var\(--surface-raised\)/);
-    assert.match(frames, /border-color:\s*var\(--border\)/);
-    assert.match(frames, /color:\s*var\(--text\)/);
-
-    const ticker = ruleBody(lightsUp, `html[data-theme="lights-up"] .weather-channel-ticker`);
-    assert.match(ticker, /background:\s*var\(--surface-2\)/);
-    assert.match(ticker, /color:\s*var\(--text\)/);
-    assert.match(ticker, /border-color:\s*var\(--border\)/);
+  it("leaves the Weather Channel on its board palette in both themes (design/specs/weather.md)", () => {
+    assert.doesNotMatch(lightsUp.replace(/:has\([^)]*\)/g, ""), /\.weather-(?!place-picker|narration)/);
   });
 
   it("paints Lights Down Live from 01-tokens, not a second chamber hex palette", () => {
@@ -113,12 +89,13 @@ html[data-theme="lights-up"] .live-guide-cell.is-focused`,
     assert.match(ruleBody(before, "\n.live-page"), /var\(--live-bg\)/);
     assert.match(ruleBody(before, "\n.live-page"), /var\(--workspace-wash-b\)/);
     assert.doesNotMatch(ruleBody(before, "\n.live-page"), /#07080c|#12151c|#050608/);
-    assert.match(ruleBody(before, ".live-guide-rail"), /var\(--workspace-base\)/);
-    assert.match(ruleBody(before, ".live-guide-cell"), /var\(--surface-raised\)/);
+    // The guide grid (design/specs/live-guide.md) lives in 19-live-guide.css, on tokens.
+    const guideCss = readFileSync(join(dirname(cssPath), "19-live-guide.css"), "utf8");
+    assert.match(ruleBody(guideCss, "\n.live-guide-rail"), /var\(--surface\)/);
+    assert.match(ruleBody(guideCss, "\n.live-guide-cell"), /var\(--surface\)/);
+    assert.doesNotMatch(guideCss, /#[0-9a-f]{3,8}\b/i);
     assert.match(ruleBody(before, ".live-program-hover"), /var\(--surface\)/);
-    assert.match(ruleBody(before, ".weather-channel"), /--wx-ink:\s*var\(--ink-on-media\)/);
-    assert.match(ruleBody(before, ".weather-channel"), /--wx-amber:\s*var\(--accent\)/);
-    assert.doesNotMatch(css, /#07080c|#100e0c|#f4efe4|#ffb800|#050608/);
+    assert.doesNotMatch(css, /#07080c|#100e0c|#f4efe4|#ff6b3d|#050608/);
     assert.doesNotMatch(before, /html\[data-theme="lights-up"\]/);
   });
 });

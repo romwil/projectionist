@@ -14,6 +14,22 @@ export type JsParam = any;
 
 export type MediaType = "movie" | "show" | "episode" | "collection" | "tv" | string;
 
+export type PlaybackAudioTrack = {
+  id: string;
+  index?: number;
+  language?: string;
+  language_code?: string;
+  channels?: number;
+  channel_layout?: string;
+  codec?: string;
+  title?: string;
+  default?: boolean;
+  selected?: boolean;
+  needs_transcode?: boolean;
+  status?: string;
+  ready?: boolean;
+};
+
 /** Named-bridge poster why-line (XC-01). Pipeline labels are not this. */
 export type RecommendationExplanation = JsonObject & {
   kind?: string;
@@ -62,10 +78,25 @@ export type LibraryItem = JsonObject & {
   episode?: number | null;
 };
 
+export type ChatActionTarget = {
+  type?: string;
+  id?: string;
+  label?: string;
+  url?: string;
+};
+
+export type ChatActionResult = {
+  type: string;
+  status?: "ok" | "error" | string;
+  label?: string;
+  target?: ChatActionTarget;
+};
+
 export type ChatBlock = JsonObject & {
   type?: string;
   content?: string;
   items?: LibraryItem[];
+  action?: ChatActionResult;
 };
 
 export type ChatMessage = JsonObject & {
@@ -73,18 +104,24 @@ export type ChatMessage = JsonObject & {
   role?: string;
   content?: string;
   blocks?: ChatBlock[];
+  actions?: ChatActionResult[];
+  action?: ChatActionResult;
+  created_at?: string | number;
   session_id?: string;
 };
 
 export type ChatThread = JsonObject & {
-  id?: string;
+  id: string;
+  session_id: string;
   title?: string;
   thread_title?: string;
+  preview?: string;
+  message_count?: number;
+  created_at?: string | number;
   updated_at?: string | number;
   persona_id?: string;
   context_label?: string;
   context_hash?: string;
-  session_id?: string;
 };
 
 export type Persona = JsonObject & {
@@ -99,12 +136,60 @@ export type ChatContext = JsonObject & {
   inferred_label?: string;
 };
 
+export type ChatPageContextType = "title" | "person" | "channel" | "episode" | "page";
+
+export type ChatPageContext = {
+  type: ChatPageContextType;
+  id: string;
+  title?: string;
+  position_s?: number;
+};
+
+export type PlaybackQualityId = "original" | "1080p" | "720p" | "480p";
+
+export type PlaybackQualityStep = {
+  id: PlaybackQualityId | string;
+  label: string;
+  short_label: string;
+  height?: number | null;
+  bitrate_kbps?: number | null;
+  resolution?: string | null;
+};
+
+export type PlaybackQualityMetadata = {
+  current: string;
+  source_summary: string;
+  delivery: "remux" | "direct" | "transcode" | string;
+  summary: string;
+  available: PlaybackQualityStep[];
+};
+
+export type PlaybackSubtitlePosition = "bottom" | "top";
+export type PlaybackSubtitleSize = "small" | "medium" | "large";
+export type PlaybackDefaultQuality = "auto" | "original" | "2160p" | "1080p" | "720p" | "480p";
+export type AutoplayCountdownSeconds = 5 | 8 | 15;
+
+export type PlaybackPrefs = {
+  subtitles_default: boolean;
+  subtitle_language: string;
+  subtitle_position: PlaybackSubtitlePosition;
+  subtitle_size: PlaybackSubtitleSize;
+  audio_language: string;
+  autoplay_next: boolean;
+  autoplay_countdown_s: AutoplayCountdownSeconds;
+  still_watching_after: number;
+  default_quality: PlaybackDefaultQuality;
+};
+
+export type PlaybackPrefsPatch = Partial<PlaybackPrefs>;
+
 export type AuthUser = JsonObject & {
   id?: string;
   username?: string;
   role?: string;
   is_youth?: boolean;
   disabled?: boolean;
+  playback?: Partial<PlaybackPrefs>;
 };
 
 export type FeatureFlags = JsonObject & {
@@ -125,6 +210,7 @@ export type Features = JsonObject & {
   features?: FeatureFlags;
   request_path?: string;
   setup_state?: string;
+  setup_reminder?: boolean;
   auth_methods?: string[] | Record<string, unknown>;
   oidc_provider_name?: string;
   household_domain?: string;
@@ -184,4 +270,297 @@ export type ApiError = Error & {
   code?: string;
   conflict?: unknown;
   body?: unknown;
+};
+
+export type NotificationPrefKind =
+  | "curator_note"
+  | "weekly_letter"
+  | "arrival"
+  | "new_in_collection"
+  | "household_message"
+  | "security";
+
+export type NotificationPrefChannel = "app" | "email" | "push";
+
+export type NotificationChannelRow = Record<NotificationPrefChannel, boolean>;
+
+export type NotificationPrefsMatrix = Record<NotificationPrefKind, NotificationChannelRow>;
+
+export type NotificationPrefsResponse = {
+  prefs: NotificationPrefsMatrix;
+  locked: Partial<Record<NotificationPrefKind, NotificationPrefChannel[]>>;
+  channels: {
+    email_configured: boolean;
+    push_configured: boolean;
+  };
+};
+
+export type TestPushResponse = {
+  ok: boolean;
+  status: "sent" | "not_configured" | "unavailable";
+  notified?: number;
+  detail: string;
+};
+
+export type WeeklyLetterPreviewResponse = {
+  empty?: boolean;
+  message?: string;
+  layout?: string;
+  label?: string;
+  subject?: string;
+  preheader?: string;
+  html?: string;
+  text?: string;
+};
+
+export type FirstRunSetupStep = "plex" | "libraries" | "invite" | "done";
+
+export type SetupLibraryRole = "movies" | "tv" | "kids" | "other";
+
+export type FirstRunLibrarySelection = {
+  key: string;
+  title: string;
+  role: SetupLibraryRole;
+  youth_safe?: boolean;
+  item_count?: number | null;
+  path?: string;
+};
+
+export type FirstRunSetupState = {
+  step: FirstRunSetupStep;
+  skipped: FirstRunSetupStep[];
+  completed: boolean;
+  dismissed: boolean;
+  reminder: boolean;
+  already_configured: boolean;
+  steps: {
+    plex: {
+      complete: boolean;
+      required: boolean;
+      skipped: boolean;
+      connected: boolean;
+      verified: boolean;
+      server_url: string;
+    };
+    libraries: {
+      complete: boolean;
+      required: boolean;
+      skipped: boolean;
+      movie_section: string;
+      tv_section: string;
+      kids_section: string;
+      selected: FirstRunLibrarySelection[];
+    };
+    curator: {
+      complete: boolean;
+      required: boolean;
+      skipped: boolean;
+      llm_configured: boolean;
+      llm_provider: string;
+      curator_name: string;
+    };
+    invite: {
+      complete: boolean;
+      required: boolean;
+      skipped: boolean;
+      member_count: number;
+      invite_count: number;
+    };
+    extras: {
+      tmdb_configured: boolean;
+      radarr_configured: boolean;
+      sonarr_configured: boolean;
+    };
+  };
+};
+
+export type FirstRunSetupUpdatePayload = {
+  step?: FirstRunSetupStep;
+  skip?: boolean;
+  complete?: boolean;
+  dismiss_reminder?: boolean;
+  plex_url?: string;
+  plex_token?: string;
+  movie_section?: string;
+  tv_section?: string;
+  kids_section?: string;
+  selected_libraries?: FirstRunLibrarySelection[];
+  curator_name?: string;
+  tmdb_api_key?: string;
+  invite_reviewed?: boolean;
+};
+
+export type SubtitleTrackSource = "embedded" | "sidecar" | "opensubtitles" | "plex";
+
+export type SubtitleStreamRow = JsonObject & {
+  id: string;
+  language?: string;
+  language_code?: string;
+  title?: string;
+  display_title?: string;
+  label?: string;
+  format?: string;
+  key?: string;
+  forced?: boolean;
+  hearing_impaired?: boolean;
+  selected?: boolean;
+  default?: boolean;
+  external?: boolean;
+  searchable?: boolean;
+  cached?: boolean;
+  renderable?: boolean;
+  image?: boolean;
+  proxy_url?: string;
+  unavailable_reason?: string;
+  source?: SubtitleTrackSource | string;
+  hash_match?: boolean;
+  fps_adjusted?: number | null;
+};
+
+export type LibrarySubtitlesResponse = JsonObject & {
+  ok?: boolean;
+  rating_key?: string;
+  streams?: SubtitleStreamRow[];
+  preferred_languages?: string[];
+  has_preferred?: boolean;
+  message?: string;
+  reason?: string;
+  media_type?: string;
+  title_language?: string;
+  household_language?: string;
+  opensubtitles_configured?: boolean;
+};
+
+export type EngineSubtitleTrackRow = JsonObject & {
+  id: string;
+  language?: string;
+  label?: string;
+  default?: boolean;
+  source: SubtitleTrackSource | string;
+  hash_match: boolean;
+  fps_adjusted: number | null;
+};
+
+export type YearInReviewTitleEntry = {
+  rating_key?: string | null;
+  media_type: "movie" | "show" | string;
+  tmdb_id?: number | null;
+  tvdb_id?: number | null;
+  title: string;
+  year?: number | null;
+  poster_url?: string | null;
+  content_rating?: string | null;
+  in_library?: boolean;
+  stars?: number | null;
+  minutes?: number | null;
+  completions?: number;
+  is_rewatch?: boolean;
+};
+
+export type YearInReviewGenreEntry = {
+  name: string;
+  count: number;
+  share_pct: number;
+  prev_count: number;
+  prev_rank: number | null;
+};
+
+export type YearInReviewOverviewCard = {
+  hours_watched: number;
+  hours_label: string;
+  headline_accent: string;
+  titles_finished: number;
+  unique_titles: number;
+  movies_finished: number;
+  episodes_finished: number;
+  shows_watched: number;
+  favorite_year: number | null;
+  favorite_year_label: string;
+  live_nights: number;
+  top_genre: string | null;
+  genre_change: string;
+  curator_quote: string;
+  curator_name: string;
+  top_posters: YearInReviewTitleEntry[];
+};
+
+export type YearInReviewTopTitlesCard = {
+  headline: string;
+  headline_accent: string;
+  subtitle: string;
+  items: YearInReviewTitleEntry[];
+  total_movies: number;
+  total_shows: number;
+  total_episodes: number;
+  rewatch_count: number;
+};
+
+export type YearInReviewGenreShiftCard = {
+  top_genre: string | null;
+  top_genre_count: number;
+  previous_rank: number | null;
+  rank_delta: number | null;
+  previous_top_genre: string | null;
+  genre_change: string;
+  genres: YearInReviewGenreEntry[];
+};
+
+export type YearInReviewLiveNightsCard = {
+  live_nights: number;
+  live_hours: number;
+  top_channel: string | null;
+  headline_accent: string;
+  note: string;
+};
+
+export type YearInReviewHouseholdCard = {
+  household_hours: number;
+  household_titles_count: number;
+  active_members_count: number;
+  together_nights: number;
+  note: string;
+};
+
+export type YearInReviewRecommendation = {
+  rating_key?: string | null;
+  media_type: "movie" | "show" | string;
+  tmdb_id?: number | null;
+  tvdb_id?: number | null;
+  title: string;
+  year?: number | null;
+  runtime_minutes?: number | null;
+  genres?: string[];
+  poster_url?: string | null;
+  content_rating?: string | null;
+  in_library?: boolean;
+  reason?: string;
+};
+
+export type YearInReviewNextYearCard = {
+  headline: string;
+  headline_accent: string;
+  subtitle: string;
+  recommendations: YearInReviewRecommendation[];
+};
+
+export type YearInReviewCards = {
+  overview: YearInReviewOverviewCard;
+  top_titles: YearInReviewTopTitlesCard;
+  genre_shift: YearInReviewGenreShiftCard;
+  live_nights: YearInReviewLiveNightsCard;
+  household_together: YearInReviewHouseholdCard;
+  next_year: YearInReviewNextYearCard;
+};
+
+export type YearInReviewResponse = JsonObject & {
+  year: number;
+  status: "ready" | "tease" | "empty" | "not_open_yet" | string;
+  available: boolean;
+  window_open?: boolean;
+  opens_on?: string;
+  availability_reason?: string | null;
+  member_name?: string;
+  generated_at?: string | null;
+  cards?: YearInReviewCards | null;
+  reel?: JsonObject | null;
 };

@@ -5,16 +5,25 @@ import {
   activeCueText,
   clampSubtitleDelay,
   cleanCueText,
+  cuePlainText,
+  parseSubtitleCueSpans,
+  createHoldRepeat,
   formatSubtitleDelay,
+  formatSubtitleFpsNote,
+  formatSubtitleSource,
   isOurSubtitleProxyUrl,
   liveCaptionElapsedSecAfterRemount,
   liveProgramClockSec,
   liveSubtitleLookupSec,
   liveSubtitleOriginMs,
+  loadSubtitleDelay,
   needsTextSubtitleFetch,
+  normalizeSubtitleFpsAdjusted,
+  normalizeSubtitleSource,
   normalizeSubtitleTracks,
   parseCueTimestamp,
   parseVtt,
+  persistSubtitleDelay,
   plexBurnInChipLabel,
   plexBurnInFallbackTracks,
   preferredPickableSubtitle,
@@ -22,6 +31,10 @@ import {
   resolveSubtitlePresentation,
   silenceNativeTextTracks,
   stepSubtitleDelay,
+  SUBTITLE_DELAY_HOLD_DELAY_MS,
+  SUBTITLE_DELAY_HOLD_INTERVAL_MS,
+  SUBTITLE_DELAY_STEP_SEC,
+  subtitleDelayKey,
   subtitleLookupTimeSec,
 } from "./subtitleCues.ts";
 
@@ -45,10 +58,10 @@ test("parseCueTimestamp handles hours, minutes-only and comma decimals", () => {
   assert.ok(Number.isNaN(parseCueTimestamp("nope")));
 });
 
-test("parseVtt strips markup, ignores cue settings, keeps numeric-only text", () => {
+test("parseVtt keeps formatting, ignores cue settings, keeps numeric-only text", () => {
   const cues = parseVtt(VTT);
   assert.equal(cues.length, 3);
-  assert.equal(cues[0].text, "Hello there");
+  assert.equal(cues[0].text, "Hello <i>there</i>");
   assert.equal(cues[1].text, "General Kenobi\nsecond line");
   assert.equal(cues[2].text, "42");
   assert.equal(cues[2].start, 3600);
@@ -57,7 +70,7 @@ test("parseVtt strips markup, ignores cue settings, keeps numeric-only text", ()
 test("activeCueText finds cues and prefers the latest-started overlap", () => {
   const cues = parseVtt(VTT);
   assert.equal(activeCueText(cues, 0.5), "");
-  assert.equal(activeCueText(cues, 1.5), "Hello there");
+  assert.equal(activeCueText(cues, 1.5), "Hello <i>there</i>");
   assert.equal(activeCueText(cues, 2.75), "General Kenobi\nsecond line");
   assert.equal(activeCueText(cues, 3.5), "General Kenobi\nsecond line");
   assert.equal(activeCueText(cues, 4.0), "");
@@ -138,22 +151,160 @@ test("silenceNativeTextTracks disables every TextTrack mode", () => {
   assert.equal(silenceNativeTextTracks(null), 0);
 });
 
-test("cleanCueText never leaves HTML or ASS overrides", () => {
-  assert.equal(cleanCueText("<script>x</script>{\\an8}Hi &amp; bye"), "xHi & bye");
+test("cleanCueText keeps formatting and never leaves other HTML or ASS overrides", () => {
+  assert.equal(cleanCueText("<script>x</script>{\\an8}Hi &amp; bye"), "xHi &amp; bye");
   assert.equal(cleanCueText("a\\Nb"), "a\nb");
+  // Older proxies escaped formatting tags: they become formatting again.
+  assert.equal(cleanCueText("&lt;i&gt;Hi&lt;/i&gt; there"), "<i>Hi</i> there");
+  // Escaped non-formatting stays literal text.
+  assert.equal(
+    cuePlainText(cleanCueText("&lt;script&gt;x&lt;/script&gt; 3 &lt; 4")),
+    "<script>x</script> 3 < 4",
+  );
+  assert.equal(cleanCueText("{\\i1}Off screen{\\i0} on"), "<i>Off screen</i> on");
+  assert.equal(cleanCueText('<font color="#fff"><b>Loud</b></font> <em>soft</em>'), "<b>Loud</b> <i>soft</i>");
+  assert.equal(cleanCueText("<v Narrator>Long ago<br/>far away"), "Long ago\nfar away");
 });
 
-test("subtitle delay clamps and formats", () => {
+test("parseSubtitleCueSpans renders italics across lines, bold, and literal brackets safely", () => {
+  assert.deepEqual(parseSubtitleCueSpans(cleanCueText("<i>off-screen voice\ncontinues</i>")), [
+    { text: "off-screen voice", italic: true, bold: false, underline: false },
+    { text: "", lineBreak: true },
+    { text: "continues", italic: true, bold: false, underline: false },
+  ]);
+  assert.deepEqual(parseSubtitleCueSpans(cleanCueText("<b>3 &lt; 4</b> & <img src=x>")), [
+    { text: "3 < 4", italic: false, bold: true, underline: false },
+    { text: " &", italic: false, bold: false, underline: false },
+  ]);
+});
+
+test("subtitle delay steps in 0.1 s increments without float drift, clamps, and formats", () => {
+  assert.equal(SUBTITLE_DELAY_STEP_SEC, 0.1);
   assert.equal(clampSubtitleDelay(99), 30);
   assert.equal(clampSubtitleDelay(-99), -30);
   assert.equal(clampSubtitleDelay("x"), 0);
-  assert.equal(formatSubtitleDelay(0), "In sync");
-  assert.equal(formatSubtitleDelay(1.5), "+1.5s");
-  assert.equal(formatSubtitleDelay(-0.5), "−0.5s");
-  assert.equal(stepSubtitleDelay(0, 0.5), 0.5);
-  assert.equal(stepSubtitleDelay(0.5, 0.5), 1);
-  assert.equal(stepSubtitleDelay(0, -0.5), -0.5);
-  assert.equal(stepSubtitleDelay(0, -1), -1);
+  assert.ok(Object.is(clampSubtitleDelay(-0.04), 0));
+  assert.equal(formatSubtitleDelay(0), "0.0 s");
+  assert.equal(formatSubtitleDelay(-0), "0.0 s");
+  assert.equal(formatSubtitleDelay(0.1), "+0.1 s");
+  assert.equal(formatSubtitleDelay(1.5), "+1.5 s");
+  assert.equal(formatSubtitleDelay(-0.2), "−0.2 s");
+  assert.equal(formatSubtitleDelay(-0.5), "−0.5 s");
+
+  // 0.1 + 0.1 + 0.1 must be cleanly 0.3, never 0.30000000000000004.
+  let delay = 0;
+  delay = stepSubtitleDelay(delay);
+  assert.equal(delay, 0.1);
+  delay = stepSubtitleDelay(delay);
+  assert.equal(delay, 0.2);
+  delay = stepSubtitleDelay(delay);
+  assert.equal(delay, 0.3);
+  assert.equal(formatSubtitleDelay(delay), "+0.3 s");
+
+  delay = stepSubtitleDelay(delay, -SUBTITLE_DELAY_STEP_SEC);
+  assert.equal(delay, 0.2);
+  delay = stepSubtitleDelay(0, -SUBTITLE_DELAY_STEP_SEC);
+  assert.equal(delay, -0.1);
+  delay = stepSubtitleDelay(delay, SUBTITLE_DELAY_STEP_SEC);
+  assert.ok(Object.is(delay, 0));
+  assert.equal(stepSubtitleDelay(30, SUBTITLE_DELAY_STEP_SEC), 30);
+  assert.equal(stepSubtitleDelay(-30, -SUBTITLE_DELAY_STEP_SEC), -30);
+});
+
+test("subtitle delay persists per member per title and clears on reset to 0", () => {
+  const store = new Map();
+  const storage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+
+  assert.equal(subtitleDelayKey("u-1", "rk-10"), "projectionist.subtitle_delay.u-1:rk-10");
+  assert.equal(subtitleDelayKey("", "rk-10"), "projectionist.subtitle_delay.device:rk-10");
+  assert.equal(subtitleDelayKey("u-1", ""), "");
+  assert.notEqual(subtitleDelayKey("a:b", "c"), subtitleDelayKey("a", "b:c"));
+
+  assert.equal(loadSubtitleDelay("u-1", "rk-10", storage), 0);
+  assert.equal(persistSubtitleDelay("u-1", "rk-10", 0.30000000000000004, storage), 0.3);
+  assert.equal(store.get("projectionist.subtitle_delay.u-1:rk-10"), "0.3");
+  assert.equal(loadSubtitleDelay("u-1", "rk-10", storage), 0.3);
+
+  // Different title starts at 0.
+  assert.equal(loadSubtitleDelay("u-1", "rk-11", storage), 0);
+  // Different member on same title does not see u-1's offset.
+  assert.equal(loadSubtitleDelay("u-2", "rk-10", storage), 0);
+  persistSubtitleDelay("u-2", "rk-10", -0.4, storage);
+  assert.equal(loadSubtitleDelay("u-2", "rk-10", storage), -0.4);
+  assert.equal(loadSubtitleDelay("u-1", "rk-10", storage), 0.3);
+
+  // Resetting to 0 removes the stored entry cleanly.
+  assert.equal(persistSubtitleDelay("u-1", "rk-10", 0, storage), 0);
+  assert.equal(store.has("projectionist.subtitle_delay.u-1:rk-10"), false);
+  assert.equal(loadSubtitleDelay("u-1", "rk-10", storage), 0);
+  // Other member's entry remains untouched.
+  assert.equal(loadSubtitleDelay("u-2", "rk-10", storage), -0.4);
+});
+
+test("createHoldRepeat fires immediately, waits 400 ms, repeats every 80 ms, and cleans up", () => {
+  assert.equal(SUBTITLE_DELAY_HOLD_DELAY_MS, 400);
+  assert.equal(SUBTITLE_DELAY_HOLD_INTERVAL_MS, 80);
+
+  let nextId = 0;
+  const timeouts = new Map();
+  const intervals = new Map();
+  const timers = {
+    setTimer(fn, ms) {
+      nextId += 1;
+      timeouts.set(nextId, { fn, ms });
+      return nextId;
+    },
+    clearTimer(id) {
+      timeouts.delete(id);
+    },
+    setRepeat(fn, ms) {
+      nextId += 1;
+      intervals.set(nextId, { fn, ms });
+      return nextId;
+    },
+    clearRepeat(id) {
+      intervals.delete(id);
+    },
+  };
+
+  let steps = 0;
+  const hold = createHoldRepeat({ onStep: () => { steps += 1; }, ...timers });
+
+  // Short press: released before 400 ms → exactly 1 step, no leaked timers.
+  hold.start();
+  assert.equal(steps, 1);
+  assert.equal(hold.isActive(), true);
+  assert.equal(timeouts.size, 1);
+  assert.equal([...timeouts.values()][0].ms, 400);
+  hold.stop();
+  assert.equal(hold.isActive(), false);
+  assert.equal(timeouts.size, 0);
+  assert.equal(intervals.size, 0);
+
+  // Long press: immediate step, initial delay fires step 2 + schedules 80 ms interval.
+  steps = 0;
+  hold.start();
+  assert.equal(steps, 1);
+  const [timeoutEntry] = [...timeouts.values()];
+  timeouts.clear();
+  timeoutEntry.fn();
+  assert.equal(steps, 2);
+  assert.equal(intervals.size, 1);
+  const [intervalEntry] = [...intervals.values()];
+  assert.equal(intervalEntry.ms, 80);
+  intervalEntry.fn();
+  intervalEntry.fn();
+  assert.equal(steps, 4);
+
+  // Stop clears interval cleanly; no further steps fire.
+  hold.stop();
+  assert.equal(hold.isActive(), false);
+  assert.equal(timeouts.size, 0);
+  assert.equal(intervals.size, 0);
 });
 
 test("iPhone stepper taps change overlay cue offset", () => {
@@ -292,7 +443,7 @@ test("isOurSubtitleProxyUrl accepts only the cookie-authed VTT route", () => {
   assert.equal(isOurSubtitleProxyUrl("/api/library/items/55/subtitles/9001/file"), true);
   assert.equal(isOurSubtitleProxyUrl("plex://streams/9001"), false);
   assert.equal(isOurSubtitleProxyUrl("/library/streams/9001"), false);
-  assert.equal(isOurSubtitleProxyUrl("http://10.10.1.202:32400/library/streams/9001"), false);
+  assert.equal(isOurSubtitleProxyUrl("http://192.168.1.202:32400/library/streams/9001"), false);
   assert.equal(isOurSubtitleProxyUrl(""), false);
 });
 
@@ -390,4 +541,107 @@ test("HLS remount rebases caption origin to last file position, not join offset"
   assert.equal(Number.isNaN(liveCaptionElapsedSecAfterRemount(undefined)), true);
   assert.equal(Number.isNaN(liveCaptionElapsedSecAfterRemount(Number.NaN)), true);
   assert.equal(liveCaptionElapsedSecAfterRemount(0), 0);
+});
+
+test("formatSubtitleSource maps every source kind, hash_match, and fps_adjusted", () => {
+  assert.equal(normalizeSubtitleSource("embedded"), "embedded");
+  assert.equal(normalizeSubtitleSource("sidecar"), "sidecar");
+  assert.equal(normalizeSubtitleSource("opensubtitles"), "opensubtitles");
+  assert.equal(normalizeSubtitleSource("OpenSubtitles.com"), "opensubtitles");
+  assert.equal(normalizeSubtitleSource("plex"), "plex");
+  assert.equal(normalizeSubtitleSource(""), "");
+  assert.equal(normalizeSubtitleSource("unknown-origin"), "");
+
+  assert.equal(normalizeSubtitleFpsAdjusted(25), 25);
+  assert.equal(normalizeSubtitleFpsAdjusted("23.976"), 23.976);
+  assert.equal(normalizeSubtitleFpsAdjusted(null), null);
+  assert.equal(normalizeSubtitleFpsAdjusted(false), null);
+  assert.equal(normalizeSubtitleFpsAdjusted(0), null);
+
+  assert.equal(formatSubtitleFpsNote(25), "Adjusted for 25 fps");
+  assert.equal(formatSubtitleFpsNote(23.976), "Adjusted for 23.976 fps");
+  assert.equal(formatSubtitleFpsNote(null), "");
+
+  assert.deepEqual(formatSubtitleSource({ source: "embedded", hash_match: false, fps_adjusted: null }), {
+    primary: "In the file",
+    secondary: "",
+    fpsNote: "",
+    label: "In the file",
+    title: "In the file",
+  });
+  assert.deepEqual(formatSubtitleSource({ source: "sidecar", hash_match: false, fps_adjusted: null }), {
+    primary: "Next to the file",
+    secondary: "",
+    fpsNote: "",
+    label: "Next to the file",
+    title: "Next to the file",
+  });
+  assert.deepEqual(
+    formatSubtitleSource({ source: "opensubtitles", hash_match: false, fps_adjusted: null }),
+    {
+      primary: "OpenSubtitles",
+      secondary: "",
+      fpsNote: "",
+      label: "OpenSubtitles",
+      title: "OpenSubtitles",
+    },
+  );
+  assert.deepEqual(
+    formatSubtitleSource({ source: "opensubtitles", hash_match: true, fps_adjusted: null }),
+    {
+      primary: "OpenSubtitles",
+      secondary: "Matched to your file",
+      fpsNote: "",
+      label: "OpenSubtitles · Matched to your file",
+      title: "OpenSubtitles · Matched to your file",
+    },
+  );
+  assert.deepEqual(formatSubtitleSource({ source: "plex", hash_match: false, fps_adjusted: 25 }), {
+    primary: "Plex",
+    secondary: "",
+    fpsNote: "Adjusted for 25 fps",
+    label: "Plex",
+    title: "Plex · Adjusted for 25 fps",
+  });
+  assert.deepEqual(formatSubtitleSource({}), {
+    primary: "",
+    secondary: "",
+    fpsNote: "",
+    label: "",
+    title: "",
+  });
+});
+
+test("normalizeSubtitleTracks preserves source, hash_match, and fps_adjusted", () => {
+  const tracks = normalizeSubtitleTracks([
+    {
+      id: "101",
+      label: "English (SDH)",
+      language_code: "eng",
+      proxy_url: "/api/library/items/55/subtitles/101/file",
+      renderable: true,
+      source: "embedded",
+      hash_match: false,
+      fps_adjusted: null,
+    },
+    {
+      id: "cached-es",
+      label: "Spanish",
+      language_code: "es",
+      proxy_url: "/api/library/items/55/subtitles/cached-es/file",
+      renderable: true,
+      source: "opensubtitles",
+      hash_match: true,
+      fps_adjusted: 25,
+    },
+  ]);
+  assert.equal(tracks.length, 2);
+  assert.equal(tracks[0].source, "embedded");
+  assert.equal(tracks[0].hashMatch, false);
+  assert.equal(tracks[0].fpsAdjusted, null);
+  assert.equal(tracks[1].source, "opensubtitles");
+  assert.equal(tracks[1].hashMatch, true);
+  assert.equal(tracks[1].hash_match, true);
+  assert.equal(tracks[1].fpsAdjusted, 25);
+  assert.equal(tracks[1].fps_adjusted, 25);
 });

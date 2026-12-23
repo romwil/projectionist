@@ -16,7 +16,7 @@ const componentsDir = join(dirname(fileURLToPath(import.meta.url)), "..", "compo
 test("titleDetailTargetFromPurgeCandidate prefers tmdb id", () => {
   const candidate = {
     media_type: "movie",
-    title: "Mulholland Drive",
+    title: "Example HEVC Film",
     tmdb_id: 1018,
     rating_key: "plex-123",
   };

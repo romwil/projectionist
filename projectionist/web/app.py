@@ -77,6 +77,7 @@ from projectionist.library.search import row_to_title_card
 from projectionist.library.titles import get_title_detail
 from projectionist.watch_tracker.api import register_watch_tracker_routes
 from projectionist.watch_tracker.live_sessions import LiveSessionPoller
+from projectionist.web.playback_prefs import PlaybackPrefsPayload
 from projectionist.models.schemas import (
     ActionConfirmRequest,
     ActiveLensPayload,
@@ -147,6 +148,7 @@ from projectionist.web.auth import (
     get_current_user_dep,
     handle_oidc_callback,
     link_plex_identity,
+    MultiUserApiAuthMiddleware,
     multi_user_api_auth_middleware,
     peek_plex_pin_authorized,
     poll_plex_pin_login,
@@ -173,11 +175,18 @@ from projectionist.web.library_privacy import sanitize_library_payload
 from projectionist.web.webhooks import register_webhook_routes
 from projectionist.web.augmentation_routes import register_augmentation_routes
 from projectionist.web.knowledge_ops_routes import register_knowledge_ops_routes
+from projectionist.web.email_preview_routes import register_email_preview_routes
+from projectionist.web.lists_routes import register_lists_routes
+from projectionist.web.notification_prefs_routes import register_notification_prefs_routes
+from projectionist.web.household_messages_routes import register_household_message_routes
 from projectionist.web.weekly_letter_routes import register_weekly_letter_routes
 from projectionist.web.mail_unsubscribe_routes import register_mail_unsubscribe_routes
 from projectionist.web.holidays_routes import register_holidays_routes
 from projectionist.web.live_channels_routes import register_live_channels_routes
+from projectionist.web.live_ota_routes import register_live_ota_routes
+from projectionist.web.live_studio_routes import register_live_studio_routes
 from projectionist.engine.routes import register_engine_routes
+from projectionist.playback_log.routes import register_play_events_routes
 from projectionist.web.address_routes import register_address_routes
 from projectionist.web.room_routes import register_room_routes
 from projectionist.web.shared_session_routes import register_shared_session_routes
@@ -206,11 +215,13 @@ from projectionist.web.setup import (
     merge_secret_fields,
     merge_theater_settings_payload,
     preserve_omitted_ask_delete_confirmation,
+    complete_service_test,
     record_service_integration,
     resolve_test_payload,
     sync_settings_to_db,
     normalize_plex_type,
     test_fanart,
+    test_opensubtitles,
     test_llm,
     test_plex,
     test_radarr,
@@ -300,6 +311,20 @@ async def lifespan(_app: FastAPI):
     manager = get_job_manager()
     logger.info("Startup: job manager ready")
 
+    try:
+        import threading
+
+        from projectionist.library.title_member_context import warm_playability_badge_index
+
+        threading.Thread(
+            target=warm_playability_badge_index,
+            args=(DATA_DIR,),
+            name="playability-badge-warm",
+            daemon=True,
+        ).start()
+    except Exception:  # noqa: BLE001
+        logger.exception("Startup: playability badge warm failed to start (continuing)")
+
     logger.info("Startup: ensuring seed data…")
     try:
         manager.db.ensure_seed_data()
@@ -343,6 +368,30 @@ async def lifespan(_app: FastAPI):
     get_sync_scheduler().start()
     logger.info("Job manager and sync scheduler ready")
 
+    plex_event_listener = None
+    try:
+        startup_settings = _settings()
+        if (
+            getattr(startup_settings, "arrivals_event_stream", True)
+            and str(startup_settings.plex_url or "").strip()
+            and str(startup_settings.plex_token or "").strip()
+        ):
+            from projectionist.library.arrival_sources.plex_events import (
+                PlexEventStreamListener,
+                set_plex_event_listener,
+            )
+
+            plex_event_listener = PlexEventStreamListener(
+                db_factory=lambda: manager.db,
+                settings_factory=_settings,
+            )
+            plex_event_listener.start()
+            set_plex_event_listener(plex_event_listener)
+            app.state.plex_event_listener = plex_event_listener
+            logger.info("Startup: Plex event stream listener started")
+    except Exception:  # noqa: BLE001
+        logger.exception("Startup: Plex event stream listener failed (continuing)")
+
     logger.info("Startup: starting Live Channels stream-warm scheduler…")
     get_stream_warm_scheduler().start()
     logger.info("Live Channels stream-warm scheduler ready")
@@ -353,15 +402,21 @@ async def lifespan(_app: FastAPI):
     idle_scheduler.start(asyncio.get_event_loop())
     app.state.idle_scheduler = idle_scheduler
     from projectionist.engine.caption_prep import install_caption_prep_kicker, note_caption_titles
+    from projectionist.engine.trickplay import install_trickplay_kicker
     from projectionist.library.continue_watching_progress import register_continue_watching_candidate
 
     install_caption_prep_kicker(idle_scheduler, asyncio.get_event_loop())
+    install_trickplay_kicker(idle_scheduler, asyncio.get_event_loop())
 
     def _queue_continue_watching_captions(rating_key: str) -> None:
         note_caption_titles([rating_key], data_dir=DATA_DIR, reason="continue-watching")
 
     register_continue_watching_candidate(_queue_continue_watching_captions)
     logger.info("Startup: idle task scheduler ready (%d tasks)", len(idle_scheduler._definitions))
+
+    from projectionist.playback.routes import boot_native_play
+
+    boot_native_play()
 
     logger.info("Startup: starting watch live-session poller…")
     live_session_poller = LiveSessionPoller(
@@ -370,6 +425,24 @@ async def lifespan(_app: FastAPI):
     )
     live_session_poller.start()
     app.state.live_session_poller = live_session_poller
+    try:
+        from projectionist.web.live_ota_routes import start_psip_sweeper
+
+        start_psip_sweeper()
+    except Exception:  # noqa: BLE001 - Live Antenna never blocks start-up
+        logger.exception("Startup: Live Antenna guide sweep did not start")
+    try:
+        from projectionist.web.live_ota_routes import start_health_monitor
+
+        start_health_monitor()
+    except Exception:  # noqa: BLE001 - Live Antenna never blocks start-up
+        logger.exception("Startup: Live Antenna tuner health did not start")
+    try:
+        from projectionist.live_channels.studio_jobs import start_maintainer
+
+        start_maintainer(lambda: manager.db, _settings)
+    except Exception:  # noqa: BLE001 - Live Studio never blocks start-up
+        logger.exception("Startup: Live Studio upkeep did not start")
     logger.info("Startup: watch live-session poller ready")
 
     def _repair_watch_identities() -> None:
@@ -465,8 +538,31 @@ async def lifespan(_app: FastAPI):
     except Exception:  # noqa: BLE001
         pass
     live_session_poller.stop()
+    try:
+        from projectionist.web.live_ota_routes import stop_psip_sweeper
+
+        stop_psip_sweeper()
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from projectionist.web.live_ota_routes import stop_health_monitor
+
+        stop_health_monitor()
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from projectionist.live_channels.studio_jobs import stop_maintainer
+
+        stop_maintainer()
+    except Exception:  # noqa: BLE001
+        pass
     idle_scheduler.stop()
     get_stream_warm_scheduler().stop()
+    if plex_event_listener is not None:
+        plex_event_listener.stop()
+        from projectionist.library.arrival_sources.plex_events import set_plex_event_listener
+
+        set_plex_event_listener(None)
     get_sync_scheduler().stop()
     try:
         manager.db.close()
@@ -500,7 +596,7 @@ app = FastAPI(
     redoc_url=_redoc_url,
 )
 app.add_middleware(GZipMiddleware, minimum_size=500)
-app.middleware("http")(multi_user_api_auth_middleware)
+app.add_middleware(MultiUserApiAuthMiddleware)
 
 
 @app.exception_handler(SettingsCorruptError)
@@ -533,81 +629,116 @@ _SECURITY_HEADERS = {
 }
 
 
-@app.middleware("http")
-async def security_headers_middleware(request: Request, call_next):
-    """Inject browser-security headers into every response.
+class _SecurityHeadersMiddleware:
+    """Inject browser-security headers into every response (pure ASGI).
 
-    Security rationale:
-      - X-Frame-Options: DENY blocks clickjacking via iframes.
-      - X-Content-Type-Options: nosniff prevents MIME-sniffing attacks.
-      - X-XSS-Protection: 0 disables the legacy XSS auditor (modern best
-        practice — rely on CSP instead).
-      - Content-Security-Policy restricts resource origins.
-      - Referrer-Policy limits URL leakage in cross-origin navigations.
-      - Permissions-Policy restricts sensitive browser APIs; microphone is
-        allowed for voice-mode functionality.
+    Pure ASGI avoids Starlette BaseHTTPMiddleware's EndOfStream/RuntimeError
+    crash when a streaming media client disconnects mid-response.
     """
-    response = await call_next(request)
-    for header, value in _SECURITY_HEADERS.items():
-        response.headers.setdefault(header, value)
-    from projectionist.web.ingress import request_is_trusted_https
 
-    if request_is_trusted_https(request):
-        response.headers.setdefault(
-            "Strict-Transport-Security",
-            "max-age=31536000; includeSubDomains",
-        )
-    from projectionist.web.private_cache import apply_private_api_cache
+    def __init__(self, app):
+        self.app = app
 
-    apply_private_api_cache(request.url.path, response.headers)
-    return response
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        from starlette.datastructures import MutableHeaders
+
+        from projectionist.web.ingress import request_is_trusted_https
+        from projectionist.web.private_cache import apply_private_api_cache
+
+        request = Request(scope)
+        is_https = request_is_trusted_https(request)
+        path = str(scope.get("path") or "")
+
+        async def _send(message):
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                for header, value in _SECURITY_HEADERS.items():
+                    headers.setdefault(header, value)
+                if is_https:
+                    headers.setdefault(
+                        "Strict-Transport-Security",
+                        "max-age=31536000; includeSubDomains",
+                    )
+                apply_private_api_cache(path, headers)
+            await send(message)
+
+        await self.app(scope, receive, _send)
 
 
-@app.middleware("http")
-async def cookie_origin_middleware(request: Request, call_next):
+class _CookieOriginMiddleware:
     """A browser on another site cannot spend the household cookie (SEC-023)."""
-    from fastapi.responses import JSONResponse
 
-    from projectionist.web.origin_check import ORIGIN_REJECTED, cookie_origin_rejected
+    def __init__(self, app):
+        self.app = app
 
-    if cookie_origin_rejected(request):
-        return JSONResponse(
-            {"detail": ORIGIN_REJECTED},
-            status_code=403,
-            headers={"Cache-Control": "private, no-store"},
-        )
-    return await call_next(request)
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        from fastapi.responses import JSONResponse
+
+        from projectionist.web.origin_check import ORIGIN_REJECTED, cookie_origin_rejected
+
+        request = Request(scope)
+        if cookie_origin_rejected(request):
+            resp = JSONResponse(
+                {"detail": ORIGIN_REJECTED},
+                status_code=403,
+                headers={"Cache-Control": "private, no-store"},
+            )
+            await resp(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
 
 
 _SWR_INVALIDATING_PREFIXES = ("/api/admin/live-channels", "/api/live-channels", "/api/settings")
 
 
-@app.middleware("http")
-async def swr_invalidation_middleware(request: Request, call_next):
-    """Mark Live / Admin SWR snapshots soft-stale after a successful mutation.
+class _SwrInvalidationMiddleware:
+    """Mark Live / Admin SWR snapshots soft-stale after a successful mutation."""
 
-    Payloads are kept (so the next read still paints instantly) and refreshed in
-    the background; clients re-poll while ``stale`` / ``warming`` is true.
-    """
-    response = await call_next(request)
-    if (
-        request.method in {"POST", "PUT", "PATCH", "DELETE"}
-        and response.status_code < 400
-        and request.url.path.startswith(_SWR_INVALIDATING_PREFIXES)
-    ):
-        try:
-            from projectionist.live_channels.guide_cache import invalidate_live_guide_cache
-            from projectionist.live_channels.status_cache import (
-                CRAFT_CACHE,
-                invalidate_live_status_cache,
-            )
+    def __init__(self, app):
+        self.app = app
 
-            invalidate_live_guide_cache()
-            invalidate_live_status_cache()
-            CRAFT_CACHE.invalidate()
-        except Exception:  # noqa: BLE001
-            logger.debug("SWR invalidation skipped", exc_info=True)
-    return response
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        method = str(scope.get("method") or "").upper()
+        path = str(scope.get("path") or "")
+        should_check = method in {"POST", "PUT", "PATCH", "DELETE"} and path.startswith(
+            _SWR_INVALIDATING_PREFIXES
+        )
+        status_code = 500
+
+        async def _send(message):
+            nonlocal status_code
+            if message["type"] == "http.response.start":
+                status_code = int(message.get("status", 500))
+            await send(message)
+
+        await self.app(scope, receive, _send)
+        if should_check and status_code < 400:
+            try:
+                from projectionist.live_channels.guide_cache import invalidate_live_guide_cache
+                from projectionist.live_channels.status_cache import (
+                    CRAFT_CACHE,
+                    invalidate_live_status_cache,
+                )
+
+                invalidate_live_guide_cache()
+                invalidate_live_status_cache()
+                CRAFT_CACHE.invalidate()
+            except Exception:  # noqa: BLE001
+                logger.debug("SWR invalidation skipped", exc_info=True)
+
+
+app.add_middleware(_SecurityHeadersMiddleware)
+app.add_middleware(_CookieOriginMiddleware)
+app.add_middleware(_SwrInvalidationMiddleware)
 
 
 from projectionist.mcp.http import install_mcp_parent_auth
@@ -701,6 +832,9 @@ class FeatureFlagsPayload(BaseModel):
     ephemeral_collection_gc_dry_run: bool = False
     agent_may_mutate_personal_data: bool = False
     live_channels_enabled: bool = False
+    live_ota_enabled: bool = False
+    live_studio: bool = False
+    native_play: bool = False
     household_profile: str = "private"
     trust_proxy_headers: bool = False
     access_requests_enabled: bool = True
@@ -740,6 +874,7 @@ class InviteCreatePayload(BaseModel):
     email: Optional[str] = Field(default=None, max_length=320)
     expected_plex_user_id: Optional[str] = None
     expected_oidc_sub: Optional[str] = None
+    curator_id: Optional[str] = Field(default=None, max_length=64)
     expires_in_seconds: Optional[int] = Field(default=None, ge=3600, le=30 * 24 * 3600)
 
 
@@ -747,6 +882,11 @@ class InviteRedeemLocalPayload(BaseModel):
     token: str = Field(min_length=8)
     username: str = Field(min_length=2, max_length=120)
     password: str = Field(min_length=8, max_length=200)
+    preferred_name: Optional[str] = Field(default=None, max_length=80)
+    curator_id: Optional[str] = Field(default=None, max_length=64)
+    ui_theme: Optional[str] = Field(
+        default=None, pattern="^(lights_up|lights_down|system)$"
+    )
     client: Optional[Dict[str, Any]] = None
 
 
@@ -798,6 +938,12 @@ class AuthMeUpdatePayload(BaseModel):
     clear_weather_location: Optional[bool] = None
     default_page: Optional[str] = Field(default=None, pattern="^(auto|chat|explore)$")
     email_muted_kinds: Optional[List[str]] = Field(default=None, max_length=16)
+    play_through_just_for_me: Optional[bool] = None
+    # Accepted and ignored for one release (1.50.0) so older clients do not 400; remove in 1.51.0.
+    ui_new_look: Optional[bool] = None
+    playback: Optional[PlaybackPrefsPayload] = None
+    curator_id: Optional[str] = Field(default=None, max_length=64)
+    default_persona_id: Optional[str] = Field(default=None, max_length=64)
 
 
 class RecommendPayload(BaseModel):
@@ -875,7 +1021,13 @@ class SeerrSettingsPayload(BaseModel):
     require_linked_user_for_requests: bool = False
 
 
+class LiveSettingsPayload(BaseModel):
+    filler_binds: List[str] = Field(default_factory=list)
+
+
 class TunarrSettingsPayload(BaseModel):
+    # Deprecated: filler folders moved to ``live.filler_binds``. Still accepted
+    # from older clients (see merge_live_settings_payload).
     filler_binds: List[str] = Field(default_factory=list)
     continuity_filler_list_id: str = ""
     pad_flex_max_minutes: int = 15
@@ -953,6 +1105,9 @@ class SettingsPayload(BaseModel):
     tmdb_api_key: str = ""
     tvdb_api_key: str = ""
     fanart_api_key: str = ""
+    opensubtitles_api_key: str = ""
+    opensubtitles_username: str = ""
+    opensubtitles_password: str = ""
     omdb_api_key: str = ""
     long_synopsis_source: str = "wikipedia"
     tautulli_url: str = ""
@@ -966,6 +1121,11 @@ class SettingsPayload(BaseModel):
     onboarding_complete: bool = False
     library_sync_interval_hours: int = Field(default=24, ge=1, le=168)
     library_sync_hour: Optional[int] = Field(default=None, ge=0, le=23)
+    arrivals_poll_minutes: int = Field(default=15, ge=5, le=60)
+    arrivals_poll_enabled: bool = True
+    arrivals_event_stream: bool = True
+    arrivals_arr_poll_enabled: bool = True
+    arrivals_new_episode_cards: bool = True
     tv_page_size: int = Field(default=500, ge=50, le=2000)
     library_enrich_workers: int = Field(default=6, ge=1, le=16)
     sync_reviews_to_plex: bool = True
@@ -981,6 +1141,7 @@ class SettingsPayload(BaseModel):
     auth: AuthSettingsPayload = Field(default_factory=AuthSettingsPayload)
     seerr: SeerrSettingsPayload = Field(default_factory=SeerrSettingsPayload)
     tunarr: TunarrSettingsPayload = Field(default_factory=TunarrSettingsPayload)
+    live: LiveSettingsPayload = Field(default_factory=LiveSettingsPayload)
     mail: MailSettingsPayload = Field(default_factory=MailSettingsPayload)
     apprise: AppriseSettingsPayload = Field(default_factory=AppriseSettingsPayload)
     youth: YouthSettingsPayload = Field(default_factory=YouthSettingsPayload)
@@ -1020,6 +1181,9 @@ class TestPayload(BaseModel):
     sonarr_api_key: str = ""
     tmdb_api_key: str = ""
     fanart_api_key: str = ""
+    opensubtitles_api_key: str = ""
+    opensubtitles_username: str = ""
+    opensubtitles_password: str = ""
     tautulli_url: str = ""
     tautulli_api_key: str = ""
     llm_provider: str = "openai"
@@ -1120,6 +1284,10 @@ def _mask_settings(settings: Settings) -> Dict[str, Any]:
         if field in {"mcp_api_key", "mcp_full_api_key"}:
             payload[f"{field}_hint"] = _secret_hint(str(raw or ""))
         payload[field] = ""
+    payload["llm_configured"] = bool(
+        str(settings.llm_api_key or "").strip()
+        or str(settings.llm_provider or "").strip().lower() == "ollama"
+    )
     seerr_payload = dict(payload.get("seerr") or {})
     seerr_payload["api_key_set"] = bool(settings.seerr.api_key)
     seerr_payload["api_key"] = ""
@@ -1260,7 +1428,12 @@ def _apply_youth_filters(filters, user):
     return apply_youth_gate_to_filters(filters, user=user, settings=_settings())
 
 
-register_webhook_routes(app, db_factory=_db, settings_factory=_settings)
+register_webhook_routes(
+    app,
+    db_factory=_db,
+    settings_factory=_settings,
+    data_dir_factory=lambda: DATA_DIR,
+)
 
 
 def _with_client_contract(payload: Dict[str, Any]) -> Dict[str, Any]:
@@ -1268,7 +1441,7 @@ def _with_client_contract(payload: Dict[str, Any]) -> Dict[str, Any]:
     from projectionist.web.capabilities import API_CONTRACT, client_capabilities
 
     payload["api_contract"] = API_CONTRACT
-    payload["capabilities"] = client_capabilities()
+    payload["capabilities"] = client_capabilities(_settings())
     return payload
 
 
@@ -1321,6 +1494,8 @@ def _features_payload(
             # Ready for /live nav: feature on and at least one native station.
             # A Tunarr URL is not part of this.
             "live_channels_ready": live_channels_nav_ready(settings),
+            # Live Studio channels (rules, layout, logos); capabilities.live_studio is the contract.
+            "live_studio": bool(getattr(settings.features, "live_studio", False)),
             "household_profile": profile,
             "access_requests_enabled": bool(
                 getattr(settings.features, "access_requests_enabled", True)
@@ -1341,6 +1516,10 @@ def _features_payload(
             # ENG-007. Off until the owner turns on Play through Projectionist.
             "play_through_projectionist": bool(
                 getattr(getattr(settings, "engine", None), "play_through_projectionist", False)
+            ),
+            # This member only. The household switch stays separate.
+            "play_through_just_for_me": bool(
+                getattr(user, "play_through_just_for_me", False)
             ),
         },
         "setup_state": setup_state,
@@ -1389,6 +1568,7 @@ def _features_payload(
             "seerr_user_id": user.seerr_user_id,
             "avatar_url": user.avatar_url,
             "default_page": str(getattr(user, "default_page", "explore") or "explore"),
+            "play_through_just_for_me": bool(getattr(user, "play_through_just_for_me", False)),
         }
         payload["youth"] = {
             "max_content_rating": str(
@@ -1408,8 +1588,10 @@ def _features_payload(
         }
     if authenticated:
         from projectionist.web.addresses import addresses_payload
+        from projectionist.web.first_run_setup import owner_setup_reminder
 
         payload["addresses"] = addresses_payload(request, settings)
+        payload["setup_reminder"] = owner_setup_reminder(settings, _db(), user)
     return _with_client_contract(payload)
 
 
@@ -1477,11 +1659,24 @@ register_live_channels_routes(
     safe_error_detail=_safe_error_detail,
     data_dir=DATA_DIR,
 )
+register_live_ota_routes(
+    app,
+    settings_factory=_settings,
+    db_factory=_db,
+    data_dir=DATA_DIR,
+)
+register_live_studio_routes(
+    app,
+    settings_factory=_settings,
+    db_factory=_db,
+    data_dir=DATA_DIR,
+)
 register_playback_routes(
     app,
     settings_factory=_settings,
     db_factory=_db,
     safe_error_detail=_safe_error_detail,
+    data_dir=DATA_DIR,
 )
 register_engine_routes(
     app,
@@ -1489,6 +1684,7 @@ register_engine_routes(
     db_factory=_db,
     data_dir=DATA_DIR,
 )
+register_play_events_routes(app, db_factory=_db)
 register_address_routes(
     app,
     settings_factory=_settings,
@@ -1515,8 +1711,17 @@ def _scheduler_trigger_background(name: str) -> Dict[str, Any]:
     return scheduler.trigger_task_background(name)
 
 
-register_holidays_routes(app, db_factory=_db, settings_factory=_settings)
+register_holidays_routes(
+    app,
+    db_factory=_db,
+    settings_factory=_settings,
+    data_dir_factory=lambda: DATA_DIR,
+)
 register_weekly_letter_routes(app, db_factory=_db, settings_factory=_settings)
+register_household_message_routes(app, db_factory=_db, settings_factory=_settings)
+register_email_preview_routes(app, db_factory=_db, settings_factory=_settings)
+register_lists_routes(app, db_factory=_db, settings_factory=_settings)
+register_notification_prefs_routes(app, db_factory=_db, settings_factory=_settings)
 register_mail_unsubscribe_routes(app, db_factory=_db)
 register_augmentation_routes(
     app,
@@ -1525,7 +1730,13 @@ register_augmentation_routes(
     settings_factory=_settings,
     scheduler_trigger=_scheduler_trigger_background,
 )
-register_knowledge_ops_routes(app, db_factory=_db, data_dir=DATA_DIR)
+register_knowledge_ops_routes(
+    app,
+    db_factory=_db,
+    data_dir=DATA_DIR,
+    settings_factory=_settings,
+    scheduler_factory=_idle_scheduler,
+)
 register_library_routes(
     app,
     db_factory=_db,
@@ -1920,7 +2131,14 @@ def set_default_persona(
     user=Depends(get_current_user_dep),
 ) -> Dict[str, Any]:
     """Set a persona template as the user's default for new conversations."""
+    from projectionist.persona.curators import is_youth_friendly_curator
+
     db = _db()
+    if getattr(user, "is_youth", False) and not is_youth_friendly_curator(persona_id):
+        raise HTTPException(
+            status_code=403,
+            detail="Youth accounts use a youth-friendly curator set by the household owner.",
+        )
     template = db.get_persona_template(persona_id)
     if template is None:
         raise HTTPException(status_code=404, detail="Persona not found")
@@ -1989,6 +2207,15 @@ def title_detail(
     rating_key = str(dumped.get("rating_key") or "").strip()
     if rating_key:
         note_caption_titles([rating_key], data_dir=DATA_DIR, reason="title")
+    from projectionist.library.title_member_context import attach_title_member_context
+
+    attach_title_member_context(
+        db,
+        settings,
+        dumped,
+        user=user,
+        data_dir=DATA_DIR,
+    )
     return _sanitize_library_payload(dumped, user)
 
 
@@ -2175,6 +2402,7 @@ def person_detail(
     db = _db()
     tmdb_payload: Dict[str, Any] = {}
     filmography_total: Optional[int] = None
+    beyond_total: Optional[int] = None
     if settings.tmdb_api_key:
         try:
             client = TMDBClient(settings.tmdb_api_key)
@@ -2194,6 +2422,13 @@ def person_detail(
                     "known_for_department": str(raw.get("known_for_department") or "").strip(),
                 }
                 filmography_total = TMDBClient.filmography_total_from_combined_credits(raw)
+                from projectionist.library.person_beyond import beyond_count
+
+                beyond_total = beyond_count(
+                    raw.get("combined_credits"),
+                    owned_movies=db.owned_tmdb_ids("movie"),
+                    owned_shows=db.owned_tmdb_ids("show"),
+                )
         except RuntimeError:
             tmdb_payload = {}
 
@@ -2240,7 +2475,13 @@ def person_detail(
         "in_library_count": in_library_count,
         "filmography_total": filmography_total,
         "library_owned_pct": library_owned_pct,
+        # Credits TMDB lists that the library does not have. None: TMDB is not
+        # connected, so the page offers no Search beyond.
+        "beyond_count": beyond_total,
     }
+    from projectionist.library.person_member import attach_person_member_context
+
+    attach_person_member_context(db, settings, user, payload)
     return _sanitize_library_payload(payload, user)
 
 
@@ -2924,19 +3165,136 @@ def admin_repair_watch_identities(user=Depends(require_role("owner"))) -> Dict[s
 
 @app.get("/api/year-in-review/{year}")
 def get_year_in_review(year: int, user=Depends(get_current_user_dep)) -> Dict[str, Any]:
-    """Return the signed-in member's Year in Review reel for a calendar year."""
+    """Return the signed-in member's Year in Review (6-card contract + reel)."""
     if year < 2000 or year > 2100:
         raise HTTPException(status_code=400, detail="Invalid year")
+    if str(getattr(user, "role", "") or "") == "guest":
+        raise HTTPException(status_code=403, detail="Year in Review is for household members.")
+    from projectionist.watch_tracker.rollups import build_year_rollup
+    from projectionist.year_in_review import CONFIDENCE_NOTE, HONESTY_FOOTNOTE, REEL_SCHEMA_VERSION
+    from projectionist.year_in_review.cards import (
+        build_year_in_review_cards,
+        scrub_reel_for_youth,
+        year_availability,
+    )
+    from projectionist.year_in_review.chapters import assemble_chapters
+    from projectionist.year_in_review.recap import build_recap
+    from projectionist.year_in_review.signals import collect_social_signals
     from projectionist.year_in_review.snapshot import get_snapshot
 
-    snap = get_snapshot(_db(), user_id=str(user.id), year=year)
-    if snap is None or snap.get("status") == "empty":
+    db = _db()
+    settings = _settings()
+    user_id = str(user.id)
+    user_row = db.get_user(user_id)
+    user_dict = db._row_to_user(user_row) if user_row is not None else {}
+    member_name = (
+        str(
+            user_dict.get("preferred_name")
+            or user_dict.get("display_name")
+            or getattr(user, "preferred_name", None)
+            or getattr(user, "display_name", None)
+            or "Member"
+        ).strip()
+        or "Member"
+    )
+    availability = year_availability(year)
+    snap = get_snapshot(db, user_id=user_id, year=year)
+    if snap is not None and snap.get("status") == "empty":
         raise HTTPException(status_code=404, detail="Year in Review not available yet")
-    reel = snap.get("reel") or {}
+
+    if snap is None:
+        if not availability["available"]:
+            return {
+                "year": year,
+                "status": "not_open_yet",
+                "available": False,
+                "window_open": False,
+                "opens_on": availability["opens_on"],
+                "availability_reason": availability["reason"],
+                "member_name": member_name,
+                "generated_at": None,
+                "cards": None,
+                "reel": None,
+            }
+        rollup = build_year_rollup(db, user_id=user_id, year=year)
+        if rollup.completion_count <= 0:
+            return {
+                "year": year,
+                "status": "empty",
+                "available": True,
+                "window_open": True,
+                "opens_on": availability["opens_on"],
+                "availability_reason": None,
+                "member_name": member_name,
+                "generated_at": None,
+                "cards": None,
+                "reel": None,
+            }
+        signals = collect_social_signals(db, user_id=user_id, year=year)
+        ctx = {"display_name": member_name, **signals}
+        cards = build_year_in_review_cards(
+            db,
+            user=user,
+            year=year,
+            rollup=rollup,
+            signals=signals,
+            settings=settings,
+        )
+        reel = {
+            "schema_version": REEL_SCHEMA_VERSION,
+            "year": int(year),
+            "user_id": user_id,
+            "display_name": member_name,
+            "status": "ready",
+            "honesty": {
+                "footnote": HONESTY_FOOTNOTE,
+                "confidence_note": CONFIDENCE_NOTE,
+            },
+            "rollup": rollup.as_dict(),
+            "recap": build_recap(rollup, ctx),
+            "chapters": assemble_chapters(rollup, ctx),
+            "path": f"/year-in-review/{int(year)}",
+        }
+        reel = scrub_reel_for_youth(db, reel, user=user, settings=settings)
+        return {
+            "year": year,
+            "status": "ready",
+            "available": True,
+            "window_open": True,
+            "opens_on": availability["opens_on"],
+            "availability_reason": None,
+            "member_name": member_name,
+            "generated_at": None,
+            "cards": cards,
+            "reel": reel,
+        }
+
+    reel = dict(snap.get("reel") or {})
+    rollup = build_year_rollup(db, user_id=user_id, year=year)
+    signals = collect_social_signals(db, user_id=user_id, year=year)
+    voice_meta = reel.get("voice") if isinstance(reel.get("voice"), dict) else {}
+    recap_meta = reel.get("recap") if isinstance(reel.get("recap"), dict) else {}
+    cards = build_year_in_review_cards(
+        db,
+        user=user,
+        year=year,
+        rollup=rollup,
+        signals=signals,
+        settings=settings,
+        curator_name=str(voice_meta.get("curator_name") or "") or None,
+        curator_quote=str(recap_meta.get("curator_note") or "") or None,
+    )
+    reel = scrub_reel_for_youth(db, reel, user=user, settings=settings)
     return {
         "year": year,
         "status": snap.get("status"),
+        "available": True,
+        "window_open": bool(availability["available"]),
+        "opens_on": availability["opens_on"],
+        "availability_reason": availability["reason"],
+        "member_name": member_name,
         "generated_at": snap.get("generated_at"),
+        "cards": cards,
         "reel": reel,
     }
 
@@ -3132,7 +3490,10 @@ def list_watchlist(
     enrich: bool = False,
     user=Depends(get_current_user_dep),
 ) -> WatchlistListResponse:
-    user_id = user.id if _settings().features.multi_user_enabled else None
+    from projectionist.web.lists_helpers import filter_watchlist_for_youth
+
+    settings = _settings()
+    user_id = user.id if settings.features.multi_user_enabled else None
     db = _db()
     items = db.list_watchlist_pins(user_id=user_id)
     if enrich and items:
@@ -3140,6 +3501,7 @@ def list_watchlist(
 
         items = enrich_watchlist_pins(db, items)
         attach_watchlist_posters(db, items)
+    items = filter_watchlist_for_youth(db, items, user=user, settings=settings)
     return WatchlistListResponse(
         items=[WatchlistPin(**item) for item in items],
         count=len(items),
@@ -3279,9 +3641,19 @@ def delete_watchlist_pin(
 
 
 @app.get("/api/lists", response_model=CuratedListCollectionResponse)
-def list_curated_lists(user=Depends(get_current_user_dep)) -> CuratedListCollectionResponse:
-    user_id = user.id if _settings().features.multi_user_enabled else None
-    items = _db().list_curated_lists(user_id=user_id)
+def list_curated_lists(
+    source: Optional[str] = None,
+    user=Depends(get_current_user_dep),
+) -> CuratedListCollectionResponse:
+    from projectionist.web.lists_helpers import enrich_curated_lists
+
+    settings = _settings()
+    user_id = user.id if settings.features.multi_user_enabled else None
+    db = _db()
+    raw = db.list_visible_curated_lists(user_id=user_id)
+    items = enrich_curated_lists(db, raw, user=user, settings=settings, include_items=False)
+    if source in {"mine", "shared", "curator"}:
+        items = [item for item in items if item.get("source") == source]
     return CuratedListCollectionResponse(
         items=[CuratedList(**item) for item in items],
         count=len(items),
@@ -3293,21 +3665,34 @@ def create_curated_list(
     payload: CuratedListCreate,
     user=Depends(get_current_user_dep),
 ) -> CuratedList:
-    user_id = user.id if _settings().features.multi_user_enabled else None
+    from projectionist.web.lists_helpers import enrich_curated_lists
+
+    settings = _settings()
+    user_id = user.id if settings.features.multi_user_enabled else None
+    curator_name = ""
+    if payload.curator_name:
+        if settings.features.multi_user_enabled and user.role != "owner":
+            raise HTTPException(
+                status_code=403, detail="Only the owner can create a curator list"
+            )
+        curator_name = payload.curator_name.strip()
+    db = _db()
     try:
-        created = _db().create_curated_list(
+        created = db.create_curated_list(
             list_id=str(uuid.uuid4()),
             user_id=user_id,
             name=payload.name,
             description=payload.description or "",
             list_kind=payload.list_kind,
+            curator_name=curator_name,
         )
     except ValueError as error:
         raise HTTPException(
             status_code=400,
             detail=_safe_error_detail(error, "Invalid list data"),
         ) from error
-    return CuratedList(**created)
+    enriched = enrich_curated_lists(db, [created], user=user, settings=settings, include_items=True)[0]
+    return CuratedList(**enriched)
 
 
 @app.get("/api/lists/{list_id}", response_model=CuratedList)
@@ -3315,11 +3700,20 @@ def get_curated_list(
     list_id: str,
     user=Depends(get_current_user_dep),
 ) -> CuratedList:
-    user_id = user.id if _settings().features.multi_user_enabled else None
-    found = _db().get_curated_list(list_id, user_id=user_id, include_items=True)
+    from projectionist.web.lists_helpers import enrich_curated_lists, resolve_list_access
+
+    settings = _settings()
+    db = _db()
+    found = db.get_curated_list_by_id(list_id, include_items=True)
     if found is None:
         raise HTTPException(status_code=404, detail="List not found")
-    return CuratedList(**found)
+    access = resolve_list_access(
+        db, found, user=user, multi_user=bool(settings.features.multi_user_enabled)
+    )
+    if not access["visible"]:
+        raise HTTPException(status_code=404, detail="List not found")
+    enriched = enrich_curated_lists(db, [found], user=user, settings=settings, include_items=True)[0]
+    return CuratedList(**enriched)
 
 
 @app.patch("/api/lists/{list_id}", response_model=CuratedList)
@@ -3328,8 +3722,9 @@ def update_curated_list(
     payload: CuratedListUpdate,
     user=Depends(get_current_user_dep),
 ) -> CuratedList:
+    from projectionist.web.lists_helpers import enrich_curated_lists, require_editable_list
+
     settings = _settings()
-    user_id = user.id if settings.features.multi_user_enabled else None
     if (
         payload.name is None
         and payload.description is None
@@ -3345,6 +3740,7 @@ def update_curated_list(
             raise HTTPException(
                 status_code=403, detail="Only the owner can publish or unpublish a collection"
             )
+        user_id = user.id if settings.features.multi_user_enabled else None
         try:
             updated = db.set_curated_list_visibility(
                 list_id, user_id=user_id, visibility=payload.visibility
@@ -3355,14 +3751,19 @@ def update_curated_list(
             ) from error
         if updated is None:
             raise HTTPException(status_code=404, detail="List not found")
+    target_id = list_id
     if payload.name is not None or payload.description is not None or payload.list_kind is not None:
+        target, _access, _id_map = require_editable_list(
+            db, list_id, user=user, settings=settings
+        )
+        target_id = str(target["id"])
         try:
             updated = db.update_curated_list(
-                list_id,
-                user_id=user_id,
+                target_id,
                 name=payload.name,
                 description=payload.description,
                 list_kind=payload.list_kind,
+                skip_owner_check=True,
             )
         except ValueError as error:
             raise HTTPException(
@@ -3372,7 +3773,9 @@ def update_curated_list(
         if updated is None:
             raise HTTPException(status_code=404, detail="List not found")
     assert updated is not None
-    return CuratedList(**updated)
+    full = db.get_curated_list_by_id(target_id, include_items=True) or updated
+    enriched = enrich_curated_lists(db, [full], user=user, settings=settings, include_items=True)[0]
+    return CuratedList(**enriched)
 
 
 @app.patch("/api/lists/{list_id}/items/{item_id}", response_model=CuratedListItem)
@@ -3382,17 +3785,30 @@ def update_curated_list_item(
     payload: CuratedListItemUpdate,
     user=Depends(get_current_user_dep),
 ) -> CuratedListItem:
-    """Set a course step's note and/or ordering position (list owner only)."""
-    user_id = user.id if _settings().features.multi_user_enabled else None
-    if payload.note is None and payload.position is None:
+    """Set an item's note and/or ordering position (owner or editor; curator lists copy on edit)."""
+    from projectionist.web.lists_helpers import enrich_curated_lists, require_editable_list
+
+    settings = _settings()
+    if (
+        payload.note is None
+        and payload.position is None
+        and payload.group_title is None
+        and payload.group_subtitle is None
+    ):
         raise HTTPException(status_code=400, detail="No item fields to update")
+    db = _db()
+    target, _access, id_map = require_editable_list(db, list_id, user=user, settings=settings)
+    target_id = str(target["id"])
+    resolved_item_id = id_map.get(item_id, item_id)
     try:
-        item = _db().update_curated_list_item(
-            list_id,
-            item_id,
-            user_id=user_id,
+        item = db.update_curated_list_item(
+            target_id,
+            resolved_item_id,
             note=payload.note,
             position=payload.position,
+            group_title=payload.group_title,
+            group_subtitle=payload.group_subtitle,
+            skip_owner_check=True,
         )
     except ValueError as error:
         raise HTTPException(
@@ -3400,6 +3816,12 @@ def update_curated_list_item(
         ) from error
     if item is None:
         raise HTTPException(status_code=404, detail="List item not found")
+    full = db.get_curated_list_by_id(target_id, include_items=True)
+    if full is not None:
+        enriched = enrich_curated_lists(db, [full], user=user, settings=settings, include_items=True)[0]
+        for candidate in enriched.get("items") or []:
+            if candidate["id"] == item["id"]:
+                return CuratedListItem(**candidate)
     return CuratedListItem(**item)
 
 
@@ -3408,8 +3830,12 @@ def list_published_collections(
     user=Depends(get_current_user_dep),
 ) -> CuratedListCollectionResponse:
     """Household-visible published collections/courses (any signed-in member)."""
-    del user
-    items = _db().list_published_lists()
+    from projectionist.web.lists_helpers import enrich_curated_lists
+
+    settings = _settings()
+    db = _db()
+    raw = db.list_published_lists()
+    items = enrich_curated_lists(db, raw, user=user, settings=settings, include_items=False)
     return CuratedListCollectionResponse(
         items=[CuratedList(**item) for item in items],
         count=len(items),
@@ -3421,11 +3847,15 @@ def get_published_collection(
     list_id: str,
     user=Depends(get_current_user_dep),
 ) -> CuratedList:
-    del user
-    found = _db().get_published_list(list_id, include_items=True)
+    from projectionist.web.lists_helpers import enrich_curated_lists
+
+    settings = _settings()
+    db = _db()
+    found = db.get_published_list(list_id, include_items=True)
     if found is None:
         raise HTTPException(status_code=404, detail="Collection not found")
-    return CuratedList(**found)
+    enriched = enrich_curated_lists(db, [found], user=user, settings=settings, include_items=True)[0]
+    return CuratedList(**enriched)
 
 
 @app.delete("/api/lists/{list_id}")
@@ -3433,8 +3863,24 @@ def delete_curated_list(
     list_id: str,
     user=Depends(get_current_user_dep),
 ) -> Dict[str, bool]:
-    user_id = user.id if _settings().features.multi_user_enabled else None
-    removed = _db().delete_curated_list(list_id, user_id=user_id)
+    from projectionist.web.lists_helpers import resolve_list_access
+
+    settings = _settings()
+    multi_user = bool(settings.features.multi_user_enabled)
+    db = _db()
+    raw = db.get_curated_list_by_id(list_id, include_items=False)
+    if raw is None:
+        raise HTTPException(status_code=404, detail="List not found")
+    access = resolve_list_access(db, raw, user=user, multi_user=multi_user)
+    if not access["visible"]:
+        raise HTTPException(status_code=404, detail="List not found")
+    can_delete = access["owns_row"] or (
+        access["is_uncopied_curator"] and (not multi_user or user.role == "owner")
+    )
+    if not can_delete:
+        raise HTTPException(status_code=403, detail="Only the list owner can delete this list")
+    owner_uid = str(raw["user_id"]) if raw.get("user_id") is not None else None
+    removed = db.delete_curated_list(list_id, user_id=owner_uid)
     if not removed:
         raise HTTPException(status_code=404, detail="List not found")
     return {"removed": True}
@@ -3446,19 +3892,28 @@ def add_curated_list_item(
     payload: CuratedListItemCreate,
     user=Depends(get_current_user_dep),
 ) -> CuratedListItem:
+    from projectionist.web.lists_helpers import enrich_curated_lists, require_editable_list
+
     if not payload.tmdb_id and not payload.tvdb_id:
         raise HTTPException(status_code=400, detail="tmdb_id or tvdb_id is required")
-    user_id = user.id if _settings().features.multi_user_enabled else None
+    settings = _settings()
+    db = _db()
+    target, _access, _id_map = require_editable_list(db, list_id, user=user, settings=settings)
+    target_id = str(target["id"])
+    actor_uid = str(user.id) if settings.features.multi_user_enabled else None
     try:
-        item = _db().add_curated_list_item(
+        item = db.add_curated_list_item(
             item_id=str(uuid.uuid4()),
-            list_id=list_id,
-            user_id=user_id,
+            list_id=target_id,
+            user_id=actor_uid,
             tmdb_id=payload.tmdb_id,
             tvdb_id=payload.tvdb_id,
             media_type=payload.media_type,
             title=payload.title.strip(),
             library_item_id=payload.library_item_id,
+            note=payload.note or "",
+            added_by_user_id=actor_uid,
+            skip_owner_check=True,
         )
     except ValueError as error:
         is_not_found = "not found" in str(error).lower()
@@ -3468,6 +3923,12 @@ def add_curated_list_item(
             status_code=status,
             detail=_safe_error_detail(error, context),
         ) from error
+    full = db.get_curated_list_by_id(target_id, include_items=True)
+    if full is not None:
+        enriched = enrich_curated_lists(db, [full], user=user, settings=settings, include_items=True)[0]
+        for candidate in enriched.get("items") or []:
+            if candidate["id"] == item["id"]:
+                return CuratedListItem(**candidate)
     return CuratedListItem(**item)
 
 
@@ -3568,12 +4029,21 @@ def delete_curated_list_item(
     list_id: str,
     item_id: str,
     user=Depends(get_current_user_dep),
-) -> Dict[str, bool]:
-    user_id = user.id if _settings().features.multi_user_enabled else None
-    removed = _db().delete_curated_list_item(list_id, item_id, user_id=user_id)
+) -> Dict[str, Any]:
+    from projectionist.web.lists_helpers import require_editable_list
+
+    settings = _settings()
+    db = _db()
+    target, access, id_map = require_editable_list(db, list_id, user=user, settings=settings)
+    target_id = str(target["id"])
+    resolved_item_id = id_map.get(item_id, item_id)
+    removed = db.delete_curated_list_item(target_id, resolved_item_id, skip_owner_check=True)
     if not removed:
         raise HTTPException(status_code=404, detail="List item not found")
-    return {"removed": True}
+    resp: Dict[str, Any] = {"removed": True, "list_id": target_id}
+    if access["is_uncopied_curator"]:
+        resp["copied_from_list_id"] = list_id
+    return resp
 
 
 @app.post("/api/preferences")
@@ -3706,6 +4176,9 @@ def create_recommendations(
                 from_user_id=user.id,
                 related_id=rec["id"],
                 email_subject=email_subject,
+                render=lambda rid=rid, rec=rec, from_name=from_name, intent=intent, email_subject=email_subject: _recommendation_email(
+                    db, settings, rid, rec, from_name=from_name, intent=intent, subject=email_subject
+                ),
             )
         except Exception:  # noqa: BLE001
             logger.exception("Failed to fan out recommendation notification to %s", rid)
@@ -3834,6 +4307,25 @@ def bind_notification_thread(
     return {"notification": row, "session_id": payload.session_id}
 
 
+def _recommendation_email(
+    db: Any, settings: Any, recipient_id: str, rec: Dict[str, Any], *, from_name: str, intent: str, subject: str
+) -> Any:
+    from projectionist.mail.kit.build import one_title_email, user_for
+
+    return one_title_email(
+        db,
+        settings,
+        user_for(db, recipient_id),
+        kind="recommendation",
+        eyebrow=f"{from_name} wants to watch this with you" if intent == "watch_party" else f"{from_name} recommends",
+        item=rec,
+        subject=subject,
+        quote=str(rec.get("message") or "").strip(),
+        from_person=from_name,
+        footer_why="You are getting this because a member of your household sent it to you.",
+    )
+
+
 @app.post("/api/admin/mail/test")
 def test_mail_send(
     payload: MailTestPayload,
@@ -3841,6 +4333,7 @@ def test_mail_send(
 ) -> Dict[str, Any]:
     """Send a test email using the configured SMTP or Resend transport."""
     from projectionist.mail import MailSendError, mail_configured, send_mail
+    from projectionist.mail.kit.build import mail_test_email
     from projectionist.notifications.service import resolve_notification_email
 
     settings = _settings()
@@ -3863,11 +4356,7 @@ def test_mail_send(
         result = send_mail(
             settings,
             to_email=to_email,
-            subject="Projectionist mail test",
-            body_text=(
-                "This is a test message from Projectionist.\n\n"
-                "If you received it, your mail settings are working."
-            ),
+            rendered=mail_test_email(settings),
         )
     except MailSendError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc

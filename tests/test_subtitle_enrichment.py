@@ -229,6 +229,64 @@ class BackfillTests(_TaskBase):
         self.assertEqual(len(recorder.calls), 1)
         self.assertEqual(task.load_backfill(self.db)["state"], task.STATE_STOPPED)
 
+    def test_stopped_state_also_halts_backfill_loop(self) -> None:
+        def on_call(count: int, _key: str):
+            if count == 1:
+                current = task.load_backfill(self.db)
+                task.save_backfill(self.db, {**current, "state": task.STATE_STOPPED})
+            return None
+
+        recorder = _Recorder(on_call)
+        task.save_backfill(self.db, {"state": task.STATE_RUNNING})
+        with patch.object(task, "ensure_household_subtitle", new=recorder):
+            result = asyncio.run(task.run(self.db, Settings(), lambda: False))
+        self.assertTrue(result["stopped"])
+        self.assertEqual(len(recorder.calls), 1)
+        self.assertEqual(task.load_backfill(self.db)["state"], task.STATE_STOPPED)
+
+    def test_resumed_backfill_blocks_concurrent_same_task_execution(self) -> None:
+        import threading
+
+        task.save_backfill(self.db, {"state": task.STATE_RUNNING, "processed": 0})
+        scheduler = self._scheduler()
+        defn = scheduler._definitions[task.TASK_NAME]
+        entered = threading.Event()
+        release = threading.Event()
+        calls: list[str] = []
+
+        def fake_ensure(_settings, key, *, db=None, **_kwargs):
+            calls.append(str(key))
+            if len(calls) == 1:
+                entered.set()
+                release.wait(timeout=5.0)
+            subtitle_state.record_cached(db, key, "en", source="plex")
+            return {"track": {"id": "cached-en"}, "reason": "copied_from_plex", "opensubtitles_called": False}
+
+        async def _exercise() -> None:
+            self.assertTrue(task.resume_backfill_if_active(scheduler))
+            for _ in range(100):
+                if entered.is_set():
+                    break
+                await asyncio.sleep(0.02)
+            self.assertTrue(entered.is_set())
+            self.assertEqual(scheduler._running_task, task.TASK_NAME)
+
+            rival = await scheduler._execute_task(defn)
+            self.assertEqual(rival["status"], "busy")
+            self.assertEqual(rival["running"], task.TASK_NAME)
+            self.assertEqual(scheduler._running_task, task.TASK_NAME)
+
+            release.set()
+            while scheduler._busy_task_name() is not None or scheduler._manual_tasks:
+                await asyncio.sleep(0.02)
+
+        with patch.object(task, "ensure_household_subtitle", side_effect=fake_ensure):
+            asyncio.run(_exercise())
+
+        self.assertIsNone(scheduler._running_task)
+        self.assertEqual(len(calls), len(self.keys))
+        self.assertEqual(task.load_backfill(self.db)["state"], task.STATE_DONE)
+
     def test_second_confirm_does_not_start_a_second_run(self) -> None:
         scheduler = self._scheduler()
 
@@ -249,6 +307,52 @@ class BackfillTests(_TaskBase):
         self.assertEqual(second["status"], "already_running")
         self.assertEqual(trigger.call_count, 1)
         self.assertIn("remaining", second)
+
+
+class QuotaPauseCredentialsTests(_TaskBase):
+    """A download limit belongs to one key (or account); another key starts fresh."""
+
+    def _settings(self, key: str, username: str = "") -> Settings:
+        settings = Settings()
+        settings.opensubtitles_api_key = key
+        settings.opensubtitles_username = username
+        settings.opensubtitles_password = "pw" if username else ""
+        return settings
+
+    def test_a_new_key_is_not_held_by_the_old_keys_pause(self) -> None:
+        old = self._settings("free-key")
+        task._pause_opensubtitles(self.db, time.time() + 3600, old)
+        recorder = _Recorder()
+        with patch.object(task, "ensure_household_subtitle", new=recorder):
+            skipped = asyncio.run(task.run(self.db, old, lambda: False))
+            ran = asyncio.run(task.run(self.db, self._settings("light-package-key"), lambda: False))
+        self.assertEqual(skipped["status"], "skipped")
+        self.assertEqual(skipped["reason"], "opensubtitles_quota")
+        self.assertNotEqual(ran.get("status"), "skipped")
+        self.assertTrue(recorder.calls)
+
+    def test_signing_in_or_out_changes_whose_limit_applies(self) -> None:
+        keyed = self._settings("light-package-key")
+        task._pause_opensubtitles(self.db, time.time() + 3600, self._settings("light-package-key", "romwil"))
+        self.assertEqual(task.opensubtitles_paused_until(self.db, keyed), 0.0)
+        self.assertGreater(
+            task.opensubtitles_paused_until(self.db, self._settings("light-package-key", "romwil")),
+            time.time(),
+        )
+
+    def test_a_pause_from_before_this_change_is_ignored(self) -> None:
+        self.db.set_config(task.OPENSUBTITLES_PAUSE_KEY, str(time.time() + 3600))
+        self.assertEqual(task.opensubtitles_paused_until(self.db, self._settings("any-key")), 0.0)
+        status = task.backfill_status(self.db, self._settings("any-key"))
+        self.assertIsNone(status["opensubtitles_paused_until"])
+
+    def test_the_stored_pause_never_holds_the_key(self) -> None:
+        task._pause_opensubtitles(self.db, time.time() + 3600, self._settings("secret-key-value", "romwil"))
+        raw = self.db.get_config(task.OPENSUBTITLES_PAUSE_KEY)
+        self.assertNotIn("secret-key-value", raw)
+        self.assertNotIn("romwil", raw)
+        self.assertEqual(len(task.opensubtitles_credentials_tag(self._settings("k"))), 16)
+        self.assertEqual(task.opensubtitles_credentials_tag(Settings()), "")
 
 
 class BackfillRouteTests(_HouseholdApp):

@@ -10,7 +10,7 @@
 #
 # Canonical copy lives in the repo as scripts/unraid-rollout.sh — keep the
 # host copy in sync after upgrades. Host appdata is rollout kit + ./config only
-# (see docs/ops/AUTOMAT.md — do not git clone the full repo into appdata):
+# (see docs/ops/HOST.md — do not git clone the full repo into appdata):
 #   cp scripts/unraid-rollout.sh /mnt/user/appdata/projectionist/rollout.sh
 #   cp docker-compose.unraid.yml /mnt/user/appdata/projectionist/docker-compose.yml
 #   cp scripts/unraid.env.example /mnt/user/appdata/projectionist/.env.example
@@ -25,6 +25,8 @@
 #   cd /mnt/user/appdata/projectionist
 #   ./rollout.sh                     # romwil/projectionist:latest
 #   ./rollout.sh 1.27.3              # pin a release tag
+#   ./rollout.sh --smoke-only        # signed-in smoke against the CURRENT image
+#   ./rollout.sh 1.27.2 --no-baseline  # roll back: skip the smoke of the image being replaced
 #
 # First migration from an Unraid dockerman-managed container: this script
 # removes a same-named container (stop/rm only; never docker volume rm /
@@ -43,7 +45,39 @@ if [[ -f "$SCRIPT_DIR/.env" ]]; then
   set +a
 fi
 
-IMAGE_TAG="${1:-${IMAGE_TAG:-latest}}"
+SMOKE_ONLY=0
+NO_BASELINE=0
+IMAGE_TAG="${IMAGE_TAG:-latest}"
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --smoke-only)
+      SMOKE_ONLY=1
+      shift
+      ;;
+    --no-baseline)
+      NO_BASELINE=1
+      shift
+      ;;
+    -h|--help)
+      printf '%s\n' "Usage: $0 [<tag>] [--smoke-only] [--no-baseline]"
+      printf '%s\n' "  <tag>          Hub tag to pull (default: latest, or IMAGE_TAG)"
+      printf '%s\n' "  --smoke-only   Run signed-in smoke on the current container; do not replace it"
+      printf '%s\n' "  --no-baseline  Skip the signed-in smoke of the image being replaced (for a"
+      printf '%s\n' "                 rollback, when that image is the broken or still-starting one)."
+      printf '%s\n' "                 The smoke after the replace still runs."
+      exit 0
+      ;;
+    --*)
+      printf 'ERROR: unknown option %s\n' "$1" >&2
+      exit 1
+      ;;
+    *)
+      IMAGE_TAG="$1"
+      shift
+      ;;
+  esac
+done
+
 HOST_PORT="${HOST_PORT:-8788}"
 THEATER_HOST_PORT="${THEATER_HOST_PORT:-8791}"
 # New installs / recreate prefer container name projectionist. Override if your
@@ -51,29 +85,45 @@ THEATER_HOST_PORT="${THEATER_HOST_PORT:-8791}"
 CONTAINER_NAME="${CONTAINER_NAME:-projectionist}"
 IMAGE="romwil/projectionist:${IMAGE_TAG}"
 CONFIG_DIR="$SCRIPT_DIR/config"
-# Host media libraries — rw so Investigate Apply can rename files. Automat defaults.
+# Host media libraries — rw so Investigate Apply can rename files. The maintainer host defaults.
 TV_MEDIA="${PROJECTIONIST_TV_MEDIA:-/mnt/user/data/media/tv}"
 MOVIE_MEDIA="${PROJECTIONIST_MOVIE_MEDIA:-/mnt/user/data/media/movies}"
 PREROLL_MEDIA="${PROJECTIONIST_PREROLL_MEDIA:-/mnt/user/data/media/preroll}"
-# Optional Live Channels managed Tunarr (root-equivalent). Set in .env:
-#   MOUNT_DOCKER_SOCK=1
-# or DOCKER_SOCK=/var/run/docker.sock
-DOCKER_SOCK="${DOCKER_SOCK:-}"
-case "${MOUNT_DOCKER_SOCK:-}" in
-  1|true|TRUE|yes|YES|on|ON) DOCKER_SOCK="${DOCKER_SOCK:-/var/run/docker.sock}" ;;
-esac
+# Live filler folders (read-only): comma-separated host:container[:ro] binds. The
+# container path is what Admin -> Live -> Filler folders names (/data/filler/<folder>).
+# Mount only: the app never reads this variable.
+# Empty = no mount, and Live falls back to the Between programs slate.
+FILLER_BINDS="${PROJECTIONIST_FILLER_BINDS:-}"
+_REQUESTED_DOCKER_SOCK="${DOCKER_SOCK:-}"
+DOCKER_SOCK=""
 HEALTH_URL="http://127.0.0.1:${HOST_PORT}/api/health"
 READY_URL="http://127.0.0.1:${HOST_PORT}/api/ready"
 APP_ORIGIN="http://127.0.0.1:${HOST_PORT}"
 # App uid. docker exec without -u is root and can rewrite settings.json as root.
+# At 05:22:53 UTC a rollout session ran `docker exec -i projectionist python -`
+# as root. That process rewrote settings.json. Every docker exec here passes
+# -u "$APP_UID". Do not drop it.
 APP_UID=1000
 STARTUP_PATTERN='Projectionist startup'
 # Accept legacy log line during image transition
 STARTUP_PATTERN_LEGACY='CuratorX startup'
-WAIT_SECS="${ROLLOUT_WAIT_SECS:-90}"
+# Startup can take minutes: the entrypoint repairs /config ownership before the
+# app logs, and on the 1.57.0 roll that walk alone took ~3 minutes, so a 90 s
+# wait failed a good release. The wait ends early on the startup line or a
+# ready answer, and fails early if the container exits or restarts.
+WAIT_SECS="${ROLLOUT_WAIT_SECS:-420}"
+# After the startup line, ready may still wait on migrations / the first sync.
+READY_WAIT_SECS="${ROLLOUT_READY_WAIT_SECS:-120}"
+# Signed-in smoke may wait for features / rails after ready.
+SMOKE_WAIT_SECS="${ROLLOUT_SMOKE_WAIT_SECS:-60}"
 
 log() { printf '%s\n' "$*"; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+
+# The Docker socket is root on the host. Refuse before any container is created.
+if [[ -n "${MOUNT_DOCKER_SOCK:-}" || -n "${_REQUESTED_DOCKER_SOCK}" ]]; then
+  die "Refusing to mount a Docker socket. Unset MOUNT_DOCKER_SOCK and DOCKER_SOCK in .env. Projectionist does not use it."
+fi
 
 command -v docker >/dev/null 2>&1 || die "docker not found in PATH"
 [[ -d "$CONFIG_DIR" ]] || die "config directory missing at $CONFIG_DIR (refusing to create empty tree)"
@@ -115,9 +165,6 @@ ENV_KEYS=(
   PROJECTIONIST_MCP_FULL_CONFIRM
   PROJECTIONIST_SECRETS_KEY
   PROJECTIONIST_LOG_LEVEL
-  PROJECTIONIST_HOST_IP HOST_IP
-  PROJECTIONIST_TUNARR_PUBLIC_URL PROJECTIONIST_TUNARR_HOST_PORT PROJECTIONIST_TUNARR_HDHR_PORT
-  PROJECTIONIST_TUNARR_MEDIA_BINDS
   PROJECTIONIST_TV_MEDIA PROJECTIONIST_MOVIE_MEDIA PROJECTIONIST_PREROLL_MEDIA
   TV_ROOT MOVIES_ROOT PREROLL_ROOT
   CURATORX_OWNER_USERNAME CURATORX_OWNER_PASSWORD
@@ -125,7 +172,6 @@ ENV_KEYS=(
   CURATORX_MCP_API_KEY CURATORX_MCP_FULL_API_KEY
   CURATORX_MCP_FULL_CONFIRM
   CURATORX_LOG_LEVEL
-  CURATORX_HOST_IP CURATORX_TUNARR_PUBLIC_URL
 )
 
 run_plain_docker() {
@@ -161,6 +207,26 @@ run_plain_docker() {
   _mount_media_rw "$TV_MEDIA" /tv "TV library"
   _mount_media_rw "$MOVIE_MEDIA" /movies "Movie library"
   _mount_media_rw "$PREROLL_MEDIA" /preroll "Preroll bumpers"
+  local _bind _host _rest
+  local -a _filler_list=()
+  IFS=',' read -r -a _filler_list <<< "$FILLER_BINDS"
+  for _bind in ${_filler_list[@]+"${_filler_list[@]}"}; do
+    _bind="${_bind// /}"
+    [[ -n "$_bind" ]] || continue
+    _host="${_bind%%:*}"
+    _rest="${_bind#*:}"
+    if [[ "$_rest" == "$_bind" || "$_rest" != /* ]]; then
+      log "WARN: filler bind '${_bind}' is not host:container — skipped."
+      continue
+    fi
+    if [[ ! -d "$_host" ]]; then
+      log "WARN: filler host path missing ($_host) — skipping bind."
+      continue
+    fi
+    [[ "${_rest#/}" == *:* ]] || _bind="${_bind}:ro"
+    log "Mounting filler folder $_bind"
+    run_args+=(-v "$_bind")
+  done
   run_args+=(
     -e "PROJECTIONIST_TV_MEDIA=${TV_MEDIA}"
     -e "PROJECTIONIST_MOVIE_MEDIA=${MOVIE_MEDIA}"
@@ -168,22 +234,7 @@ run_plain_docker() {
     -e DATA_DIR=/config
     -e PORT=8788
     -e PROJECTIONIST_THEATER_PORT=8791
-    -e "PROJECTIONIST_HOST_DATA_DIR=${CONFIG_DIR}"
   )
-  if [[ -n "$DOCKER_SOCK" ]]; then
-    if [[ ! -S "$DOCKER_SOCK" && ! -e "$DOCKER_SOCK" ]]; then
-      die "DOCKER_SOCK path missing on host: $DOCKER_SOCK"
-    fi
-    log "Mounting Docker socket $DOCKER_SOCK → /var/run/docker.sock (Live Channels orchestration)"
-    run_args+=(-v "${DOCKER_SOCK}:/var/run/docker.sock")
-    # App drops to uid 1000; sock is usually 660 root:docker — grant that GID.
-    sock_gid="$(stat -c '%g' "$DOCKER_SOCK" 2>/dev/null || true)"
-    if [[ -n "$sock_gid" && "$sock_gid" != "0" ]]; then
-      log "Adding container group-add $sock_gid (docker.sock group) for non-root access"
-      run_args+=(--group-add "$sock_gid")
-    fi
-  fi
-
   local key val
   for key in "${ENV_KEYS[@]}"; do
     # Portable under bash 3.2+ / set -u: read only if set & non-empty.
@@ -230,14 +281,33 @@ run_compose() {
 }
 
 wait_for_startup_log() {
+  local started=$SECONDS
   local deadline=$((SECONDS + WAIT_SECS))
-  local logs=""
+  local next_note=$((SECONDS + 30))
+  local logs="" body="" restarts="" first_restarts=""
+  first_restarts="$(docker inspect -f '{{.RestartCount}}' "$CONTAINER_NAME" 2>/dev/null || true)"
   while (( SECONDS < deadline )); do
     if docker inspect -f '{{.State.Running}}' "$CONTAINER_NAME" 2>/dev/null | grep -qx true; then
+      restarts="$(docker inspect -f '{{.RestartCount}}' "$CONTAINER_NAME" 2>/dev/null || true)"
+      if [[ -n "$first_restarts" && -n "$restarts" && "$restarts" != "$first_restarts" ]]; then
+        docker logs --tail 80 "$CONTAINER_NAME" 2>&1 || true
+        die "container restarted during startup (restart count ${first_restarts} -> ${restarts})"
+      fi
       logs="$(docker logs --tail 80 "$CONTAINER_NAME" 2>&1 || true)"
       if printf '%s\n' "$logs" | grep -qE "${STARTUP_PATTERN}|${STARTUP_PATTERN_LEGACY}"; then
         printf '%s\n' "$logs" | grep -E "${STARTUP_PATTERN}|${STARTUP_PATTERN_LEGACY}|build" | tail -5
+        log "Started after $((SECONDS - started))s."
         return 0
+      fi
+      # The startup line can scroll out of the last 80 log lines on a busy start.
+      body="$(fetch_url "$READY_URL")"
+      if [[ -n "$body" ]] && printf '%s' "$body" | grep -q '"status"[[:space:]]*:[[:space:]]*"ready"'; then
+        log "Ready answered after $((SECONDS - started))s (startup line not in the last 80 log lines)."
+        return 0
+      fi
+      if (( SECONDS >= next_note )); then
+        log "Still starting after $((SECONDS - started))s (of ${WAIT_SECS}s). Last log line: $(printf '%s\n' "$logs" | tail -1)"
+        next_note=$((SECONDS + 30))
       fi
     else
       if docker inspect "$CONTAINER_NAME" >/dev/null 2>&1; then
@@ -269,7 +339,7 @@ fetch_url() {
 }
 
 smoke_ready() {
-  local deadline=$((SECONDS + 30))
+  local deadline=$((SECONDS + READY_WAIT_SECS))
   local body=""
   while (( SECONDS < deadline )); do
     body="$(fetch_url "$READY_URL")"
@@ -283,6 +353,9 @@ smoke_ready() {
   die "ready check failed: $READY_URL (health is not enough; the app must be able to read and write settings and the database)"
 }
 
+# Member-visible smoke. Do not require llm_provider: 1.45.x features expose
+# llm_configured for members and omit the provider name; gate 6 (SEC-022) is
+# the signed-out sign-in card, not an owner-only provider field.
 smoke_signed_in() {
   local user="${PROJECTIONIST_SMOKE_USERNAME:-}"
   local pass="${PROJECTIONIST_SMOKE_PASSWORD:-}"
@@ -311,59 +384,144 @@ smoke_signed_in() {
     rm -rf "$work"
     die "Signed-in smoke failed: local login returned HTTP ${login_code:-none}."
   fi
-  local features_code
-  features_code="$(curl -sS -o "$work/features" -w '%{http_code}' -b "$work/cookies" --max-time 20 "$APP_ORIGIN/api/features" || true)"
-  if [[ "$features_code" != "200" ]]; then
-    rm -rf "$work"
-    die "Signed-in smoke failed: features returned HTTP ${features_code:-none}."
-  fi
-  if ! "$py" -c '
+
+  local deadline=$((SECONDS + SMOKE_WAIT_SECS))
+  local features_code="" rail_code="" last_reason="smoke not checked yet" reason=""
+  while (( SECONDS < deadline )); do
+    features_code="$(curl -sS -o "$work/features" -w '%{http_code}' -b "$work/cookies" --max-time 20 "$APP_ORIGIN/api/features" || true)"
+    if [[ "$features_code" != "200" ]]; then
+      last_reason="features returned HTTP ${features_code:-none}"
+      sleep 2
+      continue
+    fi
+    if ! reason="$("$py" -c '
 import json, sys
 data = json.load(open(sys.argv[1]))
 features = data.get("features") or {}
-provider = features.get("llm_provider")
 if data.get("authenticated") is not True:
     sys.exit("features is not signed in")
-if not isinstance(provider, str) or not provider.strip():
-    sys.exit("features did not show a chat provider")
+# Chat available to members: llm_configured. Do not require llm_provider —
+# older images omit it for everyone, and the provider name is not the member signal.
+if features.get("llm_configured") is not True:
+    sys.exit("features did not show chat available (llm_configured)")
 if "live_channels_enabled" not in features:
     sys.exit("features did not show live channels")
-' "$work/features"; then
-    rm -rf "$work"
-    die "Signed-in smoke failed: features did not show the chat provider and live channels."
-  fi
-  local rail_code
-  rail_code="$(curl -sS -o "$work/rail" -w '%{http_code}' -b "$work/cookies" --max-time 60 "$APP_ORIGIN/api/library/feeds/hub" || true)"
-  if [[ "$rail_code" != "200" ]]; then
-    rm -rf "$work"
-    die "Signed-in smoke failed: the hub rail returned HTTP ${rail_code:-none}."
-  fi
-  log "Signed-in smoke: features show the chat provider and live channels, and the hub rail returned 200."
+' "$work/features" 2>&1)"; then
+      last_reason="${reason:-features check failed}"
+      sleep 2
+      continue
+    fi
+    rail_code="$(curl -sS -o "$work/rail" -w '%{http_code}' -b "$work/cookies" --max-time 60 "$APP_ORIGIN/api/library/feeds/hub" || true)"
+    if [[ "$rail_code" != "200" ]]; then
+      last_reason="hub rail returned HTTP ${rail_code:-none}"
+      sleep 2
+      continue
+    fi
+    if ! reason="$("$py" -c '
+import json, sys
+data = json.load(open(sys.argv[1]))
+rails = data.get("rails") or {}
+posters = 0
+for rail in rails.values():
+    if not isinstance(rail, dict):
+        continue
+    for item in rail.get("items") or []:
+        if isinstance(item, dict) and item.get("poster_url"):
+            posters += 1
+if posters < 1:
+    sys.exit("hub rail returned 200 but had no posters")
+' "$work/rail" 2>&1)"; then
+      last_reason="${reason:-hub posters check failed}"
+      sleep 2
+      continue
+    fi
+    log "Signed-in smoke: chat available (llm_configured), live channels present, hub rail 200 with posters."
+    return 0
+  done
+  log "Signed-in smoke failed after ${SMOKE_WAIT_SECS}s: ${last_reason:-unknown}."
+  return 1
 }
+
+# Root-only credentials for the signed-in smoke. Not the app .env, and not
+# /boot: the flash is FAT32, so mode 600 is not real there, and Unraid Connect
+# may back the flash up. This directory is outside the container /config bind
+# and outside git. Fail before the container is replaced.
+require_smoke_env() {
+  local smoke_env="${PROJECTIONIST_SMOKE_ENV:-/mnt/user/appdata/projectionist-secrets/smoke.env}"
+  local smoke_dir
+  smoke_dir="$(dirname "$smoke_env")"
+  if [[ ! -f "$smoke_env" ]]; then
+    die "Smoke env file is missing at ${smoke_env}. Refusing to replace the container."
+  fi
+  local smoke_mode smoke_owner dir_mode dir_owner
+  smoke_mode="$(stat -c '%a' "$smoke_env")"
+  smoke_owner="$(stat -c '%u' "$smoke_env")"
+  dir_mode="$(stat -c '%a' "$smoke_dir")"
+  dir_owner="$(stat -c '%u' "$smoke_dir")"
+  if [[ "$dir_mode" != "700" || "$dir_owner" != "0" ]]; then
+    die "Smoke env directory ${smoke_dir} must be mode 700 and owned by root. Refusing to replace the container."
+  fi
+  if [[ "$smoke_mode" != "600" || "$smoke_owner" != "0" ]]; then
+    die "Smoke env ${smoke_env} must be mode 600 and owned by root. Refusing to replace the container."
+  fi
+  set -a
+  # shellcheck disable=SC1090
+  source "$smoke_env"
+  set +a
+  if [[ -z "${PROJECTIONIST_SMOKE_USERNAME:-}" || -z "${PROJECTIONIST_SMOKE_PASSWORD:-}" ]]; then
+    die "Smoke env ${smoke_env} is missing a username or password. Refusing to replace the container."
+  fi
+  log "Smoke env ${smoke_env} is mode 600, owned by root. Username: ${PROJECTIONIST_SMOKE_USERNAME}."
+}
+
+require_smoke_env
+
+if [[ "$SMOKE_ONLY" -eq 1 ]]; then
+  log "=== Projectionist smoke-only (no container replace) ==="
+  log "Dir:   $SCRIPT_DIR"
+  log "Port:  ${HOST_PORT}"
+  log "Container: $CONTAINER_NAME (unchanged)"
+  if ! docker inspect "$CONTAINER_NAME" >/dev/null 2>&1; then
+    die "Smoke-only needs a running container named ${CONTAINER_NAME}."
+  fi
+  log "Signed-in smoke against the current image..."
+  smoke_signed_in || die "Smoke-only failed against the current image."
+  log "=== Smoke-only OK ==="
+  exit 0
+fi
 
 log "=== Projectionist rollout ==="
 log "Dir:   $SCRIPT_DIR"
 log "Image: $IMAGE"
 log "Port:  ${HOST_PORT} → 8788"
 log "Theater port: ${THEATER_HOST_PORT} → 8791 (LAN only)"
-if [[ -n "$DOCKER_SOCK" ]]; then
-  log "Docker socket: ${DOCKER_SOCK} → /var/run/docker.sock"
-fi
+log "Docker socket: not mounted"
 log "Config bind: $CONFIG_DIR → /config (preserved)"
 log "TV library (rw): $TV_MEDIA → /tv (and same-path when host dir exists)"
 log "Movie library (rw): $MOVIE_MEDIA → /movies (and same-path when host dir exists)"
 log "Preroll bumpers (rw): $PREROLL_MEDIA → /preroll (and same-path when host dir exists)"
-log "Host data dir (Tunarr binds): PROJECTIONIST_HOST_DATA_DIR=$CONFIG_DIR"
+log "Live filler folders (ro): ${FILLER_BINDS:-none}"
 
-# Compose reference YAML keeps docker.sock commented (opt-in). When the host
-# .env asks for MOUNT_DOCKER_SOCK / DOCKER_SOCK, prefer plain docker so Live
-# Channels / Tunarr orchestration keeps the socket + group-add.
-if ((${#COMPOSE[@]})) && [[ -z "$DOCKER_SOCK" ]]; then
+# Baseline: the smoke must pass on the CURRENT image before we replace it.
+# If it fails here, the check is broken — not the release we were about to pull.
+# A rollback skips it (--no-baseline): the image being replaced is the broken or
+# still-starting one, and on the 1.57.0 roll this baseline stopped the rollback
+# before anything was replaced. The smoke after the replace still proves the
+# rolled-back image, so a broken check still cannot report success.
+if [[ "$NO_BASELINE" -eq 1 ]]; then
+  log "Baseline smoke skipped (--no-baseline: rolling back over the current image)."
+else
+  log "Baseline signed-in smoke on the current image (before replace)..."
+  if ! docker inspect "$CONTAINER_NAME" >/dev/null 2>&1; then
+    die "No current container named ${CONTAINER_NAME}. Refusing to roll without a baseline smoke."
+  fi
+  smoke_signed_in || die "Baseline smoke failed on the current image. The check is broken, not the release. Aborting before replace."
+  log "Baseline smoke passed. Continuing with ${IMAGE}."
+fi
+
+if ((${#COMPOSE[@]})); then
   run_compose
 else
-  if ((${#COMPOSE[@]})) && [[ -n "$DOCKER_SOCK" ]]; then
-    log "DOCKER_SOCK set — using plain Docker CLI so the socket mount is applied."
-  fi
   run_plain_docker
 fi
 
@@ -373,7 +531,7 @@ wait_for_startup_log
 log "Ready check..."
 smoke_ready
 log "Signed-in smoke..."
-smoke_signed_in
+smoke_signed_in || die "Signed-in smoke failed after replace."
 
 if docker exec -u "$APP_UID" "$CONTAINER_NAME" cat /app/.build-info >/dev/null 2>&1; then
   log "Build info:"

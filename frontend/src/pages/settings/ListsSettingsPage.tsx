@@ -11,6 +11,8 @@ import {
   updateCuratedList,
 } from "../../api/client";
 import { useConfirmModal } from "../../hooks/useConfirmModal";
+import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
+import SettingsPanel from "../../components/settings/SettingsPanel";
 
 export default function ListsSettingsPage() {
   const { confirm, modal } = useConfirmModal();
@@ -220,45 +222,43 @@ export default function ListsSettingsPage() {
 
   if (loading && !lists.length) {
     return (
-      <section className="settings-section" data-testid="settings-lists">
-        <h2>Lists</h2>
-        <p className="status status-secondary">Loading lists…</p>
+      <div className="settings-stack" data-testid="settings-lists">
+        <SettingsPageHeader title="Lists">Loading lists…</SettingsPageHeader>
         {modal}
-      </section>
+      </div>
     );
   }
 
   return (
-    <section className="settings-section" data-testid="settings-lists">
-      <header className="settings-section-header">
-        <h2>Lists</h2>
-        <p>
-          Named shelves on Projectionist. Lists stay local for now — Plex Discover personal Lists have no
-          public publish API yet.
-        </p>
-      </header>
+    <div className="settings-stack" data-testid="settings-lists">
+      <SettingsPageHeader title="Lists" testId="settings-lists-header">
+        Named shelves on Projectionist. Lists stay local for now — Plex Discover personal Lists have no
+        public publish API yet.
+      </SettingsPageHeader>
 
-      <form className="settings-form lists-create-form" onSubmit={handleCreate} data-testid="lists-create-form">
-        <label>
-          New list name
-          <input
-            type="text"
-            value={newName}
-            onChange={(event) => setNewName(event.target.value)}
-            placeholder="Weekend sci-fi"
-            data-testid="lists-create-name"
-            disabled={saving}
-          />
-        </label>
-        <div className="config-actions">
-          <button type="submit" disabled={saving || !newName.trim()} data-testid="lists-create-submit">
-            Create list
-          </button>
-        </div>
-      </form>
+      <SettingsPanel title="Create a list">
+        <form className="settings-form lists-create-form" onSubmit={handleCreate} data-testid="lists-create-form">
+          <label>
+            New list name
+            <input
+              type="text"
+              value={newName}
+              onChange={(event) => setNewName(event.target.value)}
+              placeholder="Weekend sci-fi"
+              data-testid="lists-create-name"
+              disabled={saving}
+            />
+          </label>
+          <div className="config-actions">
+            <button type="submit" className="primary" disabled={saving || !newName.trim()} data-testid="lists-create-submit">
+              Create list
+            </button>
+          </div>
+        </form>
+      </SettingsPanel>
 
       <div className="lists-layout">
-        <div className="settings-subsection" data-testid="lists-index">
+        <div className="settings-subsection kit-card" data-testid="lists-index">
           <h3>Your lists</h3>
           {lists.length ? (
             <ul className="lists-index-list">
@@ -282,7 +282,7 @@ export default function ListsSettingsPage() {
         </div>
 
         {detail ? (
-          <div className="settings-subsection" data-testid="lists-detail">
+          <div className="settings-subsection kit-card" data-testid="lists-detail">
             <h3>{detail.name}</h3>
             <form className="settings-form" onSubmit={handleRename}>
               <label>
@@ -426,6 +426,6 @@ export default function ListsSettingsPage() {
         </p>
       ) : null}
       {modal}
-    </section>
+    </div>
   );
 }

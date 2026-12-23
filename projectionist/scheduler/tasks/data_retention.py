@@ -21,6 +21,8 @@ from typing import Any, Callable, Dict
 
 from projectionist.config_store import Settings
 from projectionist.library.db import Database
+from projectionist.live_channels.studio_insights import prune_live_tunes
+from projectionist.playback_log.store import prune_play_events
 from projectionist.scheduler.engine import IdleScheduler, TaskDefinition
 from projectionist.scheduler.run_history import (
     DEFAULT_RETENTION_DAYS as DEFAULT_TASK_RUN_RETENTION_DAYS,
@@ -95,6 +97,14 @@ async def run(
     pruned_details["scheduled_task_runs"] = count
     total_pruned += count
 
+    count = prune_play_events(db)
+    pruned_details["play_events"] = count
+    total_pruned += count
+
+    count = prune_live_tunes(db)
+    pruned_details["live_tunes"] = count
+    total_pruned += count
+
     vacuumed = False
     if total_pruned >= VACUUM_THRESHOLD:
         try:
@@ -128,7 +138,7 @@ def register(scheduler: IdleScheduler) -> None:
             off_loop=True,
             run_fn=run,
             description=(
-                "Prunes old telemetry, anniversary, and scheduled-task run-history rows "
+                "Prunes old telemetry, anniversary, play-event, and scheduled-task run-history rows "
                 "past their retention windows to keep the SQLite database from growing "
                 "without bound."
             ),

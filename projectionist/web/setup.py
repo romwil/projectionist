@@ -6,7 +6,7 @@ import asyncio
 import json
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, Mapping, Optional
+from typing import Any, Dict, List, Mapping, Optional
 
 from projectionist.agent.providers import get_chat_provider
 from projectionist.config_store import (
@@ -38,6 +38,8 @@ SECRET_FIELDS = (
     "tmdb_api_key",
     "tvdb_api_key",
     "fanart_api_key",
+    "opensubtitles_api_key",
+    "opensubtitles_password",
     "omdb_api_key",
     "tautulli_api_key",
     "llm_api_key",
@@ -48,8 +50,11 @@ SECRET_FIELDS = (
 
 # Owner-only reveal via POST /api/settings/secrets/reveal.
 # MCP keys use rotate (one-time plaintext) instead of reveal-in-place.
+# A saved OpenSubtitles account password is replaced, never shown again.
 REVEALABLE_SECRET_FIELDS = frozenset(
-    field for field in SECRET_FIELDS if field not in {"mcp_api_key", "mcp_full_api_key"}
+    field
+    for field in SECRET_FIELDS
+    if field not in {"mcp_api_key", "mcp_full_api_key", "opensubtitles_password"}
 ) | frozenset({"seerr.api_key"})
 
 # Masked or omitted in partial PUT payloads — preserve existing when incoming is empty.
@@ -65,6 +70,7 @@ CERTIFIED_SERVICES = (
     "sonarr",
     "tmdb",
     "fanart",
+    "opensubtitles",
     "tautulli",
     "seerr",
 )
@@ -93,6 +99,115 @@ def _integration_token_marker(token: str) -> str:
     if not cleaned:
         return ""
     return "***configured***"
+
+
+_SERVICE_FIELDS = {
+    "plex": ("plex_url", "plex_token"),
+    "radarr": ("radarr_url", "radarr_api_key"),
+    "sonarr": ("sonarr_url", "sonarr_api_key"),
+    "tmdb": ("tmdb_api_key",),
+    "fanart": ("fanart_api_key",),
+    "opensubtitles": ("opensubtitles_api_key", "opensubtitles_username", "opensubtitles_password"),
+    "tautulli": ("tautulli_url", "tautulli_api_key"),
+    "llm": ("llm_provider", "llm_base_url", "llm_api_key", "llm_model"),
+    "seerr": ("seerr_url", "seerr_api_key"),
+    "tunarr": ("tunarr_url",),
+}
+
+
+def service_credential_stored(settings: Any, service_name: str) -> bool:
+    """True when this service has the credential a Connected badge requires."""
+    if settings is None:
+        return False
+    if service_name == "plex":
+        return bool(str(settings.plex_url or "").strip() and str(settings.plex_token or "").strip())
+    if service_name == "radarr":
+        return bool(
+            str(settings.radarr_url or "").strip() and str(settings.radarr_api_key or "").strip()
+        )
+    if service_name == "sonarr":
+        return bool(
+            str(settings.sonarr_url or "").strip() and str(settings.sonarr_api_key or "").strip()
+        )
+    if service_name == "tmdb":
+        return bool(str(settings.tmdb_api_key or "").strip())
+    if service_name == "fanart":
+        return bool(str(settings.fanart_api_key or "").strip())
+    if service_name == "opensubtitles":
+        return bool(str(settings.opensubtitles_api_key or "").strip())
+    if service_name == "tautulli":
+        return bool(
+            str(settings.tautulli_url or "").strip() and str(settings.tautulli_api_key or "").strip()
+        )
+    if service_name == "llm":
+        if str(settings.llm_provider or "").strip().lower() == "ollama":
+            return bool(str(settings.llm_base_url or "").strip() or str(settings.llm_model or "").strip())
+        return bool(str(settings.llm_api_key or "").strip())
+    if service_name == "seerr":
+        return bool(str(settings.seerr.url or "").strip() and str(settings.seerr.api_key or "").strip())
+    if service_name == "tunarr":
+        return bool(str(getattr(settings.tunarr, "url", "") or "").strip())
+    return False
+
+
+def persist_tested_fields(data_dir: Path, service_name: str, incoming: Mapping[str, Any]) -> None:
+    """Save the fields the owner just tested. A blank field keeps the stored secret."""
+    from projectionist.config_store import Settings
+
+    fields = _SERVICE_FIELDS.get(service_name)
+    if not fields:
+        return
+    path = Path(data_dir) / "settings.json"
+    settings = Settings.load(path) if path.exists() else Settings()
+    changed = False
+    if service_name == "seerr":
+        url = str(incoming.get("seerr_url") or "").strip()
+        key = str(incoming.get("seerr_api_key") or "").strip()
+        if url and settings.seerr.url != url:
+            settings.seerr.url = url
+            changed = True
+        if key and settings.seerr.api_key != key:
+            settings.seerr.api_key = key
+            changed = True
+    elif service_name == "tunarr":
+        url = str(incoming.get("tunarr_url") or "").strip()
+        if url and settings.tunarr.url != url:
+            settings.tunarr.url = url
+            changed = True
+    else:
+        for field in fields:
+            value = str(incoming.get(field) or "").strip()
+            if not value or getattr(settings, field) == value:
+                continue
+            setattr(settings, field, value)
+            changed = True
+    if changed:
+        settings.save(path)
+
+
+def complete_service_test(
+    db: Database,
+    data_dir: Path,
+    service_name: str,
+    incoming: Mapping[str, Any],
+    *,
+    base_url: str = "",
+    api_token: str = "",
+    ok: bool,
+) -> None:
+    """Record the test. A pass saves fields and requires a stored credential."""
+    from projectionist.config_store import load_merged_settings
+
+    if ok:
+        persist_tested_fields(data_dir, service_name, incoming)
+        ok = service_credential_stored(load_merged_settings(Path(data_dir)), service_name)
+    record_service_integration(
+        db,
+        service_name,
+        base_url=base_url,
+        api_token=api_token,
+        ok=ok,
+    )
 
 
 def record_service_integration(
@@ -239,6 +354,182 @@ def test_fanart(api_key: str) -> CheckResult:
         return {"ok": True, "message": "Fanart.tv connected."}
     except Exception as error:  # noqa: BLE001
         return {"ok": False, "message": str(error)}
+
+
+def test_opensubtitles(api_key: str, username: str = "", password: str = "") -> CheckResult:
+    """Key only: a search. With an account: a forced fresh sign-in. Never echoes secrets."""
+    if not api_key:
+        return {"ok": False, "message": "OpenSubtitles API key is required."}
+    from projectionist.library.subtitle_cache import (
+        OpenSubtitlesAuthError,
+        OpenSubtitlesClient,
+    )
+
+    user = str(username or "").strip()
+    client = OpenSubtitlesClient(
+        api_key.strip(), username=user, password=str(password or ""), timeout=10
+    )
+    if not user:
+        try:
+            client.search({"imdb_id": 133093, "languages": "en"})
+            return {
+                "ok": True,
+                "message": "OpenSubtitles connected (API key only, anonymous download allowance).",
+            }
+        except Exception as error:  # noqa: BLE001
+            return {"ok": False, "message": str(error)}
+    if not str(password or ""):
+        return {"ok": False, "message": "Enter the OpenSubtitles account password to sign in."}
+    try:
+        session = client._session(force=True)
+    except OpenSubtitlesAuthError as error:
+        return {"ok": False, "message": str(error)}
+    except Exception:  # noqa: BLE001
+        return {"ok": False, "message": "OpenSubtitles sign-in failed."}
+    if not session:
+        return {"ok": False, "message": "OpenSubtitles sign-in failed."}
+    allowed = session.get("allowed")
+    if allowed is None:
+        return {"ok": True, "message": f"Signed in as {user}."}
+    if session.get("vip"):
+        return {"ok": True, "message": f"Signed in as {user} — VIP, {allowed} downloads a day."}
+    return {"ok": True, "message": f"Signed in as {user} — {allowed} downloads a day."}
+
+
+_OS_KEY_SOURCES = {
+    "form": "Using the key typed above (not saved yet).",
+    "env": "Using the key from the host environment "
+    "(PROJECTIONIST_OPENSUBTITLES_API_KEY or OPENSUBTITLES_API_KEY).",
+    "file": "Using the key saved in Connections.",
+}
+_OS_SOURCE_WORDS = {"form": "typed above", "env": "host environment", "file": "saved"}
+
+
+def opensubtitles_diagnostics(
+    *,
+    api_key: str,
+    key_source: str,
+    username: str = "",
+    username_source: str = "",
+    password: str = "",
+    password_source: str = "",
+    saved_key_shadowed: bool = False,
+) -> Dict[str, Any]:
+    """Each OpenSubtitles step on its own line, for the owner. Never echoes a secret.
+
+    Steps: which key, a key-only search, the username, the password, a fresh
+    sign-in, and the account's allowance. Stops at the first failure.
+    """
+    from projectionist.library.subtitle_cache import (
+        OpenSubtitlesAuthError,
+        OpenSubtitlesClient,
+        _http_status,
+        opensubtitles_error_message,
+    )
+
+    steps: List[Dict[str, str]] = []
+
+    def add(step: str, status: str, detail: str) -> None:
+        steps.append({"step": step, "status": status, "detail": detail})
+
+    def done() -> Dict[str, Any]:
+        return {"ok": not any(row["status"] == "fail" for row in steps), "steps": steps}
+
+    key = str(api_key or "").strip()
+    if not key:
+        add(
+            "API key",
+            "fail",
+            "No key. Add one above, or set PROJECTIONIST_OPENSUBTITLES_API_KEY on the host.",
+        )
+        return done()
+    detail = _OS_KEY_SOURCES.get(key_source, "Using the configured key.")
+    if saved_key_shadowed:
+        detail += " A different key is saved in Connections; it is not used while the environment key is set."
+    add("API key", "ok", detail)
+
+    try:
+        OpenSubtitlesClient(key, timeout=10).search({"imdb_id": 133093, "languages": "en"})
+        add("Key check", "ok", "A key-only search answered.")
+    except Exception as error:  # noqa: BLE001
+        status = _http_status(error)
+        said = opensubtitles_error_message(error)
+        add(
+            "Key check",
+            "fail",
+            f"The search failed (HTTP {status})" + (f": {said}" if said else ".")
+            if status
+            else "OpenSubtitles did not answer.",
+        )
+        return done()
+
+    user = str(username or "").strip()
+    if not user:
+        add("Account", "skip", "No username: downloads use the key's anonymous allowance.")
+        return done()
+    where = _OS_SOURCE_WORDS.get(username_source, "configured")
+    if "@" in user:
+        add(
+            "Username",
+            "warn",
+            f"“{user}” ({where}) looks like an email address. OpenSubtitles signs in "
+            "with the username shown on your profile.",
+        )
+    else:
+        add("Username", "ok", f"{user} ({where}).")
+    secret = str(password or "")
+    if not secret:
+        add("Password", "fail", "No password. Enter it above.")
+        return done()
+    note = f"Set ({_OS_SOURCE_WORDS.get(password_source, 'configured')})."
+    if secret != secret.strip():
+        add("Password", "warn", note + " It starts or ends with a space; check that is intended.")
+    else:
+        add("Password", "ok", note)
+
+    account = OpenSubtitlesClient(key, username=user, password=secret, timeout=10)
+    try:
+        session = account._session(force=True)
+    except OpenSubtitlesAuthError as error:
+        add("Sign-in", "fail", str(error))
+        return done()
+    except Exception:  # noqa: BLE001
+        add("Sign-in", "fail", "OpenSubtitles did not answer the sign-in.")
+        return done()
+    if not session:
+        add("Sign-in", "fail", "OpenSubtitles sign-in returned no session.")
+        return done()
+    add(
+        "Sign-in",
+        "ok",
+        f"Signed in as {user}. VIP: {'yes' if session.get('vip') else 'no'}. "
+        f"API server: {session.get('base_url') or 'api.opensubtitles.com'}.",
+    )
+
+    try:
+        info = account.user_info()
+    except Exception as error:  # noqa: BLE001
+        said = opensubtitles_error_message(error)
+        add("Allowance", "warn", "Could not read the allowance" + (f": {said}" if said else "."))
+        return done()
+    remaining = info.get("remaining_downloads")
+    allowed = info.get("allowed_downloads", session.get("allowed"))
+    if remaining is not None and allowed is not None:
+        add("Allowance", "ok", f"{remaining} of {allowed} downloads left today.")
+    elif allowed is not None:
+        add("Allowance", "ok", f"{allowed} downloads a day.")
+    else:
+        add("Allowance", "warn", "OpenSubtitles did not report an allowance.")
+    if not session.get("vip"):
+        add(
+            "Sign-in or key?",
+            "warn",
+            "This account is not VIP, and while it is signed in every download counts "
+            "against its allowance above. If your API key has a paid API package "
+            "(Light or higher), that quota applies to downloads without sign-in: clear the "
+            "username and password so downloads use the key.",
+        )
+    return done()
 
 
 def test_tautulli(url: str, api_key: str) -> CheckResult:
@@ -397,6 +688,17 @@ def build_certifications_status(db: Database, data_dir: Optional[Path] = None) -
                 certified = False
                 status = "needs_key"
                 message = SECRET_UNREADABLE_MESSAGE
+            elif certified and data_dir is not None:
+                try:
+                    from projectionist.config_store import load_merged_settings
+
+                    stored = load_merged_settings(Path(data_dir))
+                except Exception:  # noqa: BLE001
+                    stored = None
+                if stored is not None and not service_credential_stored(stored, service_name):
+                    certified = False
+                    status = "needs_key"
+                    message = ""
             services[service_name] = {
                 "certified": certified,
                 "connection_status": status,
@@ -466,6 +768,16 @@ def invalidate_certifications_on_settings_change(
         "fanart": (
             before.fanart_api_key != after.fanart_api_key
             or _incoming_secret_changed(incoming, "fanart_api_key", before.fanart_api_key)
+        ),
+        "opensubtitles": (
+            before.opensubtitles_api_key != after.opensubtitles_api_key
+            or _incoming_secret_changed(
+                incoming, "opensubtitles_api_key", before.opensubtitles_api_key
+            )
+            or before.opensubtitles_username != after.opensubtitles_username
+            or _incoming_secret_changed(
+                incoming, "opensubtitles_password", before.opensubtitles_password
+            )
         ),
         "tautulli": (
             before.tautulli_url != after.tautulli_url
@@ -624,6 +936,30 @@ def preserve_network_settings(
             merged["network"] = asdict(network)
 
 
+def merge_live_settings_payload(
+    payload: Any,
+    existing: Settings,
+    merged: Dict[str, Any],
+) -> None:
+    """Decide the filler folders a settings PUT saves.
+
+    A client that sends ``live`` wins (the web app always does). An older
+    client sends only ``tunarr.filler_binds``; that is accepted as the new
+    value so a stale tab still saves what the owner typed. A PUT that names
+    neither keeps the saved folders.
+    """
+    fields_set = getattr(payload, "model_fields_set", set())
+    if "live" in fields_set:
+        return
+    tunarr_payload = getattr(payload, "tunarr", None)
+    tunarr_fields = getattr(tunarr_payload, "model_fields_set", set()) or set()
+    if "tunarr" in fields_set and "filler_binds" in tunarr_fields:
+        merged["live"] = {"filler_binds": list(tunarr_payload.filler_binds or [])}
+        return
+    live = getattr(existing, "live", None)
+    merged["live"] = {"filler_binds": list(getattr(live, "filler_binds", None) or [])}
+
+
 def preserve_engine_settings(
     payload: Any,
     existing: Settings,
@@ -657,6 +993,32 @@ def preserve_omitted_ask_delete_confirmation(
     if "ask_delete_confirmation" not in fields_set:
         merged["ask_delete_confirmation"] = bool(
             getattr(existing, "ask_delete_confirmation", True)
+        )
+
+
+def preserve_arrivals_settings(
+    payload: Any,
+    existing: Settings,
+    merged: Dict[str, Any],
+) -> None:
+    """Keep saved arrival source toggles and poll cadence when omitted on partial PUT."""
+    fields_set = getattr(payload, "model_fields_set", set())
+    if "arrivals_poll_minutes" not in fields_set:
+        merged["arrivals_poll_minutes"] = int(getattr(existing, "arrivals_poll_minutes", 15))
+    for flag in (
+        "arrivals_poll_enabled",
+        "arrivals_event_stream",
+        "arrivals_arr_poll_enabled",
+        "arrivals_new_episode_cards",
+    ):
+        if flag not in fields_set:
+            merged[flag] = bool(getattr(existing, flag, True))
+    for str_field in ("webhook_base_url", "plex_webhook_registered_origin"):
+        if str_field not in fields_set:
+            merged[str_field] = str(getattr(existing, str_field, "") or "")
+    if "plex_webhook_registered_at" not in fields_set:
+        merged["plex_webhook_registered_at"] = float(
+            getattr(existing, "plex_webhook_registered_at", 0.0) or 0.0
         )
 
 
@@ -874,7 +1236,14 @@ def resolve_test_payload(payload: Mapping[str, Any], existing: Settings) -> Dict
         merged["llm_provider"] = existing.llm_provider
     if not str(merged.get("llm_model") or "").strip():
         merged["llm_model"] = existing.llm_model
-    for key_field in ("tmdb_api_key", "fanart_api_key", "tvdb_api_key"):
+    for key_field in (
+        "tmdb_api_key",
+        "fanart_api_key",
+        "tvdb_api_key",
+        "opensubtitles_api_key",
+        "opensubtitles_username",
+        "opensubtitles_password",
+    ):
         if not str(merged.get(key_field) or "").strip():
             merged[key_field] = getattr(existing, key_field)
 

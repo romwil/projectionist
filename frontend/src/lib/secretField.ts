@@ -39,6 +39,13 @@ export function isSecretConfigured(settings: JsParam, field: string) {
  * Show/Hide when there is a draft value, or when a stored secret can be fetched.
  * Empty + not configured → no toggle (nothing to reveal).
  */
+/** Saved secrets the server never reveals (replace only). */
+const WRITE_ONLY_SECRET_FIELDS = new Set(["opensubtitles_password"]);
+
+export function isSecretRevealable(field: string) {
+  return !WRITE_ONLY_SECRET_FIELDS.has(field);
+}
+
 export function canToggleSecretVisibility(value: unknown, { configured = false }: JsParam = {}) {
   return String(value ?? "").length > 0 || Boolean(configured);
 }

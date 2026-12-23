@@ -107,7 +107,11 @@ class SignInNoticeTests(unittest.TestCase):
             self.assertEqual(first.status_code, 200, first.text)
             send_mail.assert_called()
             self.assertEqual(send_mail.call_args.kwargs["to_email"], "ada@example.com")
-            self.assertIn(SIGN_IN_TITLE, send_mail.call_args.kwargs["subject"])
+            rendered = send_mail.call_args.kwargs["rendered"]
+            self.assertEqual(rendered.subject, SIGN_IN_TITLE)
+            self.assertTrue(rendered.security)
+            self.assertEqual(rendered.list_unsubscribe, "")
+            self.assertNotIn("home network", rendered.text)
 
             again = self._login(self.client, "BrowserA")
             self.assertEqual(again.status_code, 200, again.text)

@@ -150,7 +150,84 @@ export function observanceListState(
   return "Coming up";
 }
 
-/** Summary under the holiday name: dates, shelf size, Live block. */
+/** "2026-12-25" → "Dec 25". */
+export function shortDay(iso?: string | null) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ""));
+  if (!match) return "";
+  const month = MONTHS[Number(match[2]) - 1];
+  return month ? `${month} ${Number(match[3])}` : "";
+}
+
+function isoDay(date: Date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+type ObservanceRow = {
+  id?: string;
+  enabled?: boolean;
+  grounding_date?: string | null;
+  post_shoulder_days?: number | null;
+  name?: string;
+};
+type ScheduleRow = { id?: string; active_now?: boolean; grounding_date?: string };
+
+/**
+ * The next time an observance comes round: this year's date, or next year's
+ * once this year's window (the day plus its days after) has passed.
+ */
+export function nextOccurrence(item: ObservanceRow | null | undefined, today: Date = new Date()) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(item?.grounding_date || ""));
+  if (!match) return "";
+  const after = Math.max(0, Number(item?.post_shoulder_days) || 0);
+  const day = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  const end = new Date(day);
+  end.setDate(end.getDate() + after);
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  while (end < start) {
+    day.setFullYear(day.getFullYear() + 1);
+    end.setFullYear(end.getFullYear() + 1);
+  }
+  return isoDay(day);
+}
+
+/**
+ * The Observances list in the board's order: on Explore now, then what's
+ * coming up soonest first, then the ones switched off.
+ */
+export function sortObservances<T extends ObservanceRow>(
+  items: T[] | null | undefined,
+  schedule: ScheduleRow[] | null | undefined,
+  today: Date = new Date(),
+) {
+  const rank = (item: T) => {
+    const state = observanceListState(item, schedule);
+    return state === "On Explore now" ? 0 : state === "Coming up" ? 1 : 2;
+  };
+  return [...(items || [])]
+    .map((item) => ({ item, rank: rank(item), next: nextOccurrence(item, today) }))
+    .sort(
+      (a, b) =>
+        a.rank - b.rank ||
+        (a.next || "9999").localeCompare(b.next || "9999") ||
+        String(a.item.name || "").localeCompare(String(b.item.name || "")),
+    )
+    .map((row) => row.item);
+}
+
+/** Which observance opens first: the first one on Explore or coming up. */
+export function defaultObservanceId(
+  sorted: ObservanceRow[] | null | undefined,
+  schedule: ScheduleRow[] | null | undefined,
+) {
+  const rows = sorted || [];
+  const live = rows.find((item) => observanceListState(item, schedule) !== "Off");
+  return (live || rows[0])?.id ?? null;
+}
+
+/** Summary under the holiday name: "On Explore Dec 4 – Dec 29 · shelf of 10 · Live block on". */
 export function holidaySummary({
   item,
   schedule,
@@ -162,11 +239,44 @@ export function holidaySummary({
 } = {}) {
   const row = (schedule || []).find((entry) => entry?.id === item?.id);
   const dates = row?.window_start
-    ? `${row.window_start} – ${row.window_end || row.window_start}`
-    : String(item?.grounding_date_label || "Dates follow the calendar");
-  const size = shelfCount === 1 ? "1 on the shelf" : `${shelfCount} on the shelf`;
+    ? `On Explore ${shortDay(row.window_start)} – ${shortDay(row.window_end || row.window_start)}`
+    : `On Explore around ${String(item?.grounding_date_label || "its date")}`;
+  const size = `shelf of ${Math.max(0, Number(shelfCount) || 0)}`;
   const live = item?.schedule_publish === false ? "Live block off" : "Live block on";
   return `${dates} · ${size} · ${live}`;
+}
+
+const MIX_WORDS: Record<string, [string, string]> = {
+  Classic: ["classic", "classics"],
+  Family: ["family", "family"],
+  "New this year": ["new this year", "new this year"],
+  "Deep cut": ["deep cut", "deep cuts"],
+  "After bedtime": ["after bedtime", "after bedtime"],
+};
+
+/** "Mix: 3 classics · 3 family · 1 new this year · 2 deep cuts · 1 after bedtime" (zeros left out). */
+export function mixLine(mix: Record<string, number> | null | undefined) {
+  const parts = Object.keys(MIX_WORDS)
+    .map((role) => {
+      const count = Math.max(0, Number(mix?.[role]) || 0);
+      if (!count) return "";
+      const [one, many] = MIX_WORDS[role];
+      return `${count} ${count === 1 ? one : many}`;
+    })
+    .filter(Boolean);
+  return parts.length ? `Mix: ${parts.join(" · ")}` : "Mix: the curator's choice";
+}
+
+/** Chip class for a pick's role ("Deep cut" → "deepcut"). */
+export function shelfRoleChip(role?: string | null) {
+  const map: Record<string, string> = {
+    Classic: "classic",
+    Family: "family",
+    "Deep cut": "deepcut",
+    "New this year": "new",
+    "After bedtime": "bedtime",
+  };
+  return map[String(role || "").trim()] || "";
 }
 
 export function shelfPickRole(role?: string | null) {
@@ -251,5 +361,86 @@ export function shelfFormFromItem(item: LibraryItem | null | undefined) {
     post_shoulder_days: item?.post_shoulder_days ?? 2,
     search_terms: termsToInput(item?.search_terms),
     enabled: item?.enabled !== false,
+  };
+}
+
+export interface FloatingBoxRect {
+  top: number;
+  left: number;
+  right: number;
+  bottom: number;
+  width: number;
+  height: number;
+}
+
+export interface SeasonalWhyPosition {
+  top: number;
+  left: number;
+  placement: "right" | "left" | "below" | "above";
+}
+
+/**
+ * Compute viewport-fixed coordinates for a seasonal pick's "reasons why"
+ * popover so it opens next to and on top of the poster rail without ever
+ * clipping or forcing internal scrollbars.
+ */
+export function computeSeasonalWhyPosition({
+  anchor,
+  popover,
+  viewport,
+  gap = 10,
+  margin = 12,
+}: {
+  anchor: FloatingBoxRect;
+  popover: { width: number; height: number };
+  viewport: { width: number; height: number };
+  gap?: number;
+  margin?: number;
+}): SeasonalWhyPosition {
+  const maxLeft = Math.max(margin, viewport.width - margin - popover.width);
+  const maxTop = Math.max(margin, viewport.height - margin - popover.height);
+  const clamp = (value: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, value));
+
+  const fitsRight = anchor.right + gap + popover.width <= viewport.width - margin;
+  const fitsLeft = anchor.left - gap - popover.width >= margin;
+
+  if (fitsRight) {
+    return {
+      left: Math.round(anchor.right + gap),
+      top: Math.round(clamp(anchor.top, margin, maxTop)),
+      placement: "right",
+    };
+  }
+  if (fitsLeft) {
+    return {
+      left: Math.round(anchor.left - gap - popover.width),
+      top: Math.round(clamp(anchor.top, margin, maxTop)),
+      placement: "left",
+    };
+  }
+
+  // Narrow viewport: place cleanly below or above the poster, clamped horizontally.
+  const centeredLeft = anchor.left + (anchor.width - popover.width) / 2;
+  const left = Math.round(clamp(centeredLeft, margin, maxLeft));
+  const fitsBelow = anchor.bottom + gap + popover.height <= viewport.height - margin;
+  if (fitsBelow) {
+    return {
+      left,
+      top: Math.round(anchor.bottom + gap),
+      placement: "below",
+    };
+  }
+  const fitsAbove = anchor.top - gap - popover.height >= margin;
+  if (fitsAbove) {
+    return {
+      left,
+      top: Math.round(anchor.top - gap - popover.height),
+      placement: "above",
+    };
+  }
+  return {
+    left,
+    top: Math.round(clamp(anchor.top, margin, maxTop)),
+    placement: "below",
   };
 }

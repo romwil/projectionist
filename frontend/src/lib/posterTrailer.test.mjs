@@ -51,18 +51,22 @@ describe("poster trailer lookup", () => {
     );
   });
 
-  it("poster control uses the shared menu-action-flash toast in both themes", () => {
+  it("poster control uses the shared toast in both themes", () => {
     const overlay = readFileSync(join(root, "components/PosterOverlayControls.tsx"), "utf8");
-    const css = readFileSync(join(root, "styles/07-persona-editorial.css"), "utf8");
+    const css = readFileSync(join(root, "styles/30-toast.css"), "utf8");
     const tokens = readFileSync(join(root, "styles/01-tokens.css"), "utf8");
     assert.match(overlay, /trailerLookupOutcome/);
     assert.match(overlay, /setTrailerLoading\(false\)/);
-    assert.match(overlay, /className="menu-action-flash"/);
-    assert.match(css, /\.menu-action-flash\s*\{[^}]*color:\s*var\(--text\)/s);
-    assert.match(css, /\.menu-action-flash\s*\{[^}]*background:\s*var\(--surface-raised/s);
-    assert.match(tokens, /html\[data-theme="lights-down"\][\s\S]*?--text:\s*#e6e2d6/);
-    assert.match(tokens, /html\[data-theme="lights-up"\][\s\S]*?--text:\s*#1b1c19/);
-    assert.match(tokens, /html\[data-theme="lights-down"\][\s\S]*?--surface-raised:\s*#1c2029/);
-    assert.match(tokens, /html\[data-theme="lights-up"\][\s\S]*?--surface-raised:\s*#ffffff/);
+    assert.match(overlay, /toast\(\{ id: `\$\{testPrefix\}-trailer-flash`/);
+    assert.match(css, /\.toast\s*\{[^}]*color:\s*var\(--text\)/s);
+    assert.match(css, /\.toast\s*\{[^}]*background:\s*var\(--surface-raised/s);
+    assert.match(tokens, /html\[data-theme="lights-down"\][\s\S]*?--pj-text:\s*#efe6da/i);
+    assert.match(tokens, /html\[data-theme="lights-up"\][\s\S]*?--pj-text:\s*#1a1612/i);
+    assert.match(tokens, /html\[data-theme="lights-down"\][\s\S]*?--pj-s3:\s*#2d2620/i);
+    assert.match(tokens, /html\[data-theme="lights-up"\][\s\S]*?--pj-s3:\s*#ffffff/i);
+    assert.match(tokens, /html\[data-theme="lights-down"\][\s\S]*?--text:\s*var\(--pj-text\)/);
+    assert.match(tokens, /html\[data-theme="lights-up"\][\s\S]*?--text:\s*var\(--pj-text\)/);
+    assert.match(tokens, /html\[data-theme="lights-down"\][\s\S]*?--surface-raised:\s*var\(--pj-s3\)/);
+    assert.match(tokens, /html\[data-theme="lights-up"\][\s\S]*?--surface-raised:\s*var\(--pj-s3\)/);
   });
 });

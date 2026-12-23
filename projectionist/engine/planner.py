@@ -9,11 +9,21 @@ not start that transcode. A file the engine cannot read stays a fallback.
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Mapping
 from typing import Any, Optional
 
-from projectionist.engine.profiles import DeviceProfile, VideoCapability
+from projectionist.engine.profiles import (
+    DeviceProfile,
+    VideoCapability,
+    transcode_profile_for_quality,
+)
 from projectionist.engine.probe import MediaStream, ProbeResult
+from projectionist.engine.quality import (
+    ORIGINAL_QUALITY,
+    effective_quality_step,
+    source_bitrate_kbps_from,
+)
 from projectionist.engine.source import (
     MediaAsset,
     PlexMediaSource,
@@ -48,6 +58,8 @@ def level_number(codec: str, raw: str) -> Optional[float]:
     browser profile says ``5.1``. A dotted value below the idc threshold is
     already major.minor. A value at or above that threshold is the integer
     code, including when it was stringified as ``153.0``.
+    AV1 is different: ffprobe reports ``seq_level_idx``, where 0 is level 2.0,
+    8 is 4.0 and 13 is 5.1. A value without a dot is that index.
     """
     text = str(raw or "").strip()
     if not text or text in {"0", "-99", "unknown"}:
@@ -65,6 +77,9 @@ def level_number(codec: str, raw: str) -> Optional[float]:
         return number / 30.0
     if kind == "h264" and number >= 10:
         return number / 10.0
+    if kind == "av1" and "." not in text:
+        index = int(number)
+        return 2 + index // 4 + (index % 4) / 10.0
     return number
 
 
@@ -184,6 +199,9 @@ def caption_inventory(probe: Optional[ProbeResult]) -> list[dict[str, object]]:
                 "kind": kind,
                 "lang": stream.language,
                 "ready": kind == "text",
+                "source": "embedded",
+                "hash_match": False,
+                "fps_adjusted": None,
             }
         )
     return rows
@@ -214,6 +232,34 @@ def _ask_source(
     return normalize_source_transcode(offer, reason=reason, source_reason=kind)
 
 
+def _dolby_vision_stream(
+    stream: MediaStream, caps: list[VideoCapability]
+) -> tuple[MediaStream, str, bool]:
+    """The stream the planner should judge, a note for the reason, and whether to block.
+
+    Profiles 5 and 8.1 keep Dolby Vision when the device lists it for that codec.
+    Profile 8.1 and 7 fall back to their HDR10 base layer otherwise (7 always does:
+    no client here plays its enhancement layer). Profile 5 has no HDR10 base, so a
+    device without Dolby Vision cannot show it and the picture is transcoded.
+    """
+    if str(stream.hdr or "").strip().lower() != "dolby-vision":
+        return stream, "", False
+    codec = canonical_codec(stream.codec)
+    device_dv = any(
+        canonical_codec(cap.codec) == codec
+        and any(str(name).strip().lower() == "dolby-vision" for name in cap.hdr)
+        for cap in caps
+    )
+    profile = int(stream.dv_profile or 0)
+    if profile == 7:
+        return dataclasses.replace(stream, hdr="hdr10"), "Dolby Vision 7 plays as HDR10", False
+    if device_dv:
+        return stream, f"Dolby Vision {profile}" if profile else "Dolby Vision", False
+    if profile == 5:
+        return stream, "Dolby Vision 5 needs a Dolby Vision display", True
+    return dataclasses.replace(stream, hdr="hdr10"), "Dolby Vision plays as HDR10", False
+
+
 def plan_playback(
     asset: MediaAsset,
     profile: DeviceProfile,
@@ -222,6 +268,8 @@ def plan_playback(
     failed_tries: Optional[set[tuple[str, str]]] = None,
     ready_copy: Optional[MediaAsset] = None,
     replaced: bool = False,
+    quality: str = ORIGINAL_QUALITY,
+    dolby_vision_rule: bool = False,
 ) -> dict[str, object]:
     """Record a plan, the profile answer that chose it, and a reason. Never a file path.
 
@@ -237,6 +285,9 @@ def plan_playback(
     holds ``(rating_key, profile id)`` pairs whose first frame did not arrive.
     Those titles are not tried again.
 
+    ``dolby_vision_rule`` (native sessions only) plans Dolby Vision by its
+    profile: see ``_dolby_vision_stream``. Off, Dolby Vision plans as today.
+
     A title marked replaced is not still above the quality target. When that
     title has a ready copy that direct-plays or remuxes, the plan uses the copy.
     """
@@ -247,6 +298,7 @@ def plan_playback(
             source=source,
             failed_tries=failed_tries,
             ready_copy=ready_copy,
+            dolby_vision_rule=dolby_vision_rule,
         )
         if ready_copy is not None:
             copy_plan = plan_playback(
@@ -254,6 +306,7 @@ def plan_playback(
                 profile,
                 source=source,
                 failed_tries=failed_tries,
+                dolby_vision_rule=dolby_vision_rule,
             )
             if str(copy_plan.get("plan") or "") in {"direct", "remux"}:
                 chosen = dict(copy_plan)
@@ -263,9 +316,13 @@ def plan_playback(
         marked["above_target"] = False
         return marked
     if ready_copy is not None:
-        copy_plan = plan_playback(ready_copy, profile, source=source, failed_tries=failed_tries)
+        copy_plan = plan_playback(
+            ready_copy, profile, source=source, failed_tries=failed_tries, dolby_vision_rule=dolby_vision_rule
+        )
         if str(copy_plan.get("plan") or "") in {"direct", "remux"}:
-            source_plan = plan_playback(asset, profile, source=source, failed_tries=failed_tries)
+            source_plan = plan_playback(
+                asset, profile, source=source, failed_tries=failed_tries, dolby_vision_rule=dolby_vision_rule
+            )
             if str(source_plan.get("plan") or "") == "source-transcode":
                 chosen = dict(copy_plan)
                 chosen["from_copy"] = True
@@ -294,7 +351,16 @@ def plan_playback(
             "profile_answer": {"video": "no video", "audio": ""},
         }
 
-    video_mode, video_text = _video_decision(video, profile.video)
+    dv_note = ""
+    if dolby_vision_rule:
+        judged, dv_note, dv_block = _dolby_vision_stream(video, profile.video)
+        video_mode, video_text = _video_decision(judged, profile.video)
+        if dv_block:
+            video_mode = "block"
+        if dv_note:
+            video_text = f"{video_text}; {dv_note}"
+    else:
+        video_mode, video_text = _video_decision(video, profile.video)
     remembered_miss = video_mode == "try" and (
         (str(asset.rating_key or ""), str(profile.id or "")) in set(failed_tries or ())
     )
@@ -310,6 +376,28 @@ def plan_playback(
     remux_ok = "hls-fmp4" in profile.containers
     answer = {"video": video_text, "audio": audio_text}
     base = {**base, "profile_answer": answer}
+
+    quality_step = effective_quality_step(
+        quality,
+        source_width=int(video.width or 0),
+        source_height=int(video.height or 0),
+        source_bitrate_kbps=source_bitrate_kbps_from(
+            bitrate_bps=int(getattr(probe, "bitrate", 0) or 0),
+            file_size=int(getattr(probe, "size", 0) or 0),
+            duration_ms=int(float(getattr(probe, "duration_s", 0) or 0) * 1000),
+        ),
+    )
+    if quality_step is not None and remux_ok:
+        transcode_profile = transcode_profile_for_quality(profile, quality_step)
+        return {
+            **base,
+            "plan": "transcode",
+            "quality_step": quality_step.id,
+            "transcode_profile": transcode_profile.as_public(),
+            "reason": (
+                f"Transcoding {video_label} to {quality_step.label} for {profile.id}"
+            ),
+        }
 
     if video_ok and audio_ok and direct_ok:
         return {

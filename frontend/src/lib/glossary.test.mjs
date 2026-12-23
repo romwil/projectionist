@@ -12,7 +12,7 @@ import {
 describe("glossary", () => {
   it("resolves ops keys through the Live Admin glossary", () => {
     const entry = glossaryEntry("Broadcast engine");
-    assert.equal(entry.label, "Broadcast");
+    assert.equal(entry.label, "Projectionist Live");
     assert.doesNotMatch(entry.help, /tunarr|engine/i);
   });
 
@@ -24,7 +24,7 @@ describe("glossary", () => {
 
   it("keeps help blurbs for every Live Admin glossary target", () => {
     for (const label of Object.values(LIVE_ADMIN_GLOSSARY)) {
-      if (label === "Broadcast running" || label === "Broadcast offline" || label === "On the air") {
+      if (label === "Live running" || label === "Live offline" || label === "On the air") {
         continue; // status chips, not section terms
       }
       assert.ok(GLOSSARY_HELP[label], `missing GLOSSARY_HELP for “${label}”`);
@@ -33,9 +33,9 @@ describe("glossary", () => {
 
 
   it("marks status-chip labels as known even without dedicated help blurbs", () => {
-    const entry = glossaryEntry("Broadcast running");
+    const entry = glossaryEntry("Live running");
     assert.equal(entry.known, true);
-    assert.equal(entry.label, "Broadcast running");
+    assert.equal(entry.label, "Live running");
     assert.equal(entry.help, null);
   });
 
@@ -47,7 +47,7 @@ describe("glossary", () => {
   });
 
   it("sectionHelpPlainBody keeps the (?) body for label-only known entries", () => {
-    assert.equal(sectionHelpPlainBody("Broadcast running"), GLOSSARY_FALLBACK_HELP);
+    assert.equal(sectionHelpPlainBody("Live running"), GLOSSARY_FALLBACK_HELP);
     assert.equal(sectionHelpPlainBody("Broadcast engine running"), GLOSSARY_FALLBACK_HELP);
   });
 
@@ -58,7 +58,7 @@ describe("glossary", () => {
 
   it("lists unique sorted labels", () => {
     const labels = glossaryLabels();
-    assert.ok(labels.includes("Broadcast"));
+    assert.ok(labels.includes("Projectionist Live"));
     assert.ok(labels.includes("Setup"));
     assert.deepEqual(labels, [...labels].sort());
   });

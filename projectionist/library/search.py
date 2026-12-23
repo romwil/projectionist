@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from typing import List, Optional, Sequence
 
 from projectionist.config_store import Settings
@@ -187,12 +188,51 @@ def _strip_year_suffix(value: str) -> str:
     return re.sub(r"\s*\((\d{4})\)\s*$", "", value).strip()
 
 
-def _is_exact_title_match(title: str, query: str) -> bool:
-    left = _strip_year_suffix(_normalize_search_query(title)).casefold()
-    right = _strip_year_suffix(_normalize_search_query(query)).casefold()
-    if not left or not right:
+_QUERY_YEAR_RE = re.compile(r"[\s,(\[-]*\(?\b((?:19|20)\d{2})\b\)?\]?\s*$")
+
+
+def _title_key(value: str) -> str:
+    """Comparable title: no accents, punctuation, '&'/'and' or leading 'the'.
+
+    "Example: King of the Beasts!" and "Example, King of the Beasts" compare
+    equal, so the Curator stops telling members they don't own a title over a
+    colon.
+    """
+    text = unicodedata.normalize("NFKD", str(value or ""))
+    text = "".join(ch for ch in text if not unicodedata.combining(ch)).casefold()
+    text = text.replace("&", " and ")
+    text = re.sub(r"[^\w\s]|_", " ", text)
+    words = text.split()
+    if len(words) > 1 and words[0] == "the":
+        words = words[1:]
+    return " ".join(words)
+
+
+def _split_query_year(query: str) -> tuple[str, Optional[int]]:
+    """``("Example Monster", 1956)`` from "Example Monster (1956)" / "… 1956"."""
+    match = _QUERY_YEAR_RE.search(query or "")
+    if not match:
+        return query, None
+    head = query[: match.start()].strip()
+    if not head:
+        return query, None
+    return head, int(match.group(1))
+
+
+def _is_exact_title_match(title: str, query: str, year: Optional[int] = None) -> bool:
+    left = _title_key(_strip_year_suffix(_normalize_search_query(title)))
+    whole = _title_key(_normalize_search_query(query))
+    if not left or not whole:
         return False
-    return left == right
+    if left == whole:
+        # e.g. a title that itself ends in a year ("Example 1985").
+        return True
+    head, query_year = _split_query_year(_normalize_search_query(query))
+    if query_year is None or _title_key(head) != left:
+        return False
+    # A year in the query must match the title's year (one year of slack for
+    # festival vs release dates); unknown years still match.
+    return year is None or abs(int(year) - query_year) <= 1
 
 
 def exact_title_cards(cards: Sequence[TitleCard], query: str) -> List[TitleCard]:
@@ -202,14 +242,29 @@ def exact_title_cards(cards: Sequence[TitleCard], query: str) -> List[TitleCard]
     exact: List[TitleCard] = []
     seen: set[str] = set()
     for card in cards:
-        if not any(_is_exact_title_match(card.title, probe) for probe in probes):
+        if not any(_is_exact_title_match(card.title, probe, card.year) for probe in probes):
             continue
         key = f"{card.media_type}:{card.rating_key or card.tmdb_id or card.title}:{card.year or ''}"
         if key in seen:
             continue
         seen.add(key)
         exact.append(card)
-    return exact
+    return _honor_query_year(exact, cleaned)
+
+
+def _honor_query_year(cards: List[TitleCard], query: str) -> List[TitleCard]:
+    """When the query names a year, only titles from that year (±1) are exact."""
+    head, query_year = _split_query_year(query)
+    if query_year is None:
+        return cards
+    # A title that itself ends in the year ("Example 1985") already matched whole.
+    whole = _title_key(query)
+    return [
+        card
+        for card in cards
+        if _title_key(card.title or "") == whole
+        or (card.year is not None and abs(int(card.year) - query_year) <= 1)
+    ]
 
 
 def _rank_cards_for_query(cards: Sequence[TitleCard], cleaned: str) -> List[TitleCard]:
@@ -218,15 +273,22 @@ def _rank_cards_for_query(cards: Sequence[TitleCard], cleaned: str) -> List[Titl
     exact: List[TitleCard] = []
     titled: List[TitleCard] = []
     rest: List[TitleCard] = []
+    query_key = _title_key(_split_query_year(cleaned)[0])
     for card in cards:
         title = (card.title or "").casefold()
-        if any(_is_exact_title_match(card.title, probe) for probe in probes):
+        if any(_is_exact_title_match(card.title, probe, card.year) for probe in probes):
             exact.append(card)
-        elif any(probe and probe.casefold() in title for probe in probes):
+        elif any(probe and probe.casefold() in title for probe in probes) or (
+            query_key and query_key in _title_key(card.title or "")
+        ):
             titled.append(card)
         else:
             rest.append(card)
-    return [*exact, *titled, *rest]
+    # Among partial title hits, the closest in length to the query comes first.
+    titled.sort(key=lambda card: abs(len(_title_key(card.title or "")) - len(query_key)))
+    kept = _honor_query_year(exact, cleaned)
+    demoted = [card for card in exact if card not in kept]
+    return [*kept, *titled, *demoted, *rest]
 
 
 async def _text_search_cards(

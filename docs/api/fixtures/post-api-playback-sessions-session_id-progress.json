@@ -1,0 +1,13 @@
+{
+  "body": {
+    "ok": true,
+    "plan": "remux",
+    "reason": "MKV container; HEVC + E-AC-3 playable on reported (hevc up to 5.1, 10-bit; eac3)",
+    "session_id": "00000000-0000-4000-8000-000000000001"
+  },
+  "content_type": "application/json",
+  "example_path": "/api/playback/sessions/00000000-0000-4000-8000-000000000001/progress",
+  "method": "POST",
+  "path": "/api/playback/sessions/{session_id}/progress",
+  "status": 200
+}

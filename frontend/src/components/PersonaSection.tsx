@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { getPersonaPresets, putPersona } from "../api/client";
+import { getPersonaPresets, getPersonaPreview, putPersona } from "../api/client";
 import { personaDropdownLabel } from "../lib/personaLabels";
 import {
   CURATOR_CAPABILITIES,
@@ -7,8 +7,6 @@ import {
 } from "../lib/curatorCapabilities.js";
 import InlineAlert from "./InlineAlert";
 
-// Admin /api/persona (PersonaMetrics) only persists these three sliders.
-// Extra template axes (depth/obscurity/…) live on /api/personas templates.
 const PERSONA_FIELDS = [
   {
     key: "val_bro_prof",
@@ -36,6 +34,12 @@ const PERSONA_FIELDS = [
   },
 ];
 
+const FALLBACK_SAMPLES = [
+  "You finished two noirs this week, so I lined up a third you haven't seen. Bring a hat.",
+  "Rain on the window calls for something unhurried with great dialogue and zero explosions.",
+  "A tight ninety-minute thriller for tonight — sharp, clever, and over before midnight.",
+];
+
 function sliderValue(persona: any, key: any) {
   const raw = persona?.[key];
   const num = typeof raw === "number" ? raw : Number(raw);
@@ -46,7 +50,6 @@ function hasLegacyCustomPrompt(persona: any) {
   return persona?.persona_mode === "custom" || Boolean(String(persona?.persona_prompt_override || "").trim());
 }
 
-/** Props for PersonaSection. `any` = API/handler bags until Wave 4 client generics. */
 type PersonaSectionProps = {
   persona?: any;
   setPersona?: (...args: any[]) => void;
@@ -73,12 +76,34 @@ export default function PersonaSection({
   const [presets, setPresets] = useState<any[]>([]);
   const [showCapabilities, setShowCapabilities] = useState(false);
   const [confirmAction, setConfirmAction] = useState<any | null>(null);
+  const [sampleQuote, setSampleQuote] = useState<string>(FALLBACK_SAMPLES[0]);
+  const [sampleIndex, setSampleIndex] = useState(0);
+  const [sampleLoading, setSampleLoading] = useState(false);
 
   const legacyCustom = hasLegacyCustomPrompt(persona);
 
   useEffect(() => {
     getPersonaPresets().then(setPresets).catch(console.error);
   }, []);
+
+  async function refreshSampleNote(nextIdx?: number) {
+    const idx = nextIdx != null ? nextIdx : (sampleIndex + 1) % FALLBACK_SAMPLES.length;
+    setSampleIndex(idx);
+    setSampleLoading(true);
+    try {
+      const res = await getPersonaPreview({
+        val_bro_prof: sliderValue(persona, "val_bro_prof"),
+        val_dipl_snark: sliderValue(persona, "val_dipl_snark"),
+        val_pass_auto: sliderValue(persona, "val_pass_auto"),
+      });
+      const text = String(res?.sample || res?.preview || res?.quote || res?.text || "").trim();
+      setSampleQuote(text || FALLBACK_SAMPLES[idx]);
+    } catch {
+      setSampleQuote(FALLBACK_SAMPLES[idx]);
+    } finally {
+      setSampleLoading(false);
+    }
+  }
 
   async function persistPersona(payload: any, successMessage = "Persona updated.") {
     setSavingPersona?.(true);
@@ -158,165 +183,244 @@ export default function PersonaSection({
 
   if (!persona) return null;
 
+  const activeName = String(persona.curator_name || "").trim();
+
   return (
-    <section className="config-section persona-section" data-testid="persona-section">
-      <h2>Curator persona</h2>
-      <p className="wizard-note">
-        Shape how your curator talks and recommends — name, identity, presets, and behavior sliders.
-        Capability wiring stays in Projectionist; you tune voice here, not internal prompts or tools.
-      </p>
-
-      <div className="persona-capabilities" data-testid="persona-capabilities">
-        <div className="persona-capabilities-header">
-          <h3>What your curator can do</h3>
-          <button
-            type="button"
-            className="ghost persona-capabilities-toggle"
-            data-testid="persona-capabilities-toggle"
-            onClick={() => setShowCapabilities((open) => !open)}
-          >
-            {showCapabilities ? "Hide details" : "Show details"}
-          </button>
-        </div>
-        <p className="wizard-note">{curatorCapabilitiesIntro()}</p>
-        <ul className="persona-capabilities-list">
-          {CURATOR_CAPABILITIES.slice(0, showCapabilities ? undefined : 4).map((item) => (
-            <li key={item.id}>
-              <strong>{item.label}</strong>
-              {showCapabilities && item.detail ? (
-                <span className="persona-capability-detail">{item.detail}</span>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-        {!showCapabilities && CURATOR_CAPABILITIES.length > 4 ? (
-          <p className="wizard-note persona-capabilities-more">
-            Plus research, lists, collections, and more — expand for the full list.
+    <section className="persona-section" data-testid="persona-section">
+      <div className="klc-head">
+        <div>
+          <h2>Curators</h2>
+          <p className="klc-sub">
+            The personalities that write notes and letters. Each member picks one.
           </p>
-        ) : null}
-      </div>
-
-      {showCuratorName ? (
-        <label className="identity-field">
-          <span>Curator name</span>
-          <input
-            type="text"
-            data-testid="curator-name-input"
-            value={persona.curator_name}
-            disabled={savingPersona}
-            onChange={(event) => setPersona?.({ ...persona, curator_name: event.target.value })}
-            onBlur={(event) => persistPersona({ curator_name: event.target.value })}
-          />
-        </label>
-      ) : null}
-
-      {showIdentityField ? (
-        <label className="persona-identity-field">
-          <span>Who are they?</span>
-          <textarea
-            data-testid="persona-identity"
-            rows={4}
-            placeholder="Voice, taste, and personality — written here is never overwritten by sliders."
-            value={persona.persona_identity || ""}
-            disabled={savingPersona}
-            onChange={(event) => setPersona?.({ ...persona, persona_identity: event.target.value })}
-            onBlur={(event) => saveIdentity(event.target.value)}
-          />
-        </label>
-      ) : null}
-
-      <div className="persona-presets">
-        <h3>Presets</h3>
-        <p className="wizard-note">Quick starting points for tone and taste. You can still tweak the sliders after.</p>
-        <div className="preset-grid" data-testid="persona-preset-grid">
-          {presets.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              className={`preset-card ${persona.persona_preset_id === preset.id ? "preset-card-active" : ""}`}
-              data-testid={`persona-preset-${preset.id}`}
-              disabled={savingPersona}
-              onClick={() => handlePresetSelect(preset.id)}
-            >
-              <strong>{personaDropdownLabel(preset)}</strong>
-              {preset.tagline ? <em className="preset-tagline">{preset.tagline}</em> : null}
-              <span>{preset.description}</span>
-            </button>
-          ))}
+        </div>
+        <div className="klc-head-actions">
+          <span className="klc-coming-soon" data-testid="curator-new-coming-soon">
+            Custom curators · Coming soon
+          </span>
         </div>
       </div>
 
-      <div className={`persona-sliders ${legacyCustom ? "persona-sliders-disabled" : ""}`}>
-        <div className="persona-sliders-header">
-          <h3>Behavior sliders</h3>
-          {legacyCustom ? (
-            <span className="persona-mode-badge" data-testid="persona-legacy-custom-badge">
-              Legacy custom prompt — reset to use sliders
-            </span>
-          ) : null}
+      {presets.length > 0 ? (
+        <div className="klc-pgrid" data-testid="persona-preset-grid">
+          {presets.map((preset) => {
+            const label = personaDropdownLabel(preset);
+            const isOn = persona.persona_preset_id === preset.id;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                className={`klc-pc2 ${isOn ? "is-on preset-card-active" : ""}`}
+                data-testid={`persona-preset-${preset.id}`}
+                disabled={savingPersona}
+                onClick={() => handlePresetSelect(preset.id)}
+              >
+                <div className="klc-who">
+                  <span className="klc-av" aria-hidden="true">
+                    {label.charAt(0).toUpperCase()}
+                  </span>
+                  <div>
+                    <span className="klc-who-name">{label}</span>
+                    {preset.tagline ? <span className="klc-who-tag">{preset.tagline}</span> : null}
+                  </div>
+                </div>
+                <q className="klc-quote">{preset.description}</q>
+                <div className="klc-pc2-foot">
+                  <span>{isOn ? "Active household voice" : "Preset"}</span>
+                  <span className="ghost">{isOn ? "Active" : "Select"}</span>
+                </div>
+              </button>
+            );
+          })}
         </div>
-        <p className="wizard-note">
-          Each slider adjusts tone bands (low / mid / high). Changes apply on release — no prompt editing needed.
-        </p>
-        <div className="slider-grid">
-          {PERSONA_FIELDS.map(({ key, label, low, high, help }) => (
-            <label key={key} className="slider-field">
-              <div className="slider-labels">
-                <span className="slider-label-with-help">
-                  {label}
-                  <button
-                    type="button"
-                    className="slider-help"
-                    title={help}
-                    aria-label={`${label} slider effect`}
-                    data-testid={`persona-slider-help-${key}`}
-                  >
-                    ?
-                  </button>
-                </span>
-                <span className="slider-value">{sliderValue(persona, key).toFixed(2)}</span>
+      ) : null}
+
+      <div className="klc-g2">
+        <div className="klc-stack">
+          <div className="klc-card" data-testid="curator-editor-card">
+            <h3 className="klc-ch">{activeName ? `Editing ${activeName}` : "Editing voice"}</h3>
+
+            {showCuratorName ? (
+              <div className="klc-row">
+                <div className="klc-row-copy">
+                  <label htmlFor="curator-name-input-field" className="klc-row-title">
+                    Name
+                  </label>
+                </div>
+                <div className="klc-row-actions">
+                  <input
+                    id="curator-name-input-field"
+                    type="text"
+                    className="klc-inp"
+                    data-testid="curator-name-input"
+                    value={persona.curator_name}
+                    disabled={savingPersona}
+                    onChange={(event) => setPersona?.({ ...persona, curator_name: event.target.value })}
+                    onBlur={(event) => persistPersona({ curator_name: event.target.value })}
+                  />
+                </div>
               </div>
-              <p className="slider-help-text">{help}</p>
-              <input
-                type="range"
-                min="0"
-                max="1"
-                step="0.01"
-                value={sliderValue(persona, key)}
-                disabled={legacyCustom || savingPersona}
-                data-testid={`persona-slider-${key}`}
-                onChange={(event) => handleSliderChange(key, Number(event.target.value))}
-                onMouseUp={(event) => {
-                  if (!legacyCustom) applySliderChange(key, Number((event.target as any).value));
-                }}
-                onTouchEnd={(event) => {
-                  if (!legacyCustom) applySliderChange(key, Number((event.target as any).value));
-                }}
-              />
-              <div className="slider-range-labels">
-                <span>{low}</span>
-                <span>{high}</span>
+            ) : null}
+
+            {showIdentityField ? (
+              <div className="klc-row" style={{ alignItems: "flex-start" }}>
+                <div className="klc-row-copy">
+                  <label htmlFor="persona-identity-field" className="klc-row-title">
+                    Personality
+                  </label>
+                  <p className="klc-row-desc">
+                    One or two sentences the curator writes from. Never overwritten by sliders.
+                  </p>
+                </div>
+                <div className="klc-row-actions" style={{ flex: "1 1 260px" }}>
+                  <textarea
+                    id="persona-identity-field"
+                    className="klc-ta"
+                    data-testid="persona-identity"
+                    rows={3}
+                    placeholder="Voice, taste, and personality — written here is never overwritten by sliders."
+                    value={persona.persona_identity || ""}
+                    disabled={savingPersona}
+                    onChange={(event) => setPersona?.({ ...persona, persona_identity: event.target.value })}
+                    onBlur={(event) => saveIdentity(event.target.value)}
+                  />
+                </div>
               </div>
-            </label>
-          ))}
-        </div>
-        {legacyCustom ? (
-          <div className="persona-legacy-reset">
-            <p className="wizard-note">
-              This install still has a legacy custom system prompt from an earlier version. Reset to presets and
-              sliders — editing raw prompts is no longer supported in Admin.
-            </p>
-            <button
-              type="button"
-              className="ghost"
-              data-testid="persona-reset-legacy-custom"
-              onClick={resetLegacyCustomPrompt}
-              disabled={savingPersona}
-            >
-              Reset to slider-based persona
-            </button>
+            ) : null}
+
+            <div className="klc-row">
+              <div className="klc-row-copy">
+                <p className="klc-row-title">Writes</p>
+                <p className="klc-row-desc">Notes, the Sunday letter, and chat replies.</p>
+              </div>
+              <div className="klc-row-actions">
+                <span className="klc-coming-soon">Style presets · Coming soon</span>
+              </div>
+            </div>
           </div>
-        ) : null}
+
+          <div
+            className={`klc-card persona-sliders ${legacyCustom ? "persona-sliders-disabled" : ""}`}
+            style={{ padding: "14px 20px 18px" }}
+          >
+            <div className="persona-sliders-header">
+              <h3 className="klc-ch" style={{ padding: 0, marginBottom: 8 }}>
+                Behavior sliders
+              </h3>
+              {legacyCustom ? (
+                <span className="persona-mode-badge" data-testid="persona-legacy-custom-badge">
+                  Legacy custom prompt — reset to use sliders
+                </span>
+              ) : null}
+            </div>
+            <div className="slider-grid">
+              {PERSONA_FIELDS.map(({ key, label, low, high, help }) => (
+                <label key={key} className="slider-field">
+                  <div className="slider-labels">
+                    <span className="slider-label-with-help">
+                      {label}
+                      <button
+                        type="button"
+                        className="slider-help"
+                        title={help}
+                        aria-label={`${label} slider effect`}
+                        data-testid={`persona-slider-help-${key}`}
+                      >
+                        ?
+                      </button>
+                    </span>
+                    <span className="slider-value">{sliderValue(persona, key).toFixed(2)}</span>
+                  </div>
+                  <p className="slider-help-text">{help}</p>
+                  <input
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.01"
+                    value={sliderValue(persona, key)}
+                    disabled={legacyCustom || savingPersona}
+                    data-testid={`persona-slider-${key}`}
+                    onChange={(event) => handleSliderChange(key, Number(event.target.value))}
+                    onMouseUp={(event) => {
+                      if (!legacyCustom) applySliderChange(key, Number((event.target as any).value));
+                    }}
+                    onTouchEnd={(event) => {
+                      if (!legacyCustom) applySliderChange(key, Number((event.target as any).value));
+                    }}
+                  />
+                  <div className="slider-range-labels">
+                    <span>{low}</span>
+                    <span>{high}</span>
+                  </div>
+                </label>
+              ))}
+            </div>
+            {legacyCustom ? (
+              <div className="persona-legacy-reset">
+                <p className="wizard-note">
+                  This install still has a legacy custom system prompt from an earlier version. Reset to presets and
+                  sliders — editing raw prompts is no longer supported in Admin.
+                </p>
+                <button
+                  type="button"
+                  className="ghost"
+                  data-testid="persona-reset-legacy-custom"
+                  onClick={resetLegacyCustomPrompt}
+                  disabled={savingPersona}
+                >
+                  Reset to slider-based persona
+                </button>
+              </div>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="klc-stack">
+          <div className="klc-card" data-testid="curator-sample-card">
+            <h3 className="klc-ch">Sample note</h3>
+            <blockquote className="klc-sample-quote" data-testid="curator-sample-quote">
+              &ldquo;{sampleQuote}&rdquo;
+            </blockquote>
+            <div className="klc-sample-foot">
+              <button
+                type="button"
+                className="ghost"
+                data-testid="curator-try-another"
+                disabled={sampleLoading}
+                onClick={() => void refreshSampleNote()}
+              >
+                {sampleLoading ? "Generating…" : "Try another"}
+              </button>
+            </div>
+          </div>
+
+          <div className="klc-card" style={{ padding: "14px 20px 18px" }} data-testid="persona-capabilities">
+            <div className="persona-capabilities-header">
+              <h3 className="klc-ch" style={{ padding: 0 }}>
+                What your curator can do
+              </h3>
+              <button
+                type="button"
+                className="ghost persona-capabilities-toggle"
+                data-testid="persona-capabilities-toggle"
+                onClick={() => setShowCapabilities((open) => !open)}
+              >
+                {showCapabilities ? "Hide details" : "Show details"}
+              </button>
+            </div>
+            <p className="wizard-note">{curatorCapabilitiesIntro()}</p>
+            <ul className="persona-capabilities-list">
+              {CURATOR_CAPABILITIES.slice(0, showCapabilities ? undefined : 4).map((item) => (
+                <li key={item.id}>
+                  <strong>{item.label}</strong>
+                  {showCapabilities && item.detail ? (
+                    <span className="persona-capability-detail">{item.detail}</span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
       </div>
 
       {confirmAction ? (

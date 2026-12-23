@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import logging
 import re
 import urllib.parse
@@ -72,6 +73,25 @@ def is_our_subtitle_proxy_url(url: Any) -> bool:
     return bool(_OUR_SUBTITLE_PROXY_RE.match(str(url or "").strip()))
 
 
+def _ensure_subtitle_provenance(row: Dict[str, Any]) -> None:
+    from projectionist.connectors.plex import classify_plex_subtitle_source
+    from projectionist.library.subtitle_cache import normalize_fps_adjusted
+
+    row["source"] = classify_plex_subtitle_source(
+        source=str(row.get("source") or ""),
+        provider_title=str(row.get("provider_title") or ""),
+        key=str(row.get("key") or ""),
+        display_title=str(row.get("display_title") or row.get("label") or ""),
+        title=str(row.get("title") or ""),
+        external=bool(row.get("external")),
+        searchable=bool(row.get("searchable")),
+        has_index=bool(row.get("has_index")),
+        cached=bool(row.get("cached")) or str(row.get("id") or "").startswith("cached-"),
+    )
+    row["hash_match"] = bool(row.get("hash_match"))
+    row["fps_adjusted"] = normalize_fps_adjusted(row.get("fps_adjusted"))
+
+
 def sanitize_live_plex_streams(streams: Sequence[Any] | None) -> List[Dict[str, Any]]:
     """Keep only our proxy URLs. Overlay/PGS keys are not loadable text."""
     out: List[Dict[str, Any]] = []
@@ -87,6 +107,7 @@ def sanitize_live_plex_streams(streams: Sequence[Any] | None) -> List[Dict[str, 
         else:
             item["proxy_url"] = url
             item["renderable"] = True
+        _ensure_subtitle_provenance(item)
         out.append(item)
     return out
 
@@ -248,6 +269,7 @@ def decorate_subtitle_row(rating_key: str, row: Dict[str, Any]) -> Dict[str, Any
     out["unavailable_reason"] = (
         "" if out["proxy_url"] else (IMAGE_SUBTITLE_NOTE if not renderable else "No file path for this track.")
     )
+    _ensure_subtitle_provenance(out)
     return out
 
 
@@ -526,11 +548,61 @@ def download_preferred_subtitles(
     }
 
 
+_ASS_FORMAT_TAGS = {
+    r"{\i1}": "<i>", r"{\i0}": "</i>",
+    r"{\b1}": "<b>", r"{\b0}": "</b>",
+    r"{\u1}": "<u>", r"{\u0}": "</u>",
+}
+_ASS_OVERRIDE_RE = re.compile(r"\{\\[^}]*\}")
+_ESCAPED_FORMAT_TAG_RE = re.compile(r"&lt;(/?)([ibu])&gt;")
+
+
+def _cue_line_safe(line: str) -> str:
+    """Escape a cue line, keeping only bare <i>, <b>, <u> (open and close).
+
+    WebVTT renders those three as italic, bold and underline; anything else
+    (``<script>``, ``<img …>``, ``<font …>``, tags with attributes) stays
+    escaped text. ASS ``{\\i1}``-style toggles become the matching tag; other
+    ASS overrides (``{\\an8}`` …) are dropped.
+    """
+    for ass, tag in _ASS_FORMAT_TAGS.items():
+        line = line.replace(ass, tag)
+    line = _ASS_OVERRIDE_RE.sub("", line)
+    escaped = html.escape(line, quote=False)
+    return _ESCAPED_FORMAT_TAG_RE.sub(r"<\1\2>", escaped)
+
+
+def neutralize_subtitle_cues(vtt: str) -> str:
+    """Escape cue text so a subtitle file cannot carry HTML or script.
+
+    Timing lines, the WEBVTT header, and NOTE/STYLE/REGION blocks stay as
+    WebVTT syntax. Cue payload is escaped except bare ``<i>``/``<b>``/``<u>``,
+    so native WebVTT renderers show italics instead of literal tags.
+    """
+    out: List[str] = []
+    for line in str(vtt or "").split("\n"):
+        stripped = line.strip()
+        if (
+            not stripped
+            or stripped == "WEBVTT"
+            or stripped.startswith(("NOTE", "STYLE", "REGION", "X-TIMESTAMP"))
+            or "-->" in stripped
+        ):
+            out.append(line)
+            continue
+        out.append(_cue_line_safe(line))
+    rendered = "\n".join(out)
+    if not rendered.endswith("\n"):
+        rendered += "\n"
+    return rendered
+
+
 def srt_to_vtt(raw: str) -> str:
-    """Minimal SRT → WebVTT conversion for sidecar tracks (cue text left intact)."""
+    """Minimal SRT → WebVTT conversion. Cue text is escaped, not left as HTML."""
     text = raw.replace("\r\n", "\n").replace("\r", "\n").lstrip("\ufeff").strip()
     if text.upper().startswith("WEBVTT"):
-        return text if text.endswith("\n") else text + "\n"
+        rendered = text if text.endswith("\n") else text + "\n"
+        return neutralize_subtitle_cues(rendered)
     src = text.split("\n")
     lines: List[str] = ["WEBVTT", ""]
     for i, line in enumerate(src):
@@ -542,7 +614,7 @@ def srt_to_vtt(raw: str) -> str:
         if "-->" in stripped:
             stripped = re.sub(r"(\d),(\d{1,3})", r"\1.\2", stripped)
         lines.append(stripped)
-    return "\n".join(lines).rstrip() + "\n"
+    return neutralize_subtitle_cues("\n".join(lines).rstrip() + "\n")
 
 
 def live_subtitles_payload(

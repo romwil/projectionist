@@ -1,8 +1,6 @@
 """Invite-only household join (1.26)."""
 
-
 from __future__ import annotations
-from projectionist.web.plex_session import sign_in_plex_token
 
 import importlib
 import json
@@ -28,6 +26,7 @@ from projectionist.web.auth import (
 )
 from projectionist.web.rate_limit import clear_rate_limits
 from projectionist.web.session_tokens import clear_session_secret_cache
+from tests.plex_sign_in import sign_in_plex_token
 
 
 class InviteRequiredHelperTests(unittest.TestCase):

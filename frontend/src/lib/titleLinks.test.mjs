@@ -28,6 +28,10 @@ test("titleDetailPath prefers tmdb id", () => {
     titleDetailPath({ media_type: "show", tmdb_id: 1396 }),
     "/title/show/1396",
   );
+  assert.equal(
+    titleDetailPath({ media_type: "tv", tmdb_id: 1396 }),
+    "/title/show/1396",
+  );
 });
 
 test("titleDetailPath falls back to rating_key then tvdb", () => {

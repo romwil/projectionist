@@ -388,7 +388,13 @@ class CaptionPlaylistTests(unittest.TestCase):
             self.assertIn("#EXT-X-PLAYLIST-TYPE:VOD", playlist)
             self.assertIn("#EXT-X-ENDLIST", playlist)
             self.assertIn("cached-en.vtt", playlist)
-            self.assertIn("#EXT-X-TARGETDURATION:600", playlist)
+            self.assertIn("#EXT-X-TARGETDURATION:60", playlist)
+            total_s = sum(
+                float(line.split(":", 1)[1].rstrip(","))
+                for line in playlist.splitlines()
+                if line.startswith("#EXTINF:")
+            )
+            self.assertAlmostEqual(total_s, 600.0, places=2)
 
     def test_subtitle_playlist_uses_the_probe_duration_when_the_item_has_none(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -418,8 +424,14 @@ class CaptionPlaylistTests(unittest.TestCase):
             )
             assert session.directory is not None
             playlist = (session.directory / "subs" / "cached-en.m3u8").read_text(encoding="utf-8")
-            self.assertIn("#EXT-X-TARGETDURATION:600", playlist)
-            self.assertIn("#EXTINF:600.000,", playlist)
+            self.assertIn("#EXT-X-TARGETDURATION:60", playlist)
+            total_s = sum(
+                float(line.split(":", 1)[1].rstrip(","))
+                for line in playlist.splitlines()
+                if line.startswith("#EXTINF:")
+            )
+            self.assertAlmostEqual(total_s, 600.0, places=2)
+            self.assertEqual(playlist.count("#EXTINF:60.000,"), 10)
 
     def test_prepared_text_opens_an_engine_session(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -457,7 +469,7 @@ class CaptionPlaylistTests(unittest.TestCase):
                     asset,
                     APPLE_TV_4K,
                     user_id="owner",
-                    title="Zatoichi",
+                    title="Example Subtitled Film",
                     duration_ms=600_000,
                     view_offset_ms=0,
                     data_dir=root,
@@ -497,7 +509,7 @@ class CaptionPlaylistTests(unittest.TestCase):
                 asset,
                 APPLE_TV_4K,
                 user_id="owner",
-                title="Zatoichi",
+                title="Example Subtitled Film",
                 duration_ms=600_000,
                 view_offset_ms=0,
                 data_dir=root,
@@ -667,3 +679,95 @@ class CaptionPlaylistTests(unittest.TestCase):
         self.assertEqual(status, "ready")
         self.assertEqual([item.language for item in renditions], ["uk"])
         self.assertEqual(renditions[0].track_id, "cached-uk")
+
+    def test_engine_renditions_and_session_public_carry_provenance(self) -> None:
+        from projectionist.engine.planner import plan_playback
+        from projectionist.engine.profiles import CHROME
+        from projectionist.engine.session import open_engine_session
+        from projectionist.library.subtitle_cache import write_cached
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            media = root / "film.mkv"
+            media.write_bytes(b"mkv")
+            write_cached(
+                "121986",
+                "en",
+                "1\n00:00:01,000 --> 00:00:03,000\nHello\n",
+                data_dir=root,
+                source="opensubtitles",
+                hash_match=True,
+                fps_adjusted=23.976,
+            )
+            asset = MediaAsset(
+                rating_key="121986",
+                readable=True,
+                local_path=str(media),
+                probe=ProbeResult(
+                    "mkv",
+                    "matroska",
+                    600.0,
+                    1,
+                    media.stat().st_size,
+                    [
+                        MediaStream(index=0, codec_type="video", codec="h264", level="41"),
+                        MediaStream(index=1, codec_type="audio", codec="aac"),
+                        MediaStream(
+                            index=2,
+                            codec_type="subtitle",
+                            codec="subrip",
+                            language="spa",
+                            subtitle_kind="text",
+                        ),
+                    ],
+                ),
+            )
+
+            def extract(source: Path, index: int, dest: Path) -> None:
+                del source, index
+                dest.write_text("WEBVTT\n\n00:00:02.000 --> 00:00:04.000\nHola\n", encoding="utf-8")
+
+            extract_text_captions(asset, data_dir=root, extractor=extract)
+            renditions = prepare_webvtt_renditions(
+                asset, title_language="ja", settings=Settings(), data_dir=root
+            )
+            self.assertEqual(len(renditions), 2)
+            self.assertEqual(renditions[0].source, "opensubtitles")
+            self.assertTrue(renditions[0].hash_match)
+            self.assertEqual(renditions[0].fps_adjusted, 23.976)
+            self.assertEqual(renditions[1].source, "embedded")
+            self.assertFalse(renditions[1].hash_match)
+            self.assertIsNone(renditions[1].fps_adjusted)
+
+            plan = plan_playback(asset, CHROME)
+            self.assertEqual(plan["captions"][0]["source"], "embedded")
+            self.assertFalse(plan["captions"][0]["hash_match"])
+            self.assertIsNone(plan["captions"][0]["fps_adjusted"])
+
+            def runner(cmd, cwd):
+                del cmd
+                folder = Path(cwd)
+                (folder / "stream.m3u8").write_text("#EXTM3U\n#EXT-X-ENDLIST\n", encoding="utf-8")
+
+            session = open_engine_session(
+                asset,
+                CHROME,
+                user_id="owner",
+                title="Sample Film",
+                duration_ms=600_000,
+                view_offset_ms=0,
+                data_dir=root,
+                runner=runner,
+                ffmpeg="ffmpeg",
+                captions=renditions,
+            )
+            pub = session.public()
+            tracks = pub["subtitle_tracks"]
+            self.assertEqual(len(tracks), 2)
+            self.assertEqual(tracks[0]["source"], "opensubtitles")
+            self.assertTrue(tracks[0]["hash_match"])
+            self.assertEqual(tracks[0]["fps_adjusted"], 23.976)
+            self.assertNotIn("webvtt", tracks[0])
+            self.assertEqual(tracks[1]["source"], "embedded")
+            self.assertFalse(tracks[1]["hash_match"])
+            self.assertIsNone(tracks[1]["fps_adjusted"])

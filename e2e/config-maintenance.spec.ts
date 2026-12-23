@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { mockCuratorApis, resetMockCertifications } from "./fixtures/api-mocks";
+import { mockCuratorApis, mockServiceFailure, resetMockCertifications } from "./fixtures/api-mocks";
 import { completeOnboardingViaApi } from "./fixtures/helpers";
 
 test.describe("Admin maintenance dashboard", () => {
@@ -110,4 +110,104 @@ test.describe("Admin maintenance dashboard", () => {
     await expect(page.getByTestId("library-sync-card")).toContainText("Sync library");
     await expect(page.locator("body")).not.toContainText("(Phase 8)");
   });
+
+  test("a failed Test says the key was not saved, and Save keeps it", async ({ page }) => {
+    await mockServiceFailure(page, "fanart", "HTTP 401");
+    await page.goto("/admin/connections");
+    const input = page.getByTestId("secret-input-fanart_api_key");
+    await input.fill("fanart-typed-key");
+    await expect(page.getByTestId("connection-unsaved-fanart")).toBeVisible();
+
+    const fanartCard = page.locator(".service-card", { has: input });
+    await fanartCard.getByRole("button", { name: "Test" }).click();
+    await expect(fanartCard).toContainText("Not saved: HTTP 401.");
+
+    const put = page.waitForRequest(
+      (req) => req.method() === "PUT" && new URL(req.url()).pathname === "/api/settings",
+    );
+    await page.getByTestId("connection-save-fanart").click();
+    const body = (await put).postDataJSON() as Record<string, unknown>;
+    expect(body.fanart_api_key).toBe("fanart-typed-key");
+    await expect(fanartCard).toContainText("Saved. Test to check the connection.");
+    await expect(page.getByTestId("connection-unsaved-fanart")).toHaveCount(0);
+    await expect(input).toHaveValue("");
+    await expect(input).toHaveAttribute("placeholder", "Configured (leave blank to keep)");
+  });
+
+  test("saving one card leaves another card's typing unsaved", async ({ page }) => {
+    await page.goto("/admin/connections");
+    const tautulliUrl = page.getByPlaceholder("http://192.168.1.50:8181");
+    const storedUrl = await tautulliUrl.inputValue();
+    await tautulliUrl.fill("http://half-typed:8181");
+    await page.getByTestId("secret-input-tautulli_api_key").fill("tautulli-typed-key");
+    await page.getByTestId("secret-input-fanart_api_key").fill("fanart-typed-key");
+
+    const put = page.waitForRequest(
+      (req) => req.method() === "PUT" && new URL(req.url()).pathname === "/api/settings",
+    );
+    await page.getByTestId("connection-save-fanart").click();
+    const body = (await put).postDataJSON() as Record<string, unknown>;
+    expect(body.fanart_api_key).toBe("fanart-typed-key");
+    expect(body.tautulli_url).toBe(storedUrl);
+    expect(body.tautulli_api_key).toBe("");
+
+    await expect(page.getByTestId("connection-unsaved-fanart")).toHaveCount(0);
+    await expect(page.getByTestId("connection-unsaved-tautulli")).toBeVisible();
+    await expect(tautulliUrl).toHaveValue("http://half-typed:8181");
+    await expect(page.getByTestId("secret-input-tautulli_api_key")).toHaveValue("tautulli-typed-key");
+  });
+
+  test("OMDb and TVDB keys have their own Save", async ({ page }) => {
+    await page.goto("/admin/connections");
+    await page.getByTestId("secret-input-omdb_api_key").fill("omdb-typed-key");
+    await expect(page.getByTestId("connection-unsaved-research")).toBeVisible();
+    const put = page.waitForRequest(
+      (req) => req.method() === "PUT" && new URL(req.url()).pathname === "/api/settings",
+    );
+    await page.getByTestId("connection-save-research").click();
+    const body = (await put).postDataJSON() as Record<string, unknown>;
+    expect(body.omdb_api_key).toBe("omdb-typed-key");
+    await expect(page.getByTestId("connection-unsaved-research")).toHaveCount(0);
+  });
+
+  test("OpenSubtitles diagnostics list each step", async ({ page }) => {
+    let sent: Record<string, unknown> | null = null;
+    await page.route("**/api/setup/opensubtitles/diagnostics", async (route) => {
+      sent = route.request().postDataJSON() as Record<string, unknown>;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ok: false,
+          steps: [
+            { step: "API key", status: "ok", detail: "Using the key saved in Connections." },
+            { step: "Key check", status: "ok", detail: "A key-only search answered." },
+            {
+              step: "Username",
+              status: "warn",
+              detail: "“will@example.com” (typed above) looks like an email address.",
+            },
+            { step: "Password", status: "ok", detail: "Set (typed above)." },
+            {
+              step: "Sign-in",
+              status: "fail",
+              detail: "OpenSubtitles signs in with your username, not your email address.",
+            },
+          ],
+        }),
+      });
+    });
+    await page.goto("/admin/connections");
+    const panel = page.getByTestId("os-diagnostics");
+    await page.getByTestId("secret-input-opensubtitles_password").fill("typed-pass");
+    await panel.getByTestId("os-diagnostics-run").click();
+    const steps = panel.getByTestId("os-diagnostics-steps").locator("li");
+    await expect(steps).toHaveCount(5);
+    await expect(steps.nth(2)).toHaveAttribute("data-status", "warn");
+    await expect(steps.nth(4)).toHaveAttribute("data-status", "fail");
+    await expect(steps.nth(4)).toContainText("not your email address");
+    expect(sent).not.toBeNull();
+    expect((sent as unknown as Record<string, unknown>).opensubtitles_password).toBe("typed-pass");
+  });
 });
+

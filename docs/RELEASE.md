@@ -4,7 +4,7 @@ Step-by-step maintainer / agent guide for shipping a Projectionist version. Foll
 
 **Audience:** developers and agents. Voice: direct and technical ([DOCS_STYLE.md](DOCS_STYLE.md) developer column).
 
-**Related:** [DOCKER.md](DOCKER.md) (image publish details) · [TESTING.md](TESTING.md) (CA / e2e layers) · [DOCS_STYLE.md](DOCS_STYLE.md) (Highlights voice) · [ops/AUTOMAT.md](ops/AUTOMAT.md) (Automat LAN / version truth / QA teardown) · host-local QA lifecycle (`/Volumes/appdata/projectionist-qa-scripts/qa-runs/QA-LIFECYCLE.md`)
+**Related:** [DOCKER.md](DOCKER.md) (image publish details) · [TESTING.md](TESTING.md) (CA / e2e layers) · [DOCS_STYLE.md](DOCS_STYLE.md) (Highlights voice) · [ops/HOST.md](ops/HOST.md) (production LAN / version truth / QA teardown) · host-local QA lifecycle (`/Volumes/appdata/projectionist-qa-scripts/qa-runs/QA-LIFECYCLE.md`)
 
 ---
 
@@ -14,14 +14,17 @@ A version is **not released** until Docker Hub has `romwil/projectionist:X.Y.Z` 
 
 | Step | What | Gate |
 |------|------|------|
-| **0. Prepare** | Semver bump + CHANGELOG + tests on a **PR branch** (branch protection → no direct push to `main`) | CI green; versions lockstep |
-| **1. Hub** | `./scripts/docker-release.sh X.Y.Z` → `romwil/projectionist:{X.Y.Z,X.Y,latest}`; then push the listing: `docker pushrm romwil/projectionist --file docs/DOCKERHUB.md` | `docker buildx imagetools inspect romwil/projectionist:X.Y.Z` succeeds; **Hub description pushed** (Hub page matches `docs/DOCKERHUB.md`, no `curatorx` link) |
+| **Candidate** | From `main` with every change merged and CI green: `./scripts/docker-release.sh X.Y.Z-rc1`. Pull it onto QA `:8792` (Path B) and do the **full QA pass** there | Doctor, signed-in smoke, browser smoke and a try of what is new all pass. Otherwise fix on `main` and publish `-rc2` |
+| **0. Prepare** | Version bump + CHANGELOG + tests on a **PR branch** (branch protection → no direct push to `main`) | CI green; versions lockstep |
+| **1. Hub** | `./scripts/docker-release.sh X.Y.Z` → `romwil/projectionist:X.Y.Z` (`--move-pointers` moves `:X.Y` and `:latest` after QA or production); then push the listing: `docker pushrm romwil/projectionist --file docs/DOCKERHUB.md` | `docker buildx imagetools inspect romwil/projectionist:X.Y.Z` succeeds; **Hub description pushed** (Hub page matches `docs/DOCKERHUB.md`, no `curatorx` link) |
 | **2. GitHub** | Merge PR → `main`. `docker-release.sh` creates annotated tag `vX.Y.Z` after the changelog heading check, then `gh release create` | Tag + release match Hub version |
-| **3. CA proof** | On Automat (or equivalent), **pull** that Hub tag onto QA / a disposable container — same path Unraid CA will use | Running image digest matches Hub; **not** a Path A host `docker build` |
-| **4. Prod** | `ssh automat 'cd /mnt/user/appdata/projectionist && ./rollout.sh X.Y.Z'` (pull-only; not Mac mount) | LAN `http://10.10.1.202:8788/api/health` + `/app/.build-info` show `X.Y.Z` |
+| **3. CA proof** | On the maintainer host (or equivalent), **pull** that Hub tag onto QA / a disposable container — same path Unraid CA will use. Doctor and smoke are enough when only version files and the changelog changed since the candidate; otherwise repeat the full QA pass | Running image digest matches Hub; **not** a Path A host `docker build` |
+| **4. Prod** | `ssh "$PROJECTIONIST_DEPLOY_HOST" 'cd /mnt/user/appdata/projectionist && ./rollout.sh X.Y.Z'` (pull-only; not Mac mount) | LAN `http://<host>:8788/api/health` + `/app/.build-info` show `X.Y.Z` |
 
 Order notes:
 
+- **Candidates come first.** A version number is used once, after a candidate passes. Candidates never go to production and never move `:latest` or `:X.Y`.
+- **A candidate still reports the last released version** in `/api/health`, About and the sign-in page, because the version files are only bumped in the release PR. Check which candidate is running from the image tag or `/app/.build-info`.
 - **Per-PR delivery gate:** merge only after the required `main` CI checks are
   green; publish with `./scripts/docker-release.sh X.Y.Z`; prove that exact Hub
   tag on QA `:8792` through Path B; run prod `rollout.sh` only when the user
@@ -29,7 +32,7 @@ Order notes:
 - Prepare (version files + CHANGELOG) **before** Hub publish — `docker-release.sh` embeds `PROJECTIONIST_VERSION` and requires the CHANGELOG heading for `X.Y.Z`.
 - The Hub image revision must match the tag. `docker-release.sh` builds the commit `vX.Y.Z` points at, stamps `org.opencontainers.image.revision` with that commit, and exits if they differ.
 - Hub may be published from the release PR branch **before** merge when the tree is release-ready and tag `vX.Y.Z` already points at the commit being published; do not merge and claim “shipped” if Hub still lacks `:X.Y.Z`.
-- Skip step 4 until the user asks to promote Automat prod. Never stop prod while iterating on QA.
+- Skip step 4 until the user asks to promote production. Never stop prod while iterating on QA.
 
 ### GitHub required checks (maintainer action)
 
@@ -40,44 +43,19 @@ protect `main` before the next release PR:
 2. Enable **Require a pull request before merging** and **Require status checks
    to pass before merging**; enable **Require branches to be up to date before
    merging**.
-3. Select these exact check names: `CI / Runtime dependency lock`, `CI / test`,
-   `CI / docker-smoke`, `Lint / Backend (ruff + mypy)`, and `Lint / Frontend
-   (eslint + prettier)`.
+3. Select these checks:
+   - `All checks passed` (`.github/workflows/ci.yml`): passes only when every CI
+     and lint job in that run passed. New jobs go in its `needs` list, so this
+     setting does not change when jobs are added, renamed or re-sharded.
+   - `Public tree`, `No Docker socket`, `gitleaks`, `pip-audit and npm audit`
+     and `semgrep` (`.github/workflows/security.yml`), which run on every PR.
 4. Leave administrators subject to the rule; do not allow force pushes or
    deletions.
 
-Equivalent API call (run by that administrator with a `repo`-scoped `gh`
-login) is:
+Docs-only pull requests skip the test and lint jobs; `All checks passed` still reports, so they can merge. `security.yml` always runs (`Public tree`, `No Docker socket`, `gitleaks`, `pip-audit and npm audit`, `semgrep`).
 
-```bash
-gh api --method PUT repos/romwil/projectionist/branches/main/protection \
-  --input - <<'JSON'
-{
-  "required_status_checks": {
-    "strict": true,
-    "contexts": [
-      "CI / Runtime dependency lock",
-      "CI / test",
-      "CI / docker-smoke",
-      "Lint / Backend (ruff + mypy)",
-      "Lint / Frontend (eslint + prettier)"
-    ]
-  },
-  "enforce_admins": true,
-  "required_pull_request_reviews": {
-    "required_approving_review_count": 1
-  },
-  "restrictions": null,
-  "required_linear_history": false,
-  "allow_force_pushes": false,
-  "allow_deletions": false,
-  "block_creations": false,
-  "required_conversation_resolution": true,
-  "lock_branch": false,
-  "allow_fork_syncing": false
-}
-JSON
-```
+Equivalent API call (run by that administrator with a `repo`-scoped `gh`
+login) sets `required_status_checks.contexts` to the checks above alongside `enforce_admins: true`, `allow_force_pushes: false`, `allow_deletions: false`, and `required_conversation_resolution: true`.
 
 ### Anti-patterns (do not do)
 
@@ -85,49 +63,52 @@ JSON
 |--------------|--------------|
 | Merge / tag on GitHub and call it released **without** Hub `:X.Y.Z` | Unraid CA installs from Hub; GitHub alone does not ship the image |
 | Version bump in tree **without** `./scripts/docker-release.sh X.Y.Z` | Numbering drifts from what CA / `rollout.sh` can pull |
-| Claim “`X.Y.Z` is out” when `romwil/projectionist:X.Y.Z` is missing on Hub | False release; members and Automat cannot pull it |
-| Test a **host-built** QA image (Path A: `docker build` on Automat from a git tree) as proof of the **Unraid CA** path | CA pulls Hub tags; Path A never exercises that path |
+| Claim “`X.Y.Z` is out” when `romwil/projectionist:X.Y.Z` is missing on Hub | False release; members and the maintainer host cannot pull it |
+| Test a **host-built** QA image (Path A: `docker build` on the maintainer host from a git tree) as proof of the **Unraid CA** path | CA pulls Hub tags; Path A never exercises that path |
 | Treat `docker compose up --build` / local laptop image as CA / Unraid proof | Same gap — not multi-arch Hub manifests |
 | Push straight to `main` / skip the PR | Violates branch protection; bypasses review + CI |
-| Promote Automat prod from a local build or untagged WIP | Prod must pull a published Hub tag via `rollout.sh` |
-| Reuse an old version number for a new Hub push | Breaks digest expectations; always bump semver for a new ship |
+| Promote production from a local build or untagged WIP | Prod must pull a published Hub tag via `rollout.sh` |
+| Reuse an old version number for a new Hub push | Breaks digest expectations; always bump the version for a new ship |
 
-### Semver rules
+### Version numbers
 
-| Change | Bump | Example |
-|--------|------|---------|
-| Bugfix / hotfix (single-flight cancel, typo, crash) | **patch** | `1.33.1` → `1.33.2` |
-| New feature / user-visible capability | **minor** | `1.33.2` → `1.34.0` |
-| Intentional breaking change | **major** | only when deliberately breaking |
+| Release | Number | What goes in it | Example |
+|---------|--------|-----------------|---------|
+| **Minor** | `x.x.Y` | The usual release: fixes, polish, speed, and additions to features that already exist | `1.59.4` → `1.59.5` |
+| **Major** | `x.Y.0` | A headline new feature or a new area of the app | `1.59.5` → `1.60.0` |
+| **Ultra major** | `Y.0.0` | A new generation of Projectionist, or a deliberate breaking change | `1.60.0` → `2.0.0` |
 
+- **When in doubt, it is a minor release.** Several merged pull requests, a database migration or a new setting don't make a release major. The maintainer decides on every ultra major.
+- A release that finishes or repairs a major feature is a minor release on that line.
+- A problem found in a candidate changes only the candidate number (`-rc1` → `-rc2`), never the version.
 - Always bump for a new Hub publish — never republish new bits under an already-shipped `X.Y.Z`.
 - Keep GitHub tag `vX.Y.Z`, CHANGELOG heading, lockstep files, and Hub tags on the **same** number.
 
-### Dot (patch) release — quick path
+### Minor (dot) release — quick path
 
-**Dot release** = bump **Z** only (`1.33.3` → `1.33.4`). Use for bugfixes, hotfixes, and small UX fixes on the current minor line. Use a **minor** bump (`1.33.x` → `1.34.0`) when shipping a new user-visible capability.
+A **minor release** bumps the last number only (`1.59.4` → `1.59.5`). This is the default. See [Version numbers](#version-numbers) for when to bump the middle one.
 
-Historical note: git has **no record of a deleted patch-release script** — only `scripts/seed-qa-roles.sh` was removed briefly (`6b64e20`). Dot ships were always manual: feature commits bundled code + bump (e.g. `db18a1e` `v1.33.2`), or a separate `chore(release): X.Y.Z` commit (`4fba871` `1.33.3`). `scripts/patch-release.sh` codifies that prep for agents and maintainers.
+`scripts/patch-release.sh` codifies minor release prep for agents and maintainers.
 
 | Kind | Example commit message | Version bump |
 |------|------------------------|--------------|
-| Patch / dot | `v1.33.4: …` or `chore(release): 1.33.4` | Z +1, same X.Y |
-| Minor feature | `v1.34.0: …` | Y +1, Z → 0 |
+| Minor | `v1.59.5: …` or `chore(release): 1.59.5` | last number +1 |
+| Major | `v1.60.0: …` | middle number +1, last → 0 |
 
-**Prep (PR branch, before Hub):**
+**Prep (PR branch, after a candidate passes, before Hub):**
 
 1. Finish fixes on a **PR branch** (never direct `main`).
 2. Write `## [X.Y.Z] — YYYY-MM-DD` in `CHANGELOG.md` (Highlights + technical + Verification).
 3. Run the patch prep helper (bumps lockstep files + Unraid XML + `release-notes.json`):
 
    ```bash
-   ./scripts/patch-release.sh --dry-run                    # preview next patch (needs CHANGELOG heading)
-   ./scripts/patch-release.sh 1.33.4 \
+   ./scripts/patch-release.sh --dry-run                    # preview next minor release (needs CHANGELOG heading)
+   ./scripts/patch-release.sh 1.58.2 \
      --xml-summary "One-line Unraid <Changes> blurb" \
      --run-tests                                           # optional full gates
    ```
 
-   Omit `1.33.4` to auto-bump patch on `projectionist.__version__`. `--check` validates CHANGELOG + lockstep without writing files.
+   Omit `1.58.2` to bump the last number of `projectionist.__version__`. `--check` validates CHANGELOG + lockstep without writing files.
 
 4. Review diff; commit `vX.Y.Z: <Highlights-style title>` (or `chore(release): X.Y.Z` when version-only).
 
@@ -136,11 +117,9 @@ Historical note: git has **no record of a deleted patch-release script** — onl
 ```bash
 ./scripts/docker-release.sh X.Y.Z
 # PR merge → docker-release.sh creates vX.Y.Z after the changelog heading check → gh release create
-# CA proof: pull Hub tag (Path B) — not Automat host build
-# Prod if asked: ssh automat 'cd /mnt/user/appdata/projectionist && ./rollout.sh X.Y.Z'
+# CA proof: pull Hub tag (Path B) — not a host build
+# Prod if asked: ssh "$PROJECTIONIST_DEPLOY_HOST" 'cd /mnt/user/appdata/projectionist && ./rollout.sh X.Y.Z'
 ```
-
-Recent dot line on `1.33.x`: `1.33.1` (fail-safe watcher), `1.33.2` (feed param), `1.33.3` (static header captions) — each with full CHANGELOG Highlights, not version-only tag churn.
 
 
 ---
@@ -155,7 +134,7 @@ Recent dot line on `1.33.x`: `1.33.1` (fail-safe watcher), `1.33.2` (feed param)
 
 ## Preflight
 
-1. Confirm the intended semver `X.Y.Z` (see [Semver rules](#semver-rules) above).
+1. Confirm the intended version `X.Y.Z` (see [Version numbers](#version-numbers) above) and which candidate passed QA.
 2. Confirm no conflicting in-flight version bump on the branch (`git status`, recent `CHANGELOG.md` / `_version.py`).
 3. Ensure Docker buildx + Hub login are available before the image step (`docker buildx version`, `docker info`). On Mac without Desktop, Colima must be running ([DOCKER.md](DOCKER.md)).
 
@@ -216,7 +195,7 @@ Run these before tagging when the ship matches the trigger. Lab / QA only — ne
 | Trigger | Recommended gate | Command / action |
 |---------|------------------|------------------|
 | Security-touching (authz, MCP, prompt fencing, sessions, webhooks, headers, packaging) | Pentest harness green | `python3 scripts/security/pentest/run-checklist.py` (disposable lab; see [security/pentests/README.md](security/pentests/README.md)) |
-| Chrome / gating / role-shell ships | Interactive UI QA **delta** on `:8792` (Hub-pulled tag / Path B for release candidates) | `.cursor/skills/interactive-ui-qa` — open bugs + tagged IDs; never `:8788`; never smartmap `:8790` |
+| Chrome / gating / role-shell ships | Interactive UI QA **delta** on `:8792` (Hub-pulled tag / Path B for release candidates) | `.cursor/skills/interactive-ui-qa` — open bugs + tagged IDs; never `:8788`; never the `:8790` app |
 | Major chrome / periodic audit | Absolute baseline refresh | Same skill, mode `full` → host `qa-runs/ABSOLUTE_BASELINE.md` |
 
 Layer map: [Feature testing environment blueprint](superpowers/specs/2026-07-29-feature-testing-environment-blueprint.md).
@@ -265,12 +244,13 @@ Canonical image: **`romwil/projectionist`**. Platforms: `linux/amd64,linux/arm64
 
 ```bash
 ./scripts/docker-release.sh X.Y.Z
-# optional:
-# ./scripts/docker-release.sh X.Y.Z --also-line X.Y   # default already derives X.Y
+# optional at publish:
 # ./scripts/docker-release.sh X.Y.Z --date-tag        # also :latest-YYYYMMDD
+# after QA passes, or after the version reaches production:
+# ./scripts/docker-release.sh X.Y.Z --move-pointers   # moves :X.Y and :latest
 ```
 
-Tags pushed on `romwil/projectionist`: `:X.Y.Z`, `:X.Y`, `:latest` (and `:latest-YYYYMMDD` with `--date-tag`).
+Publish pushes `:X.Y.Z` only. `:X.Y` and `:latest` move with `--move-pointers` after that version passes QA or reaches production. `:latest-YYYYMMDD` is still the optional `--date-tag`. 1.46.3 already moved `:1.46` and `:latest`; the script refuses to move those pointers for 1.46.3 again.
 
 The script sets `--provenance=false --sbom=false` so Unraid Dockerman sees Docker v2 **manifest lists** (not OCI attestation indexes). It builds the commit tag `vX.Y.Z` points at and stamps `org.opencontainers.image.revision` with that commit. The image revision must match the tag; the script exits if they differ. It prints Hub digests — paste into notes or keep for Unraid verify.
 
@@ -315,26 +295,26 @@ Recent example: [v1.19.4](https://github.com/romwil/projectionist/releases/tag/v
 
 ## CA path proof (pull Hub — not Path A)
 
-Unraid Community Applications installs by **pulling** `romwil/projectionist:…` from Docker Hub. Before promoting Automat prod, prove that path:
+Unraid Community Applications installs by **pulling** `romwil/projectionist:…` from Docker Hub. Before promoting production, prove that path:
 
 ```bash
 # Hub tag exists
 docker buildx imagetools inspect romwil/projectionist:X.Y.Z | head -30
 
-# On Automat — pull onto QA sidecar (preferred) or a disposable container.
+# On the maintainer host — pull onto QA sidecar (preferred) or a disposable container.
 # Exact recreate commands: host QA-LIFECYCLE / QA-REDEPLOY (Path B = Hub tag).
 # Example shape (adjust per host runbook):
-ssh automat 'docker pull romwil/projectionist:X.Y.Z'
+ssh "$PROJECTIONIST_DEPLOY_HOST" 'docker pull romwil/projectionist:X.Y.Z'
 # Then recreate projectionist-qa from that tag (Path B) — NOT docker build from a git tree (Path A).
 ```
 
 | Path | Meaning | Valid as CA / release proof? |
 |------|---------|------------------------------|
 | **B — Hub pull** | `docker pull romwil/projectionist:X.Y.Z` then run | **Yes** — matches Unraid CA |
-| **A — host build** | `docker build` on Automat from a checkout | **No** for release/CA proof (WIP / debug only) |
+| **A — host build** | `docker build` on the maintainer host from a checkout | **No** for release/CA proof (WIP / debug only) |
 | **C — restart** | Restart existing container | **No** — no new bits |
 
-Interactive UI QA may still use `:8792`, but for a release candidate the sidecar image must be the **Hub tag** (Path B). Document Path A only as secondary WIP iteration — never as “CA tested.” Never park smartmap or bind QA to `:8790`.
+Interactive UI QA may still use `:8792`, but for a release candidate the sidecar image must be the **Hub tag** (Path B). Document Path A only as secondary WIP iteration — never as “CA tested.” Never park the :8790 app or bind QA to `:8790`.
 
 ### Engine direct-play on the QA sidecar
 
@@ -367,9 +347,9 @@ A config-only volume with an empty path map does not show the file at the Plex p
 
 ## Spin down maintainer QA (after Hub publish)
 
-After a successful Docker Hub publish (`scripts/docker-release.sh`), **spin down the maintainer QA container** (`projectionist-qa` on `:8792`) unless an active Interactive UI QA / Playwright role suite / agent probe is in progress. Spin up again when the next test pass needs `:8792`. Never stop smartmap / `:8790`.
+After a successful Docker Hub publish (`scripts/docker-release.sh`), **spin down the maintainer QA container** (`projectionist-qa` on `:8792`) unless an active Interactive UI QA / Playwright role suite / agent probe is in progress. Spin up again when the next test pass needs `:8792`. Never stop the `:8790` app.
 
-- **Do** stop only QA: `ssh automat 'docker stop projectionist-qa'` (keeps image + volume for a fast `docker start`).
+- **Do** stop only QA: `ssh "$PROJECTIONIST_DEPLOY_HOST" 'docker stop projectionist-qa'` (keeps image + volume for a fast `docker start`).
 - **Do not** stop, rm, or recreate production `projectionist` / `:8788`.
 - Full config / volumes / spin-up / spin-down runbook (host-local, not in this git tree): `/Volumes/appdata/projectionist-qa-scripts/qa-runs/QA-LIFECYCLE.md` (WIP recreate: same folder’s `QA-REDEPLOY.md`).
 
@@ -387,10 +367,10 @@ docker buildx imagetools inspect romwil/projectionist:latest --format '{{.Manife
 # GitHub
 gh release view "vX.Y.Z"
 
-# Optional Unraid host (config preserved) — from laptop use ssh automat (not Mac SMB mount)
-# ssh automat 'cd /mnt/user/appdata/projectionist && ./rollout.sh X.Y.Z'
-# curl -s http://10.10.1.202:8788/api/health
-# ssh automat 'docker exec -u 1000 projectionist cat /app/.build-info'
+# Optional Unraid host (config preserved) — from laptop use ssh "$PROJECTIONIST_DEPLOY_HOST" (not Mac SMB mount)
+# ssh "$PROJECTIONIST_DEPLOY_HOST" 'cd /mnt/user/appdata/projectionist && ./rollout.sh X.Y.Z'
+# curl -s http://<host>:8788/api/health
+# ssh "$PROJECTIONIST_DEPLOY_HOST" 'docker exec -u 1000 projectionist cat /app/.build-info'
 ```
 
 Confirm About / What’s New shows the new version after the container runs the new image (`/release-notes.json` includes `X.Y.Z`).
@@ -412,7 +392,7 @@ A follow-up `chore: refresh release-notes.json timestamp for vX.Y.Z` commit some
 | ESLint errors | New violations | Fix to **0 errors** (warnings may remain) |
 | buildx / push fails on Mac | No runtime / not logged in | Start Colima or Desktop; `docker login` |
 | Agent cut a release unprompted | Violated commit policy | Stop; only ship when user asks |
-| “Released” but CA / Automat cannot pull `:X.Y.Z` | Hub publish skipped or failed | Run `./scripts/docker-release.sh X.Y.Z`; do not claim release until Hub inspect works |
+| “Released” but CA / the maintainer host cannot pull `:X.Y.Z` | Hub publish skipped or failed | Run `./scripts/docker-release.sh X.Y.Z`; do not claim release until Hub inspect works |
 | QA “passed” but prod Hub pull differs | QA ran Path A host-built image | Recreate QA from Hub tag (Path B); re-run smoke / UI QA |
 | Direct push to `main` | Skipped PR / branch protection | Open a PR; do not force-push `main` |
 
@@ -422,7 +402,8 @@ A follow-up `chore: refresh release-notes.json timestamp for vX.Y.Z` commit some
 
 ```text
 □ User explicitly asked to release / commit+push this ship
-□ Semver chosen (patch hotfix → e.g. 1.33.3 → 1.33.4 via ./scripts/patch-release.sh; minor for features)
+□ Version chosen: minor x.x.Y by default (./scripts/patch-release.sh), major x.Y.0 for a headline feature, ultra major Y.0.0 only when the maintainer says so
+□ Candidate X.Y.Z-rcN published from main and passed the full QA pass on :8792 (doctor, smoke, browser smoke, what is new)
 □ No conflicting WIP version bump; PR into main (no direct main push)
 □ Versions aligned (_version.py, root + frontend package.json + lockfiles, pyproject.toml, both Unraid XMLs identical, README badge) — or run ./scripts/patch-release.sh after CHANGELOG
 □ Tests: pytest (≥74% cov), npm run test:unit, npm run lint (0 errors), npm run build
@@ -430,14 +411,13 @@ A follow-up `chore: refresh release-notes.json timestamp for vX.Y.Z` commit some
 □ CHANGELOG: release heading for X.Y.Z, Highlights + technical + Verification
 □ Docs updated if user-facing
 □ (Recommended) Security-touching: pentest harness green
-□ (Recommended) Chrome/gating: Interactive UI QA on :8792 against Hub-pulled tag (Path B), never :8788, never smartmap :8790
 □ Posters visible on Explore
 □ ./scripts/generate-release-notes.sh --require-version X.Y.Z
 □ 1. ./scripts/docker-release.sh X.Y.Z  → Hub has romwil/projectionist:X.Y.Z
 □ 2. Merge PR → main (never direct-push/bypass); docker-release.sh creates and pushes vX.Y.Z only after the changelog heading is on that commit; gh release create with Highlights
-□ 3. CA proof: pull Hub tag (Path B) — NOT host docker build (Path A)
+□ 3. CA proof: pull Hub tag (Path B) — NOT host docker build (Path A); doctor + smoke if only version files and the changelog changed since the candidate
 □ 4. Prod only if asked: ./rollout.sh X.Y.Z (pull-only)
 □ Before that rollout, check the production data dir for a stray empty database file (a 0-byte projectionist.db next to the real database). Move it aside. Do not delete a non-empty database.
-□ Spin down projectionist-qa (:8792) unless QA campaign still running — never touch prod :8788; never stop smartmap :8790
+□ Spin down projectionist-qa (:8792) unless QA campaign still running — never touch prod :8788; never stop the :8790 app
 □ Do NOT claim “X.Y.Z released” if Hub lacks :X.Y.Z
 ```

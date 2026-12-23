@@ -1,6 +1,6 @@
 # Projectionist — Design Document
 
-Product principles, single-workspace UX, lens isolation, agent behavior, and API design for the current Projectionist release. Items marked **Future** are planned but not fully shipped.
+Product principles, Brand v2 unified shell, playback and Live theater decisions, lens isolation, agent behavior, and API design for the current Projectionist release. Items marked **Future** are planned but not fully shipped.
 
 ---
 
@@ -8,9 +8,9 @@ Product principles, single-workspace UX, lens isolation, agent behavior, and API
 
 1. **Intent-aware, not averaged** — Taste lives in **curation lenses**, not one global profile. Casual watches must not poison curated study lanes.
 
-2. **Explore-first, chat-deep** — Explore is the default home for every member and every client. Chat remains a primary peer (Explore · Live · Chat · Search): the deep curator loop, not the front door. Settings, sync, title detail, and Admin support that map.
+2. **Explore-first, chat-deep** — Explore is the default home for every member and every client. The top bar pairs **Explore · Live · Library · Search** with **Ask the curator** (`/chat`, labelled **Ask** for Youth) as the deep curator loop. Settings, sync, title detail, and Admin support that map.
 
-3. **One workspace** — Full-width chat (~80% reading column) with a conversation sidebar and status dock. Optional overlay expands large title-card result sets.
+3. **One unified shell** — Desktop top bar (≥900 px) and mobile bottom bar (<900 px) carry every primary destination, with the top-bar **Bell** (`For you` inbox + `Activity` job runner) and **Account menu** (`Profile & settings`, `Admin` for owners, theme toggle, Help, Sign out). Full-screen video players and signed-out doors hide navigation chrome cleanly.
 
 4. **Explain the “why”** — Every title card carries a `recommendation_reason`.
 
@@ -43,44 +43,45 @@ The issue lifecycle is `open → approved/repairing → resolved` or `rejected`,
 
 ---
 
-## Visual language
+## Visual language (Brand v2)
 
-Two complementary themes share layout and type; only color tokens swap via `html[data-theme]`:
+Two complementary themes share layout, sharp radii (`3 / 6 / 10 px`), and typography; only color tokens swap via `html[data-theme]` (`frontend/src/styles/01-tokens.css`):
 
-| Theme | Preference value | Feel |
-|-------|------------------|------|
-| **Lights Down** | `lights_down` (default) | Cinema chamber — near-black surfaces, warm paper text |
-| **Lights Up** | `lights_up` | Gallery paper — light surfaces, same amber accent discipline |
-| **Match system** | `system` | Follows `prefers-color-scheme` |
+| Theme | Preference value | Palette | Feel |
+|-------|------------------|---------|------|
+| **Lights Down** | `lights_down` (default) | Smoked espresso (`--pj-bg: #15110e`) | Cinema chamber — warm dark surfaces, warm paper text |
+| **Lights Up** | `lights_up` | Daylight gallery (`--pj-bg: #f2f2f1`) | Bright archive — light surfaces, same accent discipline |
+| **Match system** | `system` | Follows `prefers-color-scheme` | Automatic switch |
 
-Accent stays a single **amber/gold** (no blue→violet gradients). Display type (**Fraunces**) for brand and empty-state headlines; body UI (**DM Sans**). Atmosphere comes from subtle ambient washes (persona/context), not glow stacks or pill chrome. Toggle lives in the top bar (icon cycle) and **Settings → Profile**.
+Accent stays a single **tungsten amber** (`--pj-accent: #ff843d`; no blue→violet gradients). Self-hosted typography pairs **Big Shoulders Display** (condensed display headlines), **Instrument Sans** (UI & body), **IBM Plex Mono** (metadata, clocks, channel numbers, technical figures), and **IBM Plex Serif** (editorial notes and curator prose). Atmosphere comes from subtle ambient washes and reduce-motion-aware brand motion (`BrandMotionSync`), not glow stacks or pill chrome. Theme toggle lives in the **Account menu** and **Settings → Profile**.
 
 Quiet oval controls must remain discoverable: selectors use a `selectable-oval` token, a Material `expand_more` icon, and a token-backed hover/focus fill. New controls favor icon buttons with accessible labels/tooltips; their colors must use shared theme tokens so Lights Down and Lights Up stay equivalent.
 
 | Token role | Intent |
 |------------|--------|
-| Surfaces | Layered `--bg` / `--surface` / `--surface-raised` per theme |
-| Accent | Warm gold primary CTAs and focus |
-| Type | Display for brand; body for chat and forms |
+| Surfaces | Layered `--pj-bg` / `--pj-surface` / `--pj-surface-raised` per theme |
+| Accent | Tungsten amber (`--pj-accent: #ff843d`) for primary CTAs and focus |
+| Type | Big Shoulders Display, Instrument Sans, IBM Plex Mono, IBM Plex Serif |
 | Text size | Per-user preference (`small` / `medium` / `large`) via `--base-font-size` |
 
 ---
 
-## Single workspace layout
+## Unified shell layout
 
-The SPA is TypeScript. Projectionist serves one React application (`frontend/src/App.tsx`) with a shared **AppShell** chrome on authenticated browse/detail routes:
+The SPA is TypeScript (`React Router 7`, `Vite 6`). Projectionist serves one React application (`frontend/src/App.tsx`) with a shared **AppShell** across authenticated screens (`frontend/src/lib/primaryNav.ts`):
 
 | Region | Contents |
 |--------|----------|
-| **Hamburger AppNav** | Navigation drawer (☰) on chat and AppShell pages. **Navigate** repeats the top bar's role-gated peers as labelled links (Search, Chat, Explore, Inbox, Admin for owners, My Journey, Settings) from the shared `primaryNav.js` model; **More** adds Plot Lab, Tags, **Watchlist** (opens the `/watchlist` explore page), Library, Help, Privacy, About. On `/admin/*` an owner also gets an **Admin** block of section links between the two. |
-| **Top bar** | Projectionist brand, curator name, agent pulse; **Plex server name** + movie/show counts; icon chrome for **Explore**, theme cycle, watchlist pins, Admin/Settings; optional streak chip; optional **UserMenu** when multi-user is on. No About link in the top bar. |
-| **Sidebar** | Conversation list + New thread + **Watchlist (N)** button (→ `/watchlist`) + **status dock** (bottom of rail) |
-| **Chat column** | Welcome and starter chips first. **More from home** (closed) holds On This Day, Library Glance, whispers, and saved shelves. Thread with **AgentAvatar** + ambient context tag (⧉), title cards, composer with **PersonaSelector** + Surprise Me |
-| **Explore** | Hub at `/explore` with children (Tags, Plot Lab, section pages) — cinema browse, not a second “app mode” |
-| **Results overlay** | Optional horizontal expand for large card sets (“Cinema mode”) |
-| **Footer** | Subtle **Privacy** and **About** links on all layouts (chat, Admin, Settings, Explore). **What’s New** may surface as a lightweight release modal (separate from AppNav). |
+| **Desktop top bar (≥900 px)** | Projectionist mark, primary tabs (**Explore**, **Live** when channels are ready, **Library**, **Search**), **Ask the curator** pill (`/chat`; **Ask** for Youth), **Bell** utility button, and **Account menu** |
+| **Mobile bottom bar (<900 px)** | Five items (**Explore**, **Live**, **Library**, **Search**, **Ask**), auto-hidden over video players (`/watch/*`, `/live/watch`), Year in Review, and signed-out doors |
+| **Bell panel** | Two tabs: **For you** (recommendations, arrivals, Live specials, access requests) and **Activity** (active library syncs, background jobs, pending actions) |
+| **Account menu** | **Profile & settings** (`/settings`), **Admin** (`/admin`, owners only), theme switcher, **Help** (`/help`), and Sign out |
+| **Explore** | Default home at `/explore` with Related titles (`/explore/related`), Tags (`/explore/tags`), and section drill-downs |
+| **Library** | Five-tab hub at `/library` (**Browse**, **My list**, **Shelves**, **Collections** including Courses, **Saved**) |
+| **Ask the curator** | Full-page curator workspace at `/chat` with conversation list, **AgentAvatar**, title cards, and **PersonaSelector** |
+| **Footer** | Subtle **Privacy** and **About** links; **What’s New** opens as a lightweight release modal |
 
-Leaf pages (title detail, person, tag, Explore section) keep **BackLink** *plus* AppShell — never BackLink instead of the shell.
+Leaf pages (title detail, episode detail, person, tag, Explore section) keep **BackLink** *plus* AppShell — never BackLink instead of the shell.
 
 ### Visual state tokens
 
@@ -88,14 +89,14 @@ Leaf pages (title detail, person, tag, Explore section) keep **BackLink** *plus*
 |-------|---------|
 | `.agent-pulse` | **Chat** agent state only: idle / thinking / error (not library sync) |
 | Ambient tint | Subtle background shift from **per-thread** conversation context + persona accent |
-| Status dock | Operational sync / add progress — lives in the **sidebar**, not the chat column |
+| Bell → Activity | Operational sync / job / pending-action progress — lives in the top-bar Bell menu |
 | Context label | Inferred topic (`context_label`) stored per thread; updates when switching conversations |
 
 ---
 
 ## Title cards & title detail
 
-Inline and turnstyle cards share the same affordances:
+Title cards across rails, grids, and chat responses share the same affordances:
 
 | Action | Behavior |
 |--------|----------|
@@ -138,25 +139,25 @@ These surfaces share one bar: **picture first, one gold primary, quiet chrome, L
 | **Phone landscape** | Detect phone by short/long edge (not width alone) so rotating to ~844×390 keeps `--phone` chrome. OSD uses `(orientation: landscape) and (max-height: 500px)` — compact title, hidden episode line, transport fully inside the shell with `env(safe-area-inset-*)`. |
 | **Fullscreen** | Desktop: Fullscreen API on the theater root (video + OSD together). iPhone Safari: `video.webkitEnterFullscreen()` — iOS does not fullscreen a div. CSS `theater-player--immersive` is the last fallback when neither API exists. |
 | **Play letterbox** | Default: blurred poster around the contain frame. More → **Black frame** (per-browser) swaps to a black letterbox; **Use poster border** restores art. Live TV does not take this pref unless it shares the same stage chrome. |
-| **CC** | Overlay text/VTT/SRT first (fetch from Plex when needed). Bitmap PGS/VobSub is never an overlay chip. Last resort: **English (from Plex)** burns that stream into the transcode — member pick only, never auto-selected; switching restarts playback at the playhead. Off is `subtitles=none`. Offset is overlay-only. |
-| **Honest empty / loading / error** | Tuning interstitial (CRT static + wry copy) while seeking/starting; Resume/Start over; Try again + Open in Plex — never a blank stall or dead Play. |
-| **Movie preroll** | Every movie play draws a random trailer from `/preroll`. Episodes skip it. The bumper plays through: no on-screen title, no skip control. Each browser picks independently (no shared preroll clock). |
+| **CC** | WebVTT tracks inside the Native Play / engine playlist (`SUBTITLES` group) or overlay text/VTT/SRT first (fetch from Plex when needed). Bitmap PGS/VobSub is never an overlay chip. Last resort: **English (from Plex)** burns that stream into the Plex fallback transcode — member pick only, never auto-selected; switching restarts playback at the playhead. Off is `subtitles=none`. Timing offset is viewer-local. |
+| **Honest empty / loading / error** | Warm-up screen (`capabilities.warmup_screen: 1`, showing real server step + versioned copy) while waking disks or preparing a stream; Resume/Start over; automatic Native Play failover (`copy → file → 1080p transcode → plex`); Try again + Open in Plex — never a blank stall or dead Play. |
+| **Movie preroll** | Every movie play draws a random trailer from `/preroll` while the server pre-warms the film (`preroll_warm_start: 1`). Episodes skip it. The bumper plays through: no on-screen title, no skip control. Each browser picks independently (no shared preroll clock). |
 
-Implementation lives in `LibraryWatchPage` / `TheaterPlayer` / `LibraryPlayer` / `TuningInterstitial` / `PrerollStage` + `frontend/src/styles/13-watch.css`. Live TV keeps its cable-box OSD language; library Play borrows the dark stage and quiet transport.
+Implementation lives in `LibraryWatchPage` / `TheaterPlayer` / `LibraryPlayer` / `WarmupScreen` / `PrerollStage` + `frontend/src/styles/13-watch.css`. Live TV keeps its cable-box OSD language; library Play borrows the dark stage and quiet transport.
 
-### Live theater (`/live` Watch)
+### Live theater (`/live` & `/live/watch`)
 
 | Decision | Why |
 |----------|-----|
+| **Blended guide** | Live Studio household stations, Live Antenna broadcast tuners (with `LiveTunerStrip` status), and the **Weather Channel** share one guide with source filters (`All`, `Stations`, `Antenna`). |
 | **Cable OSD motion-reveal** | Ch± / CC / Fullscreen stay behind idle hide — living-room chrome, not a permanent HUD. |
-| **Flex lower-third (persistent)** | While Continuity/pad fills the air (`osd.isFlex`), a quiet strip shows **Up next on {channel}**, the next title (`nextDisplay`), and a soft countdown from `seconds_remaining`. It is **not** gated on OSD idle hide; it vanishes when flex clears. No buttons on the strip. |
-| **Flex countdown = next content edge** | Tunarr’s synthetic ~6h `· Up next` guideFlexTitle block must not drive “left” / lower-third timers. Clamp flex `ends_at` to the next non-flex program’s start (skip chained flex pads). |
+| **Flex & break lower-third (persistent)** | While station IDs, mid-programme breaks, or continuity filler air (`osd.isFlex`), a quiet strip shows **Up next on {channel}**, the next title (`nextDisplay`), and a soft countdown from `seconds_remaining` clamped to the next programme boundary. It is **not** gated on OSD idle hide; it vanishes when the programme resumes. No buttons on the strip. |
 | **Cable OSD fits the player** | Full OSD (channel, progress, Next, actions) sizes within the player below Live chrome — no viewport clipping of the Next line; safe-area bottom inset; inner scroll only if still too tall. |
-| **Fraunces / DM Sans + amber** | Same live theater type and accent as the rest of Lights Down — delightful, not noisy. |
-| **Tuning + movie-start preroll** | Same interstitial language as Play. A Live bumper plays only when the OSD says a movie is starting or about to air — not on every tune, not before a show, and not as flex filler (pad is commercials or the Between programs slate). No title, no skip. A hung first frame times out and the lineup continues. OSD stays above the overlay. |
+| **Brand v2 type + amber** | Big Shoulders Display / Instrument Sans / IBM Plex Mono + tungsten amber — same theater language as Lights Down. |
+| **Tuning + movie-start preroll** | Same warm-up language as Play. A Live bumper plays only when the OSD says a movie is starting or about to air — not on every tune, not before a show, and not as break filler. No title, no skip. A hung first frame times out and the lineup continues. OSD stays above the overlay. |
 | **Pause past program boundary** | Ask **Rejoin live** vs **Finish this, then rejoin live** — Projectionist owns the schedule and may stretch reality to finish the paused piece. |
 | **Guide station tune** | The left-column channel header is a button. Click or Enter tunes that station. Show cells keep their own tune. |
-| **Weather Channel** | Last guide row (`?channel=weather`), not a toolbar icon and not a Tunarr stream. All-day **Local forecast** block. Current-conditions board and a days-ahead grid (one column per returned day) flip about every 10s. Sky follows the WMO code. Ticker is humidity and rain chance, not the current temperature. Open-Meteo for the household default or a per-profile place; optional music from the owner-chosen folder; spoken via browser TTS. |
+| **Weather Channel** | Last guide row (`?channel=weather`), not a toolbar icon. All-day **Local forecast** block. Current-conditions board and a days-ahead grid (one column per returned day) flip about every 10s. Sky follows the WMO code. Ticker is humidity and rain chance, not the current temperature. Open-Meteo for the household default or a per-profile place; optional music from the owner-chosen folder; spoken via browser TTS. |
 
 Implementation: `LivePlayer` + `WeatherChannelPlayer` + `buildFlexLowerThird` / `buildOsdModel` / `clamp_flex_progress_to_next` in `liveChannels.js` + `guide.py` + `frontend/src/styles/12-live.css`.
 
@@ -228,15 +229,15 @@ Episode detail uses local index fields (title, season/episode, aired_at, runtime
 
 ## Explore hub
 
-Route: `/explore` (AppNav / top-bar cinema icon → Explore; “Back to chat” returns home).
+Route: `/explore` (default home; top bar **Explore** tab).
 
 Explore is a **hub** with primary children:
 
 | Child | Route | Role |
 |-------|-------|------|
-| **Feeds (hub)** | `/explore` | Recently Added, Recent Releases, Library Pulse, On This Day rails |
+| **Feeds (hub)** | `/explore` | For you, Continue Watching, Recently Added, New episodes, Recent Releases, On This Day rails |
 | **Tags** | `/explore/tags` (+ `/tag/:name`) | Keyword facet search → tag wall |
-| **Plot Lab** | `/explore/plot-lab` | Motif chips → filtered poster wall; seed search → neighbor rail |
+| **Related titles** | `/explore/related` | Motif chips → multi-signal filtered poster wall; seed search → neighbor rail (`/explore/plot-lab` redirects here) |
 | **Section pages** | `/explore/section/:sectionId` | Paginated drill-down for a single feed |
 
 | Hub section | Role |
@@ -251,34 +252,34 @@ Explore home loads via **`GET /api/library/feeds/hub`** (one payload, short serv
 
 ---
 
-## Watchlist
+## Library hub & Watchlist
 
-Two surfaces, one job each:
+**Library** (`/library`) brings browsing and personal lists into one five-tab hub: **Browse** (default), **My list** (`?tab=watchlist`), **Shelves** (`?tab=shelves`), **Collections** (`?tab=collections`, including owner-published Courses), and **Saved** (`?tab=saved`). Legacy `/watchlist`, `/lists`, and `/collections` routes redirect here.
 
 | Surface | Job |
 |---------|-----|
-| **Watchlist page (`/watchlist`)** | Full media explore list — poster/title grid of merged Plex Discover + local pins, multi-select bulk toolbar (**Remove** = unpin/soft; owner-only **Delete** = typed `DELETE` confirm with **Index only** vs **Full remove**), title click opens the right-docked **TitleDetailDrawer** (with **Open full page**). Sidebar **Watchlist (N)** button and AppNav **Watchlist** both route here. |
-| **Settings → Watchlist** | Sync/token only — Plex Discover pull/push toggles, enable flags, Sync now, and pull stats (`Pulled N · unresolved M`). Links to the Watchlist page; not the pin browser. |
+| **Library → My list (`/library?tab=watchlist`)** | Full media explore list — poster/title grid of merged Plex Discover + local pins, multi-select bulk toolbar (**Remove** = unpin/soft; owner-only **Delete** = typed `DELETE` confirm with **Index only** vs **Full remove**), title click opens the right-docked **TitleDetailDrawer** (with **Open full page**). |
+| **Settings → Lists → Watchlist** | Sync/token only — Plex Discover pull/push toggles, enable flags, Sync now, and pull stats (`Pulled N · unresolved M`). |
 
-- The Watchlist page **pull-syncs from Plex Discover** on load when a Sign-in-with-Plex account token is available, then lists local + imported pins.
+- My list **pull-syncs from Plex Discover** on load when a Sign-in-with-Plex account token is available, then lists local + imported pins.
 - Plex Discover pull **paginates the full watchlist** (`X-Plex-Container-Start/Size`) so large watchlists import completely, not just the first page.
 - Watchlist rows open **title detail** (drawer first, full page from the drawer).
 - Agent tools: `query_watchlist`, `add_to_watchlist`, `remove_from_watchlist`, `curate_watchlist`, `critique_watchlist`.
 
 ---
 
-## Owner dashboard
+## Owner hub (`/admin`)
 
-Owners open **Admin → Dashboard** (`/admin/dashboard`) for library intelligence (pure SVG/CSS charts — no charting library):
+Owners open **Admin → Overview** (`/admin/overview`, via the Account menu) for household status and library intelligence (pure SVG/CSS charts — no charting library), plus five grouped sections (**Setup**, **Household**, **Experience**, **Health**, **Advanced**):
 
-| Panel | Contents |
-|-------|----------|
-| **Composition** | Decade, top genres, movies vs shows, countries, languages, runtime distribution |
-| **Health & engagement** | Unwatched %, stale adds, **rating coverage** (watched titles with reviews), curator streak |
-| **Storage** | Purge candidates table — multi-select checkboxes, **Delete Selected** / **Dismiss Selected** with confirmation |
-| **Taste profile** | Recent reviews / preference signals with stars on a **/5** scale |
+| Area | Contents |
+|------|----------|
+| **Overview** | Needs attention alerts (backups, tasks, connectivity), household snapshot, Year in Review entry |
+| **Health & Library knowledge** | Coverage %, Named kinship, purge candidates with confirmation, durable scheduled-task history & measured rates |
+| **Playback** | Native Play switch, "How playback is going" telemetry card, path mappings, library playability report |
+| **Live** | Live Studio (Board, Pool, Schedule, Programme, Look & health) and Live Antenna (tuners, streams, guide) |
 
-Background **idle scheduler** tasks pre-warm health metrics, taste refresh, embeddings, anniversaries, and recommendation caches so the dashboard and chat stay responsive. See [ARCHITECTURE.md](ARCHITECTURE.md#agent-tools-vs-background-scheduler).
+Background **idle scheduler** tasks pre-warm health metrics, taste refresh, embeddings, anniversaries, and recommendation caches so Admin and chat stay responsive. See [ARCHITECTURE.md](ARCHITECTURE.md#agent-tools-vs-background-scheduler).
 
 ---
 
@@ -356,7 +357,7 @@ Configured in **Admin → Persona** / persona create-edit modal and stored on pe
 
 **Curator name** updates greetings, page title, and LLM system prompt via `build_system_prompt()` — no container restart required.
 
-Presets set welcome copy, composer hints, accent, and review prompt voice; live sync progress in the status dock always takes priority over persona job-status flavor text.
+Presets set welcome copy, composer hints, accent, and review prompt voice; live sync progress in **Bell → Activity** always takes priority over persona flavor text.
 
 ---
 
@@ -391,40 +392,39 @@ Shipped alongside the idle scheduler (1.6+):
 
 ```mermaid
 flowchart TD
-    Start[Open :8788] --> Config[/config]
-    Config --> Identity[Name curator]
-    Config --> Infra[Verify Plex *arr LLM]
-    Config --> Map[Map movie/TV libraries]
-    Map --> Chat[Chat /]
-    Chat --> Sync[Sync library]
-    Sync --> Ready[Curate]
+    Start[Open :8788] --> Setup[/setup Bootstrap Wizard]
+    Setup --> Env[1 Environment]
+    Env --> Conn[2 Connections]
+    Conn --> Owner[3 Owner]
+    Owner --> FirstRun[First-run: Plex -> Libraries -> Invite]
+    FirstRun --> Sync[Sync library]
+    Sync --> Explore[Explore /explore]
 ```
 
 ### Genre exploration
 
-1. User chats in the workspace (ambient context or active `lens_id`).
+1. User opens **Ask the curator** (`/chat`) or browses **Explore** (`/explore`).
 2. Sends: "Explore neo-noir based on what I love."
 3. Agent calls `explore_genre` / `search_library` with preference context.
-4. Cards appear inline; user may expand the results overlay for large sets.
+4. Cards appear inline; clicking a card opens the title drawer or full detail page (`/title/{movie|show}/{id}`).
 5. Dismissals record preference signals; adds go through confirmation flow.
-6. Click a card for detail / trailer / Watch on Plex; optionally recommend to household peers.
+6. Play opens `/watch/{ratingKey}` directly (with Native Play or Plex fallback); optionally recommend to household peers.
 
 ### Gap finding, watch tonight, purge
 
-Purge remains advisory in chat; *arr remove requires confirmation. Owners can also multi-select purge candidates on the dashboard. See agent catalog below.
+Purge remains advisory in chat; *arr remove requires confirmation. Owners can also multi-select purge candidates under **Admin → Health**. See agent catalog below.
 
 ---
 
 ## UI design system
 
-Theme tokens in `frontend/src/styles.css` (`html[data-theme="lights-down|lights-up"]`):
+Theme tokens in `frontend/src/styles/01-tokens.css` (`html[data-theme="lights-down|lights-up"]`):
 
-- **AppShell** — shared hamburger AppNav + brand-consistent header on Explore, Tags, Plot Lab, tag/person/section, and title detail (chat keeps its richer workspace top bar)
-- Top bar + sidebar + chat column as one composition; browse routes reuse the same amber / Fraunces / DM Sans language
-- Icon-first top-bar actions (Material Symbols) with tooltips — fewer text nav chips
-- Title cards with poster, reason text, optional “Why this?”, and library / Plex / recommend actions
-- Title detail as a full-bleed hero composition (not a card stack), with sticky header that includes AppNav + BackLink
-- Status dock anchored at the **bottom of the conversation sidebar**
+- **AppShell** — shared Brand v2 desktop top bar (`Explore`, `Live`, `Library`, `Search`, `Ask the curator`, Bell `For you` + `Activity`, Account menu) and mobile bottom bar (<900 px) across authenticated routes
+- Smoked espresso (`#15110e`) / daylight (`#f2f2f1`) surfaces, tungsten amber (`#ff843d`), sharp radii (`3/6/10 px`), and self-hosted Big Shoulders Display / Instrument Sans / IBM Plex Mono / IBM Plex Serif
+- Title cards with poster, reason text, optional “Why this?”, and library / Play / recommend actions
+- Title detail as a full-bleed hero composition (not a card stack), with sticky header that includes AppShell + BackLink
+- Operational jobs and pending actions live in **Bell → Activity**
 - User chat bubbles use a warm-tinted background; assistant rows include AgentAvatar
 - Footer Privacy / About — never compete with brand in the top bar; What’s New is optional overlay chrome, not a top-bar chip
 

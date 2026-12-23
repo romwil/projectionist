@@ -65,10 +65,20 @@ class MediaStream:
     hdr: str = ""
     subtitle_kind: str = ""
     bit_depth: int = 0
+    title: str = ""
+    default: bool = False
+    frame_rate: float = 0.0
+    pix_fmt: str = ""
+    chroma: str = ""
+    coded_width: int = 0
+    coded_height: int = 0
+    sample_rate: int = 0
     # True once a probe or a Plex stream attribute actually answered. An empty
     # ``hdr`` with this flag is "no HDR". An empty ``hdr`` without it is unknown.
     hdr_known: bool = False
     bit_depth_known: bool = False
+    # Dolby Vision profile (5, 7, 8) from the DOVI configuration record; 0 when none or unknown.
+    dv_profile: int = 0
 
 
 @dataclass
@@ -87,6 +97,8 @@ class ProbeResult:
             # Knowledge flags stay on the server. Clients already read hdr and bit_depth.
             row.pop("hdr_known", None)
             row.pop("bit_depth_known", None)
+            if not row.get("dv_profile"):
+                row.pop("dv_profile", None)
             streams.append(row)
         return {
             "container": self.container,
@@ -150,6 +162,14 @@ def _hdr(stream: Mapping[str, Any]) -> str:
     return ""
 
 
+def _dv_profile(stream: Mapping[str, Any]) -> int:
+    side = stream.get("side_data_list")
+    for item in side if isinstance(side, list) else []:
+        if isinstance(item, dict) and "dv_profile" in item:
+            return _int(item.get("dv_profile"))
+    return 0
+
+
 def _bit_depth(stream: Mapping[str, Any]) -> int:
     sample = _int(stream.get("bits_per_raw_sample"))
     if sample >= 8:
@@ -174,6 +194,44 @@ def _language(stream: dict[str, Any]) -> str:
     if raw in {"und", "unknown", "unk"}:
         return ""
     return raw
+
+
+def _stream_title(stream: dict[str, Any]) -> str:
+    raw_tags = stream.get("tags")
+    tags: dict[str, Any] = raw_tags if isinstance(raw_tags, dict) else {}
+    return str(tags.get("title") or stream.get("title") or "").strip()
+
+
+def _stream_default(stream: dict[str, Any]) -> bool:
+    raw_disp = stream.get("disposition")
+    disp: dict[str, Any] = raw_disp if isinstance(raw_disp, dict) else {}
+    return bool(_int(disp.get("default")))
+
+
+def _frame_rate(stream: Mapping[str, Any]) -> float:
+    """``24000/1001`` → 23.976 (avg first, then the stream's base rate)."""
+    for key in ("avg_frame_rate", "r_frame_rate"):
+        raw = str(stream.get(key) or "")
+        if "/" in raw:
+            num, _, den = raw.partition("/")
+            try:
+                value = float(num) / float(den) if float(den) else 0.0
+            except ValueError:
+                value = 0.0
+        else:
+            value = _float(raw)
+        if 0 < value < 1000:
+            return round(value, 3)
+    return 0.0
+
+
+def _chroma(pix_fmt: str) -> str:
+    """Chroma subsampling from a pixel format (``yuv420p10le`` → ``4:2:0``)."""
+    text = str(pix_fmt or "").lower()
+    for marker, label in (("420", "4:2:0"), ("422", "4:2:2"), ("444", "4:4:4"), ("411", "4:1:1")):
+        if marker in text:
+            return label
+    return ""
 
 
 def parse_ffprobe(payload: dict[str, Any]) -> ProbeResult:
@@ -204,8 +262,17 @@ def parse_ffprobe(payload: dict[str, Any]) -> ProbeResult:
                 hdr=_hdr(raw) if codec_type == "video" else "",
                 subtitle_kind=subtitle_kind(codec) if codec_type == "subtitle" else "",
                 bit_depth=_bit_depth(raw) if codec_type == "video" else 0,
+                title=_stream_title(raw),
+                default=_stream_default(raw),
+                frame_rate=_frame_rate(raw) if codec_type == "video" else 0.0,
+                pix_fmt=str(raw.get("pix_fmt") or "") if codec_type == "video" else "",
+                chroma=_chroma(str(raw.get("pix_fmt") or "")) if codec_type == "video" else "",
+                coded_width=_int(raw.get("coded_width")) if codec_type == "video" else 0,
+                coded_height=_int(raw.get("coded_height")) if codec_type == "video" else 0,
+                sample_rate=_int(raw.get("sample_rate")) if codec_type == "audio" else 0,
                 hdr_known=codec_type == "video",
                 bit_depth_known=codec_type == "video",
+                dv_profile=_dv_profile(raw) if codec_type == "video" else 0,
             )
         )
     return ProbeResult(

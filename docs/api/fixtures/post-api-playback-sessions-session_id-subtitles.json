@@ -1,0 +1,173 @@
+{
+  "body": {
+    "audio_tracks": [
+      {
+        "channels": 6,
+        "codec": "eac3",
+        "default": true,
+        "id": "1",
+        "language": "eng",
+        "selected": false,
+        "title": ""
+      },
+      {
+        "channels": 2,
+        "codec": "aac",
+        "default": false,
+        "id": "2",
+        "language": "eng",
+        "selected": true,
+        "title": "Commentary"
+      }
+    ],
+    "backdrop_url": "",
+    "backend": "file",
+    "can_resume": false,
+    "client": "appletv",
+    "duration_ms": 10200000,
+    "episode": null,
+    "error": "",
+    "markers": {
+      "credits": null,
+      "intro": null
+    },
+    "master_url": "/api/playback/sessions/00000000-0000-4000-8000-000000000001/native-fixture-token/master.m3u8",
+    "media_type": "movie",
+    "native": true,
+    "next_episode": null,
+    "plan": "remux",
+    "playable": true,
+    "playlist_url": "/api/playback/sessions/00000000-0000-4000-8000-000000000001/native-fixture-token/master.m3u8",
+    "position_ms": 600000,
+    "poster_url": "https://image.tmdb.org/t/p/w500/heat.jpg",
+    "profile": "reported",
+    "quality": {
+      "available": [
+        {
+          "bitrate_kbps": 8000,
+          "height": 1080,
+          "id": "original",
+          "label": "Original",
+          "resolution": "1920x1080",
+          "short_label": "Original"
+        },
+        {
+          "bitrate_kbps": 4000,
+          "height": 720,
+          "id": "720p",
+          "label": "720p \u00b7 4 Mbps",
+          "resolution": "1280x720",
+          "short_label": "720p"
+        },
+        {
+          "bitrate_kbps": 3000,
+          "height": 720,
+          "id": "720p-3",
+          "label": "720p \u00b7 3 Mbps",
+          "resolution": "1280x720",
+          "short_label": "720p"
+        },
+        {
+          "bitrate_kbps": 2000,
+          "height": 720,
+          "id": "720p-2",
+          "label": "720p \u00b7 2 Mbps",
+          "resolution": "1280x720",
+          "short_label": "720p"
+        },
+        {
+          "bitrate_kbps": 1500,
+          "height": 480,
+          "id": "480p",
+          "label": "480p \u00b7 1.5 Mbps",
+          "resolution": "854x480",
+          "short_label": "480p"
+        },
+        {
+          "bitrate_kbps": 700,
+          "height": 328,
+          "id": "328p",
+          "label": "328p \u00b7 0.7 Mbps",
+          "resolution": "576x328",
+          "short_label": "328p"
+        }
+      ],
+      "current": "720p",
+      "delivery": "transcode",
+      "source": "1080p",
+      "source_summary": "1080p",
+      "steps": [
+        {
+          "bitrate_kbps": 8000,
+          "height": 1080,
+          "id": "original",
+          "label": "Original",
+          "resolution": "1920x1080",
+          "short_label": "Original"
+        },
+        {
+          "bitrate_kbps": 4000,
+          "height": 720,
+          "id": "720p",
+          "label": "720p \u00b7 4 Mbps",
+          "resolution": "1280x720",
+          "short_label": "720p"
+        },
+        {
+          "bitrate_kbps": 3000,
+          "height": 720,
+          "id": "720p-3",
+          "label": "720p \u00b7 3 Mbps",
+          "resolution": "1280x720",
+          "short_label": "720p"
+        },
+        {
+          "bitrate_kbps": 2000,
+          "height": 720,
+          "id": "720p-2",
+          "label": "720p \u00b7 2 Mbps",
+          "resolution": "1280x720",
+          "short_label": "720p"
+        },
+        {
+          "bitrate_kbps": 1500,
+          "height": 480,
+          "id": "480p",
+          "label": "480p \u00b7 1.5 Mbps",
+          "resolution": "854x480",
+          "short_label": "480p"
+        },
+        {
+          "bitrate_kbps": 700,
+          "height": 328,
+          "id": "328p",
+          "label": "328p \u00b7 0.7 Mbps",
+          "resolution": "576x328",
+          "short_label": "328p"
+        }
+      ],
+      "summary": "720p \u00b7 4 Mbps \u00b7 transcode"
+    },
+    "rating_key": "movie-1",
+    "reason": "MKV container; HEVC + E-AC-3 playable on reported (hevc up to 5.1, 10-bit; eac3)",
+    "season": null,
+    "selected_audio_stream_id": "2",
+    "selected_subtitle_id": null,
+    "session_id": "00000000-0000-4000-8000-000000000001",
+    "show_rating_key": "",
+    "show_title": "",
+    "start_offset_ms": 600000,
+    "state": "starting",
+    "stream_url": "/api/playback/sessions/00000000-0000-4000-8000-000000000001/native-fixture-token/master.m3u8",
+    "subtitle_tracks": [],
+    "swaps": [],
+    "title": "Heat",
+    "version": 4,
+    "view_offset_ms": 0
+  },
+  "content_type": "application/json",
+  "example_path": "/api/playback/sessions/00000000-0000-4000-8000-000000000001/subtitles",
+  "method": "POST",
+  "path": "/api/playback/sessions/{session_id}/subtitles",
+  "status": 200
+}

@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<!-- Unraid Community Applications template — Projectionist 1.46.3 -->
+<!-- Unraid Community Applications template — Projectionist 1.59.5 -->
 <Container version="2">
   <Name>projectionist</Name>
   <Repository>romwil/projectionist:latest</Repository>
@@ -21,6 +21,126 @@
   <CPUset/>
   <Requires>Plex Media Server on your LAN. Optional: Radarr, Sonarr, Tautulli, Fanart.tv, and an LLM API key or Ollama on the Unraid host.</Requires>
   <Changes>
+### 1.59.5
+Members can watch Live programmes and anything else that plays through Plex
+
+### 1.59.4
+Library opens at once; Explore filters cover the whole list; loading line; Live fits phones; Curator links and lists fixed
+
+### 1.59.3
+Live opens with Tuning in, shows the right captions and tunes once per channel change; overnight copies are saved beside the original
+
+### 1.59.2
+Native Play: HD AV1 titles play their original picture, and titles that need Plex start again
+
+### 1.59.1
+Native Play fixes: AV1 titles start in seconds, long pauses keep their place, resumes start at the right spot, and finished plays clean up after themselves.
+
+### 1.59.0
+Native Play: recovers from media the browser can't play, gets the next episode ready, keeps visible .projectionist copies beside the original. Native Play stays off by default.
+
+### 1.58.2
+Native Play fix: switching sources during a start no longer makes the stream look finished. Native Play stays off by default.
+
+### 1.58.1
+Native Play fixes: players get every part of the stream, and a stream that never starts moves to the next source. Native Play stays off by default.
+
+### 1.58.0
+Native Play groundwork: one playback session with copy, file and Plex sources and automatic failover, off by default behind features.native_play.
+
+### 1.57.0
+Station IDs, chosen filler and breaks for Live channels; viewing insights, per-member channels and auto logos.
+
+### 1.56.0
+Channel Studio for Live channels; the Curator drafts, restocks and tunes channels and says why each airing is on.
+
+### 1.55.0
+Playback report for owners on every device; Live Studio schedule engine (off by default)
+
+### 1.54.0
+Live channels from any list and an honest Live admin, Plex's full quality ladder, subtitle color, owner Media info, and courses.
+
+### 1.53.5
+Instant Engine resume from saved offset without paused remux catch-up, plus offset-aligned HLS captions
+
+### 1.53.4
+Seasonal shelf '?' reasons-why cards now float unclipped beside and above the poster with no internal scrolling
+
+### 1.53.3
+TV episode arrivals in New in the collection, sticky Live Guide preview & time headers, Chat mini detail drawer, and Engine full-duration scrub-ahead
+
+### 1.53.2
+Curator replies render and save again, Confirm is back, a full quality ladder, smoother high-bitrate playback, and subtitle formatting kept.
+
+### 1.53.1
+Steadier Live and library playback, calmer Live Guide scrolling, plain-text Curator channels, and verified Curator list links.
+
+### 1.53.0
+Live Antenna: a week of guide (Schedules Direct, HDHomeRun, XMLTV), ratings for kids' accounts, Tvheadend tuners, tuner health and failover.
+
+### 1.52.3
+Plays through Projectionist mark titles watched in Plex again; antenna tuners free up when you leave the page.
+
+### 1.52.2
+Antenna channels in Live, beside your Projectionist channels
+
+### 1.52.1
+An on/off switch for Live Antenna in Admin → Live
+
+### 1.52.0
+Live Antenna: over-the-air tuner channels in Live (off by default)
+
+### 1.51.0
+Brand v2 across web app and email kit, faster title page opening, and Plex transcode start-at-0:00 fix.
+
+### 1.50.1
+Adds automatic Plex webhook setup and Holiday Live channel creation; fixes Admin switches/icons, Live channel LLM fill and 502 refill, and immediate rail eviction after mini-detail delete.
+
+### 1.50.0
+Launches the redesigned interface for every household member and retires the classic UI and New look switch.
+
+### 1.49.1
+Rebuilt Admin screens, all six Year in review cards, per-member New episode cards backed by a unified arrivals pipeline, instant watch-state updates, iPad PiP, and Title detail polish.
+
+### 1.49.0
+Tangerine palette, rebuilt Weather &amp; Live Guide, system kit, redesigned auth/settings/admin/lists screens, and full Watch player capabilities (audio, quality, trickplay, Skip intro, curator drawer).
+
+### 1.48.1
+Fix rapid filter race in Library (New look) under React Router v7 transitions (#400)
+
+### 1.48.0
+Marquee brand update, opt-in New look preview screens, per-member Continue Watching, local Live filler, redesigned emails, and playback sync fixes
+
+### 1.47.7
+Saved keys no longer overwritten by host keys; OpenSubtitles limit pause per key; react-router 7.18.7 security update
+
+### 1.47.6
+OpenSubtitles sign-in says why it failed; Run diagnostics on the OpenSubtitles card; rollout script drops Tunarr leftovers
+
+### 1.47.5
+OpenSubtitles key and account sign-in in Admin → Connections; Connections keys stay saved; Start over plays from 0:00
+
+### 1.47.4
+Start over no longer runs two streams at once.
+
+### 1.47.3
+Short progress under 2 min no longer hijacks a fresh start.
+
+### 1.47.2
+Plex seek and pause fixes; engine finds household media
+
+### 1.47.1
+Guide preview to Watch keeps the picture; unmute in the Guide preview.
+
+### 1.47.0
+Live Guide redesign: select≠tune, Guide-from-Watch, Share QR, Admin native Live vocabulary, per-channel LLM fill; PRD-007 freeze lifted.
+
+### 1.46.5
+Silent engine resume via can_resume; warm-up interstitial polish and bigger joke bank.
+
+### 1.46.4
+Just for me, keep tested keys, honest reasons, and release pointers that wait.
+
 ### 1.46.3
 Settings stay owned by the app user, and ready fails when they are not.
 
@@ -857,7 +977,7 @@ Year in Review beats get honest: multi-day rewatches only, Plex stars when we ca
 - MCP design philosophy documentation
 
 ### 1.3.0 — Initial CA template
-- Image line: `romwil/projectionist:1.33` (pin `:1.46.3` if you need an exact build)
+- Image line: `romwil/projectionist:1.33` (pin `:1.59.5` if you need an exact build)
 - Config volume `/config` for settings.json + SQLite
 - Dual MCP keys: privacy (`PROJECTIONIST_MCP_API_KEY`) and full (`PROJECTIONIST_MCP_FULL_API_KEY`); or generate in Admin → Advanced
 - Optional seed envs for Plex / *arr / TMDB / LLM; session + webhook secrets for multi-user and Plex webhooks
@@ -866,7 +986,7 @@ Year in Review beats get honest: multi-day rewatches only, Plex stars when we ca
 Projectionist is a private movie-and-TV companion for your Plex household: ask for something to watch, browse your library by mood and connection, and keep everyone's picks their own. Connect Plex, Radarr, Sonarr, TMDB, and your preferred LLM provider (cloud API or Ollama).
 
 **Updating (important)**
-- Repository default: `romwil/projectionist:latest` (pin `:1.46` / `:1.46.3` if preferred). During the compatibility window the same digests are also published as `romwil/curatorx:*`.
+- Repository default: `romwil/projectionist:latest` (pin `:1.59` / `:1.59.5` if preferred). During the compatibility window the same digests are also published as `romwil/curatorx:*`.
 - If **Force Update** reports **TOTAL DATA PULLED: 0 B** and the app stays on an old version, Docker kept a stale local tag. SSH: `docker pull romwil/projectionist:latest` then Force Update / Apply, or `cd /mnt/user/appdata/projectionist && ./rollout.sh latest`. Do not wipe `/config`.
 - Full notes: https://github.com/romwil/projectionist/blob/main/docs/wiki/Unraid.md
 
@@ -889,24 +1009,23 @@ Projectionist is a private movie-and-TV companion for your Plex household: ask f
 
 **Optional:** Tautulli for watch stats and purge suggestions; Fanart.tv for richer poster art. For Ollama on the Unraid host, set `LLM_PROVIDER=ollama` and `LLM_BASE_URL=http://host.docker.internal:11434/v1` (Extra Parameters already add `host.docker.internal`).
 
-**Live Channels (Tunarr):** BYO Tunarr URL works with no socket. For managed Tunarr (Projectionist pull/start/stop), enable the optional **Docker Socket** path under Show more settings / advanced — host `/var/run/docker.sock` → container `/var/run/docker.sock`. That mount is root-equivalent; leave it blank unless you want turnkey orchestration. ExtraParams includes --group-add 281 so the non-root app user can use Unraid's docker.sock (GID 281). When the socket is mounted, also set **Host data dir (Tunarr)** to the same host path as Config (default `/mnt/user/appdata/projectionist/config`) so Tunarr's volume is not created at a bogus host `/config/tunarr`.
+**Live Channels (Tunarr):** Point Projectionist at a Tunarr URL you run yourself. This template does not mount the Docker socket. A socket mount is root on the host, and CI rejects it.
 
 **Support:** [GitHub Issues](https://github.com/romwil/projectionist/issues) · [Unraid wiki](https://github.com/romwil/projectionist/blob/main/docs/wiki/Unraid.md)
   </Description>
   <Config Name="Web UI port" Target="8788" Default="8788" Mode="tcp" Description="Projectionist web interface (LAN only recommended)" Type="Port" Display="always" Required="true" Mask="false">8788</Config>
   <Config Name="Lobby theater port" Target="8791" Default="8791" Mode="tcp" Description="Open LAN lobby lightbox (NOW PLAYING). Do NOT publish through a public reverse proxy or WAN port-forward." Type="Port" Display="always" Required="false" Mask="false">8791</Config>
   <Config Name="Config" Target="/config" Default="/mnt/user/appdata/projectionist/config" Mode="rw" Description="settings.json, SQLite database, and auto-generated session secret" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/projectionist/config</Config>
-  <Config Name="TV library" Target="/tv" Default="/mnt/user/data/media/tv" Mode="rw" Description="Host TV library, read-write so Investigate can rename episode files. Mapped to /tv (Sonarr namespace). Automat default /mnt/user/data/media/tv. Do not set read-only." Type="Path" Display="always" Required="false" Mask="false">/mnt/user/data/media/tv</Config>
-  <Config Name="Movie library" Target="/movies" Default="/mnt/user/data/media/movies" Mode="rw" Description="Host movie library, read-write. Mapped to /movies (Radarr namespace). Automat default /mnt/user/data/media/movies. Do not set read-only." Type="Path" Display="always" Required="false" Mask="false">/mnt/user/data/media/movies</Config>
-  <Config Name="Preroll bumpers" Target="/preroll" Default="/mnt/user/data/media/preroll" Mode="rw" Description="Host preroll / bumper folder for Play movie starts and Live tune-in (also weather muzak). Mapped to /preroll. Automat default /mnt/user/data/media/preroll." Type="Path" Display="always" Required="false" Mask="false">/mnt/user/data/media/preroll</Config>
+  <Config Name="TV library" Target="/tv" Default="/mnt/user/data/media/tv" Mode="rw" Description="Host TV library, read-write so Investigate can rename episode files. Mapped to /tv (Sonarr namespace). The maintainer host default /mnt/user/data/media/tv. Do not set read-only." Type="Path" Display="always" Required="false" Mask="false">/mnt/user/data/media/tv</Config>
+  <Config Name="Movie library" Target="/movies" Default="/mnt/user/data/media/movies" Mode="rw" Description="Host movie library, read-write. Mapped to /movies (Radarr namespace). The maintainer host default /mnt/user/data/media/movies. Do not set read-only." Type="Path" Display="always" Required="false" Mask="false">/mnt/user/data/media/movies</Config>
+  <Config Name="Preroll bumpers" Target="/preroll" Default="/mnt/user/data/media/preroll" Mode="rw" Description="Host preroll / bumper folder for Play movie starts and Live tune-in (also weather muzak). Mapped to /preroll. The maintainer host default /mnt/user/data/media/preroll." Type="Path" Display="always" Required="false" Mask="false">/mnt/user/data/media/preroll</Config>
   <Config Name="PROJECTIONIST_TV_MEDIA" Target="PROJECTIONIST_TV_MEDIA" Default="/mnt/user/data/media/tv" Mode="" Description="TV library path for settings (env wins). Same host path as the TV library bind. Read-write mount — Investigate Apply renames files." Type="Variable" Display="advanced" Required="false" Mask="false">/mnt/user/data/media/tv</Config>
   <Config Name="PROJECTIONIST_MOVIE_MEDIA" Target="PROJECTIONIST_MOVIE_MEDIA" Default="/mnt/user/data/media/movies" Mode="" Description="Movie library path for settings (env wins). Same host path as the Movie library bind. Read-write mount." Type="Variable" Display="advanced" Required="false" Mask="false">/mnt/user/data/media/movies</Config>
   <Config Name="PROJECTIONIST_PREROLL_MEDIA" Target="PROJECTIONIST_PREROLL_MEDIA" Default="/mnt/user/data/media/preroll" Mode="" Description="Preroll / bumper path for settings (env wins). Same host path as the Preroll bumpers bind." Type="Variable" Display="advanced" Required="false" Mask="false">/mnt/user/data/media/preroll</Config>
   <Config Name="PROJECTIONIST_WEATHER_LAT" Target="PROJECTIONIST_WEATHER_LAT" Default="41.88" Mode="" Description="Optional Weather Channel latitude (Open-Meteo egress). Default Chicago-ish." Type="Variable" Display="advanced" Required="false" Mask="false">41.88</Config>
   <Config Name="PROJECTIONIST_WEATHER_LON" Target="PROJECTIONIST_WEATHER_LON" Default="-87.63" Mode="" Description="Optional Weather Channel longitude (Open-Meteo egress)." Type="Variable" Display="advanced" Required="false" Mask="false">-87.63</Config>
   <Config Name="PROJECTIONIST_WEATHER_PLACE" Target="PROJECTIONIST_WEATHER_PLACE" Default="your area" Mode="" Description="Optional Weather Channel place label spoken/shown in the cable experience." Type="Variable" Display="advanced" Required="false" Mask="false">your area</Config>
-  <Config Name="Docker Socket" Target="/var/run/docker.sock" Default="" Mode="rw" Description="OPTIONAL — off by default. Host path /var/run/docker.sock for Live Channels managed Tunarr (Projectionist starts a sibling container). Root-equivalent privilege: leave blank for BYO Tunarr URL only." Type="Path" Display="advanced" Required="false" Mask="false"/>
-  <Config Name="Host data dir (Tunarr)" Target="PROJECTIONIST_HOST_DATA_DIR" Default="/mnt/user/appdata/projectionist/config" Mode="" Description="Host path of the Config volume. Required for Live Channels managed Tunarr (docker.sock binds use host paths). Must match the Config host path above." Type="Variable" Display="advanced" Required="false" Mask="false">/mnt/user/appdata/projectionist/config</Config>
+  <Config Name="Host data dir (Tunarr)" Target="PROJECTIONIST_HOST_DATA_DIR" Default="/mnt/user/appdata/projectionist/config" Mode="" Description="Host path of the Config volume. Must match the Config host path above. The Docker socket is not mounted." Type="Variable" Display="advanced" Required="false" Mask="false">/mnt/user/appdata/projectionist/config</Config>
   <Config Name="TZ" Target="TZ" Default="UTC" Mode="" Description="Container timezone for preferred library sync hour (e.g. America/New_York)" Type="Variable" Display="advanced" Required="false" Mask="false">UTC</Config>
   <Config Name="PLEX_URL" Target="PLEX_URL" Default="" Mode="" Description="Optional seed: Plex server URL (e.g. http://192.168.1.10:32400)" Type="Variable" Display="advanced" Required="false" Mask="false"/>
   <Config Name="PLEX_TOKEN" Target="PLEX_TOKEN" Default="" Mode="" Description="Optional seed: Plex Media Server token for library access (not household Sign in with Plex)" Type="Variable" Display="advanced" Required="false" Mask="true"/>
@@ -915,6 +1034,9 @@ Projectionist is a private movie-and-TV companion for your Plex household: ask f
   <Config Name="SONARR_URL" Target="SONARR_URL" Default="" Mode="" Description="Optional seed: Sonarr URL" Type="Variable" Display="advanced" Required="false" Mask="false"/>
   <Config Name="SONARR_API_KEY" Target="SONARR_API_KEY" Default="" Mode="" Description="Optional seed: Sonarr API key" Type="Variable" Display="advanced" Required="false" Mask="true"/>
   <Config Name="TMDB_API_KEY" Target="TMDB_API_KEY" Default="" Mode="" Description="Optional seed: TMDB API key (metadata + discovery)" Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="PROJECTIONIST_OPENSUBTITLES_API_KEY" Target="PROJECTIONIST_OPENSUBTITLES_API_KEY" Default="" Mode="" Description="Optional: OpenSubtitles.com API key (subtitle downloads, Investigate hash). You can also set it in Admin → Connections." Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="PROJECTIONIST_OPENSUBTITLES_USERNAME" Target="PROJECTIONIST_OPENSUBTITLES_USERNAME" Default="" Mode="" Description="Optional: OpenSubtitles.com account username (uses your account's download allowance)." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="PROJECTIONIST_OPENSUBTITLES_PASSWORD" Target="PROJECTIONIST_OPENSUBTITLES_PASSWORD" Default="" Mode="" Description="Optional: OpenSubtitles.com account password." Type="Variable" Display="advanced" Required="false" Mask="true"/>
   <Config Name="FANART_API_KEY" Target="FANART_API_KEY" Default="" Mode="" Description="Optional seed: Fanart.tv API key for richer poster art" Type="Variable" Display="advanced" Required="false" Mask="true"/>
   <Config Name="TAUTULLI_URL" Target="TAUTULLI_URL" Default="" Mode="" Description="Optional seed: Tautulli URL for watch stats / purge suggestions" Type="Variable" Display="advanced" Required="false" Mask="false"/>
   <Config Name="TAUTULLI_API_KEY" Target="TAUTULLI_API_KEY" Default="" Mode="" Description="Optional seed: Tautulli API key" Type="Variable" Display="advanced" Required="false" Mask="true"/>

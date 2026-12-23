@@ -9,12 +9,16 @@ resolved path. ``library_items`` stores size, not a filesystem path.
 from __future__ import annotations
 
 import logging
+import time
 from pathlib import Path
-from typing import Any, Callable, Iterable, List, Optional, Sequence
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from projectionist.config_store import normalize_root_path
 
 logger = logging.getLogger(__name__)
+
+_PLEX_LOCATION_CACHE: Dict[Tuple[str, str], Tuple[float, List[str]]] = {}
+_PLEX_LOCATION_TTL_S = 600.0
 
 # Sonarr / Radarr namespaces this image bind-mounts read-write.
 CONTAINER_MEDIA_ROOTS = (
@@ -189,6 +193,11 @@ def plex_library_locations(settings: Any, *, section_type: str = "show") -> List
     token = str(getattr(settings, "plex_token", "") or "").strip()
     if not url or not token:
         return []
+    cache_key = (url, str(section_type or "show"))
+    now = time.time()
+    cached = _PLEX_LOCATION_CACHE.get(cache_key)
+    if cached and now - cached[0] < _PLEX_LOCATION_TTL_S:
+        return list(cached[1])
     try:
         from projectionist.connectors.plex import PlexClient
 
@@ -209,10 +218,53 @@ def plex_library_locations(settings: Any, *, section_type: str = "show") -> List
                 preferred.extend(locs)
             else:
                 others.extend(locs)
-        return _dedupe(preferred + others)
+        result = _dedupe(preferred + others)
+        _PLEX_LOCATION_CACHE[cache_key] = (now, list(result))
+        return result
     except Exception as error:  # noqa: BLE001 — mapping is best-effort
         logger.info("investigate path map: plex locations unavailable: %s", error)
         return []
+
+
+def resolve_engine_media_path(
+    path: str,
+    settings: Any,
+    *,
+    is_file: Optional[IsFileFn] = None,
+) -> Optional[str]:
+    """Map a Plex ``Part.file`` onto a file this container can open.
+
+    Tries the investigate resolver first, then Plex section locations rewritten
+    onto configured / hint roots (including ``R/<last folder of L>/rel``).
+    """
+    check = is_file or (lambda candidate: Path(candidate).is_file())
+    found = resolve_visible_media_path(path, settings, is_file=is_file)
+    if found:
+        return found
+    text = _posix(path)
+    if not text:
+        return None
+    locations = plex_library_locations(settings, section_type="movie") + plex_library_locations(
+        settings, section_type="show"
+    )
+    roots = _dedupe(list(configured_local_roots(settings)) + existing_host_hint_roots())
+    for location in locations:
+        loc = _clean_root(location)
+        if not loc or not _has_prefix(text, loc) or text == loc:
+            continue
+        rel = text[len(loc) + 1 :]
+        last = Path(loc).name
+        for root in roots:
+            candidates = [f"{root}/{rel}"]
+            if last:
+                candidates.append(f"{root}/{last}/{rel}")
+            for candidate in candidates:
+                try:
+                    if check(Path(candidate)):
+                        return candidate
+                except OSError:
+                    continue
+    return None
 
 
 def discover_media_roots(settings: Any) -> List[str]:

@@ -293,7 +293,7 @@ class PlexLookupReasonTests(unittest.TestCase):
         )
         self.assertIn(
             "timed out",
-            plex_lookup_reason(RuntimeError("Circuit open for 10.10.1.200:32400; retry in 36s")).lower(),
+            plex_lookup_reason(RuntimeError("Circuit open for 192.168.1.200:32400; retry in 36s")).lower(),
         )
         self.assertNotIn("did not report a file", plex_lookup_reason(TimeoutError("timed out")).lower())
 
@@ -520,3 +520,81 @@ class CachedLocateTests(unittest.TestCase):
             self.assertEqual(second.local_path, str(media))
             self.assertIsNotNone(second.probe)
             self.assertEqual(calls["n"], 0)
+
+
+class EngineMediaResolverTests(unittest.TestCase):
+    def test_resolver_makes_missing_raw_path_readable(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            media = Path(tmp) / "found.mkv"
+            media.write_bytes(b"mkv")
+            source = PlexMediaSource(
+                mappings=[],
+                path_lookup=lambda key: ["/plex/movies/gone.mkv"],
+                is_file=lambda path: Path(path).is_file(),
+                probe=lambda path, **kwargs: None,
+                resolve_local=lambda path: str(media) if path.endswith("gone.mkv") else None,
+            )
+            asset = source.locate("1")
+            self.assertTrue(asset.readable)
+            self.assertEqual(asset.local_path, str(media))
+
+    def test_explicit_mapping_still_wins_when_file_exists(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            mapped = Path(tmp) / "mapped.mkv"
+            mapped.write_bytes(b"mkv")
+            other = Path(tmp) / "other.mkv"
+            other.write_bytes(b"mkv")
+            source = PlexMediaSource(
+                mappings=normalize_mappings(
+                    [{"plex_prefix": "/plex/movies", "container_prefix": str(tmp)}]
+                ),
+                path_lookup=lambda key: ["/plex/movies/mapped.mkv"],
+                is_file=lambda path: Path(path).is_file(),
+                probe=lambda path, **kwargs: None,
+                resolve_local=lambda path: str(other),
+            )
+            asset = source.locate("1")
+            self.assertTrue(asset.readable)
+            self.assertEqual(asset.local_path, str(mapped))
+
+    def test_resolver_none_keeps_no_path_mapping_message(self) -> None:
+        source = PlexMediaSource(
+            mappings=[],
+            path_lookup=lambda key: ["/plex/movies/gone.mkv"],
+            is_file=lambda path: False,
+            probe=lambda path, **kwargs: None,
+            resolve_local=lambda path: None,
+        )
+        asset = source.locate("1")
+        self.assertFalse(asset.readable)
+        self.assertEqual(asset.reason, "No path mapping for this file")
+
+    def test_resolve_engine_media_path_uses_plex_location_and_movies_root(self) -> None:
+        from projectionist.library.episode_investigate import path_map as path_map_mod
+
+        settings = Settings(movies_root="/movies", plex_url="http://plex.test:32400", plex_token="t")
+        plex_path = "/data/movies/Example Film (2020)/Example Film.mkv"
+        expected = "/movies/Example Film (2020)/Example Film.mkv"
+
+        def fake_is_file(candidate: Path) -> bool:
+            return str(candidate) == expected
+
+        with patch.object(
+            path_map_mod,
+            "resolve_visible_media_path",
+            return_value=None,
+        ), patch.object(
+            path_map_mod,
+            "plex_library_locations",
+            side_effect=lambda settings, section_type="show": (
+                ["/data/movies"] if section_type == "movie" else []
+            ),
+        ), patch.object(
+            path_map_mod,
+            "existing_host_hint_roots",
+            return_value=[],
+        ):
+            found = path_map_mod.resolve_engine_media_path(
+                plex_path, settings, is_file=fake_is_file
+            )
+        self.assertEqual(found, expected)

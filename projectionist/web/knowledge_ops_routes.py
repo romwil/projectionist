@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
 from fastapi import APIRouter, Depends
+from pydantic import BaseModel
 
+from projectionist.config_store import Settings, load_merged_settings, save_settings
+from projectionist.engine.trickplay import TASK_NAME as TRICKPLAY_TASK_NAME
+from projectionist.engine.trickplay import trickplay_coverage_summary
 from projectionist.facets.admin_summary import registry_admin_summary
 from projectionist.library.query import compute_knowledge_coverage
 from projectionist.web.auth import require_role
@@ -16,6 +21,12 @@ router = APIRouter(tags=["knowledge-ops"])
 
 _db_factory: Optional[Callable[[], Any]] = None
 _data_dir: Optional[Path] = None
+_settings_factory: Optional[Callable[[], Settings]] = None
+_scheduler_factory: Optional[Callable[[], Any]] = None
+
+
+class TrickplaySettingPayload(BaseModel):
+    enabled: bool = True
 
 
 def _db():
@@ -28,6 +39,18 @@ def _overlay_dir() -> Path:
     if _data_dir is None:
         raise RuntimeError("knowledge ops routes not registered")
     return _data_dir
+
+
+def _settings() -> Settings:
+    if _settings_factory is not None:
+        return _settings_factory()
+    return load_merged_settings(_overlay_dir())
+
+
+def _trickplay_status() -> Dict[str, Any]:
+    settings = _settings()
+    enabled = bool(getattr(getattr(settings, "engine", None), "trickplay_enabled", True))
+    return trickplay_coverage_summary(_db(), data_dir=_overlay_dir(), enabled=enabled)
 
 
 def _parse_payload(raw: Any) -> Dict[str, Any]:
@@ -54,7 +77,41 @@ def knowledge_ops_summary(user=Depends(require_role("owner"))) -> Dict[str, Any]
     summary = db.closed_loop_knowledge_ops_summary()
     summary["registry"] = registry_admin_summary(data_dir=_overlay_dir())
     summary["coverage"] = compute_knowledge_coverage(db)
+    summary["trickplay"] = _trickplay_status()
     return summary
+
+
+@router.get("/api/admin/knowledge-ops/trickplay")
+def knowledge_ops_trickplay(user=Depends(require_role("owner"))) -> Dict[str, Any]:
+    """Scrubber thumbnail coverage, disk size, and background-job switch state."""
+    del user
+    return _trickplay_status()
+
+
+@router.put("/api/admin/knowledge-ops/trickplay")
+def update_knowledge_ops_trickplay(
+    payload: TrickplaySettingPayload,
+    user=Depends(require_role("owner")),
+) -> Dict[str, Any]:
+    """Turn background scrubber thumbnail generation on or off. Persists immediately."""
+    del user
+    existing = _settings()
+    current = asdict(existing.engine)
+    current["trickplay_enabled"] = bool(payload.enabled)
+    updated = Settings.from_mapping({**asdict(existing), "engine": current})
+    save_settings(_overlay_dir(), updated)
+    if _scheduler_factory is not None:
+        scheduler = _scheduler_factory()
+        if scheduler is not None and hasattr(scheduler, "update_task"):
+            try:
+                scheduler.update_task(TRICKPLAY_TASK_NAME, enabled=bool(updated.engine.trickplay_enabled))
+            except Exception:  # noqa: BLE001
+                pass
+    return trickplay_coverage_summary(
+        _db(),
+        data_dir=_overlay_dir(),
+        enabled=bool(updated.engine.trickplay_enabled),
+    )
 
 
 @router.get("/api/admin/knowledge-ops/funnel")
@@ -134,8 +191,12 @@ def register_knowledge_ops_routes(
     *,
     db_factory: Callable[[], Any],
     data_dir: Path,
+    settings_factory: Optional[Callable[[], Settings]] = None,
+    scheduler_factory: Optional[Callable[[], Any]] = None,
 ) -> None:
-    global _db_factory, _data_dir
+    global _db_factory, _data_dir, _settings_factory, _scheduler_factory
     _db_factory = db_factory
     _data_dir = Path(data_dir)
+    _settings_factory = settings_factory
+    _scheduler_factory = scheduler_factory
     app.include_router(router)

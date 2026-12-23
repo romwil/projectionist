@@ -8,15 +8,15 @@ import type {JsonObject, JsParam} from "../api/types";
 
 /** Craft-facing term → short help blurb (shown in SectionHelp popovers). */
 export const GLOSSARY_HELP: Record<string, any> = {
-  Broadcast: "The part of Projectionist that keeps your channels on the air.",
+  "Projectionist Live": "Household Live keeps your channels on the air from your library.",
   "Between-show breaks": "Short clips that fill gaps between programs on every channel.",
-  "Gap fill (minutes)": "How long the broadcast may stretch a break to cover a scheduling gap.",
+  "Gap fill (minutes)": "How long Live may stretch a break to cover a scheduling gap.",
   "Play order": "Shuffle mixes the pool; Sequential walks titles in list order.",
-  "Station source": "Where a channel’s titles come from — a show, a collection, a mood, or suggestions.",
+  "Channel source": "Where a channel’s titles come from — a show, a collection, a mood, or suggestions.",
   "Breaks ready": "Between-show breaks are ready and attached to your channels.",
-  "Restarting the broadcast": "The broadcast is restarting — Live sessions may briefly drop.",
-  "Plex channel map": "How Projectionist channels appear as Plex Live TV channels.",
-  Setup: "Connection, breaks, and Plex — the path before channels go on the air.",
+  "Refreshing Live": "Live is refreshing — sessions may briefly drop.",
+  "Plex channel map": "Optional note if you also watch channels in Plex Live TV — Projectionist does not manage that tuner.",
+  Setup: "Connection, breaks, and readiness — the path before channels go on the air.",
 };
 
 /** Shown in SectionHelp when a known term has a label but no dedicated blurb. */

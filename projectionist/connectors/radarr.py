@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import urllib.parse
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import PurePosixPath
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
@@ -321,3 +322,29 @@ class RadarrClient:
             timeout=self.timeout,
         )
         return payload if isinstance(payload, list) else []
+
+    def history_since(
+        self,
+        date: str | datetime,
+        *,
+        event_type: str = "downloadFolderImported",
+    ) -> List[Mapping[str, Any]]:
+        """Return history entries since ``date`` (default: ``downloadFolderImported``)."""
+        if isinstance(date, datetime):
+            dt = date.astimezone(timezone.utc) if date.tzinfo else date.replace(tzinfo=timezone.utc)
+            date_str = dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+        else:
+            date_str = str(date or "").strip()
+        params = urllib.parse.urlencode(
+            {
+                "date": date_str,
+                "eventType": event_type,
+                "includeMovie": "true",
+            }
+        )
+        payload = request_json(
+            f"{self.base_url}/api/v3/history/since?{params}",
+            headers=self._headers(),
+            timeout=self.timeout,
+        )
+        return [item for item in payload if isinstance(item, Mapping)] if isinstance(payload, list) else []

@@ -105,20 +105,14 @@ def _append_collection_row(
     item_count: int = 0,
     source: str,
     media_type: str = "",
+    extra: Optional[Mapping[str, Any]] = None,
 ) -> None:
     cid = str(collection_id or "").strip()
     name = str(title or "").strip()
     if not name:
         return
-    # Prefer first occurrence (published lists before Plex duplicates by title).
-    if any(
-        str(row.get("id") or "") == cid
-        or (
-            str(row.get("title") or "").casefold() == name.casefold()
-            and str(row.get("source") or "") == source
-        )
-        for row in collections
-    ):
+    # One row per id. Two lists may share a title; both stay pickable.
+    if cid and any(str(row.get("id") or "") == cid for row in collections):
         return
     row: Dict[str, Any] = {
         "id": cid,
@@ -129,7 +123,84 @@ def _append_collection_row(
     }
     if media_type:
         row["media_type"] = media_type
+    if extra:
+        row.update({k: v for k, v in extra.items() if v not in (None, "")})
     collections.append(row)
+
+
+_LIST_GROUP_ORDER = ("mine", "course", "shared", "curator", "published")
+
+
+def _household_list_rows(db: Any, owner_user_id: Optional[str]) -> List[Dict[str, Any]]:
+    """Every list the owner can see, tagged by group, with its movie/show split.
+
+    Groups: the owner's own lists ("mine"), courses ("course"), lists shared with
+    them ("shared"), curator lists ("curator") and other members' published lists
+    ("published"). Other members' private, unshared lists stay private.
+    """
+    raw: List[Mapping[str, Any]] = []
+    for loader in ("list_visible_curated_lists", "list_published_lists"):
+        fn = getattr(db, loader, None)
+        if fn is None:
+            continue
+        try:
+            rows = fn(user_id=owner_user_id) if loader == "list_visible_curated_lists" else fn()
+        except Exception:  # noqa: BLE001
+            continue
+        raw.extend(r for r in rows or [] if isinstance(r, Mapping))
+    seen: set[str] = set()
+    lists: List[Dict[str, Any]] = []
+    for row in raw:
+        lid = str(row.get("id") or "").strip()
+        title = str(row.get("name") or row.get("title") or "").strip()
+        if not lid or not title or lid in seen:
+            continue
+        seen.add(lid)
+        kind = str(row.get("list_kind") or "list").strip() or "list"
+        mine = owner_user_id is None or str(row.get("user_id") or "") == str(owner_user_id)
+        if kind == "course":
+            group = "course"
+        elif mine:
+            group = "mine"
+        elif str(row.get("curator_name") or "").strip():
+            group = "curator"
+        elif str(row.get("visibility") or "") == "published":
+            group = "published"
+        else:
+            group = "shared"
+        lists.append(
+            {
+                "id": lid,
+                "title": title,
+                "item_count": int(row.get("item_count") or 0),
+                "list_kind": kind,
+                "group": group,
+                "owner_name": str(row.get("owner_name") or row.get("curator_name") or ""),
+                "media_types": {},
+            }
+        )
+    counts = {}
+    fn = getattr(db, "curated_list_media_type_counts", None)
+    if fn is not None and lists:
+        try:
+            counts = fn([row["id"] for row in lists]) or {}
+        except Exception:  # noqa: BLE001
+            counts = {}
+    for row in lists:
+        split = dict(counts.get(row["id"]) or {})
+        row["media_types"] = split
+        kinds = {k for k, v in split.items() if v}
+        if kinds == {"movie"}:
+            row["media_type"] = "movie"
+        elif kinds == {"show"}:
+            row["media_type"] = "show"
+    lists.sort(
+        key=lambda r: (
+            _LIST_GROUP_ORDER.index(r["group"]) if r["group"] in _LIST_GROUP_ORDER else 9,
+            r["title"].casefold(),
+        )
+    )
+    return lists
 
 
 def _load_plex_collections(settings: Any) -> tuple[List[Dict[str, Any]], str]:
@@ -173,7 +244,7 @@ def _load_plex_collections(settings: Any) -> tuple[List[Dict[str, Any]], str]:
                     rows,
                     collection_id=str(coll.rating_key or ""),
                     title=title,
-                    item_count=0,
+                    item_count=int(getattr(coll, "child_count", 0) or 0),
                     source="plex",
                     media_type=str(coll.media_type or media_type),
                 )
@@ -252,24 +323,22 @@ def build_craft_options(
         except Exception:  # noqa: BLE001
             motifs = []
 
-        if hasattr(db, "list_published_lists"):
-            try:
-                for row in db.list_published_lists() or []:
-                    if not isinstance(row, Mapping):
-                        continue
-                    title = str(row.get("title") or row.get("name") or "").strip()
-                    if not title:
-                        continue
-                    _append_collection_row(
-                        collections,
-                        collection_id=str(row.get("id") or ""),
-                        title=title,
-                        item_count=int(row.get("item_count") or 0),
-                        source="published",
-                    )
-                    published_count += 1
-            except Exception:  # noqa: BLE001
-                pass
+        for row in _household_list_rows(db, owner_user_id):
+            _append_collection_row(
+                collections,
+                collection_id=str(row["id"]),
+                title=str(row["title"]),
+                item_count=int(row["item_count"]),
+                source="list",
+                media_type=str(row.get("media_type") or ""),
+                extra={
+                    "group": row["group"],
+                    "list_kind": row["list_kind"],
+                    "owner_name": row.get("owner_name") or "",
+                    "media_types": row["media_types"],
+                },
+            )
+            published_count += 1
 
     if settings is not None:
         plex_rows, plex_error = _load_plex_collections(settings)
@@ -282,6 +351,7 @@ def build_craft_options(
                 item_count=int(row.get("item_count") or 0),
                 source="plex",
                 media_type=str(row.get("media_type") or ""),
+                extra={"group": "plex"},
             )
             plex_count += 1
 
@@ -310,8 +380,8 @@ def build_craft_options(
         else:
             empty_reason = "none"
             empty_hint = (
-                "No Plex collections or published Projectionist lists found. "
-                "Create a collection in Plex, or publish a list under Collections."
+                "No lists or Plex collections yet. Make a list under Library → Lists, "
+                "or ask the Curator to build one."
             )
     else:
         empty_reason = ""
@@ -482,3 +552,42 @@ def recipe_from_craft_payload(
             "queue_pad": payload.get("queue_pad") or {},
         }
     )
+
+
+def refresh_list_rows(payload: Dict[str, Any], db: Any, owner_user_id: Optional[str]) -> Dict[str, Any]:
+    """Swap in fresh household list rows; Plex rows (slow to fetch) stay as cached.
+
+    Lists are a local query, so a list made a moment ago shows up on the next
+    open of the picker instead of after the cache's soft TTL.
+    """
+    if db is None or not isinstance(payload, dict):
+        return payload
+    plex_rows = [
+        row
+        for row in payload.get("collections") or []
+        if isinstance(row, Mapping) and str(row.get("source") or "") == "plex"
+    ]
+    fresh: List[Dict[str, Any]] = []
+    for row in _household_list_rows(db, owner_user_id):
+        _append_collection_row(
+            fresh,
+            collection_id=str(row["id"]),
+            title=str(row["title"]),
+            item_count=int(row["item_count"]),
+            source="list",
+            media_type=str(row.get("media_type") or ""),
+            extra={
+                "group": row["group"],
+                "list_kind": row["list_kind"],
+                "owner_name": row.get("owner_name") or "",
+                "media_types": row["media_types"],
+            },
+        )
+    out = dict(payload)
+    out["collections"] = fresh + [dict(row) for row in plex_rows]
+    out["collections_total"] = len(out["collections"])
+    out["collections_published_count"] = len(fresh)
+    if out["collections"]:
+        out["collections_empty_reason"] = ""
+        out["collections_empty_hint"] = ""
+    return out

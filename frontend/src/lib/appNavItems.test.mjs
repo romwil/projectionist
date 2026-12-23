@@ -34,17 +34,17 @@ describe("buildAppNavItems", () => {
     const items = buildAppNavItems({ role: "owner", isOwner: true });
     assert.equal(items[0].id, "heading-navigate");
     assert.deepEqual(navigateBlock(items), [
+      "explore",
+      "library",
       "search",
       "chat",
-      "explore",
       "inbox",
-      "admin",
       "settings",
+      "admin",
     ]);
     assert.deepEqual(moreBlock(items), [
       "related-titles",
       "tags",
-      "library",
       "help",
       "privacy",
       "about",
@@ -120,12 +120,13 @@ describe("buildAppNavItems", () => {
     const ids = items.map((item) => item.id);
     assert.equal(ids[0], "heading-navigate");
     assert.deepEqual(navigateBlock(items), [
+      "explore",
+      "library",
       "search",
       "chat",
-      "explore",
       "inbox",
-      "admin",
       "settings",
+      "admin",
     ]);
     const adminIdx = ids.indexOf("heading-admin");
     assert.ok(adminIdx > 0);
@@ -144,7 +145,6 @@ describe("buildAppNavItems", () => {
     assert.deepEqual(moreBlock(items), [
       "related-titles",
       "tags",
-      "library",
       "help",
       "privacy",
       "about",
@@ -180,9 +180,10 @@ describe("buildAppNavItems", () => {
     const ids = items.map((item) => item.id);
     assert.equal(ids[0], "heading-navigate");
     assert.deepEqual(navigateBlock(items), [
+      "explore",
+      "library",
       "search",
       "chat",
-      "explore",
       "inbox",
       "settings",
     ]);
@@ -190,7 +191,8 @@ describe("buildAppNavItems", () => {
     assert.equal(ids.includes("heading-admin"), false);
     assert.equal(ids.includes("heading-more"), true);
     assert.ok(moreBlock(items).includes("tags"));
-    assert.ok(moreBlock(items).includes("library"));
+    assert.ok(navigateBlock(items).includes("library"));
+    assert.equal(moreBlock(items).includes("library"), false);
   });
 
   it("keeps core browse destinations stable", () => {
@@ -199,7 +201,8 @@ describe("buildAppNavItems", () => {
       ROUTES.relatedTitles,
     );
     assert.equal(APP_NAV_CORE_ITEMS.find((item) => item.id === "watchlist"), undefined);
-    assert.equal(APP_NAV_CORE_ITEMS.find((item) => item.id === "library")?.to, ROUTES.library);
+    // Library is a primary tab now, not a More link.
+    assert.equal(APP_NAV_CORE_ITEMS.find((item) => item.id === "library"), undefined);
   });
 
   it("keeps youth More reduced — My list plus Help, no adult tooling", () => {

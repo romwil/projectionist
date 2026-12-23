@@ -1,31 +1,35 @@
 import { expect, test } from "@playwright/test";
 import {
+  mockAuthUser,
   mockCuratorApis,
-  mockSetupStatus,
+  mockFeatures,
   resetMockCertifications,
-  setForceWizardIncomplete,
 } from "./fixtures/api-mocks";
 
-test.describe("Setup incomplete banner", () => {
+test.describe("Setup reminder banner", () => {
   test.beforeEach(async ({ page }) => {
     resetMockCertifications();
-    setForceWizardIncomplete(true);
     await mockCuratorApis(page);
-    // Mock status so this suite stays isolated when a shared e2e server already
-    // completed onboarding (API refuses to unset onboarding_complete).
-    await mockSetupStatus(page, { onboardingComplete: false });
+    await mockFeatures(page, {
+      multi_user_enabled: true,
+      setup_reminder: true,
+    });
+    await mockAuthUser(page, {
+      id: "owner-1",
+      display_name: "Owner",
+      role: "owner",
+    });
     await page.goto("/chat");
     await page.getByTestId("composer-input").waitFor();
   });
 
-  test("shows setup banner when onboarding is incomplete", async ({ page }) => {
-    await expect(page.getByTestId("setup-banner")).toBeVisible();
-    await expect(page.getByTestId("setup-banner")).toContainText("Finish setup");
+  test("shows setup reminder banner when setup is incomplete", async ({ page }) => {
+    await expect(page.getByTestId("setup-reminder-banner")).toBeVisible();
+    await expect(page.getByTestId("setup-reminder-banner")).toContainText("Finish setting up");
   });
 
-  test("banner links to admin page", async ({ page }) => {
-    await page.getByTestId("setup-banner").getByRole("link", { name: "Admin" }).click();
-    await expect(page).toHaveURL(/\/admin/);
-    await expect(page.getByRole("heading", { name: "First-run setup" })).toBeVisible();
+  test("banner links to setup page", async ({ page }) => {
+    await page.getByTestId("setup-reminder-continue").click();
+    await expect(page).toHaveURL(/\/setup/);
   });
 });

@@ -26,6 +26,9 @@ from projectionist.library.subtitle_cache import (
     household_language,
     household_languages,
     is_usable_subtitle_text,
+    normalize_fps_adjusted,
+    normalize_subtitle_source,
+    read_cached_meta,
     title_language_is_household,
 )
 
@@ -46,6 +49,20 @@ class CaptionRendition:
     name: str
     default: bool
     webvtt: str
+    source: str = "embedded"
+    hash_match: bool = False
+    fps_adjusted: Optional[float] = None
+
+    def to_public_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.track_id,
+            "language": self.language,
+            "label": self.name,
+            "default": bool(self.default),
+            "source": normalize_subtitle_source(self.source, default="embedded"),
+            "hash_match": bool(self.hash_match),
+            "fps_adjusted": normalize_fps_adjusted(self.fps_adjusted),
+        }
 
 
 def prepare_webvtt_renditions(
@@ -98,11 +115,31 @@ def caption_fallback_reason(
         )
     if ready:
         return ""
+    if audio_is_household_language(asset, settings):
+        # A foreign-origin title dubbed (or shot) in the household language
+        # doesn't need captions to be watchable: stay on the engine rather
+        # than falling back to Plex. (Captions above are still prepared.)
+        return ""
     from projectionist.engine.caption_prep import text_streams
 
     if text_streams(asset):
         return CAPTION_PENDING_REASON
     return CAPTION_FALLBACK_REASON
+
+
+def audio_is_household_language(asset: MediaAsset, settings: Any) -> bool:
+    """True when the default (else first) audio track is in the household language."""
+    probe = asset.probe
+    if probe is None:
+        return False
+    audios = [stream for stream in probe.streams if stream.codec_type == "audio"]
+    if not audios:
+        return False
+    chosen = next((stream for stream in audios if getattr(stream, "default", False)), audios[0])
+    language = str(getattr(chosen, "language", "") or "").strip()
+    if not language or language.lower() in {"und", "unk", "zxx", "mis", "mul"}:
+        return False
+    return title_language_is_household(language, settings) is True
 
 
 def _has_caption_source(asset: MediaAsset, data_dir: Path) -> bool:
@@ -210,6 +247,7 @@ def _cached_renditions(asset: MediaAsset, *, data_dir: Path, settings: Any) -> l
         if language in seen:
             continue
         seen.add(language)
+        meta = read_cached_meta(asset.rating_key, language, data_dir=data_dir)
         renditions.append(
             CaptionRendition(
                 track_id=cached_stream_id(language),
@@ -217,6 +255,9 @@ def _cached_renditions(asset: MediaAsset, *, data_dir: Path, settings: Any) -> l
                 name=_track_name(language),
                 default=False,
                 webvtt=webvtt,
+                source=normalize_subtitle_source(meta.get("source"), default="opensubtitles"),
+                hash_match=bool(meta.get("hash_match", False)),
+                fps_adjusted=normalize_fps_adjusted(meta.get("fps_adjusted")),
             )
         )
     return renditions
@@ -246,6 +287,9 @@ def _prepared_renditions(
                 name=_track_name(language),
                 default=False,
                 webvtt=track.webvtt,
+                source="embedded",
+                hash_match=False,
+                fps_adjusted=None,
             )
         )
     return renditions

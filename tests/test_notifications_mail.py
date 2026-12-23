@@ -1,8 +1,6 @@
 """Tests for the P3b notification + mail platform."""
 
-
 from __future__ import annotations
-from projectionist.web.plex_session import sign_in_plex_token
 
 import importlib
 import json
@@ -35,6 +33,7 @@ from projectionist.web.rate_limit import clear_rate_limits
 from projectionist.web.session_tokens import clear_session_secret_cache
 from tests.admin_job_helpers import reset_admin_jobs, wait_admin_job
 from tests.owner_claim_helpers import grant_owner_claim
+from tests.plex_sign_in import sign_in_plex_token
 
 
 class MailTransportTests(unittest.TestCase):
@@ -256,6 +255,65 @@ class NotificationPlatformTests(unittest.TestCase):
         self.assertEqual(test_resp.status_code, 200, test_resp.text)
         self.assertTrue(test_resp.json()["ok"])
 
+    def test_admin_previews_render_each_layout_with_inline_posters(self) -> None:
+        self._enable_multi_user()
+        self._login(plex_id=50, title="Owner", email="owner50@example.com")
+        resp = self.client.get("/api/admin/mail/previews")
+        self.assertEqual(resp.status_code, 200)
+        layouts_seen = [row["layout"] for row in resp.json()["layouts"]]
+        self.assertEqual(layouts_seen, ["letter", "house_letter", "one_title", "notice", "year_in_review"])
+        letter = resp.json()["layouts"][0]
+        self.assertIn("data:image/jpeg;base64,", letter["html"])
+        self.assertNotIn("cid:", letter["html"])
+        self.assertTrue(letter["text"].strip())
+
+    def test_preview_routes_are_signed_in_and_owner_only_as_named(self) -> None:
+        self._enable_multi_user()
+        self._login(plex_id=51, title="Owner", email="owner51@example.com")
+        self._login(plex_id=52, title="Member", email="member52@example.com")
+        self.assertEqual(self.client.get("/api/admin/mail/previews").status_code, 403)
+        self.assertEqual(
+            self.client.post("/api/admin/mail/previews/send-test", json={"layout": "notice"}).status_code, 403
+        )
+        mine = self.client.get("/api/me/email/letter-preview")
+        self.assertEqual(mine.status_code, 200)
+        self.assertIn("empty", mine.json())
+        self.client.cookies.clear()
+        self.assertIn(self.client.get("/api/me/email/letter-preview").status_code, (401, 403))
+        self.assertIn(self.client.get("/api/admin/mail/previews").status_code, (401, 403))
+
+    def test_preview_send_test_goes_only_to_the_signed_in_person(self) -> None:
+        self._enable_multi_user()
+        owner = self._login(plex_id=53, title="Owner", email="owner53@example.com")
+        unknown = self.client.post("/api/admin/mail/previews/send-test", json={"layout": "nope"})
+        self.assertEqual(unknown.status_code, 400)
+        with patch(
+            "projectionist.mail.send_mail", return_value=MailSendResult(ok=True, provider="resend", message_id="m1")
+        ) as sent:
+            resp = self.client.post("/api/admin/mail/previews/send-test", json={"layout": "notice"})
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assertEqual(resp.json()["to_email"], "owner53@example.com")
+        sent.assert_called_once()
+        self.assertEqual(sent.call_args.kwargs["to_email"], "owner53@example.com")
+        self.assertEqual(sent.call_args.kwargs["rendered"].subject, "New sign-in to your account")
+        del owner
+
+    def test_member_letter_test_sends_the_members_own_letter(self) -> None:
+        self._enable_multi_user()
+        self._login(plex_id=54, title="Owner", email="owner54@example.com")
+        member = self._login(plex_id=55, title="Member", email="member55@example.com")
+        self.db.upsert_library_item(
+            {"rating_key": "rk-new", "media_type": "movie", "title": "Sample New Film", "year": 2024, "added_at": int(time.time())}
+        )
+        with patch(
+            "projectionist.mail.send_mail", return_value=MailSendResult(ok=True, provider="resend", message_id="m2")
+        ) as sent:
+            resp = self.client.post("/api/me/email/letter-test")
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assertEqual(sent.call_args.kwargs["to_email"], "member55@example.com")
+        self.assertIn("this week from", sent.call_args.kwargs["rendered"].subject)
+        del member
+
     def test_inbox_kinds_and_unread_badge(self) -> None:
         self._enable_multi_user()
         owner = self._login(plex_id=1, title="Owner", email="owner@example.com")
@@ -456,11 +514,17 @@ class NotificationPlatformTests(unittest.TestCase):
         self.assertTrue(content.get("quiet"))
         self.assertIn("Quiet week", content["body"])
         self.assertIn("Settings → Notifications", content["body"])
-        # A member with nothing linked this week gets no note at all.
+        # A quiet week still sends when something is new in the collection
+        # (the letter carries it); with nothing new and nothing to pick up it does not.
         result = deliver_weekly_newsletters(self.db, settings)
-        self.assertEqual(result["delivered"], 0)
-        self.assertGreaterEqual(result["skipped_empty"], 1)
-        self.assertEqual(self.db.list_notifications_for_user(user["id"], kinds=["digest"]), [])
+        self.assertEqual(result["delivered"], 1)
+        self.assertEqual(result["skipped_empty"], 0)
+        with self.db.connect() as conn:
+            conn.execute("DELETE FROM library_items")
+            conn.execute("DELETE FROM user_notifications")
+        empty = deliver_weekly_newsletters(self.db, settings)
+        self.assertEqual(empty["delivered"], 0)
+        self.assertGreaterEqual(empty["skipped_empty"], 1)
 
     def test_weekly_newsletter_scoped_skips_opt_out(self) -> None:
         self._enable_multi_user()
@@ -669,7 +733,8 @@ class NewsletterReasonMailTests(unittest.TestCase):
         )
         body = letter["body"]
         self.assertNotIn("both stories turn on", body.lower())
-        reason_lines = [line for line in body.splitlines() if line.startswith("You ")]
+        # Each pick line is "<title> (<year>): <reason>".
+        reason_lines = [line for line in body.splitlines() if ": You " in line]
         self.assertEqual(len(reason_lines), 1)
         shows_in_lines: dict[str, int] = {}
         for line in reason_lines:
@@ -683,3 +748,56 @@ class NewsletterReasonMailTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+    def test_letter_names_each_pick_next_to_its_reason(self) -> None:
+        """The picks bug: the letter wrote only reasons and never named the titles."""
+        from projectionist.mail.links import text_to_html
+        from tests.test_household_bridges import (
+            BAKE_PLOT,
+            SPY_PLOT,
+            _explainable_neighbor,
+            _insert_completion,
+            _title,
+        )
+
+        now = time.time()
+        for index in range(3):
+            seed = _title(
+                self.db,
+                rating_key=f"rk-seed-{index}",
+                tmdb_id=3400 + index,
+                title=f"Seed Show {index}",
+                year=2001 + index,
+                media_type="show",
+                summary=BAKE_PLOT,
+                added_at=int(now - 40 * 86400),
+            )
+            peer = _title(
+                self.db,
+                rating_key=f"rk-pick-{index}",
+                tmdb_id=3500 + index,
+                title=f"Example Pick {index}",
+                year=2020 + index,
+                summary=SPY_PLOT,
+                added_at=int(now - 500 + index),
+            )
+            _explainable_neighbor(self.db, seed, peer, seed_text=BAKE_PLOT, peer_text=SPY_PLOT)
+            _insert_completion(
+                self.db,
+                user_id="will",
+                rating_key=f"rk-seed-{index}",
+                completed_at_ms=1_700_000_000_000 + index,
+            )
+        letter = build_member_newsletter(
+            self.db,
+            user={"preferred_name": "Will", "display_name": "Will", "role": "owner"},
+            now=now,
+        )
+        self.assertEqual(len(letter["picks"]), 3)
+        html = text_to_html(letter["body"])
+        for pick in letter["picks"]:
+            line = f"{pick['title']} ({pick['year']}): {pick['why']}"
+            self.assertIn(line, letter["body"])
+            self.assertIn(line, letter["outbound_body"])
+            self.assertIn(pick["title"], html)
+        self.assertTrue(letter["blurb"].startswith(letter["picks"][0]["title"]))
+

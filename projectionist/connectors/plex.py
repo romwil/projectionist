@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import sqlite3
 import time
@@ -9,7 +10,7 @@ import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Sequence
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from projectionist.connectors.http import (
     merge_plex_provider_ids,
@@ -54,6 +55,19 @@ def plex_rating_to_stars(plex_rating: Optional[float | int]) -> Optional[float]:
     if rating <= 0:
         return None
     return normalize_stars(rating / 2.0)
+
+
+def runtime_minutes_from_ms(duration_ms: Optional[int]) -> Optional[int]:
+    """Round millisecond duration to the nearest minute (half-up, matching JS Math.round)."""
+    if duration_ms is None:
+        return None
+    try:
+        ms = int(duration_ms)
+    except (TypeError, ValueError):
+        return None
+    if ms <= 0:
+        return None
+    return max(1, (ms + 30_000) // 60_000)
 
 
 def plex_watch_url(machine_id: str, rating_key: str) -> str:
@@ -172,6 +186,164 @@ class PlexEpisode:
     aired_at: str = ""
     user_rating_stars: Optional[float] = None
     summary: str = ""
+    thumb: str = ""
+    markers: Optional[Dict[str, Optional[Dict[str, int]]]] = None
+    season_rating_key: str = ""
+
+
+_MARKER_TYPES = ("intro", "credits")
+
+
+def empty_markers() -> Dict[str, Optional[Dict[str, int]]]:
+    """Return a fresh empty marker map with stable ``intro`` and ``credits`` keys."""
+    return {"intro": None, "credits": None}
+
+
+def _marker_span(start_raw: Any, end_raw: Any) -> Optional[Dict[str, int]]:
+    start = optional_int(start_raw)
+    end = optional_int(end_raw)
+    if start is None or end is None or start < 0 or end <= start:
+        return None
+    return {"start_ms": int(start), "end_ms": int(end)}
+
+
+def _is_final_flag(raw: Any) -> bool:
+    if isinstance(raw, bool):
+        return raw
+    return str(raw or "").strip().lower() in {"1", "true", "yes"}
+
+
+def _record_marker(
+    target: Dict[str, Optional[Dict[str, int]]],
+    kind_raw: Any,
+    start_raw: Any,
+    end_raw: Any,
+    *,
+    is_final: bool = False,
+    final_flags: Optional[Dict[str, bool]] = None,
+) -> None:
+    kind = str(kind_raw or "").strip().lower()
+    if kind not in _MARKER_TYPES:
+        return
+    span = _marker_span(start_raw, end_raw)
+    if span is None:
+        return
+    existing = target[kind]
+    existing_final = bool(final_flags.get(kind)) if final_flags is not None else False
+    if kind == "credits" and final_flags is not None:
+        if is_final and not existing_final:
+            target[kind] = span
+            final_flags[kind] = True
+            return
+        if existing_final and not is_final:
+            return
+    if existing is None or span["start_ms"] < existing["start_ms"]:
+        target[kind] = span
+        if final_flags is not None:
+            final_flags[kind] = is_final
+
+
+def _extract_marker_list(
+    target: Dict[str, Optional[Dict[str, int]]],
+    items: Sequence[Any],
+) -> None:
+    final_flags: Dict[str, bool] = {}
+    for item in items:
+        if isinstance(item, Mapping):
+            _record_marker(
+                target,
+                item.get("type"),
+                item.get("startTimeOffset")
+                if item.get("startTimeOffset") is not None
+                else item.get("start_ms"),
+                item.get("endTimeOffset")
+                if item.get("endTimeOffset") is not None
+                else item.get("end_ms"),
+                is_final=_is_final_flag(item.get("final")),
+                final_flags=final_flags,
+            )
+        elif hasattr(item, "attrib"):
+            attrib = getattr(item, "attrib", {}) or {}
+            _record_marker(
+                target,
+                attrib.get("type"),
+                attrib.get("startTimeOffset"),
+                attrib.get("endTimeOffset"),
+                is_final=_is_final_flag(attrib.get("final")),
+                final_flags=final_flags,
+            )
+
+
+def parse_plex_markers(source: Any) -> Dict[str, Optional[Dict[str, int]]]:
+    """Extract normalized ``intro`` and ``credits`` markers from Plex XML or JSON.
+
+    Accepts a Plex XML ``Element`` (``<Video>``, ``<MediaContainer>``, or ``<Marker>``),
+    a Plex JSON dict (``{"Marker": [...]}`` or ``{"MediaContainer": {"Metadata": [...]}}``),
+    a normalized ``{"intro": ..., "credits": ...}`` dict, or a list of marker dicts.
+    """
+    result = empty_markers()
+    if source is None:
+        return result
+
+    if hasattr(source, "findall") and hasattr(source, "attrib") and not isinstance(source, Mapping):
+        tag = str(getattr(source, "tag", "") or "")
+        elements = [source] if tag == "Marker" else list(source.findall(".//Marker"))
+        _extract_marker_list(result, elements)
+        return result
+
+    if isinstance(source, Mapping):
+        for kind in _MARKER_TYPES:
+            span = source.get(kind)
+            if isinstance(span, Mapping):
+                _record_marker(
+                    result,
+                    kind,
+                    span.get("start_ms")
+                    if span.get("start_ms") is not None
+                    else span.get("startTimeOffset"),
+                    span.get("end_ms")
+                    if span.get("end_ms") is not None
+                    else span.get("endTimeOffset"),
+                )
+        for list_key in ("Marker", "markers"):
+            raw_list = source.get(list_key)
+            if isinstance(raw_list, (list, tuple)):
+                _extract_marker_list(result, raw_list)
+        container = source.get("MediaContainer")
+        if isinstance(container, Mapping):
+            metadata = container.get("Metadata")
+            if isinstance(metadata, (list, tuple)):
+                for entry in metadata:
+                    if isinstance(entry, Mapping) and isinstance(entry.get("Marker"), (list, tuple)):
+                        _extract_marker_list(result, entry["Marker"])
+            elif isinstance(container.get("Marker"), (list, tuple)):
+                _extract_marker_list(result, container["Marker"])
+        return result
+
+    if isinstance(source, (list, tuple)):
+        _extract_marker_list(result, source)
+        return result
+
+    return result
+
+
+def serialize_markers_json(markers: Any) -> str:
+    """Serialize normalized markers to compact JSON for SQLite caching."""
+    return json.dumps(parse_plex_markers(markers), sort_keys=True, separators=(",", ":"))
+
+
+def parse_markers_json(raw: Any) -> Dict[str, Optional[Dict[str, int]]]:
+    """Decode cached ``markers_json`` (or a mapping) into normalized markers."""
+    if isinstance(raw, Mapping):
+        return parse_plex_markers(raw)
+    text = str(raw or "").strip()
+    if not text:
+        return empty_markers()
+    try:
+        parsed = json.loads(text)
+    except (TypeError, ValueError):
+        return empty_markers()
+    return parse_plex_markers(parsed)
 
 
 @dataclass
@@ -219,6 +391,86 @@ class PlexActiveSession:
     state: str = ""
 
 
+def classify_plex_subtitle_source(
+    *,
+    source: str = "",
+    provider_title: str = "",
+    key: str = "",
+    display_title: str = "",
+    title: str = "",
+    external: bool = False,
+    searchable: bool = False,
+    has_index: bool = False,
+    cached: bool = False,
+) -> str:
+    """Classify where a Plex subtitle stream came from.
+
+    Returns one of ``embedded``, ``sidecar``, ``opensubtitles``, or ``plex``.
+    """
+    from projectionist.library.subtitle_cache import normalize_subtitle_source
+
+    explicit = str(source or "").strip()
+    if explicit:
+        return normalize_subtitle_source(explicit, default="plex")
+    if cached:
+        return "opensubtitles"
+    provider = str(provider_title or "").strip().lower()
+    stream_key = str(key or "").strip().lower()
+    desc = f"{display_title} {title}".lower()
+    if "opensubtitles" in provider or "opensubtitles" in stream_key:
+        return "opensubtitles"
+    if searchable:
+        return "plex"
+    if provider:
+        if provider in {"local media assets", "local", "sidecar"}:
+            return "sidecar"
+        return "plex"
+    if stream_key.startswith(("provider://", "com.plexapp.agents.", "plex://")):
+        if "localmedia" in stream_key:
+            return "sidecar"
+        return "plex"
+    if external:
+        return "sidecar"
+    if has_index:
+        return "embedded"
+    if stream_key:
+        if "external" in desc:
+            return "sidecar"
+        return "plex"
+    return "embedded"
+
+
+@dataclass
+class PlexAudioStream:
+    """An audio track attached to a Plex movie/episode (streamType=2)."""
+
+    id: str
+    part_id: str = ""
+    language: str = ""
+    language_code: str = ""
+    channels: int = 0
+    channel_layout: str = ""
+    codec: str = ""
+    title: str = ""
+    display_title: str = ""
+    default: bool = False
+    selected: bool = False
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "language": self.language,
+            "language_code": self.language_code,
+            "channels": int(self.channels or 0),
+            "channel_layout": self.channel_layout,
+            "codec": self.codec,
+            "title": self.title,
+            "display_title": self.display_title,
+            "default": bool(self.default),
+            "selected": bool(self.selected),
+        }
+
+
 @dataclass
 class PlexSubtitleStream:
     """A subtitle track attached to a Plex movie/episode (streamType=3)."""
@@ -237,8 +489,27 @@ class PlexSubtitleStream:
     external: bool = False
     # True when this row came from Plex on-demand subtitle search (not yet attached).
     searchable: bool = False
+    provider_title: str = ""
+    has_index: bool = False
+    source: str = ""
+    hash_match: bool = False
+    fps_adjusted: Optional[float] = None
+
+    def resolved_source(self) -> str:
+        return classify_plex_subtitle_source(
+            source=self.source,
+            provider_title=self.provider_title,
+            key=self.key,
+            display_title=self.display_title,
+            title=self.title,
+            external=self.external,
+            searchable=self.searchable,
+            has_index=self.has_index,
+        )
 
     def to_dict(self) -> dict:
+        from projectionist.library.subtitle_cache import normalize_fps_adjusted
+
         return {
             "id": self.id,
             "language": self.language,
@@ -253,6 +524,9 @@ class PlexSubtitleStream:
             "default": self.default,
             "external": self.external,
             "searchable": self.searchable,
+            "source": self.resolved_source(),
+            "hash_match": bool(self.hash_match),
+            "fps_adjusted": normalize_fps_adjusted(self.fps_adjusted),
             "label": self._label(),
         }
 
@@ -719,7 +993,7 @@ class PlexClient:
         )
 
     def get_metadata(self, rating_key: str) -> PlexLibraryItem:
-        root = self._request_xml(f"/library/metadata/{rating_key}?includeGuids=1")
+        root = self._request_xml(f"/library/metadata/{rating_key}?includeGuids=1&includeMarkers=1")
         # Elements with no children are falsy — never chain ``find() or find()``.
         video = root.find(".//Video")
         if video is None:
@@ -756,14 +1030,14 @@ class PlexClient:
         key = str(show_rating_key or "").strip()
         if not key:
             raise ValueError("show_rating_key is required")
-        root = self._request_xml(f"/library/metadata/{key}/allLeaves")
+        root = self._request_xml(f"/library/metadata/{key}/allLeaves?includeMarkers=1")
         return self._parse_episode_elements(self._container_children(root, "Video"))
 
     def season_episodes(self, season_rating_key: str) -> List[PlexEpisode]:
         key = str(season_rating_key or "").strip()
         if not key:
             raise ValueError("season_rating_key is required")
-        root = self._request_xml(f"/library/metadata/{key}/children")
+        root = self._request_xml(f"/library/metadata/{key}/children?includeMarkers=1")
         return self._parse_episode_elements(self._container_children(root, "Video"))
 
     def server_identity(self) -> tuple[str, str]:
@@ -1065,7 +1339,7 @@ class PlexClient:
         episodes: List[PlexEpisode] = []
         for element in elements:
             duration_ms = optional_int(element.attrib.get("duration"))
-            runtime_minutes = int(duration_ms / 60000) if duration_ms else None
+            runtime_minutes = runtime_minutes_from_ms(duration_ms)
             file_size = 0
             for part in element.findall(".//Part"):
                 file_size += int(part.attrib.get("size") or 0)
@@ -1088,6 +1362,9 @@ class PlexClient:
                         optional_int(element.attrib.get("userRating"))
                     ),
                     summary=str(element.attrib.get("summary") or ""),
+                    thumb=str(element.attrib.get("thumb") or ""),
+                    markers=parse_plex_markers(element),
+                    season_rating_key=str(element.attrib.get("parentRatingKey") or "").strip(),
                 )
             )
         return episodes
@@ -1302,24 +1579,200 @@ class PlexClient:
             raise ValueError("section_key is required")
         self._request_empty(f"/library/sections/{urllib.parse.quote(key)}/refresh", method="GET")
 
+    def playback_metadata(self, rating_key: str) -> Dict[str, Any]:
+        """Video stream, markers, thumb path, active part id, indexes, and audio streams."""
+        key = str(rating_key or "").strip()
+        if not key:
+            return {
+                "video": {},
+                "markers": empty_markers(),
+                "thumb": "",
+                "part_id": "",
+                "indexes": "",
+                "audio_tracks": [],
+            }
+        root = self._request_xml(
+            f"/library/metadata/{urllib.parse.quote(key)}?includeMarkers=1"
+        )
+        element = root.find(".//Video")
+        if element is None:
+            return {
+                "video": {},
+                "markers": empty_markers(),
+                "thumb": "",
+                "part_id": "",
+                "indexes": "",
+                "audio_tracks": [],
+            }
+        video: Dict[str, Any] = {}
+        info = title_streams_from_element(element) or {}
+        for stream in info.get("streams") or []:
+            if str(stream.get("codec_type") or "") == "video":
+                video = dict(stream)
+                break
+        active_part = self._active_part_from_video(element)
+        part_id, audio_streams = self._audio_streams_from_video(element)
+        if not part_id and active_part is not None:
+            part_id = str(active_part.attrib.get("id") or "").strip()
+        indexes = (
+            str(active_part.attrib.get("indexes") or "").strip().lower()
+            if active_part is not None
+            else ""
+        )
+        return {
+            "video": video,
+            "markers": parse_plex_markers(element),
+            "thumb": str(element.attrib.get("thumb") or "").strip(),
+            "part_id": part_id,
+            "indexes": indexes,
+            "audio_tracks": [track.to_dict() for track in audio_streams],
+        }
+
+    def part_index_info(self, rating_key: str) -> Optional[Dict[str, str]]:
+        """Return primary part id and Plex ``indexes`` attribute (e.g. ``sd``) for a title."""
+        key = str(rating_key or "").strip()
+        if not key:
+            return None
+        root = self._request_xml(f"/library/metadata/{urllib.parse.quote(key)}")
+        video_el = root.find(".//Video")
+        part_el = (
+            self._active_part_from_video(video_el)
+            if video_el is not None
+            else root.find(".//Part")
+        )
+        if part_el is None:
+            return None
+        part_id = str(part_el.attrib.get("id") or "").strip()
+        if not part_id or not part_id.isdigit():
+            return None
+        return {
+            "part_id": part_id,
+            "indexes": str(part_el.attrib.get("indexes") or "").strip().lower(),
+        }
+
+    def fetch_part_bif(self, part_id: str) -> Optional[bytes]:
+        """Download Plex's SD BIF preview thumbnail archive for a media part, or ``None``."""
+        pid = str(part_id or "").strip()
+        if not pid or not pid.isdigit():
+            return None
+        url = (
+            f"{self.base_url}/library/parts/{pid}/indexes/sd"
+            f"?X-Plex-Token={urllib.parse.quote(self.token)}"
+        )
+        request = urllib.request.Request(url, method="GET")
+        try:
+            with urllib.request.urlopen(request, timeout=min(int(self.timeout or 30), 20)) as response:
+                if int(getattr(response, "status", 200) or 200) != 200:
+                    return None
+                data = response.read()
+                return data if data else None
+        except urllib.error.HTTPError as error:
+            if error.code in (400, 404, 410):
+                return None
+            raise
+
+    def get_markers(self, rating_key: str) -> Dict[str, Optional[Dict[str, int]]]:
+        """Return normalized intro/credits markers for one rating key."""
+        return dict(self.playback_metadata(rating_key).get("markers") or empty_markers())
+
     def video_stream(self, rating_key: str) -> Dict[str, Any]:
         """The video stream Plex already stored for one movie or episode.
 
         Used to decide how long a library transcode start may wait. An empty
         dict means the start uses the ordinary timeout.
         """
+        return dict(self.playback_metadata(rating_key).get("video") or {})
+
+    def playback_media_info(self, rating_key: str) -> Dict[str, Any]:
+        """Video facts, active part id, and audio streams from one metadata fetch."""
+        return self.playback_metadata(rating_key)
+
+    def list_audio_streams(self, rating_key: str) -> List[PlexAudioStream]:
+        """Return audio streams attached to the active media part (streamType=2)."""
         key = str(rating_key or "").strip()
         if not key:
-            return {}
+            raise ValueError("rating_key is required")
         root = self._request_xml(f"/library/metadata/{urllib.parse.quote(key)}")
         element = root.find(".//Video")
         if element is None:
-            return {}
-        info = title_streams_from_element(element) or {}
-        for stream in info.get("streams") or []:
-            if str(stream.get("codec_type") or "") == "video":
-                return dict(stream)
-        return {}
+            return []
+        _part_id, streams = self._audio_streams_from_video(element)
+        return streams
+
+    def set_part_audio_stream(self, part_id: str, audio_stream_id: str) -> None:
+        """Ask Plex to select ``audio_stream_id`` on ``part_id``."""
+        pid = str(part_id or "").strip()
+        sid = str(audio_stream_id or "").strip()
+        if not pid or not sid:
+            raise ValueError("part_id and audio_stream_id are required")
+        query = urllib.parse.urlencode({"audioStreamID": sid, "allParts": "1"})
+        self._request_empty(
+            f"/library/parts/{urllib.parse.quote(pid, safe='')}?{query}",
+            method="PUT",
+        )
+
+    @staticmethod
+    def _active_part_from_video(element):
+        media = element.find("Media")
+        if media is None:
+            medias = element.findall(".//Media")
+            media = medias[0] if medias else None
+        if media is None:
+            return element.find(".//Part")
+        parts = media.findall("Part") or media.findall(".//Part")
+        if not parts:
+            return None
+        for candidate in parts:
+            if any(str(s.attrib.get("streamType") or "") == "2" for s in candidate.findall("Stream")):
+                return candidate
+        return parts[0]
+
+    @classmethod
+    def _audio_streams_from_video(cls, element) -> Tuple[str, List[PlexAudioStream]]:
+        active_part = cls._active_part_from_video(element)
+        if active_part is None:
+            return "", []
+        part_id = str(active_part.attrib.get("id") or "").strip()
+        streams: List[PlexAudioStream] = []
+        for stream_el in active_part.findall("Stream"):
+            if str(stream_el.attrib.get("streamType") or "") != "2":
+                continue
+            parsed = cls._parse_audio_stream(stream_el, part_id=part_id)
+            if parsed is not None:
+                streams.append(parsed)
+        return part_id, streams
+
+    @staticmethod
+    def _parse_audio_stream(element, *, part_id: str = "") -> Optional[PlexAudioStream]:
+        stream_id = str(element.attrib.get("id") or "").strip()
+        if not stream_id:
+            return None
+        lang_code = (
+            str(element.attrib.get("languageCode") or element.attrib.get("languageTag") or "")
+            .strip()
+            .lower()
+        )
+        language = str(element.attrib.get("language") or lang_code or "").strip()
+        channels = _plex_int(element.attrib.get("channels") or element.attrib.get("audioChannels"))
+        layout = str(element.attrib.get("audioChannelLayout") or "").strip()
+        codec = str(element.attrib.get("codec") or "").strip().lower()
+        title = str(element.attrib.get("title") or "").strip()
+        display_title = str(element.attrib.get("displayTitle") or "").strip()
+        default = str(element.attrib.get("default") or "0") in {"1", "true", "True"}
+        selected = str(element.attrib.get("selected") or "0") in {"1", "true", "True"}
+        return PlexAudioStream(
+            id=stream_id,
+            part_id=part_id,
+            language=language,
+            language_code=lang_code,
+            channels=channels,
+            channel_layout=layout,
+            codec=codec,
+            title=title,
+            display_title=display_title,
+            default=default,
+            selected=selected,
+        )
 
     def list_subtitle_streams(self, rating_key: str) -> List[PlexSubtitleStream]:
         """Return subtitle streams already attached to a movie/episode (streamType=3)."""
@@ -1411,12 +1864,40 @@ class PlexClient:
             .lower()
         )
         language = str(element.attrib.get("language") or lang_code or "").strip()
+        from projectionist.library.subtitle_cache import normalize_fps_adjusted
+
+        title = str(element.attrib.get("title") or "").strip()
+        display_title = str(
+            element.attrib.get("displayTitle") or element.attrib.get("extendedDisplayTitle") or ""
+        ).strip()
+        external = str(element.attrib.get("external") or "0") in {"1", "true", "True"}
+        provider_title = str(
+            element.attrib.get("providerTitle") or element.attrib.get("provider") or ""
+        ).strip()
+        has_index = str(element.attrib.get("index") or "").strip() != ""
+        hash_flag = any(
+            str(element.attrib.get(attr) or "0") in {"1", "true", "True"}
+            for attr in ("hashMatch", "moviehashMatch", "hash_match", "moviehash_match")
+        ) or str(element.attrib.get("matchType") or "").strip().lower() == "hash"
+        fps_adjusted = normalize_fps_adjusted(
+            element.attrib.get("fpsAdjusted") or element.attrib.get("fps_adjusted")
+        )
+        source = classify_plex_subtitle_source(
+            source=str(element.attrib.get("source") or "").strip(),
+            provider_title=provider_title,
+            key=key,
+            display_title=display_title,
+            title=title,
+            external=external,
+            searchable=searchable,
+            has_index=has_index,
+        )
         return PlexSubtitleStream(
             id=stream_id or key,
             language=language,
             language_code=lang_code,
-            title=str(element.attrib.get("title") or "").strip(),
-            display_title=str(element.attrib.get("displayTitle") or "").strip(),
+            title=title,
+            display_title=display_title,
             format=str(element.attrib.get("format") or element.attrib.get("codec") or "")
             .strip()
             .lower(),
@@ -1426,8 +1907,13 @@ class PlexClient:
             in {"1", "true", "True"},
             selected=str(element.attrib.get("selected") or "0") in {"1", "true", "True"},
             default=str(element.attrib.get("default") or "0") in {"1", "true", "True"},
-            external=str(element.attrib.get("external") or "0") in {"1", "true", "True"},
+            external=external,
             searchable=searchable,
+            provider_title=provider_title,
+            has_index=has_index,
+            source=source,
+            hash_match=hash_flag,
+            fps_adjusted=fps_adjusted,
         )
 
     def _request_empty(self, path: str, *, method: str = "GET") -> None:
