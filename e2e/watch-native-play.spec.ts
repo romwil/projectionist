@@ -10,6 +10,7 @@ import { mockCuratorApis, resetMockCertifications } from "./fixtures/api-mocks";
  *  - the end of the chain shows the server's honest sentence
  *  - media this player can't parse or decode goes back to the session (/failed), which moves down its chain
  *  - a resume starts at the resume point inside its own playlist, never at the live edge
+ *  - no picture though the server is ready: rebuild once, then /failed, then say what to do
  *  - a paused native session says it is still here, so the server keeps it
  * With the capability absent, the existing Watch specs cover today's paths.
  */
@@ -291,6 +292,30 @@ test.describe("Watch → Native Play session", () => {
     expect(Number(calls.failed[0].position_ms)).toBeGreaterThanOrEqual(0);
     // The player reloads the same master (new version) and stays in the one session.
     await expect.poll(() => calls.master, { timeout: 15_000 }).toBeGreaterThan(1);
+    expect(calls.opens.length).toBe(1);
+    expect(calls.libraryStarts).toBe(0);
+  });
+
+  test("a ready session with no picture is rebuilt, then moved on, then explained", async ({ page }) => {
+    test.setTimeout(90_000);
+    // Segments arrive but never become a picture, and nothing raises an error.
+    const calls = await stubNative(page);
+    const logged: any[] = [];
+    await page.route("**/api/playback/events", async (route) => {
+      logged.push(...(route.request().postDataJSON()?.events ?? []));
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
+    });
+    await openWatch(page);
+    await expect.poll(() => calls.master).toBe(1);
+    // Rebuild: the same master again, before the session is asked for anything else.
+    await expect.poll(() => calls.master, { timeout: 25_000 }).toBe(2);
+    expect(calls.failed).toEqual([]);
+    await expect.poll(() => calls.failed.length, { timeout: 25_000 }).toBe(1);
+    expect(calls.failed[0].reason).toBe("no_picture");
+    await expect(page.getByText(/open it again, then press Play/)).toBeVisible({ timeout: 25_000 });
+    await expect
+      .poll(() => logged.filter((e) => e.detail?.reason === "no_picture").map((e) => e.detail.step), { timeout: 20_000 })
+      .toEqual(["rebuild", "next_method", "give_up"]);
     expect(calls.opens.length).toBe(1);
     expect(calls.libraryStarts).toBe(0);
   });

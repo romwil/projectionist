@@ -29,6 +29,7 @@ import {
   failNativePlayback,
 } from "../../api/client";
 import { nativeSessionForPlayer, openSession } from "../../lib/playbackSession";
+import { createNoPictureRecovery, describeMediaElement, noPictureMessage } from "../../lib/noPictureRecovery";
 import { offersCopy } from "../../lib/prepareForScreen";
 import {
   chooseWebPlayback,
@@ -456,6 +457,11 @@ export default function LibraryPlayer({
   const [waitTick, setWaitTick] = useState(0);
   const [prerollLead, setPrerollLead] = useState(false);
   const [choicesHeld, setChoicesHeld] = useState(false);
+  // What to do about a video that never started; shown with the warm-up choices.
+  const [startTrouble, setStartTrouble] = useState("");
+  const noPictureRecoveryRef = useRef(createNoPictureRecovery());
+  const recoverNoPictureRef = useRef<() => void>(() => {});
+  const noPictureStepAtRef = useRef(0);
   const centerTimerRef = useRef<any>(null);
   const osdOpenRef = useRef(true);
 
@@ -491,6 +497,8 @@ export default function LibraryPlayer({
     setWaitSince(0);
     setPrerollLead(false);
     setChoicesHeld(false);
+    setStartTrouble("");
+    noPictureRecoveryRef.current.reset();
     setSession(null);
     setSeekEpoch(0);
     setPictureHold(false);
@@ -1102,9 +1110,12 @@ export default function LibraryPlayer({
       if (engineFallbackRef.current || pictureHoldRef.current) return;
       const current = sessionRef.current;
       if (!current?.engine || !current.session_id) return;
-      // Native Play fails over inside the session; the player never leaves it.
-      if (current.native) return;
       if (!decision?.fallback || !decision.reason) return;
+      if (current.native) {
+        // Native Play stays in its session: the player recovers inside it.
+        recoverNoPictureRef.current();
+        return;
+      }
       engineFallbackRef.current = true;
       void noteTryFrame(false);
       // Record why, on the engine session, before the engine is stopped.
@@ -1250,6 +1261,87 @@ export default function LibraryPlayer({
   ]);
 
   const nativeFailingRef = useRef(false);
+
+  // The next look measures quiet time from here, not from before the reload.
+  const restartEngineClock = useCallback((ready: boolean) => {
+    const now = Date.now();
+    engineCreatedAtRef.current = now;
+    engineReadyAtRef.current = ready ? now : 0;
+    engineProgressRef.current = { bytes: 0, buffered: 0, playhead: -1, changedAt: now };
+  }, []);
+
+  /** "Try again" on the warm-up screen: a stuck session is rebuilt where it was. */
+  const tryAgain = () => {
+    const current = sessionRef.current;
+    if (!current?.native || (current.state !== "ready" && current.state !== "playing")) {
+      void begin({ startOver: true });
+      return;
+    }
+    noPictureRecoveryRef.current.reset();
+    noPictureStepAtRef.current = Date.now();
+    setStartTrouble("");
+    setChoicesHeld(false);
+    setWaitSince(Date.now());
+    restartEngineClock(true);
+    setSeekEpoch((epoch) => epoch + 1);
+  };
+
+  /** Ready on the server, no picture here, and nothing moving: see lib/noPictureRecovery. */
+  recoverNoPictureRef.current = () => {
+    const current = sessionRef.current;
+    if (!current?.native || !current.session_id || nativeFailingRef.current) return;
+    // The server's own watchdog covers a session that isn't ready.
+    if (current.state === "preparing" || current.state === "starting") return;
+    // Taking the old source away raises an error event of its own.
+    if (Date.now() - noPictureStepAtRef.current < 3000) return;
+    if (document.hidden) {
+      // Browsers stop video in the background on purpose: start counting when it is back.
+      restartEngineClock(true);
+      return;
+    }
+    noPictureStepAtRef.current = Date.now();
+    const step = noPictureRecoveryRef.current.next(String(current.session_id));
+    if (!step) return;
+    noteLogError("no_picture", {
+      step,
+      ...describeMediaElement(videoRef.current, Number(hlsRef.current?.__bytesLoaded || 0)),
+    });
+    if (step === "rebuild") {
+      restartEngineClock(true);
+      setSeekEpoch((epoch) => epoch + 1);
+      return;
+    }
+    const giveUp = () => {
+      setStartTrouble(noPictureMessage(navigator));
+      setChoicesHeld(false);
+    };
+    if (step === "give_up") {
+      giveUp();
+      return;
+    }
+    nativeFailingRef.current = true;
+    const sessionId = String(current.session_id);
+    const at = Math.max(0, Number(current.view_offset_ms) || Number(current.start_offset_ms) || 0);
+    void failNativePlayback(sessionId, at, "no_picture")
+      .then((raw) => {
+        if (String(sessionRef.current?.session_id || "") !== sessionId) return;
+        const next: any = { ...sessionRef.current, ...(reshapeSession(raw) || raw), view_offset_ms: at };
+        seekTimelineOriginRef.current = Number(next.start_offset_ms) || 0;
+        sessionRef.current = next;
+        setSession(next);
+        restartEngineClock(next.state === "ready" || next.state === "playing");
+        setSeekEpoch((epoch) => epoch + 1);
+      })
+      .catch(() => {
+        // No other way to play it, or the server didn't answer.
+        if (String(sessionRef.current?.session_id || "") !== sessionId) return;
+        noPictureRecoveryRef.current.next(sessionId);
+        giveUp();
+      })
+      .finally(() => {
+        nativeFailingRef.current = false;
+      });
+  };
 
   const nativeHlsErrorRef = useRef<(data: any) => boolean>(() => false);
   /** Native Play: the session moves down its chain when this player can't play what it made. */
@@ -1683,6 +1775,8 @@ export default function LibraryPlayer({
       setError("");
       setPictureOn(false);
       setChoicesHeld(false);
+      setStartTrouble("");
+      noPictureRecoveryRef.current.reset();
       setWaitSince(Date.now());
       setEnded(false);
       setStatus("loading");
@@ -3857,7 +3951,10 @@ export default function LibraryPlayer({
           pendingUnmuteRef.current = Boolean(result?.unmuteOnTap && result?.playing);
         }}
         onTimeUpdate={(video) => {
-          if ((video.videoWidth || 0) > 0) setPictureOn(true);
+          if ((video.videoWidth || 0) > 0) {
+            setPictureOn(true);
+            setStartTrouble("");
+          }
           if (!preroll) noteLogFirstFrame(video);
           const holding = isHoldingResume(sessionRef.current?.session_id) || resumeOpenRef.current;
           if (!scrubbingRef.current && !pictureHoldRef.current && !holding) {
@@ -3970,12 +4067,12 @@ export default function LibraryPlayer({
             posterUrl={session?.poster_url || ""}
             backdropUrl={session?.backdrop_url || ""}
             step={session?.step || (session?.state === "preparing" ? "probing" : "")}
-            reason={session?.reason || ""}
+            reason={startTrouble || session?.reason || ""}
             elapsedMs={waitSince ? Date.now() - waitSince + waitTick * 0 : 0}
             hasPicture={pictureOn}
             choicesHeld={choicesHeld}
             onKeepWaiting={() => setChoicesHeld(true)}
-            onTryAgain={() => void begin({ startOver: true })}
+            onTryAgain={tryAgain}
             onBack={leaveWatch}
           />
         ) : null}

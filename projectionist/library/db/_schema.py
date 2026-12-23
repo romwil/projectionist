@@ -16,6 +16,7 @@ from typing import (
     Optional,
 )
 
+from ._connection_pool import ConnectionPool
 from ._shared import (
     ACTIVE_CONTEXT_CONFIG_KEY,
     ACTIVE_LENS_CONFIG_KEY,
@@ -41,12 +42,15 @@ class SchemaMigrationsMixin:
         # Dedicated writer thread — ambient mutators enqueue via run_write.
         # Schema bootstrap below still uses connect() on this thread only.
         self._write_serializer = WriteSerializer()
+        # Off while the schema is built: migrations change tables under open connections.
+        self._connection_pool: Optional[ConnectionPool] = None
         self._bootstrap_owner_ready = False
         try:
             self._init_schema()
         except Exception:
             self._write_serializer.shutdown(timeout=5.0)
             raise
+        self._connection_pool = ConnectionPool(self.path)
 
     def run_write(self, operation: Callable[[], T], *, label: str = "write") -> T:
         """Run a mutating callable on the dedicated writer thread.
@@ -81,6 +85,9 @@ class SchemaMigrationsMixin:
                 conn.execute("PRAGMA wal_checkpoint(PASSIVE)")
         except Exception as error:  # noqa: BLE001 — shutdown must not raise
             logger.warning("WAL PASSIVE checkpoint on close failed: %s", error)
+        pool = getattr(self, "_connection_pool", None)
+        if pool is not None:
+            pool.close()
 
     def _init_schema(self) -> None:
         from .migrations import run_migrations
