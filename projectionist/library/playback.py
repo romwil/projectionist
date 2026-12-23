@@ -237,6 +237,8 @@ class PlaybackSession:
     peak_probed: bool = False
     # Set by stop_playback: a progress report still on its way changes nothing.
     closed: bool = False
+    # Plex reports, one at a time, so the stop's is always the last.
+    report_lock: Any = field(default_factory=threading.RLock, repr=False, compare=False)
 
 
 def plex_transcode_id(session: "PlaybackSession") -> str:
@@ -2027,13 +2029,16 @@ def report_progress(
         session.view_offset_ms = max(0, int(time_ms or 0))
         if duration_ms:
             session.duration_ms = int(duration_ms)
-    send_plex_timeline(
-        session,
-        state=mapped,
-        time_ms=session.view_offset_ms,
-        duration_ms=int(session.duration_ms or duration_ms or 0),
-        fetch=fetch,
-    )
+    with session.report_lock:
+        if session.closed:
+            return {"ok": True, "throttled": True}
+        send_plex_timeline(
+            session,
+            state=mapped,
+            time_ms=session.view_offset_ms,
+            duration_ms=int(session.duration_ms or duration_ms or 0),
+            fetch=fetch,
+        )
     with _position_lock:
         if not session.closed:
             update_local_view_offset(
@@ -2061,13 +2066,14 @@ def stop_playback(
             session.view_offset_ms = max(0, int(time_ms))
         if duration_ms:
             session.duration_ms = int(duration_ms)
-    send_plex_timeline(
-        session,
-        state="stopped",
-        time_ms=int(session.view_offset_ms or 0),
-        duration_ms=int(session.duration_ms or 0),
-        fetch=fetch,
-    )
+    with session.report_lock:
+        send_plex_timeline(
+            session,
+            state="stopped",
+            time_ms=int(session.view_offset_ms or 0),
+            duration_ms=int(session.duration_ms or 0),
+            fetch=fetch,
+        )
     stop_plex_session(session, fetch=fetch)
     update_local_view_offset(
         db,

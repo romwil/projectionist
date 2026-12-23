@@ -29,9 +29,9 @@ class SessionStore:
     def __init__(self, db: Any) -> None:
         self._db = db
 
-    def save(self, session: PlaybackSession, *, reopen: bool = True) -> bool:
-        """Write the session. With ``reopen=False`` a stopped row stays as it is, and
-        the answer is False."""
+    def save(self, session: PlaybackSession, *, reopen: bool = False) -> bool:
+        """Write the session. A stopped row stays as it is, and the answer is False.
+        Only the runtime passes ``reopen``, when it starts a session's stream."""
         row = session.to_row()
         with self._db.connect() as conn:
             written = conn.execute(
@@ -57,6 +57,11 @@ class SessionStore:
             )
             conn.commit()
             return written.rowcount > 0
+
+    def is_stopped(self, session_id: str) -> bool:
+        with self._db.connect() as conn:
+            row = conn.execute("SELECT state FROM playback_sessions WHERE id = ?", (session_id,)).fetchone()
+        return row is not None and row[0] == "stopped"
 
     def load(self, session_id: str) -> PlaybackSession:
         with self._db.connect() as conn:

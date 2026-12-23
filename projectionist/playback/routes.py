@@ -20,6 +20,7 @@ import hmac
 import logging
 import re
 import threading
+import weakref
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -45,6 +46,7 @@ from projectionist.playback.session import (
     EndOfChain,
     PlanStep,
     PlaybackSession,
+    SessionEnded,
     SessionRuntime,
     new_session,
     playlist_segment_count,
@@ -121,6 +123,8 @@ class NativePlayService:
         self._lock = threading.RLock()
         # Saving a position: a progress report never writes after its session's stop.
         self._position_lock = threading.Lock()
+        # Plex reports by session id. An entry goes once nobody is reporting.
+        self._report_locks: weakref.WeakValueDictionary[str, Any] = weakref.WeakValueDictionary()
         if prewarmer is None:
             from projectionist.playback.prewarm import Prewarmer
 
@@ -496,8 +500,8 @@ class NativePlayService:
             self._ensure_live(session)
             try:
                 self.runtime.watch_backend(session)
-            except EndOfChain as error:
-                raise HTTPException(status_code=503, detail=error.message) from error
+            except (EndOfChain, SessionEnded) as error:
+                raise HTTPException(status_code=error.status_code, detail=error.message) from error
             self._write_captions(session)
             self.store.save(session)
         return self.body(session)
@@ -508,15 +512,15 @@ class NativePlayService:
             return
         try:
             self.runtime.respawn(session)
-        except EndOfChain as error:
-            raise HTTPException(status_code=503, detail=error.message) from error
+        except (EndOfChain, SessionEnded) as error:
+            raise HTTPException(status_code=error.status_code, detail=error.message) from error
         self._write_captions(session)
 
     def _restartable(self, action: Callable[[], Any], session: PlaybackSession) -> dict[str, Any]:
         try:
             action()
-        except EndOfChain as error:
-            raise HTTPException(status_code=503, detail=error.message) from error
+        except (EndOfChain, SessionEnded) as error:
+            raise HTTPException(status_code=error.status_code, detail=error.message) from error
         self._write_captions(session)
         self.runtime.touch(session)
         self.store.save(session)
@@ -574,7 +578,7 @@ class NativePlayService:
             session.state = state
         self.runtime.touch(session)
         with self._position_lock:
-            if not self.store.save(session, reopen=False):
+            if not self.store.save(session):
                 # The session is over; its stop had the last position.
                 return {"ok": True, "session_id": session.id, "plan": "", "reason": ""}
             backend = self.runtime.backend(session)
@@ -592,36 +596,43 @@ class NativePlayService:
     def _report_to_plex(self, session: PlaybackSession, state: str, time_ms: int, duration_ms: int) -> None:
         """Plex keeps watched state: a Plex run reports through its own session, others as the engine does."""
         try:
-            if state != "stopped" and self.store.load(session.id).state == "stopped":
-                return
-            backend = self.runtime.backend(session)
-            library = getattr(backend, "library", None)
-            if library is not None:
-                from projectionist.library.playback import report_progress
-
-                report_progress(self._db(), library, state=state, time_ms=time_ms, duration_ms=duration_ms)
-                return
-            from projectionist.engine.plex_report import report_engine_progress_to_plex
-
-            context = self._contexts.get(session.id)
-            reporter = context.reporter if context else SimpleNamespace(plex_reported_at=0.0)
-            reporter.rating_key = session.rating_key
-            reporter.user_id = session.user_id
-            reporter.library_fallback = False
-            report_engine_progress_to_plex(
-                reporter,
-                db=self._db(),
-                settings=self._settings(),
-                state=state,
-                time_ms=time_ms,
-                duration_ms=int(session.duration_ms or duration_ms or 0),
-            )
+            # One at a time for a session, so a report under way never lands after the stop's.
+            with self._lock:
+                lock = self._report_locks.setdefault(session.id, threading.RLock())
+            with lock:
+                if state != "stopped" and self.store.is_stopped(session.id):
+                    return
+                self._send_to_plex(session, state, time_ms, duration_ms)
         except Exception:  # noqa: BLE001 - Plex reporting never breaks playback
             logger.debug("native Plex timeline skipped", exc_info=True)
 
+    def _send_to_plex(self, session: PlaybackSession, state: str, time_ms: int, duration_ms: int) -> None:
+        backend = self.runtime.backend(session)
+        library = getattr(backend, "library", None)
+        if library is not None:
+            from projectionist.library.playback import report_progress
+
+            report_progress(self._db(), library, state=state, time_ms=time_ms, duration_ms=duration_ms)
+            return
+        from projectionist.engine.plex_report import report_engine_progress_to_plex
+
+        context = self._contexts.get(session.id)
+        reporter = context.reporter if context else SimpleNamespace(plex_reported_at=0.0)
+        reporter.rating_key = session.rating_key
+        reporter.user_id = session.user_id
+        reporter.library_fallback = False
+        report_engine_progress_to_plex(
+            reporter,
+            db=self._db(),
+            settings=self._settings(),
+            state=state,
+            time_ms=time_ms,
+            duration_ms=int(session.duration_ms or duration_ms or 0),
+        )
+
     def ping(self, session: PlaybackSession) -> dict[str, Any]:
         self.runtime.touch(session)
-        if not self.store.save(session, reopen=False):
+        if not self.store.save(session):
             return {"ok": True, "state": "stopped"}
         backend = self.runtime.backend(session)
         ping = getattr(backend, "ping", None)
@@ -795,8 +806,8 @@ class NativePlayService:
         while True:
             try:
                 self.runtime.watch_backend(session)
-            except EndOfChain as error:
-                raise HTTPException(status_code=503, detail=error.message) from error
+            except (EndOfChain, SessionEnded) as error:
+                raise HTTPException(status_code=error.status_code, detail=error.message) from error
             text = compose_media(session)
             if text is not None:
                 self.runtime.touch(session)

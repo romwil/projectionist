@@ -374,6 +374,70 @@ class SwitchOnTests(_Base):
                 self.assertEqual(saved.call_args.args[2], 92_000)
                 self.assertEqual([call.kwargs["state"] for call in to_plex.call_args_list], ["stopped"])
 
+    def test_no_request_that_was_under_way_starts_a_stopped_session_again(self) -> None:
+        # Each request loads the session, then the stop lands, then the request carries on.
+        for name in ("read", "master", "media", "seek", "quality", "audio", "failed"):
+            with self.subTest(name=name):
+                service = self.install_service()
+                opened = self.open_native().json()
+                sid, master = opened["session_id"], opened["master_url"]
+                if name != "read":
+                    self.made[-1].produce(4.0, 2, files=True)
+                backends = len(self.made)
+                context = service.context
+
+                def stop_lands_now(session, context=context, sid=sid, service=service):
+                    service.context = context
+                    self.client.post(f"/api/playback/sessions/{sid}/stop", json={"time_ms": 92_000})
+                    return context(session)
+
+                service.context = stop_lands_now
+                base = f"/api/playback/sessions/{sid}"
+                first, second, third = self.title_patches()
+                with first, second, third:
+                    late = {
+                        "read": lambda: self.client.get(base),
+                        "master": lambda: self.client.get(master),
+                        "media": lambda: self.client.get(master.replace("master.m3u8", f"e{opened['version']}/media.m3u8")),
+                        "seek": lambda: self.client.post(f"{base}/seek", json={"position_ms": 10_000}),
+                        "quality": lambda: self.client.post(f"{base}/quality", json={"quality": "480p", "offset_ms": 10_000}),
+                        "audio": lambda: self.client.post(f"{base}/audio", json={"audio_stream_id": "1"}),
+                        "failed": lambda: self.client.post(f"{base}/failed", json={"position_ms": 10_000, "reason": "media"}),
+                    }[name]()
+                self.assertIsNot(service.context, stop_lands_now, "the stop landed")
+                self.assertEqual(late.status_code, 404, late.text)
+                self.assertEqual(len(self.made), backends, "no new stream")
+                self.assertIsNone(service.runtime.backend(service.store.load(sid)))
+                stored = service.store.load(sid)
+                self.assertEqual((stored.state, stored.position_ms), ("stopped", 92_000))
+
+    def test_plex_hears_the_stop_last(self) -> None:
+        import threading
+
+        service = self.install_service()
+        sid = self.open_native().json()["session_id"]
+        session = service.store.load(sid)
+        sent: list[str] = []
+        sending, go_on = threading.Event(), threading.Event()
+
+        def to_plex(*_args, state, **_kwargs):
+            if state == "playing":
+                sending.set()
+                go_on.wait(5)
+            sent.append(state)
+
+        with patch("projectionist.engine.plex_report.report_engine_progress_to_plex", side_effect=to_plex):
+            playing = threading.Thread(target=service._report_to_plex, args=(session, "playing", 90_000, 0))
+            playing.start()
+            self.assertTrue(sending.wait(5))
+            stopping = threading.Thread(target=service._report_to_plex, args=(session, "stopped", 92_000, 0))
+            stopping.start()
+            stopping.join(0.2)
+            go_on.set()
+            playing.join(5)
+            stopping.join(5)
+        self.assertEqual(sent, ["playing", "stopped"])
+
     def _with_folder(self, service, session_id: str) -> Path:
         run = service.session_root(session_id) / "runs" / "file-001"
         run.mkdir(parents=True, exist_ok=True)

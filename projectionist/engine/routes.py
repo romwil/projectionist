@@ -574,20 +574,21 @@ _POSITION_LOCK = threading.Lock()
 
 def _report_to_plex(session: Any, *, state: str, time_ms: int, duration_ms: int) -> None:
     """Engine plays have no Plex session: send Plex the timeline so it keeps watch state."""
-    if session.closed and state != "stopped":
-        return
     from projectionist.engine.plex_report import report_engine_progress_to_plex
 
     try:
-        report_engine_progress_to_plex(
-            session,
-            db=_db(),
-            settings=_settings(),
-            state=state,
-            time_ms=time_ms,
-            # The title's real length: a remux in progress can report only what is encoded so far.
-            duration_ms=int(getattr(session, "duration_ms", 0) or duration_ms or 0),
-        )
+        with session.report_lock:
+            if session.closed and state != "stopped":
+                return
+            report_engine_progress_to_plex(
+                session,
+                db=_db(),
+                settings=_settings(),
+                state=state,
+                time_ms=time_ms,
+                # The title's real length: a remux in progress can report only what is encoded so far.
+                duration_ms=int(getattr(session, "duration_ms", 0) or duration_ms or 0),
+            )
     except Exception:  # noqa: BLE001 - Plex reporting must never break playback
         logger.debug("engine Plex timeline skipped", exc_info=True)
 
