@@ -1695,6 +1695,9 @@ def library_quick_pick_endpoint(
     item["overview"] = str(item.get("summary") or "")
     item["in_library"] = True
     item["content_rating"] = str(item.get("content_rating") or "")
+    from projectionist.library.cached_art import player_art
+
+    item = player_art(item, settings)
 
     explanation = named_bridge_for_item(
         db,
