@@ -250,7 +250,7 @@ class MemoryMixin:
 
     def delete_user_memory_note(self, note_id: str, *, user_id: str) -> bool:
         """Hard-delete one of the caller's notes (not archive)."""
-        with self.connect() as conn:
+        with self.connect(reuse=False) as conn:
             conn.execute("PRAGMA secure_delete=ON")
             cur = conn.execute(
                 "DELETE FROM user_memory_notes WHERE id = ? AND user_id = ?", (note_id, user_id)
@@ -415,7 +415,7 @@ class MemoryMixin:
         in the ledger so a backup restore re-applies it.
         """
         now = time.time()
-        with self.connect() as conn:
+        with self.connect(reuse=False) as conn:
             conn.execute("PRAGMA secure_delete=ON")
             conn.execute("BEGIN IMMEDIATE")
             if account and conn.execute("SELECT 1 FROM users WHERE id = ?", (user_id,)).fetchone() is None:
