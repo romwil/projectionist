@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+## [1.59.7] — 2026-12-23
+
+Projectionist stays quick while someone browses, and the web player helps itself when a film won't start.
+
+### Highlights
+
+- **No more freezes while browsing.** Opening Explore could hold up everything else for 10 to 30 seconds, for everyone in the household. Pages, playback and the Curator now keep answering.
+- **"Start over" no longer sticks on Starting.** A film could sit there for good when you started it over.
+- **A film that won't start tries again by itself.** If the browser takes the video but shows no picture, the player starts over, then tries another way of playing it, then tells you what to do.
+
+### Security
+
+- Play sessions and quick pick no longer send the server's Plex token to browsers. It was part of the poster address. If people you don't fully trust have signed in, replace your Plex token after updating.
+
+### Fixed
+
+- **Changes made at the same moment no longer undo each other.** A late progress save could bring back the stream that a seek, a quality change or another audio track had just replaced.
+- **Database connections are reused.** Every read opened a new connection, which is slow on Unraid's shared folders, and "Pick for me" needed about a thousand of them.
+- **Holiday defaults** are read before anything is written, so pages no longer wait behind the write queue.
+- **Try again** in the web player rebuilds the player in place on a Native Play session.
+- The playback log records what the browser reported when no picture arrived.
+
 ## [1.59.6] — 2026-12-22
 
 Films start at the right place and stop when you leave, and signing in is safer.
