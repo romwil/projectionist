@@ -30,6 +30,7 @@ from projectionist.web.health_summary import _arrivals_summary
 from projectionist.web.rate_limit import clear_rate_limits
 from projectionist.web.session_tokens import clear_session_secret_cache
 from tests.owner_claim_helpers import grant_owner_claim
+from tests.plex_sign_in import sign_in_plex_token
 
 
 def _library_new_payload() -> dict:
@@ -370,7 +371,7 @@ class PlexWebhookPathAuthAndAdminApiTests(unittest.TestCase):
             "projectionist.web.auth.fetch_plex_account",
             return_value={"id": plex_id, "title": title, "email": f"{title}@example.test"},
         ):
-            resp = self.client.post("/api/auth/plex", json={"auth_token": f"tok-{plex_id}"})
+            resp = sign_in_plex_token(self.client, f"tok-{plex_id}")
         self.assertEqual(resp.status_code, 200, resp.text)
 
     def test_path_token_auth_accepts_valid_and_rejects_wrong_or_empty(self) -> None:

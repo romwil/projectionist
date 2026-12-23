@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from projectionist.web.auth import SESSION_COOKIE_NAME, clear_pin_bindings
 from projectionist.web.rate_limit import clear_rate_limits
 from projectionist.web.session_tokens import clear_session_secret_cache, create_session_token
+from tests.plex_sign_in import sign_in_plex_token
 
 _STACK_ENV_KEYS = (
     "PLEX_URL",
@@ -182,7 +183,7 @@ class PurgeCandidatesDeleteApiTests(unittest.TestCase):
             "projectionist.web.auth.fetch_plex_account",
             return_value={"id": 10, "title": "Owner"},
         ):
-            self.client.post("/api/auth/plex", json={"auth_token": "owner-token"})
+            sign_in_plex_token(self.client, "owner-token")
 
         import projectionist.web.jobs as jobs
 

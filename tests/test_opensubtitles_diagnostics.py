@@ -22,6 +22,7 @@ from projectionist.web.rate_limit import clear_rate_limits
 from projectionist.web.session_tokens import clear_session_secret_cache
 from projectionist.web.setup import opensubtitles_diagnostics
 from tests.owner_claim_helpers import grant_owner_claim
+from tests.plex_sign_in import sign_in_plex_token
 
 KEY = "os-api-key-secret"
 PASSWORD = "hunter2-secret"
@@ -270,7 +271,7 @@ class DiagnosticsRouteTests(unittest.TestCase):
             "projectionist.web.auth.fetch_plex_account",
             return_value={"id": plex_id, "title": title, "email": f"{title}@example.com"},
         ):
-            resp = self.client.post("/api/auth/plex", json={"auth_token": f"token-{plex_id}"})
+            resp = sign_in_plex_token(self.client, f"token-{plex_id}")
         self.assertEqual(resp.status_code, 200, resp.text)
 
     def test_a_member_cannot_run_diagnostics(self) -> None:

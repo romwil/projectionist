@@ -16,6 +16,7 @@ from projectionist.web.auth import SESSION_COOKIE_NAME, clear_pin_bindings
 from projectionist.web.rate_limit import clear_rate_limits
 from projectionist.web.session_tokens import clear_session_secret_cache, create_session_token
 from tests.owner_claim_helpers import grant_owner_claim
+from tests.plex_sign_in import sign_in_plex_token
 
 
 # Env keys that load_merged_settings may inherit from a prior test's dotenv load
@@ -144,7 +145,7 @@ class LibraryItemsDeleteApiTests(unittest.TestCase):
             "projectionist.web.auth.fetch_plex_account",
             return_value={"id": 10, "title": "Owner"},
         ):
-            self.client.post("/api/auth/plex", json={"auth_token": "owner-token"})
+            sign_in_plex_token(self.client, "owner-token")
 
         import projectionist.web.jobs as jobs
 
@@ -173,7 +174,7 @@ class LibraryItemsDeleteApiTests(unittest.TestCase):
             "projectionist.web.auth.fetch_plex_account",
             return_value={"id": 10, "title": "Owner"},
         ):
-            self.client.post("/api/auth/plex", json={"auth_token": "owner-token"})
+            sign_in_plex_token(self.client, "owner-token")
 
         import projectionist.web.jobs as jobs
 
@@ -200,7 +201,7 @@ class LibraryItemsDeleteApiTests(unittest.TestCase):
             "projectionist.web.auth.fetch_plex_account",
             return_value={"id": 11, "title": "Owner"},
         ):
-            login = self.client.post("/api/auth/plex", json={"auth_token": "owner-token"})
+            login = sign_in_plex_token(self.client, "owner-token")
         self.assertEqual(login.status_code, 200)
         self._seed_item("rk-owner-ok", title="Owner Delete")
         resp = self.client.post(

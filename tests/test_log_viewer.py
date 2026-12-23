@@ -23,6 +23,7 @@ from projectionist.web.log_viewer import (
 )
 from projectionist.web.rate_limit import clear_rate_limits
 from projectionist.web.session_tokens import clear_session_secret_cache
+from tests.plex_sign_in import sign_in_plex_token
 
 
 class LogParseFilterTests(unittest.TestCase):
@@ -176,7 +177,7 @@ class AdminLogsApiTests(unittest.TestCase):
                 "email": f"{title}@example.com",
             },
         ):
-            resp = self.client.post("/api/auth/plex", json={"auth_token": f"token-{plex_id}"})
+            resp = sign_in_plex_token(self.client, f"token-{plex_id}")
         self.assertEqual(resp.status_code, 200, resp.text)
 
     def test_owner_can_read_logs(self) -> None:

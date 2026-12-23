@@ -222,7 +222,7 @@ Default install is **single-owner** — no login screen. Household, Live, and Na
 | `features.live_ota_enabled` | `false` | Live Antenna over-the-air tuners (HDHomeRun / Tvheadend) blended into `/live` (**Admin → Live → Antenna**) |
 | `features.native_play` | `false` | Unified Native Play HLS sessions across file, copy, and Plex backends with automatic failover |
 
-Auth methods are opt-in: **Sign in with Plex** (PIN), **local password** (owner registration), and/or **OIDC** (Authelia, Authentik, Keycloak, etc.). The login page shows whatever is configured (`auth_methods` from `GET /api/features`). Plex token paste remains an advanced fallback.
+Auth methods are opt-in: **Sign in with Plex** (PIN), **local password** (owner registration), and/or **OIDC** (Authelia, Authentik, Keycloak, etc.). The login page shows whatever is configured (`auth_methods` from `GET /api/features`).
 
 Details: [Wiki → Multi-User](docs/wiki/Multi-User.md) · [Wiki → Seerr](docs/wiki/Seerr.md) · [CONFIGURATION.md](docs/CONFIGURATION.md)
 

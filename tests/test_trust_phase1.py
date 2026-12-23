@@ -45,6 +45,7 @@ from projectionist.web.session_tokens import clear_session_secret_cache
 
 from tests.test_household_bridges import _insert_completion, _title
 from tests.test_phase2_trust_core import _HouseholdApp, _multi_user_settings, _tool_names
+from tests.plex_sign_in import sign_in_plex_token
 
 ACQUIRE_TOOLS = {"add_to_radarr", "add_to_sonarr"}
 
@@ -368,7 +369,7 @@ class OwnerClaimTests(unittest.TestCase):
             "projectionist.web.auth.fetch_plex_account",
             return_value={"id": plex_id, "title": f"P{plex_id}", "email": f"p{plex_id}@example.com"},
         ):
-            resp = client.post("/api/auth/plex", json={"auth_token": f"tok-{plex_id}"})
+            resp = sign_in_plex_token(client, f"tok-{plex_id}")
         clear_rate_limits()
         return resp
 
