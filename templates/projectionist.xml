@@ -22,7 +22,7 @@
   <Requires>Plex Media Server on your LAN. Optional: Radarr, Sonarr, Tautulli, Fanart.tv, and an LLM API key or Ollama on the Unraid host.</Requires>
   <Changes>
 ### 1.59.7
-Pages and playback no longer freeze while someone browses. The web player recovers by itself when a film shows no picture.
+Pages and playback no longer freeze while someone browses. Start over no longer sticks on Starting, and the web player recovers by itself when a film shows no picture. Plex tokens stay off members' browsers.
 
 ### 1.59.6
 Films start at the right place on Apple devices and stop when you leave. Pasted Plex token sign-in is gone. Read-only container with fewer privileges.
