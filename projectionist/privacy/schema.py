@@ -8,10 +8,13 @@ from __future__ import annotations
 
 import copy
 import re
-from typing import Any, Dict, Literal, Mapping, Optional
+from typing import Any, Callable, Dict, Literal, Mapping, Optional
 from urllib.parse import urlparse
 
 Audience = Literal["privacy", "member", "owner", "mcp_full"]
+
+# Decides, item by item, whether a public payload keeps ``rating_key``.
+KeepRatingKey = Callable[[Mapping[str, Any]], bool]
 
 TMDB_IMAGE_HOST = "image.tmdb.org"
 TMDB_IMAGE_PREFIX = f"https://{TMDB_IMAGE_HOST}/t/p/"
@@ -195,6 +198,7 @@ def _sanitize_mapping(
     *,
     audience: Audience,
     settings: Any,
+    keep_rating_key: Optional[KeepRatingKey] = None,
 ) -> Dict[str, Any]:
     public = _is_public_audience(audience)
     out: Dict[str, Any] = {}
@@ -214,10 +218,13 @@ def _sanitize_mapping(
 
     for key, value in payload.items():
         if public and key in _PUBLIC_DROP_KEYS:
-            continue
+            if not (key == "rating_key" and keep_rating_key is not None and keep_rating_key(payload)):
+                continue
         if key in ("poster_url", "backdrop_url"):
             continue
-        out[key] = _sanitize_value(value, audience=audience, settings=settings)
+        out[key] = _sanitize_value(
+            value, audience=audience, settings=settings, keep_rating_key=keep_rating_key
+        )
 
     images = public_image_urls(payload, settings)
     if "poster_url" in payload or images["poster_url"]:
@@ -250,13 +257,26 @@ def _sanitize_mapping(
     return out
 
 
-def _sanitize_value(value: Any, *, audience: Audience, settings: Any) -> Any:
+def _sanitize_value(
+    value: Any,
+    *,
+    audience: Audience,
+    settings: Any,
+    keep_rating_key: Optional[KeepRatingKey] = None,
+) -> Any:
+    def clean(item: Any) -> Any:
+        return _sanitize_value(
+            item, audience=audience, settings=settings, keep_rating_key=keep_rating_key
+        )
+
     if isinstance(value, Mapping):
-        return _sanitize_mapping(value, audience=audience, settings=settings)
+        return _sanitize_mapping(
+            value, audience=audience, settings=settings, keep_rating_key=keep_rating_key
+        )
     if isinstance(value, list):
-        return [_sanitize_value(item, audience=audience, settings=settings) for item in value]
+        return [clean(item) for item in value]
     if isinstance(value, tuple):
-        return tuple(_sanitize_value(item, audience=audience, settings=settings) for item in value)
+        return tuple(clean(item) for item in value)
     if isinstance(value, str) and "X-Plex-Token" in value:
         return strip_plex_token_from_url(value)
     return value
@@ -267,10 +287,17 @@ def sanitize(
     *,
     audience: Audience = "privacy",
     settings: Any = None,
+    keep_rating_key: Optional[KeepRatingKey] = None,
 ) -> Any:
-    """Return a deep-copied payload scrubbed for the given audience."""
+    """Return a deep-copied payload scrubbed for the given audience.
+
+    ``rating_key`` is dropped for public audiences unless ``keep_rating_key`` allows the
+    item. Only the library API passes it, for signed-in members; MCP and chat never do.
+    """
     if payload is None:
         return None
     # Work on a copy so callers keep originals.
     cloned = copy.deepcopy(payload)
-    return _sanitize_value(cloned, audience=audience, settings=settings)
+    return _sanitize_value(
+        cloned, audience=audience, settings=settings, keep_rating_key=keep_rating_key
+    )

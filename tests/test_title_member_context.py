@@ -265,7 +265,7 @@ class TestTitleMemberContext(unittest.TestCase):
         sanitized = sanitize_library_payload(dumped, settings=self.settings, user=self.alice)
         # Privacy keys stripped for members
         self.assertNotIn("file_size_bytes", sanitized)
-        self.assertNotIn("rating_key", sanitized)
+        self.assertEqual(sanitized["rating_key"], "rk-501")
         # Member-scoped fields preserved intact
         self.assertIn("curator", sanitized)
         self.assertEqual(sanitized["on_list"], True)

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Household members can play a title from its page and from Search. Title answers left out the ID that Play needs, so the web page said "Not in your library". Youth members get it only for titles within their limit, and episodes now carry their show's rating so the limit covers them too. Outside AI apps in privacy mode still never get it.
+
 ## [1.59.5] — 2026-12-22
 
 Household members can watch Live programmes, and anything else that plays through Plex.

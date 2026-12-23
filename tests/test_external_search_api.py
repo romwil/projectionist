@@ -182,8 +182,9 @@ class ExternalSearchApiTests(unittest.TestCase):
         self.assertEqual(body["returned"], 2)
         for item in body["items"]:
             # Public schema drops internal fields but keeps the acquisition flags
-            # a member card needs (in_library + already_queued).
-            self.assertNotIn("rating_key", item)
+            # a member card needs (in_library + already_queued). These cards carry
+            # no play ID for anyone; the title page has it.
+            self.assertFalse(item.get("rating_key"))
             self.assertNotIn("in_radarr", item)
             self.assertNotIn("in_sonarr", item)
             self.assertIn("in_library", item)

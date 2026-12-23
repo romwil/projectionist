@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Mapping
+from typing import Any, Callable, Dict, List, Mapping, Optional
 
 from projectionist.config_store import Settings
 from projectionist.privacy import sanitize
+from projectionist.youth.rating_gate import content_rating_allowed, youth_ceiling_for
 
 # Bound saved gap/recommend rails so a bad chat→save cannot blow up /library/:id.
 SAVED_LIBRARY_RAIL_LIMIT = 12
@@ -18,11 +19,27 @@ def library_audience(settings: Settings, user: Any) -> str:
     return "owner"
 
 
+def _rating_key_rule(settings: Settings, user: Any) -> Optional[Callable[[Mapping[str, Any]], bool]]:
+    """Which titles a household member gets the play ID (``rating_key``) for.
+
+    Every play route needs it. An adult member gets it for each title. A youth member
+    gets it only where the item itself carries a rating inside their limit, so an
+    unrated or blocked item never has one. Guests get none.
+    """
+    if getattr(user, "role", "") != "member":
+        return None
+    ceiling = youth_ceiling_for(user, settings)
+    if ceiling is None:
+        return lambda item: True
+    return lambda item: content_rating_allowed(item.get("content_rating"), max_rating=ceiling)
+
+
 def sanitize_library_payload(payload: Any, *, settings: Settings, user: Any) -> Any:
     return sanitize(
         payload,
         audience=library_audience(settings, user),  # type: ignore[arg-type]
         settings=settings,
+        keep_rating_key=_rating_key_rule(settings, user),
     )
 
 
