@@ -22,7 +22,7 @@ from projectionist.library.art_egress import (
     fetch_art,
     plan_art_fetch,
 )
-from projectionist.library.cached_art import ArtNotFound, load_cached_art, point_cached_art
+from projectionist.library.cached_art import ArtNotFound, load_cached_art, player_art, point_cached_art
 from projectionist.library.db import Database
 from projectionist.privacy.schema import public_image_urls, sanitize
 from projectionist.theater.poster_cache import reset_poster_caches_for_tests
@@ -121,6 +121,20 @@ class ArtPolicyTests(unittest.TestCase):
 
 
 class CachedArtUrlTests(unittest.TestCase):
+    def test_a_playing_episode_shows_its_series_art_without_the_token(self) -> None:
+        episode = {
+            "media_type": "episode",
+            "rating_key": "e1",
+            "show_rating_key": "s1",
+            "title": "Placeholder Episode",
+            "poster_url": f"{PLEX}/library/metadata/5/thumb/9?X-Plex-Token=LEAKED",
+        }
+        out = player_art(episode, _settings())
+        self.assertTrue(out["poster_url"].startswith("/api/library/art/show/s1?id_type=rating_key&kind=poster"))
+        self.assertEqual((out["backdrop_url"], out["title"]), ("", "Placeholder Episode"))
+        # Nothing to name the series by: no picture, and still no token.
+        self.assertEqual(player_art({**episode, "show_rating_key": ""}, _settings())["poster_url"], "")
+
     def test_plex_art_points_at_the_route_without_the_token(self) -> None:
         card = {
             "media_type": "movie",

@@ -329,7 +329,11 @@ def open_playback_session(
         return declined_engine_session(key)
     profile = _profile_from_body(payload.profile)
     try:
-        playable = resolve_playable_item(_db(), key, user_id=str(getattr(user, "id", "") or "") or None)
+        from projectionist.library.cached_art import player_art
+
+        playable = player_art(
+            resolve_playable_item(_db(), key, user_id=str(getattr(user, "id", "") or "") or None), _settings()
+        )
         assert_session_allowed(user, _settings(), playable)
     except YouthBlockedError as error:
         raise HTTPException(status_code=error.status_code, detail=error.message) from error
