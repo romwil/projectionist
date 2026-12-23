@@ -491,17 +491,16 @@ test.describe("Watch audio track switching", () => {
     await expect(page.getByTestId("library-player")).toBeVisible();
 
     // Advance the video playhead to 2:00 (120 s) to verify audio switch preserves position within 1 s.
-    // The player sets its clock when the session opens, so one early timeupdate can be lost.
-    // Repeat it, as a playing video does.
-    await expect(async () => {
-      await page.evaluate(() => {
-        const video = document.querySelector("video");
-        if (!video) return;
-        Object.defineProperty(video, "currentTime", { value: 120, configurable: true, writable: true });
-        video.dispatchEvent(new Event("timeupdate"));
-      });
-      await expect(page.getByTestId("library-osd-inner")).toContainText("2:00", { timeout: 250 });
-    }).toPass({ timeout: 10_000 });
+    // The player sets its clock when the session opens, so move the playhead only after that:
+    // the video gets its source from the session.
+    await page.waitForFunction(() => Boolean(document.querySelector("video")?.currentSrc));
+    await page.evaluate(() => {
+      const video = document.querySelector("video");
+      if (!video) return;
+      Object.defineProperty(video, "currentTime", { value: 120, configurable: true, writable: true });
+      video.dispatchEvent(new Event("timeupdate"));
+    });
+    await expect(page.getByTestId("library-osd-inner")).toContainText("2:00");
 
     await page.getByTestId("library-cc").click();
     await expect(page.getByTestId("library-cc-picker")).toBeVisible();
