@@ -236,6 +236,13 @@ def read_run_playlist(run: Run) -> Optional[str]:
         return None
 
 
+class SessionEnded(Exception):
+    """The session was stopped while this request was under way. It stays stopped."""
+
+    status_code = 404
+    message = "This playback session is over."
+
+
 class EndOfChain(Exception):
     """Every backend in the chain failed. The member sees an honest message."""
 
@@ -466,6 +473,8 @@ class SessionRuntime:
         reason: str,
         previous: Optional[PlanStep] = None,
     ) -> None:
+        if session.state != "stopped" and self.store.is_stopped(session.id):
+            raise SessionEnded()
         position = max(0, int(at_ms))
         while index < len(session.chain):
             step = session.chain[index]
@@ -501,7 +510,7 @@ class SessionRuntime:
         session.step_index = len(session.chain)
         session.error = END_OF_CHAIN_MESSAGE
         session.state = "stopped"
-        self.store.save(session)
+        self.store.save(session, reopen=True)
         self.emit(session, "error", path="", reason="end_of_chain", message=END_OF_CHAIN_MESSAGE)
         self.on_end_of_chain(session)
         raise EndOfChain()
@@ -525,4 +534,4 @@ class SessionRuntime:
             live.last_length_ms = -1
             live.last_growth_at = self.clock()
             self.store.record_pids(session.id, live.backend.pids())
-        self.store.save(session)
+        self.store.save(session, reopen=True)

@@ -865,13 +865,10 @@ export default function LibraryPlayer({
           // While waiting for a growing remux to reach the saved resume point (or
           // before the user chooses Resume vs Start over), video.currentTime is 0.
           // Do not overwrite the saved view_offset_ms on teardown.
-          if (!holding) {
-            await progressEnginePlayback(current.session_id, {
-              time_ms: timeMs,
-              duration_ms: reportedDurationMs,
-            });
-          }
-          await stopEnginePlayback(current.session_id);
+          await stopEnginePlayback(
+            current.session_id,
+            holding ? {} : { time_ms: timeMs, duration_ms: reportedDurationMs },
+          );
         } else {
           await stopLibraryPlayback(current.session_id, {
             time_ms: holding ? Number(current.view_offset_ms) || timeMs : timeMs,

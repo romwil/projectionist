@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Closing the tab, or leaving the player by Back to a page that has to load again, now stops the stream and saves your place. Before, the server could keep playing to nobody.
+
 ## [1.59.5] — 2026-12-22
 
 Household members can watch Live programmes, and anything else that plays through Plex.

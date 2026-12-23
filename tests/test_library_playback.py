@@ -722,6 +722,42 @@ class PlaybackStartMockTests(unittest.TestCase):
         )
         self.assertGreaterEqual(seen["timeout"], 90)
 
+    def test_a_progress_report_after_the_stop_changes_nothing(self) -> None:
+        from projectionist.library import playback
+
+        session = playback.PlaybackSession(
+            session_id="late-report-2", user_id="owner", rating_key="movie-1", token="t", plex_base="http://plex.test"
+        )
+        playback._put_session(session)
+        with patch.object(playback, "stop_plex_session"), patch.object(
+            playback, "send_plex_timeline"
+        ) as timeline, patch.object(playback, "update_local_view_offset") as saved:
+            loaded = playback.get_session("late-report-2", user_id="owner")
+            playback.stop_playback(self.db, session, time_ms=92_000)
+            report_progress(self.db, loaded, state="playing", time_ms=90_000, duration_ms=600_000)
+        with self.assertRaises(playback.PlaybackError):
+            playback.get_session("late-report-2", user_id="owner")
+        self.assertEqual([call.kwargs["state"] for call in timeline.call_args_list], ["stopped"])
+        self.assertEqual([call.args[2] for call in saved.call_args_list], [92_000])
+
+    def test_a_report_still_running_when_the_stop_lands_does_not_reopen_the_session(self) -> None:
+        from projectionist.library import playback
+
+        session = playback.PlaybackSession(
+            session_id="late-report-1", user_id="owner", rating_key="movie-1", token="t", plex_base="http://plex.test"
+        )
+        playback._put_session(session)
+        with patch.object(playback, "stop_plex_session"), patch.object(playback, "send_plex_timeline") as timeline:
+
+            def stop_lands_now(*_args, **_kwargs):
+                timeline.side_effect = None
+                playback.stop_playback(self.db, session, time_ms=92_000)
+
+            timeline.side_effect = stop_lands_now
+            report_progress(self.db, session, state="playing", time_ms=90_000, duration_ms=600_000)
+        self.assertNotIn(session, playback.active_library_sessions())
+        self.assertEqual(session.view_offset_ms, 92_000)
+
     def test_progress_throttles_then_writes_offset(self) -> None:
         settings = Settings(plex_url="http://plex.test:32400", plex_token="server-token")
         user = type("U", (), {"id": "owner", "is_youth": False})()
