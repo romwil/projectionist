@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from projectionist.library.db import BOOTSTRAP_OWNER_ID, Database
 from projectionist.web import auth
 from projectionist.web.session_tokens import clear_session_secret_cache
+from tests.plex_sign_in import sign_in_plex_token
 
 _OWNER_ENV_KEYS = ("PROJECTIONIST_OWNER_USERNAME", "PROJECTIONIST_OWNER_PASSWORD",
                    "PROJECTIONIST_OWNER_USERNAME", "PROJECTIONIST_OWNER_PASSWORD")
@@ -311,7 +312,7 @@ class OwnerSeedingIntegrationTests(unittest.TestCase):
             "projectionist.web.auth.fetch_plex_account",
             return_value={"id": 99, "title": "Neighbor", "email": "n@example.com"},
         ):
-            plex = self.client.post("/api/auth/plex", json={"auth_token": "neighbor-token"})
+            plex = sign_in_plex_token(self.client, "neighbor-token")
         # Invite-only may be on; neighbor without invite should be 403, or member if open.
         self.assertIn(plex.status_code, (200, 403), plex.text)
         if plex.status_code == 200:

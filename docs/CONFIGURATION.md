@@ -160,7 +160,7 @@ When `features.multi_user_enabled` is `true`, Projectionist requires sign-in for
 
 1. **Enable in Admin** — Turn on **Enable multi-user auth** and choose login methods (Plex, local password, OIDC).
 2. **Set a session secret (required for any real deploy)** — Export `CURATORX_SESSION_SECRET` to a long random string in your container or `.env`. Without it, Projectionist auto-generates one under `DATA_DIR` (or refuses the public dev default for multi-user).
-3. **Sign in** — Open Projectionist; you are redirected to `/login`. Use a configured method. For Plex, Projectionist opens the plex.tv link flow; after approval, Projectionist stores a signed session cookie. Token paste remains an advanced fallback only.
+3. **Sign in** — Open Projectionist; you are redirected to `/login`. Use a configured method. For Plex, Projectionist opens the plex.tv link flow; after approval, Projectionist stores a signed session cookie. A pasted Plex token is not a sign-in method.
 4. **Roles** — On a new install the owner is created in setup, after `PROJECTIONIST_OWNER_PASSWORD` is entered. A Plex, SSO, or local sign-in cannot become owner just by arriving first. Optional `PROJECTIONIST_OWNER_USERNAME` (default `owner`) is the account whose password a restart will reset when `PROJECTIONIST_OWNER_PASSWORD` is set (see [Owner recovery](HELP.md#owner-recovery)). Owners can promote/demote, disable, or remove users under **Admin → Users**. Chat, pending actions, watchlist, recommendations, and reviews are partitioned by user. Turning household login off is possible only after that owner exists; Admin then warns that the LAN is trusted.
 5. **Seerr bridge** — With Seerr enabled and **Link Plex users to Seerr on login** checked, Projectionist calls Seerr `POST /auth/plex` during Plex login and stores `seerr_user_id` + permissions on the user row.
 6. **OIDC** — Set `oidc_issuer_url`, `oidc_client_id`, `oidc_client_secret`, and `oidc_redirect_uri` (callback to your Projectionist URL). The authorize flow uses a CSRF `state` parameter.
@@ -170,7 +170,6 @@ When `features.multi_user_enabled` is `true`, Projectionist requires sign-in for
 | `GET /api/auth/me` | Current signed-in user (401 when multi-user is on and no session) |
 | `POST /api/auth/plex/pin` | Start Plex PIN login; returns `auth_url` to open |
 | `GET /api/auth/plex/pin/{id}` | Poll PIN; when authorized, upsert user and set session cookie |
-| `POST /api/auth/plex` | Advanced: validate a pasted Plex auth token, upsert user, set session cookie |
 | `POST /api/auth/local/register` | Owner local-password registration (when enabled) |
 | `POST /api/auth/local/login` | Local password login |
 | `GET /api/auth/oidc/authorize` | Start OIDC (when enabled) |

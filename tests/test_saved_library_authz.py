@@ -20,6 +20,7 @@ from fastapi.testclient import TestClient
 
 from projectionist.web.rate_limit import clear_rate_limits
 from projectionist.web.session_tokens import clear_session_secret_cache
+from tests.plex_sign_in import sign_in_plex_token
 
 
 class SavedLibraryAuthzTests(unittest.TestCase):
@@ -74,7 +75,7 @@ class SavedLibraryAuthzTests(unittest.TestCase):
             "projectionist.web.auth.fetch_plex_account",
             return_value={"id": plex_id, "title": title, "email": f"{title}@example.com"},
         ):
-            resp = self.client.post("/api/auth/plex", json={"auth_token": f"token-{plex_id}"})
+            resp = sign_in_plex_token(self.client, f"token-{plex_id}")
         self.assertEqual(resp.status_code, 200, resp.text)
 
     def _create_saved_page(self, name: str = "Sci-fi gaps") -> str:

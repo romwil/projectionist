@@ -27,6 +27,7 @@ from projectionist.library.watch_state import (
 from projectionist.web.auth import SESSION_COOKIE_NAME, clear_pin_bindings
 from projectionist.web.rate_limit import clear_rate_limits
 from projectionist.web.session_tokens import clear_session_secret_cache, create_session_token
+from tests.plex_sign_in import sign_in_plex_token
 
 
 class WatchStateStoreTests(unittest.TestCase):
@@ -467,7 +468,7 @@ class WatchStateApiTests(unittest.TestCase):
             "projectionist.web.auth.fetch_plex_account",
             return_value={"id": 10, "title": "Owner"},
         ):
-            self.client.post("/api/auth/plex", json={"auth_token": "owner-token"})
+            sign_in_plex_token(self.client, "owner-token")
 
         member_id = "plex-member-1"
         self.db.upsert_plex_user(
@@ -517,7 +518,7 @@ class WatchStateApiTests(unittest.TestCase):
             "projectionist.web.auth.fetch_plex_account",
             return_value={"id": 10, "title": "Owner"},
         ):
-            self.client.post("/api/auth/plex", json={"auth_token": "owner-token"})
+            sign_in_plex_token(self.client, "owner-token")
 
         guest_id = "plex-guest-1"
         self.db.upsert_plex_user(

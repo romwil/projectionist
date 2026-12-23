@@ -28,6 +28,7 @@ from projectionist.devices.pairing import (
 from projectionist.web.rate_limit import clear_rate_limits
 from projectionist.web.session_tokens import SESSION_COOKIE_NAME, clear_session_secret_cache
 from tests.owner_claim_helpers import grant_owner_claim
+from tests.plex_sign_in import sign_in_plex_token
 
 _CODE = re.compile(rf"^[{CODE_ALPHABET}]{{4}}-[{CODE_ALPHABET}]{{4}}$")
 
@@ -89,7 +90,7 @@ class DevicePairingTests(unittest.TestCase):
             "projectionist.web.auth.fetch_plex_account",
             return_value={"id": plex_id, "title": title},
         ):
-            resp = self.client.post("/api/auth/plex", json={"auth_token": f"token-{plex_id}"})
+            resp = sign_in_plex_token(self.client, f"token-{plex_id}")
         self.assertEqual(resp.status_code, 200, resp.text)
         return resp.json()["user"]
 

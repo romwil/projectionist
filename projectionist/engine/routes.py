@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import os
 import subprocess
+import threading
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -567,20 +568,27 @@ def read_playback_session(
     return _session_body(session, user, handoff=handoff)
 
 
+# Saving a position: a progress report never writes after its session's stop.
+_POSITION_LOCK = threading.Lock()
+
+
 def _report_to_plex(session: Any, *, state: str, time_ms: int, duration_ms: int) -> None:
     """Engine plays have no Plex session: send Plex the timeline so it keeps watch state."""
     from projectionist.engine.plex_report import report_engine_progress_to_plex
 
     try:
-        report_engine_progress_to_plex(
-            session,
-            db=_db(),
-            settings=_settings(),
-            state=state,
-            time_ms=time_ms,
-            # The title's real length: a remux in progress can report only what is encoded so far.
-            duration_ms=int(getattr(session, "duration_ms", 0) or duration_ms or 0),
-        )
+        with session.report_lock:
+            if session.closed and state != "stopped":
+                return
+            report_engine_progress_to_plex(
+                session,
+                db=_db(),
+                settings=_settings(),
+                state=state,
+                time_ms=time_ms,
+                # The title's real length: a remux in progress can report only what is encoded so far.
+                duration_ms=int(getattr(session, "duration_ms", 0) or duration_ms or 0),
+            )
     except Exception:  # noqa: BLE001 - Plex reporting must never break playback
         logger.debug("engine Plex timeline skipped", exc_info=True)
 
@@ -612,21 +620,23 @@ def playback_session_progress(
         session = get_engine_session(session_id, user_id=str(getattr(user, "id", "") or ""))
     except PlaybackError as error:
         raise HTTPException(status_code=error.status_code, detail=error.message) from error
-    note_playback_progress(session, int(payload.time_ms))
-    update_local_view_offset(
-        _db(),
-        session.rating_key,
-        int(payload.time_ms),
-        int(payload.duration_ms),
-        user_id=str(getattr(user, "id", "") or "") or session.user_id,
-    )
-    background_tasks.add_task(
-        _report_to_plex,
-        session,
-        state=payload.state,
-        time_ms=int(payload.time_ms),
-        duration_ms=int(payload.duration_ms),
-    )
+    with _POSITION_LOCK:
+        if not session.closed:
+            note_playback_progress(session, int(payload.time_ms))
+            update_local_view_offset(
+                _db(),
+                session.rating_key,
+                int(payload.time_ms),
+                int(payload.duration_ms),
+                user_id=str(getattr(user, "id", "") or "") or session.user_id,
+            )
+            background_tasks.add_task(
+                _report_to_plex,
+                session,
+                state=payload.state,
+                time_ms=int(payload.time_ms),
+                duration_ms=int(payload.duration_ms),
+            )
     return {
         "ok": True,
         "session_id": session.session_id,
@@ -679,6 +689,9 @@ def record_playback_first_frame(
 class StopSessionBody(BaseModel):
     # Why the player left the engine (its first-frame fallback). Logged only.
     reason: str = Field(default="", max_length=500)
+    # The last position, saved before the session closes. Leave out to keep the saved one.
+    time_ms: Optional[int] = Field(default=None, ge=0)
+    duration_ms: int = Field(default=0, ge=0)
 
 
 class PlaybackQualityBody(BaseModel):
@@ -726,14 +739,15 @@ def close_playback_session(
     body: Optional[StopSessionBody] = None,
     user=Depends(get_current_user_dep),
 ) -> dict[str, Any]:
-    from projectionist.engine.session import get_engine_session, stop_engine_session
+    from projectionist.engine.session import get_engine_session, note_playback_progress, stop_engine_session
+    from projectionist.library.playback import update_local_view_offset
 
     from projectionist.playback.routes import get_service, native_session_id
 
     if native_session_id(session_id):
         native = get_service()
         owned = native.load_owned(session_id, user)
-        return native.stop(owned, background=background_tasks)
+        return native.stop(owned, time_ms=body.time_ms if body else None, background=background_tasks)
     try:
         session = get_engine_session(session_id, user_id=str(getattr(user, "id", "") or ""))
     except PlaybackError as error:
@@ -747,6 +761,17 @@ def close_playback_session(
             getattr(session, "plan", ""),
             reason,
         )
+    with _POSITION_LOCK:
+        session.closed = True
+        if body and body.time_ms is not None:
+            note_playback_progress(session, body.time_ms)
+            update_local_view_offset(
+                _db(),
+                session.rating_key,
+                body.time_ms,
+                body.duration_ms or int(getattr(session, "duration_ms", 0) or 0),
+                user_id=str(getattr(user, "id", "") or "") or session.user_id,
+            )
     _stop_library_fallback(session, user)
     stopped_offset_ms = int(session.view_offset_ms or 0)
     # Tear down ffmpeg and drop session ownership BEFORE contacting Plex so a slow

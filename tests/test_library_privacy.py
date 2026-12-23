@@ -16,6 +16,7 @@ from projectionist.web.auth import clear_pin_bindings
 from projectionist.web.rate_limit import clear_rate_limits
 from projectionist.web.session_tokens import clear_session_secret_cache
 from tests.owner_claim_helpers import grant_owner_claim
+from tests.plex_sign_in import sign_in_plex_token
 
 
 class LibraryAudienceApiTests(unittest.TestCase):
@@ -59,7 +60,7 @@ class LibraryAudienceApiTests(unittest.TestCase):
             "projectionist.web.auth.fetch_plex_account",
             return_value={"id": 10, "title": "Owner"},
         ):
-            login = self.client.post("/api/auth/plex", json={"auth_token": "owner-token"})
+            login = sign_in_plex_token(self.client, "owner-token")
         self.assertEqual(login.status_code, 200)
 
         db = jobs.get_job_manager().db
@@ -109,7 +110,7 @@ class LibraryAudienceApiTests(unittest.TestCase):
             "projectionist.web.auth.fetch_plex_account",
             return_value={"id": 20, "title": "Member", "email": "member@example.com"},
         ):
-            login = self.client.post("/api/auth/plex", json={"auth_token": "member-token"})
+            login = sign_in_plex_token(self.client, "member-token")
         self.assertEqual(login.status_code, 200)
         self.assertEqual(login.json()["user"]["role"], "member")
 

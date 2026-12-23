@@ -16,6 +16,7 @@ from projectionist.library.db import Database
 from projectionist.web.auth import SESSION_COOKIE_NAME, clear_pin_bindings
 from projectionist.web.rate_limit import clear_rate_limits
 from projectionist.web.session_tokens import clear_session_secret_cache, create_session_token
+from tests.plex_sign_in import sign_in_plex_token
 
 
 def _seed(db: Database, rating_key: str, title: str) -> None:
@@ -172,7 +173,7 @@ class GroomingUndoApiTests(unittest.TestCase):
             "projectionist.web.auth.fetch_plex_account",
             return_value={"id": 1, "title": "Owner"},
         ):
-            self.client.post("/api/auth/plex", json={"auth_token": "owner-token"})
+            sign_in_plex_token(self.client, "owner-token")
         import projectionist.web.jobs as jobs
 
         jobs.get_job_manager().db.upsert_plex_user(

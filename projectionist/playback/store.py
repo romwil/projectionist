@@ -29,16 +29,19 @@ class SessionStore:
     def __init__(self, db: Any) -> None:
         self._db = db
 
-    def save(self, session: PlaybackSession) -> None:
+    def save(self, session: PlaybackSession, *, reopen: bool = False) -> bool:
+        """Write the session. A stopped row stays as it is, and the answer is False.
+        Only the runtime passes ``reopen``, when it starts a session's stream."""
         row = session.to_row()
         with self._db.connect() as conn:
-            conn.execute(
+            written = conn.execute(
                 "INSERT INTO playback_sessions (id, user_id, client, profile_id, rating_key, "
                 "position_ms, state, data_json, opened_at, last_seen_at) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT(id) DO UPDATE SET position_ms=excluded.position_ms, "
                 "state=excluded.state, data_json=excluded.data_json, "
-                "last_seen_at=excluded.last_seen_at, profile_id=excluded.profile_id",
+                "last_seen_at=excluded.last_seen_at, profile_id=excluded.profile_id"
+                + ("" if reopen else " WHERE playback_sessions.state != 'stopped'"),
                 (
                     row["id"],
                     row["user_id"],
@@ -53,6 +56,12 @@ class SessionStore:
                 ),
             )
             conn.commit()
+            return written.rowcount > 0
+
+    def is_stopped(self, session_id: str) -> bool:
+        with self._db.connect() as conn:
+            row = conn.execute("SELECT state FROM playback_sessions WHERE id = ?", (session_id,)).fetchone()
+        return row is not None and row[0] == "stopped"
 
     def load(self, session_id: str) -> PlaybackSession:
         with self._db.connect() as conn:

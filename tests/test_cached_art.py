@@ -30,6 +30,7 @@ from projectionist.web.auth import clear_pin_bindings
 from projectionist.web.rate_limit import clear_rate_limits
 from projectionist.web.session_tokens import clear_session_secret_cache
 from tests.owner_claim_helpers import grant_owner_claim
+from tests.plex_sign_in import sign_in_plex_token
 
 JPEG = b"\xff\xd8\xff" + b"\x00" * 32
 PLEX = "http://plex.household:32400"
@@ -297,7 +298,7 @@ class CachedArtApiTests(unittest.TestCase):
             "projectionist.web.auth.fetch_plex_account",
             return_value={"id": 10, "title": "Owner"},
         ):
-            login = self.client.post("/api/auth/plex", json={"auth_token": "owner-token"})
+            login = sign_in_plex_token(self.client, "owner-token")
         self.assertEqual(login.status_code, 200, login.text)
         db = jobs.get_job_manager().db
         db.upsert_library_item(

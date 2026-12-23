@@ -23,6 +23,7 @@ from projectionist.web.avatars import (
 from projectionist.web.rate_limit import clear_rate_limits
 from projectionist.web.session_tokens import clear_session_secret_cache
 from tests.owner_claim_helpers import grant_owner_claim
+from tests.plex_sign_in import sign_in_plex_token
 
 
 # Minimal valid PNG (1x1)
@@ -109,7 +110,7 @@ class AvatarUploadApiTests(unittest.TestCase):
             "projectionist.web.avatars.cache_remote_avatar",
             return_value=None,
         ):
-            login = self.client.post("/api/auth/plex", json={"auth_token": "tok"})
+            login = sign_in_plex_token(self.client, "tok")
         self.assertEqual(login.status_code, 200)
 
     def tearDown(self) -> None:

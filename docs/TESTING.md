@@ -30,7 +30,7 @@ Run these layers before tagging a Community Applications release. Default CI and
 
 Even with live flags and API keys, these flows stay out of automated CA gates:
 
-- Full **Plex OAuth PIN** browser sign-in (tv.plex.tv pin dance) — e2e uses mocked `POST /api/auth/plex` + pasted token UI instead
+- Full **Plex OAuth PIN** browser sign-in (tv.plex.tv pin dance) — e2e uses a mocked PIN instead
 - Writing real library ratings / collections against a production Plex (unit tests mock the client)
 - End-to-end LLM chat quality (chat e2e echoes mocked `/api/chat`)
 - Seerr member request path with a linked Plex user identity from a live OAuth session

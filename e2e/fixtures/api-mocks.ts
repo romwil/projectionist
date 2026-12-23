@@ -1377,16 +1377,6 @@ export async function mockPlexLogin(page: Page, user = { id: "user-1", display_n
       return;
     }
 
-    if (method === "POST" && path.endsWith("/api/auth/plex")) {
-      authenticated = true;
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({ user, authenticated: true }),
-      });
-      return;
-    }
-
     if (method === "GET" && path.endsWith("/api/auth/me")) {
       if (!authenticated) {
         await route.fulfill({

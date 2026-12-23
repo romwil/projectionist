@@ -284,34 +284,7 @@ html[data-theme="lights-up"] .au-art .brand-illustration circle[style*="stroke"]
   filter: none;
 }
 
-/* ---- discreet Plex token recovery disclosure ---- */
-.au-adv {
-  margin-top: 6px;
-}
-
-.au-adv-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 2px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--muted);
-  font-family: var(--font-body);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.au-adv-toggle:hover:not(:disabled) {
-  color: var(--text);
-  filter: none;
-}
-
-/* ---- expandable subforms (local login, Plex wait/token, invite, access request) ---- */
+/* ---- expandable subforms (local login, Plex wait, invite, access request) ---- */
 .au-subform {
   margin-top: 10px;
   margin-bottom: 12px;
