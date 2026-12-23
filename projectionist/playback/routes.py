@@ -577,10 +577,15 @@ class NativePlayService:
         if state in {"playing", "paused"} and session.state != "stopped":
             session.state = state
         self.runtime.touch(session)
+        reported = session.version()
         with self._position_lock:
             if not self.store.save(session):
                 # The session is over; its stop had the last position.
                 return {"ok": True, "session_id": session.id, "plan": "", "reason": ""}
+            if session.version() != reported:
+                # A seek or a new track landed first: this place belongs to the stream it replaced.
+                step = session.step
+                return {"ok": True, "session_id": session.id, "plan": step.plan if step else "", "reason": step.reason if step else ""}
             backend = self.runtime.backend(session)
             note = getattr(backend, "note_position", None)
             if callable(note):
@@ -799,15 +804,18 @@ class NativePlayService:
         return compose_master(session, renditions)
 
     def _media_playlist(self, session: PlaybackSession, epoch: int) -> str:
+        replaced = HTTPException(status_code=404, detail="This playlist was replaced by a seek.")
         if epoch != session.epoch:
             # An old epoch's playlist after a seek: the player is about to reload the master.
-            raise HTTPException(status_code=404, detail="This playlist was replaced by a seek.")
+            raise replaced
         deadline = time.monotonic() + self.first_segment_wait_s
         while True:
             try:
                 self.runtime.watch_backend(session)
             except (EndOfChain, SessionEnded) as error:
                 raise HTTPException(status_code=error.status_code, detail=error.message) from error
+            if epoch != session.epoch:
+                raise replaced
             text = compose_media(session)
             if text is not None:
                 self.runtime.touch(session)
