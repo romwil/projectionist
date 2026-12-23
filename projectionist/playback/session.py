@@ -91,6 +91,8 @@ class PlaybackSession:
     runs: list[Run] = field(default_factory=list)
     duration_ms: int = 0
     needs_respawn: bool = False
+    # Where the viewer asked this epoch to start. Its first run starts there or a keyframe earlier.
+    target_ms: Optional[int] = None
     # The device profile the client reported (or the named one), so a re-spawn plans the same way.
     profile: dict[str, Any] = field(default_factory=dict)
     # Title facts the open answer repeats (title, art, markers, Up next...).
@@ -130,6 +132,7 @@ class PlaybackSession:
             "runs": [asdict(run) for run in self.runs],
             "duration_ms": self.duration_ms,
             "needs_respawn": self.needs_respawn,
+            "target_ms": self.target_ms,
             "profile": self.profile,
             "info": self.info,
             "error": self.error,
@@ -174,6 +177,7 @@ class PlaybackSession:
             runs=[Run(**run) for run in data.get("runs") or []],
             duration_ms=int(data.get("duration_ms") or 0),
             needs_respawn=bool(data.get("needs_respawn")),
+            target_ms=data.get("target_ms"),
             profile=dict(data.get("profile") or {}),
             info=dict(data.get("info") or {}),
             error=str(data.get("error") or ""),
@@ -526,6 +530,8 @@ class SessionRuntime:
             start_ms=int(getattr(started, "actual_start_ms", session.position_ms) or 0),
             directory=str(directory or ""),
         )
+        if not session.epoch_runs():
+            session.target_ms = int(session.position_ms)
         session.runs.append(run)
         if session.state == "stopped":
             session.state = "starting"

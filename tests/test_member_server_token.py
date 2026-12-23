@@ -14,7 +14,7 @@ from projectionist.connectors import plex_account
 from projectionist.library import watch_state
 from projectionist.library.db import Database
 from projectionist.library.feeds import member_plex_client
-from projectionist.library.playback import PlaybackError, start_playback
+from projectionist.library.playback import PlaybackError, reset_playback_sessions, start_playback
 
 MACHINE = "machine-1"
 WS = "projectionist.library.watch_state"
@@ -33,6 +33,8 @@ class MemberServerTokenTests(unittest.TestCase):
         self.settings = Settings(plex_url="http://plex.test:32400", plex_token="server-token")
         watch_state._SERVER_TOKENS.clear()
         self.addCleanup(watch_state._SERVER_TOKENS.clear)
+        # An open play makes background tasks in later tests wait.
+        self.addCleanup(reset_playback_sessions)
         self.clock = 1000.0
         self.answers = ["member-server-token"]
         self.asked = []

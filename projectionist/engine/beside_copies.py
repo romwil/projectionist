@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from projectionist.engine.probe import MediaStream, ProbeResult
+from projectionist.engine.remux import SEGMENT_SECONDS
 from projectionist.engine.source import MediaAsset
 
 logger = logging.getLogger(__name__)
@@ -152,6 +153,8 @@ def ffmpeg_args(
             "scale=w='min(1920,iw)':h='min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
         ]
         argv += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20"]
+        # The copy is packed later without encoding, so its keyframes decide the segment length.
+        argv += ["-force_key_frames", f"expr:gte(t,n_forced*{SEGMENT_SECONDS})"]
         argv += ["-profile:v", "high", "-pix_fmt", "yuv420p"]
     else:
         argv += ["-c:v", "copy"]
