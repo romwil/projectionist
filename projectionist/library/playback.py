@@ -235,6 +235,10 @@ class PlaybackSession:
     # never re-probed with 48 HEADs on every seek/audio switch).
     measured_peak_bps_cache: Optional[int] = None
     peak_probed: bool = False
+    # Set by stop_playback: a progress report still on its way changes nothing.
+    closed: bool = False
+    # Plex reports, one at a time, so the stop's is always the last.
+    report_lock: Any = field(default_factory=threading.RLock, repr=False, compare=False)
 
 
 def plex_transcode_id(session: "PlaybackSession") -> str:
@@ -243,6 +247,8 @@ def plex_transcode_id(session: "PlaybackSession") -> str:
 
 _sessions: Dict[str, PlaybackSession] = {}
 _lock = threading.Lock()
+# Saving a position: a progress report never writes after its session's stop.
+_position_lock = threading.Lock()
 
 
 def validate_rating_key(raw: Any) -> str:
@@ -2016,25 +2022,32 @@ def report_progress(
         force = True
     if not force and not should_send_progress(session.last_progress_at, stamp):
         return {"ok": True, "throttled": True}
-    session.last_progress_at = stamp
-    session.view_offset_ms = max(0, int(time_ms or 0))
-    if duration_ms:
-        session.duration_ms = int(duration_ms)
-    send_plex_timeline(
-        session,
-        state=mapped,
-        time_ms=session.view_offset_ms,
-        duration_ms=int(session.duration_ms or duration_ms or 0),
-        fetch=fetch,
-    )
-    update_local_view_offset(
-        db,
-        session.rating_key,
-        session.view_offset_ms,
-        int(session.duration_ms or 0),
-        user_id=session.user_id,
-    )
-    _put_session(session)
+    with _position_lock:
+        if session.closed:
+            return {"ok": True, "throttled": True}
+        session.last_progress_at = stamp
+        session.view_offset_ms = max(0, int(time_ms or 0))
+        if duration_ms:
+            session.duration_ms = int(duration_ms)
+    with session.report_lock:
+        if session.closed:
+            return {"ok": True, "throttled": True}
+        send_plex_timeline(
+            session,
+            state=mapped,
+            time_ms=session.view_offset_ms,
+            duration_ms=int(session.duration_ms or duration_ms or 0),
+            fetch=fetch,
+        )
+    with _position_lock:
+        if not session.closed:
+            update_local_view_offset(
+                db,
+                session.rating_key,
+                session.view_offset_ms,
+                int(session.duration_ms or 0),
+                user_id=session.user_id,
+            )
     return {"ok": True, "throttled": False}
 
 
@@ -2047,17 +2060,20 @@ def stop_playback(
     fetch: Optional[FetchFn] = None,
 ) -> Dict[str, Any]:
     fetch = fetch or fetch_plex_bytes
-    if time_ms is not None:
-        session.view_offset_ms = max(0, int(time_ms))
-    if duration_ms:
-        session.duration_ms = int(duration_ms)
-    send_plex_timeline(
-        session,
-        state="stopped",
-        time_ms=int(session.view_offset_ms or 0),
-        duration_ms=int(session.duration_ms or 0),
-        fetch=fetch,
-    )
+    with _position_lock:
+        session.closed = True
+        if time_ms is not None:
+            session.view_offset_ms = max(0, int(time_ms))
+        if duration_ms:
+            session.duration_ms = int(duration_ms)
+    with session.report_lock:
+        send_plex_timeline(
+            session,
+            state="stopped",
+            time_ms=int(session.view_offset_ms or 0),
+            duration_ms=int(session.duration_ms or 0),
+            fetch=fetch,
+        )
     stop_plex_session(session, fetch=fetch)
     update_local_view_offset(
         db,

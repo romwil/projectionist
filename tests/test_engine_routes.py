@@ -443,6 +443,59 @@ class EngineRouteTests(unittest.TestCase):
             to_plex.assert_called_once()
             self.assertEqual(to_plex.call_args.kwargs["state"], "stopped")
 
+            third = open_session()
+            with patch("projectionist.engine.plex_report.report_engine_progress_to_plex") as to_plex, patch(
+                "projectionist.library.playback.update_local_view_offset"
+            ) as saved:
+                last = self.client.post(
+                    f"/api/playback/sessions/{third}/stop", json={"time_ms": 92_000, "duration_ms": 600_000}
+                )
+            self.assertEqual(last.status_code, 200, last.text)
+            saved.assert_called_once()
+            self.assertEqual(saved.call_args.args[2:4], (92_000, 600_000))
+            self.assertEqual(to_plex.call_args.kwargs["time_ms"], 92_000)
+
+            # A progress report that loaded its session before the stop, or whose Plex
+            # report is still waiting, changes nothing once the stop is done.
+            from projectionist.engine import routes as engine_routes
+            from projectionist.engine import session as engine_session
+
+            get, report = engine_session.get_engine_session, engine_routes._report_to_plex
+            for when in ("loaded before the stop", "stop lands before the Plex report"):
+                with self.subTest(when=when):
+                    fourth = open_session()
+                    with patch(
+                        "projectionist.engine.plex_report.report_engine_progress_to_plex"
+                    ) as to_plex, patch("projectionist.library.playback.update_local_view_offset") as saved, patch.object(
+                        engine_session, "get_engine_session", side_effect=get
+                    ) as getter, patch.object(engine_routes, "_report_to_plex", side_effect=report) as reporter:
+
+                        def stop(sid=fourth, getter=getter, reporter=reporter):
+                            getter.side_effect, reporter.side_effect = get, report
+                            self.client.post(f"/api/playback/sessions/{sid}/stop", json={"time_ms": 92_000})
+
+                        def load_then_stop(*args, stop=stop, **kwargs):
+                            session = get(*args, **kwargs)
+                            stop()
+                            return session
+
+                        def stop_then_report(*args, stop=stop, **kwargs):
+                            stop()
+                            report(*args, **kwargs)
+
+                        if when.startswith("loaded"):
+                            getter.side_effect = load_then_stop
+                        else:
+                            reporter.side_effect = stop_then_report
+                        late = self.client.post(f"/api/playback/sessions/{fourth}/progress", json={"time_ms": 90_000})
+                        gone = self.client.post(f"/api/playback/sessions/{fourth}/progress", json={"time_ms": 90_000})
+                    self.assertEqual(late.status_code, 200, late.text)
+                    self.assertEqual(gone.status_code, 404, gone.text)
+                    self.assertEqual(saved.call_args.args[2], 92_000)
+                    self.assertEqual(
+                        [(c.kwargs["state"], c.kwargs["time_ms"]) for c in to_plex.call_args_list], [("stopped", 92_000)]
+                    )
+
     def test_household_webvtt_plays_through_the_engine(self) -> None:
         from projectionist.engine.captions import CAPTION_FALLBACK_REASON
 

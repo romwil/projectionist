@@ -5,6 +5,7 @@
 ### Fixed
 
 - Household members can play a title from its page and from Search. Title answers left out the ID that Play needs, so the web page said "Not in your library". Youth members get it only for titles within their limit, and episodes now carry their show's rating so the limit covers them too. Outside AI apps in privacy mode still never get it.
+- Closing the tab, or leaving the player by Back to a page that has to load again, now stops the stream and saves your place. Before, the server could keep playing to nobody.
 
 ## [1.59.5] — 2026-12-22
 

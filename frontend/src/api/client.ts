@@ -1951,10 +1951,26 @@ export async function reportEngineFirstFrame(sessionId: string, arrived: boolean
   });
 }
 
-export async function stopEnginePlayback(sessionId: string, { reason = "" } = {}) {
+/**
+ * Close a session, saving the last position when one is given. One keepalive request:
+ * the page may be unloading, so nothing can wait for an earlier reply.
+ */
+export async function stopEnginePlayback(
+  sessionId: string,
+  { reason = "", time_ms, duration_ms }: { reason?: string; time_ms?: number; duration_ms?: number } = {},
+) {
   return api(`/playback/sessions/${encodeURIComponent(sessionId)}/stop`, {
     method: "POST",
-    body: JSON.stringify(reason ? { reason: String(reason).slice(0, 500) } : {}),
+    keepalive: true,
+    body: JSON.stringify({
+      ...(reason ? { reason: String(reason).slice(0, 500) } : {}),
+      ...(time_ms == null
+        ? {}
+        : {
+            time_ms: Math.max(0, Math.floor(Number(time_ms) || 0)),
+            duration_ms: Math.max(0, Math.floor(Number(duration_ms) || 0)),
+          }),
+    }),
   });
 }
 
@@ -2149,6 +2165,7 @@ export async function progressLibraryPlayback(sessionId: string, payload: JsonOb
 export async function stopLibraryPlayback(sessionId: string, payload: JsonObject = {}) {
   return api(`/library/playback/${encodeURIComponent(sessionId)}/stop`, {
     method: "POST",
+    keepalive: true,
     body: JSON.stringify({
       time_ms:
         payload.time_ms == null ? undefined : Math.max(0, Math.floor(Number(payload.time_ms) || 0)),
