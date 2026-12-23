@@ -100,6 +100,10 @@ class PlayIdApiTests(unittest.TestCase):
         self.addCleanup(setattr, jobs, "_manager", None)
         importlib.reload(app_mod)
         app_mod.DATA_DIR = Path(tmp.name)
+        from projectionist.playback.routes import set_service
+
+        set_service(None)  # the service keeps the first database it sees
+        self.addCleanup(set_service, None)
         self.app = app_mod.app
         db = app_mod._db()
         for number, (user_id, role) in enumerate(
