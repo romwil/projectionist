@@ -1689,7 +1689,11 @@ def start_playback(
     parent_session_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     fetch = fetch or fetch_plex_bytes
-    playable = resolve_playable_item(db, rating_key, user_id=str(getattr(user, "id", "") or "") or None)
+    from projectionist.library.cached_art import player_art
+
+    playable = player_art(
+        resolve_playable_item(db, rating_key, user_id=str(getattr(user, "id", "") or "") or None), settings
+    )
     assert_youth_allowed(user, settings, playable)
     plex_url = str(getattr(settings, "plex_url", "") or "").strip()
     if not plex_url:

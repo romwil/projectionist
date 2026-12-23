@@ -18,6 +18,7 @@ from projectionist.library.art_egress import (
     plan_art_fetch,
 )
 from projectionist.library.db_io import run_db
+from projectionist.privacy.schema import strip_plex_token_from_url
 from projectionist.theater.poster_cache import CachedPoster, get_poster_cache, source_fingerprint
 
 ART_CACHE_NAME = "library-art-cache"
@@ -150,6 +151,28 @@ def point_cached_art(payload: Any, settings: object) -> Any:
     if isinstance(payload, list):
         return [point_cached_art(item, settings) for item in payload]
     return payload
+
+
+def player_art(playable: Mapping[str, Any], settings: object) -> dict[str, Any]:
+    """A title about to play, with its art on the art route.
+
+    The library row holds Plex's own address, which carries the server's token.
+    An episode shows its series' art. Art the route can't serve is left out.
+    """
+    episode = str(playable.get("media_type") or "") == "episode"
+    pointed = point_cached_art(
+        {
+            "media_type": playable.get("media_type"),
+            "rating_key": playable.get("show_rating_key") if episode else playable.get("rating_key"),
+            "poster_url": playable.get("poster_url"),
+            "backdrop_url": playable.get("backdrop_url"),
+        },
+        settings,
+    )
+    out = dict(playable)
+    for field in ("poster_url", "backdrop_url"):
+        out[field] = strip_plex_token_from_url(str(pointed.get(field) or ""))
+    return out
 
 
 def _row_dict(row: Any) -> Optional[dict[str, Any]]:

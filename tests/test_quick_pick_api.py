@@ -41,6 +41,21 @@ class QuickPickApiTests(unittest.TestCase):
         self.assertIsNone(body["item"])
         self.assertIn("unwatched", body["why"].lower())
 
+    def test_quick_pick_never_carries_the_plex_token(self) -> None:
+        self.db.upsert_library_item(
+            {
+                "rating_key": "rk-art",
+                "media_type": "movie",
+                "title": "Placeholder Film",
+                "view_count": 0,
+                "poster_url": "http://plex.test:32400/library/metadata/1/thumb/1?X-Plex-Token=server-token",
+                "backdrop_url": "http://plex.test:32400/library/metadata/1/art/1?X-Plex-Token=server-token",
+            }
+        )
+        resp = self.client.get("/api/library/quick-pick")
+        self.assertEqual(resp.json()["item"]["rating_key"], "rk-art")
+        self.assertNotIn("server-token", resp.text)
+
     def test_quick_pick_returns_unwatched_title(self) -> None:
         self.db.upsert_library_item(
             {

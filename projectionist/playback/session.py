@@ -23,7 +23,7 @@ import secrets
 import threading
 import time
 import uuid
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -115,6 +115,15 @@ class PlaybackSession:
     def epoch_origin_ms(self) -> int:
         runs = self.epoch_runs()
         return int(runs[0].start_ms) if runs else int(self.position_ms)
+
+    def version(self) -> tuple[int, int]:
+        """Grows with every new stream, so an older copy of the session can be told apart."""
+        return (int(self.epoch), len(self.runs))
+
+    def adopt(self, other: "PlaybackSession") -> None:
+        """Become ``other``: this copy was loaded before a change that has since been saved."""
+        for item in fields(self):
+            setattr(self, item.name, getattr(other, item.name))
 
     def master_url(self) -> str:
         return f"/api/playback/sessions/{self.id}/{self.media_token}/master.m3u8"
@@ -296,6 +305,13 @@ class SessionRuntime:
         live = self._live.get(session.id)
         return live.backend if live else None
 
+    def _catch_up(self, session: PlaybackSession) -> None:
+        """Requests load their own copy of the session before they get here. Another request
+        may have started a new stream since, so work on that one, not on what it replaced."""
+        saved = self.store.newer(session)
+        if saved is not None:
+            session.adopt(saved)
+
     def live_pids(self) -> dict[str, list[int]]:
         with self._lock:
             return {sid: list(live.backend.pids()) for sid, live in self._live.items()}
@@ -310,6 +326,7 @@ class SessionRuntime:
     def respawn(self, session: PlaybackSession) -> PlaybackSession:
         """After a restart: start the step in use again at the saved position, in a new epoch."""
         with self._lock:
+            self._catch_up(session)
             if session.id in self._live:
                 return session
             session.epoch += 1
@@ -319,6 +336,7 @@ class SessionRuntime:
 
     def seek(self, session: PlaybackSession, at_ms: int) -> PlaybackSession:
         with self._lock:
+            self._catch_up(session)
             target = max(0, int(at_ms))
             session.position_ms = target
             session.epoch += 1
@@ -338,6 +356,7 @@ class SessionRuntime:
 
     def set_quality(self, session: PlaybackSession, quality: str, at_ms: Optional[int] = None) -> PlaybackSession:
         with self._lock:
+            self._catch_up(session)
             if at_ms is not None:
                 session.position_ms = max(0, int(at_ms))
             session.quality = str(quality or "original")
@@ -365,6 +384,7 @@ class SessionRuntime:
 
     def set_audio(self, session: PlaybackSession, track_id: str, at_ms: Optional[int] = None) -> PlaybackSession:
         with self._lock:
+            self._catch_up(session)
             if at_ms is not None:
                 session.position_ms = max(0, int(at_ms))
             session.audio_id = str(track_id or "") or None
@@ -381,6 +401,7 @@ class SessionRuntime:
         when it produced nothing, which after a seek is the seek target.
         """
         with self._lock:
+            self._catch_up(session)
             resume = self._produced_end_ms(session)
             run = session.current_run()
             if run is not None:
@@ -396,6 +417,7 @@ class SessionRuntime:
         player's position, in a new epoch, so the player reloads clean media
         instead of appending more of what it could not play."""
         with self._lock:
+            self._catch_up(session)
             target = max(0, int(at_ms))
             previous = session.step
             session.position_ms = target
@@ -407,6 +429,7 @@ class SessionRuntime:
     def watch_backend(self, session: PlaybackSession) -> None:
         """Called on each playlist or segment request: fail over a dead or stalled backend."""
         with self._lock:
+            self._catch_up(session)
             if session.state == "stopped":
                 return
             live = self._live.get(session.id)
