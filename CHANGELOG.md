@@ -6,6 +6,7 @@
 
 - Native Play playlists say where to begin (`EXT-X-START`): the asked position, also after a seek, a quality or audio change, or a change of source. Apple's player joined a growing playlist near its end, so a film could start many minutes in.
 - Pictures encoded by the server get a keyframe every 6 seconds, so segments are 6 seconds long. They could be 10 seconds or more, which delayed the first picture.
+- Closing the tab, or leaving the player by Back to a page that has to load again, now stops the stream and saves your place. Before, the server could keep playing to nobody.
 
 ## [1.59.5] — 2026-12-22
 
