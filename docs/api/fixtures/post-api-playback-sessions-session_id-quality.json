@@ -39,7 +39,7 @@
     "playable": true,
     "playlist_url": "/api/playback/sessions/00000000-0000-4000-8000-000000000001/native-fixture-token/master.m3u8",
     "position_ms": 600000,
-    "poster_url": "https://image.tmdb.org/t/p/w500/heat.jpg",
+    "poster_url": "/api/library/art/movie/movie-1?id_type=rating_key&kind=poster&v=644e5123",
     "profile": "reported",
     "quality": {
       "available": [
