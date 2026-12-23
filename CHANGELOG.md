@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [1.59.6] — 2026-12-22
+
+Films start at the right place and stop when you leave, and signing in is safer.
+
+### Highlights
+
+- **Films start where they should.** On Apple devices a film could start many minutes in. It now starts at the beginning, or where you left off.
+- **Leaving stops the stream.** Closing the tab saves your place, and the server no longer keeps playing to nobody.
+
 ### Security
 
 - Signing in by pasting a Plex token is gone, from the sign-in page and from the server (`POST /api/auth/plex`). **Continue with Plex** works as before, and nobody signed in is signed out.
@@ -12,6 +21,7 @@
 
 - The container's health check asks whether Projectionist is ready, not only running.
 - SQLite's scratch files go to `/config`, so compacting a large database can't run out of room in `/tmp`.
+- The web player uses hls.js 1.7.5, and the frontend builds with Vite 6.4.6, which clears two security alerts.
 
 ### Fixed
 
