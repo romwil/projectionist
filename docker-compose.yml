@@ -4,6 +4,21 @@ services:
     image: projectionist:latest
     container_name: projectionist
     restart: unless-stopped
+    # Least privilege. The entrypoint starts as root to repair /config ownership,
+    # then drops to uid 1000; those four capabilities are what that takes, and the
+    # app keeps none of them. The app writes to /config, /tmp and the media binds.
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - SETGID
+      - SETUID
+    security_opt:
+      - no-new-privileges:true
     env_file:
       - .env
     ports:
@@ -68,8 +83,8 @@ services:
       - ${PROJECTIONIST_MOVIE_MEDIA:-./media/movies}:/movies
       - ${PROJECTIONIST_PREROLL_MEDIA:-./media/preroll}:/preroll
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8788/api/health')"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8788/api/ready')"]
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 40s
+      start_period: 300s

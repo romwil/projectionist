@@ -17,7 +17,7 @@
   <WebUI>http://[IP]:[PORT:8788]/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/romwil/projectionist/main/templates/curatorx.xml</TemplateURL>
   <Icon>https://raw.githubusercontent.com/romwil/projectionist/main/unraid/projectionist-icon.png</Icon>
-  <ExtraParams>--add-host=host.docker.internal:host-gateway</ExtraParams>
+  <ExtraParams>--add-host=host.docker.internal:host-gateway --read-only --tmpfs /tmp:rw,nosuid,size=256m,mode=1777 --cap-drop=ALL --cap-add=CHOWN --cap-add=DAC_OVERRIDE --cap-add=SETGID --cap-add=SETUID --security-opt=no-new-privileges:true</ExtraParams>
   <PostArgs/>
   <CPUset/>
   <Requires>Plex Media Server on your LAN. Optional: Radarr, Sonarr, Tautulli, Fanart.tv, and an LLM API key or Ollama on the Unraid host.</Requires>
