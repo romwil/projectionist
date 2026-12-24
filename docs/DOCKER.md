@@ -354,32 +354,9 @@ docker start projectionist
 
 **How restore works / honest limits.** Restore refuses a zip without a database, with unreadable `settings.json`, or with a database that fails SQLite's integrity check. Before replacing anything it moves the current database, its `-wal`/`-shm` sidecars, and `settings.json` into `/config/backups/pre-restore-<timestamp>/`, so a bad restore can be undone by hand. Those set-aside folders are not pruned. Restore does not bring back `PROJECTIONIST_SECRETS_KEY`; keep that with your backups, or encrypted settings can't be read. A **Full household backup** downloaded from **Admin → Overview** has the same layout and restores the same way.
 
-**Preferred — online consistent snapshot** (container can stay up):
+**Copy the snapshots off the box.** Copy the zips in `/config/backups` to another disk or machine (a share, `rsync`, your NAS backup tool). They're complete on their own; you don't need to stop the container. Keep `PROJECTIONIST_SECRETS_KEY` with them: ciphertext in `settings.json` is useless without the key.
 
-```bash
-# From the host, with the config directory mounted (Unraid example):
-CONFIG=/mnt/user/appdata/projectionist/config
-mkdir -p "$CONFIG/backups"
-# Prefer a non-empty projectionist.db; otherwise the legacy curatorx.db.
-# sqlite3 creates a database when the path is missing, and a 0-byte file is
-# not the household database. mode=ro refuses to create one.
-DB="$CONFIG/projectionist.db"
-if [ ! -s "$DB" ]; then DB="$CONFIG/curatorx.db"; fi
-sqlite3 "file:${DB}?mode=ro" ".backup '$CONFIG/backups/projectionist-$(date +%Y%m%d).db'"
-cp -a "$CONFIG/settings.json" "$CONFIG/backups/settings-$(date +%Y%m%d).json"
-# If you set PROJECTIONIST_SECRETS_KEY, back that env/secret up with the volume —
-# ciphertext in settings.json is useless without the key.
-```
-
-**Alternative — stop then copy** the whole directory:
-
-```bash
-docker stop projectionist
-cp -a /mnt/user/appdata/projectionist/config /mnt/user/backups/projectionist-$(date +%Y%m%d)
-docker start projectionist
-```
-
-Do **not** rely on copying only the `.db` file while the container is writing. See also [SECURITY.md](SECURITY.md) (rotating secrets and protecting backups).
+**Restore only with `backups restore`.** Don't copy a database file back into `/config` by hand, even one from a full copy of the folder: that skips the erasure list, so accounts you removed and data members deleted come back. Do **not** rely on copying only the `.db` file while the container is writing, either. See also [SECURITY.md](SECURITY.md) (rotating secrets and protecting backups).
 
 ---
 ## Resources
