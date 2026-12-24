@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **Films start sooner when only their sound needs converting.** The part that prepares the sound loaded much of the app before every play, and made a whole second stretch of film before it showed the first. It now does neither: the first piece of video is ready in about a second instead of two to three. Picture and sound are the same as before.
+
 ### Fixed
 
 - **Subtitles stored inside a video file now show**, in films and on Live. Projectionist asked Plex for them, and Plex can't hand out a track that is inside the file. They are now read from the file itself. The first time can take a few minutes on a very large film; the subtitles menu says so while it works, and they load at once after that.

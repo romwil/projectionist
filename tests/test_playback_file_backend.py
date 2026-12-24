@@ -181,8 +181,10 @@ class FileBackendTests(unittest.TestCase):
         backend.set_audio("2")
         backend.start(0)
         argv = self.spawn.calls[-1][0]
-        self.assertEqual(argv[:3], [sys.executable, "-m", "projectionist.engine.copied_hls"])
-        self.assertEqual(argv[argv.index("--audio-index") + 1], "2")
+        self.assertEqual(argv[0], sys.executable)
+        self.assertTrue(argv[3].endswith("copied_hls.py"))
+        self.assertIn("0:2", argv)
+        self.assertNotIn("0:a:0", argv)
 
     def test_health_dead_when_ffmpeg_exits_before_finishing(self) -> None:
         backend = self.backend("remux")

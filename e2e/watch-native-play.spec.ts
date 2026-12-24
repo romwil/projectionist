@@ -69,10 +69,12 @@ type Stub = {
   backend?: "file" | "plex";
   endOfChain?: boolean;
   undecodable?: boolean;
+  /** How many polls answer "starting" before the film is ready. */
+  startingReads?: number;
   session?: Record<string, unknown>;
   media?: string;
 };
-type Calls = { opens: any[]; libraryStarts: number; stops: any[]; quality: any[]; audio: any[]; master: number; failed: any[]; segments: string[]; pings: number };
+type Calls = { opens: any[]; libraryStarts: number; stops: any[]; quality: any[]; audio: any[]; master: number; failed: any[]; segments: string[]; pings: number; reads: number[] };
 
 function sessionBody(sid: string, version: number, extra: Record<string, unknown> = {}) {
   const master = `/api/playback/sessions/${sid}/tok-${sid}/master.m3u8`;
@@ -107,7 +109,7 @@ function sessionBody(sid: string, version: number, extra: Record<string, unknown
 }
 
 async function stubNative(page: Page, opts: Stub = {}): Promise<Calls> {
-  const calls: Calls = { opens: [], libraryStarts: 0, stops: [], quality: [], audio: [], master: 0, failed: [], segments: [], pings: 0 };
+  const calls: Calls = { opens: [], libraryStarts: 0, stops: [], quality: [], audio: [], master: 0, failed: [], segments: [], pings: 0, reads: [] };
   resetMockCertifications();
   await mockCuratorApis(page);
   const user = { id: "u-member", display_name: "Sam", role: "member", ui_theme: "lights_down" };
@@ -152,6 +154,11 @@ async function stubNative(page: Page, opts: Stub = {}): Promise<Calls> {
       return;
     }
     if (req.method() === "GET" && url.pathname === "/api/playback/sessions/nat-1") {
+      if (calls.reads.length < (opts.startingReads ?? 0)) {
+        calls.reads.push(Date.now());
+        await json(200, sessionBody("nat-1", version, { backend: opts.backend ?? "file", ...opts.session, state: "starting" }));
+        return;
+      }
       await json(200, sessionBody("nat-1", version, { backend: opts.backend ?? "file", ...opts.session }));
       return;
     }
@@ -257,6 +264,16 @@ test.describe("Watch → Native Play session", () => {
     expect(typeof opened.profile).toBe("object");
     await expect.poll(() => calls.master).toBeGreaterThan(0);
     expect(calls.libraryStarts).toBe(0);
+  });
+
+  test("a film that is still being made is asked for several times a second", async ({ page }) => {
+    const calls = await stubNative(page, { startingReads: 6 });
+    await openWatch(page);
+    await expect.poll(() => calls.reads.length).toBe(6);
+    const gaps = calls.reads.slice(1).map((at, i) => at - calls.reads[i]).sort((a, b) => a - b);
+    // The middle gap: one slow answer on a busy machine does not decide this.
+    expect(gaps[2]).toBeLessThan(400);
+    await expect.poll(() => calls.master).toBeGreaterThan(0);
   });
 
   test("a Plex-backed native session plays the same master", async ({ page }) => {

@@ -408,7 +408,7 @@ class AudioTranscodeTests(unittest.TestCase):
             finished.wait(2)
             command = list(seen["cmd"])
             self.assertEqual(command[:6], ["nice", "-n", "19", "ionice", "-c", "3"])
-            self.assertIn("projectionist.engine.copied_hls", command)
+            self.assertTrue(any(str(item).endswith("copied_hls.py") for item in command))
             from projectionist.engine.audio import audio_transcode_command
 
             inner = audio_transcode_command("ffmpeg", media, "aac", output="frag")
