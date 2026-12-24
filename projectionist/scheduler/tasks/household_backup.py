@@ -18,6 +18,7 @@ from typing import Any, Callable, Dict
 from projectionist.backups import (
     DEFAULT_KEEP,
     OffsiteError,
+    OffsiteInterrupted,
     copy_snapshot_offsite,
     create_snapshot_file,
     prune_snapshots,
@@ -29,7 +30,7 @@ from projectionist.scheduler.engine import IdleScheduler, TaskDefinition
 logger = logging.getLogger(__name__)
 
 INTERVAL_SECONDS = 86400
-# Snapshotting and checking a large database runs without a heartbeat.
+# Writing the local snapshot (SQLite's backup()) runs without a heartbeat.
 TIMEOUT_SECONDS = 60 * 60
 
 
@@ -45,8 +46,12 @@ async def run(db: Database, settings: Settings, should_stop: Callable[[], bool])
     if backup is not None and backup.offsite_enabled and backup.offsite_dir:
         try:
             copied = copy_snapshot_offsite(
-                path, data_dir, Path(backup.offsite_dir), keep=backup.offsite_keep, heartbeat=should_stop
+                path, data_dir, Path(backup.offsite_dir), keep=backup.offsite_keep, should_stop=should_stop
             )
+        except OffsiteInterrupted as error:
+            logger.info("Off-box backup copy stopped: %s", error)
+            result["status"] = "interrupted"
+            result["offsite_interrupted"] = str(error)
         except OffsiteError as error:
             logger.warning("Off-box backup copy failed: %s", error)
             result["offsite_error"] = str(error)
