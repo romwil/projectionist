@@ -26,6 +26,13 @@ function enqueue<T>(queue: MutableRefObject<Promise<unknown>>, work: () => Promi
   return run;
 }
 
+function keepIn(ref: MutableRefObject<OwnerAlerts | null>) {
+  return (next: OwnerAlerts): OwnerAlerts => {
+    ref.current = next;
+    return next;
+  };
+}
+
 /** `refreshKey` changes when outbound email or Apprise is saved, so the channel line reloads. */
 export default function OwnerAlertRows({ refreshKey = 0 }: { refreshKey?: number }) {
   const [data, setData] = useState<OwnerAlerts | null>(null);
@@ -34,19 +41,14 @@ export default function OwnerAlertRows({ refreshKey = 0 }: { refreshKey?: number
   // error) is shown, so an older answer can't undo a later change or its message.
   const seq = useRef(0);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
-
-  const setSwitch = (kind: OwnerAlertKind, enabled: boolean) =>
-    setData((prev) =>
-      prev
-        ? { ...prev, kinds: prev.kinds.map((k) => (k.id === kind ? { ...k, enabled } : k)) }
-        : prev,
-    );
+  // The last rows the server answered with; what the switches go back to when nothing loads.
+  const confirmed = useRef<OwnerAlerts | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     const mine = ++seq.current;
     const current = () => !cancelled && mine === seq.current;
-    enqueue(queue, getOwnerAlerts)
+    enqueue(queue, () => getOwnerAlerts().then(keepIn(confirmed)))
       .then((next) => {
         if (!current()) return;
         setData(next);
@@ -63,15 +65,20 @@ export default function OwnerAlertRows({ refreshKey = 0 }: { refreshKey?: number
   const toggle = async (kind: OwnerAlertKind, enabled: boolean) => {
     const mine = ++seq.current;
     setError("");
-    setSwitch(kind, enabled);
+    setData((prev) =>
+      prev
+        ? { ...prev, kinds: prev.kinds.map((k) => (k.id === kind ? { ...k, enabled } : k)) }
+        : prev,
+    );
     try {
-      const next = await enqueue(queue, () => saveOwnerAlerts({ [kind]: enabled }));
+      const next = await enqueue(queue, () =>
+        saveOwnerAlerts({ [kind]: enabled }).then(keepIn(confirmed)),
+      );
       if (mine === seq.current) setData(next);
     } catch (err: unknown) {
-      const reloaded = await enqueue(queue, getOwnerAlerts).catch(() => null);
+      await enqueue(queue, () => getOwnerAlerts().then(keepIn(confirmed))).catch(() => null);
       if (mine !== seq.current) return;
-      if (reloaded) setData(reloaded);
-      else setSwitch(kind, !enabled);
+      setData(confirmed.current);
       setError(err instanceof Error ? err.message : String(err));
     }
   };
