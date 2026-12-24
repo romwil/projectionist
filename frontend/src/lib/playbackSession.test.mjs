@@ -106,14 +106,14 @@ test("quality, audio, subtitles, progress and stats use the session routes", asy
   const transport = fakeTransport();
   const handle = await openSession("rk-1", {}, transport);
   await handle.setQuality("720p", 90_000);
-  await handle.setAudio("2");
+  await handle.setAudio("2", 91_000);
   await handle.setSubtitles(null);
   await handle.progress({ timeMs: 1_500.9, durationMs: 6_000_000, state: "paused" });
   await handle.stats();
   const tail = transport.calls.slice(1).map(([method, path, body]) => [method, path, body]);
   assert.deepEqual(tail, [
     ["POST", "/playback/sessions/s-1/quality", { quality: "720p", offset_ms: 90_000 }],
-    ["POST", "/playback/sessions/s-1/audio", { audio_stream_id: "2" }],
+    ["POST", "/playback/sessions/s-1/audio", { audio_stream_id: "2", offset_ms: 91_000 }],
     ["POST", "/playback/sessions/s-1/subtitles", { subtitle_id: null }],
     ["POST", "/playback/sessions/s-1/progress", { time_ms: 1_500, duration_ms: 6_000_000, state: "paused" }],
     ["GET", "/playback/sessions/s-1/stats", undefined],

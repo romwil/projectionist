@@ -2326,10 +2326,13 @@ export default function LibraryPlayer({
       // never disturb playback
     }
     const video = videoRef.current;
-    seekTimelineOriginRef.current = seekTimelineOriginMs({
-      currentTimeSec: video?.currentTime,
-      committedOffsetMs: seekCommittedMsRef.current,
-    });
+    // A native stream says where it begins. A Plex one may count from there or from the film's start.
+    seekTimelineOriginRef.current = sessionRef.current?.native
+      ? Number(sessionRef.current.start_offset_ms) || 0
+      : seekTimelineOriginMs({
+          currentTimeSec: video?.currentTime,
+          committedOffsetMs: seekCommittedMsRef.current,
+        });
     const failed = seekFailedRef.current;
     releaseSeekPicture();
     setSeeking(false);
@@ -2412,7 +2415,10 @@ export default function LibraryPlayer({
 
   async function applySeekRestartNow(
     offsetMs: any,
-    { request = seekLibraryPlayback }: { request?: (sessionId: string, offsetMs: number) => Promise<any> } = {},
+    {
+      request = seekLibraryPlayback,
+      exact = false,
+    }: { request?: (sessionId: string, offsetMs: number) => Promise<any>; exact?: boolean } = {},
   ) {
     const current = sessionRef.current;
     if (!current?.session_id) {
@@ -2426,8 +2432,9 @@ export default function LibraryPlayer({
     try {
       let next = await request(current.session_id, offsetMs);
       if (next?.native) {
-        // The new epoch begins at start_offset_ms (a keyframe at or before the target): play it from there.
-        next = { ...current, ...(reshapeSession(next) || next), view_offset_ms: 0 };
+        // The new epoch begins at start_offset_ms (a keyframe at or before the target): play it from
+        // there, or from the target itself when the viewer didn't move (``exact``).
+        next = { ...current, ...(reshapeSession(next) || next), view_offset_ms: exact ? offsetMs : 0 };
         seekCommittedMsRef.current = Number(next.start_offset_ms ?? offsetMs) || 0;
       }
       sessionRef.current = next;
@@ -2729,6 +2736,30 @@ export default function LibraryPlayer({
     setAudioError("");
     const memberId = profileIdRef.current || String(watchProfileId() || "").trim();
     const ratingKey = subtitleKeyRef.current || String(current.rating_key || "").trim();
+
+    if (current.native) {
+      // The server starts a new stream for the track, as it does for a seek: hold the
+      // picture and reload at the playhead.
+      const playingMs = displayedPlayheadMs();
+      const at = playingMs > 0 ? Math.round(playingMs) : Math.max(0, Math.round(nowMs));
+      setAudioPreparingId(track.id);
+      let next: any;
+      try {
+        next = await setEnginePlaybackAudio(current.session_id, { audioStreamId: track.id, offsetMs: at });
+      } catch {
+        if (seq !== audioSwitchSeqRef.current) return;
+        setAudioPreparingId("");
+        setAudioError("Couldn't switch audio track. Continuing with current audio.");
+        return;
+      }
+      if (seq !== audioSwitchSeqRef.current || sessionRef.current?.session_id !== current.session_id) return;
+      const chosen = { ...next, selected_audio_stream_id: String(next?.selected_audio_stream_id || track.id) };
+      beginSeekPictureHold();
+      await applySeekRestartNow(at, { request: async () => chosen, exact: true });
+      setAudioPreparingId("");
+      if (persist && ratingKey) persistSavedAudioTrack(memberId, ratingKey, track.id);
+      return;
+    }
 
     if (current.engine) {
       const commitReadyEngineTrack = (freshSession: any) => {

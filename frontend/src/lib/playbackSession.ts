@@ -33,7 +33,7 @@ export type SessionHandle = {
   masterUrl: string;
   seek: (positionMs: number) => Promise<any>;
   setQuality: (quality: string, positionMs?: number | null) => Promise<any>;
-  setAudio: (audioId: string) => Promise<any>;
+  setAudio: (audioId: string, positionMs?: number | null) => Promise<any>;
   setSubtitles: (subtitleId: string | null) => Promise<any>;
   progress: (report: ProgressReport) => Promise<any>;
   stats: () => Promise<any>;
@@ -118,9 +118,12 @@ export async function openSession(
       handle.session = shaped(await transport.post(sessionPath(sessionId, "quality"), payload));
       return handle.session;
     },
-    async setAudio(audioId: string) {
+    async setAudio(audioId: string, positionMs: number | null = null) {
       handle.session = shaped(
-        await transport.post(sessionPath(sessionId, "audio"), { audio_stream_id: String(audioId) }),
+        await transport.post(sessionPath(sessionId, "audio"), {
+          audio_stream_id: String(audioId),
+          ...(positionMs == null ? {} : { offset_ms: Math.max(0, Math.floor(positionMs)) }),
+        }),
       );
       return handle.session;
     },

@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, urlparse
 
 from projectionist.config_store import Settings
 from projectionist.library.db import Database
-from projectionist.library.playback import reset_playback_sessions
+from projectionist.library.playback import PlaybackError, reset_playback_sessions
 from projectionist.playback.backends.plex import PlexBackend, rewrap_command, variant_url
 
 PLEX = "http://plex.test:32400"
@@ -95,6 +95,30 @@ class PlexBackendTests(unittest.TestCase):
         started = self.backend().start(600_000)
         self.assertEqual(started.actual_start_ms, 600_000)
         self.assertEqual(self.starts()[0]["offset"], ["600"])
+
+    def test_plex_decides_on_each_start_first(self) -> None:
+        """Without it Plex reuses the last decision made for this app: a member's 720p is
+        ignored, or lands on someone else's play."""
+        backend = self.backend()
+        backend.start(0)
+        backend.set_quality("720p")
+        asked = [u for u in self.urls if "/decision?" in u or "start.m3u8" in u]
+        self.assertEqual(["decision" if "/decision?" in u else "start" for u in asked], ["decision", "start"] * 2)
+        for decision, start in zip(asked[::2], asked[1::2]):
+            self.assertEqual(urlparse(decision).query, urlparse(start).query)
+        self.assertEqual(self.starts()[-1]["videoResolution"], ["1280x720"])
+        self.assertNotIn(TOKEN, "".join(asked))
+
+    def test_a_failed_decision_still_starts(self) -> None:
+        def fetch(url, **kwargs):
+            if "/decision?" in url:
+                raise PlaybackError("Plex is unreachable.", status_code=502)
+            return PlexBackendTests.fetch(self, url, **kwargs)
+
+        backend = self.backend()
+        backend._fetch = fetch
+        backend.start(0)
+        self.assertEqual(len(self.starts()), 1)
 
     def test_seek_opens_a_new_transcode_session(self) -> None:
         backend = self.backend()

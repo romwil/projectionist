@@ -706,6 +706,8 @@ class PlaybackQualityBody(BaseModel):
 
 class EngineAudioPayload(BaseModel):
     audio_stream_id: str = Field(default="", min_length=1, max_length=64)
+    # Where the player is. Without it a native session restarts at the last saved place.
+    offset_ms: Optional[int] = Field(default=None, ge=0)
 
 
 @router.post("/api/playback/sessions/{session_id}/audio")
@@ -722,7 +724,7 @@ def select_playback_session_audio(
     if native_session_id(session_id):
         native = get_service()
         owned = native.load_owned(session_id, user)
-        return native.set_audio(owned, payload.audio_stream_id, None)
+        return native.set_audio(owned, payload.audio_stream_id, payload.offset_ms)
     try:
         session = get_engine_session(session_id, user_id=str(getattr(user, "id", "") or ""))
         return select_engine_audio(session, payload.audio_stream_id)

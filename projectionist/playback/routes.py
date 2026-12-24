@@ -34,6 +34,7 @@ from pydantic import BaseModel, Field
 from projectionist.library.cached_art import player_art
 from projectionist.playback.backends.base import content_type_for, safe_child
 from projectionist.playback.folders import remove_session_folder, sessions_root
+from projectionist.playback.opus_header import with_playable_opus
 from projectionist.playback.playlist import (
     compose_master,
     compose_media,
@@ -864,10 +865,17 @@ class NativePlayService:
                 self.runtime.touch(session)
                 raise HTTPException(status_code=404, detail="Stream segment is not ready.")
             self.runtime.touch(session)
+            headers = {"Cache-Control": "private, max-age=3600, immutable"}
+            if target.name == "init.mp4":
+                return Response(
+                    content=with_playable_opus(target.read_bytes()),
+                    media_type=content_type_for(target.name),
+                    headers=headers,
+                )
             return FileResponse(
                 target,
                 media_type="video/iso.segment" if target.suffix == ".m4s" else content_type_for(target.name),
-                headers={"Cache-Control": "private, max-age=3600, immutable"},
+                headers=headers,
             )
         raise HTTPException(status_code=404, detail="Stream segment is not ready.")
 
