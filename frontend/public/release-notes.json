@@ -1,6 +1,29 @@
 {
-  "generated_at": "2026-12-24T05:02:08Z",
+  "generated_at": "2026-12-24T06:50:48Z",
   "releases": [
+    {
+      "version": "1.59.10",
+      "date": "2026-12-24",
+      "summary": "Subtitles stored inside a video file now show, in films and on Live.",
+      "highlights": [
+        "**Subtitles inside the video file work.** Pick one from the subtitles menu. The first time can take a while on a very large film, and the menu says so."
+      ],
+      "sections": [
+        {
+          "title": "Changed",
+          "bullets": [
+            "**The Unraid template works from its defaults.** It asks for your own movie and TV folders instead of guessing them, says that a new install needs an owner password, keeps Unraid's time zone (it used to switch the container to UTC), and restarts the app after a crash. There is a new optional field for a Live filler folder. Containers you already have don't change; to move to the new template, see the Unraid page in the docs.",
+            "The Unraid pages say how to add the template by hand and how to replace one saved before 1.59.6, which Unraid may not be able to read."
+          ]
+        },
+        {
+          "title": "Fixed",
+          "bullets": [
+            "**Subtitles stored inside a video file now show**, in films and on Live. Projectionist asked Plex for them, and Plex can't hand out a track that is inside the file. They are now read from the file itself. The first time can take a few minutes on a very large film; the subtitles menu says so while it works, and they load at once after that."
+          ]
+        }
+      ]
+    },
     {
       "version": "1.59.9",
       "date": "2026-12-24",

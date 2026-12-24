@@ -5,6 +5,17 @@
 ### Changed
 
 - **Films start sooner when only their sound needs converting.** The part that prepares the sound loaded much of the app before every play, and made a whole second stretch of film before it showed the first. It now does neither: the first piece of video is ready in about a second instead of two to three. Picture and sound are the same as before.
+
+## [1.59.10] — 2026-12-24
+
+Subtitles stored inside a video file now show, in films and on Live.
+
+### Highlights
+
+- **Subtitles inside the video file work.** Pick one from the subtitles menu. The first time can take a while on a very large film, and the menu says so.
+
+### Changed
+
 - **The Unraid template works from its defaults.** It asks for your own movie and TV folders instead of guessing them, says that a new install needs an owner password, keeps Unraid's time zone (it used to switch the container to UTC), and restarts the app after a crash. There is a new optional field for a Live filler folder. Containers you already have don't change; to move to the new template, see the Unraid page in the docs.
 - The Unraid pages say how to add the template by hand and how to replace one saved before 1.59.6, which Unraid may not be able to read.
 
