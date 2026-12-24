@@ -29,6 +29,8 @@ from projectionist.scheduler.engine import IdleScheduler, TaskDefinition
 logger = logging.getLogger(__name__)
 
 INTERVAL_SECONDS = 86400
+# Snapshotting and checking a large database runs without a heartbeat.
+TIMEOUT_SECONDS = 60 * 60
 
 
 async def run(db: Database, settings: Settings, should_stop: Callable[[], bool]) -> Dict[str, Any]:
@@ -42,10 +44,15 @@ async def run(db: Database, settings: Settings, should_stop: Callable[[], bool])
     backup = getattr(settings, "backup", None)
     if backup is not None and backup.offsite_enabled and backup.offsite_dir:
         try:
-            copied = copy_snapshot_offsite(path, data_dir, Path(backup.offsite_dir), keep=backup.offsite_keep)
+            copied = copy_snapshot_offsite(
+                path, data_dir, Path(backup.offsite_dir), keep=backup.offsite_keep, heartbeat=should_stop
+            )
         except OffsiteError as error:
             logger.warning("Off-box backup copy failed: %s", error)
             result["offsite_error"] = str(error)
+        except Exception as error:  # noqa: BLE001
+            logger.warning("Off-box backup copy failed", exc_info=True)
+            result["offsite_error"] = f"The off-box copy failed: {error}"
         else:
             logger.info("Off-box backup copy checked: %s (pruned %d)", copied["file"], copied["pruned"])
             result["offsite"] = copied["file"]
@@ -59,6 +66,7 @@ def register(scheduler: IdleScheduler) -> None:
             run_interval_seconds=INTERVAL_SECONDS,
             enabled=True,
             off_loop=True,
+            timeout_seconds=TIMEOUT_SECONDS,
             run_fn=run,
             description=(
                 "Writes a daily snapshot of settings and the database under "
