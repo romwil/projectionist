@@ -9,6 +9,7 @@ import {
   formatSubtitleDelay,
   formatSubtitleSource,
   SUBTITLE_DELAY_STEP_SEC,
+  SUBTITLE_PREPARING_NOTE,
 } from "../../lib/subtitleCues.js";
 import { useHoldRepeatDelay } from "./useHoldRepeatDelay";
 import {
@@ -472,6 +473,11 @@ export default function LibraryPlayerOsd(props: LibraryPlayerOsdProps) {
             })}
           </div>
           {subsState === "loading" ? <p className="pl-note">Loading subtitles…</p> : null}
+          {subsState === "preparing" ? (
+            <p className="pl-note" data-testid="library-cc-picker-preparing">
+              {SUBTITLE_PREPARING_NOTE}
+            </p>
+          ) : null}
           {subsState === "error" && subsError ? (
             <p className="pl-note" role="alert">
               {subsError}

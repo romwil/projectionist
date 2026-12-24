@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { parseVtt, SUBTITLE_FETCH_FAILED } from "../../lib/subtitleCues.js";
 import type { JsParam } from "../../api/types";
 
-type SubtitleCueState = "idle" | "loading" | "ready" | "error";
+/** "preparing": the server is still reading the track out of the video file. */
+type SubtitleCueState = "idle" | "loading" | "preparing" | "ready" | "error";
 
 type SubtitleCueResult = {
   url: string;
@@ -16,6 +17,17 @@ export type SubtitleCues = {
   state: SubtitleCueState;
   error: string;
 };
+
+/** Wait, and wake early when the track is no longer wanted. */
+function pause(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener("abort", () => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+}
 
 /**
  * Fetch + parse one proxied subtitle track. Same-origin, cookie-authed — the
@@ -36,7 +48,14 @@ export default function useSubtitleCues(url: string): SubtitleCues {
     const controller = new AbortController();
     (async () => {
       try {
-        const response = await fetch(url, { credentials: "include", signal: controller.signal });
+        let response = await fetch(url, { credentials: "include", signal: controller.signal });
+        while (response.status === 202) {
+          setResult({ url, cues: [], state: "preparing", error: "" });
+          const seconds = Number(response.headers.get("Retry-After")) || 2;
+          await pause(Math.min(10, Math.max(0.5, seconds)) * 1000, controller.signal);
+          if (cancelled) return;
+          response = await fetch(url, { credentials: "include", signal: controller.signal });
+        }
         if (!response.ok) {
           throw new Error(SUBTITLE_FETCH_FAILED);
         }

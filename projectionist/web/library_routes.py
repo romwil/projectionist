@@ -940,15 +940,49 @@ def library_item_subtitles_download_endpoint(
     )
 
 
+def _embedded_subtitle_response(settings: Settings, rating_key: str, row: Dict[str, Any]) -> Optional[Response]:
+    """The answer for a track inside the video file. None when we cannot read it from there."""
+    index = row.get("file_index")
+    if index is None:
+        return None
+    from projectionist.engine import caption_on_demand
+    from projectionist.engine.routes import describe_title
+    from projectionist.logging_config import resolve_data_dir
+
+    data_dir = resolve_data_dir()
+    try:
+        asset = describe_title(settings, _db(), data_dir, rating_key)
+        found = caption_on_demand.embedded_caption(
+            asset, int(index), data_dir=data_dir, wait_s=caption_on_demand.WAIT_S
+        )
+    except Exception:  # noqa: BLE001 — Plex is still asked below
+        logger.warning("Could not read subtitle track %s of %s from the file", index, rating_key, exc_info=True)
+        return None
+    if found.status == "preparing":
+        return Response(
+            status_code=202,
+            headers={"Cache-Control": "no-store", "Retry-After": str(caption_on_demand.RETRY_AFTER_S)},
+        )
+    if found.status != "ready":
+        return None
+    return Response(
+        content=found.webvtt.encode("utf-8"),
+        media_type="text/vtt; charset=utf-8",
+        headers={"Cache-Control": "private, max-age=300"},
+    )
+
+
 @router.get("/api/library/items/{rating_key}/subtitles/{stream_id}/file")
 def library_item_subtitle_file_endpoint(
     rating_key: str,
     stream_id: str,
     user=Depends(get_current_user_dep),
 ) -> Response:
-    """Proxy a Plex subtitle track as WebVTT (sidecar or embedded text) for the player.
+    """One subtitle track as WebVTT for the player: a separate file, or a track inside the video.
 
-    Plex tokens stay server-side; the browser only sees this authenticated route.
+    Plex tokens stay server-side; the browser only sees this authenticated route. A track
+    inside a large file takes a while to read: until it is ready the answer is 202 with
+    ``Retry-After``, and the player asks again.
     """
     del user
     from projectionist.library.subtitle_cache import (
@@ -988,6 +1022,9 @@ def library_item_subtitle_file_endpoint(
             status_code=415,
             detail=str(match.get("unavailable_reason") or "This subtitle track can’t be rendered as text"),
         )
+    embedded = _embedded_subtitle_response(settings, rating_key, match)
+    if embedded is not None:
+        return embedded
     client = plex_client_from_settings(settings)
     if client is None:
         raise HTTPException(status_code=503, detail="Plex isn’t connected")
