@@ -163,6 +163,26 @@ class ReadTrackTests(_Base):
         ):
             self.assertEqual(self.read(_asset(self.root), 2).status, "ready")
 
+    def test_a_hidden_tab_that_asks_once_a_minute_keeps_its_read(self) -> None:
+        self.assertGreater(caption_on_demand.ABANDONED_S, 60 + caption_on_demand.RETRY_AFTER_S)
+
+    def test_two_reads_that_finish_together_keep_a_whole_file(self) -> None:
+        kept = self.root / "prepared" / "t2-1-1.vtt"
+        texts = [str(n) * 200_000 for n in range(8)]
+        for _ in range(5):
+            kept_ok: list[bool] = []
+            threads = [
+                threading.Thread(target=lambda text=text: kept_ok.append(caption_on_demand._keep(kept, 2, text)))
+                for text in texts
+            ]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+            self.assertEqual(kept_ok, [True] * len(texts))
+            self.assertIn(kept.read_text(encoding="utf-8"), texts)
+        self.assertEqual([path.name for path in kept.parent.iterdir()], [kept.name])
+
     @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
     def test_a_real_file_gives_the_track_that_was_asked_for(self) -> None:
         for name in ("one", "two"):

@@ -16,6 +16,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -38,7 +39,8 @@ WAIT_S = 2.0
 # The player asks again after this many seconds.
 RETRY_AFTER_S = 2
 # Nobody has asked for this long: the player closed, or moved to another track.
-ABANDONED_S = 30.0
+# Longer than a minute, because a browser lets a hidden tab ask only once a minute.
+ABANDONED_S = 90.0
 # Files read at the same time. More wait their turn.
 MAX_READERS = 2
 
@@ -148,7 +150,8 @@ def _forget(kept: Path, read: _Read) -> None:
 def _keep(kept: Path, index: int, webvtt: str) -> bool:
     try:
         kept.parent.mkdir(parents=True, exist_ok=True)
-        tmp = kept.with_suffix(".vtt.tmp")
+        # Its own name: a read that was given up can still finish beside the one that replaced it.
+        tmp = kept.with_name(f"{kept.stem}.{uuid.uuid4().hex}.tmp")
         tmp.write_text(webvtt, encoding="utf-8")
         tmp.replace(kept)
         for old in kept.parent.glob(f"t{index}-*.vtt"):
