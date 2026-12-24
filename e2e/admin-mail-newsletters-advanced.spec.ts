@@ -40,6 +40,18 @@ test.describe("Admin Mail & alerts, Newsletters, and Advanced board kit", () => 
     expect((await restored).status()).toBe(200);
   });
 
+  test("Mail & alerts puts a switch back when its save and the reload both fail", async ({ page }) => {
+    const people = () => page.getByTestId("owner-alert-people-toggle");
+    await page.goto("/admin/mail");
+    await expect(people().locator("input")).toBeChecked();
+    await page.route("**/api/admin/owner-alerts", (route) =>
+      route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "Save failed" }) }),
+    );
+    await people().locator(".settings-switch").click();
+    await expect(page.getByTestId("owner-alerts-error")).toBeVisible();
+    await expect(people().locator("input")).toBeChecked();
+  });
+
   test("Newsletters renders Weekly, House, Year in review, and Sent cards", async ({ page }) => {
     await page.goto("/admin/newsletters");
     await expect(page.getByTestId("admin-newsletters")).toBeVisible();

@@ -30,20 +30,30 @@ function enqueue<T>(queue: MutableRefObject<Promise<unknown>>, work: () => Promi
 export default function OwnerAlertRows({ refreshKey = 0 }: { refreshKey?: number }) {
   const [data, setData] = useState<OwnerAlerts | null>(null);
   const [error, setError] = useState("");
-  // Loads and saves run one at a time, and only the newest one's answer is shown,
-  // so a reload can't put back a switch that a later save changed.
+  // Loads and saves run one at a time, and only the newest one's outcome (rows and
+  // error) is shown, so an older answer can't undo a later change or its message.
   const seq = useRef(0);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
+
+  const setSwitch = (kind: OwnerAlertKind, enabled: boolean) =>
+    setData((prev) =>
+      prev
+        ? { ...prev, kinds: prev.kinds.map((k) => (k.id === kind ? { ...k, enabled } : k)) }
+        : prev,
+    );
 
   useEffect(() => {
     let cancelled = false;
     const mine = ++seq.current;
+    const current = () => !cancelled && mine === seq.current;
     enqueue(queue, getOwnerAlerts)
       .then((next) => {
-        if (!cancelled && mine === seq.current) setData(next);
+        if (!current()) return;
+        setData(next);
+        setError("");
       })
       .catch((err: unknown) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : String(err));
+        if (current()) setError(err instanceof Error ? err.message : String(err));
       });
     return () => {
       cancelled = true;
@@ -53,18 +63,16 @@ export default function OwnerAlertRows({ refreshKey = 0 }: { refreshKey?: number
   const toggle = async (kind: OwnerAlertKind, enabled: boolean) => {
     const mine = ++seq.current;
     setError("");
-    setData((prev) =>
-      prev
-        ? { ...prev, kinds: prev.kinds.map((k) => (k.id === kind ? { ...k, enabled } : k)) }
-        : prev,
-    );
+    setSwitch(kind, enabled);
     try {
       const next = await enqueue(queue, () => saveOwnerAlerts({ [kind]: enabled }));
       if (mine === seq.current) setData(next);
     } catch (err: unknown) {
+      const reloaded = await enqueue(queue, getOwnerAlerts).catch(() => null);
+      if (mine !== seq.current) return;
+      if (reloaded) setData(reloaded);
+      else setSwitch(kind, !enabled);
       setError(err instanceof Error ? err.message : String(err));
-      const next = await enqueue(queue, getOwnerAlerts).catch(() => null);
-      if (next && mine === seq.current) setData(next);
     }
   };
 
