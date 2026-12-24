@@ -77,13 +77,17 @@ If `host.docker.internal` is unavailable, use the host’s bridge IP (often `172
 
 ## Backups
 
-Back up the entire appdata folder:
+Projectionist makes a snapshot every day in `/mnt/user/appdata/projectionist/config/backups/` (`settings.json` and a consistent copy of the database, newest seven kept). Those snapshots sit on the same disk as the app, so copy that folder to another share or machine for disk-failure protection. Keep `PROJECTIONIST_SECRETS_KEY` with them. (Legacy installs that never migrated may still use `/mnt/user/appdata/curatorx/config/`.)
 
-```
-/mnt/user/appdata/projectionist/config/
+**Restore only with `backups restore`.** Don't copy a database file back into `config/` by hand: that brings back accounts you removed and data members deleted. Stop the container, restore in a one-off container, start it again:
+
+```bash
+docker stop projectionist
+docker run --rm -v /mnt/user/appdata/projectionist/config:/config romwil/projectionist:latest python -m projectionist.backups restore --data-dir /config --from /config/backups/projectionist-auto-YYYYMMDDTHHMMSSZ.zip --yes
+docker start projectionist
 ```
 
-That includes `settings.json`, `projectionist.db`, and `jobs_state.json`. (Legacy installs that never migrated may still use `/mnt/user/appdata/curatorx/config/`.)
+Use the image tag the container runs, not a newer one. Details and limits: [../DOCKER.md](../DOCKER.md#backing-up-config-wal-safe).
 
 ## Updating
 
