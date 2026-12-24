@@ -458,7 +458,21 @@ Identify is usually **show-level** (theme or score). It does **not** pick season
 
 ### Needs attention
 
-**Admin → Overview** opens with one **Needs attention** list. It rolls up everything that wants you this week: people who asked to join (urgent once someone has waited two days), join links that expired or expire within a day, an owner password from the container that didn't apply, automatic backups that are off or more than three days old, a saved key the server can no longer read, a connection that was verified but whose key is now missing, scheduled tasks that failed or were quarantined, setup steps you haven't done or skipped, and an unfinished Monday pass. Each row links to the page that fixes it. When the list is empty, it says so — there is no separate panel to check.
+**Admin → Overview** opens with one **Needs attention** list. It rolls up everything that wants you this week: people who asked to join (urgent once someone has waited two days), join links that expired or expire within a day, an owner password from the container that didn't apply, automatic backups that are off or more than three days old, an off-box copy that is on but older than 36 hours, a saved key the server can no longer read, a connection that was verified but whose key is now missing, scheduled tasks that failed or were quarantined, setup steps you haven't done or skipped, and an unfinished Monday pass. Each row links to the page that fixes it. When the list is empty, it says so — there is no separate panel to check.
+
+### Off-box backups
+
+Projectionist makes a backup every day (settings and the database) and keeps seven in its own data folder. That folder is on the same disk as everything else, so a failed disk takes the backups with it. **Admin → Overview → Keep it safe → Off-box copy** copies each daily backup to a folder on other storage: a second disk, a share on another machine, a NAS.
+
+1. Give the container a folder on that storage, read-write. On Unraid, add a path to the container (for example host `/mnt/disks/backup/projectionist` mapped to `/backups`). With `scripts/unraid-rollout.sh`, set `PROJECTIONIST_BACKUP_BINDS=<host folder>:/backups` in its `.env`.
+2. Type the container path (`/backups`) and press **Check destination**. It checks that the folder exists, that Projectionist can write there, and that there's room for two copies.
+3. Tick **Copy the daily backup**, choose how many copies to keep (14 by default), and press **Save**. **Copy now** makes one straight away.
+
+Each copy is written under a temporary name, read back and checked (every file in the zip, then SQLite's integrity check on the database), and only then given its real name. Old copies beyond the number you keep are deleted from that folder. The row shows the last good copy; when it's more than 36 hours old, it turns red and **Needs attention** says so, with the last error.
+
+**Restore** takes an off-box copy the same way as a daily one: stop Projectionist and run `python -m projectionist.backups restore --data-dir /config --from /backups/<file>.zip --yes` in a one-off container with both folders mounted. Accounts you removed and data members deleted stay gone. Keep `PROJECTIONIST_SECRETS_KEY` with your backups, or saved service keys can't be read after a restore.
+
+**Honest limits.** The copy runs inside Projectionist, so it stops when Projectionist stops. It doesn't encrypt the files: protect that folder like the data folder. Watching for a server that is down is up to you, with a monitor of your choice.
 
 ### Monday pass
 

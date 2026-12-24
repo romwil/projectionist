@@ -1,8 +1,10 @@
 """Idle task: write an on-box household snapshot (PERF-002, OPS-009).
 
 Writes ``DATA_DIR/backups/projectionist-auto-<stamp>.zip`` (settings.json plus a
-WAL-safe SQLite copy) and keeps the newest ``DEFAULT_KEEP``. Nothing leaves the
-box. Restore is ``python -m projectionist.backups restore`` with the server stopped.
+WAL-safe SQLite copy) and keeps the newest ``DEFAULT_KEEP``. When the owner turns on
+the off-box copy (``backup.offsite_*``), the snapshot is also copied to that folder,
+checked, and pruned there. Nothing is uploaded. Restore is
+``python -m projectionist.backups restore`` with the server stopped.
 
 Default interval: 24 hours.
 """
@@ -13,7 +15,13 @@ import logging
 from pathlib import Path
 from typing import Any, Callable, Dict
 
-from projectionist.backups import DEFAULT_KEEP, create_snapshot_file, prune_snapshots
+from projectionist.backups import (
+    DEFAULT_KEEP,
+    OffsiteError,
+    copy_snapshot_offsite,
+    create_snapshot_file,
+    prune_snapshots,
+)
 from projectionist.config_store import Settings
 from projectionist.library.db import Database
 from projectionist.scheduler.engine import IdleScheduler, TaskDefinition
@@ -24,14 +32,24 @@ INTERVAL_SECONDS = 86400
 
 
 async def run(db: Database, settings: Settings, should_stop: Callable[[], bool]) -> Dict[str, Any]:
-    del settings
     if should_stop():
         return {"status": "interrupted"}
     data_dir = Path(db.path).parent
     path = create_snapshot_file(data_dir)
     removed = prune_snapshots(data_dir, keep=DEFAULT_KEEP)
     logger.info("Household backup written: %s (pruned %d)", path.name, len(removed))
-    return {"status": "completed", "file": path.name, "pruned": len(removed)}
+    result: Dict[str, Any] = {"status": "completed", "file": path.name, "pruned": len(removed)}
+    backup = getattr(settings, "backup", None)
+    if backup is not None and backup.offsite_enabled and backup.offsite_dir:
+        try:
+            copied = copy_snapshot_offsite(path, data_dir, Path(backup.offsite_dir), keep=backup.offsite_keep)
+        except OffsiteError as error:
+            logger.warning("Off-box backup copy failed: %s", error)
+            result["offsite_error"] = str(error)
+        else:
+            logger.info("Off-box backup copy checked: %s (pruned %d)", copied["file"], copied["pruned"])
+            result["offsite"] = copied["file"]
+    return result
 
 
 def register(scheduler: IdleScheduler) -> None:
@@ -44,7 +62,8 @@ def register(scheduler: IdleScheduler) -> None:
             run_fn=run,
             description=(
                 "Writes a daily snapshot of settings and the database under "
-                "DATA_DIR/backups and keeps the newest seven. Nothing is uploaded."
+                "DATA_DIR/backups and keeps the newest seven, and copies it to the "
+                "off-box folder when that is on. Nothing is uploaded."
             ),
         )
     )

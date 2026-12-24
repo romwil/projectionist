@@ -162,6 +162,156 @@ def latest_snapshot_at(data_dir: Path) -> Optional[float]:
         return None
 
 
+OFFSITE_STATE_NAME = "offsite-state.json"
+OFFSITE_PARTIAL_PREFIX = ".partial-"
+
+
+class OffsiteError(RuntimeError):
+    """The off-box copy could not be made or failed its check."""
+
+
+def verify_snapshot(zip_path: Path, scratch_dir: Path) -> str:
+    """Check a snapshot zip end to end: every member's CRC, then the database's integrity.
+
+    Returns the database member name. ``scratch_dir`` is where the database is
+    unpacked for the check (the data dir: ``/tmp`` may be smaller than the database).
+    """
+    try:
+        archive = zipfile.ZipFile(zip_path)
+    except (OSError, zipfile.BadZipFile) as error:
+        raise OffsiteError(f"The copy is not a readable zip: {error}") from error
+    with archive, tempfile.TemporaryDirectory(dir=scratch_dir, prefix=".verify-") as tmp:
+        try:
+            bad = archive.testzip()
+        except (OSError, zipfile.BadZipFile) as error:
+            raise OffsiteError(f"The copy could not be read back: {error}") from error
+        if bad:
+            raise OffsiteError(f"The copy is damaged ({bad} doesn't match its checksum).")
+        db_name = _db_member(archive.namelist())
+        if db_name is None:
+            raise OffsiteError("The copy has no database in it.")
+        archive.extract(db_name, tmp)
+        try:
+            _check_sqlite(Path(tmp) / db_name)
+        except RestoreError as error:
+            raise OffsiteError(str(error)) from error
+    return db_name
+
+
+def check_offsite_destination(dest_dir: Path, data_dir: Path) -> Dict[str, Any]:
+    """Can ``dest_dir`` take the next copy? Writable, and room for it with some to spare."""
+    dest = Path(str(dest_dir or "").strip() or ".")
+    out: Dict[str, Any] = {"dir": str(dest_dir or ""), "ok": False, "problems": [], "free_bytes": None, "need_bytes": None}
+    if not str(dest_dir or "").strip():
+        out["problems"].append("Choose a folder.")
+        return out
+    if not dest.is_absolute():
+        out["problems"].append("Use a full path inside the container, such as /backups.")
+        return out
+    if not dest.is_dir():
+        out["problems"].append(f"{dest} doesn't exist. Mount a folder on other storage there first.")
+        return out
+    try:
+        if dest.resolve() == Path(data_dir).resolve() or Path(data_dir).resolve() in dest.resolve().parents:
+            out["problems"].append("That folder is inside the data folder. Pick one on other storage.")
+    except OSError:
+        pass
+    probe = dest / f"{OFFSITE_PARTIAL_PREFIX}probe-{os.getpid()}"
+    try:
+        probe.write_bytes(b"projectionist")
+        probe.unlink()
+    except OSError as error:
+        out["problems"].append(f"Projectionist can't write to {dest}: {error.strerror or error}.")
+    try:
+        out["free_bytes"] = shutil.disk_usage(dest).free
+    except OSError:
+        pass
+    latest = list_snapshots(data_dir)
+    if latest:
+        try:
+            out["need_bytes"] = latest[0].stat().st_size
+        except OSError:
+            pass
+    if out["free_bytes"] is not None and out["need_bytes"] and out["free_bytes"] < out["need_bytes"] * 2:
+        out["problems"].append("There's less free space than two copies need.")
+    out["ok"] = not out["problems"]
+    return out
+
+
+def read_offsite_state(data_dir: Path) -> Dict[str, Any]:
+    path = backup_dir(data_dir) / OFFSITE_STATE_NAME
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _write_offsite_state(data_dir: Path, state: Dict[str, Any]) -> None:
+    target = backup_dir(data_dir)
+    target.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(dir=target, prefix=".offsite-state-", suffix=".json")
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        json.dump(state, handle, sort_keys=True)
+    os.replace(tmp_name, target / OFFSITE_STATE_NAME)
+
+
+def copy_snapshot_offsite(
+    snapshot: Path,
+    data_dir: Path,
+    dest_dir: Path,
+    *,
+    keep: int = 14,
+    now: Optional[float] = None,
+) -> Dict[str, Any]:
+    """Copy one snapshot to ``dest_dir``, check the copy, then prune old copies there.
+
+    The copy is written as ``.partial-<name>`` and renamed only after it passes
+    ``verify_snapshot``, so a crash or a full disk never leaves a file that looks
+    finished. The outcome is kept in ``backups/offsite-state.json`` for Admin.
+    """
+    now = time.time() if now is None else float(now)
+    snapshot = Path(snapshot)
+    dest = Path(dest_dir)
+    state = read_offsite_state(data_dir)
+    state["last_attempt_at"] = now
+    try:
+        if not dest.is_dir():
+            raise OffsiteError(f"{dest} doesn't exist or isn't mounted.")
+        for leftover in dest.glob(f"{OFFSITE_PARTIAL_PREFIX}*"):
+            leftover.unlink(missing_ok=True)
+        partial = dest / f"{OFFSITE_PARTIAL_PREFIX}{snapshot.name}"
+        final = dest / snapshot.name
+        try:
+            with open(snapshot, "rb") as src, open(partial, "wb") as dst:
+                shutil.copyfileobj(src, dst, length=1024 * 1024)
+                dst.flush()
+                os.fsync(dst.fileno())
+            os.chmod(partial, 0o600)
+            verify_snapshot(partial, Path(data_dir))
+            os.replace(partial, final)
+        except OSError as error:
+            raise OffsiteError(f"Copying to {dest} failed: {error.strerror or error}.") from error
+        finally:
+            partial.unlink(missing_ok=True)
+        size = final.stat().st_size
+        removed = []
+        copies = sorted((p for p in dest.glob(f"{AUTO_PREFIX}*.zip") if p.is_file()), key=lambda p: p.name, reverse=True)
+        for old in copies[max(1, int(keep)):]:
+            try:
+                old.unlink()
+                removed.append(old.name)
+            except OSError:
+                logger.warning("Could not prune old off-box copy %s", old.name, exc_info=True)
+    except OffsiteError as error:
+        state.update({"last_error": str(error), "last_error_at": now})
+        _write_offsite_state(data_dir, state)
+        raise
+    state.update({"last_ok_at": now, "last_ok_file": final.name, "last_ok_size": size, "last_error": "", "last_error_at": None})
+    _write_offsite_state(data_dir, state)
+    return {"file": final.name, "size": size, "pruned": len(removed)}
+
+
 def _db_member(names: Sequence[str]) -> Optional[str]:
     for name in DB_NAMES:
         if name in names:

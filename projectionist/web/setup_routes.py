@@ -17,6 +17,7 @@ def register_setup_routes(app):
         merge_live_settings_payload,
         merge_youth_settings_payload,
         preserve_arrivals_settings,
+        preserve_backup_settings,
         preserve_engine_settings,
         preserve_mcp_remote,
         preserve_network_settings,
@@ -269,6 +270,7 @@ def register_setup_routes(app):
         preserve_arrivals_settings(payload, existing, merged)
         preserve_engine_settings(payload, existing, merged)
         preserve_network_settings(payload, existing, merged)
+        preserve_backup_settings(existing, merged)
         preserve_require_totp(payload, existing, merged)
         preserve_mcp_remote(payload, existing, merged)
         # Live Antenna's switch is owned by Admin → Live; a save that leaves it out keeps it.
