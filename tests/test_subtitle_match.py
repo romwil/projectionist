@@ -64,6 +64,10 @@ class ReleaseMatchTests(unittest.TestCase):
             },
         )
 
+    def test_an_episode_whose_name_starts_with_an_article(self) -> None:
+        title = SubtitleTitle(names=("Harbor Lights",), season=2, episode=4, episode_name="The Long Pier")
+        self.check(title, {"Harbor Lights - The Long Pier": True, "Harbor Lights - Long Pier": True, "Harbor Lights - The Pier": False})
+
     def test_a_show_named_with_its_country_or_year(self) -> None:
         us = SubtitleTitle(names=("Harbor Lights (US)",), season=1, episode=1)
         self.check(us, {"Harbor.Lights.US.S01E01": True, "Harbor.Lights.S01E01": True, "Harbor.Lights.UK.S01E01": False})

@@ -134,7 +134,7 @@ def _episode_matches(release: str, title: SubtitleTitle) -> bool:
             continue
         if marker is None:
             wanted = _words(title.episode_name)
-            if wanted and _after(rest, wanted) is not None:
+            if wanted and _after(_words(" ".join(rest)), wanted) is not None:
                 return True
             continue
         if not _show_tail_ok(rest, country, year):
