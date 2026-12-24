@@ -167,6 +167,34 @@ class SwitchOnTests(_Base):
         caps = self.client.get("/api/features").json()["capabilities"]
         self.assertEqual(caps.get("native_play"), 1)
 
+    def test_the_stream_header_is_served_with_playable_opus(self) -> None:
+        self.install_service()
+        session_id = self.open_native().json()["session_id"]
+        self.made[-1].produce(4.0, 2)
+        run = self.native_routes.get_service().store.load(session_id).current_run()
+        opus = b"\x00\x00\x00\x13dOps\x00\x02\x01\x38" + (44_100).to_bytes(4, "big") + b"\x00\x00\x00"
+        (run.path() / "init.mp4").write_bytes(b"head" + opus + b"tail")
+        master = self.client.get(f"/api/playback/sessions/{session_id}").json()["master_url"]
+        served = self.client.get(master.replace("master.m3u8", f"e1/r{run.index}/init.mp4"))
+        self.assertEqual(served.status_code, 200, served.text)
+        self.assertEqual(served.content, b"head" + opus.replace((44_100).to_bytes(4, "big"), (48_000).to_bytes(4, "big")) + b"tail")
+
+    def test_an_audio_change_continues_where_the_player_is(self) -> None:
+        self.install_service()
+        session_id = self.open_native().json()["session_id"]
+        self.made[-1].produce(4.0, 2)
+        url = f"/api/playback/sessions/{session_id}"
+        self.client.post(f"{url}/progress", json={"time_ms": 20_000, "duration_ms": 600_000, "state": "playing"})
+        track = self.client.get(url).json()["audio_tracks"][0]["id"]
+        # The player saves its place every ten seconds, so the server is always a little behind.
+        moved = self.client.post(f"{url}/audio", json={"audio_stream_id": track, "offset_ms": 27_500})
+        self.assertEqual(moved.status_code, 200, moved.text)
+        self.assertEqual(moved.json()["position_ms"], 27_500)
+        # An installed app that sends no position still restarts at the last saved one.
+        self.client.post(f"{url}/progress", json={"time_ms": 40_000, "duration_ms": 600_000, "state": "playing"})
+        older = self.client.post(f"{url}/audio", json={"audio_stream_id": track})
+        self.assertEqual(older.json()["position_ms"], 40_000)
+
     def test_a_play_never_carries_the_plex_token(self) -> None:
         self.db.upsert_library_item(
             {

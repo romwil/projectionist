@@ -1982,12 +1982,13 @@ export async function setEnginePlaybackQuality(
 /** Select an audio track on an active engine session (starts on-demand transcode if needed). */
 export async function setEnginePlaybackAudio(
   sessionId: string,
-  { audioStreamId }: { audioStreamId: string },
+  { audioStreamId, offsetMs = null }: { audioStreamId: string; offsetMs?: number | null },
 ) {
   return api(`/playback/sessions/${encodeURIComponent(sessionId)}/audio`, {
     method: "POST",
     body: JSON.stringify({
       audio_stream_id: String(audioStreamId || "").trim(),
+      ...(offsetMs == null ? {} : { offset_ms: Math.max(0, Math.floor(offsetMs)) }),
     }),
   });
 }

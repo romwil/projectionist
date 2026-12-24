@@ -335,6 +335,18 @@
             "minLength": 1,
             "title": "Audio Stream Id",
             "type": "string"
+          },
+          "offset_ms": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offset Ms"
           }
         },
         "title": "EngineAudioPayload",

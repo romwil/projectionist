@@ -59,6 +59,8 @@ UNIVERSAL_HLS_MASTER = f"{UNIVERSAL_HLS_DIR}/start.m3u8"
 # playlist. Cutting the urlopen off there is a 502 ("timed out") while Plex
 # is still starting. Segments stay on the shorter limit.
 PLEX_PLAYLIST_TIMEOUT = 120
+# Plex answers a decision in well under a second.
+PLEX_DECISION_TIMEOUT = 10
 # 4K is about four times the pixels of 1080p, and HEVC Main 10 asks Plex to
 # decode 10-bit in software. The 120s wait was sized for a cold HEVC start
 # that had already passed 30s. Example 4K Film is HEVC Main 10 at 3600×2160,
@@ -1585,6 +1587,22 @@ def session_quality_payload(session: PlaybackSession) -> Dict[str, Any]:
     )
 
 
+def _ask_plex_to_decide(start_url: str, session: PlaybackSession, fetch: FetchFn) -> None:
+    """Have Plex decide on this play before it starts.
+
+    Plex takes the size and bitrate limits from the decision, not from the start. A start
+    without one reuses the last decision made for this app, whoever's play that was for.
+    """
+    try:
+        fetch(
+            start_url.replace(f"{UNIVERSAL_HLS_DIR}/start.m3u8?", f"{UNIVERSAL_HLS_DIR}/decision?", 1),
+            headers=plex_identity_headers(session.token),
+            timeout=PLEX_DECISION_TIMEOUT,
+        )
+    except Exception as error:  # noqa: BLE001 - the start can still work, at Plex's own choice of quality
+        logger.warning("Plex made no decision for session %s: %s", session.session_id, error)
+
+
 def start_plex_hls(
     session: PlaybackSession,
     *,
@@ -1604,6 +1622,7 @@ def start_plex_hls(
         max_video_bitrate=max_bitrate,
         video_resolution=resolution,
     )
+    _ask_plex_to_decide(url, session, fetch)
     fetched = fetch(
         url,
         headers=plex_identity_headers(session.token),
