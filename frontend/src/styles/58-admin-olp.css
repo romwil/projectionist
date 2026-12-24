@@ -206,6 +206,30 @@
   accent-color: var(--accent);
 }
 
+.olp-offsite-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 12px;
+}
+
+.olp-offsite-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.olp-offsite-field input {
+  max-width: 420px;
+}
+
+.olp-offsite-keep input {
+  max-width: 96px;
+}
+
 /* ── Libraries specific ───────────────────────────────────────────────── */
 .olp-top-bar {
   display: flex;

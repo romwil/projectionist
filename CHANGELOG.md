@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Copy the daily backup off the box.** Admin → Overview → Keep it safe has a new Off-box copy row: point it at a folder on another disk or share (mounted into the container), check it, and each daily backup is copied there, read back and checked before it counts. It keeps 14 copies by default. When the last good copy is more than 36 hours old, Needs attention says so. Restore takes these copies like the daily ones. The Unraid rollout script mounts the folder from `PROJECTIONIST_BACKUP_BINDS`.
+
 ### Changed
 
 - **Films start sooner when only their sound needs converting.** The part that prepares the sound loaded much of the app before every play, and made a whole second stretch of film before it showed the first. It now does neither: the first piece of video is ready in about a second instead of two to three. Picture and sound are the same as before.
@@ -9,6 +13,7 @@
 ### Fixed
 
 - **A film that can't play in your browser now says so.** Plex can't convert one kind of Dolby Vision. The player used to say "Try again in a moment", which never helped. It now says the title can't play in this browser and that another device may be able to play it.
+- **Many HEVC films no longer take 15 to 25 seconds to start** when their sound needs converting. Projectionist looked for a kind of starting point that most of these films have only once, gave up, and converted the picture as well. It now uses every starting point in the film and keeps the picture as it is.
 
 ## [1.59.10] — 2026-12-24
 
