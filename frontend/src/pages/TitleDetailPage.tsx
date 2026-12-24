@@ -45,6 +45,7 @@ import {
   type TitleResume,
 } from "../lib/titleDetailNew";
 import { toast } from "../lib/toast";
+import { playKeyFor, usePreparePlay } from "../lib/preparePlay";
 import { focusTrailerFrame, trailerEmbedUrl } from "../lib/trailerEmbed";
 
 function buildNormalizedSeasons(rawPayload: any): {
@@ -122,6 +123,7 @@ export default function TitleDetailPage() {
   const [watchedBusyKeys, setWatchedBusyKeys] = useState<Set<string>>(() => new Set());
 
   usePageName(loading ? "" : titlePageName(detail));
+  usePreparePlay(playKeyFor(detail));
 
   useCuratorPageContext(
     detail && detail.title

@@ -223,6 +223,11 @@ def _record_native_session(client: Any, keep: Callable[..., None], data_dir: Pat
             patch("projectionist.engine.routes.household_media_source", return_value=None),
             patch("projectionist.library.playback.resolve_episode_markers", return_value={}),
         ):
+            keep(
+                "POST",
+                "/api/playback/prepare",
+                client.post("/api/playback/prepare", json={"rating_key": "movie-1"}),
+            )
             opened = client.post(
                 "/api/playback/sessions",
                 json={"rating_key": "movie-1", "client": "appletv", "profile": profile},

@@ -16,6 +16,7 @@ import {
 } from "../lib/bulkLibraryDelete.js";
 import { titleDetailHrefFromTarget } from "../lib/titleDetailDrawer.js";
 import { focusTrailerFrame, trailerEmbedUrl } from "../lib/trailerEmbed";
+import { playKeyFor, usePreparePlay } from "../lib/preparePlay";
 import Button from "./Button";
 
 function getFocusableElements(root: any) {
@@ -86,6 +87,8 @@ export default function TitleDetailDrawer({
 
   const fullPageHref = titleDetailHrefFromTarget(target);
   const preview = target?.preview || null;
+  usePreparePlay(playKeyFor(detail));
+
   const trailerKey = String(detail?.trailer_youtube_key || "").trim();
   const busyDeleting = Boolean(interactions.deleting || interactions.removalSummary);
 

@@ -9,6 +9,8 @@ export type PlaybackReportClient = {
   stalls_per_hour?: number;
   plex_share?: number;
   wrong_start_count?: number;
+  disk_wait_p95_ms?: number | null;
+  first_segment_p50_ms?: number | null;
 };
 
 export type PlaybackReportTitle = {
@@ -29,6 +31,8 @@ export type PlaybackReportRow = {
   name: string;
   plays: number;
   ttff: string;
+  diskWait: string;
+  firstSegment: string;
   seek: string;
   stalls: string;
   plex: string;
@@ -80,6 +84,8 @@ export function reportRows(
       name: clientLabel(key),
       plays: c.plays || 0,
       ttff: hasTtff ? `${formatSeconds(c.ttff_p50_ms)} / ${formatSeconds(c.ttff_p95_ms)}` : "–",
+      diskWait: formatSeconds(c.disk_wait_p95_ms),
+      firstSegment: formatSeconds(c.first_segment_p50_ms),
       seek: formatSeconds(c.seek_p50_ms),
       stalls: formatStalls(c.stalls_per_hour),
       plex: formatShare(c.plex_share),

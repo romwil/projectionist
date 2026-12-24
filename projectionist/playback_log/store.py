@@ -45,6 +45,8 @@ class ClientSummary:
     stalls_per_hour: float = 0.0
     plex_share: float = 0.0
     wrong_start_count: int = 0
+    disk_wait_p95_ms: Optional[int] = None
+    first_segment_p50_ms: Optional[int] = None
 
 
 @dataclass
@@ -120,6 +122,8 @@ def play_summary(db: Database, since: float, until: float) -> PlaySummary:
 
     ttff: Dict[str, List[int]] = defaultdict(list)
     seeks: Dict[str, List[int]] = defaultdict(list)
+    disk_waits: Dict[str, List[int]] = defaultdict(list)
+    first_segments: Dict[str, List[int]] = defaultdict(list)
     # A Plex play started as an engine fallback names its engine session as parent;
     # both are one play. client -> root session id -> paths opened under it.
     sessions: Dict[str, Dict[str, set]] = defaultdict(dict)
@@ -164,6 +168,10 @@ def play_summary(db: Database, since: float, until: float) -> PlaySummary:
         clients.add(client)
         if kind == "open":
             sessions[client].setdefault(root, set()).add(str(row["path"]))
+            if isinstance(detail.get("disk_ms"), int):
+                disk_waits[client].append(detail["disk_ms"])
+        elif kind == "first_segment" and value is not None:
+            first_segments[client].append(int(value))
         elif kind == "first_frame" and value is not None:
             ttff[client].append(int(value))
         elif kind == "seek" and value is not None:
@@ -194,6 +202,8 @@ def play_summary(db: Database, since: float, until: float) -> PlaySummary:
                 sum(1 for p in opens.values() if "plex" in p) / len(opens) if opens else 0.0
             ),
             wrong_start_count=wrong_starts[client],
+            disk_wait_p95_ms=_percentile(disk_waits[client], 95),
+            first_segment_p50_ms=_percentile(first_segments[client], 50),
         )
 
     ranked = sorted(fallbacks.items(), key=lambda kv: (-len(kv[1]), kv[0]))
