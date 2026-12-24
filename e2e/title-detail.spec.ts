@@ -615,6 +615,28 @@ test.describe("Title detail", () => {
     await expect(epRow).toContainText("45 min");
   });
 
+  test("a show's page wakes the episode its Play button opens, after the seasons arrive", async ({ page }) => {
+    await stubTitleApis(page, {
+      detailPayload: { ...TV_SHOW, resume: null },
+      relations: { items: [] },
+    });
+    const asked: string[] = [];
+    await page.route("**/api/playback/prepare", async (route) => {
+      asked.push(route.request().postDataJSON().rating_key);
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
+    });
+    // Slower than the page waits before it asks: it must not settle on the show itself.
+    await page.route("**/api/library/tv/seasons*", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1_200));
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(SHOW_SEASONS) });
+    });
+    await page.goto("/title/show/90201");
+    const play = page.getByTestId("td-resume-btn");
+    await expect(play).toContainText("Play S2 E5");
+    const opens = String(await play.getAttribute("href")).split("/watch/")[1].split("?")[0];
+    await expect.poll(() => asked).toEqual([opens]);
+  });
+
   test("?season=N (the Episode breadcrumb) opens that season's tab", async ({
     page,
   }) => {

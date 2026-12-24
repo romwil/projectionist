@@ -179,6 +179,22 @@ async function stubEpisodeApis(
 }
 
 test.describe("Episode detail", () => {
+  test("the page tells the server which episode may be played next, once", async ({ page }) => {
+    await stubEpisodeApis(page);
+    const asked: string[] = [];
+    await page.route("**/api/playback/prepare", async (route) => {
+      asked.push(route.request().postDataJSON().rating_key);
+      await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "no" }) });
+    });
+    await page.goto("/title/episode/ep-25");
+    await expect(page.locator(".epd-root")).toBeVisible();
+    await expect.poll(() => asked).toEqual(["ep-25"]);
+    // A refusal changes nothing on the page, and it does not ask again.
+    await page.waitForTimeout(800);
+    expect(asked).toEqual(["ep-25"]);
+    await expect(page.locator(".epd-root")).toBeVisible();
+  });
+
   test("breadcrumb, details, member resume, Start over, guest cast and crew", async ({
     page,
   }) => {

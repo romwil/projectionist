@@ -1873,6 +1873,14 @@ export async function openEnginePlayback(
   });
 }
 
+/** A title someone may play next: the server wakes the disk it is on. Opens nothing. */
+export async function preparePlayback(ratingKey: string) {
+  return api("/playback/prepare", {
+    method: "POST",
+    body: JSON.stringify({ rating_key: String(ratingKey || "") }),
+  });
+}
+
 /** Native Play: this player can't play the media (decode or parse error); the session moves down its chain. */
 export async function failNativePlayback(sessionId: string, positionMs: number, reason: string) {
   return api(`/playback/sessions/${encodeURIComponent(sessionId)}/failed`, {

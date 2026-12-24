@@ -67,6 +67,7 @@ CLIENT_ROUTES: frozenset[tuple[str, str]] = frozenset(
         ("GET", "/api/playback/warmup-lines"),
         ("POST", "/api/playback/events"),
         # Native Play session (capabilities.native_play): one master URL per play.
+        ("POST", "/api/playback/prepare"),
         ("POST", "/api/playback/sessions"),
         ("GET", "/api/playback/sessions/{session_id}"),
         ("POST", "/api/playback/sessions/{session_id}/seek"),

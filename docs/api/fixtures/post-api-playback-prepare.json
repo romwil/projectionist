@@ -1,0 +1,9 @@
+{
+  "body": {
+    "ok": true
+  },
+  "content_type": "application/json",
+  "method": "POST",
+  "path": "/api/playback/prepare",
+  "status": 200
+}

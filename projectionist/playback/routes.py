@@ -55,6 +55,7 @@ from projectionist.playback.session import (
     read_run_playlist,
 )
 from projectionist.playback.store import SessionNotFound, SessionStore
+from projectionist.playback.wake import DiskWaker
 from projectionist.privacy.schema import strip_plex_token_from_url
 from projectionist.web.auth import get_current_user_dep, require_role
 
@@ -64,6 +65,11 @@ router = APIRouter(tags=["playback-session"])
 
 # How long a media playlist request waits for the first segment of a run.
 FIRST_SEGMENT_WAIT_S = 30.0
+# How long a play waits for a sleeping disk before it starts anyway.
+DISK_WAIT_S = 20.0
+# The next episode is made ready only once this one has played this long: making a
+# copy at the same moment slows the start, and a play given up on needs no next one.
+SETTLED_AFTER_S = 60.0
 CLIENTS = ("web", "appletv", "iphone", "ipad", "mac")
 _EPOCH = re.compile(r"^e(\d+)$")
 _RUN = re.compile(r"^r(\d+)$")
@@ -133,6 +139,12 @@ class NativePlayService:
 
             prewarmer = Prewarmer(data_dir=self.data_dir, settings_factory=settings_factory, db_factory=db_factory)
         self.prewarmer = prewarmer
+        self.waker: Any = DiskWaker()
+        self._preparing: set[str] = set()
+        # Session id -> when it was first seen playing; None once the next episode was asked for.
+        self._playing_since: dict[str, Optional[float]] = {}
+        # Session id -> when its start began, until its first segment is there.
+        self._starting_since: dict[str, float] = {}
 
     # --- folders ----------------------------------------------------------
     def session_root(self, session_id: str) -> Path:
@@ -214,6 +226,7 @@ class NativePlayService:
 
             path = str(detail.pop("path", "") or "")
             position = detail.pop("position_ms", None)
+            value_ms = detail.pop("value_ms", None)
             emit_server_event(
                 self._db(),
                 session.id,
@@ -222,7 +235,7 @@ class NativePlayService:
                 path=path,
                 rating_key=session.rating_key,
                 profile_id=session.profile_id,
-                value_ms=None,
+                value_ms=value_ms,
                 **({"position_ms": position} if position is not None else {}),
                 **detail,
             )
@@ -385,6 +398,7 @@ class NativePlayService:
         from projectionist.library.subtitle_cache import title_subtitle_context
         from projectionist.playback.chain import build_chain
 
+        began = time.monotonic()
         settings, db = self._settings(), self._db()
         client = normalize_client(getattr(payload, "client", ""))
         profile = client_profile(getattr(payload, "profile", None), client=client)
@@ -459,15 +473,97 @@ class NativePlayService:
                 item=dict(playable),
             )
         self._note_trickplay(rating_key, settings)
+        plan_ms = int((time.monotonic() - began) * 1000)
+        disk_ms = self._wait_for_disk(session)
+        launched = time.monotonic()
+        with self._lock:
+            self._starting_since[session.id] = launched
         try:
             self.runtime.open(session)
         except EndOfChain as error:
             raise HTTPException(status_code=503, detail=error.message) from error
         self._write_captions(session)
         step = session.step
-        self._emit(session, "open", path=step.kind if step else "", plan=step.plan if step else "", client_kind=client)
-        self._prewarm_next(session, profile)
+        self._emit(
+            session,
+            "open",
+            path=step.kind if step else "",
+            plan=step.plan if step else "",
+            client_kind=client,
+            plan_ms=plan_ms,
+            disk_ms=disk_ms,
+            launch_ms=int((time.monotonic() - launched) * 1000),
+        )
         return self.body(session)
+
+    def _wait_for_disk(self, session: PlaybackSession) -> int:
+        """Wait for the disk that holds what this step plays, before anything opens the file."""
+        step, context = session.step, self._contexts.get(session.id)
+        if step is None or context is None or step.kind not in {"file", "copy"}:
+            return 0
+        asset = context.ready_copy if step.kind == "copy" else context.asset
+        return self.waker.wait(getattr(asset, "local_path", None), DISK_WAIT_S)
+
+    def prepare(self, rating_key: str, user: Any) -> dict[str, Any]:
+        """Someone is looking at a title: wake the disk it is on. Refuses what a play refuses."""
+        from projectionist.engine.session import assert_session_allowed
+        from projectionist.library.playback import (
+            PlaybackError,
+            YouthBlockedError,
+            resolve_playable_item,
+            validate_rating_key,
+        )
+
+        settings, db = self._settings(), self._db()
+        try:
+            key = validate_rating_key(rating_key)
+            playable = resolve_playable_item(db, key, user_id=str(getattr(user, "id", "") or "") or None)
+            assert_session_allowed(user, settings, playable)
+        except (YouthBlockedError, PlaybackError) as error:
+            raise HTTPException(status_code=error.status_code, detail=error.message) from error
+        found = str(playable.get("rating_key") or key)
+        with self._lock:
+            if found in self._preparing or len(self._preparing) >= 4:
+                return {"ok": True}
+            self._preparing.add(found)
+        threading.Thread(target=self._prepare, args=(found, settings, db), name="native-play-prepare", daemon=True).start()
+        return {"ok": True}
+
+    def _prepare(self, rating_key: str, settings: Any, db: Any) -> None:
+        from projectionist.engine.routes import _ready_copy, describe_title, household_media_source
+
+        try:
+            source = household_media_source(settings, db)
+            asset = _ready_copy(rating_key) or describe_title(settings, db, self.data_dir, rating_key, source=source)
+            self.waker.wake(asset.local_path)
+        except Exception:  # noqa: BLE001 - only a head start; the play does its own work
+            logger.info("could not get a title ready", exc_info=True)
+        finally:
+            with self._lock:
+                self._preparing.discard(rating_key)
+
+    def _note_settled(self, session: PlaybackSession) -> None:
+        """Ask for the next episode once, after this one has been playing for a while."""
+        with self._lock:
+            since = self._playing_since.setdefault(session.id, self.clock())
+            if since is None or self.clock() - since < SETTLED_AFTER_S:
+                return
+            self._playing_since[session.id] = None
+        self._prewarm_next(session, self.context(session).profile)
+
+    def _note_first_segment(self, session: PlaybackSession) -> None:
+        with self._lock:
+            since = self._starting_since.pop(session.id, None)
+        if since is None:
+            return
+        step = session.step
+        self._emit(
+            session,
+            "first_segment",
+            path=step.kind if step else "",
+            value_ms=int((time.monotonic() - since) * 1000),
+            plan=step.plan if step else "",
+        )
 
     def _prewarm_next(self, session: PlaybackSession, profile: Any) -> None:
         """An episode is playing: get the next one in order ready for this device."""
@@ -510,12 +606,15 @@ class NativePlayService:
                 raise HTTPException(status_code=error.status_code, detail=error.message) from error
             self._write_captions(session)
             self.store.save(session)
+        if session.id in self._starting_since and self.public_state(session) == "ready":
+            self._note_first_segment(session)
         return self.body(session)
 
     def _ensure_live(self, session: PlaybackSession) -> None:
         """A session the runtime does not hold (restart): start it again at its saved position."""
         if session.state == "stopped" or self.runtime.backend(session) is not None:
             return
+        self._wait_for_disk(session)
         try:
             self.runtime.respawn(session)
         except (EndOfChain, SessionEnded) as error:
@@ -523,6 +622,8 @@ class NativePlayService:
         self._write_captions(session)
 
     def _restartable(self, action: Callable[[], Any], session: PlaybackSession) -> dict[str, Any]:
+        # After a long pause the disk may be asleep again.
+        self._wait_for_disk(session)
         try:
             action()
         except (EndOfChain, SessionEnded) as error:
@@ -601,6 +702,8 @@ class NativePlayService:
             )
         if background is not None:
             background.add_task(self._report_to_plex, session, state, session.position_ms, int(duration_ms or 0))
+        if state == "playing":
+            self._note_settled(session)
         step = session.step
         return {"ok": True, "session_id": session.id, "plan": step.plan if step else "", "reason": step.reason if step else ""}
 
@@ -715,6 +818,8 @@ class NativePlayService:
         with self._lock:
             self._contexts.pop(session_id, None)
             self._pause_copies.discard(session_id)
+            self._playing_since.pop(session_id, None)
+            self._starting_since.pop(session_id, None)
         remove_session_folder(self.data_dir, session_id)
 
     # --- media --------------------------------------------------------------
@@ -964,6 +1069,18 @@ def native_session_id(session_id: str) -> bool:
     if _SERVICE is None and not native_play_on(_current_settings()):
         return False
     return get_service().owns(session_id)
+
+
+class PrepareBody(BaseModel):
+    rating_key: str = Field(min_length=1, max_length=64)
+
+
+@router.post("/api/playback/prepare")
+def prepare_playback(payload: PrepareBody, user=Depends(get_current_user_dep)) -> dict[str, Any]:
+    """A client shows a title someone may play next. Opens nothing; a play starts sooner after it."""
+    if not native_play_on(_current_settings()):
+        return {"ok": True}
+    return get_service().prepare(payload.rating_key, user)
 
 
 class SeekBody(BaseModel):
