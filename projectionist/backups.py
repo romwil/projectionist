@@ -252,7 +252,7 @@ def check_offsite_destination(dest_dir: Path, data_dir: Path) -> Dict[str, Any]:
 
 
 def read_offsite_state(data_dir: Path, dest_dir: Optional[Path | str] = None) -> Dict[str, Any]:
-    """The last off-box result. With ``dest_dir``, only a result for that folder counts."""
+    """The last off-box result. With ``dest_dir``, a result recorded for another folder doesn't count."""
     path = backup_dir(data_dir) / OFFSITE_STATE_NAME
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -260,7 +260,7 @@ def read_offsite_state(data_dir: Path, dest_dir: Optional[Path | str] = None) ->
         return {}
     if not isinstance(data, dict):
         return {}
-    if dest_dir is not None and data.get("dir") != str(dest_dir):
+    if dest_dir is not None and data.get("dir") != str(Path(str(dest_dir).strip())):
         return {}
     return data
 
