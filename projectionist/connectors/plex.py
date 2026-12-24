@@ -494,6 +494,8 @@ class PlexSubtitleStream:
     searchable: bool = False
     provider_title: str = ""
     has_index: bool = False
+    # Position in the video file (ffprobe's stream index). None for a separate file.
+    file_index: Optional[int] = None
     source: str = ""
     hash_match: bool = False
     fps_adjusted: Optional[float] = None
@@ -521,6 +523,7 @@ class PlexSubtitleStream:
             "display_title": self.display_title or self.title or self.language or "Subtitle",
             "format": self.format,
             "key": self.key,
+            "file_index": self.file_index,
             "forced": self.forced,
             "hearing_impaired": self.hearing_impaired,
             "selected": self.selected,
@@ -1781,19 +1784,22 @@ class PlexClient:
     def list_subtitle_streams(self, rating_key: str) -> List[PlexSubtitleStream]:
         """Return subtitle streams already attached to a movie/episode (streamType=3).
 
-        A downloaded file that is for another title is left out.
+        A downloaded file that is for another title is left out. So is a track
+        inside another version of the title: only the first file is played.
         """
         key = str(rating_key or "").strip()
         if not key:
             raise ValueError("rating_key is required")
         root = self._request_xml(f"/library/metadata/{urllib.parse.quote(key)}")
+        other_versions = {stream for part in root.findall(".//Part")[1:] for stream in part.iter("Stream")}
         streams: List[PlexSubtitleStream] = []
         for element in root.findall(".//Stream"):
             if str(element.attrib.get("streamType") or "") != "3":
                 continue
             parsed = self._parse_subtitle_stream(element, searchable=False)
-            if parsed:
-                streams.append(parsed)
+            if parsed is None or (element in other_versions and not parsed.key):
+                continue
+            streams.append(parsed)
         return self._tracks_for_title(key, streams, root)
 
     def search_subtitles(
@@ -1933,6 +1939,7 @@ class PlexClient:
             searchable=searchable,
             provider_title=provider_title,
             has_index=has_index,
+            file_index=_plex_int(element.attrib.get("index")) if has_index and not key else None,
             source=source,
             hash_match=hash_flag,
             fps_adjusted=fps_adjusted,

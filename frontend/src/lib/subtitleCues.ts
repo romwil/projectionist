@@ -1,6 +1,8 @@
 import type {JsonObject, JsParam} from "../api/types";
 /** Pure helpers for Projectionist's one subtitle model (Live + Play). */
 
+export const SUBTITLE_PREPARING_NOTE =
+  "Reading these subtitles from the video file. A large film can take a few minutes.";
 export const SUBTITLE_FETCH_FAILED = "No usable captions for this track. Off stays Off.";
 export const SUBTITLE_EMPTY_TRACKS = "No subtitle tracks are attached to this title in Plex.";
 export const SUBTITLE_NO_TEXT_TRACKS = "No text captions we can draw. Off stays Off.";

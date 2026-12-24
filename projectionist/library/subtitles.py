@@ -224,10 +224,11 @@ def plex_client_from_settings(settings: Any, *, timeout: int = 20) -> Optional[P
 
 
 def subtitle_fetch_paths(stream: Mapping[str, Any]) -> List[str]:
-    """Plex-relative paths to try, best first. Embedded tracks have no ``key``.
+    """Plex-relative paths to try, best first.
 
-    Sidecar files expose ``key`` (``/library/streams/<id>``). Embedded text tracks are
-    extracted by PMS from the same ``/library/streams/<id>`` route when asked for SRT.
+    Separate files expose ``key`` (``/library/streams/<id>``). A track inside the video
+    file has none, and Plex Media Server answers 501 for it, so the player's copy is read
+    from the file (``engine/caption_on_demand``). These paths are its last resort.
     """
     key = str(stream.get("key") or "").strip()
     stream_id = str(stream.get("id") or "").strip()

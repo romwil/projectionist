@@ -119,3 +119,54 @@ test("captions go as soon as their programme ends", async ({ page }) => {
   over = true;
   await expect(captions.filter({ hasText: "Hello" })).toHaveCount(0, { timeout: 14_000 });
 });
+
+test("captions inside a large file appear once the server has read them", async ({ page }) => {
+  resetMockCertifications();
+  await mockCuratorApis(page);
+  await mockFeatures(page, { live_channels_enabled: true, live_channels_ready: true });
+  const now = Math.floor(Date.now() / 1000);
+  const airing = { title: "First Feature", media_type: "movie", plex_rating_key: "101", start: now - 600, stop: now + 5400 };
+  const channel = { id: "ch-1", name: "Matinee", number: 101, now: airing, next: null, programs: [airing] };
+  await mockLiveChannelsHousehold(page, { channels: [channel] });
+  await page.route("**/api/live-channels/guide**", (route) =>
+    route.fulfill({ json: { enabled: true, ready: true, reason: "", count: 1, channels: [channel] } }),
+  );
+  await page.route("**/api/live-channels/channels/ch-1/subtitles", (route) =>
+    route.fulfill({
+      json: {
+        ok: true,
+        channel_id: "ch-1",
+        plex_rating_key: "101",
+        media_type: "movie",
+        original_language: "ja",
+        household_language: "en",
+        preferred_languages: ["en"],
+        plex_streams: [
+          {
+            id: "9001",
+            language: "English",
+            language_code: "eng",
+            format: "srt",
+            source: "embedded",
+            renderable: true,
+            proxy_url: "/api/library/items/101/subtitles/9001/file",
+          },
+        ],
+        cached_track: null,
+        has_preferred: true,
+        can_download: false,
+      },
+    }),
+  );
+  let asked = 0;
+  await page.route("**/api/library/items/101/subtitles/9001/file", (route) => {
+    asked += 1;
+    return asked < 3
+      ? route.fulfill({ status: 202, headers: { "Retry-After": "1" } })
+      : route.fulfill({ contentType: "text/vtt", body: "WEBVTT\n\n00:00.000 --> 02:00:00.000\nHello\n" });
+  });
+
+  await page.goto("/live?mode=watch&channel=ch-1");
+  await expect(page.getByTestId("live-subtitle-overlay")).toContainText("Hello", { timeout: 15_000 });
+  expect(asked).toBe(3);
+});

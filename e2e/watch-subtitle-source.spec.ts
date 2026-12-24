@@ -221,6 +221,35 @@ test.describe("Watch — subtitle track source provenance", () => {
     await expect(tracks.nth(4).getByTestId("pl-row-source")).toHaveText("Plex");
   });
 
+  test("a track inside a large file says it is being read, then loads", async ({ page }) => {
+    await stubWatchWithSubtitleSources(page, "lights_down");
+    let reading = true;
+    let asked = 0;
+    await page.route("**/api/library/items/*/subtitles/101/file", (route) => {
+      asked += 1;
+      return reading
+        ? route.fulfill({ status: 202, headers: { "Retry-After": "1" } })
+        : route.fulfill({ contentType: "text/vtt; charset=utf-8", body: FIXTURE_VTT });
+    });
+    await page.goto("/watch/rk-watch");
+    await expect(page.getByTestId("library-player")).toBeVisible();
+    await page.getByTestId("library-cc").click();
+    const panel = page.getByTestId("library-cc-picker");
+    await panel.getByTestId("library-cc-picker-track").first().click();
+
+    const note = panel.getByTestId("library-cc-picker-preparing");
+    await expect(note).toContainText("from the video file");
+    await expect.poll(() => asked).toBeGreaterThan(1);
+    reading = false;
+    await expect(note).toHaveCount(0);
+    await expect(panel.getByRole("alert")).toHaveCount(0);
+
+    // Loaded, so the player stops asking.
+    const total = asked;
+    await page.waitForTimeout(1_500);
+    expect(asked).toBe(total);
+  });
+
   for (const theme of ["lights_down", "lights_up"] as const) {
     test(`Audio & subtitles panel with provenance labels passes WCAG 2 A/AA in ${theme}`, async ({
       page,
