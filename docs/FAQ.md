@@ -34,13 +34,13 @@ Images are multi-arch (**amd64 + arm64**) and run as non-root UID/GID 1000 (`pro
 
 ## Unraid Force Update pulled 0 B and I'm still on an old version
 
-Force Update calls Docker Engine pull, then recreates the container. **0 B** means Engine kept the existing local `romwil/projectionist:latest` mapping while Hub may already have a newer digest. Dockerfile labels / `.build-info` don't bypass that. Fix (config stays under `/mnt/user/appdata/projectionist/config`):
+**0 B** normally means you already have the newest image: Unraid's update pulls the tag from Docker Hub first. If the version still looks old, Docker kept the old image under the `latest` name. Pull it by hand, then use Force Update (your `/config` is kept):
 
 ```bash
-cd /mnt/user/appdata/projectionist && ./rollout.sh latest
-# or: docker pull romwil/projectionist:latest   # then Force Update / Apply
-# or: ./unraid-force-pull.sh latest --rmi-retry
+docker pull romwil/projectionist:latest
 ```
+
+If Unraid says *Configuration not found*, its saved template is an old one it can't read: [replace it](wiki/Unraid.md#installed-before-1596).
 
 Verify what you're actually running:
 

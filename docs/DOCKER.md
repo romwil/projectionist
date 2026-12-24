@@ -178,8 +178,9 @@ Install from the Community Applications template (`templates/projectionist.xml` 
 |---------|-------|
 | **Port** | 8788 |
 | **Config path** | `/mnt/user/appdata/projectionist/config` → `/config` (legacy …/curatorx/config OK if never migrated) |
-| **TV library (rw)** | `/mnt/user/data/media/tv` → `/tv` (and same-path). Read-write so Investigate can rename files. Env: `PROJECTIONIST_TV_MEDIA` |
-| **Movie library (rw)** | `/mnt/user/data/media/movies` → `/movies` (and same-path). Env: `PROJECTIONIST_MOVIE_MEDIA` |
+| **Owner password** | Needed for a new install (8+ characters) |
+| **TV library** | Your TV folder → `/tv`, read-write |
+| **Movie library** | Your movie folder → `/movies`, read-write |
 | **Image** | `romwil/projectionist:latest` (or a `:X.Y` line / `:X.Y.Z` pin) — multi-arch amd64+arm64 |
 
 Optional advanced env (or generate in **Admin → Advanced**): `PROJECTIONIST_MCP_API_KEY` (privacy) and `PROJECTIONIST_MCP_FULL_API_KEY` (full; must differ). See [MCP.md](MCP.md) and [PRIVACY.md](PRIVACY.md).
@@ -199,7 +200,7 @@ Full Unraid steps: [wiki/Unraid.md](wiki/Unraid.md).
 
 ### Unraid rollout (automation)
 
-CA XML remains the human install source of truth. For pull/recreate rollouts (post-release testing, CI-style updates), keep files under appdata:
+The template is how people install. For pull/recreate rollouts (post-release testing, CI-style updates), keep files under appdata:
 
 | Path | Purpose |
 |------|---------|
@@ -240,19 +241,12 @@ Live Antenna (Admin → Live → Antenna) reads an HDHomeRun, a Tvheadend server
 
 ### Unraid "Force Update" pulls 0 B / stays on an old version
 
-**Root cause (Dockerman on Unraid 7.x):** Force Update **does** call Docker Engine pull (`POST /images/create?fromImage=…`), then stop/rm/recreate. **TOTAL DATA PULLED: 0 B** means Engine reported the local tag as already current (or transferred no layer bytes), so Dockerman recreates from the existing local `romwil/projectionist:latest` tag. Hub can already point at a newer digest (confirmed with `docker buildx imagetools inspect` on another machine) while this host’s tag still maps to the previous content.
+**Update** and **Force Update** pull the tag from Docker Hub and recreate the container. On Unraid 7.3 (Docker 29) this moves an out-of-date `:latest` to the current release. **TOTAL DATA PULLED: 0 B** normally means you already have it.
 
-This is **not** fixed by OCI labels or `/app/.build-info` alone — those make each Hub release unique; they do not force Engine to re-resolve a floating tag. There is **no Community Applications XML attribute** that forces a stronger pull than Force Update already performs. Maintainers still publish with `--provenance=false --sbom=false` so Dockerman sees Docker v2 **manifest lists** (OCI attestation indexes historically showed as “not available”).
-
-**Supported update path for CA users (config preserved — never wipe `/mnt/user/appdata/projectionist/config`):**
+If you are still on an old version after that, Docker kept the old image under the `latest` name. Pull it by hand, then use Force Update. `/config` is kept.
 
 ```bash
-# On the Unraid host (SSH) — preferred one-shot:
-cd /mnt/user/appdata/projectionist && ./rollout.sh latest
-
-# Or image refresh only, then Docker UI → Force Update / Apply:
 docker pull romwil/projectionist:latest
-# or: ./scripts/unraid-force-pull.sh latest
 ```
 
 **If pull reports up-to-date but Hub is newer**, delete the local tag and pull again (or use the helper):
@@ -277,8 +271,6 @@ docker exec -u projectionist projectionist cat /app/.build-info
 docker logs projectionist 2>&1 | grep -m1 'Projectionist startup'
 docker buildx imagetools inspect romwil/projectionist:latest | head -5
 ```
-
-**CA submission note:** Force Update works when Engine re-resolves correctly (same as other Hub apps). Document the SSH/`rollout.sh` path for the 0 B case — do not claim Dockerfile cache-busting “fixes Force Update.”
 
 ### Trailer says “This content is blocked”
 

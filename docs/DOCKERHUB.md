@@ -22,7 +22,7 @@ docker run -d --name projectionist -p 8788:8788 \
 
 Open `http://your-server:8788`. A new install stays on the lock page until `PROJECTIONIST_OWNER_PASSWORD` is entered, then setup (**Environment → Connections → Owner**) creates the owner account. Keep port 8788 on your home network, or put it behind an authenticated reverse proxy. Don't expose it to the internet directly.
 
-On Unraid, install from **Community Applications** (search "Projectionist").
+On Unraid, search for "Projectionist" in **Community Applications**. If it isn't listed, [add the template by hand](https://github.com/romwil/projectionist/blob/main/docs/wiki/Unraid.md#install-from-template).
 
 ## What you get
 
