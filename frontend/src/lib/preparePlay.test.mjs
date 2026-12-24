@@ -2,13 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createPreparer, playKeyFor, PREPARE_EVERY_MS } from "./preparePlay.ts";
 
-test("a film asks for itself, a show for the episode Play would start", () => {
-  assert.equal(playKeyFor({ media_type: "movie", in_library: true, rating_key: 100001 }), "100001");
-  assert.equal(
-    playKeyFor({ media_type: "show", in_library: true, rating_key: "1", resume: { plex_rating_key: "200002" } }),
-    "200002",
-  );
-  assert.equal(playKeyFor({ media_type: "show", in_library: true, rating_key: "1", resume: null }), "");
+test("it asks for what the Play button plays: where to resume, else the title", () => {
+  const film = { media_type: "movie", in_library: true, rating_key: 100001 };
+  assert.equal(playKeyFor(film), "100001");
+  const show = { media_type: "show", in_library: true, rating_key: "1" };
+  assert.equal(playKeyFor(show, { plex_rating_key: "200002" }), "200002");
+  assert.equal(playKeyFor(show, null), "1");
 });
 
 test("a title that is not in the library asks for nothing", () => {

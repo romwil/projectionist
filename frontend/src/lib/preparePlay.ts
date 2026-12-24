@@ -1,23 +1,19 @@
 import { useEffect } from "react";
 import { preparePlayback } from "../api/client";
+import type { LibraryItem } from "../api/types";
+import { plexPlayRatingKey } from "./titleLinks";
 
 /** The server skips a repeat within this time too; asking again sooner is noise. */
 export const PREPARE_EVERY_MS = 5 * 60 * 1000;
 /** Someone passing through a page is not about to play it. */
 export const PREPARE_AFTER_MS = 600;
 
-type PlayableDetail = {
-  media_type?: string;
-  in_library?: boolean;
-  rating_key?: string | number | null;
-  resume?: { plex_rating_key?: string | number | null } | null;
-};
+type Resume = { plex_rating_key?: string | number | null } | null | undefined;
 
-/** What the Play button on this page would play: the film, or the show's next episode. */
-export function playKeyFor(detail: PlayableDetail | null | undefined): string {
+/** What the Play button would play, by the button's own rule: where to resume, else the title. */
+export function playKeyFor(detail: LibraryItem | null | undefined, resume?: Resume): string {
   if (!detail?.in_library) return "";
-  const key = detail.media_type === "movie" ? detail.rating_key : detail.resume?.plex_rating_key;
-  return String(key ?? "").trim();
+  return String(resume?.plex_rating_key || plexPlayRatingKey(detail) || "").trim();
 }
 
 /** Asks once per title per few minutes. A failure is silent: it is only a head start. */

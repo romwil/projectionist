@@ -123,7 +123,14 @@ export default function TitleDetailPage() {
   const [watchedBusyKeys, setWatchedBusyKeys] = useState<Set<string>>(() => new Set());
 
   usePageName(loading ? "" : titlePageName(detail));
-  usePreparePlay(playKeyFor(detail));
+  // A show's Play button settles on its episode only once the seasons are here.
+  usePreparePlay(
+    detail?.media_type === "show"
+      ? seasonsLoading
+        ? ""
+        : playKeyFor(detail, resolveShowPrimaryResume(detail.resume ?? null, seasons))
+      : playKeyFor(detail, detail?.resume),
+  );
 
   useCuratorPageContext(
     detail && detail.title
