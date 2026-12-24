@@ -23,18 +23,29 @@ from typing import (
 
 class GroomingDigestMixin:
     def delete_library_items_by_rating_keys(self, rating_keys: List[str]) -> int:
-        """Delete library items (and related episodes/embeddings) by rating_key list."""
+        """Delete library items (and related episodes/embeddings/caches) by rating_key list."""
         if not rating_keys:
             return 0
-        keys = [str(k) for k in rating_keys if str(k).strip()]
+        keys = [str(k).strip() for k in rating_keys if str(k).strip()]
         if not keys:
             return 0
+
+        evict_keys: List[str] = list(keys)
+
+        def _table_exists(conn: sqlite3.Connection, name: str) -> bool:
+            return (
+                conn.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+                    (name,),
+                ).fetchone()
+                is not None
+            )
 
         def _write() -> int:
             with self.connect() as conn:
                 placeholders = ", ".join("?" for _ in keys)
                 item_ids = [
-                    row["id"]
+                    int(row["id"])
                     for row in conn.execute(
                         f"SELECT id FROM library_items WHERE rating_key IN ({placeholders})",
                         keys,
@@ -43,6 +54,15 @@ class GroomingDigestMixin:
                 if not item_ids:
                     return 0
                 id_ph = ", ".join("?" for _ in item_ids)
+                episode_rows = conn.execute(
+                    f"SELECT rating_key FROM library_episodes WHERE show_item_id IN ({id_ph})",
+                    item_ids,
+                ).fetchall()
+                for ep_row in episode_rows:
+                    ep_key = str(ep_row["rating_key"] or "").strip()
+                    if ep_key and ep_key not in evict_keys:
+                        evict_keys.append(ep_key)
+
                 conn.execute(
                     f"DELETE FROM library_episodes WHERE show_item_id IN ({id_ph})",
                     item_ids,
@@ -51,13 +71,86 @@ class GroomingDigestMixin:
                     f"DELETE FROM embeddings WHERE item_id IN ({id_ph})",
                     item_ids,
                 )
+                for table, col in (
+                    ("library_facets", "item_id"),
+                    ("credits", "item_id"),
+                    ("holiday_rail_titles", "library_item_id"),
+                ):
+                    if _table_exists(conn, table):
+                        conn.execute(
+                            f"DELETE FROM {table} WHERE {col} IN ({id_ph})",
+                            item_ids,
+                        )
+                if _table_exists(conn, "item_neighbors"):
+                    conn.execute(
+                        f"DELETE FROM item_neighbors WHERE item_id IN ({id_ph}) OR neighbor_id IN ({id_ph})",
+                        item_ids + item_ids,
+                    )
+                if _table_exists(conn, "seasonal_rail_snapshots"):
+                    deleted_key_set = set(evict_keys)
+                    deleted_id_set = set(item_ids)
+                    snap_rows = conn.execute(
+                        "SELECT snapshot_date, items_json FROM seasonal_rail_snapshots"
+                    ).fetchall()
+                    for snap_row in snap_rows:
+                        try:
+                            snap_items = json.loads(snap_row["items_json"] or "[]")
+                        except (TypeError, json.JSONDecodeError):
+                            continue
+                        if not isinstance(snap_items, list):
+                            continue
+                        kept_items = [
+                            item
+                            for item in snap_items
+                            if not (
+                                isinstance(item, dict)
+                                and (
+                                    str(item.get("rating_key") or "").strip() in deleted_key_set
+                                    or str(item.get("plex_rating_key") or "").strip() in deleted_key_set
+                                    or str(item.get("play_rating_key") or "").strip() in deleted_key_set
+                                    or (
+                                        item.get("id") is not None
+                                        and str(item.get("id")).isdigit()
+                                        and int(item.get("id")) in deleted_id_set
+                                    )
+                                )
+                            )
+                        ]
+                        if len(kept_items) != len(snap_items):
+                            conn.execute(
+                                "UPDATE seasonal_rail_snapshots SET items_json = ? WHERE snapshot_date = ?",
+                                (json.dumps(kept_items), snap_row["snapshot_date"]),
+                            )
+                if _table_exists(conn, "sync_state"):
+                    conn.execute(
+                        "DELETE FROM sync_state WHERE key = ?",
+                        ("library_overview",),
+                    )
                 cursor = conn.execute(
                     f"DELETE FROM library_items WHERE id IN ({id_ph})",
                     item_ids,
                 )
                 return int(cursor.rowcount)
 
-        return self.run_write(_write, label="delete_library_items")
+        deleted = self.run_write(_write, label="delete_library_items")
+        if deleted > 0:
+            try:
+                from projectionist.library.continue_watching_progress import (
+                    drop_continue_watching_progress_notes,
+                )
+
+                drop_continue_watching_progress_notes(self, evict_keys)
+            except Exception:  # noqa: BLE001 — cache cleanup must not fail deletion
+                pass
+            try:
+                from projectionist.library.explore_hub import (
+                    evict_items_from_explore_hub_cache,
+                )
+
+                evict_items_from_explore_hub_cache(self, evict_keys)
+            except Exception:  # noqa: BLE001 — cache cleanup must not fail deletion
+                pass
+        return deleted
 
     def prune_library_items_not_in_plex_scan(
         self,

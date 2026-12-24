@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, Optional, Sequence
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +42,30 @@ def clear_continue_watching_progress_notes() -> None:
     """Test helper."""
     with _LOCK:
         _NOTES.clear()
+
+
+def drop_continue_watching_progress_notes(db: Any, rating_keys: Sequence[str]) -> int:
+    """Remove cached in-app progress notes for deleted movies, shows, or episodes."""
+    deleted = {str(key or "").strip() for key in rating_keys if str(key or "").strip()}
+    if not deleted or db is None:
+        return 0
+    path = _db_path(db)
+    removed = 0
+    with _LOCK:
+        stale = [
+            stored
+            for stored, note in _NOTES.items()
+            if stored[0] == path
+            and (
+                stored[2] in deleted
+                or str(note.get("rating_key") or "").strip() in deleted
+                or str(note.get("show_rating_key") or "").strip() in deleted
+            )
+        ]
+        for stored in stale:
+            _NOTES.pop(stored, None)
+            removed += 1
+    return removed
 
 
 def _db_path(db: Any) -> str:

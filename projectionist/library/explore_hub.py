@@ -22,7 +22,7 @@ import json
 import logging
 import threading
 import time
-from typing import Any, Callable, Dict, Mapping, Optional
+from typing import Any, Callable, Dict, Mapping, Optional, Sequence, Set
 
 from projectionist.config_store import Settings
 from projectionist.connectors.plex import PlexClient
@@ -122,6 +122,100 @@ def invalidate_explore_hub_cache() -> None:
     with _LOCK:
         for key, (_soft, hard, payload) in list(_CACHE.items()):
             _CACHE[key] = (now, hard, payload)
+
+
+def _item_matches_deleted_keys(item: Any, deleted_keys: Set[str]) -> bool:
+    if not isinstance(item, Mapping):
+        return False
+    for field in ("rating_key", "plex_rating_key", "play_rating_key", "show_rating_key"):
+        val = str(item.get(field) or "").strip()
+        if val and val in deleted_keys:
+            return True
+    return False
+
+
+def _strip_keys_from_hub_payload(
+    payload: Dict[str, Any],
+    deleted_keys: Set[str],
+) -> tuple[Dict[str, Any], bool]:
+    rails = payload.get("rails")
+    if not isinstance(rails, dict):
+        return payload, False
+    changed = False
+    next_rails = dict(rails)
+    for rail_key, rail in rails.items():
+        if not isinstance(rail, dict):
+            continue
+        items = rail.get("items")
+        if not isinstance(items, list) or not items:
+            continue
+        kept = [item for item in items if not _item_matches_deleted_keys(item, deleted_keys)]
+        if len(kept) == len(items):
+            continue
+        changed = True
+        removed_count = len(items) - len(kept)
+        updated_rail = dict(rail)
+        updated_rail["items"] = kept
+        if "total" in updated_rail and isinstance(updated_rail.get("total"), (int, float)):
+            updated_rail["total"] = max(len(kept), int(updated_rail["total"]) - removed_count)
+        else:
+            updated_rail["total"] = len(kept)
+        next_rails[rail_key] = updated_rail
+    if not changed:
+        return payload, False
+    updated = dict(payload)
+    updated["rails"] = next_rails
+    return updated, True
+
+
+def evict_items_from_explore_hub_cache(
+    db: Optional[Database],
+    rating_keys: Sequence[str],
+) -> int:
+    """Immediately strip deleted items from in-memory and persisted Explore hub caches.
+
+    Marks cached entries soft-stale so the next visit omits the deleted titles
+    immediately while refreshing in the background to backfill rail limits.
+    """
+    deleted = {str(key or "").strip() for key in rating_keys if str(key or "").strip()}
+    if not deleted:
+        return 0
+    now = time.monotonic()
+    updated_entries = 0
+    with _LOCK:
+        for key, (_soft, hard, payload) in list(_CACHE.items()):
+            stripped, changed = _strip_keys_from_hub_payload(payload, deleted)
+            _CACHE[key] = (now, hard, stripped)
+            if changed:
+                updated_entries += 1
+
+    if db is not None:
+        try:
+            prefix_like = f"{HUB_DISK_KEY_PREFIX}%"
+            with db.connect() as conn:
+                rows = conn.execute(
+                    "SELECT key, value FROM sync_state WHERE key LIKE ?",
+                    (prefix_like,),
+                ).fetchall()
+            for row in rows:
+                state_key = str(row["key"])
+                raw = row["value"]
+                if not raw:
+                    continue
+                try:
+                    parsed = json.loads(raw)
+                except (TypeError, json.JSONDecodeError):
+                    continue
+                if not isinstance(parsed, dict):
+                    continue
+                stripped, changed = _strip_keys_from_hub_payload(parsed, deleted)
+                if changed:
+                    db.set_sync_state(state_key, json.dumps(stripped))
+                    updated_entries += 1
+        except Exception:  # noqa: BLE001 — disk cache cleanup must not fail deletion
+            logger.debug("explore hub disk eviction failed", exc_info=True)
+
+    return updated_entries
 
 
 def _empty_rail(feed_name: str, *, pending: bool = False) -> Dict[str, Any]:
