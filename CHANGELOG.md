@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Films and episodes no longer show another title's subtitles. When Projectionist's own lookup found nothing, it asked Plex to search, and Plex can answer with other films from the same year. A file from Plex's search is now used only when its name starts with this title and agrees on the year, or on the season and episode, when it gives one. Wrong files Plex already downloaded are left out of the list too.
+
 ## [1.59.8] — 2026-12-23
 
 Everyone in the household can press Play again on a title's page.
