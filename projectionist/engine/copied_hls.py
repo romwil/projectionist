@@ -17,6 +17,9 @@ first video slice really is an IDR. A length that does not fit is not an
 IDR. Recovery-point fragments stay in the segment that began at the previous
 IDR, so the decoder still has the frames they use.
 
+HEVC marks its open-GOP starts with their own picture type (CRA), and players
+start on them, so those are cuts too. H.264 has no such type.
+
 AV1 and VP9 are not NAL streams: their key frames are read from the OBU or
 frame header instead. A codec with no reader here is cut at every fragment,
 because ffmpeg only starts a fragment on a packet it calls a keyframe.
@@ -41,7 +44,11 @@ logger = logging.getLogger(__name__)
 
 _IDR = {
     "h264": frozenset({5}),
-    "hevc": frozenset({19, 20}),
+    # Every random access picture: BLA, IDR and CRA. An open-GOP film (x265's
+    # default) has one IDR and then only CRA, so cutting on IDR alone kept the
+    # whole film in the first segment and nothing was ever published. A decoder
+    # may start on a CRA; it drops the leading pictures that need the stretch before.
+    "hevc": frozenset(range(16, 22)),
 }
 _VCL = {
     "h264": frozenset({1, 2, 3, 4, 5}),

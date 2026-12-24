@@ -549,7 +549,7 @@ def register_owner_ops_routes(app) -> None:
             "enabled": backup.offsite_enabled,
             "dir": backup.offsite_dir,
             "keep": backup.offsite_keep,
-            "state": read_offsite_state(app_mod.DATA_DIR),
+            "state": read_offsite_state(app_mod.DATA_DIR, backup.offsite_dir),
         }
 
     @router.get("/api/admin/backup/offsite")
@@ -570,23 +570,20 @@ def register_owner_ops_routes(app) -> None:
     @router.put("/api/admin/backup/offsite")
     def put_offsite_backup(payload: OffsitePayload, user=Depends(require_role("owner"))) -> Dict[str, Any]:
         """Save the off-box copy. Turning it on needs a destination that passes the check."""
-        from dataclasses import asdict
-
         from projectionist import security_audit as sa
         from projectionist.backups import check_offsite_destination
-        from projectionist.config_store import Settings, save_settings
+        from projectionist.config_store import save_settings_section
 
         folder = payload.dir.strip()
         if payload.enabled:
             check = check_offsite_destination(Path(folder), app_mod.DATA_DIR)
             if not check["ok"]:
                 raise HTTPException(status_code=400, detail=" ".join(check["problems"]))
-        path = app_mod.DATA_DIR / "settings.json"
-        current = Settings.load(path)
-        updated = Settings.from_mapping(
-            {**asdict(current), "backup": {"offsite_enabled": payload.enabled, "offsite_dir": folder, "offsite_keep": payload.keep}}
+        save_settings_section(
+            app_mod.DATA_DIR,
+            "backup",
+            {"offsite_enabled": payload.enabled, "offsite_dir": folder, "offsite_keep": payload.keep},
         )
-        save_settings(app_mod.DATA_DIR, updated)
         sa.audit(_db(), "backup.offsite_saved", actor_id=str(user.id), enabled=payload.enabled, keep=payload.keep)
         return _offsite_view()
 
@@ -596,21 +593,28 @@ def register_owner_ops_routes(app) -> None:
         del user
         from projectionist.backups import (
             DEFAULT_KEEP,
+            OFFSITE_BUSY_MESSAGE,
+            OffsiteBusyError,
             OffsiteError,
             copy_snapshot_offsite,
             create_snapshot_file,
+            offsite_copy_running,
             prune_snapshots,
         )
 
         backup = app_mod._settings().backup
         if not backup.offsite_enabled or not backup.offsite_dir:
             raise HTTPException(status_code=400, detail="Turn on the off-box copy first.")
+        if offsite_copy_running():
+            raise HTTPException(status_code=409, detail=OFFSITE_BUSY_MESSAGE)
         snapshot = create_snapshot_file(app_mod.DATA_DIR)
-        prune_snapshots(app_mod.DATA_DIR, keep=DEFAULT_KEEP)
         try:
             copy_snapshot_offsite(snapshot, app_mod.DATA_DIR, Path(backup.offsite_dir), keep=backup.offsite_keep)
+        except OffsiteBusyError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
         except OffsiteError as error:
             raise HTTPException(status_code=502, detail=str(error)) from error
+        prune_snapshots(app_mod.DATA_DIR, keep=DEFAULT_KEEP)
         return _offsite_view()
 
     def _owner_alerts_view() -> Dict[str, Any]:

@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import re
+import threading
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Type
@@ -1130,12 +1131,16 @@ class Settings:
     def save(self, path: Path) -> None:
         from projectionist.secrets_crypto import encrypt_settings_mapping
 
-        before = _saved_settings_or_none(path)
-        data = asdict(self)
-        _mirror_filler_binds_for_rollback(data)
-        kept = _keep_file_secrets_over_env(data, before)
-        payload = encrypt_settings_mapping(data, data_dir=path.parent)
-        _atomic_write_json(path, payload)
+        with _settings_write_lock:
+            before = _saved_settings_or_none(path)
+            data = asdict(self)
+            if before is not None:
+                for section in SECTION_OWNED_SETTINGS:
+                    data[section] = before[section]
+            _mirror_filler_binds_for_rollback(data)
+            kept = _keep_file_secrets_over_env(data, before)
+            payload = encrypt_settings_mapping(data, data_dir=path.parent)
+            _atomic_write_json(path, payload)
         _log_settings_write(before, data, kept=kept)
 
 
@@ -1269,6 +1274,14 @@ def _log_settings_write(
 
 class SettingsCorruptError(RuntimeError):
     """settings.json exists but cannot be parsed. Callers must not fall back to defaults."""
+
+
+# Every write of settings.json holds this, so a read-modify-write never interleaves.
+_settings_write_lock = threading.RLock()
+
+# Sections written only by ``save_settings_section``. A whole-settings save keeps
+# what the file holds for them, whatever the caller loaded earlier.
+SECTION_OWNED_SETTINGS = ("backup",)
 
 
 def settings_file_readiness(data_dir: Path) -> str | None:
@@ -1534,6 +1547,35 @@ def save_settings(data_dir: Path, settings: Settings) -> Path:
     path = data_dir / "settings.json"
     settings.save(path)
     return path
+
+
+def save_settings_section(data_dir: Path, section: str, values: Mapping[str, Any]) -> Dict[str, Any]:
+    """Lay ``values`` over one section of settings.json and leave the rest of the file as it is.
+
+    For the sections in ``SECTION_OWNED_SETTINGS``, which only their own Admin route
+    changes. Nothing else is loaded, defaulted, or merged with the environment, and
+    the read and the write happen under the settings write lock. Returns the section
+    as saved (checked by its dataclass).
+    """
+    if section not in SECTION_OWNED_SETTINGS:
+        raise ValueError(f"{section} is not saved on its own")
+    path = data_dir / "settings.json"
+    with _settings_write_lock:
+        raw: Dict[str, Any] = {}
+        if path.exists():
+            try:
+                raw = json.loads(path.read_text(encoding="utf-8"))
+            except (json.JSONDecodeError, UnicodeDecodeError) as error:
+                raise SettingsCorruptError(f"settings.json at {path} is unreadable") from error
+            if not isinstance(raw, dict):
+                raise SettingsCorruptError(f"settings.json at {path} is not a JSON object")
+        current = raw.get(section)
+        laid = {**(current if isinstance(current, dict) else {}), **dict(values)}
+        saved = asdict(getattr(Settings.from_mapping({section: laid}), section))
+        raw[section] = saved
+        _atomic_write_json(path, raw)
+    logger.info("settings.json written by %s (changed: %s)", _settings_writer(), section)
+    return saved
 
 
 def _env_bool(name: str) -> bool | None:

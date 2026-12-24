@@ -515,7 +515,7 @@ def backup_health(
             out["latest_at"] = latest
             out["age_days"] = _days(now - latest)
         if out["offsite_enabled"]:
-            state = read_offsite_state(Path(data_dir))
+            state = read_offsite_state(Path(data_dir), offsite.offsite_dir)
             ok_at = state.get("last_ok_at")
             out["offsite_last_ok_at"] = ok_at
             out["offsite_age_hours"] = int((now - float(ok_at)) // 3600) if ok_at else None
