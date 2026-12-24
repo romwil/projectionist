@@ -10,6 +10,7 @@ import tempfile
 import time
 import unittest
 import zipfile
+import zlib
 from pathlib import Path
 from unittest import mock
 
@@ -93,11 +94,70 @@ class CopyTests(OffsiteFixture):
         self.assertEqual(backups.read_offsite_state(self.data_dir), {})
         self.assertFalse(backups.offsite_copy_running())
 
-    def test_the_copy_sends_a_heartbeat_while_it_runs(self) -> None:
-        beats = []
+    def test_the_copy_and_the_check_call_should_stop_while_they_run(self) -> None:
+        snapshot = self.snapshot()
+        size = snapshot.stat().st_size
+        calls = []
+        with mock.patch.object(backups, "_COPY_CHUNK", 64), mock.patch.object(backups, "_PROGRESS_STEPS", 2**31 - 1):
+            backups.copy_snapshot_offsite(snapshot, self.data_dir, self.dest, should_stop=lambda: bool(calls.append(1)))
+        self.assertGreater(len(calls), size // 64, "verify reads the copy back in chunks too")
+
+    def test_should_stop_mid_copy_removes_the_partial_and_is_not_an_error(self) -> None:
+        snapshot = self.snapshot()
+        calls = []
+
+        def stop_on_third() -> bool:
+            calls.append(1)
+            return len(calls) >= 3
+
         with mock.patch.object(backups, "_COPY_CHUNK", 64):
-            backups.copy_snapshot_offsite(self.snapshot(), self.data_dir, self.dest, heartbeat=lambda: beats.append(1))
-        self.assertGreater(len(beats), 1)
+            with self.assertRaises(backups.OffsiteInterrupted):
+                backups.copy_snapshot_offsite(snapshot, self.data_dir, self.dest, should_stop=stop_on_third)
+        self.assertEqual(list(self.dest.iterdir()), [])
+        state = backups.read_offsite_state(self.data_dir, self.dest)
+        self.assertIn("last_interrupted_at", state)
+        self.assertFalse(state.get("last_error"))
+
+    def test_should_stop_is_polled_during_the_integrity_check(self) -> None:
+        zip_path = self.dest / "check.zip"
+        zip_path.write_bytes(self.snapshot().read_bytes())
+        reads = []
+        with mock.patch.object(backups, "_PROGRESS_STEPS", 2**31 - 1):
+            backups.verify_snapshot(zip_path, self.data_dir, should_stop=lambda: bool(reads.append(1)))
+        calls = []
+
+        def stop_after_reading() -> bool:
+            calls.append(1)
+            return len(calls) > len(reads)
+
+        with mock.patch.object(backups, "_PROGRESS_STEPS", 1):
+            with self.assertRaises(backups.OffsiteInterrupted):
+                backups.verify_snapshot(zip_path, self.data_dir, should_stop=stop_after_reading)
+
+    def test_a_share_that_refuses_chmod_is_logged(self) -> None:
+        snapshot = self.snapshot()
+        with mock.patch.object(backups.os, "chmod", side_effect=PermissionError(1, "Operation not permitted")):
+            with self.assertLogs("projectionist.backups", "INFO") as logs:
+                backups.copy_snapshot_offsite(snapshot, self.data_dir, self.dest)
+        self.assertTrue(any("chmod" in line for line in logs.output), logs.output)
+
+    def test_a_damaged_copy_is_a_recorded_offsite_error(self) -> None:
+        snapshot = self.snapshot()
+        data = bytearray(snapshot.read_bytes())
+        middle = len(data) // 2
+        data[middle : middle + 64] = bytes(64)
+        damaged = self.dest / "damaged.zip"
+        damaged.write_bytes(bytes(data))
+        with self.assertRaises(backups.OffsiteError):
+            backups.verify_snapshot(damaged, self.data_dir)
+        with mock.patch.object(zipfile.ZipExtFile, "read", side_effect=zlib.error("invalid stored block lengths")):
+            with self.assertRaises(backups.OffsiteError):
+                backups.copy_snapshot_offsite(snapshot, self.data_dir, self.dest)
+        self.assertIn("invalid stored block lengths", backups.read_offsite_state(self.data_dir)["last_error"])
+        with mock.patch.object(zipfile.ZipExtFile, "read", side_effect=zipfile.BadZipFile("Bad CRC-32")):
+            with self.assertRaises(backups.OffsiteError):
+                backups.copy_snapshot_offsite(snapshot, self.data_dir, self.dest)
+        self.assertIn("Bad CRC-32", backups.read_offsite_state(self.data_dir)["last_error"])
 
     def test_a_result_for_another_folder_does_not_count(self) -> None:
         backups.copy_snapshot_offsite(self.snapshot(), self.data_dir, self.dest)
@@ -172,6 +232,23 @@ class CopyTests(OffsiteFixture):
         with backups._offsite_lock:
             out = asyncio.run(household_backup.run(self.db, on, lambda: False))
         self.assertEqual(out["offsite_error"], backups.OFFSITE_BUSY_MESSAGE)
+
+    def test_the_daily_task_stops_cleanly_when_asked_mid_copy(self) -> None:
+        from projectionist.scheduler.tasks import household_backup
+
+        on = Settings(backup=BackupSettings(offsite_enabled=True, offsite_dir=str(self.dest)))
+        calls = []
+
+        def busy_after_start() -> bool:
+            calls.append(1)
+            return len(calls) > 1
+
+        out = asyncio.run(household_backup.run(self.db, on, busy_after_start))
+        self.assertEqual(out["status"], "completed")
+        self.assertNotIn("offsite_error", out)
+        self.assertIn("offsite_interrupted", out)
+        self.assertEqual(len(backups.list_snapshots(self.data_dir)), 1)
+        self.assertEqual(list(self.dest.iterdir()), [])
 
     def test_the_daily_task_has_room_for_a_large_snapshot(self) -> None:
         from projectionist.scheduler.tasks import household_backup
@@ -265,6 +342,31 @@ class SectionSaveTests(unittest.TestCase):
         save_settings_section(self.data_dir, "backup", {"offsite_enabled": True, "offsite_dir": "/mnt/copy"})
         save_settings(self.data_dir, stale)
         self.assertEqual(Settings.load(self.path).backup.offsite_dir, "/mnt/copy")
+
+    def test_a_section_save_waits_for_the_settings_write_lock(self) -> None:
+        import threading
+
+        from projectionist import config_store
+
+        done = threading.Event()
+        with config_store._settings_write_lock:
+            worker = threading.Thread(
+                target=lambda: (save_settings_section(self.data_dir, "backup", {"offsite_keep": 5}), done.set())
+            )
+            worker.start()
+            self.assertFalse(done.wait(0.3))
+        worker.join(5)
+        self.assertTrue(done.is_set())
+        self.assertEqual(Settings.load(self.path).backup.offsite_keep, 5)
+
+    def test_a_section_save_leaves_environment_backed_fields_to_the_environment(self) -> None:
+        from projectionist.config_store import load_merged_settings
+
+        with mock.patch.dict(os.environ, {"PROJECTIONIST_ARRIVALS_POLL_MINUTES": "37"}):
+            self.assertEqual(load_merged_settings(self.data_dir).arrivals_poll_minutes, 37)
+            save_settings_section(self.data_dir, "backup", {"offsite_enabled": True})
+            self.assertEqual(load_merged_settings(self.data_dir).arrivals_poll_minutes, 37)
+        self.assertNotIn("arrivals_poll_minutes", json.loads(self.path.read_text(encoding="utf-8")))
 
     def test_other_sections_are_refused(self) -> None:
         with self.assertRaises(ValueError):
