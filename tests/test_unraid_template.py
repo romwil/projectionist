@@ -8,6 +8,8 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from projectionist.live_channels.filler import parse_filler_binds
+
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = ROOT / "templates" / "projectionist.xml"
 MEDIA = {
@@ -44,6 +46,12 @@ class UnraidTemplateTests(unittest.TestCase):
         for target, variable in MEDIA.items():
             with self.subTest(variable):
                 self.assertEqual(self.value(variable), target)
+
+    def test_the_filler_path_people_are_told_to_enter_is_the_mounted_one(self) -> None:
+        # Live maps a bare path by its folder name, so the host path would not match.
+        target = "/data/filler/commercials"
+        self.assertIn(f"add {target} ", self.configs[target].get("Description") or "")
+        self.assertEqual(parse_filler_binds([target]), [f"{target}:{target}:ro"])
 
     def test_a_new_install_must_set_the_setup_passcode(self) -> None:
         # Without it a new install stops at the lock page.

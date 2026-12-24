@@ -43,7 +43,8 @@ curl -fsSL -o /boot/config/plugins/dockerMan/templates-user/my-projectionist.xml
 | Movie library, TV library | Your own folders, the same ones Plex uses. Read-write, so copies can be saved beside the original and Investigate can rename files. Choose Read Only if you use neither |
 | Config | `/mnt/user/appdata/projectionist/config` → `/config`. Installs that never moved keep `/mnt/user/appdata/curatorx/config` |
 | Web UI port | `8788`, or any free port |
-| Preroll folder, Live filler folder | Optional. Leave blank for none |
+| Preroll folder | Optional. Leave blank for none |
+| Live filler folder | Optional. After installing, add `/data/filler/commercials` under **Filler folders** in Admin → Live. Enter exactly that, whatever your own folder is called |
 | Repository | `romwil/projectionist:latest`, a line such as `:1.59`, or an exact version |
 
 3. Press Apply, then open the WebUI link and enter the owner password.
