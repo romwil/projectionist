@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [1.59.9] — 2026-12-24
+
+Films start sooner after a disk has been asleep, and changing the sound or the quality keeps your place.
+
+### Highlights
+
+- **Less waiting for a sleeping disk.** Opening a title's page wakes the disk it is on, so it is usually ready by the time you press Play.
+- **Change the audio track without losing your place.** Some films used to jump back or move to Plex.
+- **720p does what it says** when Plex is playing the film.
+- **No more subtitles from another film.**
+
 ### Changed
 
 - **Plays start sooner when a disk is asleep (Native Play).** Storage that lets its disks sleep needs about ten seconds to wake one. Opening a title's page now wakes the disk it is on, so it is usually ready by the time you press Play. Nothing keeps disks awake otherwise.
@@ -10,6 +21,9 @@
 
 ### Fixed
 
+- **Changing the audio track no longer drops a film to Plex.** Chrome refused some sound tracks because of a note about their original recording. The note is now corrected, and the film carries on from the same spot instead of going back up to 15 seconds.
+- **720p works while Plex is playing the film.** Plex was never asked to decide for that play, so it reused the last quality anyone had chosen.
+- **You can change the audio track while Plex is playing the film.** It used to answer with an error.
 - A sleeping disk no longer uses up the time a play gets to start, so it isn't handed to Plex because of one, and a film picked up partway starts at the right place.
 - Films and episodes no longer show another title's subtitles. When Projectionist's own lookup found nothing, it asked Plex to search, and Plex can answer with other films from the same year. A file from Plex's search is now used only when its name starts with this title and agrees on the year, or on the season and episode, when it gives one. Wrong files Plex already downloaded are left out of the list too.
 
