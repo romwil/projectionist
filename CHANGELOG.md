@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [1.59.8] — 2026-12-23
+
+Everyone in the household can press Play again on a title's page.
+
+### Highlights
+
+- **Play works for household members.** Opening a title from Search or its own page could say "Not in your library", even though it was there. Members now get the Play button.
+- **Youth limits cover episodes too.** A youth member no longer sees the episode list of a show above their limit.
+
 ### Fixed
 
 - Household members can play a title from its page and from Search. Title answers left out the ID that Play needs, so the web page said "Not in your library". Youth members get it only for titles within their limit, and episodes now carry their show's rating so the limit covers them too. Outside AI apps in privacy mode still never get it.
