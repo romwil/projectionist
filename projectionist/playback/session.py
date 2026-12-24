@@ -266,6 +266,16 @@ class EndOfChain(Exception):
         self.message = message
 
 
+def end_of_chain_message(errors: list[Exception], client: str) -> str:
+    """What the member reads. "Try again" only when trying again could help."""
+    from projectionist.library.playback import PlexCannotPlayError
+
+    refused = errors[-1] if errors else None
+    if isinstance(refused, PlexCannotPlayError) and all(isinstance(e, PlexCannotPlayError) for e in errors):
+        return refused.explain("in this browser" if client == "web" else "on this device")
+    return END_OF_CHAIN_MESSAGE
+
+
 BackendFactory = Callable[[PlaybackSession, PlanStep], Backend]
 EventSink = Callable[..., None]
 
@@ -504,6 +514,7 @@ class SessionRuntime:
         if session.state != "stopped" and self.store.is_stopped(session.id):
             raise SessionEnded()
         position = max(0, int(at_ms))
+        errors: list[Exception] = []
         while index < len(session.chain):
             step = session.chain[index]
             try:
@@ -511,6 +522,7 @@ class SessionRuntime:
                 started = backend.start(position)
             except Exception as error:  # noqa: BLE001 - any start failure moves down the chain
                 logger.info("step %s/%s did not start for %s: %s", step.kind, step.plan, session.id, error)
+                errors.append(error)
                 index += 1
                 reason = reason or "start_failed"
                 previous = previous or step
@@ -540,12 +552,13 @@ class SessionRuntime:
             self._add_run(session, started)
             return
         session.step_index = len(session.chain)
-        session.error = END_OF_CHAIN_MESSAGE
+        message = end_of_chain_message(errors, session.client)
+        session.error = message
         session.state = "stopped"
         self.store.save(session, reopen=True)
-        self.emit(session, "error", path="", reason="end_of_chain", message=END_OF_CHAIN_MESSAGE)
+        self.emit(session, "error", path="", reason="end_of_chain", message=message)
         self.on_end_of_chain(session)
-        raise EndOfChain()
+        raise EndOfChain(message)
 
     def _add_run(self, session: PlaybackSession, started: Any) -> None:
         step = session.step

@@ -8,6 +8,7 @@ from pathlib import Path
 
 from projectionist.library.db import Database
 from projectionist.library.db.migrations import CURRENT_SCHEMA_VERSION
+from projectionist.library.playback import PlexCannotPlayError
 from projectionist.playback.session import EndOfChain, playlist_duration_ms
 from projectionist.playback.store import SessionNotFound, SessionStore
 from tests.playback_helpers import CHAIN, Harness, make
@@ -208,6 +209,40 @@ class RuntimeTests(unittest.TestCase):
         self.assertIn("can't play this right now", caught.exception.message)
         self.assertEqual(self.h.ended, ["rk-9"])
         self.assertEqual(self.h.events[-1][0], "error")
+
+    def end_with(self, failures: dict[str, Exception], client: str = "web") -> str:
+        """Open a play whose steps fail with these errors, and return what the member reads."""
+        factory = self.h.runtime.factory
+
+        def failing(session, step):
+            if step.kind in failures:
+                raise failures[step.kind]
+            return factory(session, step)
+
+        self.h.runtime.factory = failing
+        session = make()
+        session.client = client
+        session.chain = [step for step in session.chain if step.kind in failures]
+        with self.assertRaises(EndOfChain) as caught:
+            self.h.runtime.open(session)
+        self.assertEqual(session.error, caught.exception.message)
+        self.assertEqual(self.h.events[-1][1]["message"], caught.exception.message)
+        return caught.exception.message
+
+    def test_a_title_plex_can_never_convert_does_not_say_try_again(self) -> None:
+        refused = PlexCannotPlayError("File is unplayable. DoVi (Profile 5) color space is not supported.")
+        message = self.end_with({"plex": refused})
+        self.assertIn("can't play in this browser", message)
+        self.assertIn("Dolby Vision", message)
+        self.assertNotIn("Try again", message)
+
+    def test_an_app_is_not_called_a_browser(self) -> None:
+        message = self.end_with({"plex": PlexCannotPlayError("File is unplayable.")}, client="tvos")
+        self.assertIn("can't play on this device", message)
+
+    def test_a_step_that_may_work_later_keeps_try_again(self) -> None:
+        message = self.end_with({"file": OSError("disk"), "plex": PlexCannotPlayError("File is unplayable.")})
+        self.assertIn("Try again in a moment", message)
 
     def test_playlist_duration(self) -> None:
         self.assertEqual(playlist_duration_ms("#EXTINF:6.006,\na\n#EXTINF:2.5,\nb\n"), 8506)

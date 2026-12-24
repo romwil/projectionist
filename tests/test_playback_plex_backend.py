@@ -11,7 +11,7 @@ from urllib.parse import parse_qs, urlparse
 
 from projectionist.config_store import Settings
 from projectionist.library.db import Database
-from projectionist.library.playback import PlaybackError, reset_playback_sessions
+from projectionist.library.playback import PlaybackError, PlexCannotPlayError, reset_playback_sessions
 from projectionist.playback.backends.plex import PlexBackend, rewrap_command, variant_url
 
 PLEX = "http://plex.test:32400"
@@ -120,6 +120,39 @@ class PlexBackendTests(unittest.TestCase):
         backend = self.backend()
         backend._fetch = fetch
         backend.start(0)
+        self.assertEqual(len(self.starts()), 1)
+
+    def refusing(self, code: str, text: str, *, start_works: bool = False):
+        """Plex's decision, then its answer to the start."""
+
+        def fetch(url, **kwargs):
+            if "/decision?" in url:
+                body = f'<MediaContainer transcodeDecisionCode="{code}" transcodeDecisionText="{text}"/>'
+                return body.encode(), "text/xml", 200, url
+            if "start.m3u8" in url and not start_works:
+                raise PlaybackError("Plex HTTP 400", status_code=502)
+            return PlexBackendTests.fetch(self, url, **kwargs)
+
+        backend = self.backend()
+        backend._fetch = fetch
+        return backend
+
+    def test_a_file_plex_calls_unplayable_says_so(self) -> None:
+        backend = self.refusing("2003", "File is unplayable. DoVi (Profile 5) color space is not supported.")
+        with self.assertRaises(PlexCannotPlayError) as caught:
+            backend.start(0)
+        self.assertIn("Dolby Vision", caught.exception.explain("in this browser"))
+        with self.assertRaises(PlexCannotPlayError) as caught:
+            self.refusing("2003", "File is unplayable.").start(0)
+        self.assertNotIn("Dolby Vision", caught.exception.explain("in this browser"))
+
+    def test_any_other_refused_start_is_not_called_unplayable(self) -> None:
+        with self.assertRaises(PlaybackError) as caught:
+            self.refusing("1001", "Direct play not available; Conversion OK.").start(0)
+        self.assertNotIsInstance(caught.exception, PlexCannotPlayError)
+
+    def test_a_start_that_works_wins_over_the_decision(self) -> None:
+        self.refusing("2003", "File is unplayable.", start_works=True).start(0)
         self.assertEqual(len(self.starts()), 1)
 
     def test_seek_opens_a_new_transcode_session(self) -> None:

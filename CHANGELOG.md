@@ -6,6 +6,10 @@
 
 - **Films start sooner when only their sound needs converting.** The part that prepares the sound loaded much of the app before every play, and made a whole second stretch of film before it showed the first. It now does neither: the first piece of video is ready in about a second instead of two to three. Picture and sound are the same as before.
 
+### Fixed
+
+- **A film that can't play in your browser now says so.** Plex can't convert one kind of Dolby Vision. The player used to say "Try again in a moment", which never helped. It now says the title can't play in this browser and that another device may be able to play it.
+
 ## [1.59.10] — 2026-12-24
 
 Subtitles stored inside a video file now show, in films and on Live.
