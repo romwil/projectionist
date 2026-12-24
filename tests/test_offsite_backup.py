@@ -244,7 +244,7 @@ class CopyTests(OffsiteFixture):
             return len(calls) > 1
 
         out = asyncio.run(household_backup.run(self.db, on, busy_after_start))
-        self.assertEqual(out["status"], "interrupted")
+        self.assertEqual(out["status"], "completed")
         self.assertNotIn("offsite_error", out)
         self.assertIn("offsite_interrupted", out)
         self.assertEqual(len(backups.list_snapshots(self.data_dir)), 1)

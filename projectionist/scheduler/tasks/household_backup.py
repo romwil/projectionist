@@ -49,8 +49,9 @@ async def run(db: Database, settings: Settings, should_stop: Callable[[], bool])
                 path, data_dir, Path(backup.offsite_dir), keep=backup.offsite_keep, should_stop=should_stop
             )
         except OffsiteInterrupted as error:
+            # Not "interrupted": the scheduler retries those soon, and each retry would
+            # write and prune another local snapshot.
             logger.info("Off-box backup copy stopped: %s", error)
-            result["status"] = "interrupted"
             result["offsite_interrupted"] = str(error)
         except OffsiteError as error:
             logger.warning("Off-box backup copy failed: %s", error)
