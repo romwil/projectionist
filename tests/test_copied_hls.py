@@ -11,12 +11,14 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 from projectionist.engine.audio import audio_transcode_command
-from projectionist.engine.copied_hls import fragment_starts_on_idr, pack_copied_hls
+from projectionist.engine import copied_hls
+from projectionist.engine.copied_hls import copied_hls_command, fragment_starts_on_idr, pack_copied_hls
 
 
 def _fragment(nal: int) -> bytes:
@@ -98,6 +100,50 @@ class OtherCodecFragmentTests(unittest.TestCase):
         self.assertTrue(fragment_starts_on_idr(_mdat(b"\x00\x01"), "vvc"))
 
 
+class SoundOnlyFragmentTests(unittest.TestCase):
+    def test_a_piece_with_no_picture_never_starts_a_segment(self) -> None:
+        """Sound that outlasts the picture makes pieces that hold only track 2."""
+        def box(kind: bytes, body: bytes) -> bytes:
+            return (len(body) + 8).to_bytes(4, "big") + kind + body
+
+        def piece(track: int) -> bytes:
+            tfhd = box(b"tfhd", bytes(4) + track.to_bytes(4, "big"))
+            idr = (2).to_bytes(4, "big") + bytes((5, 0))
+            return box(b"moof", box(b"traf", tfhd)) + box(b"mdat", idr)
+
+        self.assertTrue(fragment_starts_on_idr(piece(1), "h264"))
+        self.assertFalse(fragment_starts_on_idr(piece(2), "h264"))
+
+
+class PackerStartTests(unittest.TestCase):
+    """A viewer waits for this process, so it may not load the app."""
+
+    def test_the_packer_runs_with_only_the_standard_library(self) -> None:
+        argv = copied_hls_command("ffmpeg", Path("/films/film.mkv"), "aac", channels=6, max_channels=2)
+        self.assertEqual(argv[:4], [sys.executable, "-I", "-S", str(Path(copied_hls.__file__).resolve())])
+        # -I and -S leave out this repository and every installed package.
+        done = subprocess.run([*argv[:4], "--help"], capture_output=True, text=True, check=False)
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+    def test_the_packer_gets_the_whole_ffmpeg_command(self) -> None:
+        argv = copied_hls_command(
+            "/bin/ffmpeg", Path("/films/film.mkv"), "aac",
+            channels=6, max_channels=2, video_codec="hevc", offset_s=90.5, audio_index=3,
+        )
+        self.assertEqual(argv[argv.index("--video-codec") + 1], "hevc")
+        inner = argv[argv.index("--") + 1 :]
+        self.assertEqual(inner[:2], ["/bin/ffmpeg", "-nostats"])
+        self.assertEqual(inner[inner.index("-ss") + 1], "90.500")
+        self.assertIn("0:3", inner)
+        self.assertNotIn("0:a:0", inner)
+
+    def test_ffmpeg_hands_over_a_piece_every_second(self) -> None:
+        """The next stretch's first second shows where the cut is; its last does not matter."""
+        for codec, expected in (("h264", "1000000"), ("av1", "1000000"), ("vvc", "0")):
+            argv = copied_hls_command("ffmpeg", Path("/f.mkv"), "aac", video_codec=codec)
+            self.assertEqual(argv[argv.index("-frag_duration") + 1], expected, codec)
+
+
 def _has_encoder(name: str) -> bool:
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg or not shutil.which("ffprobe"):
@@ -135,6 +181,40 @@ class CopiedOtherCodecTests(unittest.TestCase):
     @unittest.skipUnless(_has_encoder("libvpx-vp9"), "libvpx-vp9 is required")
     def test_vp9_is_cut_at_each_key_frame(self) -> None:
         self.assertEqual(len(self._pack("vp9", ["-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8"])), 3)
+
+
+@unittest.skipUnless(_has_encoder("libx264"), "libx264 is required")
+class SameCutsTests(unittest.TestCase):
+    def test_one_second_pieces_cut_the_film_where_whole_stretches_did(self) -> None:
+        ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "clip.mkv"
+            # Sound outlasts the picture by three seconds.
+            subprocess.run(
+                [ffmpeg, "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=24:duration=20",
+                 "-f", "lavfi", "-i", "sine=440:duration=23", "-c:v", "libx264", "-g", "96", "-bf", "2",
+                 "-x264-params", "open-gop=1:keyint=96", "-c:a", "ac3", str(source)],
+                check=True,
+            )
+            whole, pieces = Path(tmp) / "whole", Path(tmp) / "pieces"
+            pack_copied_hls(whole, audio_transcode_command(ffmpeg, source, "aac", output="frag"))
+            pieces.mkdir()
+            subprocess.run(
+                copied_hls_command(ffmpeg, source, "aac"), cwd=pieces, check=True, capture_output=True
+            )
+            self.assertEqual((pieces / "stream.m3u8").read_text(), (whole / "stream.m3u8").read_text())
+            for segment in sorted(pieces.glob("seg_*.m4s")):
+                self.assertTrue(fragment_starts_on_idr(segment.read_bytes(), "h264"), segment.name)
+            joined = [
+                (out / "init.mp4").read_bytes() + b"".join(s.read_bytes() for s in sorted(out.glob("seg_*.m4s")))
+                for out in (whole, pieces)
+            ]
+            frames = [
+                subprocess.run([ffmpeg, "-v", "error", "-i", "pipe:0", "-map", "0", "-f", "framemd5", "-"],
+                               input=data, capture_output=True, check=True).stdout
+                for data in joined
+            ]
+            self.assertEqual(frames[0], frames[1])
 
 
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "ffmpeg is required")

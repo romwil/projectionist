@@ -13,7 +13,6 @@ A backend never builds a media path itself.
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -175,7 +174,7 @@ class FileBackend(RunBackend):
             if not codec:
                 raise ValueError(f"{self.profile.id} has no audio codec this server can encode")
             stream = video_stream(self.asset)
-            argv = copied_hls_command(
+            return copied_hls_command(
                 self.ffmpeg,
                 self.source,
                 codec,
@@ -183,13 +182,8 @@ class FileBackend(RunBackend):
                 max_channels=int(self.profile.max_channels or 0),
                 video_codec=canonical_codec(getattr(stream, "codec", "") or "h264") or "h264",
                 offset_s=offset_s,
+                audio_index=self._audio_index(),
             )
-            if self._audio_index() is not None:
-                argv.extend(["--audio-index", str(self._audio_index())])
-            # The packer runs under this interpreter (the engine's own module).
-            if argv and argv[0] != sys.executable:
-                argv[0] = sys.executable
-            return argv
         return self._transcode_argv(offset_s)
 
     def _transcode_argv(self, offset_s: float) -> list[str]:

@@ -274,6 +274,9 @@ type LibraryPlayerProps = {
   onPlayhead?: (...args: any[]) => void;
 };
 
+/** How often a film that is still being made is asked whether it is ready. */
+const STARTING_POLL_MS = 200;
+
 export default function LibraryPlayer({
   ratingKey,
   popout = false,
@@ -1244,8 +1247,14 @@ export default function LibraryPlayer({
     const timer = window.setInterval(() => {
       void look();
     }, 500);
+    // While the stream is being made, ask more often: every wait here is a wait to see the film.
+    const startingTimer = window.setInterval(() => {
+      const state = sessionRef.current?.state;
+      if (state === "preparing" || state === "starting") void look();
+    }, STARTING_POLL_MS);
     return () => {
       window.clearInterval(timer);
+      window.clearInterval(startingTimer);
       watched?.removeEventListener?.("error", onVideoError);
     };
   }, [

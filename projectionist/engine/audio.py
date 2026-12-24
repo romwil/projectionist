@@ -271,8 +271,11 @@ def audio_transcode_command(
     max_channels: int = 0,
     output: str = "hls",
     offset_s: float = 0.0,
+    piece_us: int = 0,
 ) -> list[str]:
     """Copy video, encode audio, package fMP4 HLS. Never a video encoder.
+
+    ``piece_us`` also ends a ``frag`` piece after that long, not only at a keyframe.
 
     ``event`` publishes the media playlist as each segment is written.
     ``vod`` waits until ffmpeg exits, so a feature-length encode has
@@ -314,7 +317,7 @@ def audio_transcode_command(
                 "-movflags",
                 "frag_keyframe+empty_moov+default_base_moof",
                 "-frag_duration",
-                "0",
+                str(int(piece_us)),
                 "pipe:1",
             ]
         )

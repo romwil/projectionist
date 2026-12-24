@@ -20,6 +20,10 @@ IDR, so the decoder still has the frames they use.
 AV1 and VP9 are not NAL streams: their key frames are read from the OBU or
 frame header instead. A codec with no reader here is cut at every fragment,
 because ffmpeg only starts a fragment on a packet it calls a keyframe.
+
+A viewer waits while this process starts, so at run time it uses only the
+standard library: the app builds the whole ffmpeg command and hands it over.
+Loading the app's own modules here cost more than a second a play.
 """
 
 from __future__ import annotations
@@ -45,39 +49,6 @@ _VCL = {
 }
 
 
-def copied_hls_command(
-    ffmpeg: str,
-    source: Path,
-    audio_codec: str,
-    *,
-    channels: int = 0,
-    max_channels: int = 0,
-    video_codec: str = "h264",
-    offset_s: float = 0.0,
-) -> list[str]:
-    """Argv spawn_heavy runs. ffmpeg itself is the child of this module."""
-    cmd = [
-        sys.executable,
-        "-m",
-        "projectionist.engine.copied_hls",
-        "--ffmpeg",
-        ffmpeg,
-        "--source",
-        str(source),
-        "--audio-codec",
-        audio_codec,
-        "--channels",
-        str(int(channels or 0)),
-        "--max-channels",
-        str(int(max_channels or 0)),
-        "--video-codec",
-        str(video_codec or "h264"),
-    ]
-    if float(offset_s or 0.0) > 0:
-        cmd.extend(["--offset-s", f"{float(offset_s):.3f}"])
-    return cmd
-
-
 _CODEC_KINDS = {
     "": "h264",
     "h264": "h264",
@@ -94,6 +65,58 @@ _CODEC_KINDS = {
 }
 _OBU_FRAME_HEADER = 3
 _OBU_FRAME = 6
+
+# ffmpeg hands over a piece at every keyframe, and at least this often. The
+# segment before a cut is published once the next piece shows the cut, so a
+# long stretch between keyframes is not made in full first.
+_PIECE_US = 1_000_000
+
+
+def copied_hls_command(
+    ffmpeg: str,
+    source: Path,
+    audio_codec: str,
+    *,
+    channels: int = 0,
+    max_channels: int = 0,
+    video_codec: str = "h264",
+    offset_s: float = 0.0,
+    audio_index: Optional[int] = None,
+) -> list[str]:
+    """Argv spawn_heavy runs. ffmpeg itself is the child of this module.
+
+    ``audio_index`` encodes that stream of the file instead of the first audio one.
+    """
+    from projectionist.engine.audio import audio_transcode_command
+    from projectionist.library.episode_investigate.capabilities import resolve_ffprobe
+
+    kind = str(video_codec or "h264")
+    command = audio_transcode_command(
+        ffmpeg,
+        source,
+        audio_codec,
+        channels=channels,
+        max_channels=max_channels,
+        output="frag",
+        offset_s=offset_s,
+        # A codec with no reader is cut at every piece, so its pieces stay whole stretches.
+        piece_us=_PIECE_US if kind.strip().lower() in _CODEC_KINDS else 0,
+    )
+    command.insert(1, "-nostats")
+    if audio_index is not None:
+        command = [f"0:{int(audio_index)}" if item == "0:a:0" else item for item in command]
+    return [
+        sys.executable,
+        "-I",
+        "-S",
+        str(Path(__file__).resolve()),
+        "--video-codec",
+        kind,
+        "--ffprobe",
+        resolve_ffprobe() or "ffprobe",
+        "--",
+        *command,
+    ]
 
 
 def _leb128(payload: bytes, i: int) -> tuple[int, int]:
@@ -142,6 +165,8 @@ def _vp9_starts_on_key_frame(payload: bytes, i: int) -> bool:
 
 def fragment_starts_on_idr(payload: bytes, codec: str = "h264") -> bool:
     """True when the first picture in ``payload`` is one a decoder can start on."""
+    if _first_track(payload) not in {None, _VIDEO_TRACK}:
+        return False  # sound that outlasts the picture
     kind = _CODEC_KINDS.get(str(codec or "").strip().lower())
     if kind is None:
         return True
@@ -224,6 +249,25 @@ def _iter_subboxes(data: bytes, start: int = 0, end: Optional[int] = None) -> It
             return
         yield btype, pos + header, pos + size
         pos += size
+
+
+# audio_transcode_command maps the picture first.
+_VIDEO_TRACK = 1
+
+
+def _first_track(fragment: bytes) -> Optional[int]:
+    """The track whose samples come first in ``fragment``. ffmpeg skips a track with none."""
+    for btype, start, end in _iter_subboxes(fragment):
+        if btype != b"moof":
+            continue
+        for ctype, cstart, cend in _iter_subboxes(fragment, start, end):
+            if ctype != b"traf":
+                continue
+            for ttype, tstart, tend in _iter_subboxes(fragment, cstart, cend):
+                if ttype == b"tfhd" and tend - tstart >= 8:
+                    return int.from_bytes(fragment[tstart + 4 : tstart + 8], "big")
+        return None
+    return None
 
 
 def _parse_init_track_info(init_bytes: bytes) -> tuple[Optional[int], int, int]:
@@ -418,15 +462,10 @@ def pack_copied_hls(
     ffmpeg_argv: list[str],
     *,
     video_codec: str = "h264",
-    ffprobe: Optional[str] = None,
+    ffprobe: str = "ffprobe",
 ) -> None:
     """Run ``ffmpeg_argv`` and write IDR-aligned fMP4 HLS into ``directory``."""
     directory.mkdir(parents=True, exist_ok=True)
-    probe = ffprobe
-    if not probe:
-        from projectionist.library.episode_investigate.capabilities import resolve_ffprobe
-
-        probe = resolve_ffprobe() or "ffprobe"
     process = subprocess.Popen(
         ffmpeg_argv,
         stdout=subprocess.PIPE,
@@ -460,7 +499,7 @@ def pack_copied_hls(
         segment = directory / name
         segment.write_bytes(b"".join(open_parts))
         open_parts.clear()
-        rows.append((name, _duration_seconds(probe or "ffprobe", init_path, segment)))
+        rows.append((name, _duration_seconds(ffprobe, init_path, segment)))
         _write_playlist(directory, rows, finished=False)
 
     code = 1
@@ -497,32 +536,11 @@ def pack_copied_hls(
 
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="IDR-aligned copied-video HLS")
-    parser.add_argument("--ffmpeg", required=True)
-    parser.add_argument("--source", required=True)
-    parser.add_argument("--audio-codec", required=True)
-    parser.add_argument("--channels", type=int, default=0)
-    parser.add_argument("--max-channels", type=int, default=0)
     parser.add_argument("--video-codec", default="h264")
-    parser.add_argument("--offset-s", type=float, default=0.0)
-    # Native Play: encode this file stream instead of the first audio stream.
-    parser.add_argument("--audio-index", type=int, default=-1)
+    parser.add_argument("--ffprobe", default="ffprobe")
+    parser.add_argument("command", nargs="+", help="the ffmpeg command, after --")
     args = parser.parse_args(argv)
-    from projectionist.engine.audio import audio_transcode_command
-
-    command = audio_transcode_command(
-        args.ffmpeg,
-        Path(args.source),
-        args.audio_codec,
-        channels=args.channels,
-        max_channels=args.max_channels,
-        output="frag",
-        offset_s=args.offset_s,
-    )
-    if command:
-        command = [command[0], "-nostats"] + list(command[1:])
-    if args.audio_index >= 0:
-        command = [f"0:{args.audio_index}" if item == "0:a:0" else item for item in command]
-    pack_copied_hls(Path.cwd(), command, video_codec=args.video_codec)
+    pack_copied_hls(Path.cwd(), args.command, video_codec=args.video_codec, ffprobe=args.ffprobe)
     return 0
 
 

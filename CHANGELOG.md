@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **Films start sooner when only their sound needs converting.** The part that prepares the sound loaded much of the app before every play, and made a whole second stretch of film before it showed the first. It now does neither: the first piece of video is ready in about a second instead of two to three. Picture and sound are the same as before.
+
 ## [1.59.10] — 2026-12-24
 
 Subtitles stored inside a video file now show, in films and on Live.
