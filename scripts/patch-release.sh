@@ -291,6 +291,12 @@ def set_unraid_xml(path: Path) -> None:
                 file=sys.stderr,
             )
             sys.exit(1)
+    # Unraid keeps a copy of this file on the USB stick: newest 10 releases only.
+    head, notes = new.split("<Changes>", 1)
+    notes, tail = notes.split("  </Changes>", 1)
+    notes, link = notes.split("Older releases:", 1)
+    entries = re.split(r"(?m)^(?=### )", notes)
+    new = f"{head}<Changes>{''.join(entries[:11]).rstrip()}\n\nOlder releases:{link}  </Changes>{tail}"
     if new != text:
         planned.append(str(path.relative_to(root)))
         if not dry_run:

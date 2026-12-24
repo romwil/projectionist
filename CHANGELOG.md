@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **The Unraid template works from its defaults.** It asks for your own movie and TV folders instead of guessing them, says that a new install needs an owner password, keeps Unraid's time zone (it used to switch the container to UTC), and restarts the app after a crash. There is a new optional field for a Live filler folder. Containers you already have don't change; to move to the new template, see the Unraid page in the docs.
+- The Unraid pages say how to add the template by hand and how to replace one saved before 1.59.6, which Unraid may not be able to read.
+
 ### Fixed
 
 - **Subtitles stored inside a video file now show**, in films and on Live. Projectionist asked Plex for them, and Plex can't hand out a track that is inside the file. They are now read from the file itself. The first time can take a few minutes on a very large film; the subtitles menu says so while it works, and they load at once after that.
