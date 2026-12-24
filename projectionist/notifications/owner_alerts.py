@@ -80,7 +80,7 @@ def red_rows(items: Sequence[Mapping[str, Any]]) -> Dict[str, List[Mapping[str, 
 
 
 def alert_owners(db: Any) -> List[Dict[str, Any]]:
-    return [u for u in db.list_users(limit=100) if u.get("role") == "owner" and not u.get("disabled")]
+    return [u for u in db.list_users_with_role("owner") if not u.get("disabled")]
 
 
 def _email_owners(settings: Settings, owners: Sequence[Mapping[str, Any]]) -> List[Mapping[str, Any]]:

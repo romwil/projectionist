@@ -20,7 +20,8 @@ function lastSent(at?: number | null): string {
   return `Last sent ${new Date(at * 1000).toLocaleString()}.`;
 }
 
-export default function OwnerAlertRows() {
+/** `refreshKey` changes when outbound email or Apprise is saved, so the channel line reloads. */
+export default function OwnerAlertRows({ refreshKey = 0 }: { refreshKey?: number }) {
   const [data, setData] = useState<OwnerAlerts | null>(null);
   const [error, setError] = useState("");
   const saveSeq = useRef(0);
@@ -37,7 +38,7 @@ export default function OwnerAlertRows() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [refreshKey]);
 
   const toggle = async (kind: OwnerAlertKind, enabled: boolean) => {
     const seq = ++saveSeq.current;

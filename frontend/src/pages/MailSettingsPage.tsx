@@ -60,6 +60,7 @@ export default function MailSettingsPage() {
   const [mailTestStatus, setMailTestStatus] = useState<any | null>(null);
   const [appriseTestStatus, setAppriseTestStatus] = useState<any | null>(null);
   const [saving, setSaving] = useState(false);
+  const [savedCount, setSavedCount] = useState(0);
   const [testing, setTesting] = useState(false);
   const [testingApprise, setTestingApprise] = useState(false);
   const [ready, setReady] = useState(false);
@@ -126,6 +127,7 @@ export default function MailSettingsPage() {
       }));
       setApprise((prev) => ({ ...prev, ...(result.apprise || {}), urls: "", config: "" }));
       setSaveStatus({ type: "success", message: "Mail & Apprise settings saved." });
+      setSavedCount((n) => n + 1);
     } catch (error: unknown) {
       setSaveStatus({
         type: "error",
@@ -586,7 +588,7 @@ export default function MailSettingsPage() {
                   <span className="mna-coming-soon">Coming soon</span>
                 </div>
               </div>
-              <OwnerAlertRows />
+              <OwnerAlertRows refreshKey={savedCount} />
             </section>
           </div>
         </div>

@@ -177,6 +177,15 @@ class SendOwnerAlertsTests(unittest.TestCase):
         self.assertEqual(len(pushes), 1)
         self.assertEqual(len(self.sent), 1)
 
+    def test_an_owner_added_after_many_members_still_gets_it(self) -> None:
+        for n in range(100):
+            self.db.create_local_user(user_id=f"m-{n}", display_name=f"m{n}", password_hash="x", role="member")
+        self.db.create_local_user(
+            user_id="owner-late", display_name="late", password_hash="x", role="owner", email="late@example.com"
+        )
+        self._send([RED_BACKUP])
+        self.assertEqual(sorted(to for to, _ in self.sent), ["late@example.com", "owner@example.com"])
+
     def test_channel_status_counts_owner_destinations(self) -> None:
         owners = owner_alerts.alert_owners(self.db)
         self.assertEqual(owner_alerts.channel_status(Settings(), owners), {"email": False, "apprise": False})
