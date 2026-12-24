@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import {
   getOwnerAlerts,
   saveOwnerAlerts,
@@ -20,17 +20,27 @@ function lastSent(at?: number | null): string {
   return `Last sent ${new Date(at * 1000).toLocaleString()}.`;
 }
 
+function enqueue<T>(queue: MutableRefObject<Promise<unknown>>, work: () => Promise<T>): Promise<T> {
+  const run = queue.current.then(work, work);
+  queue.current = run.catch(() => undefined);
+  return run;
+}
+
 /** `refreshKey` changes when outbound email or Apprise is saved, so the channel line reloads. */
 export default function OwnerAlertRows({ refreshKey = 0 }: { refreshKey?: number }) {
   const [data, setData] = useState<OwnerAlerts | null>(null);
   const [error, setError] = useState("");
-  const saveSeq = useRef(0);
+  // Loads and saves run one at a time, and only the newest one's answer is shown,
+  // so a reload can't put back a switch that a later save changed.
+  const seq = useRef(0);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
 
   useEffect(() => {
     let cancelled = false;
-    getOwnerAlerts()
+    const mine = ++seq.current;
+    enqueue(queue, getOwnerAlerts)
       .then((next) => {
-        if (!cancelled) setData(next);
+        if (!cancelled && mine === seq.current) setData(next);
       })
       .catch((err: unknown) => {
         if (!cancelled) setError(err instanceof Error ? err.message : String(err));
@@ -41,7 +51,7 @@ export default function OwnerAlertRows({ refreshKey = 0 }: { refreshKey?: number
   }, [refreshKey]);
 
   const toggle = async (kind: OwnerAlertKind, enabled: boolean) => {
-    const seq = ++saveSeq.current;
+    const mine = ++seq.current;
     setError("");
     setData((prev) =>
       prev
@@ -49,12 +59,12 @@ export default function OwnerAlertRows({ refreshKey = 0 }: { refreshKey?: number
         : prev,
     );
     try {
-      const next = await saveOwnerAlerts({ [kind]: enabled });
-      if (seq === saveSeq.current) setData(next);
+      const next = await enqueue(queue, () => saveOwnerAlerts({ [kind]: enabled }));
+      if (mine === seq.current) setData(next);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : String(err));
-      const next = await getOwnerAlerts().catch(() => null);
-      if (next && seq === saveSeq.current) setData(next);
+      const next = await enqueue(queue, getOwnerAlerts).catch(() => null);
+      if (next && mine === seq.current) setData(next);
     }
   };
 
