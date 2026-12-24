@@ -6,6 +6,10 @@
 
 - **Films start sooner when only their sound needs converting.** The part that prepares the sound loaded much of the app before every play, and made a whole second stretch of film before it showed the first. It now does neither: the first piece of video is ready in about a second instead of two to three. Picture and sound are the same as before.
 
+### Fixed
+
+- **Many HEVC films no longer take 15 to 25 seconds to start** when their sound needs converting. Projectionist looked for a kind of starting point that most of these films have only once, gave up, and converted the picture as well. It now uses every starting point in the film and keeps the picture as it is.
+
 ## [1.59.10] — 2026-12-24
 
 Subtitles stored inside a video file now show, in films and on Live.
