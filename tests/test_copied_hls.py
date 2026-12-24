@@ -100,6 +100,64 @@ class OtherCodecFragmentTests(unittest.TestCase):
         self.assertTrue(fragment_starts_on_idr(_mdat(b"\x00\x01"), "vvc"))
 
 
+def _has_encoder(name: str) -> bool:
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg or not shutil.which("ffprobe"):
+        return False
+    listed = subprocess.run([ffmpeg, "-hide_banner", "-encoders"], capture_output=True, text=True, check=False)
+    return f" {name} " in listed.stdout
+
+
+class HevcKeyFrameTests(unittest.TestCase):
+    def test_every_random_access_picture_starts_a_segment(self) -> None:
+        """x265 writes one IDR and then CRA pictures. A decoder may start on each of them."""
+        def piece(*types: int) -> bytes:
+            return _mdat(b"".join((3).to_bytes(4, "big") + bytes((kind << 1, 1, 0)) for kind in types))
+
+        for kind, expected in ((19, True), (20, True), (21, True), (16, True), (18, True),
+                               (0, False), (1, False), (8, False), (9, False)):
+            with self.subTest(kind=kind):
+                self.assertIs(fragment_starts_on_idr(piece(kind), "hevc"), expected)
+        # Parameter sets and SEI (32-34, 39) come first in a real file.
+        self.assertTrue(fragment_starts_on_idr(piece(32, 33, 34, 39, 21), "hevc"))
+        # A leading picture before the CRA is not a start.
+        self.assertFalse(fragment_starts_on_idr(piece(9, 21), "hevc"))
+
+
+@unittest.skipUnless(_has_encoder("libx265"), "libx265 is required")
+class OpenGopHevcTests(unittest.TestCase):
+    def test_an_open_gop_film_gets_a_segment_at_each_key_frame(self) -> None:
+        """Cut only on IDR, the whole film was one segment and a play never started."""
+        ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
+        with tempfile.TemporaryDirectory() as tmp:
+            source, out = Path(tmp) / "clip.mkv", Path(tmp) / "out"
+            subprocess.run(
+                [ffmpeg, "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24:duration=12",
+                 "-f", "lavfi", "-i", "sine=440:duration=12", "-c:v", "libx265", "-x265-params",
+                 "open-gop=1:keyint=72:min-keyint=72:scenecut=0:bframes=3:log-level=error",
+                 "-c:a", "ac3", str(source)],
+                check=True, capture_output=True,
+            )
+            out.mkdir()
+            subprocess.run(copied_hls_command(ffmpeg, source, "aac", video_codec="hevc"),
+                           cwd=out, check=True, capture_output=True)
+            lengths = [float(line[8:-1]) for line in (out / "stream.m3u8").read_text().splitlines()
+                       if line.startswith("#EXTINF:")]
+            self.assertEqual(len(lengths), 4)
+            self.assertAlmostEqual(sum(lengths), 12.0, delta=0.1)
+            # Decoded in one go, no frame is lost or damaged at a cut.
+            joined = (out / "init.mp4").read_bytes() + b"".join(
+                s.read_bytes() for s in sorted(out.glob("seg_*.m4s")))
+            hashes = [
+                [line.split(b",")[-1] for line in subprocess.run(
+                    [ffmpeg, "-v", "error", *given, "-map", "0:v", "-f", "framemd5", "-"],
+                    input=data, capture_output=True, check=True).stdout.splitlines() if not line.startswith(b"#")]
+                for given, data in ((["-i", str(source)], None), (["-i", "pipe:0"], joined))
+            ]
+            self.assertEqual(len(hashes[0]), 288)
+            self.assertEqual(hashes[0], hashes[1])
+
+
 class SoundOnlyFragmentTests(unittest.TestCase):
     def test_a_piece_with_no_picture_never_starts_a_segment(self) -> None:
         """Sound that outlasts the picture makes pieces that hold only track 2."""
@@ -142,14 +200,6 @@ class PackerStartTests(unittest.TestCase):
         for codec, expected in (("h264", "1000000"), ("av1", "1000000"), ("vvc", "0")):
             argv = copied_hls_command("ffmpeg", Path("/f.mkv"), "aac", video_codec=codec)
             self.assertEqual(argv[argv.index("-frag_duration") + 1], expected, codec)
-
-
-def _has_encoder(name: str) -> bool:
-    ffmpeg = shutil.which("ffmpeg")
-    if not ffmpeg or not shutil.which("ffprobe"):
-        return False
-    listed = subprocess.run([ffmpeg, "-hide_banner", "-encoders"], capture_output=True, text=True, check=False)
-    return f" {name} " in listed.stdout
 
 
 class CopiedOtherCodecTests(unittest.TestCase):
