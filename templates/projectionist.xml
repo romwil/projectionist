@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<!-- Unraid Community Applications template — Projectionist 1.59.9 -->
+<!-- Unraid Community Applications template — Projectionist 1.59.10 -->
 <Container version="2">
   <Name>projectionist</Name>
   <Repository>romwil/projectionist:latest</Repository>
@@ -21,6 +21,9 @@
   <CPUset/>
   <Requires>Plex Media Server on your LAN. Optional: Radarr, Sonarr, Tautulli, Fanart.tv, and an LLM API key or Ollama on the Unraid host.</Requires>
   <Changes>
+### 1.59.10
+Subtitles stored inside a video file now show, in films and on Live. The Unraid template works from its defaults.
+
 ### 1.59.9
 Films start sooner after a disk has been asleep; changing the audio track or quality keeps your place; no more subtitles from another film.
 
@@ -48,16 +51,13 @@ Native Play: HD AV1 titles play their original picture, and titles that need Ple
 ### 1.59.1
 Native Play fixes: AV1 titles start in seconds, long pauses keep their place, resumes start at the right spot, and finished plays clean up after themselves.
 
-### 1.59.0
-Native Play: recovers from media the browser can't play, gets the next episode ready, keeps visible .projectionist copies beside the original. Native Play stays off by default.
-
 Older releases: https://github.com/romwil/projectionist/blob/main/CHANGELOG.md
   </Changes>
   <Description>
 Projectionist is a private movie-and-TV companion for your Plex household: ask for something to watch, browse your library by mood and connection, and keep everyone's picks their own. Connect Plex, Radarr, Sonarr, TMDB, and your preferred LLM provider (cloud API or Ollama).
 
 **Updating (important)**
-- Repository default: `romwil/projectionist:latest` (pin `:1.59` / `:1.59.9` if preferred). During the compatibility window the same digests are also published as `romwil/curatorx:*`.
+- Repository default: `romwil/projectionist:latest` (pin `:1.59` / `:1.59.10` if preferred). During the compatibility window the same digests are also published as `romwil/curatorx:*`.
 - On the Docker page, use **Check for Updates**, then **apply update** (or **Force Update**). Your settings and data under `/config` are kept.
 - Full notes: https://github.com/romwil/projectionist/blob/main/docs/wiki/Unraid.md
 

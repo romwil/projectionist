@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [1.59.10] — 2026-12-24
+
+Subtitles stored inside a video file now show, in films and on Live.
+
+### Highlights
+
+- **Subtitles inside the video file work.** Pick one from the subtitles menu. The first time can take a while on a very large film, and the menu says so.
+
 ### Changed
 
 - **The Unraid template works from its defaults.** It asks for your own movie and TV folders instead of guessing them, says that a new install needs an owner password, keeps Unraid's time zone (it used to switch the container to UTC), and restarts the app after a crash. There is a new optional field for a Live filler folder. Containers you already have don't change; to move to the new template, see the Unraid page in the docs.
