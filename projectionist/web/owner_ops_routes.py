@@ -618,12 +618,11 @@ def register_owner_ops_routes(app) -> None:
         return _offsite_view()
 
     def _owner_alerts_view() -> Dict[str, Any]:
-        from projectionist.mail import mail_configured
-        from projectionist.notifications.apprise_transport import apprise_install_configured
-        from projectionist.notifications.owner_alerts import ALERT_KINDS, read_state
+        from projectionist.notifications.owner_alerts import ALERT_KINDS, alert_owners, channel_status, read_state
 
         settings = app_mod._settings()
         sent = read_state(app_mod.DATA_DIR)["sent"]
+        channels = channel_status(settings, alert_owners(_db()))
         return {
             "kinds": [
                 {
@@ -634,8 +633,8 @@ def register_owner_ops_routes(app) -> None:
                 }
                 for kind, label in ALERT_KINDS.items()
             ],
-            "email_ready": mail_configured(settings),
-            "apprise_ready": apprise_install_configured(settings),
+            "email_ready": channels["email"],
+            "apprise_ready": channels["apprise"],
         }
 
     @router.get("/api/admin/owner-alerts")
@@ -646,15 +645,10 @@ def register_owner_ops_routes(app) -> None:
 
     @router.put("/api/admin/owner-alerts")
     def put_owner_alerts(payload: OwnerAlertsPayload, user=Depends(require_role("owner"))) -> Dict[str, Any]:
-        from dataclasses import asdict
-
         from projectionist import security_audit as sa
-        from projectionist.config_store import Settings, save_settings
+        from projectionist.config_store import save_settings_section
 
-        current = Settings.load(app_mod.DATA_DIR / "settings.json")
-        alerts = {**asdict(current.owner_alerts), **payload.model_dump(exclude_none=True)}
-        updated = Settings.from_mapping({**asdict(current), "owner_alerts": alerts})
-        save_settings(app_mod.DATA_DIR, updated)
+        alerts = save_settings_section(app_mod.DATA_DIR, "owner_alerts", payload.model_dump(exclude_none=True))
         sa.audit(_db(), "owner_alerts.saved", actor_id=str(user.id), **alerts)
         return _owner_alerts_view()
 

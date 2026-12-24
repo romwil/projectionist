@@ -1281,7 +1281,7 @@ _settings_write_lock = threading.RLock()
 
 # Sections written only by ``save_settings_section``. A whole-settings save keeps
 # what the file holds for them, whatever the caller loaded earlier.
-SECTION_OWNED_SETTINGS = ("backup",)
+SECTION_OWNED_SETTINGS = ("backup", "owner_alerts")
 
 
 def settings_file_readiness(data_dir: Path) -> str | None:

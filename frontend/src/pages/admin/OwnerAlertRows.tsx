@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   getOwnerAlerts,
   saveOwnerAlerts,
@@ -23,6 +23,7 @@ function lastSent(at?: number | null): string {
 export default function OwnerAlertRows() {
   const [data, setData] = useState<OwnerAlerts | null>(null);
   const [error, setError] = useState("");
+  const saveSeq = useRef(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -39,11 +40,20 @@ export default function OwnerAlertRows() {
   }, []);
 
   const toggle = async (kind: OwnerAlertKind, enabled: boolean) => {
+    const seq = ++saveSeq.current;
     setError("");
+    setData((prev) =>
+      prev
+        ? { ...prev, kinds: prev.kinds.map((k) => (k.id === kind ? { ...k, enabled } : k)) }
+        : prev,
+    );
     try {
-      setData(await saveOwnerAlerts({ [kind]: enabled }));
+      const next = await saveOwnerAlerts({ [kind]: enabled });
+      if (seq === saveSeq.current) setData(next);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : String(err));
+      const next = await getOwnerAlerts().catch(() => null);
+      if (next && seq === saveSeq.current) setData(next);
     }
   };
 

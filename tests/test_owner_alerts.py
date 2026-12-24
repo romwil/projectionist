@@ -118,6 +118,75 @@ class SendOwnerAlertsTests(unittest.TestCase):
         self.assertIn("refused", failed["failed"][0]["errors"][0])
         self.assertEqual(self._send([RED_BACKUP], now=NOW + 3600)["sent"], ["backup"])
 
+    def test_only_the_destinations_that_failed_are_tried_again(self) -> None:
+        from projectionist.mail import MailSendError
+
+        self.db.create_local_user(
+            user_id="owner-2", display_name="owner2", password_hash=_hash_password("x" * 12), role="owner",
+            email="second@example.com",
+        )
+        settings = _mail_settings()
+        settings.apprise.enabled = True
+        settings.apprise.urls = "json://localhost/hook"
+
+        def flaky_mail(settings, *, to_email, rendered):
+            if to_email == "second@example.com":
+                raise MailSendError("mailbox full")
+            self.sent.append((to_email, rendered))
+
+        pushes: list = []
+        with patch("projectionist.notifications.service.send_mail", side_effect=flaky_mail), patch(
+            "projectionist.notifications.apprise_transport.send_apprise",
+            side_effect=lambda settings, **kw: pushes.append(kw),
+        ):
+            first = self._send([RED_BACKUP], settings=settings)
+        self.assertEqual(first["sent"], ["backup"])
+        self.assertIn("mailbox full", first["failed"][0]["errors"][0])
+        self.assertEqual(len(pushes), 1)
+
+        self.sent.clear()
+        with patch(
+            "projectionist.notifications.apprise_transport.send_apprise",
+            side_effect=lambda settings, **kw: pushes.append(kw),
+        ):
+            retry = self._send([RED_BACKUP], settings=settings, now=NOW + 3600)
+        self.assertEqual(retry["sent"], ["backup"])
+        self.assertEqual([to for to, _ in self.sent], ["second@example.com"])
+        self.assertEqual(len(pushes), 1)
+        later = self._send([RED_BACKUP], settings=settings, now=NOW + 7200)
+        self.assertEqual(later["recent"], ["backup"])
+
+    def test_a_failed_push_is_tried_again_without_emailing_again(self) -> None:
+        from projectionist.notifications.apprise_transport import AppriseSendError
+
+        settings = _mail_settings()
+        settings.apprise.enabled = True
+        settings.apprise.urls = "json://localhost/hook"
+        with patch(
+            "projectionist.notifications.apprise_transport.send_apprise", side_effect=AppriseSendError("down")
+        ):
+            first = self._send([RED_BACKUP], settings=settings)
+        self.assertEqual(first["sent"], ["backup"])
+        self.assertEqual(len(self.sent), 1)
+        pushes: list = []
+        with patch(
+            "projectionist.notifications.apprise_transport.send_apprise",
+            side_effect=lambda settings, **kw: pushes.append(kw),
+        ):
+            self._send([RED_BACKUP], settings=settings, now=NOW + 3600)
+        self.assertEqual(len(pushes), 1)
+        self.assertEqual(len(self.sent), 1)
+
+    def test_channel_status_counts_owner_destinations(self) -> None:
+        owners = owner_alerts.alert_owners(self.db)
+        self.assertEqual(owner_alerts.channel_status(Settings(), owners), {"email": False, "apprise": False})
+        self.db.update_user_profile("owner-1", apprise_urls="json://localhost/owner")
+        owners = owner_alerts.alert_owners(self.db)
+        self.assertEqual(owner_alerts.channel_status(Settings(), owners), {"email": False, "apprise": True})
+        self.db.update_user_profile("owner-1", apprise_urls="")
+        no_address = [{**o, "email": None, "notification_email": None} for o in owners]
+        self.assertFalse(owner_alerts.channel_status(_mail_settings(), no_address)["email"])
+
     def test_apprise_gets_a_short_push_with_the_overview_link(self) -> None:
         settings = Settings()
         settings.apprise.enabled = True
@@ -198,6 +267,30 @@ class OwnerAlertRouteTests(_Household):
             client = self._client_for(name)
             self.assertEqual(client.get("/api/admin/owner-alerts").status_code, 403)
             self.assertEqual(client.put("/api/admin/owner-alerts", json={"backup": False}).status_code, 403)
+
+    def test_saves_write_only_the_section_and_toggles_do_not_undo_each_other(self) -> None:
+        from projectionist.config_store import save_settings
+
+        owner = self._client_for("owner")
+        path = self.data_dir / "settings.json"
+        stale = Settings.load(path)
+        before = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(owner.put("/api/admin/owner-alerts", json={"people": False}).status_code, 200)
+        self.assertEqual(owner.put("/api/admin/owner-alerts", json={"secrets": False}).status_code, 200)
+        after = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual({k: after[k] for k in before if k != "owner_alerts"}, {k: v for k, v in before.items() if k != "owner_alerts"})
+        self.assertEqual(set(after) - set(before), {"owner_alerts"})
+        save_settings(self.data_dir, stale)
+        saved = Settings.load(path).owner_alerts
+        self.assertFalse(saved.people)
+        self.assertFalse(saved.secrets)
+        self.assertTrue(saved.backup)
+
+    def test_channel_warning_counts_an_owners_own_apprise(self) -> None:
+        owner = self._client_for("owner")
+        self.assertFalse(owner.get("/api/admin/owner-alerts").json()["apprise_ready"])
+        self.db.update_user_profile("local-owner", apprise_urls="json://localhost/owner")
+        self.assertTrue(owner.get("/api/admin/owner-alerts").json()["apprise_ready"])
 
     def test_last_sent_time_is_shown(self) -> None:
         (self.data_dir / owner_alerts.STATE_NAME).write_text(json.dumps({"sent": {"backup": time.time()}}))
