@@ -11,6 +11,7 @@
 ### Fixed
 
 - A sleeping disk no longer uses up the time a play gets to start, so it isn't handed to Plex because of one, and a film picked up partway starts at the right place.
+- Films and episodes no longer show another title's subtitles. When Projectionist's own lookup found nothing, it asked Plex to search, and Plex can answer with other films from the same year. A file from Plex's search is now used only when its name starts with this title and agrees on the year, or on the season and episode, when it gives one. Wrong files Plex already downloaded are left out of the list too.
 
 ## [1.59.8] — 2026-12-23
 

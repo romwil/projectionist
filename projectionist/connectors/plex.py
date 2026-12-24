@@ -1775,7 +1775,10 @@ class PlexClient:
         )
 
     def list_subtitle_streams(self, rating_key: str) -> List[PlexSubtitleStream]:
-        """Return subtitle streams already attached to a movie/episode (streamType=3)."""
+        """Return subtitle streams already attached to a movie/episode (streamType=3).
+
+        A downloaded file that is for another title is left out.
+        """
         key = str(rating_key or "").strip()
         if not key:
             raise ValueError("rating_key is required")
@@ -1787,7 +1790,7 @@ class PlexClient:
             parsed = self._parse_subtitle_stream(element, searchable=False)
             if parsed:
                 streams.append(parsed)
-        return streams
+        return self._tracks_for_title(key, streams, root)
 
     def search_subtitles(
         self,
@@ -1815,7 +1818,22 @@ class PlexClient:
             parsed = self._parse_subtitle_stream(element, searchable=True)
             if parsed:
                 streams.append(parsed)
-        return streams
+        if not streams:
+            return streams
+        # Plex answers with other titles when it has nothing for this one.
+        item = self._request_xml(f"/library/metadata/{urllib.parse.quote(key)}")
+        return self._tracks_for_title(key, streams, item)
+
+    @staticmethod
+    def _tracks_for_title(key: str, streams: List[PlexSubtitleStream], item: Any) -> List[PlexSubtitleStream]:
+        """The tracks that are for the title in ``item`` (Plex's ``/library/metadata`` answer)."""
+        from projectionist.library.subtitle_match import title_from_plex, track_is_for_title
+
+        title = title_from_plex(item.find(".//Video"))
+        kept = [stream for stream in streams if track_is_for_title(stream, title)]
+        if len(kept) < len(streams):
+            logger.info("Left out %s of %s Plex subtitle files for %s: another title", len(streams) - len(kept), len(streams), key)
+        return kept
 
     def download_subtitle(self, rating_key: str, subtitle_key: str) -> None:
         """Ask Plex to download an on-demand subtitle (async on the PMS side)."""
