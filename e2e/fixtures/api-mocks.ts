@@ -296,6 +296,10 @@ export async function mockCuratorApis(page: Page) {
     return;
   }
 
+  // Title pages tell the server they are open, so the film's disk is awake by the time Play is pressed.
+  await page.route("**/api/playback/prepare", async (route: Route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
+  });
   await page.route("**/api/admin/plex-webhook/status", async (route: Route) => {
     await route.fulfill({
       status: 200,

@@ -162,6 +162,8 @@ def get_playback_report(
                 "stalls_per_hour": item.stalls_per_hour,
                 "plex_share": item.plex_share,
                 "wrong_start_count": item.wrong_start_count,
+                "disk_wait_p95_ms": item.disk_wait_p95_ms,
+                "first_segment_p50_ms": item.first_segment_p50_ms,
             }
             for name, item in summary.clients.items()
         },

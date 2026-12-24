@@ -281,6 +281,11 @@
   },
   {
     "method": "POST",
+    "path": "/api/playback/prepare",
+    "file": "post-api-playback-prepare.json"
+  },
+  {
+    "method": "POST",
     "path": "/api/playback/sessions",
     "file": "post-api-playback-sessions.json"
   },

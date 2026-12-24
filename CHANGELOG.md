@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **Plays start sooner when a disk is asleep (Native Play).** Storage that lets its disks sleep needs about ten seconds to wake one. Opening a title's page now wakes the disk it is on, so it is usually ready by the time you press Play. Nothing keeps disks awake otherwise.
+- **The next episode is made ready after a minute of playing**, not at the same moment the current one starts.
+- **How playback is going** shows how long plays waited for a disk to wake and for the first piece of video.
+
+### Fixed
+
+- A sleeping disk no longer uses up the time a play gets to start, so it isn't handed to Plex because of one, and a film picked up partway starts at the right place.
+
 ## [1.59.8] — 2026-12-23
 
 Everyone in the household can press Play again on a title's page.
