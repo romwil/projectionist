@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-24T06:27:45Z",
+  "generated_at": "2026-12-24T06:50:48Z",
   "releases": [
     {
       "version": "1.59.10",
@@ -9,6 +9,13 @@
         "**Subtitles inside the video file work.** Pick one from the subtitles menu. The first time can take a while on a very large film, and the menu says so."
       ],
       "sections": [
+        {
+          "title": "Changed",
+          "bullets": [
+            "**The Unraid template works from its defaults.** It asks for your own movie and TV folders instead of guessing them, says that a new install needs an owner password, keeps Unraid's time zone (it used to switch the container to UTC), and restarts the app after a crash. There is a new optional field for a Live filler folder. Containers you already have don't change; to move to the new template, see the Unraid page in the docs.",
+            "The Unraid pages say how to add the template by hand and how to replace one saved before 1.59.6, which Unraid may not be able to read."
+          ]
+        },
         {
           "title": "Fixed",
           "bullets": [

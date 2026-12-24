@@ -33,7 +33,7 @@ docker compose up -d --build
 
 ### Unraid
 
-Install from **Community Applications** (search "Projectionist"), or add the container with repository `romwil/projectionist:latest`, port `8788`, and config path `/mnt/user/appdata/projectionist/config → /config` (older installs keep `…/curatorx/config`). Full steps: [Wiki → Unraid](wiki/Unraid.md).
+Search for "Projectionist" in **Community Applications**. If it isn't listed, add the template by hand: [Wiki → Unraid](wiki/Unraid.md#install-from-template). Set an owner password and pick your library folders before you press Apply.
 
 Open **http://localhost:8788** (or your host's LAN address). First-time setup opens at `/setup`.
 

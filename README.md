@@ -164,7 +164,7 @@ Published multi-arch images (**amd64 + arm64**):
 | [`romwil/projectionist:<MAJOR.MINOR>`](https://hub.docker.com/r/romwil/projectionist) | Track a minor line |
 | [`romwil/projectionist:<X.Y.Z>`](https://hub.docker.com/r/romwil/projectionist) | Pin an exact release (see [CHANGELOG.md](CHANGELOG.md)) |
 
-**Unraid:** install from Community Applications using the Projectionist template (or add the container manually):
+**Unraid:** search for "Projectionist" in Community Applications. If it isn't listed, [add the template by hand](docs/wiki/Unraid.md#install-from-template):
 
 | Setting | Value |
 |---------|-------|
