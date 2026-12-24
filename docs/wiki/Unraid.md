@@ -28,23 +28,27 @@ Resize from a larger master if needed: `sips -z 256 256 source.png --out unraid/
 
 ## Install from template
 
-1. In Unraid, open **Apps** (Community Applications).
-2. Search for **Projectionist**, or add the template from this repo:
-   - `templates/projectionist.xml`
-   - `unraid/projectionist.xml`
-3. Set:
+1. Open **Apps** (Community Applications) and search for **Projectionist**. If it isn't listed, save the template on the server yourself:
+
+```bash
+curl -fsSL -o /boot/config/plugins/dockerMan/templates-user/my-projectionist.xml https://raw.githubusercontent.com/romwil/projectionist/main/templates/projectionist.xml
+```
+
+   Then open **Docker → Add Container** and pick **projectionist** under *Template*.
+2. Set:
 
 | Field | Value |
 |-------|-------|
-| Repository | `romwil/projectionist:latest` (or a `:X.Y` line / `:X.Y.Z` pin, e.g. `:1.12` / `:1.12.0`) |
-| Host port | `8788` (or map freely) |
-| Config (new / migrated) | `/mnt/user/appdata/projectionist/config` → `/config` |
-| Config (legacy, never migrated) | `/mnt/user/appdata/curatorx/config` → `/config` — keep that path if you never moved |
-| TV library (rw) | Host TV folder → `/tv` (the maintainer host: `/mnt/user/data/media/tv`). **Read-write** — Investigate Apply renames episode files. Do not set `:ro`. |
-| Movie library (rw) | Host movies folder → `/movies` (the maintainer host: `/mnt/user/data/media/movies`). **Read-write.** |
-| TZ (advanced) | e.g. `America/New_York` — needed so preferred `library_sync_hour` matches wall clock |
+| Owner password | **Needed.** At least 8 characters. The first page asks for it, then setup creates your owner account |
+| Movie library, TV library | Your own folders, the same ones Plex uses. Read-write, so copies can be saved beside the original and Investigate can rename files. Choose Read Only if you use neither |
+| Config | `/mnt/user/appdata/projectionist/config` → `/config`. Installs that never moved keep `/mnt/user/appdata/curatorx/config` |
+| Web UI port | `8788`, or any free port |
+| Preroll folder, Live filler folder | Optional. Leave blank for none |
+| Repository | `romwil/projectionist:latest`, a line such as `:1.59`, or an exact version |
 
-4. Apply / Start, then open the WebUI link.
+3. Press Apply, then open the WebUI link and enter the owner password.
+
+The time zone comes from Unraid's own setting. The container restarts by itself after a crash; whether it starts with the array is up to the **Autostart** switch. It runs with read-only system folders and almost no privileges: [what the container can and can't do](../DOCKER.md#what-the-container-can-and-cant-do).
 
 Optional advanced env (or generate in **Admin → Advanced**): `PROJECTIONIST_MCP_API_KEY` (privacy) and `PROJECTIONIST_MCP_FULL_API_KEY` (full; must differ). Use `PROJECTIONIST_MCP_*` only. Privacy notes: in-app `/privacy` or [PRIVACY.md](../PRIVACY.md).
 
@@ -82,20 +86,21 @@ That includes `settings.json`, `projectionist.db`, and `jobs_state.json`. (Legac
 
 ## Updating
 
-**Do not rely on Docker → Force Update alone.** Dockerman *does* call Engine pull, but when the UI reports **TOTAL DATA PULLED: 0 B** it recreates from a stale local `romwil/projectionist:latest` digest even though Hub `:latest` has moved. There is no template XML switch that forces a stronger pull. Supported paths (same `/config` mount — never wipe appdata):
+On the **Docker** page, use **Check for Updates**, then **apply update** (or **Force Update**). Unraid downloads the new image and recreates the container with your saved settings. `/config` is kept. This was tested on Unraid 7.3 with an out-of-date `:latest` on the server.
 
-```bash
-# Preferred one-shot (pull + recreate; config preserved):
-cd /mnt/user/appdata/projectionist && ./rollout.sh latest
+If it says **TOTAL DATA PULLED: 0 B** and you are still on the old version, see [../DOCKER.md](../DOCKER.md#unraid-force-update-pulls-0-b--stays-on-an-old-version).
 
-# Or refresh the image, then Force Update / Apply in the Docker UI:
-docker pull romwil/projectionist:latest
-# optional helper from appdata (or the repo):
-# ./unraid-force-pull.sh latest
-# ./unraid-force-pull.sh latest --rmi-retry   # if pull still no-ops
-```
+### Installed before 1.59.6
 
-Keep the appdata kit in sync with the repo: `scripts/unraid-rollout.sh` → `rollout.sh`, `docker-compose.unraid.yml` → `docker-compose.yml`, `scripts/unraid.env.example` → `.env.example`, `scripts/unraid-force-pull.sh`. Confirm: `docker exec -u 1000 projectionist cat /app/.build-info` and the `Projectionist startup (version …)` log line. Full root-cause: [../DOCKER.md](../DOCKER.md#unraid-force-update-pulls-0-b--stays-on-an-old-version).
+Unraid keeps its own copy of the template from the day you installed, and never refreshes it. Copies from before 1.59.6 have two problems: they lack the reduced privileges, and some aren't valid XML, so Unraid says *Configuration not found* instead of updating. To replace yours:
+
+1. Write down your folders, ports and any variables you set.
+2. Save the current template over the old one with the command under [Install from template](#install-from-template).
+3. Open **Docker → Add Container**, pick **projectionist**, enter your values and press Apply. Keep the same Config folder: your settings and history are in it.
+
+### Updating from a script
+
+`scripts/unraid-rollout.sh` pulls, recreates and checks the container over SSH. It keeps its own settings and does not read the Unraid template, so use one or the other: [../DOCKER.md](../DOCKER.md#unraid-rollout-automation).
 
 An interrupted sync job is marked failed; start sync again — phase checkpoints resume unfinished work when still valid (≤72h).
 

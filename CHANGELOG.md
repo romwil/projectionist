@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **The Unraid template works from its defaults.** It asks for your own movie and TV folders instead of guessing them, says that a new install needs an owner password, keeps Unraid's time zone (it used to switch the container to UTC), and restarts the app after a crash. There is a new optional field for a Live filler folder. Containers you already have don't change; to move to the new template, see the Unraid page in the docs.
+- The Unraid pages say how to add the template by hand and how to replace one saved before 1.59.6, which Unraid may not be able to read.
+
 ## [1.59.9] — 2026-12-24
 
 Films start sooner after a disk has been asleep, and changing the sound or the quality keeps your place.
