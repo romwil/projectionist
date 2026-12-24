@@ -71,7 +71,7 @@ The legacy and last-resort fallback path (`projectionist/library/playback.py`):
 
 1. `POST /api/library/playback/start` opens a Plex universal session: `protocol=hls`, `directPlay=0`, `directStream=1`, `directStreamAudio=1`, `copyts=1`, `subtitles=none` (or `burn` with `advancedSubtitles=burn` for the last-resort image-caption path).
 2. Projectionist rewrites the playlist onto `/api/library/playback/{session_id}/…`, so the Plex token never reaches a client.
-3. The web player plays it with **hls.js** (`TheaterPlayer.tsx`, `LivePlayer.tsx`); captions come from `/api/library/items/{key}/subtitles/{id}/file` (WebVTT) and are drawn as an overlay (`lib/subtitleCues.ts`), with the element’s own text tracks muted.
+3. The web player plays it with **hls.js** (`TheaterPlayer.tsx`, `LivePlayer.tsx`); captions come from `/api/library/items/{key}/subtitles/{id}/file` (WebVTT; a track inside the video file is read from the file by `engine/caption_on_demand.py`, because Plex answers 501 for it, and the route answers 202 with `Retry-After` until it is ready) and are drawn as an overlay (`lib/subtitleCues.ts`), with the element’s own text tracks muted.
 
 Under Native Play this path serves as the final `plex:transcode` step in the fallback chain; when `features.native_play` is off it remains the default unless the client opts into an engine session.
 

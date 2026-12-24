@@ -5,6 +5,7 @@ import {
   stepSubtitleDelay,
   SUBTITLE_BURN_IN_NOTE,
   SUBTITLE_DELAY_STEP_SEC,
+  SUBTITLE_PREPARING_NOTE,
 } from "../../lib/subtitleCues.js";
 import { useHoldRepeatDelay } from "./useHoldRepeatDelay";
 
@@ -134,6 +135,9 @@ export default function SubtitlePicker({
       ) : null}
       {state === "loading" ? (
         <p className="live-cc-empty" data-testid={`${testId}-loading`}>Loading subtitles…</p>
+      ) : null}
+      {state === "preparing" ? (
+        <p className="live-cc-empty" data-testid={`${testId}-preparing`}>{SUBTITLE_PREPARING_NOTE}</p>
       ) : null}
       {state === "error" && error ? (
         <p className="live-cc-empty" role="alert" data-testid={`${testId}-error`}>{error}</p>

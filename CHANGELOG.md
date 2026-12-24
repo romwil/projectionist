@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **Subtitles stored inside a video file now show**, in films and on Live. Projectionist asked Plex for them, and Plex can't hand out a track that is inside the file. They are now read from the file itself. The first time can take a few minutes on a very large film; the subtitles menu says so while it works, and they load at once after that.
+
 ## [1.59.9] — 2026-12-24
 
 Films start sooner after a disk has been asleep, and changing the sound or the quality keeps your place.
