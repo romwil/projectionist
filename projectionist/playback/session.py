@@ -385,12 +385,13 @@ class SessionRuntime:
     def set_audio(self, session: PlaybackSession, track_id: str, at_ms: Optional[int] = None) -> PlaybackSession:
         with self._lock:
             self._catch_up(session)
-            if at_ms is not None:
-                session.position_ms = max(0, int(at_ms))
-            session.audio_id = str(track_id or "") or None
+            wanted = str(track_id or "")
             live = self._live.get(session.id)
             if live is not None:
-                live.backend.set_audio(session.audio_id or "")
+                live.backend.set_audio(wanted)  # a refusal leaves the play as it was
+            if at_ms is not None:
+                session.position_ms = max(0, int(at_ms))
+            session.audio_id = wanted or None
             return self.seek(session, session.position_ms)
 
     def failover(self, session: PlaybackSession, reason: str) -> PlaybackSession:

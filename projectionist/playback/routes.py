@@ -663,7 +663,12 @@ class NativePlayService:
         streams = list(getattr(getattr(context.asset, "probe", None), "streams", []) or [])
         if not any(s.codec_type == "audio" and str(s.index) == str(audio_id) for s in streams):
             raise HTTPException(status_code=400, detail="Unknown audio track.")
-        return self._restartable(lambda: self.runtime.set_audio(session, audio_id, position_ms), session)
+        from projectionist.library.playback import PlaybackError
+
+        try:
+            return self._restartable(lambda: self.runtime.set_audio(session, audio_id, position_ms), session)
+        except PlaybackError as error:
+            raise HTTPException(status_code=error.status_code, detail=str(error)) from error
 
     def set_subtitles(self, session: PlaybackSession, subtitle_id: Optional[str]) -> dict[str, Any]:
         context = self.context(session)

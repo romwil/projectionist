@@ -133,6 +133,7 @@ class PlexBackend(RunBackend):
             "user": self.user,
             "profile": self.profile,
             "parent_session_id": self.parent_session_id or None,
+            "audio_file_index": self.audio_id,
         }
         if self._fetch is not None:
             kwargs["fetch"] = self._fetch
@@ -146,7 +147,7 @@ class PlexBackend(RunBackend):
             self._library_call("change", at_ms)
 
     def _library_call(self, what: str, at_ms: int) -> None:
-        from projectionist.library.playback import change_playback_quality, seek_playback, switch_playback_audio
+        from projectionist.library.playback import change_playback_quality, seek_playback
 
         kwargs: dict[str, Any] = {"db": self.db}
         if self._fetch is not None:
@@ -155,8 +156,6 @@ class PlexBackend(RunBackend):
             seek_playback(self.library, int(at_ms), **kwargs)
         elif what == "change":
             change_playback_quality(self.library, self.quality, int(at_ms), **kwargs)
-        elif what == "audio":
-            switch_playback_audio(self.library, str(self.audio_id or ""), int(at_ms), **kwargs)
 
     def _plex_media_url(self) -> str:
         from projectionist.library.playback import UNIVERSAL_HLS_MASTER
@@ -193,9 +192,12 @@ class PlexBackend(RunBackend):
         return super().start(self._position_ms)
 
     def set_audio(self, track_id: str) -> None:
+        """Choose the track in Plex. The seek that follows starts the stream with it."""
+        from projectionist.library.playback import select_file_audio
+
+        if self.library is not None and track_id:
+            select_file_audio(self.library, track_id, fetch=self._fetch)
         super().set_audio(track_id)
-        if self.library is not None and self.audio_id:
-            self._library_call("audio", self._position_ms)
 
     def _argv(self, at_ms: int) -> list[str]:
         del at_ms  # Plex already started at the position; our ffmpeg only re-muxes.
