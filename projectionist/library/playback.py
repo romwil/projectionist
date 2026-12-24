@@ -174,6 +174,14 @@ def _normalize_audio_tracks(
     return tracks, selected_id
 
 
+def _audio_ids_by_file_index(raw_tracks: Optional[Sequence[Mapping[str, Any]]]) -> Dict[str, str]:
+    return {
+        str(track["index"]): str(track["id"])
+        for track in raw_tracks or ()
+        if isinstance(track, Mapping) and track.get("id") and str(track.get("index") or "")
+    }
+
+
 @dataclass
 class PlaybackSession:
     session_id: str
@@ -1819,11 +1827,7 @@ def start_playback(
             plex_indexes=plex_indexes,
             audio_tracks=normalized_audio,
             selected_audio_stream_id=selected_audio_id,
-            audio_ids_by_file_index={
-                str(track["index"]): str(track["id"])
-                for track in raw_audio_tracks or ()
-                if isinstance(track, Mapping) and track.get("id") and str(track.get("index") or "")
-            },
+            audio_ids_by_file_index=_audio_ids_by_file_index(raw_audio_tracks),
         )
         _apply_video_facts(session, facts)
         codecs, copy_video = direct_stream_choice(
@@ -1839,7 +1843,8 @@ def start_playback(
             raise PlaybackError(PREPARE_FOR_SCREEN, status_code=409)
         if audio_file_index:
             try:
-                select_file_audio(session, audio_file_index, fetch=fetch)
+                # The track list was read a moment ago: don't hold the start for another try.
+                select_file_audio(session, audio_file_index, fetch=fetch, reread=False)
             except PlaybackError as error:
                 # The film matters more than the track: play it with the one Plex picks.
                 logger.warning("Plex could not take the chosen audio for session %s: %s", session.session_id, error)
@@ -1892,8 +1897,23 @@ def _mark_selected_audio(session: PlaybackSession, stream_id: str) -> None:
         track["selected"] = str(track.get("id") or "") == stream_id
 
 
-def select_file_audio(session: PlaybackSession, file_index: str, *, fetch: Optional[FetchFn] = None) -> None:
+def select_file_audio(
+    session: PlaybackSession,
+    file_index: str,
+    *,
+    fetch: Optional[FetchFn] = None,
+    reread: bool = True,
+) -> None:
     """Choose a track by its position in the file. The next start or seek plays it."""
+    fetch = fetch or fetch_plex_bytes
+    if reread and not session.audio_ids_by_file_index and fetch is fetch_plex_bytes:
+        # Plex didn't give its track list when the film started. It may be well again.
+        media_info = read_playback_media_info(session.plex_base, session.token, session.rating_key)
+        raw_tracks = media_info.get("audio_tracks") or []
+        session.audio_ids_by_file_index = _audio_ids_by_file_index(raw_tracks)
+        session.part_id = session.part_id or str(media_info.get("part_id") or "").strip()
+        if not session.audio_tracks:
+            session.audio_tracks, session.selected_audio_stream_id = _normalize_audio_tracks(raw_tracks)
     stream_id = session.audio_ids_by_file_index.get(str(file_index))
     if not stream_id:
         raise PlaybackError("That audio track is not available for this title.", status_code=400)

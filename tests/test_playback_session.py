@@ -112,6 +112,19 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(self.h.store.pids_for(session.id), [self.h.made[0].pid])
         self.assertEqual(len(session.runs), 1)
 
+    def test_a_session_reports_the_track_that_is_playing(self) -> None:
+        make_backend = self.h.runtime.factory
+
+        def factory(session, step):
+            backend = make_backend(session, step)
+            backend.playing_audio_id = lambda: "1"
+            return backend
+
+        self.h.runtime.factory = factory
+        session = make()
+        session.audio_id = "2"
+        self.assertEqual(self.h.runtime.open(session).audio_id, "1")
+
     def test_open_moves_down_the_chain_when_a_step_cannot_start(self) -> None:
         self.h.failing = {"copy"}
         session = self.h.runtime.open(make())

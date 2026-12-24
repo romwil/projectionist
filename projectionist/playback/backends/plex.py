@@ -199,6 +199,12 @@ class PlexBackend(RunBackend):
             select_file_audio(self.library, track_id, fetch=self._fetch)
         super().set_audio(track_id)
 
+    def playing_audio_id(self) -> Optional[str]:
+        """The track Plex is playing, by its position in the file. None when Plex didn't say."""
+        ids = getattr(self.library, "audio_ids_by_file_index", None) or {}
+        playing = str(getattr(self.library, "selected_audio_stream_id", "") or "")
+        return next((index for index, stream_id in ids.items() if stream_id == playing), None)
+
     def _argv(self, at_ms: int) -> list[str]:
         del at_ms  # Plex already started at the position; our ffmpeg only re-muxes.
         codec = str(getattr(self.library, "video_codec", "") or "") if getattr(self.library, "copy_video", False) else "h264"

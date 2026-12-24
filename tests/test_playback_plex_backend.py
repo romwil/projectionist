@@ -235,6 +235,34 @@ class PlexBackendTests(unittest.TestCase):
             backend.configure(quality="original", audio_id="9")
             backend.start(0)
             self.assertEqual(self.audio_and_starts(), ["start"])
+            self.assertEqual(backend.playing_audio_id(), "1")  # what Plex plays, not what was asked for
+
+    def test_plex_refusing_the_chosen_track_reports_the_one_playing(self) -> None:
+        def fetch(url, **kwargs):
+            if "/library/parts/" in url:
+                raise PlaybackError("Plex is unreachable.", status_code=502)
+            return PlexBackendTests.fetch(self, url, **kwargs)
+
+        with self.with_tracks(), patch("projectionist.library.playback.fetch_plex_bytes", fetch):
+            backend = self.plex_backend()
+            backend.configure(quality="original", audio_id="2")
+            backend.start(0)
+            self.assertEqual(self.audio_and_starts(), ["start"])
+            self.assertEqual(backend.playing_audio_id(), "1")
+
+    def test_an_audio_change_works_after_a_failed_track_list(self) -> None:
+        library = "projectionist.library.playback"
+        nothing = {"video": {}, "markers": None, "thumb": "", "part_id": "", "indexes": "", "audio_tracks": []}
+        with self.with_tracks():
+            with patch(f"{library}.read_playback_media_info", return_value=nothing):
+                backend = self.plex_backend()
+                backend.start(0)
+                with self.assertRaises(PlaybackError):
+                    backend.set_audio("2")
+            # Plex is well again.
+            backend.set_audio("2")
+            backend.seek(300_000)
+            self.assertEqual(self.audio_and_starts(), ["start", "audio 902", "start"])
 
     def test_a_refused_audio_change_leaves_the_play_alone(self) -> None:
         with self.with_tracks():

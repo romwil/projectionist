@@ -516,6 +516,10 @@ class SessionRuntime:
                 previous = previous or step
                 continue
             session.step_index = index
+            playing = getattr(backend, "playing_audio_id", None)
+            if session.audio_id and callable(playing):
+                # Plex may not have taken the chosen track: say what is really playing.
+                session.audio_id = playing()
             self._live[session.id] = _Live(backend=backend, last_growth_at=self.clock())
             if previous is not None and reason:
                 swap = {
