@@ -195,6 +195,25 @@ class SwitchOnTests(_Base):
         older = self.client.post(f"{url}/audio", json={"audio_stream_id": track})
         self.assertEqual(older.json()["position_ms"], 40_000)
 
+    def test_a_refused_audio_change_keeps_the_film_and_the_track(self) -> None:
+        from projectionist.library.playback import PlaybackError
+
+        self.install_service()
+        session_id = self.open_native().json()["session_id"]
+        self.made[-1].produce(4.0, 2)
+        url = f"/api/playback/sessions/{session_id}"
+        before = self.client.get(url).json()
+        track = before["audio_tracks"][0]["id"]
+        refusal = PlaybackError("That audio track is not available for this title.", status_code=400)
+        with patch.object(self.made[-1], "set_audio", side_effect=refusal):
+            refused = self.client.post(f"{url}/audio", json={"audio_stream_id": track, "offset_ms": 27_500})
+        self.assertEqual(refused.status_code, 400, refused.text)
+        self.assertIn("not available", refused.json()["detail"])
+        after = self.client.get(url).json()
+        for key in ("state", "version", "selected_audio_stream_id", "start_offset_ms"):
+            self.assertEqual(after[key], before[key], key)
+        self.assertEqual(len(self.made), 1)
+
     def test_a_play_never_carries_the_plex_token(self) -> None:
         self.db.upsert_library_item(
             {

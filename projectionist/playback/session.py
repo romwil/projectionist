@@ -385,12 +385,13 @@ class SessionRuntime:
     def set_audio(self, session: PlaybackSession, track_id: str, at_ms: Optional[int] = None) -> PlaybackSession:
         with self._lock:
             self._catch_up(session)
-            if at_ms is not None:
-                session.position_ms = max(0, int(at_ms))
-            session.audio_id = str(track_id or "") or None
+            wanted = str(track_id or "")
             live = self._live.get(session.id)
             if live is not None:
-                live.backend.set_audio(session.audio_id or "")
+                live.backend.set_audio(wanted)  # a refusal leaves the play as it was
+            if at_ms is not None:
+                session.position_ms = max(0, int(at_ms))
+            session.audio_id = wanted or None
             return self.seek(session, session.position_ms)
 
     def failover(self, session: PlaybackSession, reason: str) -> PlaybackSession:
@@ -515,6 +516,10 @@ class SessionRuntime:
                 previous = previous or step
                 continue
             session.step_index = index
+            playing = getattr(backend, "playing_audio_id", None)
+            if session.audio_id and callable(playing):
+                # Plex may not have taken the chosen track: say what is really playing.
+                session.audio_id = playing()
             self._live[session.id] = _Live(backend=backend, last_growth_at=self.clock())
             if previous is not None and reason:
                 swap = {

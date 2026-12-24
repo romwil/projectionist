@@ -174,6 +174,14 @@ def _normalize_audio_tracks(
     return tracks, selected_id
 
 
+def _audio_ids_by_file_index(raw_tracks: Optional[Sequence[Mapping[str, Any]]]) -> Dict[str, str]:
+    return {
+        str(track["index"]): str(track["id"])
+        for track in raw_tracks or ()
+        if isinstance(track, Mapping) and track.get("id") and str(track.get("index") or "")
+    }
+
+
 @dataclass
 class PlaybackSession:
     session_id: str
@@ -209,6 +217,8 @@ class PlaybackSession:
     plex_indexes: str = ""
     audio_tracks: List[Dict[str, Any]] = field(default_factory=list)
     selected_audio_stream_id: str = ""
+    # Track position in the file (ffprobe's number) -> Plex's id for it.
+    audio_ids_by_file_index: Dict[str, str] = field(default_factory=dict)
     # Container size of the file being played. With duration_ms this is the
     # real media bitrate used to advertise the master variant.
     file_size: int = 0
@@ -1706,6 +1716,7 @@ def start_playback(
     audio_tracks: Optional[Sequence[Mapping[str, Any]]] = None,
     part_id: str = "",
     parent_session_id: Optional[str] = None,
+    audio_file_index: Optional[str] = None,
 ) -> Dict[str, Any]:
     fetch = fetch or fetch_plex_bytes
     from projectionist.library.cached_art import player_art
@@ -1816,6 +1827,7 @@ def start_playback(
             plex_indexes=plex_indexes,
             audio_tracks=normalized_audio,
             selected_audio_stream_id=selected_audio_id,
+            audio_ids_by_file_index=_audio_ids_by_file_index(raw_audio_tracks),
         )
         _apply_video_facts(session, facts)
         codecs, copy_video = direct_stream_choice(
@@ -1829,6 +1841,13 @@ def start_playback(
         session.copy_video = copy_video
         if tone_map_transcode(facts, copy_video) and not hardware_transcoder_present():
             raise PlaybackError(PREPARE_FOR_SCREEN, status_code=409)
+        if audio_file_index:
+            try:
+                # The track list was read a moment ago: don't hold the start for another try.
+                select_file_audio(session, audio_file_index, fetch=fetch, reread=False)
+            except PlaybackError as error:
+                # The film matters more than the track: play it with the one Plex picks.
+                logger.warning("Plex could not take the chosen audio for session %s: %s", session.session_id, error)
         start_plex_hls(session, offset_seconds=session.last_offset_s, fetch=fetch)
     session.parent_session_id = str(parent_session_id or "")
     _put_session(session)
@@ -1870,6 +1889,36 @@ def set_plex_part_audio_stream(
         timeout=15,
         method="PUT",
     )
+
+
+def _mark_selected_audio(session: PlaybackSession, stream_id: str) -> None:
+    session.selected_audio_stream_id = stream_id
+    for track in session.audio_tracks:
+        track["selected"] = str(track.get("id") or "") == stream_id
+
+
+def select_file_audio(
+    session: PlaybackSession,
+    file_index: str,
+    *,
+    fetch: Optional[FetchFn] = None,
+    reread: bool = True,
+) -> None:
+    """Choose a track by its position in the file. The next start or seek plays it."""
+    fetch = fetch or fetch_plex_bytes
+    if reread and not session.audio_ids_by_file_index and fetch is fetch_plex_bytes:
+        # Plex didn't give its track list when the film started. It may be well again.
+        media_info = read_playback_media_info(session.plex_base, session.token, session.rating_key)
+        raw_tracks = media_info.get("audio_tracks") or []
+        session.audio_ids_by_file_index = _audio_ids_by_file_index(raw_tracks)
+        session.part_id = session.part_id or str(media_info.get("part_id") or "").strip()
+        if not session.audio_tracks:
+            session.audio_tracks, session.selected_audio_stream_id = _normalize_audio_tracks(raw_tracks)
+    stream_id = session.audio_ids_by_file_index.get(str(file_index))
+    if not stream_id:
+        raise PlaybackError("That audio track is not available for this title.", status_code=400)
+    set_plex_part_audio_stream(session, stream_id, fetch=fetch)
+    _mark_selected_audio(session, stream_id)
 
 
 def seek_playback(
@@ -2018,9 +2067,7 @@ def switch_playback_audio(
         db=db,
         on_before_restore=_restore_previous_audio,
     )
-    session.selected_audio_stream_id = stream_id
-    for track in session.audio_tracks:
-        track["selected"] = str(track.get("id") or "") == stream_id
+    _mark_selected_audio(session, stream_id)
     _put_session(session)
     return session_public_payload(session, can_resume=False)
 

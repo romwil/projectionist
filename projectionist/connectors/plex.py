@@ -455,10 +455,13 @@ class PlexAudioStream:
     display_title: str = ""
     default: bool = False
     selected: bool = False
+    # The track's position in the file, the number ffprobe gives it. Empty for a separate file.
+    index: str = ""
 
     def to_dict(self) -> Dict[str, Any]:
         return {
             "id": self.id,
+            "index": self.index,
             "language": self.language,
             "language_code": self.language_code,
             "channels": int(self.channels or 0),
@@ -1762,6 +1765,7 @@ class PlexClient:
         selected = str(element.attrib.get("selected") or "0") in {"1", "true", "True"}
         return PlexAudioStream(
             id=stream_id,
+            index=str(element.attrib.get("index") or "").strip(),
             part_id=part_id,
             language=language,
             language_code=lang_code,
