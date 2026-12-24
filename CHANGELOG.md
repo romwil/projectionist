@@ -2,8 +2,15 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **Plays start sooner when a disk is asleep (Native Play).** Storage that lets its disks sleep needs about ten seconds to wake one. Opening a title's page now wakes the disk it is on, so it is usually ready by the time you press Play. Nothing keeps disks awake otherwise.
+- **The next episode is made ready after a minute of playing**, not at the same moment the current one starts.
+- **How playback is going** shows how long plays waited for a disk to wake and for the first piece of video.
+
 ### Fixed
 
+- A sleeping disk no longer uses up the time a play gets to start, so it isn't handed to Plex because of one, and a film picked up partway starts at the right place.
 - Films and episodes no longer show another title's subtitles. When Projectionist's own lookup found nothing, it asked Plex to search, and Plex can answer with other films from the same year. A file from Plex's search is now used only when its name starts with this title and agrees on the year, or on the season and episode, when it gives one. Wrong files Plex already downloaded are left out of the list too.
 
 ## [1.59.8] — 2026-12-23

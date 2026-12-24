@@ -1319,6 +1319,21 @@
         "title": "PlexPinStartPayload",
         "type": "object"
       },
+      "PrepareBody": {
+        "properties": {
+          "rating_key": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Rating Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rating_key"
+        ],
+        "title": "PrepareBody",
+        "type": "object"
+      },
       "SeekBody": {
         "properties": {
           "position_ms": {
@@ -4077,6 +4092,51 @@
         "tags": [
           "client",
           "playback-log"
+        ]
+      }
+    },
+    "/api/playback/prepare": {
+      "post": {
+        "description": "A client shows a title someone may play next. Opens nothing; a play starts sooner after it.",
+        "operationId": "prepare_playback_api_playback_prepare_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrepareBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Prepare Playback Api Playback Prepare Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Prepare Playback",
+        "tags": [
+          "client",
+          "playback-session"
         ]
       }
     },

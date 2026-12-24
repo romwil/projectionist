@@ -57,6 +57,8 @@ export default function PlaybackReportCard() {
                   <th>Device</th>
                   <th>Plays</th>
                   <th>First picture (p50 / p95)</th>
+                  <th>Disk wake-up (p95)</th>
+                  <th>First video ready (p50)</th>
                   <th>Seek (p50)</th>
                   <th>Stalls per hour</th>
                   <th>Plex share</th>
@@ -69,6 +71,8 @@ export default function PlaybackReportCard() {
                     <td>{row.name}</td>
                     <td>{row.plays}</td>
                     <td>{row.ttff}</td>
+                    <td>{row.diskWait}</td>
+                    <td>{row.firstSegment}</td>
                     <td>{row.seek}</td>
                     <td>{row.stalls}</td>
                     <td>{row.plex}</td>

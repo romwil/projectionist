@@ -32,6 +32,7 @@ import {
   plexWatchUrl,
   titleDetailPath,
 } from "../lib/titleLinks.js";
+import { usePreparePlay } from "../lib/preparePlay";
 import { toast } from "../lib/toast";
 
 type Credit = {
@@ -144,6 +145,8 @@ function EpisodeDetailPageContent() {
       active = false;
     };
   }, [ratingKey]);
+
+  usePreparePlay(String(payload?.episode?.rating_key || ""));
 
   useEffect(() => {
     if (!moreOpen) return undefined;
