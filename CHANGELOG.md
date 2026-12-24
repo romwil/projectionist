@@ -5,6 +5,7 @@
 ### Added
 
 - **Copy the daily backup off the box.** Admin → Overview → Keep it safe has a new Off-box copy row: point it at a folder on another disk or share (mounted into the container), check it, and each daily backup is copied there, read back and checked before it counts. It keeps 14 copies by default. When the last good copy is more than 36 hours old, Needs attention says so. Restore takes these copies like the daily ones. The Unraid rollout script mounts the folder from `PROJECTIONIST_BACKUP_BINDS`.
+- **Red Needs-attention rows come to you.** Backups, saved keys, people waiting days to join and an owner password that didn't apply are sent to owners by email and Apprise, each at most once a day while they stay red. Admin → Mail & alerts has a switch for each, in place of the "Coming soon" row. They're sent only while Projectionist runs; watching for a server that is down is up to you.
 
 ### Changed
 

@@ -44,6 +44,13 @@ class OffsiteCheckPayload(BaseModel):
     dir: Optional[str] = Field(default=None, max_length=1024)
 
 
+class OwnerAlertsPayload(BaseModel):
+    backup: Optional[bool] = None
+    secrets: Optional[bool] = None
+    people: Optional[bool] = None
+    recovery: Optional[bool] = None
+
+
 class ScheduledTaskUpdatePayload(BaseModel):
     enabled: Optional[bool] = None
     run_interval_seconds: Optional[int] = Field(default=None, ge=60, le=2_592_000)
@@ -605,5 +612,46 @@ def register_owner_ops_routes(app) -> None:
         except OffsiteError as error:
             raise HTTPException(status_code=502, detail=str(error)) from error
         return _offsite_view()
+
+    def _owner_alerts_view() -> Dict[str, Any]:
+        from projectionist.mail import mail_configured
+        from projectionist.notifications.apprise_transport import apprise_install_configured
+        from projectionist.notifications.owner_alerts import ALERT_KINDS, read_state
+
+        settings = app_mod._settings()
+        sent = read_state(app_mod.DATA_DIR)["sent"]
+        return {
+            "kinds": [
+                {
+                    "id": kind,
+                    "label": label,
+                    "enabled": bool(getattr(settings.owner_alerts, kind, True)),
+                    "last_sent_at": sent.get(kind),
+                }
+                for kind, label in ALERT_KINDS.items()
+            ],
+            "email_ready": mail_configured(settings),
+            "apprise_ready": apprise_install_configured(settings),
+        }
+
+    @router.get("/api/admin/owner-alerts")
+    def get_owner_alerts(user=Depends(require_role("owner"))) -> Dict[str, Any]:
+        """Which red Needs-attention rows are sent to owners, and when each was last sent."""
+        del user
+        return _owner_alerts_view()
+
+    @router.put("/api/admin/owner-alerts")
+    def put_owner_alerts(payload: OwnerAlertsPayload, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+        from dataclasses import asdict
+
+        from projectionist import security_audit as sa
+        from projectionist.config_store import Settings, save_settings
+
+        current = Settings.load(app_mod.DATA_DIR / "settings.json")
+        alerts = {**asdict(current.owner_alerts), **payload.model_dump(exclude_none=True)}
+        updated = Settings.from_mapping({**asdict(current), "owner_alerts": alerts})
+        save_settings(app_mod.DATA_DIR, updated)
+        sa.audit(_db(), "owner_alerts.saved", actor_id=str(user.id), **alerts)
+        return _owner_alerts_view()
 
     app.include_router(router)

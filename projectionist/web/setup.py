@@ -937,10 +937,11 @@ def preserve_network_settings(
 
 
 def preserve_backup_settings(existing: Settings, merged: Dict[str, Any]) -> None:
-    """The off-box backup is saved only by its own Admin route; a settings PUT keeps it."""
+    """The off-box backup and owner alerts are saved only by their own Admin routes; a settings PUT keeps them."""
     from dataclasses import asdict
 
     merged["backup"] = asdict(existing.backup)
+    merged["owner_alerts"] = asdict(existing.owner_alerts)
 
 
 def merge_live_settings_payload(

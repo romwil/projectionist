@@ -9,6 +9,7 @@ import {
 import InlineAlert from "../components/InlineAlert";
 import { MailPreviewsPanel } from "../components/settings/EmailPreview";
 import SettingsToggle from "../components/settings/SettingsToggle";
+import OwnerAlertRows from "./admin/OwnerAlertRows";
 import {
   appriseTestResultMessage,
   appriseUrlsLabel,
@@ -585,20 +586,7 @@ export default function MailSettingsPage() {
                   <span className="mna-coming-soon">Coming soon</span>
                 </div>
               </div>
-              <div className="mna-row">
-                <div className="mna-row-copy">
-                  <p className="mna-row-title">Server problems</p>
-                  <p className="mna-row-desc">A failed backup, Plex unreachable for an hour.</p>
-                </div>
-                <div className="mna-row-actions">
-                  <div className="mna-ptabs" aria-disabled="true">
-                    <span className="mna-ptab">Email</span>
-                    <span className="mna-ptab is-on">Push</span>
-                    <span className="mna-ptab">Both</span>
-                  </div>
-                  <span className="mna-coming-soon">Coming soon</span>
-                </div>
-              </div>
+              <OwnerAlertRows />
             </section>
           </div>
         </div>

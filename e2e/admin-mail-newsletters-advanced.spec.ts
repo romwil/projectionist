@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Response } from "@playwright/test";
 import { completeOnboardingViaApi } from "./fixtures/helpers";
 
 test.describe("Admin Mail & alerts, Newsletters, and Advanced board kit", () => {
@@ -12,6 +12,10 @@ test.describe("Admin Mail & alerts, Newsletters, and Advanced board kit", () => 
     await expect(page.getByTestId("mail-transport-panel")).toBeVisible();
     await expect(page.getByTestId("mail-apprise-panel")).toBeVisible();
     await expect(page.getByTestId("mail-owner-alerts-card")).toBeVisible();
+    for (const kind of ["backup", "secrets", "people", "recovery"]) {
+      await expect(page.getByTestId(`owner-alert-${kind}`)).toBeVisible();
+    }
+    await expect(page.getByTestId("owner-alerts-no-channel")).toBeVisible();
 
     await page.getByTestId("mail-provider-select").selectOption("smtp");
     await expect(page.getByTestId("mail-smtp-host")).toBeVisible();
@@ -19,6 +23,21 @@ test.describe("Admin Mail & alerts, Newsletters, and Advanced board kit", () => 
     for (const testId of ["mail-enabled-toggle", "mail-smtp-tls-toggle", "apprise-enabled-toggle"]) {
       await expect(page.getByTestId(testId).locator(".settings-switch-label")).toHaveClass(/sr-only/);
     }
+  });
+
+  test("Mail & alerts keeps a Needs attention switch turned off", async ({ page }) => {
+    const isSave = (resp: Response) => resp.url().includes("/api/admin/owner-alerts") && resp.request().method() === "PUT";
+    const people = () => page.getByTestId("owner-alert-people-toggle");
+    await page.goto("/admin/mail");
+    await expect(people().locator("input")).toBeChecked();
+    const saved = page.waitForResponse(isSave);
+    await people().locator(".settings-switch").click();
+    expect((await saved).status()).toBe(200);
+    await page.reload();
+    await expect(people().locator("input")).not.toBeChecked();
+    const restored = page.waitForResponse(isSave);
+    await people().locator(".settings-switch").click();
+    expect((await restored).status()).toBe(200);
   });
 
   test("Newsletters renders Weekly, House, Year in review, and Sent cards", async ({ page }) => {
