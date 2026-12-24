@@ -936,6 +936,13 @@ def preserve_network_settings(
             merged["network"] = asdict(network)
 
 
+def preserve_backup_settings(existing: Settings, merged: Dict[str, Any]) -> None:
+    """The off-box backup is saved only by its own Admin route; a settings PUT keeps it."""
+    from dataclasses import asdict
+
+    merged["backup"] = asdict(existing.backup)
+
+
 def merge_live_settings_payload(
     payload: Any,
     existing: Settings,

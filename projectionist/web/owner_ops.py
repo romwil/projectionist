@@ -453,6 +453,8 @@ def failed_tasks(scheduler: Any) -> List[Dict[str, Any]]:
 ACCESS_REQUEST_URGENT_DAYS = 2
 INVITE_EXPIRY_WARNING_SECONDS = 24 * 60 * 60
 BACKUP_STALE_DAYS = 3
+# A day's copy plus half a day of slack for a late task run.
+OFFSITE_STALE_HOURS = 36
 
 
 def _days(seconds: float) -> int:
@@ -492,17 +494,32 @@ def people_waiting(db: Any, *, now: Optional[float] = None) -> Dict[str, Any]:
     return out
 
 
-def backup_health(data_dir: Optional[Path], scheduler: Any, *, now: Optional[float] = None) -> Dict[str, Any]:
-    """Automatic backup freshness from DATA_DIR/backups and the scheduler (OPS-009)."""
+def backup_health(
+    data_dir: Optional[Path],
+    scheduler: Any,
+    *,
+    settings: Any = None,
+    now: Optional[float] = None,
+) -> Dict[str, Any]:
+    """Automatic backup freshness from DATA_DIR/backups and the scheduler (OPS-009),
+    plus the off-box copy when the owner turned it on."""
     now = time.time() if now is None else float(now)
     out: Dict[str, Any] = {"latest_at": None, "age_days": None, "task_enabled": None}
+    offsite = getattr(settings, "backup", None)
+    out["offsite_enabled"] = bool(offsite is not None and offsite.offsite_enabled)
     if data_dir is not None:
-        from projectionist.backups import latest_snapshot_at
+        from projectionist.backups import latest_snapshot_at, read_offsite_state
 
         latest = latest_snapshot_at(Path(data_dir))
         if latest is not None:
             out["latest_at"] = latest
             out["age_days"] = _days(now - latest)
+        if out["offsite_enabled"]:
+            state = read_offsite_state(Path(data_dir))
+            ok_at = state.get("last_ok_at")
+            out["offsite_last_ok_at"] = ok_at
+            out["offsite_age_hours"] = int((now - float(ok_at)) // 3600) if ok_at else None
+            out["offsite_last_error"] = str(state.get("last_error") or "")
     if scheduler is not None:
         try:
             for state in scheduler.get_task_states():
@@ -590,6 +607,23 @@ def _owner_attention_items(
                 "to": "/admin/tasks",
             }
         )
+    if backup.get("offsite_enabled"):
+        age = backup.get("offsite_age_hours")
+        if age is None or int(age) >= OFFSITE_STALE_HOURS:
+            error = str(backup.get("offsite_last_error") or "")
+            items.append(
+                {
+                    "id": "backup-offsite-stale",
+                    "kind": "backup",
+                    "severity": "high",
+                    "title": "No off-box backup yet"
+                    if age is None
+                    else f"Last off-box backup was {_plural(int(age), 'hour')} ago",
+                    "detail": (f"{error} " if error else "")
+                    + "Press Check destination under Keep it safe, then Copy now.",
+                    "to": "/admin/overview#admin-backup-offsite",
+                }
+            )
     return items
 
 
@@ -684,7 +718,7 @@ def build_owner_ops_overview(
     monday = build_monday_pass(db)
     failed = failed_tasks(scheduler)
     people = people_waiting(db)
-    backup = backup_health(data_dir, scheduler)
+    backup = backup_health(data_dir, scheduler, settings=settings)
     from projectionist.web.auth import env_owner_status
 
     env_owner = env_owner_status(db)

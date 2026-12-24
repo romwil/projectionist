@@ -18,6 +18,7 @@ import {
 } from "../../lib/healthSummary";
 import { liveOnboardingTip, liveOverviewLine } from "../../lib/liveChannelsCopy.js";
 import { LiveJobRail } from "./LiveChannelsParts";
+import OffsiteBackupRow from "./OffsiteBackupRow";
 
 /**
  * Admin Overview — board layout (design/boards/settings-admin/admin-overview.html):
@@ -252,6 +253,8 @@ export default function OverviewSection({
                 </Button>
               </div>
             </div>
+
+            <OffsiteBackupRow />
 
             <div className="olp-row" data-testid="my-taste-export">
               <div className="olp-row-copy">

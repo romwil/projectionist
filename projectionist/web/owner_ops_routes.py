@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from pathlib import Path
 from typing import Any, Dict, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -31,6 +32,16 @@ from projectionist.web.owner_ops import (
 
 class ChecklistMarkPayload(BaseModel):
     status: Literal["pending", "skipped", "reviewed"]
+
+
+class OffsitePayload(BaseModel):
+    enabled: bool = False
+    dir: str = Field(default="", max_length=1024)
+    keep: int = Field(default=14, ge=1, le=365)
+
+
+class OffsiteCheckPayload(BaseModel):
+    dir: Optional[str] = Field(default=None, max_length=1024)
 
 
 class ScheduledTaskUpdatePayload(BaseModel):
@@ -522,5 +533,77 @@ def register_owner_ops_routes(app) -> None:
         from projectionist.agent.providers.catalog import fetch_provider_model_catalog
 
         return await fetch_provider_model_catalog(app_mod._settings())
+
+    def _offsite_view() -> Dict[str, Any]:
+        from projectionist.backups import read_offsite_state
+
+        backup = app_mod._settings().backup
+        return {
+            "enabled": backup.offsite_enabled,
+            "dir": backup.offsite_dir,
+            "keep": backup.offsite_keep,
+            "state": read_offsite_state(app_mod.DATA_DIR),
+        }
+
+    @router.get("/api/admin/backup/offsite")
+    def get_offsite_backup(user=Depends(require_role("owner"))) -> Dict[str, Any]:
+        """Admin → Overview → Keep it safe: the off-box copy's settings and last result."""
+        del user
+        return _offsite_view()
+
+    @router.post("/api/admin/backup/offsite/check")
+    def check_offsite_backup(payload: OffsiteCheckPayload, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+        """Is the folder there, writable, and roomy enough for the next copy? Writes one probe file."""
+        del user
+        from projectionist.backups import check_offsite_destination
+
+        folder = payload.dir if payload.dir is not None else app_mod._settings().backup.offsite_dir
+        return check_offsite_destination(Path(folder.strip()), app_mod.DATA_DIR)
+
+    @router.put("/api/admin/backup/offsite")
+    def put_offsite_backup(payload: OffsitePayload, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+        """Save the off-box copy. Turning it on needs a destination that passes the check."""
+        from dataclasses import asdict
+
+        from projectionist import security_audit as sa
+        from projectionist.backups import check_offsite_destination
+        from projectionist.config_store import Settings, save_settings
+
+        folder = payload.dir.strip()
+        if payload.enabled:
+            check = check_offsite_destination(Path(folder), app_mod.DATA_DIR)
+            if not check["ok"]:
+                raise HTTPException(status_code=400, detail=" ".join(check["problems"]))
+        path = app_mod.DATA_DIR / "settings.json"
+        current = Settings.load(path)
+        updated = Settings.from_mapping(
+            {**asdict(current), "backup": {"offsite_enabled": payload.enabled, "offsite_dir": folder, "offsite_keep": payload.keep}}
+        )
+        save_settings(app_mod.DATA_DIR, updated)
+        sa.audit(_db(), "backup.offsite_saved", actor_id=str(user.id), enabled=payload.enabled, keep=payload.keep)
+        return _offsite_view()
+
+    @router.post("/api/admin/backup/offsite/copy")
+    def copy_offsite_backup_now(user=Depends(require_role("owner"))) -> Dict[str, Any]:
+        """Take a snapshot now and copy it off the box, as the daily task does."""
+        del user
+        from projectionist.backups import (
+            DEFAULT_KEEP,
+            OffsiteError,
+            copy_snapshot_offsite,
+            create_snapshot_file,
+            prune_snapshots,
+        )
+
+        backup = app_mod._settings().backup
+        if not backup.offsite_enabled or not backup.offsite_dir:
+            raise HTTPException(status_code=400, detail="Turn on the off-box copy first.")
+        snapshot = create_snapshot_file(app_mod.DATA_DIR)
+        prune_snapshots(app_mod.DATA_DIR, keep=DEFAULT_KEEP)
+        try:
+            copy_snapshot_offsite(snapshot, app_mod.DATA_DIR, Path(backup.offsite_dir), keep=backup.offsite_keep)
+        except OffsiteError as error:
+            raise HTTPException(status_code=502, detail=str(error)) from error
+        return _offsite_view()
 
     app.include_router(router)

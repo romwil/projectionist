@@ -3453,6 +3453,47 @@ export async function getAdminHealthSummary() {
   return api("/admin/health/summary");
 }
 
+export type OffsiteBackup = {
+  enabled: boolean;
+  dir: string;
+  keep: number;
+  state: {
+    last_ok_at?: number | null;
+    last_ok_file?: string;
+    last_ok_size?: number;
+    last_error?: string;
+    last_error_at?: number | null;
+    last_attempt_at?: number | null;
+  };
+};
+
+export type OffsiteCheck = {
+  dir: string;
+  ok: boolean;
+  problems: string[];
+  free_bytes: number | null;
+  need_bytes: number | null;
+};
+
+export async function getOffsiteBackup() {
+  return api<OffsiteBackup>("/admin/backup/offsite");
+}
+
+export async function saveOffsiteBackup(body: { enabled: boolean; dir: string; keep: number }) {
+  return api<OffsiteBackup>("/admin/backup/offsite", { method: "PUT", body: JSON.stringify(body) });
+}
+
+export async function checkOffsiteBackup(dir: string) {
+  return api<OffsiteCheck>("/admin/backup/offsite/check", {
+    method: "POST",
+    body: JSON.stringify({ dir }),
+  });
+}
+
+export async function copyOffsiteBackupNow() {
+  return api<OffsiteBackup>("/admin/backup/offsite/copy", { method: "POST" });
+}
+
 export type PlexWebhookStatus = {
   plex_connected: boolean;
   plex_pass_webhooks: boolean | null;

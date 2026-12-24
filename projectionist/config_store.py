@@ -750,6 +750,26 @@ class AppriseSettings:
 
 
 @dataclass
+class BackupSettings:
+    """Off-box copy of the daily household snapshot (Admin → Overview → Keep it safe)."""
+
+    offsite_enabled: bool = False
+    # A folder inside the container on other storage (a second disk, a share), mounted
+    # read-write. Never the data folder itself.
+    offsite_dir: str = "/backups"
+    offsite_keep: int = 14
+
+    def __post_init__(self) -> None:
+        self.offsite_enabled = _settings_flag(self.offsite_enabled, False)
+        self.offsite_dir = str(self.offsite_dir or "").strip()
+        try:
+            keep = int(self.offsite_keep)
+        except (TypeError, ValueError):
+            keep = 14
+        self.offsite_keep = max(1, min(365, keep))
+
+
+@dataclass
 class YouthSettings:
     """Owner Youth-mode content gate (fail-closed for unrated titles)."""
 
@@ -901,6 +921,7 @@ NESTED_SETTINGS_TYPES.update(
         "live_ota": LiveOtaSettings,
         "mail": MailSettings,
         "apprise": AppriseSettings,
+        "backup": BackupSettings,
         "youth": YouthSettings,
         "theater": TheaterSettings,
         "acrcloud": AcrcloudSettings,
@@ -995,6 +1016,7 @@ class Settings:
     live_ota: LiveOtaSettings = field(default_factory=LiveOtaSettings)
     mail: MailSettings = field(default_factory=MailSettings)
     apprise: AppriseSettings = field(default_factory=AppriseSettings)
+    backup: BackupSettings = field(default_factory=BackupSettings)
     youth: YouthSettings = field(default_factory=YouthSettings)
     theater: TheaterSettings = field(default_factory=TheaterSettings)
     acrcloud: AcrcloudSettings = field(default_factory=AcrcloudSettings)

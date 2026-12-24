@@ -94,6 +94,10 @@ PREROLL_MEDIA="${PROJECTIONIST_PREROLL_MEDIA:-/mnt/user/data/media/preroll}"
 # Mount only: the app never reads this variable.
 # Empty = no mount, and Live falls back to the Between programs slate.
 FILLER_BINDS="${PROJECTIONIST_FILLER_BINDS:-}"
+# Off-box backup folder (read-write): one host:container bind, e.g.
+# /mnt/disks/other/projectionist-backups:/backups. The container path is what
+# Admin -> Overview -> Keep it safe -> Off-box copy names. Mount only.
+BACKUP_BINDS="${PROJECTIONIST_BACKUP_BINDS:-}"
 _REQUESTED_DOCKER_SOCK="${DOCKER_SOCK:-}"
 DOCKER_SOCK=""
 HEALTH_URL="http://127.0.0.1:${HOST_PORT}/api/health"
@@ -235,6 +239,24 @@ run_plain_docker() {
     fi
     [[ "${_rest#/}" == *:* ]] || _bind="${_bind}:ro"
     log "Mounting filler folder $_bind"
+    run_args+=(-v "$_bind")
+  done
+  local -a _backup_list=()
+  IFS=',' read -r -a _backup_list <<< "$BACKUP_BINDS"
+  for _bind in ${_backup_list[@]+"${_backup_list[@]}"}; do
+    _bind="${_bind// /}"
+    [[ -n "$_bind" ]] || continue
+    _host="${_bind%%:*}"
+    _rest="${_bind#*:}"
+    if [[ "$_rest" == "$_bind" || "$_rest" != /* || "${_rest#/}" == *:* ]]; then
+      log "WARN: backup bind '${_bind}' is not host:container — skipped."
+      continue
+    fi
+    if [[ ! -d "$_host" ]]; then
+      log "WARN: backup host path missing ($_host) — skipping bind."
+      continue
+    fi
+    log "Mounting off-box backup folder $_bind (rw)"
     run_args+=(-v "$_bind")
   done
   run_args+=(
@@ -511,6 +533,7 @@ log "TV library (rw): $TV_MEDIA → /tv (and same-path when host dir exists)"
 log "Movie library (rw): $MOVIE_MEDIA → /movies (and same-path when host dir exists)"
 log "Preroll bumpers (rw): $PREROLL_MEDIA → /preroll (and same-path when host dir exists)"
 log "Live filler folders (ro): ${FILLER_BINDS:-none}"
+log "Off-box backup folder (rw): ${BACKUP_BINDS:-none}"
 
 # Baseline: the smoke must pass on the CURRENT image before we replace it.
 # If it fails here, the check is broken — not the release we were about to pull.

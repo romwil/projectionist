@@ -104,7 +104,7 @@ Open **Settings → My data**. Everything there acts on your account only. No on
 - Curator voices you shared with the household, without your name.
 - Security log entries about your account, such as sign-ins and the removal itself. They hold an account number, not your chats.
 - Shared knowledge the curator saved about titles and people.
-- **Backups.** The daily backups made before you left still hold your data until they roll off after seven days. If the owner restores one of them, Projectionist removes your data again before the app starts, so you don't come back. Backups the owner downloaded and keeps somewhere else are out of Projectionist's reach.
+- **Backups.** The daily backups made before you left still hold your data until they roll off after seven days, and off-box copies of them (when the owner turned that on) until they roll off there, 14 days by default. If the owner restores one of them, Projectionist removes your data again before the app starts, so you don't come back. Backups the owner downloaded and keeps somewhere else are out of Projectionist's reach.
 - Copies the AI provider kept under its own terms.
 
 ### What the AI provider receives
