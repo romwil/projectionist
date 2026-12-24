@@ -260,7 +260,7 @@ def read_offsite_state(data_dir: Path, dest_dir: Optional[Path | str] = None) ->
         return {}
     if not isinstance(data, dict):
         return {}
-    if dest_dir is not None and "dir" in data and data["dir"] != str(Path(str(dest_dir).strip())):
+    if dest_dir is not None and data.get("dir") != str(Path(str(dest_dir).strip())):
         return {}
     return data
 

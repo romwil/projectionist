@@ -105,14 +105,14 @@ class CopyTests(OffsiteFixture):
         self.assertEqual(backups.read_offsite_state(self.data_dir, self.dest.parent / "elsewhere"), {})
         self.assertEqual(backups.read_offsite_state(self.data_dir, f"{self.dest}/")["dir"], str(self.dest))
 
-    def test_a_result_saved_before_folders_were_recorded_still_counts(self) -> None:
+    def test_a_result_without_a_folder_counts_for_none(self) -> None:
         backups._write_offsite_state(self.data_dir, {"last_ok_at": 1.0, "last_error": ""})
-        self.assertEqual(backups.read_offsite_state(self.data_dir, self.dest)["last_ok_at"], 1.0)
+        self.assertEqual(backups.read_offsite_state(self.data_dir, self.dest), {})
         snapshot = self.snapshot()
         with mock.patch.object(backups, "verify_snapshot", side_effect=backups.OffsiteError("damaged")):
             with self.assertRaises(backups.OffsiteError):
                 backups.copy_snapshot_offsite(snapshot, self.data_dir, self.dest)
-        self.assertEqual(backups.read_offsite_state(self.data_dir, self.dest)["last_ok_at"], 1.0)
+        self.assertNotIn("last_ok_at", backups.read_offsite_state(self.data_dir, self.dest))
 
     def test_verify_catches_a_damaged_database(self) -> None:
         bad = self.dest / "bad.zip"
