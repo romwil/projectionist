@@ -1,6 +1,48 @@
 {
-  "generated_at": "2026-11-24T03:49:04Z",
+  "generated_at": "2026-11-24T13:45:43Z",
   "releases": [
+    {
+      "version": "1.46.0",
+      "date": "2026-11-24",
+      "summary": "Ask the curator reaches the holiday shelf. Household playback, an installable web app, rooms, and a warm start are in this image.",
+      "highlights": [
+        "**Ask the curator finishes the holiday shelf.** The request reaches the curator. A failure that is not a missing holiday is no longer shown as the word \"picks\".",
+        "**Household playback is an owner control.** Play through Projectionist, the away address, the playability report, and copies made ahead are under Admin → Household → Playback. The switch says it affects everyone in the household. Members do not see that section. An old Profile playback anchor opens the new section.",
+        "**Install Projectionist from the browser.** Settings and the account menu offer Install when the browser does. The installed window opens on Explore. The shell is saved for a fast start, and an offline page says when the server can't be reached. Play, pause, and seek show up on the system media keys. Ctrl or Command K opens Search.",
+        "**The film can be ready when the trailer ends.** Playback can prepare the film while a preroll plays. The warm-up screen says whether that work is preparing, ready, or failed."
+      ],
+      "sections": [
+        {
+          "title": "Added",
+          "bullets": [
+            "Settings → Rooms lists the named screens, without what is playing. Play in… starts a session on one of them. Join with the code, or ask, and the page does not name the film until the answer is yes. The remote plays, pauses, and skips ten seconds on the live channel. Web push is still not included.",
+            "A member can join a session with a code or by asking. A Youth member waits for approval. A session can move to another screen, and each device can carry its own captions."
+          ]
+        },
+        {
+          "title": "Fixed",
+          "bullets": [
+            "The holiday curator's example was passed through string formatting, so the call raised before any model request and the route showed that key as a missing holiday. Only a missing holiday is a 404. Any other failure uses a plain message."
+          ]
+        },
+        {
+          "title": "Security",
+          "bullets": [
+            "A member's download of their data no longer includes owner decisions on a room-join request. Delete my data still removes the request the member made."
+          ]
+        },
+        {
+          "title": "Verification",
+          "bullets": [
+            "`./scripts/patch-release.sh 1.46.0` lockstep + `frontend/public/release-notes.json`.",
+            "Page speed (`npm run test:release-perf`) passed on `4c36a9ad`: About, Explore, Movies, Inbox, and Live within budget.",
+            "Playback fixtures (`npm run test:e2e:playback`) passed on `4c36a9ad`: 3 passed. Backend pytest on that commit: 3307 passed, 80 skipped, coverage 78.07%. Frontend unit tests, lint, and the production build passed.",
+            "This commit is the version bump on `4c36a9ad`, the merge of pull request 317. Pull requests 318, 319, and 320 are not in it.",
+            "Production stays 1.45.5 until the person rolls 1.46.0."
+          ]
+        }
+      ]
+    },
     {
       "version": "1.45.5",
       "date": "2026-11-24",
@@ -22,7 +64,7 @@
             "Page speed before Hub publish.",
             "This image is the art fix on v1.45.4. Household playback is not in it.",
             "Hub image `romwil/projectionist:1.45.5`; `org.opencontainers.image.revision` matches the tag.",
-            "QA `:8792` is a Hub pull of that image. Production moves to 1.45.5 only after health says so."
+            "QA `:8792` is a Hub pull of that image. Production health says 1.45.5."
           ]
         }
       ]

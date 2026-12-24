@@ -2,16 +2,32 @@
 
 ## [Unreleased]
 
-Household playback controls live in Admin → Household → Playback. Profile keeps pause, text size, and the default page. That change is on main and is not in the 1.45.5 image.
+## [1.46.0] — 2026-11-24
 
-The web app can be installed. A quiet Install entry appears when the browser offers it. The service worker stores the shell and never stores API, art, or media. Media keys follow the film that is playing. Web push waits.
-
-A browser can be a second screen. Settings → Rooms lists the named screens, without what is playing. Play in… starts a session on one of them. The remote uses the live channel. Web push is still not included.
+Ask the curator reaches the holiday shelf. Household playback, an installable web app, rooms, and a warm start are in this image.
 
 ### Highlights
+- **Ask the curator finishes the holiday shelf.** The request reaches the curator. A failure that is not a missing holiday is no longer shown as the word "picks".
 - **Household playback is an owner control.** Play through Projectionist, the away address, the playability report, and copies made ahead are under Admin → Household → Playback. The switch says it affects everyone in the household. Members do not see that section. An old Profile playback anchor opens the new section.
 - **Install Projectionist from the browser.** Settings and the account menu offer Install when the browser does. The installed window opens on Explore. The shell is saved for a fast start, and an offline page says when the server can't be reached. Play, pause, and seek show up on the system media keys. Ctrl or Command K opens Search.
-- **Rooms, Play in…, and a remote.** Settings → Rooms is the names of the screens. Play in… starts the film on one of them. Join with the code, or ask, and the page does not name the film until the answer is yes. The remote plays, pauses, and skips ten seconds on the live channel.
+- **The film can be ready when the trailer ends.** Playback can prepare the film while a preroll plays. The warm-up screen says whether that work is preparing, ready, or failed.
+
+### Added
+- Settings → Rooms lists the named screens, without what is playing. Play in… starts a session on one of them. Join with the code, or ask, and the page does not name the film until the answer is yes. The remote plays, pauses, and skips ten seconds on the live channel. Web push is still not included.
+- A member can join a session with a code or by asking. A Youth member waits for approval. A session can move to another screen, and each device can carry its own captions.
+
+### Fixed
+- The holiday curator's example was passed through string formatting, so the call raised before any model request and the route showed that key as a missing holiday. Only a missing holiday is a 404. Any other failure uses a plain message.
+
+### Security
+- A member's download of their data no longer includes owner decisions on a room-join request. Delete my data still removes the request the member made.
+
+### Verification
+- `./scripts/patch-release.sh 1.46.0` lockstep + `frontend/public/release-notes.json`.
+- Page speed (`npm run test:release-perf`) passed on `4c36a9ad`: About, Explore, Movies, Inbox, and Live within budget.
+- Playback fixtures (`npm run test:e2e:playback`) passed on `4c36a9ad`: 3 passed. Backend pytest on that commit: 3307 passed, 80 skipped, coverage 78.07%. Frontend unit tests, lint, and the production build passed.
+- This commit is the version bump on `4c36a9ad`, the merge of pull request 317. Pull requests 318, 319, and 320 are not in it.
+- Production stays 1.45.5 until the person rolls 1.46.0.
 
 ## [1.45.5] — 2026-11-24
 
