@@ -72,7 +72,7 @@ type Stub = {
   session?: Record<string, unknown>;
   media?: string;
 };
-type Calls = { opens: any[]; libraryStarts: number; stops: any[]; quality: any[]; master: number; failed: any[]; segments: string[]; pings: number };
+type Calls = { opens: any[]; libraryStarts: number; stops: any[]; quality: any[]; audio: any[]; master: number; failed: any[]; segments: string[]; pings: number };
 
 function sessionBody(sid: string, version: number, extra: Record<string, unknown> = {}) {
   const master = `/api/playback/sessions/${sid}/tok-${sid}/master.m3u8`;
@@ -107,7 +107,7 @@ function sessionBody(sid: string, version: number, extra: Record<string, unknown
 }
 
 async function stubNative(page: Page, opts: Stub = {}): Promise<Calls> {
-  const calls: Calls = { opens: [], libraryStarts: 0, stops: [], quality: [], master: 0, failed: [], segments: [], pings: 0 };
+  const calls: Calls = { opens: [], libraryStarts: 0, stops: [], quality: [], audio: [], master: 0, failed: [], segments: [], pings: 0 };
   resetMockCertifications();
   await mockCuratorApis(page);
   const user = { id: "u-member", display_name: "Sam", role: "member", ui_theme: "lights_down" };
@@ -165,6 +165,21 @@ async function stubNative(page: Page, opts: Stub = {}): Promise<Calls> {
           start_offset_ms: Number(body.offset_ms || 0),
           plan: "transcode",
           quality: { ...QUALITY, current: body.quality, delivery: "transcode", summary: `720p · 4 Mbps · transcode` },
+        }),
+      );
+      return;
+    }
+    if (req.method() === "POST" && url.pathname.endsWith("/audio")) {
+      const body = req.postDataJSON();
+      calls.audio.push({ path: url.pathname, ...body });
+      version += 1;
+      // The new stream begins at the keyframe before the playhead.
+      await json(
+        200,
+        sessionBody("nat-1", version, {
+          ...opts.session,
+          start_offset_ms: Math.max(0, Number(body.offset_ms || 0) - 2_000),
+          selected_audio_stream_id: body.audio_stream_id,
         }),
       );
       return;
@@ -281,6 +296,33 @@ test.describe("Watch → Native Play session", () => {
     expect(calls.quality[0].path).toBe("/api/playback/sessions/nat-1/quality");
     expect(calls.quality[0].quality).toBe("720p");
     expect(Math.abs(Number(calls.quality[0].offset_ms) - 92_000)).toBeLessThanOrEqual(1000);
+    expect(calls.libraryStarts).toBe(0);
+  });
+
+  test("an audio change sends the playhead and loads the new stream there", async ({ page }) => {
+    const track = (id: string, label: string, selected: boolean) => ({ id, label, language: label, selected });
+    const calls = await stubNative(page, {
+      session: { audio_tracks: [track("1", "English", true), track("2", "Japanese", false)], selected_audio_stream_id: "1" },
+    });
+    await openWatch(page);
+    await expect.poll(() => calls.master).toBeGreaterThan(0);
+    const loaded = calls.master;
+    await page.evaluate(() => {
+      const video = document.querySelector("video");
+      if (!video) return;
+      Object.defineProperty(video, "duration", { configurable: true, get: () => 3600 });
+      Object.defineProperty(video, "currentTime", { configurable: true, get: () => 92, set: () => {} });
+      Object.defineProperty(video, "paused", { configurable: true, get: () => false });
+      video.dispatchEvent(new Event("timeupdate"));
+    });
+    await page.getByTestId("library-cc").click();
+    await page.getByTestId("library-audio-track").nth(1).click();
+    await expect.poll(() => calls.audio.length).toBe(1);
+    expect(calls.audio[0]).toMatchObject({ path: "/api/playback/sessions/nat-1/audio", audio_stream_id: "2" });
+    expect(Math.abs(Number(calls.audio[0].offset_ms) - 92_000)).toBeLessThanOrEqual(1000);
+    await expect.poll(() => calls.master).toBeGreaterThan(loaded);
+    await expect(page.getByTestId("library-audio-track").nth(1)).toHaveAttribute("aria-checked", "true");
+    expect(calls.failed).toEqual([]);
     expect(calls.libraryStarts).toBe(0);
   });
 
