@@ -28,10 +28,11 @@ import shutil
 import sqlite3
 import sys
 import tempfile
+import threading
 import time
 import zipfile
 from pathlib import Path
-from typing import IO, Any, Dict, List, Optional, Sequence
+from typing import IO, Any, Callable, Dict, List, Optional, Sequence
 
 logger = logging.getLogger(__name__)
 
@@ -164,10 +165,22 @@ def latest_snapshot_at(data_dir: Path) -> Optional[float]:
 
 OFFSITE_STATE_NAME = "offsite-state.json"
 OFFSITE_PARTIAL_PREFIX = ".partial-"
+OFFSITE_BUSY_MESSAGE = "An off-box copy is already running. Try again when it finishes."
+_COPY_CHUNK = 1024 * 1024
+
+_offsite_lock = threading.Lock()
 
 
 class OffsiteError(RuntimeError):
     """The off-box copy could not be made or failed its check."""
+
+
+class OffsiteBusyError(OffsiteError):
+    """Another off-box copy is running in this process."""
+
+
+def offsite_copy_running() -> bool:
+    return _offsite_lock.locked()
 
 
 def verify_snapshot(zip_path: Path, scratch_dir: Path) -> str:
@@ -219,7 +232,7 @@ def check_offsite_destination(dest_dir: Path, data_dir: Path) -> Dict[str, Any]:
     probe = dest / f"{OFFSITE_PARTIAL_PREFIX}probe-{os.getpid()}"
     try:
         probe.write_bytes(b"projectionist")
-        probe.unlink()
+        probe.unlink(missing_ok=True)
     except OSError as error:
         out["problems"].append(f"Projectionist can't write to {dest}: {error.strerror or error}.")
     try:
@@ -238,13 +251,18 @@ def check_offsite_destination(dest_dir: Path, data_dir: Path) -> Dict[str, Any]:
     return out
 
 
-def read_offsite_state(data_dir: Path) -> Dict[str, Any]:
+def read_offsite_state(data_dir: Path, dest_dir: Optional[Path | str] = None) -> Dict[str, Any]:
+    """The last off-box result. With ``dest_dir``, only a result for that folder counts."""
     path = backup_dir(data_dir) / OFFSITE_STATE_NAME
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    return data if isinstance(data, dict) else {}
+    if not isinstance(data, dict):
+        return {}
+    if dest_dir is not None and data.get("dir") != str(dest_dir):
+        return {}
+    return data
 
 
 def _write_offsite_state(data_dir: Path, state: Dict[str, Any]) -> None:
@@ -263,18 +281,37 @@ def copy_snapshot_offsite(
     *,
     keep: int = 14,
     now: Optional[float] = None,
+    heartbeat: Optional[Callable[[], object]] = None,
 ) -> Dict[str, Any]:
     """Copy one snapshot to ``dest_dir``, check the copy, then prune old copies there.
 
     The copy is written as ``.partial-<name>`` and renamed only after it passes
     ``verify_snapshot``, so a crash or a full disk never leaves a file that looks
     finished. The outcome is kept in ``backups/offsite-state.json`` for Admin.
+    One copy runs at a time; a second caller gets ``OffsiteBusyError`` and
+    nothing is recorded for it. ``heartbeat`` is called for every chunk copied.
     """
+    if not _offsite_lock.acquire(blocking=False):
+        raise OffsiteBusyError(OFFSITE_BUSY_MESSAGE)
+    try:
+        return _copy_snapshot_offsite(snapshot, Path(data_dir), Path(dest_dir), keep=keep, now=now, heartbeat=heartbeat)
+    finally:
+        _offsite_lock.release()
+
+
+def _copy_snapshot_offsite(
+    snapshot: Path,
+    data_dir: Path,
+    dest: Path,
+    *,
+    keep: int,
+    now: Optional[float],
+    heartbeat: Optional[Callable[[], object]],
+) -> Dict[str, Any]:
     now = time.time() if now is None else float(now)
     snapshot = Path(snapshot)
-    dest = Path(dest_dir)
-    state = read_offsite_state(data_dir)
-    state["last_attempt_at"] = now
+    state = read_offsite_state(data_dir, dest)
+    state.update({"dir": str(dest), "last_attempt_at": now})
     try:
         if not dest.is_dir():
             raise OffsiteError(f"{dest} doesn't exist or isn't mounted.")
@@ -284,14 +321,18 @@ def copy_snapshot_offsite(
         final = dest / snapshot.name
         try:
             with open(snapshot, "rb") as src, open(partial, "wb") as dst:
-                shutil.copyfileobj(src, dst, length=1024 * 1024)
+                while chunk := src.read(_COPY_CHUNK):
+                    dst.write(chunk)
+                    if heartbeat is not None:
+                        heartbeat()
                 dst.flush()
                 os.fsync(dst.fileno())
-            os.chmod(partial, 0o600)
-            verify_snapshot(partial, Path(data_dir))
+            try:
+                os.chmod(partial, 0o600)
+            except OSError:
+                logger.debug("Could not chmod %s to 0600 (unsupported filesystem?)", partial.name)
+            verify_snapshot(partial, data_dir)
             os.replace(partial, final)
-        except OSError as error:
-            raise OffsiteError(f"Copying to {dest} failed: {error.strerror or error}.") from error
         finally:
             partial.unlink(missing_ok=True)
         size = final.stat().st_size
@@ -307,6 +348,11 @@ def copy_snapshot_offsite(
         state.update({"last_error": str(error), "last_error_at": now})
         _write_offsite_state(data_dir, state)
         raise
+    except OSError as error:
+        failed = OffsiteError(f"Copying to {dest} failed: {error.strerror or error}.")
+        state.update({"last_error": str(failed), "last_error_at": now})
+        _write_offsite_state(data_dir, state)
+        raise failed from error
     state.update({"last_ok_at": now, "last_ok_file": final.name, "last_ok_size": size, "last_error": "", "last_error_at": None})
     _write_offsite_state(data_dir, state)
     return {"file": final.name, "size": size, "pruned": len(removed)}
