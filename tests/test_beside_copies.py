@@ -12,6 +12,7 @@ from unittest.mock import patch
 from projectionist.engine import beside_copies
 from projectionist.engine.probe import MediaStream, ProbeResult
 from projectionist.engine.source import MediaAsset
+from tests.playback_helpers import write_prepared
 
 
 def _probe(audio_codec: str = "dts", channels: int = 6, video_codec: str = "h264") -> ProbeResult:
@@ -45,8 +46,7 @@ class _Base(unittest.TestCase):
 
     def runner(self, command: list[str], destination: Path) -> str:
         self.commands.append(command)
-        destination.write_bytes(b"m" * 400)
-        return "complete"
+        return write_prepared(command, destination, b"m" * 400)
 
     def make(self, plan: str = "audio", probe: ProbeResult | None = None, budget: int = 10_000) -> str:
         return beside_copies.make_copy(
@@ -113,8 +113,8 @@ class BesideCopyTests(_Base):
         self.assertIn("-f", command)
         self.assertEqual(command[command.index("-f") + 1], "mp4")
         self.assertEqual(command[command.index("-c:v") + 1], "copy")
-        self.assertEqual(command[command.index("-c:a") + 1], "aac")
-        self.assertEqual(command[command.index("-ac") + 1], "2")
+        self.assertEqual(command[command.index("-c:a:0") + 1], "aac")
+        self.assertEqual(command[command.index("-ac:a:0") + 1], "2")
         self.assertIn("-sn", command)
 
     def test_the_copy_plays_as_aac_stereo_with_the_video_as_it_was(self) -> None:
@@ -131,7 +131,7 @@ class BesideCopyTests(_Base):
     def test_remux_keeps_audio_an_mp4_can_carry(self) -> None:
         self.make(plan="remux", probe=_probe(audio_codec="eac3", channels=6))
         command = self.commands[0]
-        self.assertEqual(command[command.index("-c:a") + 1], "copy")
+        self.assertEqual(command[command.index("-c:a:0") + 1], "copy")
         asset = beside_copies.ready_asset(self.data_dir, "200002")
         assert asset is not None and asset.probe is not None
         self.assertEqual((asset.probe.streams[1].codec, asset.probe.streams[1].channels), ("eac3", 6))
@@ -199,6 +199,147 @@ class BesideCopyTests(_Base):
         self.assertEqual(len(self.commands), 1)
 
 
+class PreparedCopyTests(_Base):
+    """A copy that plays without ffmpeg: its index, its languages, and who is using it."""
+
+    def _languages(self, *extra: MediaStream) -> ProbeResult:
+        probe = _probe()
+        probe.streams.extend(extra)
+        return probe
+
+    def _index(self) -> Path:
+        return beside_copies.index_path(self.data_dir, "200002")
+
+    def test_a_language_a_member_prefers_comes_along_in_a_format_everyone_plays(self) -> None:
+        probe = self._languages(
+            MediaStream(index=3, codec_type="audio", codec="ac3", language="fra", title="Commentary", channels=2),
+            MediaStream(index=4, codec_type="audio", codec="ac3", language="fra", channels=6),
+            MediaStream(index=5, codec_type="audio", codec="ac3", language="deu", channels=6),
+        )
+        made = beside_copies.make_copy(
+            self.data_dir, "200002", self.source, probe, plan="remux", budget_bytes=10_000, runner=self.runner,
+            languages={"fr", "eng", "jpn"},
+        )
+        self.assertEqual(made, "made")
+        command = self.commands[0]
+        self.assertEqual([command[i + 1] for i, x in enumerate(command) if x == "-map"], ["0:0", "0:1", "0:4", "0:2"])
+        asset = beside_copies.ready_asset(self.data_dir, "200002")
+        assert asset is not None and asset.probe is not None
+        self.assertEqual(asset.identity["prepared"]["audio"], {"1": 0, "4": 1})
+        tracks = [(s.index, s.codec, s.channels, s.default) for s in asset.probe.streams if s.codec_type == "audio"]
+        self.assertEqual(tracks, [(1, "aac", 2, True), (2, "aac", 2, False)])
+
+    def test_a_copy_without_its_index_is_not_a_copy(self) -> None:
+        self.make()
+        self._index().write_text("{}", encoding="utf-8")
+        self.assertIsNone(beside_copies.ready_asset(self.data_dir, "200002"))
+        self.assertFalse(any(self.show.glob("*.projectionist")))
+        self.assertFalse(self._index().exists())
+
+    def test_a_run_that_leaves_no_index_is_a_failed_copy(self) -> None:
+        def runner(command: list[str], destination: Path) -> str:
+            destination.write_bytes(b"m" * 400)
+            return "complete"
+
+        made = beside_copies.make_copy(
+            self.data_dir, "200002", self.source, _probe(), plan="audio", budget_bytes=10_000, runner=runner
+        )
+        self.assertEqual(made, "failed")
+        self.assertEqual([p.name for p in self.show.iterdir()], [self.source.name])
+
+    def _made_before(self, **note) -> None:
+        """A copy from before copies had an index."""
+        self.make()
+        path = beside_copies._note_path(self.data_dir, "200002")
+        old = {k: v for k, v in beside_copies._read_note(path).items() if k not in {"prepared", "audio_tracks"}}
+        beside_copies._write_note(path, {**old, **note})
+        self._index().unlink()
+
+    def test_an_older_copy_still_plays_and_is_made_again(self) -> None:
+        self._made_before()
+        asset = beside_copies.ready_asset(self.data_dir, "200002")
+        assert asset is not None
+        self.assertNotIn("prepared", asset.identity)
+        self.assertEqual(self.make(), "made")
+        self.assertIn("prepared", beside_copies.ready_asset(self.data_dir, "200002").identity)
+
+    def test_an_older_overnight_encode_is_left_alone(self) -> None:
+        self._made_before(encoded=True)
+        self.assertEqual(self.make(), "ready")
+
+    def test_a_copy_on_a_screen_stays(self) -> None:
+        self.make()
+        copy = next(self.show.glob("*.projectionist"))
+        beside_copies.hold("play-1", "200002")
+        self.addCleanup(beside_copies.release, "play-1")
+        self.assertFalse(beside_copies.make_room(self.data_dir, 900, 1000))
+        self.assertEqual(self.make("transcode"), "in_use")
+        self.source.write_bytes(b"y" * 1200)
+        self.assertIsNone(beside_copies.ready_asset(self.data_dir, "200002"))
+        self.assertTrue(copy.is_file())
+        beside_copies.release("play-1")
+        self.assertIsNone(beside_copies.ready_asset(self.data_dir, "200002"))
+        self.assertFalse(copy.exists())
+
+    def test_the_owner_can_delete_one_that_is_playing(self) -> None:
+        self.make()
+        beside_copies.hold("play-1", "200002")
+        self.addCleanup(beside_copies.release, "play-1")
+        beside_copies.remove(self.data_dir, "200002", even_in_use=True)
+        self.assertFalse(any(self.show.glob("*.projectionist")))
+
+    def test_a_play_that_begins_while_a_copy_is_made_keeps_its_file(self) -> None:
+        self._made_before()
+        self.addCleanup(beside_copies.release, "play-1")
+        before = next(self.show.glob("*.projectionist")).stat().st_ino
+
+        def runner(command: list[str], destination: Path) -> str:
+            beside_copies.hold("play-1", "200002")
+            return self.runner(command, destination)
+
+        made = beside_copies.make_copy(
+            self.data_dir, "200002", self.source, _probe(), plan="audio", budget_bytes=10_000, runner=runner
+        )
+        self.assertEqual(made, "in_use")
+        self.assertEqual([p.stat().st_ino for p in self.show.glob("*.projectionist*")], [before])
+
+    def _text_tracks(self) -> MediaAsset:
+        return MediaAsset(rating_key="200002", local_path=str(self.source), readable=True, probe=_probe())
+
+    def test_text_subtitles_are_kept_on_the_way_past(self) -> None:
+        from projectionist.engine.caption_on_demand import embedded_caption
+
+        def runner(command: list[str], destination: Path) -> str:
+            Path(command[-1]).write_text("WEBVTT\n\n00:01.000 --> 00:02.000\nA line\n", encoding="utf-8")
+            return self.runner(command, destination)
+
+        beside_copies.make_copy(
+            self.data_dir, "200002", self.source, _probe(), plan="audio", budget_bytes=10_000, runner=runner
+        )
+        found = embedded_caption(self._text_tracks(), 2, data_dir=self.data_dir, wait_s=0)
+        self.assertEqual(found.status, "ready")
+        self.assertIn("A line", found.webvtt)
+
+    def test_a_subtitle_that_fails_does_not_cost_the_copy(self) -> None:
+        def runner(command: list[str], destination: Path) -> str:
+            if "webvtt" in command:
+                self.commands.append(command)
+                return "failed"
+            return self.runner(command, destination)
+
+        made = beside_copies.make_copy(
+            self.data_dir, "200002", self.source, _probe(), plan="audio", budget_bytes=10_000, runner=runner
+        )
+        self.assertEqual((made, len(self.commands)), ("made", 2))
+
+    def test_members_languages_are_read_from_their_settings(self) -> None:
+        from projectionist.web.playback_prefs import preferred_audio_languages
+
+        users = [{"playback": {"audio_language": x}} for x in ("fra", "original", "")] + [{}]
+        self.assertEqual(preferred_audio_languages(SimpleNamespace(list_users=lambda: users)), {"fra"})
+        self.assertEqual(preferred_audio_languages(None), set())
+
+
 class CopyBackendAudioTests(_Base):
     def test_a_copy_beside_the_original_refuses_another_audio_track(self) -> None:
         from projectionist.engine.profiles import named_profile
@@ -206,6 +347,7 @@ class CopyBackendAudioTests(_Base):
 
         self.make()
         asset = beside_copies.ready_asset(self.data_dir, "200002")
+        del asset.identity["prepared"]  # one from before copies had an index
         profile = named_profile("chrome")
         backend = CopyBackend(asset, profile, workdir=self.data_dir / "runs", ffmpeg="ffmpeg", plan="direct")
         with self.assertRaises(ValueError):

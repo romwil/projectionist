@@ -21,6 +21,7 @@ from projectionist.engine.planner import plan_playback
 from projectionist.engine.probe import MediaStream, ProbeResult
 from projectionist.engine.profiles import SAFARI
 from projectionist.engine.source import MediaAsset
+from tests.playback_helpers import write_prepared
 
 _ZONE = ZoneInfo("America/New_York")
 
@@ -119,7 +120,7 @@ class OvernightPassTests(unittest.TestCase):
     def _run(self, titles, *, budget: int = 1000, hour: int = 2, outcome: str = "complete", asset_for=None):
         def runner(command: list[str], part: Path) -> str:
             self.commands.append(command)
-            part.write_bytes(b"m" * 30)
+            write_prepared(command, part, b"m" * 30)
             return outcome
 
         def default_asset(key: str) -> MediaAsset:
@@ -217,8 +218,7 @@ class OvernightPassTests(unittest.TestCase):
         source = self._source("one")
 
         def runner(command: list[str], part: Path) -> str:
-            part.write_bytes(b"q" * 20)
-            return "complete"
+            return write_prepared(command, part, b"q" * 20)
 
         played = _when(1, 0).timestamp()
         beside_copies.make_copy(

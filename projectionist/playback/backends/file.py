@@ -20,7 +20,8 @@ from projectionist.engine.planner import canonical_codec
 from projectionist.engine.profiles import DeviceProfile, transcode_profile_for_quality
 from projectionist.engine.quality import ORIGINAL_QUALITY, quality_step_by_id
 from projectionist.engine.source import MediaAsset
-from projectionist.playback.backends.base import RunBackend, Spawner
+from projectionist.playback.backends.base import BackendStart, RunBackend, Spawner
+from projectionist.playback.backends.prepared import TrackNotHere
 
 PLANS = ("direct", "remux", "try", "audio", "transcode")
 # Software transcode output is 1080p H.264 at most (playback tiers doc).
@@ -211,6 +212,7 @@ class CopyBackend(FileBackend):
     """A ready copy made ahead of time: it direct-plays or remuxes, never transcodes live."""
 
     kind = "copy"
+    _refused = False
 
     def __init__(
         self,
@@ -245,9 +247,20 @@ class CopyBackend(FileBackend):
             # A copy beside the original carries one audio track: the original's default.
             # Another track is the next step's job.
             if str(audio_id) != str(identity.get("source_audio_index")):
-                raise ValueError("this copy carries one audio track")
+                raise TrackNotHere("this copy carries one audio track")
             audio_id = None
         super().configure(quality=quality, audio_id=audio_id)
+
+    def set_audio(self, track_id: str) -> None:
+        # Asked by the original's track numbers. Another language starts the next step.
+        identity = getattr(self.asset, "identity", None) or {}
+        self._refused = bool(identity.get("beside_copy")) and str(track_id) != str(identity.get("source_audio_index"))
+        super().set_audio("" if identity.get("beside_copy") else track_id)
+
+    def start(self, at_ms: int) -> BackendStart:
+        if self._refused:
+            raise TrackNotHere("this copy carries one audio track")
+        return super().start(at_ms)
 
     def set_quality(self, step: str):
         # A copy is already the cheap tier. A lower quality is the next step's job.

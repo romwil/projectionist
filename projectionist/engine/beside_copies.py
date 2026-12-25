@@ -3,7 +3,8 @@
 A copy is one visible file next to its original, with the same name and a
 ``.projectionist`` extension (``Show - S01E01 - Title.projectionist``), so
 anyone browsing the drive sees what it is, which app made it and how big it is.
-Inside it is a normal MP4, and renaming it to ``.mp4`` plays it anywhere. Two
+Inside it is an MP4 the player gets piece by piece with no ffmpeg
+(``engine.prepared_file``), and renaming it to ``.mp4`` plays it anywhere. Two
 things make them: the next-episode pre-warm (video copied as it is, audio in a
 format every client plays) and the overnight pass (``engine.copies``: a 1080p
 H.264 encode of a title some screens can't decode).
@@ -13,8 +14,9 @@ Media servers only scan known video extensions, so none list it; the folder's
 never replacing it, and taken out again once the folder has no copies left).
 
 Notes live under ``DATA_DIR/engine/beside-copies/<rating_key>.json``: where the
-copy is, what it holds, and the original's size and modified time. When the
-original changes or goes away, the copy is deleted. Copies count against the
+copy is, what it holds, and the original's size and modified time. ``<rating_key>.idx``
+beside the note says where each piece of the file is. When the original changes or
+goes away, the copy is deleted, but never while someone is playing it. Copies count against the
 owner's copy budget. When room is needed the least recently played go first,
 and an overnight encode, which takes hours to remake, goes after the others.
 """
@@ -28,8 +30,11 @@ import threading
 import time
 from dataclasses import asdict, fields
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Iterable, Optional
 
+from projectionist.engine.caption_on_demand import SubtitlesOnTheWay
+from projectionist.engine.planner import canonical_codec
+from projectionist.engine.prepared_file import MOVFLAGS, PreparedIndex, cuts_are_known, pack_command
 from projectionist.engine.probe import MediaStream, ProbeResult
 from projectionist.engine.remux import SEGMENT_SECONDS
 from projectionist.engine.source import MediaAsset
@@ -43,6 +48,12 @@ IGNORE_LINES = ("*.projectionist", "*.projectionist.part")
 # Audio an MP4 carries and the planner can pass through untouched.
 _MP4_AUDIO = {"aac", "ac3", "eac3", "mp3", "alac", "flac", "opus"}
 _LOCK = threading.RLock()
+# Copies on someone's screen: session id -> rating key. They are not deleted or replaced.
+_HELD: dict[str, str] = {}
+# A copy that fails this soon after it began may have failed on a subtitle: worth one more go.
+_RETRY_WITHIN_S = 120.0
+_MAX_SUBTITLES = 12
+_FRAGMENT_US = 2_000_000
 # Copies being made now, and the space each may need: partial file -> bytes.
 _MAKING: dict[Path, int] = {}
 
@@ -72,6 +83,25 @@ def _notes_dir(data_dir: Path) -> Path:
 
 def _note_path(data_dir: Path, rating_key: str) -> Path:
     return _notes_dir(data_dir) / f"{_valid_key(rating_key)}.json"
+
+
+def index_path(data_dir: Path, rating_key: str) -> Path:
+    return _notes_dir(data_dir) / f"{_valid_key(rating_key)}.idx"
+
+
+def hold(holder: str, rating_key: str) -> None:
+    """``holder`` (a play) is using this title's copy until ``release``."""
+    with _LOCK:
+        _HELD[str(holder)] = str(rating_key)
+
+
+def release(holder: str) -> None:
+    with _LOCK:
+        _HELD.pop(str(holder), None)
+
+
+def _held(rating_key: str) -> bool:
+    return str(rating_key) in _HELD.values()
 
 
 def _read_note(path: Path) -> Optional[dict[str, Any]]:
@@ -133,19 +163,22 @@ def encoded_size(video: MediaStream) -> tuple[int, int]:
 
 def ffmpeg_args(
     source: Path,
-    destination: Path,
     *,
     video: MediaStream,
     encode: bool = False,
-    audio: Optional[MediaStream],
-    audio_mode: str,
-    audio_channels: int,
+    audio: list[tuple[MediaStream, str, int]],
+    subtitles: Optional[dict[int, Path]] = None,
 ) -> list[str]:
-    """One MP4 file, fast start. Video copied, or made 1080p H.264 when ``encode``."""
+    """ffmpeg's half of the work: fragments on stdout for ``prepared_file`` to pack.
+
+    The picture is copied, or made 1080p H.264 when ``encode``. ``audio`` is each
+    language with what to do with it. ``subtitles`` are text tracks written as
+    WebVTT on the way past, so the original is read once.
+    """
     argv = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", str(source)]
     argv += ["-map", f"0:{int(video.index)}"]
-    if audio is not None and audio_mode != "none":
-        argv += ["-map", f"0:{int(audio.index)}"]
+    for stream, _mode, _channels in audio:
+        argv += ["-map", f"0:{int(stream.index)}"]
     if encode:
         # ffmpeg measures the picture itself: a rotated one has its sides swapped by now.
         argv += [
@@ -153,18 +186,27 @@ def ffmpeg_args(
             "scale=w='min(1920,iw)':h='min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
         ]
         argv += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20"]
-        # The copy is packed later without encoding, so its keyframes decide the segment length.
+        # The copy is cut without encoding, so its keyframes decide the segment length.
         argv += ["-force_key_frames", f"expr:gte(t,n_forced*{SEGMENT_SECONDS})"]
         argv += ["-profile:v", "high", "-pix_fmt", "yuv420p"]
     else:
         argv += ["-c:v", "copy"]
         if str(video.codec or "").lower() in {"hevc", "h265"}:
             argv += ["-tag:v", "hvc1"]
-    if audio is not None and audio_mode == "copy":
-        argv += ["-c:a", "copy"]
-    elif audio is not None and audio_mode == "aac":
-        argv += ["-c:a", "aac", "-ac", str(max(1, int(audio_channels or 2))), "-b:a", "192k"]
-    argv += ["-sn", "-dn", "-movflags", "+faststart", "-f", "mp4", str(destination)]
+    for number, (_stream_, mode, channels) in enumerate(audio):
+        if mode == "copy":
+            argv += [f"-c:a:{number}", "copy"]
+        else:
+            argv += [f"-c:a:{number}", "aac", f"-ac:a:{number}", str(max(1, int(channels or 2)))]
+            argv += [f"-b:a:{number}", "192k"]
+    # Chapters and timecodes would each become a track of their own.
+    argv += ["-sn", "-dn", "-map_chapters", "-1", "-write_tmcd", "0", "-f", "mp4", "-movflags", MOVFLAGS]
+    if encode or cuts_are_known(video.codec):
+        # Hand fragments over as they are read, so a long stretch isn't held in memory.
+        argv += ["-frag_duration", str(_FRAGMENT_US)]
+    argv += ["pipe:1"]
+    for index, path in (subtitles or {}).items():
+        argv += ["-map", f"0:{int(index)}", "-f", "webvtt", str(path)]
     return argv
 
 
@@ -180,6 +222,31 @@ def _pick_audio(probe: ProbeResult, audio_id: Optional[str] = None) -> Optional[
     return audio[0] if audio else None
 
 
+def _other_languages(
+    probe: ProbeResult, first: Optional[MediaStream], languages: Iterable[str]
+) -> list[MediaStream]:
+    """One more track for each language someone prefers that the first track isn't in."""
+    from projectionist.engine.caption_prep import caption_language
+
+    if first is None:
+        return []
+    have = {caption_language(first.language or "")}
+    found: list[MediaStream] = []
+    for language in sorted({caption_language(str(raw or "")) for raw in languages}):
+        if not language or language in have:
+            continue
+        for stream in probe.streams:
+            if (
+                stream.codec_type == "audio"
+                and caption_language(stream.language or "") == language
+                and "commentary" not in str(stream.title or "").lower()
+            ):
+                found.append(stream)
+                have.add(language)
+                break
+    return found
+
+
 def make_copy(
     data_dir: Path,
     rating_key: str,
@@ -191,18 +258,23 @@ def make_copy(
     runner: Runner,
     now: Callable[[], float] = time.time,
     evict: str = "any",
+    languages: Iterable[str] = (),
 ) -> str:
-    """Make one copy beside ``source``. Returns ready, made, budget, skipped or failed.
+    """Make one copy beside ``source``. Returns ready, made, budget, skipped, in_use or failed.
 
     ``plan`` ``"transcode"`` encodes the picture to 1080p H.264 with AAC stereo.
     Any other plan copies the picture. An encode takes the place of a copy that kept
-    the original's picture. ``evict`` is passed to ``make_room``.
+    the original's picture. ``evict`` is passed to ``make_room``. ``languages`` are
+    kept beside the original's default when the original has them.
     """
     key = _valid_key(rating_key)
     source = Path(source)
     with _LOCK:
-        if is_ready(data_dir, key, encoded=plan == "transcode"):
+        encode = plan == "transcode"
+        if is_ready(data_dir, key, encoded=True) if encode else not needs_preparing(data_dir, key):
             return "ready"
+        if _held(key):
+            return "in_use"
         part = part_path_for(source)
         if part in _MAKING:
             return "failed"  # the same file is being copied right now
@@ -219,37 +291,64 @@ def make_copy(
             logger.info("copy for %s: the folder is not writable (%s)", key, error)
             return "skipped"
         _MAKING[part] = stamp[0]
-    audio = _pick_audio(probe)
-    encode = plan == "transcode"
-    mode, channels = audio_plan(audio, "audio" if encode else plan)
-    command = ffmpeg_args(
-        source, part, video=video, encode=encode, audio=audio, audio_mode=mode, audio_channels=channels
-    )
+    first = _pick_audio(probe)
+    tracks: list[tuple[MediaStream, str, int]] = []
+    if first is not None:
+        tracks.append((first, *audio_plan(first, "audio" if encode else plan)))
+    for stream in _other_languages(probe, first, languages):
+        # Every client plays AAC stereo, whichever one asks for this language.
+        same = str(stream.codec or "").lower() == "aac" and int(stream.channels or 2) <= 2
+        tracks.append((stream, *audio_plan(stream, "remux" if same else "audio")))
+    index = index_path(data_dir, key)
+    index_part = index.with_suffix(".idx.part")
+    asset = MediaAsset(rating_key=key, local_path=str(source), readable=True, probe=probe)
+
+    def run(subtitles: dict[int, Path]) -> bool:
+        argv = ffmpeg_args(source, video=video, encode=encode, audio=tracks, subtitles=subtitles)
+        codec = "h264" if encode else canonical_codec(video.codec)
+        try:
+            index_part.parent.mkdir(parents=True, exist_ok=True)
+            index_part.unlink(missing_ok=True)
+            command = pack_command(argv, part, index_part, video_codec=codec, audio_tracks=len(tracks))
+            outcome = runner(command, part)
+        except Exception as error:  # noqa: BLE001 - a failed copy only means no copy
+            logger.info("copy for %s failed: %s", key, error)
+            return False
+        return outcome == "complete" and PreparedIndex.load(index_part, part) is not None
+
     try:
-        outcome = runner(command, part)
-    except Exception as error:  # noqa: BLE001 - a failed copy only means no copy
-        logger.info("copy for %s failed: %s", key, error)
-        outcome = "failed"
+        with SubtitlesOnTheWay(asset, data_dir=data_dir, limit=_MAX_SUBTITLES) as subtitles:
+            began = time.monotonic()
+            made = run(subtitles.paths)
+            if made:
+                subtitles.keep()
+            elif subtitles.paths and time.monotonic() - began < _RETRY_WITHIN_S:
+                made = run({})
+    finally:
+        with _LOCK:
+            _MAKING.pop(part, None)
     with _LOCK:
-        _MAKING.pop(part, None)
-        if outcome != "complete" or not part.is_file() or part.stat().st_size <= 0:
+        if not made or _held(key):
             part.unlink(missing_ok=True)
+            index_part.unlink(missing_ok=True)
             release_plexignore(source.parent)
-            return "failed"
+            return "in_use" if made else "failed"
         part.replace(final)
-        copy_audio = None
-        if audio is not None and mode != "none":
-            copy_audio = MediaStream(
-                index=1,
+        index_part.replace(index)
+        copy_tracks = [
+            MediaStream(
+                index=number,
                 codec_type="audio",
-                codec=audio.codec if mode == "copy" else "aac",
-                language=audio.language,
+                codec=stream.codec if mode == "copy" else "aac",
+                language=stream.language,
                 channels=channels,
-                channel_layout=audio.channel_layout if mode == "copy" else ("stereo" if channels == 2 else ""),
-                sample_rate=audio.sample_rate,
-                default=True,
-                title=audio.title,
+                channel_layout=stream.channel_layout if mode == "copy" else ("stereo" if channels == 2 else ""),
+                sample_rate=stream.sample_rate,
+                default=number == 1,
+                title=stream.title,
             )
+            for number, (stream, mode, channels) in enumerate(tracks, start=1)
+        ]
         if encode:
             width, height = encoded_size(video)
             copy_video = MediaStream(
@@ -278,8 +377,13 @@ def make_copy(
                 "source_mtime_ns": stamp[1],
                 "duration_s": float(probe.duration_s or 0),
                 "video": asdict(copy_video),
-                "audio": asdict(copy_audio) if copy_audio is not None else None,
-                "source_audio_index": int(audio.index) if audio is not None else None,
+                "prepared": True,
+                "audio": asdict(copy_tracks[0]) if copy_tracks else None,
+                "source_audio_index": int(tracks[0][0].index) if tracks else None,
+                "audio_tracks": [
+                    {**asdict(copied), "source_index": int(stream.index)}
+                    for copied, (stream, _mode, _channels) in zip(copy_tracks, tracks)
+                ],
                 "encoded": encode,
                 "made_at": float(now()),
                 "last_used_at": float(now()),
@@ -293,6 +397,17 @@ def is_ready(data_dir: Path, rating_key: str, *, encoded: bool = False) -> bool:
     if ready_asset(data_dir, rating_key, touch=False) is None:
         return False
     return not encoded or bool((_read_note(_note_path(data_dir, rating_key)) or {}).get("encoded"))
+
+
+def needs_preparing(data_dir: Path, rating_key: str) -> bool:
+    """No copy yet, or one from before copies played without ffmpeg.
+
+    An old overnight encode is left as it is: it plays, and takes hours to make.
+    """
+    if ready_asset(data_dir, rating_key, touch=False) is None:
+        return True
+    note = _read_note(_note_path(data_dir, rating_key)) or {}
+    return not note.get("prepared") and not note.get("encoded")
 
 
 def ready_asset(data_dir: Path, rating_key: str, *, touch: bool = True) -> Optional[MediaAsset]:
@@ -315,6 +430,9 @@ def ready_asset(data_dir: Path, rating_key: str, *, touch: bool = True) -> Optio
             and final.stat().st_size > 0
         )
         video = _stream(note.get("video"))
+        index = index_path(data_dir, rating_key)
+        if fresh and note.get("prepared"):
+            fresh = PreparedIndex.load(index, final) is not None
         if not fresh or video is None:
             remove(data_dir, rating_key)
             return None
@@ -325,16 +443,22 @@ def ready_asset(data_dir: Path, rating_key: str, *, touch: bool = True) -> Optio
             except OSError:
                 pass
         streams = [video]
-        audio = _stream(note.get("audio"))
-        if audio is not None:
-            streams.append(audio)
+        identity: dict[str, Any] = {"beside_copy": True, "source_audio_index": note.get("source_audio_index")}
+        rows = note.get("audio_tracks") if note.get("prepared") else [note.get("audio")]
+        streams += [track for track in map(_stream, rows or []) if track is not None]
+        if note.get("prepared"):
+            identity["prepared"] = {
+                "index": str(index),
+                # Which of the original's tracks each language is: the client asks by those.
+                "audio": {str(row.get("source_index")): at for at, row in enumerate(rows or [])},
+            }
         size = final.stat().st_size
         duration = float(note.get("duration_s") or 0)
         return MediaAsset(
             rating_key=str(note.get("rating_key") or rating_key),
             local_path=str(final),
             readable=True,
-            identity={"beside_copy": True, "source_audio_index": note.get("source_audio_index")},
+            identity=identity,
             probe=ProbeResult(
                 container="mp4",
                 format_name="mov,mp4,m4a,3gp,3g2,mj2",
@@ -346,10 +470,15 @@ def ready_asset(data_dir: Path, rating_key: str, *, touch: bool = True) -> Optio
         )
 
 
-def remove(data_dir: Path, rating_key: str) -> None:
-    """Delete one copy, its partial and its note; tidy the folder's .plexignore."""
+def remove(data_dir: Path, rating_key: str, *, even_in_use: bool = False) -> None:
+    """Delete one copy, its partial, index and note; tidy the folder's .plexignore.
+
+    One that is on a screen stays, unless the owner asked (``even_in_use``).
+    """
     path = _note_path(data_dir, rating_key)
     with _LOCK:
+        if _held(rating_key) and not even_in_use:
+            return
         note = _read_note(path) or {}
         final = Path(str(note.get("path") or "")) if note.get("path") else None
         source = Path(str(note.get("source_path") or "")) if note.get("source_path") else None
@@ -360,6 +489,7 @@ def remove(data_dir: Path, rating_key: str) -> None:
                 except OSError:
                     logger.info("could not delete %s", target.name)
         path.unlink(missing_ok=True)
+        index_path(data_dir, rating_key).unlink(missing_ok=True)
         anchor = final if final is not None else source
         if anchor is not None:
             release_plexignore(anchor.parent)
@@ -410,6 +540,7 @@ def make_room(data_dir: Path, needed_bytes: int, budget_bytes: int, *, evict: st
     with _LOCK:
         rows = list_copies(data_dir)
         used = sum(int(row["size_bytes"]) for row in rows) + sum(_MAKING.values())
+        rows = [row for row in rows if not _held(row["rating_key"])]
         if evict == "none":
             rows = []
         elif evict == "quick":

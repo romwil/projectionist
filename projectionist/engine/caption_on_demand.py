@@ -89,8 +89,7 @@ def embedded_caption(asset: MediaAsset, index: int, *, data_dir: Path, wait_s: f
     folder = _prepared_dir(data_dir, asset.rating_key)
     if fingerprint is None or folder is None:
         return unavailable
-    # Size and time are in the name, so a replaced file never shows the old one's subtitles.
-    kept = folder / f"t{index}-{fingerprint[0]}-{fingerprint[1]}.vtt"
+    kept = _kept_name(folder, index, fingerprint)
 
     with _LOCK:
         read = _READS.get(kept)
@@ -110,6 +109,50 @@ def embedded_caption(asset: MediaAsset, index: int, *, data_dir: Path, wait_s: f
         # The next request starts from the kept file, or tries again after a failure.
         _forget(kept, read)
     return EmbeddedCaption("ready", read.webvtt) if read.webvtt else unavailable
+
+
+class SubtitlesOnTheWay:
+    """A copy is about to read this whole file: where it can leave the text tracks.
+
+    ``paths`` is one WebVTT file to write for each track not kept yet. ``keep`` puts
+    the good ones where ``embedded_caption`` looks, so choosing one later needs no read.
+    """
+
+    def __init__(self, asset: MediaAsset, *, data_dir: Path, limit: int) -> None:
+        self.paths: dict[int, Path] = {}
+        self._kept: dict[int, Path] = {}
+        self._tmp: tempfile.TemporaryDirectory[str] | None = None
+        folder = _prepared_dir(data_dir, asset.rating_key)
+        fingerprint = _fingerprint(Path(asset.local_path)) if asset.local_path else None
+        if folder is None or fingerprint is None:
+            return
+        have = {track.index for track in prepared_tracks(asset, data_dir=data_dir)}
+        for stream in text_streams(asset)[:limit]:
+            index = int(stream.index)
+            kept = _kept_name(folder, index, fingerprint)
+            if index not in have and not kept.is_file():
+                self._kept[index] = kept
+
+    def __enter__(self) -> "SubtitlesOnTheWay":
+        if self._kept:
+            self._tmp = tempfile.TemporaryDirectory(prefix="eng-caption-")
+            self.paths = {index: Path(self._tmp.name) / f"{index}.vtt" for index in self._kept}
+        return self
+
+    def __exit__(self, *_error: object) -> None:
+        if self._tmp is not None:
+            self._tmp.cleanup()
+
+    def keep(self) -> None:
+        for index, path in self.paths.items():
+            webvtt = _usable_webvtt(path)
+            if webvtt:
+                _keep(self._kept[index], index, webvtt)
+
+
+def _kept_name(folder: Path, index: int, fingerprint: tuple[int, int]) -> Path:
+    # Size and time are in the name, so a replaced file never shows the old one's subtitles.
+    return folder / f"t{index}-{fingerprint[0]}-{fingerprint[1]}.vtt"
 
 
 def _work(read: _Read, source: Path, index: int, kept: Path) -> None:

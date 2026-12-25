@@ -62,6 +62,8 @@ async def run(db: Database, settings: Settings, should_stop: Callable[[], bool])
             return "complete"
         return "failed"
 
+    from projectionist.web.playback_prefs import preferred_audio_languages
+
     result = run_copy_pass(
         list(titles or []),
         data_dir,
@@ -70,6 +72,7 @@ async def run(db: Database, settings: Settings, should_stop: Callable[[], bool])
         runner=runner,
         asset_for=asset_for,
         failures=_FAILURES,
+        languages=preferred_audio_languages(db),
     )
     worked = bool(result.get("rating_key"))
     return {

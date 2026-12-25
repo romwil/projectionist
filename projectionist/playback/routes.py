@@ -28,11 +28,13 @@ from types import SimpleNamespace
 from typing import Any, Callable, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
+from projectionist.engine.prepared_file import read_pieces
 from projectionist.library.cached_art import player_art
 from projectionist.playback.backends.base import content_type_for, safe_child
+from projectionist.playback.backends.prepared import PreparedBackend, audio_number, prepared_choice, prepared_segment
 from projectionist.playback.folders import remove_session_folder, sessions_root
 from projectionist.playback.opus_header import with_playable_opus
 from projectionist.playback.playlist import (
@@ -164,8 +166,10 @@ class NativePlayService:
         from projectionist.playback.backends.file import CopyBackend, FileBackend
         from projectionist.playback.backends.plex import PlexBackend
 
-        ffmpeg = resolve_ffmpeg() or ""
         workdir = self.session_root(session.id) / "runs"
+        if step.kind == "copy" and prepared_choice(context.ready_copy) is not None:
+            return PreparedBackend(context.ready_copy, workdir=workdir, holder=session.id)
+        ffmpeg = resolve_ffmpeg() or ""
         if step.kind == "plex":
             return PlexBackend(
                 context.item or {"rating_key": session.rating_key},
@@ -376,6 +380,7 @@ class NativePlayService:
             "position_ms": session.position_ms,
             "state": session.state,
             "health": backend.health() if backend is not None else "dead",
+            "processes": len(backend.pids()) if backend is not None else 0,
         }
 
     # --- lifecycle --------------------------------------------------------
@@ -859,6 +864,9 @@ class NativePlayService:
                 target = safe_child(run.path(), parts[1])
             except ValueError as error:
                 raise HTTPException(status_code=400, detail="Invalid stream path") from error
+            if not target.is_file() and (found := prepared_segment(run.path(), parts[1])) is not None:
+                self.runtime.touch(session)
+                return _segment_from(*found)
             if not target.is_file():
                 current = session.current_run()
                 backend = self.runtime.backend(session)
@@ -894,7 +902,11 @@ class NativePlayService:
         if step is not None and step.kind == "copy" and context.ready_copy is not None:
             probe = getattr(context.ready_copy, "probe", None) or probe
         audio_stream = None
-        if session.audio_id:
+        if step is not None and step.kind == "copy" and prepared_choice(context.ready_copy) is not None:
+            tracks = [s for s in getattr(probe, "streams", []) or [] if s.codec_type == "audio"]
+            number = audio_number(context.ready_copy, session.audio_id)
+            audio_stream = tracks[number] if number < len(tracks) else None
+        elif session.audio_id:
             audio_stream = next(
                 (s for s in getattr(probe, "streams", []) or [] if s.codec_type == "audio" and str(s.index) == str(session.audio_id)),
                 None,
@@ -1003,6 +1015,23 @@ class NativePlayService:
         for session_id in closed:
             self._forget(session_id)
         return closed
+
+
+def _segment_from(file: Path, pieces: list[tuple[int, int]]) -> Response:
+    """One segment read straight out of a prepared file."""
+    # Opened here, so a file that has gone is a 404 and not a broken answer.
+    try:
+        body = read_pieces(open(file, "rb"), pieces)
+    except OSError as error:
+        raise HTTPException(status_code=404, detail="Stream segment is not ready.") from error
+    return StreamingResponse(
+        body,
+        media_type="video/iso.segment",
+        headers={
+            "Cache-Control": "private, max-age=3600, immutable",
+            "Content-Length": str(sum(length for _offset, length in pieces)),
+        },
+    )
 
 
 def client_profile(raw: Any, *, client: str) -> Any:
