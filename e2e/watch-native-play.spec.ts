@@ -59,6 +59,9 @@ const MEDIA_GROWING = `#EXTM3U
 ${Array.from({ length: 20 }, (_, i) => `#EXTINF:4.0,\nr1/seg_${String(i).padStart(4, "0")}.m4s`).join("\n")}
 `;
 
+/** A prepared file's playlist: all 80 seconds, finished. */
+const MEDIA_WHOLE = `${MEDIA_GROWING.replace("EVENT", "VOD")}#EXT-X-ENDLIST\n`;
+
 /** A real init segment (synthetic 640x480 AV1 + AAC), so hls.js goes on to the first media segment. */
 const INIT_MP4 = Buffer.from(
   "AAAAIGZ0eXBpc281AAACAGlzbzVpc282YXYwMW1wNDEAAAS7bW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAC7gAAAAAAAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAd90cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAoAAAAHgAAAAAAF7bWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAA+gAAAAABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABJm1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAOZzdGJsAAAAmnN0c2QAAAAAAAAAAQAAAIphdjAxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAoAB4ABIAAAASAAAAAAAAAABFkxhdmM2My4xLjEwMSBsaWJzdnRhdjEAAAAAAAAAAAAAGP//AAAAGmF2MUOBBAwACgwCAAAlJif++AXwAIAAAAAKZmllbAEAAAAAEHBhc3AAAAABAAAAAQAAABBzdHRzAAAAAAAAAAAAAAAQc3RzYwAAAAAAAAAAAAAAFHN0c3oAAAAAAAAAAAAAAAAAAAAQc3RjbwAAAAAAAAAAAAABv3RyYWsAAABcdGtoZAAAAAMAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAQEAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAVttZGlhAAAAIG1kaGQAAAAAAAAAAAAAAAAAALuAAAAAAFXEAAAAAAAtaGRscgAAAAAAAAAAc291bgAAAAAAAAAAAAAAAFNvdW5kSGFuZGxlcgAAAAEGbWluZgAAABBzbWhkAAAAAAAAAAAAAAAkZGluZgAAABxkcmVmAAAAAAAAAAEAAAAMdXJsIAAAAAEAAADKc3RibAAAAH5zdHNkAAAAAAAAAAEAAABubXA0YQAAAAAAAAABAAAAAAAAAAAAAgAQAAAAALuAAAAAAAA2ZXNkcwAAAAADgICAJQACAASAgIAXQBUAAAAAA+gAAAPoAAWAgIAFEZBW5QAGgICAAQIAAAAUYnRydAAAAAAAA+gAAAPoAAAAABBzdHRzAAAAAAAAAAAAAAAQc3RzYwAAAAAAAAAAAAAAFHN0c3oAAAAAAAAAAAAAAAAAAAAQc3RjbwAAAAAAAAAAAAAASG12ZXgAAAAgdHJleAAAAAAAAAABAAAAAQAAAAAAAAAAAAAAAAAAACB0cmV4AAAAAAAAAAIAAAABAAAAAAAAAAAAAAAAAAAAYXVkdGEAAABZbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAsaWxzdAAAACSpdG9vAAAAHGRhdGEAAAABAAAAAExhdmY2My4xLjEwMQ==",
@@ -69,6 +72,8 @@ type Stub = {
   backend?: "file" | "plex";
   endOfChain?: boolean;
   undecodable?: boolean;
+  /** A prepared file: every stream is the whole film, beginning at 0:00. */
+  wholeFilm?: boolean;
   /** How many polls answer "starting" before the film is ready. */
   startingReads?: number;
   session?: Record<string, unknown>;
@@ -169,7 +174,7 @@ async function stubNative(page: Page, opts: Stub = {}): Promise<Calls> {
       await json(
         200,
         sessionBody("nat-1", version, {
-          start_offset_ms: Number(body.offset_ms || 0),
+          start_offset_ms: opts.wholeFilm ? 0 : Number(body.offset_ms || 0),
           plan: "transcode",
           quality: { ...QUALITY, current: body.quality, delivery: "transcode", summary: `720p · 4 Mbps · transcode` },
         }),
@@ -314,6 +319,28 @@ test.describe("Watch → Native Play session", () => {
     expect(calls.quality[0].quality).toBe("720p");
     expect(Math.abs(Number(calls.quality[0].offset_ms) - 92_000)).toBeLessThanOrEqual(1000);
     expect(calls.libraryStarts).toBe(0);
+  });
+
+  test("a stream that holds the whole film carries on at the playhead, not at 0:00", async ({ page }) => {
+    const calls = await stubNative(page, { media: MEDIA_WHOLE, wholeFilm: true, session: { duration_ms: 80_000 } });
+    await openWatch(page);
+    await expect.poll(() => calls.segments.length).toBeGreaterThan(0);
+    await page.evaluate(() => {
+      const video = document.querySelector("video");
+      if (!video) return;
+      let at = 41;
+      Object.defineProperty(video, "currentTime", { configurable: true, get: () => at, set: (value) => { at = value; } });
+      Object.defineProperty(video, "paused", { configurable: true, get: () => false });
+      video.dispatchEvent(new Event("timeupdate"));
+    });
+    const loaded = calls.master;
+    calls.segments.length = 0;
+    await page.getByTestId("pl-settings").click();
+    await page.getByTestId("pl-quality-720p").click();
+    await expect.poll(() => calls.quality.length).toBe(1);
+    await expect.poll(() => calls.master).toBeGreaterThan(loaded);
+    // 41 s is in the eleventh four-second piece.
+    await expect.poll(() => calls.segments[0]).toBe("seg_0010.m4s");
   });
 
   test("an audio change sends the playhead and loads the new stream there", async ({ page }) => {

@@ -80,6 +80,7 @@ import {
   libraryWatchPopoutPath,
   nextEpisodeEndCardAction,
   playbackSrcForSeek,
+  newStreamOffsetMs,
   playerStartPositionSec,
   playheadMsFromMedia,
   stableDurationMs,
@@ -2441,9 +2442,8 @@ export default function LibraryPlayer({
     try {
       let next = await request(current.session_id, offsetMs);
       if (next?.native) {
-        // The new epoch begins at start_offset_ms (a keyframe at or before the target): play it from
-        // there, or from the target itself when the viewer didn't move (``exact``).
-        next = { ...current, ...(reshapeSession(next) || next), view_offset_ms: exact ? offsetMs : 0 };
+        next = { ...current, ...(reshapeSession(next) || next) };
+        next.view_offset_ms = newStreamOffsetMs({ startOffsetMs: next.start_offset_ms, targetMs: offsetMs, exact });
         seekCommittedMsRef.current = Number(next.start_offset_ms ?? offsetMs) || 0;
       }
       sessionRef.current = next;
@@ -2584,7 +2584,7 @@ export default function LibraryPlayer({
           ...current,
           ...next,
           engine: true,
-          view_offset_ms: 0,
+          view_offset_ms: newStreamOffsetMs({ startOffsetMs: raw?.start_offset_ms ?? target, targetMs: target }),
           start_offset_ms: Number(raw?.start_offset_ms ?? target),
           stream_url: raw?.playlist_url || raw?.master_url || next.stream_url,
         };
@@ -2597,8 +2597,9 @@ export default function LibraryPlayer({
       }
 
       const actualOrigin = Number(next?.start_offset_ms ?? target);
+      const playsFrom = (current.engine && Number(next.view_offset_ms)) || actualOrigin;
       if (!pictureHoldRef.current) {
-        seekRestoreMsRef.current = actualOrigin;
+        seekRestoreMsRef.current = playsFrom;
         seekRestoreAttemptedRef.current = false;
         seekFailedRef.current = false;
         seekReloadArmedRef.current = false;
@@ -2609,7 +2610,7 @@ export default function LibraryPlayer({
       setSeeking(true);
       sessionRef.current = next;
       setSession(next);
-      setNowMs(actualOrigin);
+      setNowMs(playsFrom);
       seekReloadArmedRef.current = true;
       setSeekEpoch((epoch) => epoch + 1);
       armSeekPaintTimer();
