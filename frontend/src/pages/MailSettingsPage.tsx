@@ -9,6 +9,7 @@ import {
 import InlineAlert from "../components/InlineAlert";
 import { MailPreviewsPanel } from "../components/settings/EmailPreview";
 import SettingsToggle from "../components/settings/SettingsToggle";
+import OwnerAlertRows from "./admin/OwnerAlertRows";
 import {
   appriseTestResultMessage,
   appriseUrlsLabel,
@@ -59,6 +60,7 @@ export default function MailSettingsPage() {
   const [mailTestStatus, setMailTestStatus] = useState<any | null>(null);
   const [appriseTestStatus, setAppriseTestStatus] = useState<any | null>(null);
   const [saving, setSaving] = useState(false);
+  const [savedCount, setSavedCount] = useState(0);
   const [testing, setTesting] = useState(false);
   const [testingApprise, setTestingApprise] = useState(false);
   const [ready, setReady] = useState(false);
@@ -125,6 +127,7 @@ export default function MailSettingsPage() {
       }));
       setApprise((prev) => ({ ...prev, ...(result.apprise || {}), urls: "", config: "" }));
       setSaveStatus({ type: "success", message: "Mail & Apprise settings saved." });
+      setSavedCount((n) => n + 1);
     } catch (error: unknown) {
       setSaveStatus({
         type: "error",
@@ -585,20 +588,7 @@ export default function MailSettingsPage() {
                   <span className="mna-coming-soon">Coming soon</span>
                 </div>
               </div>
-              <div className="mna-row">
-                <div className="mna-row-copy">
-                  <p className="mna-row-title">Server problems</p>
-                  <p className="mna-row-desc">A failed backup, Plex unreachable for an hour.</p>
-                </div>
-                <div className="mna-row-actions">
-                  <div className="mna-ptabs" aria-disabled="true">
-                    <span className="mna-ptab">Email</span>
-                    <span className="mna-ptab is-on">Push</span>
-                    <span className="mna-ptab">Both</span>
-                  </div>
-                  <span className="mna-coming-soon">Coming soon</span>
-                </div>
-              </div>
+              <OwnerAlertRows refreshKey={savedCount} />
             </section>
           </div>
         </div>

@@ -44,6 +44,13 @@ class OffsiteCheckPayload(BaseModel):
     dir: Optional[str] = Field(default=None, max_length=1024)
 
 
+class OwnerAlertsPayload(BaseModel):
+    backup: Optional[bool] = None
+    secrets: Optional[bool] = None
+    people: Optional[bool] = None
+    recovery: Optional[bool] = None
+
+
 class ScheduledTaskUpdatePayload(BaseModel):
     enabled: Optional[bool] = None
     run_interval_seconds: Optional[int] = Field(default=None, ge=60, le=2_592_000)
@@ -609,5 +616,40 @@ def register_owner_ops_routes(app) -> None:
             raise HTTPException(status_code=502, detail=str(error)) from error
         prune_snapshots(app_mod.DATA_DIR, keep=DEFAULT_KEEP)
         return _offsite_view()
+
+    def _owner_alerts_view() -> Dict[str, Any]:
+        from projectionist.notifications.owner_alerts import ALERT_KINDS, alert_owners, channel_status, read_state
+
+        settings = app_mod._settings()
+        sent = read_state(app_mod.DATA_DIR)["sent"]
+        channels = channel_status(settings, alert_owners(_db()))
+        return {
+            "kinds": [
+                {
+                    "id": kind,
+                    "label": label,
+                    "enabled": bool(getattr(settings.owner_alerts, kind, True)),
+                    "last_sent_at": sent.get(kind),
+                }
+                for kind, label in ALERT_KINDS.items()
+            ],
+            "email_ready": channels["email"],
+            "apprise_ready": channels["apprise"],
+        }
+
+    @router.get("/api/admin/owner-alerts")
+    def get_owner_alerts(user=Depends(require_role("owner"))) -> Dict[str, Any]:
+        """Which red Needs-attention rows are sent to owners, and when each was last sent."""
+        del user
+        return _owner_alerts_view()
+
+    @router.put("/api/admin/owner-alerts")
+    def put_owner_alerts(payload: OwnerAlertsPayload, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+        from projectionist import security_audit as sa
+        from projectionist.config_store import save_settings_section
+
+        alerts = save_settings_section(app_mod.DATA_DIR, "owner_alerts", payload.model_dump(exclude_none=True))
+        sa.audit(_db(), "owner_alerts.saved", actor_id=str(user.id), **alerts)
+        return _owner_alerts_view()
 
     app.include_router(router)

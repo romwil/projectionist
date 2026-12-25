@@ -3494,6 +3494,22 @@ export async function copyOffsiteBackupNow() {
   return api<OffsiteBackup>("/admin/backup/offsite/copy", { method: "POST" });
 }
 
+export type OwnerAlertKind = "backup" | "secrets" | "people" | "recovery";
+
+export type OwnerAlerts = {
+  kinds: { id: OwnerAlertKind; label: string; enabled: boolean; last_sent_at?: number | null }[];
+  email_ready: boolean;
+  apprise_ready: boolean;
+};
+
+export async function getOwnerAlerts() {
+  return api<OwnerAlerts>("/admin/owner-alerts");
+}
+
+export async function saveOwnerAlerts(body: Partial<Record<OwnerAlertKind, boolean>>) {
+  return api<OwnerAlerts>("/admin/owner-alerts", { method: "PUT", body: JSON.stringify(body) });
+}
+
 export type PlexWebhookStatus = {
   plex_connected: boolean;
   plex_pass_webhooks: boolean | null;

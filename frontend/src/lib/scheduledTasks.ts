@@ -13,6 +13,7 @@ export const TASK_LABELS: Record<string, any> = {
   household_backup: "Household backup",
   llm_logline_enrichment: "LLM logline enrichment",
   metadata_enrichment: "Metadata enrichment",
+  owner_alerts: "Send owner alerts",
   plot_neighbors: "Refresh similar titles",
   purge_candidates: "Purge candidates",
   semantic_embeddings: "Plot similarity index",

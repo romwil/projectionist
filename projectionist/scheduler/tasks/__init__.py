@@ -36,6 +36,7 @@ def register_all(scheduler: IdleScheduler) -> None:
         facet_taxonomy_audit,
         gap_analysis,
         household_backup,
+        owner_alerts,
         keyword_theme_tagging,
         llm_logline_enrichment,
         long_synopsis_enrichment,
@@ -75,6 +76,7 @@ def register_all(scheduler: IdleScheduler) -> None:
     data_retention.register(scheduler)
     engine_session_cleanup.register(scheduler)
     household_backup.register(scheduler)
+    owner_alerts.register(scheduler)
     collection_gc.register(scheduler)
     facet_taxonomy_audit.register(scheduler)
     coverage_deficit_audit.register(scheduler)

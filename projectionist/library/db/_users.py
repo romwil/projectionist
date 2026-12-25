@@ -51,6 +51,14 @@ class UsersAuthMixin:
             ).fetchone()
             return int(row["count"] or 0) if row else 0
 
+    def list_users_with_role(self, role: str) -> List[Dict[str, Any]]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM users WHERE role = ? ORDER BY created_at ASC",
+                (role,),
+            ).fetchall()
+        return [self._row_to_user(row) for row in rows]
+
     def count_users_with_plex_id(self) -> int:
         with self.connect() as conn:
             row = conn.execute(

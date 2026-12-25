@@ -771,6 +771,22 @@ class BackupSettings:
 
 
 @dataclass
+class OwnerAlertSettings:
+    """Which red Needs-attention rows are sent to owners by email and Apprise (Mail & alerts)."""
+
+    backup: bool = True
+    secrets: bool = True
+    people: bool = True
+    recovery: bool = True
+
+    def __post_init__(self) -> None:
+        self.backup = _settings_flag(self.backup, True)
+        self.secrets = _settings_flag(self.secrets, True)
+        self.people = _settings_flag(self.people, True)
+        self.recovery = _settings_flag(self.recovery, True)
+
+
+@dataclass
 class YouthSettings:
     """Owner Youth-mode content gate (fail-closed for unrated titles)."""
 
@@ -923,6 +939,7 @@ NESTED_SETTINGS_TYPES.update(
         "mail": MailSettings,
         "apprise": AppriseSettings,
         "backup": BackupSettings,
+        "owner_alerts": OwnerAlertSettings,
         "youth": YouthSettings,
         "theater": TheaterSettings,
         "acrcloud": AcrcloudSettings,
@@ -1018,6 +1035,7 @@ class Settings:
     mail: MailSettings = field(default_factory=MailSettings)
     apprise: AppriseSettings = field(default_factory=AppriseSettings)
     backup: BackupSettings = field(default_factory=BackupSettings)
+    owner_alerts: OwnerAlertSettings = field(default_factory=OwnerAlertSettings)
     youth: YouthSettings = field(default_factory=YouthSettings)
     theater: TheaterSettings = field(default_factory=TheaterSettings)
     acrcloud: AcrcloudSettings = field(default_factory=AcrcloudSettings)
@@ -1263,7 +1281,7 @@ _settings_write_lock = threading.RLock()
 
 # Sections written only by ``save_settings_section``. A whole-settings save keeps
 # what the file holds for them, whatever the caller loaded earlier.
-SECTION_OWNED_SETTINGS = ("backup",)
+SECTION_OWNED_SETTINGS = ("backup", "owner_alerts")
 
 
 def settings_file_readiness(data_dir: Path) -> str | None:
