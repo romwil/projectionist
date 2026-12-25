@@ -61,6 +61,8 @@ UNIVERSAL_HLS_MASTER = f"{UNIVERSAL_HLS_DIR}/start.m3u8"
 PLEX_PLAYLIST_TIMEOUT = 120
 # Plex answers a decision in well under a second.
 PLEX_DECISION_TIMEOUT = 10
+# "File is unplayable" in Plex's decision, for example Dolby Vision Profile 5.
+PLEX_FILE_UNPLAYABLE = "2003"
 # 4K is about four times the pixels of 1080p, and HEVC Main 10 asks Plex to
 # decode 10-bit in software. The 120s wait was sized for a cold HEVC start
 # that had already passed 30s. Example 4K Film is HEVC Main 10 at 3600×2160,
@@ -94,6 +96,18 @@ class PlaybackError(Exception):
         super().__init__(message)
         self.status_code = int(status_code)
         self.message = str(message)
+
+
+class PlexCannotPlayError(PlaybackError):
+    """Plex called the file itself unplayable, so trying again can't help."""
+
+    def __init__(self, plex_reason: str) -> None:
+        self.dolby_vision = "dovi" in str(plex_reason).lower()
+        super().__init__(self.explain("on this device"), status_code=502)
+
+    def explain(self, where: str) -> str:
+        why = ": Plex can't convert its kind of Dolby Vision" if self.dolby_vision else ""
+        return f"This title can't play {where}{why}. Another device may be able to play it."
 
 
 class YouthBlockedError(PlaybackError):
@@ -1597,20 +1611,29 @@ def session_quality_payload(session: PlaybackSession) -> Dict[str, Any]:
     )
 
 
-def _ask_plex_to_decide(start_url: str, session: PlaybackSession, fetch: FetchFn) -> None:
-    """Have Plex decide on this play before it starts.
+def _ask_plex_to_decide(start_url: str, session: PlaybackSession, fetch: FetchFn) -> str:
+    """Have Plex decide on this play before it starts. Returns its reason when it calls the
+    file unplayable, else nothing.
 
     Plex takes the size and bitrate limits from the decision, not from the start. A start
     without one reuses the last decision made for this app, whoever's play that was for.
     """
     try:
-        fetch(
+        fetched = fetch(
             start_url.replace(f"{UNIVERSAL_HLS_DIR}/start.m3u8?", f"{UNIVERSAL_HLS_DIR}/decision?", 1),
             headers=plex_identity_headers(session.token),
             timeout=PLEX_DECISION_TIMEOUT,
         )
     except Exception as error:  # noqa: BLE001 - the start can still work, at Plex's own choice of quality
         logger.warning("Plex made no decision for session %s: %s", session.session_id, error)
+        return ""
+    body = fetched[0] if isinstance(fetched, tuple) and fetched else b""
+    text = body.decode("utf-8", "replace") if isinstance(body, (bytes, bytearray)) else ""
+    code = re.search(r'\btranscodeDecisionCode="(\d+)"', text)
+    if code is None or code.group(1) != PLEX_FILE_UNPLAYABLE:
+        return ""
+    reason = re.search(r'\btranscodeDecisionText="([^"]*)"', text)
+    return (reason.group(1) if reason else "") or "File is unplayable."
 
 
 def start_plex_hls(
@@ -1632,12 +1655,18 @@ def start_plex_hls(
         max_video_bitrate=max_bitrate,
         video_resolution=resolution,
     )
-    _ask_plex_to_decide(url, session, fetch)
-    fetched = fetch(
-        url,
-        headers=plex_identity_headers(session.token),
-        timeout=start_timeout_seconds(session),
-    )
+    unplayable = _ask_plex_to_decide(url, session, fetch)
+    try:
+        fetched = fetch(
+            url,
+            headers=plex_identity_headers(session.token),
+            timeout=start_timeout_seconds(session),
+        )
+    except PlaybackError as error:
+        if not unplayable:
+            raise
+        logger.info("Plex can't play %s: %s", session.rating_key, unplayable)
+        raise PlexCannotPlayError(unplayable) from error
     session.last_offset_s = max(0.0, float(offset_seconds))
     if (
         isinstance(fetched, tuple)
