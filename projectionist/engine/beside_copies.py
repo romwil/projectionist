@@ -444,13 +444,13 @@ def ready_asset(data_dir: Path, rating_key: str, *, touch: bool = True) -> Optio
                 pass
         streams = [video]
         identity: dict[str, Any] = {"beside_copy": True, "source_audio_index": note.get("source_audio_index")}
-        rows = note.get("audio_tracks") if note.get("prepared") else [note.get("audio")]
-        streams += [track for track in map(_stream, rows or []) if track is not None]
+        rows: list[Any] = list(note.get("audio_tracks") or []) if note.get("prepared") else [note.get("audio")]
+        streams += [track for track in map(_stream, rows) if track is not None]
         if note.get("prepared"):
             identity["prepared"] = {
                 "index": str(index),
                 # Which of the original's tracks each language is: the client asks by those.
-                "audio": {str(row.get("source_index")): at for at, row in enumerate(rows or [])},
+                "audio": {str(row.get("source_index")): at for at, row in enumerate(rows)},
             }
         size = final.stat().st_size
         duration = float(note.get("duration_s") or 0)
