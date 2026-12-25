@@ -434,6 +434,7 @@ jobs:
                   diff = subprocess.check_output(["git", "diff", "--name-only", "HEAD~1...HEAD"], text=True)
           prefixes = (
               "projectionist/engine/",
+              "projectionist/playback/",
               "projectionist/library/playback.py",
               "projectionist/library/subtitle_cache.py",
               "projectionist/web/app.py",
@@ -448,6 +449,7 @@ jobs:
               "playwright.config.ts",
               "package.json",
               "scripts/generate-playback-fixtures.py",
+              "scripts/prepare-playback-fixture.py",
               "scripts/start-playback-fixture-e2e.mjs",
               "docs/testing/playback-fixtures.md",
               "docs/PLAYBACK_ENGINE.md",

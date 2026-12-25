@@ -17,6 +17,7 @@
     "health": "ok",
     "plan": "remux",
     "position_ms": 601000,
+    "processes": 1,
     "quality": "720p",
     "reason": "MKV container; HEVC + E-AC-3 playable on reported (hevc up to 5.1, 10-bit; eac3)",
     "runs": 4,

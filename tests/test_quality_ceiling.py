@@ -28,6 +28,7 @@ from projectionist.engine.quality import (
 from projectionist.engine.source import MediaAsset, write_location
 from projectionist.web.rate_limit import clear_rate_limits
 from projectionist.web.session_tokens import clear_session_secret_cache
+from tests.playback_helpers import write_prepared
 
 _ZONE = ZoneInfo("America/New_York")
 
@@ -180,8 +181,7 @@ class QualityCeilingTests(unittest.TestCase):
 
         def runner(command: list[str], destination: Path) -> str:
             calls.append(command)
-            destination.write_bytes(b"done")
-            return "complete"
+            return write_prepared(command, destination, b"done")
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

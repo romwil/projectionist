@@ -10,8 +10,9 @@ import unittest
 from pathlib import Path
 
 from projectionist.engine.beside_copies import ffmpeg_args
+from projectionist.engine.prepared_file import PreparedIndex, pack_command
 from projectionist.engine.probe import MediaStream
-from projectionist.engine.remux import SEGMENT_SECONDS, quality_transcode_command, remux_command
+from projectionist.engine.remux import SEGMENT_SECONDS, quality_transcode_command
 
 FFMPEG = shutil.which("ffmpeg")
 
@@ -83,22 +84,21 @@ class TranscodeSegmentTests(unittest.TestCase):
                 self.assert_even(self.durations(folder))
 
     def test_an_encoded_copy_packs_into_even_segments(self) -> None:
-        copy = self.root / "copy.mp4"
-        self.run_ffmpeg(
-            [FFMPEG]
-            + ffmpeg_args(
-                self.source,
-                copy,
-                video=MediaStream(index=0, codec_type="video", codec="h264", width=160, height=90),
-                encode=True,
-                audio=MediaStream(index=1, codec_type="audio", codec="aac", channels=1),
-                audio_mode="aac",
-                audio_channels=1,
-            )[1:]
+        copy = self.root / "copy.projectionist"
+        index = self.root / "copy.idx"
+        audio = MediaStream(index=1, codec_type="audio", codec="aac", channels=1)
+        encode = ffmpeg_args(
+            self.source,
+            video=MediaStream(index=0, codec_type="video", codec="h264", width=160, height=90),
+            encode=True,
+            audio=[(audio, "aac", 1)],
         )
+        self.run_ffmpeg(pack_command(encode, copy, index, video_codec="h264", audio_tracks=1))
         folder = self.root / "packed"
         folder.mkdir()
-        self.run_ffmpeg(remux_command(FFMPEG, copy), cwd=folder)
+        found = PreparedIndex.load(index, copy)
+        assert found is not None
+        (folder / "stream.m3u8").write_text(found.playlist())
         self.assert_even(self.durations(folder))
 
 

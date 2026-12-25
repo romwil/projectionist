@@ -49,6 +49,7 @@ function expectedTier(kind: string, profile: ChromeProfile): string {
   if (kind === "truehd" || kind === "dts") return "audio";
   if (kind === "eac3") return audio.has("eac3") ? "remux" : "audio";
   if (kind === "timecode") return "remux";
+  if (kind === "prepared") return "direct";
   throw new Error(`unknown fixture kind ${kind}`);
 }
 
@@ -494,5 +495,80 @@ test("subtitle sync on the engine path: within 150 ms from the start, after seek
       Math.abs(diff),
       `${label}: subtitle is ${diff} ms off the picture`,
     ).toBeLessThanOrEqual(150);
+  }
+});
+
+/**
+ * A prepared file (docs/PLAYBACK_ENGINE.md, "Prepared files play without ffmpeg"): the
+ * 66-minute clip with a ready copy beside it, on a Native Play session. Its picture says
+ * which frame it is, so a skip is checked for the right place as well as for its speed.
+ */
+test("a prepared film starts and skips at once, at the right picture, with no process", async ({ page }) => {
+  const native = async (on: boolean) => {
+    const settings = await (await page.request.get("/api/settings")).json();
+    const saved = await page.request.put("/api/settings", {
+      data: { ...settings, features: { ...settings.features, native_play: on } },
+    });
+    expect(saved.ok(), await saved.text()).toBe(true);
+  };
+  await native(true);
+  try {
+    // The browser and the app are loaded, as when Play is pressed.
+    await page.goto("/explore");
+    await page.waitForTimeout(1000);
+    const opened = page.waitForResponse(
+      (response) => response.request().method() === "POST" && response.url().endsWith("/api/playback/sessions"),
+    );
+    const startMs = await page.evaluate(async () => {
+      const from = performance.now();
+      history.pushState({}, "", "/watch/fx-prepared");
+      dispatchEvent(new PopStateEvent("popstate"));
+      while (performance.now() - from < 20_000) {
+        if ([...document.querySelectorAll("video")].some((v) => v.videoWidth > 0 && v.currentTime > 0.1)) break;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      return performance.now() - from;
+    });
+    const session = await (await opened).json();
+    expect(session.backend, session.reason).toBe("copy");
+
+    const seeks: { target: number; ms: number; pictureS: number }[] = [];
+    for (const target of [2400.5, 300.25, 3900, 1500.75]) {
+      seeks.push(
+        await page.evaluate(async (to) => {
+          const video = [...document.querySelectorAll("video")].find((v) => v.videoWidth > 0) as HTMLVideoElement;
+          video.pause();
+          const canvas = document.createElement("canvas");
+          canvas.width = 320;
+          canvas.height = 180;
+          const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+          const from = performance.now();
+          const painted = new Promise<void>((resolve) => {
+            const look = (_now: number, frame: { mediaTime: number }) =>
+              Math.abs(frame.mediaTime - to) < 0.2 ? resolve() : void video.requestVideoFrameCallback(look);
+            video.requestVideoFrameCallback(look);
+          });
+          video.currentTime = to;
+          await Promise.race([painted, new Promise((resolve) => setTimeout(resolve, 15_000))]);
+          const ms = performance.now() - from;
+          ctx.drawImage(video, 0, 0, 320, 180);
+          const row = ctx.getImageData(0, 20, 320, 1).data;
+          let frame = 0;
+          for (let bit = 0; bit < 20; bit += 1) if (row[(bit * 16 + 8) * 4] > 160) frame |= 1 << bit;
+          return { target: to, ms, pictureS: frame / 24 };
+        }, target),
+      );
+    }
+    const stats = await (await page.request.get(`/api/playback/sessions/${session.session_id}/stats`)).json();
+    console.log(`prepared: start ${Math.round(startMs)} ms; ${JSON.stringify(seeks)}`);
+    expect(stats).toMatchObject({ backend: "copy", processes: 0, swaps: [] });
+    for (const seek of seeks) {
+      expect(Math.abs(seek.pictureS - seek.target), JSON.stringify(seek)).toBeLessThanOrEqual(0.15);
+      // Half a second on a home server; a shared CI runner is several times slower.
+      expect(seek.ms, JSON.stringify(seek)).toBeLessThanOrEqual(process.env.CI ? 3_000 : 500);
+    }
+    expect(startMs, "first moving picture").toBeLessThanOrEqual(process.env.CI ? 6_000 : 1_000);
+  } finally {
+    await native(false);
   }
 });
