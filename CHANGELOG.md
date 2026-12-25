@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [1.59.11] — 2026-12-24
+
+Films whose sound needs converting start much sooner, and the daily backup can be copied to another disk.
+
+### Highlights
+
+- **Faster starts.** Films that need their sound converted now usually start in two to four seconds. Many HEVC films used to take 15 to 25.
+- **Backups off the box.** Turn on the Off-box copy in Admin → Overview → Keep it safe. It is off until you do.
+
 ### Added
 
 - **Copy the daily backup off the box.** Admin → Overview → Keep it safe has a new Off-box copy row: point it at a folder on another disk or share (mounted into the container), check it, and each daily backup is copied there, read back and checked before it counts. It keeps 14 copies by default. When the last good copy is more than 36 hours old, Needs attention says so. Restore takes these copies like the daily ones. The Unraid rollout script mounts the folder from `PROJECTIONIST_BACKUP_BINDS`.

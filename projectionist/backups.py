@@ -28,10 +28,12 @@ import shutil
 import sqlite3
 import sys
 import tempfile
+import threading
 import time
 import zipfile
+import zlib
 from pathlib import Path
-from typing import IO, Any, Dict, List, Optional, Sequence
+from typing import IO, Any, Callable, Dict, List, Optional, Sequence
 
 logger = logging.getLogger(__name__)
 
@@ -164,36 +166,72 @@ def latest_snapshot_at(data_dir: Path) -> Optional[float]:
 
 OFFSITE_STATE_NAME = "offsite-state.json"
 OFFSITE_PARTIAL_PREFIX = ".partial-"
+OFFSITE_BUSY_MESSAGE = "An off-box copy is already running. Try again when it finishes."
+_COPY_CHUNK = 1024 * 1024
+# SQLite virtual-machine steps between should_stop calls during the integrity check.
+_PROGRESS_STEPS = 100_000
+
+_offsite_lock = threading.Lock()
 
 
 class OffsiteError(RuntimeError):
     """The off-box copy could not be made or failed its check."""
 
 
-def verify_snapshot(zip_path: Path, scratch_dir: Path) -> str:
+class OffsiteBusyError(OffsiteError):
+    """Another off-box copy is running in this process."""
+
+
+class OffsiteInterrupted(OffsiteError):
+    """``should_stop`` asked the copy to stop; it is not a failed copy."""
+
+
+def offsite_copy_running() -> bool:
+    return _offsite_lock.locked()
+
+
+def _check_stop(should_stop: Optional[Callable[[], bool]]) -> None:
+    if should_stop is not None and should_stop():
+        raise OffsiteInterrupted("The off-box copy stopped because Projectionist is busy.")
+
+
+def verify_snapshot(zip_path: Path, scratch_dir: Path, *, should_stop: Optional[Callable[[], bool]] = None) -> str:
     """Check a snapshot zip end to end: every member's CRC, then the database's integrity.
 
     Returns the database member name. ``scratch_dir`` is where the database is
     unpacked for the check (the data dir: ``/tmp`` may be smaller than the database).
+    ``should_stop`` is called for every chunk read and during the integrity check;
+    when it returns True the check stops with ``OffsiteInterrupted``.
     """
     try:
         archive = zipfile.ZipFile(zip_path)
     except (OSError, zipfile.BadZipFile) as error:
         raise OffsiteError(f"The copy is not a readable zip: {error}") from error
     with archive, tempfile.TemporaryDirectory(dir=scratch_dir, prefix=".verify-") as tmp:
-        try:
-            bad = archive.testzip()
-        except (OSError, zipfile.BadZipFile) as error:
-            raise OffsiteError(f"The copy could not be read back: {error}") from error
-        if bad:
-            raise OffsiteError(f"The copy is damaged ({bad} doesn't match its checksum).")
         db_name = _db_member(archive.namelist())
         if db_name is None:
             raise OffsiteError("The copy has no database in it.")
-        archive.extract(db_name, tmp)
+        db_copy = Path(tmp) / "check.db"
+        for info in archive.infolist():
+            try:
+                with archive.open(info) as member, open(db_copy if info.filename == db_name else os.devnull, "wb") as out:
+                    while chunk := member.read(_COPY_CHUNK):
+                        out.write(chunk)
+                        _check_stop(should_stop)
+            except (OSError, EOFError, zipfile.BadZipFile, zlib.error) as error:
+                raise OffsiteError(f"The copy is damaged or could not be read back ({info.filename}: {error}).") from error
+        stopped = False
+
+        def progress() -> int:
+            nonlocal stopped
+            stopped = bool(should_stop is not None and should_stop())
+            return 1 if stopped else 0
+
         try:
-            _check_sqlite(Path(tmp) / db_name)
+            _check_sqlite(db_copy, progress=progress if should_stop is not None else None)
         except RestoreError as error:
+            if stopped:
+                raise OffsiteInterrupted("The off-box copy stopped because Projectionist is busy.") from error
             raise OffsiteError(str(error)) from error
     return db_name
 
@@ -219,7 +257,7 @@ def check_offsite_destination(dest_dir: Path, data_dir: Path) -> Dict[str, Any]:
     probe = dest / f"{OFFSITE_PARTIAL_PREFIX}probe-{os.getpid()}"
     try:
         probe.write_bytes(b"projectionist")
-        probe.unlink()
+        probe.unlink(missing_ok=True)
     except OSError as error:
         out["problems"].append(f"Projectionist can't write to {dest}: {error.strerror or error}.")
     try:
@@ -238,13 +276,18 @@ def check_offsite_destination(dest_dir: Path, data_dir: Path) -> Dict[str, Any]:
     return out
 
 
-def read_offsite_state(data_dir: Path) -> Dict[str, Any]:
+def read_offsite_state(data_dir: Path, dest_dir: Optional[Path | str] = None) -> Dict[str, Any]:
+    """The last off-box result. With ``dest_dir``, a result recorded for another folder doesn't count."""
     path = backup_dir(data_dir) / OFFSITE_STATE_NAME
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    return data if isinstance(data, dict) else {}
+    if not isinstance(data, dict):
+        return {}
+    if dest_dir is not None and data.get("dir") != str(Path(str(dest_dir).strip())):
+        return {}
+    return data
 
 
 def _write_offsite_state(data_dir: Path, state: Dict[str, Any]) -> None:
@@ -263,18 +306,39 @@ def copy_snapshot_offsite(
     *,
     keep: int = 14,
     now: Optional[float] = None,
+    should_stop: Optional[Callable[[], bool]] = None,
 ) -> Dict[str, Any]:
     """Copy one snapshot to ``dest_dir``, check the copy, then prune old copies there.
 
     The copy is written as ``.partial-<name>`` and renamed only after it passes
     ``verify_snapshot``, so a crash or a full disk never leaves a file that looks
     finished. The outcome is kept in ``backups/offsite-state.json`` for Admin.
+    One copy runs at a time; a second caller gets ``OffsiteBusyError`` and
+    nothing is recorded for it. ``should_stop`` is called for every chunk copied
+    and checked; when it returns True the partial copy is removed and
+    ``OffsiteInterrupted`` is raised (recorded as ``last_interrupted_at``, not an error).
     """
+    if not _offsite_lock.acquire(blocking=False):
+        raise OffsiteBusyError(OFFSITE_BUSY_MESSAGE)
+    try:
+        return _copy_snapshot_offsite(snapshot, Path(data_dir), Path(dest_dir), keep=keep, now=now, should_stop=should_stop)
+    finally:
+        _offsite_lock.release()
+
+
+def _copy_snapshot_offsite(
+    snapshot: Path,
+    data_dir: Path,
+    dest: Path,
+    *,
+    keep: int,
+    now: Optional[float],
+    should_stop: Optional[Callable[[], bool]],
+) -> Dict[str, Any]:
     now = time.time() if now is None else float(now)
     snapshot = Path(snapshot)
-    dest = Path(dest_dir)
-    state = read_offsite_state(data_dir)
-    state["last_attempt_at"] = now
+    state = read_offsite_state(data_dir, dest)
+    state.update({"dir": str(dest), "last_attempt_at": now})
     try:
         if not dest.is_dir():
             raise OffsiteError(f"{dest} doesn't exist or isn't mounted.")
@@ -284,14 +348,17 @@ def copy_snapshot_offsite(
         final = dest / snapshot.name
         try:
             with open(snapshot, "rb") as src, open(partial, "wb") as dst:
-                shutil.copyfileobj(src, dst, length=1024 * 1024)
+                while chunk := src.read(_COPY_CHUNK):
+                    dst.write(chunk)
+                    _check_stop(should_stop)
                 dst.flush()
                 os.fsync(dst.fileno())
-            os.chmod(partial, 0o600)
-            verify_snapshot(partial, Path(data_dir))
+            try:
+                os.chmod(partial, 0o600)
+            except OSError:
+                logger.info("Could not chmod the off-box copy %s to 0600 (the share doesn't allow it); keeping it", partial.name)
+            verify_snapshot(partial, data_dir, should_stop=should_stop)
             os.replace(partial, final)
-        except OSError as error:
-            raise OffsiteError(f"Copying to {dest} failed: {error.strerror or error}.") from error
         finally:
             partial.unlink(missing_ok=True)
         size = final.stat().st_size
@@ -303,10 +370,19 @@ def copy_snapshot_offsite(
                 removed.append(old.name)
             except OSError:
                 logger.warning("Could not prune old off-box copy %s", old.name, exc_info=True)
+    except OffsiteInterrupted:
+        state["last_interrupted_at"] = now
+        _write_offsite_state(data_dir, state)
+        raise
     except OffsiteError as error:
         state.update({"last_error": str(error), "last_error_at": now})
         _write_offsite_state(data_dir, state)
         raise
+    except OSError as error:
+        failed = OffsiteError(f"Copying to {dest} failed: {error.strerror or error}.")
+        state.update({"last_error": str(failed), "last_error_at": now})
+        _write_offsite_state(data_dir, state)
+        raise failed from error
     state.update({"last_ok_at": now, "last_ok_file": final.name, "last_ok_size": size, "last_error": "", "last_error_at": None})
     _write_offsite_state(data_dir, state)
     return {"file": final.name, "size": size, "pruned": len(removed)}
@@ -319,10 +395,12 @@ def _db_member(names: Sequence[str]) -> Optional[str]:
     return None
 
 
-def _check_sqlite(path: Path) -> None:
+def _check_sqlite(path: Path, *, progress: Optional[Callable[[], int]] = None) -> None:
     try:
         conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
         try:
+            if progress is not None:
+                conn.set_progress_handler(progress, _PROGRESS_STEPS)
             row = conn.execute("PRAGMA integrity_check").fetchone()
         finally:
             conn.close()
