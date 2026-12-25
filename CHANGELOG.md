@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [1.59.12] — 2026-12-24
+
+Owners hear about problems without opening Admin, and a film that can't play here says so.
+
+### Highlights
+
+- **Problems come to you.** When a backup, a saved key, a person waiting to join or an owner password needs attention, owners get an email or a push, at most once a day each. Choose which in Admin → Mail & alerts.
+- **A clear answer when a film can't play.** The player says when a title can't play on this device, instead of asking you to try again.
+
+### Added
+
+- **Red Needs-attention rows come to you.** Backups, saved keys, people waiting days to join and an owner password that didn't apply are sent to owners by email and Apprise, each at most once a day while they stay red. Admin → Mail & alerts has a switch for each, in place of the "Coming soon" row. They're sent only while Projectionist runs; watching for a server that is down is up to you.
+
 ### Fixed
 
 - **A film that can't play in your browser now says so.** Plex can't convert one kind of Dolby Vision. The player used to say "Try again in a moment", which never helped. It now says the title can't play in this browser and that another device may be able to play it.
@@ -18,7 +31,6 @@ Films whose sound needs converting start much sooner, and the daily backup can b
 ### Added
 
 - **Copy the daily backup off the box.** Admin → Overview → Keep it safe has a new Off-box copy row: point it at a folder on another disk or share (mounted into the container), check it, and each daily backup is copied there, read back and checked before it counts. It keeps 14 copies by default. When the last good copy is more than 36 hours old, Needs attention says so. Restore takes these copies like the daily ones. The Unraid rollout script mounts the folder from `PROJECTIONIST_BACKUP_BINDS`.
-- **Red Needs-attention rows come to you.** Backups, saved keys, people waiting days to join and an owner password that didn't apply are sent to owners by email and Apprise, each at most once a day while they stay red. Admin → Mail & alerts has a switch for each, in place of the "Coming soon" row. They're sent only while Projectionist runs; watching for a server that is down is up to you.
 
 ### Changed
 

@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<!-- Unraid Community Applications template — Projectionist 1.59.11 -->
+<!-- Unraid Community Applications template — Projectionist 1.59.12 -->
 <Container version="2">
   <Name>projectionist</Name>
   <Repository>romwil/projectionist:latest</Repository>
@@ -21,6 +21,9 @@
   <CPUset/>
   <Requires>Plex Media Server on your LAN. Optional: Radarr, Sonarr, Tautulli, Fanart.tv, and an LLM API key or Ollama on the Unraid host.</Requires>
   <Changes>
+### 1.59.12
+Owners get an email or push when something in Admin needs attention. A film that can't play on this device now says so.
+
 ### 1.59.11
 Films start sooner when only their sound needs converting, HEVC films most of all. The daily backup can be copied to another disk or share.
 
@@ -48,16 +51,13 @@ Library opens at once; Explore filters cover the whole list; loading line; Live 
 ### 1.59.3
 Live opens with Tuning in, shows the right captions and tunes once per channel change; overnight copies are saved beside the original
 
-### 1.59.2
-Native Play: HD AV1 titles play their original picture, and titles that need Plex start again
-
 Older releases: https://github.com/romwil/projectionist/blob/main/CHANGELOG.md
   </Changes>
   <Description>
 Projectionist is a private movie-and-TV companion for your Plex household: ask for something to watch, browse your library by mood and connection, and keep everyone's picks their own. Connect Plex, Radarr, Sonarr, TMDB, and your preferred LLM provider (cloud API or Ollama).
 
 **Updating (important)**
-- Repository default: `romwil/projectionist:latest` (pin `:1.59` / `:1.59.11` if preferred). During the compatibility window the same digests are also published as `romwil/curatorx:*`.
+- Repository default: `romwil/projectionist:latest` (pin `:1.59` / `:1.59.12` if preferred). During the compatibility window the same digests are also published as `romwil/curatorx:*`.
 - On the Docker page, use **Check for Updates**, then **apply update** (or **Force Update**). Your settings and data under `/config` are kept.
 - Full notes: https://github.com/romwil/projectionist/blob/main/docs/wiki/Unraid.md
 
