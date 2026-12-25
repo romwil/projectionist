@@ -51,9 +51,6 @@ Library opens at once; Explore filters cover the whole list; loading line; Live 
 ### 1.59.3
 Live opens with Tuning in, shows the right captions and tunes once per channel change; overnight copies are saved beside the original
 
-### 1.59.2
-Native Play: HD AV1 titles play their original picture, and titles that need Plex start again
-
 Older releases: https://github.com/romwil/projectionist/blob/main/CHANGELOG.md
   </Changes>
   <Description>
