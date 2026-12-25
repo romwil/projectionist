@@ -118,7 +118,49 @@ class PreparedPlayTests(_Base):
         check = subprocess.run(["ffmpeg", "-v", "error", "-i", str(piece), "-f", "null", "-"], capture_output=True, check=False)
         self.assertEqual((check.returncode, check.stderr), (0, b""))
         self.assertEqual(self.media_get(body, "e1/r1/seg_9999.m4s").status_code, 404)
-        self.assertEqual(self.media_get(body, "e1/r1/prepared.json.x").status_code, 404)
+
+    def test_a_copy_made_again_is_not_played_under_the_old_playlist(self) -> None:
+        import os
+
+        from projectionist.playback.backends.prepared import prepared_segment
+
+        self.play()
+        run = next(self.data_dir.glob("playback/sessions/*/runs/copy-001"))
+        name = next(line for line in (run / "stream.m3u8").read_text().splitlines() if line.endswith(".m4s"))
+        self.assertIsNotNone(prepared_segment(run, name))
+        changed = self.copy.stat().st_mtime_ns + 1_000_000_000
+        os.utime(self.copy, ns=(changed, changed))
+        self.assertIsNone(prepared_segment(run, name))
+
+    def test_a_player_that_starts_over_is_not_sent_to_the_lost_file(self) -> None:
+        body = self.play()
+        self.copy.unlink()
+        self.assertIn("e2/media.m3u8", self.media_get(body, "master.m3u8").text)
+
+    def test_nothing_that_names_a_file_on_the_server_can_be_fetched(self) -> None:
+        body = self.play()
+        runs = next(self.data_dir.glob("playback/sessions/*/runs"))
+        self.assertIn(str(self.copy), (runs / "copy-001.json").read_text())
+        for path in (runs / "copy-001").iterdir():
+            self.assertNotIn(str(self.data_dir).encode(), path.read_bytes(), path.name)
+        for name in ("e1/r1/copy-001.json", "e1/r1/prepared.json", "r1/copy-001.json"):
+            self.assertEqual(self.media_get(body, name).status_code, 404, name)
+
+    def test_asking_for_original_quality_when_the_file_is_gone_moves_on(self) -> None:
+        body = self.play()
+        self.copy.unlink()
+        moved = self.client.post(
+            f"/api/playback/sessions/{body['session_id']}/quality", json={"quality": "original", "offset_ms": 9_000}
+        )
+        self.assertEqual(moved.status_code, 200, moved.text)
+        self.assertEqual((moved.json()["backend"], moved.json()["position_ms"]), ("file", 9_000))
+
+    def test_a_seek_when_the_file_is_gone_moves_on_and_says_why(self) -> None:
+        body = self.play()
+        self.copy.unlink()
+        moved = self.client.post(f"/api/playback/sessions/{body['session_id']}/seek", json={"position_ms": 9_000}).json()
+        self.assertEqual((moved["backend"], moved["position_ms"]), ("file", 9_000))
+        self.assertEqual([s["reason"] for s in moved["swaps"]], ["backend_dead"])
 
     def test_a_language_it_carries_needs_no_other_source(self) -> None:
         body = self.play()

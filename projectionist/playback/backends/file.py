@@ -16,6 +16,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+from projectionist.engine import beside_copies
 from projectionist.engine.planner import canonical_codec
 from projectionist.engine.profiles import DeviceProfile, transcode_profile_for_quality
 from projectionist.engine.quality import ORIGINAL_QUALITY, quality_step_by_id
@@ -225,9 +226,11 @@ class CopyBackend(FileBackend):
         spawner: Optional[Spawner] = None,
         anchor_probe: Optional[AnchorProbe] = None,
         clock: Any = None,
+        holder: str = "",
     ) -> None:
         if plan not in {"direct", "remux"}:
             raise ValueError("a copy only direct-plays or remuxes")
+        self.holder = str(holder or "")
         super().__init__(
             copy_asset,
             profile,
@@ -260,7 +263,15 @@ class CopyBackend(FileBackend):
     def start(self, at_ms: int) -> BackendStart:
         if self._refused:
             raise TrackNotHere("this copy carries one audio track")
-        return super().start(at_ms)
+        started = super().start(at_ms)
+        if self.holder:
+            beside_copies.hold(self.holder, self.asset.rating_key)
+        return started
+
+    def stop(self) -> None:
+        super().stop()
+        if self.holder:
+            beside_copies.release(self.holder)
 
     def set_quality(self, step: str):
         # A copy is already the cheap tier. A lower quality is the next step's job.

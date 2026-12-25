@@ -24,14 +24,14 @@ The planned tier is the session `plan` for the profile this Chrome sent.
 | H.264 + TrueHD | `audio` |
 | H.264 + DTS 5.1 | `audio` |
 | H.264 + E-AC-3 | `remux` when this Chrome reports E-AC-3, otherwise `audio` |
-| MKV H.264/AAC with a prepared copy | `direct`, from the copy |
+| MKV H.264/AAC with a prepared copy | `remux`: without Native Play the original still plays |
 | MPEG-2 | `source-transcode` from the fixture source (`playable` false) |
 
 The H.264/AAC MP4 play in Chrome also asserts: a first frame within 10 seconds, the playhead past 30 seconds, and a seek near the end that keeps playing. No library playback start runs during that play.
 
 The FLAC clip's SRT cue is the sentence `FIXTURE CUE NORTH WINDOW`, from half a second to eight seconds. The test asserts that cue is showing on the video's text track. The title language is Japanese and the cached caption is English, so the engine selects that track.
 
-The prepared clip is the 66-minute timecode clip with a ready copy beside it, made by `scripts/prepare-playback-fixture.py` before the server starts. On a Native Play session it must start within a second and skip within half a second (six and three on GitHub's runners), land on the right picture by the frame number in it, and run no process.
+The prepared clip is the 66-minute timecode clip with a ready copy beside it, made by `scripts/prepare-playback-fixture.py` before the server starts. On a Native Play session it must start within a second and skip within half a second (six and three on GitHub's runners), land on the right picture by the frame number in it, and run no process. When its file is deleted in the middle, the film goes on from the original at the same spot.
 
 TrueHD is requested as 7.1. ffmpeg's TrueHD encoder only writes layouts through 5.1(side). When 7.1 is refused, the file is 6-channel TrueHD and `catalog.json` says so. DTS is 6 channels; ffprobe often labels that layout `5.1(side)`. Neither difference changes the tier: those codecs are not in the browser profile, so the plan is `audio`.
 

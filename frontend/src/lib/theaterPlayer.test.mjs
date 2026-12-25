@@ -164,13 +164,14 @@ test("playerStartPositionSec pins engine offsets and Plex 0:00 starts, leaving P
   assert.equal(playerStartPositionSec(undefined), undefined);
 });
 
-test("newStreamOffsetMs goes to the target only when the new stream begins well before it", () => {
+test("newStreamOffsetMs goes to the target unless the new stream was made for it", () => {
   // Made for the target: play from its keyframe.
   assert.equal(newStreamOffsetMs({ startOffsetMs: 2_400_000, targetMs: 2_403_500 }), 0);
   assert.equal(newStreamOffsetMs({ startOffsetMs: 2_400_000, targetMs: 2_403_500, exact: true }), 2_403_500);
   // A prepared file holds the whole film.
   assert.equal(newStreamOffsetMs({ startOffsetMs: 0, targetMs: 2_403_500 }), 2_403_500);
-  assert.equal(newStreamOffsetMs({ startOffsetMs: 0, targetMs: 4_000 }), 0);
+  assert.equal(newStreamOffsetMs({ startOffsetMs: 0, targetMs: 4_000 }), 4_000);
+  assert.equal(newStreamOffsetMs({ startOffsetMs: 0, targetMs: 0 }), 0);
   assert.equal(newStreamOffsetMs({ startOffsetMs: null, targetMs: undefined }), 0);
 });
 

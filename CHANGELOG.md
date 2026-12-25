@@ -16,6 +16,7 @@
 ### Fixed
 
 - **A copy that is playing is no longer deleted or replaced** to make room, or because the original changed. It goes when the play ends.
+- **A prepared film whose file disappears in the middle goes on** from the original at the same spot.
 - **Choosing a sound track that an older copy doesn't have now changes the sound.** It was ignored.
 
 ## [1.59.12] — 2026-12-24

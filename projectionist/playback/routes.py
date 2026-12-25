@@ -185,7 +185,9 @@ class NativePlayService:
         if not ffmpeg:
             raise FileNotFoundError("ffmpeg is not available")
         if step.kind == "copy":
-            return CopyBackend(context.ready_copy, context.profile, workdir=workdir, ffmpeg=ffmpeg, plan=step.plan)
+            return CopyBackend(
+                context.ready_copy, context.profile, workdir=workdir, ffmpeg=ffmpeg, plan=step.plan, holder=session.id
+            )
         return FileBackend(context.asset, context.profile, step.plan, ffmpeg=ffmpeg, workdir=workdir)
 
     def context(self, session: PlaybackSession) -> _Context:
@@ -896,6 +898,7 @@ class NativePlayService:
         from projectionist.engine.quality import quality_step_by_id
 
         context = self.context(session)
+        self._watch(session)  # a player that starts over must not be sent to a dead stream
         step = session.step
         run = session.current_run()
         probe = getattr(context.asset, "probe", None)
@@ -938,6 +941,16 @@ class NativePlayService:
         self.store.save(session)
         return compose_master(session, renditions)
 
+    def _watch(self, session: PlaybackSession) -> None:
+        """Move on from a dead or stalled backend. A new epoch needs its own subtitles."""
+        epoch = session.epoch
+        try:
+            self.runtime.watch_backend(session)
+        except (EndOfChain, SessionEnded) as error:
+            raise HTTPException(status_code=error.status_code, detail=error.message) from error
+        if session.epoch != epoch:
+            self._write_captions(session)
+
     def _media_playlist(self, session: PlaybackSession, epoch: int) -> str:
         replaced = HTTPException(status_code=404, detail="This playlist was replaced by a seek.")
         if epoch != session.epoch:
@@ -945,10 +958,7 @@ class NativePlayService:
             raise replaced
         deadline = time.monotonic() + self.first_segment_wait_s
         while True:
-            try:
-                self.runtime.watch_backend(session)
-            except (EndOfChain, SessionEnded) as error:
-                raise HTTPException(status_code=error.status_code, detail=error.message) from error
+            self._watch(session)
             if epoch != session.epoch:
                 raise replaced
             text = compose_media(session)

@@ -1271,6 +1271,7 @@ export default function LibraryPlayer({
   ]);
 
   const nativeFailingRef = useRef(false);
+  const copyGoneAtRef = useRef(0);
 
   // The next look measures quiet time from here, not from before the reload.
   const restartEngineClock = useCallback((ready: boolean) => {
@@ -2399,19 +2400,31 @@ export default function LibraryPlayer({
   failSeekRef.current = failSeek;
 
   nativeHlsErrorRef.current = (data: any) => {
-    if (!data?.fatal) return false;
     const current = sessionRef.current;
     if (!current?.native || !current.session_id) return false;
-    const details = String(data.details || "");
+    const details = String(data?.details || "");
+    // A ready copy has every segment from the start, and its playlist is never asked for
+    // again: a missing one means the file has gone, and only the player can notice.
+    const gone = current.backend === "copy" && details === "fragLoadError" && Number(data.response?.code) === 404;
+    if (!data?.fatal && !gone) return false;
     // Fetch errors are the player's to retry (TheaterPlayer restarts loading) and the
     // server's watchdog fails over a dead backend. Media this browser can't decode,
     // or a playlist or segment it can't parse, won't get better on retry: the
     // session moves to its next step at the playhead and the player reloads.
     const unplayable = String(data.type || "") === "mediaError" || /Parsing/i.test(details);
-    if (!unplayable) return false;
+    if (!unplayable && !gone) return false;
     if (nativeFailingRef.current) return true;
     nativeFailingRef.current = true;
     const at = Math.max(0, Math.round(displayedPlayheadMs()));
+    if (gone && Date.now() - copyGoneAtRef.current > 15_000) {
+      // Start again here: from the copy if it is back or was moved, else from the original.
+      copyGoneAtRef.current = Date.now();
+      beginSeekPictureHold();
+      void applySeekRestartNow(at, { exact: true }).finally(() => {
+        nativeFailingRef.current = false;
+      });
+      return true;
+    }
     const reason = details || String(data.type || "media_error");
     beginSeekPictureHold();
     void applySeekRestartNow(at, {

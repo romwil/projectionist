@@ -352,6 +352,39 @@ class CopyBackendAudioTests(_Base):
         backend = CopyBackend(asset, profile, workdir=self.data_dir / "runs", ffmpeg="ffmpeg", plan="direct")
         with self.assertRaises(ValueError):
             backend.configure(audio_id="5")
+        # Unlike before, a change in the middle isn't ignored either.
+        backend.set_audio("5")
+        with self.assertRaises(ValueError):
+            backend.start(0)
+        self.assertFalse(beside_copies._held("200002"))
+
+    def test_an_older_copy_is_kept_while_it_plays_too(self) -> None:
+        from projectionist.engine.profiles import named_profile
+        from projectionist.playback.backends.file import CopyBackend
+
+        self.make()
+        asset = beside_copies.ready_asset(self.data_dir, "200002")
+        del asset.identity["prepared"]
+        process = SimpleNamespace(pid=1, poll=lambda: 0, terminate=lambda: None, kill=lambda: None, wait=lambda timeout=None: 0)
+        backend = CopyBackend(
+            asset, named_profile("chrome"), workdir=self.data_dir / "runs", ffmpeg="ffmpeg", plan="direct",
+            holder="play-1", spawner=lambda argv, cwd: process,
+        )
+        backend.start(0)
+        beside_copies.remove(self.data_dir, "200002")
+        self.assertTrue(any(self.show.glob("*.projectionist")))
+        backend.stop()
+        beside_copies.remove(self.data_dir, "200002")
+        self.assertFalse(any(self.show.glob("*.projectionist")))
+
+    def test_an_older_copy_accepts_its_own_track(self) -> None:
+        from projectionist.engine.profiles import named_profile
+        from projectionist.playback.backends.file import CopyBackend
+
+        self.make()
+        asset = beside_copies.ready_asset(self.data_dir, "200002")
+        del asset.identity["prepared"]
+        backend = CopyBackend(asset, named_profile("chrome"), workdir=self.data_dir / "runs", ffmpeg="ffmpeg", plan="direct")
         backend.configure(audio_id="1")
 
 

@@ -310,8 +310,8 @@ const NEW_STREAM_LEAD_MS = 15_000;
 /**
  * The `view_offset_ms` for a stream the server just started around `targetMs`.
  * One made for that spot plays from its own beginning (0 here), unless the viewer
- * didn't move (`exact`). One that holds the whole film begins at 0:00, so the
- * player has to go to the target itself.
+ * didn't move (`exact`). One that begins at 0:00 may hold the whole film, so the
+ * player has to go to the target itself, however near the start that is.
  */
 export function newStreamOffsetMs({
   startOffsetMs = 0,
@@ -320,7 +320,7 @@ export function newStreamOffsetMs({
 }: { startOffsetMs?: unknown; targetMs?: unknown; exact?: boolean } = {}): number {
   const target = Math.max(0, Number(targetMs) || 0);
   const start = Math.max(0, Number(startOffsetMs) || 0);
-  return exact || target - start > NEW_STREAM_LEAD_MS ? target : 0;
+  return exact || start === 0 || target - start > NEW_STREAM_LEAD_MS ? target : 0;
 }
 
 export function theaterHlsConfig({

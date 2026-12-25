@@ -1,8 +1,10 @@
 """A prepared file played as it is: a playlist from its index, and no ffmpeg.
 
-The run folder holds the whole film's playlist, the header for the chosen
-language, and a note saying which file they are for. The note is enough to serve
-every segment, so a player goes on fetching across a restart of the app.
+The run folder holds the whole film's playlist and the header for the chosen
+language. A note beside the folder says which file they are for. It is enough to
+serve every segment, so a player goes on fetching across a restart of the app.
+It names files on the server, and everything in the folder can be fetched, so it
+stays outside.
 """
 
 from __future__ import annotations
@@ -26,13 +28,17 @@ from projectionist.playback.backends.base import (
     safe_child,
 )
 
-NOTE_NAME = "prepared.json"
-
 
 class TrackNotHere(ValueError):
     """The prepared file doesn't carry the asked language. The original does."""
 
     reason = "audio_unavailable"
+
+
+class PreparedFileGone(ValueError):
+    """The file or its index went away. The original may still be there."""
+
+    reason = "backend_dead"
 
 
 def prepared_choice(asset: Any) -> Optional[dict[str, Any]]:
@@ -64,10 +70,23 @@ def load_index(index: Path, file: Path) -> Optional[PreparedIndex]:
         return None
 
 
+def _made(file: Path) -> list[int]:
+    """Tells this copy from one made again at the same place."""
+    stat = Path(file).stat()
+    return [stat.st_size, stat.st_mtime_ns]
+
+
+def _note_path(directory: Path) -> Path:
+    return Path(directory).with_suffix(".json")
+
+
 def _read_note(directory: Path) -> Optional[tuple[PreparedIndex, int]]:
     try:
-        note = json.loads((Path(directory) / NOTE_NAME).read_text(encoding="utf-8"))
-        index = load_index(Path(note["index"]), Path(note["file"]))
+        note = json.loads(_note_path(directory).read_text(encoding="utf-8"))
+        file = Path(note["file"])
+        if note["made"] != _made(file):
+            return None  # the playlist and header the player holds are for another copy
+        index = load_index(Path(note["index"]), file)
         return (index, int(note["audio"])) if index is not None else None
     except (OSError, ValueError, KeyError, TypeError):
         return None
@@ -120,8 +139,11 @@ class PreparedBackend:
         audio = audio_number(self.asset, self.audio_id)
         index = load_index(self.index, self.file)
         if index is None:
-            raise FileNotFoundError("the prepared file is gone")
-        header = index.init(audio)
+            raise PreparedFileGone("the prepared file is gone")
+        try:
+            header, made = index.init(audio), _made(self.file)
+        except OSError as error:
+            raise PreparedFileGone("the prepared file can't be read") from error
         self.workdir.mkdir(parents=True, exist_ok=True)
         number = 1
         while True:
@@ -132,8 +154,9 @@ class PreparedBackend:
             except FileExistsError:
                 number += 1
         (directory / INIT_NAME).write_bytes(header)
-        (directory / NOTE_NAME).write_text(
-            json.dumps({"index": str(self.index), "file": str(self.file), "audio": audio}), encoding="utf-8"
+        _note_path(directory).write_text(
+            json.dumps({"index": str(self.index), "file": str(self.file), "made": made, "audio": audio}),
+            encoding="utf-8",
         )
         (directory / PLAYLIST_NAME).write_text(index.playlist(), encoding="utf-8")
         self._use(directory)
