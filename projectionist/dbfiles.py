@@ -63,18 +63,41 @@ def open_existing_database(
 def is_usable_sqlite(path: Path) -> bool:
     """True when ``path`` is a file with a SQLite header.
 
-    Does not open the database, so a missing path stays missing. A 0-byte
-    file, a directory, and any other contents are not usable.
+    A missing path stays missing. A 0-byte file, a directory, and any other
+    contents are not usable.
+
+    SQLite looks first, because closing a plain ``open()`` of a file drops every
+    POSIX lock this process has on it, SQLite's too. The next other process to
+    close the database then believes it is the last user and deletes the WAL under
+    us, and what we write after that is lost. SQLite's own open knows about its
+    other connections, and ``immutable`` touches no WAL files.
     """
     if not path.is_file():
         return False
     try:
         if path.stat().st_size < SQLITE_HEADER_BYTES:
             return False
+        if _opens_as_sqlite(path):
+            return True
+        # Nothing can be using a file SQLite can't open, so there is no lock to lose. A
+        # damaged database still has its header, and must not be passed over for a new one.
         with path.open("rb") as handle:
             return handle.read(len(SQLITE_MAGIC)) == SQLITE_MAGIC
     except OSError:
         return False
+
+
+def _opens_as_sqlite(path: Path) -> bool:
+    quoted = quote(path.resolve().as_posix(), safe="/")
+    try:
+        conn = sqlite3.connect(f"file:{quoted}?mode=ro&immutable=1", uri=True)
+        try:
+            conn.execute("PRAGMA schema_version").fetchone()
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return False
+    return True
 
 
 def resolve_database_path(data_dir: Path) -> Path:
