@@ -21,6 +21,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Optional, Sequence
@@ -692,7 +693,8 @@ def _write_manifest(
     }
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".json.tmp")
+        # Its own name: a copy being made and the caption job can finish the same title together.
+        tmp = path.with_suffix(f".{uuid.uuid4().hex}.tmp")
         tmp.write_text(json.dumps(payload), encoding="utf-8")
         tmp.replace(path)
     except OSError:
@@ -706,7 +708,7 @@ def _write_vtt(data_dir: Path, rating_key: str, index: int, webvtt: str) -> bool
     path = folder / f"s{int(index)}.vtt"
     try:
         folder.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".vtt.tmp")
+        tmp = path.with_suffix(f".{uuid.uuid4().hex}.tmp")
         tmp.write_text(webvtt, encoding="utf-8")
         tmp.replace(path)
     except OSError:

@@ -368,6 +368,35 @@ class PreparedCopyTests(_Base):
         )
         self.assertEqual((made, why()), ("made", ""))
 
+    def test_subtitles_prepared_before_the_copy_stay_prepared(self) -> None:
+        from projectionist.engine import caption_prep
+
+        subtitles = [
+            MediaStream(index=number, codec_type="subtitle", codec="subrip", language=language, subtitle_kind="text")
+            for number, language in ((2, "eng"), (3, "fra"))
+        ]
+        probe = ProbeResult("mkv", "matroska", 60, 0, 1000, [*_probe().streams[:2], *subtitles])
+        asset = MediaAsset(rating_key="200002", local_path=str(self.source), readable=True, probe=probe)
+        text = "WEBVTT\n\n00:01.000 --> 00:02.000\nA line\n"
+
+        def only_english(_source: Path, index: int, dest: Path) -> None:
+            if index == 2:
+                dest.write_text(text, encoding="utf-8")
+
+        caption_prep.extract_text_captions(asset, data_dir=self.data_dir, extractor=only_english)
+
+        def runner(command: list[str], destination: Path) -> str:
+            for word in command:
+                if word.endswith(".vtt"):
+                    Path(word).write_text(text, encoding="utf-8")
+            return self.runner(command, destination)
+
+        beside_copies.make_copy(
+            self.data_dir, "200002", self.source, probe, plan="audio", budget_bytes=10_000, runner=runner
+        )
+        found = caption_prep.prepared_tracks(asset, data_dir=self.data_dir)
+        self.assertEqual([track.language for track in found], ["en", "fr"])
+
     def test_a_subtitle_that_fails_does_not_cost_the_copy(self) -> None:
         def runner(command: list[str], destination: Path) -> str:
             if "webvtt" in command:

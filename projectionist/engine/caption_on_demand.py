@@ -161,6 +161,10 @@ class SubtitlesOnTheWay:
             extract_text_captions(self._asset, data_dir=self._data_dir, extractor=self._from_kept)
 
     def _from_kept(self, source: Path, index: int, dest: Path) -> None:
+        for track in prepared_tracks(self._asset, data_dir=self._data_dir):
+            if track.index == index:  # prepared before this copy, so it wasn't read again
+                dest.write_text(track.webvtt, encoding="utf-8")
+                return
         folder, fingerprint = _prepared_dir(self._data_dir, self._asset.rating_key), _fingerprint(source)
         if folder is not None and fingerprint is not None:
             kept = _kept_name(folder, index, fingerprint)
