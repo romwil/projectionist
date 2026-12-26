@@ -3379,22 +3379,6 @@ export async function downloadLibraryItemSubtitles(
   });
 }
 
-export async function searchLibraryItemSubtitles(
-  ratingKey: string,
-): Promise<import("./types").SubtitleSearchResponse> {
-  return api(`/library/items/${encodeURIComponent(ratingKey)}/subtitles/search`);
-}
-
-export async function chooseLibraryItemSubtitle(
-  ratingKey: string,
-  resultId: string,
-): Promise<import("./types").SubtitleChoiceResponse> {
-  return api(`/library/items/${encodeURIComponent(ratingKey)}/subtitles/choose`, {
-    method: "POST",
-    body: JSON.stringify({ result_id: resultId }),
-  });
-}
-
 export async function postLiveChannelsContinuityRepair(body: JsonObject = {}) {
   return api("/admin/live-channels/continuity/repair", {
     method: "POST",

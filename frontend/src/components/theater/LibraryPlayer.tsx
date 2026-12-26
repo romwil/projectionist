@@ -2,9 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
-  chooseLibraryItemSubtitle,
   downloadLibraryItemSubtitles,
-  searchLibraryItemSubtitles,
   fetchNextPreroll,
   getLibraryItemSubtitles,
   getFeatures,
@@ -147,6 +145,7 @@ import { useAuthGate } from "../UserMenu";
 import { useTrickplay } from "./useTrickplay";
 import ReportMediaIssueModal from "../ReportMediaIssueModal";
 import { normalizePlaybackPrefs } from "../../api/playbackPrefs";
+import { chooseLibraryItemSubtitle, searchLibraryItemSubtitles } from "../../api/subtitleSearch";
 import type { PlaybackPrefs, SubtitleSearchResult } from "../../api/types";
 import { loadAuthSnapshot, peekAuthSnapshot } from "../../lib/authGate.js";
 import { isEditableShortcutTarget } from "../../lib/shortcutsKeymap";
