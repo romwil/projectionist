@@ -3,15 +3,19 @@
 A household box that is already encoding should hand the next transcode to
 Plex rather than start a second ffmpeg that starves the first. Direct play,
 remux, and audio-only copies do not take a slot.
+
+A slot counts only while its ffmpeg runs. A film that is paused for the night
+after its conversion finished must not keep the next one waiting.
 """
 
 from __future__ import annotations
 
 import os
 import threading
+from typing import Callable
 
 _LOCK = threading.Lock()
-_HELD = 0
+_HOLDERS: dict[object, Callable[[], bool]] = {}
 
 
 def encode_limit() -> int:
@@ -20,29 +24,37 @@ def encode_limit() -> int:
     return 1 if cores <= 4 else 2
 
 
+def _drop_finished() -> None:
+    for holder, running in list(_HOLDERS.items()):
+        if not running():
+            _HOLDERS.pop(holder, None)
+
+
 def held_encodes() -> int:
     with _LOCK:
-        return _HELD
+        _drop_finished()
+        return len(_HOLDERS)
 
 
-def acquire_encode_slot() -> None:
-    """Take a slot or raise so the session can move to the next step."""
-    global _HELD
+def acquire_encode_slot(holder: object, running: Callable[[], bool]) -> None:
+    """Take a slot for ``holder`` or raise so the session can move to the next step.
+
+    ``running`` says whether the holder's encoder is still at work. It must
+    answer True from the moment the slot is taken.
+    """
     with _LOCK:
-        if _HELD >= encode_limit():
+        _drop_finished()
+        if holder not in _HOLDERS and len(_HOLDERS) >= encode_limit():
             raise RuntimeError("the household is already converting as many films as this box allows")
-        _HELD += 1
+        _HOLDERS[holder] = running
 
 
-def release_encode_slot() -> None:
-    global _HELD
+def release_encode_slot(holder: object) -> None:
     with _LOCK:
-        if _HELD > 0:
-            _HELD -= 1
+        _HOLDERS.pop(holder, None)
 
 
 def reset_encode_slots() -> None:
     """Tests start from an empty count."""
-    global _HELD
     with _LOCK:
-        _HELD = 0
+        _HOLDERS.clear()

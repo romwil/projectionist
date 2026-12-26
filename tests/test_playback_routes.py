@@ -584,6 +584,19 @@ class SwitchOnTests(_Base):
         self.assertEqual(got.status_code, 200, got.text)
         self.assertEqual(got.content, b"seg")
 
+    def test_a_segment_still_being_written_is_not_sent(self) -> None:
+        from projectionist.playback.session import read_run_playlist
+
+        service = self.install_service()
+        service.segment_wait_s = 0.2
+        body = self.open_native().json()
+        self.made[-1].produce(4.0, 1, files=False)
+        run = service.store.load(body["session_id"]).current_run()
+        self.assertNotIn("seg_0007.m4s", read_run_playlist(run) or "")
+        half_written = run.path() / "seg_0007.m4s"
+        half_written.write_bytes(b"ha")
+        self.assertFalse(service._wait_for_segment(run, half_written))
+
     def test_shim_start_returns_a_native_session(self) -> None:
         self.install_service()
         with patch("projectionist.web.playback_routes.start_playback") as plex_start:

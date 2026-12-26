@@ -1090,18 +1090,6 @@ html:has([data-theater-mode="true"]) #root {
   justify-content: center;
 }
 
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-
 @media (max-width: 720px) {
   .theater-osd-play-label {
     /* Keep the primary control glyph-first on narrow widths; aria-label stays. */

@@ -38,6 +38,7 @@ def register(scheduler: IdleScheduler) -> None:
         TaskDefinition(
             name="owner_alerts",
             run_interval_seconds=INTERVAL_SECONDS,
+            while_busy=True,
             enabled=True,
             off_loop=True,
             run_fn=make_run(scheduler),

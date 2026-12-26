@@ -923,16 +923,12 @@ class NativePlayService:
                         backend.segment(parts[1])  # counts the miss toward health
                     except (FileNotFoundError, ValueError):
                         pass
-                    if self._wait_for_segment(target):
-                        self.runtime.touch(session)
-                        headers = {"Cache-Control": "private, max-age=3600, immutable"}
-                        return FileResponse(
-                            target,
-                            media_type="video/iso.segment" if target.suffix == ".m4s" else content_type_for(target.name),
-                            headers=headers,
-                        )
-                self.runtime.touch(session)
-                raise HTTPException(status_code=404, detail="Stream segment is not ready.")
+                    ready = self._wait_for_segment(run, target)
+                else:
+                    ready = False
+                if not ready:
+                    self.runtime.touch(session)
+                    raise HTTPException(status_code=404, detail="Stream segment is not ready.")
             self.runtime.touch(session)
             headers = {"Cache-Control": "private, max-age=3600, immutable"}
             if target.name == "init.mp4":
@@ -1005,14 +1001,25 @@ class NativePlayService:
         if session.epoch != epoch:
             self._write_captions(session)
 
-    def _wait_for_segment(self, target: Path) -> bool:
-        """True when ``target`` appears before the segment wait runs out."""
+    def _wait_for_segment(self, run: Any, target: Path) -> bool:
+        """True when ``target`` is finished before the segment wait runs out.
+
+        The packer opens a segment's file before it has written all of it, and
+        lists the segment once it is complete. Only a listed one may be sent.
+        """
+
+        def finished() -> bool:
+            if not target.is_file():
+                return False
+            playlist = read_run_playlist(run) or ""
+            return target.name in playlist
+
         deadline = time.monotonic() + max(0.0, float(self.segment_wait_s))
-        while time.monotonic() < deadline:
-            if target.is_file():
-                return True
+        while not finished():
+            if time.monotonic() >= deadline or not target.parent.is_dir():
+                return False
             time.sleep(0.05)
-        return target.is_file()
+        return True
 
     def _media_playlist(self, session: PlaybackSession, epoch: int) -> str:
         replaced = HTTPException(status_code=404, detail="This playlist was replaced by a seek.")

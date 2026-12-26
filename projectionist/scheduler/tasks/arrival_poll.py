@@ -71,6 +71,7 @@ def register(scheduler: IdleScheduler) -> None:
         TaskDefinition(
             name="arrival_poll",
             run_interval_seconds=interval_seconds,
+            while_busy=True,
             enabled=True,
             off_loop=True,
             run_fn=run,

@@ -2,8 +2,21 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **The server stays quick while people watch and browse.** Heavy background work, such as the library sync and overnight upkeep, now waits while someone is playing or browsing, for up to six hours. New episodes, their notifications and owner alerts don't wait.
+- **A new play updates only the title it belongs to**, instead of rebuilding that person's whole history.
+- **A library sync skips the TMDB lookup for titles that haven't changed.** Shows that may still get episodes are always looked up, and every other title about once a week.
+- **Posters arrive at the size the page shows.** The library artwork address takes an optional `width`.
+- **The first page loads less styling.** The admin and player styles load with those pages.
+- **One film at a time is converted on a server with four cores or fewer, two on a larger one.** The next one goes to Plex. Films that play without conversion are not limited.
+- **A file that can't be read is left alone for six hours**, then for a day after three tries, instead of being tried on every pass.
+- **Leftover playback details are cleared once a day** when there are far more than a large library needs. Subtitles are never cleared.
+- The server's runtime numbers list live and playback requests apart from the rest, how long saves hold the database, and how many workers are busy.
+
 ### Fixed
 
+- **A skip no longer fails when the next piece of the film is a moment late.** The server waits up to eight seconds for it, and never sends a piece that is still being written.
 - **A title you remove no longer comes back from a Radarr or Sonarr import list.** The request to exclude it used a name neither app reads, so they ignored it. Titles removed before this version are not excluded in Radarr or Sonarr; remove them again if a list brings them back.
 
 ## [1.59.13] — 2026-12-26

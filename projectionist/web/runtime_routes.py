@@ -46,7 +46,7 @@ def _note_household_activity() -> None:
 
         scheduler = app_mod._idle_scheduler()
         if scheduler is not None:
-            scheduler.record_activity()
+            scheduler.record_presence()
     except Exception:  # noqa: BLE001 — a missed idle bump must not fail the request
         return
 

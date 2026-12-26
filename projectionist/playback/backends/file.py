@@ -23,6 +23,7 @@ from projectionist.engine.quality import ORIGINAL_QUALITY, quality_step_by_id
 from projectionist.engine.source import MediaAsset
 from projectionist.playback.backends.base import BackendStart, RunBackend, Spawner
 from projectionist.playback.backends.prepared import TrackNotHere
+from projectionist.playback.encode_cap import acquire_encode_slot, release_encode_slot
 
 PLANS = ("direct", "remux", "try", "audio", "transcode")
 # Software transcode output is 1080p H.264 at most (playback tiers doc).
@@ -113,7 +114,7 @@ class FileBackend(RunBackend):
         self.ffmpeg = ffmpeg
         self.audio_codec = audio_codec
         self._anchor_probe = anchor_probe
-        self._encode_held = False
+        self._encode_starting = False
 
     @property
     def source(self) -> Path:
@@ -209,30 +210,29 @@ class FileBackend(RunBackend):
         )
         return _map_audio(argv, self._audio_index())
 
-    def start(self, at_ms: int):
-        from projectionist.playback.encode_cap import acquire_encode_slot, release_encode_slot
-
-        if self._encode_held:
-            release_encode_slot()
-            self._encode_held = False
-        if self.plan == "transcode":
-            acquire_encode_slot()
-            self._encode_held = True
+    def start(self, at_ms: int) -> BackendStart:
+        if self.plan != "transcode":
+            return super().start(at_ms)
+        # The old ffmpeg ends first, so a seek never counts this film twice.
+        self._end_process()
+        self._encode_starting = True
         try:
+            acquire_encode_slot(self, self._is_encoding)
             return super().start(at_ms)
         except Exception:
-            if self._encode_held:
-                release_encode_slot()
-                self._encode_held = False
+            release_encode_slot(self)
             raise
+        finally:
+            self._encode_starting = False
 
     def stop(self) -> None:
-        from projectionist.playback.encode_cap import release_encode_slot
+        try:
+            super().stop()
+        finally:
+            release_encode_slot(self)
 
-        super().stop()
-        if self._encode_held:
-            release_encode_slot()
-            self._encode_held = False
+    def _is_encoding(self) -> bool:
+        return self._encode_starting or bool(self.pids())
 
 
 class CopyBackend(FileBackend):

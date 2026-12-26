@@ -613,6 +613,55 @@ class WatchCorrelationTests(unittest.TestCase):
             sessions = conn.execute("SELECT COUNT(*) AS n FROM watch_sessions").fetchone()
         self.assertEqual(int(sessions["n"]), 0)
 
+    def test_rebuilding_one_title_matches_a_full_rebuild(self) -> None:
+        """Events arriving in any order must leave the same history as a full rebuild."""
+        import random
+
+        hour = 60 * 60 * 1000
+
+        def ledger() -> tuple[list[tuple], list[tuple], list[tuple]]:
+            with self.db.connect() as conn:
+                return tuple(  # type: ignore[return-value]
+                    [tuple(row) for row in conn.execute(sql).fetchall()]
+                    for sql in (
+                        "SELECT id, user_id, rating_key, started_at_ms, ended_at_ms, event_count"
+                        " FROM watch_sessions ORDER BY id",
+                        "SELECT id, session_id, completed_at_ms, confidence FROM watch_completions ORDER BY id",
+                        "SELECT session_id, event_id, ordinal FROM watch_session_events"
+                        " ORDER BY session_id, ordinal",
+                    )
+                )
+
+        for seed in range(25):
+            rng = random.Random(seed)
+            title = f"movie-{seed}"
+            events = []
+            at = 1_700_000_000_000
+            for number in range(rng.randint(4, 14)):
+                at += rng.choice([30_000, 10 * 60_000, 45 * 60_000, 2 * hour, 5 * hour, 7 * hour])
+                kind = rng.choice(["session_progress", "session_progress", "history_played", "plex_scrobble"])
+                progress = None if kind != "session_progress" else rng.randint(0, 6_000_000)
+                events.append(
+                    self._event(
+                        f"{seed}-{number}",
+                        at=at,
+                        progress=progress,
+                        kind=kind,
+                        title=title,
+                        user_key=rng.choice(["4242", "4242", "unmapped"]),
+                        client=rng.choice(["living-room", "phone"]),
+                    )
+                )
+            if seed % 2:
+                rng.shuffle(events)
+            while events:
+                size = rng.randint(1, 3)
+                ingest_watch_events(self.db, events[:size])
+                events = events[size:]
+            stepwise = ledger()
+            rebuild_watch_derivations(self.db)
+            self.assertEqual(stepwise, ledger(), f"seed {seed}")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -708,16 +708,17 @@ def _incremental_window(
     sql += " ORDER BY started_at_ms ASC, id ASC"
     sessions = list(conn.execute(sql, tuple(params)).fetchall())
     rebuild_from = int(earliest_ms)
-    prior_session_id: Optional[str] = None
+    prior_session_ids: List[str] = []
     for session in sessions:
         ended = int(session["ended_at_ms"] or session["started_at_ms"])
         if ended < int(earliest_ms) - SESSION_GAP_MS:
-            prior_session_id = str(session["id"])
+            prior_session_ids.append(str(session["id"]))
             continue
         rebuild_from = min(int(earliest_ms), int(session["started_at_ms"]))
         break
     prior_completion = None
-    if prior_session_id:
+    # The last sitting may have ended early; the completion that counts is the latest one before it.
+    for prior_session_id in reversed(prior_session_ids):
         row = conn.execute(
             """
             SELECT completed_at_ms, s.duration_ms
@@ -732,6 +733,7 @@ def _incremental_window(
                 "completed_at_ms": int(row["completed_at_ms"]),
                 "duration_ms": row["duration_ms"],
             }
+            break
     return rebuild_from, prior_completion
 
 

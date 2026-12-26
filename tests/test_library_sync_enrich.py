@@ -16,6 +16,8 @@ from projectionist.library.sync import (
     DEFAULT_LIBRARY_ENRICH_WORKERS,
     DEFAULT_LIBRARY_UPSERT_BATCH_SIZE,
     _enrich_plex_item,
+    _enrichment_still_fresh,
+    _refresh_turn,
     _resolve_enrich_workers,
     sync_library,
 )
@@ -84,13 +86,41 @@ class EnrichPlexItemTests(unittest.TestCase):
         def boom(*_args, **_kwargs):
             raise AssertionError("TMDB should not run for an unchanged title")
 
-        with patch("projectionist.library.sync._row_from_plex_item", side_effect=boom):
+        with (
+            patch("projectionist.library.sync._refresh_turn", return_value=False),
+            patch("projectionist.library.sync._row_from_plex_item", side_effect=boom),
+        ):
             outcome = _enrich_plex_item(
                 item, PlexClient("http://plex", "t"), None, None, set(), set(), stored
             )
         self.assertEqual(outcome.status, "ok")
         self.assertEqual(outcome.row["title"], "Same Film")
         self.assertEqual(outcome.row["release_date"], "2020-01-01")
+
+    def test_every_title_is_looked_up_again_once_a_week(self) -> None:
+        turns = {key: [day for day in range(7) if _refresh_turn(key, day)] for key in map(str, range(700))}
+        self.assertTrue(all(len(days) == 1 for days in turns.values()))
+        per_day = [sum(days == [day] for days in turns.values()) for day in range(7)]
+        self.assertGreater(min(per_day), 50)
+
+    def test_a_show_that_may_return_is_always_looked_up(self) -> None:
+        item = _movie("show-1", "A Show", tmdb_id="9")
+        item.media_type = "show"
+        stored = {
+            "title": "A Show",
+            "year": 2020,
+            "summary": "",
+            "tmdb_id": 9,
+            "added_at": None,
+            "file_size": 0,
+            "first_air_date": "2020-01-01",
+        }
+        day = next(day for day in range(7) if not _refresh_turn("show-1", day))
+        for status, fresh in (("Returning Series", False), ("", False), ("Ended", True)):
+            with self.subTest(status=status):
+                self.assertIs(
+                    _enrichment_still_fresh(item, {**stored, "status": status}, today=day), fresh
+                )
 
     def test_returns_error_without_raising(self) -> None:
         item = _movie("rk-boom", "Boom")

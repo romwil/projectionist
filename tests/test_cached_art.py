@@ -534,6 +534,33 @@ class ArtWidthTests(unittest.TestCase):
         self.assertEqual(clamp_art_width(200), 342)
         self.assertEqual(clamp_art_width(0), 0)
 
+    def test_a_title_without_art_is_asked_for_once_across_widths(self) -> None:
+        row = {"title": "Placeholder", "poster_url": "/library/metadata/6/thumb/1"}
+        asked = []
+
+        async def fetch(plan, _settings):
+            asked.append(plan.url)
+            raise ArtUnavailable("none")
+
+        async def _run() -> None:
+            with (
+                tempfile.TemporaryDirectory() as tmp,
+                patch("projectionist.library.cached_art.resolve_art_row", return_value=row),
+                patch("projectionist.library.cached_art.fetch_art", side_effect=fetch),
+                patch("projectionist.youth.apply.title_allowed_for_user", return_value=True),
+            ):
+                for width in (185, 185, 342, 0):
+                    with self.assertRaises(ArtNotFound):
+                        await load_cached_art(
+                            object(), _settings(), media_type="movie", item_id="6", id_type="tmdb",
+                            kind="poster", user=None, data_dir=tmp, width=width,
+                        )
+
+        reset_poster_caches_for_tests()
+        self.addCleanup(reset_poster_caches_for_tests)
+        asyncio.run(_run())
+        self.assertEqual(len(asked), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

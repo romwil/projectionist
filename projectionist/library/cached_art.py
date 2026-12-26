@@ -407,12 +407,12 @@ async def load_cached_art(
         raise ArtUnavailable("no art available")
 
     served_width = clamp_art_width(width)
-    cache_key = f"{id_type}:{media_type}:{item_id}:{art_kind}"
-    if served_width:
-        cache_key = f"{cache_key}:w{served_width}"
+    # A title without art has none at any width, so misses are kept under one key.
+    miss_key = f"{id_type}:{media_type}:{item_id}:{art_kind}"
+    cache_key = f"{miss_key}:w{served_width}" if served_width else miss_key
     cache = get_poster_cache(data_dir, cache_name=ART_CACHE_NAME) if data_dir is not None else None
     if cache is not None:
-        if cache.is_negative(cache_key):
+        if cache.is_negative(miss_key):
             raise ArtNotFound()
         # A picture kept from another address (a rematch, a new poster) is not this
         # title's any more. Episode stills may come from a fallback address, so they aren't compared.
@@ -432,11 +432,12 @@ async def load_cached_art(
             try:
                 body, media, source_url = await _fetch_primary_or_fallback()
             except (ArtBlocked, ArtUnavailable) as exc:
-                cache.remember_miss(f"{id_type}:{media_type}:{item_id}:{art_kind}")
+                cache.remember_miss(miss_key)
                 raise ArtNotFound() from exc
             except ArtUpstream:
                 raise
-            body, media = resize_art(body, media, served_width)
+            if served_width:
+                body, media = await asyncio.to_thread(resize_art, body, media, served_width)
             return cache.put(cache_key, body, media, source=source_url)
 
         stored = await cache.single_flight(cache_key, _load)
@@ -448,5 +449,6 @@ async def load_cached_art(
         raise ArtNotFound() from exc
     from projectionist.theater.poster_cache import content_etag
 
-    body, media = resize_art(body, media, served_width)
+    if served_width:
+        body, media = await asyncio.to_thread(resize_art, body, media, served_width)
     return body, media, content_etag(body)

@@ -48,6 +48,7 @@ def register(scheduler: IdleScheduler) -> None:
         TaskDefinition(
             name=TASK_NAME,
             run_interval_seconds=INTERVAL_SECONDS,
+            while_busy=True,
             enabled=True,
             off_loop=True,
             run_fn=run,

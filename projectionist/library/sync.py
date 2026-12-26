@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import logging
 import time
+import zlib
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Callable, List, Mapping, NamedTuple, Optional, Set
 
@@ -150,9 +151,31 @@ def _stored_text(row: Any, key: str) -> str:
         return ""
 
 
-def _enrichment_still_fresh(item: Any, stored: Any) -> bool:
-    """True when Plex identity is unchanged and TMDB fields are already filled."""
+_FINISHED_SHOWS = frozenset({"ended", "canceled", "cancelled"})
+_REFRESH_EVERY_DAYS = 7
+
+
+def _refresh_turn(rating_key: Any, today: Optional[int] = None) -> bool:
+    """One day in seven per title, spread evenly, so no title keeps old details for good."""
+    day = int(time.time() // 86_400) if today is None else int(today)
+    return zlib.crc32(str(rating_key or "").encode("utf-8")) % _REFRESH_EVERY_DAYS == (
+        day % _REFRESH_EVERY_DAYS
+    )
+
+
+def _enrichment_still_fresh(item: Any, stored: Any, *, today: Optional[int] = None) -> bool:
+    """True when Plex identity is unchanged and TMDB fields are already filled.
+
+    A show that may still get episodes is always looked up again: its status and
+    last air date change while everything Plex says about it stays the same.
+    """
     if stored is None:
+        return False
+    if _refresh_turn(getattr(item, "rating_key", None), today):
+        return False
+    if str(getattr(item, "media_type", "") or "") == "show" and (
+        _stored_text(stored, "status").strip().lower() not in _FINISHED_SHOWS
+    ):
         return False
     if not stored["tmdb_id"]:
         return False

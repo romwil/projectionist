@@ -81,6 +81,8 @@ from projectionist.scheduler.run_outcome import build_run_summary
 logger = logging.getLogger(__name__)
 
 DEFAULT_IDLE_THRESHOLD_MINUTES = 15
+# An open tab or a screen that is always on must not hold heavy tasks back for good.
+MAX_BUSY_DEFER_SECONDS = 6 * 3600
 SCHEDULER_POLL_SECONDS = 30
 SCHEDULER_INITIAL_DELAY_SECONDS = 60
 DEFAULT_TASK_TIMEOUT_SECONDS = 300  # 5 minutes
@@ -115,6 +117,9 @@ class TaskDefinition:
     # the configured interval) so backlogs drain at a paced rate on any library
     # size. ``None`` keeps strict one-batch-per-interval (e.g. paid LLM calls).
     catchup_gap_seconds: Optional[int] = None
+    # Short tasks people wait on (new episodes, owner alerts) keep running while
+    # someone is watching or browsing. Only a chat holds them back.
+    while_busy: bool = False
 
 
 # QuarantineInfo lives in projectionist.circuit_breaker (shared with connector HTTP).
@@ -163,7 +168,9 @@ class IdleScheduler:
     """Runs registered background tasks during idle periods.
 
     Idle is defined as "no household request in the last *idle_threshold_minutes*
-    minutes." Chat, playback, Live, and browsing all count. When idle, tasks
+    minutes." Chat, playback, Live, and browsing all count, but playback and
+    browsing hold tasks back for at most ``MAX_BUSY_DEFER_SECONDS``, and never
+    hold back a ``while_busy`` task. When idle, tasks
     are executed sequentially in staleness order (most overdue first). Each
     task receives a *should_stop* callback that returns ``True`` when someone
     is using the app or the process is shutting down, allowing cooperative
@@ -184,6 +191,8 @@ class IdleScheduler:
         self._data_dir = data_dir
         self._idle_threshold = idle_threshold_minutes * 60
         self._last_activity: float = time.time()
+        self._last_presence: float = 0.0
+        self._present_since: float = 0.0
         self._definitions: Dict[str, TaskDefinition] = {}
         self._quarantine: Dict[str, QuarantineInfo] = {}
         self._shutdown = False
@@ -214,11 +223,29 @@ class IdleScheduler:
         self._upsert_task_state(defn)
 
     def record_activity(self) -> None:
-        """Called on chat, playback, Live, and browse requests to reset the idle timer."""
+        """Called on every chat request. Holds back all tasks."""
         self._last_activity = time.time()
 
+    def record_presence(self) -> None:
+        """Called on playback, Live, and browse requests. Holds back the heavy tasks."""
+        now = time.time()
+        if now - self._last_presence >= self._idle_threshold:
+            self._present_since = now
+        self._last_presence = now
+
     def is_idle(self) -> bool:
-        return (time.time() - self._last_activity) >= self._idle_threshold
+        """True when nobody has chatted, watched, or browsed inside the idle window."""
+        now = time.time()
+        if now - self._last_activity < self._idle_threshold:
+            return False
+        if now - self._last_presence >= self._idle_threshold:
+            return True
+        return now - self._present_since >= MAX_BUSY_DEFER_SECONDS
+
+    def _may_run(self, defn: TaskDefinition) -> bool:
+        if defn.while_busy:
+            return (time.time() - self._last_activity) >= self._idle_threshold
+        return self.is_idle()
 
     def start(self, loop: Optional[asyncio.AbstractEventLoop] = None) -> None:
         """Start the scheduler background loop as an asyncio task."""
@@ -1025,7 +1052,7 @@ class IdleScheduler:
             def stop_check() -> bool:
                 if self._shutdown:
                     return True
-                if not force and not self.is_idle():
+                if not force and not self._may_run(defn):
                     return True
                 return False
 
@@ -1391,15 +1418,12 @@ class IdleScheduler:
 
         while not self._shutdown:
             try:
-                if self.is_idle() and self._busy_task_name() is None:
-                    stale = self._stale_tasks()
-                    for defn in stale:
-                        if (
-                            self._shutdown
-                            or not self.is_idle()
-                            or self._busy_task_name() is not None
-                        ):
+                if self._busy_task_name() is None:
+                    for defn in self._stale_tasks():
+                        if self._shutdown or self._busy_task_name() is not None:
                             break
+                        if not self._may_run(defn):
+                            continue
                         await self._execute_task(defn)
             except asyncio.CancelledError:
                 break

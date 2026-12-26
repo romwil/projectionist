@@ -480,6 +480,7 @@ class SyncScheduler:
         self.data_dir = data_dir
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
+        self._deferred_since: Optional[float] = None
 
     def start(self) -> None:
         if self._thread and self._thread.is_alive():
@@ -490,6 +491,17 @@ class SyncScheduler:
 
     def stop(self) -> None:
         self._stop.set()
+
+    def _should_defer(self, busy: bool) -> bool:
+        """Wait while someone is here, but a due sync never waits past the limit."""
+        from projectionist.scheduler.engine import MAX_BUSY_DEFER_SECONDS
+
+        if not busy:
+            return False
+        now = time.time()
+        if self._deferred_since is None:
+            self._deferred_since = now
+        return now - self._deferred_since < MAX_BUSY_DEFER_SECONDS
 
     def _loop(self) -> None:
         # Defer first tick so HTTP can come up before any optional Plex sync.
@@ -516,9 +528,10 @@ class SyncScheduler:
                     )
                     running = any(j.status in ("queued", "running") for j in get_job_manager().list_jobs())
                     if should_run and not running:
-                        if _household_is_busy():
+                        if self._should_defer(_household_is_busy()):
                             logger.info("Library sync deferred: someone is watching or browsing")
                         else:
+                            self._deferred_since = None
                             logger.info(
                                 "Scheduler triggering library sync interval_hours=%s preferred_hour=%s",
                                 interval_hours,
