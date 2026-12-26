@@ -80,6 +80,7 @@ import {
   libraryWatchPopoutPath,
   nextEpisodeEndCardAction,
   playbackSrcForSeek,
+  newStreamOffsetMs,
   playerStartPositionSec,
   playheadMsFromMedia,
   stableDurationMs,
@@ -1270,6 +1271,7 @@ export default function LibraryPlayer({
   ]);
 
   const nativeFailingRef = useRef(false);
+  const copyGoneAtRef = useRef(0);
 
   // The next look measures quiet time from here, not from before the reload.
   const restartEngineClock = useCallback((ready: boolean) => {
@@ -2398,19 +2400,31 @@ export default function LibraryPlayer({
   failSeekRef.current = failSeek;
 
   nativeHlsErrorRef.current = (data: any) => {
-    if (!data?.fatal) return false;
     const current = sessionRef.current;
     if (!current?.native || !current.session_id) return false;
-    const details = String(data.details || "");
+    const details = String(data?.details || "");
+    // A ready copy has every segment from the start, and its playlist is never asked for
+    // again: a missing one means the file has gone, and only the player can notice.
+    const gone = current.backend === "copy" && details === "fragLoadError" && Number(data.response?.code) === 404;
+    if (!data?.fatal && !gone) return false;
     // Fetch errors are the player's to retry (TheaterPlayer restarts loading) and the
     // server's watchdog fails over a dead backend. Media this browser can't decode,
     // or a playlist or segment it can't parse, won't get better on retry: the
     // session moves to its next step at the playhead and the player reloads.
     const unplayable = String(data.type || "") === "mediaError" || /Parsing/i.test(details);
-    if (!unplayable) return false;
+    if (!unplayable && !gone) return false;
     if (nativeFailingRef.current) return true;
     nativeFailingRef.current = true;
     const at = Math.max(0, Math.round(displayedPlayheadMs()));
+    if (gone && Date.now() - copyGoneAtRef.current > 15_000) {
+      // Start again here: from the copy if it is back or was moved, else from the original.
+      copyGoneAtRef.current = Date.now();
+      beginSeekPictureHold();
+      void applySeekRestartNow(at, { exact: true }).finally(() => {
+        nativeFailingRef.current = false;
+      });
+      return true;
+    }
     const reason = details || String(data.type || "media_error");
     beginSeekPictureHold();
     void applySeekRestartNow(at, {
@@ -2441,9 +2455,8 @@ export default function LibraryPlayer({
     try {
       let next = await request(current.session_id, offsetMs);
       if (next?.native) {
-        // The new epoch begins at start_offset_ms (a keyframe at or before the target): play it from
-        // there, or from the target itself when the viewer didn't move (``exact``).
-        next = { ...current, ...(reshapeSession(next) || next), view_offset_ms: exact ? offsetMs : 0 };
+        next = { ...current, ...(reshapeSession(next) || next) };
+        next.view_offset_ms = newStreamOffsetMs({ startOffsetMs: next.start_offset_ms, targetMs: offsetMs, exact });
         seekCommittedMsRef.current = Number(next.start_offset_ms ?? offsetMs) || 0;
       }
       sessionRef.current = next;
@@ -2584,7 +2597,7 @@ export default function LibraryPlayer({
           ...current,
           ...next,
           engine: true,
-          view_offset_ms: 0,
+          view_offset_ms: newStreamOffsetMs({ startOffsetMs: raw?.start_offset_ms ?? target, targetMs: target }),
           start_offset_ms: Number(raw?.start_offset_ms ?? target),
           stream_url: raw?.playlist_url || raw?.master_url || next.stream_url,
         };
@@ -2597,8 +2610,9 @@ export default function LibraryPlayer({
       }
 
       const actualOrigin = Number(next?.start_offset_ms ?? target);
+      const playsFrom = (current.engine && Number(next.view_offset_ms)) || actualOrigin;
       if (!pictureHoldRef.current) {
-        seekRestoreMsRef.current = actualOrigin;
+        seekRestoreMsRef.current = playsFrom;
         seekRestoreAttemptedRef.current = false;
         seekFailedRef.current = false;
         seekReloadArmedRef.current = false;
@@ -2609,7 +2623,7 @@ export default function LibraryPlayer({
       setSeeking(true);
       sessionRef.current = next;
       setSession(next);
-      setNowMs(actualOrigin);
+      setNowMs(playsFrom);
       seekReloadArmedRef.current = true;
       setSeekEpoch((epoch) => epoch + 1);
       armSeekPaintTimer();

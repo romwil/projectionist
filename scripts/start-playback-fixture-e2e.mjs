@@ -75,6 +75,13 @@ const env = {
   PROJECTIONIST_THEATER_PORT: process.env.PROJECTIONIST_THEATER_PORT || "8796",
 };
 
+const prepared = spawnSync(
+  python,
+  [path.join(ROOT, "scripts", "prepare-playback-fixture.py"), DATA_DIR, "fx-prepared"],
+  { cwd: ROOT, env, stdio: "inherit" },
+);
+if (prepared.status !== 0) process.exit(prepared.status ?? 1);
+
 console.log(
   `Starting playback fixture server on :${PORT} (DATA_DIR=${DATA_DIR}, fixtures=${FIXTURE_DIR})`,
 );

@@ -1227,7 +1227,7 @@ def delete_copy(rating_key: str, user=Depends(require_role("owner"))) -> dict[st
     except PlaybackError as error:
         raise HTTPException(status_code=error.status_code, detail=error.message) from error
     try:
-        remove_beside(_dir(), key)
+        remove_beside(_dir(), key, even_in_use=True)
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
     return get_copies(user=None)

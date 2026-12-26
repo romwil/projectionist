@@ -7,7 +7,7 @@ device profile, one title at a time, at idle CPU and disk priority:
   first segments come from memory;
 - it needs only a new container or new audio (remux, audio, try): a copy is
   made beside the original (``engine.beside_copies``), video copied as it is,
-  so the next play is a direct play of that copy and starts at once;
+  so the next play needs no ffmpeg at all and starts at once;
 - it needs a video transcode or Plex: nothing is done now. A live transcode
   ahead of time would hold CPU for the whole episode.
 
@@ -113,12 +113,13 @@ class Prewarmer:
     def prepare(self, rating_key: str, profile: Any) -> str:
         """Get one title ready for ``profile``. Returns what was done."""
         from projectionist.engine import beside_copies
-        from projectionist.engine.routes import _ready_copy, describe_title, household_media_source
+        from projectionist.engine.routes import describe_title, household_media_source
         from projectionist.engine.tries import failed_try_keys
         from projectionist.playback.chain import build_chain
+        from projectionist.web.playback_prefs import preferred_audio_languages
 
         settings, db = self._settings(), self._db()
-        if _ready_copy(rating_key) is not None:
+        if not beside_copies.needs_preparing(self.data_dir, rating_key):
             return "ready"
         source = household_media_source(settings, db)
         asset = describe_title(settings, db, self.data_dir, rating_key, background=True, source=source)
@@ -140,5 +141,6 @@ class Prewarmer:
                 plan=first.plan,
                 budget_bytes=int(getattr(settings.engine, "copy_budget_bytes", 0) or 0),
                 runner=self._runner,
+                languages=preferred_audio_languages(db),
             )
         return "needs_transcode"

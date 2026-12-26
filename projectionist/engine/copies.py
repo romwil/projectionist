@@ -13,7 +13,7 @@ import json
 import logging
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Mapping, Optional, Sequence
+from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
 
 from projectionist.engine import beside_copies
 from projectionist.engine.media_slot import is_play_active, media_command
@@ -74,6 +74,7 @@ def run_copy_pass(
     runner: Runner,
     asset_for: AssetFn,
     failures: Optional[dict[str, int]] = None,
+    languages: Iterable[str] = (),
 ) -> dict[str, Any]:
     """Encode at most one title. Outside the window, do not call ``runner``.
 
@@ -123,6 +124,7 @@ def run_copy_pass(
             budget_bytes=limit,
             runner=lambda command, part: runner(media_command(command), part),
             evict="quick" if requested else "none",
+            languages=languages,
         )
         if result == "skipped":
             misses[key] = _MAX_FAILURES
@@ -131,6 +133,8 @@ def run_copy_pass(
             if requested:
                 continue
             return _outcome("budget")
+        if result == "in_use":
+            continue
         if result == "failed" and not is_play_active():
             misses[key] = misses.get(key, 0) + 1
         return _outcome("ready" if result in {"made", "ready"} else "failed", key)

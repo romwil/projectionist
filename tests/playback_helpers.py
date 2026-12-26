@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Optional
 
@@ -125,3 +126,18 @@ def make(rating_key: str = "rk-1", user_id: str = "member-1", position_ms: int =
         info={"title": "Placeholder Film"},
         now=now,
     )
+
+
+def write_prepared(command: list[str], destination: Path, body: bytes) -> str:
+    """What packing leaves behind, without ffmpeg: ``body`` and an index that fits it."""
+    index = Path(command[command.index("--index") + 1])
+    tracks = int(command[command.index("--audio-tracks") + 1])
+    destination.write_bytes(body)
+    parts = {str(track): [0, len(body)] for track in range(1, tracks + 2)}
+    index.write_text(
+        json.dumps(
+            {"version": 1, "size": len(body), "header": 0, "segments": [{"start": 0, "seconds": 6.0, "parts": parts}]}
+        ),
+        encoding="utf-8",
+    )
+    return "complete"

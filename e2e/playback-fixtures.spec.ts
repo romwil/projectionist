@@ -49,6 +49,7 @@ function expectedTier(kind: string, profile: ChromeProfile): string {
   if (kind === "truehd" || kind === "dts") return "audio";
   if (kind === "eac3") return audio.has("eac3") ? "remux" : "audio";
   if (kind === "timecode") return "remux";
+  if (kind === "prepared") return "remux";
   throw new Error(`unknown fixture kind ${kind}`);
 }
 
@@ -494,5 +495,135 @@ test("subtitle sync on the engine path: within 150 ms from the start, after seek
       Math.abs(diff),
       `${label}: subtitle is ${diff} ms off the picture`,
     ).toBeLessThanOrEqual(150);
+  }
+});
+
+async function nativePlay(page: Page, on: boolean) {
+  const settings = await (await page.request.get("/api/settings")).json();
+  const saved = await page.request.put("/api/settings", {
+    data: { ...settings, features: { ...settings.features, native_play: on } },
+  });
+  expect(saved.ok(), await saved.text()).toBe(true);
+}
+
+/**
+ * A prepared file (docs/PLAYBACK_ENGINE.md, "Prepared files play without ffmpeg"): the
+ * 66-minute clip with a ready copy beside it, on a Native Play session. Its picture says
+ * which frame it is, so a skip is checked for the right place as well as for its speed.
+ */
+test("a prepared film starts and skips at once, at the right picture, with no process", async ({ page }) => {
+  await nativePlay(page, true);
+  try {
+    // The browser and the app are loaded, as when Play is pressed.
+    await page.goto("/explore");
+    await page.waitForTimeout(1000);
+    const opened = page.waitForResponse(
+      (response) => response.request().method() === "POST" && response.url().endsWith("/api/playback/sessions"),
+    );
+    const startMs = await page.evaluate(async () => {
+      const from = performance.now();
+      history.pushState({}, "", "/watch/fx-prepared");
+      dispatchEvent(new PopStateEvent("popstate"));
+      while (performance.now() - from < 20_000) {
+        if ([...document.querySelectorAll("video")].some((v) => v.videoWidth > 0 && v.currentTime > 0.1)) break;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      return performance.now() - from;
+    });
+    const session = await (await opened).json();
+    expect(session.backend, session.reason).toBe("copy");
+
+    const seeks: { target: number; ms: number; pictureS: number }[] = [];
+    for (const target of [2400.5, 300.25, 3900, 1500.75]) {
+      seeks.push(
+        await page.evaluate(async (to) => {
+          const video = [...document.querySelectorAll("video")].find((v) => v.videoWidth > 0) as HTMLVideoElement;
+          video.pause();
+          const canvas = document.createElement("canvas");
+          canvas.width = 320;
+          canvas.height = 180;
+          const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+          const from = performance.now();
+          const painted = new Promise<void>((resolve) => {
+            const look = (_now: number, frame: { mediaTime: number }) =>
+              Math.abs(frame.mediaTime - to) < 0.2 ? resolve() : void video.requestVideoFrameCallback(look);
+            video.requestVideoFrameCallback(look);
+          });
+          video.currentTime = to;
+          await Promise.race([painted, new Promise((resolve) => setTimeout(resolve, 15_000))]);
+          const ms = performance.now() - from;
+          ctx.drawImage(video, 0, 0, 320, 180);
+          const row = ctx.getImageData(0, 20, 320, 1).data;
+          let frame = 0;
+          for (let bit = 0; bit < 20; bit += 1) if (row[(bit * 16 + 8) * 4] > 160) frame |= 1 << bit;
+          return { target: to, ms, pictureS: frame / 24 };
+        }, target),
+      );
+    }
+    const stats = await (await page.request.get(`/api/playback/sessions/${session.session_id}/stats`)).json();
+    console.log(`prepared: start ${Math.round(startMs)} ms; ${JSON.stringify(seeks)}`);
+    expect(stats).toMatchObject({ backend: "copy", processes: 0, swaps: [] });
+    for (const seek of seeks) {
+      expect(Math.abs(seek.pictureS - seek.target), JSON.stringify(seek)).toBeLessThanOrEqual(0.15);
+      // Half a second on a home server; a shared CI runner is several times slower.
+      expect(seek.ms, JSON.stringify(seek)).toBeLessThanOrEqual(process.env.CI ? 3_000 : 500);
+    }
+    expect(startMs, "first moving picture").toBeLessThanOrEqual(process.env.CI ? 6_000 : 1_000);
+  } finally {
+    await nativePlay(page, false);
+  }
+});
+
+test("a prepared film whose file is deleted goes on from the original at the same spot", async ({ page }) => {
+  await nativePlay(page, true);
+  try {
+    const opened = page.waitForResponse(
+      (response) => response.request().method() === "POST" && response.url().endsWith("/api/playback/sessions"),
+    );
+    await page.goto("/watch/fx-prepared", { waitUntil: "commit" });
+    const session = await (await opened).json();
+    expect(session.backend, session.reason).toBe("copy");
+    const gate = page.getByTestId("library-resume-gate");
+    if (session.can_resume) await gate.getByRole("button", { name: "Start over" }).click();
+    await page.waitForFunction(
+      () => [...document.querySelectorAll("video")].some((v) => v.videoWidth > 0 && v.currentTime > 0.5),
+      null,
+      { timeout: 20_000 },
+    );
+    // Reading ahead would find the file gone before the skip does, and carry on from there.
+    // Hold those requests: the skip cancels them.
+    await page.route(/\/seg_00\d\d\.m4s/, (route) => {
+      setTimeout(() => route.continue().catch(() => {}), 5_000);
+    });
+    await page.waitForTimeout(200);
+    const removed = await page.request.delete("/api/playback/copies/fx-prepared");
+    expect(removed.ok(), await removed.text()).toBe(true);
+    // Far past anything loaded or asked for, so the next piece has to come from the file.
+    await page.evaluate(() => {
+      const video = [...document.querySelectorAll("video")].find((v) => v.videoWidth > 0);
+      if (video) video.currentTime = 2000;
+    });
+    let stats: { backend: string; position_ms: number; swaps: { reason: string }[] } | null = null;
+    await expect
+      .poll(async () => {
+        stats = await (await page.request.get(`/api/playback/sessions/${session.session_id}/stats`)).json();
+        return stats?.backend;
+      }, { timeout: 30_000 })
+      .toBe("file");
+    const pictureS = () =>
+      page.evaluate(() => {
+        const video = [...document.querySelectorAll("video")].find((v) => v.videoWidth > 0 && v.readyState >= 2);
+        const ctx = Object.assign(document.createElement("canvas"), { width: 320, height: 180 }).getContext("2d");
+        if (!video || !ctx || video.paused) return 0;
+        ctx.drawImage(video, 0, 0, 320, 180);
+        const row = ctx.getImageData(0, 20, 320, 1).data;
+        let frame = 0;
+        for (let bit = 0; bit < 20; bit += 1) if (row[(bit * 16 + 8) * 4] > 160) frame |= 1 << bit;
+        return frame / 24;
+      });
+    await expect.poll(pictureS, { timeout: 60_000, message: "the film plays on from 2000 s" }).toBeGreaterThan(2000.5);
+    expect(await pictureS()).toBeLessThan(2060);
+  } finally {
+    await nativePlay(page, false);
   }
 });

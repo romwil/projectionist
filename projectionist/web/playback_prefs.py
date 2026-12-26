@@ -129,3 +129,15 @@ def merge_playback_prefs(existing_raw: Any, patch: Mapping[str, Any]) -> Dict[st
     merged = parse_stored_playback_prefs(existing_raw)
     merged.update(_sanitize_overrides(patch))
     return merged
+
+
+def preferred_audio_languages(db: Any) -> set[str]:
+    """The languages members chose in Settings. Titles made ready in advance carry them too."""
+    list_users = getattr(db, "list_users", None)
+    if not callable(list_users):
+        return set()
+    chosen = {
+        str((user.get("playback") or {}).get("audio_language") or "")
+        for user in list_users()
+    }
+    return chosen - {"", "original"}

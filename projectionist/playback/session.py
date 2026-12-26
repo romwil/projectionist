@@ -276,6 +276,11 @@ def end_of_chain_message(errors: list[Exception], client: str) -> str:
     return END_OF_CHAIN_MESSAGE
 
 
+def _why(error: Exception) -> str:
+    """The reason a step gives for not starting. A choice it can't serve is no fault of its own."""
+    return str(getattr(error, "reason", "") or "start_failed")
+
+
 BackendFactory = Callable[[PlaybackSession, PlanStep], Backend]
 EventSink = Callable[..., None]
 
@@ -339,10 +344,30 @@ class SessionRuntime:
             self._catch_up(session)
             if session.id in self._live:
                 return session
+            if self._take_up(session):
+                return session
             session.epoch += 1
             session.needs_respawn = False
             self._start_from(session, session.step_index, session.position_ms, reason="")
             return session
+
+    def _take_up(self, session: PlaybackSession) -> bool:
+        """Go on with the run the player already has, when nothing about it died with the app."""
+        run, step = session.current_run(), session.step
+        if run is None or step is None or not run.kind == step.kind == "copy" or self.store.is_stopped(session.id):
+            return False
+        try:
+            backend = self.factory(session, step)
+            attach = getattr(backend, "attach", None)
+            if not callable(attach) or not attach(run.path()):
+                return False
+        except Exception:  # noqa: BLE001 - the step starts again instead
+            logger.info("could not take up %s again", session.id, exc_info=True)
+            return False
+        self._live[session.id] = _Live(backend=backend, last_growth_at=self.clock())
+        session.needs_respawn = False
+        self.store.save(session)
+        return True
 
     def seek(self, session: PlaybackSession, at_ms: int) -> PlaybackSession:
         with self._lock:
@@ -358,8 +383,11 @@ class SessionRuntime:
                 started = live.backend.seek(target)
             except Exception as error:  # noqa: BLE001
                 logger.info("seek on %s failed, moving on: %s", session.id, error)
+                previous = session.step
                 self._drop(session)
-                self._start_from(session, session.step_index + 1, target, reason="start_failed")
+                self._start_from(
+                    session, session.step_index + 1, target, reason=_why(error), previous=previous
+                )
                 return session
             self._add_run(session, started)
             return session
@@ -385,9 +413,8 @@ class SessionRuntime:
                 logger.info("quality %s not on %s: %s", session.quality, session.id, error)
                 previous = session.step
                 self._drop(session)
-                self._start_from(
-                    session, session.step_index + 1, session.position_ms, reason="quality_unavailable", previous=previous
-                )
+                why = str(getattr(error, "reason", "") or "quality_unavailable")  # the file itself may be gone
+                self._start_from(session, session.step_index + 1, session.position_ms, reason=why, previous=previous)
                 return session
             self._add_run(session, started)
             return session
@@ -413,6 +440,10 @@ class SessionRuntime:
         """
         with self._lock:
             self._catch_up(session)
+            live = self._live.get(session.id)
+            if live is not None and getattr(live.backend, "complete", False):
+                # Its playlist was the whole film, so its end isn't where the viewer is.
+                return self.player_failed(session, session.position_ms, reason)
             resume = self._produced_end_ms(session)
             run = session.current_run()
             if run is not None:
@@ -524,7 +555,7 @@ class SessionRuntime:
                 logger.info("step %s/%s did not start for %s: %s", step.kind, step.plan, session.id, error)
                 errors.append(error)
                 index += 1
-                reason = reason or "start_failed"
+                reason = reason or _why(error)
                 previous = previous or step
                 continue
             session.step_index = index

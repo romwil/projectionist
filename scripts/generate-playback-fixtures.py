@@ -24,7 +24,7 @@ from pathlib import Path
 
 DURATION_S = 48
 CUE = "FIXTURE CUE NORTH WINDOW"
-REVISION = 2
+REVISION = 3
 
 # Subtitle sync (docs/roadmap/accepted/2026-12-02-subtitle-sync.md): a 66-minute
 # clip whose picture carries its own frame number as a 20-bit barcode in the top
@@ -90,6 +90,16 @@ TITLES = (
         "duration_s": TIMECODE_DURATION_S,
         "fps": TIMECODE_FPS,
     },
+    # The same clip with a ready copy beside it (scripts/prepare-playback-fixture.py).
+    {
+        "rating_key": "fx-prepared",
+        "file": "prepared.mkv",
+        "title": "Prepared",
+        "kind": "prepared",
+        "original_language": "en",
+        "duration_s": TIMECODE_DURATION_S,
+        "fps": TIMECODE_FPS,
+    },
     {
         "rating_key": "fx-mpeg2",
         "file": "mpeg2.ts",
@@ -141,6 +151,7 @@ def main() -> int:
         "h264-eac3.mkv": lambda dest: _h264_eac3(ffmpeg, dest),
         "mpeg2.ts": lambda dest: _mpeg2(ffmpeg, dest),
         "timecode.mkv": lambda dest: _timecode(ffmpeg, dest, root),
+        "prepared.mkv": lambda dest: _same_clip(root / "timecode.mkv", dest),
     }
     described: list[dict] = []
     for title in TITLES:
@@ -292,6 +303,11 @@ def _timecode(ffmpeg: str, dest: Path, root: Path) -> str:
             "-t", str(TIMECODE_DURATION_S), str(dest),
         ]
     )
+    return ""
+
+
+def _same_clip(source: Path, dest: Path) -> str:
+    shutil.copyfile(source, dest)
     return ""
 
 

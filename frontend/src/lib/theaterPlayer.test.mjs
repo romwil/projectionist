@@ -46,6 +46,7 @@ import {
   libraryWatchTo,
   msFromScrubPct,
   playbackSrcForSeek,
+  newStreamOffsetMs,
   playerStartPositionSec,
   playheadMsFromMedia,
   notePlayingBeforeHide,
@@ -161,6 +162,17 @@ test("playerStartPositionSec pins engine offsets and Plex 0:00 starts, leaving P
   assert.equal(playerStartPositionSec({ view_offset_ms: 754000 }), undefined);
   assert.equal(playerStartPositionSec(null), undefined);
   assert.equal(playerStartPositionSec(undefined), undefined);
+});
+
+test("newStreamOffsetMs goes to the target unless the new stream was made for it", () => {
+  // Made for the target: play from its keyframe.
+  assert.equal(newStreamOffsetMs({ startOffsetMs: 2_400_000, targetMs: 2_403_500 }), 0);
+  assert.equal(newStreamOffsetMs({ startOffsetMs: 2_400_000, targetMs: 2_403_500, exact: true }), 2_403_500);
+  // A prepared file holds the whole film.
+  assert.equal(newStreamOffsetMs({ startOffsetMs: 0, targetMs: 2_403_500 }), 2_403_500);
+  assert.equal(newStreamOffsetMs({ startOffsetMs: 0, targetMs: 4_000 }), 4_000);
+  assert.equal(newStreamOffsetMs({ startOffsetMs: 0, targetMs: 0 }), 0);
+  assert.equal(newStreamOffsetMs({ startOffsetMs: null, targetMs: undefined }), 0);
 });
 
 test("theaterHlsConfig uses credentialed XHR (session cookies on proxy)", () => {

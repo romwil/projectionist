@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### Highlights
+
+- **Prepared films start almost at once.** A film or episode made ready in advance now plays straight from its prepared file, and skipping around in it is immediate.
+
+### Changed
+
+- **Prepared copies play without any conversion.** A `.projectionist` file beside the original is now cut and indexed when it is made, so playing it, skipping in it, or restarting Projectionist in the middle starts no ffmpeg. Copies made before this version still play, and are made again when their title is next prepared; earlier overnight 1080p copies are kept as they are.
+- **Prepared copies carry the languages your household chose** in Settings → Playback, when the original has them, so changing to one of those needs no conversion either. Any other sound track plays from the original at the same spot.
+- **Subtitles inside the video file are read while its copy is made**, so picking one later doesn't have to wait.
+- `GET /api/playback/sessions/{id}/stats` has `processes`, how many processes are working for this play.
+
+### Fixed
+
+- **A copy that is playing is no longer deleted or replaced** to make room, or because the original changed. It goes when the play ends.
+- **A prepared film whose file disappears in the middle goes on** from the original at the same spot.
+- **Choosing a sound track that an older copy doesn't have now changes the sound.** It was ignored.
+
 ## [1.59.12] — 2026-12-24
 
 Owners hear about problems without opening Admin, and a film that can't play here says so.
