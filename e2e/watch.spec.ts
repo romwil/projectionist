@@ -333,6 +333,58 @@ test.describe("Watch controls", () => {
     await expect.poll(() => stops.length).toBe(1);
   });
 
+  test("Back after the next episode started leaves the player", async ({ page }) => {
+    await stubWatch(page, {
+      media_type: "episode",
+      next_episode: { rating_key: "rk-next", title: "[Next episode]", season: 2, episode: 6 },
+    });
+    const starts: string[] = [];
+    page.on("request", (req) => {
+      if (req.method() === "POST" && new URL(req.url()).pathname.endsWith("/start")) starts.push(req.url());
+    });
+    await page.goto("/chat");
+    await openWatch(page);
+    await fakeClock(page, 3585);
+    await page.getByTestId("pl-play-now").click();
+    await expect(page).toHaveURL(/\/watch\/rk-next/);
+    await expect.poll(() => starts.length).toBe(2);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/chat/);
+    await expect(page.getByTestId("library-player")).toHaveCount(0);
+    expect(starts).toHaveLength(2);
+  });
+
+  test("leaving while the server is still answering opens no session", async ({ page }) => {
+    await stubWatch(page);
+    const starts: string[] = [];
+    page.on("request", (req) => {
+      if (req.method() === "POST" && new URL(req.url()).pathname.endsWith("/start")) starts.push(req.url());
+    });
+    await page.goto("/chat");
+    await expect(page.locator("main").first()).toBeVisible();
+    let answer = () => {};
+    const slow = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    let asked = 0;
+    await page.route("**/api/features", async (route) => {
+      asked += 1;
+      await slow;
+      await route.fallback();
+    });
+    await page.evaluate(() => {
+      window.history.pushState({}, "", "/watch/rk-watch");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await expect(page.getByTestId("library-player")).toBeVisible();
+    await expect.poll(() => asked).toBeGreaterThan(0);
+    await page.goBack();
+    await expect(page.getByTestId("library-player")).toHaveCount(0);
+    answer();
+    await page.waitForTimeout(1000);
+    expect(starts).toHaveLength(0);
+  });
+
   test("the countdown plays the next episode on its own", async ({ page }) => {
     await stubWatch(page, {
       media_type: "episode",

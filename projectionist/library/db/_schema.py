@@ -32,12 +32,18 @@ from ._shared import (
 
 logger = logging.getLogger(__name__)
 
+# Docker allows ten seconds to stop.
+CLOSE_FLUSH_S = 5.0
+
 
 class SchemaMigrationsMixin:
     def __init__(self, path: Path) -> None:
+        from ._later_writer import later_writer
         from ._write_serializer import WriteSerializer
 
         self.path = path
+        # Saves nobody waits for: play sessions, positions and play events.
+        self.later = later_writer(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         # Dedicated writer thread — ambient mutators enqueue via run_write.
         # Schema bootstrap below still uses connect() on this thread only.
@@ -76,7 +82,10 @@ class SchemaMigrationsMixin:
         return self._write_serializer.stats()
 
     def close(self) -> None:
-        """Drain the write serializer, then checkpoint WAL without truncating."""
+        """Drain the waiting saves, then checkpoint WAL without truncating."""
+        later = getattr(self, "later", None)
+        if later is not None and not later.flush(CLOSE_FLUSH_S):
+            logger.warning("Some play positions were not saved before the database closed")
         serializer = getattr(self, "_write_serializer", None)
         if serializer is not None:
             serializer.shutdown()

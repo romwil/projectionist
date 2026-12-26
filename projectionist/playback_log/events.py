@@ -13,7 +13,7 @@ import time
 import uuid
 from typing import Any, Optional
 
-from projectionist.playback_log.store import PlayEvent, record_play_events
+from projectionist.playback_log.store import PlayEvent, record_play_events_later
 
 logger = logging.getLogger(__name__)
 
@@ -84,7 +84,7 @@ def emit_server_event(
 ) -> None:
     """Record an event the server saw (open, fallback, stop). Any failure is logged and swallowed."""
     try:
-        record_play_events(
+        record_play_events_later(
             db,
             [
                 PlayEvent(
@@ -101,6 +101,7 @@ def emit_server_event(
                     detail=dict(detail),
                 )
             ],
+            wait_s=0,
         )
     except Exception:  # noqa: BLE001
         logger.warning("could not record server play event %s", kind, exc_info=True)

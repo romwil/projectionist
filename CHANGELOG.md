@@ -23,6 +23,10 @@
 - **A copy that is playing is no longer deleted or replaced** to make room, or because the original changed. It goes when the play ends.
 - **A prepared film whose file disappears in the middle goes on** from the original at the same spot.
 - **Choosing a sound track that an older copy doesn't have now changes the sound.** It was ignored.
+- **A film or episode no longer waits for the database to start.** When the disk under the database is slow or another job is writing to it, sessions, positions and player reports are saved in the background. A power cut can lose the last few seconds of a position.
+- **Back after the next episode started leaves the player.** It opened the episode before it again.
+- **Leaving the player while it is still starting no longer opens a session nobody is watching.**
+- **The wait screen says that a start is slow**, not how the file is packed.
 - **Films with subtitles open sooner when the app's data is on a network share or an Unraid user share.** Projectionist wrote hundreds of small subtitle files before every play. It now writes one.
 - **An "&" in subtitles shows as "&".** Subtitles from inside a video file could show "&amp;" instead.
 - **A film in another language plays from its prepared copy as soon as that is made.** It went to Plex until its subtitles were prepared separately.

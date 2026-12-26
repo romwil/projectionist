@@ -4,6 +4,10 @@ A session row holds everything needed to pick the play up again: position,
 the plan chain, the step in use, quality, audio and subtitle choice, and the
 runs made so far. Processes are recorded against their session so a leaked
 ffmpeg can be found (``orphans``) and killed.
+
+Nothing here waits for a save: a player must start however slow the disk under the
+database is. The newest rows are held in memory and written behind the caller
+(``library/db/_later_writer.py``), and every read looks there first.
 """
 
 from __future__ import annotations
@@ -19,14 +23,30 @@ IDLE_CLOSE_S = 120.0
 # A paused player may go quiet (a sleeping laptop, a background tab). It keeps its
 # place for a day; its media is on disk, so waiting costs no work.
 PAUSED_IDLE_CLOSE_S = 24 * 3600.0
+# Upkeep that reads the tables directly lets the waiting saves land first.
+FLUSH_S = 30.0
 
-
-# The saved row's stream (epoch, then runs) is the one being written, or an older one.
-_NOT_NEWER = (
-    "(COALESCE(json_extract(playback_sessions.data_json, '$.epoch'), 0), "
-    "COALESCE(json_array_length(playback_sessions.data_json, '$.runs'), 0)) <= "
-    "(json_extract(excluded.data_json, '$.epoch'), json_array_length(excluded.data_json, '$.runs'))"
+_KEYS = (
+    "id",
+    "user_id",
+    "client",
+    "profile_id",
+    "rating_key",
+    "position_ms",
+    "state",
+    "data_json",
+    "opened_at",
+    "last_seen_at",
 )
+_COLUMNS = ", ".join(_KEYS)
+
+
+class _Waiting:
+    """What is not in the database yet. Shared by every store of the same database file."""
+
+    def __init__(self) -> None:
+        self.rows: dict[str, dict[str, Any]] = {}
+        self.pids: dict[str, list[int]] = {}
 
 
 class SessionNotFound(KeyError):
@@ -36,52 +56,70 @@ class SessionNotFound(KeyError):
 class SessionStore:
     def __init__(self, db: Any) -> None:
         self._db = db
+        self._later = db.later
+        with self._later.lock:
+            self._waiting: _Waiting = self._later.state.setdefault("playback_sessions", _Waiting())
 
     def save(self, session: PlaybackSession, *, reopen: bool = False) -> bool:
-        """Write the session. A stopped row stays as it is, and the answer is False.
+        """Keep the session. A stopped one stays as it is, and the answer is False.
         Only the runtime passes ``reopen``, when it starts a session's stream.
 
         A copy loaded before another request started a new stream never overwrites it:
-        only "still here" (or the stop) is written, and ``session`` catches up."""
+        only "still here" (or the stop) is kept, and ``session`` catches up."""
         row = session.to_row()
+        with self._later.lock:
+            saved = self._row(session.id)
+            if saved is None:
+                self._keep(row)
+                return True
+            if reopen or (
+                saved["state"] != "stopped" and PlaybackSession.from_row(saved).version() <= session.version()
+            ):
+                self._keep({**row, **{name: saved[name] for name in ("user_id", "client", "rating_key", "opened_at")}})
+                return True
+            if saved["state"] == "stopped":
+                return False
+            merged = {**saved, "last_seen_at": max(saved["last_seen_at"], row["last_seen_at"])}
+            if session.state == "stopped":
+                merged.update(state="stopped", position_ms=row["position_ms"])
+            self._keep(merged)
+        session.adopt(PlaybackSession.from_row(merged))
+        return True
+
+    def _keep(self, row: dict[str, Any]) -> None:
+        """Hold the row and have it written. Called with the lock."""
+        self._waiting.rows[row["id"]] = row
+        self._later.put(
+            ("session", row["id"]), lambda: self._write(row), done=lambda: self._written(row), owner=str(row["user_id"] or "")
+        )
+
+    def _write(self, row: dict[str, Any]) -> None:
         with self._db.connect() as conn:
-            written = conn.execute(
+            conn.execute(
                 "INSERT INTO playback_sessions (id, user_id, client, profile_id, rating_key, "
                 "position_ms, state, data_json, opened_at, last_seen_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "VALUES (:id, :user_id, :client, :profile_id, :rating_key, "
+                ":position_ms, :state, :data_json, :opened_at, :last_seen_at) "
                 "ON CONFLICT(id) DO UPDATE SET position_ms=excluded.position_ms, "
                 "state=excluded.state, data_json=excluded.data_json, "
-                "last_seen_at=excluded.last_seen_at, profile_id=excluded.profile_id"
-                + ("" if reopen else f" WHERE playback_sessions.state != 'stopped' AND {_NOT_NEWER}"),
-                (
-                    row["id"],
-                    row["user_id"],
-                    row["client"],
-                    row["profile_id"],
-                    row["rating_key"],
-                    row["position_ms"],
-                    row["state"],
-                    row["data_json"],
-                    row["opened_at"],
-                    row["last_seen_at"],
-                ),
-            )
-            if written.rowcount > 0:
-                conn.commit()
-                return True
-            stopping = session.state == "stopped"
-            seen = conn.execute(
-                "UPDATE playback_sessions SET last_seen_at = MAX(last_seen_at, ?), "
-                "state = CASE WHEN ? THEN 'stopped' ELSE state END, "
-                "position_ms = CASE WHEN ? THEN ? ELSE position_ms END "
-                "WHERE id = ? AND state != 'stopped'",
-                (row["last_seen_at"], stopping, stopping, row["position_ms"], row["id"]),
+                "last_seen_at=excluded.last_seen_at, profile_id=excluded.profile_id",
+                row,
             )
             conn.commit()
-        if seen.rowcount <= 0:
-            return False
-        session.adopt(self.load(session.id))
-        return True
+
+    def _written(self, row: dict[str, Any]) -> None:
+        with self._later.lock:
+            if self._waiting.rows.get(row["id"]) is row:
+                del self._waiting.rows[row["id"]]
+
+    def _row(self, session_id: str) -> Optional[dict[str, Any]]:
+        """The newest row, written or not. Called with the lock."""
+        waiting = self._waiting.rows.get(session_id)
+        if waiting is not None:
+            return waiting
+        with self._db.connect() as conn:
+            row = conn.execute(f"SELECT {_COLUMNS} FROM playback_sessions WHERE id = ?", (session_id,)).fetchone()
+        return None if row is None else _row_dict(row)
 
     def newer(self, session: PlaybackSession) -> Optional[PlaybackSession]:
         """The saved session when another request has started a new stream since this copy was loaded."""
@@ -92,50 +130,61 @@ class SessionStore:
         return saved if saved.version() > session.version() else None
 
     def is_stopped(self, session_id: str) -> bool:
-        with self._db.connect() as conn:
-            row = conn.execute("SELECT state FROM playback_sessions WHERE id = ?", (session_id,)).fetchone()
-        return row is not None and row[0] == "stopped"
+        with self._later.lock:
+            row = self._row(session_id)
+        return row is not None and row["state"] == "stopped"
 
     def load(self, session_id: str) -> PlaybackSession:
-        with self._db.connect() as conn:
-            row = conn.execute(
-                "SELECT id, user_id, client, profile_id, rating_key, position_ms, state, "
-                "data_json, opened_at, last_seen_at FROM playback_sessions WHERE id = ?",
-                (str(session_id or ""),),
-            ).fetchone()
+        with self._later.lock:
+            row = self._row(str(session_id or ""))
         if row is None:
             raise SessionNotFound(session_id)
-        return PlaybackSession.from_row(_row_dict(row))
+        return PlaybackSession.from_row(row)
 
     def active(self, now: Optional[float] = None) -> list[PlaybackSession]:
         del now
-        with self._db.connect() as conn:
-            rows = conn.execute(
-                "SELECT id, user_id, client, profile_id, rating_key, position_ms, state, "
-                "data_json, opened_at, last_seen_at FROM playback_sessions "
-                "WHERE state != 'stopped' ORDER BY opened_at"
-            ).fetchall()
-        return [PlaybackSession.from_row(_row_dict(row)) for row in rows]
+        with self._later.lock:
+            with self._db.connect() as conn:
+                saved = conn.execute(f"SELECT {_COLUMNS} FROM playback_sessions WHERE state != 'stopped'").fetchall()
+            rows = {row["id"]: row for row in map(_row_dict, saved)}
+            rows.update(self._waiting.rows)
+        ordered = sorted(rows.values(), key=lambda row: row["opened_at"])
+        return [PlaybackSession.from_row(row) for row in ordered if row["state"] != "stopped"]
 
     def record_pids(self, session_id: str, pids: Iterable[int]) -> None:
         """Replace the processes recorded for ``session_id`` with ``pids``."""
         now = time.time()
-        with self._db.connect() as conn:
-            conn.execute("DELETE FROM playback_processes WHERE session_id = ?", (session_id,))
-            for pid in sorted({int(p) for p in pids if int(p) > 0}):
-                conn.execute(
-                    "INSERT OR REPLACE INTO playback_processes (pid, session_id, started_at) "
-                    "VALUES (?, ?, ?)",
-                    (pid, session_id, now),
+        found = sorted({int(p) for p in pids if int(p) > 0})
+
+        def write() -> None:
+            with self._db.connect() as conn:
+                conn.execute("DELETE FROM playback_processes WHERE session_id = ?", (session_id,))
+                conn.executemany(
+                    "INSERT OR REPLACE INTO playback_processes (pid, session_id, started_at) VALUES (?, ?, ?)",
+                    [(pid, session_id, now) for pid in found],
                 )
-            conn.commit()
+                conn.commit()
+
+        def done() -> None:
+            with self._later.lock:
+                if self._waiting.pids.get(session_id) is found:
+                    del self._waiting.pids[session_id]
+
+        # No owner: a process that outlives its session, erased or not, is found by this row.
+        with self._later.lock:
+            self._waiting.pids[session_id] = found
+            self._later.put(("pids", session_id), write, done=done)
 
     def pids_for(self, session_id: str) -> list[int]:
-        with self._db.connect() as conn:
-            rows = conn.execute(
-                "SELECT pid FROM playback_processes WHERE session_id = ? ORDER BY pid",
-                (session_id,),
-            ).fetchall()
+        with self._later.lock:
+            waiting = self._waiting.pids.get(session_id)
+            if waiting is not None:
+                return list(waiting)
+            with self._db.connect() as conn:
+                rows = conn.execute(
+                    "SELECT pid FROM playback_processes WHERE session_id = ? ORDER BY pid",
+                    (session_id,),
+                ).fetchall()
         return [int(row[0]) for row in rows]
 
     def orphans(self, live_pids: set[int]) -> list[int]:
@@ -143,6 +192,7 @@ class SessionStore:
         live = {int(pid) for pid in live_pids}
         if not live:
             return []
+        self._later.flush(FLUSH_S)
         with self._db.connect() as conn:
             rows = conn.execute(
                 "SELECT p.pid FROM playback_processes p "
@@ -184,6 +234,7 @@ class SessionStore:
             session.needs_respawn = True
             self.save(session)
             respawn.append(session.id)
+        self._later.flush(FLUSH_S)
         with self._db.connect() as conn:
             conn.execute("DELETE FROM playback_processes")
             conn.commit()
@@ -201,19 +252,7 @@ class SessionStore:
 
 
 def _row_dict(row: Any) -> dict[str, Any]:
-    keys = (
-        "id",
-        "user_id",
-        "client",
-        "profile_id",
-        "rating_key",
-        "position_ms",
-        "state",
-        "data_json",
-        "opened_at",
-        "last_seen_at",
-    )
-    return {key: row[i] for i, key in enumerate(keys)}
+    return {key: row[i] for i, key in enumerate(_KEYS)}
 
 
 def dumps(value: Any) -> str:

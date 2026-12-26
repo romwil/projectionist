@@ -91,6 +91,7 @@ class PlayEventsRouteTests(unittest.TestCase):
         self._tmpdir.cleanup()
 
     def rows(self, where: str = "1=1"):
+        self.db.later.flush(5)
         with self.db.connect() as conn:
             return conn.execute(f"SELECT * FROM play_events WHERE {where}").fetchall()
 
@@ -299,6 +300,7 @@ class EmitServerEventTests(unittest.TestCase):
     def test_emit_writes_a_row_with_fresh_event_id(self) -> None:
         emit_server_event(self.db, "s1", "u1", "open", path="plex", rating_key="rk-1", reason="x")
         emit_server_event(self.db, "s1", "u1", "open", path="plex", rating_key="rk-1")
+        self.assertTrue(self.db.later.flush(5))
         with self.db.connect() as conn:
             rows = conn.execute("SELECT * FROM play_events ORDER BY rowid").fetchall()
         self.assertEqual(len(rows), 2)
