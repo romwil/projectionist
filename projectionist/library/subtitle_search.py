@@ -215,7 +215,8 @@ def _search(settings: Any, key: str, db: Any) -> tuple[List[Dict[str, Any]], str
     for row in found:
         unique.setdefault((_plain_name(row["name"]), row["language_code"], row["hearing_impaired"]), row)
     results = list(unique.values())[:MAX_RESULTS]
-    _remember(key, results)
+    # Every file, not only the ones listed: a copy hidden this time may have been shown before a restart.
+    _remember(key, found)
     return results, problem
 
 
@@ -241,7 +242,7 @@ def _plex_file(client: Any, key: str, wanted: Mapping[str, Any]) -> Optional[Dic
     title = _plain_name(wanted["_title"] or wanted["name"])
 
     def same_file(stream: Any) -> bool:
-        if not stream.key or not language_matches(stream, wanted["language_code"]):
+        if not stream.key or stream.forced or not language_matches(stream, wanted["language_code"]):
             return False
         return _plain_name(stream.title or stream.display_title) == title
 
@@ -255,11 +256,13 @@ def _plex_file(client: Any, key: str, wanted: Mapping[str, Any]) -> Optional[Dic
     deadline = time.monotonic() + PLEX_WAIT_S
     while True:
         # Someone else's download can finish while we wait: only the chosen file will do.
-        for stream in client.list_subtitle_streams(key):
-            if stream.id not in known and same_file(stream):
+        new = [stream for stream in client.list_subtitle_streams(key) if stream.id not in known and same_file(stream)]
+        for stream in new:
+            if stream.hearing_impaired == wanted["hearing_impaired"]:
                 return stream.to_dict()
         if time.monotonic() >= deadline:
-            return None
+            # The right name, but Plex may not have kept the SDH mark.
+            return new[0].to_dict() if new else None
         time.sleep(PLEX_POLL_S)
 
 

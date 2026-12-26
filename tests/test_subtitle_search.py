@@ -323,6 +323,51 @@ class ChooseTests(_Case):
         self.assertEqual(payload["reason"], "download_started")
         self.assertIsNone(cached_subtitle_vtt("100", "cached-en", data_dir=self.data_dir))
 
+    def _fetched(self, plex: _Plex) -> list[str]:
+        """Choose the first result; the addresses of the files read from Plex."""
+        with patch.object(plex, "fetch_subtitle_bytes", return_value=GOOD) as fetched:
+            self.choose(self.search()["results"][0]["id"])
+        return [call.args[0].split("?")[0] for call in fetched.call_args_list]
+
+    def test_the_sdh_file_that_arrives_first_is_not_taken_for_the_plain_one(self) -> None:
+        plex = _Plex(
+            found=_stream("77", RIGHT, key=PLEX_KEY),
+            after=_stream("10", RIGHT, key="/library/streams/10", attrs='hearingImpaired="1"')
+            + _stream("11", RIGHT, key="/library/streams/11"),
+        )
+        self.use(plex=plex, wait=5)
+        self.assertEqual(self._fetched(plex), ["/library/streams/11"])
+
+    def test_a_download_that_lost_its_sdh_mark_is_used_when_nothing_better_comes(self) -> None:
+        plex = _Plex(
+            found=_stream("77", RIGHT, key=PLEX_KEY, attrs='hearingImpaired="1"'),
+            after=_stream("10", RIGHT, key="/library/streams/10"),
+        )
+        self.use(plex=plex)
+        self.assertEqual(self._fetched(plex), ["/library/streams/10"])
+
+    def test_a_forced_track_with_the_same_name_is_not_the_chosen_file(self) -> None:
+        forced = _stream("9", RIGHT, key="/library/streams/9", attrs='forced="1"')
+        plex = _Plex(
+            found=_stream("77", RIGHT, key=PLEX_KEY),
+            attached=forced,
+            after=forced + _stream("10", RIGHT, key="/library/streams/10"),
+        )
+        self.use(plex=plex, wait=5)
+        self.assertEqual(self._fetched(plex), ["/library/streams/10"])
+
+    def test_a_shown_file_can_be_chosen_after_a_restart_when_the_other_source_is_back(self) -> None:
+        opensubtitles = _OpenSubtitles([_row(1, RIGHT)], error=RuntimeError("down"))
+        plex = _Plex(
+            found=_stream("77", RIGHT, key=PLEX_KEY), attached=_stream("9", RIGHT, key="/library/streams/9")
+        )
+        self.use(plex=plex, opensubtitles=opensubtitles)
+        shown = self.search()["results"][0]
+        self.assertEqual(shown["source"], "plex")
+        subtitle_search.forget_searches()
+        opensubtitles.error = None
+        self.assertEqual(self.choose(shown["id"])["stream_id"], "cached-en")
+
     def test_a_small_change_in_the_name_is_still_the_chosen_file(self) -> None:
         plex = _Plex(
             found=_stream("77", RIGHT, key=PLEX_KEY),
