@@ -12,6 +12,7 @@ import BrandMotionSync from "./components/BrandMotionSync";
 import WhatsNewGate from "./components/WhatsNewGate";
 import LiveStickyOsd from "./components/LiveStickyOsd";
 import InAppPlaybackHost from "./components/theater/InAppPlaybackHost";
+import { reloadForMissingChunk } from "./lib/optionalChunk";
 import "./styles.css";
 
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
@@ -32,9 +33,11 @@ window.addEventListener("vite:preloadError", (event) => {
   if (navigator.onLine === false) return;
   const last = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) || 0);
   if (Date.now() - last < 30_000) return;
-  sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
-  event.preventDefault();
-  window.location.reload();
+  reloadForMissingChunk(event.payload, () => {
+    sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
+    event.preventDefault();
+    window.location.reload();
+  });
 });
 
 const rootEl = document.getElementById("root");

@@ -138,6 +138,8 @@ test.describe("Ask the curator side panel", () => {
 
   for (const outcome of ["arrives late", "fails"] as const) {
     test(`works while the reply formatter ${outcome}`, async ({ page }) => {
+      let pageLoads = 0;
+      page.on("load", () => (pageLoads += 1));
       let deliver = () => {};
       const delivered = new Promise<void>((resolve) => (deliver = resolve));
       await page.route("**/assets/MessageText-*.js", async (route) => {
@@ -185,6 +187,8 @@ test.describe("Ask the curator side panel", () => {
         await expect(reply.locator("strong")).toHaveText("Lighter Comedy");
       }
       await expect(dialog).toBeVisible();
+      // A missing formatter is no reason to reload the page under someone.
+      expect(pageLoads).toBe(1);
     });
   }
 

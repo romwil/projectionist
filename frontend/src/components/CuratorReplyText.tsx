@@ -1,4 +1,5 @@
 import { useEffect, useState, type ComponentProps, type ComponentType } from "react";
+import { loadOptional } from "../lib/optionalChunk";
 import type MessageText from "./MessageText";
 
 type MessageTextProps = ComponentProps<typeof MessageText>;
@@ -7,7 +8,7 @@ let loaded: ComponentType<MessageTextProps> | null = null;
 
 /** The Markdown renderer is a quarter of the app's code, so it stays out of the entry chunk. */
 export async function loadMessageText() {
-  loaded = (await import("./MessageText")).default;
+  loaded = (await loadOptional(() => import("./MessageText"))).default;
   return loaded;
 }
 
