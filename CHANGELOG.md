@@ -17,6 +17,7 @@
 
 ### Fixed
 
+- **Changes can no longer go missing after another program opens the database.** While Projectionist runs, a second program opening its database (a backup script, or a command run inside the container) could delete the journal that holds the newest changes. What was saved after that was lost at the next restart, and pages could disagree until then. Projectionist now keeps its lock on the file.
 - **Year in Review is sent once.** The daily task sent the same teaser again every day, by email too.
 - **Scheduled Year in Review reels and weekly letters are in your curator's voice again.** Ones sent on schedule always used the plain text.
 - **A copy that is playing is no longer deleted or replaced** to make room, or because the original changed. It goes when the play ends.
