@@ -19,6 +19,7 @@
 ### Fixed
 
 - **A skip no longer fails when the next piece of the film is a moment late.** The server waits up to eight seconds for it, and never sends a piece that is still being written.
+- **Library, a filtered Explore list, and a tag list can be acted on again.** Select titles, pin them, or turn on Manage and delete, in poster or grid view and in list or table view. Those pages had the filters, but not the actions the other Explore lists already have.
 - **A title you remove no longer comes back from a Radarr or Sonarr import list.** The request to exclude it used a name neither app reads, so they ignored it. Titles removed before this version are not excluded in Radarr or Sonarr; remove them again if a list brings them back.
 
 ## [1.59.13] — 2026-12-26

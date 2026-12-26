@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { getLibraryAggregate, queryLibrary } from "../../api/client";
+import { addWatchlistPin, deleteLibraryItems, getLibraryAggregate, queryLibrary } from "../../api/client";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
+import { useRemovalProgressSession } from "../../hooks/useRemovalProgressSession.js";
 import {
   LIBRARY_SORTS,
   LIBRARY_TYPES,
@@ -26,6 +27,7 @@ import {
 } from "../../lib/mediaBrowse.js";
 import {
   evictDeletedItemsFromList,
+  notifyLibraryItemsDeleted,
   subscribeLibraryItemsDeleted,
 } from "../../lib/exploreHubCache.js";
 import { loadAuthSnapshot, peekAuthSnapshot } from "../../lib/authGate.js";
@@ -35,7 +37,20 @@ import {
   readLibraryFirstPage,
   writeLibraryFirstPage,
 } from "../../lib/libraryFirstPage.js";
+import {
+  BULK_DELETE_EMPTY_SELECTION_MESSAGE,
+  bulkManageControls,
+  formatBulkLibraryDeleteResultMessage,
+  libraryBrowseItemKey,
+  partitionBulkDeleteSelection,
+} from "../../lib/bulkLibraryDelete.js";
+import { allowWatchlistPin } from "../../lib/watchlistPin.js";
+import { useBulkActionProgress } from "../BulkActionProgress";
+import BulkLibraryDeleteDialog from "../BulkLibraryDeleteDialog";
+import ManageToggle from "../ManageToggle";
 import MediaListView from "../MediaListView";
+import RemovalSummaryDialog from "../RemovalSummaryDialog";
+import { useAuthGate } from "../UserMenu";
 import { LibrarySegmented, LibrarySelect } from "./LibraryControls";
 import LibraryPosterCard from "./LibraryPosterCard";
 
@@ -101,6 +116,17 @@ export default function LibraryBrowseNew({ isOwner }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [announce, setAnnounce] = useState("");
   const [visibleColumns, setVisibleColumns] = useState<string[]>(() => loadMediaBrowseColumns("default"));
+  const { isYouth } = useAuthGate() as any;
+  const [manageOn, setManageOn] = useState(false);
+  const bulkControls = bulkManageControls({ isOwner, isYouth, manageOn });
+  const { start, update: updateProgress, finish } = useBulkActionProgress();
+  const removal = useRemovalProgressSession();
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [actionStatus, setActionStatus] = useState("");
+  const [pinning, setPinning] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const moreButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -271,6 +297,151 @@ export default function LibraryBrowseNew({ isOwner }: Props) {
     };
   }, [menuOpen]);
 
+  const pinnableKeys = useMemo(
+    () => new Set(results.items.filter(allowWatchlistPin).map(libraryBrowseItemKey)),
+    [results.items],
+  );
+  const deletePartition = useMemo(
+    () => partitionBulkDeleteSelection(results.items, selected, libraryBrowseItemKey),
+    [results.items, selected],
+  );
+  // Grid and table are the same titles, so switching view keeps the selection.
+  const selectionKey = JSON.stringify({
+    type: state.type,
+    watch: state.watch,
+    genre: state.genre,
+    decade: state.decade,
+    language: state.language,
+    sort: state.sort,
+  });
+  useEffect(() => {
+    setSelected(new Set());
+    setActionStatus("");
+    setDeleteOpen(false);
+    setDeleteError("");
+  }, [selectionKey]);
+
+  function toggleSelect(item: any) {
+    if (deleteOpen || deleting) return;
+    const key = libraryBrowseItemKey(item);
+    if (!pinnableKeys.has(key)) return;
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  function selectAllOnPage() {
+    if (deleteOpen || deleting) return;
+    setSelected(new Set<string>([...pinnableKeys].map(String)));
+  }
+
+  function clearSelection() {
+    if (deleteOpen || deleting) return;
+    setSelected(new Set());
+  }
+
+  async function handleBulkPin() {
+    if (!selected.size || pinning) return;
+    const targets = results.items.filter(
+      (item: any) => selected.has(libraryBrowseItemKey(item)) && allowWatchlistPin(item),
+    );
+    if (!targets.length) return;
+    const progressId = start({
+      label: "Pinning to watchlist",
+      total: targets.length,
+      asynchronous: true,
+    });
+    setPinning(true);
+    setActionStatus("");
+    let ok = 0;
+    let failed = 0;
+    for (const item of targets) {
+      try {
+        await addWatchlistPin({
+          tmdb_id: item.tmdb_id || undefined,
+          tvdb_id: item.tvdb_id || undefined,
+          media_type: item.media_type,
+          title: item.title || "Untitled",
+        });
+        ok += 1;
+      } catch {
+        failed += 1;
+      } finally {
+        updateProgress(progressId, ok + failed);
+      }
+    }
+    setPinning(false);
+    const summary = failed
+      ? `Pinned ${ok}; ${failed} failed.`
+      : `Pinned ${ok} title${ok === 1 ? "" : "s"} to watchlist.`;
+    setActionStatus(summary);
+    finish(progressId, { label: summary, state: failed ? "error" : "success" });
+    setSelected(new Set());
+  }
+
+  function openBulkDelete() {
+    if (!bulkControls.showDelete || !selected.size) return;
+    setDeleteError("");
+    setDeleteOpen(true);
+  }
+
+  async function handleBulkDeleteConfirm({ mode }: any = {}) {
+    if (!isOwner || deleting) return;
+    const { ratingKeys, titles } = deletePartition;
+    if (!ratingKeys.length) {
+      setDeleteError(BULK_DELETE_EMPTY_SELECTION_MESSAGE);
+      return;
+    }
+    setDeleteOpen(false);
+    setDeleting(true);
+    setDeleteError("");
+    const targets = ratingKeys.map((rating_key: string, index: number) => ({
+      rating_key,
+      title: titles[index],
+    }));
+    try {
+      const result = await removal.run({
+        mode,
+        targets,
+        stream: (opts: any) => deleteLibraryItems(ratingKeys, { mode, ...opts }),
+      });
+      const deletedCount = Number(result?.deleted) || 0;
+      const errors = Array.isArray(result?.errors) ? result.errors : [];
+      const okKeys = new Set(
+        (Array.isArray(result?.results) ? result.results : [])
+          .filter((entry: any) => entry?.index_deleted)
+          .map((entry: any) => String(entry.rating_key || "").trim())
+          .filter(Boolean),
+      );
+      const drop = okKeys.size ? okKeys : mode === "full" ? okKeys : new Set(ratingKeys);
+      if (drop.size) {
+        notifyLibraryItemsDeleted({ ratingKeys: Array.from(drop, String) });
+        setResults((prev) => {
+          const nextItems = prev.items.filter((item: any) => {
+            const key = String(item?.rating_key || item?.plex_rating_key || "").trim();
+            return !key || !drop.has(key);
+          });
+          const removed = prev.items.length - nextItems.length;
+          return {
+            ...prev,
+            items: nextItems,
+            total: Math.max(nextItems.length, (Number(prev.total) || 0) - removed),
+          };
+        });
+        setSelected(new Set());
+      }
+      setActionStatus(formatBulkLibraryDeleteResultMessage(result, { titles: titles as any }));
+      if (errors.length && !deletedCount) return;
+    } catch (err: any) {
+      setActionStatus((err as { message?: string }).message || "Could not delete selected titles.");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   const sheetRef = useFocusTrap<HTMLDivElement>({ open: sheetOpen && phone, onClose: () => setSheetOpen(false) });
 
   const genreOptions = facets.genres.map((genre) => ({ value: genre, label: genre }));
@@ -436,6 +607,75 @@ export default function LibraryBrowseNew({ isOwner }: Props) {
         {announce}
       </p>
 
+      {results.items.length ? (
+        <div className="lib-bulk-row" data-testid="library-bulk">
+          {selected.size ? (
+            <p className="lib-bulk-summary" data-testid="library-selection-summary">
+              {selected.size} selected
+              {isOwner && deletePartition.unavailable.length
+                ? ` · ${deletePartition.unavailable.length} not deletable`
+                : ""}
+            </p>
+          ) : (
+            <span className="lib-bulk-summary" />
+          )}
+          <div className="lib-bulk">
+            <button
+              type="button"
+              className="lib-bulk-button"
+              data-testid="library-select-all"
+              disabled={!pinnableKeys.size || deleteOpen || deleting}
+              onClick={selectAllOnPage}
+            >
+              Select page
+            </button>
+            <button
+              type="button"
+              className="lib-bulk-button"
+              data-testid="library-clear-selection"
+              disabled={!selected.size || deleteOpen || deleting}
+              onClick={clearSelection}
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              className="lib-bulk-button"
+              data-testid="library-bulk-pin"
+              disabled={!selected.size || pinning}
+              onClick={handleBulkPin}
+            >
+              {pinning ? "Pinning…" : `Pin ${selected.size || ""} to watchlist`.trim()}
+            </button>
+            {bulkControls.showManage ? (
+              <ManageToggle
+                on={manageOn}
+                onToggle={() => setManageOn((value) => !value)}
+                testId="library-manage"
+                disabled={deleteOpen || deleting}
+              />
+            ) : null}
+            {bulkControls.showDelete ? (
+              <button
+                type="button"
+                className="btn-danger"
+                data-testid="library-bulk-delete"
+                disabled={!selected.size || !deletePartition.ratingKeys.length || deleting}
+                onClick={openBulkDelete}
+              >
+                Delete
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {actionStatus ? (
+        <p className="lib-bulk-status" role="status" data-testid="library-action-status">
+          {actionStatus}
+        </p>
+      ) : null}
+
       <div ref={gridTopRef} className="lib-results-anchor" />
 
       {results.error ? (
@@ -473,13 +713,25 @@ export default function LibraryBrowseNew({ isOwner }: Props) {
         <MediaListView
           items={results.items}
           columns={visibleColumns}
-          getItemKey={(item: any) => String(item.id || item.rating_key || item.title)}
+          selectable
+          selected={selected}
+          onToggleSelect={toggleSelect}
+          getItemKey={libraryBrowseItemKey}
         />
       ) : (
         <ul className="lib-grid" data-testid="library-grid" aria-busy={results.loading}>
-          {results.items.map((item) => (
-            <LibraryPosterCard key={String(item.id || item.rating_key || `${item.media_type}:${item.tmdb_id || item.title}`)} item={item} />
-          ))}
+          {results.items.map((item) => {
+            const key = libraryBrowseItemKey(item);
+            return (
+              <LibraryPosterCard
+                key={key}
+                item={item}
+                selectable
+                selected={selected.has(key)}
+                onToggleSelect={toggleSelect}
+              />
+            );
+          })}
         </ul>
       )}
 
@@ -549,6 +801,27 @@ export default function LibraryBrowseNew({ isOwner }: Props) {
           </div>
         </div>
       ) : null}
+
+      <RemovalSummaryDialog
+        open={Boolean(removal.summary)}
+        result={removal.summary}
+        cancelRequested={removal.cancelRequested}
+        onCancelRemaining={removal.cancelRemaining}
+        onClose={removal.dismiss}
+      />
+      <BulkLibraryDeleteDialog
+        open={deleteOpen}
+        titles={deletePartition.titles}
+        unavailableCount={deletePartition.unavailable.length}
+        loading={deleting}
+        error={deleteError}
+        onCancel={() => {
+          if (deleting) return;
+          setDeleteOpen(false);
+          setDeleteError("");
+        }}
+        onConfirm={handleBulkDeleteConfirm}
+      />
     </div>
   );
 }

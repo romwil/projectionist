@@ -7,8 +7,23 @@ import {
   getFeatures,
   getLiveChannelsOnNow,
   getPickForMeFeed,
+  addWatchlistPin,
+  deleteLibraryItems,
   queryLibrary,
 } from "../api/client";
+import BulkLibraryDeleteDialog from "../components/BulkLibraryDeleteDialog";
+import ManageToggle from "../components/ManageToggle";
+import RemovalSummaryDialog from "../components/RemovalSummaryDialog";
+import { useBulkActionProgress } from "../components/BulkActionProgress";
+import { useRemovalProgressSession } from "../hooks/useRemovalProgressSession.js";
+import {
+  BULK_DELETE_EMPTY_SELECTION_MESSAGE,
+  bulkManageControls,
+  formatBulkLibraryDeleteResultMessage,
+  libraryBrowseItemKey,
+  partitionBulkDeleteSelection,
+} from "../lib/bulkLibraryDelete.js";
+import { allowWatchlistPin } from "../lib/watchlistPin.js";
 import ExploreContinueRail from "../components/explore/ExploreContinueRail";
 import ExploreCourseCard from "../components/explore/ExploreCourseCard";
 import ExploreForYouRail from "../components/explore/ExploreForYouRail";
@@ -39,6 +54,7 @@ import {
   evictDeletedItemsFromExploreHub,
   evictDeletedItemsFromList,
   hubRailState,
+  notifyLibraryItemsDeleted,
   readExploreHubCache,
   subscribeLibraryItemsDeleted,
   writeExploreHubCache,
@@ -63,9 +79,19 @@ function matchesFacetBrowse(item: any, browse: any) {
 
 function ExploreFacetView() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { multiUserEnabled } = useAuthGate() as any;
+  const { multiUserEnabled, isOwner, isYouth } = useAuthGate() as any;
+  const [manageOn, setManageOn] = useState(false);
+  const bulkControls = bulkManageControls({ isOwner, isYouth, manageOn });
+  const { start, update, finish } = useBulkActionProgress();
+  const removal = useRemovalProgressSession();
   const [facetColumns, setFacetColumns] = useState<any | null>(null);
   const [recommendItem, setRecommendItem] = useState<any | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [actionStatus, setActionStatus] = useState("");
+  const [pinning, setPinning] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const facetBrowse = useMemo(() => parseMediaBrowse(searchParams), [searchParams]);
   const [facetWall, setFacetWall] = useState<any>({
     loading: false,
@@ -157,6 +183,157 @@ function ExploreFacetView() {
     () => facetWall.items.filter((item: any) => matchesFacetBrowse(item, facetBrowse)),
     [facetWall.items, facetBrowse],
   );
+  const pinnableKeys = useMemo(
+    () => new Set(facetItems.filter(allowWatchlistPin).map(libraryBrowseItemKey)),
+    [facetItems],
+  );
+  const deletePartition = useMemo(
+    () => partitionBulkDeleteSelection(facetItems, selected, libraryBrowseItemKey),
+    [facetItems, selected],
+  );
+
+  // A selection belongs to the titles on screen, in either view.
+  const selectionKey = JSON.stringify({
+    genre: searchParams.get("genre"),
+    cast: searchParams.get("cast"),
+    directors: searchParams.get("directors") || searchParams.get("director"),
+    decade: searchParams.get("decade"),
+    country: searchParams.get("country"),
+    year: facetBrowse.year,
+    watch_state: facetBrowse.watch_state,
+  });
+  useEffect(() => {
+    setSelected(new Set());
+    setActionStatus("");
+    setDeleteOpen(false);
+    setDeleteError("");
+  }, [selectionKey]);
+
+  useEffect(() => {
+    return subscribeLibraryItemsDeleted((deleted) => {
+      setFacetWall((prev: any) => {
+        const nextItems = evictDeletedItemsFromList(prev.items, deleted);
+        if (nextItems === prev.items) return prev;
+        return { ...prev, items: nextItems };
+      });
+    });
+  }, []);
+
+  function toggleSelect(item: any) {
+    if (deleteOpen || deleting) return;
+    const key = libraryBrowseItemKey(item);
+    if (!pinnableKeys.has(key)) return;
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  function selectAllOnPage() {
+    if (deleteOpen || deleting) return;
+    setSelected(new Set<string>([...pinnableKeys].map(String)));
+  }
+
+  function clearSelection() {
+    if (deleteOpen || deleting) return;
+    setSelected(new Set());
+  }
+
+  async function handleBulkPin() {
+    if (!selected.size || pinning) return;
+    const targets = facetItems.filter(
+      (item: any) => selected.has(libraryBrowseItemKey(item)) && allowWatchlistPin(item),
+    );
+    if (!targets.length) return;
+    const progressId = start({
+      label: "Pinning to watchlist",
+      total: targets.length,
+      asynchronous: true,
+    });
+    setPinning(true);
+    setActionStatus("");
+    let ok = 0;
+    let failed = 0;
+    for (const item of targets) {
+      try {
+        await addWatchlistPin({
+          tmdb_id: item.tmdb_id || undefined,
+          tvdb_id: item.tvdb_id || undefined,
+          media_type: item.media_type,
+          title: item.title || "Untitled",
+        });
+        ok += 1;
+      } catch {
+        failed += 1;
+      } finally {
+        update(progressId, ok + failed);
+      }
+    }
+    setPinning(false);
+    const summary = failed
+      ? `Pinned ${ok}; ${failed} failed.`
+      : `Pinned ${ok} title${ok === 1 ? "" : "s"} to watchlist.`;
+    setActionStatus(summary);
+    finish(progressId, { label: summary, state: failed ? "error" : "success" });
+    setSelected(new Set());
+  }
+
+  function openBulkDelete() {
+    if (!bulkControls.showDelete || !selected.size) return;
+    setDeleteError("");
+    setDeleteOpen(true);
+  }
+
+  async function handleBulkDeleteConfirm({ mode }: any = {}) {
+    if (!isOwner || deleting) return;
+    const { ratingKeys, titles } = deletePartition;
+    if (!ratingKeys.length) {
+      setDeleteError(BULK_DELETE_EMPTY_SELECTION_MESSAGE);
+      return;
+    }
+    setDeleteOpen(false);
+    setDeleting(true);
+    setDeleteError("");
+    const targets = ratingKeys.map((rating_key: string, index: number) => ({
+      rating_key,
+      title: titles[index],
+    }));
+    try {
+      const result = await removal.run({
+        mode,
+        targets,
+        stream: (opts: any) => deleteLibraryItems(ratingKeys, { mode, ...opts }),
+      });
+      const deletedCount = Number(result?.deleted) || 0;
+      const errors = Array.isArray(result?.errors) ? result.errors : [];
+      const okKeys = new Set(
+        (Array.isArray(result?.results) ? result.results : [])
+          .filter((entry: any) => entry?.index_deleted)
+          .map((entry: any) => String(entry.rating_key || "").trim())
+          .filter(Boolean),
+      );
+      const drop = okKeys.size ? okKeys : mode === "full" ? okKeys : new Set(ratingKeys);
+      if (drop.size) {
+        notifyLibraryItemsDeleted({ ratingKeys: Array.from(drop, String) });
+        setFacetWall((prev: any) => ({
+          ...prev,
+          items: prev.items.filter((item: any) => {
+            const key = String(item?.rating_key || item?.plex_rating_key || "").trim();
+            return !key || !drop.has(key);
+          }),
+        }));
+        setSelected(new Set());
+      }
+      setActionStatus(formatBulkLibraryDeleteResultMessage(result, { titles: titles as any }));
+      if (errors.length && !deletedCount) return;
+    } catch (err: any) {
+      setActionStatus((err as { message?: string }).message || "Could not delete selected titles.");
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   function handleFacetBrowseChange(patch: any) {
     const params = new URLSearchParams(searchParams);
@@ -216,12 +393,87 @@ function ExploreFacetView() {
                   exportItems
                   onExport={exportFacetPage}
                 />
+                <div className="explore-section-toolbar-row">
+                  <div className="explore-section-toolbar-primary">
+                    {selected.size ? (
+                      <p
+                        className="explore-section-selection-summary"
+                        data-testid="explore-facet-selection-summary"
+                      >
+                        {selected.size} selected
+                        {isOwner && deletePartition.unavailable.length
+                          ? ` · ${deletePartition.unavailable.length} not deletable`
+                          : ""}
+                      </p>
+                    ) : null}
+                  </div>
+                  <div className="explore-section-bulk" data-testid="explore-facet-bulk">
+                    <button
+                      type="button"
+                      className="ghost"
+                      data-testid="explore-facet-select-all"
+                      disabled={!pinnableKeys.size || deleteOpen || deleting}
+                      onClick={selectAllOnPage}
+                    >
+                      Select page
+                    </button>
+                    <button
+                      type="button"
+                      className="ghost"
+                      data-testid="explore-facet-clear-selection"
+                      disabled={!selected.size || deleteOpen || deleting}
+                      onClick={clearSelection}
+                    >
+                      Clear
+                    </button>
+                    <button
+                      type="button"
+                      className="ghost"
+                      data-testid="explore-facet-bulk-pin"
+                      disabled={!selected.size || pinning}
+                      onClick={handleBulkPin}
+                    >
+                      {pinning ? "Pinning…" : `Pin ${selected.size || ""} to watchlist`.trim()}
+                    </button>
+                    {bulkControls.showManage ? (
+                      <ManageToggle
+                        on={manageOn}
+                        onToggle={() => setManageOn((value) => !value)}
+                        testId="explore-facet-manage"
+                        disabled={deleteOpen || deleting}
+                      />
+                    ) : null}
+                    {bulkControls.showDelete ? (
+                      <button
+                        type="button"
+                        className="btn-danger"
+                        data-testid="explore-facet-bulk-delete"
+                        disabled={!selected.size || !deletePartition.ratingKeys.length || deleting}
+                        onClick={openBulkDelete}
+                      >
+                        Delete
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
               </div>
+              {actionStatus ? (
+                <p
+                  className="status status-secondary explore-section-action-status"
+                  data-testid="explore-facet-action-status"
+                >
+                  {actionStatus}
+                </p>
+              ) : null}
               <div data-testid="explore-facet-wall">
                 <MediaBrowseResults
                   state={facetBrowse}
                   items={facetItems}
                   columns={facetColumns || undefined}
+                  selectable
+                  selected={selected}
+                  onToggleSelect={toggleSelect}
+                  getItemKey={libraryBrowseItemKey}
                   cardProps={{ testId: "explore-facet-title-card", ...recommendProps }}
                 />
               </div>
@@ -235,6 +487,26 @@ function ExploreFacetView() {
         item={recommendItem}
         open={Boolean(recommendItem)}
         onClose={() => setRecommendItem(null)}
+      />
+      <RemovalSummaryDialog
+        open={Boolean(removal.summary)}
+        result={removal.summary}
+        cancelRequested={removal.cancelRequested}
+        onCancelRemaining={removal.cancelRemaining}
+        onClose={removal.dismiss}
+      />
+      <BulkLibraryDeleteDialog
+        open={deleteOpen}
+        titles={deletePartition.titles}
+        unavailableCount={deletePartition.unavailable.length}
+        loading={deleting}
+        error={deleteError}
+        onCancel={() => {
+          if (deleting) return;
+          setDeleteOpen(false);
+          setDeleteError("");
+        }}
+        onConfirm={handleBulkDeleteConfirm}
       />
     </AppShell>
   );
