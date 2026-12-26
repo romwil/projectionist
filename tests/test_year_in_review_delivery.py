@@ -13,6 +13,7 @@ from unittest.mock import patch
 from projectionist.config_store import Settings
 from projectionist.library.db import Database
 from projectionist.mail import MailSendError
+from projectionist.notifications.newsletters import deliver_weekly_newsletters
 from projectionist.scheduler.tasks.year_in_review import run_drop, run_tease
 from projectionist.watch_tracker.correlate import rebuild_watch_derivations
 from projectionist.watch_tracker.models import WatchEventInput
@@ -172,6 +173,34 @@ class YearInReviewDeliveryTests(unittest.TestCase):
         with self.db.connect() as conn:
             reel = json.loads(conn.execute("SELECT reel_json FROM year_in_review_snapshots").fetchone()[0])
         self.assertEqual(reel["voice"]["source"], "curator_llm")
+
+    def test_a_stopped_run_carries_on_with_whoever_has_not_heard(self) -> None:
+        self._member("second", "222")
+        both = ["adult", "second"]
+        asked: list[int] = []
+
+        def stop_after_one() -> bool:
+            asked.append(1)
+            return len(asked) > 1
+
+        first = self._run("ready", JAN_1, user_ids=both, should_stop=stop_after_one)
+        self.assertEqual((first["delivered"], first["interrupted"]), (1, True))
+        rest = self._run("ready", JAN_2, user_ids=both)
+        self.assertEqual((rest["delivered"], rest["skipped_already"], rest["interrupted"]), (1, 1, False))
+        self.assertEqual([len(self._notes(u)) for u in ("adult", "second")], [1, 1])
+
+    def test_weekly_letter_run_reports_in_before_each_member_and_never_stops_early(self) -> None:
+        self._member("second", "222")
+        beats: list[int] = []
+
+        def says_stop() -> bool:
+            beats.append(1)
+            return True
+
+        result = deliver_weekly_newsletters(
+            self.db, self.settings, user_ids=["adult", "second"], heartbeat=says_stop
+        )
+        self.assertEqual((len(beats), result["targeted"]), (2, 2))
 
     def test_teaser_task_finishes(self) -> None:
         with (

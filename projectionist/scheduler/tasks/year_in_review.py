@@ -29,9 +29,11 @@ async def run_tease(
     if not in_tease_window():
         return {"status": "skipped", "reason": "outside_tease_window"}
     year = current_calendar_year()  # tease for the year that's ending
-    result = deliver_year_in_review(db, settings, year=year, status_hint="tease")
+    result = deliver_year_in_review(
+        db, settings, year=year, status_hint="tease", should_stop=should_stop
+    )
     logger.info("YIR tease year=%s delivered=%s", year, result.get("delivered"))
-    return {**result, "status": "completed"}
+    return {**result, "status": "interrupted" if result.get("interrupted") else "completed"}
 
 
 async def run_drop(
@@ -42,9 +44,11 @@ async def run_drop(
     if not in_drop_window():
         return {"status": "skipped", "reason": "outside_drop_window"}
     year = prior_calendar_year()
-    result = deliver_year_in_review(db, settings, year=year, status_hint="ready")
+    result = deliver_year_in_review(
+        db, settings, year=year, status_hint="ready", should_stop=should_stop
+    )
     logger.info("YIR drop year=%s delivered=%s", year, result.get("delivered"))
-    return {**result, "status": "completed"}
+    return {**result, "status": "interrupted" if result.get("interrupted") else "completed"}
 
 
 def register(scheduler: IdleScheduler) -> None:

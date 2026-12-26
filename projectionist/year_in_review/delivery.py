@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from projectionist.config_store import Settings
 from projectionist.library.db import Database
@@ -65,12 +65,16 @@ def deliver_year_in_review(
     status_hint: str = "ready",
     force: bool = False,
     now: Optional[float] = None,
+    should_stop: Optional[Callable[[], bool]] = None,
 ) -> Dict[str, Any]:
     """Generate snapshots and notify non-guest users with Plex mapping, once each.
 
     Adults get the Inbox note without opting in; Youth, and email or push for anyone,
     need the opt-in. The tasks run daily, so a member who already heard is skipped:
     the teaser goes out once, and the full reel once after the year has ended.
+
+    ``should_stop`` is asked before each member (a curator-written reel can take minutes).
+    Stopping there is safe: the next run carries on with whoever hasn't heard.
 
     When ``force`` is True (owner self-test), skip those gates and still create the
     inbox notification so the test path matches production delivery.
@@ -105,7 +109,11 @@ def deliver_year_in_review(
                 continue
             candidates.append(db._row_to_user(row))
 
+    interrupted = False
     for user in candidates:
+        if should_stop is not None and should_stop():
+            interrupted = True
+            break
         if user.get("disabled"):
             skipped_disabled += 1
             continue
@@ -199,4 +207,5 @@ def deliver_year_in_review(
         "skipped_empty": skipped_empty,
         "skipped_missing": skipped_missing,
         "skipped_already": skipped_already,
+        "interrupted": interrupted,
     }
