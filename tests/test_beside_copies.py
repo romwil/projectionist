@@ -338,6 +338,36 @@ class PreparedCopyTests(_Base):
         self.assertEqual(found.status, "ready")
         self.assertIn("A line", found.webvtt)
 
+    def test_a_foreign_film_with_a_copy_has_its_subtitles_ready(self) -> None:
+        """Without this it went to Plex until the background caption job got to it."""
+        from projectionist.engine.captions import CAPTION_PENDING_REASON, caption_fallback_reason
+
+        streams = [MediaStream(index=0, codec_type="video", codec="h264", width=1920, height=1080)]
+        streams += [MediaStream(index=1, codec_type="audio", codec="flac", language="jpn", channels=2, default=True)]
+        languages = ["swe"] * 14 + ["eng", "eng"]
+        streams += [
+            MediaStream(index=number, codec_type="subtitle", codec="subrip", language=language, subtitle_kind="text")
+            for number, language in enumerate(languages, start=2)
+        ]
+        probe = ProbeResult("mkv", "matroska", 60, 0, 1000, streams)
+        asset = MediaAsset(rating_key="200002", local_path=str(self.source), readable=True, probe=probe)
+        settings = SimpleNamespace(engine=SimpleNamespace())
+
+        def why() -> str:
+            return caption_fallback_reason(asset, title_language="ja", settings=settings, data_dir=self.data_dir)
+
+        def runner(command: list[str], destination: Path) -> str:
+            for word in command:
+                if word.endswith(".vtt"):
+                    Path(word).write_text("WEBVTT\n\n00:01.000 --> 00:02.000\nA line\n", encoding="utf-8")
+            return self.runner(command, destination)
+
+        self.assertEqual(why(), CAPTION_PENDING_REASON)
+        made = beside_copies.make_copy(
+            self.data_dir, "200002", self.source, probe, plan="audio", budget_bytes=10_000, runner=runner
+        )
+        self.assertEqual((made, why()), ("made", ""))
+
     def test_a_subtitle_that_fails_does_not_cost_the_copy(self) -> None:
         def runner(command: list[str], destination: Path) -> str:
             if "webvtt" in command:

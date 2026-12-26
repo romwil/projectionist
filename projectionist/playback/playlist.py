@@ -16,8 +16,10 @@ per variant ``CODECS`` from the stream's real profile and level (HEVC tagged
 
 from __future__ import annotations
 
+import json
 import math
 import re
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional, Sequence
@@ -383,6 +385,12 @@ def renditions_for(
 
 def measured_peak_bps(run: Run) -> int:
     """Highest segment bitrate the run has produced so far (0 before any segment)."""
+    if run.kind == "copy":
+        from projectionist.playback.backends.prepared import prepared_peak_bps
+
+        known = prepared_peak_bps(run.path())
+        if known:
+            return known  # its segments aren't files: looking for each is slow on a network share
     _init, segments, _done = run_segments(run)
     peak = 0
     for segment in segments:
@@ -400,15 +408,31 @@ def write_epoch_captions(session: PlaybackSession, captions: Sequence[Any], root
     """WebVTT renditions for this epoch, aligned to its first run's real start.
 
     They are written once per epoch from the title's own caption text, so they
-    are the same on every backend (Plex runs included).
+    are the same on every backend (Plex runs included). One file for all of them:
+    a film has hundreds of pieces, and a network share takes milliseconds for each.
     """
-    from projectionist.engine.remux import write_caption_renditions
+    from projectionist.engine.remux import caption_files
 
-    directory = Path(root) / f"e{session.epoch}"
-    origin_s = session.epoch_origin_ms() / 1000.0
-    return write_caption_renditions(
-        directory,
-        list(captions),
-        duration_ms=int(session.duration_ms or 0),
-        offset_s=origin_s,
+    lines, files = caption_files(
+        list(captions), duration_ms=int(session.duration_ms or 0), offset_s=session.epoch_origin_ms() / 1000.0
     )
+    bundle = _epoch_captions_path(root, session.epoch)
+    bundle.parent.mkdir(parents=True, exist_ok=True)
+    temporary = bundle.with_name(f"{bundle.name}.{uuid.uuid4().hex}.tmp")
+    temporary.write_text(json.dumps(files), encoding="utf-8")
+    temporary.replace(bundle)
+    return lines
+
+
+def epoch_caption(root: Path, epoch: int, name: str) -> Optional[str]:
+    """One playlist or piece ``write_epoch_captions`` wrote, else None."""
+    try:
+        files = json.loads(_epoch_captions_path(root, epoch).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    text = files.get(name) if isinstance(files, dict) else None
+    return text if isinstance(text, str) else None
+
+
+def _epoch_captions_path(root: Path, epoch: int) -> Path:
+    return Path(root) / f"e{int(epoch)}.json"

@@ -27,8 +27,10 @@ from projectionist.engine.caption_prep import (
     _fingerprint,
     _prepared_dir,
     _usable_webvtt,
+    extract_text_captions,
     prepared_tracks,
     text_streams,
+    tracks_to_prepare,
 )
 from projectionist.engine.source import MediaAsset
 
@@ -115,19 +117,26 @@ class SubtitlesOnTheWay:
     """A copy is about to read this whole file: where it can leave the text tracks.
 
     ``paths`` is one WebVTT file to write for each track not kept yet. ``keep`` puts
-    the good ones where ``embedded_caption`` looks, so choosing one later needs no read.
+    the good ones where ``embedded_caption`` looks, so choosing one later needs no read,
+    and finishes the title's caption prep: a film in another language plays from here
+    only once its subtitles are ready.
     """
 
     def __init__(self, asset: MediaAsset, *, data_dir: Path, limit: int) -> None:
         self.paths: dict[int, Path] = {}
         self._kept: dict[int, Path] = {}
         self._tmp: tempfile.TemporaryDirectory[str] | None = None
+        self._asset, self._data_dir, self._prep_covered = asset, data_dir, False
         folder = _prepared_dir(data_dir, asset.rating_key)
         fingerprint = _fingerprint(Path(asset.local_path)) if asset.local_path else None
         if folder is None or fingerprint is None:
             return
         have = {track.index for track in prepared_tracks(asset, data_dir=data_dir)}
-        for stream in text_streams(asset)[:limit]:
+        # What caption prep would read comes first, so a long list never leaves it out.
+        first = tracks_to_prepare(asset, data_dir=data_dir)
+        rest = [stream for stream in text_streams(asset) if stream not in first]
+        self._prep_covered = len(first) <= limit
+        for stream in (first + rest)[:limit]:
             index = int(stream.index)
             kept = _kept_name(folder, index, fingerprint)
             if index not in have and not kept.is_file():
@@ -148,6 +157,15 @@ class SubtitlesOnTheWay:
             webvtt = _usable_webvtt(path)
             if webvtt:
                 _keep(self._kept[index], index, webvtt)
+        if self._prep_covered:
+            extract_text_captions(self._asset, data_dir=self._data_dir, extractor=self._from_kept)
+
+    def _from_kept(self, source: Path, index: int, dest: Path) -> None:
+        folder, fingerprint = _prepared_dir(self._data_dir, self._asset.rating_key), _fingerprint(source)
+        if folder is not None and fingerprint is not None:
+            kept = _kept_name(folder, index, fingerprint)
+            if kept.is_file():
+                dest.write_bytes(kept.read_bytes())
 
 
 def _kept_name(folder: Path, index: int, fingerprint: tuple[int, int]) -> Path:

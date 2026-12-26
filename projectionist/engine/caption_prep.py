@@ -338,6 +338,27 @@ def has_unprepared_text(asset: MediaAsset, *, data_dir: Path) -> bool:
     return False
 
 
+def _tracks_to_prepare(texts: Sequence[Any], covered: set[str]) -> list[Any]:
+    """The first track of each language the household cache doesn't have, and every untagged one."""
+    todo: list[Any] = []
+    seen = set(covered)
+    for stream in texts:
+        language = caption_language(str(getattr(stream, "language", "") or ""))
+        if language and language in seen:
+            continue
+        todo.append(stream)
+        if language:
+            seen.add(language)
+        if len(todo) >= _MAX_TRACKS:
+            break
+    return todo
+
+
+def tracks_to_prepare(asset: MediaAsset, *, data_dir: Path) -> list[Any]:
+    """The text tracks ``extract_text_captions`` would read out of this file."""
+    return _tracks_to_prepare(text_streams(asset), _cached_languages(asset, data_dir))
+
+
 def extract_text_captions(
     asset: MediaAsset,
     *,
@@ -372,19 +393,7 @@ def extract_text_captions(
     if not has_unprepared_text(asset, data_dir=data_dir):
         return "ready"
     covered = _cached_languages(asset, data_dir)
-    todo = []
-    seen: set[str] = set()
-    for stream in texts:
-        language = caption_language(str(getattr(stream, "language", "") or ""))
-        if language and language in covered:
-            continue
-        if language and language in seen:
-            continue
-        todo.append(stream)
-        if language:
-            seen.add(language)
-        if len(todo) >= _MAX_TRACKS:
-            break
+    todo = _tracks_to_prepare(texts, covered)
     extract = extractor or _ffmpeg_extract
     tracks: list[dict[str, Any]] = []
     written: set[str] = set()
