@@ -311,7 +311,14 @@ def fetch_chosen_subtitle(
 
     code = wanted["language_code"]
     saved = subtitle_cache.write_cached(
-        key, code, text, data_dir=data_dir, source=source, hash_match=wanted["hash_match"], fps_adjusted=fps_adjusted
+        key,
+        code,
+        text,
+        data_dir=data_dir,
+        source=source,
+        hash_match=wanted["hash_match"],
+        fps_adjusted=fps_adjusted,
+        chosen=True,
     )
     if saved is None:
         return answer(False, "unreadable", UNREADABLE)

@@ -27,7 +27,7 @@ import hashlib
 import json
 import logging
 import time
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from projectionist.config_store import Settings
 from projectionist.library import subtitle_state
@@ -188,6 +188,21 @@ def backfill_status(db: Database, settings: Any, *, running: bool = False) -> Di
     }
 
 
+def _own_text_check(db: Database, settings: Settings) -> Callable[[str, Sequence[str]], bool]:
+    """Whether a title's file has its own dialogue track. Reads the header, not the track."""
+    from projectionist.engine import routes
+    from projectionist.engine.own_captions import has_own_text
+    from projectionist.logging_config import resolve_data_dir
+
+    data_dir = resolve_data_dir()
+
+    def check(rating_key: str, languages: Sequence[str]) -> bool:
+        asset = routes.describe_title(settings, db, data_dir, rating_key, background=True)
+        return has_own_text(asset, languages, data_dir=data_dir)
+
+    return check
+
+
 async def run(
     db: Database, settings: Settings, should_stop: Callable[[], bool]
 ) -> Dict[str, Any]:
@@ -215,7 +230,8 @@ async def run(
     limit: Optional[int] = None if backfill_active else batch_size
     prefer = upcoming_lineup_keys(settings, db)
 
-    processed = cached = none_found = failed = 0
+    processed = cached = in_file = none_found = failed = 0
+    own_text = _own_text_check(db, settings)
     seen: set[str] = set()
     interrupted = stopped = quota = False
     os_called_last = False
@@ -255,11 +271,13 @@ async def run(
                     stopped = True
                     break
             seen.add(key)
-            result = ensure_household_subtitle(settings, key, db=db)
+            result = ensure_household_subtitle(settings, key, db=db, own_text=own_text)
             os_called_last = bool(result.get("opensubtitles_called"))
             processed += 1
             if result.get("track") is not None:
                 cached += 1
+            elif result.get("reason") == "in_file":
+                in_file += 1
             elif result.get("reason") in {"none_found", "no_opensubtitles_key"}:
                 none_found += 1
             elif result.get("reason") != "quota":
@@ -299,10 +317,11 @@ async def run(
         save_backfill(db, record)
 
     logger.info(
-        "Subtitle enrichment (%s): processed=%s cached=%s none=%s failed=%s remaining=%s",
+        "Subtitle enrichment (%s): processed=%s cached=%s in_file=%s none=%s failed=%s remaining=%s",
         mode,
         processed,
         cached,
+        in_file,
         none_found,
         failed,
         remaining,
@@ -313,6 +332,7 @@ async def run(
         "mode": mode,
         "processed": processed,
         "cached": cached,
+        "in_file": in_file,
         "none_found": none_found,
         "failed": failed,
         "quota_paused": quota,
@@ -425,7 +445,8 @@ def register(scheduler: IdleScheduler) -> None:
             description=(
                 "Saves one household-language text subtitle file for every movie and "
                 "episode, English titles included, so Play and Live captions start "
-                "without a download. Copies a Plex text track when one exists; otherwise "
+                "without a download. Copies a Plex text track when one exists, leaves a "
+                "film that has its own text track alone, and otherwise "
                 "asks OpenSubtitles (only when an API key is set). About "
                 f"{DEFAULT_BATCH_SIZE} titles per idle run, upcoming Live lineup first. "
                 "Backfill subtitles runs the whole library on the server."

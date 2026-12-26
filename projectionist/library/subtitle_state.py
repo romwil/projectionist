@@ -8,6 +8,8 @@ for done / remaining / last error.
 Statuses:
 
 * ``cached`` — a usable file is in ``DATA_DIR/subtitles``. Done.
+* ``in_file`` — the film has its own text track, so nothing was downloaded.
+  Rechecked like ``none_found``, in case the file is replaced.
 * ``none_found`` — Plex and OpenSubtitles both answered with nothing usable.
   Rechecked after :data:`NONE_FOUND_RECHECK_SECONDS` (catalogs grow).
 * ``no_key`` — Plex had nothing and OpenSubtitles is not configured. Picked up
@@ -24,6 +26,7 @@ import time
 from typing import Any, Dict, Iterable, List, Optional, Sequence
 
 STATUS_CACHED = "cached"
+STATUS_IN_FILE = "in_file"
 STATUS_NONE_FOUND = "none_found"
 STATUS_NO_KEY = "no_key"
 STATUS_RETRY = "retry"
@@ -114,6 +117,20 @@ def record_cached(
     )
 
 
+def record_in_file(db: Any, rating_key: str, language: str, *, now: Optional[float] = None) -> None:
+    t = _clock(now)
+    _upsert(
+        db,
+        rating_key,
+        language,
+        status=STATUS_IN_FILE,
+        source="embedded",
+        retry_after=t + NONE_FOUND_RECHECK_SECONDS,
+        now=t,
+        label="subtitle_state_in_file",
+    )
+
+
 def record_none_found(
     db: Any,
     rating_key: str,
@@ -175,7 +192,7 @@ def _pending_clause() -> str:
     return (
         "s.rating_key IS NULL "
         "OR (s.status = 'no_key' AND :configured = 1) "
-        "OR (s.status IN ('retry', 'none_found', 'failed') AND s.retry_after <= :now)"
+        "OR (s.status IN ('retry', 'none_found', 'in_file', 'failed') AND s.retry_after <= :now)"
     )
 
 
@@ -277,6 +294,7 @@ def backlog_summary(
         "remaining": remaining,
         "done": max(0, total - remaining),
         "cached": counts.get(STATUS_CACHED, 0),
+        "in_file": counts.get(STATUS_IN_FILE, 0),
         "none_found": counts.get(STATUS_NONE_FOUND, 0) + counts.get(STATUS_NO_KEY, 0),
         "retrying": counts.get(STATUS_RETRY, 0),
         "failed": counts.get(STATUS_FAILED, 0),

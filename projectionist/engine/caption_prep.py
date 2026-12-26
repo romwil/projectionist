@@ -340,10 +340,12 @@ def has_unprepared_text(asset: MediaAsset, *, data_dir: Path) -> bool:
 
 
 def _tracks_to_prepare(texts: Sequence[Any], covered: set[str]) -> list[Any]:
-    """The first track of each language the household cache doesn't have, and every untagged one."""
+    """The dialogue track of each language the household cache doesn't have, and every untagged one."""
+    from projectionist.engine.own_captions import stream_rank
+
     todo: list[Any] = []
     seen = set(covered)
-    for stream in texts:
+    for stream in sorted(texts, key=stream_rank):
         language = caption_language(str(getattr(stream, "language", "") or ""))
         if language and language in seen:
             continue
@@ -365,11 +367,17 @@ def extract_text_captions(
     *,
     data_dir: Path,
     extractor: Optional[Extractor] = None,
+    household: Sequence[str] = (),
 ) -> str:
     """Write text tracks to WebVTT. Picture-only titles are marked and not extracted.
 
+    ``household`` languages the film has are also saved as the household file, in
+    place of a copy the server downloaded (``own_captions``).
+
     Returns ``ready``, ``picture``, ``none``, ``unreadable``, or ``failed``.
     """
+    from projectionist.engine.own_captions import own_stream, save_own
+
     if asset.probe is None or not asset.readable or not asset.local_path:
         return "unreadable"
     source = Path(asset.local_path)
@@ -391,17 +399,25 @@ def extract_text_captions(
             data_dir, asset.rating_key, status="picture", tracks=[], covered=[], fingerprint=fingerprint
         )
         return "picture"
-    if not has_unprepared_text(asset, data_dir=data_dir):
+    downloaded = _downloaded_languages(data_dir, asset.rating_key)
+    prior = _read_manifest(data_dir, asset.rating_key) or {}
+    weighed = bool(prior.get("own_first")) and _fingerprint_matches(asset, prior)
+    if not has_unprepared_text(asset, data_dir=data_dir) and (weighed or not downloaded):
         return "ready"
-    covered = _cached_languages(asset, data_dir)
+    # The film's own track is wanted in these languages even though a download is there.
+    own = {code for code in {*downloaded, *household} if own_stream(asset, [code]) is not None}
+    covered = _cached_languages(asset, data_dir) - (downloaded & own)
     todo = _tracks_to_prepare(texts, covered)
     extract = extractor or _ffmpeg_extract
     tracks: list[dict[str, Any]] = []
     written: set[str] = set()
+    unusable: set[str] = set()
     for stream in todo:
         index = int(getattr(stream, "index", -1))
         language = caption_language(str(getattr(stream, "language", "") or ""))
         webvtt = _capture(source, index, extract)
+        if language in own and not (webvtt and save_own(asset, language, webvtt, data_dir=data_dir)):
+            unusable.add(language)
         if not webvtt:
             continue
         if not _write_vtt(data_dir, asset.rating_key, index, webvtt):
@@ -409,15 +425,16 @@ def extract_text_captions(
         tracks.append({"index": index, "language": language})
         if language:
             written.add(language)
-    if todo and not tracks:
+    if todo and not tracks and not downloaded:
         return "failed"
     _write_manifest(
         data_dir,
         asset.rating_key,
         status="ready",
         tracks=tracks,
-        covered=sorted(covered | written),
+        covered=sorted(covered | written | downloaded),
         fingerprint=fingerprint,
+        unusable=sorted(unusable),
     )
     return "ready"
 
@@ -429,6 +446,7 @@ def drain_caption_queue(
     should_stop: StopFn,
     limit: int = 1,
     extractor: Optional[Extractor] = None,
+    household: Sequence[str] = (),
 ) -> dict[str, Any]:
     """Prepare up to ``limit`` queued titles. Failures stay queued and wait before retrying."""
     claimed = _claim_due(data_dir, max(1, int(limit)))
@@ -443,7 +461,7 @@ def drain_caption_queue(
             logger.debug("caption prep could not locate %s", key, exc_info=True)
             _defer(data_dir, key, reason="unreadable", delay=_RETRY_S)
             continue
-        status = extract_text_captions(asset, data_dir=data_dir, extractor=extractor)
+        status = extract_text_captions(asset, data_dir=data_dir, extractor=extractor, household=household)
         if status in {"ready", "picture", "none"}:
             processed += 1
             continue
@@ -680,6 +698,7 @@ def _write_manifest(
     tracks: Sequence[dict[str, Any]],
     covered: Sequence[str],
     fingerprint: tuple[int, int],
+    unusable: Sequence[str] = (),
 ) -> None:
     path = _manifest_path(data_dir, rating_key)
     if path is None:
@@ -690,6 +709,9 @@ def _write_manifest(
         "mtime_ns": fingerprint[1],
         "tracks": list(tracks),
         "covered_languages": list(covered),
+        # The film's own track has been weighed against a downloaded copy.
+        "own_first": 1,
+        "own_unusable": list(unusable),
     }
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -721,7 +743,21 @@ def _settled(data_dir: Path, rating_key: str) -> bool:
     manifest = _read_manifest(data_dir, rating_key)
     if not manifest:
         return False
-    return str(manifest.get("status") or "") in {"ready", "picture", "none"}
+    status = str(manifest.get("status") or "")
+    if status == "ready" and not manifest.get("own_first") and _downloaded_languages(data_dir, rating_key):
+        return False
+    return status in {"ready", "picture", "none"}
+
+
+def _downloaded_languages(data_dir: Path, rating_key: str) -> set[str]:
+    """Languages whose household file the server downloaded by itself."""
+    from projectionist.engine.own_captions import replaceable
+
+    root = _cache_root(data_dir, rating_key)
+    if root is None or not root.is_dir():
+        return set()
+    codes = {caption_language(path.stem) for path in root.glob("*.srt")} - {""}
+    return {code for code in codes if replaceable(rating_key, code, data_dir=data_dir)}
 
 
 def _cached_languages(asset: MediaAsset, data_dir: Path) -> set[str]:

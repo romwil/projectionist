@@ -10,7 +10,9 @@ How a file is obtained, in order (:func:`ensure_household_subtitle`):
 1. The cache already holds a usable file. Stop.
 2. Plex has a drawable household-language text track. Copy it. No
    OpenSubtitles call.
-3. OpenSubtitles, only when an API key is set (Admin → Connections, or
+3. The subtitle task looks inside the film. Its own text track is enough; caption
+   prep saves it here when the title arrives or is opened (``own_captions``).
+4. OpenSubtitles, only when an API key is set (Admin → Connections, or
    ``PROJECTIONIST_OPENSUBTITLES_API_KEY``, which wins). With an optional
    account sign-in, downloads use that account's daily allowance: moviehash of the readable media file, then the IMDB id (and year) for a
    movie, or the parent show's IMDB id plus season and episode for an episode.
@@ -213,6 +215,7 @@ def _write_cached_meta(
     hash_match: bool,
     fps_adjusted: Optional[float],
     data_dir: Optional[Path] = None,
+    chosen: bool = False,
 ) -> Optional[Path]:
     meta_path = cache_meta_path(rating_key, language, data_dir=data_dir)
     if meta_path is None:
@@ -221,6 +224,8 @@ def _write_cached_meta(
         "source": normalize_subtitle_source(source, default="opensubtitles"),
         "hash_match": bool(hash_match),
         "fps_adjusted": normalize_fps_adjusted(fps_adjusted),
+        # A person picked this file, so nothing automatic replaces it.
+        **({"chosen": True} if chosen else {}),
     }
     meta_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_name: Optional[str] = None
@@ -296,6 +301,7 @@ def write_cached(
     source: Optional[str] = None,
     hash_match: Optional[bool] = None,
     fps_adjusted: Optional[float] = None,
+    chosen: bool = False,
 ) -> Optional[Path]:
     if not is_usable_subtitle_text(text):
         return None
@@ -332,6 +338,7 @@ def write_cached(
             hash_match=bool(hash_match),
             fps_adjusted=normalize_fps_adjusted(fps_adjusted),
             data_dir=data_dir,
+            chosen=chosen,
         )
     return path
 
@@ -1052,8 +1059,13 @@ def ensure_household_subtitle(
     allow_opensubtitles: bool = True,
     lookup_timeout: Optional[float] = None,
     now: Optional[float] = None,
+    own_text: Optional[Callable[[str, Sequence[str]], bool]] = None,
 ) -> Dict[str, Any]:
     """Make sure one household-language text file is cached for this title.
+
+    ``own_text(key, languages)`` says whether the film has its own text inside.
+    When it does, nothing is downloaded: caption prep saves that text when the
+    title arrives or is opened. A person asking for a file does not pass it.
 
     Records the outcome in ``subtitle_state`` when ``db`` is given. A quota
     hit is not recorded against the title; the caller pauses instead.
@@ -1133,6 +1145,17 @@ def ensure_household_subtitle(
                         fps_adjusted=row_fps_adjusted,
                     ),
                 )
+
+    if own_text is not None:
+        try:
+            in_file = bool(own_text(key, languages))
+        except Exception as error:  # noqa: BLE001 — a file we can't read is not a reason to stop
+            logger.debug("Could not look inside the file for %s: %s", key, error)
+            in_file = False
+        if in_file:
+            if db is not None:
+                subtitle_state.record_in_file(db, key, state_lang, now=now)
+            return _result(ok=True, rating_key=key, reason="in_file", source="embedded", configured=configured)
 
     if not configured:
         if db is not None:

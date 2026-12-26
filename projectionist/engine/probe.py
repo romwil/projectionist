@@ -79,6 +79,8 @@ class MediaStream:
     bit_depth_known: bool = False
     # Dolby Vision profile (5, 7, 8) from the DOVI configuration record; 0 when none or unknown.
     dv_profile: int = 0
+    # A subtitle track that only translates signs and foreign lines.
+    forced: bool = False
 
 
 @dataclass
@@ -97,6 +99,7 @@ class ProbeResult:
             # Knowledge flags stay on the server. Clients already read hdr and bit_depth.
             row.pop("hdr_known", None)
             row.pop("bit_depth_known", None)
+            row.pop("forced", None)
             if not row.get("dv_profile"):
                 row.pop("dv_profile", None)
             streams.append(row)
@@ -208,6 +211,12 @@ def _stream_default(stream: dict[str, Any]) -> bool:
     return bool(_int(disp.get("default")))
 
 
+def _stream_forced(stream: dict[str, Any]) -> bool:
+    raw_disp = stream.get("disposition")
+    disp: dict[str, Any] = raw_disp if isinstance(raw_disp, dict) else {}
+    return bool(_int(disp.get("forced")))
+
+
 def _frame_rate(stream: Mapping[str, Any]) -> float:
     """``24000/1001`` → 23.976 (avg first, then the stream's base rate)."""
     for key in ("avg_frame_rate", "r_frame_rate"):
@@ -264,6 +273,7 @@ def parse_ffprobe(payload: dict[str, Any]) -> ProbeResult:
                 bit_depth=_bit_depth(raw) if codec_type == "video" else 0,
                 title=_stream_title(raw),
                 default=_stream_default(raw),
+                forced=_stream_forced(raw) if codec_type == "subtitle" else False,
                 frame_rate=_frame_rate(raw) if codec_type == "video" else 0.0,
                 pix_fmt=str(raw.get("pix_fmt") or "") if codec_type == "video" else "",
                 chroma=_chroma(str(raw.get("pix_fmt") or "")) if codec_type == "video" else "",
