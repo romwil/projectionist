@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [1.59.14] — 2026-12-26
+
+Your lists have their actions back, and heavy background work keeps out of the way while anyone is watching.
+
+### Highlights
+
+- **Act on a whole list again.** In Library, a filtered Explore list or a tag list, select titles to pin them, or turn on Manage to delete.
+- **Films come first.** Heavy background work waits until nobody is watching, in Projectionist, in any Plex app or on an antenna channel. New episodes and alerts still arrive on time.
+- **Removed means removed.** A title you delete no longer comes back from a Radarr or Sonarr import list.
+
 ### Changed
 
 - **Background work makes way for playback, not for browsing.** Long jobs such as scrubber thumbnails and caption preparation run only when nobody is watching. The library sync, the backup and other upkeep wait up to 12 hours. New episodes, watch history, guides, owner alerts and other short jobs never wait.

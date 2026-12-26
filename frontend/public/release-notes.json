@@ -1,6 +1,43 @@
 {
-  "generated_at": "2026-12-26T05:35:00Z",
+  "generated_at": "2026-12-26T19:19:55Z",
   "releases": [
+    {
+      "version": "1.59.14",
+      "date": "2026-12-26",
+      "summary": "Your lists have their actions back, and heavy background work keeps out of the way while anyone is watching.",
+      "highlights": [
+        "**Act on a whole list again.** In Library, a filtered Explore list or a tag list, select titles to pin them, or turn on Manage to delete.",
+        "**Films come first.** Heavy background work waits until nobody is watching, in Projectionist, in any Plex app or on an antenna channel. New episodes and alerts still arrive on time.",
+        "**Removed means removed.** A title you delete no longer comes back from a Radarr or Sonarr import list."
+      ],
+      "sections": [
+        {
+          "title": "Changed",
+          "bullets": [
+            "**Background work makes way for playback, not for browsing.** Long jobs such as scrubber thumbnails and caption preparation run only when nobody is watching. The library sync, the backup and other upkeep wait up to 12 hours. New episodes, watch history, guides, owner alerts and other short jobs never wait.",
+            "**A film in any Plex app now counts as someone watching**, and so do every Projectionist play and antenna channel. A film paused for ten minutes no longer does. Admin → Health counts the same way.",
+            "**A background job stopped by a film goes on about five minutes after it ends**, not at its next turn.",
+            "**A new play updates only the title it belongs to**, instead of rebuilding that person's whole history.",
+            "**A library sync skips the TMDB lookup for titles that haven't changed.** Shows that may still get episodes are always looked up, and every other title about once a week.",
+            "**Posters arrive at the size the page shows.** The library artwork address takes an optional `width`.",
+            "**The first page loads less styling.** The admin and player styles load with those pages.",
+            "**One film at a time is converted on a server with four cores or fewer, two on a larger one.** The next one goes to Plex. Films that play without conversion are not limited.",
+            "**A file that can't be read is left alone for six hours**, then for a day after three tries, instead of being tried on every pass.",
+            "**Leftover playback details are cleared once a day** when there are far more than a large library needs. Subtitles are never cleared.",
+            "The server's runtime numbers list live and playback requests apart from the rest, how long saves hold the database, and how many workers are busy."
+          ]
+        },
+        {
+          "title": "Fixed",
+          "bullets": [
+            "**A skip no longer fails when the next piece of the film is a moment late.** The server waits up to eight seconds for it, and never sends a piece that is still being written.",
+            "**Library, a filtered Explore list, and a tag list can be acted on again.** Select titles, pin them, or turn on Manage and delete, in poster or grid view and in list or table view. Those pages had the filters, but not the actions the other Explore lists already have.",
+            "**Continue watching stays complete when you come back from Library.** Returning to Explore no longer leaves that rail with only new-episode cards.",
+            "**A title you remove no longer comes back from a Radarr or Sonarr import list.** The request to exclude it used a name neither app reads, so they ignored it. Titles removed before this version are not excluded in Radarr or Sonarr; remove them again if a list brings them back."
+          ]
+        }
+      ]
+    },
     {
       "version": "1.59.13",
       "date": "2026-12-26",
