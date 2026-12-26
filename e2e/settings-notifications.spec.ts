@@ -172,7 +172,7 @@ test.describe("Settings → Notifications", () => {
     await expect(row).toContainText("is in your Inbox each January. Turn this on to get it by email too.");
     const toggle = page.getByTestId("notifications-yir-toggle");
     await expect(toggle).not.toBeChecked();
-    await toggle.click({ force: true });
+    await row.locator(".kit-switch-track").click();
     await expect(toggle).toBeChecked();
     expect(patches).toContainEqual({ year_in_review_opt_in: true });
   });
