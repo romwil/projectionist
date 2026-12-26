@@ -96,6 +96,14 @@ class WhoIsWatchingTests(unittest.TestCase):
                 self.assertTrue(look("playing", NOW + PAUSED_AFTER_S + 1))
                 self.assertTrue(look("paused", NOW + PAUSED_AFTER_S + 2))
 
+    def test_a_plex_hiccup_does_not_restart_a_long_pause(self) -> None:
+        with patch(PLEX, return_value=[_plex("paused")]):
+            who_is_watching(_with_plex(), now=NOW)
+        with patch(PLEX, side_effect=RuntimeError("down")):
+            who_is_watching(_with_plex(), now=NOW + 300)
+        with patch(PLEX, return_value=[_plex("paused")]):
+            self.assertFalse(who_is_watching(_with_plex(), now=NOW + PAUSED_AFTER_S + 1).anyone)
+
     def test_antenna_viewers_and_a_waiting_conversion_count(self) -> None:
         hub = SimpleNamespace(watching_counts=lambda: {"7.1": 2})
         with patch("projectionist.live_ota.hub.peek_hub", return_value=hub):
@@ -138,6 +146,35 @@ class HoldHeavyWorkTests(unittest.TestCase):
         with patch("projectionist.watching._refresh_later") as later:
             self.assertFalse(hold_heavy_work(Settings()))
         later.assert_called_once()
+
+
+class LibrarySyncWaitTests(unittest.TestCase):
+    def test_a_sync_run_by_hand_clears_the_wait(self) -> None:
+        import tempfile
+
+        from projectionist.web import jobs
+
+        with tempfile.TemporaryDirectory() as tmp:
+            sync = jobs.SyncScheduler(Path(tmp))
+            due = iter([True, False])
+            waits = []
+
+            def pause(timeout: float) -> None:
+                waits.append(sync._deferred_since)
+                if len(waits) == 3:
+                    sync._stop.set()
+
+            manager = SimpleNamespace(db=SimpleNamespace(get_sync_state=lambda _k: None), list_jobs=lambda: [])
+            with (
+                patch.object(sync._stop, "wait", side_effect=pause),
+                patch.object(jobs, "load_merged_settings", return_value=_with_plex()),
+                patch.object(jobs, "get_job_manager", return_value=manager),
+                patch.object(jobs, "hold_heavy_work", return_value=True),
+                patch.object(jobs, "should_run_scheduled_library_sync", side_effect=lambda **_k: next(due)),
+            ):
+                sync._loop()
+        self.assertIsNotNone(waits[1])
+        self.assertIsNone(waits[2])
 
 
 class OneCheckOnlyTests(unittest.TestCase):

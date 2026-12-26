@@ -68,7 +68,9 @@ def who_is_watching(settings: Any, *, now: Optional[float] = None) -> Watching:
         ours += _count(lambda: _library_plays(moment, plex_answered=plex is not None and _plex_is_set_up(settings)))
     with _LOCK:
         for key in [key for key in _paused_since if key not in seen]:
-            _paused_since.pop(key, None)
+            # No answer from Plex says nothing about the films it had paused.
+            if plex is not None or not key.startswith("plex:"):
+                _paused_since.pop(key, None)
     from projectionist.engine.media_slot import is_play_active
 
     return Watching(

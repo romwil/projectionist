@@ -595,7 +595,9 @@ class SwitchOnTests(_Base):
         self.assertNotIn("seg_0007.m4s", read_run_playlist(run) or "")
         half_written = run.path() / "seg_0007.m4s"
         half_written.write_bytes(b"ha")
-        self.assertFalse(service._wait_for_segment(run, half_written))
+        media = body["master_url"].rsplit("/", 1)[0]
+        got = self.client.get(f"{media}/e1/r{run.index}/seg_0007.m4s")
+        self.assertEqual(got.status_code, 404, got.text)
 
     def test_shim_start_returns_a_native_session(self) -> None:
         self.install_service()

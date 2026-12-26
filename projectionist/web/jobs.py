@@ -528,7 +528,9 @@ class SyncScheduler:
                         preferred_hour=preferred_hour,
                     )
                     running = any(j.status in ("queued", "running") for j in get_job_manager().list_jobs())
-                    if should_run and not running:
+                    if not should_run or running:
+                        self._deferred_since = None  # a sync ran some other way: the next one waits its own turn
+                    else:
                         if self._should_defer(hold_heavy_work(settings, wait=True)):
                             logger.info("Library sync deferred: someone is watching")
                         else:

@@ -915,18 +915,16 @@ class NativePlayService:
             if not target.is_file() and (found := prepared_segment(run.path(), parts[1])) is not None:
                 self.runtime.touch(session)
                 return _segment_from(*found)
-            if not target.is_file():
-                current = session.current_run()
-                backend = self.runtime.backend(session)
-                if current is not None and current.index == run.index and backend is not None:
+            current = session.current_run()
+            backend = self.runtime.backend(session)
+            being_made = current is not None and current.index == run.index and backend is not None
+            if not target.is_file() or (being_made and not self._is_finished(run, target)):
+                if being_made and backend is not None and not target.is_file():
                     try:
                         backend.segment(parts[1])  # counts the miss toward health
                     except (FileNotFoundError, ValueError):
                         pass
-                    ready = self._wait_for_segment(run, target)
-                else:
-                    ready = False
-                if not ready:
+                if not being_made or not self._wait_for_segment(run, target):
                     self.runtime.touch(session)
                     raise HTTPException(status_code=404, detail="Stream segment is not ready.")
             self.runtime.touch(session)
@@ -1001,21 +999,16 @@ class NativePlayService:
         if session.epoch != epoch:
             self._write_captions(session)
 
+    @staticmethod
+    def _is_finished(run: Any, target: Path) -> bool:
+        """The packer opens a segment's file before it has written all of it, and
+        lists the segment once it is complete. Only a listed one may be sent."""
+        return target.is_file() and target.name in (read_run_playlist(run) or "")
+
     def _wait_for_segment(self, run: Any, target: Path) -> bool:
-        """True when ``target`` is finished before the segment wait runs out.
-
-        The packer opens a segment's file before it has written all of it, and
-        lists the segment once it is complete. Only a listed one may be sent.
-        """
-
-        def finished() -> bool:
-            if not target.is_file():
-                return False
-            playlist = read_run_playlist(run) or ""
-            return target.name in playlist
-
+        """True when ``target`` is finished before the segment wait runs out."""
         deadline = time.monotonic() + max(0.0, float(self.segment_wait_s))
-        while not finished():
+        while not self._is_finished(run, target):
             if time.monotonic() >= deadline or not target.parent.is_dir():
                 return False
             time.sleep(0.05)
