@@ -19,6 +19,7 @@
 - **A prepared film whose file disappears in the middle goes on** from the original at the same spot.
 - **Choosing a sound track that an older copy doesn't have now changes the sound.** It was ignored.
 - **Films with subtitles open sooner when the app's data is on a network share or an Unraid user share.** Projectionist wrote hundreds of small subtitle files before every play. It now writes one.
+- **An "&" in subtitles shows as "&".** Subtitles from inside a video file could show "&amp;" instead.
 - **A film in another language plays from its prepared copy as soon as that is made.** It went to Plex until its subtitles were prepared separately.
 
 ## [1.59.12] — 2026-12-24
