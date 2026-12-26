@@ -891,6 +891,34 @@ class BugbotRegressionTests(unittest.TestCase):
         self.assertNotIn("unsubscribe", fallback.text.lower())
         apprise_mock.assert_not_called()
 
+    def test_letter_keeps_the_curator_voice_inside_a_scheduled_task(self) -> None:
+        """The newsletter task calls this from inside an event loop; it used to fall back to the template."""
+        import asyncio
+
+        from projectionist.mail.kit import curator as curator_mod
+
+        async def fake_generate(_db: Any, _settings: Any, **_kwargs: Any) -> Dict[str, str]:
+            return {"opener": "This week starts with Sample Film One.", "sign_off": "Enjoy the show."}
+
+        async def task() -> Tuple[str, str, str]:
+            return curator_mod.letter_voice(
+                self.db,
+                self.settings,
+                user_id="u-loop",
+                week=100,
+                name="Jefferson",
+                tagline="Warm curator.",
+                voice={"id": "enthusiastic-scout", "name": "Scout"},
+                member_name="Ada",
+                allowed_titles=["Sample Film One"],
+            )
+
+        with (
+            patch("projectionist.config_store.validate_llm_settings", return_value=[]),
+            patch.object(curator_mod, "_generate", side_effect=fake_generate),
+        ):
+            self.assertEqual(asyncio.run(task())[2], "llm")
+
     def test_voice_cache_keys_on_picks_and_does_not_cache_transient_failures(self) -> None:
         from projectionist.mail.kit import curator as curator_mod
 

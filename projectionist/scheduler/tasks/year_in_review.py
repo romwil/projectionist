@@ -31,7 +31,7 @@ async def run_tease(
     year = current_calendar_year()  # tease for the year that's ending
     result = deliver_year_in_review(db, settings, year=year, status_hint="tease")
     logger.info("YIR tease year=%s delivered=%s", year, result.get("delivered"))
-    return {"status": "completed", **result}
+    return {**result, "status": "completed"}
 
 
 async def run_drop(
@@ -44,7 +44,7 @@ async def run_drop(
     year = prior_calendar_year()
     result = deliver_year_in_review(db, settings, year=year, status_hint="ready")
     logger.info("YIR drop year=%s delivered=%s", year, result.get("delivered"))
-    return {"status": "completed", **result}
+    return {**result, "status": "completed"}
 
 
 def register(scheduler: IdleScheduler) -> None:
@@ -56,8 +56,8 @@ def register(scheduler: IdleScheduler) -> None:
             off_loop=True,
             run_fn=run_tease,
             description=(
-                "Late December soft tease for opted-in members with enough "
-                "Plex plays this year (this account) for the ending year."
+                "Late December teaser, once per member, for the year that is ending "
+                "(inbox; email for members who asked)."
             ),
         )
     )
@@ -69,8 +69,8 @@ def register(scheduler: IdleScheduler) -> None:
             off_loop=True,
             run_fn=run_drop,
             description=(
-                "Early January Year in Review drop for the prior calendar year "
-                "(inbox + email deep link)."
+                "Early January Year in Review, once per member, for the prior calendar year "
+                "(inbox; email for members who asked)."
             ),
         )
     )

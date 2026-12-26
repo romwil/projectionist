@@ -12,7 +12,6 @@ fails. One LLM call per member per week, cached.
 
 from __future__ import annotations
 
-import asyncio
 from collections import OrderedDict
 import json
 import logging
@@ -20,6 +19,7 @@ import re
 import threading
 from typing import Any, Dict, Iterable, Mapping, Optional, Sequence, Tuple
 
+from projectionist.async_bridge import run_sync
 from projectionist.mail.kit.model import ACCENT, CARD, Curator
 
 logger = logging.getLogger(__name__)
@@ -269,7 +269,7 @@ def letter_voice(
         llm_ready = False
     if llm_ready:
         try:
-            payload = asyncio.run(
+            payload = run_sync(
                 _generate(
                     db,
                     settings,

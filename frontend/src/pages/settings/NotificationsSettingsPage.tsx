@@ -43,14 +43,8 @@ import {
   toggleNotificationPref,
 } from "../../lib/notificationPrefs";
 import { toast } from "../../lib/toast";
-import {
-  newsletterConfirmOptions,
-  newsletterResultMessage,
-} from "../../lib/weeklyNewsletter.js";
-import {
-  YIR_SELF_GENERATE_CONFIRM,
-  runConfirmedYirGenerate,
-} from "../../lib/yearInReview.js";
+import { newsletterConfirmOptions, newsletterResultMessage } from "../../lib/weeklyNewsletter.js";
+import { YIR_SELF_GENERATE_CONFIRM, runConfirmedYirGenerate } from "../../lib/yearInReview.js";
 
 function errorMessage(error: unknown, fallback: string): string {
   return (error as { message?: string })?.message || fallback;
@@ -69,6 +63,7 @@ export default function NotificationsSettingsPage() {
   const [notificationEmail, setNotificationEmail] = useState("");
   const savedEmailRef = useRef("");
   const [yirOn, setYirOn] = useState(false);
+  const [isYouth, setIsYouth] = useState(false);
   const [isOwner, setIsOwner] = useState(false);
   const [appriseRows, setAppriseRows] = useState<any[]>([]);
   const [appriseHouseholdOn, setAppriseHouseholdOn] = useState(false);
@@ -124,6 +119,7 @@ export default function NotificationsSettingsPage() {
       setNotificationEmail(email);
       savedEmailRef.current = email;
       setYirOn(Boolean(user.year_in_review_opt_in));
+      setIsYouth(Boolean(user.is_youth));
       setIsOwner(user.role === "owner");
       setAppriseRows(parseAppriseDestinationRows(user.apprise_urls || ""));
       const offerings = features?.notifications?.channels;
@@ -143,10 +139,7 @@ export default function NotificationsSettingsPage() {
     let cancelled = false;
     async function poll() {
       try {
-        const [nl, yir] = await Promise.all([
-          getWeeklyNewsletterStatus(),
-          getYearInReviewStatus(),
-        ]);
+        const [nl, yir] = await Promise.all([getWeeklyNewsletterStatus(), getYearInReviewStatus()]);
         if (cancelled) return;
         setNewsletterJob(nl);
         setSendingSelf(Boolean(nl?.busy));
@@ -363,13 +356,6 @@ export default function NotificationsSettingsPage() {
   }
 
   async function handleGenerateYir() {
-    if (!yirOn) {
-      setYirStatus({
-        type: "error",
-        message: "Turn on Year in Review before generating your reel.",
-      });
-      return;
-    }
     if (!(await confirm(YIR_SELF_GENERATE_CONFIRM))) return;
     setSendingYir(true);
     setYirStatus(null);
@@ -565,10 +551,7 @@ export default function NotificationsSettingsPage() {
           testId="notifications-email-row"
         >
           <div className="notif-email-control">
-            <StatusPill
-              tone={emailConfigured ? "ok" : "mut"}
-              testId="notifications-email-status"
-            >
+            <StatusPill tone={emailConfigured ? "ok" : "mut"} testId="notifications-email-status">
               {emailConfigured ? "Email ready" : "Needs owner setup"}
             </StatusPill>
             <input
@@ -599,17 +582,18 @@ export default function NotificationsSettingsPage() {
           }
           testId="notifications-push-row"
         >
-          <StatusPill
-            tone={pushConfigured ? "ok" : "mut"}
-            testId="notifications-push-status"
-          >
+          <StatusPill tone={pushConfigured ? "ok" : "mut"} testId="notifications-push-status">
             {pushConfigured ? "Push ready" : "Not configured"}
           </StatusPill>
         </KitRow>
 
         <KitRow
           title="Year in Review"
-          description="Your private year-end cinema reel from your Plex plays this year."
+          description={
+            isYouth
+              ? "Your private year-end reel, from your own Plex plays. Turn this on to get it in your Inbox and by email."
+              : "Your private year-end reel, from your own Plex plays, is in your Inbox each January. Turn this on to get it by email too."
+          }
           testId="notifications-yir-row"
         >
           <label className="kit-switch">
@@ -627,7 +611,10 @@ export default function NotificationsSettingsPage() {
       </section>
 
       {isOwner ? (
-        <details className="settings-advanced notif-owner-more" data-testid="notifications-owner-tools">
+        <details
+          className="settings-advanced notif-owner-more"
+          data-testid="notifications-owner-tools"
+        >
           <summary>Owner push destinations & manual sends</summary>
           <div className="notif-owner-stack">
             <SettingsPanel title="Push destinations">
@@ -640,8 +627,8 @@ export default function NotificationsSettingsPage() {
 
             <SettingsPanel title="Send me this week’s newsletter">
               <p className="settings-field-hint">
-                Owners can also push to selected members or everyone under Admin → Newsletters.
-                This only sends to you, and only if Email is on for Weekly letter.
+                Owners can also push to selected members or everyone under Admin → Newsletters. This
+                only sends to you, and only if Email is on for Weekly letter.
               </p>
               <button
                 type="button"
