@@ -30,6 +30,7 @@
 - **Films with subtitles open sooner when the app's data is on a network share or an Unraid user share.** Projectionist wrote hundreds of small subtitle files before every play. It now writes one.
 - **An "&" in subtitles shows as "&".** Subtitles from inside a video file could show "&amp;" instead.
 - **A film in another language plays from its prepared copy as soon as that is made.** It went to Plex until its subtitles were prepared separately.
+- **A title you remove no longer comes back from a Radarr or Sonarr import list.** The request to exclude it used a name neither app reads, so they ignored it. Titles removed before this version are not excluded in Radarr or Sonarr; remove them again if a list brings them back.
 
 ## [1.59.12] — 2026-12-24
 

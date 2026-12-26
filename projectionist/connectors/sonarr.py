@@ -274,7 +274,7 @@ class SonarrClient:
         """
         params = (
             f"deleteFiles={'true' if delete_files else 'false'}"
-            f"&addExclusion={'true' if add_exclusion else 'false'}"
+            f"&addImportListExclusion={'true' if add_exclusion else 'false'}"
         )
         request_json(
             f"{self.base_url}/api/v3/series/{series_id}?{params}",

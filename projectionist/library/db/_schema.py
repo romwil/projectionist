@@ -1611,7 +1611,7 @@ class SchemaMigrationsMixin:
     def _migrate_acquisition_exclusions(self, conn: sqlite3.Connection) -> None:
         """Titles removed via full-remove / *arr exclusion stay blocked from re-add.
 
-        Radarr/Sonarr ``addExclusion`` only stops list syncs. Projectionist can still
+        The Radarr/Sonarr import exclusion only stops list syncs. Projectionist can still
         recommend and API-add the same TMDB/TVDB id once the library row is gone —
         this table is the local companion so acquisition tools honor the delete.
         """
