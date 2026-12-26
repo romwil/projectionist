@@ -79,8 +79,8 @@ def is_usable_sqlite(path: Path) -> bool:
             return False
         if _opens_as_sqlite(path):
             return True
-        # Nothing can be using a file SQLite can't open, so there is no lock to lose. A
-        # damaged database still has its header, and must not be passed over for a new one.
+        # Nothing can be using a file that isn't SQLite's, so there is no lock to lose. A
+        # damaged header must not be passed over for a new database.
         with path.open("rb") as handle:
             return handle.read(len(SQLITE_MAGIC)) == SQLITE_MAGIC
     except OSError:
@@ -88,6 +88,7 @@ def is_usable_sqlite(path: Path) -> bool:
 
 
 def _opens_as_sqlite(path: Path) -> bool:
+    """False only when SQLite says the file isn't one of its own, or can't open it."""
     quoted = quote(path.resolve().as_posix(), safe="/")
     try:
         conn = sqlite3.connect(f"file:{quoted}?mode=ro&immutable=1", uri=True)
@@ -95,8 +96,9 @@ def _opens_as_sqlite(path: Path) -> bool:
             conn.execute("PRAGMA schema_version").fetchone()
         finally:
             conn.close()
-    except sqlite3.Error:
-        return False
+    except sqlite3.Error as error:
+        # Any other trouble (a busy disk, a page being written) is with a database.
+        return not any(words in str(error) for words in ("not a database", "unable to open"))
     return True
 
 

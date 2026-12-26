@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from projectionist.dbfiles import is_usable_sqlite, resolve_database_path
 
@@ -46,6 +47,12 @@ class DatabaseLockTests(unittest.TestCase):
         self._database()
         self.assertEqual(self._lock(), "held")
         self.assertEqual(resolve_database_path(self.path.parent), self.path)
+        self.assertEqual(self._lock(), "held")
+
+    def test_a_failed_look_does_not_drop_the_lock_either(self) -> None:
+        self._database()
+        with patch("projectionist.dbfiles.sqlite3.connect", side_effect=sqlite3.OperationalError("disk I/O error")):
+            self.assertTrue(is_usable_sqlite(self.path))
         self.assertEqual(self._lock(), "held")
 
     def test_another_program_does_not_take_the_journal_away(self) -> None:
