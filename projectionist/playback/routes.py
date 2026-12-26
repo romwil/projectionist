@@ -68,6 +68,9 @@ router = APIRouter(tags=["playback-session"])
 
 # How long a media playlist request waits for the first segment of a run.
 FIRST_SEGMENT_WAIT_S = 30.0
+# A player often asks for the next segment a moment before the packer writes it.
+# Waiting turns that race into a play; a 404 is what the player records as fragLoadError.
+SEGMENT_WAIT_S = 8.0
 # How long a play waits for a sleeping disk before it starts anyway.
 DISK_WAIT_S = 20.0
 # The next episode is made ready only once this one has played this long: making a
@@ -116,6 +119,7 @@ class NativePlayService:
         context_loader: Optional[Callable[[PlaybackSession], "_Context"]] = None,
         clock: Callable[[], float] = time.time,
         first_segment_wait_s: float = FIRST_SEGMENT_WAIT_S,
+        segment_wait_s: Optional[float] = None,
         prewarmer: Any = None,
     ) -> None:
         self._db = db_factory
@@ -125,6 +129,11 @@ class NativePlayService:
         self._load_context = context_loader or self._default_context
         self.clock = clock
         self.first_segment_wait_s = float(first_segment_wait_s)
+        self.segment_wait_s = (
+            float(segment_wait_s)
+            if segment_wait_s is not None
+            else (0.0 if self.first_segment_wait_s <= 0 else SEGMENT_WAIT_S)
+        )
         self.store = SessionStore(self._db())
         self.runtime = SessionRuntime(
             self.store,
@@ -906,16 +915,18 @@ class NativePlayService:
             if not target.is_file() and (found := prepared_segment(run.path(), parts[1])) is not None:
                 self.runtime.touch(session)
                 return _segment_from(*found)
-            if not target.is_file():
-                current = session.current_run()
-                backend = self.runtime.backend(session)
-                if current is not None and current.index == run.index and backend is not None:
+            current = session.current_run()
+            backend = self.runtime.backend(session)
+            being_made = current is not None and current.index == run.index and backend is not None
+            if not target.is_file() or (being_made and not self._is_finished(run, target)):
+                if being_made and backend is not None and not target.is_file():
                     try:
                         backend.segment(parts[1])  # counts the miss toward health
                     except (FileNotFoundError, ValueError):
                         pass
-                self.runtime.touch(session)
-                raise HTTPException(status_code=404, detail="Stream segment is not ready.")
+                if not being_made or not self._wait_for_segment(run, target):
+                    self.runtime.touch(session)
+                    raise HTTPException(status_code=404, detail="Stream segment is not ready.")
             self.runtime.touch(session)
             headers = {"Cache-Control": "private, max-age=3600, immutable"}
             if target.name == "init.mp4":
@@ -987,6 +998,21 @@ class NativePlayService:
             raise HTTPException(status_code=error.status_code, detail=error.message) from error
         if session.epoch != epoch:
             self._write_captions(session)
+
+    @staticmethod
+    def _is_finished(run: Any, target: Path) -> bool:
+        """The packer opens a segment's file before it has written all of it, and
+        lists the segment once it is complete. Only a listed one may be sent."""
+        return target.is_file() and target.name in (read_run_playlist(run) or "")
+
+    def _wait_for_segment(self, run: Any, target: Path) -> bool:
+        """True when ``target`` is finished before the segment wait runs out."""
+        deadline = time.monotonic() + max(0.0, float(self.segment_wait_s))
+        while not self._is_finished(run, target):
+            if time.monotonic() >= deadline or not target.parent.is_dir():
+                return False
+            time.sleep(0.05)
+        return True
 
     def _media_playlist(self, session: PlaybackSession, epoch: int) -> str:
         replaced = HTTPException(status_code=404, detail="This playlist was replaced by a seek.")
@@ -1103,6 +1129,11 @@ def get_service() -> NativePlayService:
 
             _SERVICE = NativePlayService(db_factory=_db, settings_factory=_settings, data_dir=_dir())
         return _SERVICE
+
+
+def open_native_sessions() -> list[PlaybackSession]:
+    """Sessions not stopped yet. Never starts the service just to answer."""
+    return _SERVICE.store.active() if _SERVICE is not None else []
 
 
 def set_service(service: Optional[NativePlayService]) -> None:

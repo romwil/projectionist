@@ -680,62 +680,6 @@ def generate_sprite_sheets(
         shutil.rmtree(work_dir, ignore_errors=True)
 
 
-def _default_plex_active_sessions(settings: Any) -> Optional[int]:
-    """Return active Plex session count, or ``None`` if Plex is configured but unreachable."""
-    plex_url = str(getattr(settings, "plex_url", "") or "").strip()
-    token = str(getattr(settings, "plex_token", "") or "").strip()
-    if not plex_url or not token:
-        return 0
-    from projectionist.circuit_breaker import is_host_circuit_open
-    from projectionist.connectors.plex import PlexClient
-
-    if is_host_circuit_open(plex_url):
-        return None
-    try:
-        return len(PlexClient(plex_url, token, timeout=5).active_sessions())
-    except Exception:  # noqa: BLE001
-        logger.debug("trickplay watching guard: Plex active_sessions unavailable", exc_info=True)
-        return None
-
-
-def anyone_watching_or_transcoding(
-    settings: Any,
-    *,
-    plex_sessions_fn: Optional[Callable[[Any], Optional[int]]] = None,
-    engine_sessions_fn: Optional[Callable[[], Sequence[Any]]] = None,
-    library_sessions_fn: Optional[Callable[[], Sequence[Any]]] = None,
-    play_active_fn: Optional[Callable[[], bool]] = None,
-) -> bool:
-    """True when anyone is watching or transcoding on Plex, Engine, or Library Play.
-
-    Heavy background jobs (like ffmpeg sprite generation) must skip whenever
-    this returns True. When Plex is configured and its session check errors out,
-    this conservatively returns True so background work does not compete with
-    an already-busy media server.
-    """
-    from projectionist.engine.media_slot import is_play_active
-    from projectionist.engine.session import active_engine_sessions
-    from projectionist.library.playback import active_library_sessions
-
-    check_play = play_active_fn or is_play_active
-    if check_play():
-        return True
-
-    check_engine = engine_sessions_fn or active_engine_sessions
-    if len(check_engine()) > 0:
-        return True
-
-    check_library = library_sessions_fn or active_library_sessions
-    if len(check_library()) > 0:
-        return True
-
-    check_plex = plex_sessions_fn or _default_plex_active_sessions
-    plex_count = check_plex(settings)
-    if plex_count is None:
-        return True
-    return int(plex_count) > 0
-
-
 # ---------------------------------------------------------------------------
 # Queue & scheduler helpers
 # ---------------------------------------------------------------------------
@@ -938,7 +882,9 @@ def drain_trickplay_queue(
     if not bool(getattr(getattr(settings, "engine", None), "trickplay_enabled", True)):
         return {"status": "disabled", "processed": 0, "has_more": False}
 
-    watching_check = is_watching or anyone_watching_or_transcoding
+    from projectionist.watching import anyone_watching
+
+    watching_check = is_watching or anyone_watching
     if should_stop():
         return {"status": "interrupted", "processed": 0, "has_more": True}
     if watching_check(settings):

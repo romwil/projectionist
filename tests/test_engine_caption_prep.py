@@ -442,3 +442,66 @@ class CaptionPrepTests(unittest.TestCase):
                 probe=ProbeResult("mkv", "matroska", 600.0, 1, media.stat().st_size, english),
             )
             self.assertTrue(has_unprepared_text(stale, data_dir=root))
+
+    def test_a_missing_file_does_not_block_the_next_arrival(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            enqueue_caption_prep(["900001"], data_dir=root, reason="unreadable")
+            enqueue_caption_prep(["161755"], data_dir=root, reason="arrival")
+            queued = json.loads((root / "caption_prep_queue.json").read_text(encoding="utf-8"))
+            queued["items"][0]["reason"] = "unreadable"
+            queued["items"][0]["not_before"] = 0
+            (root / "caption_prep_queue.json").write_text(json.dumps(queued), encoding="utf-8")
+            asset = _asset(root, text=True)
+            seen: list[str] = []
+
+            def locate(key: str) -> MediaAsset:
+                seen.append(key)
+                if key == "900001":
+                    return MediaAsset(rating_key=key, readable=False, reason="missing")
+                return asset
+
+            def extract(source: Path, index: int, dest: Path) -> None:
+                dest.write_text(_VTT, encoding="utf-8")
+
+            first = drain_caption_queue(
+                data_dir=root,
+                locate=locate,
+                should_stop=lambda: False,
+                extractor=extract,
+            )
+            second = drain_caption_queue(
+                data_dir=root,
+                locate=locate,
+                should_stop=lambda: False,
+                extractor=extract,
+            )
+            after = json.loads((root / "caption_prep_queue.json").read_text(encoding="utf-8"))
+        self.assertEqual(seen, ["161755", "900001"])
+        self.assertEqual(first["processed"], 1)
+        self.assertEqual(second["processed"], 0)
+        parked = [item for item in after["items"] if item["rating_key"] == "900001"]
+        self.assertEqual(len(parked), 1)
+        self.assertGreater(float(parked[0]["not_before"]), time.time() + 60)
+
+    def test_an_unreadable_title_waits_hours_before_the_next_try(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            enqueue_caption_prep(["161755"], data_dir=root, reason="arrival")
+            missing = MediaAsset(rating_key="161755", readable=False, reason="missing")
+            first = drain_caption_queue(
+                data_dir=root,
+                locate=lambda key: missing,
+                should_stop=lambda: False,
+            )
+            queued = json.loads((root / "caption_prep_queue.json").read_text(encoding="utf-8"))
+            second = drain_caption_queue(
+                data_dir=root,
+                locate=lambda key: missing,
+                should_stop=lambda: False,
+            )
+        self.assertEqual(first["processed"], 0)
+        self.assertEqual(queued["items"][0]["reason"], "unreadable")
+        self.assertGreater(float(queued["items"][0]["not_before"]), time.time() + 60)
+        self.assertEqual(second["processed"], 0)
+        self.assertFalse(second["has_more"])

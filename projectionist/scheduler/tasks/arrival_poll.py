@@ -9,7 +9,7 @@ from projectionist.config_store import Settings, load_merged_settings
 from projectionist.library.arrival_sources.arr_imports import poll_arr_imports
 from projectionist.library.arrival_sources.plex_poll import poll_plex_arrivals
 from projectionist.library.db import Database
-from projectionist.scheduler.engine import IdleScheduler, TaskDefinition
+from projectionist.scheduler.engine import RUNS_ANYTIME, IdleScheduler, TaskDefinition
 
 logger = logging.getLogger(__name__)
 
@@ -71,6 +71,7 @@ def register(scheduler: IdleScheduler) -> None:
         TaskDefinition(
             name="arrival_poll",
             run_interval_seconds=interval_seconds,
+            playback=RUNS_ANYTIME,
             enabled=True,
             off_loop=True,
             run_fn=run,

@@ -5,6 +5,7 @@ import { LIVE_STALL_ESCALATE_MS, LIVE_STALL_NOTICE_MS } from "../../lib/liveChan
 import { FOCUSABLE_SELECTOR } from "../../lib/focusContract";
 import { isEditableShortcutTarget } from "../../lib/shortcutsKeymap";
 import BufferingIndicator from "./BufferingIndicator";
+import "../../styles-watch.css";
 import TuningInterstitial from "./TuningInterstitial";
 import {
   OSD_IDLE_MS,

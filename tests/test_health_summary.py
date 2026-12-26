@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from projectionist._version import __version__
 from projectionist.engine import session as engine_session
 from projectionist.web.health_summary import build_health_summary, recent_problems
+from projectionist.watching import Watching
 
 
 def _stamp(epoch: float) -> str:
@@ -72,7 +73,7 @@ class HealthSummaryTest(unittest.TestCase):
             self.data_dir,
             now=self.now,
             uptime_s=10,
-            plex_counter=lambda _s: 2,
+            watching=lambda _s: Watching(plex=2),
             log_reader=_reader(lines),
         )
         self.assertEqual(summary["server"]["status"], "attention")

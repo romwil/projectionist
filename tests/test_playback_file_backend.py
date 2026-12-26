@@ -79,6 +79,9 @@ class FileBackendTests(unittest.TestCase):
         self.chrome = named_profile("chrome")
 
     def tearDown(self) -> None:
+        from projectionist.playback.encode_cap import reset_encode_slots
+
+        reset_encode_slots()
         self._tmp.cleanup()
 
     def backend(self, plan, media=None, **kwargs):

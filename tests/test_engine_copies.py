@@ -117,7 +117,8 @@ class OvernightPassTests(unittest.TestCase):
         path.write_bytes(b"x" * size)
         return path
 
-    def _run(self, titles, *, budget: int = 1000, hour: int = 2, outcome: str = "complete", asset_for=None):
+    def _run(self, titles, *, budget: int = 1000, hour: int = 2, outcome: str = "complete", asset_for=None,
+             watching=lambda: False):
         def runner(command: list[str], part: Path) -> str:
             self.commands.append(command)
             write_prepared(command, part, b"m" * 30)
@@ -134,6 +135,7 @@ class OvernightPassTests(unittest.TestCase):
             runner=runner,
             asset_for=asset_for or default_asset,
             failures=self.failures,
+            watching=watching,
         )
 
     @staticmethod
@@ -162,8 +164,7 @@ class OvernightPassTests(unittest.TestCase):
     def test_nothing_runs_outside_the_window_or_while_someone_watches(self) -> None:
         self._source("one")
         self.assertEqual(self._run([self._row("one")], hour=12)["status"], "asleep")
-        with patch("projectionist.engine.copies.is_play_active", return_value=True):
-            self.assertEqual(self._run([self._row("one")])["status"], "waiting")
+        self.assertEqual(self._run([self._row("one")], watching=lambda: True)["status"], "waiting")
         self.assertEqual(self.commands, [])
 
     def test_a_title_that_cannot_be_copied_does_not_hold_up_the_rest(self) -> None:
@@ -186,8 +187,9 @@ class OvernightPassTests(unittest.TestCase):
 
     def test_an_encode_stopped_by_a_play_is_tried_again(self) -> None:
         self._source("one")
-        with patch("projectionist.engine.copies.is_play_active", side_effect=[False, True]):
-            self.assertEqual(self._run([self._row("one")], outcome="failed")["status"], "failed")
+        answers = iter([False, True])
+        result = self._run([self._row("one")], outcome="failed", watching=lambda: next(answers))
+        self.assertEqual(result["status"], "failed")
         self.assertEqual(self.failures, {})
 
     def test_overnight_leaves_room_for_next_episode_copies_and_deletes_nothing(self) -> None:

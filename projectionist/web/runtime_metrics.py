@@ -41,7 +41,28 @@ def request_group(path: str) -> Optional[str]:
         return "chat"
     if path in ("/api/health", "/api/ready"):
         return "probe"
+    if _is_live_path(path):
+        return "live"
+    if _is_playback_path(path):
+        return "playback"
     return "api"
+
+
+def _is_live_path(path: str) -> bool:
+    return (
+        path.startswith("/api/live")
+        or path.startswith("/api/live-")
+        or path.startswith("/api/live_")
+    )
+
+
+def _is_playback_path(path: str) -> bool:
+    return (
+        path.startswith("/api/playback")
+        or path.startswith("/api/library/playback")
+        or path.startswith("/api/engine")
+        or "/playback/" in path
+    )
 
 
 def _percentile(sorted_values: list, pct: float) -> float:
@@ -125,6 +146,7 @@ def runtime_snapshot(db: Any) -> Dict[str, Any]:
         "write_queue": queue,
         "latency": latency,
         "slo": slo_status(latency),
+        "busy_threads": threading.active_count(),
     }
 
 
@@ -142,9 +164,14 @@ def maybe_log_runtime(db_factory: Any) -> None:
                 {
                     "write_queue_depth": snap["write_queue"].get("queue_depth"),
                     "write_max_wait_s": snap["write_queue"].get("max_wait_s"),
+                    "write_max_hold_s": snap["write_queue"].get("max_hold_s"),
+                    "write_last_hold_s": snap["write_queue"].get("last_hold_s"),
                     "api_p95_ms": latency.get("api", {}).get("p95_ms"),
+                    "playback_p95_ms": latency.get("playback", {}).get("p95_ms"),
+                    "live_p95_ms": latency.get("live", {}).get("p95_ms"),
                     "library_query_p95_ms": latency.get("library_query", {}).get("p95_ms"),
                     "chat_p95_ms": latency.get("chat", {}).get("p95_ms"),
+                    "busy_threads": snap.get("busy_threads"),
                 },
                 sort_keys=True,
             ),

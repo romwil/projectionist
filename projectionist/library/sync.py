@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import logging
 import time
+import zlib
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Callable, List, Mapping, NamedTuple, Optional, Set
 
@@ -143,6 +144,114 @@ def _should_run_phase(resume_after: Optional[str], phase: str) -> bool:
     return _phase_index(phase) > _phase_index(resume_after)
 
 
+def _stored_text(row: Any, key: str) -> str:
+    try:
+        return str(row[key] or "")
+    except (KeyError, IndexError, TypeError):
+        return ""
+
+
+_FINISHED_SHOWS = frozenset({"ended", "canceled", "cancelled"})
+_REFRESH_EVERY_DAYS = 7
+
+
+def _refresh_turn(rating_key: Any, today: Optional[int] = None) -> bool:
+    """One day in seven per title, spread evenly, so no title keeps old details for good."""
+    day = int(time.time() // 86_400) if today is None else int(today)
+    return zlib.crc32(str(rating_key or "").encode("utf-8")) % _REFRESH_EVERY_DAYS == (
+        day % _REFRESH_EVERY_DAYS
+    )
+
+
+def _enrichment_still_fresh(item: Any, stored: Any, *, today: Optional[int] = None) -> bool:
+    """True when Plex identity is unchanged and TMDB fields are already filled.
+
+    A show that may still get episodes is always looked up again: its status and
+    last air date change while everything Plex says about it stays the same.
+    """
+    if stored is None:
+        return False
+    if _refresh_turn(getattr(item, "rating_key", None), today):
+        return False
+    if str(getattr(item, "media_type", "") or "") == "show" and (
+        _stored_text(stored, "status").strip().lower() not in _FINISHED_SHOWS
+    ):
+        return False
+    if not stored["tmdb_id"]:
+        return False
+    media_type = str(getattr(item, "media_type", "") or "")
+    if media_type == "movie" and not _stored_text(stored, "release_date"):
+        return False
+    if media_type == "show" and not _stored_text(stored, "first_air_date"):
+        return False
+    if str(getattr(item, "title", "") or "") != _stored_text(stored, "title"):
+        return False
+    if getattr(item, "year", None) != stored["year"]:
+        return False
+    item_tmdb = str(getattr(item, "tmdb_id", None) or "")
+    stored_tmdb = str(stored["tmdb_id"] or "")
+    if item_tmdb and item_tmdb != stored_tmdb:
+        return False
+    if str(getattr(item, "summary", "") or "") != _stored_text(stored, "summary"):
+        return False
+    if getattr(item, "added_at", None) != stored["added_at"]:
+        return False
+    if int(getattr(item, "file_size", 0) or 0) != int(stored["file_size"] or 0):
+        return False
+    return True
+
+
+def _maybe_json_list(value: Any) -> Any:
+    if isinstance(value, list):
+        return value
+    if not isinstance(value, str) or not value:
+        return []
+    try:
+        parsed = json.loads(value)
+    except (TypeError, json.JSONDecodeError):
+        return []
+    return parsed if isinstance(parsed, list) else []
+
+
+def _row_from_stored_enrichment(item: Any, stored: Any, *, in_radarr: bool, in_sonarr: bool) -> dict:
+    """Keep TMDB/Fanart fields and refresh the Plex watch and file fields."""
+    row = {key: stored[key] for key in stored.keys()}
+    for key in (
+        "genres",
+        "cast",
+        "directors",
+        "keywords",
+        "countries",
+        "networks",
+        "production_companies",
+    ):
+        if key in row:
+            row[key] = _maybe_json_list(row[key])
+    row.update(
+        {
+            "rating_key": item.rating_key,
+            "media_type": item.media_type,
+            "title": item.title,
+            "year": item.year,
+            "summary": item.summary,
+            "view_count": item.view_count,
+            "added_at": item.added_at,
+            "last_viewed_at": item.last_viewed_at,
+            "file_size": item.file_size,
+            "in_radarr": in_radarr,
+            "in_sonarr": in_sonarr,
+            "content_rating": item.content_rating,
+            "season_count": item.season_count,
+            "leaf_count": item.leaf_count,
+            "viewed_leaf_count": item.viewed_leaf_count,
+            "view_offset_ms": item.view_offset_ms,
+            "duration_ms": item.duration_ms,
+            "plex_user_rating_stars": item.user_rating_stars,
+        }
+    )
+    return row
+
+
 def _enrich_plex_item(
     item: Any,
     plex: PlexClient,
@@ -150,6 +259,7 @@ def _enrich_plex_item(
     fanart: Optional[FanartClient],
     radarr_tmdb: Set[int],
     sonarr_tvdb: Set[int],
+    stored: Any = None,
 ) -> _EnrichOutcome:
     """Build an enriched library row for one Plex item (network I/O only)."""
     title = str(getattr(item, "title", "") or "")
@@ -162,6 +272,11 @@ def _enrich_plex_item(
         tvdb_id = getattr(item, "tvdb_id", None)
         in_radarr = bool(tmdb_id and int(tmdb_id) in radarr_tmdb)
         in_sonarr = bool(tvdb_id and int(tvdb_id) in sonarr_tvdb)
+        if _enrichment_still_fresh(item, stored):
+            row = _row_from_stored_enrichment(
+                item, stored, in_radarr=in_radarr, in_sonarr=in_sonarr
+            )
+            return _EnrichOutcome(status="ok", row=row, title=title, media_type=media_type)
         row = _row_from_plex_item(
             item,
             plex,
@@ -733,6 +848,11 @@ async def sync_library(
 
         plex_items = movies + shows
         enrich_total = max(len(plex_items), 1)
+        stored_by_key = {
+            str(row["rating_key"] or ""): row
+            for row in db.all_library_items()
+            if str(row["rating_key"] or "")
+        }
         clock.begin("enriching metadata")
         logger.info("Library sync: enriching metadata with %s workers", enrich_workers)
         _emit(progress, "enriching", 0, enrich_total, "Enriching metadata…")
@@ -775,6 +895,7 @@ async def sync_library(
                     fanart,
                     radarr_tmdb,
                     sonarr_tvdb,
+                    stored_by_key.get(str(getattr(item, "rating_key", "") or "")),
                 )
                 for item in plex_items
             ]

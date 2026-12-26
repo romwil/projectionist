@@ -8,7 +8,7 @@ from typing import Any, Callable, Dict, Optional
 
 from projectionist.config_store import Settings
 from projectionist.library.db import Database
-from projectionist.scheduler.engine import IdleScheduler, TaskDefinition
+from projectionist.scheduler.engine import RUNS_ANYTIME, IdleScheduler, TaskDefinition
 from projectionist.watch_tracker.plex_history import normalize_plex_history
 from projectionist.telemetry.likely_picks import refresh_likely_pick_watches
 from projectionist.watch_tracker.store import get_ingest_cursor, ingest_watch_events, set_ingest_cursor
@@ -180,6 +180,7 @@ def register(scheduler: IdleScheduler) -> None:
         TaskDefinition(
             name="watch_history_ingest",
             run_interval_seconds=INTERVAL_SECONDS,
+            playback=RUNS_ANYTIME,
             enabled=True,
             off_loop=True,
             run_fn=run,

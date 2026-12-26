@@ -10,7 +10,15 @@ from unittest.mock import AsyncMock, patch
 
 from projectionist.config_store import Settings
 from projectionist.library.db import Database
-from projectionist.scheduler.engine import IdleScheduler, TaskDefinition
+from projectionist.scheduler.engine import (
+    INTERRUPTED_RETRY_SECONDS,
+    MAX_WAIT_SECONDS,
+    ONLY_WHEN_QUIET,
+    RUNS_ANYTIME,
+    WAITS_FOR_PLAYBACK,
+    IdleScheduler,
+    TaskDefinition,
+)
 
 
 def _make_db(tmp: str) -> Database:
@@ -110,6 +118,98 @@ class IdleDetectionTests(unittest.TestCase):
             scheduler = IdleScheduler(db, Path(tmp), idle_threshold_minutes=60)
             scheduler.record_activity()
             self.assertFalse(scheduler.is_idle())
+
+    def test_someone_watching_is_not_idle(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            scheduler = IdleScheduler(_make_db(tmp), Path(tmp), idle_threshold_minutes=0)
+            with patch("projectionist.scheduler.engine.hold_heavy_work", return_value=True):
+                self.assertFalse(scheduler.is_idle())
+                self.assertTrue(scheduler.should_stop())
+
+
+class PlaybackGroupTests(unittest.TestCase):
+    """What runs while someone watches, what waits up to 12 hours, and what always waits."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.ran: list[str] = []
+        self.scheduler = IdleScheduler(_make_db(self._tmp.name), Path(self._tmp.name), idle_threshold_minutes=15)
+        self.scheduler._last_activity = 0
+        for kind in (RUNS_ANYTIME, WAITS_FOR_PLAYBACK, ONLY_WHEN_QUIET):
+            self.scheduler.register(
+                TaskDefinition(name=kind, run_interval_seconds=86_400, run_fn=self._task(kind), playback=kind)
+            )
+
+    def _task(self, name: str, status: str = "completed"):
+        async def run(_db, _settings, _stop):
+            self.ran.append(name)
+            return {"status": status}
+
+        return run
+
+    def _one_pass(self, *, watching: bool) -> list[str]:
+        self.ran.clear()
+        self.scheduler._shutdown = False
+        passes = iter([False, True])
+
+        async def tick(_seconds: float) -> None:
+            self.scheduler._shutdown = next(passes)
+
+        with (
+            patch("projectionist.scheduler.engine.asyncio.sleep", side_effect=tick),
+            patch("projectionist.scheduler.bootstrap.run_idle_bootstrap", new=AsyncMock()),
+            patch("projectionist.scheduler.engine.hold_heavy_work", return_value=watching),
+        ):
+            asyncio.run(self.scheduler._run_loop())
+        return sorted(self.ran)
+
+    def test_only_the_quick_ones_run_during_a_film(self) -> None:
+        self.assertEqual(self._one_pass(watching=True), [RUNS_ANYTIME])
+        self.assertEqual(self._one_pass(watching=False), sorted([ONLY_WHEN_QUIET, WAITS_FOR_PLAYBACK]))
+
+    def test_after_twelve_hours_the_ones_that_must_get_done_run(self) -> None:
+        self._one_pass(watching=True)
+        self.scheduler._waiting_since[WAITS_FOR_PLAYBACK] -= MAX_WAIT_SECONDS
+        self.assertEqual(self._one_pass(watching=True), [WAITS_FOR_PLAYBACK])
+        self.assertNotIn(WAITS_FOR_PLAYBACK, self.scheduler._waiting_since)
+
+    def test_a_task_stopped_by_a_film_goes_on_soon_after(self) -> None:
+        self.scheduler._definitions[ONLY_WHEN_QUIET].run_fn = self._task(ONLY_WHEN_QUIET, "interrupted")
+        self._one_pass(watching=False)
+        due = lambda: ONLY_WHEN_QUIET in [d.name for d in self.scheduler._stale_tasks()]  # noqa: E731
+        self.assertFalse(due())
+        with patch("projectionist.scheduler.engine.time.time", return_value=time.time() + INTERRUPTED_RETRY_SECONDS + 1):
+            self.assertTrue(due())
+
+    def test_every_task_is_in_the_group_we_chose(self) -> None:
+        from projectionist.scheduler.tasks import register_all
+
+        scheduler = IdleScheduler(_make_db(self._tmp.name), Path(self._tmp.name))
+        register_all(scheduler)
+        groups: dict[str, set[str]] = {}
+        for name, defn in scheduler._definitions.items():
+            groups.setdefault(defn.playback, set()).add(name)
+        self.assertEqual(
+            groups[RUNS_ANYTIME],
+            {
+                "arrival_poll",
+                "arrival_notifications",
+                "owner_alerts",
+                "engine_session_cleanup",
+                "watch_history_ingest",
+                "live_ota_guide_refresh",
+                "live_guide_week",
+                "seasonal_rail",
+                "weekly_letter",
+                "whisper_inbox",
+            },
+        )
+        self.assertEqual(
+            groups[ONLY_WHEN_QUIET],
+            {"trickplay_thumbs", "caption_prep", "plot_neighbors", "subtitle_enrichment", "ahead_of_time_copies"},
+        )
+        self.assertIn("household_backup", groups[WAITS_FOR_PLAYBACK])
 
 
 class ShouldStopTests(unittest.TestCase):

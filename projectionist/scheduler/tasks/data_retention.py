@@ -17,6 +17,7 @@ Default interval: 24 hours.
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import Any, Callable, Dict
 
 from projectionist.config_store import Settings
@@ -104,6 +105,18 @@ async def run(
     count = prune_live_tunes(db)
     pruned_details["live_tunes"] = count
     total_pruned += count
+
+    try:
+        db.checkpoint_wal()
+    except Exception:
+        logger.exception("Data retention: WAL checkpoint failed (non-fatal)")
+
+    try:
+        from projectionist.engine.cache_budget import enforce_cache_budgets
+
+        enforce_cache_budgets(Path(db.path).parent)
+    except Exception:
+        logger.exception("Data retention: cache budget failed (non-fatal)")
 
     vacuumed = False
     if total_pruned >= VACUUM_THRESHOLD:

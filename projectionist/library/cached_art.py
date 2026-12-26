@@ -24,6 +24,49 @@ from projectionist.theater.poster_cache import CachedPoster, get_poster_cache, s
 ART_CACHE_NAME = "library-art-cache"
 _KINDS = frozenset({"poster", "backdrop", "thumb"})
 _MEDIA_TYPES = frozenset({"movie", "show"})
+_ART_WIDTHS = (185, 342, 500, 780)
+
+
+def clamp_art_width(width: int) -> int:
+    """Nearest served poster width, or 0 for the original picture."""
+    try:
+        wanted = int(width)
+    except (TypeError, ValueError):
+        return 0
+    if wanted <= 0:
+        return 0
+    for allowed in _ART_WIDTHS:
+        if wanted <= allowed:
+            return allowed
+    return _ART_WIDTHS[-1]
+
+
+def resize_art(body: bytes, content_type: str, width: int) -> tuple[bytes, str]:
+    """A smaller copy of ``body`` at ``width``, or the original when it cannot be resized."""
+    target = clamp_art_width(width)
+    if target <= 0 or not body:
+        return body, content_type
+    try:
+        from io import BytesIO
+
+        from PIL import Image
+    except ImportError:
+        return body, content_type
+    try:
+        image = Image.open(BytesIO(body))
+        image.load()
+        if image.width <= target:
+            return body, content_type
+        height = max(1, round(image.height * (target / image.width)))
+        resized = image.resize((target, height))
+        out = BytesIO()
+        fmt = "PNG" if "png" in str(content_type).lower() else "JPEG"
+        if fmt == "JPEG" and resized.mode not in {"RGB", "L"}:
+            resized = resized.convert("RGB")
+        resized.save(out, format=fmt, quality=82)
+        return out.getvalue(), "image/png" if fmt == "PNG" else "image/jpeg"
+    except Exception:  # noqa: BLE001 - a bad picture still serves as stored
+        return body, content_type
 
 
 class ArtNotFound(Exception):
@@ -307,6 +350,7 @@ async def load_cached_art(
     kind: str,
     user: Any,
     data_dir: Any,
+    width: int = 0,
 ) -> tuple[bytes, str, str]:
     """Return ``(body, media_type, etag)`` for one poster, backdrop, or episode still."""
     art_kind = str(kind or "").strip().lower()
@@ -362,10 +406,13 @@ async def load_cached_art(
                 return body, media, fallback_plan.url
         raise ArtUnavailable("no art available")
 
-    cache_key = f"{id_type}:{media_type}:{item_id}:{art_kind}"
+    served_width = clamp_art_width(width)
+    # A title without art has none at any width, so misses are kept under one key.
+    miss_key = f"{id_type}:{media_type}:{item_id}:{art_kind}"
+    cache_key = f"{miss_key}:w{served_width}" if served_width else miss_key
     cache = get_poster_cache(data_dir, cache_name=ART_CACHE_NAME) if data_dir is not None else None
     if cache is not None:
-        if cache.is_negative(cache_key):
+        if cache.is_negative(miss_key):
             raise ArtNotFound()
         # A picture kept from another address (a rematch, a new poster) is not this
         # title's any more. Episode stills may come from a fallback address, so they aren't compared.
@@ -385,10 +432,12 @@ async def load_cached_art(
             try:
                 body, media, source_url = await _fetch_primary_or_fallback()
             except (ArtBlocked, ArtUnavailable) as exc:
-                cache.remember_miss(cache_key)
+                cache.remember_miss(miss_key)
                 raise ArtNotFound() from exc
             except ArtUpstream:
                 raise
+            if served_width:
+                body, media = await asyncio.to_thread(resize_art, body, media, served_width)
             return cache.put(cache_key, body, media, source=source_url)
 
         stored = await cache.single_flight(cache_key, _load)
@@ -400,4 +449,6 @@ async def load_cached_art(
         raise ArtNotFound() from exc
     from projectionist.theater.poster_cache import content_etag
 
+    if served_width:
+        body, media = await asyncio.to_thread(resize_art, body, media, served_width)
     return body, media, content_etag(body)

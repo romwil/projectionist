@@ -14,6 +14,7 @@ import HolidaysPage from "../pages/HolidaysPage";
 import StagedAugmentationsPage from "../pages/StagedAugmentationsPage";
 import HouseholdPlaybackPage from "../pages/admin/HouseholdPlaybackPage";
 import AdminMessagesPage from "../pages/admin/AdminMessagesPage";
+import "../styles-admin.css";
 
 /** Admin pages load only after an owner enters the admin route tree. */
 export default function AdminRoutes() {

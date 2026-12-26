@@ -27,7 +27,7 @@ from projectionist.library.neighbors import (
     refresh_neighbors_for_items,
 )
 from projectionist.scheduler.autotune import resolve_batch_size
-from projectionist.scheduler.engine import IdleScheduler
+from projectionist.scheduler.engine import ONLY_WHEN_QUIET, IdleScheduler
 from projectionist.scheduler.tasks.base_augmentation import register_severity_task
 from projectionist.scheduler.tasks.kinship_augmentation import (
     KinshipMissAugmentationTask,
@@ -73,11 +73,9 @@ class PlotNeighborsAugmentation(KinshipMissAugmentationTask):
 async def run(
     db: Database, settings: Settings, should_stop: Callable[[], bool]
 ) -> Dict[str, Any]:
-    del settings
-    from projectionist.engine.media_slot import is_play_active
-    from projectionist.library.playback import active_library_sessions
+    from projectionist.watching import anyone_watching
 
-    if is_play_active() or active_library_sessions():
+    if anyone_watching(settings):
         return {"status": "deferred", "processed": 0, "reason": "playback_active"}
     augmenter = PlotNeighborsAugmentation(db)
     stage_stats, interrupted = await stage_kinship_demand(augmenter, should_stop)
@@ -204,6 +202,7 @@ def register(scheduler: IdleScheduler) -> None:
         priority="P2",
         run_fn=run,
         run_interval_seconds=INTERVAL_SECONDS,
+        playback=ONLY_WHEN_QUIET,
         enabled=True,
         off_loop=True,
         description=(

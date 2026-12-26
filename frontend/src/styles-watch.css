@@ -1,0 +1,6 @@
+/* Watch player styles. Loaded with the player chunk, not the first page. */
+@import "./styles/13-watch.css";
+@import "./styles/26-watch-new.css";
+@import "./styles/56-watch-curator.css";
+@import "./styles/73-subtitle-style.css";
+@import "./styles/74-media-info.css";

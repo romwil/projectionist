@@ -22,6 +22,7 @@ from projectionist.library.sync import sync_library
 from projectionist.logging_config import configure_logging
 from projectionist.web.job_progress import format_job_progress, friendly_job_error
 from projectionist.web.sync_schedule import should_run_scheduled_library_sync
+from projectionist.watching import hold_heavy_work
 
 logger = logging.getLogger(__name__)
 
@@ -480,6 +481,7 @@ class SyncScheduler:
         self.data_dir = data_dir
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
+        self._deferred_since: Optional[float] = None
 
     def start(self) -> None:
         if self._thread and self._thread.is_alive():
@@ -490,6 +492,17 @@ class SyncScheduler:
 
     def stop(self) -> None:
         self._stop.set()
+
+    def _should_defer(self, busy: bool) -> bool:
+        """Wait while someone is here, but a due sync never waits past the limit."""
+        from projectionist.scheduler.engine import MAX_WAIT_SECONDS
+
+        if not busy:
+            return False
+        now = time.time()
+        if self._deferred_since is None:
+            self._deferred_since = now
+        return now - self._deferred_since < MAX_WAIT_SECONDS
 
     def _loop(self) -> None:
         # Defer first tick so HTTP can come up before any optional Plex sync.
@@ -515,13 +528,19 @@ class SyncScheduler:
                         preferred_hour=preferred_hour,
                     )
                     running = any(j.status in ("queued", "running") for j in get_job_manager().list_jobs())
-                    if should_run and not running:
-                        logger.info(
-                            "Scheduler triggering library sync interval_hours=%s preferred_hour=%s",
-                            interval_hours,
-                            preferred_hour,
-                        )
-                        get_job_manager().start_sync(settings)
+                    if not should_run or running:
+                        self._deferred_since = None  # a sync ran some other way: the next one waits its own turn
+                    else:
+                        if self._should_defer(hold_heavy_work(settings, wait=True)):
+                            logger.info("Library sync deferred: someone is watching")
+                        else:
+                            self._deferred_since = None
+                            logger.info(
+                                "Scheduler triggering library sync interval_hours=%s preferred_hour=%s",
+                                interval_hours,
+                                preferred_hour,
+                            )
+                            get_job_manager().start_sync(settings)
             except Exception as error:  # noqa: BLE001
                 logger.exception("Sync scheduler loop error: %s", error)
             self._stop.wait(timeout=SCHEDULER_POLL_SECONDS)

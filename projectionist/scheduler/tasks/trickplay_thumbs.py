@@ -16,7 +16,7 @@ from typing import Any, Callable, Dict
 from projectionist.config_store import Settings
 from projectionist.engine.trickplay import TASK_NAME, drain_trickplay_queue
 from projectionist.library.db import Database
-from projectionist.scheduler.engine import IdleScheduler, TaskDefinition
+from projectionist.scheduler.engine import ONLY_WHEN_QUIET, IdleScheduler, TaskDefinition
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +67,7 @@ def register(scheduler: IdleScheduler) -> None:
         TaskDefinition(
             name=TASK_NAME,
             run_interval_seconds=INTERVAL_SECONDS,
+            playback=ONLY_WHEN_QUIET,
             enabled=True,
             timeout_seconds=TIMEOUT_SECONDS,
             run_fn=run,

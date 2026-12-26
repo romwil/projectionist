@@ -2420,6 +2420,16 @@
               "title": "Kind",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "width",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Width",
+              "type": "integer"
+            }
           }
         ],
         "responses": {

@@ -121,6 +121,7 @@ def describe_title(
     background: bool = False,
     source: Any = None,
     on_step: Optional[Callable[[str], None]] = None,
+    timeout: Optional[float] = None,
 ):
     """Locate a title and probe it.
 
@@ -129,18 +130,20 @@ def describe_title(
     ffprobe shares the low-priority slot with extraction. Pass ``source`` when
     the same object should also answer a source-transcode plan. ``on_step``
     hears ``waking_disk`` before the file is opened and ``probing`` around the
-    probe itself.
+    probe itself. ``timeout`` is the ffprobe limit in seconds.
     """
     chosen = source if source is not None else household_media_source(settings, db)
     if on_step is not None:
         on_step("waking_disk")
         on_step("probing")
-    return chosen.locate(
-        rating_key,
-        cache_dir=Path(data_dir) / "engine" / "probes",
-        runner=subprocess.run,
-        background=background,
-    )
+    locate_kwargs: dict[str, Any] = {
+        "cache_dir": Path(data_dir) / "engine" / "probes",
+        "runner": subprocess.run,
+        "background": background,
+    }
+    if timeout is not None:
+        locate_kwargs["timeout"] = timeout
+    return chosen.locate(rating_key, **locate_kwargs)
 
 
 def _replace_mappings(settings: Settings, mappings: list[dict[str, str]]) -> Settings:

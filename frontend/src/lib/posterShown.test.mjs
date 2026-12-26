@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Poster from "../components/Poster.tsx";
-import { cachedPosterMark, loadedPosterMark, posterIsShown } from "./posterShown.ts";
+import { cachedPosterMark, loadedPosterMark, posterIsShown, posterSrcSet } from "./posterShown.ts";
 
 const art = "/api/library/art/movie/348?id_type=tmdb&kind=poster";
 const browserSrc = `http://127.0.0.1:8799${art}`;
@@ -31,6 +31,9 @@ describe("a relative poster src", () => {
       createElement(Poster, { src: art, title: "Alien", year: 1979, itemId: 348 }),
     );
     assert.match(html, /src="\/api\/library\/art\/movie\/348\?id_type=tmdb&amp;kind=poster"/);
+    assert.match(html, /srcSet="/);
+    assert.match(posterSrcSet(art), /width=185 185w/);
+    assert.equal(posterSrcSet("https://example.test/poster.jpg"), "");
     assert.match(html, /class="poster-art"/);
     assert.doesNotMatch(html, /is-shown/);
   });

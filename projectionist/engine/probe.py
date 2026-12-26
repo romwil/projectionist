@@ -290,6 +290,11 @@ def _cache_path(cache_dir: Path, media_path: str) -> Path:
     return cache_dir / f"{digest}.json"
 
 
+PLAY_PROBE_TIMEOUT_S = 60
+# Caption prep must not sit on a sleeping or hung disk for a full minute.
+BACKGROUND_PROBE_TIMEOUT_S = 8
+
+
 def probe_file(
     path: str,
     *,
@@ -297,12 +302,14 @@ def probe_file(
     runner: RunFn,
     ffprobe: Optional[str] = None,
     background: bool = False,
+    timeout: Optional[float] = None,
 ) -> ProbeResult:
     """Probe ``path``, reusing a cache entry when size and mtime still match.
 
     A Play probe (``background`` false) runs at normal priority and does not
     wait on caption extraction. Its limit is the ffprobe timeout below. A
     library confirmation probe waits on the shared low-priority slot.
+    ``timeout`` overrides that limit; caption prep uses a short one.
     """
     media = Path(path)
     try:
@@ -341,6 +348,7 @@ def probe_file(
         "json",
         str(media),
     ]
+    limit = PLAY_PROBE_TIMEOUT_S if timeout is None else max(1.0, float(timeout))
     try:
         if background:
             from projectionist.engine.media_slot import run_media_tool
@@ -350,7 +358,7 @@ def probe_file(
                 runner,
                 capture_output=True,
                 text=True,
-                timeout=60,
+                timeout=limit,
                 check=False,
             )
         else:
@@ -358,7 +366,7 @@ def probe_file(
                 argv,
                 capture_output=True,
                 text=True,
-                timeout=60,
+                timeout=limit,
                 check=False,
             )
     except (OSError, TimeoutError) as error:
