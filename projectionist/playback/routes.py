@@ -40,6 +40,7 @@ from projectionist.playback.opus_header import with_playable_opus
 from projectionist.playback.playlist import (
     compose_master,
     compose_media,
+    epoch_caption,
     find_run,
     measured_peak_bps,
     renditions_for,
@@ -853,8 +854,11 @@ class NativePlayService:
         if epoch and parts[1:] == ["media.m3u8"]:
             return self._playlist_response(self._media_playlist(session, int(epoch.group(1))))
         if epoch and len(parts) == 3 and parts[1] == "subs":
-            root = self.session_root(session.id) / "captions" / parts[0] / "subs"
-            return self._file(root, parts[2])
+            text = epoch_caption(self.session_root(session.id) / "captions", int(epoch.group(1)), parts[2])
+            if text is None:
+                raise HTTPException(status_code=404, detail="Stream segment is not ready.")
+            kept = "no-store" if parts[2].endswith(".m3u8") else "private, max-age=3600"
+            return Response(content=text, media_type=content_type_for(parts[2]), headers={"Cache-Control": kept})
         if epoch and len(parts) == 3 and _RUN.match(parts[1]):
             # A player resolves e{N}/media.m3u8's "r{M}/seg" as e{N}/r{M}/seg.
             parts = parts[1:]
@@ -973,17 +977,6 @@ class NativePlayService:
     @staticmethod
     def _playlist_response(text: str) -> Response:
         return Response(content=text, media_type="application/vnd.apple.mpegurl", headers={"Cache-Control": "no-store"})
-
-    @staticmethod
-    def _file(root: Path, name: str) -> Response:
-        try:
-            target = safe_child(root, name)
-        except ValueError as error:
-            raise HTTPException(status_code=400, detail="Invalid stream path") from error
-        if not target.is_file():
-            raise HTTPException(status_code=404, detail="Stream segment is not ready.")
-        headers = {"Cache-Control": "no-store"} if target.suffix == ".m3u8" else {"Cache-Control": "private, max-age=3600"}
-        return FileResponse(target, media_type=content_type_for(target.name), headers=headers)
 
     # --- owner ----------------------------------------------------------------
     def admin_sessions(self) -> list[dict[str, Any]]:

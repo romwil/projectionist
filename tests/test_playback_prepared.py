@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import unittest
@@ -11,7 +12,7 @@ from unittest.mock import patch
 from projectionist.engine import beside_copies
 from projectionist.engine.probe import MediaStream, ProbeResult
 from projectionist.engine.source import MediaAsset
-from projectionist.playback.backends.prepared import TrackNotHere, prepared_segment
+from projectionist.playback.backends.prepared import TrackNotHere, prepared_peak_bps, prepared_segment
 from tests.test_playback_routes import _Base
 
 KEY = "100001"
@@ -118,6 +119,22 @@ class PreparedPlayTests(_Base):
         check = subprocess.run(["ffmpeg", "-v", "error", "-i", str(piece), "-f", "null", "-"], capture_output=True, check=False)
         self.assertEqual((check.returncode, check.stderr), (0, b""))
         self.assertEqual(self.media_get(body, "e1/r1/seg_9999.m4s").status_code, 404)
+
+    def test_the_playlist_names_the_real_peak_without_looking_for_segment_files(self) -> None:
+        from projectionist.playback.playlist import measured_peak_bps
+        from projectionist.playback.session import Run
+
+        body = self.play()
+        directory = next(self.data_dir.glob("playback/sessions/*/runs/copy-001"))
+        sizes = [
+            len(self.media_get(body, f"e1/r1/{name}").content) * 8 / float(seconds)
+            for seconds, name in re.findall(r"#EXTINF:([\d.]+),\n(seg_\d+\.m4s)", (directory / "stream.m3u8").read_text())
+        ]
+        peak = prepared_peak_bps(directory)
+        self.assertAlmostEqual(peak, max(sizes), delta=2)
+        run = Run(index=1, epoch=1, kind="copy", plan="direct", start_ms=0, directory=str(directory))
+        with patch("projectionist.playback.playlist.run_segments", side_effect=AssertionError("looked for files")):
+            self.assertEqual(measured_peak_bps(run), peak)
 
     def test_a_copy_made_again_is_not_played_under_the_old_playlist(self) -> None:
         import os

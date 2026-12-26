@@ -20,7 +20,7 @@ async def run(
 ) -> Dict[str, Any]:
     if should_stop():
         return {"status": "interrupted"}
-    result = deliver_weekly_newsletters(db, settings)
+    result = deliver_weekly_newsletters(db, settings, heartbeat=should_stop)
     logger.info(
         "Weekly newsletters delivered=%s emailed=%s",
         result.get("delivered"),

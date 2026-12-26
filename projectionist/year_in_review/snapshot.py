@@ -97,8 +97,8 @@ def save_snapshot(
     }
 
 
-def mark_notified(db: Database, *, user_id: str, year: int) -> None:
-    now = time.time()
+def mark_notified(db: Database, *, user_id: str, year: int, now: Optional[float] = None) -> None:
+    told = time.time() if now is None else float(now)
 
     def _write() -> None:
         with db.connect() as conn:
@@ -108,7 +108,7 @@ def mark_notified(db: Database, *, user_id: str, year: int) -> None:
                 SET notified_at = ?
                 WHERE user_id = ? AND year = ?
                 """,
-                (now, user_id, int(year)),
+                (told, user_id, int(year)),
             )
 
     db.run_write(_write, label="mark_yir_notified")
