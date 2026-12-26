@@ -415,6 +415,9 @@ class MemoryMixin:
         in the ledger so a backup restore re-applies it.
         """
         now = time.time()
+        # A play position still waiting to be saved must not come back after this.
+        if not self.later.flush(30.0):
+            raise RuntimeError("The database is busy. Try again in a moment.")
         with self.connect(reuse=False) as conn:
             conn.execute("PRAGMA secure_delete=ON")
             conn.execute("BEGIN IMMEDIATE")

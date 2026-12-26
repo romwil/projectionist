@@ -72,6 +72,9 @@ DISK_WAIT_S = 20.0
 # The next episode is made ready only once this one has played this long: making a
 # copy at the same moment slows the start, and a play given up on needs no next one.
 SETTLED_AFTER_S = 60.0
+# A player's report and its stop give the save this long, then answer. The save goes on.
+REPORT_WAIT_S = 0.25
+STOP_WAIT_S = 1.0
 CLIENTS = ("web", "appletv", "iphone", "ipad", "mac")
 _EPOCH = re.compile(r"^e(\d+)$")
 _RUN = re.compile(r"^r(\d+)$")
@@ -423,7 +426,9 @@ class NativePlayService:
         if offset_ms is not None and not start_over:
             offset = max(0, int(offset_ms))
         else:
-            offset = effective_start_offset_ms(playable.get("view_offset_ms"), start_over=start_over)
+            newer = self._waiting_position(db, str(getattr(user, "id", "") or ""), rating_key)
+            saved = playable.get("view_offset_ms") if newer is None else newer
+            offset = effective_start_offset_ms(saved, start_over=start_over)
         source = household_media_source(settings, db)
         asset = describe_title(settings, db, self.data_dir, rating_key, source=source)
         language = str(title_subtitle_context(db, asset.rating_key).get("original_language") or "")
@@ -690,8 +695,6 @@ class NativePlayService:
     def progress(
         self, session: PlaybackSession, *, time_ms: int, duration_ms: int, state: str, background: Optional[BackgroundTasks]
     ) -> dict[str, Any]:
-        from projectionist.library.playback import update_local_view_offset
-
         session.position_ms = max(0, int(time_ms))
         if state in {"playing", "paused"} and session.state != "stopped":
             session.state = state
@@ -709,15 +712,44 @@ class NativePlayService:
             note = getattr(backend, "note_position", None)
             if callable(note):
                 note(session.position_ms)
-            update_local_view_offset(
-                self._db(), session.rating_key, session.position_ms, int(duration_ms or session.duration_ms or 0), user_id=session.user_id
-            )
+            saving = self._save_position(session, int(duration_ms or session.duration_ms or 0))
+        self._db().later.wait(saving, REPORT_WAIT_S)
         if background is not None:
             background.add_task(self._report_to_plex, session, state, session.position_ms, int(duration_ms or 0))
         if state == "playing":
             self._note_settled(session)
         step = session.step
         return {"ok": True, "session_id": session.id, "plan": step.plan if step else "", "reason": step.reason if step else ""}
+
+    def _save_position(self, session: PlaybackSession, duration_ms: int) -> Any:
+        """Have this member's place in the title saved. Returns the save's key."""
+        from projectionist.library.member_progress import is_finished
+
+        db, user_id, rating_key, at_ms = self._db(), session.user_id, session.rating_key, session.position_ms
+        key = ("position", user_id, rating_key)
+        resume = 0 if is_finished(at_ms, duration_ms) else at_ms
+
+        def write() -> None:
+            from projectionist.library.playback import update_local_view_offset
+
+            update_local_view_offset(db, rating_key, at_ms, duration_ms, user_id=user_id)
+            with db.later.lock:
+                if waiting.get(key) is mine:
+                    del waiting[key]
+
+        mine = [resume]
+        with db.later.lock:
+            waiting = db.later.state.setdefault("positions", {})
+            waiting[key] = mine
+            db.later.put(key, write)
+        return key
+
+    @staticmethod
+    def _waiting_position(db: Any, user_id: str, rating_key: str) -> Optional[int]:
+        """The member's place in a title when it is newer than the database's."""
+        with db.later.lock:
+            found = db.later.state.get("positions", {}).get(("position", user_id, rating_key))
+        return found[0] if found else None
 
     def _report_to_plex(self, session: PlaybackSession, state: str, time_ms: int, duration_ms: int) -> None:
         """Plex keeps watched state: a Plex run reports through its own session, others as the engine does."""
@@ -803,8 +835,6 @@ class NativePlayService:
         return {"ok": True, "stored": stored, "arrived": bool(arrived), "rating_key": session.rating_key, "profile": session.profile_id}
 
     def stop(self, session: PlaybackSession, *, time_ms: Optional[int] = None, background: Optional[BackgroundTasks] = None) -> dict[str, Any]:
-        from projectionist.library.playback import update_local_view_offset
-
         if time_ms is not None:
             session.position_ms = max(0, int(time_ms))
         if session.state == "stopped" and self.runtime.backend(session) is None:
@@ -816,9 +846,9 @@ class NativePlayService:
         step = session.step
         self.runtime.stop(session)
         with self._position_lock:
-            update_local_view_offset(
-                self._db(), session.rating_key, session.position_ms, int(session.duration_ms or 0), user_id=session.user_id
-            )
+            saving = self._save_position(session, int(session.duration_ms or 0))
+        # The page behind the player asks for the new position next.
+        self._db().later.wait(saving, STOP_WAIT_S)
         self._emit(session, "stop", path=step.kind if step else "", position_ms=session.position_ms)
         if library is None and background is not None:
             background.add_task(self._report_to_plex, session, "stopped", session.position_ms, 0)

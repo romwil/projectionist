@@ -1877,6 +1877,8 @@ export default function LibraryPlayer({
         if (!cancelled && typeof featuresData?.features?.llm_configured === "boolean") {
           setLlmConfigured(featuresData.features.llm_configured);
         }
+        // The viewer left while the server was answering: opening now would play a title nobody asked for.
+        if (cancelled) return;
         const payload = await chooseWebPlayback({
           features: featuresData,
           openEngine: async () =>
@@ -1890,15 +1892,13 @@ export default function LibraryPlayer({
               rec: recRef.current,
               profile: await detectBrowserPlaybackProfile(),
             }),
-          openNative: async () =>
-            (
-              await openSession(
-                key,
-                { startOver: false, profile: await detectBrowserPlaybackProfile() },
-                nativePlaybackTransport,
-              )
-            ).session,
+          openNative: async () => {
+            const profile = await detectBrowserPlaybackProfile();
+            if (cancelled) return null;
+            return (await openSession(key, { startOver: false, profile }, nativePlaybackTransport)).session;
+          },
         });
+        if (!payload) return;
         if (cancelled) {
           try {
             await stopLibraryPlayback(payload.session_id, {});
@@ -3337,8 +3337,11 @@ export default function LibraryPlayer({
     persistAutoplayStreak(memberId, showKeyRef.current, nextStreak);
     runNextEpisodeEndCard(next, key, {
       navigate: (path: any) =>
+        // In place of this episode, so Back leaves the player instead of starting it again.
         navigate(path, {
+          replace: true,
           state: {
+            from: location.state?.from,
             autoplayNext: true,
             autoplayed: isAuto,
             autoplayStreak: nextStreak,
@@ -4121,7 +4124,7 @@ export default function LibraryPlayer({
             posterUrl={session?.poster_url || ""}
             backdropUrl={session?.backdrop_url || ""}
             step={session?.step || (session?.state === "preparing" ? "probing" : "")}
-            reason={startTrouble || session?.reason || ""}
+            reason={startTrouble}
             elapsedMs={waitSince ? Date.now() - waitSince + waitTick * 0 : 0}
             hasPicture={pictureOn}
             choicesHeld={choicesHeld}

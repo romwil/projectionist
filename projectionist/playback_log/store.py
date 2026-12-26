@@ -55,6 +55,23 @@ class PlaySummary:
     top_fallback_titles: List[Tuple[str, int, str]] = field(default_factory=list)
 
 
+# How long a player's report waits for its save. On a healthy disk it takes milliseconds.
+REPORT_WAIT_S = 0.25
+
+
+def record_play_events_later(db: Database, events: Sequence[PlayEvent], *, wait_s: float = REPORT_WAIT_S) -> int:
+    """Insert events without holding the caller up. Returns rows inserted, or how many
+    were taken in when the database is too slow to say."""
+    if not events:
+        return 0
+    stored: List[int] = []
+    key = ("play_events", object())
+    db.later.put(key, lambda: stored.append(record_play_events(db, events)))
+    if wait_s > 0:
+        db.later.wait(key, wait_s)
+    return stored[0] if stored else len(events)
+
+
 def record_play_events(db: Database, events: Sequence[PlayEvent]) -> int:
     """Insert events; rows whose ``event_id`` already exists are ignored. Returns rows inserted."""
     if not events:

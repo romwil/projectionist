@@ -24,6 +24,7 @@ async function quietStart(page: Page) {
         master_url: "/api/library/playback/s-warm/never.m3u8",
         view_offset_ms: 0,
         step: "encoding_audio",
+        reason: "MP4 container; H.264 playable on web",
         state: "preparing",
       }),
     });
@@ -52,6 +53,18 @@ test.describe("Warm-up screen (mocked)", () => {
     await expect(screen.locator(".warmup-meta")).toHaveText("1995 · 2h 50m");
     await expect(page.getByTestId("warmup-status")).toContainText("Preparing the sound for your speakers");
     await expect(page.getByTestId("warmup-back")).toHaveText("Press Esc to cancel");
+  });
+
+  test("a slow start says so, not how the file is packed", async ({ page }) => {
+    await page.clock.install();
+    await quietStart(page);
+    await page.goto("/watch/1");
+    await expect(page.getByTestId("library-player")).toBeVisible();
+    await page.clock.runFor(60_000);
+    const choices = page.getByTestId("warmup-choices");
+    await expect(choices).toContainText("This is taking longer than it should.");
+    await expect(choices).not.toContainText("container");
+    await expect(choices.getByRole("button", { name: "Keep waiting" })).toBeVisible();
   });
 
   test("phones get the page layout", async ({ page }) => {
