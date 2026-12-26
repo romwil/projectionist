@@ -3,25 +3,11 @@ import { useLocation } from "react-router-dom";
 import { titleDetailTargetFromItem } from "../lib/titleDetailDrawer.js";
 import { titleDetailPreviewFromItem, type TitleDetailPreview } from "../lib/titleDetailCache";
 import { lazyPage } from "../lib/lazyPage";
+import { prefetchWhenIdle } from "../lib/prefetchWhenIdle";
 
 // Lazy so the drawer and its dialogs stay out of the entry chunk until the first poster click.
 const loadTitleDetailDrawer = () => import("./TitleDetailDrawer");
 const TitleDetailDrawer = lazyPage(loadTitleDetailDrawer);
-
-/** Fetch the drawer chunk once the page is idle, so the first poster click does not wait on it. */
-function prefetchTitleDetailDrawer() {
-  if (typeof window === "undefined") return () => {};
-  const run = () => {
-    loadTitleDetailDrawer().catch(() => {});
-  };
-  const idle = (window as any).requestIdleCallback as undefined | ((cb: () => void, opts?: { timeout: number }) => number);
-  if (idle) {
-    const handle = idle(run, { timeout: 4000 });
-    return () => (window as any).cancelIdleCallback?.(handle);
-  }
-  const handle = window.setTimeout(run, 2000);
-  return () => window.clearTimeout(handle);
-}
 
 type TitleDetailTarget = {
   mediaType: "movie" | "show";
@@ -71,7 +57,7 @@ export function TitleDetailOverlayProvider({ children }: TitleDetailOverlayProvi
   // a genre, person or decade link inside it, Back, a Watch route — leaves the
   // overlay's page, so close it. Left open, it covered the new page and kept the
   // body scroll-locked until a full refresh.
-  useEffect(() => prefetchTitleDetailDrawer(), []);
+  useEffect(() => prefetchWhenIdle(loadTitleDetailDrawer), []);
 
   const openedAtKey = useRef<string | null>(null);
   useEffect(() => {

@@ -10,7 +10,9 @@ import {
 } from "react";
 import { useLocation } from "react-router-dom";
 import type { CuratorPanelContext } from "../lib/curatorPanel";
+import { prefetchWhenIdle } from "../lib/prefetchWhenIdle";
 import CuratorPanel from "./CuratorPanel";
+import { loadMessageText } from "./CuratorReplyText";
 
 export type OpenCuratorPanelOptions = {
   context?: CuratorPanelContext | null;
@@ -67,6 +69,8 @@ export function CuratorPanelProvider({ children }: { children: ReactNode }) {
 
   const isOnChatRoute =
     location.pathname === "/chat" || location.pathname.startsWith("/chat/");
+
+  useEffect(() => prefetchWhenIdle(loadMessageText), []);
 
   // Close the overlay if the user navigates to full-page /chat.
   useEffect(() => {
