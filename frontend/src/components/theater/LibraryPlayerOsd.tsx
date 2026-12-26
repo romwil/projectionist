@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import type { ChangeEvent, PointerEvent as ReactPointerEvent } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import type { ChangeEvent, KeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { Link } from "react-router-dom";
 
 import { POP_OUT_OF_WINDOW_LABEL } from "../../lib/inAppPip.js";
@@ -11,6 +11,14 @@ import {
   SUBTITLE_DELAY_STEP_SEC,
   SUBTITLE_PREPARING_NOTE,
 } from "../../lib/subtitleCues.js";
+import {
+  groupSubtitleResults,
+  releaseNameParts,
+  SUBTITLE_SEARCH_IDLE,
+  SUBTITLE_SEARCHING,
+  subtitleResultNote,
+} from "../../lib/subtitleSearch";
+import type { SubtitleSearchState } from "../../lib/subtitleSearch";
 import { useHoldRepeatDelay } from "./useHoldRepeatDelay";
 import {
   formatRemainingMs,
@@ -22,7 +30,7 @@ import {
 import type { CuratorPanelContext } from "../../lib/curatorPanel";
 import type { SubtitleStyle, WatchTitleBlock } from "../../lib/watchNew";
 import { SUBTITLE_BACKGROUNDS, SUBTITLE_COLORS } from "../../lib/watchNew";
-import type { PlaybackQualityMetadata } from "../../api/types";
+import type { PlaybackQualityMetadata, SubtitleSearchResult } from "../../api/types";
 import { formatAudioTrackLabel } from "../../lib/audioTracks";
 import { originalQualityMeta } from "../../lib/qualityMenu";
 import type { AudioTrack } from "../../lib/audioTracks";
@@ -86,7 +94,8 @@ export type LibraryPlayerOsdProps = {
   subStyle: SubtitleStyle;
   onSubStyle: (style: Partial<SubtitleStyle>) => void;
   onFindMore?: () => void;
-  findingMore?: boolean;
+  subSearch?: SubtitleSearchState;
+  onChooseFound?: (result: SubtitleSearchResult) => void;
   onSkipBy: (seconds: number) => void;
   onTogglePlayback: () => void;
   onBeginScrub?: () => void;
@@ -114,6 +123,11 @@ function Icon({ name }: { name: string }) {
       {name}
     </span>
   );
+}
+
+/** Space and Enter press the focused row; the player would pause on Space. */
+function keepPressKeys(event: KeyboardEvent) {
+  if (event.key === " " || event.key === "Enter") event.stopPropagation();
 }
 
 /**
@@ -173,7 +187,8 @@ export default function LibraryPlayerOsd(props: LibraryPlayerOsdProps) {
     subStyle,
     onSubStyle,
     onFindMore,
-    findingMore,
+    subSearch = SUBTITLE_SEARCH_IDLE,
+    onChooseFound,
     onSkipBy,
     onTogglePlayback,
     onBeginScrub,
@@ -199,6 +214,13 @@ export default function LibraryPlayerOsd(props: LibraryPlayerOsdProps) {
   const subsOn = activeSub !== -1;
   const stepperActive = panel === "subs" && subsOn && !activeBurnIn && Boolean(onDelayChange);
   const { bindStepButton, stopHold } = useHoldRepeatDelay(subDelay, onDelayChange, stepperActive);
+  const finding = subSearch.state === "loading";
+  const foundGroups = groupSubtitleResults(subSearch.results);
+  const foundRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    // The list opens below the button, which is often the last thing in view on a phone.
+    if (subSearch.state === "ready") foundRef.current?.scrollIntoView({ block: "nearest" });
+  }, [subSearch.state]);
   const pickable = subTracks.filter((track) => track.renderable !== false && !track.burnIn);
   const playedPct = Math.max(0, Math.min(100, (sliderPct / SCRUB_MAX) * 100));
   const toggle = (next: WatchOsdPanel) => onPanel(panel === next ? "" : next);
@@ -493,12 +515,86 @@ export default function LibraryPlayerOsd(props: LibraryPlayerOsdProps) {
               type="button"
               className="pl-find"
               onClick={onFindMore}
-              disabled={findingMore}
+              onKeyDown={keepPressKeys}
+              aria-disabled={finding || undefined}
               data-testid="pl-find-more"
             >
               <Icon name="search" />
-              {findingMore ? "Finding subtitles…" : "Find more subtitles…"}
+              {finding ? "Finding subtitles…" : "Find more subtitles…"}
             </button>
+          ) : null}
+          {finding ? (
+            <p className="pl-note" role="status" aria-live="polite">
+              {SUBTITLE_SEARCHING}
+            </p>
+          ) : null}
+          {subSearch.state === "error" ? (
+            <p className="pl-note pl-note--error" role="alert">
+              {subSearch.message}
+            </p>
+          ) : null}
+          {subSearch.state === "ready" && !foundGroups.length ? (
+            <p className="pl-note" role="status" data-testid="pl-found-note">
+              {subSearch.message}
+            </p>
+          ) : null}
+          {foundGroups.length ? (
+            <div ref={foundRef} data-testid="pl-found">
+              {foundGroups.map((group) => (
+                <div key={group.heading}>
+                  <p className="pl-panel-label">{group.heading}</p>
+                  <div className="pl-rows" role="radiogroup" aria-label={group.heading}>
+                    {group.rows.map((row) => {
+                      const selected =
+                        subSearch.chosenId === row.id && activeSub === subSearch.chosenTrack;
+                      const getting = subSearch.choosingId === row.id;
+                      return (
+                        <button
+                          key={row.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          aria-busy={getting || undefined}
+                          aria-disabled={Boolean(subSearch.choosingId) || undefined}
+                          className={`pl-row${selected ? " is-selected" : ""}${getting ? " is-preparing" : ""}`}
+                          onClick={() => onChooseFound?.(row)}
+                          onKeyDown={keepPressKeys}
+                          data-testid="pl-found-row"
+                        >
+                          <span className="pl-row-check">
+                            {selected ? <Icon name="check" /> : null}
+                          </span>
+                          <span className="pl-row-label">
+                            {releaseNameParts(row.name).map((part, index) => (
+                              <Fragment key={index}>
+                                {part}
+                                <wbr />
+                              </Fragment>
+                            ))}
+                          </span>
+                          <span className="pl-row-source">
+                            <span>
+                              {getting
+                                ? "Getting file…"
+                                : formatSubtitleSource({ source: row.source }).label}
+                            </span>
+                            <span className="pl-row-source-note">{subtitleResultNote(row)}</span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : null}
+          {subSearch.choiceNote ? (
+            <p
+              className={`pl-note${subSearch.choiceFailed ? " pl-note--error" : ""}`}
+              role={subSearch.choiceFailed ? "alert" : "status"}
+            >
+              {subSearch.choiceNote}
+            </p>
           ) : null}
           {subsOn && !activeBurnIn && onDelayChange ? (
             <>
@@ -528,9 +624,7 @@ export default function LibraryPlayerOsd(props: LibraryPlayerOsdProps) {
                 <button
                   type="button"
                   className="pl-reset"
-                  onKeyDown={(event) => {
-                    if (event.key === " " || event.key === "Enter") event.stopPropagation();
-                  }}
+                  onKeyDown={keepPressKeys}
                   onClick={() => {
                     stopHold();
                     onDelayChange(0);

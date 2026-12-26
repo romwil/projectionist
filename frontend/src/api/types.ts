@@ -431,6 +431,36 @@ export type LibrarySubtitlesResponse = JsonObject & {
   opensubtitles_configured?: boolean;
 };
 
+/** One file from "Find more subtitles…". `id` is opaque. */
+export type SubtitleSearchResult = {
+  id: string;
+  name: string;
+  source: string;
+  language: string;
+  language_code: string;
+  hearing_impaired: boolean;
+  hash_match: boolean;
+};
+
+export type SubtitleSearchResponse = {
+  ok: boolean;
+  rating_key: string;
+  results: SubtitleSearchResult[];
+  reason: string;
+  message: string;
+};
+
+export type SubtitleChoiceResponse = {
+  ok: boolean;
+  rating_key: string;
+  /** The track to switch to. Empty while Plex is still getting the file. */
+  stream_id: string;
+  streams: SubtitleStreamRow[];
+  preferred_languages: string[];
+  reason: string;
+  message: string;
+};
+
 export type EngineSubtitleTrackRow = JsonObject & {
   id: string;
   language?: string;
