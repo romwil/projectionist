@@ -13,6 +13,7 @@ from projectionist.playback.playlist import (
     SDH_CHARACTERISTICS,
     compose_master,
     compose_media,
+    epoch_caption,
     find_run,
     renditions_for,
     video_codec_string,
@@ -192,8 +193,13 @@ class MediaTests(unittest.TestCase):
         cue = "WEBVTT\n\n00:10:05.000 --> 00:10:06.000\nLine\n"
         lines = write_epoch_captions(session, [CaptionRendition(track_id="en", language="en", name="English", default=True, webvtt=cue)], self.root / "captions")
         self.assertEqual(len(lines), 1)
-        body = (self.root / "captions" / "e1" / "subs" / "en.vtt").read_text()
+        body = epoch_caption(self.root / "captions", 1, "en.vtt") or ""
         self.assertIn("00:00:05.000 --> 00:00:06.000", body)
+        self.assertIn("en_0001.vtt", epoch_caption(self.root / "captions", 1, "en.m3u8") or "")
+        self.assertIsNone(epoch_caption(self.root / "captions", 1, "../e1.json"))
+        self.assertIsNone(epoch_caption(self.root / "captions", 2, "en.vtt"))
+        # A long film has hundreds of pieces: one file each took seconds on a network share.
+        self.assertEqual(len(list((self.root / "captions").rglob("*"))), 1)
 
 
 if __name__ == "__main__":
