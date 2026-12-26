@@ -308,6 +308,42 @@ test.describe("Library", () => {
     await expect(filtersBtn).toBeFocused();
   });
 
+  test("owner can select a title, turn on Manage, and open delete; member never sees Manage", async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    await signIn(page, OWNER);
+    await page.goto("/library");
+    await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Select page" })).toBeVisible();
+
+    await page.getByRole("checkbox", { name: "Select Placeholder Feature 1", exact: true }).check();
+    await expect(page.getByTestId("library-selection-summary")).toContainText("1 selected");
+    await expect(page.getByRole("button", { name: "Delete" })).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Manage" }).click();
+    await page.getByRole("button", { name: "Delete" }).click();
+    await expect(page.getByTestId("bulk-library-delete-dialog")).toBeVisible();
+    await expect(page.getByTestId("bulk-library-delete-titles")).toContainText("Placeholder Feature 1");
+    await page.getByTestId("bulk-library-delete-cancel").click();
+    await expect(page.getByTestId("bulk-library-delete-dialog")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "More" }).click();
+    await page.getByRole("menuitem", { name: "Table view" }).click();
+    await expect(page.getByRole("table", { name: "Titles" })).toBeVisible();
+    await expect(page.getByTestId("library-selection-summary")).toContainText("1 selected");
+    await expect(page.getByRole("checkbox", { name: "Select Placeholder Feature 1", exact: true })).toBeChecked();
+
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await mockCuratorApis(page);
+    await mockLibraryDataset(page);
+    await signIn(page, MEMBER);
+    await page.goto("/library");
+    await expect(page.getByRole("button", { name: "Select page" })).toBeVisible();
+    await page.getByRole("checkbox", { name: "Select Placeholder Feature 1", exact: true }).check();
+    await expect(page.getByTestId("library-selection-summary")).toContainText("1 selected");
+    await expect(page.getByRole("button", { name: "Manage" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Delete" })).toHaveCount(0);
+  });
+
   test("desktop and phone have no serious or critical axe violations", async ({ page }) => {
     await page.setViewportSize(DESKTOP);
     await signIn(page, OWNER);

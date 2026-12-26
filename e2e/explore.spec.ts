@@ -143,11 +143,22 @@ test.describe("Explore hub", () => {
     await expect(page.getByTestId("explore-facet-toolbar").getByTestId("media-browse-controls")).toBeVisible();
     await expect(page.getByTestId("explore-facet-wall").getByTestId("explore-facet-title-card")).toContainText("Alien");
 
-    await page.getByRole("button", { name: "List" }).click();
+    await page.getByTestId("media-browse-controls").getByRole("button", { name: "List" }).click();
     await expect(page).toHaveURL(/genre=Sci-Fi.*view=list|view=list.*genre=Sci-Fi/);
 
     await page.getByRole("button", { name: "Export CSV" }).click();
     await expect(page.getByRole("button", { name: "Current page · visible columns" })).toBeVisible();
+  });
+
+  test("a country list can select titles and open delete", async ({ page }) => {
+    await page.goto("/explore?country=Argentina&view=list");
+    await expect(page.getByRole("heading", { name: "Country: Argentina" })).toBeVisible();
+    await page.getByTestId("explore-facet-select-all").click();
+    await expect(page.getByTestId("explore-facet-selection-summary")).toContainText("1 selected");
+    await page.getByTestId("explore-facet-manage").click();
+    await page.getByTestId("explore-facet-bulk-delete").click();
+    await expect(page.getByTestId("bulk-library-delete-dialog")).toBeVisible();
+    await expect(page.getByTestId("bulk-library-delete-titles")).toContainText("Alien");
   });
 });
 
