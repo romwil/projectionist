@@ -546,6 +546,50 @@ export function exploreHubLoadError(err: unknown, { hasCache = false }: JsParam 
   return `${message} Showing shelves from the last successful load.`;
 }
 
+function railItems(rail: JsParam): JsParam[] {
+  return rail && typeof rail === "object" && Array.isArray(rail.items) ? rail.items : [];
+}
+
+function railStillPending(rail: JsParam, warming: boolean): boolean {
+  if (!rail || typeof rail !== "object") return warming;
+  if (rail.pending === true) return true;
+  return warming && railItems(rail).length === 0;
+}
+
+/**
+ * A warming hub paints local shelves first and leaves Continue Watching pending
+ * with no items. Keep rails the last successful load already filled so a return
+ * to Explore cannot drop in-progress titles just because a partial payload or
+ * the new-episode feed arrived first.
+ */
+export function keepPendingExploreHubRails(previous: JsParam, incoming: JsParam) {
+  if (!incoming || typeof incoming !== "object") return previous || incoming;
+  if (!previous || typeof previous !== "object") return incoming;
+  const prevRails = previous.rails && typeof previous.rails === "object" ? previous.rails : null;
+  const nextRails = incoming.rails && typeof incoming.rails === "object" ? incoming.rails : null;
+  if (!prevRails || !nextRails) return incoming;
+  const warming = Boolean(incoming.warming);
+  let changed = false;
+  const rails: Record<string, any> = { ...nextRails };
+  for (const [key, rail] of Object.entries(nextRails)) {
+    const prevRail = prevRails[key];
+    if (!railStillPending(rail, warming)) continue;
+    if (railItems(rail).length > 0) continue;
+    if (railItems(prevRail).length === 0) continue;
+    rails[key] = prevRail;
+    changed = true;
+  }
+  if (warming) {
+    for (const [key, prevRail] of Object.entries(prevRails)) {
+      if (key in rails) continue;
+      if (railItems(prevRail).length === 0) continue;
+      rails[key] = prevRail;
+      changed = true;
+    }
+  }
+  return changed ? { ...incoming, rails } : incoming;
+}
+
 /** Normalize a hub rail into the shape ExplorePage rails expect. */
 export function hubRailState(hubPayload: ExploreHubPayload | null | undefined, railKey: string, { loading = false, error = "" }: JsParam = {}) {
   const rail = hubPayload?.rails?.[railKey];

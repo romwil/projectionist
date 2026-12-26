@@ -104,6 +104,46 @@ test("mergeContinueItems merges progress items and member new episodes with badg
   );
   assert.equal(noNew.length, 1);
   assert.equal(noNew[0].isNewEpisode, false);
+
+  // New episodes alone must not replace in-progress titles; merge needs both lists.
+  const episodesOnly = mergeContinueItems(
+    [],
+    [
+      {
+        card_kind: "new_episode",
+        show_title: "Signal Tower",
+        episode_rating_key: "rk-ep-205",
+        season_number: 2,
+        episode_number: 5,
+        episode_title: "Low Tide",
+      },
+    ],
+  );
+  assert.equal(episodesOnly.length, 1);
+  assert.equal(episodesOnly[0].isNewEpisode, true);
+  const restored = mergeContinueItems(
+    [
+      {
+        title: "Harbor Watch",
+        rating_key: "rk-1",
+        view_offset_ms: 1_800_000,
+        duration_ms: 5_400_000,
+      },
+    ],
+    [
+      {
+        card_kind: "new_episode",
+        show_title: "Signal Tower",
+        episode_rating_key: "rk-ep-205",
+        season_number: 2,
+        episode_number: 5,
+        episode_title: "Low Tide",
+      },
+    ],
+  );
+  assert.equal(restored.length, 2);
+  assert.equal(restored[0].isNewEpisode, false);
+  assert.equal(restored[1].isNewEpisode, true);
 });
 
 test("filterNewCollectionItems supports all, movie, show, and recent_releases", () => {
