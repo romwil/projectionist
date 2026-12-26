@@ -14,6 +14,7 @@ import {
   exploreHubLoadError,
   exploreHubStillWarming,
   hubRailState,
+  keepPendingExploreHubRails,
   itemMatchesDeletedMedia,
   mergeContinueWatchingNotes,
   notifyLibraryItemsDeleted,
@@ -306,6 +307,53 @@ describe("exploreHubCache", () => {
     };
     const merged = mergeContinueWatchingNotes(stale, storage);
     assert.equal(merged.rails.continue_watching.items[0].play_rating_key, "am-s1e1");
+  });
+
+  it("keeps in-progress Continue Watching when a warming hub arrives empty", () => {
+    const previous = {
+      warming: false,
+      rails: {
+        continue_watching: {
+          items: [{ title: "Placeholder Feature", rating_key: "rk-keep", view_offset_ms: 60_000 }],
+          total: 1,
+        },
+        recently_added: { items: [{ title: "Placeholder Arrival" }] },
+      },
+    };
+    const warming = {
+      warming: true,
+      rails: {
+        continue_watching: { items: [], total: 0, pending: true },
+        recently_added: { items: [{ title: "Placeholder Arrival" }], pending: false },
+      },
+    };
+    const kept = keepPendingExploreHubRails(previous, warming);
+    assert.equal(kept.rails.continue_watching.items[0].title, "Placeholder Feature");
+    assert.equal(kept.rails.recently_added.items[0].title, "Placeholder Arrival");
+    assert.equal(kept.warming, true);
+
+    const finishedEmpty = {
+      warming: false,
+      rails: {
+        continue_watching: { items: [], total: 0, note: "Nothing in progress." },
+      },
+    };
+    const replaced = keepPendingExploreHubRails(previous, finishedEmpty);
+    assert.equal(replaced.rails.continue_watching.items.length, 0);
+
+    const filled = {
+      warming: false,
+      rails: {
+        continue_watching: {
+          items: [{ title: "Placeholder Resume", rating_key: "rk-new" }],
+        },
+      },
+    };
+    assert.equal(
+      keepPendingExploreHubRails(previous, filled).rails.continue_watching.items[0].title,
+      "Placeholder Resume",
+    );
+    assert.equal(keepPendingExploreHubRails(null, warming), warming);
   });
 
   it("does not clear warming locally when the poll gives up", () => {

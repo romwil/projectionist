@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   EXPLORE_RAIL_LIMIT,
@@ -51,9 +51,13 @@ import {
   type NewCollectionTab,
 } from "../lib/exploreNew";
 import {
+  EXPLORE_HUB_WARMING_MAX_ATTEMPTS,
+  EXPLORE_HUB_WARMING_POLL_MS,
   evictDeletedItemsFromExploreHub,
   evictDeletedItemsFromList,
+  exploreHubStillWarming,
   hubRailState,
+  keepPendingExploreHubRails,
   notifyLibraryItemsDeleted,
   readExploreHubCache,
   subscribeLibraryItemsDeleted,
@@ -527,6 +531,8 @@ function ExploreHome() {
 
   const cached = typeof sessionStorage !== "undefined" ? readExploreHubCache() : null;
   const [hubPayload, setHubPayload] = useState<any>(() => cached?.payload || null);
+  const hubPayloadRef = useRef(hubPayload);
+  hubPayloadRef.current = hubPayload;
   const [hubLoading, setHubLoading] = useState<boolean>(() => !cached?.payload);
   const [pickForMe, setPickForMe] = useState<Array<Record<string, any>>>([]);
   const [newEpisodes, setNewEpisodes] = useState<Array<Record<string, any>>>([]);
@@ -562,16 +568,27 @@ function ExploreHome() {
   // Load Explore hub + Pick for me fallback
   useEffect(() => {
     let cancelled = false;
-    getExploreHub({ limit: EXPLORE_RAIL_LIMIT })
-      .then((payload) => {
-        if (cancelled) return;
-        setHubPayload(payload);
-        setHubLoading(false);
-        writeExploreHubCache(payload);
-      })
-      .catch(() => {
-        if (!cancelled) setHubLoading(false);
-      });
+    let pollTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const fetchHub = (attempt = 0) => {
+      getExploreHub({ limit: EXPLORE_RAIL_LIMIT })
+        .then((payload) => {
+          if (cancelled) return;
+          const next = keepPendingExploreHubRails(hubPayloadRef.current, payload);
+          hubPayloadRef.current = next;
+          setHubPayload(next);
+          setHubLoading(false);
+          writeExploreHubCache(next);
+          if (exploreHubStillWarming(payload) && attempt < EXPLORE_HUB_WARMING_MAX_ATTEMPTS) {
+            pollTimer = setTimeout(() => fetchHub(attempt + 1), EXPLORE_HUB_WARMING_POLL_MS);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setHubLoading(false);
+        });
+    };
+
+    fetchHub(0);
 
     getPickForMeFeed({ limit: 8 })
       .then((payload: any) => {
@@ -595,6 +612,7 @@ function ExploreHome() {
 
     return () => {
       cancelled = true;
+      if (pollTimer != null) clearTimeout(pollTimer);
     };
   }, []);
 
@@ -602,7 +620,11 @@ function ExploreHome() {
   // so no rail or hero keeps a ghost card behind.
   useEffect(() => {
     return subscribeLibraryItemsDeleted((deleted) => {
-      setHubPayload((prev: any) => evictDeletedItemsFromExploreHub(prev, deleted));
+      setHubPayload((prev: any) => {
+        const next = evictDeletedItemsFromExploreHub(prev, deleted);
+        hubPayloadRef.current = next;
+        return next;
+      });
       setPickForMe((prev) => evictDeletedItemsFromList(prev, deleted));
       setNewEpisodes((prev) => evictDeletedItemsFromList(prev, deleted));
     });
