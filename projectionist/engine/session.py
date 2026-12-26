@@ -34,7 +34,7 @@ from projectionist.engine.quality import (
     source_bitrate_kbps_from,
     title_is_replaced,
 )
-from projectionist.engine.remux import start_quality_transcode, start_remux
+from projectionist.engine.remux import drop_captions, start_quality_transcode, start_remux
 from projectionist.engine.tries import failed_try_keys
 from projectionist.engine.source import MediaAsset
 from projectionist.library.playback import (
@@ -1257,7 +1257,10 @@ def _sessions_root(data_dir: Path) -> Path:
 
 def _remove_session_folder(session: EngineSession) -> None:
     """Delete this session's scratch folder. Only ever a direct child of the sessions root."""
-    if session.directory is None or session.data_dir is None:
+    if session.directory is None:
+        return
+    drop_captions(session.directory)
+    if session.data_dir is None:
         return
     try:
         root = _sessions_root(session.data_dir).resolve()

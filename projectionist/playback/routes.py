@@ -22,6 +22,7 @@ import re
 import threading
 import weakref
 import time
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
@@ -40,11 +41,12 @@ from projectionist.playback.opus_header import with_playable_opus
 from projectionist.playback.playlist import (
     compose_master,
     compose_media,
-    epoch_caption,
+    caption_track_id,
+    epoch_captions,
+    epoch_origin_ms,
     find_run,
     measured_peak_bps,
     renditions_for,
-    write_epoch_captions,
 )
 from projectionist.playback.session import (
     END_OF_CHAIN_MESSAGE,
@@ -66,6 +68,8 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["playback-session"])
 
+# Subtitle tracks kept in memory per session: the one in use, and the one before a seek.
+KEPT_CAPTION_TRACKS = 2
 # How long a media playlist request waits for the first segment of a run.
 FIRST_SEGMENT_WAIT_S = 30.0
 # How long a play waits for a sleeping disk before it starts anyway.
@@ -134,6 +138,7 @@ class NativePlayService:
             clock=clock,
         )
         self._contexts: dict[str, _Context] = {}
+        self._captions: dict[str, OrderedDict[tuple[int, str, Optional[int]], dict[str, str]]] = {}
         self._pause_copies: set[str] = set()
         self._lock = threading.RLock()
         # Saving a position: a progress report never writes after its session's stop.
@@ -495,7 +500,6 @@ class NativePlayService:
             self.runtime.open(session)
         except EndOfChain as error:
             raise HTTPException(status_code=503, detail=error.message) from error
-        self._write_captions(session)
         step = session.step
         self._emit(
             session,
@@ -598,14 +602,23 @@ class NativePlayService:
         except Exception:  # noqa: BLE001
             logger.debug("trickplay enqueue on native play skipped", exc_info=True)
 
-    def _write_captions(self, session: PlaybackSession) -> None:
-        context = self._contexts.get(session.id)
-        if context is None or not context.captions:
-            return
-        try:
-            write_epoch_captions(session, context.captions, self.session_root(session.id) / "captions")
-        except OSError:
-            logger.info("captions for %s epoch %s not written", session.id, session.epoch, exc_info=True)
+    def _caption(self, session: PlaybackSession, epoch: int, name: str) -> Optional[str]:
+        """One subtitle playlist or piece, built from memory. A track is kept while it is in use."""
+        captions = self.context(session).captions
+        key = (epoch, caption_track_id(name), epoch_origin_ms(session, epoch))
+        with self._lock:
+            kept = self._captions.setdefault(session.id, OrderedDict())
+            files = kept.get(key)
+        if files is None:
+            files = epoch_captions(session, captions, epoch, name)
+            if not files:
+                return None
+        with self._lock:
+            kept[key] = files
+            kept.move_to_end(key)
+            while len(kept) > KEPT_CAPTION_TRACKS:
+                kept.popitem(last=False)
+        return files.get(name)
 
     def read(self, session: PlaybackSession) -> dict[str, Any]:
         """The session as a player polls it. While it is starting the player fetches no
@@ -617,7 +630,6 @@ class NativePlayService:
                 self.runtime.watch_backend(session)
             except (EndOfChain, SessionEnded) as error:
                 raise HTTPException(status_code=error.status_code, detail=error.message) from error
-            self._write_captions(session)
             self.store.save(session)
         if session.id in self._starting_since and self.public_state(session) == "ready":
             self._note_first_segment(session)
@@ -632,7 +644,6 @@ class NativePlayService:
             self.runtime.respawn(session)
         except (EndOfChain, SessionEnded) as error:
             raise HTTPException(status_code=error.status_code, detail=error.message) from error
-        self._write_captions(session)
 
     def _restartable(self, action: Callable[[], Any], session: PlaybackSession) -> dict[str, Any]:
         # After a long pause the disk may be asleep again.
@@ -641,7 +652,6 @@ class NativePlayService:
             action()
         except (EndOfChain, SessionEnded) as error:
             raise HTTPException(status_code=error.status_code, detail=error.message) from error
-        self._write_captions(session)
         self.runtime.touch(session)
         self.store.save(session)
         return self.body(session)
@@ -863,6 +873,7 @@ class NativePlayService:
         """A closed session: drop what it holds in memory and delete its segments."""
         with self._lock:
             self._contexts.pop(session_id, None)
+            self._captions.pop(session_id, None)
             self._pause_copies.discard(session_id)
             self._playing_since.pop(session_id, None)
             self._starting_since.pop(session_id, None)
@@ -887,7 +898,7 @@ class NativePlayService:
         if epoch and parts[1:] == ["media.m3u8"]:
             return self._playlist_response(self._media_playlist(session, int(epoch.group(1))))
         if epoch and len(parts) == 3 and parts[1] == "subs":
-            text = epoch_caption(self.session_root(session.id) / "captions", int(epoch.group(1)), parts[2])
+            text = self._caption(session, int(epoch.group(1)), parts[2])
             if text is None:
                 raise HTTPException(status_code=404, detail="Stream segment is not ready.")
             kept = "no-store" if parts[2].endswith(".m3u8") else "private, max-age=3600"
@@ -979,14 +990,11 @@ class NativePlayService:
         return compose_master(session, renditions)
 
     def _watch(self, session: PlaybackSession) -> None:
-        """Move on from a dead or stalled backend. A new epoch needs its own subtitles."""
-        epoch = session.epoch
+        """Move on from a dead or stalled backend."""
         try:
             self.runtime.watch_backend(session)
         except (EndOfChain, SessionEnded) as error:
             raise HTTPException(status_code=error.status_code, detail=error.message) from error
-        if session.epoch != epoch:
-            self._write_captions(session)
 
     def _media_playlist(self, session: PlaybackSession, epoch: int) -> str:
         replaced = HTTPException(status_code=404, detail="This playlist was replaced by a seek.")

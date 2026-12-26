@@ -16,6 +16,7 @@ from projectionist.engine.captions import (
     caption_fallback_reason,
     prepare_webvtt_renditions,
 )
+from projectionist.engine.remux import kept_caption
 from projectionist.engine.probe import MediaStream, ProbeResult
 from projectionist.engine.profiles import APPLE_TV_4K
 from projectionist.engine.remux import write_master
@@ -186,7 +187,8 @@ class CaptionFallbackTests(unittest.TestCase):
                     renditions=renditions,
                 )
         self.assertEqual(status, "ready")
-        self.assertEqual(seen, [3])
+        # The film's own English is weighed against the download. One line isn't a film's dialogue.
+        self.assertEqual(seen, [2, 3])
         self.assertGreaterEqual(PREP_TIMEOUT_S, 600)
         self.assertNotEqual(PREP_TIMEOUT_S, 20)
         self.assertEqual(reason, "")
@@ -329,7 +331,7 @@ class CaptionPlaylistTests(unittest.TestCase):
                     )
                 ],
             )
-            body = (root / "subs" / "s2.vtt").read_text(encoding="utf-8")
+            body = (kept_caption(root, "subs/s2.vtt") or "")
             self.assertIn("X-TIMESTAMP-MAP=LOCAL:00:00:00.000,MPEGTS:0", body)
             self.assertIn("The wind is really kicking up the dust.", body)
 
@@ -381,10 +383,10 @@ class CaptionPlaylistTests(unittest.TestCase):
             self.assertIn('URI="subs/cached-en.m3u8"', master)
             self.assertIn('SUBTITLES="subs"', master)
             self.assertNotIn(str(media), master)
-            vtt = (session.directory / "subs" / "cached-en.vtt").read_text(encoding="utf-8")
+            vtt = (kept_caption(session.directory, "subs/cached-en.vtt") or "")
             self.assertTrue(vtt.startswith("WEBVTT"))
             self.assertIn("Hello from the house", vtt)
-            playlist = (session.directory / "subs" / "cached-en.m3u8").read_text(encoding="utf-8")
+            playlist = (kept_caption(session.directory, "subs/cached-en.m3u8") or "")
             self.assertIn("#EXT-X-PLAYLIST-TYPE:VOD", playlist)
             self.assertIn("#EXT-X-ENDLIST", playlist)
             self.assertIn("cached-en.vtt", playlist)
@@ -423,7 +425,7 @@ class CaptionPlaylistTests(unittest.TestCase):
                 captions=renditions,
             )
             assert session.directory is not None
-            playlist = (session.directory / "subs" / "cached-en.m3u8").read_text(encoding="utf-8")
+            playlist = (kept_caption(session.directory, "subs/cached-en.m3u8") or "")
             self.assertIn("#EXT-X-TARGETDURATION:60", playlist)
             total_s = sum(
                 float(line.split(":", 1)[1].rstrip(","))
@@ -482,7 +484,7 @@ class CaptionPlaylistTests(unittest.TestCase):
             self.assertEqual(session.plan, "remux")
             self.assertTrue(session.playable)
             assert session.directory is not None
-            vtt = (session.directory / "subs" / "s2.vtt").read_text(encoding="utf-8")
+            vtt = (kept_caption(session.directory, "subs/s2.vtt") or "")
             self.assertIn("From the file", vtt)
 
     def test_text_not_ready_does_not_start_a_remux(self) -> None:

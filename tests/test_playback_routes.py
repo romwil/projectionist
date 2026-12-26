@@ -270,6 +270,33 @@ class SwitchOnTests(_Base):
         self.made[-1].produce(4.0, 2)
         self.assertNotIn("CODECS", self.client.get(body["master_url"]).text)
 
+    def test_subtitles_follow_a_seek_and_are_never_written_to_disk(self) -> None:
+        from projectionist.engine.captions import CaptionRendition
+
+        cue = "WEBVTT\n\n00:05:05.000 --> 00:05:06.000\nLine\n"
+        track = CaptionRendition(track_id="en", language="en", name="English", default=True, webvtt=cue)
+        service = self.install_service()
+        with patch("projectionist.engine.captions.prepare_webvtt_renditions", return_value=[track]):
+            body = self.open_native().json()
+        self.made[-1].produce(4.0, 2)
+        base = body["master_url"].rsplit("/", 1)[0]
+        self.assertIn('URI="e1/subs/en.m3u8"', self.client.get(body["master_url"]).text)
+        listed = self.client.get(f"{base}/e1/subs/en.m3u8")
+        self.assertEqual(listed.status_code, 200, listed.text)
+        pieces = [line for line in listed.text.splitlines() if line.endswith(".vtt")]
+        texts = [self.client.get(f"{base}/e1/subs/{piece}").text for piece in pieces]
+        self.assertEqual(sum("00:05:05.000 --> 00:05:06.000" in text for text in texts), 1)
+
+        moved = self.client.post(f"/api/playback/sessions/{body['session_id']}/seek", json={"position_ms": 300_000})
+        self.assertEqual(moved.status_code, 200, moved.text)
+        session = service.store.load(body["session_id"])
+        start_s = 305 - session.epoch_origin_ms() / 1000
+        piece = self.client.get(f"{base}/e{session.epoch}/subs/en.vtt")
+        self.assertIn(f"00:00:{start_s:06.3f} -->", piece.text)
+        self.assertEqual(self.client.get(f"{base}/e9/subs/en.vtt").status_code, 404)
+        self.assertEqual(self.client.get(f"{base}/e1/subs/fr.vtt").status_code, 404)
+        self.assertEqual([p for p in self.data_dir.rglob("*") if p.suffix == ".vtt" or p.name == "captions"], [])
+
     def test_playlist_uris_resolve_like_a_player(self) -> None:
         # Players resolve each URI against the playlist that lists it, so the
         # init and segments of e1/media.m3u8 are fetched as e1/r1/....

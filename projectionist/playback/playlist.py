@@ -16,16 +16,14 @@ per variant ``CODECS`` from the stream's real profile and level (HEVC tagged
 
 from __future__ import annotations
 
-import json
 import math
 import re
-import uuid
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any, Optional, Sequence
 
 from projectionist.playback.session import PlaybackSession, Run, read_run_playlist
 
+_PIECE_NUMBER = re.compile(r"_\d{4,}$")
 STITCH_MODE = "rewrap"  # Task 7: every backend serves zero-based fMP4; swaps are discontinuities.
 SDH_CHARACTERISTICS = (
     "public.accessibility.transcribes-spoken-dialog,public.accessibility.describes-music-and-sound"
@@ -404,35 +402,32 @@ def measured_peak_bps(run: Run) -> int:
     return peak
 
 
-def write_epoch_captions(session: PlaybackSession, captions: Sequence[Any], root: Path) -> list[str]:
-    """WebVTT renditions for this epoch, aligned to its first run's real start.
+def epoch_captions(session: PlaybackSession, captions: Sequence[Any], epoch: int, name: str) -> dict[str, str]:
+    """The playlist and every WebVTT piece of the track ``name`` belongs to, by file name.
 
-    They are written once per epoch from the title's own caption text, so they
-    are the same on every backend (Plex runs included). One file for all of them:
-    a film has hundreds of pieces, and a network share takes milliseconds for each.
+    Built from the title's own caption text when a player asks, so nothing is
+    written to disk and the pieces are the same on every backend (Plex runs
+    included). Cues are aligned to the epoch's first run. Empty when the track
+    or the epoch isn't in this session.
     """
     from projectionist.engine.remux import caption_files
 
-    lines, files = caption_files(
-        list(captions), duration_ms=int(session.duration_ms or 0), offset_s=session.epoch_origin_ms() / 1000.0
-    )
-    bundle = _epoch_captions_path(root, session.epoch)
-    bundle.parent.mkdir(parents=True, exist_ok=True)
-    temporary = bundle.with_name(f"{bundle.name}.{uuid.uuid4().hex}.tmp")
-    temporary.write_text(json.dumps(files), encoding="utf-8")
-    temporary.replace(bundle)
-    return lines
+    track_id = caption_track_id(name)
+    tracks = [caption for caption in captions if str(getattr(caption, "track_id", "")) == track_id]
+    origin_ms = epoch_origin_ms(session, epoch)
+    if not tracks or origin_ms is None:
+        return {}
+    _lines, files = caption_files(tracks[:1], duration_ms=int(session.duration_ms or 0), offset_s=origin_ms / 1000.0)
+    return files
 
 
-def epoch_caption(root: Path, epoch: int, name: str) -> Optional[str]:
-    """One playlist or piece ``write_epoch_captions`` wrote, else None."""
-    try:
-        files = json.loads(_epoch_captions_path(root, epoch).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    text = files.get(name) if isinstance(files, dict) else None
-    return text if isinstance(text, str) else None
+def caption_track_id(name: str) -> str:
+    """``s3`` for ``s3.m3u8``, ``s3.vtt`` and ``s3_0001.vtt``."""
+    return _PIECE_NUMBER.sub("", str(name).rpartition(".")[0])
 
 
-def _epoch_captions_path(root: Path, epoch: int) -> Path:
-    return Path(root) / f"e{int(epoch)}.json"
+def epoch_origin_ms(session: PlaybackSession, epoch: int) -> Optional[int]:
+    """Where ``epoch`` starts in the film, or None for one this session never had."""
+    if epoch == session.epoch:
+        return session.epoch_origin_ms()
+    return next((int(run.start_ms) for run in session.runs if run.epoch == epoch), None)

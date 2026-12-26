@@ -839,8 +839,9 @@ def switch_playback_session_quality(
 @router.get("/api/playback/sessions/{session_id}/{token}/{asset_path:path}")
 def playback_session_media(session_id: str, token: str, asset_path: str):
     """Playlist and segments. The token in the path is the credential."""
-    from fastapi.responses import FileResponse
+    from fastapi.responses import FileResponse, Response
 
+    from projectionist.engine.remux import kept_caption
     from projectionist.engine.session import (
         note_session_media,
         resolve_session_file,
@@ -853,7 +854,8 @@ def playback_session_media(session_id: str, token: str, asset_path: str):
     try:
         session = session_for_token(session_id, token)
         note_session_media(session, asset_path)
-        path = resolve_session_file(session, asset_path)
+        caption = kept_caption(session.directory, asset_path) if session.directory is not None else None
+        path = resolve_session_file(session, asset_path) if caption is None else Path(asset_path)
     except PlaybackError as error:
         raise HTTPException(status_code=error.status_code, detail=error.message) from error
     media_type = "application/octet-stream"
@@ -870,6 +872,8 @@ def playback_session_media(session_id: str, token: str, asset_path: str):
     elif path.suffix == ".vtt":
         media_type = "text/vtt"
         headers["Cache-Control"] = "private, max-age=3600, immutable"
+    if caption is not None:
+        return Response(content=caption, media_type=media_type, headers=headers)
     return FileResponse(path, media_type=media_type, filename=path.name, headers=headers)
 
 

@@ -359,7 +359,23 @@ def _tracks_to_prepare(texts: Sequence[Any], covered: set[str]) -> list[Any]:
 
 def tracks_to_prepare(asset: MediaAsset, *, data_dir: Path) -> list[Any]:
     """The text tracks ``extract_text_captions`` would read out of this file."""
-    return _tracks_to_prepare(text_streams(asset), _cached_languages(asset, data_dir))
+    return _tracks_to_prepare(text_streams(asset), _covered_languages(asset, data_dir))
+
+
+def _covered_languages(asset: MediaAsset, data_dir: Path) -> set[str]:
+    """Languages that need no reading: the household has a file the film can't better."""
+    from projectionist.engine.own_captions import own_stream
+
+    cached = _cached_languages(asset, data_dir)
+    if _own_first_done(asset, data_dir):
+        return cached
+    downloaded = _downloaded_languages(data_dir, asset.rating_key)
+    return cached - {code for code in downloaded if own_stream(asset, [code]) is not None}
+
+
+def _own_first_done(asset: MediaAsset, data_dir: Path) -> bool:
+    manifest = _read_manifest(data_dir, asset.rating_key) or {}
+    return bool(manifest.get("own_first")) and _fingerprint_matches(asset, manifest)
 
 
 def extract_text_captions(
@@ -400,22 +416,23 @@ def extract_text_captions(
         )
         return "picture"
     downloaded = _downloaded_languages(data_dir, asset.rating_key)
-    prior = _read_manifest(data_dir, asset.rating_key) or {}
-    weighed = bool(prior.get("own_first")) and _fingerprint_matches(asset, prior)
-    if not has_unprepared_text(asset, data_dir=data_dir) and (weighed or not downloaded):
+    weighed = _own_first_done(asset, data_dir)
+    if not has_unprepared_text(asset, data_dir=data_dir) and (weighed or not (downloaded or household)):
         return "ready"
-    # The film's own track is wanted in these languages even though a download is there.
     own = {code for code in {*downloaded, *household} if own_stream(asset, [code]) is not None}
-    covered = _cached_languages(asset, data_dir) - (downloaded & own)
+    covered = _covered_languages(asset, data_dir)
+    # Text read before this film's own track came first is used again, not read again.
+    have = {track.index: track.webvtt for track in prepared_tracks(asset, data_dir=data_dir)}
     todo = _tracks_to_prepare(texts, covered)
     extract = extractor or _ffmpeg_extract
     tracks: list[dict[str, Any]] = []
     written: set[str] = set()
-    unusable: set[str] = set()
+    prior = _read_manifest(data_dir, asset.rating_key) if weighed else None
+    unusable: set[str] = {str(code) for code in (prior or {}).get("own_unusable") or []}
     for stream in todo:
         index = int(getattr(stream, "index", -1))
         language = caption_language(str(getattr(stream, "language", "") or ""))
-        webvtt = _capture(source, index, extract)
+        webvtt = have.get(index) or _capture(source, index, extract)
         if language in own and not (webvtt and save_own(asset, language, webvtt, data_dir=data_dir)):
             unusable.add(language)
         if not webvtt:
@@ -435,6 +452,7 @@ def extract_text_captions(
         covered=sorted(covered | written | downloaded),
         fingerprint=fingerprint,
         unusable=sorted(unusable),
+        own_first=weighed or bool(household),
     )
     return "ready"
 
@@ -699,6 +717,7 @@ def _write_manifest(
     covered: Sequence[str],
     fingerprint: tuple[int, int],
     unusable: Sequence[str] = (),
+    own_first: bool = True,
 ) -> None:
     path = _manifest_path(data_dir, rating_key)
     if path is None:
@@ -709,8 +728,9 @@ def _write_manifest(
         "mtime_ns": fingerprint[1],
         "tracks": list(tracks),
         "covered_languages": list(covered),
-        # The film's own track has been weighed against a downloaded copy.
-        "own_first": 1,
+        # The film's own household track has been weighed and saved. Left out when the
+        # caller didn't know the household's languages, so caption prep still does it.
+        **({"own_first": 1} if own_first else {}),
         "own_unusable": list(unusable),
     }
     try:
@@ -744,7 +764,7 @@ def _settled(data_dir: Path, rating_key: str) -> bool:
     if not manifest:
         return False
     status = str(manifest.get("status") or "")
-    if status == "ready" and not manifest.get("own_first") and _downloaded_languages(data_dir, rating_key):
+    if status == "ready" and not manifest.get("own_first"):
         return False
     return status in {"ready", "picture", "none"}
 

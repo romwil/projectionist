@@ -12,7 +12,7 @@ from typing import Any
 from unittest.mock import patch
 
 from projectionist.config_store import Settings
-from projectionist.engine.caption_prep import enqueue_caption_prep, extract_text_captions
+from projectionist.engine.caption_prep import enqueue_caption_prep, extract_text_captions, tracks_to_prepare
 from projectionist.engine.captions import prepare_webvtt_renditions
 from projectionist.engine.own_captions import has_own_text, own_stream
 from projectionist.engine.probe import MediaStream, ProbeResult, parse_ffprobe
@@ -115,6 +115,25 @@ class OwnSubtitlesFirst(unittest.TestCase):
         self.assertIn("own", self.saved())
         self.prep(self.asset())
         self.assertEqual(self.reads, [2])
+
+    def test_a_copy_being_made_leaves_the_household_file_to_caption_prep(self) -> None:
+        def extract(_source: Path, index: int, dest: Path) -> None:
+            self.reads.append(index)
+            dest.write_text(self.bodies[index], encoding="utf-8")
+
+        # Copies don't know the household's languages.
+        extract_text_captions(self.asset(), data_dir=self.root, extractor=extract)
+        self.assertEqual(self.saved(), "")
+        self.assertEqual(enqueue_caption_prep([KEY], data_dir=self.root, reason="title"), [KEY])
+        self.prep(self.asset())
+        self.assertIn("own", self.saved())
+        self.assertEqual(self.reads, [2])  # the text already read is used again
+
+    def test_a_copy_being_made_reads_the_track_a_download_covers(self) -> None:
+        self.download()
+        self.assertEqual([s.index for s in tracks_to_prepare(self.asset(), data_dir=self.root)], [2])
+        self.prep(self.asset())
+        self.assertEqual(tracks_to_prepare(self.asset(), data_dir=self.root), [])
 
     def test_a_file_picked_by_hand_stays(self) -> None:
         self.download(chosen=True)

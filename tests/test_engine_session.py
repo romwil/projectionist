@@ -5,6 +5,7 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
+from projectionist.engine.remux import kept_caption
 from projectionist.engine.probe import MediaStream, ProbeResult
 from projectionist.engine.profiles import APPLE_TV_4K, CHROME
 from projectionist.engine.session import (
@@ -773,7 +774,7 @@ class PlaylistWaitTests(unittest.TestCase):
                 pub = session.public()
                 self.assertEqual(pub["start_offset_ms"], 3_840_000)
                 self.assertEqual(pub["view_offset_ms"], 3_840_000)
-                vtt0 = (session.directory / "subs" / "en.vtt").read_text(encoding="utf-8")
+                vtt0 = (kept_caption(session.directory, "subs/en.vtt") or "")
                 self.assertNotIn("Opening line", vtt0)
                 self.assertIn("00:00:05.500 --> 00:00:09.000", vtt0)
                 self.assertIn("Giant Claw finale", vtt0)

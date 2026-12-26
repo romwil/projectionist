@@ -219,20 +219,41 @@ def _shift_vtt_cues(
     return shifted
 
 
-def write_caption_renditions(
+# Subtitle files of the open sessions, by stream folder. They live as long as the
+# session, which is in memory too: a film has hundreds of one-minute pieces, and
+# writing them to a network share took seconds.
+_KEPT_CAPTIONS: dict[Path, dict[str, str]] = {}
+
+
+def keep_caption_renditions(
     directory: Path,
     captions: Sequence[CaptionRendition],
     *,
     duration_ms: int,
     offset_s: float = 0.0,
 ) -> list[str]:
-    """Write ``caption_files`` under ``subs/``. Returns the master ``EXT-X-MEDIA`` lines."""
+    """Keep ``caption_files`` for ``kept_caption``. Returns the master ``EXT-X-MEDIA`` lines."""
     lines, files = caption_files(captions, duration_ms=duration_ms, offset_s=offset_s)
+    _KEPT_CAPTIONS.pop(directory.resolve(), None)
     if files:
-        (directory / "subs").mkdir(parents=True, exist_ok=True)
-    for name, text in files.items():
-        (directory / "subs" / name).write_text(text, encoding="utf-8")
+        _KEPT_CAPTIONS[directory.resolve()] = files
     return lines
+
+
+def kept_caption(directory: Path, relative: str) -> Optional[str]:
+    """The text of ``subs/{name}`` under a session folder, or None."""
+    folder, _, name = str(relative or "").strip().lstrip("/").rpartition("/")
+    parent, _, last = folder.rpartition("/")
+    if last != "subs" or ".." in parent.split("/"):
+        return None
+    return _KEPT_CAPTIONS.get((directory / parent).resolve(), {}).get(name)
+
+
+def drop_captions(directory: Path) -> None:
+    """Forget the subtitles of a closed session."""
+    root = directory.resolve()
+    for kept in [path for path in list(_KEPT_CAPTIONS) if path.is_relative_to(root)]:
+        _KEPT_CAPTIONS.pop(kept, None)
 
 
 def caption_files(
@@ -364,7 +385,7 @@ def write_master(
     caption_offset_s: float = 0.0,
 ) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
-    media_lines = write_caption_renditions(
+    media_lines = keep_caption_renditions(
         directory,
         list(captions or []),
         duration_ms=duration_ms,

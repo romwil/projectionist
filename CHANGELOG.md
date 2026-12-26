@@ -15,6 +15,7 @@
 - `GET /api/library/items/{rating_key}/subtitles/search` lists subtitle files without downloading any, and `POST /api/library/items/{rating_key}/subtitles/choose` fetches the one with that `result_id`. Members with a youth limit can use them only for titles within it.
 - **Prepared copies play without any conversion.** A `.projectionist` file beside the original is now cut and indexed when it is made, so playing it, skipping in it, or restarting Projectionist in the middle starts no ffmpeg. Copies made before this version still play, and are made again when their title is next prepared; earlier overnight 1080p copies are kept as they are.
 - **Prepared copies carry the languages your household chose** in Settings → Playback, when the original has them, so changing to one of those needs no conversion either. Any other sound track plays from the original at the same spot.
+- **A film's own subtitles come first.** When a film has text subtitles inside in your household's language, Projectionist uses those and no longer downloads a copy. Copies it downloaded earlier are replaced when the film is next opened. Subtitles you picked yourself stay, and a track with only translated signs doesn't count.
 - **Subtitles inside the video file are read while its copy is made**, so picking one later doesn't have to wait.
 - `GET /api/playback/sessions/{id}/stats` has `processes`, how many processes are working for this play.
 
@@ -25,7 +26,7 @@
 - **A copy that is playing is no longer deleted or replaced** to make room, or because the original changed. It goes when the play ends.
 - **A prepared film whose file disappears in the middle goes on** from the original at the same spot.
 - **Choosing a sound track that an older copy doesn't have now changes the sound.** It was ignored.
-- **Films with subtitles open sooner when the app's data is on a network share or an Unraid user share.** Projectionist wrote hundreds of small subtitle files before every play. It now writes one.
+- **Films with subtitles open sooner when the app's data is on a network share or an Unraid user share.** Projectionist wrote hundreds of small subtitle files before every play. It now writes none.
 - **An "&" in subtitles shows as "&".** Subtitles from inside a video file could show "&amp;" instead.
 - **A film in another language plays from its prepared copy as soon as that is made.** It went to Plex until its subtitles were prepared separately.
 - **A film or episode no longer waits for the database to start.** When the disk under the database is slow or another job is writing to it, sessions, positions and player reports are saved in the background. A power cut can lose the last few seconds of a position.
