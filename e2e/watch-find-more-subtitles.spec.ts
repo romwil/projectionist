@@ -71,7 +71,7 @@ async function pretendPlaying(page: Page) {
 const pauses = (page: Page) =>
   page.evaluate(() => (window as unknown as { __probe: { pauses: number } }).__probe.pauses);
 
-async function openPanel(page: Page, theme = "lights_down") {
+async function openPanel(page: Page, theme = "lights_down", listReady: Promise<void> | null = null) {
   resetMockCertifications();
   await mockCuratorApis(page);
   const user = { id: "u-member", display_name: "Sam", role: "member", ui_theme: theme };
@@ -85,15 +85,16 @@ async function openPanel(page: Page, theme = "lights_down") {
   await page.route("**/api/auth/me", (route) =>
     json(route, { authenticated: true, multi_user_enabled: true, user }),
   );
-  await page.route("**/api/library/items/*/subtitles", (route) =>
-    json(route, {
+  await page.route("**/api/library/items/*/subtitles", async (route) => {
+    await listReady;
+    await json(route, {
       ok: true,
       preferred_languages: ["en"],
       title_language: "en",
       household_language: "en",
       streams: [track("101", "embedded")],
-    }),
-  );
+    });
+  });
   await page.route("**/api/library/playback/**", (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith("/start")) {
@@ -144,7 +145,7 @@ async function openPanel(page: Page, theme = "lights_down") {
   await pretendPlaying(page);
   await page.getByTestId("library-cc").click();
   const panel = page.getByTestId("library-cc-picker");
-  await expect(panel.getByTestId("library-cc-picker-track")).toHaveCount(1);
+  await expect(panel.getByTestId("library-cc-picker-track")).toHaveCount(listReady ? 0 : 1);
   return { panel, calls, find: panel.getByTestId("pl-find-more"), rows: panel.getByTestId("pl-found-row") };
 }
 
@@ -175,6 +176,24 @@ test.describe("Watch: find more subtitles", () => {
 
     await panel.getByTestId("library-cc-picker-off").click();
     await expect(rows.nth(1)).toHaveAttribute("aria-checked", "false");
+  });
+
+  test("a file chosen before the track list has loaded stays chosen", async ({ page }) => {
+    let finishList = () => {};
+    const listReady = new Promise<void>((resolve) => (finishList = resolve));
+    const { panel, find, rows } = await openPanel(page, "lights_down", listReady);
+    await find.click();
+    await rows.nth(0).click();
+    await expect(rows.nth(0)).toHaveAttribute("aria-checked", "true");
+    await expect(panel.getByTestId("library-cc-picker-track")).toHaveCount(2);
+
+    const listed = page.waitForResponse(/\/items\/[^/]+\/subtitles$/);
+    finishList();
+    await (await listed).finished();
+    // Give the page time to act on the late list before looking.
+    await page.waitForTimeout(500);
+    await expect(panel.getByTestId("library-cc-picker-track")).toHaveCount(2);
+    await expect(rows.nth(0)).toHaveAttribute("aria-checked", "true");
   });
 
   test("says when it is searching, when nothing was found and when it failed", async ({ page }) => {

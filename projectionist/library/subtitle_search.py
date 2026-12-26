@@ -124,6 +124,11 @@ def _result(provider: str, ref: Any, name: str, language: str, source: str, sdh:
     }
 
 
+def _plain_name(name: Any) -> str:
+    """A release name without its punctuation or file ending, to compare two spellings of it."""
+    return re.sub(r"[\W_]+", "", re.sub(r"\.(?:srt|vtt|ass|ssa)$", "", str(name or "").lower()))
+
+
 _PUBLIC = ("id", "name", "source", "language", "language_code", "hearing_impaired", "hash_match")
 
 
@@ -170,12 +175,11 @@ def _from_plex(client: Any, key: str, languages: List[str], title: Optional[Subt
                 continue
             name = _name([stream.title, stream.display_title], stream.hash_match, title)
             if name:
-                out.append(
-                    _result(
-                        "plex", stream.key, name, stream.language_code or code, stream.resolved_source(),
-                        stream.hearing_impaired, stream.hash_match,
-                    )
+                row = _result(
+                    "plex", stream.key, name, stream.language_code or code, stream.resolved_source(),
+                    stream.hearing_impaired, stream.hash_match,
                 )
+                out.append({**row, "_title": stream.title})
     return out
 
 
@@ -209,8 +213,7 @@ def _search(settings: Any, key: str, db: Any) -> tuple[List[Dict[str, Any]], str
     found.sort(key=lambda row: (not row["hash_match"], rank.get(row["language_code"], len(rank))))
     unique: Dict[tuple, Dict[str, Any]] = {}
     for row in found:
-        same = re.sub(r"[\W_]+", "", re.sub(r"\.(?:srt|vtt|ass|ssa)$", "", row["name"].lower()))
-        unique.setdefault((same, row["language_code"], row["hearing_impaired"]), row)
+        unique.setdefault((_plain_name(row["name"]), row["language_code"], row["hearing_impaired"]), row)
     results = list(unique.values())[:MAX_RESULTS]
     _remember(key, results)
     return results, problem
@@ -235,21 +238,26 @@ def _plex_file(client: Any, key: str, wanted: Mapping[str, Any]) -> Optional[Dic
     """The attached track for the chosen file, asking Plex to get it when it isn't there yet."""
     from projectionist.library.subtitles import language_matches
 
-    def same_name(stream: Any) -> bool:
-        return stream.title == wanted["name"] and language_matches(stream, wanted["language_code"])
+    title = _plain_name(wanted["_title"] or wanted["name"])
+
+    def same_file(stream: Any) -> bool:
+        if not stream.key or not language_matches(stream, wanted["language_code"]):
+            return False
+        return _plain_name(stream.title or stream.display_title) == title
 
     before = client.list_subtitle_streams(key)
     for stream in before:
-        if stream.key and same_name(stream):
+        # A release often has a plain and an SDH file under one name.
+        if same_file(stream) and stream.hearing_impaired == wanted["hearing_impaired"]:
             return stream.to_dict()
     client.download_subtitle(key, str(wanted["_ref"]))
     known = {stream.id for stream in before}
     deadline = time.monotonic() + PLEX_WAIT_S
     while True:
-        new = [stream for stream in client.list_subtitle_streams(key) if stream.key and stream.id not in known]
-        new = [stream for stream in new if language_matches(stream, wanted["language_code"])]
-        if new:
-            return next((stream for stream in new if same_name(stream)), new[0]).to_dict()
+        # Someone else's download can finish while we wait: only the chosen file will do.
+        for stream in client.list_subtitle_streams(key):
+            if stream.id not in known and same_file(stream):
+                return stream.to_dict()
         if time.monotonic() >= deadline:
             return None
         time.sleep(PLEX_POLL_S)

@@ -12,7 +12,12 @@ from unittest.mock import patch
 from projectionist.connectors.plex import PlexClient
 from projectionist.library import subtitle_search
 from projectionist.library.db import Database
-from projectionist.library.subtitle_cache import OpenSubtitlesQuota, cached_subtitle_vtt, write_cached
+from projectionist.library.subtitle_cache import (
+    OpenSubtitlesQuota,
+    cached_subtitle_vtt,
+    ensure_household_subtitle,
+    write_cached,
+)
 from projectionist.library.subtitle_search import fetch_chosen_subtitle, search_title_subtitles
 from tests.test_phase2_trust_core import _HouseholdApp
 
@@ -294,6 +299,80 @@ class ChooseTests(_Case):
         self.use(plex=plex)
         self.assertEqual(self.choose(self.search()["results"][0]["id"])["stream_id"], "cached-en")
         self.assertEqual(plex.asked, [])
+
+    def test_the_attached_sdh_file_is_not_taken_for_the_plain_one(self) -> None:
+        sdh = _stream("9", RIGHT, key="/library/streams/9", attrs='hearingImpaired="1"')
+        plex = _Plex(
+            found=_stream("77", RIGHT, key=PLEX_KEY),
+            attached=sdh,
+            after=sdh + _stream("10", RIGHT, key="/library/streams/10"),
+        )
+        self.use(plex=plex, wait=5)
+        with patch.object(plex, "fetch_subtitle_bytes", return_value=GOOD) as fetched:
+            self.choose(self.search()["results"][0]["id"])
+        self.assertEqual(len(plex.asked), 1)
+        self.assertEqual([call.args[0] for call in fetched.call_args_list], ["/library/streams/10?encoding=utf-8"])
+
+    def test_another_file_that_appears_meanwhile_is_not_saved(self) -> None:
+        plex = _Plex(
+            found=_stream("77", RIGHT, key=PLEX_KEY),
+            after=_stream("10", RIGHT + ".Other", key="/library/streams/10"),
+        )
+        self.use(plex=plex)
+        payload = self.choose(self.search()["results"][0]["id"])
+        self.assertEqual(payload["reason"], "download_started")
+        self.assertIsNone(cached_subtitle_vtt("100", "cached-en", data_dir=self.data_dir))
+
+    def test_a_small_change_in_the_name_is_still_the_chosen_file(self) -> None:
+        plex = _Plex(
+            found=_stream("77", RIGHT, key=PLEX_KEY),
+            after=_stream("10", RIGHT.replace(".", " ") + ".srt", key="/library/streams/10"),
+        )
+        self.use(plex=plex)
+        self.assertEqual(self.choose(self.search()["results"][0]["id"])["stream_id"], "cached-en")
+
+    def test_an_attached_file_is_known_by_its_own_title_when_listed_by_another(self) -> None:
+        shown = f'displayTitle="{RIGHT}" hashMatch="1"'
+        plex = _Plex(
+            found=_stream("77", "retail-disc-rip", key=PLEX_KEY, attrs=shown),
+            attached=_stream("9", "retail-disc-rip", key="/library/streams/9", attrs='hashMatch="1"'),
+        )
+        self.use(plex=plex)
+        found = self.search()["results"][0]
+        self.assertEqual(found["name"], RIGHT)
+        self.assertEqual(self.choose(found["id"])["stream_id"], "cached-en")
+        self.assertEqual(plex.asked, [])
+
+    def test_an_automatic_fetch_that_ends_later_keeps_the_chosen_file(self) -> None:
+        """Play looks for a file by itself; a choice made meanwhile must win."""
+        chosen = GOOD.decode()
+
+        class _Slow(_OpenSubtitles):
+            def download(inner, file_id):  # noqa: N805
+                write_cached("100", "en", chosen, data_dir=self.data_dir, source="opensubtitles")
+                return OLD.encode(), 5, None
+
+        payload = ensure_household_subtitle(
+            _Settings(), "100", db=self.db, data_dir=self.data_dir, plex_client=_Plex(),
+            opensubtitles=_Slow([_row(1, RIGHT)]),
+        )
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["reason"], "already_cached")
+        self.assertIn("The chosen line", cached_subtitle_vtt("100", "cached-en", data_dir=self.data_dir) or "")
+
+    def test_an_automatic_copy_from_plex_keeps_the_chosen_file(self) -> None:
+        plex = _Plex(attached=_stream("9", RIGHT, key="/library/streams/9"))
+
+        def slow(_key: str) -> bytes:
+            write_cached("100", "en", GOOD.decode(), data_dir=self.data_dir, source="opensubtitles")
+            return OLD.encode()
+
+        with patch.object(plex, "fetch_subtitle_bytes", side_effect=slow):
+            payload = ensure_household_subtitle(
+                _Settings(), "100", db=self.db, data_dir=self.data_dir, plex_client=plex
+            )
+        self.assertEqual(payload["reason"], "already_cached")
+        self.assertIn("The chosen line", cached_subtitle_vtt("100", "cached-en", data_dir=self.data_dir) or "")
 
     def test_plex_still_working_is_said_plainly(self) -> None:
         plex = _Plex(found=_stream("77", RIGHT, key=PLEX_KEY))

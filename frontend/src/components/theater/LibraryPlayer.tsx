@@ -413,6 +413,8 @@ export default function LibraryPlayer({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [subStyle, setSubStyle] = useState<SubtitleStyle>(() => loadSubtitleStyle(watchProfileId()));
   const [subSearch, setSubSearch] = useState<SubtitleSearchState>(SUBTITLE_SEARCH_IDLE);
+  /** A found file was chosen for this title, so the first track list no longer applies. */
+  const subChosenRef = useRef(false);
   const [markedWatched, setMarkedWatched] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [upNextDismissed, setUpNextDismissed] = useState(false);
@@ -726,10 +728,13 @@ export default function LibraryPlayer({
     setSubSearch(SUBTITLE_SEARCH_IDLE);
     if (!subtitleKey) return undefined;
     let cancelled = false;
+    subChosenRef.current = false;
+    // A file someone chose while this list was loading stays chosen.
+    const superseded = () => cancelled || subChosenRef.current;
     (async () => {
       try {
         const listed = await getLibraryItemSubtitles(subtitleKey);
-        if (cancelled) return;
+        if (superseded()) return;
         const preferred = listed?.preferred_languages || ["en"];
         let downloaded = null;
         let downloadMessage = "";
@@ -741,19 +746,19 @@ export default function LibraryPlayer({
           setSubListNote("Finding subtitles…");
           try {
             const result = await downloadLibraryItemSubtitles(subtitleKey);
-            if (cancelled) return;
+            if (superseded()) return;
             downloadMessage = String(result?.message || "");
             downloaded = Array.isArray(result?.streams) ? result.streams : [];
             if (result?.ok && !downloaded.length) {
               const refreshed = await getLibraryItemSubtitles(subtitleKey);
-              if (cancelled) return;
+              if (superseded()) return;
               downloaded = refreshed?.streams ?? [];
             }
           } catch {
             downloadMessage = "Plex couldn’t find text captions for this title.";
           }
         }
-        if (cancelled) return;
+        if (superseded()) return;
         const resolved = resolvePlaySubtitleTracks({
           listedStreams: listed?.streams,
           downloadedStreams: downloaded,
@@ -781,7 +786,7 @@ export default function LibraryPlayer({
           setSubListNote("");
         }
       } catch {
-        if (!cancelled) setSubListNote("Couldn’t read subtitle tracks for this title.");
+        if (!superseded()) setSubListNote("Couldn’t read subtitle tracks for this title.");
       }
     })();
     return () => {
@@ -3582,6 +3587,7 @@ export default function LibraryPlayer({
       if (subtitleKeyRef.current !== key) return;
       const { tracks, burnInTracks: burnIn, chosen } = chosenSubtitleTracks(answer, Date.now());
       if (answer.ok && chosen) {
+        subChosenRef.current = true;
         setSubTracks(tracks);
         setBurnInTracks(burnIn);
         setSubListNote("");

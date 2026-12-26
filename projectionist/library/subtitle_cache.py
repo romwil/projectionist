@@ -287,6 +287,10 @@ def read_cached(
     return None
 
 
+#: One write at a time, so "is there a file already?" and the write are one step.
+_write_lock = threading.Lock()
+
+
 def write_cached(
     rating_key: Any,
     language: str,
@@ -296,12 +300,39 @@ def write_cached(
     source: Optional[str] = None,
     hash_match: Optional[bool] = None,
     fps_adjusted: Optional[float] = None,
+    replace: bool = True,
 ) -> Optional[Path]:
+    """Save the household file for a language.
+
+    With ``replace=False`` a usable file that is already there stays, and the
+    answer is ``None``: a search that ran on its own must not undo a choice
+    someone made in the meantime.
+    """
     if not is_usable_subtitle_text(text):
         return None
     path = cache_path(rating_key, language, data_dir=data_dir)
     if path is None:
         return None
+    with _write_lock:
+        if not replace and read_cached(rating_key, [language], data_dir=data_dir) is not None:
+            return None
+        return _write_cached_file(
+            path, rating_key, language, text,
+            data_dir=data_dir, source=source, hash_match=hash_match, fps_adjusted=fps_adjusted,
+        )
+
+
+def _write_cached_file(
+    path: Path,
+    rating_key: Any,
+    language: str,
+    text: str,
+    *,
+    data_dir: Optional[Path],
+    source: Optional[str],
+    hash_match: Optional[bool],
+    fps_adjusted: Optional[float],
+) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     normalized = text.replace("\r\n", "\n").replace("\r", "\n")
     tmp_name: Optional[str] = None
@@ -1077,8 +1108,10 @@ def ensure_household_subtitle(
             configured=configured,
         )
 
-    hit = read_cached(key, languages, data_dir=data_dir)
-    if hit is not None:
+    def already_saved() -> Optional[Dict[str, Any]]:
+        hit = read_cached(key, languages, data_dir=data_dir)
+        if hit is None:
+            return None
         if db is not None:
             prior = subtitle_state.get_state(db, key, state_lang) or {}
             if prior.get("status") != subtitle_state.STATUS_CACHED:
@@ -1092,6 +1125,10 @@ def ensure_household_subtitle(
             configured=configured,
             track=cached_track_row(key, hit[0], data_dir=data_dir),
         )
+
+    saved = already_saved()
+    if saved is not None:
+        return saved
 
     client = plex_client if plex_client is not None else plex_client_from_settings(settings)
     plex_error = ""
@@ -1114,6 +1151,7 @@ def ensure_household_subtitle(
                 source=row_source,
                 hash_match=row_hash_match,
                 fps_adjusted=row_fps_adjusted,
+                replace=False,
             ):
                 if db is not None:
                     subtitle_state.record_cached(db, key, state_lang, source="plex", now=now)
@@ -1133,6 +1171,10 @@ def ensure_household_subtitle(
                         fps_adjusted=row_fps_adjusted,
                     ),
                 )
+            # Someone chose a file while this one was being fetched.
+            saved = already_saved() if text else None
+            if saved is not None:
+                return saved
 
     if not configured:
         if db is not None:
@@ -1203,6 +1245,7 @@ def ensure_household_subtitle(
             source="opensubtitles",
             hash_match=hash_match,
             fps_adjusted=fps_adjusted,
+            replace=False,
         ):
             if db is not None:
                 subtitle_state.record_cached(db, key, state_lang, source="opensubtitles", now=now)
@@ -1228,6 +1271,9 @@ def ensure_household_subtitle(
                 result["quota"] = True
                 result["quota_reset_at"] = found.get("reset_at")
             return result
+        saved = already_saved()
+        if saved is not None:
+            return saved
 
     error = str(found.get("error") or "")
     if db is not None:
