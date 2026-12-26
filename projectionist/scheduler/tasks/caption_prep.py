@@ -14,6 +14,7 @@ from typing import Any, Callable, Dict
 from projectionist.config_store import Settings
 from projectionist.engine.caption_prep import TASK_NAME, drain_caption_queue
 from projectionist.library.db import Database
+from projectionist.library.subtitle_cache import household_languages
 from projectionist.scheduler.engine import ONLY_WHEN_QUIET, IdleScheduler, TaskDefinition
 
 logger = logging.getLogger(__name__)
@@ -62,6 +63,7 @@ async def run(
         locate=locate,
         should_stop=should_stop,
         limit=BATCH_SIZE,
+        household=household_languages(settings),
     )
     logger.info(
         "Caption prep processed=%s has_more=%s",
