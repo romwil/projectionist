@@ -532,7 +532,6 @@ function ExploreHome() {
   const cached = typeof sessionStorage !== "undefined" ? readExploreHubCache() : null;
   const [hubPayload, setHubPayload] = useState<any>(() => cached?.payload || null);
   const hubPayloadRef = useRef(hubPayload);
-  hubPayloadRef.current = hubPayload;
   const [hubLoading, setHubLoading] = useState<boolean>(() => !cached?.payload);
   const [pickForMe, setPickForMe] = useState<Array<Record<string, any>>>([]);
   const [newEpisodes, setNewEpisodes] = useState<Array<Record<string, any>>>([]);
