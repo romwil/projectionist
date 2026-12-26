@@ -556,6 +556,8 @@ _ASS_FORMAT_TAGS = {
 }
 _ASS_OVERRIDE_RE = re.compile(r"\{\\[^}]*\}")
 _ESCAPED_FORMAT_TAG_RE = re.compile(r"&lt;(/?)([ibu])&gt;")
+# WebVTT's own character references, escaped once more.
+_ESCAPED_ENTITY_RE = re.compile(r"&amp;(amp|lt|gt|nbsp|lrm|rlm);")
 
 
 def _cue_line_safe(line: str) -> str:
@@ -564,13 +566,15 @@ def _cue_line_safe(line: str) -> str:
     WebVTT renders those three as italic, bold and underline; anything else
     (``<script>``, ``<img …>``, ``<font …>``, tags with attributes) stays
     escaped text. ASS ``{\\i1}``-style toggles become the matching tag; other
-    ASS overrides (``{\\an8}`` …) are dropped.
+    ASS overrides (``{\\an8}`` …) are dropped. Text that is escaped already
+    stays as it is, so a saved subtitle can be read again and again.
     """
     for ass, tag in _ASS_FORMAT_TAGS.items():
         line = line.replace(ass, tag)
     line = _ASS_OVERRIDE_RE.sub("", line)
     escaped = html.escape(line, quote=False)
-    return _ESCAPED_FORMAT_TAG_RE.sub(r"<\1\2>", escaped)
+    tagged = _ESCAPED_FORMAT_TAG_RE.sub(r"<\1\2>", escaped)
+    return _ESCAPED_ENTITY_RE.sub(r"&\1;", tagged)
 
 
 def neutralize_subtitle_cues(vtt: str) -> str:

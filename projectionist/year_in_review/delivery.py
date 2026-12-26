@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from projectionist.config_store import Settings
 from projectionist.library.db import Database
 from projectionist.mail.kit.build import year_in_review_email
-from projectionist.notifications.service import deliver_notification
-from projectionist.year_in_review.snapshot import build_reel_for_user, mark_notified
+from projectionist.notifications.service import deliver_notification, user_wants_channel
+from projectionist.year_in_review.snapshot import build_reel_for_user, get_snapshot, mark_notified
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +43,19 @@ def _ready_path(year: int, status: Optional[str]) -> Optional[str]:
     return None
 
 
+def _already_told(db: Database, *, user_id: str, year: int, tease: bool) -> bool:
+    """True when this member already got this note.
+
+    ``notified_at`` holds the last one. Before the year ends that can only be a teaser
+    (or an owner's test), so it doesn't stop January's full reel.
+    """
+    snap = get_snapshot(db, user_id=user_id, year=year)
+    told = (snap or {}).get("notified_at")
+    if told is None:
+        return False
+    return tease or told >= datetime(int(year) + 1, 1, 1, tzinfo=timezone.utc).timestamp()
+
+
 def deliver_year_in_review(
     db: Database,
     settings: Settings,
@@ -52,19 +65,27 @@ def deliver_year_in_review(
     status_hint: str = "ready",
     force: bool = False,
     now: Optional[float] = None,
+    should_stop: Optional[Callable[[], bool]] = None,
 ) -> Dict[str, Any]:
-    """Generate snapshots and notify opted-in non-guest users with Plex mapping.
+    """Generate snapshots and notify non-guest users with Plex mapping, once each.
 
-    When ``force`` is True (owner self-test), skip opt-in / Plex-mapping gates and
-    still create the inbox notification so the test path matches production delivery.
+    Adults get the Inbox note without opting in; Youth, and email or push for anyone,
+    need the opt-in. The tasks run daily, so a member who already heard is skipped:
+    the teaser goes out once, and the full reel once after the year has ended.
+
+    ``should_stop`` is asked before each member (a curator-written reel can take minutes).
+    Stopping there is safe: the next run carries on with whoever hasn't heard.
+
+    When ``force`` is True (owner self-test), skip those gates and still create the
+    inbox notification so the test path matches production delivery.
     """
-    _ = now  # reserved for clock injection by callers / tests
     skipped_disabled = 0
     skipped_opt_out = 0
     skipped_guest = 0
     skipped_unmapped = 0
     skipped_empty = 0
     skipped_missing = 0
+    skipped_already = 0
     delivered = 0
     emailed = 0
     generated = 0
@@ -88,7 +109,11 @@ def deliver_year_in_review(
                 continue
             candidates.append(db._row_to_user(row))
 
+    interrupted = False
     for user in candidates:
+        if should_stop is not None and should_stop():
+            interrupted = True
+            break
         if user.get("disabled"):
             skipped_disabled += 1
             continue
@@ -96,13 +121,19 @@ def deliver_year_in_review(
             skipped_guest += 1
             continue
         targeted += 1
-        if not user.get("year_in_review_opt_in") and not force:
+        if not force and not any(
+            user_wants_channel(user, kind="year-in-review", channel=channel)
+            for channel in ("inbox", "email", "apprise")
+        ):
             skipped_opt_out += 1
             continue
         if not user.get("plex_user_id") and not force:
             skipped_unmapped += 1
             continue
         uid = str(user["id"])
+        if not force and _already_told(db, user_id=uid, year=year, tease=status_hint == "tease"):
+            skipped_already += 1
+            continue
         try:
             from projectionist.watch_tracker.year_backfill import backfill_member_year_history
 
@@ -155,9 +186,10 @@ def deliver_year_in_review(
         )
         if result.get("notification"):
             delivered += 1
-            mark_notified(db, user_id=uid, year=year)
         if result.get("emailed"):
             emailed += 1
+        if result.get("notification") or result.get("emailed") or result.get("apprised"):
+            mark_notified(db, user_id=uid, year=year, now=now)
 
     return {
         "year": int(year),
@@ -174,4 +206,6 @@ def deliver_year_in_review(
         "skipped_unmapped": skipped_unmapped,
         "skipped_empty": skipped_empty,
         "skipped_missing": skipped_missing,
+        "skipped_already": skipped_already,
+        "interrupted": interrupted,
     }

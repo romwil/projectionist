@@ -6,7 +6,7 @@ import logging
 import time
 from calendar import monthrange
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Mapping, Optional, Sequence
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
 
 from projectionist.config_store import Settings
 from projectionist.digest.service import build_weekly_digest
@@ -375,6 +375,7 @@ def deliver_weekly_newsletters(
     *,
     now: Optional[float] = None,
     user_ids: Optional[Sequence[str]] = None,
+    heartbeat: Optional[Callable[[], Any]] = None,
 ) -> Dict[str, Any]:
     """Fan out opt-in weekly newsletters (inbox + email prefs).
 
@@ -382,6 +383,9 @@ def deliver_weekly_newsletters(
     every non-disabled user is eligible. Opt-in and channel prefs still apply —
     opted-out users are skipped (counted in ``skipped_opt_out``), and members with
     no linked picks this week get nothing (counted in ``skipped_empty``).
+
+    ``heartbeat`` is called before each member, so a scheduled run isn't timed out while
+    the curator writes. It can't stop the run: a second one would send letters twice.
     """
     skipped_disabled = 0
     skipped_opt_out = 0
@@ -408,6 +412,8 @@ def deliver_weekly_newsletters(
     emailed = 0
     targeted = 0
     for user in candidates:
+        if heartbeat is not None:
+            heartbeat()
         if user.get("disabled"):
             skipped_disabled += 1
             continue

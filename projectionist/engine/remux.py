@@ -226,7 +226,19 @@ def write_caption_renditions(
     duration_ms: int,
     offset_s: float = 0.0,
 ) -> list[str]:
-    """Write time-sliced WebVTT segments and a VOD playlist per rendition.
+    """Write ``caption_files`` under ``subs/``. Returns the master ``EXT-X-MEDIA`` lines."""
+    lines, files = caption_files(captions, duration_ms=duration_ms, offset_s=offset_s)
+    if files:
+        (directory / "subs").mkdir(parents=True, exist_ok=True)
+    for name, text in files.items():
+        (directory / "subs" / name).write_text(text, encoding="utf-8")
+    return lines
+
+
+def caption_files(
+    captions: Sequence[CaptionRendition], *, duration_ms: int, offset_s: float = 0.0
+) -> tuple[list[str], dict[str, str]]:
+    """Time-sliced WebVTT segments and a VOD playlist per rendition, by file name.
 
     Splitting long tracks into 60-second segments prevents ``hls.js`` back-buffer
     eviction (``backBufferLength: 30``) from repeatedly re-downloading a single
@@ -236,14 +248,14 @@ def write_caption_renditions(
     ``-offset_s`` so HLS WebVTT captions stay synchronized with the 0-based
     fMP4 segments starting at ``offset_s``.
 
-    Returns the master ``EXT-X-MEDIA`` lines. A track id that is not a plain
+    Returns the master ``EXT-X-MEDIA`` lines too. A track id that is not a plain
     token is skipped, so a rendition cannot escape ``subs/``.
     """
     lines: list[str] = []
+    files: dict[str, str] = {}
     shift = max(0.0, float(offset_s or 0.0))
     total_seconds = max(float(duration_ms or 0) / 1000.0, 1.0)
     seconds = max(total_seconds - shift, 1.0) if shift > 0 else total_seconds
-    subs = directory / "subs"
     used_names: set[str] = set()
     vtt_header = "WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:0,LOCAL:00:00:00.000\n\n"
 
@@ -253,7 +265,6 @@ def write_caption_renditions(
         body = _with_timestamp_map(str(track.webvtt or ""))
         if "-->" not in body:
             continue
-        subs.mkdir(parents=True, exist_ok=True)
         cues = _shift_vtt_cues(_parse_vtt_cues(body), shift)
         if seconds <= _CAPTION_SEGMENT_SECONDS * 1.5 or not cues:
             target = max(1, math.ceil(seconds - 1e-9))
@@ -261,7 +272,7 @@ def write_caption_renditions(
                 out_text = vtt_header + ("\n\n".join(b for _, _, b in cues) + "\n" if cues else "")
             else:
                 out_text = body if body.endswith("\n") else body + "\n"
-            (subs / f"{track.track_id}.vtt").write_text(out_text, encoding="utf-8")
+            files[f"{track.track_id}.vtt"] = out_text
             playlist = "\n".join(
                 [
                     "#EXTM3U",
@@ -275,7 +286,7 @@ def write_caption_renditions(
                     "",
                 ]
             )
-            (subs / f"{track.track_id}.m3u8").write_text(playlist, encoding="utf-8")
+            files[f"{track.track_id}.m3u8"] = playlist
             lines.append(_media_line(track, name=_unique_name(track.name, used_names)))
             continue
 
@@ -301,13 +312,13 @@ def write_caption_renditions(
                 if cue_start >= seg_start and (cue_start < seg_end or idx == seg_count - 1)
             ]
             seg_text = vtt_header + ("\n\n".join(seg_blocks) + "\n" if seg_blocks else "")
-            (subs / seg_name).write_text(seg_text, encoding="utf-8")
+            files[seg_name] = seg_text
             playlist_lines.append(f"#EXTINF:{seg_dur:.3f},")
             playlist_lines.append(seg_name)
         playlist_lines.extend(["#EXT-X-ENDLIST", ""])
-        (subs / f"{track.track_id}.m3u8").write_text("\n".join(playlist_lines), encoding="utf-8")
+        files[f"{track.track_id}.m3u8"] = "\n".join(playlist_lines)
         lines.append(_media_line(track, name=_unique_name(track.name, used_names)))
-    return lines
+    return lines, files
 
 
 def _audio_media_line(

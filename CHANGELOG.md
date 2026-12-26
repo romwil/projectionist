@@ -4,10 +4,12 @@
 
 ### Highlights
 
+- **Your year is waiting in your Inbox.** Year in Review now reaches every adult in the household without signing up. Email stays your choice.
 - **Prepared films start almost at once.** A film or episode made ready in advance now plays straight from its prepared file, and skipping around in it is immediate.
 
 ### Changed
 
+- **Year in Review lands in every adult's Inbox**, with a teaser in late December and the full reel in January. The switch in Settings → Notifications now turns on the email, and works by itself. Youth members still get nothing until it is on.
 - **Prepared copies play without any conversion.** A `.projectionist` file beside the original is now cut and indexed when it is made, so playing it, skipping in it, or restarting Projectionist in the middle starts no ffmpeg. Copies made before this version still play, and are made again when their title is next prepared; earlier overnight 1080p copies are kept as they are.
 - **Prepared copies carry the languages your household chose** in Settings → Playback, when the original has them, so changing to one of those needs no conversion either. Any other sound track plays from the original at the same spot.
 - **Subtitles inside the video file are read while its copy is made**, so picking one later doesn't have to wait.
@@ -15,6 +17,8 @@
 
 ### Fixed
 
+- **Year in Review is sent once.** The daily task sent the same teaser again every day, by email too.
+- **Scheduled Year in Review reels and weekly letters are in your curator's voice again.** Ones sent on schedule always used the plain text.
 - **A copy that is playing is no longer deleted or replaced** to make room, or because the original changed. It goes when the play ends.
 - **A prepared film whose file disappears in the middle goes on** from the original at the same spot.
 - **Choosing a sound track that an older copy doesn't have now changes the sound.** It was ignored.
@@ -22,6 +26,9 @@
 - **Back after the next episode started leaves the player.** It opened the episode before it again.
 - **Leaving the player while it is still starting no longer opens a session nobody is watching.**
 - **The wait screen says that a start is slow**, not how the file is packed.
+- **Films with subtitles open sooner when the app's data is on a network share or an Unraid user share.** Projectionist wrote hundreds of small subtitle files before every play. It now writes one.
+- **An "&" in subtitles shows as "&".** Subtitles from inside a video file could show "&amp;" instead.
+- **A film in another language plays from its prepared copy as soon as that is made.** It went to Plex until its subtitles were prepared separately.
 
 ## [1.59.12] — 2026-12-24
 

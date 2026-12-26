@@ -164,6 +164,19 @@ test.describe("Settings → Notifications", () => {
     );
   });
 
+  test("Year in Review says it is in the Inbox already and the switch is for email", async ({ page }) => {
+    const { patches } = await setupMemberSession(page);
+    await page.goto("/settings/notifications");
+
+    const row = page.getByTestId("notifications-yir-row");
+    await expect(row).toContainText("is in your Inbox each January. Turn this on to get it by email too.");
+    const toggle = page.getByTestId("notifications-yir-toggle");
+    await expect(toggle).not.toBeChecked();
+    await row.locator(".kit-switch-track").click();
+    await expect(toggle).toBeChecked();
+    expect(patches).toContainEqual({ year_in_review_opt_in: true });
+  });
+
   test("opens weekly letter preview and handles test push feedback cleanly", async ({ page }) => {
     await setupMemberSession(page, {
       pushResponse: {
