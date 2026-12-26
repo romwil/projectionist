@@ -728,11 +728,14 @@ class NativePlayService:
         db, user_id, rating_key, at_ms = self._db(), session.user_id, session.rating_key, session.position_ms
         key = ("position", user_id, rating_key)
         resume = 0 if is_finished(at_ms, duration_ms) else at_ms
+        reported_at = time.time()
 
         def write() -> None:
             from projectionist.library.playback import update_local_view_offset
 
-            update_local_view_offset(db, rating_key, at_ms, duration_ms, user_id=user_id)
+            update_local_view_offset(db, rating_key, at_ms, duration_ms, user_id=user_id, reported_at=reported_at)
+
+        def done() -> None:
             with db.later.lock:
                 if waiting.get(key) is mine:
                     del waiting[key]
@@ -741,7 +744,7 @@ class NativePlayService:
         with db.later.lock:
             waiting = db.later.state.setdefault("positions", {})
             waiting[key] = mine
-            db.later.put(key, write)
+            db.later.put(key, write, done=done, owner=user_id)
         return key
 
     @staticmethod

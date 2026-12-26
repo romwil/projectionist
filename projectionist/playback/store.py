@@ -89,7 +89,9 @@ class SessionStore:
     def _keep(self, row: dict[str, Any]) -> None:
         """Hold the row and have it written. Called with the lock."""
         self._waiting.rows[row["id"]] = row
-        self._later.put(("session", row["id"]), lambda: self._write(row))
+        self._later.put(
+            ("session", row["id"]), lambda: self._write(row), done=lambda: self._written(row), owner=str(row["user_id"] or "")
+        )
 
     def _write(self, row: dict[str, Any]) -> None:
         with self._db.connect() as conn:
@@ -104,6 +106,8 @@ class SessionStore:
                 row,
             )
             conn.commit()
+
+    def _written(self, row: dict[str, Any]) -> None:
         with self._later.lock:
             if self._waiting.rows.get(row["id"]) is row:
                 del self._waiting.rows[row["id"]]
@@ -160,13 +164,15 @@ class SessionStore:
                     [(pid, session_id, now) for pid in found],
                 )
                 conn.commit()
+
+        def done() -> None:
             with self._later.lock:
                 if self._waiting.pids.get(session_id) is found:
                     del self._waiting.pids[session_id]
 
         with self._later.lock:
             self._waiting.pids[session_id] = found
-            self._later.put(("pids", session_id), write)
+            self._later.put(("pids", session_id), write, done=done)
 
     def pids_for(self, session_id: str) -> list[int]:
         with self._later.lock:

@@ -66,7 +66,7 @@ def record_play_events_later(db: Database, events: Sequence[PlayEvent], *, wait_
         return 0
     stored: List[int] = []
     key = ("play_events", object())
-    db.later.put(key, lambda: stored.append(record_play_events(db, events)))
+    db.later.put(key, lambda: stored.append(record_play_events(db, events)), owner=str(events[0].user_id or ""))
     if wait_s > 0:
         db.later.wait(key, wait_s)
     return stored[0] if stored else len(events)

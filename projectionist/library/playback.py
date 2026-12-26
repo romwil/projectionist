@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import re
 import threading
+import sqlite3
 import time
 import uuid
 from pathlib import Path
@@ -1423,8 +1424,12 @@ def update_local_view_offset(
     duration_ms: int = 0,
     *,
     user_id: Optional[str] = None,
+    reported_at: Optional[float] = None,
 ) -> None:
     """Record progress for this member (Continue Watching, resume, next episode).
+
+    ``reported_at`` is when the player said so, for a report that is saved later.
+    It never replaces something newer, and a busy database is the caller's to retry.
 
     The shared ``view_offset_ms`` columns are still written for household stats,
     but no member-facing feature reads them.
@@ -1435,7 +1440,12 @@ def update_local_view_offset(
     try:
         from projectionist.library.member_progress import record_progress
 
-        record_progress(db, user_id, key, offset_ms, duration_ms)
+        if not record_progress(db, user_id, key, offset_ms, duration_ms, reported_at=reported_at):
+            return
+    except sqlite3.OperationalError:
+        if reported_at is not None:
+            raise
+        logger.warning("Member progress write failed for %s", key, exc_info=True)
     except Exception:  # noqa: BLE001 — playback must keep going
         logger.warning("Member progress write failed for %s", key, exc_info=True)
     now = time.time()

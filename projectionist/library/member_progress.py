@@ -83,7 +83,9 @@ def _upsert(
     viewed_at: int,
     completed: bool,
     only_if_newer: bool,
-) -> None:
+    reported_at: Optional[float] = None,
+) -> bool:
+    """False when the row is newer than this and was left alone."""
     ensure_table(conn)
     shape = _title_shape(conn, rating_key)
     if only_if_newer:
@@ -92,7 +94,19 @@ def _upsert(
             (user_id, rating_key),
         ).fetchone()
         if existing is not None and int(existing["last_viewed_at"] or 0) >= viewed_at:
-            return
+            return False
+    if reported_at is not None:
+        # Saved after the fact: a later "mark watched" or another player's place wins.
+        existing = conn.execute(
+            "SELECT last_viewed_at, updated_at FROM user_title_progress WHERE user_id = ? AND rating_key = ?",
+            (user_id, rating_key),
+        ).fetchone()
+        if (
+            existing is not None
+            and float(existing["updated_at"] or 0) > reported_at
+            and int(existing["last_viewed_at"] or 0) >= int(reported_at)
+        ):
+            return False
     conn.execute(
         """
         INSERT INTO user_title_progress (
@@ -125,9 +139,21 @@ def _upsert(
             max(0, int(duration_ms)),
             int(viewed_at),
             1 if completed else 0,
-            time.time(),
+            time.time() if reported_at is None else reported_at,
         ),
     )
+    return True
+
+
+def _forget_waiting(db: Any, user_id: str, rating_keys: Sequence[str]) -> None:
+    """A place still waiting to be saved is older than what was just written: don't resume there."""
+    later = getattr(db, "later", None)
+    if later is None:
+        return
+    with later.lock:
+        waiting = later.state.get("positions", {})
+        for key in rating_keys:
+            waiting.pop(("position", user_id, key), None)
 
 
 def is_finished(offset_ms: int, duration_ms: int) -> bool:
@@ -142,26 +168,35 @@ def record_progress(
     duration_ms: Any = 0,
     *,
     now: Optional[float] = None,
-) -> None:
-    """One in-app progress report for this member (no member: nothing is stored)."""
+    reported_at: Optional[float] = None,
+) -> bool:
+    """One in-app progress report for this member (no member: nothing is stored).
+
+    ``reported_at`` is for a report saved later than it came in. The answer is False
+    when something newer was saved in between."""
     uid = _clean(user_id)
     key = str(rating_key or "").strip()
     if not uid or not key:
-        return
+        return True
     offset = max(0, int(offset_ms or 0))
     duration = max(0, int(duration_ms or 0))
-    stamp = int(time.time() if now is None else now)
+    if now is None:
+        now = time.time() if reported_at is None else reported_at
     with db.connect() as conn:
-        _upsert(
+        stored = _upsert(
             conn,
             user_id=uid,
             rating_key=key,
             offset_ms=offset,
             duration_ms=duration,
-            viewed_at=stamp,
+            viewed_at=int(now),
             completed=is_finished(offset, duration),
             only_if_newer=False,
+            reported_at=reported_at,
         )
+    if reported_at is None:
+        _forget_waiting(db, uid, [key])
+    return stored
 
 
 def mark_watched(db: Any, user_id: Any, rating_key: Any, *, watched: bool, now: Optional[float] = None) -> None:
@@ -200,6 +235,7 @@ def mark_watched(db: Any, user_id: Any, rating_key: Any, *, watched: bool, now: 
                 "UPDATE user_title_progress SET completed = 0, offset_ms = 0 WHERE user_id = ? AND rating_key = ?",
                 (uid, key),
             )
+    _forget_waiting(db, uid, [key])
 
 
 def mark_watched_bulk(
@@ -330,6 +366,7 @@ def mark_watched_bulk(
             params,
         )
 
+    _forget_waiting(db, uid, ordered_keys)
     return {
         "updated_rating_keys": ordered_keys,
         "changed_rating_keys": changed_keys,

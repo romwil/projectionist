@@ -418,18 +418,21 @@ class MemoryMixin:
         # A play position still waiting to be saved must not come back after this.
         if not self.later.flush(30.0):
             raise RuntimeError("The database is busy. Try again in a moment.")
-        with self.connect(reuse=False) as conn:
-            conn.execute("PRAGMA secure_delete=ON")
-            conn.execute("BEGIN IMMEDIATE")
-            if account and conn.execute("SELECT 1 FROM users WHERE id = ?", (user_id,)).fetchone() is None:
-                raise ValueError("User not found")
-            counts = registry.erase_user(conn, user_id, groups=groups, account=account)
-            if not account:
-                conn.execute(
-                    "INSERT INTO user_memory_events (id, user_id, event_type, created_at) "
-                    "VALUES (?, ?, 'purge', ?)",
-                    (uuid.uuid4().hex, user_id, now),
-                )
+        # One that comes in while the rows go waits, and is dropped with them.
+        with self.later.held(30.0):
+            with self.connect(reuse=False) as conn:
+                conn.execute("PRAGMA secure_delete=ON")
+                conn.execute("BEGIN IMMEDIATE")
+                if account and conn.execute("SELECT 1 FROM users WHERE id = ?", (user_id,)).fetchone() is None:
+                    raise ValueError("User not found")
+                counts = registry.erase_user(conn, user_id, groups=groups, account=account)
+                if not account:
+                    conn.execute(
+                        "INSERT INTO user_memory_events (id, user_id, event_type, created_at) "
+                        "VALUES (?, ?, 'purge', ?)",
+                        (uuid.uuid4().hex, user_id, now),
+                    )
+            self.later.discard(user_id)
         try:
             with self.connect() as conn:
                 conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
