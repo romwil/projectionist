@@ -66,6 +66,32 @@ class EnrichPlexItemTests(unittest.TestCase):
         self.assertEqual(outcome.status, "skip")
         self.assertIsNone(outcome.row)
 
+    def test_unchanged_title_skips_tmdb(self) -> None:
+        item = _movie("rk-same", "Same Film", tmdb_id="9")
+        stored = {
+            "rating_key": "rk-same",
+            "media_type": "movie",
+            "title": "Same Film",
+            "year": 2020,
+            "summary": "",
+            "tmdb_id": 9,
+            "added_at": None,
+            "file_size": 0,
+            "release_date": "2020-01-01",
+            "view_count": 0,
+        }
+
+        def boom(*_args, **_kwargs):
+            raise AssertionError("TMDB should not run for an unchanged title")
+
+        with patch("projectionist.library.sync._row_from_plex_item", side_effect=boom):
+            outcome = _enrich_plex_item(
+                item, PlexClient("http://plex", "t"), None, None, set(), set(), stored
+            )
+        self.assertEqual(outcome.status, "ok")
+        self.assertEqual(outcome.row["title"], "Same Film")
+        self.assertEqual(outcome.row["release_date"], "2020-01-01")
+
     def test_returns_error_without_raising(self) -> None:
         item = _movie("rk-boom", "Boom")
 

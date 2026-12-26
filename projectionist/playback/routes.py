@@ -68,6 +68,9 @@ router = APIRouter(tags=["playback-session"])
 
 # How long a media playlist request waits for the first segment of a run.
 FIRST_SEGMENT_WAIT_S = 30.0
+# A player often asks for the next segment a moment before the packer writes it.
+# Waiting turns that race into a play; a 404 is what the player records as fragLoadError.
+SEGMENT_WAIT_S = 8.0
 # How long a play waits for a sleeping disk before it starts anyway.
 DISK_WAIT_S = 20.0
 # The next episode is made ready only once this one has played this long: making a
@@ -116,6 +119,7 @@ class NativePlayService:
         context_loader: Optional[Callable[[PlaybackSession], "_Context"]] = None,
         clock: Callable[[], float] = time.time,
         first_segment_wait_s: float = FIRST_SEGMENT_WAIT_S,
+        segment_wait_s: Optional[float] = None,
         prewarmer: Any = None,
     ) -> None:
         self._db = db_factory
@@ -125,6 +129,11 @@ class NativePlayService:
         self._load_context = context_loader or self._default_context
         self.clock = clock
         self.first_segment_wait_s = float(first_segment_wait_s)
+        self.segment_wait_s = (
+            float(segment_wait_s)
+            if segment_wait_s is not None
+            else (0.0 if self.first_segment_wait_s <= 0 else SEGMENT_WAIT_S)
+        )
         self.store = SessionStore(self._db())
         self.runtime = SessionRuntime(
             self.store,
@@ -914,6 +923,14 @@ class NativePlayService:
                         backend.segment(parts[1])  # counts the miss toward health
                     except (FileNotFoundError, ValueError):
                         pass
+                    if self._wait_for_segment(target):
+                        self.runtime.touch(session)
+                        headers = {"Cache-Control": "private, max-age=3600, immutable"}
+                        return FileResponse(
+                            target,
+                            media_type="video/iso.segment" if target.suffix == ".m4s" else content_type_for(target.name),
+                            headers=headers,
+                        )
                 self.runtime.touch(session)
                 raise HTTPException(status_code=404, detail="Stream segment is not ready.")
             self.runtime.touch(session)
@@ -987,6 +1004,15 @@ class NativePlayService:
             raise HTTPException(status_code=error.status_code, detail=error.message) from error
         if session.epoch != epoch:
             self._write_captions(session)
+
+    def _wait_for_segment(self, target: Path) -> bool:
+        """True when ``target`` appears before the segment wait runs out."""
+        deadline = time.monotonic() + max(0.0, float(self.segment_wait_s))
+        while time.monotonic() < deadline:
+            if target.is_file():
+                return True
+            time.sleep(0.05)
+        return target.is_file()
 
     def _media_playlist(self, session: PlaybackSession, epoch: int) -> str:
         replaced = HTTPException(status_code=404, detail="This playlist was replaced by a seek.")

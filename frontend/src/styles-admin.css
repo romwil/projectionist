@@ -1,0 +1,17 @@
+/* Admin styles. Loaded with the admin route tree. */
+@import "./styles/27-admin-frame.css";
+@import "./styles/37-admin-tasks.css";
+@import "./styles/38-admin-health.css";
+@import "./styles/39-admin-members.css";
+@import "./styles/40-admin-connections.css";
+@import "./styles/44-admin-messages.css";
+@import "./styles/57-arrivals-admin.css";
+@import "./styles/58-admin-olp.css";
+@import "./styles/59-admin-access-youth.css";
+@import "./styles/60-admin-live-lobby-seerr.css";
+@import "./styles/61-admin-knowledge-logs-curators.css";
+@import "./styles/62-admin-mail-newsletters-advanced.css";
+@import "./styles/64-plex-webhook.css";
+@import "./styles/65-live-channel-settings.css";
+@import "./styles/68-admin-antenna.css";
+@import "./styles/72-admin-antenna-ops.css";

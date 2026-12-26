@@ -228,6 +228,8 @@ class RuntimeRouteTests(_AppCase):
         self.assertGreater(body["latency"]["api"]["count"], 0)
         self.assertIn(body["slo"]["library_query"]["status"], ("pass", "fail"))
         self.assertGreater(body["uptime_s"], 0)
+        self.assertGreaterEqual(body["busy_threads"], 1)
+        self.assertIn("max_hold_s", body["write_queue"])
 
     def test_member_gets_403(self) -> None:
         self._login("alice")
@@ -308,6 +310,11 @@ class ReservoirTests(unittest.TestCase):
         self.assertEqual(runtime_metrics.request_group("/api/library/query"), "library_query")
         self.assertEqual(runtime_metrics.request_group("/api/chat/stream"), "chat")
         self.assertEqual(runtime_metrics.request_group("/api/ready"), "probe")
+        self.assertEqual(runtime_metrics.request_group("/api/playback/sessions"), "playback")
+        self.assertEqual(runtime_metrics.request_group("/api/library/playback/start"), "playback")
+        self.assertEqual(runtime_metrics.request_group("/api/live-channels/guide"), "live")
+        self.assertEqual(runtime_metrics.request_group("/api/live-ota/streams/x"), "live")
+        self.assertEqual(runtime_metrics.request_group("/api/library/overview"), "api")
         self.assertIsNone(runtime_metrics.request_group("/assets/app.js"))
 
 

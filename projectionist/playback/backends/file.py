@@ -113,6 +113,7 @@ class FileBackend(RunBackend):
         self.ffmpeg = ffmpeg
         self.audio_codec = audio_codec
         self._anchor_probe = anchor_probe
+        self._encode_held = False
 
     @property
     def source(self) -> Path:
@@ -207,6 +208,31 @@ class FileBackend(RunBackend):
             offset_s=offset_s,
         )
         return _map_audio(argv, self._audio_index())
+
+    def start(self, at_ms: int):
+        from projectionist.playback.encode_cap import acquire_encode_slot, release_encode_slot
+
+        if self._encode_held:
+            release_encode_slot()
+            self._encode_held = False
+        if self.plan == "transcode":
+            acquire_encode_slot()
+            self._encode_held = True
+        try:
+            return super().start(at_ms)
+        except Exception:
+            if self._encode_held:
+                release_encode_slot()
+                self._encode_held = False
+            raise
+
+    def stop(self) -> None:
+        from projectionist.playback.encode_cap import release_encode_slot
+
+        super().stop()
+        if self._encode_held:
+            release_encode_slot()
+            self._encode_held = False
 
 
 class CopyBackend(FileBackend):

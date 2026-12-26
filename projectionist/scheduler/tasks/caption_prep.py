@@ -45,7 +45,16 @@ async def run(
     def locate(rating_key: str):
         from projectionist.engine.routes import describe_title
 
-        return describe_title(settings, db, data_dir, rating_key, background=True)
+        from projectionist.engine.probe import BACKGROUND_PROBE_TIMEOUT_S
+
+        return describe_title(
+            settings,
+            db,
+            data_dir,
+            rating_key,
+            background=True,
+            timeout=BACKGROUND_PROBE_TIMEOUT_S,
+        )
 
     if should_stop():
         return {"status": "interrupted", "processed": 0, "has_more": True, "batch_size": BATCH_SIZE}

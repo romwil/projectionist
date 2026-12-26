@@ -111,6 +111,14 @@ class IdleDetectionTests(unittest.TestCase):
             scheduler.record_activity()
             self.assertFalse(scheduler.is_idle())
 
+    def test_browse_or_playback_counts_as_activity(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db = _make_db(tmp)
+            scheduler = IdleScheduler(db, Path(tmp), idle_threshold_minutes=60)
+            scheduler.record_activity()
+            self.assertFalse(scheduler.is_idle())
+            self.assertTrue(scheduler.should_stop())
+
 
 class ShouldStopTests(unittest.TestCase):
     def test_should_stop_on_activity(self) -> None:

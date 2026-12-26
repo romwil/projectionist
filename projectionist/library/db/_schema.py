@@ -81,6 +81,19 @@ class SchemaMigrationsMixin:
         """Queue depth and wait-time samples for the write serializer."""
         return self._write_serializer.stats()
 
+    def checkpoint_wal(self, *, truncate: bool = False) -> tuple[int, int, int]:
+        """Move WAL pages back into the database. PASSIVE does not wait on readers."""
+        mode = "TRUNCATE" if truncate else "PASSIVE"
+
+        def _run() -> tuple[int, int, int]:
+            with self.connect() as conn:
+                row = conn.execute(f"PRAGMA wal_checkpoint({mode})").fetchone()
+            if row is None:
+                return (0, 0, 0)
+            return (int(row[0]), int(row[1]), int(row[2]))
+
+        return self.run_write(_run, label="wal_checkpoint")
+
     def close(self) -> None:
         """Drain the waiting saves, then checkpoint WAL without truncating."""
         later = getattr(self, "later", None)

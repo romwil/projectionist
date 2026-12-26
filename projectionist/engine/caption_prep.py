@@ -50,7 +50,13 @@ _PRIORITY_REASONS = frozenset({"play", "title"})
 _ARRIVAL_LOOKBACK_S = 14 * 24 * 3600
 _ARRIVAL_SCAN = 200
 _RETRY_S = 10 * 60
+# A missing or hung file should not come back every ten minutes and occupy the
+# media slot. Play and the title page still retry at once (``force``).
+_UNREADABLE_RETRY_S = 6 * 3600
+_UNREADABLE_GIVE_UP = 3
+_UNREADABLE_PARK_S = 24 * 3600
 _LANG_RE = re.compile(r"^[a-z]{2,3}$")
+_RETRY_REASONS = frozenset({"unreadable", "failed"})
 
 Extractor = Callable[[Path, int, Path], None]
 LocateFn = Callable[[str], MediaAsset]
@@ -199,7 +205,7 @@ def enqueue_caption_prep(
                 if not priority:
                     break
                 _drop_backlog(items)
-            entry = {"rating_key": key, "reason": reason, "not_before": 0}
+            entry = {"rating_key": key, "reason": reason, "not_before": 0, "attempts": 0}
             if priority:
                 items.insert(0, entry)
             else:
@@ -433,21 +439,29 @@ def drain_caption_queue(
     """Prepare up to ``limit`` queued titles. Failures stay queued and wait before retrying."""
     claimed = _claim_due(data_dir, max(1, int(limit)))
     processed = 0
-    for key in claimed:
+    for item in claimed:
+        key = str(item["rating_key"])
+        attempts = int(item.get("attempts") or 0)
         if should_stop():
-            _defer(data_dir, key, reason="interrupted", delay=0)
+            _defer(data_dir, key, reason="interrupted", delay=0, attempts=attempts)
             break
         try:
             asset = locate(key)
         except Exception:  # noqa: BLE001 — one title must not stop the queue
             logger.debug("caption prep could not locate %s", key, exc_info=True)
-            _defer(data_dir, key, reason="unreadable", delay=_RETRY_S)
+            _park_unreadable(data_dir, key, attempts=attempts + 1)
+            continue
+        if _missing_file(asset):
+            _park_unreadable(data_dir, key, attempts=attempts + 1)
             continue
         status = extract_text_captions(asset, data_dir=data_dir, extractor=extractor)
         if status in {"ready", "picture", "none"}:
             processed += 1
             continue
-        _defer(data_dir, key, reason=status, delay=_RETRY_S)
+        if status == "unreadable":
+            _park_unreadable(data_dir, key, attempts=attempts + 1)
+            continue
+        _defer(data_dir, key, reason=status, delay=_RETRY_S, attempts=attempts)
     remaining = _due_count(data_dir)
     return {
         "status": "completed",
@@ -455,6 +469,20 @@ def drain_caption_queue(
         "has_more": remaining > 0,
         "batch_size": max(1, int(limit)),
     }
+
+
+def _missing_file(asset: MediaAsset) -> bool:
+    if not asset.readable or not asset.local_path:
+        return True
+    try:
+        return not Path(asset.local_path).is_file()
+    except OSError:
+        return True
+
+
+def _park_unreadable(data_dir: Path, rating_key: str, *, attempts: int) -> None:
+    delay = _UNREADABLE_PARK_S if attempts >= _UNREADABLE_GIVE_UP else _UNREADABLE_RETRY_S
+    _defer(data_dir, rating_key, reason="unreadable", delay=delay, attempts=attempts)
 
 
 def _ffmpeg_extract(source: Path, index: int, dest: Path) -> None:
@@ -564,11 +592,16 @@ def _read_queue(data_dir: Path) -> list[dict[str, Any]]:
             not_before = float(raw.get("not_before") or 0)
         except (TypeError, ValueError):
             not_before = 0
+        try:
+            attempts = int(raw.get("attempts") or 0)
+        except (TypeError, ValueError):
+            attempts = 0
         items.append(
             {
                 "rating_key": key,
                 "reason": str(raw.get("reason") or ""),
                 "not_before": not_before,
+                "attempts": max(0, attempts),
             }
         )
     return items
@@ -586,22 +619,37 @@ def _write_queue(data_dir: Path, items: Sequence[dict[str, Any]]) -> None:
         logger.debug("could not store the caption prep queue", exc_info=True)
 
 
-def _claim_due(data_dir: Path, limit: int) -> list[str]:
+def _claim_rank(item: dict[str, Any]) -> int:
+    reason = str(item.get("reason") or "")
+    if reason in _PRIORITY_REASONS:
+        return 0
+    if reason in _RETRY_REASONS:
+        return 2
+    return 1
+
+
+def _claim_due(data_dir: Path, limit: int) -> list[dict[str, Any]]:
     now = time.time()
-    claimed: list[str] = []
+    claimed: list[dict[str, Any]] = []
     with _LOCK:
         items = _read_queue(data_dir)
-        kept: list[dict[str, Any]] = []
-        for item in items:
-            if len(claimed) < limit and float(item.get("not_before") or 0) <= now:
-                claimed.append(str(item["rating_key"]))
-            else:
-                kept.append(item)
+        due = [item for item in items if float(item.get("not_before") or 0) <= now]
+        waiting = [item for item in items if float(item.get("not_before") or 0) > now]
+        due.sort(key=_claim_rank)
+        claimed = due[:limit]
+        kept = due[limit:] + waiting
         _write_queue(data_dir, kept)
     return claimed
 
 
-def _defer(data_dir: Path, rating_key: str, *, reason: str, delay: float) -> None:
+def _defer(
+    data_dir: Path,
+    rating_key: str,
+    *,
+    reason: str,
+    delay: float,
+    attempts: int = 0,
+) -> None:
     with _LOCK:
         items = _read_queue(data_dir)
         items.append(
@@ -609,6 +657,7 @@ def _defer(data_dir: Path, rating_key: str, *, reason: str, delay: float) -> Non
                 "rating_key": rating_key,
                 "reason": reason,
                 "not_before": time.time() + max(0.0, float(delay)),
+                "attempts": max(0, int(attempts)),
             }
         )
         _write_queue(data_dir, items)

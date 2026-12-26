@@ -54,6 +54,58 @@ class DatabaseTests(unittest.TestCase):
             self.assertEqual(int(sync), 1)
             self.assertEqual(int(autocheckpoint), 1000)
 
+    def test_checkpoint_wal_reports_passive_progress(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Database(Path(tmp) / "test.db")
+            db.upsert_library_item(
+                {"rating_key": "1", "media_type": "movie", "title": "Example Film"}
+            )
+            busy, log_pages, checkpointed = db.checkpoint_wal()
+            db.close()
+        self.assertEqual(busy, 0)
+        self.assertGreaterEqual(log_pages, 0)
+        self.assertGreaterEqual(checkpointed, 0)
+
+    def test_unchanged_neighbors_do_not_rewrite(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Database(Path(tmp) / "test.db")
+            seed = db.upsert_library_item(
+                {"rating_key": "1", "media_type": "movie", "title": "Seed Film"}
+            )
+            neighbor = db.upsert_library_item(
+                {"rating_key": "2", "media_type": "movie", "title": "Neighbor Film"}
+            )
+            db.set_neighbors(seed, [(neighbor, 0.82, 0.57)])
+            before = db.write_queue_stats()["jobs_done"]
+            db.set_neighbors(seed, [(neighbor, 0.82, 0.57)])
+            after = db.write_queue_stats()["jobs_done"]
+            db.close()
+        self.assertEqual(after, before)
+
+    def test_episode_upserts_commit_in_short_batches(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Database(Path(tmp) / "test.db")
+            show_id = db.upsert_library_item(
+                {"rating_key": "show-1", "media_type": "show", "title": "Example Show"}
+            )
+            before = db.write_queue_stats()["jobs_done"]
+            written = db.upsert_library_episodes(
+                [
+                    {
+                        "show_item_id": show_id,
+                        "rating_key": f"ep-{index}",
+                        "season_number": 1,
+                        "episode_number": index,
+                        "title": f"Episode {index}",
+                    }
+                    for index in range(1, 46)
+                ]
+            )
+            after = db.write_queue_stats()["jobs_done"]
+            db.close()
+        self.assertEqual(written, 45)
+        self.assertGreaterEqual(after - before, 2)
+
     def test_close_runs_passive_wal_checkpoint(self) -> None:
         from contextlib import contextmanager
 

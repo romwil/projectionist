@@ -558,6 +558,32 @@ class SwitchOnTests(_Base):
         for name in ("", ".", "..", "../sessions", "link"):
             self.assertFalse(remove_session_folder(self.data_dir, name))
 
+    def test_a_segment_that_lands_during_the_wait_is_served(self) -> None:
+        import threading
+        import time
+
+        service = self.install_service()
+        service.segment_wait_s = 1.0
+        body = self.open_native().json()
+        self.made[-1].produce(4.0, 2, files=False)
+        media = body["master_url"].rsplit("/", 1)[0]
+        run = self.made[-1].run_dir
+        assert run is not None
+
+        def _write() -> None:
+            time.sleep(0.15)
+            (run / "init.mp4").write_bytes(b"init")
+            (run / "seg_0000.m4s").write_bytes(b"seg")
+
+        writer = threading.Thread(target=_write)
+        writer.start()
+        try:
+            got = self.client.get(f"{media}/e1/r1/seg_0000.m4s")
+        finally:
+            writer.join(2)
+        self.assertEqual(got.status_code, 200, got.text)
+        self.assertEqual(got.content, b"seg")
+
     def test_shim_start_returns_a_native_session(self) -> None:
         self.install_service()
         with patch("projectionist.web.playback_routes.start_playback") as plex_start:

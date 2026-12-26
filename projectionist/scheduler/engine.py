@@ -162,11 +162,12 @@ class _HeartbeatHandle:
 class IdleScheduler:
     """Runs registered background tasks during idle periods.
 
-    Idle is defined as "no chat request in the last *idle_threshold_minutes*
-    minutes."  When idle, tasks are executed sequentially in staleness order
-    (most overdue first).  Each task receives a *should_stop* callback that
-    returns ``True`` when a chat request arrives or the app is shutting down,
-    allowing cooperative interruption between batches.
+    Idle is defined as "no household request in the last *idle_threshold_minutes*
+    minutes." Chat, playback, Live, and browsing all count. When idle, tasks
+    are executed sequentially in staleness order (most overdue first). Each
+    task receives a *should_stop* callback that returns ``True`` when someone
+    is using the app or the process is shutting down, allowing cooperative
+    interruption between batches.
 
     A circuit-breaker quarantines tasks that fail repeatedly, and a per-task
     timeout watchdog cancels tasks that hang.
@@ -213,7 +214,7 @@ class IdleScheduler:
         self._upsert_task_state(defn)
 
     def record_activity(self) -> None:
-        """Called on every chat request to reset the idle timer."""
+        """Called on chat, playback, Live, and browse requests to reset the idle timer."""
         self._last_activity = time.time()
 
     def is_idle(self) -> bool:

@@ -516,15 +516,37 @@ class SyncScheduler:
                     )
                     running = any(j.status in ("queued", "running") for j in get_job_manager().list_jobs())
                     if should_run and not running:
-                        logger.info(
-                            "Scheduler triggering library sync interval_hours=%s preferred_hour=%s",
-                            interval_hours,
-                            preferred_hour,
-                        )
-                        get_job_manager().start_sync(settings)
+                        if _household_is_busy():
+                            logger.info("Library sync deferred: someone is watching or browsing")
+                        else:
+                            logger.info(
+                                "Scheduler triggering library sync interval_hours=%s preferred_hour=%s",
+                                interval_hours,
+                                preferred_hour,
+                            )
+                            get_job_manager().start_sync(settings)
             except Exception as error:  # noqa: BLE001
                 logger.exception("Sync scheduler loop error: %s", error)
             self._stop.wait(timeout=SCHEDULER_POLL_SECONDS)
+
+
+def _household_is_busy() -> bool:
+    """True when chat, playback, Live, or browsing happened inside the idle window."""
+    try:
+        import projectionist.web.app as app_mod
+
+        scheduler = app_mod._idle_scheduler()
+        if scheduler is not None and not scheduler.is_idle():
+            return True
+    except Exception:  # noqa: BLE001 — a missed idle check must not block the poll
+        pass
+    try:
+        from projectionist.engine.media_slot import is_play_active
+        from projectionist.library.playback import active_library_sessions
+
+        return bool(is_play_active() or active_library_sessions())
+    except Exception:  # noqa: BLE001
+        return False
 
 
 _scheduler: Optional[SyncScheduler] = None

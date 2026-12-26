@@ -516,5 +516,24 @@ class SharedArtSerializerTests(unittest.TestCase):
         self.assertNotIn("LEAKED", json.dumps(live))
 
 
+class ArtWidthTests(unittest.TestCase):
+    def test_a_wide_poster_is_served_smaller_when_asked(self) -> None:
+        from io import BytesIO
+
+        from PIL import Image
+
+        from projectionist.library.cached_art import clamp_art_width, resize_art
+
+        image = Image.new("RGB", (400, 600), (20, 20, 20))
+        raw = BytesIO()
+        image.save(raw, format="JPEG")
+        body, content_type = resize_art(raw.getvalue(), "image/jpeg", 185)
+        self.assertEqual(content_type, "image/jpeg")
+        smaller = Image.open(BytesIO(body))
+        self.assertEqual(smaller.size, (185, 278))
+        self.assertEqual(clamp_art_width(200), 342)
+        self.assertEqual(clamp_art_width(0), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

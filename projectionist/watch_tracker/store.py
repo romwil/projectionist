@@ -99,6 +99,7 @@ def ingest_watch_events(
     events: Sequence[WatchEventInput],
     *,
     display_names: Optional[Dict[str, str]] = None,
+    correlate: bool = True,
 ) -> IngestResult:
     """Normalize, map exact identities, fingerprint, and idempotently insert."""
     result = IngestResult(fetched=len(events))
@@ -195,34 +196,46 @@ def ingest_watch_events(
                     local.deduped += 1
         return local
 
-    saved = db.run_write(_write, label="ingest_watch_events")
-    if saved.event_ids:
+    if len(events) > 40:
+        saved = IngestResult(fetched=len(events))
+        for start in range(0, len(events), 40):
+            part = ingest_watch_events(
+                db,
+                events[start : start + 40],
+                display_names=names,
+                correlate=False,
+            )
+            saved.inserted += part.inserted
+            saved.deduped += part.deduped
+            saved.mapped += part.mapped
+            saved.unmapped += part.unmapped
+            saved.event_ids.extend(part.event_ids)
+    else:
+        saved = db.run_write(_write, label="ingest_watch_events")
+    if correlate and saved.event_ids:
         placeholders = ",".join("?" for _ in saved.event_ids)
         with db.connect() as conn:
             inserted_rows = conn.execute(
                 f"""
-                SELECT DISTINCT user_id, source_user_key
+                SELECT user_id, source_user_key, rating_key, occurred_at_ms
                 FROM watch_events
                 WHERE id IN ({placeholders})
                 """,
                 tuple(saved.event_ids),
             ).fetchall()
-        user_ids = sorted(
-            {str(row["user_id"]) for row in inserted_rows if row["user_id"] is not None}
-        )
-        unmapped_keys = sorted(
-            {
-                str(row["source_user_key"])
-                for row in inserted_rows
-                if row["user_id"] is None
-            }
-        )
         from projectionist.watch_tracker.correlate import correlate_after_ingest
 
         correlate_after_ingest(
             db,
-            user_ids=user_ids,
-            source_user_keys=unmapped_keys,
+            affected=[
+                {
+                    "user_id": row["user_id"],
+                    "source_user_key": row["source_user_key"],
+                    "rating_key": row["rating_key"],
+                    "occurred_at_ms": row["occurred_at_ms"],
+                }
+                for row in inserted_rows
+            ],
         )
     return saved
 

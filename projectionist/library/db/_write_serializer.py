@@ -58,6 +58,9 @@ class WriteSerializer:
         self._total_wait_s = 0.0
         self._last_wait_s = 0.0
         self._max_wait_s = 0.0
+        self._total_hold_s = 0.0
+        self._last_hold_s = 0.0
+        self._max_hold_s = 0.0
         self._stats_lock = threading.Lock()
         self._thread.start()
 
@@ -128,6 +131,9 @@ class WriteSerializer:
                 "last_wait_s": self._last_wait_s,
                 "max_wait_s": self._max_wait_s,
                 "avg_wait_s": (self._total_wait_s / self._jobs_done) if self._jobs_done else 0.0,
+                "last_hold_s": self._last_hold_s,
+                "max_hold_s": self._max_hold_s,
+                "avg_hold_s": (self._total_hold_s / self._jobs_done) if self._jobs_done else 0.0,
                 "closed": self._closed,
             }
 
@@ -157,20 +163,26 @@ class WriteSerializer:
                 self._max_wait_s = max(self._max_wait_s, wait_s)
                 self._total_wait_s += wait_s
                 depth = self._queue.qsize()
-            if wait_s >= 0.25 or depth >= 8:
-                logger.info(
-                    "SQLite write serializer label=%s wait=%.3fs queue_depth=%s",
-                    item.label,
-                    wait_s,
-                    depth,
-                )
+            hold_started = time.monotonic()
             try:
                 item.result.append(item.fn())
             except BaseException as exc:  # noqa: BLE001 — propagate to caller
                 item.error.append(exc)
             finally:
+                hold_s = time.monotonic() - hold_started
                 with self._stats_lock:
+                    self._last_hold_s = hold_s
+                    self._max_hold_s = max(self._max_hold_s, hold_s)
+                    self._total_hold_s += hold_s
                     self._jobs_done += 1
+                if wait_s >= 0.25 or hold_s >= 0.25 or depth >= 8:
+                    logger.info(
+                        "SQLite write serializer label=%s wait=%.3fs hold=%.3fs queue_depth=%s",
+                        item.label,
+                        wait_s,
+                        hold_s,
+                        depth,
+                    )
                 item.event.set()
                 self._queue.task_done()
         logger.info("SQLite write serializer stopped (jobs_done=%s)", self._jobs_done)
