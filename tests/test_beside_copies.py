@@ -303,6 +303,24 @@ class PreparedCopyTests(_Base):
         self.assertEqual(made, "in_use")
         self.assertEqual([p.stat().st_ino for p in self.show.glob("*.projectionist*")], [before])
 
+    def test_a_finished_copy_is_claimed_until_it_is_in_place(self) -> None:
+        """Nobody else may start on the same file between the last write and the move."""
+        part = beside_copies.part_path_for(self.source)
+        real, unclaimed = beside_copies._LOCK, []
+
+        class Watched:
+            def __enter__(self) -> None:
+                real.acquire()
+
+            def __exit__(self, *_: object) -> None:
+                unclaimed.append(part.exists() and part not in beside_copies._MAKING)
+                real.release()
+
+        with patch.object(beside_copies, "_LOCK", Watched()):
+            self.assertEqual(self.make(), "made")
+        self.assertNotIn(True, unclaimed)
+        self.assertNotIn(part, beside_copies._MAKING)
+
     def _text_tracks(self) -> MediaAsset:
         return MediaAsset(rating_key="200002", local_path=str(self.source), readable=True, probe=_probe())
 

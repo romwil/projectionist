@@ -413,9 +413,8 @@ class SessionRuntime:
                 logger.info("quality %s not on %s: %s", session.quality, session.id, error)
                 previous = session.step
                 self._drop(session)
-                self._start_from(
-                    session, session.step_index + 1, session.position_ms, reason="quality_unavailable", previous=previous
-                )
+                why = str(getattr(error, "reason", "") or "quality_unavailable")  # the file itself may be gone
+                self._start_from(session, session.step_index + 1, session.position_ms, reason=why, previous=previous)
                 return session
             self._add_run(session, started)
             return session

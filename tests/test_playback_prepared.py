@@ -154,6 +154,7 @@ class PreparedPlayTests(_Base):
         )
         self.assertEqual(moved.status_code, 200, moved.text)
         self.assertEqual((moved.json()["backend"], moved.json()["position_ms"]), ("file", 9_000))
+        self.assertEqual([s["reason"] for s in moved.json()["swaps"]], ["backend_dead"])
 
     def test_a_seek_when_the_file_is_gone_moves_on_and_says_why(self) -> None:
         body = self.play()

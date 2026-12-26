@@ -324,10 +324,13 @@ def make_copy(
                 subtitles.keep()
             elif subtitles.paths and time.monotonic() - began < _RETRY_WITHIN_S:
                 made = run({})
-    finally:
+    except BaseException:
         with _LOCK:
             _MAKING.pop(part, None)
+        raise
     with _LOCK:
+        # Given up in the same step as the copy goes in place, so nothing else writes `part` between.
+        _MAKING.pop(part, None)
         if not made or _held(key):
             part.unlink(missing_ok=True)
             index_part.unlink(missing_ok=True)
