@@ -1,7 +1,7 @@
 {
   "body": {
     "status": "ok",
-    "version": "1.59.13"
+    "version": "1.59.14"
   },
   "content_type": "application/json",
   "method": "GET",
