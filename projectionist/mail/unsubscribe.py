@@ -33,7 +33,7 @@ _OPT_IN_FLAGS: Dict[str, str] = {
 PROGRAM_LABELS: Dict[str, str] = {
     "digest": "the weekly newsletter",
     "nudge": "watch nudges",
-    "year-in-review": "Year in Review",
+    "year-in-review": "Year in Review emails",
     "arrival": "new-arrival emails",
     "recommendation": "recommendation emails",
     "library-share": "shared-title emails",

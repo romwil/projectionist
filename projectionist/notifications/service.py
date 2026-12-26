@@ -74,8 +74,16 @@ def user_wants_channel(
     # Enthusiast nudges are opt-in even when inbox/email channels are otherwise on.
     if cleaned_kind == "nudge" and not user.get("nudge_opt_in"):
         return False
-    if cleaned_kind == "year-in-review" and not user.get("year_in_review_opt_in"):
-        return False
+    if cleaned_kind == "year-in-review":
+        # Adults find it in the Inbox without asking; Youth, and email or push for anyone, opt in.
+        # The opt-in is the email choice itself: no other switch in Settings covers this email.
+        opted_in = bool(user.get("year_in_review_opt_in"))
+        if cleaned_channel == "inbox":
+            return user.get("notify_channel_inbox") is not False and (opted_in or not user.get("is_youth"))
+        if cleaned_channel == "email":
+            return opted_in and cleaned_kind not in set(user.get("email_muted_kinds") or ())
+        if not opted_in:
+            return False
     if cleaned_channel == "inbox":
         if user.get("notify_channel_inbox") is False:
             return False
