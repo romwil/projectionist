@@ -158,8 +158,8 @@ curl -s -H "Authorization: Bearer YOUR_DEVICE_CREDENTIAL" \
 
 One caption model for every client:
 
-1. **Text tracks** (SRT, ASS/SSA, mov_text, WebVTT) are converted to WebVTT and segmented into the playlist’s `SUBTITLES` group. ASS styling is flattened to plain cues with positioning where WebVTT can express it.
-2. **The household cache comes first.** `DATA_DIR/subtitles/{rating_key}/{language}.srt` (from `library/subtitle_cache.py`, filled by the idle *subtitle enrichment* task) is always offered as the default household-language track, so captions never wait on a download.
+1. **Text tracks** (SRT, ASS/SSA, mov_text, WebVTT) are converted to WebVTT and segmented into the playlist’s `SUBTITLES` group. ASS styling is flattened to plain cues with positioning where WebVTT can express it. The one-minute pieces are built in memory when a player asks and are never written to disk.
+2. **The household cache comes first.** `DATA_DIR/subtitles/{rating_key}/{language}.srt` (from `library/subtitle_cache.py`, filled by the idle *subtitle enrichment* task) is always offered as the default household-language track, so captions never wait on a download. It is filled from the film's own dialogue track when the title arrives or is opened (`engine/own_captions.py`), which also replaces a copy the server downloaded. OpenSubtitles is asked only when the film has no such track. A file a person picked is never replaced, and forced, signs or commentary tracks don't count.
 3. **Image tracks** (PGS / VobSub / DVB) are converted to text once by an **OCR job** (jobs engine, off the request loop), cached beside the household file, and then behave like any text track. Until the job finishes, the track is listed with `ready: false` and the client offers the honest line: *“These captions are being prepared.”* Burn-in remains a last resort for a viewer who needs that track immediately.
 4. **Timing offset** is a per-viewer client setting (the web’s existing delay control). The server never rewrites cue times per person.
 
