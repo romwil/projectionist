@@ -9,7 +9,7 @@ from typing import Any, Callable, Dict, List, Literal, Optional, Union
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 
-from projectionist.playback_log.store import PlayEvent, play_summary, record_play_events
+from projectionist.playback_log.store import PlayEvent, play_summary, record_play_events_later
 from projectionist.web.auth import get_current_user_dep, require_role
 
 logger = logging.getLogger(__name__)
@@ -124,7 +124,7 @@ def post_play_events(
         )
         for item in payload.events
     ]
-    return {"accepted": record_play_events(db, events)}
+    return {"accepted": record_play_events_later(db, events)}
 
 
 REPORT_MAX_DAYS = 90

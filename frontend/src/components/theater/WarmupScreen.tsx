@@ -36,6 +36,9 @@ export type WarmupScreenProps = {
   onBack?: () => void;
 };
 
+/** Shown with the choices when nothing more exact is known. */
+const SLOW_START_MESSAGE = "This is taking longer than it should. Keep waiting, or try again.";
+
 function useMedia(query: string) {
   const [matches, setMatches] = useState(() => {
     if (typeof window === "undefined" || !window.matchMedia) return false;
@@ -232,7 +235,7 @@ export default function WarmupScreen({
         </div>
         {choices ? (
           <div className="warmup-choices" data-testid="warmup-choices">
-            <p className="warmup-reason">{reason || status}</p>
+            <p className="warmup-reason">{reason || SLOW_START_MESSAGE}</p>
             <div className="warmup-choice-row">
               <button type="button" onClick={onKeepWaiting}>
                 Keep waiting
