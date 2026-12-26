@@ -170,6 +170,7 @@ class SessionStore:
                 if self._waiting.pids.get(session_id) is found:
                     del self._waiting.pids[session_id]
 
+        # No owner: a process that outlives its session, erased or not, is found by this row.
         with self._later.lock:
             self._waiting.pids[session_id] = found
             self._later.put(("pids", session_id), write, done=done)

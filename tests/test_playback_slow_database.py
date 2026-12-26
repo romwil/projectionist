@@ -128,7 +128,8 @@ class SlowDatabaseTests(_Base):
         self.assertTrue(self.db.later.flush(10))
         self.assertEqual(resume_offset_ms(self.db, user_id, "100001"), 90_000)
 
-    def test_a_report_that_comes_in_during_an_erase_goes_with_it(self) -> None:
+    def erase_during_a_stop(self, groups):
+        """Erase, with a stop coming in while the rows go. Returns the session's row."""
         session_id = self.open_native().json()["session_id"]
         user_id = self.service.store.load(session_id).user_id
         self.assertTrue(self.db.later.flush(10))
@@ -141,11 +142,17 @@ class SlowDatabaseTests(_Base):
             return counts
 
         with patch.object(registry, "erase_user", erase):
-            self.db._erase_account_rows(user_id)
+            self.db._erase_account_rows(user_id, groups=groups)
         self.assertTrue(self.db.later.flush(10))
         self.assertIsNone(self.service._waiting_position(self.db, user_id, "100001"))
         self.assertEqual(resume_offset_ms(self.db, user_id, "100001"), 0)
-        self.assertIsNone(self.saved(session_id))
+        return self.saved(session_id)
+
+    def test_a_report_during_an_erase_of_everything_goes_with_it(self) -> None:
+        self.assertIsNone(self.erase_during_a_stop(registry.ERASE_ALL))
+
+    def test_clearing_only_memory_keeps_the_play_in_progress(self) -> None:
+        self.assertEqual(self.erase_during_a_stop(registry.ERASE_MEMORY), ("stopped", 90_000))
 
     def test_a_save_that_was_given_up_leaves_nothing_in_memory(self) -> None:
         session_id = self.open_native().json()["session_id"]

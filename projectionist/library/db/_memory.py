@@ -432,7 +432,7 @@ class MemoryMixin:
                         "VALUES (?, ?, 'purge', ?)",
                         (uuid.uuid4().hex, user_id, now),
                     )
-            self.later.discard(user_id)
+            self.later.discard(user_id, registry.ERASE_ALL if account else groups)
         try:
             with self.connect() as conn:
                 conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")

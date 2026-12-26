@@ -744,7 +744,7 @@ class NativePlayService:
         with db.later.lock:
             waiting = db.later.state.setdefault("positions", {})
             waiting[key] = mine
-            db.later.put(key, write, done=done, owner=user_id)
+            db.later.put(key, write, done=done, owner=user_id, group="memory")
         return key
 
     @staticmethod

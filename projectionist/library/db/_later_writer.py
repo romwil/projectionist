@@ -37,6 +37,7 @@ class _Job:
     save: Callable[[], Any]
     done: Callable[[], Any] | None
     owner: str
+    group: str
 
 
 class LaterWriter:
@@ -54,14 +55,21 @@ class LaterWriter:
         self._thread: threading.Thread | None = None
 
     def put(
-        self, key: tuple, save: Callable[[], Any], *, done: Callable[[], Any] | None = None, owner: str = ""
+        self,
+        key: tuple,
+        save: Callable[[], Any],
+        *,
+        done: Callable[[], Any] | None = None,
+        owner: str = "",
+        group: str = "activity",
     ) -> None:
-        """``done`` runs once the save is over, written or not. ``owner`` is the member it is about."""
+        """``done`` runs once the save is over, written or not. ``owner`` is the member it is
+        about, and ``group`` what it is erased with (``privacy/registry.py``)."""
         with self._changed:
             if done is None and key not in self._jobs and len(self._jobs) >= MAX_WAITING:
                 logger.warning("too many saves are waiting; dropping %s", key[0])
                 return
-            self._jobs[key] = _Job(save, done, owner)
+            self._jobs[key] = _Job(save, done, owner, group)
             if self._thread is None:
                 self._thread = threading.Thread(target=self._run, name="db-later-writer", daemon=True)
                 self._thread.start()
@@ -89,10 +97,10 @@ class LaterWriter:
         finally:
             self._writing.release()
 
-    def discard(self, owner: str) -> None:
-        """Drop what is waiting about this member. Call it inside ``held``."""
+    def discard(self, owner: str, groups: tuple[str, ...]) -> None:
+        """Drop what is waiting about this member in these groups. Call it inside ``held``."""
         with self._changed:
-            dropped = [(key, job) for key, job in self._jobs.items() if job.owner == owner]
+            dropped = [(key, job) for key, job in self._jobs.items() if job.owner == owner and job.group in groups]
             for key, _job in dropped:
                 del self._jobs[key]
             self._changed.notify_all()
