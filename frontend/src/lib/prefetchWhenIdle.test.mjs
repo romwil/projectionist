@@ -3,12 +3,20 @@ import { readFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
 import { prefetchWhenIdle } from "./prefetchWhenIdle.ts";
 
-if (!("onLine" in globalThis.navigator)) {
-  Object.defineProperty(globalThis.navigator, "onLine", { configurable: true, get: () => true });
-}
+let online = true;
+// Node 20 has no navigator; later versions have one without onLine.
+Object.defineProperty(globalThis, "navigator", {
+  configurable: true,
+  value: {
+    get onLine() {
+      return online;
+    },
+  },
+});
 
 afterEach(() => {
   delete globalThis.window;
+  online = true;
 });
 
 /** A window that runs nothing until told to, with or without requestIdleCallback (Safari). */
@@ -66,9 +74,9 @@ test("a failed fetch is left for the first real use to report", async () => {
   assert.equal(unhandled, null);
 });
 
-test("nothing is fetched while offline: some browsers never retry a failed module", (t) => {
+test("nothing is fetched while offline: some browsers never retry a failed module", () => {
   const goIdle = fakeWindow({ idle: true });
-  t.mock.getter(globalThis.navigator, "onLine", () => false);
+  online = false;
   let loads = 0;
   prefetchWhenIdle(async () => {
     loads += 1;
