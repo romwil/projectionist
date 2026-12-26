@@ -1845,6 +1845,13 @@ class PlexClient:
             logger.info("Left out %s of %s Plex subtitle files for %s: another title", len(streams) - len(kept), len(streams), key)
         return kept
 
+    def subtitle_title(self, rating_key: str) -> Any:
+        """The film or episode a subtitle file's name is checked against. None when Plex doesn't say."""
+        from projectionist.library.subtitle_match import title_from_plex
+
+        item = self._request_xml(f"/library/metadata/{urllib.parse.quote(str(rating_key))}")
+        return title_from_plex(item.find(".//Video"))
+
     def download_subtitle(self, rating_key: str, subtitle_key: str) -> None:
         """Ask Plex to download an on-demand subtitle (async on the PMS side)."""
         key = str(rating_key or "").strip()

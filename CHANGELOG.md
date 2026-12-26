@@ -5,9 +5,12 @@
 ### Highlights
 
 - **Prepared films start almost at once.** A film or episode made ready in advance now plays straight from its prepared file, and skipping around in it is immediate.
+- **Pick the subtitles yourself.** When the ones on screen are wrong, **Find more subtitles…** in the player now lists other files by name, and you choose one.
 
 ### Changed
 
+- **Find more subtitles… lists what it finds** from OpenSubtitles and Plex, even when the title already has a track in your language. Files matched to your exact video come first, and files for another title are left out. The one you pick is saved for the household and replaces the saved file in that language.
+- `GET /api/library/items/{rating_key}/subtitles/search` lists subtitle files without downloading any, and `POST /api/library/items/{rating_key}/subtitles/choose` fetches the one with that `result_id`. Members with a youth limit can use them only for titles within it.
 - **Prepared copies play without any conversion.** A `.projectionist` file beside the original is now cut and indexed when it is made, so playing it, skipping in it, or restarting Projectionist in the middle starts no ffmpeg. Copies made before this version still play, and are made again when their title is next prepared; earlier overnight 1080p copies are kept as they are.
 - **Prepared copies carry the languages your household chose** in Settings → Playback, when the original has them, so changing to one of those needs no conversion either. Any other sound track plays from the original at the same spot.
 - **Subtitles inside the video file are read while its copy is made**, so picking one later doesn't have to wait.

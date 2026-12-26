@@ -362,7 +362,7 @@ _LANGUAGE_NAMES = {
 }
 
 
-def _language_label(code: str) -> str:
+def language_label(code: str) -> str:
     return _LANGUAGE_NAMES.get(code, code.upper())
 
 
@@ -377,7 +377,7 @@ def cached_track_row(
 ) -> Dict[str, Any]:
     code = iso2(language)
     sid = cached_stream_id(code)
-    name = _language_label(code)
+    name = language_label(code)
     meta = (
         read_cached_meta(rating_key, code, data_dir=data_dir)
         if (source is None or hash_match is None or fps_adjusted is None)
@@ -425,10 +425,9 @@ def cached_track_row(
 def cached_track_rows(
     rating_key: Any, settings: Any, *, data_dir: Optional[Path] = None
 ) -> List[Dict[str, Any]]:
-    hit = read_cached(rating_key, household_languages(settings), data_dir=data_dir)
-    if hit is None:
-        return []
-    return [cached_track_row(rating_key, hit[0], data_dir=data_dir)]
+    """One row for each household language that has a saved file, preferred language first."""
+    hits = (read_cached(rating_key, [code], data_dir=data_dir) for code in household_languages(settings))
+    return [cached_track_row(rating_key, hit[0], data_dir=data_dir) for hit in hits if hit is not None]
 
 
 def cached_subtitle_vtt(
@@ -468,6 +467,7 @@ def title_subtitle_context(db: Any, rating_key: Any) -> Dict[str, Any]:
         "episode": None,
         "year": None,
         "title": "",
+        "show_title": "",
     }
     if db is None or not key:
         return ctx
@@ -509,6 +509,7 @@ def title_subtitle_context(db: Any, rating_key: Any) -> Dict[str, Any]:
             season=ep["season_number"],
             episode=ep["episode_number"],
             title=str(ep["episode_title"] or ep["show_title"] or ""),
+            show_title=str(ep["show_title"] or ""),
         )
     return ctx
 
@@ -863,6 +864,10 @@ def opensubtitles_queries(ctx: Mapping[str, Any], moviehash: str = "") -> List[D
     return queries
 
 
+def is_text_subtitle_name(name: Any) -> bool:
+    return Path(str(name or "").lower()).suffix in _TEXT_SUFFIXES
+
+
 def pick_opensubtitles_match(
     rows: Sequence[Mapping[str, Any]], languages: Sequence[str], *, prefer_sdh: bool = False
 ) -> Optional[Tuple[str, Any, bool]]:
@@ -881,9 +886,7 @@ def pick_opensubtitles_match(
             for item in attrs.get("files") or []:
                 if not isinstance(item, Mapping) or item.get("file_id") is None:
                     continue
-                name = str(item.get("file_name") or "").lower()
-                suffix = Path(name).suffix
-                if suffix not in _TEXT_SUFFIXES:
+                if not is_text_subtitle_name(item.get("file_name")):
                     continue
                 sdh = bool(attrs.get("hearing_impaired"))
                 score = (
