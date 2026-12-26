@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // Fails when the entry script named in dist/index.html grows past the budget
-// or statically pulls in Admin, the theater player, or Chat (PERF-005).
+// or statically pulls in Admin, the theater player, Chat, or the curator panel
+// with its Markdown renderer (PERF-005).
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const BUDGET_BYTES = 600 * 1024;
-const LAZY_ONLY = [/^AdminRoutes-/, /^LibraryPlayer-/, /^TheaterPlayer-/, /^App-/, /^LivePage-/];
+const BUDGET_BYTES = 500 * 1024;
+const LAZY_ONLY = [/^AdminRoutes-/, /^LibraryPlayer-/, /^TheaterPlayer-/, /^App-/, /^LivePage-/, /^CuratorPanel-/, /^MessageText-/];
 
 const distDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "dist");
 const html = readFileSync(path.join(distDir, "index.html"), "utf8");

@@ -1,4 +1,5 @@
 import {
+  Suspense,
   createContext,
   useCallback,
   useContext,
@@ -10,7 +11,12 @@ import {
 } from "react";
 import { useLocation } from "react-router-dom";
 import type { CuratorPanelContext } from "../lib/curatorPanel";
-import CuratorPanel from "./CuratorPanel";
+import { lazyPage } from "../lib/lazyPage";
+import { prefetchWhenIdle } from "../lib/prefetchWhenIdle";
+
+// Lazy so the panel and its Markdown renderer stay out of the entry chunk until someone asks.
+const loadCuratorPanel = () => import("./CuratorPanel");
+const CuratorPanel = lazyPage(loadCuratorPanel);
 
 export type OpenCuratorPanelOptions = {
   context?: CuratorPanelContext | null;
@@ -67,6 +73,8 @@ export function CuratorPanelProvider({ children }: { children: ReactNode }) {
 
   const isOnChatRoute =
     location.pathname === "/chat" || location.pathname.startsWith("/chat/");
+
+  useEffect(() => prefetchWhenIdle(loadCuratorPanel), []);
 
   // Close the overlay if the user navigates to full-page /chat.
   useEffect(() => {
@@ -175,7 +183,11 @@ export function CuratorPanelProvider({ children }: { children: ReactNode }) {
   return (
     <CuratorPanelStateContext.Provider value={value}>
       {children}
-      {open && !isOnChatRoute ? <CuratorPanel /> : null}
+      {open && !isOnChatRoute ? (
+        <Suspense fallback={null}>
+          <CuratorPanel />
+        </Suspense>
+      ) : null}
     </CuratorPanelStateContext.Provider>
   );
 }
