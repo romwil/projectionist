@@ -12,7 +12,7 @@
 - **Prepared copies carry the languages your household chose** in Settings → Playback, when the original has them, so changing to one of those needs no conversion either. Any other sound track plays from the original at the same spot.
 - **Subtitles inside the video file are read while its copy is made**, so picking one later doesn't have to wait.
 - `GET /api/playback/sessions/{id}/stats` has `processes`, how many processes are working for this play.
-- **The first page has a third less code to load.** The Ask the curator panel and its text formatting now load just after the page instead of with it.
+- **The first page has a third less code to load.** The text formatting for Ask the curator now loads just after the page instead of with it.
 
 ### Fixed
 

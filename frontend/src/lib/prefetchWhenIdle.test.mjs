@@ -3,6 +3,10 @@ import { readFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
 import { prefetchWhenIdle } from "./prefetchWhenIdle.ts";
 
+if (!("onLine" in globalThis.navigator)) {
+  Object.defineProperty(globalThis.navigator, "onLine", { configurable: true, get: () => true });
+}
+
 afterEach(() => {
   delete globalThis.window;
 });
@@ -62,12 +66,20 @@ test("a failed fetch is left for the first real use to report", async () => {
   assert.equal(unhandled, null);
 });
 
-test("the curator panel is loaded on demand and fetched ahead when idle", () => {
-  const provider = readFileSync(
-    new URL("../components/CuratorPanelProvider.tsx", import.meta.url),
-    "utf8",
-  );
-  assert.doesNotMatch(provider, /import CuratorPanel from/);
-  assert.match(provider, /lazyPage\(loadCuratorPanel\)/);
-  assert.match(provider, /prefetchWhenIdle\(loadCuratorPanel\)/);
+test("nothing is fetched while offline: some browsers never retry a failed module", (t) => {
+  const goIdle = fakeWindow({ idle: true });
+  t.mock.getter(globalThis.navigator, "onLine", () => false);
+  let loads = 0;
+  prefetchWhenIdle(async () => {
+    loads += 1;
+  });
+  goIdle();
+  assert.equal(loads, 0);
+});
+
+test("the curator panel opens at once; its reply formatter is fetched ahead when idle", () => {
+  const read = (name) => readFileSync(new URL(`../components/${name}`, import.meta.url), "utf8");
+  assert.doesNotMatch(read("CuratorPanel.tsx"), /import MessageText from/);
+  assert.match(read("CuratorPanelProvider.tsx"), /import CuratorPanel from/);
+  assert.match(read("CuratorPanelProvider.tsx"), /prefetchWhenIdle\(loadMessageText\)/);
 });

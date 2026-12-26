@@ -2,6 +2,8 @@
 export function prefetchWhenIdle(load: () => Promise<unknown>): () => void {
   if (typeof window === "undefined") return () => {};
   const run = () => {
+    // Some browsers remember a failed module and never fetch it again: leave it for its first use.
+    if (navigator.onLine === false) return;
     load().catch(() => {});
   };
   // Safari has no requestIdleCallback.
