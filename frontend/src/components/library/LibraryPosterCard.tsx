@@ -3,14 +3,24 @@ import TitleDetailLink from "../TitleDetailLink";
 import { libraryProgressFraction } from "../../lib/libraryBrowseNew";
 import { watchProgressState } from "../../lib/watchProgress.js";
 
-type Props = { item: any };
+type Props = {
+  item: any;
+  selectable?: boolean;
+  selected?: boolean;
+  onToggleSelect?: (item: any) => void;
+};
 
 /**
  * One Library grid cell: the shipped Poster (depth treatment, lift on hover and
  * focus), a check badge when watched, a progress bar when partly watched,
- * then title and year.
+ * then title and year. A checkbox sits on the poster when the wall is selectable.
  */
-export default function LibraryPosterCard({ item }: Props) {
+export default function LibraryPosterCard({
+  item,
+  selectable = false,
+  selected = false,
+  onToggleSelect,
+}: Props) {
   const state = watchProgressState(item);
   const fraction = state === "partial" ? libraryProgressFraction(item) : null;
   const linkItem = {
@@ -51,7 +61,17 @@ export default function LibraryPosterCard({ item }: Props) {
     </>
   );
   return (
-    <li className="lib-card" data-testid="library-card">
+    <li className={`lib-card${selected ? " is-selected" : ""}`} data-testid="library-card">
+      {selectable ? (
+        <label className="lib-card-select">
+          <input
+            type="checkbox"
+            checked={selected}
+            onChange={() => onToggleSelect?.(item)}
+          />
+          <span className="sr-only">Select {item.title || "title"}</span>
+        </label>
+      ) : null}
       <TitleDetailLink item={linkItem} className="lib-card-link">
         {body}
       </TitleDetailLink>

@@ -657,9 +657,11 @@ export async function mockCuratorApis(page: Page) {
         items: [
           {
             id: 1,
+            rating_key: "rk-alien",
             title: "Alien",
             year: 1979,
             media_type: "movie",
+            in_library: true,
             genres: ["Horror", "Sci-Fi"],
             view_count: 2,
             tmdb_id: 348,
