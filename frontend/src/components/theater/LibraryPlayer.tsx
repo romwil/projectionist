@@ -128,6 +128,13 @@ import {
   persistSavedAudioTrack,
 } from "../../lib/audioTracks";
 import type { AudioTrack } from "../../lib/audioTracks";
+import {
+  chosenSubtitleTracks,
+  SUBTITLE_CHOICE_FAILED,
+  SUBTITLE_SEARCH_FAILED,
+  SUBTITLE_SEARCH_IDLE,
+} from "../../lib/subtitleSearch";
+import type { SubtitleSearchState } from "../../lib/subtitleSearch";
 import SubtitleOverlay from "./SubtitleOverlay";
 import useSubtitleCues from "./useSubtitleCues.js";
 import { normalizePrerollPayload, shouldPlayMoviePreroll } from "../../lib/prerollClient.js";
@@ -138,7 +145,8 @@ import { useAuthGate } from "../UserMenu";
 import { useTrickplay } from "./useTrickplay";
 import ReportMediaIssueModal from "../ReportMediaIssueModal";
 import { normalizePlaybackPrefs } from "../../api/playbackPrefs";
-import type { PlaybackPrefs } from "../../api/types";
+import { chooseLibraryItemSubtitle, searchLibraryItemSubtitles } from "../../api/subtitleSearch";
+import type { PlaybackPrefs, SubtitleSearchResult } from "../../api/types";
 import { loadAuthSnapshot, peekAuthSnapshot } from "../../lib/authGate.js";
 import { isEditableShortcutTarget } from "../../lib/shortcutsKeymap";
 import { ROUTES } from "../../lib/backNav.js";
@@ -404,7 +412,9 @@ export default function LibraryPlayer({
   const [shiftHeld, setShiftHeld] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [subStyle, setSubStyle] = useState<SubtitleStyle>(() => loadSubtitleStyle(watchProfileId()));
-  const [findingMore, setFindingMore] = useState(false);
+  const [subSearch, setSubSearch] = useState<SubtitleSearchState>(SUBTITLE_SEARCH_IDLE);
+  /** A found file was chosen for this title, so the first track list no longer applies. */
+  const subChosenRef = useRef(false);
   const [markedWatched, setMarkedWatched] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [upNextDismissed, setUpNextDismissed] = useState(false);
@@ -715,12 +725,16 @@ export default function LibraryPlayer({
     setSubTracks([]);
     setBurnInTracks([]);
     setSubListNote("");
+    setSubSearch(SUBTITLE_SEARCH_IDLE);
     if (!subtitleKey) return undefined;
     let cancelled = false;
+    subChosenRef.current = false;
+    // A file someone chose while this list was loading stays chosen.
+    const superseded = () => cancelled || subChosenRef.current;
     (async () => {
       try {
         const listed = await getLibraryItemSubtitles(subtitleKey);
-        if (cancelled) return;
+        if (superseded()) return;
         const preferred = listed?.preferred_languages || ["en"];
         let downloaded = null;
         let downloadMessage = "";
@@ -732,19 +746,19 @@ export default function LibraryPlayer({
           setSubListNote("Finding subtitles…");
           try {
             const result = await downloadLibraryItemSubtitles(subtitleKey);
-            if (cancelled) return;
+            if (superseded()) return;
             downloadMessage = String(result?.message || "");
             downloaded = Array.isArray(result?.streams) ? result.streams : [];
             if (result?.ok && !downloaded.length) {
               const refreshed = await getLibraryItemSubtitles(subtitleKey);
-              if (cancelled) return;
+              if (superseded()) return;
               downloaded = refreshed?.streams ?? [];
             }
           } catch {
             downloadMessage = "Plex couldn’t find text captions for this title.";
           }
         }
-        if (cancelled) return;
+        if (superseded()) return;
         const resolved = resolvePlaySubtitleTracks({
           listedStreams: listed?.streams,
           downloadedStreams: downloaded,
@@ -772,7 +786,7 @@ export default function LibraryPlayer({
           setSubListNote("");
         }
       } catch {
-        if (!cancelled) setSubListNote("Couldn’t read subtitle tracks for this title.");
+        if (!superseded()) setSubListNote("Couldn’t read subtitle tracks for this title.");
       }
     })();
     return () => {
@@ -810,6 +824,10 @@ export default function LibraryPlayer({
       }
     }
   }
+
+  // Getting a chosen file takes a while: switch from where the film is by then.
+  const selectSubtitleRef = useRef(selectSubtitle);
+  selectSubtitleRef.current = selectSubtitle;
 
   useEffect(() => {
     const syncViewport = () => {
@@ -3543,28 +3561,56 @@ export default function LibraryPlayer({
   }
 
   async function findMoreSubtitles() {
-    if (!subtitleKey || findingMore) return;
-    setFindingMore(true);
+    const key = subtitleKey;
+    if (!key || subSearch.state === "loading" || subSearch.choosingId) return;
+    setSubSearch({ ...SUBTITLE_SEARCH_IDLE, state: "loading" });
+    let next: SubtitleSearchState;
     try {
-      const result: any = await downloadLibraryItemSubtitles(subtitleKey);
-      const listed: any = await getLibraryItemSubtitles(subtitleKey);
-      const resolved = resolvePlaySubtitleTracks({
-        listedStreams: listed?.streams,
-        downloadedStreams: Array.isArray(result?.streams) ? result.streams : null,
-        preferredLanguages: listed?.preferred_languages || ["en"],
-      });
-      setSubTracks(resolved.tracks);
-      setBurnInTracks(resolved.burnInTracks);
-      if (resolved.empty && !resolved.burnInTracks.length) {
-        setSubListNote(String(result?.message || "") || SUBTITLE_EMPTY_TRACKS);
-      } else {
-        setSubListNote(result?.ok === false ? String(result?.message || "") : "");
-      }
+      const found = await searchLibraryItemSubtitles(key);
+      next = {
+        ...SUBTITLE_SEARCH_IDLE,
+        state: found.ok ? "ready" : "error",
+        results: found.results || [],
+        message: found.message || (found.ok ? "" : SUBTITLE_SEARCH_FAILED),
+      };
     } catch {
-      setSubListNote("Couldn’t find more subtitles right now.");
-    } finally {
-      setFindingMore(false);
+      next = { ...SUBTITLE_SEARCH_IDLE, state: "error", message: SUBTITLE_SEARCH_FAILED };
     }
+    if (subtitleKeyRef.current === key) setSubSearch(next);
+  }
+
+  async function chooseFoundSubtitle(result: SubtitleSearchResult) {
+    const key = subtitleKey;
+    if (!key || subSearch.choosingId) return;
+    setSubSearch((prev) => ({ ...prev, choosingId: result.id, choiceNote: "", choiceFailed: false }));
+    let note = "";
+    let failed = false;
+    try {
+      const answer = await chooseLibraryItemSubtitle(key, result.id);
+      if (subtitleKeyRef.current !== key) return;
+      const { tracks, burnInTracks: burnIn, chosen } = chosenSubtitleTracks(answer, Date.now());
+      if (answer.ok && chosen) {
+        subChosenRef.current = true;
+        setSubTracks(tracks);
+        setBurnInTracks(burnIn);
+        setSubListNote("");
+        selectSubtitleRef.current(chosen);
+        setSubSearch((prev) => ({
+          ...prev,
+          choosingId: "",
+          chosenId: result.id,
+          chosenTrack: chosen.index,
+        }));
+        return;
+      }
+      failed = !answer.ok;
+      note = answer.message || SUBTITLE_CHOICE_FAILED;
+    } catch {
+      failed = true;
+      note = SUBTITLE_CHOICE_FAILED;
+    }
+    if (subtitleKeyRef.current !== key) return;
+    setSubSearch((prev) => ({ ...prev, choosingId: "", choiceNote: note, choiceFailed: failed }));
   }
 
   async function markWatchedNow() {
@@ -3749,7 +3795,8 @@ export default function LibraryPlayer({
       subStyle={subStyle}
       onSubStyle={(patch) => setSubStyle(persistSubtitleStyle(watchProfileId(), patch))}
       onFindMore={subtitleKey ? () => void findMoreSubtitles() : undefined}
-      findingMore={findingMore}
+      subSearch={subSearch}
+      onChooseFound={(result) => void chooseFoundSubtitle(result)}
       onSkipBy={skipBy}
       onTogglePlayback={togglePlayback}
       onBeginScrub={beginScrub as any}

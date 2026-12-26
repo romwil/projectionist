@@ -217,6 +217,10 @@ class LibraryItemSubtitlesDownloadPayload(BaseModel):
     confirm: bool = False
 
 
+class LibraryItemSubtitleChoicePayload(BaseModel):
+    result_id: str = Field(min_length=1, max_length=64)
+
+
 class SavedLibrarySharePayload(BaseModel):
     to_user_ids: List[str] = Field(min_length=1)
     message: Optional[str] = Field(default=None, max_length=280)
@@ -940,6 +944,56 @@ def library_item_subtitles_download_endpoint(
     )
 
 
+def _require_playable(rating_key: str, user: Any) -> None:
+    """The title exists and this member may play it (the same youth limit as pressing Play)."""
+    from projectionist.library.playback import PlaybackError, assert_youth_allowed, resolve_playable_item
+
+    try:
+        assert_youth_allowed(user, _settings(), resolve_playable_item(_db(), rating_key))
+    except PlaybackError as error:
+        raise HTTPException(status_code=error.status_code, detail=str(error)) from error
+
+
+@router.get("/api/library/items/{rating_key}/subtitles/search")
+def library_item_subtitles_search_endpoint(
+    rating_key: str,
+    request: Request,
+    user=Depends(get_current_user_dep),
+) -> Dict[str, Any]:
+    """List subtitle files to choose from. Downloads nothing.
+
+    Unlike ``/subtitles/download`` it searches even when the title already has a
+    track. ``results`` have ``id``, ``name``, ``source``, ``language``,
+    ``language_code``, ``hearing_impaired`` and ``hash_match``.
+    """
+    from projectionist.library import subtitle_search
+    from projectionist.web.rate_limit import enforce_rate_limit
+
+    enforce_rate_limit(request, bucket="subtitle_search", limit=30, window_seconds=60.0)
+    _require_playable(rating_key, user)
+    return subtitle_search.search_title_subtitles(_settings(), rating_key, db=_db())
+
+
+@router.post("/api/library/items/{rating_key}/subtitles/choose")
+def library_item_subtitles_choose_endpoint(
+    rating_key: str,
+    payload: LibraryItemSubtitleChoicePayload,
+    request: Request,
+    user=Depends(get_current_user_dep),
+) -> Dict[str, Any]:
+    """Get one result from ``/subtitles/search`` and save it for the household.
+
+    ``stream_id`` is the track to switch to, in ``streams``. It is empty with the
+    reason ``download_started`` while Plex is still getting the file.
+    """
+    from projectionist.library import subtitle_search
+    from projectionist.web.rate_limit import enforce_rate_limit
+
+    enforce_rate_limit(request, bucket="subtitle_choose", limit=20, window_seconds=60.0)
+    _require_playable(rating_key, user)
+    return subtitle_search.fetch_chosen_subtitle(_settings(), rating_key, payload.result_id, db=_db())
+
+
 def _embedded_subtitle_response(settings: Settings, rating_key: str, row: Dict[str, Any]) -> Optional[Response]:
     """The answer for a track inside the video file. None when we cannot read it from there."""
     index = row.get("file_index")
@@ -1002,7 +1056,8 @@ def library_item_subtitle_file_endpoint(
         return Response(
             content=cached.encode("utf-8"),
             media_type="text/vtt; charset=utf-8",
-            headers={"Cache-Control": "private, max-age=300"},
+            # Choosing another file replaces this one at the same address.
+            headers={"Cache-Control": "private, no-store"},
         )
     settings = _settings()
     listed = list_item_subtitles(settings, rating_key)
