@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 import re
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
+from projectionist.async_bridge import run_sync
 from projectionist.config_store import Settings, validate_llm_settings
 from projectionist.library.db import Database
 from projectionist.notifications.good_news import persona_from_db
@@ -405,7 +405,7 @@ def enrich_reel_with_curator_voice(
     chat_snippets = _safe_chat_snippets(db, user_id=user_id, year=year, is_youth=is_youth)
 
     try:
-        payload = asyncio.run(
+        payload = run_sync(
             _generate_voice_async(
                 db,
                 settings,
@@ -418,11 +418,6 @@ def enrich_reel_with_curator_voice(
                 chat_snippets=chat_snippets,
             )
         )
-    except RuntimeError as exc:
-        # Nested event loop (rare) — skip voice rather than crash generate.
-        logger.info("YIR curator voice skipped (event loop): %s", exc)
-        voice_meta["fallback_reason"] = "event_loop"
-        return reel
     except Exception:  # noqa: BLE001
         logger.exception("YIR curator voice failed for %s", user_id)
         voice_meta["fallback_reason"] = "llm_error"

@@ -104,6 +104,12 @@ def prepared_segment(directory: Path, name: str) -> Optional[tuple[Path, list[tu
         return None
 
 
+def prepared_peak_bps(directory: Path) -> int:
+    """The highest bitrate of any segment, or 0 for a run that isn't a prepared one."""
+    found = _read_note(directory)
+    return found[0].peak_bps(found[1]) if found is not None else 0
+
+
 class PreparedBackend:
     """The copy tier's quick way: every run is the whole film, ready at once."""
 
