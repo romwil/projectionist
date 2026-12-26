@@ -24,6 +24,7 @@ from projectionist.library.member_progress import mark_watched
 from projectionist.web.health_summary import build_health_summary
 from projectionist.web.rate_limit import clear_rate_limits
 from projectionist.web.session_tokens import clear_session_secret_cache
+from projectionist.watching import Watching
 
 
 class _FakePlex:
@@ -343,7 +344,7 @@ class ArrivalsHealthSummaryTests(unittest.TestCase):
             db=self.db,
             now=now,
             uptime_s=7200.0,
-            plex_counter=lambda _s: 0,
+            watching=lambda _s: Watching(plex=0),
             log_reader=lambda **_kw: {"lines": []},
         )
         arr = summary["arrivals"]
@@ -372,7 +373,7 @@ class ArrivalsHealthSummaryTests(unittest.TestCase):
             db=self.db,
             now=now,
             uptime_s=7200.0,
-            plex_counter=lambda _s: 0,
+            watching=lambda _s: Watching(plex=0),
             log_reader=lambda **_kw: {"lines": []},
         )
         self.assertEqual(summary["arrivals"]["status"], "warn")
@@ -385,7 +386,7 @@ class ArrivalsHealthSummaryTests(unittest.TestCase):
             db=self.db,
             now=now,
             uptime_s=300.0,
-            plex_counter=lambda _s: 0,
+            watching=lambda _s: Watching(plex=0),
             log_reader=lambda **_kw: {"lines": []},
         )
         self.assertEqual(fresh["arrivals"]["status"], "healthy")
@@ -399,7 +400,7 @@ class ArrivalsHealthSummaryTests(unittest.TestCase):
             db=self.db,
             now=now,
             uptime_s=7200.0,
-            plex_counter=lambda _s: None,
+            watching=lambda _s: Watching(plex=None),
             log_reader=lambda **_kw: {"lines": []},
         )
         self.assertEqual(summary["arrivals"]["status"], "idle")

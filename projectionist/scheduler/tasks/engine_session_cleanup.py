@@ -16,7 +16,7 @@ from typing import Any, Callable, Dict
 from projectionist.config_store import Settings
 from projectionist.engine.session import prune_engine_session_folders
 from projectionist.library.db import Database
-from projectionist.scheduler.engine import IdleScheduler, TaskDefinition
+from projectionist.scheduler.engine import RUNS_ANYTIME, IdleScheduler, TaskDefinition
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +48,7 @@ def register(scheduler: IdleScheduler) -> None:
         TaskDefinition(
             name=TASK_NAME,
             run_interval_seconds=INTERVAL_SECONDS,
+            playback=RUNS_ANYTIME,
             enabled=True,
             off_loop=True,
             run_fn=run,

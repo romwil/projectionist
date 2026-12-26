@@ -103,6 +103,9 @@ class EnrichmentMixin:
                 (seed, neighbor_id, score, surprise_score, 1 if explainable else 0, plot_link_json)
             )
 
+        if self._neighbors_unchanged(seed, rows):
+            return
+
         def _write() -> None:
             with self.connect() as conn:
                 cols = self._table_columns(conn, "item_neighbors")
@@ -128,6 +131,65 @@ class EnrichmentMixin:
                     )
 
         self.run_write(_write, label="set_neighbors")
+
+    def _neighbors_unchanged(
+        self,
+        seed: int,
+        rows: Sequence[Tuple[int, int, float, float, int, Optional[str]]],
+    ) -> bool:
+        """True when the stored neighbor set already matches ``rows``."""
+        with self.connect() as conn:
+            cols = self._table_columns(conn, "item_neighbors")
+            if "explainable" in cols:
+                current = conn.execute(
+                    """
+                    SELECT neighbor_id, score, surprise_score, explainable, plot_link_json
+                    FROM item_neighbors WHERE item_id = ?
+                    ORDER BY neighbor_id
+                    """,
+                    (seed,),
+                ).fetchall()
+                wanted = sorted(
+                    (
+                        int(row[1]),
+                        round(float(row[2]), 6),
+                        round(float(row[3]), 6),
+                        int(row[4]),
+                        row[5],
+                    )
+                    for row in rows
+                )
+                have = [
+                    (
+                        int(item["neighbor_id"]),
+                        round(float(item["score"] or 0), 6),
+                        round(float(item["surprise_score"] or 0), 6),
+                        int(item["explainable"] or 0),
+                        item["plot_link_json"],
+                    )
+                    for item in current
+                ]
+            else:
+                current = conn.execute(
+                    """
+                    SELECT neighbor_id, score, surprise_score
+                    FROM item_neighbors WHERE item_id = ?
+                    ORDER BY neighbor_id
+                    """,
+                    (seed,),
+                ).fetchall()
+                wanted = sorted(
+                    (int(row[1]), round(float(row[2]), 6), round(float(row[3]), 6)) for row in rows
+                )
+                have = [
+                    (
+                        int(item["neighbor_id"]),
+                        round(float(item["score"] or 0), 6),
+                        round(float(item["surprise_score"] or 0), 6),
+                    )
+                    for item in current
+                ]
+        return have == wanted
 
     def remove_neighbor_edge(self, item_id: int, neighbor_id: int) -> bool:
         """Delete one cached neighbor edge. Returns True if a row was removed."""

@@ -125,9 +125,10 @@ def build_item_token_map(
     per-id lookups when scoring many seeds.
     """
     wanted = {int(i) for i in item_ids} if item_ids is not None else None
-    rows = list(db.all_library_items())
     if wanted is not None:
-        rows = [r for r in rows if int(r["id"]) in wanted]
+        rows = list(db.get_library_items_by_ids(sorted(wanted)).values())
+    else:
+        rows = list(db.all_library_items())
     ids = [int(r["id"]) for r in rows]
     person_map = db.credit_person_ids_by_item(ids)
     out: Dict[int, Set[str]] = {}

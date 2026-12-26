@@ -140,6 +140,7 @@ import useSubtitleCues from "./useSubtitleCues.js";
 import { normalizePrerollPayload, shouldPlayMoviePreroll } from "../../lib/prerollClient.js";
 import TheaterPlayer from "./TheaterPlayer";
 import LibraryPlayerOsd, { type WatchOsdPanel } from "./LibraryPlayerOsd";
+import "../../styles-watch.css";
 import MediaInfoPanel from "./MediaInfoPanel";
 import { useAuthGate } from "../UserMenu";
 import { useTrickplay } from "./useTrickplay";

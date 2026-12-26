@@ -595,7 +595,7 @@ app = FastAPI(
     docs_url=_docs_url,
     redoc_url=_redoc_url,
 )
-app.add_middleware(GZipMiddleware, minimum_size=500)
+app.add_middleware(GZipMiddleware, minimum_size=500, compresslevel=5)
 app.add_middleware(MultiUserApiAuthMiddleware)
 
 
@@ -2493,10 +2493,7 @@ def _resolve_library_row_for_title(
     id_type: str = "tmdb",
 ):
     if id_type == "rating_key":
-        for item in db.all_library_items():
-            if str(item["rating_key"] or "") == str(item_id):
-                return item
-        return None
+        return db.library_item_by_rating_key(str(item_id))
     if media_type == "show" and id_type == "tvdb":
         return db.library_item_by_tvdb(int(item_id))
     return db.library_item_by_tmdb(int(item_id), media_type)

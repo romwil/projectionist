@@ -13,6 +13,14 @@ export function posterIsShown(art: string, loadedSrc: string): boolean {
   return Boolean(trimmed) && loadedSrc === trimmed;
 }
 
+/** Shelf posters ask for a smaller copy when the art route can resize. */
+export function posterSrcSet(art: string): string {
+  const trimmed = String(art || "").trim();
+  if (!trimmed.includes("/api/library/art/")) return "";
+  const join = trimmed.includes("?") ? "&" : "?";
+  return [185, 342, 500].map((width) => `${trimmed}${join}width=${width} ${width}w`).join(", ");
+}
+
 /** Record a successful load against the art prop. */
 export function loadedPosterMark(art: string): string {
   return String(art || "").trim();

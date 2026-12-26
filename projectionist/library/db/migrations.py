@@ -854,6 +854,17 @@ def _playback_sessions(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) ->
     )
 
 
+def _chat_messages_session_created(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Chat threads load by session and time."""
+    del db
+    conn.execute(
+        """
+        CREATE INDEX IF NOT EXISTS idx_chat_messages_session_created
+        ON chat_messages (session_id, created_at)
+        """
+    )
+
+
 def _notification_new_episode_kind(
     db: "SchemaMigrationsMixin", conn: sqlite3.Connection
 ) -> None:
@@ -1269,6 +1280,7 @@ def _build_migrations() -> List[Migration]:
         (95, "live_airing_layout", _live_airing_layout),
         (96, "live_tunes", _live_tunes),
         (97, "playback_sessions", _playback_sessions),
+        (98, "chat_messages_session_created", _chat_messages_session_created),
     ]
 
 

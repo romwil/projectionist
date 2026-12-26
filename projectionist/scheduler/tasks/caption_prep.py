@@ -14,7 +14,7 @@ from typing import Any, Callable, Dict
 from projectionist.config_store import Settings
 from projectionist.engine.caption_prep import TASK_NAME, drain_caption_queue
 from projectionist.library.db import Database
-from projectionist.scheduler.engine import IdleScheduler, TaskDefinition
+from projectionist.scheduler.engine import ONLY_WHEN_QUIET, IdleScheduler, TaskDefinition
 
 logger = logging.getLogger(__name__)
 
@@ -31,10 +31,9 @@ async def run(
     if os.environ.get("PYTEST_CURRENT_TEST"):
         # Page-view tests must not open Plex or ffmpeg from this task.
         return {"status": "skipped", "processed": 0, "has_more": False, "batch_size": BATCH_SIZE}
-    from projectionist.engine.media_slot import is_play_active
-    from projectionist.library.playback import active_library_sessions
+    from projectionist.watching import anyone_watching
 
-    if is_play_active() or active_library_sessions():
+    if anyone_watching(settings):
         return {"status": "deferred", "processed": 0, "has_more": True, "batch_size": BATCH_SIZE}
     from projectionist.logging_config import resolve_data_dir
 
@@ -45,7 +44,16 @@ async def run(
     def locate(rating_key: str):
         from projectionist.engine.routes import describe_title
 
-        return describe_title(settings, db, data_dir, rating_key, background=True)
+        from projectionist.engine.probe import BACKGROUND_PROBE_TIMEOUT_S
+
+        return describe_title(
+            settings,
+            db,
+            data_dir,
+            rating_key,
+            background=True,
+            timeout=BACKGROUND_PROBE_TIMEOUT_S,
+        )
 
     if should_stop():
         return {"status": "interrupted", "processed": 0, "has_more": True, "batch_size": BATCH_SIZE}
@@ -69,6 +77,7 @@ def register(scheduler: IdleScheduler) -> None:
         TaskDefinition(
             name=TASK_NAME,
             run_interval_seconds=INTERVAL_SECONDS,
+            playback=ONLY_WHEN_QUIET,
             enabled=True,
             timeout_seconds=TIMEOUT_SECONDS,
             run_fn=run,

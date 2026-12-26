@@ -38,7 +38,7 @@ from projectionist.library.episode_investigate.capabilities import (
 )
 from projectionist.library.subtitle_cache import ensure_household_subtitle, household_language
 from projectionist.scheduler.autotune import resolve_batch_size
-from projectionist.scheduler.engine import IdleScheduler, TaskDefinition
+from projectionist.scheduler.engine import ONLY_WHEN_QUIET, IdleScheduler, TaskDefinition
 from projectionist.scheduler.run_log import emit_task_event
 
 logger = logging.getLogger(__name__)
@@ -419,6 +419,7 @@ def register(scheduler: IdleScheduler) -> None:
         TaskDefinition(
             name=TASK_NAME,
             run_interval_seconds=INTERVAL_SECONDS,
+            playback=ONLY_WHEN_QUIET,
             enabled=True,
             run_fn=run,
             off_loop=True,

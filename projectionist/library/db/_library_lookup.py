@@ -629,19 +629,25 @@ class LibraryLookupMixin:
             return int(row["id"]) if row else 0
 
     def upsert_library_episodes(self, episodes: Sequence[Mapping[str, Any]]) -> int:
-        """Upsert many episode rows in a single transaction (one commit)."""
+        """Upsert episode rows in short transactions so one show cannot hold the writer."""
         if not episodes:
             return 0
+        written = 0
+        batch_size = 40
+        rows = list(episodes)
+        for start in range(0, len(rows), batch_size):
+            chunk = rows[start : start + batch_size]
 
-        def _write() -> int:
-            with self.connect() as conn:
-                conn.executemany(
-                    self._UPSERT_LIBRARY_EPISODE_SQL,
-                    [self._library_episode_params(episode) for episode in episodes],
-                )
-            return len(episodes)
+            def _write(chunk: Sequence[Mapping[str, Any]] = chunk) -> int:
+                with self.connect() as conn:
+                    conn.executemany(
+                        self._UPSERT_LIBRARY_EPISODE_SQL,
+                        [self._library_episode_params(episode) for episode in chunk],
+                    )
+                return len(chunk)
 
-        return self.run_write(_write, label="upsert_library_episodes")
+            written += self.run_write(_write, label="upsert_library_episodes")
+        return written
 
     def replace_library_episodes_for_show(
         self,

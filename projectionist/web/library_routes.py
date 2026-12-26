@@ -1263,6 +1263,7 @@ async def library_cached_art(
     item_id: str,
     id_type: str = "rating_key",
     kind: str = "poster",
+    width: int = 0,
     user=Depends(get_current_user_dep),
 ) -> Response:
     """Serve one cached poster or backdrop. The upstream URL stays on the server."""
@@ -1284,6 +1285,7 @@ async def library_cached_art(
             kind=kind,
             user=user,
             data_dir=data_dir(),
+            width=width,
         )
     except ArtNotFound:
         raise HTTPException(status_code=404, detail="Art not found") from None

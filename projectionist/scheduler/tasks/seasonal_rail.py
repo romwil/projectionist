@@ -9,7 +9,7 @@ from projectionist.config_store import Settings
 from projectionist.library.db import Database
 from projectionist.library.feeds import build_seasonal_rail_snapshot
 from projectionist.live_channels.holiday_channel import sync_holiday_live_channels_async
-from projectionist.scheduler.engine import IdleScheduler, TaskDefinition
+from projectionist.scheduler.engine import RUNS_ANYTIME, IdleScheduler, TaskDefinition
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +49,7 @@ def register(scheduler: IdleScheduler) -> None:
         TaskDefinition(
             name="seasonal_rail",
             run_interval_seconds=INTERVAL_SECONDS,
+            playback=RUNS_ANYTIME,
             enabled=True,
             off_loop=True,
             run_fn=run,

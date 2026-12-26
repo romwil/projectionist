@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { cachedPosterMark, loadedPosterMark, posterIsShown } from "../lib/posterShown";
+import { cachedPosterMark, loadedPosterMark, posterIsShown, posterSrcSet } from "../lib/posterShown";
 
 type PosterProps = {
   src?: string | null;
@@ -77,6 +77,8 @@ export default function Poster({
           ref={imgRef}
           key={art}
           src={art}
+          srcSet={posterSrcSet(art) || undefined}
+          sizes="(max-width: 600px) 33vw, 185px"
           alt=""
           aria-hidden="true"
           className={`poster-art${shown ? " is-shown" : ""}`}

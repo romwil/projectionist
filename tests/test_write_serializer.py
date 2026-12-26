@@ -57,6 +57,8 @@ class WriteSerializerTests(unittest.TestCase):
         self.assertIn("queue_depth", before)
         self.assertIn("last_wait_s", before)
         self.assertIn("max_wait_s", before)
+        self.assertIn("max_hold_s", before)
+        self.assertIn("last_hold_s", before)
         self.assertIn("jobs_done", before)
 
         def _write() -> None:

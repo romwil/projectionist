@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from projectionist._version import __version__
+from projectionist.watching import Watching, who_is_watching
 
 logger = logging.getLogger(__name__)
 
@@ -31,30 +32,9 @@ def _server_card(uptime_s: float, problems: List[Dict[str, Any]]) -> Dict[str, A
     }
 
 
-def _plex_session_count(settings: Any) -> Optional[int]:
-    plex_url = str(getattr(settings, "plex_url", "") or "").strip()
-    token = getattr(settings, "plex_token", "")
-    if not plex_url or not token:
-        return None
-    from projectionist.circuit_breaker import is_host_circuit_open
-    from projectionist.connectors.plex import PlexClient
-
-    if is_host_circuit_open(plex_url):
-        return None
-    try:
-        return len(PlexClient(plex_url, token, timeout=5).active_sessions())
-    except Exception:  # noqa: BLE001
-        logger.debug("health summary: Plex sessions unavailable", exc_info=True)
-        return None
-
-
-def _playing_card(settings: Any, *, now: float, plex_counter: Callable[[Any], Optional[int]]) -> Dict[str, Any]:
-    from projectionist.engine.session import active_engine_sessions
-
-    engine = len(active_engine_sessions(now=now))
-    plex = plex_counter(settings)
-    total = engine + (plex or 0)
-    return {"total": total, "engine": engine, "plex": plex}
+def _playing_card(watching: Watching) -> Dict[str, Any]:
+    here = watching.here + watching.antenna
+    return {"total": here + (watching.plex or 0), "engine": here, "plex": watching.plex if watching.plex_set_up else None}
 
 
 def _disk_paths(settings: Any, data_dir: Optional[Path]) -> List[str]:
@@ -319,7 +299,7 @@ def build_health_summary(
     db: Optional[Any] = None,
     now: Optional[float] = None,
     uptime_s: Optional[float] = None,
-    plex_counter: Callable[[Any], Optional[int]] = _plex_session_count,
+    watching: Callable[[Any], Watching] = who_is_watching,
     log_reader: Optional[Callable[..., Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     now = time.time() if now is None else float(now)
@@ -331,7 +311,7 @@ def build_health_summary(
     problems = recent_problems(now=now, reader=log_reader)
     return {
         "server": _server_card(resolved_uptime, problems),
-        "playing": _playing_card(settings, now=now, plex_counter=plex_counter),
+        "playing": _playing_card(watching(settings)),
         "disk": _disk_card(settings, data_dir),
         "backup": _backup_card(data_dir),
         "arrivals": _arrivals_summary(

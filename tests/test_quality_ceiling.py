@@ -198,6 +198,7 @@ class QualityCeilingTests(unittest.TestCase):
                 now=_when(2),
                 runner=runner,
                 asset_for=lambda key: _asset(key, "hevc", 3840, 2160, source),
+                watching=lambda: False,
             )
             self.assertEqual(len(calls), 1)
             self.assertEqual(result["rating_key"], "wide")

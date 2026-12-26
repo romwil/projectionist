@@ -356,6 +356,24 @@ class ProbeCacheTests(unittest.TestCase):
             probe_file(str(media), cache_dir=cache, runner=runner, ffprobe="ffprobe")
             self.assertEqual(calls["n"], 2)
 
+    def test_a_short_timeout_is_passed_to_ffprobe(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            media = Path(tmp) / "film.mkv"
+            media.write_bytes(b"mkv")
+            cache = Path(tmp) / "cache"
+            seen: dict[str, object] = {}
+
+            def runner(cmd, **kwargs):
+                seen.update(kwargs)
+                completed = MagicMock()
+                completed.returncode = 0
+                completed.stdout = json.dumps(_PROBE)
+                completed.stderr = ""
+                return completed
+
+            probe_file(str(media), cache_dir=cache, runner=runner, ffprobe="ffprobe", timeout=8)
+            self.assertEqual(seen.get("timeout"), 8)
+
 
 class PublicMediaTests(unittest.TestCase):
     def test_public_payload_omits_file_paths_and_keeps_identity(self) -> None:

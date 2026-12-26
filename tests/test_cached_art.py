@@ -516,5 +516,51 @@ class SharedArtSerializerTests(unittest.TestCase):
         self.assertNotIn("LEAKED", json.dumps(live))
 
 
+class ArtWidthTests(unittest.TestCase):
+    def test_a_wide_poster_is_served_smaller_when_asked(self) -> None:
+        from io import BytesIO
+
+        from PIL import Image
+
+        from projectionist.library.cached_art import clamp_art_width, resize_art
+
+        image = Image.new("RGB", (400, 600), (20, 20, 20))
+        raw = BytesIO()
+        image.save(raw, format="JPEG")
+        body, content_type = resize_art(raw.getvalue(), "image/jpeg", 185)
+        self.assertEqual(content_type, "image/jpeg")
+        smaller = Image.open(BytesIO(body))
+        self.assertEqual(smaller.size, (185, 278))
+        self.assertEqual(clamp_art_width(200), 342)
+        self.assertEqual(clamp_art_width(0), 0)
+
+    def test_a_title_without_art_is_asked_for_once_across_widths(self) -> None:
+        row = {"title": "Placeholder", "poster_url": "/library/metadata/6/thumb/1"}
+        asked = []
+
+        async def fetch(plan, _settings):
+            asked.append(plan.url)
+            raise ArtUnavailable("none")
+
+        async def _run() -> None:
+            with (
+                tempfile.TemporaryDirectory() as tmp,
+                patch("projectionist.library.cached_art.resolve_art_row", return_value=row),
+                patch("projectionist.library.cached_art.fetch_art", side_effect=fetch),
+                patch("projectionist.youth.apply.title_allowed_for_user", return_value=True),
+            ):
+                for width in (185, 185, 342, 0):
+                    with self.assertRaises(ArtNotFound):
+                        await load_cached_art(
+                            object(), _settings(), media_type="movie", item_id="6", id_type="tmdb",
+                            kind="poster", user=None, data_dir=tmp, width=width,
+                        )
+
+        reset_poster_caches_for_tests()
+        self.addCleanup(reset_poster_caches_for_tests)
+        asyncio.run(_run())
+        self.assertEqual(len(asked), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

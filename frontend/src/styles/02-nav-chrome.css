@@ -1474,3 +1474,16 @@ button.watchlist-chip {
   align-items: center;
   gap: 0.5rem;
 }
+
+/* Text for screen readers only. Every page uses it, so it stays in the first load. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
