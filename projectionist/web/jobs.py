@@ -22,6 +22,7 @@ from projectionist.library.sync import sync_library
 from projectionist.logging_config import configure_logging
 from projectionist.web.job_progress import format_job_progress, friendly_job_error
 from projectionist.web.sync_schedule import should_run_scheduled_library_sync
+from projectionist.watching import hold_heavy_work
 
 logger = logging.getLogger(__name__)
 
@@ -494,14 +495,14 @@ class SyncScheduler:
 
     def _should_defer(self, busy: bool) -> bool:
         """Wait while someone is here, but a due sync never waits past the limit."""
-        from projectionist.scheduler.engine import MAX_BUSY_DEFER_SECONDS
+        from projectionist.scheduler.engine import MAX_WAIT_SECONDS
 
         if not busy:
             return False
         now = time.time()
         if self._deferred_since is None:
             self._deferred_since = now
-        return now - self._deferred_since < MAX_BUSY_DEFER_SECONDS
+        return now - self._deferred_since < MAX_WAIT_SECONDS
 
     def _loop(self) -> None:
         # Defer first tick so HTTP can come up before any optional Plex sync.
@@ -528,8 +529,8 @@ class SyncScheduler:
                     )
                     running = any(j.status in ("queued", "running") for j in get_job_manager().list_jobs())
                     if should_run and not running:
-                        if self._should_defer(_household_is_busy()):
-                            logger.info("Library sync deferred: someone is watching or browsing")
+                        if self._should_defer(hold_heavy_work(settings, wait=True)):
+                            logger.info("Library sync deferred: someone is watching")
                         else:
                             self._deferred_since = None
                             logger.info(
@@ -541,25 +542,6 @@ class SyncScheduler:
             except Exception as error:  # noqa: BLE001
                 logger.exception("Sync scheduler loop error: %s", error)
             self._stop.wait(timeout=SCHEDULER_POLL_SECONDS)
-
-
-def _household_is_busy() -> bool:
-    """True when chat, playback, Live, or browsing happened inside the idle window."""
-    try:
-        import projectionist.web.app as app_mod
-
-        scheduler = app_mod._idle_scheduler()
-        if scheduler is not None and not scheduler.is_idle():
-            return True
-    except Exception:  # noqa: BLE001 — a missed idle check must not block the poll
-        pass
-    try:
-        from projectionist.engine.media_slot import is_play_active
-        from projectionist.library.playback import active_library_sessions
-
-        return bool(is_play_active() or active_library_sessions())
-    except Exception:  # noqa: BLE001
-        return False
 
 
 _scheduler: Optional[SyncScheduler] = None

@@ -1138,6 +1138,11 @@ def get_service() -> NativePlayService:
         return _SERVICE
 
 
+def open_native_sessions() -> list[PlaybackSession]:
+    """Sessions not stopped yet. Never starts the service just to answer."""
+    return _SERVICE.store.active() if _SERVICE is not None else []
+
+
 def set_service(service: Optional[NativePlayService]) -> None:
     """Tests and fixtures install their own service (fake backends)."""
     global _SERVICE

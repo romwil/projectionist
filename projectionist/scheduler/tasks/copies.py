@@ -14,7 +14,7 @@ from typing import Any, Callable, Dict
 
 from projectionist.config_store import Settings
 from projectionist.library.db import Database
-from projectionist.scheduler.engine import IdleScheduler, TaskDefinition
+from projectionist.scheduler.engine import ONLY_WHEN_QUIET, IdleScheduler, TaskDefinition
 
 TASK_NAME = "ahead_of_time_copies"
 INTERVAL_SECONDS = 15 * 60
@@ -62,6 +62,7 @@ async def run(db: Database, settings: Settings, should_stop: Callable[[], bool])
             return "complete"
         return "failed"
 
+    from projectionist.watching import anyone_watching
     from projectionist.web.playback_prefs import preferred_audio_languages
 
     result = run_copy_pass(
@@ -73,6 +74,7 @@ async def run(db: Database, settings: Settings, should_stop: Callable[[], bool])
         asset_for=asset_for,
         failures=_FAILURES,
         languages=preferred_audio_languages(db),
+        watching=lambda: anyone_watching(settings),
     )
     worked = bool(result.get("rating_key"))
     return {
@@ -88,6 +90,7 @@ def register(scheduler: IdleScheduler) -> None:
         TaskDefinition(
             name=TASK_NAME,
             run_interval_seconds=INTERVAL_SECONDS,
+            playback=ONLY_WHEN_QUIET,
             enabled=True,
             timeout_seconds=TIMEOUT_SECONDS,
             run_fn=run,

@@ -4,7 +4,9 @@
 
 ### Changed
 
-- **The server stays quick while people watch and browse.** Heavy background work, such as the library sync and overnight upkeep, now waits while someone is playing or browsing, for up to six hours. New episodes, their notifications and owner alerts don't wait.
+- **Background work makes way for playback, not for browsing.** Long jobs such as scrubber thumbnails and caption preparation run only when nobody is watching. The library sync, the backup and other upkeep wait up to 12 hours. New episodes, watch history, guides, owner alerts and other short jobs never wait.
+- **A film in any Plex app now counts as someone watching**, and so do every Projectionist play and antenna channel. A film paused for ten minutes no longer does. Admin → Health counts the same way.
+- **A background job stopped by a film goes on about five minutes after it ends**, not at its next turn.
 - **A new play updates only the title it belongs to**, instead of rebuilding that person's whole history.
 - **A library sync skips the TMDB lookup for titles that haven't changed.** Shows that may still get episodes are always looked up, and every other title about once a week.
 - **Posters arrive at the size the page shows.** The library artwork address takes an optional `width`.

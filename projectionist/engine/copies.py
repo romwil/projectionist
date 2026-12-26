@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
 
 from projectionist.engine import beside_copies
-from projectionist.engine.media_slot import is_play_active, media_command
+from projectionist.engine.media_slot import media_command
 from projectionist.engine.source import MediaAsset
 
 logger = logging.getLogger(__name__)
@@ -75,6 +75,7 @@ def run_copy_pass(
     asset_for: AssetFn,
     failures: Optional[dict[str, int]] = None,
     languages: Iterable[str] = (),
+    watching: Callable[[], bool],
 ) -> dict[str, Any]:
     """Encode at most one title. Outside the window, do not call ``runner``.
 
@@ -83,7 +84,7 @@ def run_copy_pass(
     """
     if not in_copy_window(now):
         return _outcome("asleep")
-    if is_play_active():
+    if watching():
         return _outcome("waiting")
     misses = failures if failures is not None else {}
     budget = max(0, int(budget_bytes or 0))
@@ -135,7 +136,7 @@ def run_copy_pass(
             return _outcome("budget")
         if result == "in_use":
             continue
-        if result == "failed" and not is_play_active():
+        if result == "failed" and not watching():
             misses[key] = misses.get(key, 0) + 1
         return _outcome("ready" if result in {"made", "ready"} else "failed", key)
     return _outcome("idle")

@@ -29,26 +29,12 @@ class RequestTimingMiddleware:
         if group is None:
             await self.app(scope, receive, send)
             return
-        if group != "probe":
-            _note_household_activity()
         started = time.perf_counter()
         try:
             await self.app(scope, receive, send)
         finally:
             runtime_metrics.RESERVOIR.record(group, (time.perf_counter() - started) * 1000.0)
             runtime_metrics.maybe_log_runtime(self.db_factory)
-
-
-def _note_household_activity() -> None:
-    """Playback, Live, browse, and chat all mean someone is here."""
-    try:
-        import projectionist.web.app as app_mod
-
-        scheduler = app_mod._idle_scheduler()
-        if scheduler is not None:
-            scheduler.record_presence()
-    except Exception:  # noqa: BLE001 — a missed idle bump must not fail the request
-        return
 
 
 def register_runtime_routes(app) -> None:

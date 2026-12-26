@@ -24,6 +24,7 @@ from unittest.mock import MagicMock, patch
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from projectionist.connectors.plex import PlexActiveSession
 from projectionist.config_store import EngineSettings, Settings, load_merged_settings, save_settings
 from projectionist.engine import media_slot
 from projectionist.engine.routes import register_engine_routes
@@ -40,7 +41,6 @@ from projectionist.engine.trickplay import (
     SPRITE_INTERVAL_MS,
     SPRITE_ROWS,
     SPRITE_TILE_WIDTH,
-    anyone_watching_or_transcoding,
     build_bif,
     drain_trickplay_queue,
     enqueue_trickplay_titles,
@@ -66,6 +66,7 @@ from projectionist.scheduler.engine import IdleScheduler
 from projectionist.scheduler.tasks import trickplay_thumbs as trickplay_task
 from projectionist.web.auth import get_current_user_dep
 from projectionist.web.knowledge_ops_routes import register_knowledge_ops_routes
+from projectionist.watching import anyone_watching
 
 
 def _minimal_jpeg(width: int = 240, height: int = 135) -> bytes:
@@ -252,10 +253,10 @@ class TestWatchingGuardAndScheduler(unittest.TestCase):
 
     def test_guard_blocks_when_media_slot_play_active(self) -> None:
         settings = Settings()
-        self.assertFalse(anyone_watching_or_transcoding(settings))
+        self.assertFalse(anyone_watching(settings))
         media_slot._PLAY.set()
         try:
-            self.assertTrue(anyone_watching_or_transcoding(settings))
+            self.assertTrue(anyone_watching(settings))
         finally:
             media_slot._PLAY.clear()
 
@@ -279,7 +280,7 @@ class TestWatchingGuardAndScheduler(unittest.TestCase):
         with ENGINE_SESSIONS_LOCK:
             ENGINE_SESSIONS["eng-1"] = session
         try:
-            self.assertTrue(anyone_watching_or_transcoding(settings))
+            self.assertTrue(anyone_watching(settings))
         finally:
             reset_engine_sessions()
 
@@ -298,19 +299,19 @@ class TestWatchingGuardAndScheduler(unittest.TestCase):
         with LIB_SESSIONS_LOCK:
             LIB_SESSIONS["lib-1"] = lib_session
         try:
-            self.assertTrue(anyone_watching_or_transcoding(settings))
+            self.assertTrue(anyone_watching(settings))
         finally:
             with LIB_SESSIONS_LOCK:
                 LIB_SESSIONS.pop("lib-1", None)
 
     def test_guard_blocks_when_plex_reports_active_viewer_or_error(self) -> None:
         settings = Settings(plex_url="http://example.invalid:32400", plex_token="tok-placeholder")
-        with patch("projectionist.connectors.plex.PlexClient.active_sessions", return_value=[{"state": "playing"}]):
-            self.assertTrue(anyone_watching_or_transcoding(settings))
+        with patch("projectionist.connectors.plex.PlexClient.active_sessions", return_value=[PlexActiveSession("1", "100001", "movie", state="playing")]):
+            self.assertTrue(anyone_watching(settings))
         with patch("projectionist.connectors.plex.PlexClient.active_sessions", side_effect=RuntimeError("boom")):
-            self.assertTrue(anyone_watching_or_transcoding(settings))
+            self.assertTrue(anyone_watching(settings))
         with patch("projectionist.connectors.plex.PlexClient.active_sessions", return_value=[]):
-            self.assertFalse(anyone_watching_or_transcoding(settings))
+            self.assertFalse(anyone_watching(settings))
 
     def test_drain_skips_when_disabled_or_watching(self) -> None:
         enqueue_trickplay_titles(["rk-10"], data_dir=self.data_dir, reason="test")
