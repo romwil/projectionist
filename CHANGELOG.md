@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [1.59.13] — 2026-12-26
+
+Films prepared in advance start almost at once, you can pick the subtitles yourself, and Year in Review reaches every adult's Inbox.
+
 ### Highlights
 
 - **Your year is waiting in your Inbox.** Year in Review now reaches every adult in the household without signing up. Email stays your choice.
