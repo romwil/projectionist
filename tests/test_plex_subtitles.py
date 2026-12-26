@@ -304,6 +304,11 @@ class SubtitleServiceTests(unittest.TestCase):
         download.assert_called()
         self.assertTrue(any(row.get("renderable") for row in result["streams"]))
 
+    def test_reading_a_saved_subtitle_again_changes_nothing(self) -> None:
+        once = srt_to_vtt("1\n00:00:01,000 --> 00:00:02,000\nTom & <i>Jerry</i> <script>x</script>\n")
+        self.assertIn("Tom &amp; <i>Jerry</i> &lt;script&gt;x&lt;/script&gt;", once)
+        self.assertEqual(srt_to_vtt(once), once)
+
     def test_srt_to_vtt(self) -> None:
         srt = "1\n00:00:01,000 --> 00:00:02,000\nHello\n"
         vtt = srt_to_vtt(srt)

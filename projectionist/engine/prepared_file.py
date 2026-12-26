@@ -345,6 +345,16 @@ class PreparedIndex:
             out += _box(b"moov", moov)
         return with_playable_opus(out)
 
+    def peak_bps(self, audio: int) -> int:
+        """The highest bitrate of any segment, with language number ``audio``."""
+        keep = (VIDEO_TRACK, VIDEO_TRACK + 1 + int(audio))
+        rates = [
+            int(sum(parts.get(track, (0, 0))[1] for track in keep) * 8 / seconds)
+            for parts, seconds in zip(self.parts, self.seconds)
+            if seconds > 0
+        ]
+        return max(rates, default=0)
+
     def pieces(self, name: str, audio: int) -> list[tuple[int, int]]:
         """``(offset, length)`` of what segment ``name`` is made of. KeyError when there is none."""
         stem = str(name or "")
