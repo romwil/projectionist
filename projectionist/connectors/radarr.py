@@ -278,7 +278,7 @@ class RadarrClient:
         """
         params = (
             f"deleteFiles={'true' if delete_files else 'false'}"
-            f"&addExclusion={'true' if add_exclusion else 'false'}"
+            f"&addImportExclusion={'true' if add_exclusion else 'false'}"
         )
         request_json(
             f"{self.base_url}/api/v3/movie/{movie_id}?{params}",
