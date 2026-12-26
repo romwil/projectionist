@@ -750,6 +750,12 @@ html[data-theme="lights-up"] .library-watch,
   font-size: 20px;
 }
 
+/* A release name can have a part longer than the row. */
+.pl-row-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .pl-row-source {
   display: flex;
   flex-direction: column;
@@ -797,7 +803,7 @@ html[data-theme="lights-up"] .library-watch,
   font-size: 20px;
 }
 
-.pl-find:disabled {
+.pl-find[aria-disabled="true"] {
   color: var(--muted);
   cursor: progress;
 }

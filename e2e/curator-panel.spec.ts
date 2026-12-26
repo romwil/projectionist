@@ -136,6 +136,62 @@ test.describe("Ask the curator side panel", () => {
     await expect(dialog).toBeHidden();
   });
 
+  for (const outcome of ["arrives late", "fails"] as const) {
+    test(`works while the reply formatter ${outcome}`, async ({ page }) => {
+      let pageLoads = 0;
+      page.on("load", () => (pageLoads += 1));
+      let deliver = () => {};
+      const delivered = new Promise<void>((resolve) => (deliver = resolve));
+      await page.route("**/assets/MessageText-*.js", async (route) => {
+        if (outcome === "fails") return route.abort();
+        await delivered;
+        return route.continue();
+      });
+      await page.setViewportSize(DESKTOP);
+      await setupSignedIn(page);
+      await page.route("**/api/chat/stream", (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: "text/event-stream",
+          body: sseBody([
+            {
+              event: "done",
+              data: {
+                session_id: "shared-thread",
+                message_id: "asst-1",
+                blocks: [{ type: "text", content: "Try **Lighter Comedy** tonight." }],
+              },
+            },
+          ]),
+        }),
+      );
+      await page.goto("/explore");
+
+      // The dialog and its keys are there at once.
+      const dialog = page.getByTestId("curator-panel");
+      await page.getByTestId("topbar-ask-link").click();
+      await expect(dialog.getByRole("textbox")).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+
+      // A reply can be read before it is formatted.
+      await page.getByTestId("topbar-ask-link").click();
+      await dialog.getByRole("textbox").fill("Something light?");
+      await page.keyboard.press("Enter");
+      const reply = dialog.getByTestId("curator-panel-msg-assistant").last();
+      await expect(reply).toContainText("Lighter Comedy");
+      await expect(reply.locator("strong")).toHaveCount(0);
+
+      if (outcome === "arrives late") {
+        deliver();
+        await expect(reply.locator("strong")).toHaveText("Lighter Comedy");
+      }
+      await expect(dialog).toBeVisible();
+      // A missing formatter is no reason to reload the page under someone.
+      expect(pageLoads).toBe(1);
+    });
+  }
+
   test("title context chip, POST context payload, response + inline card, and full-chat handoff", async ({
     page,
   }) => {

@@ -59,7 +59,7 @@ test("drawer paints the card preview while loading and prefetches its chunk", ()
   assert.match(drawer, /title-detail-drawer-preview/);
   const provider = readFileSync(join(srcDir, "components", "TitleDetailOverlayProvider.tsx"), "utf8");
   assert.match(provider, /titleDetailPreviewFromItem/);
-  assert.match(provider, /prefetchTitleDetailDrawer/);
+  assert.match(provider, /prefetchWhenIdle\(loadTitleDetailDrawer\)/);
 });
 
 test("title detail hook paints from the session cache and deletes clear it", () => {

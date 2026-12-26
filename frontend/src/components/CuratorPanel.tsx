@@ -21,7 +21,7 @@ import {
 import { libraryWatchPath } from "../lib/theaterPlayer";
 import { titleRefsFromBlocks } from "../lib/titleDigIn.js";
 import { titleDetailPath } from "../lib/titleLinks.js";
-import MessageText from "./MessageText";
+import CuratorReplyText, { useMessageText } from "./CuratorReplyText";
 import TitleDetailLink from "./TitleDetailLink";
 import CuratorReplyActions from "./CuratorReplyActions";
 import CuratorPendingActions from "./CuratorPendingActions";
@@ -45,6 +45,7 @@ export default function CuratorPanel() {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const [draft, setDraft] = useState("");
+  const formatter = useMessageText();
 
   const {
     identity,
@@ -87,7 +88,7 @@ export default function CuratorPanel() {
     if (el) {
       el.scrollTop = el.scrollHeight;
     }
-  }, [messages, streamingText, sending]);
+  }, [messages, streamingText, sending, formatter]);
 
   // Esc to close + focus trap within the dialog.
   useEffect(() => {
@@ -260,9 +261,9 @@ export default function CuratorPanel() {
             return (
               <div key={key} className="cp-them" data-testid="curator-panel-msg-assistant">
                 {text ? (
-                  <MessageText
+                  <CuratorReplyText
+                    formatter={formatter}
                     content={text}
-                    markdown
                     className="cp-them-text cf-msg-md"
                     titleRefs={titleRefsFromBlocks(msg.blocks)}
                   />
@@ -425,7 +426,11 @@ export default function CuratorPanel() {
           {sending ? (
             streamingText ? (
               <div className="cp-them" data-testid="curator-panel-streaming">
-                <MessageText content={streamingText} markdown className="cp-them-text cf-msg-md" />
+                <CuratorReplyText
+                  formatter={formatter}
+                  content={streamingText}
+                  className="cp-them-text cf-msg-md"
+                />
               </div>
             ) : (
               <div className="cp-typing" data-testid="curator-panel-typing">

@@ -2,18 +2,30 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **A title you remove no longer comes back from a Radarr or Sonarr import list.** The request to exclude it used a name neither app reads, so they ignored it. Titles removed before this version are not excluded in Radarr or Sonarr; remove them again if a list brings them back.
+
+## [1.59.13] — 2026-12-26
+
+Films prepared in advance start almost at once, you can pick the subtitles yourself, and Year in Review reaches every adult's Inbox.
+
 ### Highlights
 
 - **Your year is waiting in your Inbox.** Year in Review now reaches every adult in the household without signing up. Email stays your choice.
 - **Prepared films start almost at once.** A film or episode made ready in advance now plays straight from its prepared file, and skipping around in it is immediate.
+- **Pick the subtitles yourself.** When the ones on screen are wrong, **Find more subtitles…** in the player now lists other files by name, and you choose one.
 
 ### Changed
 
+- **Find more subtitles… lists what it finds** from OpenSubtitles and Plex, even when the title already has a track in your language. Files matched to your exact video come first, and files for another title are left out. The one you pick is saved for the household and replaces the saved file in that language.
+- `GET /api/library/items/{rating_key}/subtitles/search` lists subtitle files without downloading any, and `POST /api/library/items/{rating_key}/subtitles/choose` fetches the one with that `result_id`. Members with a youth limit can use them only for titles within it.
 - **Year in Review lands in every adult's Inbox**, with a teaser in late December and the full reel in January. The switch in Settings → Notifications now turns on the email, and works by itself. Youth members still get nothing until it is on.
 - **Prepared copies play without any conversion.** A `.projectionist` file beside the original is now cut and indexed when it is made, so playing it, skipping in it, or restarting Projectionist in the middle starts no ffmpeg. Copies made before this version still play, and are made again when their title is next prepared; earlier overnight 1080p copies are kept as they are.
 - **Prepared copies carry the languages your household chose** in Settings → Playback, when the original has them, so changing to one of those needs no conversion either. Any other sound track plays from the original at the same spot.
 - **Subtitles inside the video file are read while its copy is made**, so picking one later doesn't have to wait.
 - `GET /api/playback/sessions/{id}/stats` has `processes`, how many processes are working for this play.
+- **The first page has a third less code to load.** The text formatting for Ask the curator now loads just after the page instead of with it.
 
 ### Fixed
 
@@ -30,7 +42,6 @@
 - **Films with subtitles open sooner when the app's data is on a network share or an Unraid user share.** Projectionist wrote hundreds of small subtitle files before every play. It now writes one.
 - **An "&" in subtitles shows as "&".** Subtitles from inside a video file could show "&amp;" instead.
 - **A film in another language plays from its prepared copy as soon as that is made.** It went to Plex until its subtitles were prepared separately.
-- **A title you remove no longer comes back from a Radarr or Sonarr import list.** The request to exclude it used a name neither app reads, so they ignored it. Titles removed before this version are not excluded in Radarr or Sonarr; remove them again if a list brings them back.
 
 ## [1.59.12] — 2026-12-24
 
