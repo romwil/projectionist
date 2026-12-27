@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { beforeEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it } from "node:test";
 
 import {
   backoffDelay,
@@ -11,7 +11,10 @@ import {
   markServerDown,
   markServerUp,
   noteServerSeen,
+  markSignInNeeded,
   noteServerTrouble,
+  probeServer,
+  probeServerHealth,
   resetServerState,
   retryStatus,
   subscribeServerState,
@@ -56,5 +59,54 @@ describe("server health", () => {
     markServerUp();
     off();
     assert.deepEqual(seen, ["checking", "down", "ok"]);
+  });
+});
+
+describe("telling a sign-in page in front from a server that is down", () => {
+  const realFetch = globalThis.fetch;
+  beforeEach(() => resetServerState());
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
+  const answer = (response) => {
+    const calls = [];
+    globalThis.fetch = async (url, options) => {
+      calls.push(options);
+      if (response instanceof Error) throw response;
+      return response;
+    };
+    return calls;
+  };
+
+  it("does not follow a redirect: health never redirects by itself", async () => {
+    const calls = answer({ ok: false, status: 0, type: "opaqueredirect" });
+    assert.equal(await probeServer(), "signin");
+    assert.equal(calls[0].redirect, "manual");
+    assert.equal(await probeServerHealth(), false);
+  });
+
+  it("reads a refusal as a sign-in page: health is open to everyone", async () => {
+    for (const status of [401, 403]) {
+      answer({ ok: false, status, type: "basic" });
+      assert.equal(await probeServer(), "signin");
+    }
+  });
+
+  it("still calls a broken or silent server down, and a good answer up", async () => {
+    answer({ ok: false, status: 503, type: "basic" });
+    assert.equal(await probeServer(), "down");
+    answer(new TypeError("Failed to fetch"));
+    assert.equal(await probeServer(), "down");
+    answer({ ok: true, status: 200, type: "basic" });
+    assert.equal(await probeServer(), "up");
+  });
+
+  it("stays on sign-in until the server answers again", () => {
+    noteServerTrouble();
+    markSignInNeeded();
+    noteServerTrouble();
+    assert.equal(getServerState(), "signin");
+    markServerUp();
+    assert.equal(getServerState(), "ok");
   });
 });

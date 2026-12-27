@@ -2343,13 +2343,19 @@ export async function sendChatStream(
   if (personaId) body.persona_id = personaId;
   if (context && context.type && context.id) body.context = context;
 
-  const response = await fetch(`${API}/chat/stream`, {
-    method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal,
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API}/chat/stream`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal,
+    });
+  } catch (error) {
+    if (!signal?.aborted) noteServerTrouble();
+    throw error;
+  }
 
   if (!response.ok) {
     const text = await response.text().catch(() => "");

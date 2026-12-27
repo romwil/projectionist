@@ -1,7 +1,8 @@
-import { backoffDelay, probeServerHealth } from "./serverHealth";
+import { backoffDelay, probeServer } from "./serverHealth";
 
 const defaults = {
-  probe: probeServerHealth,
+  // A sign-in page in front counts: the reload is what opens it.
+  probe: async () => (await probeServer()) !== "down",
   wait: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
   reload: () => window.location.reload(),
 };

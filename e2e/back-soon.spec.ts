@@ -22,6 +22,48 @@ test.describe("Back in a moment", () => {
     expect(new URL(page.url()).pathname).toBe("/explore");
   });
 
+  // A sign-in page in front of the app (Cloudflare Access, Authelia) answers an
+  // expired session by redirecting every request to another site.
+  test("asks for a sign-in when the page in front has expired, and refreshes into it", async ({ page }) => {
+    let expired = false;
+    await page.route("**/api/**", (route) =>
+      expired
+        ? route.fulfill({ status: 302, headers: { location: "https://login.example.test/access" } })
+        : route.fallback(),
+    );
+    await page.goto("/explore");
+    await expect(page.getByTestId("back-soon")).toHaveCount(0);
+
+    expired = true;
+    await page.evaluate(() => window.history.pushState({}, "", "/library?sort=year"));
+    await page.evaluate(() => window.dispatchEvent(new PopStateEvent("popstate")));
+    const screen = page.getByTestId("sign-in-again");
+    await expect(screen).toBeVisible();
+    await expect(screen.getByRole("heading", { name: "Sign in again" })).toBeVisible();
+    await expect(page.getByTestId("back-soon")).toHaveCount(0);
+
+    expired = false;
+    const reloaded = page.waitForEvent("load");
+    await screen.getByRole("button", { name: "Refresh and sign in" }).click();
+    await reloaded;
+    await expect(screen).toHaveCount(0);
+    const url = new URL(page.url());
+    expect(url.pathname + url.search).toBe("/library?sort=year");
+  });
+
+  test("lifts by itself after signing in from another tab", async ({ page }) => {
+    let expired = true;
+    await page.route("**/api/**", (route) =>
+      expired
+        ? route.fulfill({ status: 302, headers: { location: "https://login.example.test/access" } })
+        : route.fallback(),
+    );
+    await page.goto("/explore");
+    await expect(page.getByTestId("sign-in-again")).toBeVisible();
+    expired = false;
+    await expect(page.getByTestId("sign-in-again")).toHaveCount(0, { timeout: 10_000 });
+  });
+
   test("a single 404 does not cover the page", async ({ page }) => {
     await page.route("**/api/person/404404", (route) =>
       route.fulfill({ status: 404, contentType: "application/json", body: '{"detail":"Person not found"}' }),
