@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **Films whose first sound track the browser can't play start properly.** A film with AC-3 first and AAC after it was sent with the AC-3 track, so Chrome refused it and the film sat paused at the start. That track is now converted, and so is any other one you choose that your device can't play.
+
 ## [1.59.14] — 2026-12-26
 
 Your lists have their actions back, and heavy background work keeps out of the way while anyone is watching.

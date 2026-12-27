@@ -969,6 +969,10 @@ class NativePlayService:
         if plan == "transcode" and quality_step is None:
             quality_step = quality_step_by_id("1080p")
         audio_codec = ""
+        if step is not None and step.kind != "plex":
+            from projectionist.playback.backends.file import delivered_audio, delivered_plan
+
+            plan = delivered_plan(plan, audio_stream or delivered_audio(probe, None), context.profile)
         if plan == "audio":
             from projectionist.engine.audio import audio_encode_codec
 

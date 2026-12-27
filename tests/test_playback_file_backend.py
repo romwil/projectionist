@@ -189,6 +189,47 @@ class FileBackendTests(unittest.TestCase):
         self.assertIn("0:2", argv)
         self.assertNotIn("0:a:0", argv)
 
+    def test_a_track_the_device_cannot_play_is_converted_not_copied(self) -> None:
+        # Chrome has no AC-3. The first track plays when nobody chose, so it is the
+        # one that decides, not the AAC track after it.
+        for plan in ("direct", "remux", "try"):
+            with self.subTest(plan=plan):
+                self.backend(plan, asset(audio="ac3")).start(0)
+                argv = self.spawn.calls[-1][0]
+                self.assertIn("0:a:0", argv)
+                self.assertEqual(argv[argv.index("-c:a") + 1], "aac")
+
+    def test_choosing_a_track_decides_whether_its_sound_is_converted(self) -> None:
+        media = asset(audio="aac")
+        media.probe.streams[2] = MediaStream(index=2, codec_type="audio", codec="ac3", channels=6, language="fra")
+        backend = self.backend("remux", media)
+        backend.start(0)
+        self.assertNotIn("aac", self.spawn.calls[-1][0])
+        backend.set_audio("2")
+        backend.start(0)
+        argv = self.spawn.calls[-1][0]
+        self.assertIn("0:2", argv)
+        self.assertEqual(argv[argv.index("-c:a") + 1], "aac")
+        backend.set_audio("1")
+        backend.start(0)
+        self.assertNotIn("aac", self.spawn.calls[-1][0])
+
+    def test_a_converted_track_keeps_its_own_channels(self) -> None:
+        # Counted from the chosen track, not the first: Chrome takes 5.1 only when it is named.
+        media = asset(audio="aac")
+        media.probe.streams[1] = MediaStream(index=1, codec_type="audio", codec="aac", channels=2, language="eng")
+        media.probe.streams[2] = MediaStream(index=2, codec_type="audio", codec="ac3", channels=6, language="fra")
+        chosen = self.backend("remux", media)
+        chosen.set_audio("2")
+        chosen.start(0)
+        media.probe.streams[1], media.probe.streams[2] = (
+            MediaStream(index=1, codec_type="audio", codec="ac3", channels=6, language="fra"),
+            MediaStream(index=2, codec_type="audio", codec="aac", channels=2, language="eng"),
+        )
+        self.backend("remux", media).start(0)
+        chosen_argv, first_argv = (call[0] for call in self.spawn.calls[-2:])
+        self.assertEqual([a for a in chosen_argv if a != "0:2"], [a for a in first_argv if a != "0:a:0"])
+
     def test_health_dead_when_ffmpeg_exits_before_finishing(self) -> None:
         backend = self.backend("remux")
         backend.start(0)

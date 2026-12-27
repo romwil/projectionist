@@ -118,6 +118,17 @@ class ChainTests(unittest.TestCase):
         without = build_chain(source, CHROME)
         self.assertEqual([(step.kind, step.plan) for step in without], [("file", "transcode"), ("plex", "transcode")])
 
+    def test_the_first_sound_track_decides_not_a_later_one(self) -> None:
+        h264 = MediaStream(index=0, codec_type="video", codec="h264", profile="High", level="41", width=1920, height=1080)
+        source, copy = _asset(h264, "ac3"), _asset(h264, "ac3")
+        for media in (source, copy):
+            media.probe.streams.append(MediaStream(index=2, codec_type="audio", codec="aac", channels=2, language="eng"))
+        copy.probe.container = "mp4"
+        steps = build_chain(source, CHROME, ready_copy=copy)
+        self.assertEqual([(step.kind, step.plan) for step in steps][:2], [("file", "audio"), ("file", "transcode")])
+        apple = profile_from_mapping(APPLE_REPORTED, client="appletv")
+        self.assertEqual(build_chain(source, apple)[0].plan, "remux")
+
     def test_4k_never_gets_a_software_transcode(self) -> None:
         vc1 = MediaStream(index=0, codec_type="video", codec="vc1", width=3840, height=2160, level="3")
         steps = build_chain(_asset(vc1), CHROME)
