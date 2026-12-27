@@ -8,6 +8,7 @@ import {
   formatHeroFactsLine,
   type ExploreHeroCandidate,
   type ExploreHeroMode,
+  continuingCardFor,
 } from "../../lib/exploreNew";
 import {
   contrastInkForHex,
@@ -95,13 +96,18 @@ export default function ExploreHeroNew({
   const item = active.item;
   const identity = normalizeCurator(curator);
   const backdropUrl = String(item?.backdrop_url || item?.poster_url || "").trim();
-  const playKey = String(plexPlayRatingKey(item) || "").trim();
+  const pickKey = String(plexPlayRatingKey(item) || "").trim();
+  const card = continuingCardFor(item, pickKey, continuing);
+  const playKey = card?.playRatingKey || pickKey;
+  const started = card?.item;
   const playTo = playKey ? libraryWatchTo(playKey, location) : null;
-  const started = playKey ? continuing.find((card) => card.playRatingKey === playKey)?.item : null;
   const offsetMs = Number(started?.view_offset_ms || 0);
   const resumeLabel =
     offsetMs > 0
-      ? formatResumeButtonLabel({ offset_ms: offsetMs, remaining_ms: Number(started?.duration_ms || 0) - offsetMs })
+      ? formatResumeButtonLabel({
+          offset_ms: offsetMs,
+          remaining_ms: Number(started?.duration_ms || 0) - offsetMs,
+        })
       : "";
   const detailPath = titleDetailPath(item as any);
   const facts = formatHeroFactsLine(item);

@@ -580,11 +580,10 @@ test("a prepared film whose file is deleted goes on from the original at the sam
     const opened = page.waitForResponse(
       (response) => response.request().method() === "POST" && response.url().endsWith("/api/playback/sessions"),
     );
-    await page.goto("/watch/fx-prepared", { waitUntil: "commit" });
+    // The test before this one leaves a saved place, and a bare address asks about it first.
+    await page.goto("/watch/fx-prepared?start_over=1", { waitUntil: "commit" });
     const session = await (await opened).json();
     expect(session.backend, session.reason).toBe("copy");
-    const gate = page.getByTestId("library-resume-gate");
-    if (session.can_resume) await gate.getByRole("button", { name: "Start over" }).click();
     await page.waitForFunction(
       () => [...document.querySelectorAll("video")].some((v) => v.videoWidth > 0 && v.currentTime > 0.5),
       null,
