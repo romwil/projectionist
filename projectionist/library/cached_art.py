@@ -438,7 +438,7 @@ async def load_cached_art(
                 raise
             if served_width:
                 body, media = await asyncio.to_thread(resize_art, body, media, served_width)
-            return cache.put(cache_key, body, media, source=source_url)
+            return await run_db(cache.put, cache_key, body, media, source=source_url)
 
         stored = await cache.single_flight(cache_key, _load)
         return stored.body, stored.content_type, stored.etag
