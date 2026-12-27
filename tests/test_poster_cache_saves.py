@@ -141,6 +141,66 @@ class PosterCacheSaveTests(unittest.TestCase):
         self.assertLessEqual(self._files(after), 20_000)
         self.assertIsNotNone(TheaterPosterCache(self.data_dir).get("new"))
 
+    def test_a_failed_scan_is_tried_again(self) -> None:
+        cache = TheaterPosterCache(self.data_dir, disk_max_bytes=20_000)
+        with patch("pathlib.Path.iterdir", side_effect=OSError("unreadable")):
+            for number in range(30):
+                cache.put(str(number), BODY, "image/jpeg")
+                cache.wait_for_sweep()
+        self.assertGreater(self._files(cache), 20_000)
+        cache.put("next", BODY, "image/jpeg")
+        cache.wait_for_sweep()
+        self.assertLessEqual(self._files(cache), 20_000)
+
+    def test_a_file_that_cannot_be_deleted_still_counts(self) -> None:
+        cache = TheaterPosterCache(self.data_dir, disk_max_bytes=20_000)
+        with patch.object(TheaterPosterCache, "_unlink_quiet", return_value=False):
+            for number in range(30):
+                cache.put(str(number), BODY, "image/jpeg")
+                cache.wait_for_sweep()
+        self.assertEqual(cache._disk_bytes, self._files(cache))
+
+    def test_pictures_saved_during_a_sweep_do_not_leave_the_folder_over_its_cap(self) -> None:
+        cache = TheaterPosterCache(self.data_dir, disk_max_bytes=20_000)
+        real = TheaterPosterCache._enforce_disk_cap
+        burst = [True]
+
+        def sweep(self_):
+            total = real(self_)
+            if burst.pop() if burst else False:
+                for number in range(40):
+                    self_.put(f"burst{number}", BODY, "image/jpeg")
+            return total
+
+        with patch.object(TheaterPosterCache, "_enforce_disk_cap", sweep):
+            cache.put("first", BODY, "image/jpeg")
+            cache.wait_for_sweep()
+        self.assertLessEqual(self._files(cache), 20_000)
+
+    def test_a_picture_saved_smaller_during_a_sweep_is_not_taken_off_twice(self) -> None:
+        cache = TheaterPosterCache(self.data_dir)
+        cache.put("same", BODY * 10, "image/jpeg")
+        cache.wait_for_sweep()
+        cache._disk_bytes = None
+        real = TheaterPosterCache._enforce_disk_cap
+
+        def sweep(self_):
+            self_.put("same", BODY, "image/jpeg")
+            return real(self_)
+
+        with patch.object(TheaterPosterCache, "_enforce_disk_cap", sweep):
+            cache.put("other", BODY, "image/jpeg")
+            cache.wait_for_sweep()
+        self.assertGreaterEqual(cache._disk_bytes, self._files(cache))
+
+    def test_a_picture_that_changes_type_replaces_the_old_file(self) -> None:
+        cache = TheaterPosterCache(self.data_dir)
+        cache.put("5", BODY, "image/png")
+        cache.wait_for_sweep()
+        cache.put("5", BODY, "image/jpeg")
+        self.assertEqual({p.name for p in cache.cache_dir.iterdir()}, {"5.jpg", "5.meta.json"})
+        self.assertEqual(cache._disk_bytes, self._files(cache))
+
     def test_pictures_saved_at_the_same_time_are_all_kept(self) -> None:
         async def run() -> None:
             cache = get_poster_cache(self.data_dir)

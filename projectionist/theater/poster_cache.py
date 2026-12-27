@@ -198,6 +198,9 @@ class TheaterPosterCache:
         safe = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in key)[:80]
         return self.cache_dir / f"{safe}{_ext_for_content_type(content_type)}"
 
+    def _body_paths(self, key: str) -> List[Path]:
+        return [self._body_path(key, f"image/{kind}") for kind in ("jpeg", "png", "webp", "gif")]
+
     def _read_disk(self, key: str) -> Optional[CachedPoster]:
         meta_path = self._meta_path(key)
         if not meta_path.is_file():
@@ -240,6 +243,8 @@ class TheaterPosterCache:
             meta_path = self._meta_path(key)
             tmp_body = body_path.with_suffix(body_path.suffix + ".tmp")
             tmp_meta = meta_path.with_suffix(".tmp")
+            # The picture may have been kept as another type before.
+            old_bodies = [p for p in self._body_paths(key) if p != body_path]
             replaced = self._size(body_path) + self._size(meta_path)
             tmp_body.write_bytes(poster.body)
             tmp_body.replace(body_path)
@@ -255,6 +260,10 @@ class TheaterPosterCache:
             meta_text = json.dumps(meta)
             tmp_meta.write_text(meta_text, encoding="utf-8")
             tmp_meta.replace(meta_path)
+            for old in old_bodies:
+                size = self._size(old)
+                if size and self._unlink_quiet(old):
+                    replaced += size
             self._count_saved(len(poster.body) + len(meta_text.encode("utf-8")) - replaced)
         except Exception:  # noqa: BLE001
             logger.debug("theater poster disk write failed for %s", key, exc_info=True)
@@ -269,7 +278,8 @@ class TheaterPosterCache:
     def _count_saved(self, added: int) -> None:
         """Add to the folder's size, and sweep it in the background when that is needed."""
         with self._disk_lock:
-            self._bytes_since_sweep += added
+            # A sweep may already have seen a smaller picture, so only growth is added to its count.
+            self._bytes_since_sweep += max(0, added)
             if self._disk_bytes is not None:
                 self._disk_bytes += added
                 if self._disk_bytes <= self.disk_max_bytes:
@@ -283,15 +293,22 @@ class TheaterPosterCache:
             self._sweep.start()
 
     def _run_sweep(self) -> None:
-        total: Optional[int] = None
-        try:
-            total = self._enforce_disk_cap()
-        finally:
-            with self._disk_lock:
-                # Pictures saved during the sweep may be counted twice. That only
-                # brings the next sweep forward, and it counts afresh.
-                self._disk_bytes = (total or 0) + self._bytes_since_sweep
-                self._sweep = None
+        for last in (False, True):
+            total: Optional[int] = None
+            try:
+                total = self._enforce_disk_cap()
+            finally:
+                with self._disk_lock:
+                    # Pictures saved during the sweep may be counted twice. That only
+                    # brings the next sweep forward, and it counts afresh. After a
+                    # failed count the size stays unknown, so the next save tries again.
+                    self._disk_bytes = None if total is None else total + self._bytes_since_sweep
+                    self._bytes_since_sweep = 0
+                    done = last or self._disk_bytes is None or self._disk_bytes <= self.disk_max_bytes
+                    if done:
+                        self._sweep = None
+            if done:
+                return
 
     def wait_for_sweep(self) -> None:
         """Wait for a background sweep to end (tests)."""
@@ -300,8 +317,10 @@ class TheaterPosterCache:
         if sweep is not None:
             sweep.join()
 
-    def _enforce_disk_cap(self) -> int:
-        """Drop the oldest pictures when the folder is over its cap; return its size.
+    def _enforce_disk_cap(self) -> Optional[int]:
+        """Drop the oldest pictures when the folder is over its cap.
+
+        Returns the folder's size, or None when it could not be read.
 
         Reads every file in the folder. Goes a tenth below the cap, so that a full
         folder isn't swept again after every new picture.
@@ -329,18 +348,21 @@ class TheaterPosterCache:
             for _mtime, path, size in entries:
                 if total <= target:
                     break
-                self._unlink_quiet(path)
-                total -= size
+                if self._unlink_quiet(path):
+                    total -= size
         except Exception:  # noqa: BLE001
             logger.debug("theater poster disk eviction failed", exc_info=True)
+            return None
         return total
 
     @staticmethod
-    def _unlink_quiet(path: Path) -> None:
+    def _unlink_quiet(path: Path) -> bool:
+        """Delete a file; False when it is still there."""
         try:
             path.unlink(missing_ok=True)
         except OSError:
-            pass
+            return False
+        return True
 
     async def single_flight(self, rating_key: str, factory: Callable[[], Any]) -> Any:
         """Coalesce concurrent fetches for the same rating key.
