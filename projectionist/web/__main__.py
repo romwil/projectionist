@@ -124,6 +124,7 @@ def _uvicorn_config(app: str, *, host: str, port: int, log_level: str):
         port=port,
         reload=False,
         log_level=log_level,
+        proxy_headers=False,  # PeerMiddleware applies the same rule and keeps the peer
         timeout_keep_alive=UVICORN_TIMEOUT_KEEP_ALIVE,
         h11_max_incomplete_event_size=UVICORN_H11_MAX_INCOMPLETE_EVENT_SIZE,
     )
@@ -203,6 +204,7 @@ def main() -> None:
             port=port,
             reload=False,
             log_level=log_level,
+            proxy_headers=False,  # PeerMiddleware applies the same rule and keeps the peer
             timeout_keep_alive=UVICORN_TIMEOUT_KEEP_ALIVE,
             h11_max_incomplete_event_size=UVICORN_H11_MAX_INCOMPLETE_EVENT_SIZE,
         )

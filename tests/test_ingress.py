@@ -8,7 +8,8 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import MagicMock
+
+from starlette.requests import Request
 
 from projectionist.library.db import Database
 from projectionist.web.ingress import (
@@ -140,14 +141,7 @@ class SnapshotSanitizeTests(unittest.TestCase):
 
 class WanInterlockTests(unittest.TestCase):
     def _request(self, host: str, headers: list[tuple[bytes, bytes]] | None = None):
-        request = MagicMock()
-        request.client.host = host
-        request.client.port = 1234
-        header_map = {k.decode().lower(): v.decode() for k, v in (headers or [])}
-        request.headers.get.side_effect = lambda name, default="": header_map.get(
-            name.lower(), default
-        )
-        return request
+        return Request({"type": "http", "client": (host, 1234), "headers": list(headers or [])})
 
     def test_docker_nat_does_not_block_single_owner(self) -> None:
         """Unraid/Docker: 0.0.0.0 bind + bridge peer is not a runtime WAN lock."""
@@ -195,8 +189,8 @@ class WanInterlockTests(unittest.TestCase):
                 wan_interlock_blocks(lan, multi_user_enabled=False, bind_host="0.0.0.0")
             )
 
-    def test_forwarded_for_does_not_make_a_private_peer_external(self) -> None:
-        """The first X-Forwarded-For hop is not the tunnel signal."""
+    def test_a_forwarded_outside_visitor_is_external(self) -> None:
+        """A proxy that names an outside visitor is believed: it only takes rights away (SEC-057)."""
         request = self._request(
             "172.17.0.1",
             headers=[
@@ -208,7 +202,7 @@ class WanInterlockTests(unittest.TestCase):
             "projectionist.web.ingress.trust_proxy_headers",
             return_value=True,
         ):
-            self.assertFalse(
+            self.assertTrue(
                 wan_interlock_blocks(request, multi_user_enabled=False, bind_host="0.0.0.0")
             )
 
@@ -235,23 +229,25 @@ class WanInterlockTests(unittest.TestCase):
                 wan_interlock_blocks(request, multi_user_enabled=False, bind_host="0.0.0.0")
             )
 
-    def test_cloudflare_headers_from_another_peer_do_not_count(self) -> None:
+    def test_cloudflare_headers_from_another_peer_count_as_outside(self) -> None:
+        """The header can't choose the address, but it can say the visitor is outside."""
         request = self._request(
             "192.168.1.20",
             headers=[(b"cf-ray", b"9abc-EWR"), (b"cf-connecting-ip", b"8.8.8.8")],
         )
         with unittest.mock.patch.dict(os.environ, {"PROJECTIONIST_TRUSTED_PROXIES": "172.17.0.1"}):
-            self.assertFalse(
+            self.assertTrue(
                 wan_interlock_blocks(request, multi_user_enabled=False, bind_host="0.0.0.0")
             )
 
-    def test_a_connector_without_cloudflare_headers_is_not_external(self) -> None:
+    def test_a_connector_without_cloudflare_headers_naming_an_outsider_is_external(self) -> None:
+        """The list says Cloudflare, the proxy is another kind: refuse rather than guess."""
         request = self._request(
             "172.17.0.1",
             headers=[(b"x-forwarded-for", b"8.8.8.8")],
         )
         with unittest.mock.patch.dict(os.environ, {"PROJECTIONIST_TRUSTED_PROXIES": "172.17.0.1"}):
-            self.assertFalse(
+            self.assertTrue(
                 wan_interlock_blocks(request, multi_user_enabled=False, bind_host="0.0.0.0")
             )
 
@@ -275,22 +271,14 @@ class WanInterlockTests(unittest.TestCase):
             ],
         )
         self.assertFalse(wan_interlock_blocks(lan, multi_user_enabled=False, bind_host="0.0.0.0"))
-        self.assertFalse(
-            wan_interlock_blocks(docker, multi_user_enabled=False, bind_host="0.0.0.0")
-        )
+        self.assertTrue(wan_interlock_blocks(docker, multi_user_enabled=False, bind_host="0.0.0.0"))
         self.assertTrue(wan_interlock_blocks(public, multi_user_enabled=False, bind_host="0.0.0.0"))
 
 
 class SetupReopenTests(unittest.TestCase):
     def _request(self, host: str, headers: dict[str, str] | None = None):
-        request = MagicMock()
-        request.client.host = host
-        request.client.port = 1234
-        header_map = {key.lower(): value for key, value in (headers or {}).items()}
-        request.headers.get.side_effect = lambda name, default="": header_map.get(
-            name.lower(), default
-        )
-        return request
+        raw = [(key.lower().encode(), value.encode()) for key, value in (headers or {}).items()]
+        return Request({"type": "http", "client": (host, 1234), "headers": raw})
 
     def test_an_external_request_does_not_reopen_setup(self) -> None:
         from projectionist.web.setup_mode import SETUP_STATE_KEY, resolve_setup_state

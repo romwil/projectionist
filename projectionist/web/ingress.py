@@ -16,7 +16,7 @@ from typing import Any, Dict, Mapping, Optional, Union
 
 from fastapi import Request
 
-from projectionist.web.rate_limit import peer_is_trusted_proxy, trust_proxy_headers
+from projectionist.web.rate_limit import trust_proxy_headers
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +54,11 @@ IpAddress = Union[ipaddress.IPv4Address, ipaddress.IPv6Address]
 
 JOIN_LINK_DETAIL = (
     "An invite is required to join this household. Ask the household admin for a join link."
+)
+PROXY_UNKNOWN_DETAIL = (
+    "This request came through a proxy, and this household has no login. "
+    "Open Projectionist at its home address, then turn on household login or name the proxy "
+    "under Admin → Household → Playback."
 )
 WAN_INTERLOCK_DETAIL = (
     "This instance is reachable from a public network without household login. "
@@ -303,46 +308,22 @@ def request_is_trusted_https(request: Optional[Request]) -> bool:
     return forwarded == "https"
 
 
-def _is_visible_public_peer(peer: Optional[IpAddress]) -> bool:
-    """True when the address is a globally routed client (not RFC1918 / ULA / loopback / link-local / CGNAT)."""
-    if peer is None:
-        return False
-    if is_tailscale_or_cgnat(peer):
-        return False
-    return not (peer.is_private or peer.is_loopback or peer.is_link_local)
-
-
-def _header_token(request: Request, name: str, *, max_len: int) -> str:
-    """One header value, or empty. A list, spaces, or an overlong value is ignored."""
-    raw = (request.headers.get(name) or "").strip()
-    if not raw or len(raw) > max_len or "," in raw or any(char.isspace() for char in raw):
-        return ""
-    return raw
-
-
-def request_arrived_through_tunnel(request: Request) -> bool:
-    """True when a trusted connector attached a Cloudflare client header.
-
-    The socket peer is often a private address. ``cf-ray`` or one
-    ``cf-connecting-ip`` from that peer means the person is outside the
-    house. The same headers from any other peer are ignored, and
-    ``X-Forwarded-For`` is never this signal (SEC-020).
-    """
-    peer_host, _port = direct_peer(request)
-    if not peer_host or not peer_is_trusted_proxy(peer_host):
-        return False
-    if _header_token(request, "cf-ray", max_len=64):
-        return True
-    connecting = _header_token(request, "cf-connecting-ip", max_len=64)
-    return parse_ip(connecting) is not None
-
-
 def request_is_external(request: Request) -> bool:
-    """True for a tunnel arrival or a socket peer on the public internet."""
-    if request_arrived_through_tunnel(request):
-        return True
-    peer_host, _port = direct_peer(request)
-    return _is_visible_public_peer(parse_ip(peer_host))
+    """True when the visitor is outside the house, or a header says so (SEC-020)."""
+    from projectionist.web.visitor import identify
+
+    return identify(request).outside
+
+
+def proxy_unknown_blocks(request: Request) -> bool:
+    """True when a proxy Projectionist doesn't know passed this request on.
+
+    Without a household login nobody can say who is behind that proxy, so the
+    request is refused even when its header claims a home address (SEC-057).
+    """
+    from projectionist.web.visitor import identify
+
+    return not identify(request).known
 
 
 def wan_interlock_blocks(
@@ -351,12 +332,12 @@ def wan_interlock_blocks(
     multi_user_enabled: bool,
     bind_host: Optional[str] = None,
 ) -> bool:
-    """Block single-owner API for a tunnel arrival or a visible public peer.
+    """Block single-owner API for a visitor from outside the house.
 
     Setup handshake posture (``setup_posture``) may still treat Docker NAT on a
     ``0.0.0.0`` bind as Public Household. This runtime lock must not: a Docker
-    bridge peer without Cloudflare headers is not WAN. ``X-Forwarded-For`` is
-    not the client. ``bind_host`` is accepted for call-site compatibility.
+    bridge peer without forwarding headers is not WAN. ``bind_host`` is
+    accepted for call-site compatibility.
     """
     del bind_host
     if multi_user_enabled:

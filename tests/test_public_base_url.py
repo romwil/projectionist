@@ -11,6 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
+from starlette.requests import Request
 
 from projectionist.engine.audio import audio_transcode_command
 from projectionist.engine.remux import remux_command, write_master
@@ -34,10 +35,17 @@ def _request(host: str, peer: str, headers: dict[str, str] | None = None):
     merged = {"host": host}
     if headers:
         merged.update(headers)
-    return SimpleNamespace(
-        headers=merged,
-        url=SimpleNamespace(scheme="http", netloc=host),
-        client=SimpleNamespace(host=peer, port=40000),
+    return Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "scheme": "http",
+            "path": "/",
+            "query_string": b"",
+            "server": (host, 80),
+            "client": (peer, 40000),
+            "headers": [(k.lower().encode(), v.encode()) for k, v in merged.items()],
+        }
     )
 
 
@@ -123,7 +131,8 @@ class HomeObservationTests(unittest.TestCase):
             settings,
         )
         self.assertEqual(planted["home"], "")
-        spoofed = addresses_payload(
+        # Another peer can't name the visitor, but a claim to be outside is enough not to learn from it.
+        claimed = addresses_payload(
             _request(
                 "10.0.0.8:8788",
                 "192.168.1.20",
@@ -131,7 +140,9 @@ class HomeObservationTests(unittest.TestCase):
             ),
             settings,
         )
-        self.assertEqual(spoofed["home"], "http://10.0.0.8:8788")
+        self.assertEqual(claimed["home"], "")
+        direct = addresses_payload(_request("10.0.0.8:8788", "192.168.1.20"), settings)
+        self.assertEqual(direct["home"], "http://10.0.0.8:8788")
 
 
 class EnginePlaylistStaysRelativeTests(unittest.TestCase):

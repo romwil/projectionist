@@ -100,6 +100,7 @@ def register_setup_routes(app):
         password: str = Field(min_length=8, max_length=256)
         household_domain: str = ""
         trust_proxy: bool = False
+        proxy_kind: str = Field(default="", max_length=20)
         allow_access_requests: Optional[bool] = None
         invite_only: Optional[bool] = None
         plex_url: str = ""
@@ -197,6 +198,7 @@ def register_setup_routes(app):
             password=payload.password,
             household_domain=payload.household_domain,
             trust_proxy=payload.trust_proxy,
+            proxy_kind=payload.proxy_kind,
             allow_access_requests=payload.allow_access_requests,
             invite_only=payload.invite_only,
             plex_url=payload.plex_url,

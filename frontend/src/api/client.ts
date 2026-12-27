@@ -276,6 +276,7 @@ export async function getAuthMe() {
     credentials: "include",
     headers: { "Content-Type": "application/json" },
   });
+  if (isFrontDoorRefusal(response)) noteServerTrouble();
   if (response.status === 401) {
     return null;
   }
@@ -2048,6 +2049,26 @@ export async function putPublicBaseUrl(publicBaseUrl: string) {
   return api("/network/public-base-url", {
     method: "PUT",
     body: JSON.stringify({ public_base_url: String(publicBaseUrl || "") }),
+  });
+}
+
+export type ProxyKind = "none" | "cloudflare" | "forwarded";
+export type ProxySettings = {
+  kind: ProxyKind;
+  addresses: string[];
+  from_env: boolean;
+  unrecognised: { address: string; kind: ProxyKind; shared?: boolean } | null;
+};
+
+/** Owner: the proxy in front of Projectionist, so visitors behind it are told apart. */
+export async function getProxySettings() {
+  return api<ProxySettings>("/network/proxy");
+}
+
+export async function putProxySettings(kind: ProxyKind, addresses: string[]) {
+  return api<ProxySettings>("/network/proxy", {
+    method: "PUT",
+    body: JSON.stringify({ kind, addresses }),
   });
 }
 

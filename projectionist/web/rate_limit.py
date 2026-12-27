@@ -74,9 +74,8 @@ def trust_proxy_headers() -> bool:
     """True when forwarded protocol headers may be believed.
 
     This flag still decides ``Secure`` cookies and ``X-Forwarded-Proto``.
-    It does **not** choose the rate-limit key. That key uses
-    ``CF-Connecting-IP`` only when the direct peer is on the trusted-proxy
-    list (SEC-017). A client-supplied ``X-Forwarded-For`` is never the key.
+    It does **not** choose the rate-limit key. That key comes from the
+    trusted-proxy list and the kind of proxy (SEC-017, ``web/visitor.py``).
     """
     from projectionist.envcompat import branded_env
 
@@ -123,7 +122,7 @@ def normalize_trusted_proxies(value: object) -> List[str]:
 
 
 def configured_trusted_proxies() -> List[str]:
-    """Connector addresses that may supply ``CF-Connecting-IP``.
+    """Proxy addresses whose header may name the visitor.
 
     ``PROJECTIONIST_TRUSTED_PROXIES`` wins when it is set. Otherwise the
     list is ``network.trusted_proxies`` in settings. An empty list means
@@ -159,7 +158,7 @@ def _peer_addresses(host: str) -> List[ipaddress.IPv4Address | ipaddress.IPv6Add
 
 
 def peer_is_trusted_proxy(host: str) -> bool:
-    """True when this socket peer is a configured tunnel connector."""
+    """True when this address is on the trusted-proxy list."""
     peers = _peer_addresses(host)
     if not peers:
         return False
@@ -173,36 +172,11 @@ def peer_is_trusted_proxy(host: str) -> bool:
     return False
 
 
-def _single_ip_header(request: Request, name: str) -> str:
-    """One valid IP, or empty. A list or a junk value is ignored."""
-    raw = (request.headers.get(name) or "").strip()
-    if not raw or "," in raw or any(char.isspace() for char in raw):
-        return ""
-    try:
-        ipaddress.ip_address(raw)
-    except ValueError:
-        return ""
-    return raw
-
-
 def client_ip(request: Request) -> str:
-    """Address used as the rate-limit key (SEC-017).
+    """Address used as the rate-limit key (SEC-017). The rules are in ``web/visitor.py``."""
+    from projectionist.web.visitor import identify
 
-    ``CF-Connecting-IP`` counts only when the direct peer is on the
-    trusted-proxy list. Otherwise the key is the socket peer. The first
-    ``X-Forwarded-For`` hop is never the key, trusted peer or not.
-    """
-    peer = ""
-    if request.client and request.client.host:
-        peer = str(request.client.host).strip()
-    if peer and peer_is_trusted_proxy(peer):
-        connecting = _single_ip_header(request, "cf-connecting-ip")
-        if connecting:
-            return connecting
-        return peer
-    if peer:
-        return peer
-    return "unknown"
+    return identify(request).address
 
 
 def enforce_rate_limit(

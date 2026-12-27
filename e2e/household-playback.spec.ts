@@ -128,6 +128,29 @@ test.describe("Household playback", () => {
     await mockHouseholdPlaybackApis(page);
   });
 
+  test("owner names a proxy that is passing visitors on", async ({ page }) => {
+    await mockAuthUser(page, { id: "owner-1", display_name: "Household Owner", role: "owner", default_page: "explore" });
+    const saves: unknown[] = [];
+    await page.route("**/api/network/proxy", async (route) => {
+      const put = route.request().method() === "PUT";
+      if (put) saves.push(route.request().postDataJSON());
+      await route.fulfill({
+        json: put
+          ? { kind: "forwarded", addresses: ["172.18.0.5"], from_env: false, unrecognised: null }
+          : { kind: "none", addresses: [], from_env: false, unrecognised: { address: "172.18.0.5", kind: "forwarded" } },
+      });
+    });
+    await page.goto("/admin/playback#proxy");
+    await expect(page.getByTestId("proxy-note")).toContainText("172.18.0.5");
+    await expect(page.getByTestId("proxy-kind")).toHaveValue("forwarded");
+    await expect(page.getByTestId("proxy-address")).toHaveValue("172.18.0.5");
+    await page.getByTestId("proxy-save").click();
+    await expect(page.getByTestId("proxy-note")).toContainText("sign-in limits");
+    expect(saves).toEqual([{ kind: "forwarded", addresses: ["172.18.0.5"] }]);
+    await page.getByTestId("proxy-kind").selectOption("none");
+    await expect(page.getByTestId("proxy-address")).toHaveCount(0);
+  });
+
   test("owner sees household controls in admin and only personal prefs on Profile", async ({ page }) => {
     await mockFeatures(page, {
       multi_user_enabled: true,
