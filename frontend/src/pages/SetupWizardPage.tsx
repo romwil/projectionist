@@ -28,6 +28,7 @@ export default function SetupWizardPage() {
   const [error, setError] = useState("");
   const [profile, setProfile] = useState("private");
   const [trustProxy, setTrustProxy] = useState(false);
+  const [proxyKind, setProxyKind] = useState("");
   const [domain, setDomain] = useState("");
   const [inviteOnly, setInviteOnly] = useState(setupInviteOnlyDefault("private"));
   const [accessRequests, setAccessRequests] = useState(true);
@@ -52,6 +53,7 @@ export default function SetupWizardPage() {
           const data = await getSetupHandshake();
           if (cancelled || !data) return;
           setHandshake(data);
+          setProxyKind(String(data.proxy_kind || ""));
           const pre = data.preselect_profile === "public" ? "public" : "private";
           setProfile(pre);
           setInviteOnly(setupInviteOnlyDefault(pre));
@@ -129,6 +131,7 @@ export default function SetupWizardPage() {
         password,
         household_domain: setupCommitHouseholdDomain(profile, domain),
         trust_proxy: setupCommitTrustProxy(profile, trustProxy),
+        proxy_kind: setupCommitTrustProxy(profile, trustProxy) ? proxyKind : "",
         allow_access_requests: accessRequests,
         invite_only: setupCommitInviteOnly(profile, inviteOnly),
         ...(url && token ? { plex_url: url, plex_token: token } : {}),
@@ -252,6 +255,19 @@ export default function SetupWizardPage() {
                     />{" "}
                     This edge is my TLS proxy
                   </label>
+                  {trustProxy && handshake?.proxy_kind ? (
+                    <label className="login-field">
+                      <span>Which proxy is it?</span>
+                      <select
+                        data-testid="setup-proxy-kind"
+                        value={proxyKind}
+                        onChange={(e) => setProxyKind(e.target.value)}
+                      >
+                        <option value="cloudflare">Cloudflare Tunnel</option>
+                        <option value="forwarded">Caddy, nginx or another proxy</option>
+                      </select>
+                    </label>
+                  ) : null}
                 </>
               ) : (
                 <label className="login-field">

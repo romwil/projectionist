@@ -840,20 +840,26 @@ class NetworkSettings:
     is observed from requests and is not stored here. An invalid value is
     dropped at load so a bad settings file cannot stop startup.
 
-    ``trusted_proxies`` lists the tunnel connector addresses (one IP or
-    CIDR each). ``CF-Connecting-IP`` is the client only for those peers
-    (SEC-017). ``PROJECTIONIST_TRUSTED_PROXIES`` overrides this list.
+    ``trusted_proxies`` lists the proxies in front (one IP or CIDR each) and
+    ``proxy_kind`` says which header they name the visitor in: ``cloudflare``,
+    ``forwarded`` or ``none`` (SEC-017, ``web/visitor.py``). Empty means it was
+    never chosen; a list on its own then means Cloudflare.
+    ``PROJECTIONIST_TRUSTED_PROXIES`` and ``PROJECTIONIST_PROXY_KIND`` override them.
     """
 
     public_base_url: str = ""
     trusted_proxies: list = field(default_factory=list)
+    proxy_kind: str = ""
 
     def __post_init__(self) -> None:
         from projectionist.public_url import sanitize_stored_public_base_url
         from projectionist.web.rate_limit import normalize_trusted_proxies
 
         self.public_base_url = sanitize_stored_public_base_url(self.public_base_url)
+        from projectionist.web.visitor import normalize_proxy_kind
+
         self.trusted_proxies = normalize_trusted_proxies(self.trusted_proxies)
+        self.proxy_kind = normalize_proxy_kind(self.proxy_kind)
 
 
 @dataclass

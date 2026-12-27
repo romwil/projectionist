@@ -200,6 +200,34 @@ class SetupModeApiTests(unittest.TestCase):
         self.assertEqual(commit.status_code, 200, commit.text)
         self.assertEqual(commit.json()["setup_state"], "active")
 
+    def test_setup_through_a_proxy_records_it(self) -> None:
+        """The flag alone left visitors behind the proxy looking like one address."""
+        os.environ["PROJECTIONIST_OWNER_PASSWORD"] = "host-owner-password"
+        docker = self._client_at("172.18.0.5")
+        headers = {"X-Forwarded-For": "192.168.1.20", "X-Forwarded-Proto": "https"}
+        try:
+            shake = docker.get("/api/setup/handshake", headers=headers)
+            self.assertEqual(shake.json()["proxy_kind"], "forwarded")
+            commit = docker.post(
+                "/api/setup/commit",
+                headers=headers,
+                json={
+                    "profile": "public",
+                    "username": "owner",
+                    "password": "correct-horse",
+                    "household_domain": "movies.example.com",
+                    "trust_proxy": True,
+                    "proxy_kind": "forwarded",
+                },
+            )
+        finally:
+            os.environ.pop("PROJECTIONIST_OWNER_PASSWORD", None)
+        self.assertEqual(commit.status_code, 200, commit.text)
+        from projectionist.config_store import load_merged_settings
+
+        network = load_merged_settings(Path(os.environ["DATA_DIR"])).network
+        self.assertEqual((network.proxy_kind, network.trusted_proxies), ("forwarded", ["172.18.0.5"]))
+
     def test_wan_peer_commit_public_profile_is_still_rejected(self) -> None:
         wan = self._client_at("8.8.8.8")
         commit = wan.post(

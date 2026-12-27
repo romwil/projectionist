@@ -23,6 +23,7 @@ from projectionist.web.ingress import (
     snapshot_contains_secrets,
 )
 from projectionist.web.rate_limit import trust_proxy_headers
+from projectionist.web.visitor import normalize_proxy_kind, proxy_in_front
 
 logger = logging.getLogger(__name__)
 
@@ -212,6 +213,7 @@ def handshake_payload(request: Request, db: Database, *, persist: bool = True) -
         "halt": halt,
         "message": message,
         "trusted_proxy": classified["trusted_proxy"],
+        "proxy_kind": (proxy_in_front(request) or {}).get("kind", ""),
         "snapshot": snapshot,
         "peer_class": classified["peer_class"],
     }
@@ -251,6 +253,7 @@ def commit_setup(
     password: str,
     household_domain: str = "",
     trust_proxy: bool = False,
+    proxy_kind: str = "",
     allow_access_requests: Optional[bool] = None,
     invite_only: Optional[bool] = None,
     plex_url: str = "",
@@ -331,6 +334,11 @@ def commit_setup(
     settings.features.open_auto_provision = False
     settings.features.household_profile = cleaned_profile
     settings.features.trust_proxy_headers = resolved_trust_proxy
+    front = proxy_in_front(request) if resolved_trust_proxy else None
+    if front is not None:
+        # Name the proxy this very request came through, so visitors are told apart from day one.
+        settings.network.trusted_proxies = [front["address"]]
+        settings.network.proxy_kind = normalize_proxy_kind(proxy_kind) or front["kind"]
     settings.features.access_requests_enabled = resolved_access_requests
     settings.auth.local_login_enabled = True
     settings.household_domain = resolved_household_domain

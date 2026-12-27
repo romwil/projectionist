@@ -530,6 +530,10 @@ Signed-in `GET /api/features` publishes `addresses.away` (that origin, or `""`) 
 
 There is no environment variable. A settings file that contains something other than an origin is ignored for this field so the household still starts.
 
+## Proxy in front
+
+The owner sets this in **Admin → Household → Playback**, or with `PUT /api/network/proxy`. It is stored as `network.proxy_kind` (`none`, `cloudflare` or `forwarded`) and `network.trusted_proxies` in `settings.json`. `PROJECTIONIST_PROXY_KIND` and `PROJECTIONIST_TRUSTED_PROXIES` win when set. What each kind means is in [SECURITY.md](SECURITY.md#naming-the-proxy-in-front).
+
 ---
 
 ## Secrets handling

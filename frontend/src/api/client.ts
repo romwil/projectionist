@@ -2051,6 +2051,26 @@ export async function putPublicBaseUrl(publicBaseUrl: string) {
   });
 }
 
+export type ProxyKind = "none" | "cloudflare" | "forwarded";
+export type ProxySettings = {
+  kind: ProxyKind;
+  addresses: string[];
+  from_env: boolean;
+  unrecognised: { address: string; kind: ProxyKind } | null;
+};
+
+/** Owner: the proxy in front of Projectionist, so visitors behind it are told apart. */
+export async function getProxySettings() {
+  return api<ProxySettings>("/network/proxy");
+}
+
+export async function putProxySettings(kind: ProxyKind, addresses: string[]) {
+  return api<ProxySettings>("/network/proxy", {
+    method: "PUT",
+    body: JSON.stringify({ kind, addresses }),
+  });
+}
+
 export async function getPlayabilityReport(options: { view?: "progress" } = {}) {
   const suffix = options.view === "progress" ? "?view=progress" : "";
   return api(`/playback/playability${suffix}`);

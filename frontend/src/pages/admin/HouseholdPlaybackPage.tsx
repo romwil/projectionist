@@ -11,6 +11,7 @@ import {
 import CopiesAhead from "../../components/settings/CopiesAhead";
 import PlayabilityReport from "../../components/settings/PlayabilityReport";
 import PlaybackReportCard from "../../components/settings/PlaybackReportCard";
+import ProxyInFront from "../../components/settings/ProxyInFront";
 import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
 
 type PlayThroughMode = "off" | "just_me" | "everyone";
@@ -261,6 +262,8 @@ export default function HouseholdPlaybackPage() {
             </button>
           </div>
         </div>
+
+        <ProxyInFront onStatus={setStatus} />
 
         <div id="copies" data-testid="household-copies">
           <div className="olp-row">

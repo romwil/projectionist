@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Security
+
+- **An install without a household login can no longer be opened through a proxy.** A request passed on by Caddy, nginx or a tunnel that Projectionist doesn't know is refused. Opening it directly at home works as before. If you use Projectionist without a login behind a proxy on your home network, name the proxy or turn on household login.
+- **Visitors behind any proxy are told apart, not only behind Cloudflare.** Sign-in limits, sign-in notices and the home-only rule for connected tools now use the real visitor behind Caddy, nginx or Traefik, and invented headers are ignored. Name the proxy under Admin → Household → Playback.
+
+### Added
+
+- **Admin tells you when visitors arrive through a proxy that isn't set up**, with the address filled in for you.
+- **First-run setup remembers the proxy it was opened through.**
+
 ## [1.59.17] — 2026-12-27
 
 Play takes you straight back to where you were, and starting from the beginning is one press away.
