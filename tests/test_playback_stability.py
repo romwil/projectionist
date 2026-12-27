@@ -16,7 +16,7 @@ from projectionist.engine.quality import (
     build_quality_metadata,
     source_bitrate_kbps_from,
 )
-from projectionist.engine.remux import write_caption_renditions
+from projectionist.engine.remux import caption_files
 from projectionist.engine.source import MediaAsset
 from projectionist.library import playback
 from projectionist.library.subtitles import neutralize_subtitle_cues
@@ -194,10 +194,8 @@ class CaptionSegmentTests(unittest.TestCase):
         rendition = CaptionRendition(
             track_id="en0", language="en", name="English", default=True, webvtt=vtt
         )
-        with tempfile.TemporaryDirectory() as tmp:
-            directory = Path(tmp)
-            write_caption_renditions(directory, [rendition], duration_ms=600_000)
-            texts = [p.read_text() for p in sorted((directory / "subs").glob("en0*.vtt"))]
+        _lines, files = caption_files([rendition], duration_ms=600_000)
+        texts = [text for name, text in files.items() if name.endswith(".vtt")]
         self.assertEqual(sum(text.count("Straddles") for text in texts), 1)
         self.assertEqual(sum(text.count("Later") for text in texts), 1)
 
