@@ -64,6 +64,19 @@ test.describe("Back in a moment", () => {
     await expect(page.getByTestId("sign-in-again")).toHaveCount(0, { timeout: 10_000 });
   });
 
+  // Authelia and proxy passwords may refuse a background request instead of redirecting it.
+  test("asks for a sign-in when the page in front refuses", async ({ page }) => {
+    let expired = false;
+    await page.route("**/api/**", (route) =>
+      expired ? route.fulfill({ status: 401, contentType: "text/html", body: "401 Unauthorized" }) : route.fallback(),
+    );
+    await page.goto("/explore");
+    expired = true;
+    await page.evaluate(() => window.history.pushState({}, "", "/library?sort=year"));
+    await page.evaluate(() => window.dispatchEvent(new PopStateEvent("popstate")));
+    await expect(page.getByTestId("sign-in-again")).toBeVisible();
+  });
+
   test("a single 404 does not cover the page", async ({ page }) => {
     await page.route("**/api/person/404404", (route) =>
       route.fulfill({ status: 404, contentType: "application/json", body: '{"detail":"Person not found"}' }),

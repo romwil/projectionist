@@ -59,6 +59,15 @@ export function isServerDownStatus(status: number): boolean {
   return status === 502 || status === 503 || status === 504;
 }
 
+/**
+ * A 401 or 403 that didn't come from Projectionist, whose own refusals are always
+ * JSON: a sign-in page in front (Authelia, a proxy's password) answered instead.
+ */
+export function isFrontDoorRefusal(response: Pick<Response, "status" | "headers">): boolean {
+  if (response.status !== 401 && response.status !== 403) return false;
+  return !String(response.headers.get("content-type") || "").toLowerCase().includes("json");
+}
+
 let state: ServerState = "ok";
 let lastSeenAt: number = Date.now();
 const listeners = new Set<() => void>();

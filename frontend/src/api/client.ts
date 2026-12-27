@@ -1,6 +1,6 @@
 import { beginWork } from "../lib/working.js";
 import { createId } from "../lib/id.js";
-import { isServerDownStatus, noteServerTrouble } from "../lib/serverHealth.js";
+import { isFrontDoorRefusal, isServerDownStatus, noteServerTrouble } from "../lib/serverHealth.js";
 import { formatApiError, parseApiErrorBody } from "../lib/apiError.js";
 import type {
   ApiError,
@@ -130,7 +130,7 @@ async function request<T>(path: string, options: RequestInit): Promise<T> {
     throw error;
   }
   if (!response.ok) {
-    if (isServerDownStatus(response.status)) noteServerTrouble();
+    if (isServerDownStatus(response.status) || isFrontDoorRefusal(response)) noteServerTrouble();
     const text = await response.text();
     throwApiError(text, response.statusText, response.status);
   }
@@ -2358,6 +2358,7 @@ export async function sendChatStream(
   }
 
   if (!response.ok) {
+    if (isFrontDoorRefusal(response)) noteServerTrouble();
     const text = await response.text().catch(() => "");
     throw new Error(parseApiErrorBody(text, response.statusText, response.status));
   }
