@@ -1,6 +1,26 @@
 {
-  "generated_at": "2026-12-27T20:56:48Z",
+  "generated_at": "2026-12-27T21:32:55Z",
   "releases": [
+    {
+      "version": "1.59.17",
+      "date": "2026-12-27",
+      "summary": "Play takes you straight back to where you were, and starting from the beginning is one press away.",
+      "highlights": [
+        "**Resume just resumes.** No more question in between.",
+        "**\"Play from start\" sits beside Resume**, in the mini window and on title and episode pages."
+      ],
+      "sections": [
+        {
+          "title": "Changed",
+          "bullets": [
+            "**Resume just resumes.** If you are partway through something, Play and Resume go straight to where you were, with no question in between. The button in the mini window now says Resume and how long is left, as the title page does.",
+            "**\"Play from start\" sits beside Resume**, behind a small arrow, in the mini window, on title and episode pages, and on Explore's main pick. \"Start over\" in a title's menu now does what it says, too: it used to ask again.",
+            "**The question is asked right away when it is still needed**, such as from a saved link, before anything loads.",
+            "**A film on a sleeping disk can start sooner.** Pointing at a Play button on a card now wakes the disk it is on."
+          ]
+        }
+      ]
+    },
     {
       "version": "1.59.16",
       "date": "2026-12-27",

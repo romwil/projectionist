@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [1.59.17] — 2026-12-27
+
+Play takes you straight back to where you were, and starting from the beginning is one press away.
+
+### Highlights
+
+- **Resume just resumes.** No more question in between.
+- **"Play from start" sits beside Resume**, in the mini window and on title and episode pages.
+
 ### Changed
 
 - **Resume just resumes.** If you are partway through something, Play and Resume go straight to where you were, with no question in between. The button in the mini window now says Resume and how long is left, as the title page does.
