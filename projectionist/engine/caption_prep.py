@@ -44,6 +44,8 @@ TASK_NAME = "caption_prep"
 QUEUE_NAME = "caption_prep_queue.json"
 MANIFEST_NAME = "prepared.json"
 _MAX_TRACKS = 8
+# Each try reads the whole file, so a track that never gives any text is left alone after this many.
+_MAX_OWN_READS = 3
 _QUEUE_LIMIT = 200
 # A title someone opened or pressed Play on is extracted before arrivals.
 _PRIORITY_REASONS = frozenset({"play", "title"})
@@ -384,6 +386,16 @@ def _own_first_done(asset: MediaAsset, data_dir: Path) -> bool:
     return bool(manifest.get("own_first")) and _fingerprint_matches(asset, manifest)
 
 
+def _failed_own_reads(asset: MediaAsset, data_dir: Path) -> int:
+    manifest = _read_manifest(data_dir, asset.rating_key) or {}
+    if not _fingerprint_matches(asset, manifest):
+        return 0
+    try:
+        return max(0, int(manifest.get("own_reads_failed") or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
 def extract_text_captions(
     asset: MediaAsset,
     *,
@@ -457,6 +469,7 @@ def extract_text_captions(
     # Tracks read on an earlier pass are still there and still offered.
     kept = {int(row["index"]) for row in tracks}
     tracks.extend({"index": t.index, "language": t.language} for t in earlier if t.index not in kept)
+    failed_reads = _failed_own_reads(asset, data_dir) + 1 if unread else 0
     _write_manifest(
         data_dir,
         asset.rating_key,
@@ -465,7 +478,8 @@ def extract_text_captions(
         covered=sorted(covered | written | downloaded),
         fingerprint=fingerprint,
         unusable=sorted(unusable),
-        own_first=(weighed or bool(household)) and not unread,
+        own_first=(weighed or bool(household)) and (not unread or failed_reads >= _MAX_OWN_READS),
+        failed_reads=failed_reads,
     )
     return "ready"
 
@@ -774,6 +788,7 @@ def _write_manifest(
     fingerprint: tuple[int, int],
     unusable: Sequence[str] = (),
     own_first: bool = True,
+    failed_reads: int = 0,
 ) -> None:
     path = _manifest_path(data_dir, rating_key)
     if path is None:
@@ -788,6 +803,7 @@ def _write_manifest(
         # caller didn't know the household's languages, so caption prep still does it.
         **({"own_first": 1} if own_first else {}),
         "own_unusable": list(unusable),
+        **({"own_reads_failed": failed_reads} if failed_reads else {}),
     }
     try:
         path.parent.mkdir(parents=True, exist_ok=True)

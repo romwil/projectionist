@@ -195,6 +195,16 @@ class OwnSubtitlesFirst(unittest.TestCase):
         self.assertIn("own", self.saved())
         self.assertTrue(has_own_text(self.asset(), ["en"], data_dir=self.root))
 
+    def test_a_track_that_never_reads_is_left_alone_after_three_tries(self) -> None:
+        self.download()
+        self.bodies.clear()
+        for _ in range(5):
+            if enqueue_caption_prep([KEY], data_dir=self.root, reason="play"):
+                self.prep(self.asset())
+                (self.root / "caption-prep.json").unlink(missing_ok=True)
+        self.assertEqual(self.reads, [2, 2, 2])
+        self.assertIn("download 0", self.saved())
+
     def test_a_track_with_few_lines_does_not_replace_a_full_download(self) -> None:
         self.download()
         self.bodies[2] = vtt("sign", 12)
