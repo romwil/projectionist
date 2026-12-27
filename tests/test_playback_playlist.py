@@ -13,11 +13,10 @@ from projectionist.playback.playlist import (
     SDH_CHARACTERISTICS,
     compose_master,
     compose_media,
-    epoch_caption,
+    epoch_captions,
     find_run,
     renditions_for,
     video_codec_string,
-    write_epoch_captions,
 )
 from projectionist.playback.session import Run
 from tests.playback_helpers import make
@@ -191,15 +190,15 @@ class MediaTests(unittest.TestCase):
         session.duration_ms = 7_200_000
         session.runs = [write_run(self.root, 1, 1, start_ms=600_000)]
         cue = "WEBVTT\n\n00:10:05.000 --> 00:10:06.000\nLine\n"
-        lines = write_epoch_captions(session, [CaptionRendition(track_id="en", language="en", name="English", default=True, webvtt=cue)], self.root / "captions")
-        self.assertEqual(len(lines), 1)
-        body = epoch_caption(self.root / "captions", 1, "en.vtt") or ""
-        self.assertIn("00:00:05.000 --> 00:00:06.000", body)
-        self.assertIn("en_0001.vtt", epoch_caption(self.root / "captions", 1, "en.m3u8") or "")
-        self.assertIsNone(epoch_caption(self.root / "captions", 1, "../e1.json"))
-        self.assertIsNone(epoch_caption(self.root / "captions", 2, "en.vtt"))
-        # A long film has hundreds of pieces: one file each took seconds on a network share.
-        self.assertEqual(len(list((self.root / "captions").rglob("*"))), 1)
+        track = CaptionRendition(track_id="en", language="en", name="English", default=True, webvtt=cue)
+        files = epoch_captions(session, [track], 1, "en.m3u8")
+        self.assertIn("00:00:05.000 --> 00:00:06.000", files["en.vtt"])
+        self.assertIn("en_0001.vtt", files["en.m3u8"])
+        self.assertEqual(epoch_captions(session, [track], 1, "en_0007.vtt"), files)
+        self.assertEqual(epoch_captions(session, [track], 2, "en.vtt"), {})
+        self.assertEqual(epoch_captions(session, [track], 1, "fr.vtt"), {})
+        # A long film has hundreds of pieces. None of them goes to disk.
+        self.assertFalse((self.root / "captions").exists())
 
 
 if __name__ == "__main__":

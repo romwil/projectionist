@@ -9,6 +9,21 @@
 - **The question is asked right away when it is still needed**, such as from a saved link, before anything loads.
 - **A film on a sleeping disk can start sooner.** Pointing at a Play button on a card now wakes the disk it is on.
 
+## [1.59.16] — 2026-12-27
+
+"Start over" plays again, films begin the moment their pre-roll ends, and a film's own subtitles come first.
+
+### Highlights
+
+- **"Start over" starts the film again.** It no longer sits paused at the beginning.
+- **No wait after the pre-roll.** The film loads behind it and is ready when it ends.
+- **Better subtitles.** The ones that came with the film are used before any downloaded copy.
+
+### Changed
+
+- **A film's own subtitles come first.** When a film has text subtitles inside in your household's language, Projectionist uses those and no longer downloads a copy. Copies it downloaded earlier are replaced when the film is next opened. Subtitles you picked yourself stay, and a track with only translated signs doesn't count.
+- **Playing a film no longer writes subtitle files.** Projectionist now makes the pieces a player asks for in memory.
+
 ### Fixed
 
 - **"Start over" starts the film again.** When you had chosen another sound track or quality for a film, opening it again could leave it paused at 0:00. It now plays, and a film you paused yourself still stays paused.
