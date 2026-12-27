@@ -1,0 +1,43 @@
+/* Resume with its "Play from start" arrow, joined into one control. */
+.play-split {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 1px;
+}
+
+.play-split > a:first-child:not(:only-child) {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.play-from-start {
+  display: flex;
+}
+
+.play-from-start .play-from-start-btn {
+  width: 44px;
+  min-width: 44px;
+  padding: 0;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+@media (max-width: 767px) {
+  .td-actions .play-split {
+    display: flex;
+    width: 100%;
+  }
+
+  .td-actions .play-split > a:first-child {
+    flex: 1 1 auto;
+  }
+
+  .ex-hero-actions .play-split {
+    flex: 1 1 auto;
+  }
+}
+
+/* The two halves stay in line when one is pointed at. */
+.play-split .title-cta:hover {
+  transform: none;
+}

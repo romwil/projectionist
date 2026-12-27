@@ -145,13 +145,25 @@ class PlayWaitsForTheDiskTests(_Base):
         first, second, third = self.title_patches()
         with first, second, third:
             answer = self.client.post("/api/playback/prepare", json={"rating_key": "100001"})
-        self.assertEqual((answer.status_code, answer.json()), (200, {"ok": True}))
+        self.assertEqual((answer.status_code, answer.json()), (200, {"ok": True, "resume": None}))
         for _ in range(100):
             if self.order:
                 break
             time.sleep(0.02)
         self.assertEqual(self.order, [("wake", "placeholder.mkv")])
         self.assertEqual(self.made, [])
+
+    def test_prepare_says_where_a_play_would_go_on(self) -> None:
+        first, second, third = self.title_patches()
+        with first, second, third, patch.object(self.service, "_waiting_position", return_value=1_800_000):
+            answer = self.client.post("/api/playback/prepare", json={"rating_key": "100001"}).json()
+        self.assertEqual(answer["resume"]["offset_ms"], 1_800_000)
+        self.assertEqual(answer["resume"]["rating_key"], "100001")
+        self.assertEqual(self.made, [])
+        first, second, third = self.title_patches()
+        with first, second, third, patch.object(self.service, "_waiting_position", return_value=5_000):
+            answer = self.client.post("/api/playback/prepare", json={"rating_key": "100001"}).json()
+        self.assertIsNone(answer["resume"])
 
     def test_prepare_refuses_what_a_play_refuses(self) -> None:
         from projectionist.library.playback import YouthBlockedError

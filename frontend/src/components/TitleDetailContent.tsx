@@ -43,6 +43,8 @@ import ShowSeasonsPanel from "./ShowSeasonsPanel";
 import TitleCtaBar from "./TitleCtaBar";
 import TitleSubtitlesPanel from "./TitleSubtitlesPanel";
 import WatchHistoryTimeline from "./WatchHistoryTimeline";
+import { playKeyFor } from "../lib/preparePlay";
+import { formatResumeButtonLabel, type TitleResume } from "../lib/titleDetailNew";
 
 const META_LINK_CLASS = "title-meta-link";
 const META_STATIC_CLASS = "title-meta-static";
@@ -56,6 +58,8 @@ type TitleCredit = {
 };
 
 type TitleDetail = {
+  /** Where this member is in it, or null. */
+  resume?: TitleResume | null;
   trailer_youtube_key?: string;
   plex_watch_url?: string;
   rating_key?: string;
@@ -215,9 +219,14 @@ export default function TitleDetailContent({
 
   const compact = variant === "compact";
   const trailerKey = String(detail.trailer_youtube_key || "").trim();
-  const playTo = canWatchOnPlex(detail)
-    ? libraryWatchTo(plexPlayRatingKey(detail), location as never)
-    : null;
+  const resume = detail.resume && typeof detail.resume === "object" ? detail.resume : null;
+  // A show goes on with its own episode, not its first one.
+  const playKey = playKeyFor(detail, resume) || plexPlayRatingKey(detail);
+  const playTo = canWatchOnPlex(detail) ? libraryWatchTo(playKey, location as never) : null;
+  const startOverTo =
+    playTo && Number(resume?.offset_ms || 0) > 0
+      ? libraryWatchTo(playKey, location as never, { startOver: true })
+      : null;
   const plexHref =
     String(detail.plex_watch_url || "").trim() ||
     (canWatchOnPlex(detail) ? plexWatchUrl(detail.rating_key, detail.plex_machine_id || "") : "");
@@ -374,7 +383,9 @@ export default function TitleDetailContent({
           <TitleCtaBar
             compact={compact}
             playTo={playTo}
-            ratingKey={playTo ? plexPlayRatingKey(detail) : ""}
+            resumeLabel={playTo && resume ? formatResumeButtonLabel(resume, String(detail.media_type || "movie")) : ""}
+            startOverTo={startOverTo}
+            ratingKey={playTo ? playKey : ""}
             onPlayClick={() => overlay?.closeTitleDetail?.()}
             onChatClick={() => overlay?.closeTitleDetail?.()}
             addPrimary={

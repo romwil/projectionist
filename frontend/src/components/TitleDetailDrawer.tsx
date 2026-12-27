@@ -87,7 +87,7 @@ export default function TitleDetailDrawer({
 
   const fullPageHref = titleDetailHrefFromTarget(target);
   const preview = target?.preview || null;
-  usePreparePlay(playKeyFor(detail));
+  usePreparePlay(playKeyFor(detail, detail?.resume));
 
   const trailerKey = String(detail?.trailer_youtube_key || "").trim();
   const busyDeleting = Boolean(interactions.deleting || interactions.removalSummary);

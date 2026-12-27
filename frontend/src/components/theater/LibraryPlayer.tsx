@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   downloadLibraryItemSubtitles,
+  preparePlayback,
   fetchNextPreroll,
   getLibraryItemSubtitles,
   getFeatures,
@@ -94,6 +95,7 @@ import {
   shouldPauseOnVisibilityHide,
   shouldResumeOnPageShow,
   shouldResumeFromOffset,
+  watchStartIntent,
   shouldStopSessionOnPageHide,
   shouldSendProgress,
   skipDeltaForZone,
@@ -303,6 +305,12 @@ export default function LibraryPlayer({
   const location = useLocation();
   const autoplayNextRef = useRef(false);
   autoplayNextRef.current = Boolean(location.state?.autoplayNext);
+  const locationRef = useRef(location);
+  locationRef.current = location;
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
+  // The saved place, asked about before anything is opened.
+  const [resumePlace, setResumePlace] = useState<any>(null);
   const recRef = useRef("");
   recRef.current = typeof location.state?.rec === "string" ? location.state.rec : "";
   const videoRef = useRef<any>(null);
@@ -515,6 +523,7 @@ export default function LibraryPlayer({
     setEndNote("");
     setError("");
     setResumeOpen(false);
+    setResumePlace(null);
     setPreroll(null);
     prerollAskRef.current += 1;
     setPrerollAsking(false);
@@ -1834,6 +1843,8 @@ export default function LibraryPlayer({
       }
       startingRef.current = true;
       setStartBusy(true);
+      // The question came before any stream was opened: the answer goes straight to the wait.
+      if (!sessionRef.current) setResumeOpen(false);
       setError("");
       setPictureOn(false);
       startedPlayingRef.current = false;
@@ -1922,6 +1933,21 @@ export default function LibraryPlayer({
     setPictureOn(false);
     (async () => {
       if (cancelled) return;
+      const restoring = continueAtMsRef.current != null;
+      const intent = restoring ? "resume" : watchStartIntent(locationRef.current, { popout });
+      const startOver = intent === "start";
+      if (intent === "ask") {
+        // A bare address: ask before opening, so nobody waits for a disk just to be asked.
+        const place = await preparePlayback(key).then((answer: any) => answer?.resume, () => null);
+        if (cancelled) return;
+        if (shouldResumeFromOffset(place?.offset_ms)) {
+          setResumePlace(place);
+          setNowMs(Number(place.offset_ms));
+          setResumeOpen(true);
+          setStatus("paused");
+          return;
+        }
+      }
       try {
         const featuresData = await getFeatures().catch(() => null);
         if (!cancelled && typeof featuresData?.features?.llm_configured === "boolean") {
@@ -1934,18 +1960,18 @@ export default function LibraryPlayer({
           openEngine: async () =>
             openEnginePlayback(key, {
               profile: await detectBrowserPlaybackProfile(),
-              startOver: false,
+              startOver,
             }),
           startPlex: async () =>
             startLibraryPlayback(key, {
-              startOver: false,
+              startOver,
               rec: recRef.current,
               profile: await detectBrowserPlaybackProfile(),
             }),
           openNative: async () => {
             const profile = await detectBrowserPlaybackProfile();
             if (cancelled) return null;
-            return (await openSession(key, { startOver: false, profile }, nativePlaybackTransport)).session;
+            return (await openSession(key, { startOver, profile }, nativePlaybackTransport)).session;
           },
         });
         if (!payload) return;
@@ -1963,8 +1989,14 @@ export default function LibraryPlayer({
         setSeekEpoch(0);
         setDurationMs(Number(payload.duration_ms) || 0);
         const continueAt = continueAtMsRef.current;
-        const restoring = continueAt != null && Number.isFinite(Number(continueAt));
-        if (restoring) {
+        {
+          // Said once: a reload goes on from here, and does not start over again.
+          const { pathname, search, state } = locationRef.current;
+          if (watchStartIntent({ search }) !== "ask") {
+            navigateRef.current(pathname, { replace: true, state: { ...(state || {}), play: "resume" } });
+          }
+        }
+        if (continueAt != null && Number.isFinite(Number(continueAt))) {
           const target = Math.max(0, Math.floor(Number(continueAt) || 0));
           let active = payload;
           const plexOffset = Number(payload.view_offset_ms) || 0;
@@ -2016,9 +2048,10 @@ export default function LibraryPlayer({
           setPreroll(null);
           setStatus("ready");
         } else {
-          const asksResume = shouldResumeFromOffset(payload.view_offset_ms) && payload.can_resume;
+          const asksResume =
+            intent === "ask" && shouldResumeFromOffset(payload.view_offset_ms) && payload.can_resume;
           const wantsPreroll =
-            !asksResume && shouldPlayMoviePreroll(payload) && !Number(payload.view_offset_ms);
+            !asksResume && shouldPlayMoviePreroll(payload) && (startOver || !Number(payload.view_offset_ms));
           setPrerollAsking(wantsPreroll);
           setSession(payload);
           setNowMs(Number(payload.start_offset_ms) || Number(payload.view_offset_ms) || 0);
@@ -2046,7 +2079,7 @@ export default function LibraryPlayer({
       cancelled = true;
       stopSession();
     };
-  }, [askForPreroll, key, stopSession]);
+  }, [askForPreroll, key, popout, stopSession]);
 
   useEffect(() => {
     function refreshPref() {
@@ -4409,9 +4442,9 @@ export default function LibraryPlayer({
           <div className="theater-resume-gate" data-testid="library-resume-gate">
             <div className="theater-resume-copy">
               <p className="theater-resume-kicker">Continue watching</p>
-              <p className="theater-resume-title">{displayTitle(session)}</p>
+              <p className="theater-resume-title">{displayTitle(session || resumePlace)}</p>
               <p className="theater-resume-offset muted">
-                From {formatClockMs(Number(session?.view_offset_ms) || nowMs)}
+                From {formatClockMs(Number(session?.view_offset_ms) || Number(resumePlace?.offset_ms) || nowMs)}
               </p>
             </div>
             <div className="theater-resume-actions">

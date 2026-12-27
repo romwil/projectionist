@@ -757,6 +757,7 @@ function ExploreHome() {
           mode={heroSelection.mode}
           candidates={heroSelection.candidates}
           curator={curator}
+          continuing={continueCards}
         />
 
         {/* 2. Continue watching (16:9 cards + newly added episodes with badge) */}

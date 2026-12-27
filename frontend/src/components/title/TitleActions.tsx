@@ -6,6 +6,7 @@ import { peekViewerAutoconfirmsAdds, peekViewerIsYouth } from "../../lib/authGat
 import { canOwnerDeleteLibraryTitle } from "../../lib/bulkLibraryDelete.js";
 import { capabilityOn, openSessionBody, roomRows, type RoomRow } from "../../lib/sessionRemote";
 import { canMarkTitleWatched, isTitleWatched } from "../../lib/titleDetailExtras.js";
+import PlayFromStart from "../PlayFromStart";
 import { formatResumeButtonLabel, type TitleResume } from "../../lib/titleDetailNew";
 import { libraryWatchTo, plexPlayRatingKey, plexWatchUrl } from "../../lib/titleLinks.js";
 
@@ -76,11 +77,7 @@ export default function TitleActions({
   const playTo = inLibrary && playRatingKey ? libraryWatchTo(playRatingKey, location) : null;
   const startOverTo =
     inLibrary && resume && playRatingKey
-      ? {
-          pathname: `/watch/${encodeURIComponent(playRatingKey)}`,
-          search: "?start_over=1",
-          state: playTo && typeof playTo === "object" ? (playTo as any).state : undefined,
-        }
+      ? libraryWatchTo(playRatingKey, location, { startOver: true })
       : null;
 
   const trailerKey = String(detail?.trailer_youtube_key || "").trim();
@@ -231,31 +228,34 @@ export default function TitleActions({
       <div className="td-actions" role="group" aria-label="Title actions" data-testid="td-actions">
         {/* 1. Primary action: Play / Resume / Request / Not in library — never two amber buttons */}
         {inLibrary && playTo ? (
-          <Link
-            to={playTo}
-            className={`td-btn-primary${resume ? " is-resume" : ""}`}
-            aria-label={resume ? resumeLabel : `Play ${detail?.title || "title"}`}
-            data-testid={resume ? "td-resume-btn" : "td-play-btn"}
-          >
-            <span className="material-symbols-outlined td-btn-icon" aria-hidden="true">
-              play_arrow
-            </span>
-            <span className="td-btn-primary-label">
-              {resumeParts ? (
-                <>
-                  <span>{resumeParts[0]} · </span>
-                  <span className="td-btn-time">{resumeParts.slice(1).join(" · ")}</span>
-                </>
-              ) : (
-                resumeLabel
-              )}
-            </span>
-            {resume && resumePct > 0 ? (
-              <span className="td-resume-bar" aria-hidden="true">
-                <span className="td-resume-bar-fill" style={{ width: `${resumePct}%` }} />
+          <div className="play-split">
+            <Link
+              to={playTo}
+              className={`td-btn-primary${resume ? " is-resume" : ""}`}
+              aria-label={resume ? resumeLabel : `Play ${detail?.title || "title"}`}
+              data-testid={resume ? "td-resume-btn" : "td-play-btn"}
+            >
+              <span className="material-symbols-outlined td-btn-icon" aria-hidden="true">
+                play_arrow
               </span>
-            ) : null}
-          </Link>
+              <span className="td-btn-primary-label">
+                {resumeParts ? (
+                  <>
+                    <span>{resumeParts[0]} · </span>
+                    <span className="td-btn-time">{resumeParts.slice(1).join(" · ")}</span>
+                  </>
+                ) : (
+                  resumeLabel
+                )}
+              </span>
+              {resume && resumePct > 0 ? (
+                <span className="td-resume-bar" aria-hidden="true">
+                  <span className="td-resume-bar-fill" style={{ width: `${resumePct}%` }} />
+                </span>
+              ) : null}
+            </Link>
+            {Number(resume?.offset_ms || 0) > 0 ? <PlayFromStart to={startOverTo} className="td-btn-primary" /> : null}
+          </div>
         ) : canRequest ? (
           <button
             type="button"

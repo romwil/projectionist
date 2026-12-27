@@ -63,7 +63,10 @@ export default function InAppPlaybackHost() {
   }, [pip]);
 
   const [navTrail, setNavTrail] = useState<any>({ current: "", previous: "" });
-  const here = `${location.pathname}${location.search || ""}`;
+  // The player tidies its own address (?resume=1) after opening; that is not a new page.
+  const here = watchRatingKeyFromPath(location.pathname)
+    ? location.pathname
+    : `${location.pathname}${location.search || ""}`;
   if (navTrail.current !== here) {
     setNavTrail({ current: here, previous: navTrail.current });
   }

@@ -44,6 +44,7 @@ import {
   runEndCardBackToExplore,
   runNextEpisodeEndCard,
   libraryWatchTo,
+  watchStartIntent,
   msFromScrubPct,
   playbackSrcForSeek,
   newStreamOffsetMs,
@@ -89,12 +90,25 @@ test("seek restart debounce is short but non-zero", () => {
 test("libraryWatchTo carries return state", () => {
   assert.deepEqual(libraryWatchTo("99", { pathname: "/chat", search: "" }), {
     pathname: "/watch/99",
+    search: "?resume=1",
     state: { from: "/chat" },
   });
   assert.deepEqual(
     libraryWatchTo("99", { pathname: "/title/movie/1", search: "", state: { from: "/explore" } }),
-    { pathname: "/watch/99", state: { from: "/explore" } },
+    { pathname: "/watch/99", search: "?resume=1", state: { from: "/explore" } },
   );
+});
+
+test("the player asks only when nobody said resume or start", () => {
+  const link = libraryWatchTo("99", { pathname: "/chat", search: "" });
+  assert.equal(watchStartIntent(link), "resume");
+  const over = libraryWatchTo("99", { pathname: "/chat", search: "" }, { startOver: true });
+  assert.equal(over.search, "?start_over=1");
+  assert.equal(watchStartIntent(over), "start");
+  assert.equal(watchStartIntent({ pathname: "/watch/99", search: "", state: null }), "ask");
+  assert.equal(watchStartIntent({ search: "", state: { play: "resume" } }), "resume");
+  assert.equal(watchStartIntent({ search: "", state: { from: "/x", autoplayNext: true } }), "resume");
+  assert.equal(watchStartIntent({ search: "" }, { popout: true }), "resume");
 });
 
 test("skip-zone math splits left / center / right thirds", () => {
@@ -1082,6 +1096,7 @@ test("bottom third toggles the overlay and does not pause", () => {
 test("libraryWatchTo carries a pick id only when given", () => {
   assert.deepEqual(libraryWatchTo("99", { pathname: "/chat", search: "" }, { rec: "chat:m1" }), {
     pathname: "/watch/99",
+    search: "?resume=1",
     state: { from: "/chat", rec: "chat:m1" },
   });
   assert.equal("rec" in libraryWatchTo("99", { pathname: "/chat", search: "" }, {}).state, false);

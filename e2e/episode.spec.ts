@@ -230,10 +230,9 @@ test.describe("Episode detail", () => {
       "href",
       /\/watch\/ep-25/,
     );
-    await expect(page.getByTestId("episode-detail-start-over")).toHaveAttribute(
-      "href",
-      /start_over=1/,
-    );
+    await page.getByTestId("play-from-start-toggle").click();
+    await expect(page.getByTestId("play-from-start")).toHaveAttribute("href", /start_over=1/);
+    await page.keyboard.press("Escape");
     await expect(page.getByTestId("episode-detail-your-progress")).toHaveText(
       "40 of 58 min",
     );
@@ -267,7 +266,7 @@ test.describe("Episode detail", () => {
     await expect(page.getByTestId("episode-detail-play")).toHaveText(
       /^\s*play_arrow\s*Play\s*$/,
     );
-    await expect(page.getByTestId("episode-detail-start-over")).toHaveCount(0);
+    await expect(page.getByTestId("play-from-start-toggle")).toHaveCount(0);
     await expect(page.getByTestId("episode-detail-your-progress")).toHaveCount(
       0,
     );

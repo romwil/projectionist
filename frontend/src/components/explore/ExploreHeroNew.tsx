@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import PlayFromStart from "../PlayFromStart";
 import TitleDetailLink from "../TitleDetailLink";
+import { wakeOnPoint } from "../../lib/preparePlay";
+import { formatResumeButtonLabel } from "../../lib/titleDetailNew";
 import {
   formatHeroFactsLine,
   type ExploreHeroCandidate,
@@ -19,6 +22,8 @@ export interface ExploreHeroNewProps {
   mode: ExploreHeroMode;
   candidates: ExploreHeroCandidate[];
   curator?: Partial<CuratorIdentity> | null;
+  /** What this member is partway through, so the hero can say Resume. */
+  continuing?: Array<{ playRatingKey: string; item: Record<string, any> }>;
 }
 
 export default function ExploreHeroNew({
@@ -26,6 +31,7 @@ export default function ExploreHeroNew({
   mode,
   candidates,
   curator,
+  continuing = [],
 }: ExploreHeroNewProps) {
   const location = useLocation();
   const [index, setIndex] = useState(0);
@@ -91,6 +97,12 @@ export default function ExploreHeroNew({
   const backdropUrl = String(item?.backdrop_url || item?.poster_url || "").trim();
   const playKey = String(plexPlayRatingKey(item) || "").trim();
   const playTo = playKey ? libraryWatchTo(playKey, location) : null;
+  const started = playKey ? continuing.find((card) => card.playRatingKey === playKey)?.item : null;
+  const offsetMs = Number(started?.view_offset_ms || 0);
+  const resumeLabel =
+    offsetMs > 0
+      ? formatResumeButtonLabel({ offset_ms: offsetMs, remaining_ms: Number(started?.duration_ms || 0) - offsetMs })
+      : "";
   const detailPath = titleDetailPath(item as any);
   const facts = formatHeroFactsLine(item);
   const showReason = mode === "curated" && Boolean(active.reasonSentence);
@@ -195,17 +207,26 @@ export default function ExploreHeroNew({
 
         <div className="ex-hero-actions" data-testid="ex-hero-actions">
           {playTo ? (
-            <Link
-              to={playTo}
-              className="ex-btn-primary"
-              aria-label={`Play ${item?.title || "tonight's pick"}`}
-              data-testid="ex-hero-play"
-            >
-              <span className="material-symbols-outlined ex-icon-md" aria-hidden="true">
-                play_arrow
-              </span>
-              <span>Play</span>
-            </Link>
+            <div className="play-split">
+              <Link
+                to={playTo}
+                {...wakeOnPoint(playKey)}
+                className="ex-btn-primary"
+                aria-label={`${resumeLabel ? "Resume" : "Play"} ${item?.title || "tonight's pick"}`}
+                data-testid="ex-hero-play"
+              >
+                <span className="material-symbols-outlined ex-icon-md" aria-hidden="true">
+                  play_arrow
+                </span>
+                <span>{resumeLabel || "Play"}</span>
+              </Link>
+              {resumeLabel ? (
+                <PlayFromStart
+                  to={libraryWatchTo(playKey, location, { startOver: true })}
+                  className="ex-btn-primary"
+                />
+              ) : null}
+            </div>
           ) : detailPath ? (
             <TitleDetailLink
               item={item as any}
