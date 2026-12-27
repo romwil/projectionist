@@ -7,6 +7,7 @@
 - **A film no longer starts underneath "Ask the curator" on a phone.** If you opened the panel while the film was still starting, it began playing behind it. It now waits, pre-roll included, and starts when you close the panel.
 - **The artwork shows again in Lights Up.** On Explore's main pick and on title pages, a pale wash covered nearly the whole picture. It now sits only behind the words, which stay easy to read.
 - **A film played from a curator's suggestion counts as one again.** The link between the two was lost, and with Native Play on, plays were not counted at all in the owner's household numbers.
+- **An expired sign-in in front of Projectionist is no longer mistaken for an outage.** If your household uses a sign-in page such as Cloudflare Access and it expired, the app said "Back in a moment" and kept trying forever. It now says "Sign in again", with a button that refreshes into the sign-in page and brings you back to where you were. Signing in from another tab clears it too.
 
 ## [1.59.17] — 2026-12-27
 

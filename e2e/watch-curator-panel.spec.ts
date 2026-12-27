@@ -448,6 +448,33 @@ test.describe("Watch — Ask the curator panel", () => {
     await expect(page.locator("video.preroll-stage-video")).toBeVisible();
   });
 
+  test("on a phone, a pre-roll covered by the panel goes on where it was", async ({ page }) => {
+    await stubWatch(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.route("**/bumper-b1.mp4", () => {});
+    await page.route("**/api/preroll/next**", (route) =>
+      route.fulfill({ json: { id: "bumper-1", url: "/bumper-b1.mp4", title: "[Bumper]" } }),
+    );
+    await page.goto("/watch/rk-watch");
+    const bumper = page.locator("video.preroll-stage-video");
+    await expect(bumper).toBeVisible();
+    await bumper.evaluate((video) => {
+      Object.defineProperty(video, "currentTime", { configurable: true, get: () => 4 });
+      video.dispatchEvent(new Event("timeupdate"));
+    });
+    await page.getByTestId("pl-ask-curator").click();
+    await expect(page.getByTestId("pl-curator-panel")).toBeVisible();
+    await expect(bumper).toHaveCount(0);
+    await page.getByTestId("pl-curator-close").click();
+    await expect(bumper).toBeVisible();
+    expect(
+      await bumper.evaluate((video: HTMLVideoElement) => {
+        video.dispatchEvent(new Event("loadedmetadata"));
+        return video.currentTime;
+      }),
+    ).toBe(4);
+  });
+
   test("mobile (390×844): renders bottom sheet, pauses playback on open, resumes on close, confirms before leaving on title links", async ({
     page,
   }) => {

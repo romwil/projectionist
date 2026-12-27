@@ -482,6 +482,7 @@ export default function LibraryPlayer({
   // True from the film's session until we know which pre-roll plays, if any. The film waits for the answer.
   const [prerollAsking, setPrerollAsking] = useState(false);
   const prerollAskRef = useRef(0);
+  const prerollPlaceRef = useRef(0);
   const behindPreroll = Boolean(preroll) || prerollAsking;
   // Loaded, not started: something covers the film. TheaterPlayer starts it when this ends.
   const filmHeld = behindPreroll || curatorHoldsStart;
@@ -1754,6 +1755,7 @@ export default function LibraryPlayer({
     window.clearTimeout(timer);
     // A newer start asks for itself.
     if (left() || ask !== prerollAskRef.current) return;
+    prerollPlaceRef.current = 0;
     setPreroll(bumper);
     setPrerollAsking(false);
   }, []);
@@ -4223,6 +4225,7 @@ export default function LibraryPlayer({
         {preroll && !curatorHoldsStart ? (
           <PrerollStage
             src={preroll.url}
+            placeRef={prerollPlaceRef}
             onDone={() => {
               const current = sessionRef.current;
               if (current?.engine && current.session_id) {
