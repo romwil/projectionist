@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<!-- Unraid Community Applications template — Projectionist 1.59.16 -->
+<!-- Unraid Community Applications template — Projectionist 1.59.17 -->
 <Container version="2">
   <Name>projectionist</Name>
   <Repository>romwil/projectionist:latest</Repository>
@@ -21,6 +21,9 @@
   <CPUset/>
   <Requires>Plex Media Server on your LAN. Optional: Radarr, Sonarr, Tautulli, Fanart.tv, and an LLM API key or Ollama on the Unraid host.</Requires>
   <Changes>
+### 1.59.17
+Play goes straight back to where you were, with Play from start beside it.
+
 ### 1.59.16
 Start over plays again, films begin as soon as their pre-roll ends, and a film's own subtitles come first.
 
@@ -48,16 +51,13 @@ Films start sooner after a disk has been asleep; changing the audio track or qua
 ### 1.59.8
 Household members can press Play from a title's page and from Search; youth limits cover episodes too.
 
-### 1.59.7
-Pages and playback no longer freeze while someone browses. Start over no longer sticks on Starting, and the web player recovers by itself when a film shows no picture. Plex tokens stay off members' browsers.
-
 Older releases: https://github.com/romwil/projectionist/blob/main/CHANGELOG.md
   </Changes>
   <Description>
 Projectionist is a private movie-and-TV companion for your Plex household: ask for something to watch, browse your library by mood and connection, and keep everyone's picks their own. Connect Plex, Radarr, Sonarr, TMDB, and your preferred LLM provider (cloud API or Ollama).
 
 **Updating (important)**
-- Repository default: `romwil/projectionist:latest` (pin `:1.59` / `:1.59.16` if preferred). During the compatibility window the same digests are also published as `romwil/curatorx:*`.
+- Repository default: `romwil/projectionist:latest` (pin `:1.59` / `:1.59.17` if preferred). During the compatibility window the same digests are also published as `romwil/curatorx:*`.
 - On the Docker page, use **Check for Updates**, then **apply update** (or **Force Update**). Your settings and data under `/config` are kept.
 - Full notes: https://github.com/romwil/projectionist/blob/main/docs/wiki/Unraid.md
 
