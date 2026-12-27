@@ -339,6 +339,8 @@ export default function LibraryPlayer({
   const seekTimelineOriginRef = useRef(0);
   const savedMutedRef = useRef(false);
   const wasPlayingRef = useRef(true);
+  // True once this play has run (or the viewer paused it). Before that, a paused element means "not started".
+  const startedPlayingRef = useRef(false);
   const failSeekRef = useRef<any>(async () => {});
   const floatedRef = useRef(floated);
   const onPlayheadRef = useRef(onPlayhead);
@@ -509,6 +511,7 @@ export default function LibraryPlayer({
     setResumeOpen(false);
     setPreroll(null);
     setPictureOn(false);
+    startedPlayingRef.current = false;
     setWaitSince(0);
     setPrerollLead(false);
     setChoicesHeld(false);
@@ -1804,6 +1807,7 @@ export default function LibraryPlayer({
       setStartBusy(true);
       setError("");
       setPictureOn(false);
+      startedPlayingRef.current = false;
       setChoicesHeld(false);
       setStartTrouble("");
       noPictureRecoveryRef.current.reset();
@@ -2324,7 +2328,7 @@ export default function LibraryPlayer({
     const video = videoRef.current;
     if (!pictureHoldRef.current) {
       savedMutedRef.current = Boolean(video?.muted);
-      wasPlayingRef.current = video ? !video.paused : true;
+      wasPlayingRef.current = video ? !video.paused || !startedPlayingRef.current : true;
       setHoldFrame(capturePlaybackHoldFrame(video));
     }
     pictureHoldRef.current = true;
@@ -2948,7 +2952,8 @@ export default function LibraryPlayer({
   useEffect(() => {
     const sid = String(session?.session_id || "").trim();
     const rk = String(session?.rating_key || "").trim();
-    if (!sid || !rk || status !== "ready") return;
+    // "ready" can pass too quickly to be seen here, so "playing" counts as well.
+    if (!sid || !rk || (status !== "ready" && status !== "playing")) return;
     const memberId = profileId || String(watchProfileId() || "").trim();
     const restoreKey = `${sid}:${memberId}`;
     if (audioRestoredRef.current === restoreKey) return;
@@ -3128,6 +3133,7 @@ export default function LibraryPlayer({
         setStatus("paused");
       }
     } else {
+      startedPlayingRef.current = true;
       video.pause();
       setStatus("paused");
       sendProgress("paused", video);
@@ -4062,6 +4068,9 @@ export default function LibraryPlayer({
           }
           if (!preroll) noteLogFirstFrame(video);
           const holding = isHoldingResume(sessionRef.current?.session_id) || resumeOpenRef.current;
+          if (!holding && !pictureHoldRef.current && !video.paused && (video.videoWidth || 0) > 0) {
+            startedPlayingRef.current = true;
+          }
           if (!scrubbingRef.current && !pictureHoldRef.current && !holding) {
             setNowMs(
               playheadMsFromMedia({

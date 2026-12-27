@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **"Start over" starts the film again.** When you had chosen another sound track or quality for a film, opening it again could leave it paused at 0:00. It now plays, and a film you paused yourself still stays paused.
+- **The sound track you chose for a film is remembered every time.** Opening the film again could go back to its first track.
+
 ## [1.59.15] — 2026-12-27
 
 Explore, Library and Live keep answering while new pictures load, and more films start properly in the browser.

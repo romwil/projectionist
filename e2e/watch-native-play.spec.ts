@@ -370,6 +370,70 @@ test.describe("Watch → Native Play session", () => {
     expect(calls.libraryStarts).toBe(0);
   });
 
+  // Two sound tracks, and a list of what the player asked the media element to do.
+  async function openTwoTracks(page: Page, savedTrack = "") {
+    const track = (id: string, label: string, selected: boolean) => ({ id, label, language: label, selected });
+    const calls = await stubNative(page, {
+      backend: "plex",
+      session: { audio_tracks: [track("1", "English", true), track("2", "Japanese", false)], selected_audio_stream_id: "1" },
+    });
+    await page.addInitScript((saved) => {
+      if (saved) for (const who of ["u-member", "device"]) localStorage.setItem(`projectionist.audio_track.${who}:rk-native`, saved);
+      const asked: string[] = [];
+      (window as any).__asked = asked;
+      HTMLMediaElement.prototype.play = function () {
+        asked.push("play");
+        return Promise.resolve();
+      };
+      HTMLMediaElement.prototype.pause = function () {
+        asked.push("pause");
+      };
+    }, savedTrack);
+    await openWatch(page);
+    return calls;
+  }
+  // The media element of this mock never decodes, so say what a real one would.
+  async function pictureArrives(page: Page) {
+    return page.evaluate(() => {
+      const video = document.querySelector("video") as HTMLVideoElement;
+      Object.defineProperty(video, "readyState", { configurable: true, get: () => 4 });
+      Object.defineProperty(video, "videoWidth", { configurable: true, get: () => 1920 });
+      const asked = (window as any).__asked as string[];
+      asked.length = 0;
+      video.dispatchEvent(new Event("playing"));
+      return [...asked];
+    });
+  }
+
+  test("a sound track saved earlier is put back without pausing the film at the start", async ({ page }) => {
+    const calls = await openTwoTracks(page, "2");
+    await expect.poll(() => calls.audio.length).toBe(1);
+    await expect.poll(() => calls.master).toBeGreaterThan(0);
+    await page.waitForTimeout(500);
+    expect(await pictureArrives(page)).not.toContain("pause");
+  });
+
+  test("a film you paused stays paused after another sound track is chosen", async ({ page }) => {
+    const calls = await openTwoTracks(page);
+    await expect.poll(() => calls.master).toBeGreaterThan(0);
+    await page.evaluate(() => {
+      const video = document.querySelector("video") as HTMLVideoElement;
+      let paused = false;
+      Object.defineProperty(video, "paused", { configurable: true, get: () => paused });
+      Object.defineProperty(video, "videoWidth", { configurable: true, get: () => 1920 });
+      Object.defineProperty(video, "currentTime", { configurable: true, get: () => 92, set: () => {} });
+      video.dispatchEvent(new Event("timeupdate"));
+      paused = true;
+    });
+    const loaded = calls.master;
+    await page.getByTestId("library-cc").click();
+    await page.getByTestId("library-audio-track").nth(1).click();
+    await expect.poll(() => calls.audio.length).toBe(1);
+    await expect.poll(() => calls.master).toBeGreaterThan(loaded);
+    await page.waitForTimeout(500);
+    expect(await pictureArrives(page)).toContain("pause");
+  });
+
   test("media the player can't parse or decode moves the session down its chain", async ({ page }) => {
     const calls = await stubNative(page, { undecodable: true });
     await openWatch(page);
