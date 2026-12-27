@@ -15,7 +15,7 @@ import re
 from pathlib import Path
 from typing import Any, Optional, Sequence
 
-from projectionist.library.subtitle_cache import read_cached, read_cached_meta, write_cached
+from projectionist.library.subtitle_cache import cache_path, read_cached, read_cached_meta, write_cached
 
 # Tracks that are text in the right language and still not the dialogue.
 _PARTIAL_RE = re.compile(r"\b(forced|foreign|signs?|songs?|commentary|lyrics|karaoke)\b", re.I)
@@ -26,6 +26,10 @@ _TIMING_RE = re.compile(r"^\s*((?:\d+:)?\d+:\d+[.,]\d+)\s*-->\s*((?:\d+:)?\d+:\d
 MIN_CUES_PER_MINUTE = 1.0
 # Against a download of the same film, less than this share is not the whole dialogue.
 MIN_SHARE_OF_DOWNLOAD = 0.5
+
+# "Find more subtitles" let people pick a file from this day (2026-12-25 UTC). At first a
+# pick was saved like any download, so an unmarked file from then on may be someone's.
+PICKING_BEGAN = 1_798_156_800
 
 
 def stream_rank(stream: Any) -> int:
@@ -68,7 +72,16 @@ def replaceable(rating_key: Any, language: str, *, data_dir: Path) -> bool:
         return False
     meta = read_cached_meta(rating_key, language, data_dir=data_dir)
     # Files saved before the source was recorded all came from the same job.
-    return not meta.get("chosen") and str(meta.get("source") or "opensubtitles") == "opensubtitles"
+    if meta.get("chosen") or str(meta.get("source") or "opensubtitles") != "opensubtitles":
+        return False
+    # A pick always had its source recorded.
+    if "chosen" in meta or not meta:
+        return True
+    path = cache_path(rating_key, language, data_dir=data_dir)
+    try:
+        return path is not None and path.stat().st_mtime < PICKING_BEGAN
+    except OSError:
+        return False
 
 
 def save_own(asset: Any, language: str, webvtt: str, *, data_dir: Path) -> bool:
@@ -83,7 +96,15 @@ def save_own(asset: Any, language: str, webvtt: str, *, data_dir: Path) -> bool:
             return True
         if count < _cue_count(hit[1].read_text(encoding="utf-8", errors="replace")) * MIN_SHARE_OF_DOWNLOAD:
             return False
-    return write_cached(asset.rating_key, language, srt, data_dir=data_dir, source="embedded") is not None
+
+    def picked_meanwhile() -> bool:
+        there = read_cached(asset.rating_key, [language], data_dir=data_dir) is not None
+        return there and not replaceable(asset.rating_key, language, data_dir=data_dir)
+
+    saved = write_cached(
+        asset.rating_key, language, srt, data_dir=data_dir, source="embedded", unless=picked_meanwhile
+    )
+    return saved is not None or picked_meanwhile()
 
 
 def _cue_count(text: str) -> int:

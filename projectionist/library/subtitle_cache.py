@@ -224,8 +224,9 @@ def _write_cached_meta(
         "source": normalize_subtitle_source(source, default="opensubtitles"),
         "hash_match": bool(hash_match),
         "fps_adjusted": normalize_fps_adjusted(fps_adjusted),
-        # A person picked this file, so nothing automatic replaces it.
-        **({"chosen": True} if chosen else {}),
+        # True: a person picked this file, so nothing automatic replaces it. Files
+        # saved before this was recorded have no answer here.
+        "chosen": bool(chosen),
     }
     meta_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_name: Optional[str] = None
@@ -307,12 +308,14 @@ def write_cached(
     fps_adjusted: Optional[float] = None,
     replace: bool = True,
     chosen: bool = False,
+    unless: Optional[Callable[[], bool]] = None,
 ) -> Optional[Path]:
     """Save the household file for a language.
 
     With ``replace=False`` a usable file that is already there stays, and the
     answer is ``None``: a search that ran on its own must not undo a choice
-    someone made in the meantime.
+    someone made in the meantime. ``unless`` is asked under the same lock, right
+    before the write; when it says True nothing is written.
     """
     if not is_usable_subtitle_text(text):
         return None
@@ -321,6 +324,8 @@ def write_cached(
         return None
     with _write_lock:
         if not replace and read_cached(rating_key, [language], data_dir=data_dir) is not None:
+            return None
+        if unless is not None and unless():
             return None
         return _write_cached_file(
             path, rating_key, language, text,

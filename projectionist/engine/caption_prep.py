@@ -428,19 +428,23 @@ def extract_text_captions(
     own = {code for code in {*downloaded, *household} if own_stream(asset, [code]) is not None}
     covered = _covered_languages(asset, data_dir)
     # Text read before this film's own track came first is used again, not read again.
-    have = {track.index: track.webvtt for track in prepared_tracks(asset, data_dir=data_dir)}
+    earlier = prepared_tracks(asset, data_dir=data_dir)
+    have = {track.index: track.webvtt for track in earlier}
     todo = _tracks_to_prepare(texts, covered)
     extract = extractor or _ffmpeg_extract
     tracks: list[dict[str, Any]] = []
     written: set[str] = set()
     prior = _read_manifest(data_dir, asset.rating_key) if weighed else None
     unusable: set[str] = {str(code) for code in (prior or {}).get("own_unusable") or []}
+    unread = False
     for stream in todo:
         index = int(getattr(stream, "index", -1))
         language = caption_language(str(getattr(stream, "language", "") or ""))
         webvtt = have.get(index) or _capture(source, index, extract)
         if language in own and not (webvtt and save_own(asset, language, webvtt, data_dir=data_dir)):
             unusable.add(language)
+            # No text at all can be a timeout or a share that is away: look again next time.
+            unread = unread or not webvtt
         if not webvtt:
             continue
         if not _write_vtt(data_dir, asset.rating_key, index, webvtt):
@@ -450,6 +454,9 @@ def extract_text_captions(
             written.add(language)
     if todo and not tracks and not downloaded:
         return "failed"
+    # Tracks read on an earlier pass are still there and still offered.
+    kept = {int(row["index"]) for row in tracks}
+    tracks.extend({"index": t.index, "language": t.language} for t in earlier if t.index not in kept)
     _write_manifest(
         data_dir,
         asset.rating_key,
@@ -458,7 +465,7 @@ def extract_text_captions(
         covered=sorted(covered | written | downloaded),
         fingerprint=fingerprint,
         unusable=sorted(unusable),
-        own_first=weighed or bool(household),
+        own_first=(weighed or bool(household)) and not unread,
     )
     return "ready"
 

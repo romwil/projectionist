@@ -376,8 +376,10 @@ def open_playback_session(
         data_dir=_dir(),
         renditions=renditions,
     )
-    if has_unprepared_text(asset, data_dir=_dir()):
-        note_caption_titles([asset.rating_key], data_dir=_dir(), reason="play", force=True)
+    # Without ``force`` this still queues a film whose own track hasn't been weighed against a download.
+    note_caption_titles(
+        [asset.rating_key], data_dir=_dir(), reason="play", force=has_unprepared_text(asset, data_dir=_dir())
+    )
     try:
         from projectionist.engine.trickplay import note_trickplay_titles
 

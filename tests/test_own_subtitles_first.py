@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import tempfile
 import unittest
 from dataclasses import replace
@@ -12,14 +13,21 @@ from typing import Any
 from unittest.mock import patch
 
 from projectionist.config_store import Settings
-from projectionist.engine.caption_prep import enqueue_caption_prep, extract_text_captions, tracks_to_prepare
+from projectionist.engine import own_captions
+from projectionist.engine.caption_prep import (
+    enqueue_caption_prep,
+    extract_text_captions,
+    prepared_tracks,
+    tracks_to_prepare,
+)
 from projectionist.engine.captions import prepare_webvtt_renditions
-from projectionist.engine.own_captions import has_own_text, own_stream
+from projectionist.engine.own_captions import PICKING_BEGAN, has_own_text, own_stream
 from projectionist.engine.probe import MediaStream, ProbeResult, parse_ffprobe
 from projectionist.engine.source import MediaAsset
 from projectionist.library import subtitle_state
 from projectionist.library.db import Database
 from projectionist.library.subtitle_cache import (
+    cache_meta_path,
     cache_path,
     ensure_household_subtitle,
     read_cached_meta,
@@ -139,6 +147,53 @@ class OwnSubtitlesFirst(unittest.TestCase):
         self.download(chosen=True)
         self.prep(self.asset())
         self.assertIn("download 0", self.saved())
+
+    def test_a_file_picked_before_picks_were_marked_stays(self) -> None:
+        for when, stays in ((PICKING_BEGAN + 60, True), (PICKING_BEGAN - 60, False)):
+            with self.subTest(stays=stays):
+                (self.root / "subtitles" / KEY / "prepared.json").unlink(missing_ok=True)
+                self.download()
+                meta = cache_meta_path(KEY, "en", data_dir=self.root)
+                path = cache_path(KEY, "en", data_dir=self.root)
+                assert meta is not None and path is not None
+                meta.write_text(json.dumps({"source": "opensubtitles", "hash_match": True, "fps_adjusted": None}))
+                os.utime(path, (when, when))
+                self.prep(self.asset())
+                self.assertEqual("download 0" in self.saved(), stays)
+
+    def test_a_file_picked_while_the_track_is_read_stays(self) -> None:
+        self.download()
+        real = own_captions._cue_count
+
+        def pick_now(body: str) -> int:
+            write_cached(KEY, "en", cues("picked", 600), data_dir=self.root, source="opensubtitles", chosen=True)
+            return real(body)
+
+        with patch.object(own_captions, "_cue_count", side_effect=pick_now):
+            self.prep(self.asset())
+        self.assertIn("picked 0", self.saved())
+
+    def test_a_track_read_earlier_stays_on_offer(self) -> None:
+        def extract(_source: Path, index: int, dest: Path) -> None:
+            dest.write_text(self.bodies[index], encoding="utf-8")
+
+        self.bodies[3] = vtt("autre", 600)
+        film = self.asset(text(2), text(3, language="fre"))
+        extract_text_captions(film, data_dir=self.root, extractor=extract)
+        write_cached(KEY, "fr", cues("choisi", 600), data_dir=self.root, source="opensubtitles", chosen=True)
+        self.prep(film)
+        self.assertEqual(sorted(t.index for t in prepared_tracks(film, data_dir=self.root)), [2, 3])
+
+    def test_a_track_that_could_not_be_read_is_tried_again(self) -> None:
+        self.download()
+        body = self.bodies.pop(2)
+        self.prep(self.asset())
+        self.assertFalse(has_own_text(self.asset(), ["en"], data_dir=self.root))  # a download may still help
+        self.bodies[2] = body
+        self.assertEqual(enqueue_caption_prep([KEY], data_dir=self.root, reason="title"), [KEY])
+        self.prep(self.asset())
+        self.assertIn("own", self.saved())
+        self.assertTrue(has_own_text(self.asset(), ["en"], data_dir=self.root))
 
     def test_a_track_with_few_lines_does_not_replace_a_full_download(self) -> None:
         self.download()
