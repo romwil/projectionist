@@ -281,6 +281,7 @@ export default function TheaterPlayer({
   const holdToDoubleSpeedRef = useRef(holdToDoubleSpeed);
   const bufferingEnabledRef = useRef(bufferingEnabled);
   const deferPlayRef = useRef(deferPlay);
+  const wasDeferredRef = useRef(false);
   const startPositionRef = useRef(startPositionSec);
   const playMediaRef = useRef(playMedia);
   const onHlsErrorRef = useRef(onHlsError);
@@ -457,10 +458,23 @@ export default function TheaterPlayer({
   }, []);
 
   useEffect(() => {
-    if (deferPlay || !src) return undefined;
+    if (deferPlay) {
+      wasDeferredRef.current = true;
+      if (videoRef.current && !videoRef.current.paused) {
+        ignoreMediaPauseRef.current = true;
+        videoRef.current.pause();
+      }
+      return undefined;
+    }
+    if (!src) return undefined;
     const video = videoRef.current;
     if (!video) return undefined;
-    video.play?.().catch(() => {});
+    const wasDeferred = wasDeferredRef.current;
+    wasDeferredRef.current = false;
+    video.play?.().catch((err: any) => {
+      // The stream is already attached, so nothing else reports a blocked start. Offer Play.
+      if (wasDeferred && err?.name === "NotAllowedError") onStatusRef.current?.("paused");
+    });
     return undefined;
   }, [deferPlay, src]);
 
@@ -507,6 +521,8 @@ export default function TheaterPlayer({
     };
 
     const startAutoplay = () => {
+      // Held under a pre-roll: the deferPlay effect starts it when that ends.
+      if (deferPlayRef.current) return;
       if (resumeMutedIfBlockedRef.current) {
         playShrunkAfterReload(video).then((result) => {
           if (destroyed) return;
@@ -920,7 +936,7 @@ export default function TheaterPlayer({
         ref={videoRef}
         className="live-player-video theater-player-video"
         playsInline
-        autoPlay
+        autoPlay={!deferPlay}
         muted={muted}
         controls={false}
         hidden={!showVideo}

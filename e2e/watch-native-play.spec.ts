@@ -370,6 +370,181 @@ test.describe("Watch → Native Play session", () => {
     expect(calls.libraryStarts).toBe(0);
   });
 
+  // Two sound tracks, and a list of what the player asked the media element to do.
+  async function openTwoTracks(page: Page, savedTrack = "", before = async () => {}) {
+    const track = (id: string, label: string, selected: boolean) => ({ id, label, language: label, selected });
+    const calls = await stubNative(page, {
+      backend: "plex",
+      session: { audio_tracks: [track("1", "English", true), track("2", "Japanese", false)], selected_audio_stream_id: "1" },
+    });
+    await page.addInitScript((saved) => {
+      if (saved) for (const who of ["u-member", "device"]) localStorage.setItem(`projectionist.audio_track.${who}:rk-native`, saved);
+      const asked: string[] = [];
+      (window as any).__asked = asked;
+      HTMLMediaElement.prototype.play = function () {
+        asked.push("play");
+        return Promise.resolve();
+      };
+      HTMLMediaElement.prototype.pause = function () {
+        asked.push("pause");
+      };
+    }, savedTrack);
+    await before();
+    await openWatch(page);
+    return calls;
+  }
+  // The media element of this mock never decodes, so say what a real one would.
+  async function pictureArrives(page: Page) {
+    return page.evaluate(() => {
+      const video = document.querySelector("video") as HTMLVideoElement;
+      Object.defineProperty(video, "readyState", { configurable: true, get: () => 4 });
+      Object.defineProperty(video, "videoWidth", { configurable: true, get: () => 1920 });
+      const asked = (window as any).__asked as string[];
+      asked.length = 0;
+      video.dispatchEvent(new Event("playing"));
+      return [...asked];
+    });
+  }
+
+  test("a sound track saved earlier is put back without pausing the film at the start", async ({ page }) => {
+    const calls = await openTwoTracks(page, "2");
+    await expect.poll(() => calls.audio.length).toBe(1);
+    await expect.poll(() => calls.master).toBeGreaterThan(0);
+    await page.waitForTimeout(500);
+    expect(await pictureArrives(page)).not.toContain("pause");
+  });
+
+  test("a sound track put back during a pre-roll does not start the film under it", async ({ page }) => {
+    const calls = await openTwoTracks(page, "2", async () => {
+      await page.route("**/api/preroll/next**", (route) =>
+        route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: "b1", url: "/bumper-b1.mp4", title: "[Bumper]" }) }),
+      );
+      await page.route("**/bumper-b1.mp4", () => {});
+    });
+    await expect.poll(() => calls.audio.length).toBe(1);
+    // The film loads during the pre-roll, and the browser must not start it by itself.
+    const filmVideo = page.locator("video.theater-player-video");
+    await expect(filmVideo).toHaveAttribute("src", /^blob:/);
+    expect(await filmVideo.evaluate((v: HTMLVideoElement) => v.autoplay)).toBe(false);
+    await page.waitForTimeout(500);
+    const asked = await page.evaluate(() => {
+      const film = document.querySelector("video.theater-player-video") as HTMLVideoElement;
+      const bumper = document.querySelectorAll("video.preroll-stage-video").length;
+      Object.defineProperty(film, "readyState", { configurable: true, get: () => 4 });
+      Object.defineProperty(film, "videoWidth", { configurable: true, get: () => 1920 });
+      const list = (window as any).__asked as string[];
+      list.length = 0;
+      film.dispatchEvent(new Event("loadeddata"));
+      return { bumper, list: [...list] };
+    });
+    expect(asked).toEqual({ bumper: 1, list: [] });
+  });
+
+  test("the film loads during a pre-roll and waits for its end", async ({ page }) => {
+    await page.route("**/bumper-b1.mp4", () => {});
+    const calls = await openTwoTracks(page, "", async () => {
+      await page.route("**/api/preroll/next**", (route) =>
+        route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: "b1", url: "/bumper-b1.mp4", title: "[Bumper]" }) }),
+      );
+    });
+    const filmVideo = page.locator("video.theater-player-video");
+    await expect(filmVideo).toHaveAttribute("src", /^blob:/);
+    await expect.poll(() => calls.segments.length).toBeGreaterThan(0);
+    await expect(page.locator("video.preroll-stage-video")).toHaveCount(1);
+    expect(await filmVideo.evaluate((v: HTMLVideoElement) => v.autoplay)).toBe(false);
+    await page.evaluate(() => ((window as any).__asked.length = 0));
+    await page.locator("video.preroll-stage-video").evaluate((v) => v.dispatchEvent(new Event("ended")));
+    await expect(page.locator("video.preroll-stage-video")).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => (window as any).__asked)).toContain("play");
+  });
+
+  test("the film waits while the pre-roll is being looked up, and starts if there is none", async ({ page }) => {
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    const calls = await openTwoTracks(page, "2", async () => {
+      await page.route("**/api/preroll/next**", async (route) => {
+        await answered;
+        await route.fulfill({ status: 204, body: "" });
+      });
+    });
+    await expect.poll(() => calls.audio.length).toBe(1);
+    const filmVideo = page.locator("video.theater-player-video");
+    await expect(filmVideo).toHaveAttribute("src", /^blob:/);
+    await page.waitForTimeout(400);
+    expect(await page.evaluate(() => (window as any).__asked)).not.toContain("play");
+    answer();
+    await expect.poll(() => page.evaluate(() => (window as any).__asked)).toContain("play");
+  });
+
+  test("Safari's own player waits for the pre-roll too", async ({ page }) => {
+    // No Media Source here, so the player hands the playlist to the video element, as on an iPhone.
+    await page.addInitScript(() => {
+      for (const name of ["MediaSource", "ManagedMediaSource", "WebKitMediaSource"]) delete (window as any)[name];
+      const real = HTMLMediaElement.prototype.canPlayType;
+      HTMLMediaElement.prototype.canPlayType = function (type: string) {
+        return /mpegurl/i.test(type) ? "maybe" : real.call(this, type);
+      };
+    });
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    await openTwoTracks(page, "", async () => {
+      await page.route("**/api/preroll/next**", async (route) => {
+        await answered;
+        await route.fulfill({ status: 204, body: "" });
+      });
+    });
+    const filmVideo = page.locator("video.theater-player-video");
+    await expect(filmVideo).toHaveAttribute("src", /master\.m3u8/);
+    await filmVideo.evaluate((v) => v.dispatchEvent(new Event("loadedmetadata")));
+    expect(await page.evaluate(() => (window as any).__asked)).not.toContain("play");
+    answer();
+    await expect.poll(() => page.evaluate(() => (window as any).__asked)).toContain("play");
+  });
+
+  test("a film the browser won't start after its pre-roll can be started with Play", async ({ page }) => {
+    await page.route("**/bumper-b1.mp4", () => {});
+    await openTwoTracks(page, "", async () => {
+      await page.route("**/api/preroll/next**", (route) =>
+        route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: "b1", url: "/bumper-b1.mp4", title: "[Bumper]" }) }),
+      );
+    });
+    await expect(page.locator("video.theater-player-video")).toHaveAttribute("src", /^blob:/);
+    await page.waitForTimeout(500);
+    await page.evaluate(() => {
+      HTMLMediaElement.prototype.play = function () {
+        (window as any).__asked.push("play");
+        return Promise.reject(new DOMException("blocked", "NotAllowedError"));
+      };
+    });
+    await page.locator("video.preroll-stage-video").evaluate((v) => v.dispatchEvent(new Event("ended")));
+    await expect(page.locator("video.preroll-stage-video")).toHaveCount(0);
+    await page.waitForTimeout(300);
+    await page.evaluate(() => ((window as any).__asked.length = 0));
+    await page.keyboard.press("Space");
+    await expect.poll(() => page.evaluate(() => (window as any).__asked)).toContain("play");
+  });
+
+  test("a film you paused stays paused after another sound track is chosen", async ({ page }) => {
+    const calls = await openTwoTracks(page);
+    await expect.poll(() => calls.master).toBeGreaterThan(0);
+    await page.evaluate(() => {
+      const video = document.querySelector("video") as HTMLVideoElement;
+      let paused = false;
+      Object.defineProperty(video, "paused", { configurable: true, get: () => paused });
+      Object.defineProperty(video, "videoWidth", { configurable: true, get: () => 1920 });
+      Object.defineProperty(video, "currentTime", { configurable: true, get: () => 92, set: () => {} });
+      video.dispatchEvent(new Event("timeupdate"));
+      paused = true;
+    });
+    const loaded = calls.master;
+    await page.getByTestId("library-cc").click();
+    await page.getByTestId("library-audio-track").nth(1).click();
+    await expect.poll(() => calls.audio.length).toBe(1);
+    await expect.poll(() => calls.master).toBeGreaterThan(loaded);
+    await page.waitForTimeout(500);
+    expect(await pictureArrives(page)).toContain("pause");
+  });
+
   test("media the player can't parse or decode moves the session down its chain", async ({ page }) => {
     const calls = await stubNative(page, { undecodable: true });
     await openWatch(page);
