@@ -17,6 +17,7 @@ from projectionist.engine import own_captions
 from projectionist.engine.caption_prep import (
     enqueue_caption_prep,
     extract_text_captions,
+    has_unprepared_text,
     prepared_tracks,
     tracks_to_prepare,
 )
@@ -204,6 +205,19 @@ class OwnSubtitlesFirst(unittest.TestCase):
                 (self.root / "caption-prep.json").unlink(missing_ok=True)
         self.assertEqual(self.reads, [2, 2, 2])
         self.assertIn("download 0", self.saved())
+
+    def test_play_does_not_read_a_track_it_gave_up_on(self) -> None:
+        # No download to fall back on, and a second language that reads fine.
+        self.bodies.pop(2)
+        self.bodies[3] = vtt("autre", 600)
+        film = self.asset(text(2), text(3, language="fre"))
+        for _ in range(5):
+            force = has_unprepared_text(film, data_dir=self.root)
+            if enqueue_caption_prep([KEY], data_dir=self.root, reason="play", force=force):
+                self.prep(film)
+                (self.root / "caption-prep.json").unlink(missing_ok=True)
+        self.assertEqual(self.reads.count(2), 3)
+        self.assertEqual([t.index for t in prepared_tracks(film, data_dir=self.root)], [3])
 
     def test_a_track_with_few_lines_does_not_replace_a_full_download(self) -> None:
         self.download()

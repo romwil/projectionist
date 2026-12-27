@@ -45,7 +45,7 @@ QUEUE_NAME = "caption_prep_queue.json"
 MANIFEST_NAME = "prepared.json"
 _MAX_TRACKS = 8
 # Each try reads the whole file, so a track that never gives any text is left alone after this many.
-_MAX_OWN_READS = 3
+_MAX_READS = 3
 _QUEUE_LIMIT = 200
 # A title someone opened or pressed Play on is extracted before arrivals.
 _PRIORITY_REASONS = frozenset({"play", "title"})
@@ -386,12 +386,12 @@ def _own_first_done(asset: MediaAsset, data_dir: Path) -> bool:
     return bool(manifest.get("own_first")) and _fingerprint_matches(asset, manifest)
 
 
-def _failed_own_reads(asset: MediaAsset, data_dir: Path) -> int:
+def _failed_reads(asset: MediaAsset, data_dir: Path) -> int:
     manifest = _read_manifest(data_dir, asset.rating_key) or {}
     if not _fingerprint_matches(asset, manifest):
         return 0
     try:
-        return max(0, int(manifest.get("own_reads_failed") or 0))
+        return max(0, int(manifest.get("reads_failed") or 0))
     except (TypeError, ValueError):
         return 0
 
@@ -448,16 +448,17 @@ def extract_text_captions(
     written: set[str] = set()
     prior = _read_manifest(data_dir, asset.rating_key) if weighed else None
     unusable: set[str] = {str(code) for code in (prior or {}).get("own_unusable") or []}
-    unread = False
+    unread: set[str] = set()
     for stream in todo:
         index = int(getattr(stream, "index", -1))
         language = caption_language(str(getattr(stream, "language", "") or ""))
         webvtt = have.get(index) or _capture(source, index, extract)
         if language in own and not (webvtt and save_own(asset, language, webvtt, data_dir=data_dir)):
             unusable.add(language)
-            # No text at all can be a timeout or a share that is away: look again next time.
-            unread = unread or not webvtt
         if not webvtt:
+            # No text at all can be a timeout or a share that is away: look again next time.
+            if language:
+                unread.add(language)
             continue
         if not _write_vtt(data_dir, asset.rating_key, index, webvtt):
             continue
@@ -469,16 +470,18 @@ def extract_text_captions(
     # Tracks read on an earlier pass are still there and still offered.
     kept = {int(row["index"]) for row in tracks}
     tracks.extend({"index": t.index, "language": t.language} for t in earlier if t.index not in kept)
-    failed_reads = _failed_own_reads(asset, data_dir) + 1 if unread else 0
+    unread -= written
+    failed_reads = _failed_reads(asset, data_dir) + 1 if unread else 0
+    gave_up = failed_reads >= _MAX_READS
     _write_manifest(
         data_dir,
         asset.rating_key,
         status="ready",
         tracks=tracks,
-        covered=sorted(covered | written | downloaded),
+        covered=sorted(covered | written | downloaded | (unread if gave_up else set())),
         fingerprint=fingerprint,
         unusable=sorted(unusable),
-        own_first=(weighed or bool(household)) and (not unread or failed_reads >= _MAX_OWN_READS),
+        own_first=(weighed or bool(household)) and (gave_up or not unread & own),
         failed_reads=failed_reads,
     )
     return "ready"
@@ -803,7 +806,7 @@ def _write_manifest(
         # caller didn't know the household's languages, so caption prep still does it.
         **({"own_first": 1} if own_first else {}),
         "own_unusable": list(unusable),
-        **({"own_reads_failed": failed_reads} if failed_reads else {}),
+        **({"reads_failed": failed_reads} if failed_reads else {}),
     }
     try:
         path.parent.mkdir(parents=True, exist_ok=True)

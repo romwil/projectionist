@@ -349,7 +349,7 @@ The fix on main, not in the 1.42.0 image: a client gets a playable engine sessio
 
 ## Prepare the film during the preroll
 
-ENG-015 is shipped. The playback-start fixes it follows shipped in 1.45.2: one title's transcode-start timeout does not open the shared circuit, a playlist waits while ffmpeg is starting and is a 404 only for an unknown or expired session, and a session can say `preparing`, `ready`, or `failed`. The web player preloads the film during the last seconds of the preroll, and the warm-up screen shipped with EXP-018 (`capabilities.warmup_screen: 1`).
+ENG-015 is shipped. The playback-start fixes it follows shipped in 1.45.2: one title's transcode-start timeout does not open the shared circuit, a playlist waits while ffmpeg is starting and is a 404 only for an unknown or expired session, and a session can say `preparing`, `ready`, or `failed`. The web player loads the film as soon as the session is ready, holds it paused at its first picture under the preroll, and the warm-up screen shipped with EXP-018 (`capabilities.warmup_screen: 1`).
 
 **Why.** A preroll is time the member is already watching. The server can wake the disk, probe, extract text captions, and start the engine or the library transcode during those seconds, so the first frame is ready when the preroll ends. The warm-up screen ([EXP-018](EXPERIENCE.md#warm-up-screen)) is then the rare case.
 

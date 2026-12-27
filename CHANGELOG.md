@@ -7,6 +7,12 @@
 - **A film's own subtitles come first.** When a film has text subtitles inside in your household's language, Projectionist uses those and no longer downloads a copy. Copies it downloaded earlier are replaced when the film is next opened. Subtitles you picked yourself stay, and a track with only translated signs doesn't count.
 - **Playing a film no longer writes subtitle files.** Projectionist now makes the pieces a player asks for in memory.
 
+### Fixed
+
+- **"Start over" starts the film again.** When you had chosen another sound track or quality for a film, opening it again could leave it paused at 0:00. It now plays, and a film you paused yourself still stays paused.
+- **The sound track you chose for a film is remembered every time.** Opening the film again could go back to its first track.
+- **A film starts as soon as its pre-roll ends.** It now loads during the whole pre-roll and waits at its first picture. Before, it usually started loading after the pre-roll, and with a saved sound track it could play unseen underneath.
+
 ## [1.59.15] — 2026-12-27
 
 Explore, Library and Live keep answering while new pictures load, and more films start properly in the browser.
