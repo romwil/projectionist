@@ -2372,6 +2372,8 @@ export default function LibraryPlayer({
     setSeeking(false);
     if (!failed) setError("");
     if (!video) return;
+    // A pre-roll is on top: the film starts by itself when it ends.
+    if (preroll) return;
     if (wasPlayingRef.current) {
       if (video.paused) video.play?.().catch(() => {});
     } else {

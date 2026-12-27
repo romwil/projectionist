@@ -371,7 +371,7 @@ test.describe("Watch → Native Play session", () => {
   });
 
   // Two sound tracks, and a list of what the player asked the media element to do.
-  async function openTwoTracks(page: Page, savedTrack = "") {
+  async function openTwoTracks(page: Page, savedTrack = "", before = async () => {}) {
     const track = (id: string, label: string, selected: boolean) => ({ id, label, language: label, selected });
     const calls = await stubNative(page, {
       backend: "plex",
@@ -389,6 +389,7 @@ test.describe("Watch → Native Play session", () => {
         asked.push("pause");
       };
     }, savedTrack);
+    await before();
     await openWatch(page);
     return calls;
   }
@@ -411,6 +412,28 @@ test.describe("Watch → Native Play session", () => {
     await expect.poll(() => calls.master).toBeGreaterThan(0);
     await page.waitForTimeout(500);
     expect(await pictureArrives(page)).not.toContain("pause");
+  });
+
+  test("a sound track put back during a pre-roll does not start the film under it", async ({ page }) => {
+    const calls = await openTwoTracks(page, "2", async () => {
+      await page.route("**/api/preroll/next**", (route) =>
+        route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: "b1", url: "/bumper-b1.mp4", title: "[Bumper]" }) }),
+      );
+      await page.route("**/bumper-b1.mp4", () => {});
+    });
+    await expect.poll(() => calls.audio.length).toBe(1);
+    await page.waitForTimeout(500);
+    const asked = await page.evaluate(() => {
+      const film = document.querySelector("video.theater-player-video") as HTMLVideoElement;
+      const bumper = document.querySelectorAll("video.preroll-stage-video").length;
+      Object.defineProperty(film, "readyState", { configurable: true, get: () => 4 });
+      Object.defineProperty(film, "videoWidth", { configurable: true, get: () => 1920 });
+      const list = (window as any).__asked as string[];
+      list.length = 0;
+      film.dispatchEvent(new Event("loadeddata"));
+      return { bumper, list: [...list] };
+    });
+    expect(asked).toEqual({ bumper: 1, list: [] });
   });
 
   test("a film you paused stays paused after another sound track is chosen", async ({ page }) => {
