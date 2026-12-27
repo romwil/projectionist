@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [1.59.15] — 2026-12-27
+
+Explore, Library and Live keep answering while new pictures load, and more films start properly in the browser.
+
+### Highlights
+
+- **No more freezes while pictures load.** Opening a page full of new posters no longer holds up everyone else.
+- **Films with several sound tracks start.** If the browser can't play the first one, Projectionist converts it.
+
 ### Fixed
 
 - **The server no longer stops answering while a page loads new pictures.** Saving a poster read every saved picture first, and nothing else was answered meanwhile. With thousands of pictures that took seconds for each new one, so Explore, Library and Live could time out. Pictures are now saved in the background, and the folder is read once instead of every time.
