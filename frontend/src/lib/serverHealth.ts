@@ -4,12 +4,18 @@
  * the proxy), confirm with the health check, then cover the page and retry with
  * a 2 → 4 → 8 → 15 s back-off until it answers. The route never changes, so the
  * page comes back as it was.
+ *
+ * "Sign in again": the household may sit behind a sign-in page of its own
+ * (Cloudflare Access, Authelia). When that session ends, every request is
+ * redirected to another site, which the browser reports as a network error,
+ * the same as a server that is gone. The health check tells them apart.
  */
 
 export const HEALTH_PATH = "/api/health";
 export const BACKOFF_MS = [2000, 4000, 8000, 15000] as const;
 
-export type ServerState = "ok" | "checking" | "down";
+export type ServerState = "ok" | "checking" | "down" | "signin";
+export type ProbeResult = "up" | "down" | "signin";
 
 /** The wait before retry number `attempt` (0-based), capped at the last step. */
 export function backoffDelay(attempt: number): number {
@@ -53,6 +59,15 @@ export function isServerDownStatus(status: number): boolean {
   return status === 502 || status === 503 || status === 504;
 }
 
+/**
+ * A 401 or 403 that didn't come from Projectionist, whose own refusals are always
+ * JSON: a sign-in page in front (Authelia, a proxy's password) answered instead.
+ */
+export function isFrontDoorRefusal(response: Pick<Response, "status" | "headers">): boolean {
+  if (response.status !== 401 && response.status !== 403) return false;
+  return !String(response.headers.get("content-type") || "").toLowerCase().includes("json");
+}
+
 let state: ServerState = "ok";
 let lastSeenAt: number = Date.now();
 const listeners = new Set<() => void>();
@@ -86,18 +101,33 @@ function browserOnline(): boolean {
   return typeof navigator === "undefined" || navigator.onLine !== false;
 }
 
-/** Probe `/api/health` directly without inventing any new endpoint. */
-export async function probeServerHealth(): Promise<boolean> {
+/**
+ * Ask `/api/health`. It is open to everyone and never redirects, so a redirect
+ * or a refusal comes from a sign-in page in front of the app. The redirect is
+ * not followed: across sites the browser blocks it and hides why.
+ */
+export async function probeServer(): Promise<ProbeResult> {
   try {
-    const response = await fetch(HEALTH_PATH, { credentials: "include", cache: "no-store" });
+    const response = await fetch(HEALTH_PATH, {
+      credentials: "include",
+      cache: "no-store",
+      redirect: "manual",
+    });
     if (response.ok) {
       noteServerSeen();
-      return true;
+      return "up";
     }
-    return false;
+    if (response.type === "opaqueredirect" || response.status === 401 || response.status === 403) {
+      return "signin";
+    }
+    return "down";
   } catch {
-    return false;
+    return "down";
   }
+}
+
+export async function probeServerHealth(): Promise<boolean> {
+  return (await probeServer()) === "up";
 }
 
 /**
@@ -111,6 +141,11 @@ export function noteServerTrouble(): void {
 
 export function markServerDown(): void {
   setState("down");
+}
+
+/** The server is there, behind a sign-in page whose session has ended. */
+export function markSignInNeeded(): void {
+  setState("signin");
 }
 
 export function markServerUp(): void {

@@ -1,6 +1,6 @@
 import { beginWork } from "../lib/working.js";
 import { createId } from "../lib/id.js";
-import { isServerDownStatus, noteServerTrouble } from "../lib/serverHealth.js";
+import { isFrontDoorRefusal, isServerDownStatus, noteServerTrouble } from "../lib/serverHealth.js";
 import { formatApiError, parseApiErrorBody } from "../lib/apiError.js";
 import type {
   ApiError,
@@ -130,7 +130,7 @@ async function request<T>(path: string, options: RequestInit): Promise<T> {
     throw error;
   }
   if (!response.ok) {
-    if (isServerDownStatus(response.status)) noteServerTrouble();
+    if (isServerDownStatus(response.status) || isFrontDoorRefusal(response)) noteServerTrouble();
     const text = await response.text();
     throwApiError(text, response.statusText, response.status);
   }
@@ -277,6 +277,7 @@ export async function getAuthMe() {
     headers: { "Content-Type": "application/json" },
   });
   if (response.status === 401) {
+    if (isFrontDoorRefusal(response)) noteServerTrouble();
     return null;
   }
   if (!response.ok) {
@@ -2056,7 +2057,7 @@ export type ProxySettings = {
   kind: ProxyKind;
   addresses: string[];
   from_env: boolean;
-  unrecognised: { address: string; kind: ProxyKind } | null;
+  unrecognised: { address: string; kind: ProxyKind; shared?: boolean } | null;
 };
 
 /** Owner: the proxy in front of Projectionist, so visitors behind it are told apart. */
@@ -2363,15 +2364,22 @@ export async function sendChatStream(
   if (personaId) body.persona_id = personaId;
   if (context && context.type && context.id) body.context = context;
 
-  const response = await fetch(`${API}/chat/stream`, {
-    method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal,
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API}/chat/stream`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal,
+    });
+  } catch (error) {
+    if (!signal?.aborted) noteServerTrouble();
+    throw error;
+  }
 
   if (!response.ok) {
+    if (isFrontDoorRefusal(response)) noteServerTrouble();
     const text = await response.text().catch(() => "");
     throw new Error(parseApiErrorBody(text, response.statusText, response.status));
   }

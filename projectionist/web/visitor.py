@@ -20,7 +20,7 @@ import os
 import threading
 import time
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional, Union
 
 from starlette.requests import HTTPConnection, Request
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
@@ -38,6 +38,7 @@ FORWARDING_HEADERS = (
 )
 # RFC 6598 shared space (Tailscale). ``is_private`` disagrees across Python versions.
 _CGNAT = ipaddress.ip_network("100.64.0.0/10")
+_DOCKER = ipaddress.ip_network("172.16.0.0/12")
 
 UNRECOGNISED_WINDOW_S = 24 * 3600
 _NOTE_EVERY_S = 60.0
@@ -108,6 +109,12 @@ def is_outside_address(ip: Optional[IpAddress]) -> bool:
     if ip is None or (ip.version == 4 and ip in _CGNAT):
         return False
     return not (ip.is_private or ip.is_loopback or ip.is_link_local)
+
+
+def is_shared_gateway(ip: Optional[IpAddress]) -> bool:
+    """Docker's bridge gateway. Everything that reaches a published port from the
+    host's side connects from it: a proxy on the host, and any device at home."""
+    return ip is not None and ip.version == 4 and ip in _DOCKER and int(ip) & 0xFF == 1
 
 
 def socket_peer(request: HTTPConnection) -> str:
@@ -202,7 +209,7 @@ def _note_unrecognised(request: HTTPConnection) -> None:
         _noted[peer] = (now, "cloudflare" if cloudflare else "forwarded")
 
 
-def unrecognised_proxy() -> Optional[Dict[str, str]]:
+def unrecognised_proxy() -> Optional[Dict[str, Any]]:
     """The latest proxy that passed visitors on in the last day and isn't trusted yet."""
     from projectionist.web.rate_limit import peer_is_trusted_proxy
 
@@ -213,7 +220,7 @@ def unrecognised_proxy() -> Optional[Dict[str, str]]:
         )
     for _at, peer, kind in recent:
         if not peer_is_trusted_proxy(peer) or proxy_kind() == "none":
-            return {"address": peer, "kind": kind}
+            return {"address": peer, "kind": kind, "shared": is_shared_gateway(parse_address(peer))}
     return None
 
 
@@ -223,10 +230,11 @@ def clear_unrecognised_proxies() -> None:
 
 
 def proxy_in_front(request: Request) -> Optional[Dict[str, str]]:
-    """The proxy this very request came through, for the setup wizard. None when direct."""
+    """The proxy this very request came through, for the setup wizard. None when direct,
+    or when the address is shared: the owner decides about that one in Admin."""
     named = forwarding_headers(request)
     peer = parse_address(socket_peer(request))
-    if not named or peer is None or is_outside_address(peer):
+    if not named or peer is None or is_outside_address(peer) or is_shared_gateway(peer):
         return None
     cloudflare = "cf-ray" in named or "cf-connecting-ip" in named
     return {"address": str(peer), "kind": "cloudflare" if cloudflare else "forwarded"}

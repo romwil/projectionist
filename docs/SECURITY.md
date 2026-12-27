@@ -220,7 +220,8 @@ PROJECTIONIST_PROXY_KIND=forwarded
 - List only the proxy's own address, or the narrowest range that holds it. Every peer in the range can name the visitor.
 - A trusted list without a kind means `cloudflare`, as it did before the kind existed.
 - A proxy on the same machine that connects over loopback is read without being listed (uvicorn's `FORWARDED_ALLOW_IPS` rule).
-- A setup finished through a proxy records it. If visitors arrive through a proxy that isn't named, Admin → Overview shows it under Needs attention for a day.
+- Docker's gateway (such as `172.17.0.1`) stands in for a proxy on the host and for every home device that opens the port. Listing it tells outside visitors apart, but a device at home could then invent an address and dodge the per-address limits; the per-account lock still applies. A proxy with its own address on the container's network avoids this.
+- A setup finished through a proxy records it, except when the address is Docker's gateway. If visitors arrive through a proxy that isn't named, Admin → Overview shows it under Needs attention for a day.
 
 ## Roadmap items
 

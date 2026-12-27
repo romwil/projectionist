@@ -48,6 +48,10 @@ const json = (route: Route, body: unknown, status = 200) =>
 
 /** The mocked film has no picture: say it is playing, at 0:02, so the warm-up screen goes away. */
 async function pretendPlaying(page: Page) {
+  // The film has to be open first: opening it pauses and starts the video itself.
+  // Until the pre-roll question is answered it is held, and carries no autoplay.
+  await expect(page.getByTestId("library-player-video")).toHaveAttribute("src", /.+/);
+  await expect(page.getByTestId("library-player-video")).toHaveAttribute("autoplay", /.*/);
   await page.evaluate(() => {
     const video = document.querySelector("video")!;
     const probe = { pauses: 0 };

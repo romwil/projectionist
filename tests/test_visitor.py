@@ -78,8 +78,8 @@ class ForwardedProxyTests(unittest.TestCase):
         self.assertEqual(client_ip(request), OUTSIDE)
 
     def test_two_trusted_proxies_in_a_row(self) -> None:
-        with patch.dict(os.environ, _env("forwarded", f"{PROXY}, 10.9.0.0/24")):
-            request = _request(PROXY, [("X-Forwarded-For", f"1.1.1.1, {OUTSIDE}, 10.9.0.7")])
+        with patch.dict(os.environ, _env("forwarded", f"{PROXY}, 10.0.0.0/24")):
+            request = _request(PROXY, [("X-Forwarded-For", f"1.1.1.1, {OUTSIDE}, 10.0.0.7")])
             self.assertEqual(client_ip(request), OUTSIDE)
 
     def test_home_visitors_stay_home(self) -> None:
@@ -225,12 +225,24 @@ class PeerMiddlewareTests(unittest.IsolatedAsyncioTestCase):
     async def test_an_unrecognised_proxy_is_remembered_for_the_owner(self) -> None:
         with patch.dict(os.environ, _env()):
             await self._through(PROXY, [("X-Forwarded-For", OUTSIDE)])
-            self.assertEqual(unrecognised_proxy(), {"address": PROXY, "kind": "forwarded"})
+            self.assertEqual(
+                unrecognised_proxy(), {"address": PROXY, "kind": "forwarded", "shared": False}
+            )
             clear_unrecognised_proxies()
             await self._through(PROXY, [("CF-Connecting-IP", OUTSIDE), ("CF-Ray", "a")])
-            self.assertEqual(unrecognised_proxy(), {"address": PROXY, "kind": "cloudflare"})
+            self.assertEqual(
+                unrecognised_proxy(), {"address": PROXY, "kind": "cloudflare", "shared": False}
+            )
         with patch.dict(os.environ, _env("cloudflare", PROXY)):
             self.assertIsNone(unrecognised_proxy())
+
+    async def test_dockers_gateway_is_pointed_out(self) -> None:
+        with patch.dict(os.environ, _env()):
+            await self._through("172.17.0.1", [("CF-Ray", "a")])
+            self.assertEqual(
+                unrecognised_proxy(),
+                {"address": "172.17.0.1", "kind": "cloudflare", "shared": True},
+            )
 
     async def test_a_public_peer_is_not_a_proxy_to_suggest(self) -> None:
         with patch.dict(os.environ, _env()):
@@ -304,7 +316,9 @@ class ProxySettingTests(_LiveAppTests):
 
         self._client(PROXY).get("/api/settings", headers={"X-Forwarded-For": OUTSIDE})
         state = self.home.get("/api/network/proxy").json()
-        self.assertEqual(state["unrecognised"], {"address": PROXY, "kind": "forwarded"})
+        self.assertEqual(
+            state["unrecognised"], {"address": PROXY, "kind": "forwarded", "shared": False}
+        )
         rows = build_needs_attention(
             secrets={}, setup={}, monday={"completed_at": 1}, failed=[], proxy=state["unrecognised"]
         )
@@ -365,6 +379,8 @@ class SetupRecordsTheProxyTests(unittest.TestCase):
             {"address": PROXY, "kind": "cloudflare"},
         )
         self.assertIsNone(proxy_in_front(_request(HOME)))
+        # Docker's gateway stands in for every device that opens the port, so setup doesn't trust it unasked.
+        self.assertIsNone(proxy_in_front(_request("172.17.0.1", [("X-Forwarded-For", HOME)])))
         self.assertIsNone(proxy_in_front(_request(OUTSIDE, [("X-Forwarded-For", HOME)])))
 
 

@@ -12,6 +12,10 @@
 - **Admin tells you when visitors arrive through a proxy that isn't set up**, with the address filled in for you.
 - **First-run setup remembers the proxy it was opened through.**
 
+### Fixed
+
+- **An expired sign-in in front of Projectionist is no longer mistaken for an outage.** If your household uses a sign-in page such as Cloudflare Access and it expired, the app said "Back in a moment" and kept trying forever. It now says "Sign in again", with a button that refreshes into the sign-in page and brings you back to where you were. Signing in from another tab clears it too.
+
 ## [1.59.17] — 2026-12-27
 
 Play takes you straight back to where you were, and starting from the beginning is one press away.

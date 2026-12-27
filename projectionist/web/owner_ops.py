@@ -534,7 +534,7 @@ def _owner_attention_items(
     people: Optional[Mapping[str, Any]],
     backup: Optional[Mapping[str, Any]],
     env_owner: str,
-    proxy: Optional[Mapping[str, str]] = None,
+    proxy: Optional[Mapping[str, Any]] = None,
 ) -> List[Dict[str, Any]]:
     items: List[Dict[str, Any]] = []
     if proxy:
@@ -651,7 +651,7 @@ def build_needs_attention(
     people: Optional[Mapping[str, Any]] = None,
     backup: Optional[Mapping[str, Any]] = None,
     env_owner: str = "",
-    proxy: Optional[Mapping[str, str]] = None,
+    proxy: Optional[Mapping[str, Any]] = None,
 ) -> List[Dict[str, Any]]:
     items: List[Dict[str, Any]] = _owner_attention_items(people, backup, env_owner, proxy)
     labels = {s["id"]: s["label"] for s in secrets.get("services", [])}

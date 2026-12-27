@@ -70,7 +70,9 @@ export default function ProxyInFront({
           {saved.from_env
             ? "Set in the container’s environment."
             : seen
-              ? `Visitors are arriving through ${seen.address}. Save only if that’s your proxy.`
+              ? seen.shared
+                ? `Visitors are arriving through ${seen.address}, Docker’s own address. Devices at home use it too, and once you save, one could dodge the sign-in limits.`
+                : `Visitors are arriving through ${seen.address}. Save only if that’s your proxy.`
               : "Lets sign-in limits tell people behind a proxy apart."}
         </p>
       </div>
