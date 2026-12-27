@@ -270,6 +270,7 @@ def plan_playback(
     replaced: bool = False,
     quality: str = ORIGINAL_QUALITY,
     dolby_vision_rule: bool = False,
+    first_audio_only: bool = False,
 ) -> dict[str, object]:
     """Record a plan, the profile answer that chose it, and a reason. Never a file path.
 
@@ -288,6 +289,9 @@ def plan_playback(
     ``dolby_vision_rule`` (native sessions only) plans Dolby Vision by its
     profile: see ``_dolby_vision_stream``. Off, Dolby Vision plans as today.
 
+    ``first_audio_only`` (native sessions only) judges the first audio track, the
+    one that plays when nobody chose. Off, one playable track anywhere is enough.
+
     A title marked replaced is not still above the quality target. When that
     title has a ready copy that direct-plays or remuxes, the plan uses the copy.
     """
@@ -299,6 +303,7 @@ def plan_playback(
             failed_tries=failed_tries,
             ready_copy=ready_copy,
             dolby_vision_rule=dolby_vision_rule,
+            first_audio_only=first_audio_only,
         )
         if ready_copy is not None:
             copy_plan = plan_playback(
@@ -307,6 +312,7 @@ def plan_playback(
                 source=source,
                 failed_tries=failed_tries,
                 dolby_vision_rule=dolby_vision_rule,
+                first_audio_only=first_audio_only,
             )
             if str(copy_plan.get("plan") or "") in {"direct", "remux"}:
                 chosen = dict(copy_plan)
@@ -317,11 +323,21 @@ def plan_playback(
         return marked
     if ready_copy is not None:
         copy_plan = plan_playback(
-            ready_copy, profile, source=source, failed_tries=failed_tries, dolby_vision_rule=dolby_vision_rule
+            ready_copy,
+            profile,
+            source=source,
+            failed_tries=failed_tries,
+            dolby_vision_rule=dolby_vision_rule,
+            first_audio_only=first_audio_only,
         )
         if str(copy_plan.get("plan") or "") in {"direct", "remux"}:
             source_plan = plan_playback(
-                asset, profile, source=source, failed_tries=failed_tries, dolby_vision_rule=dolby_vision_rule
+                asset,
+                profile,
+                source=source,
+                failed_tries=failed_tries,
+                dolby_vision_rule=dolby_vision_rule,
+                first_audio_only=first_audio_only,
             )
             if str(source_plan.get("plan") or "") == "source-transcode":
                 chosen = dict(copy_plan)
@@ -367,7 +383,7 @@ def plan_playback(
     if remembered_miss:
         video_mode = "block"
     video_ok = video_mode == "play"
-    audio_ok, audio_text, playable_audio = _audio_decision(audios, profile)
+    audio_ok, audio_text, playable_audio = _audio_decision(audios[:1] if first_audio_only else audios, profile)
     audio = playable_audio or (audios[0] if audios else None)
     video_label = _pretty_codec(video.codec)
     audio_label = _pretty_codec(audio.codec) if audio else "no audio"
