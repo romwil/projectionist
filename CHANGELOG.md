@@ -5,6 +5,7 @@
 ### Fixed
 
 - **The server no longer stops answering while a page loads new pictures.** Saving a poster read every saved picture first, and nothing else was answered meanwhile. With thousands of pictures that took seconds for each new one, so Explore, Library and Live could time out. Pictures are now saved in the background, and the folder is read once instead of every time.
+- **Films whose first sound track the browser can't play start properly.** A film with AC-3 first and AAC after it was sent with the AC-3 track, so Chrome refused it and the film sat paused at the start. That track is now converted, and so is any other one you choose that your device can't play.
 
 ## [1.59.14] — 2026-12-26
 

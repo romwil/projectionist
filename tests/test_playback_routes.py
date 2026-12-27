@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib
 import json
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -269,6 +270,38 @@ class SwitchOnTests(_Base):
         self.assertEqual(body["backend"], "plex")
         self.made[-1].produce(4.0, 2)
         self.assertNotIn("CODECS", self.client.get(body["master_url"]).text)
+
+    def test_the_master_names_the_sound_that_is_sent(self) -> None:
+        # AC-3 first, AAC second: Chrome gets the first one converted, and is told so.
+        self.install_service()
+        asset = _asset(self.media)
+        asset.probe.streams[1:] = [
+            MediaStream(index=1, codec_type="audio", codec="ac3", language="eng", channels=6),
+            MediaStream(index=2, codec_type="audio", codec="aac", language="fra", channels=2),
+        ]
+        with patch.object(sys.modules[__name__], "_asset", return_value=asset):
+            body = self.open_native(profile="chrome").json()
+        self.assertEqual((body["backend"], body["plan"]), ("file", "audio"))
+        self.made[-1].produce(4.0, 2)
+        master = self.client.get(body["master_url"]).text
+        self.assertIn("mp4a.40.2", master)
+        self.assertNotIn("ac-3", master)
+
+    def test_the_master_follows_a_chosen_track_the_device_cannot_play(self) -> None:
+        self.install_service()
+        asset = _asset(self.media)
+        asset.probe.streams.append(MediaStream(index=2, codec_type="audio", codec="ac3", language="fra", channels=6))
+        with patch.object(sys.modules[__name__], "_asset", return_value=asset):
+            body = self.open_native(profile="chrome").json()
+        self.assertEqual(body["plan"], "remux")
+        url = f"/api/playback/sessions/{body['session_id']}"
+        moved = self.client.post(f"{url}/audio", json={"audio_stream_id": "2", "offset_ms": 0})
+        self.assertEqual(moved.status_code, 200, moved.text)
+        self.made[-1].produce(4.0, 2)
+        master = self.client.get(moved.json()["master_url"]).text
+        self.assertIn('LANGUAGE="fra"', master)
+        self.assertIn("mp4a.40.2", master)
+        self.assertNotIn("ac-3", master)
 
     def test_playlist_uris_resolve_like_a_player(self) -> None:
         # Players resolve each URI against the playlist that lists it, so the

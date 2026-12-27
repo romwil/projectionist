@@ -20,8 +20,9 @@ _FILE_PLANS = {"direct", "remux", "try", "audio"}
 
 
 def plan_native(asset: MediaAsset, profile: DeviceProfile, **kwargs: Any) -> dict[str, object]:
-    """``plan_playback`` with the Dolby Vision rule; its note leads the reason."""
-    planned = plan_playback(asset, profile, dolby_vision_rule=True, **kwargs)
+    """``plan_playback`` with the Dolby Vision rule (its note leads the reason),
+    judged on the audio track that will play."""
+    planned = plan_playback(asset, profile, dolby_vision_rule=True, first_audio_only=True, **kwargs)
     answer = planned.get("profile_answer") or {}
     video = str(answer.get("video") or "") if isinstance(answer, dict) else ""
     note = next((part.strip() for part in video.split(";") if "Dolby Vision" in part), "")

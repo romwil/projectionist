@@ -63,9 +63,21 @@ def _audio_streams(asset: MediaAsset) -> list[Any]:
     return [s for s in (probe.streams if probe is not None else []) if s.codec_type == "audio"]
 
 
-def _source_channels(asset: MediaAsset) -> int:
-    streams = _audio_streams(asset)
-    return int(getattr(streams[0], "channels", 0) or 0) if streams else 0
+def delivered_audio(probe: Any, audio_id: Optional[str]) -> Any:
+    """The audio track a run carries: the chosen one, else the file's first."""
+    streams = [s for s in (getattr(probe, "streams", None) or []) if s.codec_type == "audio"]
+    return next((s for s in streams if str(s.index) == str(audio_id or "")), streams[0] if streams else None)
+
+
+def delivered_plan(plan: str, stream: Any, profile: Any) -> str:
+    """``plan``, or ``audio`` when it would copy a track this device can't play.
+
+    The run and the playlist that describes it both ask here, so they agree.
+    """
+    codec = canonical_codec(getattr(stream, "codec", "") or "")
+    if plan not in {"direct", "remux", "try"} or not codec or profile is None:
+        return plan
+    return plan if codec in {canonical_codec(name) for name in profile.audio} else "audio"
 
 
 def _map_audio(argv: list[str], index: Optional[int]) -> list[str]:
@@ -163,9 +175,15 @@ class FileBackend(RunBackend):
                 return int(stream.index)
         return None
 
+    def _audio_stream(self) -> Any:
+        return delivered_audio(self.asset.probe, self.audio_id)
+
+    def _source_channels(self) -> int:
+        return int(getattr(self._audio_stream(), "channels", 0) or 0)
+
     def _argv(self, at_ms: int) -> list[str]:
         offset_s = max(0, int(at_ms)) / 1000.0
-        plan = self.plan
+        plan = delivered_plan(self.plan, self._audio_stream(), self.profile)
         if plan in {"direct", "remux", "try"}:
             from projectionist.engine.remux import remux_command
 
@@ -182,7 +200,7 @@ class FileBackend(RunBackend):
                 self.ffmpeg,
                 self.source,
                 codec,
-                channels=_source_channels(self.asset),
+                channels=self._source_channels(),
                 max_channels=int(self.profile.max_channels or 0),
                 video_codec=canonical_codec(getattr(stream, "codec", "") or "h264") or "h264",
                 offset_s=offset_s,
@@ -204,7 +222,7 @@ class FileBackend(RunBackend):
             max_height=min(target.max_height, MAX_TRANSCODE_LINES),
             max_bitrate_kbps=target.max_bitrate_kbps,
             audio_codec=target.audio_codec,
-            audio_channels=_source_channels(self.asset),
+            audio_channels=self._source_channels(),
             max_channels=target.max_channels,
             offset_s=offset_s,
         )
