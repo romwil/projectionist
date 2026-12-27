@@ -10,7 +10,6 @@ import {
   honestStatus,
   jokeForHumor,
   nextWarmupLine,
-  shouldPreloadDuringPreroll,
   warmupShouldShow,
 } from "./warmupScreen.ts";
 
@@ -65,10 +64,7 @@ test("the status names the step and the 45 second choices wait for a picture", (
   assert.equal(choicesDue({ elapsedMs: CHOICE_AFTER_MS + 1, hasPicture: true }), false);
 });
 
-test("the film preloads in the last seconds of a ready preroll", () => {
-  assert.equal(shouldPreloadDuringPreroll({ currentTime: 10, duration: 20, filmReady: true }), false);
-  assert.equal(shouldPreloadDuringPreroll({ currentTime: 16, duration: 20, filmReady: true }), true);
-  assert.equal(shouldPreloadDuringPreroll({ currentTime: 19, duration: 20, filmReady: false }), false);
+test("a film is ready to load under a preroll once the server has it", () => {
   assert.equal(filmReadyForHandoff({ state: "preparing", engine: true }), false);
   assert.equal(filmReadyForHandoff({ state: "ready", engine: true }), true);
   assert.equal(filmReadyForHandoff({ plan: "library", state: "", engine: true }), true);

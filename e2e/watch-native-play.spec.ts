@@ -422,6 +422,10 @@ test.describe("Watch → Native Play session", () => {
       await page.route("**/bumper-b1.mp4", () => {});
     });
     await expect.poll(() => calls.audio.length).toBe(1);
+    // The film loads during the pre-roll, and the browser must not start it by itself.
+    const filmVideo = page.locator("video.theater-player-video");
+    await expect(filmVideo).toHaveAttribute("src", /^blob:/);
+    expect(await filmVideo.evaluate((v: HTMLVideoElement) => v.autoplay)).toBe(false);
     await page.waitForTimeout(500);
     const asked = await page.evaluate(() => {
       const film = document.querySelector("video.theater-player-video") as HTMLVideoElement;
@@ -434,6 +438,47 @@ test.describe("Watch → Native Play session", () => {
       return { bumper, list: [...list] };
     });
     expect(asked).toEqual({ bumper: 1, list: [] });
+  });
+
+  test("the film loads during a pre-roll and waits for its end", async ({ page }) => {
+    await page.route("**/bumper-b1.mp4", () => {});
+    const calls = await openTwoTracks(page, "", async () => {
+      await page.route("**/api/preroll/next**", (route) =>
+        route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: "b1", url: "/bumper-b1.mp4", title: "[Bumper]" }) }),
+      );
+    });
+    const filmVideo = page.locator("video.theater-player-video");
+    await expect(filmVideo).toHaveAttribute("src", /^blob:/);
+    await expect.poll(() => calls.segments.length).toBeGreaterThan(0);
+    await expect(page.locator("video.preroll-stage-video")).toHaveCount(1);
+    expect(await filmVideo.evaluate((v: HTMLVideoElement) => v.autoplay)).toBe(false);
+    await page.evaluate(() => ((window as any).__asked.length = 0));
+    await page.locator("video.preroll-stage-video").evaluate((v) => v.dispatchEvent(new Event("ended")));
+    await expect(page.locator("video.preroll-stage-video")).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => (window as any).__asked)).toContain("play");
+  });
+
+  test("a film the browser won't start after its pre-roll can be started with Play", async ({ page }) => {
+    await page.route("**/bumper-b1.mp4", () => {});
+    await openTwoTracks(page, "", async () => {
+      await page.route("**/api/preroll/next**", (route) =>
+        route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: "b1", url: "/bumper-b1.mp4", title: "[Bumper]" }) }),
+      );
+    });
+    await expect(page.locator("video.theater-player-video")).toHaveAttribute("src", /^blob:/);
+    await page.waitForTimeout(500);
+    await page.evaluate(() => {
+      HTMLMediaElement.prototype.play = function () {
+        (window as any).__asked.push("play");
+        return Promise.reject(new DOMException("blocked", "NotAllowedError"));
+      };
+    });
+    await page.locator("video.preroll-stage-video").evaluate((v) => v.dispatchEvent(new Event("ended")));
+    await expect(page.locator("video.preroll-stage-video")).toHaveCount(0);
+    await page.waitForTimeout(300);
+    await page.evaluate(() => ((window as any).__asked.length = 0));
+    await page.keyboard.press("Space");
+    await expect.poll(() => page.evaluate(() => (window as any).__asked)).toContain("play");
   });
 
   test("a film you paused stays paused after another sound track is chosen", async ({ page }) => {

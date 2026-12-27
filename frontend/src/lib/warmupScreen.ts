@@ -4,7 +4,6 @@ export const WARMUP_AFTER_MS = 800;
 export const LINE_HOLD_MS = 3_500;
 export const ART_HOLD_MS = 8_000;
 export const CHOICE_AFTER_MS = 45_000;
-export const PREROLL_PRELOAD_LEAD_S = 5;
 
 const STEP_STATUS: Record<string, string> = {
   waking_disk: "Waking the disk",
@@ -69,21 +68,6 @@ export function warmupShouldShow({
 
 export function choicesDue({ elapsedMs, hasPicture }: { elapsedMs: number; hasPicture: boolean }): boolean {
   return !hasPicture && Number(elapsedMs) >= CHOICE_AFTER_MS;
-}
-
-export function shouldPreloadDuringPreroll({
-  currentTime,
-  duration,
-  filmReady,
-}: {
-  currentTime: number;
-  duration: number;
-  filmReady: boolean;
-}): boolean {
-  if (!filmReady) return false;
-  if (!Number.isFinite(duration) || duration <= 0) return false;
-  if (!Number.isFinite(currentTime)) return false;
-  return duration - currentTime <= PREROLL_PRELOAD_LEAD_S;
 }
 
 export function artFace(elapsedMs: number, reducedMotion: boolean): "backdrop" | "poster" {

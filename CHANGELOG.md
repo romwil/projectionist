@@ -6,6 +6,7 @@
 
 - **"Start over" starts the film again.** When you had chosen another sound track or quality for a film, opening it again could leave it paused at 0:00. It now plays, and a film you paused yourself still stays paused.
 - **The sound track you chose for a film is remembered every time.** Opening the film again could go back to its first track.
+- **A film starts as soon as its pre-roll ends.** It now loads during the whole pre-roll and waits at its first picture. Before, it usually started loading after the pre-roll, and with a saved sound track it could play unseen underneath.
 
 ## [1.59.15] — 2026-12-27
 
