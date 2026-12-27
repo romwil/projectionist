@@ -1,6 +1,24 @@
 {
-  "generated_at": "2026-12-26T19:19:55Z",
+  "generated_at": "2026-12-27T15:00:45Z",
   "releases": [
+    {
+      "version": "1.59.15",
+      "date": "2026-12-27",
+      "summary": "Explore, Library and Live keep answering while new pictures load, and more films start properly in the browser.",
+      "highlights": [
+        "**No more freezes while pictures load.** Opening a page full of new posters no longer holds up everyone else.",
+        "**Films with several sound tracks start.** If the browser can't play the first one, Projectionist converts it."
+      ],
+      "sections": [
+        {
+          "title": "Fixed",
+          "bullets": [
+            "**The server no longer stops answering while a page loads new pictures.** Saving a poster read every saved picture first, and nothing else was answered meanwhile. With thousands of pictures that took seconds for each new one, so Explore, Library and Live could time out. Pictures are now saved in the background, and the folder is read once instead of every time.",
+            "**Films whose first sound track the browser can't play start properly.** A film with AC-3 first and AAC after it was sent with the AC-3 track, so Chrome refused it and the film sat paused at the start. That track is now converted, and so is any other one you choose that your device can't play."
+          ]
+        }
+      ]
+    },
     {
       "version": "1.59.14",
       "date": "2026-12-26",
