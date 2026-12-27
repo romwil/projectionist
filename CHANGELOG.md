@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [1.59.16] — 2026-12-27
+
+"Start over" plays again, films begin the moment their pre-roll ends, and a film's own subtitles come first.
+
+### Highlights
+
+- **"Start over" starts the film again.** It no longer sits paused at the beginning.
+- **No wait after the pre-roll.** The film loads behind it and is ready when it ends.
+- **Better subtitles.** The ones that came with the film are used before any downloaded copy.
+
 ### Changed
 
 - **A film's own subtitles come first.** When a film has text subtitles inside in your household's language, Projectionist uses those and no longer downloads a copy. Copies it downloaded earlier are replaced when the film is next opened. Subtitles you picked yourself stay, and a track with only translated signs doesn't count.
