@@ -458,6 +458,24 @@ test.describe("Watch → Native Play session", () => {
     await expect.poll(() => page.evaluate(() => (window as any).__asked)).toContain("play");
   });
 
+  test("the film waits while the pre-roll is being looked up, and starts if there is none", async ({ page }) => {
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    const calls = await openTwoTracks(page, "2", async () => {
+      await page.route("**/api/preroll/next**", async (route) => {
+        await answered;
+        await route.fulfill({ status: 204, body: "" });
+      });
+    });
+    await expect.poll(() => calls.audio.length).toBe(1);
+    const filmVideo = page.locator("video.theater-player-video");
+    await expect(filmVideo).toHaveAttribute("src", /^blob:/);
+    await page.waitForTimeout(400);
+    expect(await page.evaluate(() => (window as any).__asked)).not.toContain("play");
+    answer();
+    await expect.poll(() => page.evaluate(() => (window as any).__asked)).toContain("play");
+  });
+
   test("a film the browser won't start after its pre-roll can be started with Play", async ({ page }) => {
     await page.route("**/bumper-b1.mp4", () => {});
     await openTwoTracks(page, "", async () => {

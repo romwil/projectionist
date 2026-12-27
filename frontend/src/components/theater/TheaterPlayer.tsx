@@ -460,6 +460,10 @@ export default function TheaterPlayer({
   useEffect(() => {
     if (deferPlay) {
       wasDeferredRef.current = true;
+      if (videoRef.current && !videoRef.current.paused) {
+        ignoreMediaPauseRef.current = true;
+        videoRef.current.pause();
+      }
       return undefined;
     }
     if (!src) return undefined;

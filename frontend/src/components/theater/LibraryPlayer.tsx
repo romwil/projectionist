@@ -285,6 +285,8 @@ type LibraryPlayerProps = {
 
 /** How often a film that is still being made is asked whether it is ready. */
 const STARTING_POLL_MS = 200;
+/** The film waits this long to hear which pre-roll to play, then starts without one. */
+const PREROLL_ASK_TIMEOUT_MS = 3_000;
 
 export default function LibraryPlayer({
   ratingKey,
@@ -466,8 +468,11 @@ export default function LibraryPlayer({
   const [centerPlayOn, setCenterPlayOn] = useState(true);
   const [osdOpen, setOsdOpen] = useState(true);
   const [preroll, setPreroll] = useState<any>(null);
-  const prerollRef = useRef<any>(null);
-  prerollRef.current = preroll;
+  // True from the film's session until we know which pre-roll plays, if any. The film waits for the answer.
+  const [prerollAsking, setPrerollAsking] = useState(false);
+  const behindPreroll = Boolean(preroll) || prerollAsking;
+  const behindPrerollRef = useRef(false);
+  behindPrerollRef.current = behindPreroll;
   const [pictureOn, setPictureOn] = useState(false);
   const [waitSince, setWaitSince] = useState(0);
   const waitSinceRef = useRef(0);
@@ -510,6 +515,7 @@ export default function LibraryPlayer({
     setError("");
     setResumeOpen(false);
     setPreroll(null);
+    setPrerollAsking(false);
     setPictureOn(false);
     startedPlayingRef.current = false;
     setWaitSince(0);
@@ -1709,6 +1715,26 @@ export default function LibraryPlayer({
   );
 
 
+  const askForPreroll = useCallback(async (left: () => boolean = () => false) => {
+    let bumper: any = null;
+    let timer = 0;
+    try {
+      const answer = await Promise.race([
+        fetchNextPreroll("movie"),
+        new Promise((resolve) => {
+          timer = window.setTimeout(() => resolve(null), PREROLL_ASK_TIMEOUT_MS);
+        }),
+      ]);
+      bumper = normalizePrerollPayload(answer);
+    } catch {
+      // No pre-roll: the film starts.
+    }
+    window.clearTimeout(timer);
+    if (left()) return;
+    setPreroll(bumper);
+    setPrerollAsking(false);
+  }, []);
+
   const begin = useCallback(
     async ({ startOver = false } = {}) => {
       if (!key || startingRef.current) return;
@@ -1751,6 +1777,7 @@ export default function LibraryPlayer({
         if (restarted) {
           seekTimelineOriginRef.current = 0;
           sessionRef.current = restarted;
+          setPrerollAsking(shouldPlayMoviePreroll(open));
           setSession(restarted);
           setResumeOpen(false);
           setEnded(false);
@@ -1770,11 +1797,7 @@ export default function LibraryPlayer({
             }
           }
           if (shouldPlayMoviePreroll(open)) {
-            try {
-              setPreroll(normalizePrerollPayload(await fetchNextPreroll("movie")));
-            } catch {
-              setPreroll(null);
-            }
+            await askForPreroll();
           } else {
             setPreroll(null);
           }
@@ -1859,6 +1882,9 @@ export default function LibraryPlayer({
             ).session,
         });
         sessionRef.current = payload;
+        const wantsPreroll =
+          shouldPlayMoviePreroll(payload) && (startOver || !Number(payload.view_offset_ms));
+        setPrerollAsking(wantsPreroll);
         setSession(payload);
         seekTimelineOriginRef.current = startOver ? 0 : Number(payload.start_offset_ms) || 0;
         seekCommittedMsRef.current = null;
@@ -1867,13 +1893,8 @@ export default function LibraryPlayer({
         setNowMs(startOver ? 0 : Number(payload.start_offset_ms) || Number(payload.view_offset_ms) || 0);
         setResumeOpen(false);
         // Movie start-over (or cold start without resume gate) gets a host bumper.
-        if (shouldPlayMoviePreroll(payload) && (startOver || !Number(payload.view_offset_ms))) {
-          try {
-            const bumper = normalizePrerollPayload(await fetchNextPreroll("movie"));
-            setPreroll(bumper);
-          } catch {
-            setPreroll(null);
-          }
+        if (wantsPreroll) {
+          await askForPreroll();
         } else {
           setPreroll(null);
         }
@@ -1886,7 +1907,7 @@ export default function LibraryPlayer({
         setStartBusy(false);
       }
     },
-    [key, releaseResumeHold],
+    [askForPreroll, key, releaseResumeHold],
   );
 
   useEffect(() => {
@@ -1990,20 +2011,17 @@ export default function LibraryPlayer({
           setPreroll(null);
           setStatus("ready");
         } else {
+          const asksResume = shouldResumeFromOffset(payload.view_offset_ms) && payload.can_resume;
+          const wantsPreroll =
+            !asksResume && shouldPlayMoviePreroll(payload) && !Number(payload.view_offset_ms);
+          setPrerollAsking(wantsPreroll);
           setSession(payload);
           setNowMs(Number(payload.start_offset_ms) || Number(payload.view_offset_ms) || 0);
-          if (shouldResumeFromOffset(payload.view_offset_ms) && payload.can_resume) {
+          if (asksResume) {
             setResumeOpen(true);
             setStatus("paused");
           } else {
-            if (shouldPlayMoviePreroll(payload) && !Number(payload.view_offset_ms)) {
-              try {
-                const bumper = normalizePrerollPayload(await fetchNextPreroll("movie"));
-                if (!cancelled) setPreroll(bumper);
-              } catch {
-                if (!cancelled) setPreroll(null);
-              }
-            }
+            if (wantsPreroll) await askForPreroll(() => cancelled);
             setStatus("ready");
           }
         }
@@ -2023,7 +2041,7 @@ export default function LibraryPlayer({
       cancelled = true;
       stopSession();
     };
-  }, [key, stopSession]);
+  }, [askForPreroll, key, stopSession]);
 
   useEffect(() => {
     function refreshPref() {
@@ -2322,7 +2340,7 @@ export default function LibraryPlayer({
     seekPaintTimerRef.current = window.setTimeout(() => {
       seekPaintTimerRef.current = null;
       // The film may still be loading under a pre-roll. Count from its end.
-      if (prerollRef.current) {
+      if (behindPrerollRef.current) {
         armSeekPaintTimer();
         return;
       }
@@ -2379,7 +2397,7 @@ export default function LibraryPlayer({
     if (!failed) setError("");
     if (!video) return;
     // A pre-roll is on top: the film starts by itself when it ends.
-    if (preroll) return;
+    if (behindPreroll) return;
     if (wasPlayingRef.current) {
       if (video.paused) video.play?.().catch(() => {});
     } else {
@@ -3123,7 +3141,7 @@ export default function LibraryPlayer({
     resetAutoplayStreak();
     if (pictureHoldRef.current) return;
     // The film waits, loaded, under a pre-roll. It starts when the pre-roll ends.
-    if (preroll) return;
+    if (behindPreroll) return;
     if (status === "loading" || status === "error" || resumeOpen) return;
     const video = videoRef.current;
     // If the stream was cleared (pagehide / failed attach), Play re-arms via begin()
@@ -4047,7 +4065,7 @@ export default function LibraryPlayer({
           }
           return playbackSrcForSeek(session.stream_url, seekEpoch);
         })()}
-        deferPlay={Boolean(preroll)}
+        deferPlay={behindPreroll}
         poster={session?.poster_url || ""}
         stageLabel={session ? `Now playing: ${displayTitle(session)}` : "Now playing"}
         className="library-player"
