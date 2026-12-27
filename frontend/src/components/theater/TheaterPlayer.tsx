@@ -521,6 +521,8 @@ export default function TheaterPlayer({
     };
 
     const startAutoplay = () => {
+      // Held under a pre-roll: the deferPlay effect starts it when that ends.
+      if (deferPlayRef.current) return;
       if (resumeMutedIfBlockedRef.current) {
         playShrunkAfterReload(video).then((result) => {
           if (destroyed) return;

@@ -476,6 +476,31 @@ test.describe("Watch → Native Play session", () => {
     await expect.poll(() => page.evaluate(() => (window as any).__asked)).toContain("play");
   });
 
+  test("Safari's own player waits for the pre-roll too", async ({ page }) => {
+    // No Media Source here, so the player hands the playlist to the video element, as on an iPhone.
+    await page.addInitScript(() => {
+      for (const name of ["MediaSource", "ManagedMediaSource", "WebKitMediaSource"]) delete (window as any)[name];
+      const real = HTMLMediaElement.prototype.canPlayType;
+      HTMLMediaElement.prototype.canPlayType = function (type: string) {
+        return /mpegurl/i.test(type) ? "maybe" : real.call(this, type);
+      };
+    });
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    await openTwoTracks(page, "", async () => {
+      await page.route("**/api/preroll/next**", async (route) => {
+        await answered;
+        await route.fulfill({ status: 204, body: "" });
+      });
+    });
+    const filmVideo = page.locator("video.theater-player-video");
+    await expect(filmVideo).toHaveAttribute("src", /master\.m3u8/);
+    await filmVideo.evaluate((v) => v.dispatchEvent(new Event("loadedmetadata")));
+    expect(await page.evaluate(() => (window as any).__asked)).not.toContain("play");
+    answer();
+    await expect.poll(() => page.evaluate(() => (window as any).__asked)).toContain("play");
+  });
+
   test("a film the browser won't start after its pre-roll can be started with Play", async ({ page }) => {
     await page.route("**/bumper-b1.mp4", () => {});
     await openTwoTracks(page, "", async () => {

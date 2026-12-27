@@ -470,6 +470,7 @@ export default function LibraryPlayer({
   const [preroll, setPreroll] = useState<any>(null);
   // True from the film's session until we know which pre-roll plays, if any. The film waits for the answer.
   const [prerollAsking, setPrerollAsking] = useState(false);
+  const prerollAskRef = useRef(0);
   const behindPreroll = Boolean(preroll) || prerollAsking;
   const behindPrerollRef = useRef(false);
   behindPrerollRef.current = behindPreroll;
@@ -515,6 +516,7 @@ export default function LibraryPlayer({
     setError("");
     setResumeOpen(false);
     setPreroll(null);
+    prerollAskRef.current += 1;
     setPrerollAsking(false);
     setPictureOn(false);
     startedPlayingRef.current = false;
@@ -1716,11 +1718,13 @@ export default function LibraryPlayer({
 
 
   const askForPreroll = useCallback(async (left: () => boolean = () => false) => {
+    prerollAskRef.current += 1;
+    const ask = prerollAskRef.current;
     let bumper: any = null;
     let timer = 0;
     try {
       const answer = await Promise.race([
-        fetchNextPreroll("movie"),
+        fetchNextPreroll("movie").catch(() => null),
         new Promise((resolve) => {
           timer = window.setTimeout(() => resolve(null), PREROLL_ASK_TIMEOUT_MS);
         }),
@@ -1730,7 +1734,8 @@ export default function LibraryPlayer({
       // No pre-roll: the film starts.
     }
     window.clearTimeout(timer);
-    if (left()) return;
+    // A newer start asks for itself.
+    if (left() || ask !== prerollAskRef.current) return;
     setPreroll(bumper);
     setPrerollAsking(false);
   }, []);
