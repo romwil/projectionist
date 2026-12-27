@@ -158,7 +158,9 @@ class SubtitlesOnTheWay:
             if webvtt:
                 _keep(self._kept[index], index, webvtt)
         if self._prep_covered:
-            extract_text_captions(self._asset, data_dir=self._data_dir, extractor=self._from_kept)
+            extract_text_captions(
+                self._asset, data_dir=self._data_dir, extractor=self._from_kept, count_misses=False
+            )
 
     def _from_kept(self, source: Path, index: int, dest: Path) -> None:
         for track in prepared_tracks(self._asset, data_dir=self._data_dir):

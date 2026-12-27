@@ -44,7 +44,7 @@ TASK_NAME = "caption_prep"
 QUEUE_NAME = "caption_prep_queue.json"
 MANIFEST_NAME = "prepared.json"
 _MAX_TRACKS = 8
-# Each try reads the whole file, so a track that never gives any text is left alone after this many.
+# Each read goes through the whole file, so a track that never gives any text is left alone after this many.
 _MAX_READS = 3
 _QUEUE_LIMIT = 200
 # A title someone opened or pressed Play on is extracted before arrivals.
@@ -335,6 +335,7 @@ def has_unprepared_text(asset: MediaAsset, *, data_dir: Path) -> bool:
             have.add(int(value))
         except (TypeError, ValueError):
             continue
+    have |= _given_up(asset, data_dir)
     for stream in streams:
         language = caption_language(str(getattr(stream, "language", "") or ""))
         # One prepared track covers every stream of that language. Extract keeps
@@ -347,15 +348,22 @@ def has_unprepared_text(asset: MediaAsset, *, data_dir: Path) -> bool:
     return False
 
 
-def _tracks_to_prepare(texts: Sequence[Any], covered: set[str]) -> list[Any]:
-    """The dialogue track of each language the household cache doesn't have, and every untagged one."""
+def _tracks_to_prepare(texts: Sequence[Any], covered: set[str], *, first: set[str], skip: set[int]) -> list[Any]:
+    """The dialogue track of each language the household cache doesn't have, and every untagged one.
+
+    Languages in ``first`` come before the others, so the limit can't leave them out.
+    """
     from projectionist.engine.own_captions import stream_rank
 
     todo: list[Any] = []
     seen = set(covered)
-    for stream in sorted(texts, key=stream_rank):
+
+    def order(stream: Any) -> tuple[bool, Any]:
+        return caption_language(str(getattr(stream, "language", "") or "")) not in first, stream_rank(stream)
+
+    for stream in sorted(texts, key=order):
         language = caption_language(str(getattr(stream, "language", "") or ""))
-        if language and language in seen:
+        if (language and language in seen) or int(getattr(stream, "index", -1)) in skip:
             continue
         todo.append(stream)
         if language:
@@ -367,7 +375,12 @@ def _tracks_to_prepare(texts: Sequence[Any], covered: set[str]) -> list[Any]:
 
 def tracks_to_prepare(asset: MediaAsset, *, data_dir: Path) -> list[Any]:
     """The text tracks ``extract_text_captions`` would read out of this file."""
-    return _tracks_to_prepare(text_streams(asset), _covered_languages(asset, data_dir))
+    return _tracks_to_prepare(
+        text_streams(asset),
+        _covered_languages(asset, data_dir),
+        first=_downloaded_languages(data_dir, asset.rating_key),
+        skip=_given_up(asset, data_dir),
+    )
 
 
 def _covered_languages(asset: MediaAsset, data_dir: Path) -> set[str]:
@@ -386,14 +399,17 @@ def _own_first_done(asset: MediaAsset, data_dir: Path) -> bool:
     return bool(manifest.get("own_first")) and _fingerprint_matches(asset, manifest)
 
 
-def _failed_reads(asset: MediaAsset, data_dir: Path) -> int:
+def _misses(asset: MediaAsset, data_dir: Path) -> dict[int, int]:
+    """Reads that gave no text, by track, for this exact file."""
     manifest = _read_manifest(data_dir, asset.rating_key) or {}
-    if not _fingerprint_matches(asset, manifest):
-        return 0
-    try:
-        return max(0, int(manifest.get("reads_failed") or 0))
-    except (TypeError, ValueError):
-        return 0
+    raw = manifest.get("misses")
+    if not isinstance(raw, dict) or not _fingerprint_matches(asset, manifest):
+        return {}
+    return {int(key): int(value) for key, value in raw.items() if str(key).isdigit() and isinstance(value, int)}
+
+
+def _given_up(asset: MediaAsset, data_dir: Path) -> set[int]:
+    return {index for index, count in _misses(asset, data_dir).items() if count >= _MAX_READS}
 
 
 def extract_text_captions(
@@ -402,11 +418,13 @@ def extract_text_captions(
     data_dir: Path,
     extractor: Optional[Extractor] = None,
     household: Sequence[str] = (),
+    count_misses: bool = True,
 ) -> str:
     """Write text tracks to WebVTT. Picture-only titles are marked and not extracted.
 
     ``household`` languages the film has are also saved as the household file, in
-    place of a copy the server downloaded (``own_captions``).
+    place of a copy the server downloaded (``own_captions``). ``count_misses`` is off
+    when ``extractor`` doesn't read the file itself, so an empty answer proves nothing.
 
     Returns ``ready``, ``picture``, ``none``, ``unreadable``, or ``failed``.
     """
@@ -442,13 +460,14 @@ def extract_text_captions(
     # Text read before this film's own track came first is used again, not read again.
     earlier = prepared_tracks(asset, data_dir=data_dir)
     have = {track.index: track.webvtt for track in earlier}
-    todo = _tracks_to_prepare(texts, covered)
+    misses = _misses(asset, data_dir)
+    todo = _tracks_to_prepare(texts, covered, first=own, skip=_given_up(asset, data_dir))
     extract = extractor or _ffmpeg_extract
     tracks: list[dict[str, Any]] = []
     written: set[str] = set()
     prior = _read_manifest(data_dir, asset.rating_key) if weighed else None
     unusable: set[str] = {str(code) for code in (prior or {}).get("own_unusable") or []}
-    unread: set[str] = set()
+    unread_own = False
     for stream in todo:
         index = int(getattr(stream, "index", -1))
         language = caption_language(str(getattr(stream, "language", "") or ""))
@@ -456,33 +475,47 @@ def extract_text_captions(
         if language in own and not (webvtt and save_own(asset, language, webvtt, data_dir=data_dir)):
             unusable.add(language)
         if not webvtt:
-            # No text at all can be a timeout or a share that is away: look again next time.
-            if language:
-                unread.add(language)
+            # No text at all can be a timeout or a share that is away: look again, a few times.
+            if count_misses:
+                misses[index] = misses.get(index, 0) + 1
+            unread_own = unread_own or (language in own and misses.get(index, 0) < _MAX_READS)
             continue
+        misses.pop(index, None)
         if not _write_vtt(data_dir, asset.rating_key, index, webvtt):
             continue
         tracks.append({"index": index, "language": language})
         if language:
             written.add(language)
-    if todo and not tracks and not downloaded:
+    if todo and not tracks and not downloaded and not earlier:
+        if count_misses:
+            gave_up = all(misses.get(int(getattr(stream, "index", -1)), 0) >= _MAX_READS for stream in todo)
+            _write_manifest(
+                data_dir,
+                asset.rating_key,
+                status="ready" if gave_up else "partial",
+                tracks=[],
+                covered=sorted(covered),
+                fingerprint=fingerprint,
+                unusable=sorted(unusable),
+                own_first=gave_up and bool(household),
+                misses=misses,
+            )
+            if gave_up:
+                return "ready"
         return "failed"
     # Tracks read on an earlier pass are still there and still offered.
     kept = {int(row["index"]) for row in tracks}
     tracks.extend({"index": t.index, "language": t.language} for t in earlier if t.index not in kept)
-    unread -= written
-    failed_reads = _failed_reads(asset, data_dir) + 1 if unread else 0
-    gave_up = failed_reads >= _MAX_READS
     _write_manifest(
         data_dir,
         asset.rating_key,
         status="ready",
         tracks=tracks,
-        covered=sorted(covered | written | downloaded | (unread if gave_up else set())),
+        covered=sorted(covered | written | downloaded),
         fingerprint=fingerprint,
         unusable=sorted(unusable),
-        own_first=(weighed or bool(household)) and (gave_up or not unread & own),
-        failed_reads=failed_reads,
+        own_first=(weighed or bool(household)) and not unread_own,
+        misses=misses,
     )
     return "ready"
 
@@ -791,7 +824,7 @@ def _write_manifest(
     fingerprint: tuple[int, int],
     unusable: Sequence[str] = (),
     own_first: bool = True,
-    failed_reads: int = 0,
+    misses: Optional[dict[int, int]] = None,
 ) -> None:
     path = _manifest_path(data_dir, rating_key)
     if path is None:
@@ -806,7 +839,7 @@ def _write_manifest(
         # caller didn't know the household's languages, so caption prep still does it.
         **({"own_first": 1} if own_first else {}),
         "own_unusable": list(unusable),
-        **({"reads_failed": failed_reads} if failed_reads else {}),
+        **({"misses": {str(index): count for index, count in misses.items()}} if misses else {}),
     }
     try:
         path.parent.mkdir(parents=True, exist_ok=True)

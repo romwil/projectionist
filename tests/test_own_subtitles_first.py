@@ -219,6 +219,43 @@ class OwnSubtitlesFirst(unittest.TestCase):
         self.assertEqual(self.reads.count(2), 3)
         self.assertEqual([t.index for t in prepared_tracks(film, data_dir=self.root)], [3])
 
+    def plays(self, film: MediaAsset, times: int = 5) -> None:
+        """Press Play that many times, with the caption job running after each."""
+        for _ in range(times):
+            force = has_unprepared_text(film, data_dir=self.root)
+            if enqueue_caption_prep([KEY], data_dir=self.root, reason="play", force=force):
+                self.prep(film)
+                (self.root / "caption-prep.json").unlink(missing_ok=True)
+
+    def test_a_film_with_nothing_readable_is_left_alone(self) -> None:
+        self.bodies.clear()
+        self.plays(self.asset())
+        self.assertEqual(self.reads, [2, 2, 2])
+
+    def test_a_track_with_no_language_is_left_alone_too(self) -> None:
+        self.bodies.clear()
+        self.bodies[3] = vtt("autre", 600)
+        self.plays(self.asset(text(2, language=""), text(3, language="fre")))
+        self.assertEqual(self.reads.count(2), 3)
+
+    def test_the_household_language_is_read_before_many_others(self) -> None:
+        self.download()
+        codes = ["fre", "ger", "spa", "ita", "por", "dut", "swe", "dan", "nor"]
+        streams = [text(10 + n, language=code) for n, code in enumerate(codes)]
+        self.bodies.update({10 + n: vtt(code, 600) for n, code in enumerate(codes)})
+        # Listed last, and with a rank no better than the others.
+        self.prep(self.asset(*streams, text(2)))
+        self.assertIn("own", self.saved())
+
+    def test_a_copy_that_left_no_text_does_not_count_as_a_read(self) -> None:
+        self.download()
+        for _ in range(3):
+            extract_text_captions(
+                self.asset(), data_dir=self.root, extractor=lambda *_: None, count_misses=False, household=["en"]
+            )
+        self.prep(self.asset())
+        self.assertIn("own", self.saved())
+
     def test_a_track_with_few_lines_does_not_replace_a_full_download(self) -> None:
         self.download()
         self.bodies[2] = vtt("sign", 12)
