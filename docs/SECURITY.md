@@ -33,7 +33,7 @@ Port-forwarding or exposing `8788` (or a reverse proxy without auth) used to exp
 
 **Library art (`GET /api/library/art/...`):** session or device-credential only. The server fetches a poster or backdrop from an exact public art host over HTTPS, or from the configured Plex origin for a library thumb path. Redirects that leave that policy are refused, including a public host that bounces to a private address. The response is `Cache-Control: private`.
 
-**Runtime WAN interlock (ACTIVE_MODE, single-owner):** lock `/api/*` except `GET /api/health` and `GET /api/features` when the **visible client IP is public** (not RFC1918 / unique-local / loopback / link-local / RFC 6598 `100.64.0.0/10`). Docker-bridge peers such as `172.17.0.1` on a `0.0.0.0` bind are **not** a runtime lock — Unraid/Docker NAT would otherwise brick LAN single-owner. Tailscale/CGNAT (`100.64.0.0/10`) is also **not** a visible public peer (`is_private` disagrees across CPython 3.12 vs 3.13+). Trusted `X-Forwarded-Proto: https` alone is **not** WAN. The first `X-Forwarded-For` hop is not the client. A listed connector (`PROJECTIONIST_TRUSTED_PROXIES` or `network.trusted_proxies`) that sends `cf-ray` or one `cf-connecting-ip` **is** outside the house, even when the socket address is private (SEC-020). Untrusted forwarded headers never unlock and never set `Secure` cookies (S14). The rate-limit key does not use that first hop: `CF-Connecting-IP` counts only when the socket peer is on that same list (SEC-017).
+**Runtime WAN interlock (ACTIVE_MODE, single-owner):** lock `/api/*` except `GET /api/health` and `GET /api/features` when the **visible client IP is public** (not RFC1918 / unique-local / loopback / link-local / RFC 6598 `100.64.0.0/10`). Docker-bridge peers such as `172.17.0.1` on a `0.0.0.0` bind are **not** a runtime lock — Unraid/Docker NAT would otherwise brick LAN single-owner. Tailscale/CGNAT (`100.64.0.0/10`) is also **not** a visible public peer (`is_private` disagrees across CPython 3.12 vs 3.13+). Trusted `X-Forwarded-Proto: https` alone is **not** WAN. Who the visitor is comes from one place, `projectionist/web/visitor.py`; see [Naming the proxy in front](#naming-the-proxy-in-front). A header from a proxy that isn't named never chooses the visitor's address, but if it names an outside address the request counts as outside. **With no household login, a request that carries a forwarding header from a proxy that isn't named is refused**, even when it claims a home address (SEC-057). Opening the app directly at home is unaffected. Untrusted forwarded headers never unlock and never set `Secure` cookies (S14).
 
 **Setup handshake is stricter than runtime:** `0.0.0.0` + peer in `172.16.0.0/12` + no trusted proxy → **Public Household** wizard posture (`public_failsafe`). Visible public peer → halt owner create (`halt_wan`): `POST /api/setup/commit` from a raw public client is **403** even with `profile=public` — wizard hide is not the only gate. RFC 6598 `100.64.0.0/10` does not halt. Detection snapshots store bind/peer socket tuples and booleans only — never `Authorization`, cookies, `X-Plex-Token`, or forwarded header values.
 
@@ -121,7 +121,7 @@ See [MCP.md](MCP.md) and [PRIVACY.md](PRIVACY.md).
 | **S11** | Medium | Settings JSON stores API keys in plaintext under `/config`. | Read volume / backup / host filesystem → fleet credentials. | **Mitigated** | File mode `0600` on every save. **H4 Hybrid:** UI-persisted secrets are encrypted at rest (`PROJECTIONIST_SECRETS_KEY` or material derived from the session secret); env-supplied secrets still win and are not written back as plaintext. Back up the secrets key with `/config` (see [Rotating secrets & keys](#rotating-secrets--keys) and [DOCKER.md](DOCKER.md) backups). |
 | **S12** | Low | Docs understated multi-user API enforcement. | Operators misread network-peer risk. | **Mitigated** | Docs + middleware aligned for multi-user. |
 | **S13** | Low | Final Docker image runs as root (no `USER`). | Container breakout has root inside the image. | **Mitigated** | Entrypoint script auto-chowns `/config` to `projectionist` (UID/GID 1000) and drops privileges via `gosu`. Compatible with existing root-owned volumes and Kubernetes `runAsUser`. |
-| **S14** | High | Rate limiter trusted `X-Forwarded-For` on direct LAN binds. | Rotate spoofed IPs to bypass auth throttles / PIN brute force. | **Mitigated** | The rate-limit key never uses the first `X-Forwarded-For` hop. `CF-Connecting-IP` is used only when the direct peer is on the trusted-proxy list (SEC-017). `PROJECTIONIST_TRUST_PROXY_HEADERS` still gates `Secure` cookies and forwarded protocol, not the rate-limit key. |
+| **S14** | High | Rate limiter trusted `X-Forwarded-For` on direct LAN binds. | Rotate spoofed IPs to bypass auth throttles / PIN brute force. | **Mitigated** | The rate-limit key never uses the first `X-Forwarded-For` hop. A header is used only when the direct peer is on the trusted-proxy list, and only the header that kind of proxy controls (SEC-017). `PROJECTIONIST_TRUST_PROXY_HEADERS` still gates `Secure` cookies and forwarded protocol, not the rate-limit key. |
 | **S15** | Medium | FastAPI served `/docs` and `/openapi.json` without auth. | Map mutate endpoints and auth deps from the LAN. | **Mitigated** | Docs disabled by default; set `PROJECTIONIST_EXPOSE_OPENAPI=1` for local development only. |
 | **P1** | High | Library payloads emitted live `X-Plex-Token` in thumbs. | Privacy MCP / member browse exfiltrates server token. | **Mitigated** | Sanitizer allowlists `image.tmdb.org` only. |
 | **P2** | High | Privacy MCP returned `rating_key` and other PMS ids. | Correlate titles to PMS items / probe the media stack. | **Mitigated** | Public schema drops infra ids; privacy mode rejects rating_key title lookups. |
@@ -141,7 +141,7 @@ See [MCP.md](MCP.md) and [PRIVACY.md](PRIVACY.md).
 ## Operator guidance
 
 1. **Do not expose bare `8788` to the internet.** Put TLS on Caddy/NPM/Cloudflare Tunnel in front; complete the wizard as **Public Household**.
-2. Set **`PROJECTIONIST_TRUST_PROXY_HEADERS=1` only behind that trusted proxy.** The wizard “TLS edge” confirm writes the same flag. It allows `Secure` cookies and a forwarded protocol. It does not choose the rate-limit address. Set **`PROJECTIONIST_TRUSTED_PROXIES`** to the tunnel connector (one IP or CIDR, comma-separated), for example `127.0.0.1`. Only that peer may supply `CF-Connecting-IP`. A wide range means every peer in it can name the client. Untrusted forwarding headers never change the rate-limit key.
+2. Set **`PROJECTIONIST_TRUST_PROXY_HEADERS=1` only behind that trusted proxy.** The wizard “TLS edge” confirm writes the same flag. It allows `Secure` cookies and a forwarded protocol. It does not choose the rate-limit address. Then name the proxy; see [Naming the proxy in front](#naming-the-proxy-in-front).
 3. Set **`PROJECTIONIST_SESSION_SECRET`** to a long random value (or accept auto-generated secret under Config). Invite HMACs use this secret.
 4. Set a non-empty **webhook secret** if anything outside the host can POST `/api/webhooks/plex`.
 5. **Do not publish `/mcp` on the WAN hostname.** Prefer a privacy MCP key for shared clients; full key must differ.
@@ -202,18 +202,30 @@ If your platform doesn't support POSIX permissions (some network mounts), the `0
 
 **Honest limits.** Rotating a key here does **not** retroactively scrub it from old container logs, shell history, or prior backups — clean those separately. Encryption-at-rest reduces casual disk reads; it is not a substitute for protecting the `/config` volume and the secrets key.
 
+## Naming the proxy in front
+
+Behind a proxy, every visitor connects from the proxy's address. Until Projectionist knows which proxy that is, sign-in limits are shared by everyone behind it. Name it in **Admin → Household → Playback → In front of Projectionist**, or in the environment, which wins:
+
+```bash
+PROJECTIONIST_TRUSTED_PROXIES=172.18.0.5
+PROJECTIONIST_PROXY_KIND=forwarded
+```
+
+| Kind | For | How the visitor is found |
+|------|-----|--------------------------|
+| `cloudflare` | Cloudflare Tunnel | `CF-Connecting-IP`, from a listed proxy only |
+| `forwarded` | Caddy, nginx, Traefik | `X-Forwarded-For`, read from the right, past listed proxies. Hops further left were written by the visitor and are ignored, and so is `CF-Connecting-IP` |
+| `none` | Nothing in front | No header is used |
+
+- List only the proxy's own address, or the narrowest range that holds it. Every peer in the range can name the visitor.
+- A trusted list without a kind means `cloudflare`, as it did before the kind existed.
+- A proxy on the same machine that connects over loopback is read without being listed (uvicorn's `FORWARDED_ALLOW_IPS` rule).
+- Docker's gateway (such as `172.17.0.1`) stands in for a proxy on the host and for every home device that opens the port. Listing it tells outside visitors apart, but a device at home could then invent an address and dodge the per-address limits; the per-account lock still applies. A proxy with its own address on the container's network avoids this.
+- A setup finished through a proxy records it, except when the address is Docker's gateway. If visitors arrive through a proxy that isn't named, Admin → Overview shows it under Needs attention for a day.
+
 ## Roadmap items
 
 Public front door (accepted 2026-11-24). The household sign-in is the login on the public hostname. SEC-017 through SEC-022 are the gate those logins stand on. Checked 2026-11-26: SEC-017 through SEC-027 are on main, including trusted `CF-Connecting-IP` (SEC-017). These gates stay. They are the community baseline and defense in depth. Cloudflare Access on the public hostname stays on permanently. There is no item that turns Access off. Nothing here publishes a new image or applies an edge change.
-
-How the rate-limit address works today:
-
-```bash
-# Connector address. Only this peer's CF-Connecting-IP becomes the client key.
-PROJECTIONIST_TRUSTED_PROXIES=127.0.0.1
-```
-
-The same list can live in `{DATA_DIR}/settings.json` under `network.trusted_proxies`. The environment variable wins when it is set.
 
 | ID | Title | Why | Done when | Depends on | Status |
 |----|-------|-----|-----------|------------|--------|

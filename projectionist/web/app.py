@@ -743,6 +743,7 @@ app.add_middleware(_SwrInvalidationMiddleware)
 
 from projectionist.mcp.http import install_mcp_parent_auth
 from projectionist.web.public_body_limit import PublicBodyLimitMiddleware
+from projectionist.web.visitor import PeerMiddleware
 
 install_mcp_parent_auth(app)
 try:
@@ -754,6 +755,8 @@ except Exception:  # noqa: BLE001
     # Optional [mcp] extra may be absent in slim installs.
     pass
 app.add_middleware(PublicBodyLimitMiddleware)
+# Last added runs first: everything inside sees who really connected.
+app.add_middleware(PeerMiddleware)
 
 
 def _row_to_lens(row: Any) -> Lens:

@@ -663,7 +663,12 @@ async def _perimeter_rejection_response(request: Request) -> Optional[Response]:
     if (method == "GET" and path == "/api/ready") or not path.startswith("/api/"):
         return None
 
-    from projectionist.web.ingress import WAN_INTERLOCK_DETAIL, wan_interlock_blocks
+    from projectionist.web.ingress import (
+        PROXY_UNKNOWN_DETAIL,
+        WAN_INTERLOCK_DETAIL,
+        proxy_unknown_blocks,
+        wan_interlock_blocks,
+    )
     from projectionist.web.jobs import get_job_manager
     from projectionist.web.setup_mode import (
         is_setup_mode,
@@ -712,6 +717,8 @@ async def _perimeter_rejection_response(request: Request) -> Optional[Response]:
             if path in {"/api/health", "/api/ready", "/api/features"}:
                 return None
             return JSONResponse({"detail": WAN_INTERLOCK_DETAIL}, status_code=403)
+        if proxy_unknown_blocks(request) and path not in {"/api/health", "/api/ready", "/api/features"}:
+            return JSONResponse({"detail": PROXY_UNKNOWN_DETAIL}, status_code=403)
         return None
 
     if is_public_handshake(method, path):

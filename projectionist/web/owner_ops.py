@@ -534,8 +534,23 @@ def _owner_attention_items(
     people: Optional[Mapping[str, Any]],
     backup: Optional[Mapping[str, Any]],
     env_owner: str,
+    proxy: Optional[Mapping[str, Any]] = None,
 ) -> List[Dict[str, Any]]:
     items: List[Dict[str, Any]] = []
+    if proxy:
+        items.append(
+            {
+                "id": "proxy-unrecognised",
+                "kind": "network",
+                "severity": "high",
+                "title": "Visitors are coming through a proxy that isn't set up",
+                "detail": (
+                    f"Everyone behind {proxy.get('address')} looks like one visitor, so sign-in limits "
+                    "are shared. If it's yours, name it under Playback."
+                ),
+                "to": "/admin/playback#proxy",
+            }
+        )
     if env_owner:
         items.append(
             {
@@ -636,8 +651,9 @@ def build_needs_attention(
     people: Optional[Mapping[str, Any]] = None,
     backup: Optional[Mapping[str, Any]] = None,
     env_owner: str = "",
+    proxy: Optional[Mapping[str, Any]] = None,
 ) -> List[Dict[str, Any]]:
-    items: List[Dict[str, Any]] = _owner_attention_items(people, backup, env_owner)
+    items: List[Dict[str, Any]] = _owner_attention_items(people, backup, env_owner, proxy)
     labels = {s["id"]: s["label"] for s in secrets.get("services", [])}
     unreadable_services = [s["label"] for s in secrets.get("services", []) if s.get("key_unreadable")]
     if secrets.get("unreadable_fields"):
@@ -720,6 +736,7 @@ def build_owner_ops_overview(
     people = people_waiting(db)
     backup = backup_health(data_dir, scheduler, settings=settings)
     from projectionist.web.auth import env_owner_status
+    from projectionist.web.visitor import unrecognised_proxy
 
     env_owner = env_owner_status(db)
     try:
@@ -741,6 +758,7 @@ def build_owner_ops_overview(
             people=people,
             backup=backup,
             env_owner=env_owner,
+            proxy=unrecognised_proxy(),
         ),
         "activity_7d": activity,
     }
