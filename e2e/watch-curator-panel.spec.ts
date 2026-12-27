@@ -215,6 +215,10 @@ async function attachControllableVideo(
   initialSeconds: number,
   initialPlaying = true,
 ) {
+  // The film has to be open first: opening it pauses and starts the video itself.
+  // Until the pre-roll question is answered it is held, and carries no autoplay.
+  await expect(page.getByTestId("library-player-video")).toHaveAttribute("src", /.+/);
+  await expect(page.getByTestId("library-player-video")).toHaveAttribute("autoplay", /.*/);
   await page.evaluate(
     ({ at, startPlaying }) => {
       const video = document.querySelector("video");
