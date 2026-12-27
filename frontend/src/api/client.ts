@@ -276,8 +276,8 @@ export async function getAuthMe() {
     credentials: "include",
     headers: { "Content-Type": "application/json" },
   });
+  if (isFrontDoorRefusal(response)) noteServerTrouble();
   if (response.status === 401) {
-    if (isFrontDoorRefusal(response)) noteServerTrouble();
     return null;
   }
   if (!response.ok) {

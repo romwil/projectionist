@@ -251,7 +251,7 @@ class PeerMiddleware:
     def __init__(self, app) -> None:
         self._app = app
         self._headers = ProxyHeadersMiddleware(
-            self._inner, trusted_hosts=os.environ.get("FORWARDED_ALLOW_IPS", "127.0.0.1")
+            self._inner, trusted_hosts=os.environ.get("FORWARDED_ALLOW_IPS", "127.0.0.1,::1")
         )
 
     async def _inner(self, scope, receive, send) -> None:

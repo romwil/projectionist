@@ -206,8 +206,12 @@ class PeerMiddlewareTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(client_ip(home), HOME)
             self.assertEqual(home.url.scheme, "https")
             self.assertFalse(proxy_unknown_blocks(home))
-            away = await self._through("127.0.0.1", [("X-Forwarded-For", OUTSIDE)])
-            self.assertTrue(request_is_external(away))
+            for loopback in ("127.0.0.1", "::1"):
+                away = await self._through(loopback, [("X-Forwarded-For", OUTSIDE)])
+                self.assertTrue(request_is_external(away))
+                near = await self._through(loopback, [("X-Forwarded-For", HOME)])
+                self.assertEqual(client_ip(near), HOME)
+                self.assertFalse(proxy_unknown_blocks(near))
         self.assertIsNone(unrecognised_proxy())
 
     async def test_a_trusted_proxy_on_this_machine_uses_its_kind(self) -> None:
