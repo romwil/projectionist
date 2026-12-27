@@ -414,6 +414,33 @@ test.describe("Watch → Native Play session", () => {
     expect(await pictureArrives(page)).not.toContain("pause");
   });
 
+  test("closing the curator on a phone does not start a film that is still waiting for its saved place", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const calls = await stubNative(page, {
+      session: { view_offset_ms: 2_400_000, start_offset_ms: 0, position_ms: 2_400_000, can_resume: true },
+    });
+    await page.addInitScript(() => {
+      const asked: string[] = [];
+      (window as any).__asked = asked;
+      HTMLMediaElement.prototype.play = function () {
+        asked.push("play");
+        return Promise.resolve();
+      };
+    });
+    // The stream has not reached the saved place yet.
+    await page.route("**/master.m3u8*", () => {});
+    await page.goto("/watch/rk-native?resume=1");
+    await expect.poll(() => calls.opens.length).toBe(1);
+    await expect(page.locator("video.theater-player-video")).toHaveAttribute("src", /.+/);
+    await page.getByTestId("pl-ask-curator").evaluate((button: HTMLElement) => button.click());
+    await expect(page.getByTestId("pl-curator-panel")).toBeVisible();
+    await page.evaluate(() => ((window as any).__asked.length = 0));
+    await page.getByTestId("pl-curator-close").click();
+    await expect(page.getByTestId("pl-curator-panel")).toHaveCount(0);
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => (window as any).__asked)).toEqual([]);
+  });
+
   test("a sound track put back during a pre-roll does not start the film under it", async ({ page }) => {
     const calls = await openTwoTracks(page, "2", async () => {
       await page.route("**/api/preroll/next**", (route) =>

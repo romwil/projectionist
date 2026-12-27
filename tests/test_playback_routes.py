@@ -197,7 +197,8 @@ class SwitchOnTests(_Base):
             if len(plays) >= 2:
                 break
             time.sleep(0.05)
-        self.assertEqual([(p["rec_source"], p["rec_id"]) for p in plays], [("chat", "message-1"), (None, None)])
+        # Saved in the background, each on its own thread: the order is not fixed.
+        self.assertCountEqual([(p["rec_source"], p["rec_id"]) for p in plays], [("chat", "message-1"), (None, None)])
 
     def test_the_stream_header_is_served_with_playable_opus(self) -> None:
         self.install_service()

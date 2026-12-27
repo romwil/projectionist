@@ -4132,6 +4132,8 @@ export default function LibraryPlayer({
           return playbackSrcForSeek(session.stream_url, seekEpoch);
         })()}
         deferPlay={filmHeld}
+        // Not for a seek: its picture only arrives by playing, muted, under the still.
+        startsLater={() => isHoldingResume(sessionRef.current?.session_id)}
         poster={session?.poster_url || ""}
         stageLabel={session ? `Now playing: ${displayTitle(session)}` : "Now playing"}
         className="library-player"
