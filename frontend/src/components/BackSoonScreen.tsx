@@ -10,7 +10,8 @@ import {
   getServerState,
   markServerDown,
   markServerUp,
-  probeServerHealth,
+  markSignInNeeded,
+  probeServer,
   retryStatus,
   subscribeServerState,
 } from "../lib/serverHealth";
@@ -19,7 +20,8 @@ import {
  * Covers the page while the server is unreachable (boards/system/back-soon,
  * tokens-specimens.html §04). Mounted once at the app root; the route
  * underneath is left alone, so the page is back as it was when the server
- * answers.
+ * answers. When a sign-in page in front of the app has expired instead, it asks
+ * for a refresh, and still lifts by itself after a sign-in in another tab.
  */
 export default function BackSoonScreen() {
   const state = useSyncExternalStore(subscribeServerState, getServerState, getServerState);
@@ -53,15 +55,16 @@ export default function BackSoonScreen() {
   useEffect(() => {
     if (state !== "checking") return undefined;
     let cancelled = false;
-    probeServerHealth().then((ok) => {
+    probeServer().then((result) => {
       if (cancelled) return;
-      if (ok) {
+      if (result === "up") {
         markServerUp();
-      } else {
-        setLastSeenAt(getLastSeenAt());
-        setTries(1);
-        markServerDown();
+        return;
       }
+      setLastSeenAt(getLastSeenAt());
+      setTries(1);
+      if (result === "signin") markSignInNeeded();
+      else markServerDown();
     });
     return () => {
       cancelled = true;
@@ -74,21 +77,23 @@ export default function BackSoonScreen() {
     probingRef.current = true;
     setProbing(true);
     setSecondsLeft(0);
-    const ok = await probeServerHealth();
+    const result = await probeServer();
     probingRef.current = false;
     if (!mountedRef.current) return;
     setProbing(false);
-    if (ok) {
+    if (result === "up") {
       setTries(0);
       markServerUp();
-    } else {
-      setTries((n) => n + 1);
+      return;
     }
+    if (result === "signin") markSignInNeeded();
+    else markServerDown();
+    setTries((n) => n + 1);
   }, [clearTimers]);
 
-  // Down: wait, retry, back off (2s -> 4s -> 8s -> 15s cap).
+  // Covered: wait, retry, back off (2s -> 4s -> 8s -> 15s cap).
   useEffect(() => {
-    if (state !== "down" || tries < 1) return undefined;
+    if ((state !== "down" && state !== "signin") || tries < 1) return undefined;
     const wait = backoffDelay(tries - 1);
     const due = Date.now() + wait;
     setSecondsLeft(wait / 1000);
@@ -111,7 +116,36 @@ export default function BackSoonScreen() {
     };
   }, [state, tries, runProbe]);
 
-  if (state !== "down" || typeof document === "undefined") return null;
+  if (typeof document === "undefined") return null;
+  if (state === "signin") {
+    return createPortal(
+      <div
+        className="back-soon"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="sign-in-again-title"
+        aria-describedby="sign-in-again-lede"
+        data-testid="sign-in-again"
+      >
+        <ProjectorIllustration className="back-soon-art" width={380} />
+        <h1 id="sign-in-again-title">Sign in again</h1>
+        <p id="sign-in-again-lede" className="back-soon-lede">
+          Your sign-in for {currentHostLabel()} has ended. Refresh to sign in, and you’ll come back to
+          this page.
+        </p>
+        <button
+          type="button"
+          className="back-soon-retry"
+          autoFocus
+          onClick={() => window.location.reload()}
+        >
+          Refresh and sign in
+        </button>
+      </div>,
+      document.body,
+    );
+  }
+  if (state !== "down") return null;
   const currentWaitMs = backoffDelay(Math.max(0, tries - 1));
   const host = currentHostLabel();
   const lastSeen = formatLastSeen(lastSeenAt);
