@@ -9,7 +9,10 @@ records the play with empty attribution — never inferred from Plex history.
 from __future__ import annotations
 
 import json
-from typing import Any, Optional, Tuple
+import logging
+from typing import Any, Callable, Optional, Tuple
+
+logger = logging.getLogger(__name__)
 
 REC_SOURCES = ("chat", "share")
 _MAX_REC_LEN = 128
@@ -108,3 +111,27 @@ def resolve_play_attribution(
     except Exception:  # noqa: BLE001
         return None, None
     return None, None
+
+
+def record_play(
+    db_factory: Callable[[], Any],
+    settings_factory: Callable[[], Any],
+    *,
+    rating_key: str,
+    rec: Optional[str],
+    user_id: Optional[str],
+) -> None:
+    """Count one in-app play, with the pick it came from when that checks out. Never raises."""
+    from projectionist.telemetry.ingestion import TelemetryIngester
+
+    try:
+        db = db_factory()
+        scoped = user_id if settings_factory().features.multi_user_enabled else None
+        source, rec_id = resolve_play_attribution(
+            db, rating_key=rating_key, rec=rec, user_id=user_id, scoped_user_id=scoped
+        )
+        TelemetryIngester(db).record_play_start(
+            rating_key=rating_key, user_id=user_id, rec_source=source, rec_id=rec_id
+        )
+    except Exception:  # noqa: BLE001
+        logger.debug("play_start telemetry skipped", exc_info=True)

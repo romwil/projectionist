@@ -44,6 +44,7 @@ import {
   runEndCardBackToExplore,
   runNextEpisodeEndCard,
   libraryWatchTo,
+  watchRec,
   watchStartIntent,
   msFromScrubPct,
   playbackSrcForSeek,
@@ -1096,10 +1097,14 @@ test("bottom third toggles the overlay and does not pause", () => {
 test("libraryWatchTo carries a pick id only when given", () => {
   assert.deepEqual(libraryWatchTo("99", { pathname: "/chat", search: "" }, { rec: "chat:m1" }), {
     pathname: "/watch/99",
-    search: "?resume=1",
-    state: { from: "/chat", rec: "chat:m1" },
+    // In the address, because a <Link> drops the state.
+    search: "?resume=1&rec=chat%3Am1",
+    state: { from: "/chat" },
   });
-  assert.equal("rec" in libraryWatchTo("99", { pathname: "/chat", search: "" }, {}).state, false);
+  assert.equal(libraryWatchTo("99", { pathname: "/chat", search: "" }, {}).search, "?resume=1");
+  assert.equal(watchRec({ search: "?resume=1&rec=chat%3Am1" }), "chat:m1");
+  assert.equal(watchRec({ search: "", state: { rec: "chat:m1" } }), "chat:m1");
+  assert.equal(watchRec({ search: "?resume=1" }), "");
 });
 
 test("Start over reuses an open engine session; Plex and bare engine stop on the right route", () => {

@@ -134,11 +134,11 @@ export default function CuratorPanel() {
   );
 
   const handlePlayCard = useCallback(
-    (item: LibraryItem) => {
+    (item: LibraryItem, messageId: string) => {
       const key = String(item.rating_key || item.plex_rating_key || "").trim();
       if (!key) return;
       closeCuratorPanel();
-      const to = libraryWatchTo(key, location);
+      const to = libraryWatchTo(key, location, { rec: messageId ? `chat:${messageId}` : "" });
       if (to) navigate(to);
     },
     [closeCuratorPanel, location, navigate],
@@ -353,7 +353,7 @@ export default function CuratorPanel() {
                             <button
                               type="button"
                               className="cp-card-btn is-primary"
-                              onClick={() => handlePlayCard(item)}
+                              onClick={() => handlePlayCard(item, String(msg.id || ""))}
                             >
                               <span className="material-symbols-outlined" aria-hidden="true">
                                 play_arrow

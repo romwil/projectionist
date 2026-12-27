@@ -95,6 +95,7 @@ import {
   shouldPauseOnVisibilityHide,
   shouldResumeOnPageShow,
   shouldResumeFromOffset,
+  watchRec,
   watchStartIntent,
   shouldStopSessionOnPageHide,
   shouldSendProgress,
@@ -312,7 +313,7 @@ export default function LibraryPlayer({
   // The saved place, asked about before anything is opened.
   const [resumePlace, setResumePlace] = useState<any>(null);
   const recRef = useRef("");
-  recRef.current = typeof location.state?.rec === "string" ? location.state.rec : "";
+  recRef.current = watchRec(location);
   const videoRef = useRef<any>(null);
   const hlsRef = useRef<any>(null);
   const sessionRef = useRef<any>(null);
@@ -417,9 +418,8 @@ export default function LibraryPlayer({
   const [curatorOpen, setCuratorOpen] = useState(false);
   const [curatorSheet, setCuratorSheet] = useState(() => isWatchCuratorSheetViewport());
   const curatorAutoPausedRef = useRef(false);
-  // On a phone the curator panel covers the film.
-  const curatorCoversRef = useRef(false);
-  curatorCoversRef.current = curatorOpen && curatorSheet;
+  // The panel covered a film that was still starting (on a phone): it starts when the panel closes.
+  const [curatorHoldsStart, setCuratorHoldsStart] = useState(false);
   const [llmConfigured, setLlmConfigured] = useState(true);
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
@@ -483,8 +483,12 @@ export default function LibraryPlayer({
   const [prerollAsking, setPrerollAsking] = useState(false);
   const prerollAskRef = useRef(0);
   const behindPreroll = Boolean(preroll) || prerollAsking;
-  const behindPrerollRef = useRef(false);
-  behindPrerollRef.current = behindPreroll;
+  // Loaded, not started: something covers the film. TheaterPlayer starts it when this ends.
+  const filmHeld = behindPreroll || curatorHoldsStart;
+  // Something else is on screen: no warm-up screen, and no hunting for a picture, until it ends.
+  const filmCovered = Boolean(preroll) || curatorHoldsStart;
+  const filmHeldRef = useRef(false);
+  filmHeldRef.current = filmHeld;
   const [pictureOn, setPictureOn] = useState(false);
   const [waitSince, setWaitSince] = useState(0);
   const waitSinceRef = useRef(0);
@@ -530,6 +534,7 @@ export default function LibraryPlayer({
     setPreroll(null);
     prerollAskRef.current += 1;
     setPrerollAsking(false);
+    setCuratorHoldsStart(false);
     setPictureOn(false);
     startedPlayingRef.current = false;
     setWaitSince(0);
@@ -1041,11 +1046,7 @@ export default function LibraryPlayer({
           }),
         );
       }
-      if (curatorCoversRef.current) {
-        // Ready while the panel is up: closing the panel starts it.
-        curatorAutoPausedRef.current = true;
-        return;
-      }
+      if (filmHeldRef.current) return;
       void video.play().catch(() => {});
     }
     for (const name of events) video.addEventListener(name, apply);
@@ -1193,7 +1194,7 @@ export default function LibraryPlayer({
 
   useEffect(() => {
     const attached = Boolean(
-      session?.engine && session.stream_url && !resumeOpen && !preroll && !ended,
+      session?.engine && session.stream_url && !resumeOpen && !filmCovered && !ended,
     );
     if (!attached) return undefined;
     const sessionId = String(session?.session_id || "");
@@ -1307,8 +1308,8 @@ export default function LibraryPlayer({
   }, [
     ended,
     engineClock,
+    filmCovered,
     noteTryFrame,
-    preroll,
     resumeOpen,
     runEngineFirstFrameFallback,
     session?.engine,
@@ -1437,13 +1438,13 @@ export default function LibraryPlayer({
   }, [status, session?.session_id, session?.engine, session?.native]);
 
   useEffect(() => {
-    if (!waitSince || preroll || pictureOn) return undefined;
+    if (!waitSince || filmCovered || pictureOn) return undefined;
     const id = window.setInterval(() => setWaitTick((n) => n + 1), 1000);
     return () => window.clearInterval(id);
-  }, [waitSince, preroll, pictureOn]);
+  }, [filmCovered, waitSince, pictureOn]);
 
   useEffect(() => {
-    if (!preroll || !session?.engine || !session?.session_id) return undefined;
+    if (!filmCovered || !session?.engine || !session?.session_id) return undefined;
     const sessionId = String(session.session_id);
     let stopped = false;
     const look = async () => {
@@ -1466,7 +1467,7 @@ export default function LibraryPlayer({
         sessionRef.current = merge(sessionRef.current);
         setSession(merge);
       } catch {
-        // The bumper keeps playing. The next look tries again.
+        // The film is still covered. The next look tries again.
       }
     };
     void look();
@@ -1475,7 +1476,7 @@ export default function LibraryPlayer({
       stopped = true;
       window.clearInterval(id);
     };
-  }, [preroll, session?.engine, session?.session_id]);
+  }, [filmCovered, session?.engine, session?.session_id]);
 
   const noteLogError = useCallback((reason: string, extra: Record<string, string | number | boolean> = {}) => {
     try {
@@ -1900,7 +1901,7 @@ export default function LibraryPlayer({
             (
               await openSession(
                 key,
-                { startOver, profile: await detectBrowserPlaybackProfile() },
+                { startOver, rec: recRef.current, profile: await detectBrowserPlaybackProfile() },
                 nativePlaybackTransport,
               )
             ).session,
@@ -1979,7 +1980,7 @@ export default function LibraryPlayer({
           openNative: async () => {
             const profile = await detectBrowserPlaybackProfile();
             if (cancelled) return null;
-            return (await openSession(key, { startOver, profile }, nativePlaybackTransport)).session;
+            return (await openSession(key, { startOver, rec: recRef.current, profile }, nativePlaybackTransport)).session;
           },
         });
         if (!payload) return;
@@ -2001,7 +2002,11 @@ export default function LibraryPlayer({
           // Said once: a reload goes on from here, and does not start over again.
           const { pathname, search, state } = locationRef.current;
           if (watchStartIntent({ search }) !== "ask") {
-            navigateRef.current(pathname, { replace: true, state: { ...(state || {}), play: "resume" } });
+            const rec = recRef.current;
+            navigateRef.current(pathname, {
+              replace: true,
+              state: { ...(state || {}), ...(rec ? { rec } : {}), play: "resume" },
+            });
           }
         }
         if (continueAt != null && Number.isFinite(Number(continueAt))) {
@@ -2385,8 +2390,8 @@ export default function LibraryPlayer({
     clearSeekPaintTimer();
     seekPaintTimerRef.current = window.setTimeout(() => {
       seekPaintTimerRef.current = null;
-      // The film may still be loading under a pre-roll. Count from its end.
-      if (behindPrerollRef.current) {
+      // The film may still be loading under a pre-roll or the curator. Count from its end.
+      if (filmHeldRef.current) {
         armSeekPaintTimer();
         return;
       }
@@ -2442,8 +2447,8 @@ export default function LibraryPlayer({
     setSeeking(false);
     if (!failed) setError("");
     if (!video) return;
-    // A pre-roll is on top: the film starts by itself when it ends.
-    if (behindPreroll) return;
+    // Something is on top: the film starts by itself when that ends.
+    if (filmHeldRef.current) return;
     if (wasPlayingRef.current) {
       if (video.paused) video.play?.().catch(() => {});
     } else {
@@ -3186,8 +3191,8 @@ export default function LibraryPlayer({
   async function togglePlayback() {
     resetAutoplayStreak();
     if (pictureHoldRef.current) return;
-    // The film waits, loaded, under a pre-roll. It starts when the pre-roll ends.
-    if (behindPreroll) return;
+    // The film waits, loaded, under a pre-roll or the curator. It starts when that ends.
+    if (filmHeld) return;
     if (status === "loading" || status === "error" || resumeOpen) return;
     const video = videoRef.current;
     // If the stream was cleared (pagehide / failed attach), Play re-arms via begin()
@@ -3590,7 +3595,20 @@ export default function LibraryPlayer({
   function setWatchPanel(next: WatchOsdPanel) {
     const openingCurator = next === "curator" && !curatorOpen;
     const closingCurator = curatorOpen && next !== "curator";
-    if (openingCurator) {
+    const starting = pictureHoldRef.current
+      ? wasPlayingRef.current
+      : isHoldingResume(sessionRef.current?.session_id) ||
+        // No picture yet, whatever the player says, unless you paused it.
+        (!startedPlayingRef.current && status !== "paused");
+    if (openingCurator && curatorSheet && starting && !resumeOpen && !ended && !error) {
+      setCuratorHoldsStart(true);
+    } else if (closingCurator && curatorHoldsStart) {
+      setCuratorHoldsStart(false);
+      // The wait starts now: the time behind the panel is not a slow start.
+      noPictureRecoveryRef.current.reset();
+      restartEngineClock(session?.state === "ready");
+      setWaitSince(Date.now());
+    } else if (openingCurator) {
       const video = videoRef.current;
       const wasPlaying = Boolean(video ? !video.paused : status === "playing");
       const decision = watchCuratorPlaybackDecision({
@@ -4111,7 +4129,7 @@ export default function LibraryPlayer({
           }
           return playbackSrcForSeek(session.stream_url, seekEpoch);
         })()}
-        deferPlay={behindPreroll}
+        deferPlay={filmHeld}
         poster={session?.poster_url || ""}
         stageLabel={session ? `Now playing: ${displayTitle(session)}` : "Now playing"}
         className="library-player"
@@ -4202,7 +4220,7 @@ export default function LibraryPlayer({
             testId="library-subtitle-overlay"
           />
         ) : null}
-        {preroll ? (
+        {preroll && !curatorHoldsStart ? (
           <PrerollStage
             src={preroll.url}
             onDone={() => {
@@ -4236,7 +4254,7 @@ export default function LibraryPlayer({
         warmupShouldShow({
           elapsedMs: waitSince ? Date.now() - waitSince : 0,
           hasPicture: pictureOn || status === "playing",
-          prerollPlaying: Boolean(preroll || resumeOpen),
+          prerollPlaying: filmCovered || resumeOpen,
         }) ? (
           <WarmupScreen
             title={session ? displayTitle(session) : ""}

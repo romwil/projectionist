@@ -1161,6 +1161,18 @@
             "title": "Rating Key",
             "type": "string"
           },
+          "rec": {
+            "anyOf": [
+              {
+                "maxLength": 160,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rec"
+          },
           "start_over": {
             "default": false,
             "title": "Start Over",

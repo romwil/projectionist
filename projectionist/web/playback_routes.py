@@ -88,21 +88,9 @@ class PlaybackStartPayload(BaseModel):
 
 
 def _record_play_start(rating_key: str, rec: Optional[str], user: Any) -> None:
-    from projectionist.telemetry import TelemetryIngester
-    from projectionist.telemetry.attribution import resolve_play_attribution
+    from projectionist.telemetry.attribution import record_play
 
-    try:
-        db = _db()
-        user_id = _user_id(user) or None
-        scoped = user_id if _settings().features.multi_user_enabled else None
-        source, rec_id = resolve_play_attribution(
-            db, rating_key=rating_key, rec=rec, user_id=user_id, scoped_user_id=scoped
-        )
-        TelemetryIngester(db).record_play_start(
-            rating_key=rating_key, user_id=user_id, rec_source=source, rec_id=rec_id
-        )
-    except Exception:  # noqa: BLE001
-        logger.debug("play_start telemetry skipped", exc_info=True)
+    record_play(_db, _settings, rating_key=rating_key, rec=rec, user_id=_user_id(user) or None)
 
 
 def _owned_engine_parent(db: Any, user, parent_session_id: Optional[str]) -> Optional[str]:

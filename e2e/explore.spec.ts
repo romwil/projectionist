@@ -1,4 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
+import { expectHeroArtwork, plainPng } from "./fixtures/hero-artwork";
 import { expect, test, type Page } from "@playwright/test";
 import { mockCuratorApis, mockExploreHubPayload, resetMockCertifications } from "./fixtures/api-mocks";
 
@@ -861,4 +862,21 @@ test.describe("Explore sections and interactions", () => {
       await context.close();
     }
   });
+
+  for (const size of [
+    { width: 1440, height: 900 },
+    { width: 1024, height: 1100 },
+    { width: 390, height: 844 },
+  ]) {
+    test(`Lights Up shows the main pick's artwork beside readable words at ${size.width} px`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await page.addInitScript(() => window.localStorage.setItem("projectionist.ui_theme", "lights-up"));
+      await setupExploreMocks(page, { llmConfigured: true, liveEnabled: true });
+      await page.route("**/hero-black.png", (route) => route.fulfill({ contentType: "image/png", body: plainPng(0) }));
+      await page.goto("/explore");
+      await page.evaluate(() => (document.documentElement.dataset.theme = "lights-up"));
+      await page.locator(".ex-hero-backdrop").evaluate((img: HTMLImageElement) => (img.src = "/hero-black.png"));
+      await expectHeroArtwork(page, "[data-testid=ex-hero]", size.width < 700 ? { x: 0.7, y: 0.15 } : { x: 0.97, y: 0.5 });
+    });
+  }
 });

@@ -50,6 +50,14 @@ test("the open answer plays as an engine session on its master URL", () => {
   assert.equal(direct.native_plan, "direct");
 });
 
+test("openSession names the pick a play came from, only when there is one", async () => {
+  const transport = fakeTransport();
+  await openSession("rk-1", { rec: "chat:m1" }, transport);
+  await openSession("rk-1", { rec: "" }, transport);
+  assert.equal(transport.calls[0][2].rec, "chat:m1");
+  assert.equal("rec" in transport.calls[1][2], false);
+});
+
 test("openSession sends the web client, profile and Start over", async () => {
   const transport = fakeTransport();
   const handle = await openSession("rk-1", { startOver: true, profile: { id: "web" } }, transport);

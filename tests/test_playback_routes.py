@@ -7,6 +7,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -167,6 +168,36 @@ class SwitchOnTests(_Base):
     def test_features_native_play_follows_setting(self) -> None:
         caps = self.client.get("/api/features").json()["capabilities"]
         self.assertEqual(caps.get("native_play"), 1)
+
+    def test_a_play_is_counted_with_the_pick_it_came_from(self) -> None:
+        from projectionist.library.db import DEFAULT_LENS_ID
+
+        db = self.db
+        db.ensure_chat_session("chat-1", DEFAULT_LENS_ID)
+        db.save_chat_message(
+            "chat-1",
+            "message-1",
+            "assistant",
+            [{"type": "title_cards", "items": [{"rating_key": "100001", "title": "A film"}]}],
+            lens_id=DEFAULT_LENS_ID,
+        )
+        self.install_service()
+        self.assertEqual(self.open_native(rec="chat:message-1").status_code, 200)
+        self.assertEqual(self.open_native(rec="chat:someone-elses").status_code, 200)
+        self.assertEqual(self.open_native(offset_ms=5000).status_code, 200)  # joining Live is not a pick
+        plays: list = []
+        for _ in range(100):
+            with db.connect() as conn:
+                plays = [
+                    json.loads(row[0])
+                    for row in conn.execute(
+                        "SELECT payload_json FROM system_telemetry_stream WHERE event_class = 'play_start' ORDER BY id"
+                    )
+                ]
+            if len(plays) >= 2:
+                break
+            time.sleep(0.05)
+        self.assertEqual([(p["rec_source"], p["rec_id"]) for p in plays], [("chat", "message-1"), (None, None)])
 
     def test_the_stream_header_is_served_with_playable_opus(self) -> None:
         self.install_service()
