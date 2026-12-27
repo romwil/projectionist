@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **A film no longer starts underneath "Ask the curator" on a phone.** If you opened the panel while the film was still starting, it began playing behind it. It now waits and starts when you close the panel.
+
 ## [1.59.17] — 2026-12-27
 
 Play takes you straight back to where you were, and starting from the beginning is one press away.

@@ -417,6 +417,9 @@ export default function LibraryPlayer({
   const [curatorOpen, setCuratorOpen] = useState(false);
   const [curatorSheet, setCuratorSheet] = useState(() => isWatchCuratorSheetViewport());
   const curatorAutoPausedRef = useRef(false);
+  // On a phone the curator panel covers the film.
+  const curatorCoversRef = useRef(false);
+  curatorCoversRef.current = curatorOpen && curatorSheet;
   const [llmConfigured, setLlmConfigured] = useState(true);
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
@@ -1037,6 +1040,11 @@ export default function LibraryPlayer({
             originMs: seekTimelineOriginRef.current,
           }),
         );
+      }
+      if (curatorCoversRef.current) {
+        // Ready while the panel is up: closing the panel starts it.
+        curatorAutoPausedRef.current = true;
+        return;
       }
       void video.play().catch(() => {});
     }

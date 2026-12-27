@@ -215,6 +215,8 @@ async function attachControllableVideo(
   initialSeconds: number,
   initialPlaying = true,
 ) {
+  // The film has to be open first: opening it pauses and starts the video itself.
+  await expect(page.getByTestId("library-player-video")).toHaveAttribute("src", /.+/);
   await page.evaluate(
     ({ at, startPlaying }) => {
       const video = document.querySelector("video");
