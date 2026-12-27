@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **A film's own subtitles come first.** When a film has text subtitles inside in your household's language, Projectionist uses those and no longer downloads a copy. Copies it downloaded earlier are replaced when the film is next opened. Subtitles you picked yourself stay, and a track with only translated signs doesn't count.
+- **Playing a film no longer writes subtitle files.** Projectionist now makes the pieces a player asks for in memory.
+
 ## [1.59.15] — 2026-12-27
 
 Explore, Library and Live keep answering while new pictures load, and more films start properly in the browser.
