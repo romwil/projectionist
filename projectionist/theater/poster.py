@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from pathlib import Path
 from typing import Optional, Tuple
@@ -155,13 +156,14 @@ async def fetch_poster_bytes(
     if cache is not None:
         if cache.is_negative(key):
             raise _not_found()
-        hit = cache.get(key)
+        # Disk reads and writes stay off the event loop: one slow file would hold up everyone.
+        hit = await asyncio.to_thread(cache.get, key)
         if hit is not None:
             return hit.body, hit.content_type, hit.etag
 
         async def _load() -> CachedPoster:
             # Re-check after winning single-flight.
-            again = cache.get(key)
+            again = await asyncio.to_thread(cache.get, key)
             if again is not None:
                 return again
             try:
@@ -172,7 +174,7 @@ async def fetch_poster_bytes(
                 if exc.status_code == 404:
                     cache.remember_miss(key)
                 raise
-            return cache.put(key, body, content_type, source=source)
+            return await asyncio.to_thread(cache.put, key, body, content_type, source=source)
 
         poster = await cache.single_flight(key, _load)
         return poster.body, poster.content_type, poster.etag

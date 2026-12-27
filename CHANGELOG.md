@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **The server no longer stops answering while a page loads new pictures.** Saving a poster read every saved picture first, and nothing else was answered meanwhile. With thousands of pictures that took seconds for each new one, so Explore, Library and Live could time out. Pictures are now saved in the background, and the folder is read once instead of every time.
+
 ## [1.59.14] — 2026-12-26
 
 Your lists have their actions back, and heavy background work keeps out of the way while anyone is watching.
