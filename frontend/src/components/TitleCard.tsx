@@ -35,6 +35,7 @@ import TitleDetailLink from "./TitleDetailLink";
 import TitleYearText from "./TitleYearText";
 import WatchProgressBadge from "./WatchProgressBadge";
 import Button from "./Button";
+import { wakeOnPoint } from "../lib/preparePlay";
 
 let cachedPlexMachineId: any;
 let plexMachineIdPromise: any;
@@ -243,6 +244,7 @@ export default function TitleCard({
       {playTo ? (
         <Link
           to={playTo}
+          {...wakeOnPoint(String(plexPlayRatingKey(item) || ""))}
           className="btn-link title-card-plex-link"
           aria-label="Play"
           title="Play in Projectionist"

@@ -34,6 +34,7 @@ import {
 } from "../lib/titleLinks.js";
 import { usePreparePlay } from "../lib/preparePlay";
 import { toast } from "../lib/toast";
+import PlayFromStart from "../components/PlayFromStart";
 
 type Credit = {
   name: string;
@@ -215,11 +216,7 @@ function EpisodeDetailPageContent() {
     : null;
   const startOverTo =
     resume && episode.rating_key
-      ? {
-          pathname: `/watch/${encodeURIComponent(String(episode.rating_key))}`,
-          search: "?start_over=1",
-          state: playTo && typeof playTo === "object" ? (playTo as any).state : undefined,
-        }
+      ? libraryWatchTo(String(episode.rating_key), location as any, { startOver: true })
       : null;
   const plexHref = episode.rating_key
     ? plexWatchUrl(String(episode.rating_key), String(payload.plex_machine_id || ""))
@@ -562,46 +559,36 @@ function EpisodeDetailPageContent() {
             data-testid="episode-detail-cta"
           >
             {playTo ? (
-              <Link
-                to={playTo}
-                className={`td-btn-primary${resume ? " is-resume" : ""}`}
-                data-testid="episode-detail-play"
-              >
-                <span className="material-symbols-outlined td-btn-icon" aria-hidden="true">
-                  play_arrow
-                </span>
-                <span className="td-btn-primary-label">
-                  {(() => {
-                    const label = resumeLabel(resume);
-                    if (!resume || !label.includes(" · ")) return label;
-                    const parts = label.split(" · ");
-                    return (
-                      <>
-                        <span>{parts[0]} · </span>
-                        <span className="td-btn-time">{parts.slice(1).join(" · ")}</span>
-                      </>
-                    );
-                  })()}
-                </span>
-                {resume && pct > 0 ? (
-                  <span className="td-resume-bar" aria-hidden="true">
-                    <span className="td-resume-bar-fill" style={{ width: `${pct}%` }} />
+              <div className="play-split">
+                <Link
+                  to={playTo}
+                  className={`td-btn-primary${resume ? " is-resume" : ""}`}
+                  data-testid="episode-detail-play"
+                >
+                  <span className="material-symbols-outlined td-btn-icon" aria-hidden="true">
+                    play_arrow
                   </span>
-                ) : null}
-              </Link>
-            ) : null}
-            {startOverTo ? (
-              <Link
-                to={startOverTo}
-                className="td-icon-btn"
-                aria-label="Start over"
-                title="Start over"
-                data-testid="episode-detail-start-over"
-              >
-                <span className="material-symbols-outlined td-btn-icon" aria-hidden="true">
-                  replay
-                </span>
-              </Link>
+                  <span className="td-btn-primary-label">
+                    {(() => {
+                      const label = resumeLabel(resume);
+                      if (!resume || !label.includes(" · ")) return label;
+                      const parts = label.split(" · ");
+                      return (
+                        <>
+                          <span>{parts[0]} · </span>
+                          <span className="td-btn-time">{parts.slice(1).join(" · ")}</span>
+                        </>
+                      );
+                    })()}
+                  </span>
+                  {resume && pct > 0 ? (
+                    <span className="td-resume-bar" aria-hidden="true">
+                      <span className="td-resume-bar-fill" style={{ width: `${pct}%` }} />
+                    </span>
+                  ) : null}
+                </Link>
+                <PlayFromStart to={startOverTo} className="td-btn-primary" />
+              </div>
             ) : null}
             <button
               type="button"

@@ -8,6 +8,7 @@ import {
   type TitleResume,
 } from "../../lib/titleDetailNew";
 import { libraryEpisodeTo, libraryWatchTo } from "../../lib/titleLinks.js";
+import { wakeOnPoint } from "../../lib/preparePlay";
 
 export interface NormalizedEpisode {
   id: string | number | null;
@@ -455,6 +456,7 @@ export default function TitleEpisodes({
                 {playTo ? (
                   <Link
                     to={playTo}
+                    {...wakeOnPoint(String(ep.rating_key || ""))}
                     className="td-episode-play"
                     aria-label={`Play ${epCode ? `${epCode} ` : ""}${ep.title}`}
                   >

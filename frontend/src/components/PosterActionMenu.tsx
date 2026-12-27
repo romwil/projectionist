@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { toast, type ToastTone } from "../lib/toast";
 import { createPortal } from "react-dom";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useAnchoredPopover } from "../hooks/useAnchoredPopover";
 import {
   addCuratedListItem,
@@ -19,7 +19,7 @@ import TitleDetailLink from "./TitleDetailLink";
 import { chatAboutTitleHref, recommendLikeHref } from "../lib/backNav.js";
 import {
   canWatchOnPlex,
-  libraryWatchPath,
+  libraryWatchTo,
   plexPlayRatingKey,
   plexWatchUrl,
   titleDetailPath,
@@ -70,6 +70,7 @@ export default function PosterActionMenu({
   motifWhy,
 }: PosterActionMenuProps) {
   const { isOwner, multiUserEnabled, role } = useAuthGate();
+  const location = useLocation();
   const { confirm, modal } = useConfirmModal();
   const [lists, setLists] = useState<any[]>([]);
   const [listOpen, setListOpen] = useState(false);
@@ -86,7 +87,7 @@ export default function PosterActionMenu({
     repositionKey: `${listOpen}`,
   });
   const detailPath = titleDetailPath({ ...item, in_library: true });
-  const playHref = canWatchOnPlex(item) ? libraryWatchPath(plexPlayRatingKey(item)) : "";
+  const playHref = canWatchOnPlex(item) ? libraryWatchTo(plexPlayRatingKey(item), location as never) : null;
   const plexHref = item?.plex_watch_url || (canWatchOnPlex(item) ? plexWatchUrl(item.rating_key) : "");
   const effectiveItem = watchPatch ? { ...item, ...watchPatch } : item;
   const watchAction = posterWatchAction(effectiveItem, { role, multiUserEnabled });

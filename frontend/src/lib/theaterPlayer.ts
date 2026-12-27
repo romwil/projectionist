@@ -34,7 +34,7 @@ export function libraryWatchPopoutPath(ratingKey: string) {
 export function libraryWatchTo(
   ratingKey: string,
   fromLocation: JsParam = null,
-  { rec = "" }: JsParam = {},
+  { rec = "", startOver = false }: JsParam = {},
 ) {
   const pathname = libraryWatchPath(ratingKey);
   if (!pathname) return null;
@@ -42,7 +42,19 @@ export function libraryWatchTo(
     typeof fromLocation?.state?.from === "string" && fromLocation.state.from.startsWith("/")
       ? fromLocation.state.from
       : `${fromLocation?.pathname || ""}${fromLocation?.search || ""}` || "/";
-  return { pathname, state: rec ? { from, rec: String(rec) } : { from } };
+  // Play means: go on where I was. It is in the address because a <Link> drops ``to.state``;
+  // the player takes it out again. Only a bare address asks.
+  const search = startOver ? "?start_over=1" : "?resume=1";
+  return { pathname, search, state: rec ? { from, rec: String(rec) } : { from } };
+}
+
+/** What the person who opened the player asked for; "ask" when the address alone doesn't say. */
+export function watchStartIntent(location: JsParam = null, { popout = false }: JsParam = {}) {
+  const asked = new URLSearchParams(String(location?.search || ""));
+  if (asked.get("start_over") === "1") return "start";
+  const state = location?.state;
+  if (popout || asked.get("resume") === "1" || state?.play === "resume" || state?.autoplayNext) return "resume";
+  return "ask";
 }
 
 /** Left / right thirds skip; center is play/pause or fullscreen on double-activate. */

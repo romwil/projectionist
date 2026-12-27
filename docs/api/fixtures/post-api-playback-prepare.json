@@ -1,6 +1,7 @@
 {
   "body": {
-    "ok": true
+    "ok": true,
+    "resume": null
   },
   "content_type": "application/json",
   "method": "POST",

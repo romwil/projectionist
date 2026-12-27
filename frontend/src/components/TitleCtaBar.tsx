@@ -1,6 +1,7 @@
 import { createPortal } from "react-dom";
 import { Link, type To } from "react-router-dom";
 import { useAnchoredPopover } from "../hooks/useAnchoredPopover";
+import PlayFromStart from "./PlayFromStart";
 import PlayInMenu from "./PlayInMenu";
 import {
   placeTitleCtaMoreMenu,
@@ -77,6 +78,9 @@ type TitleCtaAdd = {
 type TitleCtaBarProps = {
   compact?: boolean;
   playTo?: To | null;
+  /** Set when this member is partway through: the button says so, and the arrow offers the beginning. */
+  resumeLabel?: string;
+  startOverTo?: To | null;
   ratingKey?: string;
   playTestId?: string;
   onPlayClick?: React.MouseEventHandler<HTMLAnchorElement>;
@@ -111,6 +115,8 @@ type TitleCtaBarProps = {
 export default function TitleCtaBar({
   compact = false,
   playTo = null,
+  resumeLabel = "",
+  startOverTo = null,
   ratingKey = "",
   playTestId = "title-detail-play",
   onPlayClick,
@@ -270,17 +276,24 @@ export default function TitleCtaBar({
       {hasPrimary ? (
         <div className="title-detail-cta-primary">
           {playTo ? (
-            <Link
-              to={playTo}
-              className="title-cta title-cta-primary"
-              aria-label={TITLE_CTA_COPY.play.tooltip}
-              title={TITLE_CTA_COPY.play.tooltip}
-              data-testid={playTestId}
-              onClick={onPlayClick}
-            >
-              <CtaIcon name={TITLE_CTA_ICONS.play} />
-              {TITLE_CTA_COPY.play.label}
-            </Link>
+            <div className="play-split">
+              <Link
+                to={playTo}
+                className="title-cta title-cta-primary"
+                aria-label={resumeLabel || TITLE_CTA_COPY.play.tooltip}
+                title={resumeLabel || TITLE_CTA_COPY.play.tooltip}
+                data-testid={playTestId}
+                onClick={onPlayClick}
+              >
+                <CtaIcon name={TITLE_CTA_ICONS.play} />
+                {resumeLabel || TITLE_CTA_COPY.play.label}
+              </Link>
+              <PlayFromStart
+                to={startOverTo}
+                className="title-cta title-cta-primary"
+                onPlayClick={() => onPlayClick?.(undefined as never)}
+              />
+            </div>
           ) : null}
           {playTo && ratingKey ? <PlayInMenu ratingKey={ratingKey} /> : null}
           {!playTo && addPrimary ? (

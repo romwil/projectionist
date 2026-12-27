@@ -3,6 +3,7 @@ import TitleDetailLink from "../TitleDetailLink";
 import ExploreRailScroller from "./ExploreRailScroller";
 import type { ContinueCardItem } from "../../lib/exploreNew";
 import { libraryWatchTo, titleDetailPath } from "../../lib/titleLinks.js";
+import { wakeOnPoint } from "../../lib/preparePlay";
 
 export interface ExploreContinueRailProps {
   items: ContinueCardItem[];
@@ -76,6 +77,7 @@ export default function ExploreContinueRail({ items }: ExploreContinueRailProps)
                 {playTo ? (
                   <Link
                     to={playTo}
+                    {...wakeOnPoint(card.playRatingKey)}
                     className="ex-continue-play"
                     data-testid="ex-continue-play"
                     aria-label={`Resume ${card.title}${card.subtitle ? `, ${card.subtitle}` : ""}`}

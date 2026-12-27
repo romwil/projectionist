@@ -37,15 +37,7 @@ export interface RediscoverCardItem {
   seeAllTo: string;
 }
 
-const WEEKDAYS = [
-  "Sunday",
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-];
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 export function formatTonightEyebrow(now: Date = new Date()): string {
   const day = WEEKDAYS[now.getDay()] || "Tonight";
@@ -249,6 +241,27 @@ export function mergeContinueItems(
   return out;
 }
 
+/** The Continue watching card for a pick: the same film, or the episode a picked show is at. */
+export function continuingCardFor(
+  item: Record<string, any> | null | undefined,
+  playKey: string,
+  cards: Pick<ContinueCardItem, "playRatingKey" | "item">[] = [],
+): Pick<ContinueCardItem, "playRatingKey" | "item"> | null {
+  const started = cards.filter(
+    (card) => card.playRatingKey && Number(card.item?.view_offset_ms) > 0,
+  );
+  const same = playKey ? started.find((card) => card.playRatingKey === playKey) : null;
+  // A pick that names an episode means that episode, not the one the member is at.
+  if (same || !item?.tmdb_id || item.media_type !== "show" || item.episode_rating_key)
+    return same || null;
+  return (
+    started.find(
+      ({ item: at }) =>
+        String(at.tmdb_id || "") === String(item.tmdb_id) && at.media_type !== "movie",
+    ) || null
+  );
+}
+
 export function filterNewCollectionItems(
   recentlyAdded: Array<Record<string, any>> = [],
   recentReleases: Array<Record<string, any>> = [],
@@ -291,19 +304,22 @@ export interface NewCollectionCardMeta {
  * Single newly arrived episodes open the episode detail page; brand-new shows
  * and multi-episode batches open the show page.
  */
-export function newCollectionCardMeta(item: Record<string, any> | null | undefined): NewCollectionCardMeta {
+export function newCollectionCardMeta(
+  item: Record<string, any> | null | undefined,
+): NewCollectionCardMeta {
   if (!item || typeof item !== "object") {
     return { subtitle: "", episodeRatingKey: "", isSingleEpisode: false };
   }
-  const kind = String(item.recent_arrival_kind || "").trim().toLowerCase();
+  const kind = String(item.recent_arrival_kind || "")
+    .trim()
+    .toLowerCase();
   const epKey = String(item.episode_rating_key || item.play_rating_key || "").trim();
   const rawLabel = String(item.episode_label || "").trim();
   const s = item.season_number ?? item.continue_season;
   const e = item.episode_number ?? item.continue_episode;
   const epTitle = String(item.episode_title || item.continue_episode_title || "").trim();
   const computedLabel =
-    rawLabel ||
-    [s != null && e != null ? `S${s}E${e}` : "", epTitle].filter(Boolean).join(" · ");
+    rawLabel || [s != null && e != null ? `S${s}E${e}` : "", epTitle].filter(Boolean).join(" · ");
 
   if (
     epKey &&
@@ -356,7 +372,10 @@ export function mergeRailItems(
 }
 
 /** Whether a feed page says there is more after it. */
-export function feedPageHasMore(payload: Record<string, any> | null | undefined, offset: number): boolean {
+export function feedPageHasMore(
+  payload: Record<string, any> | null | undefined,
+  offset: number,
+): boolean {
   if (typeof payload?.has_more === "boolean") return payload.has_more;
   const count = Array.isArray(payload?.items) ? payload!.items.length : 0;
   const total = Number(payload?.total);
@@ -436,7 +455,9 @@ export function buildRediscoverCards({
   return cards;
 }
 
-export function formatHeroFactsLine(item: LibraryItem | Record<string, any> | null | undefined): string {
+export function formatHeroFactsLine(
+  item: LibraryItem | Record<string, any> | null | undefined,
+): string {
   if (!item) return "";
   const parts: string[] = [];
   if (item.year) parts.push(String(item.year));

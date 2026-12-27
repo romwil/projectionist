@@ -10,6 +10,7 @@ import {
   filterNewCollectionItems,
   formatHeroFactsLine,
   formatTonightEyebrow,
+  continuingCardFor,
   mergeContinueItems,
   selectTonightHeroCandidates,
 } from "./exploreNew.ts";
@@ -250,4 +251,21 @@ test("newCollectionCardMeta classifies single episode, multi-episode batch, and 
       isSingleEpisode: false,
     },
   );
+});
+
+test("a pick finds where the member is: the film, or the show's current episode", () => {
+  const cards = mergeContinueItems(
+    [
+      { media_type: "movie", tmdb_id: 1, title: "Film", rating_key: "f1", view_offset_ms: 60_000 },
+      { media_type: "show", tmdb_id: 2, title: "Show", rating_key: "s2", episode_rating_key: "e9", view_offset_ms: 90_000 },
+      { media_type: "show", tmdb_id: 3, title: "Next", rating_key: "s3", episode_rating_key: "e1" },
+    ],
+    [],
+  );
+  const find = (item, key) => continuingCardFor(item, key, cards)?.playRatingKey || "";
+  assert.equal(find({ media_type: "movie", tmdb_id: 1 }, "f1"), "f1");
+  assert.equal(find({ media_type: "show", tmdb_id: 2 }, "s2"), "e9");
+  assert.equal(find({ media_type: "show", tmdb_id: 2, episode_rating_key: "e1" }, "e1"), "");
+  assert.equal(find({ media_type: "movie", tmdb_id: 2 }, "f2"), "");
+  assert.equal(find({ media_type: "show", tmdb_id: 3 }, "s3"), "");
 });

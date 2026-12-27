@@ -17,6 +17,7 @@ import PosterActionMenu from "./PosterActionMenu";
 import WatchProgressBadge from "./WatchProgressBadge";
 import { focusTrailerFrame, trailerEmbedUrl } from "../lib/trailerEmbed";
 import Button from "./Button";
+import { wakeOnPoint } from "../lib/preparePlay";
 
 /**
  * Shared interactive title-poster controls. Play deliberately requires a
@@ -106,6 +107,7 @@ export default function PosterOverlayControls({
       {showWatch && playTo ? (
         <Link
           to={playTo}
+          {...wakeOnPoint(String(plexPlayRatingKey(item) || ""))}
           className="explore-hover-icon explore-hover-icon-watch is-always-on"
           data-testid={`${testPrefix}-watch-plex`}
           aria-label="Play"

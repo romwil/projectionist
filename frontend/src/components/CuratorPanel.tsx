@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import type { LibraryItem } from "../api/types";
 import { setActiveSession } from "../api/client";
 import {
@@ -18,7 +18,7 @@ import {
   resolveActionFollowUp,
   warnUnlinkedPickOnce,
 } from "../lib/chatFull";
-import { libraryWatchPath } from "../lib/theaterPlayer";
+import { libraryWatchTo } from "../lib/theaterPlayer";
 import { titleRefsFromBlocks } from "../lib/titleDigIn.js";
 import { titleDetailPath } from "../lib/titleLinks.js";
 import CuratorReplyText, { useMessageText } from "./CuratorReplyText";
@@ -33,6 +33,7 @@ const FOCUSABLE_SELECTOR =
 
 export default function CuratorPanel() {
   const navigate = useNavigate();
+  const location = useLocation();
   const {
     context,
     closeCuratorPanel,
@@ -137,9 +138,10 @@ export default function CuratorPanel() {
       const key = String(item.rating_key || item.plex_rating_key || "").trim();
       if (!key) return;
       closeCuratorPanel();
-      navigate(libraryWatchPath(key));
+      const to = libraryWatchTo(key, location);
+      if (to) navigate(to);
     },
-    [closeCuratorPanel, navigate],
+    [closeCuratorPanel, location, navigate],
   );
 
   const handleAddWatchlist = useCallback(

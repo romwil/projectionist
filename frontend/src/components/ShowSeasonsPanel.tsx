@@ -19,6 +19,7 @@ import {
 } from "../lib/watchTracker.js";
 import RemovalSummaryDialog from "./RemovalSummaryDialog";
 import ScopedTvRemoveDialog from "./ScopedTvRemoveDialog";
+import { wakeOnPoint } from "../lib/preparePlay";
 
 /**
  * Seasons / episodes browser for in-library TV shows on title detail.
@@ -291,6 +292,7 @@ export default function ShowSeasonsPanel({
                               {playTo ? (
                                 <Link
                                   to={playTo}
+                                  {...wakeOnPoint(String(epKey || ""))}
                                   className="title-cta title-cta-primary show-episode-play"
                                   data-testid={`show-episode-play-${epKey}`}
                                   aria-label={`Play ${code} ${ep.title}`}

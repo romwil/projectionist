@@ -548,12 +548,33 @@ class NativePlayService:
         except (YouthBlockedError, PlaybackError) as error:
             raise HTTPException(status_code=error.status_code, detail=error.message) from error
         found = str(playable.get("rating_key") or key)
+        answer = {"ok": True, "resume": self._resume_place(db, user, found, playable)}
         with self._lock:
             if found in self._preparing or len(self._preparing) >= 4:
-                return {"ok": True}
+                return answer
             self._preparing.add(found)
         threading.Thread(target=self._prepare, args=(found, settings, db), name="native-play-prepare", daemon=True).start()
-        return {"ok": True}
+        return answer
+
+    def _resume_place(self, db: Any, user: Any, rating_key: str, playable: dict[str, Any]) -> Optional[dict[str, Any]]:
+        """Where a play would go on for this member, or ``None`` when it would start at the beginning."""
+        from projectionist.library.playback import effective_start_offset_ms, should_resume_from_offset
+
+        newer = self._waiting_position(db, str(getattr(user, "id", "") or ""), rating_key)
+        saved = playable.get("view_offset_ms") if newer is None else newer
+        offset = effective_start_offset_ms(saved, start_over=False)
+        if not should_resume_from_offset(offset):
+            return None
+        return {
+            "rating_key": rating_key,
+            "offset_ms": offset,
+            "duration_ms": int(playable.get("duration_ms") or 0),
+            "title": str(playable.get("title") or ""),
+            "media_type": str(playable.get("media_type") or ""),
+            "show_title": str(playable.get("show_title") or ""),
+            "season": playable.get("season"),
+            "episode": playable.get("episode"),
+        }
 
     def _prepare(self, rating_key: str, settings: Any, db: Any) -> None:
         from projectionist.engine.routes import _ready_copy, describe_title, household_media_source

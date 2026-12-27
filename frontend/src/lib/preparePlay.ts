@@ -34,6 +34,14 @@ export function createPreparer(send: (key: string) => Promise<unknown>, now: () 
 
 const prepare = createPreparer(preparePlayback);
 
+/** For a Play button on a card: pointing at it (or tabbing to it) wakes the title's disk. */
+export function wakeOnPoint(ratingKey: string) {
+  const wake = () => {
+    prepare(ratingKey);
+  };
+  return { onPointerEnter: wake, onFocus: wake };
+}
+
 /** Tell the server this title may be played next, so its disk is awake by the time it is. */
 export function usePreparePlay(ratingKey: string) {
   useEffect(() => {

@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **Resume just resumes.** If you are partway through something, Play and Resume go straight to where you were, with no question in between. The button in the mini window now says Resume and how long is left, as the title page does.
+- **"Play from start" sits beside Resume**, behind a small arrow, in the mini window, on title and episode pages, and on Explore's main pick. "Start over" in a title's menu now does what it says, too: it used to ask again.
+- **The question is asked right away when it is still needed**, such as from a saved link, before anything loads.
+- **A film on a sleeping disk can start sooner.** Pointing at a Play button on a card now wakes the disk it is on.
+
 ## [1.59.16] — 2026-12-27
 
 "Start over" plays again, films begin the moment their pre-roll ends, and a film's own subtitles come first.
