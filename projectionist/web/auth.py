@@ -1691,12 +1691,12 @@ def _local_password_needs_code(row: Any) -> bool:
     return bool(getattr(_settings().auth, "require_totp", False))
 
 
-def _take_sign_in_code_reset(db: Database, user_id: str) -> bool:
-    """Someone at the server allowed a new sign-in code for this account (OPS-032)."""
+def _take_sign_in_code_reset(db: Database, user_id: str, code: str) -> bool:
+    """The one-time code someone at the server made for this account (OPS-032)."""
     from projectionist import security_audit as sa
     from projectionist.sign_in_code import take_note
 
-    if not take_note(_data_dir(), user_id):
+    if not take_note(_data_dir(), user_id, code):
         return False
     db.reset_user_totp(user_id)
     sa.audit(db, sa.SIGN_IN_CODE_RESET, target_id=user_id)
@@ -1759,14 +1759,14 @@ def authenticate_local_user(
 
     user_id = str(row["id"])
     display_name = str(row["display_name"])
-    if _take_sign_in_code_reset(db, user_id):
-        row = db.get_user(user_id) or row
-        reset_sign_in_code = True
     confirmed = _row_flag(row, "totp_confirmed")
     active_secret = _row_text(row, "totp_secret")
     pending = _row_text(row, "totp_pending_secret")
     recovery = _row_text(row, "totp_recovery_hashes")
     submitted = str(code or "").strip()
+
+    if confirmed and submitted and _take_sign_in_code_reset(db, user_id, submitted):
+        confirmed, pending, submitted = False, "", ""
 
     if not confirmed:
         if pending and submitted and not reset_sign_in_code and totp_matches(pending, submitted):

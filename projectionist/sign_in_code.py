@@ -4,11 +4,11 @@ Someone at the server runs::
 
     python -m projectionist.sign_in_code reset "Their name"
 
-That only leaves a note in the config folder. For the next 15 minutes, the first
-sign-in with that account's right password removes the old code, signs the account
-out everywhere, records it in the security log, and shows a new code to set up.
-The password is still needed, so the command alone opens nothing. No web page or
-API can leave the note.
+It prints a one-time code that works for 15 minutes, and leaves only its hash in
+the config folder. Signing in with the password and that code removes the old
+code, signs the account out everywhere, records it in the security log, and shows
+a new code to set up. Both are needed, so neither the command nor a stolen
+password opens anything alone. No web page or API can make one.
 
 The command reads the database and never writes it, so it is safe to run beside
 the server.
@@ -17,6 +17,7 @@ the server.
 from __future__ import annotations
 
 import argparse
+import hmac
 import json
 import os
 import sqlite3
@@ -24,6 +25,9 @@ import sys
 import time
 from pathlib import Path
 from typing import Any, Optional, Sequence
+
+from projectionist.dbfiles import AmbiguousDatabaseError, resolve_database_path
+from projectionist.web.totp import hash_recovery, new_recovery_codes
 
 NOTE_NAME = "sign-in-code-reset.json"
 NOTE_SECONDS = 15 * 60
@@ -33,10 +37,18 @@ def note_path(data_dir: Path) -> Path:
     return Path(data_dir) / NOTE_NAME
 
 
-def leave_note(data_dir: Path, user_id: str, *, now: Optional[float] = None) -> Path:
+def leave_note(data_dir: Path, user_id: str, *, now: Optional[float] = None) -> str:
+    """Write the note and return its one-time code. A new one replaces the last."""
     path = note_path(data_dir)
     fresh = path.with_name(f".{NOTE_NAME}.{os.getpid()}")
-    body = json.dumps({"user_id": user_id, "requested_at": time.time() if now is None else now})
+    codes, hashes = new_recovery_codes()
+    body = json.dumps(
+        {
+            "user_id": user_id,
+            "requested_at": time.time() if now is None else now,
+            "code_hash": json.loads(hashes)[0],
+        }
+    )
     fresh.unlink(missing_ok=True)
     fd = os.open(fresh, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
@@ -46,11 +58,11 @@ def leave_note(data_dir: Path, user_id: str, *, now: Optional[float] = None) -> 
         owner = Path(data_dir).stat()
         os.chown(fresh, owner.st_uid, owner.st_gid)
     os.replace(fresh, path)
-    return path
+    return codes[0]
 
 
-def take_note(data_dir: Path, user_id: str, *, now: Optional[float] = None) -> bool:
-    """True once, for the account the note names, while it is fresh.
+def take_note(data_dir: Path, user_id: str, code: str, *, now: Optional[float] = None) -> bool:
+    """True once, for the account the note names and its code, while it is fresh.
 
     Call it only after the password was right. A note that can't be removed is not
     honoured, or it would work again. An old one is cleared away.
@@ -59,13 +71,13 @@ def take_note(data_dir: Path, user_id: str, *, now: Optional[float] = None) -> b
     try:
         note = json.loads(path.read_text(encoding="utf-8"))
         age = (time.time() if now is None else now) - float(note["requested_at"])
-        named = str(note["user_id"])
+        named, wanted = str(note["user_id"]), str(note["code_hash"])
     except FileNotFoundError:
         return False
     except (OSError, ValueError, KeyError, TypeError):
-        age, named = -1.0, ""
+        age, named, wanted = -1.0, "", ""
     fresh = 0 <= age <= NOTE_SECONDS
-    if fresh and named != user_id:
+    if fresh and (named != user_id or not hmac.compare_digest(hash_recovery(code), wanted)):
         return False
     try:
         path.unlink()
@@ -76,7 +88,7 @@ def take_note(data_dir: Path, user_id: str, *, now: Optional[float] = None) -> b
 
 def find_account(data_dir: Path, name: str) -> dict[str, Any]:
     """The one account with a password and this name or email. Raises ``LookupError``."""
-    database = Path(data_dir) / "projectionist.db"
+    database = resolve_database_path(Path(data_dir))
     if not database.is_file():
         raise LookupError(f"No Projectionist database in {data_dir}.")
     wanted = " ".join(str(name or "").split()).casefold()
@@ -108,21 +120,22 @@ def _main(argv: Optional[Sequence[str]] = None) -> int:
         description="Let someone who lost their sign-in code set up a new one.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
-    reset = sub.add_parser("reset", help="Allow a new code at the next sign-in, for 15 minutes")
+    reset = sub.add_parser("reset", help="Print a one-time code to set up a new one with")
     reset.add_argument("name", help="The account's name or email")
     reset.add_argument("--data-dir", default=os.environ.get("DATA_DIR", "/config"))
     args = parser.parse_args(argv)
     data_dir = Path(args.data_dir)
     try:
         account = find_account(data_dir, args.name)
-        leave_note(data_dir, str(account["id"]))
-    except (LookupError, OSError, sqlite3.Error) as error:
+        code = leave_note(data_dir, str(account["id"]))
+    except (LookupError, OSError, sqlite3.Error, AmbiguousDatabaseError) as error:
         print(f"Nothing was changed: {error}", file=sys.stderr)
         return 1
     print(
-        f"{account['display_name']} can set up a new sign-in code for the next 15 minutes.\n"
-        "Sign in with the password now. That removes the old code and its recovery codes,\n"
-        "signs the account out everywhere else, and shows a new code to set up."
+        f"One-time code for {account['display_name']}, good for 15 minutes:\n\n    {code}\n\n"
+        "Sign in with the password, and type this where it asks for the sign-in code.\n"
+        "That removes the old code and its recovery codes, signs the account out\n"
+        "everywhere, and shows a new code to set up."
     )
     return 0
 
