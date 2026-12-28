@@ -49,7 +49,8 @@ export default function AppleTvPage() {
   const [actionError, setActionError] = useState("");
   const [actionStatus, setActionStatus] = useState("");
 
-  function loadDevices(): Promise<PairedTv[]> {
+  /** The devices, or null when the list could not be read. */
+  function loadDevices(): Promise<PairedTv[] | null> {
     return listPairedDevices()
       .then((data) => {
         const found = (data?.devices || []).map(asTv);
@@ -60,7 +61,7 @@ export default function AppleTvPage() {
       .catch((error: unknown) => {
         setDevices([]);
         setListError(errorText(error, "Could not load paired TVs."));
-        return [];
+        return null;
       });
   }
 
@@ -77,10 +78,11 @@ export default function AppleTvPage() {
     const look = async () => {
       const found = await loadDevices();
       if (stopped) return;
-      if (found.some((device) => device.id === waitingFor)) {
+      if (found?.some((device) => device.id === waitingFor)) {
+        setClaimError("");
         setClaimStatus("That Apple TV is signed in as you.");
         setWaitingFor("");
-      } else if (Date.now() > until) {
+      } else if (found && Date.now() > until) {
         setClaimStatus("The TV did not pick up its sign-in. Enter the new code it shows.");
         setWaitingFor("");
       } else {
@@ -95,13 +97,12 @@ export default function AppleTvPage() {
   }, [waitingFor]);
 
   async function cancelApproval() {
-    const deviceId = waitingFor;
-    setWaitingFor("");
+    setClaimError("");
     try {
-      await revokeAppleTv(deviceId);
+      await revokeAppleTv(waitingFor);
+      setWaitingFor("");
       setClaimStatus("Cancelled. That TV is not signed in.");
     } catch (error: unknown) {
-      setClaimStatus("");
       setClaimError(errorText(error, "Could not cancel that TV."));
     }
     await loadDevices();
@@ -186,7 +187,7 @@ export default function AppleTvPage() {
               autoCapitalize="characters"
               spellCheck={false}
               value={code}
-              disabled={claiming}
+              disabled={claiming || Boolean(waitingFor)}
               onChange={(event) => setCode(event.target.value)}
               data-testid="apple-tv-code"
             />
@@ -194,7 +195,7 @@ export default function AppleTvPage() {
           <Button
             variant="primary"
             type="submit"
-            disabled={claiming || !code.trim()}
+            disabled={claiming || Boolean(waitingFor) || !code.trim()}
             data-testid="apple-tv-claim-submit"
           >
             {claiming ? "Checking…" : "Claim this TV"}

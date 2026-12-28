@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import { mockCuratorApis, mockFeatures } from "./fixtures/api-mocks";
 
 const tv = {
@@ -54,9 +54,20 @@ test.describe("Settings → Apple TV", () => {
     await expect(status).toContainText("Waiting for the TV");
     await page.clock.runFor(60_000);
     await expect(status).toContainText("Waiting for the TV");
-    await expect(page.getByTestId("apple-tv-code")).toBeEnabled();
+    // One TV at a time, so Cancel always means the one on its way.
+    await expect(page.getByTestId("apple-tv-code")).toBeDisabled();
+
+    // A list that could not be read says nothing about the TV.
+    const broken = (route: Route) => route.fulfill({ status: 503, json: { detail: "Busy" } });
+    await page.route("**/api/devices", broken);
     await page.clock.fastForward(5 * 60_000);
+    await expect(page.getByText("Busy")).toBeVisible();
+    await expect(status).toContainText("Waiting for the TV");
+    await page.unroute("**/api/devices", broken);
+    await page.clock.runFor(3_000);
+
     await expect(status).toContainText("did not pick up its sign-in");
+    await expect(page.getByTestId("apple-tv-code")).toBeEnabled();
     await expect(page.getByTestId("apple-tv-empty")).toBeVisible();
   });
 
@@ -64,12 +75,17 @@ test.describe("Settings → Apple TV", () => {
     let cancelled = 0;
     await page.route("**/api/devices/tv-1/revoke", (route) => {
       cancelled += 1;
+      if (cancelled === 1) return route.fulfill({ status: 503, json: { detail: "Busy" } });
       return route.fulfill({ json: { status: "revoked", device_id: tv.id } });
     });
     await open(page, null);
+    // A cancel that fails can be tried again.
+    await page.getByTestId("apple-tv-claim-cancel").click();
+    await expect(page.getByTestId("apple-tv-claim-error")).toBeVisible();
     await page.getByTestId("apple-tv-claim-cancel").click();
     await expect(page.getByTestId("apple-tv-claim-status")).toContainText("Cancelled");
     await expect(page.getByTestId("apple-tv-claim-cancel")).toHaveCount(0);
-    expect(cancelled).toBe(1);
+    await expect(page.getByTestId("apple-tv-code")).toBeEnabled();
+    expect(cancelled).toBe(2);
   });
 });
