@@ -74,6 +74,16 @@ class CookieOriginTests(unittest.TestCase):
         )
         self.assertNotEqual(unsigned.json().get("detail"), ORIGIN_REJECTED)
 
+    def test_a_browser_that_hides_its_origin_is_refused(self) -> None:
+        browser = {"User-Agent": "Mozilla/5.0"}
+        for headers in (browser, {"Sec-Fetch-Site": "cross-site"}, {"Sec-Fetch-Site": "same-site"}):
+            hidden = self.client.post("/api/not-a-route", headers=headers)
+            self.assertEqual(hidden.status_code, 403, headers)
+            self.assertEqual(hidden.json()["detail"], ORIGIN_REJECTED)
+        for headers in ({**browser, "Sec-Fetch-Site": "same-origin"}, {"User-Agent": "curl/8"}, {}):
+            allowed = self.client.post("/api/not-a-route", headers=headers)
+            self.assertNotEqual(allowed.json().get("detail"), ORIGIN_REJECTED, headers)
+
     def test_a_null_origin_and_a_foreign_referer_are_refused(self) -> None:
         null_origin = self.client.post("/api/not-a-route", headers={"Origin": "null"})
         self.assertEqual(null_origin.status_code, 403, null_origin.text)

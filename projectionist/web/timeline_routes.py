@@ -29,21 +29,29 @@ def _db():
     return get_job_manager().db
 
 
+def _settings():
+    import projectionist.web.app as app_mod
+
+    return app_mod._settings()
+
+
 def _raise(error: TimelineError) -> None:
     raise HTTPException(status_code=error.status_code, detail=error.detail) from error
 
 
-def _known_title(rating_key: str) -> None:
-    row = _db().library_item_by_rating_key(rating_key)
-    if row is None:
+def _known_title(rating_key: str, user) -> None:
+    from projectionist.library.playback import hidden_from_youth
+
+    db = _db()
+    row = db.library_item_by_rating_key(rating_key)
+    if row is None or hidden_from_youth(user, _settings(), db, rating_key):
         raise HTTPException(status_code=404, detail="That title is not available.")
 
 
 @router.post("/api/library/timeline/files")
 def create_timeline_file(payload: TimelineFilePayload, user=Depends(get_current_user_dep)) -> dict:
     """Record size, modification time, and duration for one media file."""
-    del user
-    _known_title(payload.rating_key)
+    _known_title(payload.rating_key, user)
     try:
         return record_timeline_file(
             _db(),
@@ -58,8 +66,7 @@ def create_timeline_file(payload: TimelineFilePayload, user=Depends(get_current_
 
 @router.get("/api/library/timeline/files/{rating_key}")
 def read_timeline_files(rating_key: str, user=Depends(get_current_user_dep)) -> dict:
-    del user
-    _known_title(rating_key)
+    _known_title(rating_key, user)
     try:
         return list_timeline_files(_db(), rating_key)
     except TimelineError as error:
@@ -73,7 +80,7 @@ def import_timeline_dialogue(
     user=Depends(get_current_user_dep),
 ) -> dict:
     """Copy the household subtitle cache onto the file. Returns a count."""
-    del user
+    from projectionist.library.playback import hidden_from_youth
     from projectionist.library.subtitle_cache import cache_path, iso2
     from projectionist.sessions.captions import parse_cues
 
@@ -82,7 +89,7 @@ def import_timeline_dialogue(
             "SELECT rating_key FROM timeline_files WHERE id = ?",
             (file_id,),
         ).fetchone()
-    if row is None:
+    if row is None or hidden_from_youth(user, _settings(), _db(), str(row["rating_key"])):
         raise HTTPException(status_code=404, detail="That file is not available.")
     lang = iso2(language)
     if not lang or not lang.isalpha() or len(lang) > 8:

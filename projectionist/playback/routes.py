@@ -910,12 +910,23 @@ class NativePlayService:
         remove_session_folder(self.data_dir, session_id)
 
     # --- media --------------------------------------------------------------
+    def _link_expired(self, session: PlaybackSession) -> bool:
+        """The path token needs no sign-in, so it rests after the same six quiet hours as
+        an engine link (SEC-045). The paused session itself is kept longer: its signed-in
+        player reports in when it wakes, and that brings the link back."""
+        from projectionist.engine.session import MEDIA_TOKEN_TTL_SECONDS
+
+        quiet_s = float(self.runtime.clock()) - float(session.last_seen_at or 0.0)
+        return quiet_s >= MEDIA_TOKEN_TTL_SECONDS
+
     def media(self, session_id: str, token: str, path: str) -> Response:
         try:
             session = self.store.load(session_id)
         except SessionNotFound as error:
             raise HTTPException(status_code=404, detail=NOT_FOUND) from error
         if not hmac.compare_digest(str(token or ""), session.media_token) or session.state == "stopped":
+            raise HTTPException(status_code=404, detail=NOT_FOUND)
+        if self._link_expired(session):
             raise HTTPException(status_code=404, detail=NOT_FOUND)
         parts = [p for p in str(path or "").split("/") if p]
         if not parts or any(p in {".", ".."} for p in parts):

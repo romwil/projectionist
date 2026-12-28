@@ -78,6 +78,7 @@ def register_auth_routes(app):
     clear_pin_nonce_cookie = app_mod.clear_pin_nonce_cookie
     clear_session_cookie = app_mod.clear_session_cookie
     enforce_rate_limit = app_mod.enforce_rate_limit
+    from projectionist.web.rate_limit import enforce_household_limit
     get_current_user_dep = app_mod.get_current_user_dep
     handle_oidc_callback = app_mod.handle_oidc_callback
     link_plex_identity = app_mod.link_plex_identity
@@ -875,6 +876,7 @@ def register_auth_routes(app):
         if not bool(getattr(settings.features, "access_requests_enabled", True)):
             raise HTTPException(status_code=404, detail="Not found")
         enforce_rate_limit(request, bucket="access_request", limit=3, window_seconds=3600)
+        enforce_household_limit(request, bucket="access_request", limit=20, window_seconds=24 * 3600)
         honeypot = str(payload.organization_url or "").strip()
         if honeypot:
             from projectionist.web.ingress import log_honeypot_ping
@@ -1403,6 +1405,9 @@ def register_auth_routes(app):
         """
         enforce_rate_limit(
             request, bucket="auth_device_code_issue", limit=20, window_seconds=60
+        )
+        enforce_household_limit(
+            request, bucket="auth_device_code_issue", limit=60, window_seconds=60
         )
         from projectionist.devices.pairing import DevicePairError, issue_browser_code
 

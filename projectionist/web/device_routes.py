@@ -37,7 +37,7 @@ from projectionist.devices.pairing import (
     take_intent,
 )
 from projectionist.web.auth import _bearer_token, get_current_user_dep, row_to_current_user
-from projectionist.web.rate_limit import enforce_rate_limit
+from projectionist.web.rate_limit import enforce_household_limit, enforce_rate_limit
 
 logger = logging.getLogger(__name__)
 
@@ -120,6 +120,7 @@ def _member_brief(db: Any, user_id: str) -> Optional[Dict[str, Any]]:
 def pair_issue(request: Request, payload: Optional[PairIssuePayload] = None) -> JSONResponse:
     """Unsigned TV. Short code, expiry in minutes, and a pending id. No credential."""
     enforce_rate_limit(request, bucket="device_pair_issue", limit=30, window_seconds=60)
+    enforce_household_limit(request, bucket="device_pair_issue", limit=60, window_seconds=60)
     body = payload or PairIssuePayload()
     try:
         issued = issue_pair(_db(), label=body.label)
@@ -142,8 +143,10 @@ def pair_rotate(request: Request, payload: PairRotatePayload) -> JSONResponse:
 
 
 @router.get("/api/devices/pair/pending/{pending_id}")
-def pair_pending(pending_id: str) -> JSONResponse:
+def pair_pending(pending_id: str, request: Request) -> JSONResponse:
     """Pending, the credential once after claim, or issue-again."""
+    # A waiting TV asks every two seconds. Leave room for several behind one address (SEC-065).
+    enforce_rate_limit(request, bucket="device_pair_pending", limit=240, window_seconds=60)
     result = poll_pending(_db(), pending_id)
     body = dict(result["body"])
     if body.get("status") == "claimed":
