@@ -70,6 +70,8 @@ const INIT_MP4 = Buffer.from(
 
 type Stub = {
   backend?: "file" | "plex";
+  /** The start dies: one 503, then a stopped session, until the film is opened again. */
+  diesStarting?: boolean;
   endOfChain?: boolean;
   undecodable?: boolean;
   /** A prepared file: every stream is the whole film, beginning at 0:00. */
@@ -159,6 +161,14 @@ async function stubNative(page: Page, opts: Stub = {}): Promise<Calls> {
       return;
     }
     if (req.method() === "GET" && url.pathname === "/api/playback/sessions/nat-1") {
+      if (opts.diesStarting && calls.opens.length === 1) {
+        calls.reads.push(Date.now());
+        const error = "We can't play this right now. Try again in a moment.";
+        if (calls.reads.length === 1) await json(200, sessionBody("nat-1", version, { ...opts.session, state: "starting" }));
+        else if (calls.reads.length === 2) await json(503, { detail: error });
+        else await json(200, { ...sessionBody("nat-1", version, { ...opts.session, state: "stopped", error }), master_url: "", stream_url: "" });
+        return;
+      }
       if (calls.reads.length < (opts.startingReads ?? 0)) {
         calls.reads.push(Date.now());
         await json(200, sessionBody("nat-1", version, { backend: opts.backend ?? "file", ...opts.session, state: "starting" }));
@@ -634,10 +644,49 @@ test.describe("Watch → Native Play session", () => {
     expect(calls.stops).toEqual([]);
   });
 
+  test("a start that dies says so at once, and Try again opens the film at the same place", async ({ page }) => {
+    const calls = await stubNative(page, {
+      diesStarting: true,
+      session: { view_offset_ms: 2_405_000, start_offset_ms: 2_400_000, position_ms: 2_405_000, can_resume: true },
+    });
+    await page.goto("/watch/rk-native?resume=1");
+    const trouble = page.getByTestId("library-player-error");
+    await expect(trouble).toContainText("We can't play this right now", { timeout: 8_000 });
+    await expect(page.getByTestId("warmup-screen")).toHaveCount(0);
+    await trouble.getByRole("button", { name: "Try again" }).click();
+    await expect.poll(() => calls.opens.length).toBe(2);
+    expect(calls.opens[1].start_over).toBe(false);
+    await expect(trouble).toHaveCount(0);
+    await expect.poll(() => calls.segments.length, { timeout: 15_000 }).toBeGreaterThan(0);
+  });
+
+  test("a start that dies behind the curator panel is explained when the panel closes", async ({ page }) => {
+    const calls = await stubNative(page, { diesStarting: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/watch/rk-native?start_over=1");
+    await page.getByTestId("pl-ask-curator").click();
+    await expect.poll(() => calls.reads.length, { timeout: 10_000 }).toBeGreaterThan(2);
+    await expect(page.getByTestId("library-player-error")).toHaveCount(0);
+    await page.getByTestId("pl-curator-close").click();
+    await expect(page.getByTestId("library-player-error")).toBeVisible({ timeout: 3_000 });
+  });
+
+  test("Try again after a start from the beginning begins there again", async ({ page }) => {
+    const calls = await stubNative(page, { diesStarting: true });
+    await page.goto("/watch/rk-native?start_over=1");
+    await page.getByTestId("library-player-error").getByRole("button", { name: "Try again" }).click({ timeout: 8_000 });
+    await expect.poll(() => calls.opens.length).toBe(2);
+    expect(calls.opens[1].start_over).toBe(true);
+  });
+
   test("the end of the chain shows the server's sentence", async ({ page }) => {
     const calls = await stubNative(page, { endOfChain: true });
     await openWatch(page);
     await expect(page.getByText("We can't play this right now. Try again in a moment.")).toBeVisible();
+    await page.waitForTimeout(1_500);
+    await expect(page.getByTestId("warmup-screen")).toHaveCount(0);
+    await page.getByTestId("library-player-error").getByRole("button", { name: "Try again" }).click();
+    await expect.poll(() => calls.opens.length).toBe(2);
     expect(calls.libraryStarts).toBe(0);
   });
 });

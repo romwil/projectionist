@@ -450,8 +450,22 @@ class SessionRuntime:
                 run.frozen_segments = playlist_segment_count(read_run_playlist(run))
             previous = session.step
             self._drop(session)
-            self._start_from(session, session.step_index + 1, resume, reason=reason, previous=previous)
+            again = reason == "backend_dead" and self._deserves_another_try(session, run)
+            index = session.step_index if again else session.step_index + 1
+            self._start_from(session, index, resume, reason=reason, previous=previous)
             return session
+
+    @staticmethod
+    def _deserves_another_try(session: PlaybackSession, run: Optional[Run]) -> bool:
+        """The last way to play died before its first segment. Plex's converter does that
+        now and then and works the next time, so it gets one more start per session."""
+        step = session.step
+        if step is None or session.step_index != len(session.chain) - 1:
+            return False
+        if run is not None and run.frozen_segments:
+            return False
+        name = f"{step.kind}:{step.plan}"
+        return not any(swap.get("from") == name and swap.get("to") == name for swap in session.swaps)
 
     def player_failed(self, session: PlaybackSession, at_ms: int, reason: str) -> PlaybackSession:
         """The player could not play what this step made (it could not decode or

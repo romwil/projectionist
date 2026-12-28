@@ -259,6 +259,11 @@
   pointer-events: none;
 }
 
+/* The message lets clicks through to the player; its buttons don't. */
+.live-player-status--error .theater-resume-actions {
+  pointer-events: auto;
+}
+
 .live-player-status--gesture {
   pointer-events: auto;
   cursor: pointer;
