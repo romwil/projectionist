@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **A film that ended while you were in another tab stays ended.** Coming back started it again behind the rating card, from an earlier place, and closing it then told Plex you were partway through. Space and headphone buttons no longer restart it either, and closing always saves the end.
+
 ## [1.59.19] — 2026-12-27
 
 Films that can't start say so at once, and sign-in, links and youth limits are tighter.
@@ -29,7 +33,6 @@ Films that can't start say so at once, and sign-in, links and youth limits are t
 
 ### Fixed
 
-- **A film that ended while you were in another tab stays ended.** Coming back started it again behind the rating card, from an earlier place, and closing it then told Plex you were partway through. Space and headphone buttons no longer restart it either, and closing always saves the end.
 - **A film that can't start says so right away.** When Plex gave up on converting a film as it started, the player stayed on "Starting" for most of a minute. Projectionist now tries once more by itself, and if that fails too, it tells you at once.
 - **"Try again" works on that message.** The button could not be clicked, and the waiting screen could cover it. It now opens the film at the same place.
 
