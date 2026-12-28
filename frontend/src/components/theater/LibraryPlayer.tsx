@@ -498,6 +498,8 @@ export default function LibraryPlayer({
   const [choicesHeld, setChoicesHeld] = useState(false);
   // What to do about a video that never started; shown with the warm-up choices.
   const [startTrouble, setStartTrouble] = useState("");
+  /** "Try again" after a start that died goes back to where that start was going. */
+  const retryFromStartRef = useRef(false);
   const noPictureRecoveryRef = useRef(createNoPictureRecovery());
   const recoverNoPictureRef = useRef<() => void>(() => {});
   const noPictureStepAtRef = useRef(0);
@@ -541,6 +543,7 @@ export default function LibraryPlayer({
     setWaitSince(0);
     setChoicesHeld(false);
     setStartTrouble("");
+    retryFromStartRef.current = false;
     noPictureRecoveryRef.current.reset();
     setSession(null);
     setSeekEpoch(0);
@@ -1259,6 +1262,7 @@ export default function LibraryPlayer({
               sessionRef.current = {
                 ...sessionRef.current,
                 state: next,
+                error: fresh.error ?? "",
                 stream_url: nextStreamUrl,
                 quality: fresh.quality ?? sessionRef.current.quality,
               };
@@ -1267,6 +1271,7 @@ export default function LibraryPlayer({
                   ? {
                       ...prev,
                       state: next,
+                      error: fresh.error ?? "",
                       stream_url: fresh.playlist_url || fresh.master_url || prev.stream_url,
                       quality: fresh.quality ?? prev.quality,
                     }
@@ -1471,6 +1476,7 @@ export default function LibraryPlayer({
           return {
             ...prev,
             state: fresh.state ?? prev.state,
+            error: fresh.error ?? prev.error,
             step: fresh.step ?? prev.step,
             plan: fresh.plan ?? prev.plan,
             reason: fresh.reason ?? prev.reason,
@@ -1492,6 +1498,20 @@ export default function LibraryPlayer({
       window.clearInterval(id);
     };
   }, [filmCovered, session?.engine, session?.session_id]);
+
+  // The server gave up before the first picture: say so now, not after a long wait.
+  // Behind a pre-roll or the curator panel this waits until the film is uncovered.
+  const startDied =
+    Boolean(session?.native) && session?.state === "stopped" && !pictureOn && !filmCovered && !resumeOpen && !ended;
+  useEffect(() => {
+    if (!startDied) return;
+    const dead = sessionRef.current;
+    retryFromStartRef.current = !(Number(dead?.view_offset_ms) > 0);
+    sessionRef.current = null;
+    setSession(null);
+    setError(String(dead?.error || "") || "We can't play this right now. Try again in a moment.");
+    setStatus("error");
+  }, [startDied]);
 
   const noteLogError = useCallback((reason: string, extra: Record<string, string | number | boolean> = {}) => {
     try {
@@ -4172,6 +4192,7 @@ export default function LibraryPlayer({
           if ((video.videoWidth || 0) > 0) {
             setPictureOn(true);
             setStartTrouble("");
+            retryFromStartRef.current = false;
           }
           if (!preroll) noteLogFirstFrame(video);
           const holding = isHoldingResume(sessionRef.current?.session_id) || resumeOpenRef.current;
@@ -4266,6 +4287,7 @@ export default function LibraryPlayer({
           />
         ) : null}
         {!ended &&
+        !error &&
         warmupShouldShow({
           elapsedMs: waitSince ? Date.now() - waitSince : 0,
           hasPicture: pictureOn || status === "playing",
@@ -4599,7 +4621,7 @@ export default function LibraryPlayer({
                 type="button"
                 className="title-cta title-cta-primary"
                 disabled={startBusy}
-                onClick={() => begin({ startOver: false })}
+                onClick={() => begin({ startOver: retryFromStartRef.current })}
               >
                 Try again
               </button>
