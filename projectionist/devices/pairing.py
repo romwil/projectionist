@@ -185,25 +185,7 @@ def _new_code(conn: Any, length: int = CODE_LENGTH) -> str:
     raise DevicePairError("Could not make a sign-in code. Try again.", status_code=503)
 
 
-# TVs that were approved but did not come for their sign-in in time.
-_UNCOLLECTED_DEVICES = """
-    SELECT device_id FROM device_pair_pending
-    WHERE purpose = 'tv' AND device_id IS NOT NULL
-      AND consumed_at IS NULL AND claimed_at < ?
-"""
-
-
-def _drop_uncollected_devices(conn: Any, now: float) -> None:
-    """Remove a TV that was approved but never came for its sign-in."""
-    cutoff = (now - PAIR_CODE_TTL_SECONDS,)
-    conn.execute(
-        f"DELETE FROM device_throw_intents WHERE device_id IN ({_UNCOLLECTED_DEVICES})", cutoff
-    )
-    conn.execute(f"DELETE FROM paired_devices WHERE id IN ({_UNCOLLECTED_DEVICES})", cutoff)
-
-
 def _purge_stale_pending(conn: Any, now: float) -> None:
-    _drop_uncollected_devices(conn, now)
     cutoff = now - 3600
     conn.execute(
         """
@@ -258,7 +240,6 @@ def rotate_pair(db: Any, pending_id: str) -> Dict[str, Any]:
     def _write() -> Dict[str, Any]:
         with db.connect() as conn:
             begin_immediate(conn)
-            _drop_uncollected_devices(conn, now)
             row = conn.execute(
                 "SELECT claimed_at, label FROM device_pair_pending WHERE id = ? AND purpose = 'tv'",
                 (row_id,),
@@ -321,10 +302,14 @@ def poll_pending(db: Any, pending_id: str) -> Dict[str, Any]:
                 }
             # The TV asks every two seconds. One that comes back later starts again.
             if now > float(row["claimed_at"]) + PAIR_CODE_TTL_SECONDS:
-                _drop_uncollected_devices(conn, now)
                 return _issue_again()
             credential = _device_credential(row_id, str(row["device_id"]))
             if not hmac.compare_digest(hash_secret(credential), str(row["credential_hash"] or "")):
+                return _issue_again()
+            member = conn.execute(
+                "SELECT 1 FROM users WHERE id = ?", (str(row["user_id"]),)
+            ).fetchone()
+            if member is None:
                 return _issue_again()
             cursor = conn.execute(
                 """
@@ -336,6 +321,21 @@ def poll_pending(db: Any, pending_id: str) -> Dict[str, Any]:
             )
             if int(cursor.rowcount or 0) != 1:
                 return _issue_again()
+            # Paired only now: an approved TV that never comes is not a device.
+            conn.execute(
+                """
+                INSERT INTO paired_devices (
+                    id, user_id, label, credential_hash, created_at
+                ) VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    str(row["device_id"]),
+                    str(row["user_id"]),
+                    str(row["label"] or DEFAULT_LABEL),
+                    str(row["credential_hash"]),
+                    now,
+                ),
+            )
             return {
                 "http": 200,
                 "body": {
@@ -351,7 +351,7 @@ def poll_pending(db: Any, pending_id: str) -> Dict[str, Any]:
 
 
 def claim_pair(db: Any, *, code: str, user_id: str, label: Optional[str] = None) -> Dict[str, Any]:
-    """Consume a code once and bind ``user_id`` to a new device credential."""
+    """Approve a waiting code once for ``user_id``. The TV is paired when it collects."""
     normalized = normalize_code(code)
     if not code_is_well_formed(normalized):
         raise DevicePairError(CLAIM_INVALID_DETAIL, status_code=400)
@@ -394,14 +394,6 @@ def claim_pair(db: Any, *, code: str, user_id: str, label: Optional[str] = None)
             )
             if int(cursor.rowcount or 0) != 1:
                 raise DevicePairError(CLAIM_USED_DETAIL, status_code=409)
-            conn.execute(
-                """
-                INSERT INTO paired_devices (
-                    id, user_id, label, credential_hash, created_at
-                ) VALUES (?, ?, ?, ?, ?)
-                """,
-                (device_id, user_id, device_label, credential_hash, now),
-            )
             return {
                 "status": "claimed",
                 "device_id": device_id,
@@ -598,18 +590,16 @@ def device_for_credential(db: Any, token: str) -> Optional[Dict[str, Any]]:
 
 
 def list_devices(db: Any) -> list[Dict[str, Any]]:
-    """Paired devices, without TVs that never came for their sign-in."""
     with db.connect() as conn:
         rows = conn.execute(
-            f"""
+            """
             SELECT d.id, d.user_id, d.label, d.kind, d.created_at,
                    u.display_name, u.role, u.is_youth
             FROM paired_devices d
             LEFT JOIN users u ON u.id = d.user_id
-            WHERE d.revoked_at IS NULL AND d.id NOT IN ({_UNCOLLECTED_DEVICES})
+            WHERE d.revoked_at IS NULL
             ORDER BY d.created_at DESC
-            """,
-            (_now() - PAIR_CODE_TTL_SECONDS,),
+            """
         ).fetchall()
     devices = []
     for row in rows:

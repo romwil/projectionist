@@ -45,21 +45,34 @@ export default function AppleTvPage() {
   const [actionError, setActionError] = useState("");
   const [actionStatus, setActionStatus] = useState("");
 
-  function loadDevices() {
+  function loadDevices(): Promise<PairedTv[]> {
     return listPairedDevices()
       .then((data) => {
+        const found = (data?.devices || []).map(asTv);
         setListError("");
-        setDevices((data?.devices || []).map(asTv));
+        setDevices(found);
+        return found;
       })
       .catch((error: unknown) => {
         setDevices([]);
         setListError(errorText(error, "Could not load paired TVs."));
+        return [];
       });
   }
 
   useEffect(() => {
     void loadDevices();
   }, []);
+
+  /** The TV asks every two seconds, and joins the list when it does. */
+  async function waitForTv(deviceId: string) {
+    for (let tries = 0; tries < 8; tries += 1) {
+      const found = await loadDevices();
+      if (found.some((device) => device.id === deviceId)) return true;
+      await new Promise((resolve) => window.setTimeout(resolve, 1000));
+    }
+    return false;
+  }
 
   async function claim(event: FormEvent) {
     event.preventDefault();
@@ -69,10 +82,15 @@ export default function AppleTvPage() {
     setClaimError("");
     setClaimStatus("");
     try {
-      await claimAppleTv(trimmed);
+      const approved = (await claimAppleTv(trimmed)) as { device_id?: string };
       setCode("");
-      setClaimStatus("That Apple TV is signed in as you.");
-      await loadDevices();
+      setClaimStatus("Approved. Waiting for the TV…");
+      const arrived = await waitForTv(String(approved?.device_id || ""));
+      setClaimStatus(
+        arrived
+          ? "That Apple TV is signed in as you."
+          : "Approved. The TV shows up here once it picks up its sign-in.",
+      );
     } catch (error: unknown) {
       setClaimError(errorText(error, "That code did not work."));
     } finally {
@@ -109,9 +127,7 @@ export default function AppleTvPage() {
     setActionStatus("");
     try {
       await revokeAppleTv(deviceId);
-      setActionStatus(
-        message || "That Apple TV was removed. It will ask for a new code.",
-      );
+      setActionStatus(message || "That Apple TV was removed. It will ask for a new code.");
       await loadDevices();
     } catch (error: unknown) {
       setActionError(errorText(error, "Could not remove that TV."));
@@ -272,13 +288,19 @@ export default function AppleTvPage() {
             </p>
             <Button
               variant="primary"
-              disabled={busyId === device.id || (kind === "title" ? !itemId.trim() : !stationId.trim())}
+              disabled={
+                busyId === device.id || (kind === "title" ? !itemId.trim() : !stationId.trim())
+              }
               onClick={() => void send(device.id)}
             >
               {busyId === device.id ? "Sending…" : "Send to this TV"}
             </Button>
             {device.can_revoke ? (
-              <Button variant="danger" disabled={busyId === device.id} onClick={() => void remove(device.id)}>
+              <Button
+                variant="danger"
+                disabled={busyId === device.id}
+                onClick={() => void remove(device.id)}
+              >
                 Remove this TV
               </Button>
             ) : null}

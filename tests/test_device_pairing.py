@@ -210,57 +210,46 @@ class DevicePairingTests(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertNotIn(fresh["pending_id"], {str(v) for v in rows[0].values()})
 
-    def test_a_tv_that_never_collected_leaves_the_device_list(self) -> None:
-        from projectionist.web.jobs import get_job_manager
-
+    def test_a_tv_is_paired_when_it_collects_not_when_approved(self) -> None:
         def listed() -> set[str]:
             devices = self.client.get("/api/devices").json()["devices"]
             return {row["id"] for row in devices if row["kind"] == "tv"}
 
-        def stored() -> set[str]:
-            with get_job_manager().db.connect() as conn:
-                return {str(row["id"]) for row in conn.execute("SELECT id FROM paired_devices")}
-
         self._plex_login(1, "Owner")
         base = 1_800_000_000
         clock = "projectionist.devices.pairing._now"
-
-        def approve(*, collect: bool) -> tuple[str, str]:
-            issued = self._issue()
-            claimed = self.client.post("/api/devices/pair/claim", json={"code": issued["code"]})
-            if collect:
-                poll = self.client.get(f"/api/devices/pair/pending/{issued['pending_id']}")
-                self.assertEqual(poll.status_code, 200, poll.text)
-            return issued["pending_id"], claimed.json()["device_id"]
-
         with patch(clock, return_value=base):
-            _, kept = approve(collect=True)
-            came_late, late = approve(collect=False)
-            _, never = approve(collect=False)
-            self.assertEqual(listed(), {kept, late, never})
-        # A new code while the others may still come changes nothing.
-        with patch(clock, return_value=base + 60):
-            self._issue()
-            self.assertEqual(listed(), {kept, late, never})
-        with patch(clock, return_value=base + 5 * 60 + 1):
-            # Off the list at once, before any other TV does anything.
-            self.assertEqual(listed(), {kept})
-            poll = self.client.get(f"/api/devices/pair/pending/{came_late}")
-            self.assertEqual(poll.status_code, 410, poll.text)
-        self.assertEqual(stored(), {kept})
-        # Another TV asking for a code, or refreshing its own, clears the row too.
-        with patch(clock, return_value=base + 10 * 60):
-            approve(collect=False)
-        with patch(clock, return_value=base + 20 * 60):
-            waiting = self._issue()["pending_id"]
-            self.assertEqual(stored(), {kept})
-            approve(collect=False)
-        with patch(clock, return_value=base + 30 * 60):
-            rotated = self.client.post(
-                "/api/devices/pair/rotate", json={"pending_id": waiting}
+            issued = [self._issue() for _ in range(2)]
+            approved = [
+                self.client.post("/api/devices/pair/claim", json={"code": one["code"]}).json()
+                for one in issued
+            ]
+            self.assertEqual(listed(), set())
+            # Not a device yet, so nothing can be sent to it.
+            throw = self.client.post(
+                f"/api/devices/{approved[0]['device_id']}/throw", json={"kind": "live"}
             )
-            self.assertEqual(rotated.status_code, 200, rotated.text)
-        self.assertEqual(stored(), {kept})
+            self.assertEqual(throw.status_code, 404, throw.text)
+
+            poll = self.client.get(f"/api/devices/pair/pending/{issued[0]['pending_id']}")
+            self.assertEqual(poll.status_code, 200, poll.text)
+            self.assertEqual(poll.json()["device_id"], approved[0]["device_id"])
+            self.assertEqual(listed(), {approved[0]["device_id"]})
+        with patch(clock, return_value=base + 5 * 60 + 1):
+            late = self.client.get(f"/api/devices/pair/pending/{issued[1]['pending_id']}")
+            self.assertEqual(late.status_code, 410, late.text)
+            self.assertEqual(listed(), {approved[0]["device_id"]})
+
+    def test_a_member_removed_before_the_tv_collects(self) -> None:
+        from projectionist.web.jobs import get_job_manager
+
+        user = self._plex_login(1, "Owner")
+        issued = self._issue()
+        self.client.post("/api/devices/pair/claim", json={"code": issued["code"]})
+        with get_job_manager().db.connect() as conn:
+            conn.execute("DELETE FROM users WHERE id = ?", (user["id"],))
+        poll = self.client.get(f"/api/devices/pair/pending/{issued['pending_id']}")
+        self.assertEqual(poll.status_code, 410, poll.text)
 
     def test_rotate_kills_the_previous_code(self) -> None:
         self._plex_login(1, "Owner")
