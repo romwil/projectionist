@@ -12,7 +12,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from projectionist.devices.pairing import CODE_ALPHABET, normalize_code
+from projectionist.devices.pairing import CODE_ALPHABET, hash_secret, normalize_code
 from projectionist.web.auth import _hash_password
 from projectionist.web.rate_limit import clear_rate_limits
 from projectionist.web.session_tokens import (
@@ -195,7 +195,7 @@ class DeviceCodeSignInTests(unittest.TestCase):
         with self.db.connect() as conn:
             conn.execute(
                 "UPDATE device_pair_pending SET expires_at = ? WHERE id = ?",
-                (time.time() - 10, issued["poll_token"]),
+                (time.time() - 10, hash_secret(issued["poll_token"])),
             )
             conn.commit()
 

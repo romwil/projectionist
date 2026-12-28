@@ -30,6 +30,7 @@ from typing import Any, Callable, Dict, List, Literal, Optional, Tuple
 
 import httpx
 from fastapi import Depends, HTTPException, Request, Response
+from starlette.requests import HTTPConnection
 from starlette.responses import HTMLResponse, JSONResponse
 
 from projectionist.config_store import Settings, SettingsCorruptError, load_merged_settings
@@ -50,7 +51,10 @@ from projectionist.web.session_tokens import (
     SESSION_COOKIE_NAME,
     create_session_token,
     hash_session_jti,
+    idle_seconds,
     parse_session_claims,
+    session_is_idle,
+    session_wants_renewal,
 )
 
 # Exhaustive unauthenticated handshake (ACTIVE_MODE). No /api/auth/ prefix.
@@ -473,24 +477,69 @@ def set_session_cookie(
     db: Optional[Database] = None,
 ) -> None:
     session_epoch = 0
+    ttl = DEFAULT_TTL_SECONDS
     if db is not None:
         row = db.get_user(user_id)
         if row is not None:
             session_epoch = _session_epoch_from_row(row)
-    token = create_session_token(user_id, session_epoch=session_epoch)
+            ttl = idle_seconds(str(row["role"] or ""))
+    token = create_session_token(user_id, ttl_seconds=ttl, session_epoch=session_epoch)
+    _write_session_cookie(response, token, ttl, request)
+    if request is not None and db is not None:
+        from projectionist.web.sign_in_notice import remember_browser_sign_in
+
+        remember_browser_sign_in(db, request, user_id=user_id, token=token)
+
+
+def _write_session_cookie(
+    response: Response, token: str, ttl: int, request: Optional[Request]
+) -> None:
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
         value=token,
         httponly=True,
         samesite="lax",
-        max_age=DEFAULT_TTL_SECONDS,
+        max_age=ttl,
         path="/",
         secure=_cookie_should_be_secure(request),
     )
-    if request is not None and db is not None:
-        from projectionist.web.sign_in_notice import remember_browser_sign_in
 
-        remember_browser_sign_in(db, request, user_id=user_id, token=token)
+
+_RENEWAL_SCOPE_KEY = "projectionist.session_renewal"
+
+
+def _renewed_cookie_header(scope: Any, message: Any) -> Optional[bytes]:
+    """The Set-Cookie that moves a used session's end, or None when there is nothing to move.
+
+    It keeps the session's id, so signing out or removing the browser still ends every
+    copy of it. A response that writes the session cookie itself (sign-in, sign-out,
+    a password change) has the last word.
+    """
+    renewal = scope.get(_RENEWAL_SCOPE_KEY)
+    if not renewal or int(message.get("status") or 0) == 401:
+        return None
+    own = f"{SESSION_COOKIE_NAME}=".encode()
+    is_json = False
+    for name, value in message.get("headers") or ():
+        lowered = name.lower()
+        if lowered == b"set-cookie" and value.startswith(own):
+            return None
+        if lowered == b"content-type":
+            is_json = value.startswith(b"application/json")
+        elif lowered == b"cache-control" and b"public" in value.lower():
+            return None
+    if not is_json:
+        # Pictures and media can sit in a shared cache. A sign-in never may.
+        return None
+    carrier = Response()
+    token = create_session_token(
+        renewal["uid"],
+        ttl_seconds=renewal["ttl"],
+        session_epoch=renewal["sv"],
+        jti=renewal["jti"] or None,
+    )
+    _write_session_cookie(carrier, token, renewal["ttl"], Request(scope))
+    return carrier.headers["set-cookie"].encode("latin-1")
 
 
 def clear_session_cookie(response: Response, request: Optional[Request] = None) -> None:
@@ -546,8 +595,15 @@ def _session_epoch_from_row(row: Any) -> int:
     return 0
 
 
-def _user_from_session(request: Request, db: Database) -> Optional[CurrentUser]:
-    token = request.cookies.get(SESSION_COOKIE_NAME)
+def _user_from_session(request: HTTPConnection, db: Database) -> Optional[CurrentUser]:
+    return user_from_session_token(db, request.cookies.get(SESSION_COOKIE_NAME), request.scope)
+
+
+def user_from_session_token(
+    db: Database, token: Optional[str], scope: Optional[Any] = None
+) -> Optional[CurrentUser]:
+    """The member a session token stands for, or None. Every way in asks here, so a
+    signed-out, disabled or unused session is refused everywhere alike."""
     if not token:
         return None
     claims = parse_session_claims(token)
@@ -564,6 +620,13 @@ def _user_from_session(request: Request, db: Database) -> Optional[CurrentUser]:
     jti = str(claims.get("jti") or "")
     if jti and db.is_session_jti_revoked(hash_session_jti(jti)):
         return None
+    role = str(row["role"] or "")
+    if session_is_idle(claims, role):
+        return None
+    if scope is not None and session_wants_renewal(claims):
+        scope[_RENEWAL_SCOPE_KEY] = {
+            "uid": user_id, "jti": jti, "sv": int(claims.get("sv") or 0), "ttl": idle_seconds(role),
+        }
     return row_to_current_user(row)
 
 
@@ -750,7 +813,18 @@ class MultiUserApiAuthMiddleware:
         if rejected is not None:
             await rejected(scope, receive, send)
             return
-        await self.app(scope, receive, send)
+
+        async def send_renewed(message) -> None:
+            if message["type"] == "http.response.start":
+                header = _renewed_cookie_header(scope, message)
+                if header is not None:
+                    message = {
+                        **message,
+                        "headers": [*(message.get("headers") or ()), (b"set-cookie", header)],
+                    }
+            await send(message)
+
+        await self.app(scope, receive, send_renewed)
 
 
 async def multi_user_api_auth_middleware(request: Request, call_next):
@@ -1617,6 +1691,18 @@ def _local_password_needs_code(row: Any) -> bool:
     return bool(getattr(_settings().auth, "require_totp", False))
 
 
+def _take_sign_in_code_reset(db: Database, user_id: str) -> bool:
+    """Someone at the server allowed a new sign-in code for this account (OPS-032)."""
+    from projectionist import security_audit as sa
+    from projectionist.sign_in_code import take_note
+
+    if not take_note(_data_dir(), user_id):
+        return False
+    db.reset_user_totp(user_id)
+    sa.audit(db, sa.SIGN_IN_CODE_RESET, target_id=user_id)
+    return True
+
+
 def authenticate_local_user(
     *,
     username: str,
@@ -1673,6 +1759,9 @@ def authenticate_local_user(
 
     user_id = str(row["id"])
     display_name = str(row["display_name"])
+    if _take_sign_in_code_reset(db, user_id):
+        row = db.get_user(user_id) or row
+        reset_sign_in_code = True
     confirmed = _row_flag(row, "totp_confirmed")
     active_secret = _row_text(row, "totp_secret")
     pending = _row_text(row, "totp_pending_secret")

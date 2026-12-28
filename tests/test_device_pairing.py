@@ -167,6 +167,49 @@ class DevicePairingTests(unittest.TestCase):
         self.assertEqual(second.json()["detail"], ISSUE_AGAIN_DETAIL)
         self.assertNotIn("credential", second.json())
 
+    def _pending_rows(self) -> list[dict]:
+        from projectionist.web.jobs import get_job_manager
+
+        with get_job_manager().db.connect() as conn:
+            return [dict(row) for row in conn.execute("SELECT * FROM device_pair_pending")]
+
+    def test_nothing_in_the_database_can_collect_or_be_the_credential(self) -> None:
+        self._plex_login(1, "Owner")
+        issued = self._issue()
+        claimed = self.client.post("/api/devices/pair/claim", json={"code": issued["code"]})
+        self.assertEqual(claimed.status_code, 200, claimed.text)
+        waiting = self._pending_rows()[0]
+        self.assertIsNone(waiting["credential_secret"])
+
+        self.client.cookies.clear()
+        for value in waiting.values():
+            poll = self.client.get(f"/api/devices/pair/pending/{value}")
+            self.assertNotEqual(poll.status_code, 200)
+
+        credential = self.client.get(
+            f"/api/devices/pair/pending/{issued['pending_id']}"
+        ).json()["credential"]
+        stored = {str(value) for value in (*waiting.values(), *self._pending_rows()[0].values())}
+        self.assertFalse(stored & {credential, issued["pending_id"], issued["code"]})
+        me = self.client.get("/api/auth/me", headers={"Authorization": f"Bearer {credential}"})
+        self.assertEqual(me.status_code, 200, me.text)
+
+    def test_an_approved_code_nobody_collects_goes_away(self) -> None:
+        self._plex_login(1, "Owner")
+        base = 1_800_000_000
+        clock = "projectionist.devices.pairing._now"
+        with patch(clock, return_value=base):
+            issued = self._issue()
+            self.client.post("/api/devices/pair/claim", json={"code": issued["code"]})
+        with patch(clock, return_value=base + 5 * 60 + 1):
+            late = self.client.get(f"/api/devices/pair/pending/{issued['pending_id']}")
+        self.assertEqual(late.status_code, 410, late.text)
+        with patch(clock, return_value=base + 2 * 86400):
+            fresh = self._issue()
+        rows = self._pending_rows()
+        self.assertEqual(len(rows), 1)
+        self.assertNotIn(fresh["pending_id"], {str(v) for v in rows[0].values()})
+
     def test_rotate_kills_the_previous_code(self) -> None:
         self._plex_login(1, "Owner")
         issued = self._issue()

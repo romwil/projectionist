@@ -89,6 +89,7 @@ const AUDIT_EVENT_LABELS: Record<string, string> = {
   sign_in_failed: "Sign-in refused",
   sign_in_locked: "Sign-in locked",
   sign_out_everywhere: "Signed out everywhere",
+  sign_in_code_reset: "Sign-in code reset from the server",
   password_change: "Changed password",
   password_reset: "Password reset by owner",
   invite_create: "Invite created",

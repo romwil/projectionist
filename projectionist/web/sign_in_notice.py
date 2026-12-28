@@ -22,7 +22,11 @@ from projectionist.notifications.service import (
     deliver_notification,
     resolve_notification_email,
 )
-from projectionist.web.session_tokens import hash_session_jti, parse_session_claims
+from projectionist.web.session_tokens import (
+    DEFAULT_TTL_SECONDS,
+    hash_session_jti,
+    parse_session_claims,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -298,6 +302,8 @@ def revoke_sign_in_client(db: Any, client_id: str) -> Optional[dict[str, Any]]:
     found = db.run_write(_write, label="revoke_sign_in_client")
     if not found or found.get("already"):
         return found
-    for digest, expires_at in found.get("sessions") or []:
-        db.revoke_session_jti(str(digest), expires_at=float(expires_at or 0))
+    # The recorded end is the one at sign-in. Using the browser has moved it since.
+    ends = time.time() + DEFAULT_TTL_SECONDS
+    for digest, _at_sign_in in found.get("sessions") or []:
+        db.revoke_session_jti(str(digest), expires_at=ends)
     return {"id": found["id"], "user_id": found["user_id"], "already": False}

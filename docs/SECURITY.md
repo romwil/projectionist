@@ -297,6 +297,12 @@ Read against `origin/main` at `d410cccb`. Every front-door gate is already in th
 | 10 | The public handshake review records entropy, lifetime, and rate limits. The typed TV code stays 40 bits and 5 minutes. | This file, `tests/test_api_authz.py` | Present (SEC-026) |
 | Media token | An engine media token stops working when the session ends, and 6 hours after playback last moved. A playlist, a segment, or a moved playhead renews it. | `projectionist/engine/session.py`, `tests/test_engine_session.py` | Present (SEC-027) |
 
+### Sessions, pairing keys and lost codes
+
+- **Unused browsers (SEC-055).** The session cookie says when it was last renewed. An owner's is refused after 7 days without use and a member's after 30, judged by the role the account has now. A request more than an hour later renews it on a JSON answer that is not public, never on a picture or media file. A renewed cookie keeps its session id, so signing out, removing the browser and "sign out everywhere" end every copy. An open tab that keeps asking the server counts as use. Device credentials have no idle limit.
+- **Pairing keys (SEC-049).** `device_pair_pending` holds hashes only. The TV's credential is worked out from the session secret, which is not in the database, at approval and again when the TV collects it. An approved code that is not collected within 5 minutes is refused, and its row goes when a later code is issued.
+- **A lost sign-in code (OPS-032).** `python -m projectionist.sign_in_code reset "<name>"` on the server leaves a note in the config folder for one account, for 15 minutes. The next sign-in with the right password removes the code and its recovery codes, ends every session, writes `sign_in_code_reset` to the security log and starts a new setup. No route can leave the note. Someone who can run it can already read the config folder.
+
 ### Public handshake review (SEC-026)
 
 Read on 2026-11-24 against `PUBLIC_HANDSHAKE_EXACT` and the three path patterns in `projectionist/web/auth.py`. Bit counts are `secrets.token_urlsafe(n)` as `n` random bytes, so 8n bits.

@@ -10,6 +10,10 @@
 - **Sign-in starts, device codes and access requests have a limit for everyone outside together**, so many addresses can't flood the household.
 - **Lobby posters and sign-in pictures follow stricter rules** about where they may be fetched from.
 - **A browser request that hides which site it came from is refused** when it would change something.
+- **A browser nobody uses signs out by itself**: after 7 days for owners and 30 for everyone else. Using it starts the time again. Paired TVs and phones stay signed in.
+- **A lost sign-in code has a way back.** A command run on the server lets you set up a new one with your password. See Help.
+- **A TV's sign-in key is no longer kept in the database** while it waits to be collected, and an approved code nobody collects goes away. A TV that is showing a code during the update asks for a new one.
+- **A signed-out browser can no longer open the live connection to a shared session.**
 
 ## [1.59.18] — 2026-12-27
 

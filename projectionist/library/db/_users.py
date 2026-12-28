@@ -183,6 +183,20 @@ class UsersAuthMixin:
                 (user_id,),
             )
 
+    def reset_user_totp(self, user_id: str) -> None:
+        """Forget the sign-in code and its recovery codes, and end every session."""
+        with self.connect() as conn:
+            conn.execute(
+                """
+                UPDATE users
+                SET totp_secret = NULL, totp_pending_secret = NULL,
+                    totp_confirmed = 0, totp_recovery_hashes = NULL,
+                    session_epoch = COALESCE(session_epoch, 0) + 1
+                WHERE id = ?
+                """,
+                (user_id,),
+            )
+
     def set_user_recovery_hashes(self, user_id: str, recovery_hashes_json: str) -> None:
         with self.connect() as conn:
             conn.execute(

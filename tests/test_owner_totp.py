@@ -179,3 +179,72 @@ class OwnerSignInCodeTests(unittest.TestCase):
         )
         self.assertEqual(changed.status_code, 400, changed.text)
         self.assertEqual(changed.json()["detail"], COMMON_PASSWORD_DETAIL)
+
+
+    # -- a lost code (OPS-032) -------------------------------------------------
+
+    def _enrolled_owner(self) -> str:
+        secret = self._login("Ada").json()["secret"]
+        clear_rate_limits()
+        self.assertEqual(self._login("Ada", code=current_code(secret)).status_code, 200)
+        clear_rate_limits()
+        return secret
+
+    def _allow_reset(self, name: str) -> int:
+        from projectionist.sign_in_code import _main
+
+        return _main(["reset", name, "--data-dir", self._tmpdir.name])
+
+    def test_the_server_command_alone_opens_nothing(self) -> None:
+        from projectionist.sign_in_code import note_path
+
+        self._enrolled_owner()
+        self.assertEqual(self.client.get("/api/auth/me").status_code, 200)
+        self.assertEqual(self._allow_reset("ada"), 0)
+        note = note_path(Path(self._tmpdir.name))
+        self.assertEqual(note.stat().st_mode & 0o777, 0o600)
+        # Nothing has changed yet: the command alone opens nothing.
+        self.assertEqual(self.client.get("/api/auth/me").status_code, 200)
+        self.assertEqual(self._login("Ada", "not-the-password").status_code, 401)
+        self.assertEqual(self._login("Beau").status_code, 200)
+        self.assertTrue(note.exists())
+
+    def test_a_reset_signs_out_everywhere_and_works_once(self) -> None:
+        old_secret = self._enrolled_owner()
+        self.assertEqual(self._allow_reset("Ada"), 0)
+        started = self._login("Ada")
+        self.assertEqual(started.status_code, 401, started.text)
+        body = started.json()
+        self.assertNotEqual(body["secret"], old_secret)
+        self.assertEqual(len(body["recovery_codes"]), 8)
+        self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
+        clear_rate_limits()
+        self.assertEqual(self._login("Ada", code=current_code(body["secret"])).status_code, 200)
+        clear_rate_limits()
+        self.assertEqual(self._login("Ada").json(), {"detail": SIGN_IN_CODE_REQUIRED})
+        with self.db.connect() as conn:
+            row = conn.execute(
+                "SELECT target_id FROM security_audit_log WHERE event = 'sign_in_code_reset'"
+            ).fetchall()
+        self.assertEqual([r["target_id"] for r in row], ["ada"])
+
+    def test_an_old_or_broken_note_is_not_honoured(self) -> None:
+        from projectionist.sign_in_code import leave_note, note_path
+
+        self._enrolled_owner()
+        data_dir = Path(self._tmpdir.name)
+        import time
+
+        for offset in (-16 * 60, 3600):
+            leave_note(data_dir, "ada", now=time.time() + offset)
+            self.assertEqual(self._login("Ada").json(), {"detail": SIGN_IN_CODE_REQUIRED})
+            self.assertFalse(note_path(data_dir).exists())
+        note_path(data_dir).write_text("[]", encoding="utf-8")
+        self.assertEqual(self._login("Ada").json(), {"detail": SIGN_IN_CODE_REQUIRED})
+
+    def test_the_command_refuses_an_unknown_name(self) -> None:
+        from projectionist.sign_in_code import note_path
+
+        self.assertEqual(self._allow_reset("nobody"), 1)
+        self.assertEqual(self._allow_reset(""), 1)
+        self.assertFalse(note_path(Path(self._tmpdir.name)).exists())

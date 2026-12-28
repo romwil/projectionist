@@ -1175,6 +1175,16 @@ def _live_studio(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
     )
 
 
+def _pairing_secrets_cleared(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Drop waiting sign-in codes from before they were stored unreadable (SEC-049).
+
+    A code lasts five minutes. A TV that was waiting shows a new one. Paired TVs
+    are in ``paired_devices`` and are not touched.
+    """
+    del db
+    conn.execute("DELETE FROM device_pair_pending")
+
+
 def _build_migrations() -> List[Migration]:
     def wrap(method_name: str) -> MigrationFn:
         def _run(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
@@ -1281,6 +1291,7 @@ def _build_migrations() -> List[Migration]:
         (96, "live_tunes", _live_tunes),
         (97, "playback_sessions", _playback_sessions),
         (98, "chat_messages_session_created", _chat_messages_session_created),
+        (99, "pairing_secrets_cleared", _pairing_secrets_cleared),
     ]
 
 

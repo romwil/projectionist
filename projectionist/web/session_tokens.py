@@ -15,6 +15,9 @@ from typing import Optional
 
 SESSION_COOKIE_NAME = "curatorx_session"
 DEFAULT_TTL_SECONDS = 30 * 86400
+# A browser nobody uses signs out by itself (SEC-055). Using it moves the end.
+OWNER_IDLE_SECONDS = 7 * 86400
+RENEW_AFTER_SECONDS = 3600
 DEV_SESSION_SECRET = "curatorx-dev-session-secret"
 SESSION_SECRET_FILENAME = "session_secret"
 _ENV_SESSION_SECRET = "PROJECTIONIST_SESSION_SECRET"
@@ -121,6 +124,27 @@ def _secret() -> bytes:
     return resolve_session_secret().encode("utf-8")
 
 
+def idle_seconds(role: str) -> int:
+    """How long a browser stays signed in without being used."""
+    return OWNER_IDLE_SECONDS if str(role or "") == "owner" else DEFAULT_TTL_SECONDS
+
+
+def session_is_idle(claims: dict, role: str) -> bool:
+    """True when this account's browser has gone unused too long.
+
+    Read from when the token was made and not only from its own end, so someone
+    who becomes an owner gets the shorter limit too. A token from before this
+    rule has no such time; it keeps its own end until it is used once.
+    """
+    issued = claims.get("iat")
+    return issued is not None and time.time() - float(issued) >= idle_seconds(role)
+
+
+def session_wants_renewal(claims: dict) -> bool:
+    issued = claims.get("iat")
+    return issued is None or time.time() - float(issued) >= RENEW_AFTER_SECONDS
+
+
 def create_session_token(
     user_id: str,
     *,
@@ -128,9 +152,11 @@ def create_session_token(
     session_epoch: int = 0,
     jti: Optional[str] = None,
 ) -> str:
+    now = time.time()
     payload = {
         "uid": user_id,
-        "exp": time.time() + ttl_seconds,
+        "iat": now,
+        "exp": now + ttl_seconds,
         "jti": jti or secrets.token_urlsafe(16),
         "sv": int(session_epoch),
     }
@@ -145,7 +171,7 @@ def hash_session_jti(jti: str) -> str:
 
 
 def parse_session_claims(token: str) -> Optional[dict]:
-    """Return ``{uid, jti, sv, exp}`` when HMAC and expiry are valid."""
+    """Return ``{uid, jti, sv, exp, iat}`` when HMAC and expiry are valid."""
     if not token or "." not in token:
         return None
     body, sig = token.rsplit(".", 1)
@@ -161,6 +187,7 @@ def parse_session_claims(token: str) -> Optional[dict]:
     if not user_id or not isinstance(exp, (int, float)) or float(exp) < time.time():
         return None
     jti = payload.get("jti")
+    issued = payload.get("iat")
     try:
         session_epoch = int(payload.get("sv") or 0)
     except (TypeError, ValueError):
@@ -170,6 +197,7 @@ def parse_session_claims(token: str) -> Optional[dict]:
         "jti": str(jti) if jti else "",
         "sv": session_epoch,
         "exp": float(exp),
+        "iat": float(issued) if isinstance(issued, (int, float)) else None,
     }
 
 
