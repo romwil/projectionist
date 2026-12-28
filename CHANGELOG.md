@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **Unraid shows the current Projectionist icon**, in Community Applications and for existing installs.
+
 ### Fixed
 
 - **A film that can't start says so right away.** When Plex gave up on converting a film as it started, the player stayed on "Starting" for most of a minute. Projectionist now tries once more by itself, and if that fails too, it tells you at once.
