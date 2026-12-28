@@ -338,6 +338,7 @@ def poll_pending(db: Any, pending_id: str) -> Dict[str, Any]:
             )
             return {
                 "http": 200,
+                "label": str(row["label"] or DEFAULT_LABEL),
                 "body": {
                     "status": "claimed",
                     "pending_id": pending,
@@ -641,6 +642,45 @@ def get_device(db: Any, device_id: str) -> Optional[Dict[str, Any]]:
         "label": str(row["label"] or DEFAULT_LABEL),
         "revoked": row["revoked_at"] is not None,
     }
+
+
+def get_approval(db: Any, device_id: str) -> Optional[Dict[str, Any]]:
+    """A TV that was approved and has not collected its sign-in yet."""
+    device = str(device_id or "").strip().lower()
+    if not _DEVICE_ID.match(device):
+        return None
+    with db.connect() as conn:
+        row = conn.execute(
+            """
+            SELECT device_id, user_id FROM device_pair_pending
+            WHERE device_id = ? AND purpose = 'tv'
+              AND consumed_at IS NULL AND claimed_at >= ?
+            """,
+            (device, _now() - PAIR_CODE_TTL_SECONDS),
+        ).fetchone()
+    if row is None:
+        return None
+    return {"id": str(row["device_id"]), "user_id": str(row["user_id"] or "")}
+
+
+def cancel_approval(db: Any, device_id: str) -> None:
+    """Take an approval back. A TV that collected in the meantime is removed instead."""
+    now = _now()
+
+    def _write() -> bool:
+        with db.connect() as conn:
+            begin_immediate(conn)
+            cursor = conn.execute(
+                """
+                UPDATE device_pair_pending SET consumed_at = ?
+                WHERE device_id = ? AND purpose = 'tv' AND consumed_at IS NULL
+                """,
+                (now, device_id),
+            )
+            return int(cursor.rowcount or 0) == 1
+
+    if not db.run_write(_write, label="device_pair_cancel"):
+        revoke_device(db, device_id)
 
 
 def revoke_device(db: Any, device_id: str) -> None:

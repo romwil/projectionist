@@ -240,6 +240,46 @@ class DevicePairingTests(unittest.TestCase):
             self.assertEqual(late.status_code, 410, late.text)
             self.assertEqual(listed(), {approved[0]["device_id"]})
 
+    def test_an_approval_can_be_taken_back_until_the_tv_collects(self) -> None:
+        self._plex_login(1, "Owner")
+        self._plex_login(2, "Member")
+        issued = self._issue()
+        claimed = self.client.post("/api/devices/pair/claim", json={"code": issued["code"]})
+        route = f"/api/devices/{claimed.json()['device_id']}/revoke"
+        self._plex_login(3, "Someone else")
+        self.assertEqual(self.client.post(route).status_code, 403)
+        self._plex_login(2, "Member")
+        self.assertEqual(self.client.post(route).status_code, 200)
+        poll = self.client.get(f"/api/devices/pair/pending/{issued['pending_id']}")
+        self.assertEqual(poll.status_code, 410, poll.text)
+        self.assertEqual(self.client.post(route).status_code, 404)
+
+    def test_taking_it_back_just_after_the_tv_collected_removes_the_tv(self) -> None:
+        from projectionist.devices.pairing import cancel_approval, get_device
+        from projectionist.web.jobs import get_job_manager
+
+        self._plex_login(1, "Owner")
+        issued = self._issue()
+        claimed = self.client.post("/api/devices/pair/claim", json={"code": issued["code"]})
+        device_id = claimed.json()["device_id"]
+        poll = self.client.get(f"/api/devices/pair/pending/{issued['pending_id']}")
+        self.assertEqual(poll.status_code, 200, poll.text)
+        db = get_job_manager().db
+        cancel_approval(db, device_id)
+        self.assertTrue(get_device(db, device_id)["revoked"])
+
+    def test_the_sign_in_notice_waits_for_the_tv(self) -> None:
+        self._plex_login(1, "Owner")
+        with patch("projectionist.web.sign_in_notice._deliver") as notice:
+            issued = self._issue()
+            self.client.post("/api/devices/pair/claim", json={"code": issued["code"]})
+            notice.assert_not_called()
+            for _ in range(2):
+                self.client.get(f"/api/devices/pair/pending/{issued['pending_id']}")
+            notice.assert_called_once()
+            self.assertEqual(notice.call_args.kwargs["kind"], "tv")
+            self.assertEqual(notice.call_args.kwargs["label"], "Apple TV")
+
     def test_a_member_removed_before_the_tv_collects(self) -> None:
         from projectionist.web.jobs import get_job_manager
 

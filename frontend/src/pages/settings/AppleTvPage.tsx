@@ -29,12 +29,16 @@ function asTv(row: JsonObject): PairedTv {
   };
 }
 
+/** How long an approved TV may take to pick up its sign-in. */
+const APPROVAL_MS = 5 * 60 * 1000;
+
 /** Claim a code from the Apple TV, then send one title or station to it. */
 export default function AppleTvPage() {
   const [code, setCode] = useState("");
   const [claiming, setClaiming] = useState(false);
   const [claimError, setClaimError] = useState("");
   const [claimStatus, setClaimStatus] = useState("");
+  const [waitingFor, setWaitingFor] = useState("");
   const [devices, setDevices] = useState<PairedTv[] | null>(null);
   const [listError, setListError] = useState("");
   const [kind, setKind] = useState<"title" | "station">("title");
@@ -64,14 +68,43 @@ export default function AppleTvPage() {
     void loadDevices();
   }, []);
 
-  /** The TV asks every two seconds, and joins the list when it does. */
-  async function waitForTv(deviceId: string) {
-    for (let tries = 0; tries < 8; tries += 1) {
+  // The TV asks every two seconds and joins the list when it does. It has five minutes.
+  useEffect(() => {
+    if (!waitingFor) return undefined;
+    const until = Date.now() + APPROVAL_MS;
+    let timer = 0;
+    let stopped = false;
+    const look = async () => {
       const found = await loadDevices();
-      if (found.some((device) => device.id === deviceId)) return true;
-      await new Promise((resolve) => window.setTimeout(resolve, 1000));
+      if (stopped) return;
+      if (found.some((device) => device.id === waitingFor)) {
+        setClaimStatus("That Apple TV is signed in as you.");
+        setWaitingFor("");
+      } else if (Date.now() > until) {
+        setClaimStatus("The TV did not pick up its sign-in. Enter the new code it shows.");
+        setWaitingFor("");
+      } else {
+        timer = window.setTimeout(() => void look(), 2000);
+      }
+    };
+    void look();
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
+  }, [waitingFor]);
+
+  async function cancelApproval() {
+    const deviceId = waitingFor;
+    setWaitingFor("");
+    try {
+      await revokeAppleTv(deviceId);
+      setClaimStatus("Cancelled. That TV is not signed in.");
+    } catch (error: unknown) {
+      setClaimStatus("");
+      setClaimError(errorText(error, "Could not cancel that TV."));
     }
-    return false;
+    await loadDevices();
   }
 
   async function claim(event: FormEvent) {
@@ -85,12 +118,7 @@ export default function AppleTvPage() {
       const approved = (await claimAppleTv(trimmed)) as { device_id?: string };
       setCode("");
       setClaimStatus("Approved. Waiting for the TV…");
-      const arrived = await waitForTv(String(approved?.device_id || ""));
-      setClaimStatus(
-        arrived
-          ? "That Apple TV is signed in as you."
-          : "Approved. The TV shows up here once it picks up its sign-in.",
-      );
+      setWaitingFor(String(approved?.device_id || ""));
     } catch (error: unknown) {
       setClaimError(errorText(error, "That code did not work."));
     } finally {
@@ -181,6 +209,15 @@ export default function AppleTvPage() {
           <p className="field-help" data-testid="apple-tv-claim-status">
             {claimStatus}
           </p>
+        ) : null}
+        {waitingFor ? (
+          <Button
+            variant="neutral"
+            onClick={() => void cancelApproval()}
+            data-testid="apple-tv-claim-cancel"
+          >
+            Cancel
+          </Button>
         ) : null}
       </SettingsPanel>
 

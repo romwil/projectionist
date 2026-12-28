@@ -47,13 +47,29 @@ test.describe("Settings → Apple TV", () => {
     await expect(page.getByTestId("apple-tv-device-tv-1")).toBeVisible();
   });
 
-  test("does not say signed in when the TV never comes", async ({ page }) => {
+  test("keeps looking for a slow TV, and says so when it never comes", async ({ page }) => {
+    await page.clock.install();
     await open(page, null);
-    await expect(page.getByTestId("apple-tv-claim-status")).toHaveText(
-      "Approved. The TV shows up here once it picks up its sign-in.",
-      { timeout: 15_000 },
-    );
-    await expect(page.getByTestId("apple-tv-empty")).toBeVisible();
+    const status = page.getByTestId("apple-tv-claim-status");
+    await expect(status).toContainText("Waiting for the TV");
+    await page.clock.runFor(60_000);
+    await expect(status).toContainText("Waiting for the TV");
     await expect(page.getByTestId("apple-tv-code")).toBeEnabled();
+    await page.clock.fastForward(5 * 60_000);
+    await expect(status).toContainText("did not pick up its sign-in");
+    await expect(page.getByTestId("apple-tv-empty")).toBeVisible();
+  });
+
+  test("an approval can be cancelled while the TV is on its way", async ({ page }) => {
+    let cancelled = 0;
+    await page.route("**/api/devices/tv-1/revoke", (route) => {
+      cancelled += 1;
+      return route.fulfill({ json: { status: "revoked", device_id: tv.id } });
+    });
+    await open(page, null);
+    await page.getByTestId("apple-tv-claim-cancel").click();
+    await expect(page.getByTestId("apple-tv-claim-status")).toContainText("Cancelled");
+    await expect(page.getByTestId("apple-tv-claim-cancel")).toHaveCount(0);
+    expect(cancelled).toBe(1);
   });
 });

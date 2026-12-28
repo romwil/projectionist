@@ -13,6 +13,7 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from starlette.background import BackgroundTask
 
 from projectionist.devices.pairing import (
     DEVICE_REVOKED_DETAIL,
@@ -25,8 +26,10 @@ from projectionist.devices.pairing import (
     YOUTH_STATION_DETAIL,
     YOUTH_TITLE_DETAIL,
     DevicePairError,
+    cancel_approval,
     claim_pair,
     device_for_credential,
+    get_approval,
     get_device,
     issue_pair,
     list_devices,
@@ -147,6 +150,8 @@ def pair_pending(pending_id: str, request: Request) -> JSONResponse:
     """Pending, the credential once after claim, or issue-again."""
     # A waiting TV asks every two seconds. Leave room for several behind one address (SEC-065).
     enforce_rate_limit(request, bucket="device_pair_pending", limit=240, window_seconds=60)
+    from projectionist.web.sign_in_notice import notice_new_sign_in
+
     result = poll_pending(_db(), pending_id)
     body = dict(result["body"])
     if body.get("status") == "claimed":
@@ -154,6 +159,18 @@ def pair_pending(pending_id: str, request: Request) -> JSONResponse:
         member = _member_brief(_db(), user_id)
         if member is not None:
             body["member"] = member
+        logger.info("Apple TV %s signed in as user %s", body.get("device_id"), user_id)
+        response = _json(body, int(result["http"]))
+        # After the answer: the TV gets its credential once and must not wait for an email.
+        response.background = BackgroundTask(
+            notice_new_sign_in,
+            _db(),
+            request,
+            user_id=user_id,
+            label=str(result.get("label") or "Apple TV"),
+            kind="tv",
+        )
+        return response
     return _json(body, int(result["http"]))
 
 
@@ -170,16 +187,7 @@ def pair_claim(
     except DevicePairError as error:
         _raise_pair(error)
         raise
-    logger.info("Apple TV %s claimed by user %s", claimed.get("device_id"), user.id)
-    from projectionist.web.sign_in_notice import notice_new_sign_in
-
-    notice_new_sign_in(
-        _db(),
-        request,
-        user_id=str(user.id),
-        label=str(claimed.get("label") or "Apple TV"),
-        kind="tv",
-    )
+    logger.info("Apple TV %s approved by user %s", claimed.get("device_id"), user.id)
     return _json(claimed)
 
 
@@ -198,14 +206,15 @@ def devices_list(user=Depends(get_current_user_dep)) -> JSONResponse:
 
 @router.post("/api/devices/{device_id}/revoke")
 def devices_revoke(device_id: str, user=Depends(get_current_user_dep)) -> JSONResponse:
-    """Drop a lost screen. Its next sign-in has to start again."""
+    """Drop a lost screen, or take back an approval the TV has not used yet."""
     from projectionist.web.sign_in_notice import get_sign_in_client, revoke_sign_in_client
 
     device = get_device(_db(), device_id)
     browser = None if device is not None else get_sign_in_client(_db(), device_id)
-    if device is None and browser is None:
+    approval = None if device or browser else get_approval(_db(), device_id)
+    subject = device or browser or approval
+    if subject is None:
         raise HTTPException(status_code=404, detail=THROW_UNPAIRED_DETAIL)
-    subject = device or browser
     owner = str(getattr(user, "role", "") or "") == "owner"
     if not owner and subject["user_id"] != str(user.id):
         raise HTTPException(status_code=403, detail=REVOKE_FORBIDDEN_DETAIL)
@@ -216,12 +225,15 @@ def devices_revoke(device_id: str, user=Depends(get_current_user_dep)) -> JSONRe
         logger.info("Sign-in %s revoked by user %s", browser["id"], user.id)
         return _json({"status": "revoked", "device_id": browser["id"]})
     try:
-        revoke_device(_db(), device["id"])
+        if approval is not None:
+            cancel_approval(_db(), approval["id"])
+        else:
+            revoke_device(_db(), device["id"])
     except DevicePairError as error:
         _raise_pair(error)
         raise
-    logger.info("Apple TV %s revoked by user %s", device["id"], user.id)
-    return _json({"status": "revoked", "device_id": device["id"]})
+    logger.info("Apple TV %s revoked by user %s", subject["id"], user.id)
+    return _json({"status": "revoked", "device_id": subject["id"]})
 
 
 def _require_title(payload: ThrowPayload, thrower: Any, paired_row: Any) -> Dict[str, str]:
