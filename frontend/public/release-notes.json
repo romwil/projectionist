@@ -1,6 +1,42 @@
 {
-  "generated_at": "2026-12-27T21:32:55Z",
+  "generated_at": "2026-12-28T00:54:19Z",
   "releases": [
+    {
+      "version": "1.59.18",
+      "date": "2026-12-27",
+      "summary": "Films wait for you on a phone, artwork is back in Lights Up, and visitors are told apart behind any proxy.",
+      "highlights": [
+        "**\"Ask the curator\" on a phone holds a starting film** until you close it.",
+        "**The artwork shows again in Lights Up.**",
+        "**\"Sign in again\"** instead of \"Back in a moment\" when a sign-in page in front of Projectionist has expired.",
+        "**Sign-in limits work behind any proxy**, and Admin tells you when one isn't set up."
+      ],
+      "sections": [
+        {
+          "title": "Security",
+          "bullets": [
+            "**An install without a household login can no longer be opened through a proxy.** A request passed on by Caddy, nginx or a tunnel that Projectionist doesn't know is refused. Opening it directly at home works as before. If you use Projectionist without a login behind a proxy on your home network, name the proxy or turn on household login.",
+            "**Visitors behind any proxy are told apart, not only behind Cloudflare.** Sign-in limits, sign-in notices and the home-only rule for connected tools now use the real visitor behind Caddy, nginx or Traefik, and invented headers are ignored. Name the proxy under Admin → Household → Playback."
+          ]
+        },
+        {
+          "title": "Added",
+          "bullets": [
+            "**Admin tells you when visitors arrive through a proxy that isn't set up**, with the address filled in for you.",
+            "**First-run setup remembers the proxy it was opened through.**"
+          ]
+        },
+        {
+          "title": "Fixed",
+          "bullets": [
+            "**A film no longer starts underneath \"Ask the curator\" on a phone.** If you opened the panel while the film was still starting, it began playing behind it. It now waits, pre-roll included, and starts when you close the panel.",
+            "**The artwork shows again in Lights Up.** On Explore's main pick and on title pages, a pale wash covered nearly the whole picture. It now sits only behind the words, which stay easy to read.",
+            "**A film played from a curator's suggestion counts as one again.** The link between the two was lost, and with Native Play on, plays were not counted at all in the owner's household numbers.",
+            "**An expired sign-in in front of Projectionist is no longer mistaken for an outage.** If your household uses a sign-in page such as Cloudflare Access and it expired, the app said \"Back in a moment\" and kept trying forever. It now says \"Sign in again\", with a button that refreshes into the sign-in page and brings you back to where you were. Signing in from another tab clears it too."
+          ]
+        }
+      ]
+    },
     {
       "version": "1.59.17",
       "date": "2026-12-27",
