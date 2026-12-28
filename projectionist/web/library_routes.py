@@ -909,9 +909,9 @@ def set_library_items_watched_bulk_endpoint(
 
 def _refuse_over_youth_limit(rating_key: str, user: Any) -> None:
     """A title above a youth member's limit does not exist for them (SEC-044)."""
-    from projectionist.library.playback import hidden_from_youth
+    from projectionist.library.playback import hidden_from_youth, youth_gate_active
 
-    if hidden_from_youth(user, _settings(), _db(), rating_key):
+    if youth_gate_active(user) and hidden_from_youth(user, _settings(), _db(), rating_key):
         raise HTTPException(status_code=404, detail="Title not found")
 
 
