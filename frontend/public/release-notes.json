@@ -1,6 +1,44 @@
 {
-  "generated_at": "2026-12-28T00:54:19Z",
+  "generated_at": "2026-12-28T04:16:01Z",
   "releases": [
+    {
+      "version": "1.59.19",
+      "date": "2026-12-27",
+      "summary": "Films that can't start say so at once, and sign-in, links and youth limits are tighter.",
+      "highlights": [
+        "**No more long wait on \"Starting\"** when Plex gives up on a film: Projectionist tries once more, then tells you, with a \"Try again\" that works.",
+        "**Nobody can lock you out** by typing your name with wrong passwords.",
+        "**Film links rest after six quiet hours.** A paused film still picks up where it was.",
+        "**Youth limits cover subtitles and media details too.**",
+        "**Unraid shows the current icon.**"
+      ],
+      "sections": [
+        {
+          "title": "Security",
+          "bullets": [
+            "**A stranger can no longer lock you out by typing your name.** Wrong passwords now lock the username only for the address they came from. If guesses arrive from many addresses, the account locks for visitors from outside, but not at home or where you used your password recently.",
+            "**Film links stop working after six quiet hours.** A paused film still picks up where it was when you come back to it.",
+            "**Youth limits cover subtitle files and media details too**, not only pages and playback.",
+            "**Sign-in starts, device codes and access requests have a limit for everyone outside together**, so many addresses can't flood the household.",
+            "**Lobby posters and sign-in pictures follow stricter rules** about where they may be fetched from.",
+            "**A browser request that hides which site it came from is refused** when it would change something."
+          ]
+        },
+        {
+          "title": "Changed",
+          "bullets": [
+            "**Unraid shows the current Projectionist icon**, in Community Applications and for existing installs."
+          ]
+        },
+        {
+          "title": "Fixed",
+          "bullets": [
+            "**A film that can't start says so right away.** When Plex gave up on converting a film as it started, the player stayed on \"Starting\" for most of a minute. Projectionist now tries once more by itself, and if that fails too, it tells you at once.",
+            "**\"Try again\" works on that message.** The button could not be clicked, and the waiting screen could cover it. It now opens the film at the same place."
+          ]
+        }
+      ]
+    },
     {
       "version": "1.59.18",
       "date": "2026-12-27",
