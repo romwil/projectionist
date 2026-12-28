@@ -294,6 +294,17 @@ test.describe("Ask the curator side panel", () => {
     await expect(card.getByRole("button", { name: "On watchlist" })).toBeVisible();
     expect(watchlistPosts.length).toBe(1);
 
+    // Play names the pick it came from.
+    const starts: Array<Record<string, unknown>> = [];
+    await page.route("**/api/library/playback/start", async (route) => {
+      starts.push(route.request().postDataJSON());
+      await route.fulfill({ status: 409, json: { detail: "Not in this test." } });
+    });
+    await card.getByRole("button", { name: /^Play/ }).click();
+    await expect.poll(() => starts[0]?.rec).toBe("chat:asst-1");
+    await page.goBack();
+    await page.getByTestId("topbar-ask-link").click();
+
     // Open full chat link closes panel and lands on /chat.
     await page.getByTestId("curator-panel-open-full").click();
     await expect(page).toHaveURL(/\/chat/);

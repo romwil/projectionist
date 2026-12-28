@@ -265,6 +265,8 @@ class PlaybackSessionPayload(BaseModel):
     # Native Play: which client opened the session (web, appletv, iphone, ipad, mac).
     # Read only while features.native_play is on.
     client: str = ""
+    # ``chat:<assistant message id>`` or ``share:<recommendation id>``; verified server-side.
+    rec: Optional[str] = Field(default=None, max_length=160)
 
 
 class PlaybackProgressBody(BaseModel):
@@ -299,6 +301,7 @@ def _profile_from_body(raw: Any):
 @router.post("/api/playback/sessions")
 def open_playback_session(
     payload: PlaybackSessionPayload,
+    background: BackgroundTasks,
     user=Depends(get_current_user_dep),
 ) -> dict[str, Any]:
     """Open an engine session. Remux, direct, and audio-only plans get a token URL.
@@ -321,7 +324,20 @@ def open_playback_session(
 
     if native_play_on(_settings()):
         # Native Play: one session for every client; engine_opt_in no longer decides.
-        return get_service().open(payload, user)
+        opened = get_service().open(payload, user)
+        if payload.offset_ms is None:  # a chosen join point (Live) is not a play someone picked
+            from projectionist.telemetry.attribution import record_play
+
+            # After the answer: a start never waits for the database.
+            background.add_task(
+                record_play,
+                _db,
+                _settings,
+                rating_key=key,
+                rec=payload.rec,
+                user_id=str(getattr(user, "id", "") or "") or None,
+            )
+        return opened
     if not payload.engine_opt_in:
         return declined_engine_session(key)
     household_on = bool(

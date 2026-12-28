@@ -127,6 +127,8 @@ export type TheaterPlayerProps = {
   bufferingEnabled?: boolean;
   /** Load the playlist without starting playback. The preroll is still on screen. */
   deferPlay?: boolean;
+  /** When `deferPlay` ends: true if something else starts the film, once its saved place is there. */
+  startsLater?: () => boolean;
   /**
    * Live bumper/filler files use progressive (mp4) attach. Default HLS.
    * Empty `src` skips attach (preroll, resume gate, weather boards).
@@ -231,6 +233,7 @@ export default function TheaterPlayer({
   /** Library Play only: delayed buffering OSD. Live has its own chips. */
   bufferingEnabled = false,
   deferPlay = false,
+  startsLater,
   /**
    * Live bumper/filler files use progressive (mp4) attach. Default HLS.
    * Empty `src` skips attach (preroll, resume gate, weather boards).
@@ -281,6 +284,7 @@ export default function TheaterPlayer({
   const holdToDoubleSpeedRef = useRef(holdToDoubleSpeed);
   const bufferingEnabledRef = useRef(bufferingEnabled);
   const deferPlayRef = useRef(deferPlay);
+  const startsLaterRef = useRef(startsLater);
   const wasDeferredRef = useRef(false);
   const startPositionRef = useRef(startPositionSec);
   const playMediaRef = useRef(playMedia);
@@ -310,6 +314,7 @@ export default function TheaterPlayer({
     holdToDoubleSpeedRef.current = holdToDoubleSpeed;
     bufferingEnabledRef.current = bufferingEnabled;
     deferPlayRef.current = deferPlay;
+    startsLaterRef.current = startsLater;
     startPositionRef.current = startPositionSec;
     playMediaRef.current = playMedia;
     onHlsErrorRef.current = onHlsError;
@@ -471,6 +476,7 @@ export default function TheaterPlayer({
     if (!video) return undefined;
     const wasDeferred = wasDeferredRef.current;
     wasDeferredRef.current = false;
+    if (wasDeferred && startsLaterRef.current?.()) return undefined;
     video.play?.().catch((err: any) => {
       // The stream is already attached, so nothing else reports a blocked start. Offer Play.
       if (wasDeferred && err?.name === "NotAllowedError") onStatusRef.current?.("paused");

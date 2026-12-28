@@ -13,6 +13,8 @@ export type PrerollStageProps = {
   src?: string;
   onDone?: (...args: any[]) => void;
   testId?: string;
+  /** Where this bumper got to. Kept by the player, so one that was covered goes on from there. */
+  placeRef?: { current: number };
 };
 
 /**
@@ -26,6 +28,7 @@ export default function PrerollStage({
   src = "",
   onDone,
   testId = "preroll-stage",
+  placeRef,
 }: PrerollStageProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [status, setStatus] = useState("loading");
@@ -159,6 +162,11 @@ export default function PrerollStage({
 
     video.addEventListener("loadeddata", onReady, { once: true });
     video.addEventListener("canplay", onReady, { once: true });
+    const place = placeRef?.current || 0;
+    const goOn = () => {
+      if (place > 0) video.currentTime = place;
+    };
+    video.addEventListener("loadedmetadata", goOn, { once: true });
     video.src = src;
     video.load();
     const attachTimer = window.setTimeout(() => {
@@ -168,12 +176,13 @@ export default function PrerollStage({
 
     return () => {
       cancelled = true;
+      video.removeEventListener("loadedmetadata", goOn);
       window.clearTimeout(attachTimer);
       if (watchTimer != null) window.clearTimeout(watchTimer);
       video.removeAttribute("src");
       video.load();
     };
-  }, [src]);
+  }, [placeRef, src]);
 
   return (
     <div
@@ -193,6 +202,7 @@ export default function PrerollStage({
         onTimeUpdate={() => {
           const video = videoRef.current;
           if (!video || video.currentTime < 0.2) return;
+          if (placeRef) placeRef.current = video.currentTime;
           if (status !== "playing") markPlaying();
         }}
         onEnded={() => onDoneRef.current?.()}

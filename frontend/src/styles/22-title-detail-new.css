@@ -82,22 +82,33 @@
     );
 }
 
-/* Lights Up: keep a strong parchment wash so dark ink hits >= 4.5:1 over bright/dark art */
+/* Lights Up: the paper follows the words (.td-hero-copy::before, dark ink >= 4.5:1 even on black art);
+   above them the picture is clear. Here it only runs out into the page below. */
 :root[data-theme="lights-up"] .td-hero-veil {
-  background:
-    linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--bg) 96%, transparent) 0%,
-      color-mix(in srgb, var(--bg) 84%, transparent) 52%,
-      color-mix(in srgb, var(--bg) 42%, transparent) 100%
-    ),
-    linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--bg) 52%, transparent) 0%,
-      color-mix(in srgb, var(--bg) 36%, transparent) 30%,
-      color-mix(in srgb, var(--bg) 92%, transparent) 72%,
-      var(--bg) 100%
-    );
+  background: linear-gradient(180deg, transparent 62%, var(--bg) 100%);
+}
+
+:root[data-theme="lights-up"] .td-hero-inner {
+  isolation: isolate;
+}
+
+:root[data-theme="lights-up"] .td-hero-copy {
+  position: relative;
+}
+
+:root[data-theme="lights-up"] .td-hero-copy::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  /* Out to the edges of the hero: the poster column on the left, the page inset elsewhere. */
+  inset: -88px calc(-1 * var(--space-7)) calc(-1 * var(--space-7)) -320px;
+  background: linear-gradient(
+    180deg,
+    transparent 0,
+    color-mix(in srgb, var(--bg) 40%, transparent) 44px,
+    color-mix(in srgb, var(--bg) 90%, transparent) 84px,
+    var(--bg) 100%
+  );
 }
 
 .td-hero-topbar {
@@ -1367,6 +1378,11 @@
   .td-hero-topbar {
     top: 14px;
     padding: 0 16px;
+  }
+
+  /* The words are below the picture here. */
+  :root[data-theme="lights-up"] .td-hero-copy::before {
+    content: none;
   }
 
   .td-hero-inner {

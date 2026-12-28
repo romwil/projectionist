@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { expectHeroArtwork, plainPng } from "./fixtures/hero-artwork";
 
 const FULL_MOVIE = {
   media_type: "movie",
@@ -747,4 +748,24 @@ test.describe("Title detail", () => {
       );
     }
   });
+
+  for (const size of [
+    { width: 1440, height: 900 },
+    { width: 1024, height: 1100 },
+    { width: 390, height: 844 },
+  ]) {
+    test(`Lights Up shows the artwork above readable words at ${size.width} px`, async ({ page }) => {
+      await page.setViewportSize(size);
+      const payload = {
+        ...FULL_MOVIE,
+        title: "The Long and Winding Harbor Watch of the Northern Shoals and Everyone Who Sailed There",
+        backdrop_url: "/hero-black.png",
+      };
+      await stubTitleApis(page, { detailPayload: payload, theme: "light" });
+      await page.route("**/hero-black.png", (route) => route.fulfill({ contentType: "image/png", body: plainPng(0) }));
+      await page.goto("/title/movie/90101");
+      await page.evaluate(() => (document.documentElement.dataset.theme = "lights-up"));
+      await expectHeroArtwork(page, "[data-testid=td-hero]", { x: 0.7, y: size.width < 700 ? 0.2 : 0.12 });
+    });
+  }
 });

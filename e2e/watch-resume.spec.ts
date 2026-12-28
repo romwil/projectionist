@@ -50,6 +50,17 @@ async function openWith(page: Page, { place = true } = {}) {
 const gate = (page: Page) => page.getByTestId("library-resume-gate");
 
 test.describe("Watch → Resume", () => {
+  test("a play from a curator's pick says which pick, and a reload still does", async ({ page }) => {
+    const { starts } = await openWith(page);
+    await page.goto("/watch/plex-949?resume=1&rec=chat%3Amessage-1");
+    await expect.poll(() => starts.length).toBe(1);
+    expect(starts[0].rec).toBe("chat:message-1");
+    await expect(page).toHaveURL(/\/watch\/plex-949$/);
+    await page.reload();
+    await expect.poll(() => starts.length).toBe(2);
+    expect(starts[1].rec).toBe("chat:message-1");
+  });
+
   test("Resume on the title page plays on, with no question", async ({ page }) => {
     const { starts } = await openWith(page);
     await page.goto("/title/movie/949");

@@ -141,25 +141,25 @@
     );
 }
 
+/* Lights Up: paper behind the words (.ex-hero-body, dark ink >= 4.5:1 even on black art), the picture beside them. */
+.ex-hero {
+  --ex-hero-words: 46%;
+}
+
 :root[data-theme="lights-up"] .ex-hero-veil {
-  background:
-    linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--bg) 97%, transparent) 0%,
-      color-mix(in srgb, var(--bg) 88%, transparent) 54%,
-      color-mix(in srgb, var(--bg) 42%, transparent) 100%
-    ),
-    linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--bg) 35%, transparent) 0%,
-      color-mix(in srgb, var(--bg) 85%, transparent) 78%,
-      var(--bg) 100%
-    );
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--bg) 94%, transparent) 0%,
+    color-mix(in srgb, var(--bg) 90%, transparent) var(--ex-hero-words),
+    color-mix(in srgb, var(--bg) 46%, transparent) calc(var(--ex-hero-words) + 12%),
+    color-mix(in srgb, var(--bg) 12%, transparent) calc(var(--ex-hero-words) + 24%),
+    transparent calc(var(--ex-hero-words) + 34%)
+  );
 }
 
 .ex-hero-body {
   width: 100%;
-  max-width: 46%;
+  max-width: var(--ex-hero-words);
   padding: var(--space-7);
   display: flex;
   flex-direction: column;
@@ -1015,8 +1015,8 @@
     padding: 20px 24px 72px;
   }
 
-  .ex-hero-body {
-    max-width: 64%;
+  .ex-hero {
+    --ex-hero-words: 64%;
   }
 
   .ex-live-grid {
@@ -1036,6 +1036,28 @@
   .ex-hero-body {
     max-width: none;
     padding: 20px;
+  }
+
+  /* The words run the full width along the bottom: the paper follows them, the picture is above. */
+  :root[data-theme="lights-up"] .ex-hero-veil {
+    background: none;
+  }
+
+  :root[data-theme="lights-up"] .ex-hero-body {
+    position: relative;
+  }
+
+  :root[data-theme="lights-up"] .ex-hero-body::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -56px 0 0;
+    background: linear-gradient(
+      180deg,
+      transparent 0,
+      color-mix(in srgb, var(--bg) 90%, transparent) 72px,
+      var(--bg) 100%
+    );
   }
 
   .ex-hero-title {

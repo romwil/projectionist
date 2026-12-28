@@ -44,8 +44,14 @@ export function libraryWatchTo(
       : `${fromLocation?.pathname || ""}${fromLocation?.search || ""}` || "/";
   // Play means: go on where I was. It is in the address because a <Link> drops ``to.state``;
   // the player takes it out again. Only a bare address asks.
-  const search = startOver ? "?start_over=1" : "?resume=1";
-  return { pathname, search, state: rec ? { from, rec: String(rec) } : { from } };
+  const search = `${startOver ? "?start_over=1" : "?resume=1"}${rec ? `&rec=${encodeURIComponent(String(rec))}` : ""}`;
+  return { pathname, search, state: { from } };
+}
+
+/** The pick this play came from: in the address on arrival, in the state once the player tidied it. */
+export function watchRec(location: JsParam = null): string {
+  const asked = new URLSearchParams(String(location?.search || "")).get("rec");
+  return asked || (typeof location?.state?.rec === "string" ? location.state.rec : "");
 }
 
 /** What the person who opened the player asked for; "ask" when the address alone doesn't say. */
@@ -349,6 +355,9 @@ export function theaterHlsConfig({
     ...(startPositionSec != null && Number.isFinite(start) && start >= 0
       ? { startPosition: start }
       : {}),
+    // hls.js's ad breaks, which we don't use, also press play by themselves when a
+    // stream attaches: over a pre-roll, or behind the curator. The player starts the film.
+    enableInterstitialPlayback: false,
     enableWorker: false,
     lowLatencyMode: false,
     backBufferLength: 30,

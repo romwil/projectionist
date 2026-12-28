@@ -391,6 +391,106 @@ test.describe("Watch — Ask the curator panel", () => {
     await expect(panel).toHaveCount(0);
   });
 
+  test("on a phone, a film still starting waits behind the panel and starts when it closes", async ({ page }) => {
+    await stubWatch(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => {
+      const calls: string[] = [];
+      (window as unknown as { __calls: string[] }).__calls = calls;
+      HTMLMediaElement.prototype.play = function () {
+        calls.push("play");
+        return Promise.resolve();
+      };
+    });
+    let arrive = () => {};
+    const slow = new Promise<void>((resolve) => (arrive = resolve));
+    await page.route("**/sess-watch-curator/index.m3u8*", async (route) => {
+      await slow;
+      await route.fallback();
+    });
+    const calls = () => page.evaluate(() => (window as unknown as { __calls: string[] }).__calls.length);
+
+    await page.goto("/watch/rk-watch");
+    await expect(page.getByTestId("library-player-video")).toHaveAttribute("src", /.+/);
+    await page.getByTestId("pl-ask-curator").click();
+    await expect(page.getByTestId("pl-curator-panel")).toBeVisible();
+    const before = await calls();
+
+    const playlist = page.waitForResponse((response) => response.url().includes("index.m3u8"));
+    arrive();
+    await playlist;
+    await page.waitForTimeout(500);
+    expect(await calls(), "the film started behind the panel").toBe(before);
+
+    await page.getByTestId("pl-curator-close").click();
+    await expect.poll(calls).toBeGreaterThan(before);
+  });
+
+  test("a film held behind the panel starts when the panel no longer covers it", async ({ page }) => {
+    await stubWatch(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.route("**/sess-watch-curator/index.m3u8*", () => {});
+    await page.goto("/watch/rk-watch");
+    const film = page.getByTestId("library-player-video");
+    await expect(film).toHaveAttribute("src", /.+/);
+    await page.getByTestId("pl-ask-curator").click();
+    await expect(page.getByTestId("pl-curator-panel")).toHaveClass(/pl-curator-panel--sheet/);
+    await expect(film).not.toHaveAttribute("autoplay", /.*/);
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(page.getByTestId("pl-curator-panel")).toBeVisible();
+    await expect(film).toHaveAttribute("autoplay", /.*/);
+  });
+
+  test("on a phone, a pre-roll that arrives behind the panel waits for it to close", async ({ page }) => {
+    await stubWatch(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    let answer = () => {};
+    const slow = new Promise<void>((resolve) => (answer = resolve));
+    await page.route("**/api/preroll/next**", async (route) => {
+      await slow;
+      await route.fulfill({ json: { id: "bumper-1", url: "/api/preroll/bumper-1/file", title: "Bumper" } });
+    });
+    await page.goto("/watch/rk-watch");
+    await expect(page.getByTestId("library-player-video")).toHaveAttribute("src", /.+/);
+    await page.getByTestId("pl-ask-curator").click();
+    await expect(page.getByTestId("pl-curator-panel")).toBeVisible();
+    const answered = page.waitForResponse((response) => response.url().includes("/preroll/next"));
+    answer();
+    await answered;
+    await page.waitForTimeout(300);
+    await expect(page.locator("video.preroll-stage-video")).toHaveCount(0);
+    await page.getByTestId("pl-curator-close").click();
+    await expect(page.locator("video.preroll-stage-video")).toBeVisible();
+  });
+
+  test("on a phone, a pre-roll covered by the panel goes on where it was", async ({ page }) => {
+    await stubWatch(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.route("**/bumper-b1.mp4", () => {});
+    await page.route("**/api/preroll/next**", (route) =>
+      route.fulfill({ json: { id: "bumper-1", url: "/bumper-b1.mp4", title: "[Bumper]" } }),
+    );
+    await page.goto("/watch/rk-watch");
+    const bumper = page.locator("video.preroll-stage-video");
+    await expect(bumper).toBeVisible();
+    await bumper.evaluate((video) => {
+      Object.defineProperty(video, "currentTime", { configurable: true, get: () => 4 });
+      video.dispatchEvent(new Event("timeupdate"));
+    });
+    await page.getByTestId("pl-ask-curator").click();
+    await expect(page.getByTestId("pl-curator-panel")).toBeVisible();
+    await expect(bumper).toHaveCount(0);
+    await page.getByTestId("pl-curator-close").click();
+    await expect(bumper).toBeVisible();
+    expect(
+      await bumper.evaluate((video: HTMLVideoElement) => {
+        video.dispatchEvent(new Event("loadedmetadata"));
+        return video.currentTime;
+      }),
+    ).toBe(4);
+  });
+
   test("mobile (390×844): renders bottom sheet, pauses playback on open, resumes on close, confirms before leaving on title links", async ({
     page,
   }) => {

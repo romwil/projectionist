@@ -20,6 +20,8 @@ export type SessionTransport = {
 
 export type OpenSessionOptions = {
   startOver?: boolean;
+  /** The pick this play came from; the server checks it. */
+  rec?: string;
   preroll?: boolean;
   profile?: unknown;
   offsetMs?: number | null;
@@ -71,6 +73,7 @@ export async function openSession(
     start_over: Boolean(options.startOver),
     preroll: Boolean(options.preroll),
   };
+  if (options.rec) body.rec = options.rec;
   if (options.profile) body.profile = options.profile;
   if (options.offsetMs != null && Number.isFinite(Number(options.offsetMs))) {
     body.offset_ms = Math.max(0, Math.floor(Number(options.offsetMs)));
