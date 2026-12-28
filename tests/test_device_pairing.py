@@ -214,6 +214,10 @@ class DevicePairingTests(unittest.TestCase):
         from projectionist.web.jobs import get_job_manager
 
         def listed() -> set[str]:
+            devices = self.client.get("/api/devices").json()["devices"]
+            return {row["id"] for row in devices if row["kind"] == "tv"}
+
+        def stored() -> set[str]:
             with get_job_manager().db.connect() as conn:
                 return {str(row["id"]) for row in conn.execute("SELECT id FROM paired_devices")}
 
@@ -239,14 +243,24 @@ class DevicePairingTests(unittest.TestCase):
             self._issue()
             self.assertEqual(listed(), {kept, late, never})
         with patch(clock, return_value=base + 5 * 60 + 1):
+            # Off the list at once, before any other TV does anything.
+            self.assertEqual(listed(), {kept})
             poll = self.client.get(f"/api/devices/pair/pending/{came_late}")
             self.assertEqual(poll.status_code, 410, poll.text)
-        self.assertEqual(listed(), {kept})
+        self.assertEqual(stored(), {kept})
+        # Another TV asking for a code, or refreshing its own, clears the row too.
         with patch(clock, return_value=base + 10 * 60):
             approve(collect=False)
         with patch(clock, return_value=base + 20 * 60):
-            self._issue()
-        self.assertEqual(listed(), {kept})
+            waiting = self._issue()["pending_id"]
+            self.assertEqual(stored(), {kept})
+            approve(collect=False)
+        with patch(clock, return_value=base + 30 * 60):
+            rotated = self.client.post(
+                "/api/devices/pair/rotate", json={"pending_id": waiting}
+            )
+            self.assertEqual(rotated.status_code, 200, rotated.text)
+        self.assertEqual(stored(), {kept})
 
     def test_rotate_kills_the_previous_code(self) -> None:
         self._plex_login(1, "Owner")
