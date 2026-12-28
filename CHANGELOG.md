@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [1.59.18] — 2026-12-27
+
+Films wait for you on a phone, artwork is back in Lights Up, and visitors are told apart behind any proxy.
+
+### Highlights
+
+- **"Ask the curator" on a phone holds a starting film** until you close it.
+- **The artwork shows again in Lights Up.**
+- **"Sign in again"** instead of "Back in a moment" when a sign-in page in front of Projectionist has expired.
+- **Sign-in limits work behind any proxy**, and Admin tells you when one isn't set up.
+
 ### Security
 
 - **An install without a household login can no longer be opened through a proxy.** A request passed on by Caddy, nginx or a tunnel that Projectionist doesn't know is refused. Opening it directly at home works as before. If you use Projectionist without a login behind a proxy on your home network, name the proxy or turn on household login.
