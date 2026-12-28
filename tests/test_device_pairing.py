@@ -210,6 +210,44 @@ class DevicePairingTests(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertNotIn(fresh["pending_id"], {str(v) for v in rows[0].values()})
 
+    def test_a_tv_that_never_collected_leaves_the_device_list(self) -> None:
+        from projectionist.web.jobs import get_job_manager
+
+        def listed() -> set[str]:
+            with get_job_manager().db.connect() as conn:
+                return {str(row["id"]) for row in conn.execute("SELECT id FROM paired_devices")}
+
+        self._plex_login(1, "Owner")
+        base = 1_800_000_000
+        clock = "projectionist.devices.pairing._now"
+
+        def approve(*, collect: bool) -> tuple[str, str]:
+            issued = self._issue()
+            claimed = self.client.post("/api/devices/pair/claim", json={"code": issued["code"]})
+            if collect:
+                poll = self.client.get(f"/api/devices/pair/pending/{issued['pending_id']}")
+                self.assertEqual(poll.status_code, 200, poll.text)
+            return issued["pending_id"], claimed.json()["device_id"]
+
+        with patch(clock, return_value=base):
+            _, kept = approve(collect=True)
+            came_late, late = approve(collect=False)
+            _, never = approve(collect=False)
+            self.assertEqual(listed(), {kept, late, never})
+        # A new code while the others may still come changes nothing.
+        with patch(clock, return_value=base + 60):
+            self._issue()
+            self.assertEqual(listed(), {kept, late, never})
+        with patch(clock, return_value=base + 5 * 60 + 1):
+            poll = self.client.get(f"/api/devices/pair/pending/{came_late}")
+            self.assertEqual(poll.status_code, 410, poll.text)
+        self.assertEqual(listed(), {kept})
+        with patch(clock, return_value=base + 10 * 60):
+            approve(collect=False)
+        with patch(clock, return_value=base + 20 * 60):
+            self._issue()
+        self.assertEqual(listed(), {kept})
+
     def test_rotate_kills_the_previous_code(self) -> None:
         self._plex_login(1, "Owner")
         issued = self._issue()

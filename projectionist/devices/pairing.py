@@ -185,7 +185,20 @@ def _new_code(conn: Any, length: int = CODE_LENGTH) -> str:
     raise DevicePairError("Could not make a sign-in code. Try again.", status_code=503)
 
 
+def _drop_uncollected_devices(conn: Any, now: float) -> None:
+    """Take a TV off the list when it was approved but never came for its sign-in."""
+    missed = """
+        SELECT device_id FROM device_pair_pending
+        WHERE purpose = 'tv' AND device_id IS NOT NULL
+          AND consumed_at IS NULL AND claimed_at < ?
+    """
+    cutoff = (now - PAIR_CODE_TTL_SECONDS,)
+    conn.execute(f"DELETE FROM device_throw_intents WHERE device_id IN ({missed})", cutoff)
+    conn.execute(f"DELETE FROM paired_devices WHERE id IN ({missed})", cutoff)
+
+
 def _purge_stale_pending(conn: Any, now: float) -> None:
+    _drop_uncollected_devices(conn, now)
     cutoff = now - 3600
     conn.execute(
         """
@@ -302,6 +315,7 @@ def poll_pending(db: Any, pending_id: str) -> Dict[str, Any]:
                 }
             # The TV asks every two seconds. One that comes back later starts again.
             if now > float(row["claimed_at"]) + PAIR_CODE_TTL_SECONDS:
+                _drop_uncollected_devices(conn, now)
                 return _issue_again()
             credential = _device_credential(row_id, str(row["device_id"]))
             if not hmac.compare_digest(hash_secret(credential), str(row["credential_hash"] or "")):
