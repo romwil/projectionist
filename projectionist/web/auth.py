@@ -44,7 +44,7 @@ from projectionist.connectors.plex_account import (
 from projectionist.connectors.seerr import SeerrClient
 from projectionist.config_store import seerr_configuration_error
 from projectionist.library.db import BOOTSTRAP_OWNER_ID, Database
-from projectionist.web.rate_limit import enforce_rate_limit
+from projectionist.web.rate_limit import enforce_household_limit, enforce_rate_limit
 from projectionist.web.session_tokens import (
     DEFAULT_TTL_SECONDS,
     SESSION_COOKIE_NAME,
@@ -995,6 +995,7 @@ def start_plex_pin_login(
 ) -> dict[str, object]:
     """Create a plex.tv PIN and auth URL for Overseerr-style sign-in."""
     enforce_rate_limit(request, bucket="auth_plex_pin_start", limit=10, window_seconds=60)
+    enforce_household_limit(request, bucket="auth_plex_pin_start", limit=60, window_seconds=60)
     _ensure_plex_login_enabled()
     try:
         pin = create_plex_pin(get_or_create_client_id(_data_dir()))
@@ -1565,14 +1566,14 @@ def register_local_user(
     return row_to_current_user_from_dict(user_row)
 
 
-def _note_login_failure(db: Database, *, key: str, username: str) -> None:
+def _note_login_failure(db: Database, *, username: str, address: str) -> None:
     """Count a failed local sign-in. A new lock is written for the owner."""
     import logging
 
     from projectionist import security_audit as sa
     from projectionist.web.account_throttle import account_throttle
 
-    started = account_throttle.record_failure(key)
+    started = account_throttle.sign_in_failed(username, address=address)
     if started is None:
         return
     subject = " ".join(str(username or "").split())[:64]
@@ -1632,8 +1633,9 @@ def authenticate_local_user(
     from projectionist.web.account_throttle import (
         GENERIC_LOGIN_DETAIL,
         account_throttle,
-        login_key,
     )
+    from projectionist.web.rate_limit import limit_key
+    from projectionist.web.visitor import identify
     from projectionist.web.totp import (
         SIGN_IN_CODE_INVALID,
         SignInCodeEnrollment,
@@ -1645,8 +1647,9 @@ def authenticate_local_user(
         totp_matches,
     )
 
-    key = login_key(username)
-    if account_throttle.locked(key):
+    visitor = identify(request)
+    address = limit_key(visitor.address)
+    if account_throttle.sign_in_locked(username, address=address, outside=visitor.outside):
         _verify_password(password, _DUMMY_PASSWORD_HASH)
         raise HTTPException(status_code=401, detail=GENERIC_LOGIN_DETAIL)
 
@@ -1659,13 +1662,13 @@ def authenticate_local_user(
         row is None or _user_is_disabled(row) or not stored_hash or "$" not in stored_hash
     )
     if dummy_or_missing or not _verify_password(password, stored_hash):
-        _note_login_failure(db, key=key, username=username)
+        _note_login_failure(db, username=username, address=address)
         if dummy_or_missing:
             _verify_password(password, _DUMMY_PASSWORD_HASH)
         raise HTTPException(status_code=401, detail=GENERIC_LOGIN_DETAIL)
 
     if row is None or not _local_password_needs_code(row):
-        account_throttle.record_success(key)
+        account_throttle.sign_in_worked(username, address=address)
         return row_to_current_user(row)
 
     user_id = str(row["id"])
@@ -1679,7 +1682,7 @@ def authenticate_local_user(
     if not confirmed:
         if pending and submitted and not reset_sign_in_code and totp_matches(pending, submitted):
             db.confirm_user_totp(user_id)
-            account_throttle.record_success(key)
+            account_throttle.sign_in_worked(username, address=address)
             return row_to_current_user(row)
         codes: List[str] = []
         if reset_sign_in_code or not pending:
@@ -1699,14 +1702,14 @@ def authenticate_local_user(
     if not submitted:
         raise SignInCodeRequired()
     if totp_matches(active_secret, submitted):
-        account_throttle.record_success(key)
+        account_throttle.sign_in_worked(username, address=address)
         return row_to_current_user(row)
     remaining = take_recovery_code(recovery, submitted)
     if remaining is not None:
         db.set_user_recovery_hashes(user_id, remaining)
-        account_throttle.record_success(key)
+        account_throttle.sign_in_worked(username, address=address)
         return row_to_current_user(row)
-    _note_login_failure(db, key=key, username=username)
+    _note_login_failure(db, username=username, address=address)
     raise HTTPException(status_code=401, detail=SIGN_IN_CODE_INVALID)
 
 
@@ -1847,6 +1850,7 @@ def start_oidc_authorize(
 ) -> dict[str, str]:
     """Build the OIDC authorization redirect URL with a CSRF state parameter."""
     enforce_rate_limit(request, bucket="auth_oidc_start", limit=10, window_seconds=60)
+    enforce_household_limit(request, bucket="auth_oidc_start", limit=60, window_seconds=60)
     settings = _ensure_oidc_enabled()
 
     discovery_url = _oidc_discovery_url(settings.auth.oidc_issuer_url)

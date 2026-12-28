@@ -295,6 +295,23 @@ class SwitchOnTests(_Base):
         stats = self.client.get(f"/api/playback/sessions/{body['session_id']}/stats")
         self.assertEqual(stats.status_code, 200, stats.text)
 
+    def test_a_film_link_rests_after_six_quiet_hours_until_its_player_reports_in(self) -> None:
+        service = self.install_service()
+        opened = self.open_native()
+        body = opened.json()
+        self.made[-1].produce(4.0, 2)
+        self.client.get(f"/api/playback/sessions/{body['session_id']}")
+        start = time.time()
+        service.runtime.clock = lambda: start + 6 * 3600 - 60
+        self.assertEqual(self.client.get(body["master_url"]).status_code, 200)
+        service.runtime.clock = lambda: start + 14 * 3600
+        media_url = body["master_url"].replace("master.m3u8", f"e{body['version']}/media.m3u8")
+        for url in (body["master_url"], media_url, body["master_url"]):
+            self.assertEqual(self.client.get(url).status_code, 404, url)
+        ping = self.client.post(f"/api/playback/sessions/{body['session_id']}/ping")
+        self.assertEqual(ping.status_code, 200, ping.text)
+        self.assertEqual(self.client.get(body["master_url"]).status_code, 200)
+
     def test_a_plex_stream_does_not_claim_the_files_codecs(self) -> None:
         self.install_service()
         with patch("projectionist.engine.captions.caption_fallback_reason", return_value="captions are not ready"):

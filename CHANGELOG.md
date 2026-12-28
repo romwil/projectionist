@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Security
+
+- **A stranger can no longer lock you out by typing your name.** Wrong passwords now lock the username only for the address they came from. If guesses arrive from many addresses, the account locks for visitors from outside, but not at home or where you signed in recently.
+- **Film links stop working after six quiet hours.** A paused film still picks up where it was when you come back to it.
+- **Youth limits cover subtitle files and media details too**, not only pages and playback.
+- **Sign-in starts, device codes and access requests have a limit for everyone outside together**, so many addresses can't flood the household.
+- **Lobby posters and sign-in pictures follow stricter rules** about where they may be fetched from.
+- **A browser request that hides which site it came from is refused** when it would change something.
+
 ## [1.59.18] — 2026-12-27
 
 Films wait for you on a phone, artwork is back in Lights Up, and visitors are told apart behind any proxy.

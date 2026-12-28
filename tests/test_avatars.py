@@ -34,6 +34,90 @@ _PNG = (
 )
 
 
+class RemoteAvatarTests(unittest.TestCase):
+    """SEC-063: a sign-in picture is fetched from the internet, never from the home network."""
+
+    ADDRESSES = {"pictures.example": "8.8.8.8", "inside.example": "10.0.0.8"}
+
+    def _fetch(self, url: str, handler):
+        import httpx
+
+        from projectionist.web import avatars
+
+        asked: list[str] = []
+
+        def answer(request):
+            asked.append(str(request.url))
+            return handler(request)
+
+        real = httpx.Client
+
+        def resolve(host, port, *_rest):
+            return [(2, 1, 6, "", (self.ADDRESSES.get(host, host), port or 443))]
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch("projectionist.connectors.outbound_guard._resolve", side_effect=resolve),
+            patch.object(
+                avatars.httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(answer), **kw)
+            ),
+        ):
+            return avatars.cache_remote_avatar("plex-9", url, root=Path(tmp)), asked
+
+    @staticmethod
+    def _picture(_request):
+        import httpx
+
+        return httpx.Response(200, content=_PNG, headers={"content-type": "image/png"})
+
+    def test_a_public_picture_is_kept(self) -> None:
+        saved, asked = self._fetch("https://pictures.example/a.png", self._picture)
+        self.assertEqual(saved, local_avatar_api_path("plex-9"))
+        self.assertEqual(len(asked), 1)
+
+    def test_an_address_inside_the_house_is_never_asked(self) -> None:
+        for url in ("http://inside.example/a.png", "http://10.0.0.8/a.png", "http://169.254.169.254/a.png"):
+            saved, asked = self._fetch(url, self._picture)
+            self.assertIsNone(saved, url)
+            self.assertEqual(asked, [], url)
+
+    def test_a_redirect_into_the_house_is_not_followed(self) -> None:
+        import httpx
+
+        saved, asked = self._fetch(
+            "https://pictures.example/a.png",
+            lambda _r: httpx.Response(302, headers={"location": "http://inside.example/a.png"}),
+        )
+        self.assertIsNone(saved)
+        self.assertEqual(asked, ["https://pictures.example/a.png"])
+
+    def test_a_public_redirect_is_followed_but_not_forever(self) -> None:
+        import httpx
+
+        def once(request):
+            if request.url.path == "/a.png":
+                return httpx.Response(302, headers={"location": "/b.png"})
+            return self._picture(request)
+
+        saved, asked = self._fetch("https://pictures.example/a.png", once)
+        self.assertIsNotNone(saved)
+        self.assertEqual(asked[-1], "https://pictures.example/b.png")
+        saved, asked = self._fetch(
+            "https://pictures.example/a.png", lambda _r: httpx.Response(302, headers={"location": "/a.png"})
+        )
+        self.assertIsNone(saved)
+        self.assertLessEqual(len(asked), 4)
+
+    def test_an_oversized_picture_is_dropped(self) -> None:
+        import httpx
+
+        saved, _ = self._fetch(
+            "https://pictures.example/a.png",
+            lambda _r: httpx.Response(200, content=b"x" * (2 * 1024 * 1024 + 1), headers={"content-type": "image/png"}),
+        )
+        self.assertIsNone(saved)
+
+
 class AvatarHelpersTests(unittest.TestCase):
     def test_safe_user_id_rejects_path_traversal(self) -> None:
         with self.assertRaises(ValueError):

@@ -1,8 +1,9 @@
 """Reject a cookie-authenticated write that came from another site (SEC-023).
 
 A bearer token is the client's own credential, so those requests are exempt.
-A request that sends neither ``Origin`` nor ``Referer`` is left alone: a
-browser sends one of them on an unsafe method.
+A browser sends ``Origin`` or ``Referer`` on an unsafe method. One that sends
+neither is refused, unless it says itself that the request is same-origin
+(SEC-056). A script that is not a browser cannot be steered by another site.
 """
 
 from __future__ import annotations
@@ -33,6 +34,14 @@ def _origin_of(value: str) -> str:
     return f"{parts.scheme}://{host}{port}"
 
 
+def _browser_hid_its_origin(request: Request) -> bool:
+    """For a write with no usable Origin or Referer: is it a browser's, and not our own page's?"""
+    site = str(request.headers.get("sec-fetch-site") or "").strip().lower()
+    if site:
+        return site not in {"same-origin", "none"}
+    return "mozilla/" in str(request.headers.get("user-agent") or "").lower()
+
+
 def cookie_origin_rejected(request: Request) -> bool:
     """True when this cookie write names a site that is not the household."""
     if request.method.upper() not in _UNSAFE:
@@ -47,7 +56,7 @@ def cookie_origin_rejected(request: Request) -> bool:
         return True
     presented = _origin_of(raw_origin) or _origin_of(request.headers.get("referer") or "")
     if not presented:
-        return False
+        return _browser_hid_its_origin(request)
 
     from projectionist.config_store import load_merged_settings
     from projectionist.web.addresses import (

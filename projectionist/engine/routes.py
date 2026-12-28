@@ -179,11 +179,14 @@ def put_path_mappings(
 
 @router.get("/api/playback/media/{rating_key}")
 def playback_media(rating_key: str, user=Depends(get_current_user_dep)) -> dict[str, Any]:
-    del user
+    from projectionist.library.playback import hidden_from_youth
+
     try:
         key = validate_rating_key(rating_key)
     except PlaybackError as error:
         raise HTTPException(status_code=error.status_code, detail=error.message) from error
+    if hidden_from_youth(user, _settings(), _db(), key):
+        raise HTTPException(status_code=404, detail="Title not found")
     asset = describe_title(_settings(), _db(), _dir(), key)
     return public_media(asset)
 

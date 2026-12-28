@@ -35,7 +35,11 @@ _HEAVY_PREFIXES = (
     "/api/library/sync",
     "/api/admin/live-channels",
     "/api/settings",
+    # Stays open and sends log lines for as long as someone listens.
+    "/api/admin/logs/stream",
 )
+# These end the caller's session, so each role signs in again afterwards.
+_ENDS_SESSION = {"/api/auth/logout", "/api/auth/sign-out-everywhere"}
 _DENIED = {401, 403, 404, 405}
 _PRIVATE = "member-a-private-phrase"
 
@@ -113,6 +117,14 @@ class AuthzMatrixTests(unittest.TestCase):
             role="guest",
             email="guest@example.test",
         )
+        for key, title, rating in (
+            ("matrix-within", "Matrix Within", "G"),
+            ("matrix-over", "Matrix Over", "R"),
+            ("matrix-unrated", "Matrix Over Unrated", ""),
+        ):
+            db.upsert_library_item(
+                {"rating_key": key, "media_type": "movie", "title": title, "content_rating": rating}
+            )
         db.ensure_chat_session("member-a-thread", "default", user_id="matrix-member-a")
         db.save_chat_message(
             "member-a-thread",
@@ -120,13 +132,14 @@ class AuthzMatrixTests(unittest.TestCase):
             "user",
             [{"type": "text", "content": _PRIVATE}],
         )
-        cls.cookies = {
-            "owner": cls._login("matrix-owner"),
-            "member": cls._login("matrix-member-a"),
-            "other-member": cls._login("matrix-member-b"),
-            "youth": cls._login("matrix-youth"),
-            "guest": cls._login("matrix-guest"),
+        cls.usernames = {
+            "owner": "matrix-owner",
+            "member": "matrix-member-a",
+            "other-member": "matrix-member-b",
+            "youth": "matrix-youth",
+            "guest": "matrix-guest",
         }
+        cls.cookies = {role: cls._login(name) for role, name in cls.usernames.items()}
         cls.owned_ids = {
             "session_id": "member-a-thread",
             "thread_id": "member-a-thread",
@@ -182,7 +195,13 @@ class AuthzMatrixTests(unittest.TestCase):
         return self.client.request(method, path, follow_redirects=False, **kwargs)
 
     def test_matrix_covers_routers_and_roles(self) -> None:
-        self.assertGreater(len(self.routes), 80, "route list did not include the routers")
+        listed = {(row["method"], row["path"].replace(":path}", "}")) for row in self.routes}
+        described = {
+            (method.upper(), path)
+            for path, methods in self.client.app.openapi()["paths"].items()
+            for method in methods
+        }
+        self.assertEqual(described - listed, set(), "the route list misses part of the app")
         roles = {"anonymous", "guest", "youth", "member", "other-member", "owner"}
         violations: list[str] = []
         probed = 0
@@ -207,6 +226,8 @@ class AuthzMatrixTests(unittest.TestCase):
                 reason = _violation(role, auth, status, body, path)
                 if reason:
                     violations.append(f"{role} {method} {template} -> {status} ({reason})")
+                if token and template in _ENDS_SESSION:
+                    self.cookies[role] = self._login(self.usernames[role])
         self.assertFalse(
             violations,
             "authz matrix:\n" + "\n".join(violations[:40])
@@ -215,6 +236,49 @@ class AuthzMatrixTests(unittest.TestCase):
         self.assertGreater(probed, 0)
         # Heavy handlers are counted so a future reader can see they were not skipped silently.
         self.assertGreaterEqual(denial_only, 0)
+
+    def test_every_title_address_keeps_the_youth_limit(self) -> None:
+        """A route that names one title by rating key answers a youth member only within
+        their limit (SEC-044). A new one fails here until it does."""
+        # The member's own watch progress, by key. It names no title.
+        own_data = {
+            "/api/watch-tracker/summary/{rating_key}",
+            "/api/watch-tracker/shows/{rating_key}/summary",
+        }
+        bodies = {
+            "/api/library/items/{rating_key}/subtitles/choose": {
+                "source": "opensubtitles", "result_id": "1", "language": "en",
+            },
+        }
+        checked = 0
+        for row in self.routes:
+            path = row["path"]
+            if "{rating_key}" not in path or not path.startswith("/api/") or path in own_data:
+                continue
+            if row["auth"] == "owner":
+                continue
+            for key in ("matrix-over", "matrix-unrated", "matrix-unknown"):
+                clear_rate_limits()
+                self.client.cookies.clear()
+                self.client.cookies.set(SESSION_COOKIE_NAME, self.cookies["youth"])
+                url = path.replace("{rating_key}", key).replace("{stream_id}", "1")
+                kwargs = {"json": bodies.get(path, {})} if row["method"] != "GET" else {}
+                if path.endswith("/search"):
+                    kwargs = {"params": {"language": "en"}}
+                response = self.client.request(row["method"], url, **kwargs)
+                self.assertIn(response.status_code, {403, 404}, f"{row['method']} {url} {response.text[:200]}")
+                self.assertNotIn("Matrix Over", response.text)
+            checked += 1
+        self.assertGreaterEqual(checked, 8)
+
+    def test_the_youth_limit_changes_nothing_within_it_or_for_adults(self) -> None:
+        for role, key in (("youth", "matrix-within"), ("member", "matrix-over"), ("member", "matrix-unknown")):
+            for path in ("/api/library/items/{}/subtitles", "/api/library/timeline/files/{}"):
+                response = self._request("GET", path.format(key), self.cookies[role])
+                if key == "matrix-unknown" and "timeline" in path:
+                    self.assertEqual(response.status_code, 404)
+                else:
+                    self.assertEqual(response.status_code, 200, f"{role} {path} {key} {response.text}")
 
     def test_other_member_cannot_read_private_thread(self) -> None:
         response = self._request(

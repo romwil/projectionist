@@ -6,12 +6,17 @@ import asyncio
 import logging
 from pathlib import Path
 from typing import Optional, Tuple
-from urllib.parse import urlparse
 
-import httpx
 from fastapi import HTTPException, Response
 
 from projectionist.config_store import Settings
+from projectionist.library.art_egress import (
+    ArtBlocked,
+    ArtUnavailable,
+    ArtUpstream,
+    fetch_art,
+    plan_art_fetch,
+)
 from projectionist.library.db import Database
 from projectionist.theater import POSTER_CACHE_CONTROL
 from projectionist.theater.poster_cache import (
@@ -20,25 +25,6 @@ from projectionist.theater.poster_cache import (
 )
 
 logger = logging.getLogger(__name__)
-
-_ALLOWED_HOST_SUFFIXES = (
-    "image.tmdb.org",
-    "themoviedb.org",
-    "fanart.tv",
-    "assets.fanart.tv",
-    "artworks.thetvdb.com",
-)
-
-
-def _host_allowed(url: str) -> bool:
-    try:
-        host = (urlparse(url).hostname or "").lower()
-    except Exception:  # noqa: BLE001
-        return False
-    if not host:
-        return False
-    return any(host == suffix or host.endswith("." + suffix) for suffix in _ALLOWED_HOST_SUFFIXES)
-
 
 def resolve_library_poster_url(db: Database, rating_key: str) -> Optional[str]:
     key = str(rating_key or "").strip()
@@ -59,74 +45,26 @@ def _not_found() -> HTTPException:
     return HTTPException(status_code=404, detail="Poster not found")
 
 
-async def _http_get_bytes(url: str) -> Tuple[bytes, str]:
-    try:
-        async with httpx.AsyncClient(timeout=20.0, follow_redirects=True) as client:
-            response = await client.get(url)
-    except httpx.HTTPError as exc:
-        logger.debug("theater poster fetch failed: %s", exc)
-        raise HTTPException(status_code=502, detail="Poster upstream failed") from exc
-    if response.status_code >= 400:
-        raise _not_found()
-    content_type = response.headers.get("content-type") or "image/jpeg"
-    return response.content, content_type.split(";")[0].strip()
-
-
-def _http_get_bytes_sync(url: str) -> Tuple[bytes, str]:
-    try:
-        with httpx.Client(timeout=20.0, follow_redirects=True) as client:
-            response = client.get(url)
-    except httpx.HTTPError as exc:
-        logger.debug("theater poster fetch failed: %s", exc)
-        raise HTTPException(status_code=502, detail="Poster upstream failed") from exc
-    if response.status_code >= 400:
-        raise _not_found()
-    content_type = response.headers.get("content-type") or "image/jpeg"
-    return response.content, content_type.split(";")[0].strip()
-
-
-def _resolve_upstream_url(
-    db: Database,
-    settings: Settings,
-    *,
-    rating_key: str,
-) -> str:
-    """Return absolute fetch URL. Prefer CDN; use tokenized Plex only as fallback."""
-    source = resolve_library_poster_url(db, rating_key)
-    if not source:
-        raise _not_found()
-
-    if source.startswith("http://") or source.startswith("https://"):
-        if "X-Plex-Token=" in source or "X-Plex-Token" in source:
-            raise _not_found()
-        if _host_allowed(source):
-            return source
-        # Absolute non-CDN URL: still proxy once but never rewrite with tokens.
-        # Fail closed for unknown hosts that look like Plex.
-        parsed = urlparse(source)
-        host = (parsed.hostname or "").lower()
-        if "plex" in host or host.endswith(".local"):
-            raise _not_found()
-        return source
-
-    # Relative Plex library path — fetch with server token, never leak it.
-    if not settings.plex_url or not settings.plex_token:
-        raise _not_found()
-    from projectionist.connectors.plex import PlexClient
-
-    client = PlexClient(settings.plex_url, settings.plex_token, timeout=15)
-    return client.thumb_url(source)
-
-
 async def _upstream_fetch(
     db: Database,
     settings: Settings,
     *,
     rating_key: str,
 ) -> Tuple[bytes, str, str]:
-    url = _resolve_upstream_url(db, settings, rating_key=rating_key)
-    body, content_type = await _http_get_bytes(url)
-    return body, content_type, url
+    """Fetch by the same rules as library art (SEC-013, SEC-047): the known art hosts or
+    this household's Plex, each redirect checked, and only bytes that are an image."""
+    plan = plan_art_fetch(resolve_library_poster_url(db, rating_key) or "", settings)
+    if plan is None:
+        raise _not_found()
+    try:
+        body, content_type = await fetch_art(plan, settings)
+    except ArtUpstream as exc:
+        logger.debug("theater poster fetch failed: %s", exc)
+        raise HTTPException(status_code=502, detail="Poster upstream failed") from exc
+    except (ArtBlocked, ArtUnavailable) as exc:
+        logger.debug("theater poster not used: %s", exc)
+        raise _not_found() from exc
+    return body, content_type, plan.url
 
 
 def _upstream_fetch_sync(
@@ -135,9 +73,8 @@ def _upstream_fetch_sync(
     *,
     rating_key: str,
 ) -> Tuple[bytes, str, str]:
-    url = _resolve_upstream_url(db, settings, rating_key=rating_key)
-    body, content_type = _http_get_bytes_sync(url)
-    return body, content_type, url
+    """For the prefetch thread, which has no event loop."""
+    return asyncio.run(_upstream_fetch(db, settings, rating_key=rating_key))
 
 
 async def fetch_poster_bytes(

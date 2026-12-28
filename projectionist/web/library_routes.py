@@ -907,13 +907,21 @@ def set_library_items_watched_bulk_endpoint(
     }
 
 
+def _refuse_over_youth_limit(rating_key: str, user: Any) -> None:
+    """A title above a youth member's limit does not exist for them (SEC-044)."""
+    from projectionist.library.playback import hidden_from_youth
+
+    if hidden_from_youth(user, _settings(), _db(), rating_key):
+        raise HTTPException(status_code=404, detail="Title not found")
+
+
 @router.get("/api/library/items/{rating_key}/subtitles")
 def library_item_subtitles_endpoint(
     rating_key: str,
     user=Depends(get_current_user_dep),
 ) -> Dict[str, Any]:
     """List the cached household file plus Plex streams for a movie or episode (soft-fail empty)."""
-    del user
+    _refuse_over_youth_limit(rating_key, user)
     from projectionist.library.subtitles import list_item_subtitles
 
     return list_item_subtitles(_settings(), rating_key, db=_db())
@@ -930,6 +938,7 @@ def library_item_subtitles_download_endpoint(
     Only when that finds nothing and ``confirm`` is set does it fall back to
     asking Plex's agents to download a track.
     """
+    _refuse_over_youth_limit(rating_key, user)
     settings = _settings()
     from projectionist.library.subtitles import fetch_household_subtitles
 
@@ -1038,7 +1047,7 @@ def library_item_subtitle_file_endpoint(
     inside a large file takes a while to read: until it is ready the answer is 202 with
     ``Retry-After``, and the player asks again.
     """
-    del user
+    _refuse_over_youth_limit(rating_key, user)
     from projectionist.library.subtitle_cache import (
         cached_subtitle_vtt,
         language_from_cached_stream_id,

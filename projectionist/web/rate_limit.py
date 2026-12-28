@@ -68,6 +68,9 @@ class SlidingWindowRateLimiter:
 
 
 _limiter = SlidingWindowRateLimiter()
+# A handful of household-wide counts, kept apart so that a crowd of addresses
+# filling the table above cannot push them out.
+_household = SlidingWindowRateLimiter()
 
 
 def trust_proxy_headers() -> bool:
@@ -179,6 +182,33 @@ def client_ip(request: Request) -> str:
     return identify(request).address
 
 
+def limit_key(address: str) -> str:
+    """What one visitor is counted as. A home connection is handed a whole IPv6 /64,
+    so a public one counts as its network: otherwise each try could use a new address."""
+    from projectionist.web.visitor import is_outside_address, parse_address
+
+    ip = parse_address(address)
+    if ip is None or ip.version == 4 or not is_outside_address(ip):
+        return str(address)
+    return str(ipaddress.ip_network((ip, 64), strict=False))
+
+
+def enforce_household_limit(
+    request: Request,
+    *,
+    bucket: str,
+    limit: int,
+    window_seconds: float = 60.0,
+) -> None:
+    """One count for everybody outside the house together, so many addresses cannot
+    flood the owner or Plex. Someone at home is never held up by it. Call it after
+    ``enforce_rate_limit``: a visitor over their own limit uses none of this one."""
+    from projectionist.web.visitor import identify
+
+    if identify(request).outside:
+        _household.check(key="outside", bucket=bucket, limit=limit, window_seconds=window_seconds)
+
+
 def enforce_rate_limit(
     request: Request,
     *,
@@ -187,7 +217,7 @@ def enforce_rate_limit(
     window_seconds: float = 60.0,
 ) -> None:
     _limiter.check(
-        key=client_ip(request),
+        key=limit_key(client_ip(request)),
         bucket=bucket,
         limit=limit,
         window_seconds=window_seconds,
@@ -197,3 +227,4 @@ def enforce_rate_limit(
 def clear_rate_limits() -> None:
     """Test helper."""
     _limiter.clear()
+    _household.clear()
