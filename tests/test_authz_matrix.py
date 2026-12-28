@@ -14,6 +14,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
@@ -75,6 +76,12 @@ class AuthzMatrixTests(unittest.TestCase):
         import projectionist.web.app as app_mod
 
         importlib.reload(app_mod)
+        # Asking for the weather starts a worker that ticks for three more minutes. It
+        # would open the database of whichever test is running by then.
+        from projectionist.theater.weather_channel.service import WeatherService
+
+        cls._no_weather_worker = patch.object(WeatherService, "_ensure_worker")
+        cls._no_weather_worker.start()
         cls.client = TestClient(app_mod.app, raise_server_exceptions=False)
         cls.routes = collect_routes(app_mod.app)
         from projectionist.web.jobs import get_job_manager
@@ -151,6 +158,7 @@ class AuthzMatrixTests(unittest.TestCase):
     def tearDownClass(cls) -> None:
         import projectionist.web.jobs as jobs
 
+        cls._no_weather_worker.stop()
         jobs._manager = None
         clear_session_secret_cache()
         clear_rate_limits()
