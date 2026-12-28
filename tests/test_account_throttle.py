@@ -8,6 +8,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
@@ -95,6 +96,17 @@ class SignInLockScopeTests(unittest.TestCase):
             self.throttle.record_failure(f"login:x:{index}")
         self.assertLessEqual(len(self.throttle._buckets), BUCKETS_CAP)
         self.assertTrue(self.throttle.sign_in_locked("Ada", address="8.8.8.8", outside=True))
+
+    def test_a_table_full_of_locks_gives_up_those_nearest_their_end(self) -> None:
+        later = BASE_LOCK_SECONDS + 1
+        for moment in [0] * 10 + [later] * 10:
+            self.throttle.record_failure("long", now=moment)
+        with patch("projectionist.web.account_throttle.BUCKETS_CAP", 16):
+            for index in range(30):
+                for _ in range(10):
+                    self.throttle.record_failure(f"short:{index}", now=later)
+            self.assertLessEqual(len(self.throttle._buckets), 16)
+        self.assertTrue(self.throttle.locked("long", now=later + 1))
 
 
 class SignInLockHttpTests(unittest.TestCase):

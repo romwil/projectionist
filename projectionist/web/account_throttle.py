@@ -6,7 +6,7 @@ the count.
 
 Fifty failures for one username from anywhere also lock it, for up to an hour,
 but only for visitors from outside at an address where that account has not
-signed in before. So guesses cannot be spread across many addresses, and a
+signed in with its password lately. Plex and OIDC sign-ins are never locked. So guesses cannot be spread across many addresses, and a
 stranger cannot keep a member out at home or on a device they already use.
 
 State stays in process memory. The raw invite token and the password are never
@@ -122,11 +122,13 @@ class AccountThrottle:
             self._buckets.pop(key, None)
 
     def _make_room(self, moment: float) -> None:
-        """Drop the oldest counts, those that lock nothing first."""
+        """Drop the oldest counts that lock nothing. Only when every one is a lock do
+        locks go, the ones nearest their end first."""
         if len(self._buckets) < BUCKETS_CAP:
             return
         spare = [key for key, bucket in self._buckets.items() if bucket.locked_until <= moment]
-        for key in (spare or list(self._buckets))[: BUCKETS_CAP // 8]:
+        ending = sorted(self._buckets, key=lambda key: self._buckets[key].locked_until)
+        for key in (spare or ending)[: BUCKETS_CAP // 8]:
             del self._buckets[key]
 
     # --- password sign-in ---------------------------------------------------

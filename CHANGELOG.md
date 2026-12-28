@@ -4,7 +4,7 @@
 
 ### Security
 
-- **A stranger can no longer lock you out by typing your name.** Wrong passwords now lock the username only for the address they came from. If guesses arrive from many addresses, the account locks for visitors from outside, but not at home or where you signed in recently.
+- **A stranger can no longer lock you out by typing your name.** Wrong passwords now lock the username only for the address they came from. If guesses arrive from many addresses, the account locks for visitors from outside, but not at home or where you used your password recently.
 - **Film links stop working after six quiet hours.** A paused film still picks up where it was when you come back to it.
 - **Youth limits cover subtitle files and media details too**, not only pages and playback.
 - **Sign-in starts, device codes and access requests have a limit for everyone outside together**, so many addresses can't flood the household.
