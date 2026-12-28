@@ -122,12 +122,47 @@ class FailoverTests(unittest.TestCase):
             self.rt.watch_backend(session)
         self.assertEqual(session.step.kind, "plex")
         self.h.made[-1].state = "dead"
+        self.rt.watch_backend(session)  # the last way to play gets a second try
+        self.h.made[-1].state = "dead"
         with self.assertRaises(EndOfChain) as caught:
             self.rt.watch_backend(session)
         self.assertEqual(caught.exception.status_code, 503)
         self.assertIn("can't play this right now", caught.exception.message)
         self.assertEqual(session.state, "stopped")
         self.assertEqual(self.h.ended, ["rk-7"])
+
+    def last_step(self, position_ms: int = 0):
+        session = make(position_ms=position_ms)
+        session.chain = session.chain[-1:]
+        return self.rt.open(session)
+
+    def test_the_last_way_to_play_is_tried_again_when_its_start_dies(self) -> None:
+        session = self.last_step(600_000)
+        self.h.made[0].state = "dead"  # Plex's converter died before the first segment
+        self.rt.watch_backend(session)
+        self.assertEqual((session.state, session.step.kind), ("starting", "plex"))
+        self.assertEqual(self.h.made[1].started_at, [600_000])
+        self.assertTrue(self.h.made[0].stopped)
+        self.h.made[1].produce(6.0, 2)
+        self.rt.watch_backend(session)
+        self.assertEqual(self.h.ended, [])
+
+    def test_the_last_way_to_play_is_tried_again_only_once(self) -> None:
+        session = self.last_step()
+        self.h.made[0].state = "dead"
+        self.rt.watch_backend(session)
+        self.h.made[1].state = "dead"
+        with self.assertRaises(EndOfChain):
+            self.rt.watch_backend(self.h.store.load(session.id))
+        self.assertEqual(len(self.h.made), 2)
+
+    def test_the_last_way_to_play_is_not_started_over_mid_film(self) -> None:
+        session = self.last_step()
+        self.h.made[0].produce(6.0, 4)
+        self.h.made[0].state = "dead"
+        with self.assertRaises(EndOfChain):
+            self.rt.watch_backend(session)
+        self.assertEqual(len(self.h.made), 1)
 
     def test_end_of_chain_queues_the_title_first_for_a_copy(self) -> None:
         remember_copy_request(self.root, "rk-1")

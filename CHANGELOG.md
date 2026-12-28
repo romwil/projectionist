@@ -15,6 +15,15 @@
 - **A TV's sign-in key is no longer kept in the database** while it waits to be collected, and an approved code nobody collects goes away. A TV that is showing a code during the update asks for a new one.
 - **A signed-out browser can no longer open the live connection to a shared session.**
 
+### Changed
+
+- **Unraid shows the current Projectionist icon**, in Community Applications and for existing installs.
+
+### Fixed
+
+- **A film that can't start says so right away.** When Plex gave up on converting a film as it started, the player stayed on "Starting" for most of a minute. Projectionist now tries once more by itself, and if that fails too, it tells you at once.
+- **"Try again" works on that message.** The button could not be clicked, and the waiting screen could cover it. It now opens the film at the same place.
+
 ## [1.59.18] — 2026-12-27
 
 Films wait for you on a phone, artwork is back in Lights Up, and visitors are told apart behind any proxy.
