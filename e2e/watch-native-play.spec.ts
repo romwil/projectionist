@@ -679,6 +679,26 @@ test.describe("Watch → Native Play session", () => {
     expect(calls.opens[1].start_over).toBe(true);
   });
 
+  test("Try again on the next film keeps its saved place, whatever happened to the one before", async ({ page }) => {
+    await stubNative(page, { diesStarting: true });
+    await page.goto("/watch/rk-native?start_over=1");
+    const trouble = page.getByTestId("library-player-error");
+    await expect(trouble).toBeVisible({ timeout: 8_000 });
+    const opens: any[] = [];
+    await page.route("**/api/playback/sessions", async (route) => {
+      opens.push(route.request().postDataJSON());
+      await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ detail: "Not just now." }) });
+    });
+    await page.evaluate(() => {
+      history.pushState({}, "", "/watch/rk-second?resume=1");
+      dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await expect(trouble).toContainText("Not just now.");
+    await trouble.getByRole("button", { name: "Try again" }).click();
+    await expect.poll(() => opens.length).toBe(2);
+    expect(opens.map((open) => [open.rating_key, open.start_over])).toEqual([["rk-second", false], ["rk-second", false]]);
+  });
+
   test("the end of the chain shows the server's sentence", async ({ page }) => {
     const calls = await stubNative(page, { endOfChain: true });
     await openWatch(page);

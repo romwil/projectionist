@@ -543,6 +543,7 @@ export default function LibraryPlayer({
     setWaitSince(0);
     setChoicesHeld(false);
     setStartTrouble("");
+    retryFromStartRef.current = false;
     noPictureRecoveryRef.current.reset();
     setSession(null);
     setSeekEpoch(0);
@@ -4191,6 +4192,7 @@ export default function LibraryPlayer({
           if ((video.videoWidth || 0) > 0) {
             setPictureOn(true);
             setStartTrouble("");
+            retryFromStartRef.current = false;
           }
           if (!preroll) noteLogFirstFrame(video);
           const holding = isHoldingResume(sessionRef.current?.session_id) || resumeOpenRef.current;
