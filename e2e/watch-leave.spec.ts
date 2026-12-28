@@ -74,17 +74,21 @@ async function openPlayer(page: Page, kind: Kind, session: Record<string, unknow
     if (path.endsWith(".m3u8")) {
       await route.fulfill({ contentType: "application/vnd.apple.mpegurl", body: PLAYLIST });
     } else if (path.endsWith(".ts")) {
-      await route.fulfill({ contentType: "video/mp2t", body: Buffer.from([]) });
+      // Never answered: an empty piece is a broken stream, and the player would start mending it.
+      return;
     } else {
       await route.fulfill({ json: /\/(stop|progress|ping)$/.test(path) ? { ok: true } : body });
     }
   });
 
+  // A page left before the session has opened rightly sends no position, so wait for the stream.
+  const opened = body.can_resume ? null : page.waitForRequest((request) => request.url().endsWith(".m3u8"));
   await page.setViewportSize({ width: 1440, height: 810 });
   await page.goto("/explore");
   await page.goto("/watch/rk-leave");
   await expect(page.locator("video")).toBeAttached();
   await expect(page.getByTestId("library-player")).toBeVisible();
+  await opened;
 }
 
 /** The mock never decodes, so give the picture a position. */
