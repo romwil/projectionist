@@ -625,6 +625,21 @@ def assert_youth_allowed(user: Any, settings: Any, item: Mapping[str, Any]) -> N
         raise YouthBlockedError()
 
 
+def hidden_from_youth(user: Any, settings: Any, db: Any, rating_key: str) -> bool:
+    """True when this youth member may not see the title, or nobody knows its rating (SEC-044).
+
+    Every route that answers about one title by rating key asks this. For anyone
+    else it is False without a lookup.
+    """
+    if not youth_gate_active(user):
+        return False
+    try:
+        assert_youth_allowed(user, settings, resolve_playable_item(db, rating_key))
+    except PlaybackError:
+        return True
+    return False
+
+
 def plex_identity_headers(token: str) -> Dict[str, str]:
     return {
         "X-Plex-Token": str(token or "").strip(),

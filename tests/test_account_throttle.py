@@ -8,14 +8,19 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
 from projectionist.web.account_throttle import (
+    ACCOUNT_FAILURES_PER_LOCK,
     BASE_LOCK_SECONDS,
+    BUCKETS_CAP,
     GENERIC_INVITE_DETAIL,
     GENERIC_LOGIN_DETAIL,
     MAX_LOCK_SECONDS,
+    AccountThrottle,
+    account_key,
     account_throttle,
     clear_account_throttle,
     invite_key,
@@ -35,7 +40,7 @@ class LockScheduleTests(unittest.TestCase):
         self.assertEqual(lock_seconds_for_round(20), MAX_LOCK_SECONDS)
 
     def test_tenth_failure_locks_and_success_clears(self) -> None:
-        key = login_key("Ada")
+        key = login_key("Ada", "10.0.0.8")
         for _ in range(9):
             self.assertIsNone(account_throttle.record_failure(key, now=0))
         self.assertEqual(account_throttle.record_failure(key, now=0), BASE_LOCK_SECONDS)
@@ -50,6 +55,58 @@ class LockScheduleTests(unittest.TestCase):
         for index in range(20):
             started = account_throttle.record_failure(key, now=0 if index < 10 else 10**9)
         self.assertEqual(started, BASE_LOCK_SECONDS * 2)
+
+
+class SignInLockScopeTests(unittest.TestCase):
+    """Who a run of wrong passwords locks out, and who it must not."""
+
+    def setUp(self) -> None:
+        self.throttle = AccountThrottle()
+
+    def _fail(self, times: int, address: str) -> None:
+        for _ in range(times):
+            self.throttle.sign_in_failed("Ada", address=address)
+
+    def test_a_stranger_does_not_lock_the_member_elsewhere(self) -> None:
+        self._fail(10, "8.8.8.8")
+        self.assertTrue(self.throttle.sign_in_locked("Ada", address="8.8.8.8", outside=True))
+        self.assertTrue(self.throttle.sign_in_locked(" ADA ", address="8.8.8.8", outside=True))
+        self.assertFalse(self.throttle.sign_in_locked("Ada", address="1.1.1.1", outside=True))
+        self.assertFalse(self.throttle.sign_in_locked("Bea", address="8.8.8.8", outside=True))
+
+    def test_guesses_spread_over_addresses_lock_the_account_outside_only(self) -> None:
+        self.throttle.sign_in_worked("Ada", address="1.1.1.1")
+        for index in range(ACCOUNT_FAILURES_PER_LOCK):
+            self._fail(1, f"8.8.{index}.8")
+        self.assertTrue(self.throttle.sign_in_locked("Ada", address="9.9.9.9", outside=True))
+        # At home, and where the member already signed in, they still get in.
+        self.assertFalse(self.throttle.sign_in_locked("Ada", address="10.0.0.8", outside=False))
+        self.assertFalse(self.throttle.sign_in_locked("Ada", address="1.1.1.1", outside=True))
+
+    def test_a_member_signing_in_does_not_give_a_stranger_more_tries(self) -> None:
+        for index in range(ACCOUNT_FAILURES_PER_LOCK - 1):
+            self._fail(1, f"8.8.{index}.8")
+        self.throttle.sign_in_worked("Ada", address="1.1.1.1")
+        self._fail(1, "9.9.9.9")
+        self.assertTrue(self.throttle.locked(account_key("Ada")))
+
+    def test_the_tables_stop_growing_and_keep_what_is_locked(self) -> None:
+        self._fail(10, "8.8.8.8")
+        for index in range(BUCKETS_CAP + 10):
+            self.throttle.record_failure(f"login:x:{index}")
+        self.assertLessEqual(len(self.throttle._buckets), BUCKETS_CAP)
+        self.assertTrue(self.throttle.sign_in_locked("Ada", address="8.8.8.8", outside=True))
+
+    def test_a_table_full_of_locks_gives_up_those_nearest_their_end(self) -> None:
+        later = BASE_LOCK_SECONDS + 1
+        for moment in [0] * 10 + [later] * 10:
+            self.throttle.record_failure("long", now=moment)
+        with patch("projectionist.web.account_throttle.BUCKETS_CAP", 16):
+            for index in range(30):
+                for _ in range(10):
+                    self.throttle.record_failure(f"short:{index}", now=later)
+            self.assertLessEqual(len(self.throttle._buckets), 16)
+        self.assertTrue(self.throttle.locked("long", now=later + 1))
 
 
 class SignInLockHttpTests(unittest.TestCase):
@@ -136,16 +193,15 @@ class SignInLockHttpTests(unittest.TestCase):
         self.assertEqual(missing.json()["detail"], GENERIC_LOGIN_DETAIL)
 
     def test_lock_uses_the_same_error_and_is_on_the_security_log(self) -> None:
-        key = login_key("Ada")
         for _ in range(9):
-            account_throttle.record_failure(key, now=0)
+            account_throttle.sign_in_failed("Ada", address="testclient")
         locked = self._login("Ada")
         self.assertEqual(locked.status_code, 401)
         self.assertEqual(locked.json()["detail"], GENERIC_LOGIN_DETAIL)
         clear_rate_limits()
         again = self._login("nobody-else")
         self.assertEqual(again.status_code, 401)
-        still = self._login("Ada")
+        still = self._login("Ada", "correct-horse")
         self.assertEqual(still.status_code, 401)
         self.assertEqual(still.json(), locked.json())
         with self.db.connect() as conn:

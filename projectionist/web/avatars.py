@@ -25,6 +25,7 @@ _ALLOWED_CONTENT_TYPES = {
     "image/gif": ".gif",
 }
 _MAX_AVATAR_BYTES = 2 * 1024 * 1024  # 2 MiB
+_MAX_REDIRECTS = 3
 _LOCAL_AVATAR_API_PREFIX = "/api/auth/avatar/"
 
 
@@ -130,6 +131,31 @@ def media_type_for_avatar(path: Path) -> str:
     return mapping.get(suffix, "application/octet-stream")
 
 
+def _fetch_public_image(url: str, *, timeout: float) -> tuple[bytes, str]:
+    """GET a picture from the internet, never from the home network (SEC-063).
+
+    The address comes from the sign-in provider, so any public host will do. Each hop's
+    name must resolve to a public address, and the body is cut off at the avatar limit.
+    """
+    from projectionist.connectors.outbound_guard import check_public_destination, public_only_outbound
+
+    with public_only_outbound(), httpx.Client(timeout=timeout, follow_redirects=False) as client:
+        for _ in range(_MAX_REDIRECTS + 1):
+            check_public_destination(url)
+            with client.stream("GET", url) as response:
+                if response.next_request is not None:
+                    url = str(response.next_request.url)
+                    continue
+                response.raise_for_status()
+                data = bytearray()
+                for chunk in response.iter_bytes():
+                    data += chunk
+                    if len(data) > _MAX_AVATAR_BYTES:
+                        raise ValueError("Avatar is too large")
+                return bytes(data), response.headers.get("content-type") or ""
+    raise ValueError("Avatar address redirects too often")
+
+
 def cache_remote_avatar(
     user_id: str,
     remote_url: str,
@@ -145,11 +171,8 @@ def cache_remote_avatar(
         # Preserve an existing upload / cache.
         return local_avatar_api_path(user_id)
     try:
-        with httpx.Client(timeout=timeout, follow_redirects=True) as client:
-            response = client.get(url)
-            response.raise_for_status()
-            content_type = response.headers.get("content-type") or ""
-            return save_avatar_bytes(user_id, response.content, content_type, root=root)
+        data, content_type = _fetch_public_image(url, timeout=timeout)
+        return save_avatar_bytes(user_id, data, content_type, root=root)
     except Exception:
         logger.debug("Could not cache remote avatar for %s", user_id, exc_info=True)
         return None
