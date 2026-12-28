@@ -426,6 +426,22 @@ test.describe("Watch — Ask the curator panel", () => {
     await expect.poll(calls).toBeGreaterThan(before);
   });
 
+  test("a film held behind the panel starts when the panel no longer covers it", async ({ page }) => {
+    await stubWatch(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.route("**/sess-watch-curator/index.m3u8*", () => {});
+    await page.goto("/watch/rk-watch");
+    const film = page.getByTestId("library-player-video");
+    await expect(film).toHaveAttribute("src", /.+/);
+    await page.getByTestId("pl-ask-curator").click();
+    await expect(page.getByTestId("pl-curator-panel")).toHaveClass(/pl-curator-panel--sheet/);
+    await expect(film).not.toHaveAttribute("autoplay", /.*/);
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(page.getByTestId("pl-curator-panel")).toBeVisible();
+    await expect(film).toHaveAttribute("autoplay", /.*/);
+  });
+
   test("on a phone, a pre-roll that arrives behind the panel waits for it to close", async ({ page }) => {
     await stubWatch(page);
     await page.setViewportSize({ width: 390, height: 844 });

@@ -1329,6 +1329,20 @@ export default function LibraryPlayer({
     engineProgressRef.current = { bytes: 0, buffered: 0, playhead: -1, changedAt: now };
   }, []);
 
+  /** The curator panel no longer covers a film that was starting: let it start. */
+  const uncoverStart = useCallback(() => {
+    setCuratorHoldsStart(false);
+    // The wait starts now: the time behind the panel is not a slow start.
+    noPictureRecoveryRef.current.reset();
+    restartEngineClock(sessionRef.current?.state === "ready");
+    setWaitSince(Date.now());
+  }, [restartEngineClock]);
+
+  // Turning a phone or widening the window puts the panel beside the film.
+  useEffect(() => {
+    if (curatorHoldsStart && !curatorSheet) uncoverStart();
+  }, [curatorHoldsStart, curatorSheet, uncoverStart]);
+
   /** "Try again" on the warm-up screen: a stuck session is rebuilt where it was. */
   const tryAgain = () => {
     const current = sessionRef.current;
@@ -3605,11 +3619,7 @@ export default function LibraryPlayer({
     if (openingCurator && curatorSheet && starting && !resumeOpen && !ended && !error) {
       setCuratorHoldsStart(true);
     } else if (closingCurator && curatorHoldsStart) {
-      setCuratorHoldsStart(false);
-      // The wait starts now: the time behind the panel is not a slow start.
-      noPictureRecoveryRef.current.reset();
-      restartEngineClock(session?.state === "ready");
-      setWaitSince(Date.now());
+      uncoverStart();
     } else if (openingCurator) {
       const video = videoRef.current;
       const wasPlaying = Boolean(video ? !video.paused : status === "playing");
