@@ -72,20 +72,49 @@ test.describe("Settings → Apple TV", () => {
   });
 
   test("an approval can be cancelled while the TV is on its way", async ({ page }) => {
-    let cancelled = 0;
-    await page.route("**/api/devices/tv-1/revoke", (route) => {
-      cancelled += 1;
-      if (cancelled === 1) return route.fulfill({ status: 503, json: { detail: "Busy" } });
-      return route.fulfill({ json: { status: "revoked", device_id: tv.id } });
+    await page.clock.install();
+    let answer: ((route: Route) => Promise<void>) | null = null;
+    let asked = 0;
+    let looks = 0;
+    page.on("request", (request) => {
+      if (request.url().endsWith("/api/devices")) looks += 1;
+    });
+    await page.route("**/api/devices/tv-1/revoke", async (route) => {
+      asked += 1;
+      if (answer) await answer(route);
     });
     await open(page, null);
-    // A cancel that fails can be tried again.
-    await page.getByTestId("apple-tv-claim-cancel").click();
-    await expect(page.getByTestId("apple-tv-claim-error")).toBeVisible();
-    await page.getByTestId("apple-tv-claim-cancel").click();
-    await expect(page.getByTestId("apple-tv-claim-status")).toContainText("Cancelled");
-    await expect(page.getByTestId("apple-tv-claim-cancel")).toHaveCount(0);
+    const status = page.getByTestId("apple-tv-claim-status");
+    const error = page.getByTestId("apple-tv-claim-error");
+    const cancel = page.getByTestId("apple-tv-claim-cancel");
+
+    // One that fails can be tried again, and the page keeps watching.
+    answer = (route) => route.fulfill({ status: 503, json: { detail: "Busy" } });
+    await cancel.click();
+    await expect(error).toBeVisible();
+    await expect(status).toContainText("Waiting for the TV");
+
+    // While it is on its way, nothing else can change the outcome.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    // The first try got through and only its answer was lost, so this one finds nothing.
+    answer = async (route) => {
+      await held;
+      await route.fulfill({ status: 404, json: { detail: "Not paired" } });
+    };
+    await cancel.click();
+    await expect(cancel).toBeDisabled();
+    const before = looks;
+    await page.clock.runFor(10_000);
+    expect(looks).toBe(before);
+    release();
+
+    await expect(status).toContainText("Cancelled");
+    await expect(error).toHaveCount(0);
+    await expect(cancel).toHaveCount(0);
     await expect(page.getByTestId("apple-tv-code")).toBeEnabled();
-    expect(cancelled).toBe(2);
+    await page.clock.runFor(6 * 60_000);
+    await expect(status).toContainText("Cancelled");
+    expect(asked).toBe(2);
   });
 });

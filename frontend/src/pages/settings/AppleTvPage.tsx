@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { claimAppleTv, listPairedDevices, revokeAppleTv, throwToAppleTv } from "../../api/client";
-import type { JsonObject } from "../../api/types";
+import type { ApiError, JsonObject } from "../../api/types";
 import Button from "../../components/Button";
 import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
 import SettingsPanel from "../../components/settings/SettingsPanel";
@@ -38,7 +38,8 @@ export default function AppleTvPage() {
   const [claiming, setClaiming] = useState(false);
   const [claimError, setClaimError] = useState("");
   const [claimStatus, setClaimStatus] = useState("");
-  const [waitingFor, setWaitingFor] = useState("");
+  const [waitingFor, setWaitingFor] = useState<{ id: string; until: number } | null>(null);
+  const [cancelling, setCancelling] = useState(false);
   const [devices, setDevices] = useState<PairedTv[] | null>(null);
   const [listError, setListError] = useState("");
   const [kind, setKind] = useState<"title" | "station">("title");
@@ -69,22 +70,26 @@ export default function AppleTvPage() {
     void loadDevices();
   }, []);
 
+  /** The only way a wait ends, so an old error or a late check can't linger. */
+  function endWait(status: string) {
+    setWaitingFor(null);
+    setClaimError("");
+    setClaimStatus(status);
+  }
+
   // The TV asks every two seconds and joins the list when it does. It has five minutes.
+  // Nothing is checked while a cancel is on its way.
   useEffect(() => {
-    if (!waitingFor) return undefined;
-    const until = Date.now() + APPROVAL_MS;
+    if (!waitingFor || cancelling) return undefined;
     let timer = 0;
     let stopped = false;
     const look = async () => {
       const found = await loadDevices();
       if (stopped) return;
-      if (found?.some((device) => device.id === waitingFor)) {
-        setClaimError("");
-        setClaimStatus("That Apple TV is signed in as you.");
-        setWaitingFor("");
-      } else if (found && Date.now() > until) {
-        setClaimStatus("The TV did not pick up its sign-in. Enter the new code it shows.");
-        setWaitingFor("");
+      if (found?.some((device) => device.id === waitingFor.id)) {
+        endWait("That Apple TV is signed in as you.");
+      } else if (found && Date.now() > waitingFor.until) {
+        endWait("The TV did not pick up its sign-in. Enter the new code it shows.");
       } else {
         timer = window.setTimeout(() => void look(), 2000);
       }
@@ -94,18 +99,25 @@ export default function AppleTvPage() {
       stopped = true;
       window.clearTimeout(timer);
     };
-  }, [waitingFor]);
+  }, [waitingFor, cancelling]);
 
   async function cancelApproval() {
+    if (!waitingFor || cancelling) return;
+    setCancelling(true);
     setClaimError("");
     try {
-      await revokeAppleTv(waitingFor);
-      setWaitingFor("");
-      setClaimStatus("Cancelled. That TV is not signed in.");
+      await revokeAppleTv(waitingFor.id).catch((error: unknown) => {
+        // Already gone: an earlier try got through and only its answer was lost.
+        const status = (error as ApiError)?.status;
+        if (status !== 404 && status !== 409) throw error;
+      });
+      endWait("Cancelled. That TV is not signed in.");
+      await loadDevices();
     } catch (error: unknown) {
       setClaimError(errorText(error, "Could not cancel that TV."));
+    } finally {
+      setCancelling(false);
     }
-    await loadDevices();
   }
 
   async function claim(event: FormEvent) {
@@ -119,7 +131,7 @@ export default function AppleTvPage() {
       const approved = (await claimAppleTv(trimmed)) as { device_id?: string };
       setCode("");
       setClaimStatus("Approved. Waiting for the TV…");
-      setWaitingFor(String(approved?.device_id || ""));
+      setWaitingFor({ id: String(approved?.device_id || ""), until: Date.now() + APPROVAL_MS });
     } catch (error: unknown) {
       setClaimError(errorText(error, "That code did not work."));
     } finally {
@@ -214,6 +226,7 @@ export default function AppleTvPage() {
         {waitingFor ? (
           <Button
             variant="neutral"
+            disabled={cancelling}
             onClick={() => void cancelApproval()}
             data-testid="apple-tv-claim-cancel"
           >

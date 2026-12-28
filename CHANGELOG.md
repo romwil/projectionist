@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Security
+
+- **A browser nobody uses signs out by itself**: after 7 days for owners and 30 for everyone else. Using it starts the time again. Paired TVs and phones stay signed in.
+- **A lost sign-in code has a way back.** A command run on the server prints a one-time code, and with your password it lets you set up a new one. See Help.
+- **A TV's sign-in key is no longer kept in the database** while it waits to be collected, and an approved code nobody collects goes away. A TV that is showing a code during the update asks for a new one.
+- **A signed-out browser can no longer open the live connection to a shared session.**
+
+### Fixed
+
+- **You can type a recovery code on a phone**, and correct a wrong sign-in code. The sign-in page showed a numbers-only keypad, and the field went away after a wrong code.
+
 ## [1.59.19] — 2026-12-27
 
 Films that can't start say so at once, and sign-in, links and youth limits are tighter.
@@ -22,10 +33,6 @@ Films that can't start say so at once, and sign-in, links and youth limits are t
 - **Sign-in starts, device codes and access requests have a limit for everyone outside together**, so many addresses can't flood the household.
 - **Lobby posters and sign-in pictures follow stricter rules** about where they may be fetched from.
 - **A browser request that hides which site it came from is refused** when it would change something.
-- **A browser nobody uses signs out by itself**: after 7 days for owners and 30 for everyone else. Using it starts the time again. Paired TVs and phones stay signed in.
-- **A lost sign-in code has a way back.** A command run on the server prints a one-time code, and with your password it lets you set up a new one. See Help.
-- **A TV's sign-in key is no longer kept in the database** while it waits to be collected, and an approved code nobody collects goes away. A TV that is showing a code during the update asks for a new one.
-- **A signed-out browser can no longer open the live connection to a shared session.**
 
 ### Changed
 
@@ -35,7 +42,6 @@ Films that can't start say so at once, and sign-in, links and youth limits are t
 
 - **A film that can't start says so right away.** When Plex gave up on converting a film as it started, the player stayed on "Starting" for most of a minute. Projectionist now tries once more by itself, and if that fails too, it tells you at once.
 - **"Try again" works on that message.** The button could not be clicked, and the waiting screen could cover it. It now opens the film at the same place.
-- **You can type a recovery code on a phone**, and correct a wrong sign-in code. The sign-in page showed a numbers-only keypad, and the field went away after a wrong code.
 
 ## [1.59.18] — 2026-12-27
 
