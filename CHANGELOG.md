@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [1.59.19] — 2026-12-27
+
+Films that can't start say so at once, and sign-in, links and youth limits are tighter.
+
+### Highlights
+
+- **No more long wait on "Starting"** when Plex gives up on a film: Projectionist tries once more, then tells you, with a "Try again" that works.
+- **Nobody can lock you out** by typing your name with wrong passwords.
+- **Film links rest after six quiet hours.** A paused film still picks up where it was.
+- **Youth limits cover subtitles and media details too.**
+- **Unraid shows the current icon.**
+
 ### Security
 
 - **A stranger can no longer lock you out by typing your name.** Wrong passwords now lock the username only for the address they came from. If guesses arrive from many addresses, the account locks for visitors from outside, but not at home or where you used your password recently.
