@@ -22,6 +22,7 @@ CA packaging in this repo:
 | Size | **256×256** minimum (also ship **512×512** for sharper CA/Docker UI) |
 | Style | Clear at thumbnail size; distinctive mark, not tiny text |
 | Repo assets | `unraid/projectionist-icon.png` (256), `unraid/projectionist-icon-512.png` (512) |
+| Old installs | `unraid/curatorx-icon.png` is the same picture. Templates from before 1.27 load that address, so keep it |
 | Template `<Icon>` | Raw GitHub URL to the 256 PNG |
 
 Resize from a larger master if needed: `sips -z 256 256 source.png --out unraid/projectionist-icon.png` (macOS) or ImageMagick `convert`.

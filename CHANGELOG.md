@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **Unraid shows the current Projectionist icon**, in Community Applications and for existing installs.
+
 ## [1.59.18] — 2026-12-27
 
 Films wait for you on a phone, artwork is back in Lights Up, and visitors are told apart behind any proxy.
