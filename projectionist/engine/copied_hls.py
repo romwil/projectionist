@@ -78,6 +78,15 @@ _OBU_FRAME = 6
 # long stretch between keyframes is not made in full first.
 _PIECE_US = 1_000_000
 
+# Some H.264 discs go close to a minute between two IDR pictures. At disc quality
+# that is a piece of 100 to 200 MB; a browser downloads it, can't keep it and shows
+# nothing. Past this size the packer gives up, and the session goes on with its next
+# way to play from the end of the last good piece. HEVC, AV1 and VP9 are cut at every
+# key picture, so a big piece there is an ordinary one of a very big film.
+_MAX_PIECE_BYTES = 64_000_000
+# The exit code for that. Anything but 0 tells the session this way to play ended early.
+_TOO_LONG_EXIT = 3
+
 
 def copied_hls_command(
     ffmpeg: str,
@@ -470,8 +479,12 @@ def pack_copied_hls(
     *,
     video_codec: str = "h264",
     ffprobe: str = "ffprobe",
-) -> None:
-    """Run ``ffmpeg_argv`` and write IDR-aligned fMP4 HLS into ``directory``."""
+) -> bool:
+    """Run ``ffmpeg_argv`` and write IDR-aligned fMP4 HLS into ``directory``.
+
+    Returns ``False`` when a stretch without a clean cut grew too big for a player.
+    The pieces before it stay, and the playlist gets no end marker.
+    """
     directory.mkdir(parents=True, exist_ok=True)
     process = subprocess.Popen(
         ffmpeg_argv,
@@ -496,6 +509,8 @@ def pack_copied_hls(
     init_path = directory / "init.mp4"
     pending = b""
     open_parts: list[bytes] = []
+    open_bytes = 0
+    limited = _CODEC_KINDS.get(str(video_codec or "").strip().lower()) == "h264"
     rows: list[tuple[str, float]] = []
 
     def flush() -> None:
@@ -525,7 +540,16 @@ def pack_copied_hls(
                 pending = b""
                 if fragment_starts_on_idr(fragment, video_codec) and open_parts:
                     flush()
+                    open_bytes = 0
                 open_parts.append(fragment)
+                open_bytes += len(fragment)
+                if limited and open_bytes > _MAX_PIECE_BYTES:
+                    logger.warning(
+                        "no clean cut in %d MB after piece %d: giving up on copying the picture",
+                        open_bytes // 1_000_000,
+                        len(rows),
+                    )
+                    return False
         flush()
         code = int(process.wait() or 0)
     finally:
@@ -539,6 +563,7 @@ def pack_copied_hls(
         _write_playlist(directory, rows, finished=True)
     if code != 0:
         logger.warning("copied video ffmpeg exited %s %s", code, "".join(errors)[-500:])
+    return True
 
 
 def main(argv: Optional[list[str]] = None) -> int:
@@ -547,7 +572,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--ffprobe", default="ffprobe")
     parser.add_argument("command", nargs="+", help="the ffmpeg command, after --")
     args = parser.parse_args(argv)
-    pack_copied_hls(Path.cwd(), args.command, video_codec=args.video_codec, ffprobe=args.ffprobe)
+    if not pack_copied_hls(Path.cwd(), args.command, video_codec=args.video_codec, ffprobe=args.ffprobe):
+        return _TOO_LONG_EXIT
     return 0
 
 
