@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [1.59.21] — 2026-12-28
+
+Title details open while the film plays, and signing in is safer and easier to recover.
+
+### Highlights
+
+- **Title details open while you watch.** The story, the facts and the cast show along the bottom, and the film plays on.
+- **A browser nobody uses signs out by itself**, after 7 days for owners and 30 for everyone else.
+- **A lost sign-in code has a way back**, with a command run on the server.
+- **Recovery codes can be typed on a phone.**
+
 ### Security
 
 - **A browser nobody uses signs out by itself**: after 7 days for owners and 30 for everyone else. Using it starts the time again. Paired TVs and phones stay signed in.
