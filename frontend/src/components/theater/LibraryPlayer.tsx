@@ -399,6 +399,11 @@ export default function LibraryPlayer({
   const recordAutoStallRef = useRef<() => void>(() => {});
   const [resumeOpen, setResumeOpen] = useState(false);
   const [ended, setEnded] = useState(false);
+  // Where the title ended, while its end card is up. Nothing after that moves the saved place.
+  const finishedAtRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!ended) finishedAtRef.current = null;
+  }, [ended]);
   const [endNote, setEndNote] = useState("");
   // UX-012/PRD-007: ask for a rating on the movie end card (never on pause).
   const isEndedMovie = ended && session?.media_type === "movie";
@@ -914,6 +919,7 @@ export default function LibraryPlayer({
       try {
         const timeMs =
           explicitTimeMs ??
+          finishedAtRef.current ??
           playheadMsFromMedia({
             currentTimeSec: video?.currentTime || 0,
             originMs: seekTimelineOriginRef.current,
@@ -2147,6 +2153,8 @@ export default function LibraryPlayer({
   useEffect(() => {
     async function resumeAfterVisible() {
       const video = videoRef.current;
+      // It ended while you were away: play() would start it again from an earlier place.
+      if (finishedAtRef.current != null || video?.ended) return;
       const streamUrl = sessionRef.current?.stream_url || session?.stream_url || "";
       if (!canResumeAttachedStream({ video, streamUrl })) {
         await begin({ startOver: false });
@@ -2333,6 +2341,7 @@ export default function LibraryPlayer({
     const current = sessionRef.current;
     if (!current?.session_id) return;
     if (isHoldingResume(current.session_id) || resumeOpenRef.current) return;
+    if (finishedAtRef.current != null && state !== "stopped") return;
     const now = Date.now();
     if (
       state !== "stopped" &&
@@ -2341,10 +2350,12 @@ export default function LibraryPlayer({
     )
       return;
     lastProgressAtRef.current = now;
-    const timeMs = playheadMsFromMedia({
-      currentTimeSec: video?.currentTime || 0,
-      originMs: seekTimelineOriginRef.current,
-    });
+    const timeMs =
+      finishedAtRef.current ??
+      playheadMsFromMedia({
+        currentTimeSec: video?.currentTime || 0,
+        originMs: seekTimelineOriginRef.current,
+      });
     const reportedDuration =
       durationMs > 0
         ? durationMs
@@ -3226,6 +3237,7 @@ export default function LibraryPlayer({
 
   async function togglePlayback() {
     resetAutoplayStreak();
+    if (finishedAtRef.current != null) return;
     if (pictureHoldRef.current) return;
     // The film waits, loaded, under a pre-roll or the curator. It starts when that ends.
     if (filmHeld) return;
@@ -4233,6 +4245,10 @@ export default function LibraryPlayer({
             sendProgress("stopped", videoRef.current);
             return;
           }
+          finishedAtRef.current = playheadMsFromMedia({
+            currentTimeSec: videoRef.current?.currentTime || 0,
+            originMs: seekTimelineOriginRef.current,
+          });
           setEnded(true);
           setMoreOpen(false);
           setCuratorOpen(false);

@@ -15,6 +15,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from projectionist.engine.audio import audio_transcode_command
 from projectionist.engine import copied_hls
@@ -231,6 +232,52 @@ class CopiedOtherCodecTests(unittest.TestCase):
     @unittest.skipUnless(_has_encoder("libvpx-vp9"), "libvpx-vp9 is required")
     def test_vp9_is_cut_at_each_key_frame(self) -> None:
         self.assertEqual(len(self._pack("vp9", ["-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8"])), 3)
+
+
+class TooLongPieceTests(unittest.TestCase):
+    """A stretch with no clean cut can grow past what a browser takes in one piece."""
+
+    def _pack(self, nals: list[int], *, codec: str = "h264", limit: int) -> tuple[bool, Path]:
+        """Pack one fragment per entry of ``nals``. Returns whether it reached the end, and the folder."""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = Path(folder.name)
+        stream = (8).to_bytes(4, "big") + b"moov" + b"".join(_fragment(nal) for nal in nals)
+        (root / "film").write_bytes(stream)
+        out = root / "out"
+        command = [sys.executable, "-c", f"import sys; sys.stdout.buffer.write(open({str(root / 'film')!r}, 'rb').read())"]
+        with mock.patch.object(copied_hls, "_MAX_PIECE_BYTES", limit), mock.patch.object(
+            copied_hls, "_duration_seconds", return_value=1.0
+        ):
+            return pack_copied_hls(out, command, video_codec=codec), out
+
+    def test_a_first_piece_that_never_ends_is_given_up_before_anything_is_published(self) -> None:
+        finished, out = self._pack([5] + [1] * 50, limit=len(_fragment(1)) * 10)
+        self.assertFalse(finished)
+        self.assertEqual(list(out.glob("seg_*.m4s")), [])
+        self.assertFalse((out / "stream.m3u8").exists())
+
+    def test_a_long_stretch_later_keeps_the_pieces_before_it_and_does_not_end_the_film(self) -> None:
+        finished, out = self._pack([5, 1, 5, 1] + [5] + [1] * 50, limit=len(_fragment(1)) * 10)
+        self.assertFalse(finished)
+        self.assertEqual(sorted(p.name for p in out.glob("seg_*.m4s")), ["seg_0000.m4s", "seg_0001.m4s"])
+        self.assertNotIn("#EXT-X-ENDLIST", (out / "stream.m3u8").read_text())
+
+    def test_pieces_within_the_limit_reach_the_end(self) -> None:
+        finished, out = self._pack([5, 1, 1, 5, 1], limit=len(_fragment(1)) * 10)
+        self.assertTrue(finished)
+        self.assertIn("#EXT-X-ENDLIST", (out / "stream.m3u8").read_text())
+
+    def test_the_limit_is_for_h264_only(self) -> None:
+        # HEVC is cut at every key picture, so a big piece there is just a big film,
+        # and converting a 4K film would cost its picture.
+        trail, idr = 1 << 1, 19 << 1
+        finished, _out = self._pack([idr] + [trail] * 50, codec="hevc", limit=len(_fragment(1)) * 10)
+        self.assertTrue(finished)
+
+    def test_the_program_fails_so_the_session_moves_on(self) -> None:
+        with mock.patch.object(copied_hls, "pack_copied_hls", return_value=False):
+            self.assertNotEqual(copied_hls.main(["--", "ffmpeg"]), 0)
 
 
 @unittest.skipUnless(_has_encoder("libx264"), "libx264 is required")

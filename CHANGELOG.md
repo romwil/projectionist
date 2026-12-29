@@ -13,6 +13,20 @@
 
 - **You can type a recovery code on a phone**, and correct a wrong sign-in code. The sign-in page showed a numbers-only keypad, and the field went away after a wrong code.
 
+## [1.59.20] — 2026-12-28
+
+Some Blu-ray films start in seconds instead of a minute, and a finished film stays finished.
+
+### Highlights
+
+- **No more minute-long wait on some Blu-ray films.** When a stretch of the original picture is too big for a browser, the server switches to a converted picture right away.
+- **A finished film stays finished.** Coming back to its tab no longer starts it again or leaves it half watched in Plex.
+
+### Fixed
+
+- **Some Blu-ray films took a minute to start, or could stall partway.** When the sound has to be converted, the picture is sent as it is, in pieces cut at clean starting points. A few discs go almost a minute between two of those, and browsers can't hold a piece that big. The server now switches to a converted picture as soon as a piece grows too big, instead of waiting for the player to give up. Films like that are no longer prepared ahead of time as they are.
+- **A film that ended while you were in another tab stays ended.** Coming back started it again behind the rating card, from an earlier place, and closing it then told Plex you were partway through. Space and headphone buttons no longer restart it either, and closing always saves the end.
+
 ## [1.59.19] — 2026-12-27
 
 Films that can't start say so at once, and sign-in, links and youth limits are tighter.

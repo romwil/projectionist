@@ -32,6 +32,7 @@ if __name__ == "__main__":
 
 from projectionist.engine.copied_hls import (
     _CODEC_KINDS,
+    _MAX_PIECE_BYTES,
     _fmp4_segment_duration_seconds,
     _iter_boxes,
     _iter_subboxes,
@@ -227,6 +228,8 @@ def pack(ffmpeg_argv: Sequence[str], out: Path, index: Path, *, video_codec: str
                         current = _Open(start, target.tell(), 0, [], {})
                     current.headers.append(moof)
                     current.length += len(moof) + len(box)
+                    if _CODEC_KINDS.get(video_codec) == "h264" and current.length > _MAX_PIECE_BYTES:
+                        raise CannotPrepare("a stretch with no picture to start on is too big for a player")
                     target.write(moof)
                     target.write(box)
             if process.wait() != 0:
