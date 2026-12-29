@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **A better picture when the original can't be sent.** Films the server has to convert now play at up to 20 Mbps at home and 12 Mbps away, instead of 8. Smaller files stay as they were.
+
+### Fixed
+
+- **Every quality in the player's menu works.** 20, 12 and 10 Mbps, the lower 720p steps and 328p were offered, but the server refused them.
+
 ## [1.59.21] — 2026-12-28
 
 Title details open while the film plays, and signing in is safer and easier to recover.
