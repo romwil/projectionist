@@ -176,6 +176,7 @@ class PlayEventsRouteTests(unittest.TestCase):
 
     def test_late_web_stop_after_server_forgot_session_is_accepted_via_history(self) -> None:
         emit_server_event(self.db, "sess-ended", "member-a", "open", client="web", path="plex")
+        self.assertTrue(self.db.later.flush(5))  # the open is saved in the background
         late = self.post(event(session_id="sess-ended", client="web", kind="stop", detail={"played_ms": 5}))
         self.assertEqual(late.status_code, 200, late.text)
 

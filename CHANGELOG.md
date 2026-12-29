@@ -9,6 +9,10 @@
 - **A TV's sign-in key is no longer kept in the database** while it waits to be collected, and an approved code nobody collects goes away. A TV that is showing a code during the update asks for a new one.
 - **A signed-out browser can no longer open the live connection to a shared session.**
 
+### Changed
+
+- **Title details open while you watch.** In the player, **⋯ → Title details** shows the story, the facts and the cast along the bottom, under the controls, and the film plays on. It used to stop the film and open the title's page; that page is still one tap away.
+
 ### Fixed
 
 - **You can type a recovery code on a phone**, and correct a wrong sign-in code. The sign-in page showed a numbers-only keypad, and the field went away after a wrong code.

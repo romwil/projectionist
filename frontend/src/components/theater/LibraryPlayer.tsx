@@ -145,6 +145,7 @@ import TheaterPlayer from "./TheaterPlayer";
 import LibraryPlayerOsd, { type WatchOsdPanel } from "./LibraryPlayerOsd";
 import "../../styles-watch.css";
 import MediaInfoPanel from "./MediaInfoPanel";
+import TitleInfoPanel from "./TitleInfoPanel";
 import { useAuthGate } from "../UserMenu";
 import { useTrickplay } from "./useTrickplay";
 import ReportMediaIssueModal from "../ReportMediaIssueModal";
@@ -419,6 +420,7 @@ export default function LibraryPlayer({
   const [moreOpen, setMoreOpen] = useState(false);
   const [topMoreOpen, setTopMoreOpen] = useState(false);
   const [mediaInfoOpen, setMediaInfoOpen] = useState(false);
+  const [titleInfoOpen, setTitleInfoOpen] = useState(false);
   const { isOwner } = useAuthGate({ redirect: false });
   const [curatorOpen, setCuratorOpen] = useState(false);
   const [curatorSheet, setCuratorSheet] = useState(() => isWatchCuratorSheetViewport());
@@ -519,6 +521,7 @@ export default function LibraryPlayer({
     setSpeed(1);
     setShiftHeld(false);
     setTopMoreOpen(false);
+    setTitleInfoOpen(false);
     setMarkedWatched(false);
     setUpNextDismissed(false);
     setUpNextStillFailed(false);
@@ -3413,7 +3416,7 @@ export default function LibraryPlayer({
   }
 
   function closeWatchPanel() {
-    if (curatorOpen || topMoreOpen || moreOpen || ccOpen) {
+    if (curatorOpen || topMoreOpen || moreOpen || ccOpen || titleInfoOpen) {
       setWatchPanel("");
       return true;
     }
@@ -3573,7 +3576,7 @@ export default function LibraryPlayer({
     : 0;
   const playheadPct = scrubPctFromMs(nowMs, durationMs);
   const sliderPct = scrubPct != null ? scrubPct : playheadPct;
-  const forceOsd = moreOpen || ccOpen || topMoreOpen || curatorOpen;
+  const forceOsd = moreOpen || ccOpen || topMoreOpen || curatorOpen || titleInfoOpen;
   const autoplayEnabled = playbackPrefs.autoplay_next;
   const countdownSeconds = resolveAutoplayCountdownSeconds(playbackPrefs.autoplay_countdown_s);
   const introMarker = session?.markers?.intro ?? null;
@@ -3633,7 +3636,9 @@ export default function LibraryPlayer({
           ? "more"
           : mediaInfoOpen
             ? "info"
-            : "";
+            : titleInfoOpen
+              ? "title"
+              : "";
   const titleHref = !session?.rating_key
     ? ""
     : session.media_type === "episode"
@@ -3690,6 +3695,7 @@ export default function LibraryPlayer({
     setMoreOpen(next === "settings");
     setTopMoreOpen(next === "more");
     setMediaInfoOpen(next === "info");
+    setTitleInfoOpen(next === "title");
     setCuratorOpen(next === "curator");
   }
 
@@ -3910,7 +3916,18 @@ export default function LibraryPlayer({
       blackFrame={blackFrame}
       showNextPill={upNext.pill}
       onNext={playNextNow}
-      titleHref={titleHref}
+      onTitleDetails={titleHref ? () => setWatchPanel("title") : undefined}
+      titleInfo={
+        watchPanel === "title" && session?.rating_key ? (
+          <TitleInfoPanel
+            ratingKey={String(session.rating_key)}
+            episode={session.media_type === "episode"}
+            href={titleHref}
+            onOpenPage={leaveWatchTo}
+            onClose={() => setWatchPanel("")}
+          />
+        ) : null
+      }
       onMarkWatched={session?.rating_key ? () => void markWatchedNow() : undefined}
       onMediaInfo={isOwner && session?.rating_key ? () => setWatchPanel("info") : undefined}
       markedWatched={markedWatched}
@@ -4251,6 +4268,7 @@ export default function LibraryPlayer({
           });
           setEnded(true);
           setMoreOpen(false);
+          setTitleInfoOpen(false);
           setCuratorOpen(false);
           curatorAutoPausedRef.current = false;
           sendProgress("stopped", videoRef.current);
