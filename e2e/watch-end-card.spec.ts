@@ -269,6 +269,77 @@ async function openMovieAndFinish(page: Page) {
 }
 
 test.describe("Watch Item 11 Part 9 — The movie end card, new look", () => {
+  /** A film that ends the way a browser ends it: paused on its last frame, and play() starts it from an earlier place. */
+  async function finishWhileAway(page: Page) {
+    await page.setViewportSize({ width: 1440, height: 810 });
+    await page.goto(`/watch/${MOVIE_DETAIL.rating_key}`);
+    await expect(page.getByTestId("library-player-video")).toBeAttached();
+    await expect(page.locator(".library-watch")).toBeVisible();
+    await page.waitForTimeout(500);
+    await page.evaluate(() => {
+      const video = document.querySelector("video") as any;
+      const film = ((window as any).film = { at: 5390, paused: false, ended: false, plays: 0 });
+      Object.defineProperty(video, "paused", { configurable: true, get: () => film.paused });
+      Object.defineProperty(video, "ended", { configurable: true, get: () => film.ended });
+      Object.defineProperty(video, "currentTime", { configurable: true, get: () => film.at, set: (at) => (film.at = at) });
+      video.play = async () => {
+        film.plays += 1;
+        if (film.ended) film.at = 3000;
+        film.ended = false;
+        film.paused = false;
+      };
+      (window as any).look = (state: string) => {
+        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+        document.dispatchEvent(new Event("visibilitychange"));
+      };
+      (window as any).look("hidden");
+      Object.assign(film, { at: 5395, paused: true, ended: true });
+      video.dispatchEvent(new Event("ended"));
+    });
+    await expect(page.locator(".library-watch")).toHaveAttribute("data-end-card", "movie");
+  }
+
+  test("a film that ended while you were away stays ended when you come back", async ({ page }) => {
+    await stubMovieWatch(page);
+    await finishWhileAway(page);
+    await page.evaluate(() => (window as any).look("visible"));
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => (window as any).film)).toEqual({ at: 5395, paused: true, ended: true, plays: 0 });
+  });
+
+  test("Space does not start a finished film behind the card", async ({ page }) => {
+    await stubMovieWatch(page);
+    await finishWhileAway(page);
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
+    await page.keyboard.press("Space");
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => (window as any).film.plays)).toBe(0);
+  });
+
+  test("leaving the card saves the end of the film, whatever the picture did since", async ({ page }) => {
+    await stubMovieWatch(page);
+    const places: number[] = [];
+    page.on("request", (request) => {
+      if (request.method() !== "POST" || !/\/(progress|stop)$/.test(new URL(request.url()).pathname)) return;
+      const at = request.postDataJSON()?.time_ms;
+      if (at != null) places.push(at);
+    });
+    await finishWhileAway(page);
+    await expect.poll(() => places.at(-1)).toBe(5_395_000);
+    places.length = 0;
+    await page.evaluate(() => {
+      Object.assign((window as any).film, { at: 3010, ended: false, paused: false });
+      document.querySelector("video")!.dispatchEvent(new Event("timeupdate"));
+    });
+    await page.evaluate(() => {
+      history.pushState({}, "", "/explore");
+      dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await expect(page.getByTestId("library-player")).toHaveCount(0);
+    await expect.poll(() => places.length).toBeGreaterThan(0);
+    expect(places.filter((at) => at !== 5_395_000)).toEqual([]);
+  });
+
   test("New look ON: shrinks video to top-left, renders poster + heading + rating control, and saves rating", async ({
     page,
   }) => {

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **A film that ended while you were in another tab stays ended.** Coming back started it again behind the rating card, from an earlier place, and closing it then told Plex you were partway through. Space and headphone buttons no longer restart it either, and closing always saves the end.
+
 ## [1.59.19] — 2026-12-27
 
 Films that can't start say so at once, and sign-in, links and youth limits are tighter.
