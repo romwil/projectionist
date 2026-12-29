@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { claimAppleTv, listPairedDevices, revokeAppleTv, throwToAppleTv } from "../../api/client";
-import type { JsonObject } from "../../api/types";
+import type { ApiError, JsonObject } from "../../api/types";
 import Button from "../../components/Button";
 import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
 import SettingsPanel from "../../components/settings/SettingsPanel";
@@ -29,12 +29,17 @@ function asTv(row: JsonObject): PairedTv {
   };
 }
 
+/** How long an approved TV may take to pick up its sign-in. */
+const APPROVAL_MS = 5 * 60 * 1000;
+
 /** Claim a code from the Apple TV, then send one title or station to it. */
 export default function AppleTvPage() {
   const [code, setCode] = useState("");
   const [claiming, setClaiming] = useState(false);
   const [claimError, setClaimError] = useState("");
   const [claimStatus, setClaimStatus] = useState("");
+  const [waitingFor, setWaitingFor] = useState<{ id: string; until: number } | null>(null);
+  const [cancelling, setCancelling] = useState(false);
   const [devices, setDevices] = useState<PairedTv[] | null>(null);
   const [listError, setListError] = useState("");
   const [kind, setKind] = useState<"title" | "station">("title");
@@ -45,21 +50,75 @@ export default function AppleTvPage() {
   const [actionError, setActionError] = useState("");
   const [actionStatus, setActionStatus] = useState("");
 
-  function loadDevices() {
+  /** The devices, or null when the list could not be read. */
+  function loadDevices(): Promise<PairedTv[] | null> {
     return listPairedDevices()
       .then((data) => {
+        const found = (data?.devices || []).map(asTv);
         setListError("");
-        setDevices((data?.devices || []).map(asTv));
+        setDevices(found);
+        return found;
       })
       .catch((error: unknown) => {
         setDevices([]);
         setListError(errorText(error, "Could not load paired TVs."));
+        return null;
       });
   }
 
   useEffect(() => {
     void loadDevices();
   }, []);
+
+  /** The only way a wait ends, so an old error or a late check can't linger. */
+  function endWait(status: string) {
+    setWaitingFor(null);
+    setClaimError("");
+    setClaimStatus(status);
+  }
+
+  // The TV asks every two seconds and joins the list when it does. It has five minutes.
+  // Nothing is checked while a cancel is on its way.
+  useEffect(() => {
+    if (!waitingFor || cancelling) return undefined;
+    let timer = 0;
+    let stopped = false;
+    const look = async () => {
+      const found = await loadDevices();
+      if (stopped) return;
+      if (found?.some((device) => device.id === waitingFor.id)) {
+        endWait("That Apple TV is signed in as you.");
+      } else if (found && Date.now() > waitingFor.until) {
+        endWait("The TV did not pick up its sign-in. Enter the new code it shows.");
+      } else {
+        timer = window.setTimeout(() => void look(), 2000);
+      }
+    };
+    void look();
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
+  }, [waitingFor, cancelling]);
+
+  async function cancelApproval() {
+    if (!waitingFor || cancelling) return;
+    setCancelling(true);
+    setClaimError("");
+    try {
+      await revokeAppleTv(waitingFor.id).catch((error: unknown) => {
+        // Already gone: an earlier try got through and only its answer was lost.
+        const status = (error as ApiError)?.status;
+        if (status !== 404 && status !== 409) throw error;
+      });
+      endWait("Cancelled. That TV is not signed in.");
+      await loadDevices();
+    } catch (error: unknown) {
+      setClaimError(errorText(error, "Could not cancel that TV."));
+    } finally {
+      setCancelling(false);
+    }
+  }
 
   async function claim(event: FormEvent) {
     event.preventDefault();
@@ -69,10 +128,10 @@ export default function AppleTvPage() {
     setClaimError("");
     setClaimStatus("");
     try {
-      await claimAppleTv(trimmed);
+      const approved = (await claimAppleTv(trimmed)) as { device_id?: string };
       setCode("");
-      setClaimStatus("That Apple TV is signed in as you.");
-      await loadDevices();
+      setClaimStatus("Approved. Waiting for the TV…");
+      setWaitingFor({ id: String(approved?.device_id || ""), until: Date.now() + APPROVAL_MS });
     } catch (error: unknown) {
       setClaimError(errorText(error, "That code did not work."));
     } finally {
@@ -109,9 +168,7 @@ export default function AppleTvPage() {
     setActionStatus("");
     try {
       await revokeAppleTv(deviceId);
-      setActionStatus(
-        message || "That Apple TV was removed. It will ask for a new code.",
-      );
+      setActionStatus(message || "That Apple TV was removed. It will ask for a new code.");
       await loadDevices();
     } catch (error: unknown) {
       setActionError(errorText(error, "Could not remove that TV."));
@@ -142,7 +199,7 @@ export default function AppleTvPage() {
               autoCapitalize="characters"
               spellCheck={false}
               value={code}
-              disabled={claiming}
+              disabled={claiming || Boolean(waitingFor)}
               onChange={(event) => setCode(event.target.value)}
               data-testid="apple-tv-code"
             />
@@ -150,7 +207,7 @@ export default function AppleTvPage() {
           <Button
             variant="primary"
             type="submit"
-            disabled={claiming || !code.trim()}
+            disabled={claiming || Boolean(waitingFor) || !code.trim()}
             data-testid="apple-tv-claim-submit"
           >
             {claiming ? "Checking…" : "Claim this TV"}
@@ -165,6 +222,16 @@ export default function AppleTvPage() {
           <p className="field-help" data-testid="apple-tv-claim-status">
             {claimStatus}
           </p>
+        ) : null}
+        {waitingFor ? (
+          <Button
+            variant="neutral"
+            disabled={cancelling}
+            onClick={() => void cancelApproval()}
+            data-testid="apple-tv-claim-cancel"
+          >
+            Cancel
+          </Button>
         ) : null}
       </SettingsPanel>
 
@@ -272,13 +339,19 @@ export default function AppleTvPage() {
             </p>
             <Button
               variant="primary"
-              disabled={busyId === device.id || (kind === "title" ? !itemId.trim() : !stationId.trim())}
+              disabled={
+                busyId === device.id || (kind === "title" ? !itemId.trim() : !stationId.trim())
+              }
               onClick={() => void send(device.id)}
             >
               {busyId === device.id ? "Sending…" : "Send to this TV"}
             </Button>
             {device.can_revoke ? (
-              <Button variant="danger" disabled={busyId === device.id} onClick={() => void remove(device.id)}>
+              <Button
+                variant="danger"
+                disabled={busyId === device.id}
+                onClick={() => void remove(device.id)}
+              >
                 Remove this TV
               </Button>
             ) : null}

@@ -802,7 +802,8 @@ def register_auth_routes(app):
             if jti:
                 _db().revoke_session_jti(
                     hash_session_jti(jti),
-                    expires_at=float(claims.get("exp") or (time.time() + DEFAULT_TTL_SECONDS)),
+                    # Longer than any copy of this session could still last.
+                    expires_at=time.time() + DEFAULT_TTL_SECONDS,
                 )
         clear_session_cookie(response, request)
         return {"logged_out": True}

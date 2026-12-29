@@ -179,3 +179,91 @@ class OwnerSignInCodeTests(unittest.TestCase):
         )
         self.assertEqual(changed.status_code, 400, changed.text)
         self.assertEqual(changed.json()["detail"], COMMON_PASSWORD_DETAIL)
+
+
+    # -- a lost code (OPS-032) -------------------------------------------------
+
+    def _enrolled_owner(self) -> str:
+        secret = self._login("Ada").json()["secret"]
+        clear_rate_limits()
+        self.assertEqual(self._login("Ada", code=current_code(secret)).status_code, 200)
+        clear_rate_limits()
+        return secret
+
+    def _reset(self, name: str) -> tuple[int, str]:
+        import contextlib
+        import io
+        import re
+
+        from projectionist.sign_in_code import _main
+
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(io.StringIO()):
+            status = _main(["reset", name, "--data-dir", self._tmpdir.name])
+        found = re.search(r"^    (\S+)$", printed.getvalue(), re.MULTILINE)
+        return status, found.group(1) if found else ""
+
+    def _note(self) -> Path:
+        from projectionist.sign_in_code import note_path
+
+        return note_path(Path(self._tmpdir.name))
+
+    def test_the_one_time_code_opens_nothing_without_the_password(self) -> None:
+        self._enrolled_owner()
+        status, once = self._reset("ada")
+        self.assertEqual(status, 0)
+        self.assertEqual(self._note().stat().st_mode & 0o777, 0o600)
+        self.assertNotIn(once, self._note().read_text(encoding="utf-8"))
+        self.assertEqual(self._login("Ada", "not-the-password", code=once).status_code, 401)
+        # The password alone doesn't start a new setup while the note waits.
+        self.assertEqual(self._login("Ada").json(), {"detail": SIGN_IN_CODE_REQUIRED})
+        wrong = self._login("Ada", code="AAAA-BBBB")
+        self.assertEqual(wrong.json()["detail"], "That sign-in code isn't valid.")
+        self.assertEqual(self.client.get("/api/auth/me").status_code, 200)
+        self.assertTrue(self._note().exists())
+
+    def test_a_reset_signs_out_everywhere_and_works_once(self) -> None:
+        old_secret = self._enrolled_owner()
+        _, once = self._reset("Ada")
+        started = self._login("Ada", code=once)
+        self.assertEqual(started.status_code, 401, started.text)
+        body = started.json()
+        self.assertNotEqual(body["secret"], old_secret)
+        self.assertEqual(len(body["recovery_codes"]), 8)
+        self.assertFalse(self._note().exists())
+        self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
+        clear_rate_limits()
+        self.assertEqual(self._login("Ada", code=current_code(body["secret"])).status_code, 200)
+        clear_rate_limits()
+        again = self._login("Ada", code=once)
+        self.assertEqual(again.json()["detail"], "That sign-in code isn't valid.")
+        with self.db.connect() as conn:
+            rows = conn.execute(
+                "SELECT target_id FROM security_audit_log WHERE event = 'sign_in_code_reset'"
+            ).fetchall()
+        self.assertEqual([row["target_id"] for row in rows], ["ada"])
+
+    def test_a_note_for_someone_else_an_old_one_or_a_broken_one_is_refused(self) -> None:
+        import time
+
+        from projectionist.sign_in_code import leave_note
+
+        self._enrolled_owner()
+        data_dir = Path(self._tmpdir.name)
+        refused = {"detail": "That sign-in code isn't valid."}
+        other = leave_note(data_dir, "beau")
+        self.assertEqual(self._login("Ada", code=other).json(), refused)
+        self.assertTrue(self._note().exists())
+        for offset in (-16 * 60, 3600):
+            clear_rate_limits()
+            clear_account_throttle()
+            once = leave_note(data_dir, "ada", now=time.time() + offset)
+            self.assertEqual(self._login("Ada", code=once).json(), refused)
+            self.assertFalse(self._note().exists())
+        self._note().write_text("[]", encoding="utf-8")
+        self.assertEqual(self._login("Ada", code="AAAA-BBBB").json(), refused)
+
+    def test_the_command_refuses_an_unknown_name(self) -> None:
+        self.assertEqual(self._reset("nobody")[0], 1)
+        self.assertEqual(self._reset("")[0], 1)
+        self.assertFalse(self._note().exists())

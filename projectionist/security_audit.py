@@ -16,6 +16,7 @@ SIGN_IN = "sign_in"
 SIGN_IN_FAILED = "sign_in_failed"
 SIGN_IN_LOCKED = "sign_in_locked"
 SIGN_OUT_EVERYWHERE = "sign_out_everywhere"
+SIGN_IN_CODE_RESET = "sign_in_code_reset"
 PASSWORD_CHANGE = "password_change"
 PASSWORD_RESET = "password_reset"
 INVITE_CREATE = "invite_create"
@@ -45,6 +46,7 @@ AUDIT_EVENTS = (
     SIGN_IN_FAILED,
     SIGN_IN_LOCKED,
     SIGN_OUT_EVERYWHERE,
+    SIGN_IN_CODE_RESET,
     PASSWORD_CHANGE,
     PASSWORD_RESET,
     INVITE_CREATE,

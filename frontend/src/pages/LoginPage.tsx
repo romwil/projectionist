@@ -43,6 +43,8 @@ export default function LoginPage() {
   const [localUsername, setLocalUsername] = useState("");
   const [localPassword, setLocalPassword] = useState("");
   const [signInCode, setSignInCode] = useState("");
+  // Stays once asked for, so a wrong code can be corrected.
+  const [codeAsked, setCodeAsked] = useState(false);
   const [signInSetup, setSignInSetup] = useState<{
     secret: string;
     recoveryCodes: string[];
@@ -255,6 +257,8 @@ export default function LoginPage() {
         signInError as { body?: { detail?: string; secret?: string; recovery_codes?: string[] } }
       ).body;
       if (body?.secret) {
+        // A code that led here (a mistyped one, or a one-time code) is spent.
+        setSignInCode("");
         setSignInSetup((current) => ({
           secret: body.secret || "",
           recoveryCodes: body.recovery_codes?.length
@@ -267,6 +271,7 @@ export default function LoginPage() {
             : "Set up a sign-in code to finish signing in.",
         );
       } else if (body?.detail === "A sign-in code is required.") {
+        setCodeAsked(true);
         setError("A sign-in code is required.");
       } else {
         setError(formatApiError(signInError));
@@ -538,7 +543,7 @@ export default function LoginPage() {
                       ) : null}
                     </div>
                   ) : null}
-                  {signInSetup || error === "A sign-in code is required." ? (
+                  {signInSetup || codeAsked ? (
                     <label className="login-field">
                       <span>Sign-in code</span>
                       <input
@@ -547,7 +552,8 @@ export default function LoginPage() {
                         value={signInCode}
                         onChange={(e) => setSignInCode(e.target.value)}
                         autoComplete="one-time-code"
-                        inputMode="numeric"
+                        autoCapitalize="characters"
+                        spellCheck={false}
                         disabled={loading || waitingForPlex || featuresLoading}
                       />
                     </label>

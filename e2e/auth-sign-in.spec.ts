@@ -146,6 +146,56 @@ test.describe("Sign in screen (11h)", () => {
     await expect(page).toHaveURL(/\/join\?token=demo-invite-42$/);
   });
 
+  test("a wrong code can be corrected, and a one-time code leads to a new setup", async ({
+    page,
+  }) => {
+    await mockFeatures(page, {
+      multi_user_enabled: true,
+      local_login_enabled: true,
+      auth_methods: ["plex", "local"],
+    });
+    const sent: (string | undefined)[] = [];
+    await page.route("**/api/auth/local/login", async (route) => {
+      const code = route.request().postDataJSON().code as string | undefined;
+      sent.push(code);
+      const body = !code
+        ? { detail: "A sign-in code is required." }
+        : code === "DEMO-CODE"
+          ? {
+              detail: "Set up a sign-in code to finish signing in.",
+              secret: "DEMOSECRET",
+              recovery_codes: ["AAAA-BBBB"],
+            }
+          : { detail: "That sign-in code isn't valid." };
+      await route.fulfill({
+        status: 401,
+        contentType: "application/json",
+        body: JSON.stringify(body),
+      });
+    });
+
+    await page.goto("/login");
+    await page.getByTestId("local-login-toggle").click();
+    await page.getByTestId("local-username").fill("owner.demo");
+    await page.getByTestId("local-password").fill("demo-pass");
+    const submit = page.getByTestId("local-login-submit");
+    const code = page.getByTestId("local-sign-in-code");
+    const error = page.getByTestId("auth-signin-error");
+    await submit.click();
+    // Recovery and one-time codes have letters, so no numbers-only keypad.
+    await expect(code).not.toHaveAttribute("inputmode", "numeric");
+    await code.fill("000000");
+    await submit.click();
+    await expect(error).toContainText("That sign-in code isn't valid.");
+    await expect(code).toBeVisible();
+    await code.fill("DEMO-CODE");
+    await submit.click();
+    await expect(page.getByTestId("sign-in-code-secret")).toContainText("DEMOSECRET");
+    await expect(page.getByTestId("sign-in-recovery-codes")).toContainText("AAAA-BBBB");
+    await expect(code).toHaveValue("");
+    expect(sent).toEqual([undefined, "000000", "DEMO-CODE"]);
+  });
+
   test("stacks into a compact top band on mobile (390x844) with zero horizontal overflow", async ({
     page,
   }) => {

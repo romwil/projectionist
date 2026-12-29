@@ -366,6 +366,11 @@ def collect_client_fixtures() -> dict[str, dict[str, Any]]:
             patch("projectionist.devices.pairing.time.time", return_value=1_700_000_000),
             patch("projectionist.devices.pairing.secrets.choice", side_effect=_choice),
             patch("projectionist.devices.pairing.secrets.token_urlsafe", side_effect=_token_urlsafe),
+            # Worked out from the session secret, so the example shows a stand-in.
+            patch(
+                "projectionist.devices.pairing._device_credential",
+                return_value="cxd_credential-fixture",
+            ),
             patch("uuid.uuid4", side_effect=_uuid4),
             patch("projectionist.sessions.shared.secrets.token_hex", return_value="abcd1234"),
             patch(

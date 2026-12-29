@@ -369,6 +369,16 @@ If you don't have a link yet, use **Need an invite?** on `/login`. The owner see
 
 **Sign out everywhere.** **Settings → Profile → Sessions → Sign out everywhere else** ends every other signed-in session for your account without changing your password. This device stays signed in.
 
+**Signed out by itself.** A browser that hasn't opened Projectionist for a while signs out: 7 days for owners, 30 for everyone else. Using it starts the time again. Paired TVs and phones are not affected.
+
+**Lost your sign-in code?** If you no longer have the app or a recovery code, whoever runs the server can make a one-time code for you:
+
+```bash
+docker exec -u projectionist projectionist python -m projectionist.sign_in_code reset "Your name"
+```
+
+It works for 15 minutes. Sign in with your password, and type it where Projectionist asks for your sign-in code. That removes the old code, signs you out everywhere, and shows a new one to set up. It does nothing without your password, and there is no web page for it.
+
 **Forgot your password?** Ask the household owner. They can set a new one for you from **Admin → Members → Reset password**, without needing your old one. There's no reset link on the login page and no email reset. If you sign in with Plex or SSO, there's no Projectionist password to forget — recover that account with Plex or your SSO provider.
 
 **Are you the owner, and locked out?** See [Owner recovery](#owner-recovery) in the owner section of this guide (it needs access to the container's settings).

@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Security
+
+- **A browser nobody uses signs out by itself**: after 7 days for owners and 30 for everyone else. Using it starts the time again. Paired TVs and phones stay signed in.
+- **A lost sign-in code has a way back.** A command run on the server prints a one-time code, and with your password it lets you set up a new one. See Help.
+- **A TV's sign-in key is no longer kept in the database** while it waits to be collected, and an approved code nobody collects goes away. A TV that is showing a code during the update asks for a new one.
+- **A signed-out browser can no longer open the live connection to a shared session.**
+
+### Fixed
+
+- **You can type a recovery code on a phone**, and correct a wrong sign-in code. The sign-in page showed a numbers-only keypad, and the field went away after a wrong code.
+
 ## [1.59.20] — 2026-12-28
 
 Some Blu-ray films start in seconds instead of a minute, and a finished film stays finished.

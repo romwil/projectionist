@@ -435,21 +435,15 @@ def hand_off_session(
 
 
 def _user_from_websocket(websocket: WebSocket):
-    from projectionist.web.auth import row_to_current_user
-    from projectionist.web.session_tokens import SESSION_COOKIE_NAME, parse_session_claims
+    from projectionist.web.auth import user_from_session_token
+    from projectionist.web.session_tokens import SESSION_COOKIE_NAME
 
     token = websocket.cookies.get(SESSION_COOKIE_NAME) or ""
     if not token:
         header = websocket.headers.get("authorization") or ""
         if header.lower().startswith("bearer "):
             token = header.split(" ", 1)[1].strip()
-    claims = parse_session_claims(token) if token else None
-    if not claims:
-        return None
-    row = _db().get_user(str(claims.get("uid") or ""))
-    if row is None:
-        return None
-    return row_to_current_user(row)
+    return user_from_session_token(_db(), token)
 
 
 @router.websocket("/api/sessions/{session_id}/live")
