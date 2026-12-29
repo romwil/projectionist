@@ -158,11 +158,12 @@ class OpenGopH264Tests(_Base):
     """One place to start in the whole film: no way to play it in pieces."""
 
     extra = ["-x264-params", "open-gop=1:keyint=24:min-keyint=24:bframes=3:scenecut=0"]
+    # The limit is a minute of film; a short test film needs a shorter one.
+    limit = "p.MAX_SEGMENT_S = 8"
 
     @classmethod
     def pack(cls) -> subprocess.CompletedProcess:
-        # The limit is a minute of film; a short test film needs a shorter one.
-        code = "import sys; from projectionist.engine import prepared_file as p; p.MAX_SEGMENT_S = 8; sys.exit(p.main(sys.argv[1:]))"
+        code = f"import sys; from projectionist.engine import prepared_file as p; {cls.limit}; sys.exit(p.main(sys.argv[1:]))"
         ffmpeg = ["ffmpeg", "-nostdin", "-v", "error", "-i", str(cls.source), "-map", "0:0", "-map", "0:1", "-c", "copy"]
         ffmpeg += ["-f", "mp4", "-movflags", MOVFLAGS, "pipe:1"]
         command = pack_command(ffmpeg, cls.out, cls.idx, video_codec="h264", audio_tracks=1)
@@ -172,6 +173,12 @@ class OpenGopH264Tests(_Base):
         self.assertEqual(self.done.returncode, 3, self.done.stderr)
         self.assertIn("no picture to start on", self.done.stderr)
         self.assertFalse(self.idx.exists())
+
+
+class TooBigPieceTests(OpenGopH264Tests):
+    """Under a minute, but more than a browser takes in one piece."""
+
+    limit = "p._MAX_PIECE_BYTES = 20_000"
 
 
 del _Base

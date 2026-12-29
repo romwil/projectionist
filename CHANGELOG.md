@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **Some Blu-ray films took a minute to start, or could stall partway.** When the sound has to be converted, the picture is sent as it is, in pieces cut at clean starting points. A few discs go almost a minute between two of those, and browsers can't hold a piece that big. The server now switches to a converted picture as soon as a piece grows too big, instead of waiting for the player to give up. Films like that are no longer prepared ahead of time as they are.
+
 ## [1.59.19] — 2026-12-27
 
 Films that can't start say so at once, and sign-in, links and youth limits are tighter.
