@@ -1,6 +1,10 @@
 import { Fragment, useEffect, useRef, useState } from "react";
-import type { ChangeEvent, KeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
-import { Link } from "react-router-dom";
+import type {
+  ChangeEvent,
+  KeyboardEvent,
+  PointerEvent as ReactPointerEvent,
+  ReactNode,
+} from "react";
 
 import { POP_OUT_OF_WINDOW_LABEL } from "../../lib/inAppPip.js";
 import { formatClockMs, SCRUB_MAX } from "../../lib/theaterPlayer.js";
@@ -39,7 +43,7 @@ import type { TrickplayPreview } from "../../lib/trickplay";
 import type { SubtitleTrack } from "./SubtitlePicker";
 import WatchCuratorPanel from "./WatchCuratorPanel";
 
-export type WatchOsdPanel = "" | "subs" | "settings" | "more" | "curator" | "info";
+export type WatchOsdPanel = "" | "subs" | "settings" | "more" | "curator" | "info" | "title";
 
 export type LibraryPlayerOsdProps = {
   title: WatchTitleBlock;
@@ -72,7 +76,9 @@ export type LibraryPlayerOsdProps = {
   nextLabel?: string;
   showNextPill?: boolean;
   onNext?: () => void;
-  titleHref?: string;
+  onTitleDetails?: () => void;
+  /** Title details, shown under the controls while that panel is open. */
+  titleInfo?: ReactNode;
   onMarkWatched?: () => void;
   markedWatched?: boolean;
   onReport?: () => void;
@@ -166,7 +172,8 @@ export default function LibraryPlayerOsd(props: LibraryPlayerOsdProps) {
     nextLabel,
     showNextPill,
     onNext,
-    titleHref,
+    onTitleDetails,
+    titleInfo,
     onMarkWatched,
     markedWatched,
     onReport,
@@ -302,10 +309,15 @@ export default function LibraryPlayerOsd(props: LibraryPlayerOsdProps) {
               </button>
               {panel === "more" ? (
                 <div className="pl-menu pl-menu--down" role="menu" data-testid="library-osd-menu">
-                  {titleHref ? (
-                    <Link role="menuitem" to={titleHref} data-testid="pl-title-details">
+                  {onTitleDetails ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={onTitleDetails}
+                      data-testid="pl-title-details"
+                    >
                       Title details
-                    </Link>
+                    </button>
                   ) : null}
                   {onMarkWatched ? (
                     <button
@@ -1029,6 +1041,7 @@ export default function LibraryPlayerOsd(props: LibraryPlayerOsdProps) {
             </button>
           </div>
         </div>
+        {titleInfo}
       </div>
     </div>
   );
