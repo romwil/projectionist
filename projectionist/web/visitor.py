@@ -20,7 +20,7 @@ import os
 import threading
 import time
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, Iterable, List, Optional, Union
 
 from starlette.requests import HTTPConnection, Request
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
@@ -189,6 +189,19 @@ def identify(request: HTTPConnection) -> Visitor:
         bool(named) and _names_outside(request)
     )
     return Visitor(address or "unknown", known=known, outside=outside)
+
+
+def at_home(request: HTTPConnection, lan_cidrs: Iterable[str] = ()) -> bool:
+    """Whether this visitor is on the home network. A VPN such as Tailscale, and
+    anyone we can't place, count as away."""
+    from projectionist.live_ota.antenna import is_home_address
+
+    visitor = identify(request)
+    if not visitor.known:
+        return False
+    if visitor.outside:  # only the household's own listed ranges
+        return not is_home_address(visitor.address) and is_home_address(visitor.address, lan_cidrs)
+    return is_home_address(visitor.address, lan_cidrs)
 
 
 def _note_unrecognised(request: HTTPConnection) -> None:

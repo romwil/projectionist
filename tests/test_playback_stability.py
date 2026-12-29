@@ -14,6 +14,7 @@ from projectionist.engine.probe import MediaStream, ProbeResult
 from projectionist.engine.quality import (
     available_quality_steps,
     build_quality_metadata,
+    parse_playback_quality,
     source_bitrate_kbps_from,
 )
 from projectionist.engine.remux import caption_files
@@ -46,6 +47,12 @@ class QualityLadderTests(unittest.TestCase):
                 "328p",
             ],
         )
+
+    def test_every_offered_step_can_be_chosen(self) -> None:
+        steps = available_quality_steps(source_width=3840, source_height=2160, source_bitrate_kbps=60_000)
+        for step in steps:
+            with self.subTest(step=step["id"]):
+                self.assertEqual(parse_playback_quality(step["id"]), step["id"])
 
     def test_ordinary_1080p_does_not_offer_same_resolution_step(self) -> None:
         steps = available_quality_steps(

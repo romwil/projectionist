@@ -81,7 +81,7 @@ _PLAYBACK_QUALITY_ALIASES: dict[str, str] = {
     "720": "720p",
     "720p": "720p",
     "480": "480p",
-    "480p": "480p",
+    **{step_id: step_id for step_id in _PLAYBACK_STEP_MAP},
 }
 _HDR_TAGS = {"hdr", "hdr10", "hlg", "dolby-vision", "dv"}
 
@@ -262,11 +262,11 @@ def _replaced_path(data_dir: Path) -> Path:
 
 
 def parse_playback_quality(value: Any) -> str:
-    """Validate a playback quality id (``original``, ``1080p``, ``720p``, ``480p``)."""
+    """Validate a playback quality id: ``original`` or a step the menu offers."""
     text = str(value or "").strip().lower()
     mapped = _PLAYBACK_QUALITY_ALIASES.get(text)
     if mapped is None:
-        raise ValueError("Quality must be original, 1080p, 720p, or 480p.")
+        raise ValueError("Quality must be original or one of the offered steps.")
     return mapped
 
 
@@ -284,6 +284,28 @@ def quality_step_by_id(quality_id: str) -> Optional[QualityStep]:
     if key == ORIGINAL_QUALITY:
         return None
     return _PLAYBACK_STEP_MAP.get(key)
+
+
+DEFAULT_CONVERT_QUALITY = "1080p"
+HOME_CONVERT_KBPS = 20_000
+AWAY_CONVERT_KBPS = 12_000
+
+
+def convert_quality(source_kbps: int, codec: str, *, at_home: bool, limit_kbps: int = 0) -> str:
+    """The step to convert to when Original is asked for but can't be sent.
+
+    20 Mbps on the home network and 12 elsewhere, and never more than the
+    original is worth. Newer codecs hold the same picture in about half the bits.
+    """
+    most = HOME_CONVERT_KBPS if at_home else AWAY_CONVERT_KBPS
+    if int(limit_kbps or 0) > 0:
+        most = min(most, int(limit_kbps))
+    older = str(codec or "").strip().lower() in {"", "h264", "avc", "avc1", "mpeg2video", "mpeg4", "vc1"}
+    most = min(most, max(0, int(source_kbps or 0)) * (1 if older else 2))
+    for step in PLAYBACK_QUALITY_STEPS:
+        if step.height == 1080 and step.bitrate_kbps <= most:
+            return step.id
+    return DEFAULT_CONVERT_QUALITY
 
 
 # A same-resolution step counts as "below" the source when the source's

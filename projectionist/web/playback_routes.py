@@ -6,7 +6,7 @@ import logging
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -174,6 +174,7 @@ def _native(session_id: str, user) -> Optional[tuple[Any, Any]]:
 @router.post("/api/library/playback/start")
 def library_playback_start(
     payload: PlaybackStartPayload,
+    request: Request,
     user=Depends(get_current_user_dep),
 ) -> Dict[str, Any]:
     """Start a Plex universal HLS session for a movie or episode (show keys resolve).
@@ -185,6 +186,7 @@ def library_playback_start(
         from types import SimpleNamespace
 
         from projectionist.playback.routes import get_service
+        from projectionist.web import visitor
 
         try:
             key = validate_rating_key(payload.rating_key)
@@ -201,6 +203,7 @@ def library_playback_start(
                 preroll=False,
             ),
             user,
+            at_home=visitor.at_home(request, _settings().live_ota.lan_cidrs),
         )
         _record_play_start(key, payload.rec, user)
         return body

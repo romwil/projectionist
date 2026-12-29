@@ -20,7 +20,7 @@ For every play, `build_chain(asset, profile, ...)` builds a deduplicated, cheape
 
 1. **`copy` (`direct` or `remux`)** — if a ready pre-optimized copy exists locally (a `<name>.projectionist` file beside the original) and fits the device profile.
 2. **`file` (`direct`, `remux`, `try`, or `audio`)** — Projectionist reads the mapped file directly via `projectionist/playback/backends/file.py`, applying the Dolby Vision rule (`plan_native`).
-3. **`file` (`transcode`)** — bounded software **1080p H.264** transcode on this server when the file is readable, is not already `direct`/`remux`, and is **not 4K or HDR** (`is_4k_or_hdr(asset)`).
+3. **`file` (`transcode`)** — bounded software **1080p H.264** transcode on this server when the file is readable, is not already `direct`/`remux`, and is **not 4K or HDR** (`is_4k_or_hdr(asset)`). When nobody chose a quality, a 1080p file converts at **20 Mbps on the home network and 12 Mbps elsewhere** (`convert_quality` in `engine/quality.py`), never above what the original is worth and never below 8 Mbps. A VPN such as Tailscale, and a visitor the server can't place, count as elsewhere. While another film is converting, a new one starts at 8 Mbps.
 4. **`plex` (`transcode`)** — always the final step, with no slot cap of ours. When captions require Plex burn-in (`force_reason`), the chain starts directly at `plex:transcode`.
 
 ### Epochs, run folders, failover, and pre-warm
