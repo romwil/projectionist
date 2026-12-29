@@ -1,6 +1,40 @@
 {
-  "generated_at": "2026-12-29T02:22:09Z",
+  "generated_at": "2026-12-29T04:00:13Z",
   "releases": [
+    {
+      "version": "1.59.21",
+      "date": "2026-12-28",
+      "summary": "Title details open while the film plays, and signing in is safer and easier to recover.",
+      "highlights": [
+        "**Title details open while you watch.** The story, the facts and the cast show along the bottom, and the film plays on.",
+        "**A browser nobody uses signs out by itself**, after 7 days for owners and 30 for everyone else.",
+        "**A lost sign-in code has a way back**, with a command run on the server.",
+        "**Recovery codes can be typed on a phone.**"
+      ],
+      "sections": [
+        {
+          "title": "Security",
+          "bullets": [
+            "**A browser nobody uses signs out by itself**: after 7 days for owners and 30 for everyone else. Using it starts the time again. Paired TVs and phones stay signed in.",
+            "**A lost sign-in code has a way back.** A command run on the server prints a one-time code, and with your password it lets you set up a new one. See Help.",
+            "**A TV's sign-in key is no longer kept in the database** while it waits to be collected, and an approved code nobody collects goes away. A TV that is showing a code during the update asks for a new one.",
+            "**A signed-out browser can no longer open the live connection to a shared session.**"
+          ]
+        },
+        {
+          "title": "Changed",
+          "bullets": [
+            "**Title details open while you watch.** In the player, **⋯ → Title details** shows the story, the facts and the cast along the bottom, under the controls, and the film plays on. It used to stop the film and open the title's page; that page is still one tap away."
+          ]
+        },
+        {
+          "title": "Fixed",
+          "bullets": [
+            "**You can type a recovery code on a phone**, and correct a wrong sign-in code. The sign-in page showed a numbers-only keypad, and the field went away after a wrong code."
+          ]
+        }
+      ]
+    },
     {
       "version": "1.59.20",
       "date": "2026-12-28",
