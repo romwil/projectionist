@@ -4,6 +4,7 @@
 
 ### Highlights
 
+- **People settings have their own pages**: members, invites and requests, sign-in, youth, curators, and messages. Duplicate sign-in and youth controls now live in one place.
 - **Watching settings have their own pages**: how playback works, pre-rolls before a film, copies made ahead, and playability. The away address and proxy sit under System → Network.
 - **Admin is seven areas**, each with its own pages: Home, Watching, Library, Live & Lobby, People, Letters & alerts, and System. Old Admin addresses still open.
 - **Play and Live each have their own pre-roll switch**, with a folder status the owner can see.
@@ -11,6 +12,7 @@
 
 ### Added
 
+- **People:** Members, Invites & requests (who may join, Decline all), Sign-in (methods and the second-factor rule), Youth (rating cap, memory, chat model), Curators (what chat may change), and Messages. Coming soon controls in this area are hidden.
 - **Watching:** `/admin/watching/how-it-plays`, `/before-the-film`, `/copies`, and `/playability`. Each page opens with a status strip. **Play pre-rolls** live on Before the film. Away address and proxy moved to `/admin/system/network`. Old `/admin/playback` hashes still land on the new home.
 - **Admin shell:** `/admin/<area>/<page>` for each sub-page. Desktop keeps a left rail of areas and the open area's pages. Under 1100 px, two menus sit under the top bar. The Help · Privacy · About line sits below the page instead of over it. Settings stay on today's screens until the later Admin briefs move them. A settings map fails CI when a `config_store.py` field has no home.
 - **Play pre-rolls** (`preroll.play`: on/off, clips, members can skip) live on Watching → Before the film. **Live pre-rolls** (`preroll.live`) live on Live household settings until Live & Lobby moves them. `GET/PUT /api/admin/preroll` returns both blocks. Defaults: Play on, Live on, skip off.

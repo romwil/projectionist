@@ -194,11 +194,7 @@ export default function PersonaSection({
             The personalities that write notes and letters. Each member picks one.
           </p>
         </div>
-        <div className="klc-head-actions">
-          <span className="klc-coming-soon" data-testid="curator-new-coming-soon">
-            Custom curators · Coming soon
-          </span>
-        </div>
+        <div className="klc-head-actions" />
       </div>
 
       {presets.length > 0 ? (
@@ -293,9 +289,7 @@ export default function PersonaSection({
                 <p className="klc-row-title">Writes</p>
                 <p className="klc-row-desc">Notes, the Sunday letter, and chat replies.</p>
               </div>
-              <div className="klc-row-actions">
-                <span className="klc-coming-soon">Style presets · Coming soon</span>
-              </div>
+              <div className="klc-row-actions" />
             </div>
           </div>
 

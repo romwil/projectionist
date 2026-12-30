@@ -50,6 +50,7 @@ import AdvancedSettings from "../components/AdvancedSettings";
 import PersonaSection from "../components/PersonaSection";
 import LiveChannelsSection from "./admin/LiveChannelsSection";
 import HouseholdSection from "./admin/HouseholdSection";
+import CuratorChatTools from "../components/admin/CuratorChatTools";
 import LibrariesSection from "./admin/LibrariesSection";
 import OverviewSection from "./admin/OverviewSection";
 import ConnectionsSection from "./admin/ConnectionsSection";
@@ -456,7 +457,10 @@ function firstIncompleteWizardStep(wizardData: JsParam) {
   return 2;
 }
 
-export default function ConfigPage({ section: forcedSection }: { section?: string } = {}) {
+export default function ConfigPage({
+  section: forcedSection,
+  householdPart = "all",
+}: { section?: string; householdPart?: "all" | "members" | "sign-in" } = {}) {
   const navigate = useNavigate();
   const { section: sectionParam } = useParams();
   const outletContext = useOutletContext<{ setWizardMode?: (value: boolean) => void }>() || {};
@@ -2142,6 +2146,7 @@ export default function ConfigPage({ section: forcedSection }: { section?: strin
         ) : null}
 
         {showSection("persona") ? (
+          <>
           <PersonaSection
             persona={persona}
             setPersona={setPersona}
@@ -2158,6 +2163,8 @@ export default function ConfigPage({ section: forcedSection }: { section?: strin
               }));
             }}
           />
+          <CuratorChatTools />
+          </>
         ) : null}
 
         {showSection("connections") ? (
@@ -2196,6 +2203,7 @@ export default function ConfigPage({ section: forcedSection }: { section?: strin
 
         {!showWizard && showSection("household") ? (
           <HouseholdSection
+            part={householdPart}
             settings={settings}
             featureFlags={featureFlags}
             persistSettings={persistSettings}

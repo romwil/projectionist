@@ -7,6 +7,7 @@ import {
   withdrawHouseholdMessage,
   type SentHouseholdMessage,
 } from "../../api/client";
+import AdminStatusStrip from "../../components/admin/AdminStatusStrip";
 import ConfirmModal from "../../components/ConfirmModal";
 import StatusPill from "../../components/kit/StatusPill";
 import { refreshHouseholdMessages } from "../../hooks/useHouseholdMessages";
@@ -250,6 +251,11 @@ export default function AdminMessagesPage() {
           banner, an email or a push.
         </p>
       </header>
+      <AdminStatusStrip testId="people-messages-status">
+        {historyLoading
+          ? "Loading household messages."
+          : `${history.length} sent ${history.length === 1 ? "message" : "messages"}.`}
+      </AdminStatusStrip>
 
       <div className="adm-msg-grid">
         <form

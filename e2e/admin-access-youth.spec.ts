@@ -140,22 +140,11 @@ test.describe("Admin Access and Youth board layouts", () => {
     await expect(page.getByTestId("youth-account-row-youth-1")).toContainText("Kit");
     await expect(page.getByTestId("youth-account-row-youth-1")).toContainText("Pip");
 
-    // Coming soon switches stay disabled and visually muted (not bright amber).
     const memoryToggle = page.getByTestId("youth-memory-toggle");
-    const askApprovalToggle = page.getByTestId("youth-ask-approval-toggle");
-    const liveChannelsToggle = page.getByTestId("youth-live-channels-toggle");
     const weatherToggle = page.getByTestId("youth-weather-headlines-toggle");
-
-    await expect(askApprovalToggle).toBeDisabled();
-    await expect(askApprovalToggle).toHaveAttribute("aria-checked", "false");
-    await expect(liveChannelsToggle).toBeDisabled();
-    await expect(liveChannelsToggle).toHaveAttribute("aria-checked", "false");
+    await expect(page.locator("body")).not.toContainText("Coming soon");
 
     const offBg = await memoryToggle.evaluate((el) => getComputedStyle(el).backgroundColor);
-    const comingSoonBg = await askApprovalToggle.evaluate((el) => getComputedStyle(el).backgroundColor);
-    const comingSoonOpacity = await askApprovalToggle.evaluate((el) => Number(getComputedStyle(el).opacity));
-    expect(comingSoonBg).toBe(offBg);
-    expect(comingSoonOpacity).toBeLessThan(0.6);
 
     // Toggle real Youth memory rule ON then OFF, verifying aria-checked, visual state, and full settings preservation.
     await expect(memoryToggle).toHaveAttribute("aria-checked", "false");

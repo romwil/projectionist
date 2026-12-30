@@ -1,3 +1,5 @@
+import { Link } from "react-router-dom";
+import AdminStatusStrip from "../../components/admin/AdminStatusStrip";
 import InlineAlert from "../../components/InlineAlert";
 import MembersTable from "./MembersTable";
 
@@ -35,6 +37,7 @@ type CertifiedBadgeComponent = React.ComponentType<{
 type HouseholdSectionProps = { [key: string]: any }; // Admin section bags until Wave 4
 
 export default function HouseholdSection({
+  part = "all",
   settings,
   featureFlags,
   persistSettings,
@@ -55,9 +58,18 @@ export default function HouseholdSection({
 }: HouseholdSectionProps) {
   const canManage =
     featureFlags?.user?.role === "owner" || !featureFlags?.features?.multi_user_enabled;
+  const showMembers = part !== "sign-in";
+  const showSignIn = part !== "members";
+  const memberCount = Array.isArray(managedUsers) ? managedUsers.length : 0;
+  const signInOn = Boolean(settings?.features?.multi_user_enabled);
   return (
     <>
-      {canManage ? (
+      {showMembers ? (
+        <AdminStatusStrip testId="people-members-status">
+          {`${memberCount} household ${memberCount === 1 ? "member" : "members"}. Sign-in is ${signInOn ? "on" : "off"}.`}
+        </AdminStatusStrip>
+      ) : null}
+      {showMembers && canManage ? (
         <MembersTable
           managedUsers={managedUsers || []}
           usersLoading={Boolean(usersLoading)}
@@ -75,14 +87,28 @@ export default function HouseholdSection({
           }}
         />
       ) : null}
+      {showMembers ? (
+        <p className="wizard-note">
+          Sign-in methods live on{" "}
+          <Link to="/admin/people/sign-in">People → Sign-in</Link>. Youth rules live on{" "}
+          <Link to="/admin/people/youth">People → Youth</Link>. Invites live on{" "}
+          <Link to="/admin/people/invites">People → Invites &amp; requests</Link>.
+        </p>
+      ) : null}
+      {showSignIn ? (
       <section className="config-section" data-testid="multi-user-settings">
-      <h2>Household login (optional)</h2>
+      <AdminStatusStrip testId="people-sign-in-status">
+        {signInOn
+          ? "Household sign-in is on. Members sign in before they see the library."
+          : "Household sign-in is off. Anyone who can reach the server is the owner."}
+      </AdminStatusStrip>
+      <h2>Sign-in</h2>
       <p className="wizard-note">
-        When enabled, people open Projectionist via <strong>Sign in with Plex</strong> (plex.tv PIN
+        When this is on, people open Projectionist via <strong>Sign in with Plex</strong> (plex.tv PIN
         / link on the login page). Sign in from this browser right after you save: only this browser
         can claim the owner account, so a neighbor on your network can't. Later accounts join via an
-        invite link from <strong>Admin → Access</strong> (invite-only by default). This is separate
-        from the Plex <em>server</em> token above used for library sync.
+        invite link from <strong>People → Invites &amp; requests</strong> (invite-only by default). This is separate
+        from the Plex <em>server</em> token used for library sync.
       </p>
       <label className="config-toggle" data-testid="multi-user-enabled-toggle">
         <input
@@ -125,96 +151,11 @@ export default function HouseholdSection({
       )}
       {settings?.features?.multi_user_enabled ? (
         <>
-          <label className="config-toggle" data-testid="agent-may-mutate-personal-data-toggle">
-            <input
-              type="checkbox"
-              checked={Boolean(settings?.features?.agent_may_mutate_personal_data)}
-              onChange={(event) => {
-                const enabled = event.target.checked;
-                updateFeatureFlags({ agent_may_mutate_personal_data: enabled });
-                persistSettings({
-                  features: {
-                    ...(settings.features || {}),
-                    agent_may_mutate_personal_data: enabled,
-                  },
-                });
-              }}
-            />
-            <span>Agent may mutate personal data</span>
-          </label>
           <p className="wizard-note">
-            When multi-user is on, chat tools that pin watchlist items, edit lists, save reviews, or
-            write memory stay off unless you enable this. *arr / Seerr / collections still require a
-            confirm token either way.
-          </p>
-        </>
-      ) : null}
-      {settings?.features?.multi_user_enabled ? (
-        <>
-          <label className="config-toggle" data-testid="invite-only-toggle">
-            <input
-              type="checkbox"
-              checked={settings?.features?.invite_only !== false}
-              onChange={(event) => {
-                const enabled = event.target.checked;
-                updateFeatureFlags({ invite_only: enabled });
-                persistSettings({
-                  features: { ...(settings.features || {}), invite_only: enabled },
-                })
-                  .then(() =>
-                    setActionFeedback?.(
-                      "invite-only",
-                      "success",
-                      enabled
-                        ? "Invite-only join is on — new Plex/SSO users need a /join link."
-                        : "Invite-only is off — new sign-ins can auto-provision (unless open auto-provision is also considered).",
-                    ),
-                  )
-                  .catch((error: any) =>
-                    setActionFeedback?.(
-                      "invite-only",
-                      "error",
-                      (error as { message?: string }).message,
-                    ),
-                  );
-              }}
-            />
-            <span>Require invite to join (recommended)</span>
-          </label>
-          <label className="config-toggle" data-testid="open-auto-provision-toggle">
-            <input
-              type="checkbox"
-              checked={Boolean(settings?.features?.open_auto_provision)}
-              onChange={(event) => {
-                const enabled = event.target.checked;
-                updateFeatureFlags({ open_auto_provision: enabled });
-                persistSettings({
-                  features: { ...(settings.features || {}), open_auto_provision: enabled },
-                })
-                  .then(() =>
-                    setActionFeedback?.(
-                      "open-auto-provision",
-                      "success",
-                      enabled
-                        ? "Open auto-provision is on — anyone who can reach sign-in becomes a member (pre-1.26 LAN behavior)."
-                        : "Open auto-provision is off — invite-only applies when Require invite is on.",
-                    ),
-                  )
-                  .catch((error: any) =>
-                    setActionFeedback?.(
-                      "open-auto-provision",
-                      "error",
-                      (error as { message?: string }).message,
-                    ),
-                  );
-              }}
-            />
-            <span>Open auto-provision (LAN-open; opt-in)</span>
-          </label>
-          <p className="wizard-note field-help">
-            Default is invite-only. Create links under <strong>Admin → Access</strong>. Turn on{" "}
-            <em>Open auto-provision</em> only if you want any reachable Plex/SSO identity to join
-            without an invite.
+            Who may join is set on{" "}
+            <Link to="/admin/people/invites">People → Invites &amp; requests</Link>. What the curator
+            may change is set on{" "}
+            <Link to="/admin/people/curators">People → Curators</Link>.
           </p>
           <div className="service-fields">
             <label>
@@ -239,10 +180,10 @@ export default function HouseholdSection({
                 <option value="plex">Plex (recommended)</option>
                 <option value="disabled">Off</option>
                 <option value="oidc" disabled>
-                  Other providers (coming soon)
+                  Other providers
                 </option>
                 <option value="local" disabled>
-                  Local accounts (coming soon)
+                  Local accounts
                 </option>
               </select>
             </label>
@@ -268,7 +209,7 @@ export default function HouseholdSection({
             </label>
             <p className="wizard-note field-help">
               Household members sign in with Plex on the login page. New people join with an invite
-              link from Admin → Access.
+              link from People → Invites &amp; requests.
             </p>
             <label className="config-toggle" data-testid="require-totp-toggle">
               <input
@@ -308,151 +249,14 @@ export default function HouseholdSection({
           ) : (
             <p className="wizard-note">Sign in as owner to manage household users.</p>
           )}
-          <label className="config-field" data-testid="youth-max-rating-field">
-            <span>Youth max content rating</span>
-            <select
-              value={settings?.youth?.max_content_rating || "PG-13"}
-              onChange={(event) => {
-                const max_content_rating = event.target.value;
-                updateYouthSettings({ max_content_rating });
-                persistSettings({
-                  youth: { ...(settings.youth || {}), max_content_rating },
-                })
-                  .then(() =>
-                    setActionFeedback?.(
-                      "multi-user",
-                      "success",
-                      `Youth max rating set to ${max_content_rating}. Unrated titles stay hidden.`,
-                    ),
-                  )
-                  .catch((error: any) =>
-                    setActionFeedback?.("multi-user", "error", (error as { message?: string }).message),
-                  );
-              }}
-              data-testid="youth-max-rating"
-            >
-              {["G", "PG", "PG-13", "R", "TV-Y", "TV-Y7", "TV-G", "TV-PG", "TV-14"].map(
-                (rating) => (
-                  <option key={rating} value={rating}>
-                    {rating}
-                  </option>
-                ),
-              )}
-            </select>
-            <span className="wizard-note">
-              Youth-mode accounts never see empty ratings or anything above this max (fail-closed).
-            </span>
-          </label>
-          <label className="config-toggle" data-testid="youth-memory-toggle">
-            <input
-              type="checkbox"
-              checked={Boolean(settings?.youth?.memory_enabled)}
-              onChange={(event) => {
-                const memory_enabled = event.target.checked;
-                updateYouthSettings({ memory_enabled });
-                persistSettings({ youth: { ...(settings.youth || {}), memory_enabled } })
-                  .then(() =>
-                    setActionFeedback?.(
-                      "multi-user",
-                      "success",
-                      memory_enabled
-                        ? "Youth memory is on. New curator notes for Youth accounts can be reviewed in Admin → Youth."
-                        : "Youth memory is off. The curator no longer reads or saves memory for Youth accounts.",
-                    ),
-                  )
-                  .catch((error: any) =>
-                    setActionFeedback?.("multi-user", "error", (error as { message?: string }).message),
-                  );
-              }}
-            />
-            <span>Let the curator remember things for Youth accounts</span>
-          </label>
-          <p className="wizard-note field-help">
-            Off by default. When it is off, the curator does not read or save memory for Youth
-            accounts. When it is on, you can review notes saved after an account entered Youth mode.
-            Memory from before Youth mode is never shown.
+          <p className="wizard-note" data-testid="youth-rules-link">
+            Youth rating, memory, and chat live on{" "}
+            <Link to="/admin/people/youth">People → Youth</Link>.
           </p>
-          <label className="config-field" data-testid="youth-chat-route-field">
-            <span>Youth chat model</span>
-            <select
-              data-testid="youth-chat-route"
-              value={settings?.youth?.chat_route === "local" ? "local" : "none"}
-              onChange={(event) => {
-                const chat_route = event.target.value;
-                updateYouthSettings({ chat_route });
-                persistSettings({ youth: { ...(settings.youth || {}), chat_route } })
-                  .then(() =>
-                    setActionFeedback?.(
-                      "multi-user",
-                      "success",
-                      chat_route === "local"
-                        ? "Youth chat uses your local model once its address and name are filled in."
-                        : "Youth chat is off. Youth accounts see a short explanation instead.",
-                    ),
-                  )
-                  .catch((error: any) =>
-                    setActionFeedback?.("multi-user", "error", (error as { message?: string }).message),
-                  );
-              }}
-            >
-              <option value="none">None: no model, chat explains why</option>
-              <option value="local">A model on my home network</option>
-            </select>
-            <span className="wizard-note">
-              Youth chats never use the household AI model from Admin → Connections.
-            </span>
-          </label>
-          {settings?.youth?.chat_route === "local" ? (
-            <div className="service-fields" data-testid="youth-local-model-fields">
-              <label>
-                <span>Local model address</span>
-                <input
-                  type="text"
-                  data-testid="youth-local-base-url"
-                  placeholder="http://ollama:11434/v1"
-                  value={settings?.youth?.local_base_url || ""}
-                  onChange={(event) => updateYouthSettings({ local_base_url: event.target.value })}
-                  onBlur={() =>
-                    persistSettings({ youth: { ...(settings.youth || {}) } }).catch((error: any) =>
-                      setActionFeedback?.(
-                        "multi-user",
-                        "error",
-                        (error as { message?: string }).message,
-                      ),
-                    )
-                  }
-                />
-              </label>
-              <label>
-                <span>Local model name</span>
-                <input
-                  type="text"
-                  data-testid="youth-local-model"
-                  placeholder="llama3.2"
-                  value={settings?.youth?.local_model || ""}
-                  onChange={(event) => updateYouthSettings({ local_model: event.target.value })}
-                  onBlur={() =>
-                    persistSettings({ youth: { ...(settings.youth || {}) } }).catch((error: any) =>
-                      setActionFeedback?.(
-                        "multi-user",
-                        "error",
-                        (error as { message?: string }).message,
-                      ),
-                    )
-                  }
-                />
-              </label>
-              <p className="wizard-note field-help">
-                Any OpenAI-compatible server works (Ollama, LM Studio, llama.cpp). The address must
-                be on your home network: a private IP, <code>localhost</code>, a container name, or
-                a<code>.local</code> / <code>.lan</code> name. Anything else is refused, and Youth
-                chat explains that it is not set up.
-              </p>
-            </div>
-          ) : null}
         </>
       ) : null}
       </section>
+      ) : null}
     </>
   );
 }
