@@ -3,7 +3,8 @@ import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react
 import { listMediaIssues, listNotifications } from "../api/client";
 import { applyAuthSnapshot, loadAuthSnapshot } from "../lib/authGate.js";
 import PrimaryTopbar from "../components/PrimaryTopbar";
-import { ADMIN_NAV, adminNavGroups } from "../lib/adminNav.js";
+import AdminPageFrame from "../components/admin/AdminPageFrame";
+import { ADMIN_NAV, adminMatch, resolveAdminAreas } from "../lib/adminNav.js";
 import { ROUTES } from "../lib/backNav.js";
 import { applyLiveChannelsFeature, initialLiveChannelsReady } from "../lib/liveNavReady.js";
 import { applyUiTheme, loadStoredUiTheme } from "../lib/uiPrefs.js";
@@ -19,29 +20,12 @@ type NotificationsPayload = {
   unread_count?: number;
 };
 
-type AdminNavLink = {
-  id: string;
-  to: string;
-  label: string;
-  subtitle?: string;
-  badge?: string;
-};
-
-type AdminNavGroup = {
-  id: string;
-  label: string;
-  subtitle?: string | null;
-  hideHeading?: boolean;
-  links: AdminNavLink[];
-};
-
 export default function AdminLayout() {
   const navigate = useNavigate();
   const [ready, setReady] = useState(false);
   const [allowed, setAllowed] = useState(false);
   const [wizardMode, setWizardMode] = useState(false);
   const [appNavOpen, setAppNavOpen] = useState(false);
-  // Below 1024px the sidebar becomes a select-style menu at the top (design/specs/admin.md).
   const location = useLocation();
   const [openIssues, setOpenIssues] = useState<number | null>(null);
   const [inboxUnreadCount, setInboxUnreadCount] = useState(0);
@@ -110,12 +94,10 @@ export default function AdminLayout() {
     applyUiTheme(uiTheme);
   }, [uiTheme]);
 
-  const badgeValue = { openIssues };
-  const groups = adminNavGroups({ multiUserEnabled, seerrEnabled }) as AdminNavGroup[];
-  const currentLink = groups
-    .flatMap((group) => group.links)
-    .filter((link) => location.pathname === link.to || location.pathname.startsWith(`${link.to}/`))
-    .sort((a, b) => b.to.length - a.to.length)[0];
+  const areas = resolveAdminAreas({ multiUserEnabled, seerrEnabled });
+  const match = adminMatch(location.pathname, { multiUserEnabled, seerrEnabled });
+  const currentArea = match?.area || areas[0];
+  const currentPage = match?.page || currentArea?.pages[0];
 
   if (!ready) {
     return (
@@ -165,85 +147,100 @@ export default function AdminLayout() {
             inboxUnreadCount={inboxUnreadCount}
             uiTheme={uiTheme}
             onThemeChange={setUiTheme}
-            adminBadges={badgeValue as never} // PrimaryTopbar still infers adminBadges as null
+            adminBadges={{ openIssues } as never}
           />
-          <header className="admin-section-menu" data-testid="admin-section-menu">
-            <label htmlFor="admin-section-select" className="sr-only">
-              Admin section
+          <header className="admin-area-menu" data-testid="admin-section-menu">
+            <label htmlFor="admin-area-select" className="sr-only">
+              Admin area
             </label>
             <select
-              id="admin-section-select"
-              value={currentLink?.to || ""}
-              data-testid="admin-section-select"
+              id="admin-area-select"
+              value={currentArea?.id || ""}
+              data-testid="admin-area-select"
               onChange={(event) => {
-                if (event.target.value) navigate(event.target.value);
+                const area = areas.find((item) => item.id === event.target.value);
+                if (area) navigate(area.to);
               }}
             >
-              {currentLink ? null : <option value="">Admin</option>}
-              {groups.map((group) => (
-                <optgroup key={group.id} label={group.label}>
-                  {group.links.map((item) => (
-                    <option key={item.id} value={item.to}>
-                      {item.label}
-                    </option>
-                  ))}
-                </optgroup>
+              {areas.map((area) => (
+                <option key={area.id} value={area.id}>
+                  {area.label}
+                </option>
               ))}
             </select>
+            {currentArea && currentArea.pages.length > 1 ? (
+              <>
+                <label htmlFor="admin-subpage-select" className="sr-only">
+                  Admin page
+                </label>
+                <select
+                  id="admin-subpage-select"
+                  value={currentPage?.to || ""}
+                  data-testid="admin-subpage-select"
+                  onChange={(event) => {
+                    if (event.target.value) navigate(event.target.value);
+                  }}
+                >
+                  {currentArea.pages.map((page) => (
+                    <option key={page.id} value={page.to}>
+                      {page.label}
+                    </option>
+                  ))}
+                </select>
+              </>
+            ) : null}
           </header>
           <aside className="admin-rail" id="admin-nav" data-testid="admin-rail">
-            <nav className="admin-rail-nav" aria-label="Admin sections">
-              {groups.map((group) => (
-                <section
-                  key={group.id}
-                  className={`admin-rail-group admin-rail-group-${group.id.replace(/^heading-/, "")}`}
-                  data-testid={`admin-nav-group-${group.id}`}
-                  {...(group.hideHeading
-                    ? { "aria-label": group.label }
-                    : { "aria-labelledby": `admin-rail-${group.id}` })}
-                >
-                  <div className="admin-rail-group-band">
-                    {group.hideHeading ? null : (
-                      <p
-                        id={`admin-rail-${group.id}`}
-                        className="admin-rail-heading"
-                        data-testid={`admin-nav-${group.id}`}
-                      >
-                        {group.label}
-                      </p>
-                    )}
-                    <div className="admin-rail-group-links">
-                      {group.links.map((item) => {
-                        const count = item.badge
-                          ? badgeValue[item.badge as keyof typeof badgeValue]
-                          : null;
-                        const showBadge = typeof count === "number" && count > 0;
-                        return (
+            <nav className="admin-rail-nav" aria-label="Admin areas">
+              {areas.map((area) => {
+                const areaActive = currentArea?.id === area.id;
+                const showHealthBadge =
+                  area.id === "system" && typeof openIssues === "number" && openIssues > 0;
+                return (
+                  <section
+                    key={area.id}
+                    className={`admin-rail-group admin-rail-group-${area.id}`}
+                    data-testid={`admin-nav-group-heading-${area.id}`}
+                    aria-labelledby={`admin-rail-heading-${area.id}`}
+                  >
+                    <p id={`admin-rail-heading-${area.id}`} className="sr-only">
+                      {area.label}
+                    </p>
+                    <NavLink
+                      to={area.to}
+                      className={`admin-rail-link admin-rail-area ${areaActive ? "admin-rail-link-active" : ""}`}
+                      data-testid={`admin-nav-area-${area.id}`}
+                    >
+                      <span className="admin-rail-link-text">{area.label}</span>
+                      {showHealthBadge ? (
+                        <span
+                          className="admin-rail-badge"
+                          data-testid="admin-nav-badge-health"
+                          aria-label={`${openIssues} open`}
+                        >
+                          {openIssues > 99 ? "99+" : openIssues}
+                        </span>
+                      ) : null}
+                    </NavLink>
+                    {areaActive && area.pages.length > 1 ? (
+                      <div className="admin-rail-subnav" data-testid={`admin-nav-sub-${area.id}`}>
+                        {area.pages.map((page) => (
                           <NavLink
-                            key={item.id}
-                            to={item.to}
+                            key={page.id}
+                            to={page.to}
                             className={({ isActive }) =>
                               `admin-rail-link ${isActive ? "admin-rail-link-active" : ""}`
                             }
-                            data-testid={`admin-nav-${item.id}`}
+                            data-testid={`admin-nav-${page.id}`}
                           >
-                            <span className="admin-rail-link-text">{item.label}</span>
-                            {showBadge ? (
-                              <span
-                                className="admin-rail-badge"
-                                data-testid={`admin-nav-badge-${item.id}`}
-                                aria-label={`${count} open`}
-                              >
-                                {count > 99 ? "99+" : count}
-                              </span>
-                            ) : null}
+                            <span className="admin-rail-link-text">{page.label}</span>
                           </NavLink>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </section>
-              ))}
+                        ))}
+                      </div>
+                    ) : null}
+                  </section>
+                );
+              })}
             </nav>
             <div className="admin-rail-footer">
               <Link to="/settings" className="admin-rail-meta-link">
@@ -257,7 +254,9 @@ export default function AdminLayout() {
         </>
       ) : null}
       <main className="admin-main">
-        <Outlet context={{ setWizardMode }} />
+        <AdminPageFrame>
+          <Outlet context={{ setWizardMode }} />
+        </AdminPageFrame>
       </main>
       <footer className="app-footer app-footer-full" data-testid="app-footer">
         <Link to="/help" className="app-footer-link">Help</Link>

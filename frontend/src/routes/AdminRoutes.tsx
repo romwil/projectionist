@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import ConfigPage from "../pages/ConfigPage";
 import ScheduledTasksPage from "../pages/ScheduledTasksPage";
 import AdminLayout from "../layouts/AdminLayout";
@@ -14,38 +14,109 @@ import HolidaysPage from "../pages/HolidaysPage";
 import StagedAugmentationsPage from "../pages/StagedAugmentationsPage";
 import HouseholdPlaybackPage from "../pages/admin/HouseholdPlaybackPage";
 import AdminMessagesPage from "../pages/admin/AdminMessagesPage";
+import AdminYearInReviewPage from "../pages/admin/AdminYearInReviewPage";
 import "../styles-admin.css";
+
+function AdminRedirect({ to }: { to: string }) {
+  const location = useLocation();
+  const dest = to.includes("?")
+    ? `${to}${location.hash || ""}`
+    : `${to}${location.search || ""}${location.hash || ""}`;
+  return <Navigate to={dest} replace />;
+}
+
+function LegacyStudioRedirect() {
+  const { channelId, tab } = useParams();
+  const location = useLocation();
+  const suffix = tab ? `/${tab}` : "";
+  return (
+    <Navigate
+      to={`/admin/live/channels/studio/${channelId}${suffix}${location.search}${location.hash}`}
+      replace
+    />
+  );
+}
 
 /** Admin pages load only after an owner enters the admin route tree. */
 export default function AdminRoutes() {
   return (
     <Routes>
       <Route element={<AdminLayout />}>
-        <Route index element={<Navigate to="overview" replace />} />
-        <Route path="health" element={<HealthPage />} />
-        <Route path="dashboard" element={<Navigate to="/admin/health?tab=sync" replace />} />
-        <Route path="usage" element={<Navigate to="/admin/health?tab=usage" replace />} />
-        <Route path="issues" element={<Navigate to="/admin/health?tab=issues" replace />} />
-        <Route path="tasks" element={<ScheduledTasksPage />} />
-        <Route path="youth" element={<YouthReviewPage />} />
-        <Route path="holidays" element={<HolidaysPage />} />
-        <Route path="seasonal-shelves" element={<Navigate to="/admin/holidays" replace />} />
-        <Route path="live-channels/shelves" element={<Navigate to="/admin/holidays" replace />} />
-        <Route path="taxonomy" element={<StagedAugmentationsPage />} />
-        <Route path="access" element={<AccessRequestsPage />} />
-        <Route path="mail" element={<MailSettingsPage />} />
-        <Route path="lobby" element={<LobbyDisplayPage />} />
-        <Route path="newsletters" element={<NewslettersPage />} />
-        <Route path="logs" element={<LogsPage />} />
-        <Route path="scheduled-tasks" element={<Navigate to="/admin/tasks" replace />} />
-        <Route path="sync" element={<Navigate to="/admin/libraries" replace />} />
-        <Route path="members" element={<Navigate to="/admin/household" replace />} />
-        <Route path="messages" element={<AdminMessagesPage />} />
-        <Route path="playback" element={<HouseholdPlaybackPage />} />
-        <Route path="live" element={<Navigate to="/admin/live-channels" replace />} />
-        <Route path="live-channels/studio/:channelId" element={<LiveStudioPage />} />
-        <Route path="live-channels/studio/:channelId/:tab" element={<LiveStudioPage />} />
-        <Route path=":section" element={<ConfigPage />} />
+        <Route index element={<AdminRedirect to="/admin/home" />} />
+        <Route path="home" element={<ConfigPage section="overview" />} />
+
+        <Route path="watching/how-it-plays" element={<HouseholdPlaybackPage />} />
+        <Route path="watching/before-the-film" element={<HouseholdPlaybackPage />} />
+        <Route path="watching/copies" element={<HouseholdPlaybackPage />} />
+        <Route path="watching/playability" element={<HouseholdPlaybackPage />} />
+
+        <Route path="library/plex" element={<ConfigPage section="libraries" />} />
+        <Route path="library/arrivals" element={<ConfigPage section="libraries" />} />
+        <Route path="library/fix-ups" element={<ConfigPage section="libraries" />} />
+        <Route path="library/requests" element={<ConfigPage section="seerr" />} />
+        <Route path="library/knowledge" element={<StagedAugmentationsPage />} />
+        <Route path="library/cleanup" element={<HealthPage />} />
+
+        <Route path="live/channels" element={<ConfigPage section="live-channels" />} />
+        <Route path="live/antenna" element={<ConfigPage section="live-channels" />} />
+        <Route path="live/filler" element={<ConfigPage section="live-channels" />} />
+        <Route path="live/weather" element={<ConfigPage section="live-channels" />} />
+        <Route path="live/lobby" element={<LobbyDisplayPage />} />
+        <Route path="live/holidays" element={<HolidaysPage />} />
+        <Route path="live/channels/studio/:channelId" element={<LiveStudioPage />} />
+        <Route path="live/channels/studio/:channelId/:tab" element={<LiveStudioPage />} />
+
+        <Route path="people/members" element={<ConfigPage section="household" />} />
+        <Route path="people/invites" element={<AccessRequestsPage />} />
+        <Route path="people/sign-in" element={<ConfigPage section="household" />} />
+        <Route path="people/youth" element={<YouthReviewPage />} />
+        <Route path="people/curators" element={<ConfigPage section="persona" />} />
+        <Route path="people/messages" element={<AdminMessagesPage />} />
+
+        <Route path="letters/email" element={<MailSettingsPage />} />
+        <Route path="letters/owner-alerts" element={<MailSettingsPage />} />
+        <Route path="letters/letters" element={<NewslettersPage />} />
+        <Route path="letters/year-in-review" element={<AdminYearInReviewPage />} />
+
+        <Route path="system/connections" element={<ConfigPage section="connections" />} />
+        <Route path="system/health" element={<HealthPage />} />
+        <Route path="system/tasks" element={<ScheduledTasksPage />} />
+        <Route path="system/logs" element={<LogsPage />} />
+        <Route path="system/network" element={<HouseholdPlaybackPage />} />
+        <Route path="system/advanced" element={<ConfigPage section="advanced" />} />
+
+        <Route path="overview" element={<AdminRedirect to="/admin/home" />} />
+        <Route path="playback" element={<AdminRedirect to="/admin/watching/how-it-plays" />} />
+        <Route path="libraries" element={<AdminRedirect to="/admin/library/plex" />} />
+        <Route path="sync" element={<AdminRedirect to="/admin/library/plex" />} />
+        <Route path="seerr" element={<AdminRedirect to="/admin/library/requests" />} />
+        <Route path="taxonomy" element={<AdminRedirect to="/admin/library/knowledge" />} />
+        <Route path="live-channels" element={<AdminRedirect to="/admin/live/channels" />} />
+        <Route path="live" element={<AdminRedirect to="/admin/live/channels" />} />
+        <Route path="lobby" element={<AdminRedirect to="/admin/live/lobby" />} />
+        <Route path="holidays" element={<AdminRedirect to="/admin/live/holidays" />} />
+        <Route path="seasonal-shelves" element={<AdminRedirect to="/admin/live/holidays" />} />
+        <Route path="live-channels/shelves" element={<AdminRedirect to="/admin/live/holidays" />} />
+        <Route path="household" element={<AdminRedirect to="/admin/people/members" />} />
+        <Route path="members" element={<AdminRedirect to="/admin/people/members" />} />
+        <Route path="access" element={<AdminRedirect to="/admin/people/invites" />} />
+        <Route path="youth" element={<AdminRedirect to="/admin/people/youth" />} />
+        <Route path="persona" element={<AdminRedirect to="/admin/people/curators" />} />
+        <Route path="messages" element={<AdminRedirect to="/admin/people/messages" />} />
+        <Route path="mail" element={<AdminRedirect to="/admin/letters/email" />} />
+        <Route path="newsletters" element={<AdminRedirect to="/admin/letters/letters" />} />
+        <Route path="connections" element={<AdminRedirect to="/admin/system/connections" />} />
+        <Route path="health" element={<AdminRedirect to="/admin/system/health" />} />
+        <Route path="dashboard" element={<AdminRedirect to="/admin/system/health?tab=sync" />} />
+        <Route path="usage" element={<AdminRedirect to="/admin/system/health?tab=usage" />} />
+        <Route path="issues" element={<AdminRedirect to="/admin/system/health?tab=issues" />} />
+        <Route path="tasks" element={<AdminRedirect to="/admin/system/tasks" />} />
+        <Route path="scheduled-tasks" element={<AdminRedirect to="/admin/system/tasks" />} />
+        <Route path="logs" element={<AdminRedirect to="/admin/system/logs" />} />
+        <Route path="advanced" element={<AdminRedirect to="/admin/system/advanced" />} />
+        <Route path="live-channels/studio/:channelId" element={<LegacyStudioRedirect />} />
+        <Route path="live-channels/studio/:channelId/:tab" element={<LegacyStudioRedirect />} />
+        <Route path="*" element={<AdminRedirect to="/admin/home" />} />
       </Route>
     </Routes>
   );

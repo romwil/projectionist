@@ -182,8 +182,8 @@ test.describe("Household playback", () => {
     await page.goto("/admin/playback");
     await expect(page.getByTestId("household-playback")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Playback", level: 2 })).toBeVisible();
-    await expect(page.getByTestId("admin-nav-heading-members")).toHaveText("Household");
-    await expect(page.getByTestId("admin-nav-playback")).toBeVisible();
+    await expect(page.getByTestId("admin-nav-area-watching")).toBeVisible();
+    await expect(page.getByTestId("admin-nav-how-it-plays")).toBeVisible();
     await expect(page.getByTestId("play-through-projectionist")).toBeVisible();
     await expect(page.getByTestId("play-through-household-note")).toHaveText(
       "This affects everyone in the household.",
@@ -267,12 +267,12 @@ test.describe("Household playback", () => {
     });
 
     await page.goto("/settings/profile#playback");
-    await expect(page).toHaveURL(/\/admin\/playback$/);
+    await expect(page).toHaveURL(/\/admin\/watching\/how-it-plays$/);
     await expect(page.getByTestId("household-playback")).toBeVisible();
     await expect(page.getByTestId("play-through-household-note")).toBeVisible();
 
     await page.goto("/settings/profile/playback");
-    await expect(page).toHaveURL(/\/admin\/playback$/);
+    await expect(page).toHaveURL(/\/admin\/watching\/how-it-plays$/);
   });
 
   test("a member does not see household playback controls", async ({ page }) => {

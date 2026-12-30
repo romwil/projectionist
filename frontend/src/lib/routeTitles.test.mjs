@@ -29,9 +29,12 @@ describe("routeTitles", () => {
   });
 
   it("titles dynamic admin/settings/watch routes distinctly", () => {
-    assert.equal(pageTitleFor("/admin"), "Admin Overview");
+    assert.equal(pageTitleFor("/admin"), "Home");
+    assert.equal(pageTitleFor("/admin/home"), "Home");
+    assert.equal(pageTitleFor("/admin/watching/how-it-plays"), "How It Plays");
     assert.equal(pageTitleFor("/admin/playback"), "Playback");
     assert.equal(pageTitleFor("/admin/health"), "Health");
+    assert.equal(pageTitleFor("/admin/system/health"), "Health");
     assert.equal(pageTitleFor("/admin/mail"), "Mail");
     assert.equal(pageTitleFor("/admin/some-config-section"), "Some Config Section");
     assert.equal(pageTitleFor("/settings"), "Profile");

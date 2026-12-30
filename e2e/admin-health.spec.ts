@@ -55,7 +55,7 @@ test.describe("Admin → Health", () => {
     await expect(lines.nth(0)).toContainText("ERROR watch_history");
     await expect(lines.nth(1)).toContainText("WARN subtitles");
     await page.getByTestId("health-open-logs").click();
-    await expect(page).toHaveURL(/\/admin\/logs$/);
+    await expect(page).toHaveURL(/\/admin\/system\/logs$/);
   });
 
   test("arrivals line shows last seen time, source, and quiet warning when stale", async ({ page }) => {

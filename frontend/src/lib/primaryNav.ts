@@ -242,6 +242,7 @@ export function shouldHidePrimaryBottomNav({
     return true;
   }
   if (isDoorPath(path)) return true;
+  if (path === "/admin" || path.startsWith("/admin/")) return true;
   if (composerFocused && isIos) return true;
   return false;
 }
