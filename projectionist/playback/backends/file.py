@@ -19,16 +19,15 @@ from typing import Any, Callable, Optional
 from projectionist.engine import beside_copies
 from projectionist.engine.planner import canonical_codec
 from projectionist.engine.profiles import DeviceProfile, transcode_profile_for_quality
-from projectionist.engine.quality import ORIGINAL_QUALITY, quality_step_by_id
+from projectionist.engine.quality import DEFAULT_CONVERT_QUALITY, ORIGINAL_QUALITY, quality_step_by_id
 from projectionist.engine.source import MediaAsset
 from projectionist.playback.backends.base import BackendStart, RunBackend, Spawner
 from projectionist.playback.backends.prepared import TrackNotHere
-from projectionist.playback.encode_cap import acquire_encode_slot, release_encode_slot
+from projectionist.playback.encode_cap import acquire_encode_slot, held_encodes, release_encode_slot
 
 PLANS = ("direct", "remux", "try", "audio", "transcode")
 # Software transcode output is 1080p H.264 at most (playback tiers doc).
 MAX_TRANSCODE_LINES = 1080
-DEFAULT_TRANSCODE_STEP = "1080p"
 _HDR = {"hdr10", "hdr", "hlg", "pq", "dolby-vision", "dv"}
 
 AnchorProbe = Callable[[Path, float], Optional[float]]
@@ -108,6 +107,7 @@ class FileBackend(RunBackend):
         spawner: Optional[Spawner] = None,
         anchor_probe: Optional[AnchorProbe] = None,
         clock: Any = None,
+        convert_quality: str = DEFAULT_CONVERT_QUALITY,
     ) -> None:
         if plan not in PLANS:
             raise ValueError(f"unknown file plan: {plan}")
@@ -125,6 +125,7 @@ class FileBackend(RunBackend):
         self.base_plan = plan
         self.ffmpeg = ffmpeg
         self.audio_codec = audio_codec
+        self.convert_quality = convert_quality
         self._anchor_probe = anchor_probe
         self._encode_starting = False
 
@@ -212,7 +213,11 @@ class FileBackend(RunBackend):
         from projectionist.engine.remux import quality_transcode_command
 
         guard_software_transcode(self.asset)
-        step = quality_step_by_id(self.quality) or quality_step_by_id(DEFAULT_TRANSCODE_STEP)
+        step = quality_step_by_id(self.quality)
+        if step is None:
+            # A second film converting at once must not make both fall behind.
+            alone = held_encodes() <= 1
+            step = quality_step_by_id(self.convert_quality if alone else DEFAULT_CONVERT_QUALITY)
         assert step is not None
         target = transcode_profile_for_quality(self.profile, step)
         argv = quality_transcode_command(

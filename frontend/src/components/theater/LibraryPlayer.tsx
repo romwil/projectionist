@@ -1750,7 +1750,6 @@ export default function LibraryPlayer({
     };
   }, [videoEl, logSessionId]);
 
-  /** First picture of this session: time from the Play press, and whether it landed where asked. */
   // When this page last came back from the background: a browser holds a start until then.
   const cameBackAtRef = useRef(0);
   useEffect(() => {
@@ -1761,6 +1760,7 @@ export default function LibraryPlayer({
     return () => document.removeEventListener("visibilitychange", note);
   }, []);
 
+  /** First picture of this session: time from the Play press, and whether it landed where asked. */
   const noteLogFirstFrame = useCallback(
     (video: any) => {
       try {

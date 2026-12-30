@@ -336,6 +336,21 @@ class SwitchOnTests(_Base):
         self.assertIn("mp4a.40.2", master)
         self.assertNotIn("ac-3", master)
 
+    def test_a_start_remembers_how_good_a_conversion_this_visitor_gets(self) -> None:
+        service = self.install_service()
+        asset = _asset(self.media)
+        asset.probe.bitrate = 28_000_000
+        for home, wanted in ((True, "1080p-20"), (False, "1080p-12")):
+            for path in ("/api/playback/sessions", "/api/library/playback/start"):
+                with (
+                    self.subTest(home=home, path=path),
+                    patch.object(sys.modules[__name__], "_asset", return_value=asset),
+                    patch("projectionist.web.visitor.at_home", return_value=home),
+                ):
+                    body = self.open_native(path).json()
+                    session = service.store.load(body["session_id"])
+                    self.assertEqual(session.info["convert_quality"], wanted)
+
     def test_the_master_follows_a_chosen_track_the_device_cannot_play(self) -> None:
         self.install_service()
         asset = _asset(self.media)
