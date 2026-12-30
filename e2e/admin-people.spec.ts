@@ -44,10 +44,10 @@ test.describe("Admin People", () => {
 
   test("owner changes one real setting on People pages that have one", async ({ page }) => {
     await page.goto("/admin/people/sign-in");
-    const totp = page.getByTestId("require-totp-toggle").locator("input");
-    const wasOn = await totp.isChecked();
-    await page.getByTestId("require-totp-toggle").click();
-    await expect(totp).toBeChecked({ checked: !wasOn });
+    const signIn = page.getByTestId("multi-user-enabled-toggle").locator("input");
+    const wasOn = await signIn.isChecked();
+    await page.getByTestId("multi-user-enabled-toggle").click();
+    await expect(signIn).toBeChecked({ checked: !wasOn });
 
     await page.goto("/admin/people/youth");
     await page.getByTestId("youth-max-rating").selectOption("PG");
