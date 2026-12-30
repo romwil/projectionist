@@ -184,7 +184,7 @@ export default function AppRoutes() {
         <Route index element={<Navigate to="profile" replace />} />
         <Route path="profile" element={<ProfilePage />} />
         <Route path="playback" element={<PlaybackSettingsPage />} />
-        <Route path="profile/playback" element={<Navigate to="/admin/playback" replace />} />
+        <Route path="profile/playback" element={<Navigate to="/admin/watching/how-it-plays" replace />} />
         <Route path="voice" element={<VoicePage />} />
         <Route path="taste" element={<TasteSettingsPage />} />
         <Route path="curator" element={<CuratorSettingsPage />} />

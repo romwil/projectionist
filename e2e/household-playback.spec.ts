@@ -141,6 +141,7 @@ test.describe("Household playback", () => {
       });
     });
     await page.goto("/admin/playback#proxy");
+    await expect(page).toHaveURL(/\/admin\/system\/network/);
     await expect(page.getByTestId("proxy-note")).toContainText("172.18.0.5");
     await expect(page.getByTestId("proxy-kind")).toHaveValue("forwarded");
     await expect(page.getByTestId("proxy-address")).toHaveValue("172.18.0.5");
@@ -180,16 +181,26 @@ test.describe("Household playback", () => {
     });
 
     await page.goto("/admin/playback");
+    await expect(page).toHaveURL(/\/admin\/watching\/how-it-plays/);
     await expect(page.getByTestId("household-playback")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Playback", level: 2 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "How it plays", level: 2 })).toBeVisible();
     await expect(page.getByTestId("admin-nav-area-watching")).toBeVisible();
     await expect(page.getByTestId("admin-nav-how-it-plays")).toBeVisible();
     await expect(page.getByTestId("play-through-projectionist")).toBeVisible();
     await expect(page.getByTestId("play-through-household-note")).toHaveText(
       "This affects everyone in the household.",
     );
+    await expect(page.getByTestId("away-address")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Library playability", level: 4 })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Copies beside your files", level: 4 })).toHaveCount(0);
+
+    await page.goto("/admin/system/network");
     await expect(page.getByTestId("away-address")).toBeVisible();
+
+    await page.goto("/admin/watching/playability");
     await expect(page.getByRole("heading", { name: "Library playability", level: 4 })).toBeVisible();
+
+    await page.goto("/admin/watching/copies");
     await expect(page.getByRole("heading", { name: "Copies beside your files", level: 4 })).toBeVisible();
     await expect(page.getByLabel("Output folder")).toHaveCount(0);
     const overnight = page.getByRole("switch", { name: "Make copies overnight" });
@@ -202,6 +213,7 @@ test.describe("Household playback", () => {
     await page.getByTestId("copies-save").click();
     await expect(page.getByTestId("copies-error")).toHaveText("The disk budget has to be greater than zero.");
 
+    await page.goto("/admin/watching/how-it-plays");
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByTestId("play-through-household-note")).toBeVisible();
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -221,7 +233,7 @@ test.describe("Household playback", () => {
     await mockFeatures(page, { multi_user_enabled: true });
     await mockAuthUser(page, { id: "owner-1", display_name: "Household Owner", role: "owner" });
     await mockPlaybackReport(page, SAMPLE_REPORT);
-    await page.goto("/admin/playback");
+    await page.goto("/admin/watching/how-it-plays");
     const card = page.getByTestId("playback-report");
     await expect(card.getByText("How playback is going")).toBeVisible();
     const tv = page.getByTestId("playback-report-row-appletv");
@@ -242,11 +254,11 @@ test.describe("Household playback", () => {
   test("playback report says so when nothing was played", async ({ page }) => {
     await mockFeatures(page, { multi_user_enabled: true });
     await mockAuthUser(page, { id: "owner-1", display_name: "Household Owner", role: "owner" });
-    await page.goto("/admin/playback");
+    await page.goto("/admin/watching/how-it-plays");
     await expect(page.getByTestId("playback-report-empty")).toHaveText("No plays recorded yet.");
   });
 
-  test("an old Profile playback anchor lands on Household → Playback", async ({ page }) => {
+  test("an old Profile playback anchor lands on Watching → How it plays", async ({ page }) => {
     await mockFeatures(page, { multi_user_enabled: true });
     await page.route("**/api/features", async (route) => {
       await route.fulfill({

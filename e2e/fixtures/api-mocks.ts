@@ -1248,6 +1248,41 @@ export async function mockLiveChannelsHousehold(
   await page.route("**/api/preroll/next**", async (route: Route) => {
     await route.fulfill({ status: 204, body: "" });
   });
+  await page.route("**/api/admin/preroll", async (route: Route) => {
+    const current = {
+      play: { enabled: true, clips: "", members_can_skip: false },
+      live: { enabled: true, clips: "" },
+      status: {
+        folder: "/preroll",
+        files_found: 2,
+        files_readable: 2,
+        last_scan_at: 0,
+        last_scan_error: "",
+        subfolders: [],
+      },
+    };
+    if (route.request().method() === "PUT") {
+      const body = (route.request().postDataJSON() || {}) as {
+        play?: Record<string, unknown>;
+        live?: Record<string, unknown>;
+      };
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ...current,
+          play: { ...current.play, ...(body.play || {}) },
+          live: { ...current.live, ...(body.live || {}) },
+        }),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(current),
+    });
+  });
   await page.route("**/api/live/weather**", async (route: Route) => {
     await route.fulfill({
       status: 200,

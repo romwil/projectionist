@@ -314,8 +314,8 @@ export default function PlaybackSettingsPage() {
               <p className="pb-owner-note-copy">
                 Looking for household-wide playback settings like quality ceiling and copies ahead?
               </p>
-              <Link className="kit-btn--ghost" to="/admin/playback">
-                Admin → Playback
+              <Link className="kit-btn--ghost" to="/admin/watching/how-it-plays">
+                Admin → Watching
               </Link>
             </div>
           ) : null}

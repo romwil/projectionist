@@ -16,6 +16,14 @@
   display: none;
 }
 
+.admin-status-strip {
+  margin: 0 0 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--muted);
+  font: 500 13px/1.4 var(--font-body);
+}
+
 .admin-page-frame .config-section,
 .admin-page-frame .config-panel,
 .admin-page-frame .settings-panel {

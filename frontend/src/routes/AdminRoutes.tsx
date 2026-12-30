@@ -12,9 +12,14 @@ import AccessRequestsPage from "../pages/AccessRequestsPage";
 import LogsPage from "../pages/LogsPage";
 import HolidaysPage from "../pages/HolidaysPage";
 import StagedAugmentationsPage from "../pages/StagedAugmentationsPage";
-import HouseholdPlaybackPage from "../pages/admin/HouseholdPlaybackPage";
+import WatchingHowItPlaysPage from "../pages/admin/watching/WatchingHowItPlaysPage";
+import WatchingBeforeFilmPage from "../pages/admin/watching/WatchingBeforeFilmPage";
+import WatchingCopiesPage from "../pages/admin/watching/WatchingCopiesPage";
+import WatchingPlayabilityPage from "../pages/admin/watching/WatchingPlayabilityPage";
+import SystemNetworkPage from "../pages/admin/SystemNetworkPage";
 import AdminMessagesPage from "../pages/admin/AdminMessagesPage";
 import AdminYearInReviewPage from "../pages/admin/AdminYearInReviewPage";
+import { playbackLegacyDestination } from "../lib/playbackLegacyRedirect";
 import "../styles-admin.css";
 
 function AdminRedirect({ to }: { to: string }) {
@@ -23,6 +28,13 @@ function AdminRedirect({ to }: { to: string }) {
     ? `${to}${location.hash || ""}`
     : `${to}${location.search || ""}${location.hash || ""}`;
   return <Navigate to={dest} replace />;
+}
+
+function LegacyPlaybackRedirect() {
+  const location = useLocation();
+  const dest = playbackLegacyDestination(location.hash);
+  const to = dest.includes("#") ? dest : `${dest}${location.search || ""}`;
+  return <Navigate to={to} replace />;
 }
 
 function LegacyStudioRedirect() {
@@ -45,10 +57,10 @@ export default function AdminRoutes() {
         <Route index element={<AdminRedirect to="/admin/home" />} />
         <Route path="home" element={<ConfigPage section="overview" />} />
 
-        <Route path="watching/how-it-plays" element={<HouseholdPlaybackPage />} />
-        <Route path="watching/before-the-film" element={<HouseholdPlaybackPage />} />
-        <Route path="watching/copies" element={<HouseholdPlaybackPage />} />
-        <Route path="watching/playability" element={<HouseholdPlaybackPage />} />
+        <Route path="watching/how-it-plays" element={<WatchingHowItPlaysPage />} />
+        <Route path="watching/before-the-film" element={<WatchingBeforeFilmPage />} />
+        <Route path="watching/copies" element={<WatchingCopiesPage />} />
+        <Route path="watching/playability" element={<WatchingPlayabilityPage />} />
 
         <Route path="library/plex" element={<ConfigPage section="libraries" />} />
         <Route path="library/arrivals" element={<ConfigPage section="libraries" />} />
@@ -82,11 +94,11 @@ export default function AdminRoutes() {
         <Route path="system/health" element={<HealthPage />} />
         <Route path="system/tasks" element={<ScheduledTasksPage />} />
         <Route path="system/logs" element={<LogsPage />} />
-        <Route path="system/network" element={<HouseholdPlaybackPage />} />
+        <Route path="system/network" element={<SystemNetworkPage />} />
         <Route path="system/advanced" element={<ConfigPage section="advanced" />} />
 
         <Route path="overview" element={<AdminRedirect to="/admin/home" />} />
-        <Route path="playback" element={<AdminRedirect to="/admin/watching/how-it-plays" />} />
+        <Route path="playback" element={<LegacyPlaybackRedirect />} />
         <Route path="libraries" element={<AdminRedirect to="/admin/library/plex" />} />
         <Route path="sync" element={<AdminRedirect to="/admin/library/plex" />} />
         <Route path="seerr" element={<AdminRedirect to="/admin/library/requests" />} />

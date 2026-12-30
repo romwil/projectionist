@@ -12,7 +12,7 @@ const KINDS: { value: ProxyKind; label: string }[] = [
   { value: "forwarded", label: "Caddy, nginx or another proxy" },
 ];
 
-/** Which proxy passes visitors on, so people behind it are told apart (Admin → Playback). */
+/** Which proxy passes visitors on, so people behind it are told apart (Admin → System → Network). */
 export default function ProxyInFront({
   onStatus,
 }: {

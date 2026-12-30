@@ -1,24 +1,25 @@
 /** Old Profile anchors that opened household-wide playback controls. */
 
-export const HOUSEHOLD_PLAYBACK_PATH = "/admin/playback";
+export const HOUSEHOLD_PLAYBACK_PATH = "/admin/watching/how-it-plays";
 
 const PROFILE_PATHS = new Set(["/settings/profile"]);
 
 const PROFILE_ROUTES = new Set(["/settings/profile/playback"]);
 
-/** Hash id → admin destination. `#playback` opens the section itself. */
+/** Hash id → admin destination. `#playback` opens How it plays. */
 const PROFILE_HASHES: Record<string, string> = {
   playback: HOUSEHOLD_PLAYBACK_PATH,
   "play-through": `${HOUSEHOLD_PLAYBACK_PATH}#play-through-projectionist`,
   "play-through-projectionist": `${HOUSEHOLD_PLAYBACK_PATH}#play-through-projectionist`,
-  away: `${HOUSEHOLD_PLAYBACK_PATH}#away-address`,
-  "away-address": `${HOUSEHOLD_PLAYBACK_PATH}#away-address`,
-  playability: `${HOUSEHOLD_PLAYBACK_PATH}#playability`,
-  "playability-report": `${HOUSEHOLD_PLAYBACK_PATH}#playability`,
-  copies: `${HOUSEHOLD_PLAYBACK_PATH}#copies`,
-  "copies-ahead": `${HOUSEHOLD_PLAYBACK_PATH}#copies`,
-  "copies-overnight": `${HOUSEHOLD_PLAYBACK_PATH}#copies`,
-  "copies-budget": `${HOUSEHOLD_PLAYBACK_PATH}#copies`,
+  away: "/admin/system/network",
+  "away-address": "/admin/system/network",
+  playability: "/admin/watching/playability",
+  "playability-report": "/admin/watching/playability",
+  copies: "/admin/watching/copies",
+  "copies-ahead": "/admin/watching/copies",
+  "copies-overnight": "/admin/watching/copies",
+  "copies-budget": "/admin/watching/copies",
+  "before-the-film": "/admin/watching/before-the-film",
 };
 
 function pathOnly(pathname: string) {
@@ -39,6 +40,7 @@ function hashId(hash: string) {
 /**
  * Where an old Profile playback anchor should land.
  * Returns null when the address is a personal Profile destination (badges, pause, text size).
+ * Old `/admin/playback` hashes are mapped by `playbackLegacyDestination`.
  */
 export function householdPlaybackRedirect(pathname: string, hash = ""): string | null {
   const path = pathOnly(pathname);
