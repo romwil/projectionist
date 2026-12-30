@@ -6,27 +6,27 @@ describe("householdPlaybackRedirect", () => {
   it("sends the old Profile playback anchor to Household → Playback", () => {
     assert.equal(
       householdPlaybackRedirect("/settings/profile", "#playback"),
-      "/admin/playback",
+      "/admin/watching/how-it-plays",
     );
     assert.equal(
       householdPlaybackRedirect("/settings/profile/", "#PLAYBACK"),
-      "/admin/playback",
+      "/admin/watching/how-it-plays",
     );
     assert.equal(
       householdPlaybackRedirect("/settings/profile", "#play-through-projectionist"),
-      "/admin/playback#play-through-projectionist",
+      "/admin/watching/how-it-plays#play-through-projectionist",
     );
     assert.equal(
       householdPlaybackRedirect("/settings/profile", "#away-address"),
-      "/admin/playback#away-address",
+      "/admin/system/network",
     );
     assert.equal(
       householdPlaybackRedirect("/settings/profile", "#playability"),
-      "/admin/playback#playability",
+      "/admin/watching/playability",
     );
     assert.equal(
       householdPlaybackRedirect("/settings/profile", "#copies"),
-      "/admin/playback#copies",
+      "/admin/watching/copies",
     );
   });
 
@@ -34,7 +34,7 @@ describe("householdPlaybackRedirect", () => {
     assert.equal(householdPlaybackRedirect("/settings/playback", ""), null);
     assert.equal(
       householdPlaybackRedirect("/settings/profile/playback", "#ignored"),
-      "/admin/playback",
+      "/admin/watching/how-it-plays",
     );
   });
 

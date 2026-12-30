@@ -47,7 +47,7 @@ For every play, `build_chain(asset, profile, ...)` builds a deduplicated, cheape
 | `GET /api/playback/copies` | Overnight switch, queue, disk budget, and the `.projectionist` copies beside the originals |
 | `GET /api/admin/playback/sessions` | Owner-only list of active sessions across the household |
 
-Client and server playback events (`play_events`, migration 92) roll up into the owner's **"How playback is going"** card on **Admin → Playback** (`/admin/playback`), showing start times, plan mix, and fallback rates.
+Client and server playback events (`play_events`, migration 92) roll up into the owner's **"How playback is going"** card on **Admin → Watching → How it plays** (`/admin/watching/how-it-plays`), showing start times, plan mix, and fallback rates.
 
 ---
 

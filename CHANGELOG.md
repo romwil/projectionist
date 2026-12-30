@@ -4,14 +4,16 @@
 
 ### Highlights
 
+- **Watching settings have their own pages**: how playback works, pre-rolls before a film, copies made ahead, and playability. The away address and proxy sit under System → Network.
 - **Admin is seven areas**, each with its own pages: Home, Watching, Library, Live & Lobby, People, Letters & alerts, and System. Old Admin addresses still open.
 - **Play and Live each have their own pre-roll switch**, with a folder status the owner can see.
 - **Every film start from the beginning asks for a pre-roll**, and every outcome is logged per device.
 
 ### Added
 
+- **Watching:** `/admin/watching/how-it-plays`, `/before-the-film`, `/copies`, and `/playability`. Each page opens with a status strip. **Play pre-rolls** live on Before the film. Away address and proxy moved to `/admin/system/network`. Old `/admin/playback` hashes still land on the new home.
 - **Admin shell:** `/admin/<area>/<page>` for each sub-page. Desktop keeps a left rail of areas and the open area's pages. Under 1100 px, two menus sit under the top bar. The Help · Privacy · About line sits below the page instead of over it. Settings stay on today's screens until the later Admin briefs move them. A settings map fails CI when a `config_store.py` field has no home.
-- **Play pre-rolls** (`preroll.play`: on/off, clips, members can skip) live at the top of Admin → Household → Playback until Watching exists. **Live pre-rolls** (`preroll.live`) live on Live household settings. `GET/PUT /api/admin/preroll` returns both blocks. Defaults: Play on, Live on, skip off.
+- **Play pre-rolls** (`preroll.play`: on/off, clips, members can skip) live on Watching → Before the film. **Live pre-rolls** (`preroll.live`) live on Live household settings until Live & Lobby moves them. `GET/PUT /api/admin/preroll` returns both blocks. Defaults: Play on, Live on, skip off.
 - `/api/preroll/next` respects the matching switch and clip choice. A 204 names why (`off`, `no_folder`, `empty`, `unreadable`) in `X-Preroll-Reason`, and the server logs that reason at most once an hour.
 - Play events `preroll_asked`, `preroll_played`, `preroll_skipped`, and `preroll_not_asked`. How playback is going shows those counts per device for the last 7 days.
 - Health and Overview name it when Play pre-rolls are on and no clip can be read.

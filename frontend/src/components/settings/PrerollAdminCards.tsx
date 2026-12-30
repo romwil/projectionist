@@ -43,7 +43,7 @@ function FolderStatus({ status }: { status?: PrerollStatus }) {
   );
 }
 
-/** Play pre-rolls, at the top of Household → Playback until Watching exists. */
+/** Play pre-rolls, on Watching → Before the film. */
 export function PrerollPlayCard() {
   const [body, setBody] = useState<PrerollBody | null>(null);
   const [error, setError] = useState("");
@@ -139,8 +139,8 @@ export function PrerollPlayCard() {
           <p className="olp-row-title">Play a sample</p>
           <p className="olp-row-desc">
             Live film starts are set on{" "}
-            <Link to="/admin/live-channels" data-testid="preroll-play-live-link">
-              Live household settings
+            <Link to="/admin/live/filler" data-testid="preroll-play-live-link">
+              Live &amp; Lobby → Filler &amp; station IDs
             </Link>
             .
           </p>
@@ -250,8 +250,8 @@ export function PrerollLiveCard() {
       <FolderStatus status={status} />
       <p className="olp-note-line">
         Play pre-rolls are set on{" "}
-        <Link to="/admin/playback#before-the-film" data-testid="preroll-live-play-link">
-          Playback
+        <Link to="/admin/watching/before-the-film" data-testid="preroll-live-play-link">
+          Watching → Before the film
         </Link>
         .
       </p>

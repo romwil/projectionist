@@ -32,7 +32,7 @@ describe("routeTitles", () => {
     assert.equal(pageTitleFor("/admin"), "Home");
     assert.equal(pageTitleFor("/admin/home"), "Home");
     assert.equal(pageTitleFor("/admin/watching/how-it-plays"), "How It Plays");
-    assert.equal(pageTitleFor("/admin/playback"), "Playback");
+    assert.equal(pageTitleFor("/admin/playback"), "How it plays");
     assert.equal(pageTitleFor("/admin/health"), "Health");
     assert.equal(pageTitleFor("/admin/system/health"), "Health");
     assert.equal(pageTitleFor("/admin/mail"), "Mail");

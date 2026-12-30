@@ -546,9 +546,9 @@ def _owner_attention_items(
                 "title": "Visitors are coming through a proxy that isn't set up",
                 "detail": (
                     f"Everyone behind {proxy.get('address')} looks like one visitor, so sign-in limits "
-                    "are shared. If it's yours, name it under Playback."
+                    "are shared. If it's yours, name it under System → Network."
                 ),
-                "to": "/admin/playback#proxy",
+                "to": "/admin/system/network#proxy",
             }
         )
     if env_owner:
@@ -673,7 +673,7 @@ def build_needs_attention(
                 "severity": "medium",
                 "title": "Play pre-rolls are on, but no clip can be read",
                 "detail": "Films will start with no trailer until a readable clip is in the preroll folder.",
-                "to": "/admin/playback#before-the-film",
+                "to": "/admin/watching/before-the-film",
             }
         )
     labels = {s["id"]: s["label"] for s in secrets.get("services", [])}
