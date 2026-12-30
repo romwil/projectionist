@@ -48,6 +48,19 @@ class EnginePlexReportTests(unittest.TestCase):
         self.resolve.assert_called_once()
         self.assertEqual(self.resolve.call_args.kwargs["user_id"], "member-1")
 
+    def test_an_end_past_the_listed_length_is_sent_as_the_end(self):
+        """Plex refuses a position beyond the duration, so the title never counted as finished."""
+        report_engine_progress_to_plex(
+            _session(), db=None, settings=SETTINGS, state="stopped", time_ms=6_000_082, duration_ms=6_000_000, fetch=self.fetch
+        )
+        self.assertEqual(self._params()["time"], "6000000")
+
+    def test_an_unknown_length_leaves_the_position_alone(self):
+        report_engine_progress_to_plex(
+            _session(), db=None, settings=SETTINGS, state="paused", time_ms=5000, duration_ms=0, fetch=self.fetch
+        )
+        self.assertEqual(self._params()["time"], "5000")
+
     def test_playing_reports_are_throttled_pause_is_not(self):
         s = _session()
         self.assertTrue(report_engine_progress_to_plex(s, db=None, settings=SETTINGS, state="playing", time_ms=1000, duration_ms=9000, now=100.0, fetch=self.fetch))

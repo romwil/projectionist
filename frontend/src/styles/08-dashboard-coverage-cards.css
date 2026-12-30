@@ -162,6 +162,19 @@
   margin-bottom: var(--space-4);
 }
 
+.kinship-miss-head {
+  cursor: pointer;
+}
+
+.kinship-miss-head .dash-panel-title {
+  display: inline;
+  margin: 0;
+}
+
+.kinship-miss-panel[open] > .kinship-miss-head {
+  margin-bottom: var(--space-3);
+}
+
 .kinship-miss-blurb {
   margin: 0 0 var(--space-3);
 }

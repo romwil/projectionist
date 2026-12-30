@@ -580,7 +580,9 @@ def start_health_monitor() -> None:
     from projectionist.live_ota.hub import get_hub
 
     monitor = _monitor()
-    get_hub(_data_dir()).on_event = monitor.on_hub_event
+    hub = get_hub(_data_dir())
+    hub.on_event = monitor.on_hub_event
+    hub.read_signal = monitor.channel_signal
     get_service().on_scan_done = monitor.on_scan_done
     monitor.start()
 

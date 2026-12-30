@@ -799,7 +799,9 @@ export default function LivePlayer({
           setStatus("error");
           setError(
             String(detail?.message || "").trim() ||
-              (code === "no_signal" ? "There's no signal on this channel right now." : "Antenna TV isn't reachable right now."),
+              (code === "tuner_offline"
+                ? "The antenna tuner isn't answering right now."
+                : "This channel isn't available right now."),
           );
           return;
         }

@@ -45,6 +45,7 @@ import {
   markFallback,
   createPlayEventLog,
   createPlayedMeter,
+  isAdvancing,
   createFirstFrameGate,
   isWrongStart,
   type PlayEventLog,
@@ -1728,8 +1729,10 @@ export default function LibraryPlayer({
     const onSeeked = safe(() => {
       playFrameGateRef.current.noteSeeked();
       tracker.seeked();
+      // A skip inside what is already loaded plays on without a "playing" event.
+      if (isAdvancing(videoEl)) meter?.playing();
     });
-    if (!videoEl.paused && !videoEl.ended && videoEl.readyState > 2) meter?.playing();
+    if (isAdvancing(videoEl)) meter?.playing();
     videoEl.addEventListener("playing", onPlaying);
     videoEl.addEventListener("waiting", onWaiting);
     videoEl.addEventListener("pause", onPause);
@@ -1748,6 +1751,16 @@ export default function LibraryPlayer({
   }, [videoEl, logSessionId]);
 
   /** First picture of this session: time from the Play press, and whether it landed where asked. */
+  // When this page last came back from the background: a browser holds a start until then.
+  const cameBackAtRef = useRef(0);
+  useEffect(() => {
+    const note = () => {
+      if (!document.hidden) cameBackAtRef.current = Date.now();
+    };
+    document.addEventListener("visibilitychange", note);
+    return () => document.removeEventListener("visibilitychange", note);
+  }, []);
+
   const noteLogFirstFrame = useCallback(
     (video: any) => {
       try {
@@ -1761,16 +1774,22 @@ export default function LibraryPlayer({
           currentTimeSec: video.currentTime || 0,
           originMs: seekTimelineOriginRef.current,
         });
+        const waitedFrom = waitSinceRef.current;
         const claim = playFrameGateRef.current.claim(
           sid,
-          waitSinceRef.current,
+          waitedFrom,
           Number(current.view_offset_ms) || 0,
           actualMs,
         );
         if (!claim) return;
         const ttff = claim.ttffMs;
         const expectedMs = claim.expectedMs;
-        log.mark("first_frame", ttff, isWrongStart({ expectedMs, actualMs }) ? { wrong_start: true } : {});
+        log.mark("first_frame", ttff, {
+          ...(isWrongStart({ expectedMs, actualMs }) ? { wrong_start: true } : {}),
+          ...(waitedFrom > 0 && (document.hidden || cameBackAtRef.current >= waitedFrom)
+            ? { in_background: true }
+            : {}),
+        });
       } catch {
         // never disturb playback
       }

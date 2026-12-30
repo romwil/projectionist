@@ -185,6 +185,18 @@ class HealthTests(unittest.TestCase):
         self.monitor.on_hub_event("no_signal", {"tuner_id": "t1", "guide_number": "6.1"})
         self.assertEqual(len(self.sent), 2)
 
+    def test_no_signal_notification_carries_the_tuners_figures(self) -> None:
+        signal = {"signal_strength": 71, "signal_quality": 42, "symbol_quality": 0}
+        bodies: List[str] = []
+        self.monitor._notify = lambda title, body, payload: bodies.append(body)
+        self.monitor.on_hub_event("no_signal", {"tuner_id": "t1", "guide_number": "6.1", "signal": signal})
+        self.assertIn("Quality 0%, strength 71%.", bodies[0])
+
+    def test_channel_signal_reads_the_slot_on_that_channel(self) -> None:
+        self.tuner.in_use["tuner0"] = "6.1"
+        self.assertEqual(self.monitor.channel_signal(str(self.row["id"]), "6.1")["channel"], "6.1")
+        self.assertIsNone(self.monitor.channel_signal(str(self.row["id"]), "9.9"))
+
     def test_scan_results_notification(self) -> None:
         self.monitor.on_scan_done({"id": "t1", "name": "Den tuner"}, {"present": 5, "added": 2, "missing": 1})
         title, payload = self.sent[-1]

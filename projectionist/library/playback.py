@@ -1530,12 +1530,18 @@ def plex_timeline_url(
     duration_ms: int,
 ) -> str:
     base = str(plex_base or "").strip().rstrip("/")
+    duration = max(0, int(duration_ms))
+    at = max(0, int(time_ms))
+    if duration:
+        # A film can end a moment past its listed length. Plex answers 400 to that,
+        # and the title then never counts as finished.
+        at = min(at, duration)
     params = {
         "ratingKey": rating_key,
         "key": f"/library/metadata/{rating_key}",
         "state": state,
-        "time": str(max(0, int(time_ms))),
-        "duration": str(max(0, int(duration_ms))),
+        "time": str(at),
+        "duration": str(duration),
         "X-Plex-Client-Identifier": PLEX_CLIENT_IDENTIFIER,
         "X-Plex-Product": PLEX_PRODUCT,
     }

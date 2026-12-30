@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **Loading shows in the Projectionist icon**: its lamp flickers while something you asked for loads, in place of the moving line at the top of the page. With reduced motion it glows instead.
+- **Your watch history is one closed line**: how many times, and when you last watched. Open it for each date.
+- **The list of films with no related titles is closed**, and loads only when you open it, so Library health opens sooner.
+
+### Fixed
+
+- **A channel with a weak signal says so.** It used to say that Antenna TV couldn't be reached, or that the channel didn't start in time. The owner's notification now carries the tuner's signal figures.
+- **A film that ends a moment past its listed length counts as finished in Plex.** Plex refused the report, so the film could stay in its Continue Watching.
+- **"How playback is going" counts the time played after a skip**, so its stalls per hour are right.
+
 ## [1.59.21] — 2026-12-28
 
 Title details open while the film plays, and signing in is safer and easier to recover.

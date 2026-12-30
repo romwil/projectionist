@@ -254,6 +254,15 @@ class TunerHealthMonitor:
             for s in slots
         ]
 
+    def channel_signal(self, tuner_id: str, guide_number: str) -> Optional[Dict[str, Any]]:
+        """The slot of a tuner that is on this channel, read from the device now."""
+        from projectionist.live_ota import store
+
+        for row in store.list_tuners(self._db_factory()):
+            if str(row["id"]) == tuner_id:
+                return next((s for s in self._read_slots(row) if s["channel"] == guide_number), None)
+        return None
+
     # hub and scan events
 
     def on_hub_event(self, event: str, info: Dict[str, Any]) -> None:
@@ -269,9 +278,19 @@ class TunerHealthMonitor:
                 if now - last < NO_SIGNAL_NOTIFY_EVERY_S:
                     return
                 self._no_signal_at[number] = now
+            signal = info.get("signal") or {}
+            quality = signal.get("symbol_quality")
+            if quality is None:
+                quality = signal.get("signal_quality")
+            figures = ""
+            if quality is not None:
+                strength = signal.get("signal_strength")
+                figures = f" Quality {quality}%" + (f", strength {strength}%." if strength is not None else ".")
             self._send(
                 f"No signal on {number}",
-                "The tuner lost the signal on this channel. Check the antenna, or try a channel scan if the station moved.",
+                "The tuner lost the signal on this channel."
+                + figures
+                + " Check the antenna, or try a channel scan if the station moved.",
                 {"event": "no_signal", "tuner_id": tuner_id, "guide_number": number},
             )
 

@@ -8,12 +8,20 @@ import {
   completionConfidenceLabel,
   completionExplanation,
   episodeHistorySummary,
+  lastWatchedLabel,
   normalizeWatchSummary,
   sittingsObservedLabel,
   trackedCompletionCardLabel,
 } from "./watchTracker.ts";
 
 describe("watch tracker presentation", () => {
+  it("says when the newest viewing was, whatever the order", () => {
+    const at = (day) => ({ completed_at_ms: new Date(2026, 0, day, 12).getTime() });
+    assert.equal(lastWatchedLabel([]), "");
+    assert.match(lastWatchedLabel([at(5)]), /5/);
+    assert.match(lastWatchedLabel([at(5), at(20), at(9)]), /^last on .*20/);
+  });
+
   it("keeps no-coverage summaries on the labeled Plex fallback", () => {
     const summary = normalizeWatchSummary({
       tracker_coverage: "none",
@@ -90,7 +98,9 @@ describe("watch tracker presentation", () => {
     assert.doesNotMatch(seasons, /episode-first/);
     assert.match(card, /trackedCompletionCardLabel/);
     assert.doesNotMatch(timeline, /tracked completion/i);
-    assert.match(timeline, /Why this count/);
+    // Closed by default: a <details> that never sets "open".
+    assert.match(timeline, /<details className="title-detail-section watch-history"/);
+    assert.doesNotMatch(timeline, /\sopen[=>\s]/);
     assert.match(timeline, /completionConfidenceLabel/);
     assert.match(timeline, /completionExplanation/);
     assert.match(timeline, /sittingsObservedLabel/);

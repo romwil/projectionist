@@ -162,6 +162,11 @@ export function createPlayEventLog(opts: PlayEventLogOptions): PlayEventLog {
   return { mark, stop, flush, close };
 }
 
+/** Whether a media element is playing on, with enough loaded to move. */
+export function isAdvancing(video: { paused: boolean; ended: boolean; readyState: number }): boolean {
+  return !video.paused && !video.ended && video.readyState > 2;
+}
+
 /** Wall-clock time the picture was actually playing (not the playhead position). */
 export function createPlayedMeter(now: () => number = Date.now) {
   let since: number | null = null;

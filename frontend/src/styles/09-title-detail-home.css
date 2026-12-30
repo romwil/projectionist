@@ -570,14 +570,47 @@
   font-weight: 600;
 }
 
-.watch-history details summary {
-  width: fit-content;
-  color: var(--muted);
+.watch-history summary {
   cursor: pointer;
-  font-size: var(--text-sm);
 }
 
-.watch-history details p {
+.watch-history-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  list-style: none;
+}
+
+.watch-history-head::-webkit-details-marker {
+  display: none;
+}
+
+.watch-history-head .title-detail-section-label,
+.watch-history-head .watch-history-summary {
+  margin: 0;
+}
+
+.watch-history-head::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  margin-left: auto;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg);
+}
+
+.watch-history[open] > .watch-history-head::after {
+  transform: rotate(-135deg);
+}
+
+.watch-history details summary {
+  width: fit-content;
+}
+
+.watch-history details p,
+.watch-history-note {
   margin: var(--space-2) 0 0;
   color: var(--muted);
 }
