@@ -10,6 +10,7 @@
 
 ### Fixed
 
+- **Going back to the guide from a Live programme keeps the sound on.** The sound button there mutes it, and the guide and the full-screen player now share that one setting.
 - **A channel with a weak signal says so.** It used to say that Antenna TV couldn't be reached, or that the channel didn't start in time. The owner's notification now carries the tuner's signal figures.
 - **A film that ends a moment past its listed length counts as finished in Plex.** Plex refused the report, so the film could stay in its Continue Watching.
 - **"How playback is going" counts the time played after a skip**, so its stalls per hour are right.

@@ -55,7 +55,7 @@ test.describe("Live Guide select ≠ tune", () => {
     );
   });
 
-  test("Guide-from-Watch keeps the same video and allows preview unmute", async ({
+  test("Guide-from-Watch keeps the same video and its sound, and the button mutes it", async ({
     page,
   }) => {
     await page.goto("/live?mode=guide");
@@ -90,13 +90,14 @@ test.describe("Live Guide select ≠ tune", () => {
 
     const previewVideo = page.getByTestId("live-player-video");
     await expect(previewVideo).toHaveAttribute("data-e2e-video", videoId);
-    await expect(previewVideo).toHaveJSProperty("muted", true);
+    await expect(previewVideo).toHaveJSProperty("muted", false);
 
     const muteBtn = page.getByTestId("live-preview-mute");
     await expect(muteBtn).toBeVisible();
-    await muteBtn.click();
-    await expect(previewVideo).toHaveJSProperty("muted", false);
     await expect(muteBtn).toHaveAttribute("aria-pressed", "true");
+    await muteBtn.click();
+    await expect(previewVideo).toHaveJSProperty("muted", true);
+    await expect(muteBtn).toHaveAttribute("aria-pressed", "false");
 
     await page.getByTestId("live-guide-preview-back").click();
     await expect(livePage).toHaveAttribute("data-mode", "watch");
@@ -108,6 +109,11 @@ test.describe("Live Guide select ≠ tune", () => {
       "data-preview",
       "true",
     );
+    // One setting: muted in the guide is muted full screen, and M turns it back on for both.
+    await expect(page.getByTestId("live-player-video")).toHaveJSProperty("muted", true);
+    await page.getByTestId("live-player").focus();
+    await page.keyboard.press("m");
+    await expect(page.getByTestId("live-player-video")).toHaveJSProperty("muted", false);
   });
 
   test("hover does not swap top pane, future mini-detail shows Tune + times, and station header tunes", async ({

@@ -100,8 +100,15 @@ export default function LivePage({ popout = false }: LivePageProps) {
     () => (modeParam === "watch" || channelParam ? channelParam : ""),
   );
   const [plexUrl, setPlexUrl] = useState(plexLiveTvUrl());
-  /** Guide preview defaults muted (autoplay); user can unmute without leaving Guide. */
-  const [previewMuted, setPreviewMuted] = useState(true);
+  /**
+   * Going from Watch to the guide keeps the sound as it was. "start" is a page opened
+   * straight into the guide with a channel: browsers refuse sound before a click.
+   */
+  const [mute, setMute] = useState<"" | "start" | "viewer">(() =>
+    mode === "guide" && channelParam ? "start" : "",
+  );
+  const muted = mute !== "";
+  const toggleMute = () => setMute((value) => (value ? "" : "viewer"));
   const [jumpSignal, setJumpSignal] = useState(0);
   const [sourceFilter, setSourceFilterState] = useState<SourceFilter>(() => readLiveSourceFilter());
   const setSourceFilter = useCallback((value: SourceFilter) => {
@@ -364,6 +371,7 @@ export default function LivePage({ popout = false }: LivePageProps) {
     const id = sessionChannelId || activeChannelId;
     if (!id) return;
     setMode("watch");
+    setMute((value) => (value === "start" ? "" : value));
     setActiveChannelId(id);
     setSearchParams(
       (prev) => {
@@ -377,10 +385,6 @@ export default function LivePage({ popout = false }: LivePageProps) {
   }
 
   const guideFromWatch = mode === "guide" && Boolean(sessionChannelId) && !popout;
-
-  useEffect(() => {
-    if (guideFromWatch) setPreviewMuted(true);
-  }, [guideFromWatch]);
 
   useEffect(() => {
     if (popout) return undefined;
@@ -638,14 +642,14 @@ export default function LivePage({ popout = false }: LivePageProps) {
                   type="button"
                   className="live-preview-mute"
                   data-testid="live-preview-mute"
-                  aria-pressed={!previewMuted}
-                  aria-label={previewMuted ? "Unmute preview" : "Mute preview"}
-                  onClick={() => setPreviewMuted((m) => !m)}
+                  aria-pressed={!muted}
+                  aria-label={muted ? "Unmute preview" : "Mute preview"}
+                  onClick={toggleMute}
                 >
                   <span className="material-symbols-outlined" aria-hidden="true">
-                    {previewMuted ? "volume_off" : "volume_up"}
+                    {muted ? "volume_off" : "volume_up"}
                   </span>
-                  <span className="live-preview-mute-label">{previewMuted ? "muted in guide" : "sound on"}</span>
+                  <span className="live-preview-mute-label">{muted ? "muted" : "sound on"}</span>
                 </button>
               ) : null}
               <LivePlayer
@@ -655,7 +659,8 @@ export default function LivePage({ popout = false }: LivePageProps) {
                 onChannelChange={handleChannelChange}
                 compact={popout || guideFromWatch}
                 className={guideFromWatch ? "live-player--guide-preview" : ""}
-                muted={guideFromWatch ? previewMuted : false}
+                muted={muted}
+                onToggleMute={toggleMute}
                 previewLayout={guideFromWatch}
                 onOpenGuide={!popout && !guideFromWatch ? () => goGuideMode({ fromWatch: true }) : undefined}
               />
