@@ -21,6 +21,8 @@ from projectionist.theater.preroll import (
     resolve_asset,
 )
 from projectionist.web.auth import _hash_password
+from projectionist.web.health_summary import build_health_summary
+from projectionist.web.owner_ops import build_needs_attention
 from projectionist.web.rate_limit import clear_rate_limits
 from projectionist.web.session_tokens import clear_session_secret_cache
 from projectionist.web.setup import merge_secret_fields
@@ -126,6 +128,42 @@ class PrerollPickReasonTests(unittest.TestCase):
             (root / "clip.mp4").write_bytes(b"xxxx")
             self.assertIsNotNone(pick_preroll(root=root))
 
+    def test_health_and_needs_you_when_play_is_on_and_no_clip(self) -> None:
+        settings = Settings()
+        with tempfile.TemporaryDirectory() as tmp, mock.patch(
+            "projectionist.theater.preroll.resolve_preroll_root", return_value=None
+        ):
+            summary = build_health_summary(
+                settings,
+                Path(tmp),
+                log_reader=lambda **_kwargs: {"lines": []},
+            )
+            rows = build_needs_attention(
+                secrets={"services": []},
+                setup={"items": []},
+                monday={"completed_at": 1},
+                failed=[],
+                preroll={"needs_attention": True},
+            )
+        self.assertTrue(summary["preroll"]["play_on"])
+        self.assertTrue(summary["preroll"]["needs_attention"])
+        self.assertIn("preroll-no-clip", [row["id"] for row in rows])
+
+    def test_needs_you_stays_quiet_when_play_is_off(self) -> None:
+        settings = Settings.from_mapping({"preroll": {"play": {"enabled": False}}})
+        with mock.patch("projectionist.theater.preroll.resolve_preroll_root", return_value=None):
+            from projectionist.theater.preroll import preroll_needs_attention
+
+            self.assertFalse(preroll_needs_attention(settings))
+        rows = build_needs_attention(
+            secrets={"services": []},
+            setup={"items": []},
+            monday={"completed_at": 1},
+            failed=[],
+            preroll={"needs_attention": False},
+        )
+        self.assertNotIn("preroll-no-clip", [row["id"] for row in rows])
+
 
 class PrerollAdminRouteTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -226,6 +264,17 @@ class PrerollAdminRouteTests(unittest.TestCase):
         response = self.client.get("/api/preroll/next?context=movie")
         self.assertEqual(response.status_code, 204)
         self.assertEqual(response.headers.get("x-preroll-reason"), "off")
+
+    def test_live_off_does_not_turn_movie_next_off(self) -> None:
+        self._login("owner")
+        saved = self.client.put("/api/admin/preroll", json={"live": {"enabled": False}, "play": {"enabled": True}})
+        self.assertEqual(saved.status_code, 200, saved.text)
+        self._login("alice")
+        live = self.client.get("/api/preroll/next?context=live")
+        self.assertEqual(live.status_code, 204)
+        self.assertEqual(live.headers.get("x-preroll-reason"), "off")
+        movie = self.client.get("/api/preroll/next?context=movie")
+        self.assertNotEqual(movie.headers.get("x-preroll-reason"), "off")
 
 
 if __name__ == "__main__":
