@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [1.59.22] — 2026-12-30
+
+A better picture when a film has to be converted, and sound that stays on when you go back to the Live guide.
+
+### Highlights
+
+- **A better picture when the original can't be sent**: up to 20 Mbps at home and 12 away, instead of 8.
+- **Going back to the Live guide keeps the sound on.**
+- **Loading shows in the Projectionist icon**, whose lamp flickers.
+- **An antenna channel with a weak signal says so.**
+
 ### Changed
 
 - **A better picture when the original can't be sent.** Films the server has to convert now play at up to 20 Mbps at home and 12 Mbps away, instead of 8. Smaller files stay as they were.
