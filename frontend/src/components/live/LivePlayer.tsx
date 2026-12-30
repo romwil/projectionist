@@ -2,8 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   downloadLiveChannelSubtitles,
-  fetchNextPreroll,
   getLiveChannelSubtitles,
+  postPlayEvents,
   stopEnginePlayback,
   tuneLiveChannel,
   leaveAntennaStream,
@@ -56,6 +56,7 @@ import LiveTunersBusy, { type TunersBusyDetail } from "./LiveTunersBusy";
 import { isAntennaChannelId } from "../../lib/liveChannels.js";
 import TheaterPlayer from "../theater/TheaterPlayer";
 import PrerollStage from "../theater/PrerollStage";
+import { fetchPrerollAsk, prerollSkipReason } from "../../lib/prerollAsk";
 import SubtitleOverlay from "../theater/SubtitleOverlay";
 import SubtitlePicker from "../theater/SubtitlePicker";
 import useSubtitleCues from "../theater/useSubtitleCues.js";
@@ -189,6 +190,7 @@ export default function LivePlayer({
   });
   const liveCue = padHandoff.allowBumper ? livePrerollCueId(osd, osdTick) : "";
   const prerollCueRef = useRef("");
+  const prerollReportRef = useRef<((kind: string, detail?: Record<string, string>) => void) | null>(null);
   const [prerollEpoch, setPrerollEpoch] = useState(channelId);
   if (prerollEpoch !== channelId) {
     setPrerollEpoch(channelId);
@@ -483,11 +485,33 @@ export default function LivePlayer({
     if (prerollCueRef.current === token) return undefined;
     prerollCueRef.current = token;
     let cancelled = false;
+    const sessionId = `live-${String(channelId)}-${String(liveCue)}`.slice(0, 128);
+    const report = (kind: string, detail: Record<string, string> = {}) => {
+      void postPlayEvents([
+        {
+          event_id: `${sessionId}-${kind}-${Date.now()}`,
+          session_id: sessionId,
+          client: "web",
+          profile_id: "",
+          rating_key: "",
+          path: "live",
+          kind,
+          at: Date.now() / 1000,
+          value_ms: null,
+          detail,
+        },
+      ]).catch(() => {});
+    };
+    prerollReportRef.current = report;
     (async () => {
+      report("preroll_asked", { context: "live" });
       try {
-        const bumper = normalizePrerollPayload(await fetchNextPreroll("live"));
+        const answer = await fetchPrerollAsk("live", 3000);
+        const bumper = normalizePrerollPayload(answer.item);
+        if (!bumper) report("preroll_skipped", { reason: prerollSkipReason(answer.reason) });
         if (!cancelled && padHandoff.allowBumper) setPreroll(bumper);
       } catch {
+        report("preroll_skipped", { reason: "error" });
         if (!cancelled) setPreroll(null);
       }
     })();
@@ -1345,7 +1369,12 @@ export default function LivePlayer({
       {preroll && padHandoff.allowBumper ? (
         <PrerollStage
           src={preroll.url}
-          onDone={() => setPreroll(null)}
+          onDone={(done: { outcome?: string; reason?: string } = {}) => {
+            const report = prerollReportRef.current;
+            if (done?.outcome === "played") report?.("preroll_played", { context: "live" });
+            else report?.("preroll_skipped", { reason: String(done?.reason || "error") });
+            setPreroll(null);
+          }}
           testId="live-preroll"
         />
       ) : null}

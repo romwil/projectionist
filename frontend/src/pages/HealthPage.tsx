@@ -108,6 +108,23 @@ function HealthSummaryCards() {
         </div>
       ) : null}
 
+      {summary.preroll?.needs_attention ? (
+        <div className="health-arrivals-line" data-testid="health-preroll-line">
+          <span>Play pre-rolls are on, but no clip can be read.</span>
+          <StatusPill tone="warn" testId="health-preroll-warn">
+            No clip
+          </StatusPill>
+        </div>
+      ) : summary.preroll?.play_on ? (
+        <div className="health-arrivals-line" data-testid="health-preroll-line">
+          <span>
+            Play pre-rolls: {summary.preroll.files_readable} readable clip
+            {summary.preroll.files_readable === 1 ? "" : "s"}
+            {summary.preroll.folder ? ` in ${summary.preroll.folder}` : ""}.
+          </span>
+        </div>
+      ) : null}
+
       {summary.antenna ? (
         <div className="health-arrivals-line" data-testid="health-antenna-line">
           <span>{antennaHealthLine(summary.antenna)}</span>

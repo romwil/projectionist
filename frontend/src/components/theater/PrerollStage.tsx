@@ -9,10 +9,13 @@ import {
   playBumperVideo,
 } from "../../lib/prerollClient.js";
 
+export type PrerollDone = { outcome: "played" | "skipped"; reason?: string };
+
 export type PrerollStageProps = {
   src?: string;
   onDone?: (...args: any[]) => void;
   testId?: string;
+  canSkip?: boolean;
   /** Where this bumper got to. Kept by the player, so one that was covered goes on from there. */
   placeRef?: { current: number };
 };
@@ -28,6 +31,7 @@ export default function PrerollStage({
   src = "",
   onDone,
   testId = "preroll-stage",
+  canSkip = false,
   placeRef,
 }: PrerollStageProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -74,7 +78,7 @@ export default function PrerollStage({
       return;
     }
     if (action === "skip") {
-      onDoneRef.current?.();
+      onDoneRef.current?.({ outcome: "skipped", reason: "not_ready_6s" });
       return;
     }
     if (action === "gesture") {
@@ -85,7 +89,7 @@ export default function PrerollStage({
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !src) {
-      onDoneRef.current?.();
+      onDoneRef.current?.({ outcome: "skipped", reason: "error" });
       return undefined;
     }
     let cancelled = false;
@@ -99,10 +103,10 @@ export default function PrerollStage({
     video.setAttribute("playsinline", "true");
     video.setAttribute("webkit-playsinline", "true");
 
-    const skip = () => {
+    const skip = (reason: string) => {
       if (cancelled) return;
       cancelled = true;
-      onDoneRef.current?.();
+      onDoneRef.current?.({ outcome: "skipped", reason });
     };
 
     const startedAt = Date.now();
@@ -115,7 +119,14 @@ export default function PrerollStage({
         elapsedMs: Date.now() - startedAt,
       });
       if (decision === "skip") {
-        skip();
+        const reason = video.error
+          ? "error"
+          : playResultRef.current === "playing"
+            ? "stuck_first_frame"
+            : needsGestureRef.current
+              ? "needs_tap"
+              : "not_ready_6s";
+        skip(reason);
         return;
       }
       watchTimer = window.setTimeout(tickWatch, 400);
@@ -150,7 +161,7 @@ export default function PrerollStage({
           return;
         }
         if (action === "skip") {
-          skip();
+          skip("not_ready_6s");
           return;
         }
         if (action === "gesture") {
@@ -171,7 +182,7 @@ export default function PrerollStage({
     video.load();
     const attachTimer = window.setTimeout(() => {
       if (cancelled) return;
-      if (playResultRef.current === "idle" && (video.readyState || 0) < 2) skip();
+      if (playResultRef.current === "idle" && (video.readyState || 0) < 2) skip("not_ready_6s");
     }, BUMPER_PLAY_TIMEOUT_MS);
 
     return () => {
@@ -205,10 +216,10 @@ export default function PrerollStage({
           if (placeRef) placeRef.current = video.currentTime;
           if (status !== "playing") markPlaying();
         }}
-        onEnded={() => onDoneRef.current?.()}
+        onEnded={() => onDoneRef.current?.({ outcome: "played" })}
         onError={() => {
           setError("Bumper unavailable — continuing to the show.");
-          window.setTimeout(() => onDoneRef.current?.(), 400);
+          window.setTimeout(() => onDoneRef.current?.({ outcome: "skipped", reason: "error" }), 400);
         }}
       />
       <TuningInterstitial active={status === "loading" && !needsGesture} testId={`${testId}-tuning`} />
@@ -228,6 +239,21 @@ export default function PrerollStage({
         </button>
       ) : error ? (
         <p className="preroll-stage-error" data-theater-chrome="true">{error}</p>
+      ) : null}
+      {canSkip ? (
+        <button
+          type="button"
+          className="preroll-stage-skip"
+          data-testid={`${testId}-skip`}
+          data-theater-chrome="true"
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            onDoneRef.current?.({ outcome: "skipped", reason: "skipped" });
+          }}
+        >
+          Skip
+        </button>
       ) : null}
     </div>
   );

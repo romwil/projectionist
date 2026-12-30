@@ -11,6 +11,10 @@ export type PlaybackReportClient = {
   wrong_start_count?: number;
   disk_wait_p95_ms?: number | null;
   first_segment_p50_ms?: number | null;
+  preroll_asked?: number;
+  preroll_played?: number;
+  preroll_skipped?: number;
+  preroll_not_asked?: number;
 };
 
 export type PlaybackReportTitle = {
@@ -37,6 +41,7 @@ export type PlaybackReportRow = {
   stalls: string;
   plex: string;
   wrongStart: number;
+  preroll: string;
 };
 
 const CLIENT_ORDER = ["web", "appletv", "iphone", "ipad", "mac", "unknown"];
@@ -76,9 +81,17 @@ export function reportRows(
   clients: Record<string, PlaybackReportClient> | null | undefined,
 ): PlaybackReportRow[] {
   const source = clients || {};
-  return CLIENT_ORDER.filter((key) => (source[key]?.plays || 0) > 0).map((key) => {
+  return CLIENT_ORDER.filter((key) => {
+    const c = source[key];
+    if (!c) return false;
+    return (c.plays || 0) > 0 || (c.preroll_asked || 0) + (c.preroll_played || 0) + (c.preroll_skipped || 0) + (c.preroll_not_asked || 0) > 0;
+  }).map((key) => {
     const c = source[key];
     const hasTtff = c.ttff_p50_ms != null;
+    const asked = c.preroll_asked || 0;
+    const played = c.preroll_played || 0;
+    const skipped = c.preroll_skipped || 0;
+    const notAsked = c.preroll_not_asked || 0;
     return {
       key,
       name: clientLabel(key),
@@ -90,6 +103,7 @@ export function reportRows(
       stalls: formatStalls(c.stalls_per_hour),
       plex: formatShare(c.plex_share),
       wrongStart: c.wrong_start_count || 0,
+      preroll: `${played} played · ${skipped} skipped · ${notAsked} not asked · ${asked} asked`,
     };
   });
 }

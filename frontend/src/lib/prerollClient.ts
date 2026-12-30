@@ -114,6 +114,7 @@ export function normalizePrerollPayload(payload: JsParam) {
     url,
     title: String(payload.title || "Preroll").trim() || "Preroll",
     media_type: String(payload.media_type || "video").trim() || "video",
+    can_skip: Boolean(payload.can_skip),
   };
 }
 

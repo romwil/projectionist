@@ -121,6 +121,24 @@ class PlayEventsRouteTests(unittest.TestCase):
         self.assertEqual(response.json(), {"accepted": 2})
         self.assertEqual({r["user_id"] for r in self.rows()}, {"member-a"})
 
+    def test_accepts_preroll_outcomes_including_live(self) -> None:
+        asked = event(kind="preroll_asked", value_ms=None, detail={"context": "movie"})
+        skipped = event(kind="preroll_skipped", value_ms=None, detail={"reason": "no_clip"})
+        live = event(
+            session_id="live-ch-1",
+            path="live",
+            kind="preroll_played",
+            value_ms=None,
+            detail={"context": "live"},
+            client="web",
+        )
+        not_asked = event(kind="preroll_not_asked", value_ms=None, detail={"reason": "resumed"})
+        response = self.post(asked, skipped, live, not_asked)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json(), {"accepted": 4})
+        kinds = {row["kind"] for row in self.rows()}
+        self.assertEqual(kinds, {"preroll_asked", "preroll_skipped", "preroll_played", "preroll_not_asked"})
+
     def test_duplicate_event_ids_are_not_counted(self) -> None:
         first = event()
         self.assertEqual(self.post(first).json(), {"accepted": 1})

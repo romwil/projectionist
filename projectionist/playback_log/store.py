@@ -47,6 +47,10 @@ class ClientSummary:
     wrong_start_count: int = 0
     disk_wait_p95_ms: Optional[int] = None
     first_segment_p50_ms: Optional[int] = None
+    preroll_asked: int = 0
+    preroll_played: int = 0
+    preroll_skipped: int = 0
+    preroll_not_asked: int = 0
 
 
 @dataclass
@@ -147,6 +151,10 @@ def play_summary(db: Database, since: float, until: float) -> PlaySummary:
     stalls: Counter = Counter()
     played: Dict[str, Dict[str, int]] = defaultdict(dict)  # client -> root -> max played_ms
     wrong_starts: Counter = Counter()
+    preroll_asked: Counter = Counter()
+    preroll_played: Counter = Counter()
+    preroll_skipped: Counter = Counter()
+    preroll_not_asked: Counter = Counter()
     clients = set()
     fallbacks: Dict[str, List[str]] = defaultdict(list)
 
@@ -199,6 +207,14 @@ def play_summary(db: Database, since: float, until: float) -> PlaySummary:
             played[client][root] = max(played[client].get(root, 0), _played_ms(detail))
         elif kind == "fallback":
             fallbacks[str(row["rating_key"])].append(str(detail.get("reason") or ""))
+        elif kind == "preroll_asked":
+            preroll_asked[client] += 1
+        elif kind == "preroll_played":
+            preroll_played[client] += 1
+        elif kind == "preroll_skipped":
+            preroll_skipped[client] += 1
+        elif kind == "preroll_not_asked":
+            preroll_not_asked[client] += 1
         if detail.get("wrong_start"):
             wrong_starts[client] += 1
 
@@ -221,6 +237,10 @@ def play_summary(db: Database, since: float, until: float) -> PlaySummary:
             wrong_start_count=wrong_starts[client],
             disk_wait_p95_ms=_percentile(disk_waits[client], 95),
             first_segment_p50_ms=_percentile(first_segments[client], 50),
+            preroll_asked=preroll_asked[client],
+            preroll_played=preroll_played[client],
+            preroll_skipped=preroll_skipped[client],
+            preroll_not_asked=preroll_not_asked[client],
         )
 
     ranked = sorted(fallbacks.items(), key=lambda kv: (-len(kv[1]), kv[0]))

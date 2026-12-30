@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Highlights
+
+- **Play and Live each have their own pre-roll switch**, with a folder status the owner can see.
+- **Every film start from the beginning asks for a pre-roll**, and every outcome is logged per device.
+
+### Added
+
+- **Play pre-rolls** (`preroll.play`: on/off, clips, members can skip) live at the top of Admin → Household → Playback until Watching exists. **Live pre-rolls** (`preroll.live`) live on Live household settings. `GET/PUT /api/admin/preroll` returns both blocks. Defaults: Play on, Live on, skip off.
+- `/api/preroll/next` respects the matching switch and clip choice. A 204 names why (`off`, `no_folder`, `empty`, `unreadable`) in `X-Preroll-Reason`, and the server logs that reason at most once an hour.
+- Play events `preroll_asked`, `preroll_played`, `preroll_skipped`, and `preroll_not_asked`. How playback is going shows those counts per device for the last 7 days.
+- Health and Overview name it when Play pre-rolls are on and no clip can be read.
+
 ## [1.59.22] — 2026-12-30
 
 A better picture when a film has to be converted, and sound that stays on when you go back to the Live guide.

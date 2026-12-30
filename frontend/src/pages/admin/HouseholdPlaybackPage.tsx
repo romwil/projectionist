@@ -9,6 +9,7 @@ import {
   putQualityCeiling,
 } from "../../api/client";
 import CopiesAhead from "../../components/settings/CopiesAhead";
+import { PrerollPlayCard } from "../../components/settings/PrerollAdminCards";
 import PlayabilityReport from "../../components/settings/PlayabilityReport";
 import PlaybackReportCard from "../../components/settings/PlaybackReportCard";
 import ProxyInFront from "../../components/settings/ProxyInFront";
@@ -114,6 +115,8 @@ export default function HouseholdPlaybackPage() {
           {status.message}
         </p>
       ) : null}
+
+      <PrerollPlayCard />
 
       <section className="olp-card" id="playback" data-testid="household-play-through">
         <div className="olp-row" id="play-through-projectionist">

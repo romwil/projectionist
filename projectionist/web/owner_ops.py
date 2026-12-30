@@ -642,6 +642,16 @@ def _owner_attention_items(
     return items
 
 
+def _preroll_attention(settings: Any) -> Optional[Dict[str, Any]]:
+    try:
+        from projectionist.theater.preroll import preroll_needs_attention
+
+        return {"needs_attention": preroll_needs_attention(settings)}
+    except Exception:  # noqa: BLE001
+        logger.debug("Needs attention: preroll unavailable", exc_info=True)
+        return None
+
+
 def build_needs_attention(
     *,
     secrets: Mapping[str, Any],
@@ -652,8 +662,20 @@ def build_needs_attention(
     backup: Optional[Mapping[str, Any]] = None,
     env_owner: str = "",
     proxy: Optional[Mapping[str, Any]] = None,
+    preroll: Optional[Mapping[str, Any]] = None,
 ) -> List[Dict[str, Any]]:
     items: List[Dict[str, Any]] = _owner_attention_items(people, backup, env_owner, proxy)
+    if preroll and preroll.get("needs_attention"):
+        items.append(
+            {
+                "id": "preroll-no-clip",
+                "kind": "preroll",
+                "severity": "medium",
+                "title": "Play pre-rolls are on, but no clip can be read",
+                "detail": "Films will start with no trailer until a readable clip is in the preroll folder.",
+                "to": "/admin/playback#before-the-film",
+            }
+        )
     labels = {s["id"]: s["label"] for s in secrets.get("services", [])}
     unreadable_services = [s["label"] for s in secrets.get("services", []) if s.get("key_unreadable")]
     if secrets.get("unreadable_fields"):
@@ -759,6 +781,7 @@ def build_owner_ops_overview(
             backup=backup,
             env_owner=env_owner,
             proxy=unrecognised_proxy(),
+            preroll=_preroll_attention(settings),
         ),
         "activity_7d": activity,
     }

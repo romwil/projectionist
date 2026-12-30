@@ -26,6 +26,7 @@ export type HealthSummary = {
   backup: { latest_at: number; size_bytes: number; kept: number } | null;
   arrivals?: ArrivalsHealthSummary | null;
   antenna?: AntennaHealthSummary | null;
+  preroll?: { play_on: boolean; files_readable: number; folder: string; needs_attention: boolean } | null;
   problems: { at: number; level: string; logger: string; message: string }[];
   generated_at: number;
 };

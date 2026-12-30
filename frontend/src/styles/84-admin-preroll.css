@@ -1,0 +1,29 @@
+/* Admin pre-roll cards: Before the film, and Before films on Live. */
+
+.preroll-admin-status {
+  font-family: var(--pj-font-mono);
+  color: var(--pj-text2);
+}
+
+.preroll-admin-sample {
+  display: block;
+  width: min(28rem, 100%);
+  margin-top: var(--pj-space-3);
+  border-radius: var(--pj-r2);
+  background: var(--pj-s2);
+}
+
+.preroll-stage-skip {
+  position: absolute;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1.25rem, env(safe-area-inset-bottom));
+  z-index: 4;
+  margin: 0;
+  border: 1px solid var(--pj-glassline);
+  border-radius: var(--pj-r2);
+  padding: var(--pj-space-3) var(--pj-space-5);
+  background: var(--pj-glass);
+  color: var(--pj-text);
+  font-family: var(--pj-font-ui);
+  cursor: pointer;
+}

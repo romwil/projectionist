@@ -1,3 +1,4 @@
+import { PrerollLiveCard } from "../../components/settings/PrerollAdminCards";
 import MuzakFolderPanel from "../../components/admin/MuzakFolderPanel";
 import WeatherNarrationPanel from "../../components/admin/WeatherNarrationPanel";
 import SectionHelp from "../../components/SectionHelp";
@@ -53,6 +54,7 @@ export default function LiveHouseholdSettings({
 
   return (
     <div className="live-studio-advanced-body" data-testid="live-household-settings">
+      <PrerollLiveCard />
       <LiveJobRail job={liveJob} />
       {
         <>

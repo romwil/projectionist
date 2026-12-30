@@ -43,6 +43,7 @@ Canonical branded variables use the `PROJECTIONIST_*` prefix.
 | Tautulli URL / key | `TAUTULLI_URL`, `TAUTULLI_API_KEY` | Watch stats for purge scoring |
 | TV library path | `PROJECTIONIST_TV_MEDIA` (wins when set) or `TV_ROOT` | Container-visible TV root (`tv_root`). Unraid host default `/mnt/user/data/media/tv`, bind-mounted **read-write** at `/tv` (and the same host path). Investigate Apply renames episode files — never `:ro`. |
 | Movie library path | `PROJECTIONIST_MOVIE_MEDIA` (wins when set) or `MOVIES_ROOT` | Container-visible movie root (`movies_root`). Unraid host default `/mnt/user/data/media/movies`, bind-mounted **read-write** at `/movies`. Paths are not secrets. |
+| Preroll folder | `PROJECTIONIST_PREROLL_MEDIA` | Host folder of short videos, bind-mounted at `/preroll`. Play and Live each have their own switch in Admin (`preroll.play`, `preroll.live`). |
 | Radarr root folder | `RADARR_ROOT_FOLDER` | Default path for movie adds |
 | Sonarr root folder | `SONARR_ROOT_FOLDER` | Default path for series adds |
 | Quality profile IDs | `RADARR_QUALITY_PROFILE_ID`, `SONARR_QUALITY_PROFILE_ID` | *arr quality profiles |
@@ -521,6 +522,17 @@ In Docker bridge mode (the shipped compose files), broadcast and SSDP discovery 
 **Tuner health.** Every five minutes the server checks each tuner. An owner notification goes out when a tuner has been unreachable for 15 minutes, when it comes back, when a channel has no signal (at most hourly) and when a channel scan finishes. If a tuner drops mid-stream, the stream moves to another tuner carrying the same channel (up to three times).
 
 ---
+
+## Pre-rolls
+
+The owner sets Play and Live independently with `GET/PUT /api/admin/preroll`. Defaults: Play on, Live on, members cannot skip. `clips` is empty for the whole folder, or a subfolder name. `GET /api/preroll/next?context=movie|live` returns 204 with `X-Preroll-Reason` of `off`, `no_folder`, `empty`, or `unreadable` when there is no clip.
+
+```json
+{
+  "play": { "enabled": true, "clips": "", "members_can_skip": false },
+  "live": { "enabled": true, "clips": "", "when": "film_starts" }
+}
+```
 
 ## Away address
 
