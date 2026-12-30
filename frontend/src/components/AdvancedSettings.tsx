@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import AdminStatusStrip from "./admin/AdminStatusStrip";
 import { useConfirmModal } from "../hooks/useConfirmModal";
 
 const FIELD_LABELS = {
@@ -192,21 +193,7 @@ export default function AdvancedSettings({
       danger: true,
     });
     if (ok) {
-      setCarefulNotice(
-        "In-app server restart is coming soon — restart the Projectionist container from your host.",
-      );
-    }
-  }
-
-  async function handleClearCachesConfirm() {
-    const ok = await confirm({
-      title: "Clear artwork and search caches?",
-      body: "Artwork and search caches rebuild over the next hour.",
-      confirmLabel: "Clear caches",
-      danger: true,
-    });
-    if (ok) {
-      setCarefulNotice("Cache clearing endpoint is coming soon.");
+      setCarefulNotice("Restart the Projectionist container from your host.");
     }
   }
 
@@ -214,30 +201,13 @@ export default function AdvancedSettings({
 
   return (
     <div className="advanced-settings" data-testid="advanced-settings">
+      <AdminStatusStrip testId="system-advanced-status">
+        Data folder, disk paths, MCP keys, and a restart from the host.
+      </AdminStatusStrip>
       <div className="mna-g2" data-testid="advanced-board-grid">
         <div className="mna-stack">
           <section className="mna-card" data-testid="advanced-config-card">
             <h2 className="mna-ch">Configuration</h2>
-            <div className="mna-row">
-              <div className="mna-row-copy">
-                <p className="mna-row-title">Configuration</p>
-                <p className="mna-row-desc">
-                  Every setting as a file, for backups or moving servers.
-                </p>
-              </div>
-              <div className="mna-row-actions">
-                <span className="mna-coming-soon">Coming soon</span>
-              </div>
-            </div>
-            <div className="mna-row">
-              <div className="mna-row-copy">
-                <p className="mna-row-title">Onboarding steps</p>
-                <p className="mna-row-desc">Show the first-run checklist again.</p>
-              </div>
-              <div className="mna-row-actions">
-                <span className="mna-coming-soon">Coming soon</span>
-              </div>
-            </div>
             <div className="mna-row">
               <div className="mna-row-copy">
                 <p className="mna-row-title">Data folder</p>
@@ -264,18 +234,9 @@ export default function AdvancedSettings({
                 <p className="mna-row-desc">{llmSummary}</p>
               </div>
               <div className="mna-row-actions">
-                <Link to="/admin/connections" className="btn-link ghost">
+                <Link to="/admin/system/connections" className="btn-link ghost">
                   Connections
                 </Link>
-              </div>
-            </div>
-            <div className="mna-row">
-              <div className="mna-row-copy">
-                <p className="mna-row-title">Monthly cap</p>
-                <p className="mna-row-desc">Stops non-essential calls at the cap.</p>
-              </div>
-              <div className="mna-row-actions">
-                <span className="mna-coming-soon">Coming soon</span>
               </div>
             </div>
           </section>
@@ -286,20 +247,11 @@ export default function AdvancedSettings({
             <h2 className="mna-ch">Support</h2>
             <div className="mna-row">
               <div className="mna-row-copy">
-                <p className="mna-row-title">Diagnostics</p>
-                <p className="mna-row-desc">A bundle for troubleshooting; secrets removed.</p>
-              </div>
-              <div className="mna-row-actions">
-                <span className="mna-coming-soon">Coming soon</span>
-              </div>
-            </div>
-            <div className="mna-row">
-              <div className="mna-row-copy">
                 <p className="mna-row-title">Server logs</p>
                 <p className="mna-row-desc">Inspect recent activity with secrets stripped.</p>
               </div>
               <div className="mna-row-actions">
-                <Link to="/admin/logs" className="btn-link ghost">
+                <Link to="/admin/system/logs" className="btn-link ghost">
                   Open logs
                 </Link>
               </div>
@@ -323,24 +275,6 @@ export default function AdvancedSettings({
                   onClick={() => void handleRestartConfirm()}
                 >
                   Restart
-                </button>
-              </div>
-            </div>
-            <div className="mna-row">
-              <div className="mna-row-copy">
-                <p className="mna-row-title">Clear caches</p>
-                <p className="mna-row-desc">
-                  Artwork and search caches rebuild over the next hour.
-                </p>
-              </div>
-              <div className="mna-row-actions">
-                <button
-                  type="button"
-                  className="mna-btnd"
-                  data-testid="advanced-clear-caches-btn"
-                  onClick={() => void handleClearCachesConfirm()}
-                >
-                  Clear
                 </button>
               </div>
             </div>
@@ -368,6 +302,9 @@ export default function AdvancedSettings({
                 <span>{fieldLabel(key)}</span>
                 <input
                   type="text"
+                  data-testid={
+                    key === "movies_root" ? "movie-library-path" : key === "tv_root" ? "tv-library-path" : undefined
+                  }
                   value={settings[key] ?? ""}
                   onChange={(event) =>
                     updateSettings({ [key]: parseNumericSetting(key, event.target.value) })

@@ -35,12 +35,14 @@ test.describe("Admin maintenance dashboard", () => {
 
   test("shows LLM test controls on connections", async ({ page }) => {
     await page.goto("/admin/connections");
+    await page.getByTestId("connection-open-llm").click();
     await expect(page.getByRole("button", { name: "Test connection" })).toBeVisible();
     await expect(page.getByTestId("certified-badge-llm")).toBeVisible();
   });
 
   test("secret show/hide works for typed drafts and stored reveals", async ({ page }) => {
     await page.goto("/admin/connections");
+    await page.getByTestId("connection-open-llm").click();
     const secretInput = page.getByTestId("secret-input-llm_api_key");
     const toggle = page.getByTestId("secret-toggle-llm_api_key");
 
@@ -114,6 +116,7 @@ test.describe("Admin maintenance dashboard", () => {
   test("a failed Test says the key was not saved, and Save keeps it", async ({ page }) => {
     await mockServiceFailure(page, "fanart", "HTTP 401");
     await page.goto("/admin/connections");
+    await page.getByTestId("connection-open-fanart").click();
     const input = page.getByTestId("secret-input-fanart_api_key");
     await input.fill("fanart-typed-key");
     await expect(page.getByTestId("connection-unsaved-fanart")).toBeVisible();
@@ -136,10 +139,13 @@ test.describe("Admin maintenance dashboard", () => {
 
   test("saving one card leaves another card's typing unsaved", async ({ page }) => {
     await page.goto("/admin/connections");
+    await page.getByTestId("connection-open-tautulli").click();
     const tautulliUrl = page.getByPlaceholder("http://192.168.1.50:8181");
     const storedUrl = await tautulliUrl.inputValue();
     await tautulliUrl.fill("http://half-typed:8181");
     await page.getByTestId("secret-input-tautulli_api_key").fill("tautulli-typed-key");
+    await page.getByTestId("connection-sheet-close").click();
+    await page.getByTestId("connection-open-fanart").click();
     await page.getByTestId("secret-input-fanart_api_key").fill("fanart-typed-key");
 
     const put = page.waitForRequest(
@@ -152,6 +158,8 @@ test.describe("Admin maintenance dashboard", () => {
     expect(body.tautulli_api_key).toBe("");
 
     await expect(page.getByTestId("connection-unsaved-fanart")).toHaveCount(0);
+    await page.getByTestId("connection-sheet-close").click();
+    await page.getByTestId("connection-open-tautulli").click();
     await expect(page.getByTestId("connection-unsaved-tautulli")).toBeVisible();
     await expect(tautulliUrl).toHaveValue("http://half-typed:8181");
     await expect(page.getByTestId("secret-input-tautulli_api_key")).toHaveValue("tautulli-typed-key");
@@ -159,6 +167,7 @@ test.describe("Admin maintenance dashboard", () => {
 
   test("OMDb and TVDB keys have their own Save", async ({ page }) => {
     await page.goto("/admin/connections");
+    await page.getByTestId("connection-open-research").click();
     await page.getByTestId("secret-input-omdb_api_key").fill("omdb-typed-key");
     await expect(page.getByTestId("connection-unsaved-research")).toBeVisible();
     const put = page.waitForRequest(
@@ -198,6 +207,7 @@ test.describe("Admin maintenance dashboard", () => {
       });
     });
     await page.goto("/admin/connections");
+    await page.getByTestId("connection-open-opensubtitles").click();
     const panel = page.getByTestId("os-diagnostics");
     await page.getByTestId("secret-input-opensubtitles_password").fill("typed-pass");
     await panel.getByTestId("os-diagnostics-run").click();

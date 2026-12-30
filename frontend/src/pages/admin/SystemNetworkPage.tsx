@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
-import { getFeatures, putPublicBaseUrl } from "../../api/client";
+import { Link } from "react-router-dom";
+import { getFeatures, getSettings, putPublicBaseUrl } from "../../api/client";
 import AdminStatusStrip from "../../components/admin/AdminStatusStrip";
 import ProxyInFront from "../../components/settings/ProxyInFront";
 import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
 
-/** System → Network: away address and the proxy in front. Moved off Watching in brief 35. */
+/** System → Network: away address, proxy, and the lobby port the host sets. */
 export default function SystemNetworkPage() {
   const [awayAddress, setAwayAddress] = useState("");
+  const [lobbyPort, setLobbyPort] = useState("8791");
   const [awaySaving, setAwaySaving] = useState(false);
   const [status, setStatus] = useState<{ type: string; message: string } | null>(null);
 
@@ -20,6 +22,15 @@ export default function SystemNetworkPage() {
       .catch(() => {
         if (live) setAwayAddress("");
       });
+    getSettings()
+      .then((data) => {
+        if (!live) return;
+        const port = Number(data?.theater?.host_port);
+        setLobbyPort(Number.isFinite(port) && port > 0 ? String(port) : "8791");
+      })
+      .catch(() => {
+        if (live) setLobbyPort("8791");
+      });
     return () => {
       live = false;
     };
@@ -32,7 +43,7 @@ export default function SystemNetworkPage() {
   return (
     <div className="settings-stack" data-testid="system-network">
       <SettingsPageHeader title="Network" testId="system-network-header">
-        How people reach Projectionist from away, and which proxy passes visitors on.
+        How people reach Projectionist from away, which proxy passes visitors on, and the lobby port.
       </SettingsPageHeader>
       <AdminStatusStrip testId="system-network-status">{line}</AdminStatusStrip>
       {status ? (
@@ -94,6 +105,27 @@ export default function SystemNetworkPage() {
         </div>
 
         <ProxyInFront onStatus={setStatus} />
+
+        <div className="olp-row" data-testid="system-network-lobby-port">
+          <div className="olp-row-copy">
+            <p className="olp-row-title">Lobby port</p>
+            <p className="olp-row-desc">
+              The wall screen is served on this LAN port. The host sets it with{" "}
+              <code>PROJECTIONIST_THEATER_PORT</code>. Other lobby choices live on{" "}
+              <Link to="/admin/live/lobby">Live &amp; Lobby → Lobby</Link>.
+            </p>
+          </div>
+          <div className="olp-row-actions">
+            <input
+              type="text"
+              readOnly
+              aria-label="Lobby port"
+              data-testid="lobby-port"
+              className="olp-inp olp-inp-mono"
+              value={lobbyPort}
+            />
+          </div>
+        </div>
       </section>
     </div>
   );

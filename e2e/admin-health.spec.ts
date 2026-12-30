@@ -52,8 +52,10 @@ test.describe("Admin → Health", () => {
     await expect(page.getByTestId("health-card-backup")).toContainText("214 MB · 14 kept");
     const lines = page.getByTestId("health-problem-lines").locator(".health-log-line");
     await expect(lines).toHaveCount(2);
-    await expect(lines.nth(0)).toContainText("ERROR watch_history");
-    await expect(lines.nth(1)).toContainText("WARN subtitles");
+    await expect(lines.nth(0)).toContainText("Error");
+    await expect(lines.nth(0)).toContainText("Plex at [server] timed out");
+    await expect(lines.nth(1)).toContainText("Warning");
+    await expect(lines.nth(1)).toContainText("pausing after 429");
     await page.getByTestId("health-open-logs").click();
     await expect(page).toHaveURL(/\/admin\/system\/logs$/);
   });

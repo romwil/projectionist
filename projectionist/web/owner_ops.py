@@ -635,8 +635,8 @@ def _owner_attention_items(
                     if age is None
                     else f"Last off-box backup was {_plural(int(age), 'hour')} ago",
                     "detail": (f"{error} " if error else "")
-                    + "Press Check destination under Keep it safe, then Copy now.",
-                    "to": "/admin/overview#admin-backup-offsite",
+                    + "Press Check destination on Health, then Copy now.",
+                    "to": "/admin/system/health#admin-backup-offsite",
                 }
             )
     return items
@@ -739,9 +739,9 @@ def build_needs_attention(
                 "id": "monday-pass",
                 "kind": "monday",
                 "severity": "low",
-                "title": "This week's Monday pass isn't done",
-                "detail": f"{pending} of 4 steps left." if pending else "All steps done. Mark the pass done.",
-                "to": "/admin/overview#monday-pass",
+                "title": "This week's check-up isn't done",
+                "detail": f"{pending} of 4 steps left." if pending else "All steps done. Mark the check-up done.",
+                "to": "/admin/system/health#monday-pass",
             }
         )
     items.sort(key=lambda entry: _SEVERITY_ORDER.get(entry["severity"], 9))

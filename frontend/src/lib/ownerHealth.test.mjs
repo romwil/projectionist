@@ -122,7 +122,7 @@ describe("buildLibraryHealthStory", () => {
       openIssues: 2,
       purgeCount: 5,
     });
-    assert.equal(story.headline, "Monday pass");
+    assert.equal(story.headline, "Weekly check-up");
     assert.equal(story.tone, "warn");
     assert.match(story.body, /About 20 minutes/);
     assert.match(story.body, /Named kinship → open issues → purge pressure → Scheduled Tasks catch-up/);

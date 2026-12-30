@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getAdminLogs } from "../api/client";
+import AdminStatusStrip from "../components/admin/AdminStatusStrip";
 import StatusPill from "../components/kit/StatusPill";
 
 const LEVELS = [
@@ -256,6 +257,9 @@ export default function LogsPage() {
         <div>
           <h1 className="settings-page-title">Logs</h1>
           <p className="klc-sub">What the server has been doing. Newest first.</p>
+          <AdminStatusStrip testId="system-logs-status">
+            Recent lines with secrets stripped. Warnings and errors are the ones to read first.
+          </AdminStatusStrip>
         </div>
         <div className="klc-head-actions">
           <button

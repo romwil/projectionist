@@ -18,7 +18,6 @@ import {
 } from "../../lib/healthSummary";
 import { liveOnboardingTip, liveOverviewLine } from "../../lib/liveChannelsCopy.js";
 import { LiveJobRail } from "./LiveChannelsParts";
-import OffsiteBackupRow from "./OffsiteBackupRow";
 
 /**
  * Admin Overview — board layout (design/boards/settings-admin/admin-overview.html):
@@ -254,7 +253,15 @@ export default function OverviewSection({
               </div>
             </div>
 
-            <OffsiteBackupRow />
+            <div className="olp-row" data-testid="admin-backup-offsite-link">
+              <div className="olp-row-copy">
+                <p className="olp-row-title">Off-box copy</p>
+                <p className="olp-row-desc">
+                  The daily backup can also be copied to another disk. That setting lives on{" "}
+                  <Link to="/admin/system/health#admin-backup-offsite">System → Health</Link>.
+                </p>
+              </div>
+            </div>
 
             <div className="olp-row" data-testid="my-taste-export">
               <div className="olp-row-copy">

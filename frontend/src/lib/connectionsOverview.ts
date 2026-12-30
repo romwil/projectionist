@@ -7,7 +7,7 @@ export type ConnectionTone = "ok" | "warn" | "err" | "mut";
 export type ConnectionAction =
   | { kind: "test"; label: string; service: string }
   | { kind: "link"; label: string; to: string }
-  | { kind: "scroll"; label: string; target: string };
+  | { kind: "sheet"; label: string; sheet: string };
 
 export type ConnectionCard = {
   id: string;
@@ -57,10 +57,14 @@ export function buildConnectionCards(
     connectionState(configured, Boolean(certifications?.[id]?.certified), testResults?.[id]?.state);
 
   const plexConfigured = Boolean(String(s.plex_url || "").trim()) && secretSaved(s, "plex_token");
+  const radarrConfigured = Boolean(String(s.radarr_url || "").trim()) && secretSaved(s, "radarr_api_key");
+  const sonarrConfigured = Boolean(String(s.sonarr_url || "").trim()) && secretSaved(s, "sonarr_api_key");
   const llmProvider = String(s.llm_provider || "").trim();
   const llmConfigured =
     Boolean(llmProvider) && (LLM_LOCAL.has(llmProvider) || secretSaved(s, "llm_api_key"));
   const osUser = String(s.opensubtitles_username || "").trim();
+  const tautulliConfigured =
+    Boolean(String(s.tautulli_url || "").trim()) && secretSaved(s, "tautulli_api_key");
   const mail = s.mail || {};
   const mailOn = Boolean(mail.enabled) && mail.provider && mail.provider !== "off";
   const apprise = s.apprise || {};
@@ -76,9 +80,31 @@ export function buildConnectionCards(
       ...state("plex", plexConfigured),
       rows: [["Server", hostOf(s.plex_url) || "—"]],
       actions: [
-        { kind: "link", label: "Libraries", to: "/admin/libraries" },
+        { kind: "link", label: "Libraries", to: "/admin/library/plex" },
         { kind: "test", label: "Test", service: "plex" },
-        { kind: "scroll", label: "Manage", target: "connections-stack" },
+        { kind: "sheet", label: "Manage", sheet: "plex" },
+      ],
+    },
+    {
+      id: "radarr",
+      icon: "movie",
+      name: "Radarr",
+      ...state("radarr", radarrConfigured),
+      rows: [["Server", hostOf(s.radarr_url) || "—"]],
+      actions: [
+        { kind: "test", label: "Test", service: "radarr" },
+        { kind: "sheet", label: radarrConfigured ? "Manage" : "Set up", sheet: "radarr" },
+      ],
+    },
+    {
+      id: "sonarr",
+      icon: "movie",
+      name: "Sonarr",
+      ...state("sonarr", sonarrConfigured),
+      rows: [["Server", hostOf(s.sonarr_url) || "—"]],
+      actions: [
+        { kind: "test", label: "Test", service: "sonarr" },
+        { kind: "sheet", label: sonarrConfigured ? "Manage" : "Set up", sheet: "sonarr" },
       ],
     },
     {
@@ -93,9 +119,9 @@ export function buildConnectionCards(
       actions: [
         { kind: "test", label: "Test", service: "tmdb" },
         {
-          kind: "scroll",
+          kind: "sheet",
           label: secretSaved(s, "tmdb_api_key") ? "Replace key" : "Add key",
-          target: "connections-optional",
+          sheet: "tmdb",
         },
       ],
     },
@@ -107,7 +133,33 @@ export function buildConnectionCards(
       rows: [["Account", osUser ? `${osUser} · signed in` : "Key only"]],
       actions: [
         { kind: "test", label: "Test", service: "opensubtitles" },
-        { kind: "scroll", label: "Manage", target: "connections-optional" },
+        { kind: "sheet", label: "Manage", sheet: "opensubtitles" },
+      ],
+    },
+    {
+      id: "fanart",
+      icon: "movie",
+      name: "Fanart.tv",
+      ...state("fanart", secretSaved(s, "fanart_api_key")),
+      rows: [["Key", secretSaved(s, "fanart_api_key") ? "Saved" : "None"]],
+      actions: [
+        { kind: "test", label: "Test", service: "fanart" },
+        {
+          kind: "sheet",
+          label: secretSaved(s, "fanart_api_key") ? "Replace key" : "Add key",
+          sheet: "fanart",
+        },
+      ],
+    },
+    {
+      id: "tautulli",
+      icon: "play_circle",
+      name: "Tautulli",
+      ...state("tautulli", tautulliConfigured),
+      rows: [["Server", hostOf(s.tautulli_url) || "—"]],
+      actions: [
+        { kind: "test", label: "Test", service: "tautulli" },
+        { kind: "sheet", label: tautulliConfigured ? "Manage" : "Set up", sheet: "tautulli" },
       ],
     },
     {
@@ -128,10 +180,10 @@ export function buildConnectionCards(
         : [["Used for", "Invites, the weekly letter and household messages"]],
       actions: mailOn
         ? [
-            { kind: "link", label: "Send a test", to: "/admin/mail" },
-            { kind: "link", label: "Manage", to: "/admin/mail" },
+            { kind: "link", label: "Send a test", to: "/admin/letters/email" },
+            { kind: "link", label: "Manage", to: "/admin/letters/email" },
           ]
-        : [{ kind: "link", label: "Set up", to: "/admin/mail" }],
+        : [{ kind: "link", label: "Set up", to: "/admin/letters/email" }],
     },
     {
       id: "llm",
@@ -141,7 +193,7 @@ export function buildConnectionCards(
       rows: [["Provider", [llmProvider, s.llm_model].filter(Boolean).join(" · ") || "—"]],
       actions: [
         { kind: "test", label: "Test", service: "llm" },
-        { kind: "scroll", label: "Manage", target: "connections-llm" },
+        { kind: "sheet", label: "Manage", sheet: "llm" },
       ],
     },
     {
@@ -151,7 +203,20 @@ export function buildConnectionCards(
       tone: pushOn ? "ok" : "mut",
       status: pushOn ? "Connected" : "Not set up",
       rows: [["Used for", "Phone notifications for the household"]],
-      actions: [{ kind: "link", label: pushOn ? "Manage" : "Set up", to: "/admin/mail" }],
+      actions: [{ kind: "link", label: pushOn ? "Manage" : "Set up", to: "/admin/letters/email" }],
     },
   ];
+}
+
+export function connectionsStatusLine(cards: ConnectionCard[]): string {
+  const connected = cards.filter((card) => card.status === "Connected").length;
+  const look = cards.filter((card) => card.status === "Needs a look").length;
+  if (look) {
+    return look === 1
+      ? "One service needs a look. Open it to test the key."
+      : `${look} services need a look. Open each one to test the key.`;
+  }
+  if (connected === cards.length) return "Every listed service is connected.";
+  if (connected === 0) return "No listed service is connected yet.";
+  return `${connected} of ${cards.length} listed services are connected.`;
 }

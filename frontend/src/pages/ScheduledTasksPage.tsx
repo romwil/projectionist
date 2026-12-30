@@ -13,6 +13,7 @@ import {
   stopSubtitleBackfill,
   updateScheduledTask,
 } from "../api/client";
+import AdminStatusStrip from "../components/admin/AdminStatusStrip";
 import { useBulkActionProgress } from "../components/BulkActionProgress";
 import KnowledgeCoverageCard from "../components/KnowledgeCoverageCard";
 import {
@@ -674,6 +675,11 @@ export default function ScheduledTasksPage() {
           <p className="settings-page-lead">
             What runs in the background, when, and how it went. The same list as Activity in the bell.
           </p>
+          <AdminStatusStrip testId="system-tasks-status">
+            {`${idle ? "Background work is idle." : "Background work is waiting for a quiet moment."}${
+              running ? ` Now running ${taskDisplayName(running)}.` : ""
+            }`}
+          </AdminStatusStrip>
           <p className="status status-secondary">
             Idle scheduler {idle ? "is idle" : "is waiting for idle"}
             {running ? ` · running ${taskDisplayName(running)}` : ""}
@@ -921,6 +927,12 @@ export default function ScheduledTasksPage() {
                     {" · "}
                     Last {formatTaskLastRun(selected)}
                   </p>
+                ) : null}
+                {selected ? (
+                  <details className="scheduled-task-meta" data-testid="task-internal-id">
+                    <summary>Internal name</summary>
+                    {selected.name}
+                  </details>
                 ) : null}
                 {selected?.description ? (
                   <p
