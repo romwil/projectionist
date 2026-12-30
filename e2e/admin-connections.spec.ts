@@ -76,6 +76,6 @@ test.describe("Admin → Connections", () => {
       .getByRole("link")
       .first()
       .click();
-    await expect(page).toHaveURL(/\/admin\/mail$/);
+    await expect(page).toHaveURL(/\/admin\/letters\/email$/);
   });
 });

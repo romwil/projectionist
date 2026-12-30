@@ -188,7 +188,7 @@ test.describe("Live Studio · Ask the curator for a channel", () => {
     expect(sent.enabled).toBe(false);
     expect(sent.blocks[0].source_ids).toEqual(["#0"]);
     expect(sent.rules.intent).toBe("Show A in the morning, noir at night");
-    await expect(page).toHaveURL(/\/admin\/live-channels\/studio\/new-1\/pool/);
+    await expect(page).toHaveURL(/\/admin\/live\/channels\/studio\/new-1\/pool/);
   });
 
   test("a draft the curator made in chat opens from its link", async ({

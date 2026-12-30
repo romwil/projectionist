@@ -107,9 +107,11 @@ test.describe("Admin shell: seven areas", () => {
     await expect(page.getByTestId("admin-section-menu")).toBeHidden();
     await expect(page.getByTestId("primary-bottom-nav")).toHaveCount(0);
 
+    await expect(page.getByTestId("app-footer")).toHaveCSS("position", "static");
+    await page.getByTestId("app-footer").scrollIntoViewIfNeeded();
     const footer = await page.getByTestId("app-footer").boundingBox();
-    const main = await page.locator(".admin-main").boundingBox();
-    expect(footer && main && footer.y >= main.y + main.height - 2).toBeTruthy();
+    const lastCard = await page.getByTestId("play-through-mode").boundingBox();
+    expect(footer && lastCard && footer.y >= lastCard.y + lastCard.height - 2).toBeTruthy();
 
     await page.setViewportSize({ width: 1024, height: 800 });
     await expect(page.getByTestId("admin-rail")).toBeHidden();

@@ -22,7 +22,7 @@ test.describe("Admin maintenance dashboard", () => {
 
   test("/config redirects to admin", async ({ page }) => {
     await page.goto("/config");
-    await expect(page).toHaveURL(/\/admin(\/overview)?$/);
+    await expect(page).toHaveURL(/\/admin(\/home|\/overview)?$/);
   });
 
   test("can re-run onboarding wizard from overview", async ({ page }) => {

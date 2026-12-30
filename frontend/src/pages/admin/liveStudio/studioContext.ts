@@ -2,7 +2,7 @@ import { createContext, useContext } from "react";
 import type { StudioChannelDetail, StudioPreviewEdits } from "../../../api/liveStudio";
 
 export function studioPath(channelId: string, tab?: string): string {
-  return `/admin/live-channels/studio/${encodeURIComponent(channelId)}${tab ? `/${tab}` : ""}`;
+  return `/admin/live/channels/studio/${encodeURIComponent(channelId)}${tab ? `/${tab}` : ""}`;
 }
 
 export type SaveState = "saved" | "saving" | "draft" | "error";

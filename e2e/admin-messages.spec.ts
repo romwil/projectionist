@@ -188,9 +188,9 @@ test.describe("Admin → Household → Messages", () => {
     page,
   }) => {
     const { sentPayloads } = await setupAdminMessages(page);
-    await page.goto("/admin/household");
+    await page.goto("/admin/people/members");
     await page.getByTestId("admin-nav-messages").click();
-    await expect(page).toHaveURL(/\/admin\/messages$/);
+    await expect(page).toHaveURL(/\/admin\/people\/messages$/);
 
     await expect(page.getByRole("heading", { name: "Household messages", level: 1 })).toBeVisible();
     await expect(page.getByTestId("message-send-button")).toBeDisabled();
