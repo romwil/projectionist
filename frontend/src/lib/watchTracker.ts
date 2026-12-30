@@ -49,6 +49,14 @@ export function watchedTimesLabel(count: unknown) {
   return `Watched ${n} times`;
 }
 
+/** When the newest completed viewing was, for the closed panel. */
+export function lastWatchedLabel(timeline: JsParam[] = []) {
+  const newest = Math.max(0, ...timeline.map((item) => Number(item?.completed_at_ms || 0)));
+  if (!newest) return "";
+  const date = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(newest));
+  return timeline.length > 1 ? `last on ${date}` : date;
+}
+
 /** Sittings are evidence observations, not a second play-count. */
 export function sittingsObservedLabel(count: unknown) {
   const n = Number(count || 0);

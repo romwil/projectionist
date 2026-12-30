@@ -1,4 +1,4 @@
-/** Explore "See all" filters, the loading line, and the Live buttons on a phone. Mocked e2e. */
+/** Explore "See all" filters, the loading light, and the Live buttons on a phone. Mocked e2e. */
 import { expect, test } from "@playwright/test";
 import {
   mockCuratorApis,
@@ -16,7 +16,26 @@ const ITEMS = Array.from({ length: 45 }, (_, i) => ({
   watch_state: "partial",
 }));
 
-test("Continue watching: Type filters the whole list and a slow load shows the line", async ({ page }) => {
+test("a slow page flickers the lamp in the top bar's icon, and stops when it has loaded", async ({ page }) => {
+  await mockCuratorApis(page);
+  await mockFeatures(page, { user: { id: "owner-1", display_name: "Owner", role: "owner" } });
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/library/query**", async (route) => {
+    await held;
+    await route.fulfill({ json: { items: ITEMS, total: ITEMS.length } });
+  });
+  await page.goto("/library");
+  const lamp = page.getByTestId("primary-topbar").locator(".fx-lamp");
+  await expect(lamp).toHaveCSS("animation-name", "working-lamp");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(lamp).toHaveCSS("animation-name", "none");
+  await expect(lamp).toHaveCSS("filter", /drop-shadow/);
+  release();
+  await expect(page.locator("html")).not.toHaveAttribute("data-working", "true");
+});
+
+test("Continue watching: Type filters the whole list and a slow load flickers the icon's lamp", async ({ page }) => {
   resetMockCertifications();
   await mockCuratorApis(page);
   await mockFeatures(page, { user: { id: "owner-1", display_name: "Owner", role: "owner" } });
@@ -27,10 +46,14 @@ test("Continue watching: Type filters the whole list and a slow load shows the l
     await route.fulfill({ json: { items: ITEMS, total: ITEMS.length } });
   });
   await page.goto("/explore/section/continue-watching?view=list&offset=20");
-  await expect(page.getByTestId("working-bar")).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-working", "true");
+  await expect(page.getByTestId("working-light").locator(".fx-lamp")).toHaveCSS(
+    "animation-name",
+    "working-lamp",
+  );
   release();
   await expect(page.getByTestId("explore-section-page-summary")).toHaveText("Page 2 of 3 · 45 titles");
-  await expect(page.getByTestId("working-bar")).toBeHidden();
+  await expect(page.locator("html")).not.toHaveAttribute("data-working", "true");
 
   await page.getByRole("combobox", { name: "Type" }).selectOption("show");
   await expect(page.getByTestId("explore-section-page-summary")).toHaveText("Page 1 of 1 · 15 titles");

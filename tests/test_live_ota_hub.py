@@ -7,18 +7,22 @@ import threading
 import unittest
 from pathlib import Path
 from typing import Iterator, List
+from unittest.mock import patch
 
 from projectionist.live_channels.sources import source_for_channel
 from projectionist.live_ota.antenna import is_home_address
 from projectionist.live_ota.hub import (
     TS_PACKET,
     DeviceBusy,
+    HttpSourceReader,
     NoSignal,
     NoSignalError,
     RemoteLimit,
     StreamHub,
     StreamNotFound,
+    StreamNotReady,
     StreamsBusy,
+    TunerOffline,
     TunerCandidate,
     TunersBusy,
     encoder_args,
@@ -203,6 +207,65 @@ class HubTests(unittest.TestCase):
             self.hub.tune("ota:a", [dead], user_id="u1")
         other = cand("t2")
         self.assertEqual(self.hub.tune("ota:a", [dead, other], user_id="u1").tuner_id, "t2")
+
+    def _tune_without_a_picture(self, *, signal=None, received: int = 0) -> tuple[Exception, list]:
+        """A tune whose encoder never lists a piece. Returns the error and the hub's events."""
+        events: list = []
+        self.hub.on_event = lambda event, info: events.append((event, info))
+        if signal is not None:
+            self.hub.read_signal = lambda tuner_id, number: signal
+        spawn = self.hub._spawn_encoder
+
+        def silent(args, out_dir):
+            encoder = spawn(args, out_dir)
+            (out_dir / "index.m3u8").unlink()
+            self.hub._streams[out_dir.parent.name].bytes_in = received
+            return encoder
+
+        self.hub._spawn_encoder = silent
+
+        def sleep(seconds: float) -> None:
+            self.clock.t += 1
+
+        self.hub._sleep = sleep
+        with self.assertRaises((NoSignalError, StreamNotReady)) as ctx:
+            self.hub.tune("ota:a", [cand()], user_id="u1")
+        return ctx.exception, events
+
+    def test_a_weak_signal_blames_the_channel_and_says_why(self) -> None:
+        signal = {"signal_strength": 71, "signal_quality": 42, "symbol_quality": 0}
+        error, events = self._tune_without_a_picture(signal=signal, received=900)
+        self.assertEqual(error.code, "no_signal")
+        self.assertIn("6.1 isn't available right now. Its signal is too weak.", error.message)
+        self.assertEqual(events, [("no_signal", {"tuner_id": "t1", "guide_number": "6.1", "signal": signal})])
+        self.assertEqual(self.hub.tuner_in_use("t1"), 0)
+
+    def test_nothing_received_blames_the_channel_without_figures(self) -> None:
+        error, _ = self._tune_without_a_picture()
+        self.assertEqual(error.code, "no_signal")
+        self.assertIn("No signal is coming in for it.", error.message)
+
+    def test_a_good_signal_with_no_picture_is_only_slow(self) -> None:
+        good = {"signal_strength": 90, "signal_quality": 88, "symbol_quality": 100}
+        error, events = self._tune_without_a_picture(signal=good, received=900_000)
+        self.assertIsInstance(error, StreamNotReady)
+        self.assertEqual(events, [])
+
+    def test_only_a_tuner_that_does_not_answer_is_called_offline(self) -> None:
+        def refuse(url: str):
+            raise ConnectionError("refused")
+
+        self.hub._open_source = refuse
+        with self.assertRaises(TunerOffline) as ctx:
+            self.hub.tune("ota:a", [cand()], user_id="u1")
+        self.assertEqual(ctx.exception.code, "tuner_offline")
+
+    def test_a_tuner_that_takes_the_request_and_sends_nothing_has_no_signal(self) -> None:
+        import httpx
+
+        with patch.object(httpx.Client, "send", side_effect=httpx.ReadTimeout("silence")):
+            with self.assertRaises(NoSignal):
+                HttpSourceReader("http://192.0.2.1:5004/auto/v6.1")
 
     def test_strongest_signal_first_and_fallback(self) -> None:
         weak, strong = cand("weak", signal=40), cand("strong", signal=90)

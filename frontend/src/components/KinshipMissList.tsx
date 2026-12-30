@@ -34,10 +34,13 @@ function errorMessage(err: unknown) {
  */
 export default function KinshipMissList() {
   const [payload, setPayload] = useState<KinshipMissPayload | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  // Closed until asked for: fifty rows and posters are a lot to fetch for a list few people need.
+  const [opened, setOpened] = useState(false);
 
   useEffect(() => {
+    if (!opened) return undefined;
     let cancelled = false;
     setLoading(true);
     getKinshipMissList({ limit: 50 })
@@ -57,30 +60,34 @@ export default function KinshipMissList() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [opened]);
 
   const items = Array.isArray(payload?.items) ? payload.items : [];
 
   return (
-    <section
+    <details
       className="dash-panel kinship-miss-panel"
       data-testid="kinship-miss-list"
-      aria-label="Empty-shelf demand"
+      onToggle={(event) => {
+        if (event.currentTarget.open) setOpened(true);
+      }}
     >
+      <summary className="kinship-miss-head">
+        <h3 className="dash-panel-title">Films with no related titles</h3>
+      </summary>
       <div className="grooming-panel-title-row">
-        <h3 className="dash-panel-title">Empty More Like This</h3>
+        <p className="status status-secondary kinship-miss-blurb">
+          {payload?.note ||
+            "Demand, not a grade. Idle catch-up prefers these titles. Nothing is auto-repaired."}
+        </p>
         <SectionHelp label="About empty-shelf demand" testId="kinship-miss-section-help">
           <p>
-            These are titles someone opened when More Like This, Related titles, or a
+            “Empty More Like This”: titles someone opened when More Like This, Related titles, or a
             recommendation bridge had no named peers. Hit counts are demand, not a
             grade. Idle catch-up prefers them — nothing is auto-repaired.
           </p>
         </SectionHelp>
       </div>
-      <p className="status status-secondary kinship-miss-blurb">
-        {payload?.note ||
-          "Demand, not a grade. Idle catch-up prefers these titles. Nothing is auto-repaired."}
-      </p>
       {loading ? (
         <div className="dash-skeleton" aria-label="Loading empty-shelf demand">
           <div className="dash-skeleton-bar" />
@@ -134,6 +141,6 @@ export default function KinshipMissList() {
       ) : (
         <p className="dash-empty">No empty-shelf demand queued.</p>
       )}
-    </section>
+    </details>
   );
 }

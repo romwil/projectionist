@@ -715,7 +715,7 @@ The safety model is deliberately conservative: auto-repair is an owner policy ov
 
 ### Library-health hero & issue badge
 
-The **Admin → Health** (**Library intelligence**) opens with a **Monday pass** hero: about 20 minutes, in order — **Named kinship on opened titles** → **open issues** → **purge pressure** → **Scheduled Tasks catch-up**. Similar cache % is not useful relatedness. Below coverage, an empty-shelf list names titles someone opened to a blank More Like This. Tiles also include title count, unwatched share, and **rating coverage** (watched titles you’ve rated — with an honest note when ratings aren’t linked to watched titles yet). Each tile links into the page that fixes it. Weekly digest stat cards are drillable the same way. The Admin rail carries the open-issue count as a badge next to **Health**.
+The **Admin → Health** (**Library intelligence**) opens with a **Monday pass** hero: about 20 minutes, in order — **Named kinship on opened titles** → **open issues** → **purge pressure** → **Scheduled Tasks catch-up**. Similar cache % is not useful relatedness. Below coverage, **Films with no related titles** opens to the titles someone opened to a blank More Like This. Tiles also include title count, unwatched share, and **rating coverage** (watched titles you’ve rated — with an honest note when ratings aren’t linked to watched titles yet). Each tile links into the page that fixes it. Weekly digest stat cards are drillable the same way. The Admin rail carries the open-issue count as a badge next to **Health**.
 
 The hero reuses the same aggregations the rest of Health already loads — nothing new is fetched per tile. The open-issue count comes from the existing queue:
 

@@ -8,6 +8,7 @@ import {
   fallbackReasonCode,
   createPlayEventLog,
   createPlayedMeter,
+  isAdvancing,
   isWrongStart,
 } from "./playEvents.ts";
 
@@ -141,6 +142,21 @@ test("played meter counts wall time while playing only", () => {
   m.playing();
   t = 9500;
   assert.equal(m.playedMs(), 1500);
+});
+
+test("a skip inside the buffer keeps the played time counting", () => {
+  let t = 0;
+  const m = createPlayedMeter(() => t);
+  const video = { paused: false, ended: false, readyState: 4 };
+  m.playing();
+  t = 1000;
+  m.paused(); // seeking
+  t = 1300;
+  if (isAdvancing(video)) m.playing(); // seeked; no "playing" event follows
+  t = 61_300;
+  assert.equal(m.playedMs(), 61_000);
+  assert.equal(isAdvancing({ ...video, paused: true }), false);
+  assert.equal(isAdvancing({ ...video, readyState: 1 }), false);
 });
 
 test("wrong start is more than 2 s from the requested point", () => {

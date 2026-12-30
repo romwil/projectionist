@@ -14,7 +14,7 @@ import threading
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from projectionist.config_store import Settings, save_settings
@@ -304,6 +304,7 @@ def _profile_from_body(raw: Any):
 @router.post("/api/playback/sessions")
 def open_playback_session(
     payload: PlaybackSessionPayload,
+    request: Request,
     background: BackgroundTasks,
     user=Depends(get_current_user_dep),
 ) -> dict[str, Any]:
@@ -324,10 +325,13 @@ def open_playback_session(
     except PlaybackError as error:
         raise HTTPException(status_code=error.status_code, detail=error.message) from error
     from projectionist.playback.routes import get_service, native_play_on
+    from projectionist.web import visitor
 
     if native_play_on(_settings()):
         # Native Play: one session for every client; engine_opt_in no longer decides.
-        opened = get_service().open(payload, user)
+        opened = get_service().open(
+            payload, user, at_home=visitor.at_home(request, _settings().live_ota.lan_cidrs)
+        )
         if payload.offset_ms is None:  # a chosen join point (Live) is not a play someone picked
             from projectionist.telemetry.attribution import record_play
 

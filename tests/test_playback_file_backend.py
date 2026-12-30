@@ -10,6 +10,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from projectionist.engine.probe import MediaStream, ProbeResult
 from projectionist.engine.profiles import named_profile
@@ -148,6 +149,25 @@ class FileBackendTests(unittest.TestCase):
         self.assertIn("libx264", argv)
         scale = argv[argv.index("-vf") + 1]
         self.assertIn("min(ih,1080)", scale)
+
+    def _bitrate(self) -> str:
+        argv = self.spawn.calls[-1][0]
+        return argv[argv.index("-b:v") + 1]
+
+    def test_a_conversion_uses_the_quality_picked_for_this_play(self) -> None:
+        self.backend("transcode", convert_quality="1080p-20").start(0)
+        self.assertEqual(self._bitrate(), "20000k")
+
+    def test_a_chosen_quality_wins_over_the_one_picked_for_this_play(self) -> None:
+        backend = self.backend("transcode", convert_quality="1080p-20")
+        backend.set_quality("720p")
+        self.assertEqual(self._bitrate(), "4000k")
+
+    def test_a_second_conversion_at_once_stays_at_eight(self) -> None:
+        with patch("projectionist.playback.encode_cap.os.cpu_count", return_value=32):
+            self.backend("transcode", convert_quality="1080p-20").start(0)
+            self.backend("transcode", convert_quality="1080p-20").start(0)
+        self.assertEqual(self._bitrate(), "8000k")
 
     def test_never_software_transcodes_4k_or_hdr(self) -> None:
         for media in (asset(width=3840, height=2160), asset(hdr="hdr10"), asset(hdr="hlg"), asset(hdr="dolby-vision")):

@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **A better picture when the original can't be sent.** Films the server has to convert now play at up to 20 Mbps at home and 12 Mbps away, instead of 8. Smaller files stay as they were.
+- **Loading shows in the Projectionist icon**: its lamp flickers while something you asked for loads, in place of the moving line at the top of the page. With reduced motion it glows instead.
+- **Your watch history is one closed line**: how many times, and when you last watched. Open it for each date.
+- **The list of films with no related titles is closed**, and loads only when you open it, so Library health opens sooner.
+
+### Fixed
+
+- **Going back to the guide from a Live programme keeps the sound on.** The sound button there mutes it, and the guide and the full-screen player now share that one setting.
+- **A channel with a weak signal says so.** It used to say that Antenna TV couldn't be reached, or that the channel didn't start in time. The owner's notification now carries the tuner's signal figures.
+- **A film that ends a moment past its listed length counts as finished in Plex.** Plex refused the report, so the film could stay in its Continue Watching.
+- **"How playback is going" counts the time played after a skip**, so its stalls per hour are right.
+- **Every quality in the player's menu works.** 20, 12 and 10 Mbps, the lower 720p steps and 328p were offered, but the server refused them.
+
 ## [1.59.21] — 2026-12-28
 
 Title details open while the film plays, and signing in is safer and easier to recover.

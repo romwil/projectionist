@@ -118,6 +118,26 @@ class NoSignal(Exception):
     """The device tuned but found nothing to send (e.g. ``807 No Video Data``)."""
 
 
+# Below these a tuner holds the channel but can't put a steady picture together.
+WEAK_SIGNAL_QUALITY = 50
+WEAK_SYMBOL_QUALITY = 90
+
+
+def signal_is_weak(signal: Dict[str, object]) -> bool:
+    """True when the tuner's own figures explain a missing picture."""
+
+    def below(name: str, floor: int) -> bool:
+        value = signal.get(name)
+        return isinstance(value, int) and value < floor
+
+    return below("signal_quality", WEAK_SIGNAL_QUALITY) or below("symbol_quality", WEAK_SYMBOL_QUALITY)
+
+
+def no_signal_message(guide_number: str, *, weak: bool = False) -> str:
+    why = "Its signal is too weak." if weak else "No signal is coming in for it."
+    return f"{guide_number} isn't available right now. {why} Other channels may still work."
+
+
 class SourceReader(Protocol):
     def chunks(self) -> Iterator[bytes]: ...
 
@@ -152,7 +172,12 @@ class HttpSourceReader:
             timeout=httpx.Timeout(NO_DATA_TIMEOUT_S, connect=3.0), follow_redirects=False, auth=auth
         )
         request = self._client.build_request("GET", url)
-        self._response = self._client.send(request, stream=True)
+        try:
+            self._response = self._client.send(request, stream=True)
+        except httpx.ReadTimeout:
+            # The tuner took the request and then sent nothing: it is there, the station isn't.
+            self._client.close()
+            raise NoSignal("nothing received") from None
         reason = self._response.headers.get("x-hdhomerun-error", "")
         if reason and not reason.startswith("805"):
             self.close()
@@ -430,6 +455,8 @@ class StreamHub:
         self.limits = HubLimits()
         # Health hook: (event, info) for tuner_unreachable, no_signal, failover. Never names a member.
         self.on_event: Optional[Callable[[str, Dict[str, object]], None]] = None
+        # (tuner_id, guide_number) -> the tuner slot on that channel, with its signal figures.
+        self.read_signal: Optional[Callable[[str, str], Optional[Dict[str, object]]]] = None
 
     def _emit(self, event: str, **info: object) -> None:
         hook = self.on_event
@@ -439,6 +466,35 @@ class StreamHub:
             hook(event, dict(info))
         except Exception:  # noqa: BLE001 - health never breaks playback
             logger.exception("live_ota hub event hook failed")
+
+    def _signal_now(self, tuner_id: str, guide_number: str) -> Dict[str, object]:
+        """What the tuner says about its signal on a channel; {} when it can't say."""
+        if self.read_signal is None:
+            return {}
+        try:
+            return self.read_signal(tuner_id, guide_number) or {}
+        except Exception:  # noqa: BLE001 - a missing figure never hides the real failure
+            logger.debug("live_ota signal read failed", exc_info=True)
+            return {}
+
+    def _why_not_ready(self, stream: LiveStream, encoder: Encoder) -> HubError:
+        """Why a tuned channel gave no picture in time. Asked while the tuner is still on it."""
+        number = stream.guide_number
+        signal = self._signal_now(stream.tuner_id, number)
+        weak = signal_is_weak(signal)
+        logger.info(
+            "live_ota: %s gave no picture via %s: strength=%s quality=%s symbols=%s received=%s bytes",
+            number,
+            stream.tuner_id,
+            signal.get("signal_strength"),
+            signal.get("signal_quality"),
+            signal.get("symbol_quality"),
+            stream.bytes_in,
+        )
+        if weak or (stream.bytes_in == 0 and encoder.process.alive()):
+            self._emit("no_signal", tuner_id=stream.tuner_id, guide_number=number, signal=signal)
+            return NoSignalError(no_signal_message(number, weak=weak))
+        return StreamNotReady(f"{number} didn't start in time. Try again.")
 
     # ── housekeeping ─────────────────────────────────────────────────────
 
@@ -599,8 +655,9 @@ class StreamHub:
             stream.viewers[token] = Viewer(token, user_id, quality, remote, now, now)
             encoder = stream.encoders[quality]
         if not self._wait_ready(stream, encoder):
+            failure = self._why_not_ready(stream, encoder)
             self.leave(stream.id, token)
-            raise StreamNotReady(f"{stream.guide_number} didn't start in time. Try again.")
+            raise failure
         self._ensure_reaper()
         logger.info(
             "live_ota tune: channel=%s tuner=%s quality=%s joined=%s remote=%s user=%s",
@@ -691,8 +748,8 @@ class StreamHub:
         if busy:
             raise TunersBusy("All antenna tuners are in use.", on_now=self.channels_on())
         if no_signal:
-            raise NoSignalError(f"There's no signal on {usable[0].guide_number} right now.")
-        raise TunerOffline("Antenna TV isn't reachable right now.")
+            raise NoSignalError(no_signal_message(usable[0].guide_number))
+        raise TunerOffline("The antenna tuner isn't answering right now.")
 
     def _register(self, channel_id: str, candidate: TunerCandidate, reader: SourceReader) -> LiveStream:
         stream_id = secrets.token_hex(8)
@@ -728,7 +785,7 @@ class StreamHub:
         deadline = self._clock() + self._ready_timeout_s
         while self._clock() < deadline:
             if stream.stopping:
-                raise TunerOffline(f"The signal on {stream.guide_number} dropped.")
+                raise NoSignalError(no_signal_message(stream.guide_number))
             try:
                 if ".m4s" in playlist.read_text(encoding="utf-8", errors="ignore"):
                     return True

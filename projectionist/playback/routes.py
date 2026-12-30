@@ -94,6 +94,14 @@ def native_play_on(settings: Any) -> bool:
     return bool(getattr(getattr(settings, "features", None), "native_play", False))
 
 
+def _convert_quality(session: PlaybackSession) -> str:
+    """The step this play converts to when nobody chose one. Set when it was opened."""
+    from projectionist.engine.quality import DEFAULT_CONVERT_QUALITY, quality_step_by_id
+
+    wanted = str((session.info or {}).get("convert_quality") or "")
+    return wanted if quality_step_by_id(wanted) else DEFAULT_CONVERT_QUALITY
+
+
 def normalize_client(raw: Any) -> str:
     value = str(raw or "").strip().lower()
     return value if value in CLIENTS else "web"
@@ -206,7 +214,14 @@ class NativePlayService:
             return CopyBackend(
                 context.ready_copy, context.profile, workdir=workdir, ffmpeg=ffmpeg, plan=step.plan, holder=session.id
             )
-        return FileBackend(context.asset, context.profile, step.plan, ffmpeg=ffmpeg, workdir=workdir)
+        return FileBackend(
+            context.asset,
+            context.profile,
+            step.plan,
+            ffmpeg=ffmpeg,
+            workdir=workdir,
+            convert_quality=_convert_quality(session),
+        )
 
     def context(self, session: PlaybackSession) -> _Context:
         with self._lock:
@@ -404,10 +419,11 @@ class NativePlayService:
         }
 
     # --- lifecycle --------------------------------------------------------
-    def open(self, payload: Any, user: Any) -> dict[str, Any]:
+    def open(self, payload: Any, user: Any, *, at_home: bool = False) -> dict[str, Any]:
         """Open a native session. Raises HTTPException on a refusal."""
         from projectionist.engine.captions import caption_fallback_reason, prepare_webvtt_renditions
-        from projectionist.engine.quality import title_is_replaced
+        from projectionist.engine.planner import canonical_codec
+        from projectionist.engine.quality import convert_quality, source_bitrate_kbps_from, title_is_replaced
         from projectionist.engine.routes import _ready_copy, describe_title, household_media_source
         from projectionist.engine.session import assert_session_allowed
         from projectionist.engine.tries import failed_try_keys
@@ -465,6 +481,13 @@ class NativePlayService:
         duration_ms = int(playable.get("duration_ms") or 0)
         if duration_ms <= 0 and asset.probe is not None and asset.probe.duration_s > 0:
             duration_ms = int(round(asset.probe.duration_s * 1000))
+        probe = asset.probe
+        source_kbps = source_bitrate_kbps_from(
+            file_size=int(getattr(probe, "size", 0) or 0),
+            duration_ms=duration_ms,
+            bitrate_bps=int(getattr(probe, "bitrate", 0) or 0),
+        )
+        picture = next((s for s in getattr(probe, "streams", None) or [] if s.codec_type == "video"), None)
         session = new_session(
             user_id=str(getattr(user, "id", "") or ""),
             client=client,
@@ -486,6 +509,12 @@ class NativePlayService:
                 "markers": markers,
                 "show_rating_key": str(playable.get("show_rating_key") or ""),
                 "opened_position_ms": offset,
+                "convert_quality": convert_quality(
+                    source_kbps,
+                    canonical_codec(getattr(picture, "codec", "") or ""),
+                    at_home=at_home,
+                    limit_kbps=int(profile.max_bitrate_kbps or 0),
+                ),
                 "can_resume": should_resume_from_offset(offset) and not start_over,
             },
             now=self.clock(),
@@ -1010,7 +1039,7 @@ class NativePlayService:
             plan = "transcode" if session.quality != "original" else "remux"
         quality_step = quality_step_by_id(session.quality) if session.quality != "original" else None
         if plan == "transcode" and quality_step is None:
-            quality_step = quality_step_by_id("1080p")
+            quality_step = quality_step_by_id(_convert_quality(session))
         audio_codec = ""
         if step is not None and step.kind != "plex":
             from projectionist.playback.backends.file import delivered_audio, delivered_plan

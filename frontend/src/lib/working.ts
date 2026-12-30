@@ -1,5 +1,5 @@
 /**
- * What the thin line at the top of the screen knows: is something the member
+ * What the flickering lamp in the Projectionist icon knows: is something the member
  * asked for still on its way? A request counts when it starts just after a tap,
  * a key or a page load. Background polling never counts.
  */

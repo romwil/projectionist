@@ -4,6 +4,7 @@ import {
   completionConfidenceLabel,
   completionExplanation,
   formatTrackedDate,
+  lastWatchedLabel,
   normalizeWatchSummary,
   sittingsObservedLabel,
   watchedTimesLabel,
@@ -46,42 +47,49 @@ export default function WatchHistoryTimeline({ ratingKey, plexPlayedEventCount =
 
   const watchedLabel = summary ? watchedTimesLabel(summary.tracked_completions) : "";
   const sittingsLabel = summary ? sittingsObservedLabel(summary.sittings_observed) : "";
-  const summaryParts = [watchedLabel || (summary?.hasCoverage ? "Not watched yet" : ""), sittingsLabel].filter(Boolean);
+  const timeline: any[] = summary?.timeline || [];
+  const headline = [watchedLabel || "Not watched yet", lastWatchedLabel(timeline)].filter(Boolean).join(" · ");
+
+  // Nothing to open: one plain line.
+  if (error || !summary || !summary.hasCoverage) {
+    return (
+      <section className="title-detail-section watch-history" data-testid="watch-history">
+        <h2 className="title-detail-section-label">Your watch history</h2>
+        {error ? (
+          <p className="status status-secondary">{error}</p>
+        ) : !summary ? (
+          <p className="status status-secondary">Loading…</p>
+        ) : (
+          <p data-testid="watch-history-fallback">{summary.fallbackLabel}</p>
+        )}
+      </section>
+    );
+  }
 
   return (
-    <section className="title-detail-section watch-history" data-testid="watch-history">
-      <h2 className="title-detail-section-label">Your watch history</h2>
-      {error ? (
-        <p className="status status-secondary">{error}</p>
-      ) : !summary ? (
-        <p className="status status-secondary">Loading your watch evidence…</p>
-      ) : !summary.hasCoverage ? (
-        <p data-testid="watch-history-fallback">{summary.fallbackLabel}</p>
-      ) : (
-        <>
-          <p className="watch-history-summary" data-testid="watch-history-summary">
-            {summaryParts.join(" · ")}
-          </p>
-          {summary.timeline.length ? (
-            <ol className="watch-history-timeline">
-              {summary.timeline.map((completion: any, index: any) => (
-                <li key={`${completion.completed_at_ms || "unknown"}-${index}`}>
-                  <span className="watch-history-date">
-                    {formatTrackedDate(completion.completed_at_ms)}
-                  </span>
-                  <span className={`watch-confidence is-${completion.confidence || "unknown"}`}>
-                    {completionConfidenceLabel(completion.confidence)}
-                  </span>
-                  <details>
-                    <summary>Why this count?</summary>
-                    <p>{completionExplanation(completion)}</p>
-                  </details>
-                </li>
-              ))}
-            </ol>
-          ) : null}
-        </>
-      )}
-    </section>
+    <details className="title-detail-section watch-history" data-testid="watch-history">
+      <summary className="watch-history-head">
+        <h2 className="title-detail-section-label">Your watch history</h2>
+        <span className="watch-history-summary" data-testid="watch-history-summary">
+          {headline}
+        </span>
+      </summary>
+      {timeline.length ? (
+        <ul className="watch-history-timeline">
+          {timeline.map((completion: any, index: number) => (
+            <li key={`${completion.completed_at_ms || "unknown"}-${index}`}>
+              <span className="watch-history-date">{formatTrackedDate(completion.completed_at_ms)}</span>
+              <details>
+                <summary className={`watch-confidence is-${completion.confidence || "unknown"}`}>
+                  {completionConfidenceLabel(completion.confidence)}
+                </summary>
+                <p>{completionExplanation(completion)}</p>
+              </details>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {sittingsLabel ? <p className="watch-history-note">{sittingsLabel}</p> : null}
+    </details>
   );
 }

@@ -75,8 +75,9 @@ type LivePlayerProps = {
   compact?: boolean;
   autoFullscreen?: boolean;
   className?: string;
-  /** Guide-from-Watch preview: mute without remounting the video. */
+  /** One sound setting for the player and the guide's small picture; the page holds it. */
   muted?: boolean;
+  onToggleMute?: () => void;
   /**
    * True while the shell is CSS-shrunk into the Guide preview slot.
    * Used to recover the video layer after expanding back to Watch.
@@ -95,10 +96,10 @@ export default function LivePlayer({
   autoFullscreen = false,
   className = "",
   muted = false,
+  onToggleMute,
   previewLayout = false,
   onOpenGuide,
 }: LivePlayerProps) {
-  const [userMuted, setUserMuted] = useState(false);
   /** Antenna: both tuners in use — the join sheet. */
   const [tunersBusy, setTunersBusy] = useState<TunersBusyDetail | null>(null);
   /** Antenna: this viewer's hub ticket, given back on leave. */
@@ -799,7 +800,9 @@ export default function LivePlayer({
           setStatus("error");
           setError(
             String(detail?.message || "").trim() ||
-              (code === "no_signal" ? "There's no signal on this channel right now." : "Antenna TV isn't reachable right now."),
+              (code === "tuner_offline"
+                ? "The antenna tuner isn't answering right now."
+                : "This channel isn't available right now."),
           );
           return;
         }
@@ -991,7 +994,7 @@ export default function LivePlayer({
       onOpenGuide();
     } else if (key === "m" || key === "M") {
       event.preventDefault();
-      setUserMuted((value) => !value);
+      onToggleMute?.();
       bumpOsd();
     } else if (key === " " || key === "k" || key === "K") {
       event.preventDefault();
@@ -1171,16 +1174,16 @@ export default function LivePlayer({
             type="button"
             className="lw-osd-icon"
             onClick={() => {
-              setUserMuted((value) => !value);
+              onToggleMute?.();
               bumpOsd();
             }}
             data-testid="live-osd-volume"
-            aria-pressed={muted || userMuted}
-            aria-label={muted || userMuted ? "Unmute" : "Mute"}
-            title={muted || userMuted ? "Unmute (M)" : "Mute (M)"}
+            aria-pressed={muted}
+            aria-label={muted ? "Unmute" : "Mute"}
+            title={muted ? "Unmute (M)" : "Mute (M)"}
           >
             <span className="material-symbols-outlined" aria-hidden="true">
-              {muted || userMuted ? "volume_off" : "volume_up"}
+              {muted ? "volume_off" : "volume_up"}
             </span>
           </button>
           <button
@@ -1258,7 +1261,7 @@ export default function LivePlayer({
       videoTestId="live-player-video"
       osdTestId="live-osd"
       autoFullscreen={autoFullscreen}
-      muted={muted || userMuted}
+      muted={muted}
       loading={!preroll && status === "loading"}
       loadingCopy="Tuning…"
       error={error}
