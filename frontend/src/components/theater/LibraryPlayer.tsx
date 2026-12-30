@@ -4,7 +4,6 @@ import { useLocation, useNavigate } from "react-router-dom";
 import {
   downloadLibraryItemSubtitles,
   preparePlayback,
-  fetchNextPreroll,
   getLibraryItemSubtitles,
   getFeatures,
   beaconPlayEvents,
@@ -48,6 +47,7 @@ import {
   isAdvancing,
   createFirstFrameGate,
   isWrongStart,
+  type PlayEventKind,
   type PlayEventLog,
 } from "../../lib/playEvents";
 import {
@@ -142,6 +142,7 @@ import type { SubtitleSearchState } from "../../lib/subtitleSearch";
 import SubtitleOverlay from "./SubtitleOverlay";
 import useSubtitleCues from "./useSubtitleCues.js";
 import { normalizePrerollPayload, shouldPlayMoviePreroll } from "../../lib/prerollClient.js";
+import { entryPointName, fetchPrerollAsk, prerollSkipReason } from "../../lib/prerollAsk";
 import TheaterPlayer from "./TheaterPlayer";
 import LibraryPlayerOsd, { type WatchOsdPanel } from "./LibraryPlayerOsd";
 import "../../styles-watch.css";
@@ -370,6 +371,7 @@ export default function LibraryPlayer({
   const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
   // Player log (play_events). Best effort: it never changes what the player does.
   const playLogRef = useRef<PlayEventLog | null>(null);
+  const pendingPrerollRef = useRef<Array<{ kind: PlayEventKind; detail: Record<string, string | number | boolean> }>>([]);
   const latencyTrackerRef = useRef<ReturnType<typeof createLatencyTracker> | null>(null);
   if (!latencyTrackerRef.current) {
     latencyTrackerRef.current = createLatencyTracker({
@@ -1667,6 +1669,15 @@ export default function LibraryPlayer({
         stopDetail: () => ({ played_ms: meter.playedMs() }),
       });
       playLogRef.current = log;
+      const pending = pendingPrerollRef.current;
+      pendingPrerollRef.current = [];
+      for (const item of pending) {
+        try {
+          log.mark(item.kind, null, item.detail);
+        } catch {
+          // dropped
+        }
+      }
       const active = log;
       sampleTimer = window.setInterval(() => {
         try {
@@ -1798,29 +1809,67 @@ export default function LibraryPlayer({
   );
 
 
+  const markPreroll = useCallback((kind: PlayEventKind, detail: Record<string, string | number | boolean> = {}) => {
+    try {
+      const log = playLogRef.current;
+      if (log) {
+        log.mark(kind, null, detail);
+        return;
+      }
+      pendingPrerollRef.current.push({ kind, detail });
+    } catch {
+      // never disturb playback
+    }
+  }, []);
+
+  const notePrerollAsk = useCallback(
+    (payload: any, { startOver = false, resumed = false }: { startOver?: boolean; resumed?: boolean } = {}) => {
+      const kind = String(payload?.media_type || "").toLowerCase();
+      if (resumed) {
+        markPreroll("preroll_not_asked", { reason: "resumed" });
+        return false;
+      }
+      if (kind && kind !== "movie") {
+        markPreroll("preroll_not_asked", { reason: "episode" });
+        return false;
+      }
+      const fromStart = startOver || !Number(payload?.view_offset_ms);
+      if (!fromStart) {
+        markPreroll("preroll_not_asked", { reason: "resumed" });
+        return false;
+      }
+      if (kind !== "movie") {
+        markPreroll("preroll_not_asked", {
+          reason: "entry_point",
+          from: entryPointName(locationRef.current?.state?.from || locationRef.current?.pathname),
+        });
+        return false;
+      }
+      return true;
+    },
+    [markPreroll],
+  );
+
   const askForPreroll = useCallback(async (left: () => boolean = () => false) => {
     prerollAskRef.current += 1;
     const ask = prerollAskRef.current;
+    markPreroll("preroll_asked", { context: "movie" });
     let bumper: any = null;
-    let timer = 0;
     try {
-      const answer = await Promise.race([
-        fetchNextPreroll("movie").catch(() => null),
-        new Promise((resolve) => {
-          timer = window.setTimeout(() => resolve(null), PREROLL_ASK_TIMEOUT_MS);
-        }),
-      ]);
-      bumper = normalizePrerollPayload(answer);
+      const answer = await fetchPrerollAsk("movie", PREROLL_ASK_TIMEOUT_MS);
+      bumper = normalizePrerollPayload(answer.item);
+      if (!bumper) {
+        markPreroll("preroll_skipped", { reason: prerollSkipReason(answer.reason) });
+      }
     } catch {
-      // No pre-roll: the film starts.
+      markPreroll("preroll_skipped", { reason: "error" });
     }
-    window.clearTimeout(timer);
     // A newer start asks for itself.
     if (left() || ask !== prerollAskRef.current) return;
     prerollPlaceRef.current = 0;
     setPreroll(bumper);
     setPrerollAsking(false);
-  }, []);
+  }, [markPreroll]);
 
   const begin = useCallback(
     async ({ startOver = false } = {}) => {
@@ -1864,7 +1913,7 @@ export default function LibraryPlayer({
         if (restarted) {
           seekTimelineOriginRef.current = 0;
           sessionRef.current = restarted;
-          setPrerollAsking(shouldPlayMoviePreroll(open));
+          setPrerollAsking(shouldPlayMoviePreroll(restarted));
           setSession(restarted);
           setResumeOpen(false);
           setEnded(false);
@@ -1883,7 +1932,7 @@ export default function LibraryPlayer({
               // The silent-seek effect sees view_offset_ms 0 and leaves the stream at the start.
             }
           }
-          if (shouldPlayMoviePreroll(open)) {
+          if (notePrerollAsk(open, { startOver: true })) {
             await askForPreroll();
           } else {
             setPreroll(null);
@@ -1971,8 +2020,7 @@ export default function LibraryPlayer({
             ).session,
         });
         sessionRef.current = payload;
-        const wantsPreroll =
-          shouldPlayMoviePreroll(payload) && (startOver || !Number(payload.view_offset_ms));
+        const wantsPreroll = notePrerollAsk(payload, { startOver });
         setPrerollAsking(wantsPreroll);
         setSession(payload);
         seekTimelineOriginRef.current = startOver ? 0 : Number(payload.start_offset_ms) || 0;
@@ -1996,7 +2044,7 @@ export default function LibraryPlayer({
         setStartBusy(false);
       }
     },
-    [askForPreroll, key, releaseResumeHold],
+    [askForPreroll, key, notePrerollAsk, releaseResumeHold],
   );
 
   useEffect(() => {
@@ -2127,8 +2175,9 @@ export default function LibraryPlayer({
         } else {
           const asksResume =
             intent === "ask" && shouldResumeFromOffset(payload.view_offset_ms) && payload.can_resume;
-          const wantsPreroll =
-            !asksResume && shouldPlayMoviePreroll(payload) && (startOver || !Number(payload.view_offset_ms));
+          const wantsPreroll = asksResume
+            ? (notePrerollAsk(payload, { resumed: true }), false)
+            : notePrerollAsk(payload, { startOver });
           setPrerollAsking(wantsPreroll);
           setSession(payload);
           setNowMs(Number(payload.start_offset_ms) || Number(payload.view_offset_ms) || 0);
@@ -2156,7 +2205,7 @@ export default function LibraryPlayer({
       cancelled = true;
       stopSession();
     };
-  }, [askForPreroll, key, popout, stopSession]);
+  }, [askForPreroll, key, notePrerollAsk, popout, stopSession]);
 
   useEffect(() => {
     function refreshPref() {
@@ -4312,7 +4361,10 @@ export default function LibraryPlayer({
           <PrerollStage
             src={preroll.url}
             placeRef={prerollPlaceRef}
-            onDone={() => {
+            canSkip={Boolean(preroll.can_skip)}
+            onDone={(done: { outcome?: string; reason?: string } = {}) => {
+              if (done?.outcome === "played") markPreroll("preroll_played", { context: "movie" });
+              else markPreroll("preroll_skipped", { reason: String(done?.reason || "error") });
               const current = sessionRef.current;
               if (current?.engine && current.session_id) {
                 void readEnginePlayback(current.session_id, { handoff: true })

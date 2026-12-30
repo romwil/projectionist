@@ -8,7 +8,11 @@ export type PlayEventKind =
   | "fallback"
   | "quality"
   | "error"
-  | "stop";
+  | "stop"
+  | "preroll_asked"
+  | "preroll_played"
+  | "preroll_skipped"
+  | "preroll_not_asked";
 
 export type PlayEventDetail = Record<string, string | number | boolean>;
 
@@ -18,7 +22,7 @@ export interface PlayEvent {
   client: string;
   profile_id: string;
   rating_key: string;
-  path: "engine" | "plex";
+  path: "engine" | "plex" | "live";
   kind: PlayEventKind;
   at: number;
   value_ms: number | null;
@@ -45,7 +49,7 @@ export function isWrongStart({ expectedMs, actualMs }: { expectedMs: number; act
 export interface PlayEventLogOptions {
   sessionId: string;
   ratingKey: string;
-  path: "engine" | "plex";
+  path: "engine" | "plex" | "live";
   profileId?: string;
   client?: string;
   post: (events: PlayEvent[]) => Promise<unknown>;

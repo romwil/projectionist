@@ -1158,6 +1158,12 @@ def merge_secret_fields(incoming: Mapping[str, Any], existing: Settings) -> Dict
 
         # Weather narration and the Windy key are saved only by their own Live admin route.
         merged["weather"] = asdict(existing_weather)
+    existing_preroll = getattr(existing, "preroll", None)
+    if existing_preroll is not None:
+        from dataclasses import asdict
+
+        # Play and Live pre-rolls are saved only by their own admin route.
+        merged["preroll"] = asdict(existing_preroll)
     for field in PRESERVE_IF_EMPTY_FIELDS:
         if not str(merged.get(field) or "").strip():
             merged[field] = getattr(existing, field)

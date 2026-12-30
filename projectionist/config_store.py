@@ -912,6 +912,65 @@ def _settings_flag(value: object, default: bool) -> bool:
     return bool(value)
 
 
+def _preroll_clips(value: object) -> str:
+    """A subfolder name under the preroll folder, or empty for the whole folder."""
+    raw = str(value or "").strip().replace("\\", "/").strip("/")
+    if not raw or raw in {".", ".."}:
+        return ""
+    parts = [part for part in raw.split("/") if part and part not in {".", ".."}]
+    if not parts:
+        return ""
+    return "/".join(parts[:4])
+
+
+@dataclass
+class PrerollPlaySettings:
+    """Play pre-rolls: films that start from the beginning."""
+
+    enabled: bool = True
+    clips: str = ""
+    members_can_skip: bool = False
+
+    def __post_init__(self) -> None:
+        self.enabled = _settings_flag(self.enabled, True)
+        self.members_can_skip = _settings_flag(self.members_can_skip, False)
+        self.clips = _preroll_clips(self.clips)
+
+
+@dataclass
+class PrerollLiveSettings:
+    """Live pre-rolls: only when a movie is starting."""
+
+    enabled: bool = True
+    clips: str = ""
+    when: str = "film_starts"
+
+    def __post_init__(self) -> None:
+        self.enabled = _settings_flag(self.enabled, True)
+        self.clips = _preroll_clips(self.clips)
+        self.when = "film_starts"
+
+
+@dataclass
+class PrerollSettings:
+    """Two independent pre-roll blocks. Play and Live do not share a switch."""
+
+    play: PrerollPlaySettings = field(default_factory=PrerollPlaySettings)
+    live: PrerollLiveSettings = field(default_factory=PrerollLiveSettings)
+
+    def __post_init__(self) -> None:
+        if isinstance(self.play, Mapping):
+            known = {item.name for item in PrerollPlaySettings.__dataclass_fields__.values()}  # type: ignore[attr-defined]
+            self.play = PrerollPlaySettings(**{k: v for k, v in self.play.items() if k in known})
+        elif not isinstance(self.play, PrerollPlaySettings):
+            self.play = PrerollPlaySettings()
+        if isinstance(self.live, Mapping):
+            known = {item.name for item in PrerollLiveSettings.__dataclass_fields__.values()}  # type: ignore[attr-defined]
+            self.live = PrerollLiveSettings(**{k: v for k, v in self.live.items() if k in known})
+        elif not isinstance(self.live, PrerollLiveSettings):
+            self.live = PrerollLiveSettings()
+
+
 @dataclass
 class WeatherSettings:
     """Weather Channel narration (local TTS) and the optional Windy webcam key."""
@@ -950,6 +1009,7 @@ NESTED_SETTINGS_TYPES.update(
         "theater": TheaterSettings,
         "acrcloud": AcrcloudSettings,
         "weather": WeatherSettings,
+        "preroll": PrerollSettings,
         "engine": EngineSettings,
         "network": NetworkSettings,
     }
@@ -1046,6 +1106,7 @@ class Settings:
     theater: TheaterSettings = field(default_factory=TheaterSettings)
     acrcloud: AcrcloudSettings = field(default_factory=AcrcloudSettings)
     weather: WeatherSettings = field(default_factory=WeatherSettings)
+    preroll: PrerollSettings = field(default_factory=PrerollSettings)
     engine: EngineSettings = field(default_factory=EngineSettings)
     network: NetworkSettings = field(default_factory=NetworkSettings)
 

@@ -13,7 +13,13 @@ from pydantic import BaseModel, Field
 
 from projectionist.config_store import Settings, save_settings
 from projectionist.theater.media_browser import browse_media, confine_muzak_folder
-from projectionist.theater.preroll import pick_preroll, resolve_asset
+from projectionist.theater.preroll import (
+    choose_preroll,
+    clear_preroll_cache,
+    log_preroll_204,
+    preroll_folder_status,
+    resolve_asset,
+)
 from projectionist.theater.weather import get_weather_service, narration_settings, weather_channel_payload
 from projectionist.theater.weather_channel.place import short_place
 from projectionist.theater.weather_channel.tts import normalize_choice
@@ -40,6 +46,52 @@ class MuzakFolderPayload(BaseModel):
     path: str = Field(default="", max_length=500)
 
 
+class PrerollPlayPayload(BaseModel):
+    enabled: Optional[bool] = None
+    clips: Optional[str] = Field(default=None, max_length=200)
+    members_can_skip: Optional[bool] = None
+
+
+class PrerollLivePayload(BaseModel):
+    enabled: Optional[bool] = None
+    clips: Optional[str] = Field(default=None, max_length=200)
+    when: Optional[str] = None
+
+
+class PrerollAdminPayload(BaseModel):
+    play: Optional[PrerollPlayPayload] = None
+    live: Optional[PrerollLivePayload] = None
+
+
+def _preroll_admin_body(settings: Settings) -> Dict[str, Any]:
+    play = settings.preroll.play
+    live = settings.preroll.live
+    play_status = preroll_folder_status(clips=play.clips)
+    live_status = preroll_folder_status(clips=live.clips)
+    return {
+        "play": {
+            "enabled": bool(play.enabled),
+            "clips": str(play.clips or ""),
+            "members_can_skip": bool(play.members_can_skip),
+        },
+        "live": {
+            "enabled": bool(live.enabled),
+            "clips": str(live.clips or ""),
+            "when": "film_starts",
+        },
+        "status": {
+            "folder": play_status.get("folder") or live_status.get("folder") or "",
+            "files_found": int(play_status.get("files_found") or 0),
+            "files_readable": int(play_status.get("files_readable") or 0),
+            "last_scan_at": float(play_status.get("last_scan_at") or 0.0),
+            "last_scan_error": str(play_status.get("last_scan_error") or ""),
+            "subfolders": list(play_status.get("subfolders") or []),
+            "play": play_status,
+            "live": live_status,
+        },
+    }
+
+
 @router.get("/api/preroll/next")
 def preroll_next(
     context: str = Query(default="movie"),
@@ -50,10 +102,49 @@ def preroll_next(
     ctx = str(context or "movie").strip().lower()
     if ctx not in {"movie", "live", "weather"}:
         ctx = "movie"
-    item = pick_preroll(context=ctx)
+    item, reason = choose_preroll(context=ctx, settings=_settings() if ctx != "weather" else None)
     if item is None:
-        return Response(status_code=204)
+        if reason:
+            log_preroll_204(reason, context=ctx)
+        response = Response(status_code=204)
+        if reason:
+            response.headers["X-Preroll-Reason"] = reason
+        return response
     return item
+
+
+@router.get("/api/admin/preroll")
+def get_admin_preroll(user=Depends(require_role("owner"))):
+    """Owner: Play and Live pre-roll settings, plus the shared folder status."""
+    _ = user
+    return _preroll_admin_body(_settings())
+
+
+@router.put("/api/admin/preroll")
+def save_admin_preroll(payload: PrerollAdminPayload, user=Depends(require_role("owner"))):
+    """Save Play and/or Live pre-roll settings. Omitted keys keep what is stored."""
+    _ = user
+    settings = _settings()
+    preroll = asdict(settings.preroll)
+    if payload.play is not None:
+        play = dict(preroll.get("play") or {})
+        for key in ("enabled", "clips", "members_can_skip"):
+            value = getattr(payload.play, key)
+            if value is not None:
+                play[key] = value
+        preroll["play"] = play
+    if payload.live is not None:
+        live = dict(preroll.get("live") or {})
+        for key in ("enabled", "clips"):
+            value = getattr(payload.live, key)
+            if value is not None:
+                live[key] = value
+        live["when"] = "film_starts"
+        preroll["live"] = live
+    updated = Settings.from_mapping({**asdict(settings), "preroll": preroll})
+    save_settings(_data_dir(), updated)
+    clear_preroll_cache()
+    return _preroll_admin_body(updated)
 
 
 @router.get("/api/preroll/asset/{asset_id}")

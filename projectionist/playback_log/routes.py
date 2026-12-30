@@ -35,8 +35,21 @@ class PlayEventBody(BaseModel):
     client: Literal["web", "appletv", "iphone", "ipad", "mac"]
     profile_id: str = Field(default="", max_length=64)
     rating_key: str = Field(default="", max_length=64)
-    path: Literal["engine", "plex", "copy", "file"]
-    kind: Literal["open", "first_frame", "seek", "stall", "fallback", "quality", "error", "stop"]
+    path: Literal["engine", "plex", "copy", "file", "live"]
+    kind: Literal[
+        "open",
+        "first_frame",
+        "seek",
+        "stall",
+        "fallback",
+        "quality",
+        "error",
+        "stop",
+        "preroll_asked",
+        "preroll_played",
+        "preroll_skipped",
+        "preroll_not_asked",
+    ]
     at: float = Field(allow_inf_nan=False)
     value_ms: Optional[int] = Field(default=None, ge=0)
     detail: Dict[str, Union[str, int, float, bool]] = Field(default_factory=dict)
@@ -89,6 +102,9 @@ def _may_report(db: Any, user_id: str, item: PlayEventBody) -> bool:
     owners = _history_owners(db, item.session_id)
     if owners:
         return owners == {user_id}
+    # Live pre-roll events have no library session the web player can name.
+    if item.path == "live" and str(item.kind).startswith("preroll_"):
+        return True
     # Apple sessions may outlive the server's memory; the web's cannot.
     return item.client != "web"
 
@@ -164,6 +180,10 @@ def get_playback_report(
                 "wrong_start_count": item.wrong_start_count,
                 "disk_wait_p95_ms": item.disk_wait_p95_ms,
                 "first_segment_p50_ms": item.first_segment_p50_ms,
+                "preroll_asked": item.preroll_asked,
+                "preroll_played": item.preroll_played,
+                "preroll_skipped": item.preroll_skipped,
+                "preroll_not_asked": item.preroll_not_asked,
             }
             for name, item in summary.clients.items()
         },

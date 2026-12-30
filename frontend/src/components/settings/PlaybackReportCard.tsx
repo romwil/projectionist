@@ -63,6 +63,7 @@ export default function PlaybackReportCard() {
                   <th>Stalls per hour</th>
                   <th>Plex share</th>
                   <th>Wrong start</th>
+                  <th>Pre-roll</th>
                 </tr>
               </thead>
               <tbody>
@@ -77,6 +78,7 @@ export default function PlaybackReportCard() {
                     <td>{row.stalls}</td>
                     <td>{row.plex}</td>
                     <td>{row.wrongStart}</td>
+                    <td data-testid={`playback-report-preroll-${row.key}`}>{row.preroll}</td>
                   </tr>
                 ))}
               </tbody>

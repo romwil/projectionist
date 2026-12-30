@@ -30,6 +30,13 @@ describe("prerollClient", () => {
     assert.equal(ok.id, "clip-1");
     assert.equal(ok.url, "/api/preroll/asset/clip-1");
     assert.equal(ok.title, "Bumper");
+    assert.equal(ok.can_skip, false);
+    const skippable = normalizePrerollPayload({
+      id: "clip-1",
+      url: "/api/preroll/asset/clip-1",
+      can_skip: true,
+    });
+    assert.equal(skippable.can_skip, true);
   });
 
   it("skips a bumper that never starts or freezes on the first frame", async () => {

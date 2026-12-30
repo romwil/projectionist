@@ -231,7 +231,8 @@ test.describe("Household playback", () => {
     await expect(tv).toContainText("0.5");
     await expect(tv).toContainText("25%");
     await expect(page.getByTestId("playback-report-clients").locator("th", { hasText: "Wrong start" })).toBeVisible();
-    await expect(tv.locator("td").last()).toHaveText("2");
+    await expect(tv.locator("td").nth(8)).toHaveText("2");
+    await expect(page.getByTestId("playback-report-clients").locator("th", { hasText: "Pre-roll" })).toBeVisible();
     await expect(page.getByTestId("playback-report-row-web")).toContainText("Web");
     await expect(page.getByTestId("playback-report-row-mac")).toHaveCount(0);
     await expect(page.getByTestId("playback-report-fallbacks")).toContainText("Sample Feature");

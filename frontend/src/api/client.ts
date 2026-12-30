@@ -2021,6 +2021,17 @@ export async function putQualityCeiling(qualityCeiling: string) {
   });
 }
 
+export async function getAdminPreroll() {
+  return api("/admin/preroll");
+}
+
+export async function putAdminPreroll(body: Record<string, unknown>) {
+  return api("/admin/preroll", {
+    method: "PUT",
+    body: JSON.stringify(body),
+  });
+}
+
 /** Owner: how playback is going per client and which titles fell back most. */
 export async function getPlaybackReport(days = 7) {
   return api<import("../lib/playbackReport").PlaybackReport>(

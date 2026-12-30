@@ -789,7 +789,11 @@
               "fallback",
               "quality",
               "error",
-              "stop"
+              "stop",
+              "preroll_asked",
+              "preroll_played",
+              "preroll_skipped",
+              "preroll_not_asked"
             ],
             "title": "Kind",
             "type": "string"
@@ -799,7 +803,8 @@
               "engine",
               "plex",
               "copy",
-              "file"
+              "file",
+              "live"
             ],
             "title": "Path",
             "type": "string"

@@ -318,6 +318,27 @@ def build_health_summary(
             settings, data_dir, db=db, now=now, uptime_s=resolved_uptime
         ),
         "antenna": _antenna_card(settings, db),
+        "preroll": _preroll_card(settings),
         "problems": problems,
         "generated_at": now,
     }
+
+
+def _preroll_card(settings: Any) -> Optional[Dict[str, Any]]:
+    """When Play pre-rolls are on and no clip is readable."""
+    try:
+        from projectionist.theater.preroll import preroll_folder_status, preroll_needs_attention
+
+        play = getattr(getattr(settings, "preroll", None), "play", None)
+        enabled = True if play is None else bool(getattr(play, "enabled", True))
+        clips = "" if play is None else str(getattr(play, "clips", "") or "")
+        status = preroll_folder_status(clips=clips)
+        needs = preroll_needs_attention(settings) if play is not None else False
+        return {
+            "play_on": enabled,
+            "files_readable": int(status.get("files_readable") or 0),
+            "folder": str(status.get("folder") or ""),
+            "needs_attention": bool(needs),
+        }
+    except Exception:  # noqa: BLE001 - health never fails on one card
+        return None
