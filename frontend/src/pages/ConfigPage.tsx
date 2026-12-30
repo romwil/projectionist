@@ -456,12 +456,16 @@ function firstIncompleteWizardStep(wizardData: JsParam) {
   return 2;
 }
 
-export default function ConfigPage() {
+export default function ConfigPage({ section: forcedSection }: { section?: string } = {}) {
   const navigate = useNavigate();
   const { section: sectionParam } = useParams();
   const outletContext = useOutletContext<{ setWizardMode?: (value: boolean) => void }>() || {};
   const setWizardMode = outletContext.setWizardMode;
-  const section = ADMIN_SECTIONS.has(sectionParam || "") ? sectionParam : "overview";
+  const section = forcedSection
+    ? forcedSection
+    : ADMIN_SECTIONS.has(sectionParam || "")
+      ? sectionParam
+      : "overview";
   const showSection = (id: string) => section === id;
   const [settings, setSettings] = useState<JsParam>(null);
   const [persona, setPersona] = useState<JsParam>(null);
@@ -1665,8 +1669,8 @@ export default function ConfigPage() {
     }
   }
 
-  if (sectionParam && !ADMIN_SECTIONS.has(sectionParam)) {
-    return <Navigate to="/admin/overview" replace />;
+  if (!forcedSection && sectionParam && !ADMIN_SECTIONS.has(sectionParam)) {
+    return <Navigate to="/admin/home" replace />;
   }
 
   if (!settings || !persona || !wizard) {

@@ -130,8 +130,8 @@ describe("buildAppNavItems", () => {
     ]);
     const adminIdx = ids.indexOf("heading-admin");
     assert.ok(adminIdx > 0);
-    assert.equal(ids[adminIdx + 1], "admin-heading-overview");
-    assert.ok(ids.includes("admin-overview"));
+    assert.equal(ids[adminIdx + 1], "admin-heading-home");
+    assert.ok(ids.includes("admin-home"));
     assert.ok(ids.includes("admin-health"));
     assert.equal(
       items.filter((item) => item.kind === "admin").length,
@@ -160,14 +160,11 @@ describe("buildAppNavItems", () => {
     const adminLinks = items.filter((item) => item.kind === "admin");
     assert.equal(adminLinks.length, adminNavLinks({ multiUserEnabled: false }).length);
     assert.ok(adminLinks.some((item) => item.id === "admin-holidays"));
-    assert.equal(
-      items.some((item) => item.id === "admin-heading-members"),
-      false,
-    );
-    assert.equal(adminLinks.some((item) => item.id === "admin-household"), false);
+    assert.equal(adminLinks.some((item) => item.id === "admin-members"), false);
     assert.equal(adminLinks.some((item) => item.id === "admin-issues"), false);
     assert.equal(adminLinks.some((item) => item.id === "admin-house"), false);
-    assert.ok(items.some((item) => item.id === "admin-heading-experience"));
+    assert.ok(items.some((item) => item.id === "admin-heading-live"));
+    assert.ok(items.some((item) => item.id === "admin-heading-people"));
   });
 
   it("shows Navigate peers while auth is unresolved, and withholds Admin", () => {

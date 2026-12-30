@@ -11,7 +11,7 @@ describe("llm usage UI smoke", () => {
   it("exposes LLM usage under Health admin nav", () => {
     const health = adminNavLinks().find((item) => item.id === "health");
     assert.equal(health?.label, "Health");
-    assert.equal(health?.to, "/admin/health");
+    assert.equal(health?.to, "/admin/system/health");
   });
 
   it("ships LlmUsagePage with filters and chart panels", () => {

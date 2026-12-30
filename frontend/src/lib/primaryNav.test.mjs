@@ -275,6 +275,8 @@ describe("shouldHidePrimaryBottomNav (UX-014)", () => {
   it("stays visible on ordinary routes", () => {
     assert.equal(shouldHidePrimaryBottomNav({ pathname: "/explore" }), false);
     assert.equal(shouldHidePrimaryBottomNav({ pathname: "/live" }), false);
+    assert.equal(shouldHidePrimaryBottomNav({ pathname: "/admin/home" }), true);
+    assert.equal(shouldHidePrimaryBottomNav({ pathname: "/admin" }), true);
   });
 
   it("hides only when the composer is focused on iOS, not elsewhere", () => {

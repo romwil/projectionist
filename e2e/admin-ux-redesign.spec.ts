@@ -14,13 +14,14 @@ test.describe("Admin UX redesign Phase 1", () => {
     await page.getByTestId("admin-overview-page").waitFor();
     await expect(page.getByTestId("admin-layout")).toHaveAttribute("data-density", "compact");
     await expect(page.getByTestId("owner-needs-attention")).toBeVisible();
-    // Mocked e2e is solo-install: same group dialect minus Members.
-    await expect(page.getByTestId("admin-nav-group-heading-setup")).toBeVisible();
-    await expect(page.getByTestId("admin-nav-group-heading-experience")).toBeVisible();
-    await expect(page.getByTestId("admin-nav-group-heading-health")).toBeVisible();
-    await expect(page.getByTestId("admin-nav-group-heading-advanced")).toBeVisible();
-    await expect(page.getByTestId("admin-nav-group-heading-members")).toHaveCount(0);
-    await expect(page.getByTestId("admin-nav-live-channels")).toHaveText(/Live/);
+    // Mocked e2e is solo-install: People still has Sign-in and Curators.
+    await expect(page.getByTestId("admin-nav-area-home")).toBeVisible();
+    await expect(page.getByTestId("admin-nav-area-watching")).toBeVisible();
+    await expect(page.getByTestId("admin-nav-area-library")).toBeVisible();
+    await expect(page.getByTestId("admin-nav-area-live")).toBeVisible();
+    await expect(page.getByTestId("admin-nav-area-people")).toBeVisible();
+    await expect(page.getByTestId("admin-nav-area-system")).toBeVisible();
+    await expect(page.getByTestId("admin-nav-members")).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible();
 
     const attentionBox = await page.getByTestId("owner-needs-attention").boundingBox();
@@ -44,8 +45,8 @@ test.describe("Admin UX redesign Phase 1", () => {
 
   test("members and live aliases redirect", async ({ page }) => {
     await page.goto("/admin/members");
-    await expect(page).toHaveURL(/\/admin\/household/);
+    await expect(page).toHaveURL(/\/admin\/people\/members/);
     await page.goto("/admin/live");
-    await expect(page).toHaveURL(/\/admin\/live-channels/);
+    await expect(page).toHaveURL(/\/admin\/live\/channels/);
   });
 });

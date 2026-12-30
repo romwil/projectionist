@@ -1,0 +1,111 @@
+/* Admin shell v2: seven areas, two menus under 1100 px, footer in the flow. */
+
+.admin-shell {
+  grid-template-rows: auto 1fr auto;
+}
+
+.admin-page-crumb {
+  margin: 0 0 8px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.admin-page-status:empty {
+  display: none;
+}
+
+.admin-page-frame .config-section,
+.admin-page-frame .config-panel,
+.admin-page-frame .settings-panel {
+  border-radius: 6px;
+}
+
+.admin-area-menu {
+  display: none;
+}
+
+.admin-shell > .app-footer,
+.admin-shell > .app-footer.app-footer-full {
+  position: static;
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  padding: 12px 30px 20px;
+  border-top: 1px solid var(--border-subtle);
+  pointer-events: auto;
+  background: var(--bg);
+}
+
+.admin-rail-subnav {
+  margin: 8px 0 16px 8px;
+  padding-left: 8px;
+  border-left: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.admin-rail-area.admin-rail-link-active {
+  font-weight: 600;
+}
+
+@media (max-width: 1100px) {
+  .admin-shell:not(.admin-shell-wizard) {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto 1fr auto;
+  }
+
+  .admin-shell > .admin-rail,
+  .admin-shell[data-density="compact"] > .admin-rail {
+    display: none;
+  }
+
+  .admin-area-menu {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    grid-column: 1;
+    grid-row: 2;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border-subtle);
+    background: var(--bg);
+  }
+
+  .admin-area-menu select {
+    width: 100%;
+    min-height: 44px;
+    padding: 0 40px 0 14px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background-color: var(--surface);
+    color: var(--text);
+    font: 600 15px/1.2 var(--font-body);
+  }
+
+  .admin-shell > .admin-main,
+  .admin-shell[data-density="compact"] > .admin-main {
+    grid-column: 1;
+    grid-row: 3;
+    padding: 20px 16px 32px;
+  }
+
+  .admin-shell > .app-footer {
+    grid-row: 4;
+    padding: 12px 16px 20px;
+  }
+}
+
+@media (min-width: 1101px) {
+  .admin-shell > .admin-rail {
+    grid-row: 2;
+  }
+
+  .admin-shell > .admin-main {
+    grid-row: 2;
+  }
+
+  .admin-shell > .app-footer {
+    grid-row: 3;
+  }
+}

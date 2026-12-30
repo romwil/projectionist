@@ -1,131 +1,225 @@
-/** Admin section destinations — desktop rail + adaptive AppNav on `/admin/*`. */
+/** Admin destinations: seven areas, each with routed sub-pages. */
 
 import { ROUTES } from "./backNav.js";
 import type { JsParam } from "../api/types";
 
-/**
- * Admin rail items. `kind: "heading"` groups dense destinations without adding
- * routes. Labels stay short so the rail stays scannable.
- */
-export const ADMIN_NAV = [
-  // Overview sits at the top of the rail without a visible section label.
-  { kind: "heading", id: "heading-overview", label: "Overview", hideHeading: true },
-  { to: "/admin/overview", id: "overview", label: "Overview" },
-  { kind: "heading", id: "heading-setup", label: "Setup" },
-  { to: "/admin/connections", id: "connections", label: "Connections" },
-  { to: "/admin/libraries", id: "libraries", label: "Libraries" },
-  { kind: "heading", id: "heading-members", label: "Household" },
-  { to: "/admin/household", id: "household", label: "Members" },
-  { to: "/admin/messages", id: "messages", label: "Messages" },
-  { to: "/admin/playback", id: "playback", label: "Playback" },
-  { to: "/admin/access", id: "access", label: "Access" },
-  { to: "/admin/youth", id: "youth", label: "Youth" },
-  { kind: "heading", id: "heading-experience", label: "Experience" },
-  { to: "/admin/live-channels", id: "live-channels", label: "Live" },
-  { to: "/admin/lobby", id: "lobby", label: "Lobby" },
-  { to: "/admin/holidays", id: "holidays", label: "Holidays & seasons" },
-  { to: "/admin/seerr", id: "seerr", label: "Seerr" },
-  { kind: "heading", id: "heading-health", label: "Health" },
-  { to: "/admin/tasks", id: "tasks", label: "Tasks" },
-  { to: "/admin/health", id: "health", label: "Health", badge: "openIssues" },
-  { to: "/admin/taxonomy", id: "taxonomy", label: "Library knowledge" },
-  { to: "/admin/logs", id: "logs", label: "Logs" },
-  { kind: "heading", id: "heading-advanced", label: "Advanced" },
-  { to: "/admin/persona", id: "persona", label: "Persona" },
-  { to: "/admin/mail", id: "mail", label: "Mail" },
-  { to: "/admin/newsletters", id: "newsletters", label: "Newsletters" },
+export type AdminSubPage = {
+  id: string;
+  to: string;
+  label: string;
+  subtitle?: string;
+  badge?: string;
+  /** Hide on a solo install (`multi_user_enabled=false`). */
+  multiUserOnly?: boolean;
+  /** Show on a solo install only when Seerr is on. */
+  seerrOnly?: boolean;
+};
+
+export type AdminArea = {
+  id: string;
+  label: string;
+  to: string;
+  subtitle?: string;
+  pages: AdminSubPage[];
+};
+
+export const ADMIN_AREAS: AdminArea[] = [
   {
-    to: "/admin/advanced",
-    id: "advanced",
-    label: "Advanced",
-    subtitle: "Integrations & keys",
+    id: "home",
+    label: "Home",
+    to: "/admin/home",
+    pages: [{ id: "home", to: "/admin/home", label: "Home" }],
+  },
+  {
+    id: "watching",
+    label: "Watching",
+    to: "/admin/watching/how-it-plays",
+    pages: [
+      { id: "how-it-plays", to: "/admin/watching/how-it-plays", label: "How it plays" },
+      { id: "before-the-film", to: "/admin/watching/before-the-film", label: "Before the film" },
+      { id: "copies", to: "/admin/watching/copies", label: "Copies made ahead" },
+      { id: "playability", to: "/admin/watching/playability", label: "Playability" },
+    ],
+  },
+  {
+    id: "library",
+    label: "Library",
+    to: "/admin/library/plex",
+    pages: [
+      { id: "plex", to: "/admin/library/plex", label: "Plex libraries & sync" },
+      { id: "arrivals", to: "/admin/library/arrivals", label: "Arrivals" },
+      { id: "fix-ups", to: "/admin/library/fix-ups", label: "Fix-ups" },
+      { id: "requests", to: "/admin/library/requests", label: "Requests", seerrOnly: true },
+      { id: "knowledge", to: "/admin/library/knowledge", label: "Collections & knowledge" },
+      { id: "cleanup", to: "/admin/library/cleanup", label: "Clean-up" },
+    ],
+  },
+  {
+    id: "live",
+    label: "Live & Lobby",
+    to: "/admin/live/channels",
+    subtitle: "On the wall — lobby kiosk & live TV. See Help → Living room.",
+    pages: [
+      { id: "channels", to: "/admin/live/channels", label: "Channels" },
+      { id: "antenna", to: "/admin/live/antenna", label: "Antenna" },
+      { id: "filler", to: "/admin/live/filler", label: "Filler & station IDs" },
+      { id: "weather", to: "/admin/live/weather", label: "Weather Channel" },
+      { id: "lobby", to: "/admin/live/lobby", label: "Lobby screen" },
+      { id: "holidays", to: "/admin/live/holidays", label: "Holidays & seasons" },
+    ],
+  },
+  {
+    id: "people",
+    label: "People",
+    to: "/admin/people/members",
+    pages: [
+      { id: "members", to: "/admin/people/members", label: "Members", multiUserOnly: true },
+      { id: "invites", to: "/admin/people/invites", label: "Invites & requests", multiUserOnly: true },
+      { id: "sign-in", to: "/admin/people/sign-in", label: "Sign-in" },
+      { id: "youth", to: "/admin/people/youth", label: "Youth", multiUserOnly: true },
+      { id: "curators", to: "/admin/people/curators", label: "Curators" },
+      { id: "messages", to: "/admin/people/messages", label: "Messages", multiUserOnly: true },
+    ],
+  },
+  {
+    id: "letters",
+    label: "Letters & alerts",
+    to: "/admin/letters/email",
+    pages: [
+      { id: "email", to: "/admin/letters/email", label: "Email & push", multiUserOnly: true },
+      { id: "owner-alerts", to: "/admin/letters/owner-alerts", label: "Owner alerts", multiUserOnly: true },
+      { id: "letters", to: "/admin/letters/letters", label: "Letters", multiUserOnly: true },
+      { id: "year-in-review", to: "/admin/letters/year-in-review", label: "Year in review" },
+    ],
+  },
+  {
+    id: "system",
+    label: "System",
+    to: "/admin/system/connections",
+    pages: [
+      { id: "connections", to: "/admin/system/connections", label: "Connections" },
+      { id: "health", to: "/admin/system/health", label: "Health", badge: "openIssues" },
+      { id: "tasks", to: "/admin/system/tasks", label: "Tasks" },
+      { id: "logs", to: "/admin/system/logs", label: "Logs" },
+      { id: "network", to: "/admin/system/network", label: "Network" },
+      {
+        id: "advanced",
+        to: "/admin/system/advanced",
+        label: "Advanced",
+        subtitle: "Integrations & keys",
+      },
+    ],
   },
 ];
 
-/** Link ids for solo installs (`multi_user_enabled=false`), in rail order. */
-export const SINGLE_USER_ADMIN_LINK_IDS = [
-  "overview",
-  "connections",
-  "libraries",
-  "playback",
-  "lobby",
-  "live-channels",
-  "holidays",
-  "tasks",
-  "logs",
-  "persona",
-  "advanced",
-];
+/** Old `/admin/*` addresses and the new home each one redirects to. */
+export const ADMIN_LEGACY_REDIRECTS: Record<string, string> = {
+  "/admin": "/admin/home",
+  "/admin/overview": "/admin/home",
+  "/admin/playback": "/admin/watching/how-it-plays",
+  "/admin/libraries": "/admin/library/plex",
+  "/admin/sync": "/admin/library/plex",
+  "/admin/seerr": "/admin/library/requests",
+  "/admin/taxonomy": "/admin/library/knowledge",
+  "/admin/live-channels": "/admin/live/channels",
+  "/admin/live": "/admin/live/channels",
+  "/admin/lobby": "/admin/live/lobby",
+  "/admin/holidays": "/admin/live/holidays",
+  "/admin/seasonal-shelves": "/admin/live/holidays",
+  "/admin/live-channels/shelves": "/admin/live/holidays",
+  "/admin/household": "/admin/people/members",
+  "/admin/members": "/admin/people/members",
+  "/admin/access": "/admin/people/invites",
+  "/admin/youth": "/admin/people/youth",
+  "/admin/persona": "/admin/people/curators",
+  "/admin/messages": "/admin/people/messages",
+  "/admin/mail": "/admin/letters/email",
+  "/admin/newsletters": "/admin/letters/letters",
+  "/admin/connections": "/admin/system/connections",
+  "/admin/health": "/admin/system/health",
+  "/admin/dashboard": "/admin/system/health?tab=sync",
+  "/admin/usage": "/admin/system/health?tab=usage",
+  "/admin/issues": "/admin/system/health?tab=issues",
+  "/admin/tasks": "/admin/system/tasks",
+  "/admin/scheduled-tasks": "/admin/system/tasks",
+  "/admin/logs": "/admin/system/logs",
+  "/admin/advanced": "/admin/system/advanced",
+};
 
-const SINGLE_USER_OVERVIEW_IDS = ["overview"];
-const SINGLE_USER_SETUP_IDS = ["connections", "libraries"];
-const SINGLE_USER_HOUSEHOLD_IDS = ["playback"];
-const SINGLE_USER_EXPERIENCE_IDS = ["lobby", "live-channels", "holidays"];
-const SINGLE_USER_HEALTH_IDS = ["tasks", "logs"];
-const SINGLE_USER_ADVANCED_IDS = ["persona", "advanced"];
+/** Flattened rail used by existing drawer helpers. Headings are the seven areas. */
+export const ADMIN_NAV = ADMIN_AREAS.flatMap((area) => [
+  { kind: "heading" as const, id: `heading-${area.id}`, label: area.label, subtitle: area.subtitle },
+  ...area.pages.map((page) => ({
+    to: page.to,
+    id: page.id,
+    label: page.label,
+    subtitle: page.subtitle,
+    badge: page.badge,
+  })),
+]);
 
-/** Copy grouping Lobby + Live for living-room setup. */
-export const ADMIN_EXPERIENCE_SUBTITLE =
-  "On the wall — lobby kiosk & live TV. See Help → Living room.";
-
-function adminItemById(id: string) {
-  return ADMIN_NAV.find((item) => item.id === id);
+function pageVisible(
+  page: AdminSubPage,
+  { multiUserEnabled = true, seerrEnabled = false }: JsParam = {},
+) {
+  if (page.multiUserOnly && multiUserEnabled === false) return false;
+  if (page.seerrOnly && multiUserEnabled === false && !seerrEnabled) return false;
+  return true;
 }
 
-function pickAdminItems(ids: JsParam) {
-  return ids.map((id: JsParam) => adminItemById(id)).filter(Boolean);
+export function resolveAdminAreas({
+  multiUserEnabled = true,
+  seerrEnabled = false,
+}: JsParam = {}): AdminArea[] {
+  return ADMIN_AREAS.map((area) => {
+    const pages = area.pages.filter((page) =>
+      pageVisible(page, { multiUserEnabled, seerrEnabled }),
+    );
+    const fallback = pages[0]?.to || area.to;
+    return { ...area, to: fallback, pages };
+  }).filter((area) => area.pages.length > 0);
 }
 
-/**
- * Solo-install admin rail — same groups as multi-user, minus member management
- * and the dense Health / Advanced destinations. Household keeps Playback,
- * because those controls apply to the whole install.
- * @param {{ seerrEnabled?: boolean }} [opts]
- */
-function buildSingleUserAdminNav({ seerrEnabled = false }: JsParam = {}) {
-  const experienceIds = [...SINGLE_USER_EXPERIENCE_IDS];
-  if (seerrEnabled) experienceIds.push("seerr");
+type AdminNavHeading = {
+  kind: "heading";
+  id: string;
+  label: string;
+  subtitle?: string;
+};
 
-  return [
-    { kind: "heading", id: "heading-overview", label: "Overview", hideHeading: true },
-    ...pickAdminItems(SINGLE_USER_OVERVIEW_IDS),
-    { kind: "heading", id: "heading-setup", label: "Setup" },
-    ...pickAdminItems(SINGLE_USER_SETUP_IDS),
-    { kind: "heading", id: "heading-household", label: "Household" },
-    ...pickAdminItems(SINGLE_USER_HOUSEHOLD_IDS),
+type AdminNavLinkItem = {
+  kind?: undefined;
+  to: string;
+  id: string;
+  label: string;
+  subtitle?: string;
+  badge?: string;
+};
+
+type AdminNavItem = AdminNavHeading | AdminNavLinkItem;
+
+export function resolveAdminNav(opts: JsParam = {}): AdminNavItem[] {
+  return resolveAdminAreas(opts).flatMap((area) => [
     {
-      kind: "heading",
-      id: "heading-experience",
-      label: "Experience",
-      subtitle: ADMIN_EXPERIENCE_SUBTITLE,
+      kind: "heading" as const,
+      id: `heading-${area.id}`,
+      label: area.label,
+      subtitle: area.subtitle,
     },
-    ...pickAdminItems(experienceIds),
-    { kind: "heading", id: "heading-health", label: "Health" },
-    ...pickAdminItems(SINGLE_USER_HEALTH_IDS),
-    { kind: "heading", id: "heading-advanced", label: "Advanced" },
-    ...pickAdminItems(SINGLE_USER_ADVANCED_IDS),
-  ];
+    ...area.pages.map((page) => ({
+      to: page.to,
+      id: page.id,
+      label: page.label,
+      subtitle: page.subtitle,
+      badge: page.badge,
+    })),
+  ]);
 }
 
-/**
- * Admin nav for the current install mode.
- * @param {{ multiUserEnabled?: boolean, seerrEnabled?: boolean }} [opts]
- */
-export function resolveAdminNav({ multiUserEnabled = true, seerrEnabled = false }: JsParam = {}) {
-  if (multiUserEnabled !== false) return ADMIN_NAV;
-  return buildSingleUserAdminNav({ seerrEnabled });
+export function adminNavLinks(opts: JsParam = {}): AdminNavLinkItem[] {
+  return resolveAdminNav(opts).filter((item): item is AdminNavLinkItem => item.kind !== "heading");
 }
 
-/** Link items only (no group headings). */
-export function adminNavLinks(opts: JsParam = {}) {
-  return resolveAdminNav(opts).filter((item) => item.kind !== "heading" && item.to);
-}
-
-/**
- * Admin rail as ordered groups.
- * @param {{ multiUserEnabled?: boolean, seerrEnabled?: boolean }} [opts]
- * @returns {Array<{ id: string, label: string, subtitle?: string, hideHeading?: boolean, links: Array<object> }>}
- */
 export function adminNavGroups(opts: JsParam = {}) {
   const groups: JsParam[] = [];
   let current: JsParam = null;
@@ -135,7 +229,7 @@ export function adminNavGroups(opts: JsParam = {}) {
         id: item.id,
         label: item.label,
         subtitle: item.subtitle || null,
-        hideHeading: item.hideHeading === true,
+        hideHeading: false,
         links: [] as JsParam[],
       };
       groups.push(current);
@@ -147,17 +241,37 @@ export function adminNavGroups(opts: JsParam = {}) {
   return groups;
 }
 
-/** True when pathname is under `/admin`. */
 export function isAdminPath(pathname: JsParam) {
   const path = String(pathname || "");
   return path === ROUTES.admin || path.startsWith(`${ROUTES.admin}/`);
 }
 
-/**
- * Admin section links shaped for the AppNav drawer (headings included).
- * @param {{ multiUserEnabled?: boolean, seerrEnabled?: boolean }} [opts]
- * @returns {Array<object>}
- */
+function pathOnly(pathname: string) {
+  return String(pathname || "").split("?")[0].split("#")[0].replace(/\/+$/, "") || "/";
+}
+
+/** Area and sub-page for a current Admin URL, including studio under Channels. */
+export function adminMatch(pathname: string, opts: JsParam = {}) {
+  const path = pathOnly(pathname);
+  const areas = resolveAdminAreas(opts);
+  let best: { area: AdminArea; page: AdminSubPage } | null = null;
+  for (const area of areas) {
+    for (const page of area.pages) {
+      if (path === page.to || path.startsWith(`${page.to}/`)) {
+        if (!best || page.to.length > best.page.to.length) {
+          best = { area, page };
+        }
+      }
+    }
+  }
+  if (best) return best;
+  if (path === "/admin" || path === "/admin/home") {
+    const home = areas.find((area) => area.id === "home");
+    if (home) return { area: home, page: home.pages[0] };
+  }
+  return null;
+}
+
 export function buildAdminDrawerItems(opts: JsParam = {}) {
   return resolveAdminNav(opts).map((item) => {
     if (item.kind === "heading") {
@@ -166,7 +280,6 @@ export function buildAdminDrawerItems(opts: JsParam = {}) {
         id: `admin-${item.id}`,
         label: item.label,
         subtitle: item.subtitle || null,
-        ...(item.hideHeading ? { hideHeading: true } : {}),
         testId: `app-nav-admin-${item.id}`,
       };
     }
@@ -181,3 +294,10 @@ export function buildAdminDrawerItems(opts: JsParam = {}) {
     };
   });
 }
+
+export const SINGLE_USER_ADMIN_LINK_IDS = adminNavLinks({ multiUserEnabled: false }).map(
+  (item) => item.id,
+);
+
+export const ADMIN_EXPERIENCE_SUBTITLE =
+  "On the wall — lobby kiosk & live TV. See Help → Living room.";
