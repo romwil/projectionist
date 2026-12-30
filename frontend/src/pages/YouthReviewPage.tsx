@@ -7,6 +7,7 @@ import {
   saveLiveWeatherAdmin,
   saveSettings,
 } from "../api/client";
+import AdminStatusStrip from "../components/admin/AdminStatusStrip";
 import SettingsPageHeader from "../components/settings/SettingsPageHeader";
 
 /**
@@ -148,6 +149,9 @@ export default function YouthReviewPage() {
       <SettingsPageHeader title="Youth" testId="youth-review-header">
         Youth-safe accounts: what they see, and what they have to ask for.
       </SettingsPageHeader>
+      <AdminStatusStrip testId="people-youth-status">
+        {`${users.length} Youth ${users.length === 1 ? "account" : "accounts"}. Cap: ${String(youthSettings?.max_content_rating || "PG-13")}.`}
+      </AdminStatusStrip>
 
       {statusMessage ? (
         <p className="status status-success" data-testid="youth-settings-status">
@@ -171,10 +175,7 @@ export default function YouthReviewPage() {
               <thead>
                 <tr>
                   <th>Member</th>
-                  <th>Films up to</th>
-                  <th>TV up to</th>
                   <th>Curator</th>
-                  <th>Can ask the curator</th>
                   <th />
                 </tr>
               </thead>
@@ -195,40 +196,7 @@ export default function YouthReviewPage() {
                           </div>
                         </div>
                       </td>
-                      <td>
-                        <select
-                          className="ay-sel"
-                          aria-label={`Film rating cap for ${name}`}
-                          value={maxRating}
-                          disabled
-                          title="Per-member film rating cap — Coming soon"
-                        >
-                          <option value={maxRating}>{maxRating}</option>
-                        </select>
-                      </td>
-                      <td>
-                        <select
-                          className="ay-sel"
-                          aria-label={`TV rating cap for ${name}`}
-                          value="TV-PG"
-                          disabled
-                          title="Per-member TV rating cap — Coming soon"
-                        >
-                          <option value="TV-PG">TV-PG</option>
-                        </select>
-                      </td>
                       <td className="ay-muted">{user.curator_name || "Household default"}</td>
-                      <td>
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={true}
-                          aria-label={`Can ask the curator (${name})`}
-                          className="kit-switch is-on"
-                          disabled
-                          title="Per-member curator chat toggle — Coming soon"
-                        />
-                      </td>
                       <td>
                         <button
                           type="button"
@@ -309,45 +277,84 @@ export default function YouthReviewPage() {
             </div>
           </div>
 
-          <div className="ay-row">
+          <div className="ay-row" data-testid="youth-chat-route-field">
             <div className="ay-row-copy">
-              <p className="ay-row-title">Ask before anything above their rating</p>
-              <p className="ay-row-desc">The request comes to you in the bell.</p>
-            </div>
-            <div className="ay-row-actions">
-              <span className="ay-coming-soon">Coming soon</span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={false}
-                aria-label="Ask before anything above their rating"
-                data-testid="youth-ask-approval-toggle"
-                className="kit-switch"
-                disabled
-              />
-            </div>
-          </div>
-
-          <div className="ay-row">
-            <div className="ay-row-copy">
-              <p className="ay-row-title">Live channels</p>
+              <label className="ay-row-title" htmlFor="youth-chat-route">
+                Youth chat model
+              </label>
               <p className="ay-row-desc">
-                Only channels where every programme fits their rating.
+                Youth chats never use the household AI model from System → Connections.
               </p>
             </div>
-            <div className="ay-row-actions">
-              <span className="ay-coming-soon">Coming soon</span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={false}
-                aria-label="Live channels youth filter"
-                data-testid="youth-live-channels-toggle"
-                className="kit-switch"
-                disabled
+            <select
+              id="youth-chat-route"
+              className="ay-sel"
+              data-testid="youth-chat-route"
+              value={youthSettings?.chat_route === "local" ? "local" : "none"}
+              disabled={savingSettings}
+              onChange={(event) => {
+                const chat_route = event.target.value;
+                void updateYouthSetting(
+                  { chat_route },
+                  chat_route === "local"
+                    ? "Youth chat uses your local model once its address and name are filled in."
+                    : "Youth chat is off.",
+                );
+              }}
+            >
+              <option value="none">None: no model, chat explains why</option>
+              <option value="local">A model on my home network</option>
+            </select>
+          </div>
+          {youthSettings?.chat_route === "local" ? (
+            <div className="ay-row" data-testid="youth-local-model-fields">
+              <div className="ay-row-copy">
+                <label className="ay-row-title" htmlFor="youth-local-base-url">
+                  Local model address
+                </label>
+                <p className="ay-row-desc">Must be on the home network.</p>
+              </div>
+              <input
+                id="youth-local-base-url"
+                className="ay-inp"
+                data-testid="youth-local-base-url"
+                value={youthSettings?.local_base_url || ""}
+                onChange={(event) =>
+                  setYouthSettings({ ...youthSettings, local_base_url: event.target.value })
+                }
+                onBlur={() =>
+                  void updateYouthSetting(
+                    { local_base_url: youthSettings?.local_base_url || "" },
+                    "Saved the local model address.",
+                  )
+                }
               />
             </div>
-          </div>
+          ) : null}
+          {youthSettings?.chat_route === "local" ? (
+            <div className="ay-row">
+              <div className="ay-row-copy">
+                <label className="ay-row-title" htmlFor="youth-local-model">
+                  Local model name
+                </label>
+              </div>
+              <input
+                id="youth-local-model"
+                className="ay-inp"
+                data-testid="youth-local-model"
+                value={youthSettings?.local_model || ""}
+                onChange={(event) =>
+                  setYouthSettings({ ...youthSettings, local_model: event.target.value })
+                }
+                onBlur={() =>
+                  void updateYouthSetting(
+                    { local_model: youthSettings?.local_model || "" },
+                    "Saved the local model name.",
+                  )
+                }
+              />
+            </div>
+          ) : null}
 
           <div className="ay-row">
             <div className="ay-row-copy">
@@ -374,26 +381,6 @@ export default function YouthReviewPage() {
         </section>
 
         <div className="ay-stack">
-          <section className="ay-card" data-testid="youth-requests-card">
-            <p className="ay-ch">Requests</p>
-            <div className="ay-row">
-              <div className="ay-row-copy">
-                <p className="ay-row-title">Rating exception requests</p>
-                <p className="ay-row-desc">
-                  Allow-once approvals when a youth member asks for a title above their cap.
-                </p>
-              </div>
-              <span className="ay-coming-soon">Coming soon</span>
-            </div>
-            <div className="ay-row">
-              <div className="ay-row-copy">
-                <p className="ay-row-title">Last 7 days</p>
-                <p className="ay-row-desc">Weekly watch-time and request totals for Youth accounts.</p>
-              </div>
-              <span className="ay-coming-soon">Coming soon</span>
-            </div>
-          </section>
-
           <section className="ay-card" data-testid="youth-review-notes">
             <p className="ay-ch">Curator memory review</p>
             <div className="ay-notes-panel">

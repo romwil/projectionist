@@ -101,7 +101,7 @@ test.describe("Admin → Members", () => {
     );
     await expect(page.getByTestId("members-invite")).toHaveAttribute(
       "href",
-      /\/admin\/access/,
+      /\/admin\/people\/invites/,
     );
   });
 

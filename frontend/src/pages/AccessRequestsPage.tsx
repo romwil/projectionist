@@ -7,6 +7,8 @@ import {
   listInvites,
   revokeInvite,
 } from "../api/client";
+import AdminStatusStrip from "../components/admin/AdminStatusStrip";
+import InviteJoinRules from "../components/admin/InviteJoinRules";
 import StatusPill, { type StatusTone } from "../components/kit/StatusPill";
 
 function requestStatusTone(status?: string): StatusTone {
@@ -156,6 +158,29 @@ export default function AccessRequestsPage() {
     }
   }
 
+  async function handleDenyAll() {
+    const pending = items.filter((item) => item.status === "pending");
+    if (!pending.length) return;
+    setBusyId("deny-all");
+    setFeedback("");
+    try {
+      for (const item of pending) {
+        await denyAccessRequest(item.id);
+      }
+      setFeedback(
+        pending.length === 1
+          ? "Request denied. Matching identities cannot redeem invites."
+          : `Declined ${pending.length} requests.`,
+      );
+      reload();
+    } catch (err: any) {
+      setFeedback((errorMessage as any)(err, "Deny failed."));
+      reload();
+    } finally {
+      setBusyId("");
+    }
+  }
+
   async function submitCreateInvite() {
     if (busyId === "create" || createMethods.length === 0) return;
     setBusyId("create");
@@ -225,13 +250,17 @@ export default function AccessRequestsPage() {
   }
 
   const pendingInvites = invites.filter((i) => i.status === "pending");
+  const pendingRequests = items.filter((item) => item.status === "pending");
 
   return (
     <div className="dash-page settings-stack" data-testid="access-requests-page">
+      <AdminStatusStrip testId="people-invites-status">
+        {`${pendingRequests.length} waiting ${pendingRequests.length === 1 ? "request" : "requests"}, ${pendingInvites.length} open ${pendingInvites.length === 1 ? "invite" : "invites"}.`}
+      </AdminStatusStrip>
       <div className="ay-page-head">
         <header className="settings-page-header" data-testid="access-requests-header">
-          <h1 className="settings-page-title">Access</h1>
-          <p className="settings-page-lead">Who can get in, and how.</p>
+          <h1 className="settings-page-title">Invites &amp; requests</h1>
+          <p className="settings-page-lead">Who can get in. Sign-in methods live on People → Sign-in.</p>
         </header>
         <button
           type="button"
@@ -252,28 +281,12 @@ export default function AccessRequestsPage() {
         </p>
       ) : null}
 
+      <InviteJoinRules />
+
       <div className="ay-g2">
         <div className="ay-stack">
           <section className="ay-card" data-testid="access-methods-card">
-            <p className="ay-ch">Allowed sign-in methods</p>
-
-            <div className="ay-row">
-              <div className="ay-row-copy">
-                <p className="ay-row-title">Passkeys</p>
-                <p className="ay-row-desc">Recommended. Face ID, Touch ID or a security key.</p>
-              </div>
-              <div className="ay-row-actions">
-                <span className="ay-coming-soon">Coming soon</span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={false}
-                  aria-label="Passkeys"
-                  className="kit-switch"
-                  disabled
-                />
-              </div>
-            </div>
+            <p className="ay-ch">Methods this invite may use</p>
 
             <div className="ay-row">
               <div className="ay-row-copy">
@@ -307,24 +320,6 @@ export default function AccessRequestsPage() {
                   data-testid="invite-create-method-oidc"
                   className={`kit-switch ${createMethods.includes("oidc") ? "is-on" : ""}`}
                   onClick={() => toggleMethod("oidc")}
-                />
-              </div>
-            </div>
-
-            <div className="ay-row">
-              <div className="ay-row-copy">
-                <p className="ay-row-title">Code from another device</p>
-                <p className="ay-row-desc">For TVs and borrowed devices.</p>
-              </div>
-              <div className="ay-row-actions">
-                <span className="ay-coming-soon">Coming soon</span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={false}
-                  aria-label="Code from another device"
-                  className="kit-switch"
-                  disabled
                 />
               </div>
             </div>
@@ -442,6 +437,17 @@ export default function AccessRequestsPage() {
         <div className="ay-stack">
           <section className="ay-card">
             <p className="ay-ch">Access requests</p>
+            {pendingRequests.length ? (
+              <button
+                type="button"
+                className="ghost"
+                data-testid="access-deny-all"
+                disabled={busyId === "deny-all"}
+                onClick={() => void handleDenyAll()}
+              >
+                {busyId === "deny-all" ? "Declining…" : "Decline all"}
+              </button>
+            ) : null}
             {!loading && !items.length ? (
               <p className="ay-empty" data-testid="access-requests-empty">
                 No access requests yet.
@@ -574,14 +580,6 @@ export default function AccessRequestsPage() {
                         <td className="ay-muted">{formatShortDate(item.expires_at)}</td>
                         <td>
                           <div className="ay-row-actions">
-                            <button
-                              type="button"
-                              className="ghost"
-                              disabled
-                              title="Resend invite — Coming soon"
-                            >
-                              Resend
-                            </button>
                             <button
                               type="button"
                               className="ghost"

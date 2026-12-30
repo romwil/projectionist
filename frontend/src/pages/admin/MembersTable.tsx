@@ -183,10 +183,10 @@ export default function MembersTable({
   return (
     <div className="members" data-testid="user-management">
       <div className="members-actions">
-        <Link className="ghost" to="/admin/access" data-testid="members-invite-link">
+        <Link className="ghost" to="/admin/people/invites" data-testid="members-invite-link">
           Invite link
         </Link>
-        <Link className="primary" to="/admin/access#create-invite" data-testid="members-invite">
+        <Link className="primary" to="/admin/people/invites#create-invite" data-testid="members-invite">
           <KitIcon name="person_add" size={18} />
           Invite someone
         </Link>
@@ -279,7 +279,7 @@ export default function MembersTable({
                   <td className="members-more">
                     <Link
                       className="members-more-link"
-                      to="/admin/access"
+                      to="/admin/people/invites"
                       aria-label="Manage invites"
                     >
                       <KitIcon name="more_horiz" size={18} />

@@ -78,9 +78,9 @@ export default function AdminRoutes() {
         <Route path="live/channels/studio/:channelId" element={<LiveStudioPage />} />
         <Route path="live/channels/studio/:channelId/:tab" element={<LiveStudioPage />} />
 
-        <Route path="people/members" element={<ConfigPage section="household" />} />
+        <Route path="people/members" element={<ConfigPage section="household" householdPart="members" />} />
         <Route path="people/invites" element={<AccessRequestsPage />} />
-        <Route path="people/sign-in" element={<ConfigPage section="household" />} />
+        <Route path="people/sign-in" element={<ConfigPage section="household" householdPart="sign-in" />} />
         <Route path="people/youth" element={<YouthReviewPage />} />
         <Route path="people/curators" element={<ConfigPage section="persona" />} />
         <Route path="people/messages" element={<AdminMessagesPage />} />
