@@ -686,6 +686,7 @@ def quality_transcode_command(
 ) -> list[str]:
     """Transcode picture to a capped H.264 fMP4 HLS step at ``offset_s``."""
     from projectionist.engine.audio import _ENCODERS, _aac_layout_flags
+    from projectionist.engine.late_sound import silence_until_sound
 
     seek_args = ["-ss", f"{float(offset_s):.3f}"] if float(offset_s or 0.0) > 0 else []
     scale_filter = (
@@ -736,6 +737,8 @@ def quality_transcode_command(
         command.extend(["-c:a", *encoder])
         if chosen_audio == "aac":
             command.extend(_aac_layout_flags(audio_channels, max_channels=max_channels))
+        # The picture starts exactly where it was asked to, so sound that starts later waits from there.
+        command.extend(silence_until_sound())
     command.extend(
         [
             "-f",

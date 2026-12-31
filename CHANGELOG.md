@@ -61,6 +61,7 @@
 
 ### Fixed
 
+- **Films whose sound starts after the picture stay in step.** The wait before the first sound was lost, so the whole film played with its sound early, or the browser refused it and it moved to Plex. The wait is now filled with silence. The picture is still copied.
 - **A question sent while Ask the curator is still opening stays put.** The conversation that was loading could replace the question and its reply, or move the panel to another conversation. The same goes for the panel in the player.
 
 ## [1.59.22] — 2026-12-30

@@ -17,6 +17,8 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from projectionist.engine import beside_copies
+from projectionist.engine.audio import audio_encode_codec
+from projectionist.engine.late_sound import sound_is_late
 from projectionist.engine.planner import canonical_codec
 from projectionist.engine.profiles import DeviceProfile, transcode_profile_for_quality
 from projectionist.engine.quality import DEFAULT_CONVERT_QUALITY, ORIGINAL_QUALITY, quality_step_by_id
@@ -68,15 +70,18 @@ def delivered_audio(probe: Any, audio_id: Optional[str]) -> Any:
     return next((s for s in streams if str(s.index) == str(audio_id or "")), streams[0] if streams else None)
 
 
-def delivered_plan(plan: str, stream: Any, profile: Any) -> str:
-    """``plan``, or ``audio`` when it would copy a track this device can't play.
+def delivered_plan(plan: str, stream: Any, profile: Any, path: Any = None) -> str:
+    """``plan``, or ``audio`` when it would copy a track this device can't play,
+    or one in ``path`` that starts late: a copy would lose the wait.
 
     The run and the playlist that describes it both ask here, so they agree.
     """
     codec = canonical_codec(getattr(stream, "codec", "") or "")
     if plan not in {"direct", "remux", "try"} or not codec or profile is None:
         return plan
-    return plan if codec in {canonical_codec(name) for name in profile.audio} else "audio"
+    if codec not in {canonical_codec(name) for name in profile.audio}:
+        return "audio"
+    return "audio" if sound_is_late(path, stream.index) and audio_encode_codec(profile) else plan
 
 
 def _map_audio(argv: list[str], index: Optional[int]) -> list[str]:
@@ -128,6 +133,8 @@ class FileBackend(RunBackend):
         self.convert_quality = convert_quality
         self._anchor_probe = anchor_probe
         self._encode_starting = False
+        # Where a copied picture starts, from the place asked for. None when that is unknown.
+        self._lead_s: Optional[float] = 0.0
 
     @property
     def source(self) -> Path:
@@ -152,6 +159,7 @@ class FileBackend(RunBackend):
     # --- RunBackend hooks ----------------------------------------------------
     def _anchor_ms(self, at_ms: int) -> int:
         target = max(0, int(at_ms))
+        self._lead_s = 0.0
         if target <= 0 or self.plan == "transcode":
             # A transcode seeks accurately: it starts where it was asked to.
             return target
@@ -164,8 +172,10 @@ class FileBackend(RunBackend):
 
         anchor_s = probe(self.source, target / 1000.0)
         if anchor_s is None:
+            self._lead_s = None
             return target
         # A copy starts on the keyframe at or before the target, never after it.
+        self._lead_s = min(0.0, anchor_s - target / 1000.0)
         return max(0, min(target, int(round(anchor_s * 1000))))
 
     def _audio_index(self) -> Optional[int]:
@@ -184,13 +194,13 @@ class FileBackend(RunBackend):
 
     def _argv(self, at_ms: int) -> list[str]:
         offset_s = max(0, int(at_ms)) / 1000.0
-        plan = delivered_plan(self.plan, self._audio_stream(), self.profile)
+        sound = self._audio_stream()
+        plan = delivered_plan(self.plan, sound, self.profile, self.source)
         if plan in {"direct", "remux", "try"}:
             from projectionist.engine.remux import remux_command
 
             return _map_audio(remux_command(self.ffmpeg, self.source, offset_s=offset_s), self._audio_index())
         if plan == "audio":
-            from projectionist.engine.audio import audio_encode_codec
             from projectionist.engine.copied_hls import copied_hls_command
 
             codec = self.audio_codec or audio_encode_codec(self.profile)
@@ -206,6 +216,7 @@ class FileBackend(RunBackend):
                 video_codec=canonical_codec(getattr(stream, "codec", "") or "h264") or "h264",
                 offset_s=offset_s,
                 audio_index=self._audio_index(),
+                silence_from_s=self._lead_s if sound_is_late(self.source, getattr(sound, "index", None)) else None,
             )
         return self._transcode_argv(offset_s)
 
