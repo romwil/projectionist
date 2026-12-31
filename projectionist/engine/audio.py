@@ -8,12 +8,14 @@ until it exits. A Play probe does not take that slot.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, replace
 from pathlib import Path
 import subprocess
-from typing import Callable, Optional, Sequence
+from typing import Any, Callable, Optional, Sequence
 
 from projectionist.engine.captions import CaptionRendition
+from projectionist.engine.late_sound import first_audio_index, silence_until_sound, sound_is_late
 from projectionist.engine.planner import canonical_codec
 from projectionist.engine.probe import ProbeResult
 from projectionist.engine.profiles import DeviceProfile
@@ -195,6 +197,40 @@ def build_audio_renditions(
     return renditions
 
 
+def convert_late_tracks(
+    renditions: Sequence[AudioRendition],
+    path: Any,
+    profile: DeviceProfile,
+) -> list[AudioRendition]:
+    """The same tracks, with those whose sound starts late marked for converting."""
+    codec = audio_encode_codec(profile)
+    wanted = [item for item in renditions if codec and not item.needs_transcode]
+    if not path or not wanted:
+        return list(renditions)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        late = dict(zip((r.track_id for r in wanted), pool.map(lambda r: sound_is_late(path, r.index), wanted)))
+    limit = int(getattr(profile, "max_channels", 0) or 0)
+    return [
+        replace(
+            item,
+            needs_transcode=True,
+            output_codec=codec,
+            output_channels=(
+                aac_channel_count(item.channels, max_channels=limit) if codec == "aac" else item.channels
+            ),
+        )
+        if late.get(item.track_id)
+        else item
+        for item in renditions
+    ]
+
+
+def _silence_from(offset_s: float, video_start_s: Optional[float]) -> float:
+    """Where the picture starts, seen from the place ffmpeg was asked to start at."""
+    asked = max(0.0, float(offset_s or 0.0))
+    return min(0.0, (asked if video_start_s is None else float(video_start_s)) - asked)
+
+
 def pick_initial_audio_rendition(renditions: Sequence[AudioRendition]) -> Optional[AudioRendition]:
     """Initial audio track: default if playable, else first playable, else default/first."""
     if not renditions:
@@ -272,10 +308,13 @@ def audio_transcode_command(
     output: str = "hls",
     offset_s: float = 0.0,
     piece_us: int = 0,
+    silence_from_s: Optional[float] = None,
 ) -> list[str]:
     """Copy video, encode audio, package fMP4 HLS. Never a video encoder.
 
     ``piece_us`` also ends a ``frag`` piece after that long, not only at a keyframe.
+
+    ``silence_from_s`` is for sound that starts late: see ``late_sound``.
 
     ``event`` publishes the media playlist as each segment is written.
     ``vod`` waits until ffmpeg exits, so a feature-length encode has
@@ -307,6 +346,8 @@ def audio_transcode_command(
     ]
     if audio_codec == "aac":
         command.extend(_aac_layout_flags(channels, max_channels=max_channels))
+    if silence_from_s is not None:
+        command.extend(silence_until_sound(silence_from_s))
     if output == "frag":
         # One fragmented MP4 on stdout. The packer cuts a new HLS segment only
         # where the picture is an IDR, then writes the playlist beside it.
@@ -397,6 +438,9 @@ def start_audio_transcode(
         from projectionist.library.episode_investigate.capabilities import resolve_ffmpeg
 
         binary = resolve_ffmpeg()
+    silence_from_s = (
+        _silence_from(offset_s, caption_offset_s) if sound_is_late(source, first_audio_index(probe)) else None
+    )
     argv = audio_transcode_command(
         binary or "ffmpeg",
         source,
@@ -404,6 +448,7 @@ def start_audio_transcode(
         channels=source_channels,
         max_channels=max_channels,
         offset_s=offset_s,
+        silence_from_s=silence_from_s,
     )
     if runner is not None:
         from projectionist.engine.media_slot import run_media_tool
@@ -431,6 +476,7 @@ def start_audio_transcode(
             max_channels=max_channels,
             video_codec=video_codec,
             offset_s=offset_s,
+            silence_from_s=silence_from_s,
         ),
         cwd=str(av),
         still_wanted=still_wanted or (lambda: True),
@@ -446,6 +492,7 @@ def audio_rendition_command(
     max_channels: int = 0,
     offset_s: float = 0.0,
     accurate_seek: bool = False,
+    silence_from_s: Optional[float] = None,
 ) -> list[str]:
     """Package one audio stream into audio-only fMP4 HLS (copy or on-demand encode).
 
@@ -477,7 +524,7 @@ def audio_rendition_command(
         f"0:a:{int(rendition.audio_ordinal)}",
         "-vn",
     ]
-    must_encode = rendition.needs_transcode or (has_offset and accurate_seek)
+    must_encode = rendition.needs_transcode or (has_offset and accurate_seek) or silence_from_s is not None
     if must_encode:
         codec = rendition.output_codec or "aac"
         if codec not in _ENCODERS:
@@ -485,6 +532,8 @@ def audio_rendition_command(
         command.extend(["-c:a", *_ENCODERS[codec]])
         if codec == "aac":
             command.extend(_aac_layout_flags(rendition.channels, max_channels=max_channels))
+        if silence_from_s is not None:
+            command.extend(silence_until_sound(silence_from_s))
     else:
         command.extend(["-c:a", "copy"])
     command.extend(
@@ -519,6 +568,7 @@ def start_audio_rendition(
     max_channels: int = 0,
     offset_s: float = 0.0,
     accurate_seek: bool = False,
+    video_start_s: Optional[float] = None,
 ) -> Optional[subprocess.Popen]:
     """Start one audio-only HLS rendition on demand under ``directory/audio/{track_id}``."""
     out_dir = directory / "audio" / rendition.track_id
@@ -535,6 +585,11 @@ def start_audio_rendition(
         max_channels=max_channels,
         offset_s=offset_s,
         accurate_seek=accurate_seek,
+        silence_from_s=(
+            _silence_from(offset_s, offset_s if accurate_seek else video_start_s)
+            if sound_is_late(source, rendition.index)
+            else None
+        ),
     )
     if runner is not None:
         if rendition.needs_transcode:

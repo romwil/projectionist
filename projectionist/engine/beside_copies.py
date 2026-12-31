@@ -34,6 +34,7 @@ from typing import Any, Callable, Iterable, Optional
 
 from projectionist.engine.caption_on_demand import SubtitlesOnTheWay
 from projectionist.engine.planner import canonical_codec
+from projectionist.engine.late_sound import silence_until_sound, sound_is_late
 from projectionist.engine.prepared_file import MOVFLAGS, PreparedIndex, cuts_are_known, pack_command
 from projectionist.engine.probe import MediaStream, ProbeResult
 from projectionist.engine.remux import SEGMENT_SECONDS
@@ -199,6 +200,8 @@ def ffmpeg_args(
         else:
             argv += [f"-c:a:{number}", "aac", f"-ac:a:{number}", str(max(1, int(channels or 2)))]
             argv += [f"-b:a:{number}", "192k"]
+            # Sound that starts long after the picture would lose its wait.
+            argv += [f"-filter:a:{number}", silence_until_sound()[1]]
     # Chapters and timecodes would each become a track of their own.
     argv += ["-sn", "-dn", "-map_chapters", "-1", "-write_tmcd", "0", "-f", "mp4", "-movflags", MOVFLAGS]
     if encode or cuts_are_known(video.codec):
@@ -294,10 +297,12 @@ def make_copy(
     first = _pick_audio(probe)
     tracks: list[tuple[MediaStream, str, int]] = []
     if first is not None:
-        tracks.append((first, *audio_plan(first, "audio" if encode else plan)))
+        late = sound_is_late(source, first.index)  # a copied track would lose its wait
+        tracks.append((first, *audio_plan(first, "audio" if encode or late else plan)))
     for stream in _other_languages(probe, first, languages):
         # Every client plays AAC stereo, whichever one asks for this language.
         same = str(stream.codec or "").lower() == "aac" and int(stream.channels or 2) <= 2
+        same = same and not sound_is_late(source, stream.index)
         tracks.append((stream, *audio_plan(stream, "remux" if same else "audio")))
     index = index_path(data_dir, key)
     index_part = index.with_suffix(".idx.part")

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **Films whose sound starts after the picture stay in step.** The wait before the first sound was lost, so the whole film played with its sound early, or the browser refused it and it moved to Plex. The wait is now filled with silence. The picture is still copied.
+
 ## [1.60.0] — 2026-12-31
 
 A new Explore, title pages, You and Admin, and a way for younger members to ask first.

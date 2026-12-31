@@ -32,6 +32,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
+from projectionist.engine.late_sound import first_audio_index, sound_is_late
 from projectionist.engine.prepared_file import read_pieces
 from projectionist.library.cached_art import player_art
 from projectionist.playback.backends.base import content_type_for, safe_child
@@ -612,6 +613,9 @@ class NativePlayService:
             source = household_media_source(settings, db)
             asset = _ready_copy(rating_key) or describe_title(settings, db, self.data_dir, rating_key, source=source)
             self.waker.wake(asset.local_path)
+            if prepared_choice(asset) is None:
+                # Read where the sound starts now, so Play does not have to.
+                sound_is_late(asset.local_path, first_audio_index(asset.probe))
         except Exception:  # noqa: BLE001 - only a head start; the play does its own work
             logger.info("could not get a title ready", exc_info=True)
         finally:
@@ -1044,7 +1048,15 @@ class NativePlayService:
         if step is not None and step.kind != "plex":
             from projectionist.playback.backends.file import delivered_audio, delivered_plan
 
-            plan = delivered_plan(plan, audio_stream or delivered_audio(probe, None), context.profile)
+            playing = context.ready_copy if step.kind == "copy" and context.ready_copy is not None else context.asset
+            prepared = step.kind == "copy" and prepared_choice(context.ready_copy) is not None
+            plan = delivered_plan(
+                plan,
+                audio_stream or delivered_audio(probe, None),
+                context.profile,
+                # A prepared file has each track's real start in it already.
+                None if prepared else getattr(playing, "local_path", None),
+            )
         if plan == "audio":
             from projectionist.engine.audio import audio_encode_codec
 

@@ -98,6 +98,7 @@ def copied_hls_command(
     video_codec: str = "h264",
     offset_s: float = 0.0,
     audio_index: Optional[int] = None,
+    silence_from_s: Optional[float] = None,
 ) -> list[str]:
     """Argv spawn_heavy runs. ffmpeg itself is the child of this module.
 
@@ -117,6 +118,7 @@ def copied_hls_command(
         offset_s=offset_s,
         # A codec with no reader is cut at every piece, so its pieces stay whole stretches.
         piece_us=_PIECE_US if kind.strip().lower() in _CODEC_KINDS else 0,
+        silence_from_s=silence_from_s,
     )
     command.insert(1, "-nostats")
     if audio_index is not None:
