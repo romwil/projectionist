@@ -43,6 +43,8 @@ const OLD_REDIRECTS: Array<[string, RegExp]> = [
   ["/admin/overview", /\/admin\/home/],
   ["/admin/playback", /\/admin\/watching\/how-it-plays/],
   ["/admin/libraries", /\/admin\/library\/plex/],
+  ["/admin/dashboard", /\/admin\/library\/cleanup/],
+  ["/admin/issues", /\/admin\/library\/fix-ups/],
   ["/admin/sync", /\/admin\/library\/plex/],
   ["/admin/seerr", /\/admin\/library\/requests/],
   ["/admin/taxonomy", /\/admin\/library\/knowledge/],

@@ -1,4 +1,4 @@
-import type {JsonObject, JsParam} from "../api/types";
+import type { JsonObject, JsParam } from "../api/types";
 /** Derive the at-a-glance owner health hero tiles from existing aggregations.
  *
  * Pure logic so it can be unit-tested without rendering. Each tile links into the
@@ -47,7 +47,12 @@ function kinshipFromCoverage(coverage: JsParam) {
   return { openedCount, opened, explainable, usesOpened, kinshipPct };
 }
 
-export function buildLibraryHealthStory({ health, coverage, openIssues, purgeCount }: JsParam = {}) {
+export function buildLibraryHealthStory({
+  health,
+  coverage,
+  openIssues,
+  purgeCount,
+}: JsParam = {}) {
   const h = health || {};
   const { usesOpened, kinshipPct } = kinshipFromCoverage(coverage);
   const issues = typeof openIssues === "number" ? openIssues : null;
@@ -154,7 +159,7 @@ export function buildHealthHeroTiles({ health, coverage, openIssues, purgeCount 
       label: "Open issues",
       value: issues == null ? "—" : String(issues),
       detail: issues ? "Needs review" : "All clear",
-      to: "/admin/health?tab=issues",
+      to: "/admin/library/fix-ups",
       tone: issues ? "warn" : "good",
     },
     {
@@ -162,7 +167,7 @@ export function buildHealthHeroTiles({ health, coverage, openIssues, purgeCount 
       label: "Purge pressure",
       value: purge == null ? "—" : String(purge),
       detail: purge ? "Candidates in buffer" : "Buffer clear",
-      to: "/admin/health?tab=sync#storage-intelligence",
+      to: "/admin/library/cleanup#storage-intelligence",
       tone: purge ? "warn" : "good",
     },
     {

@@ -84,7 +84,6 @@ test.describe("Admin maintenance dashboard", () => {
     await expect(page.getByTestId("persona-preset-grid")).toBeVisible();
 
     await page.goto("/admin/libraries");
-    await expect(page.getByTestId("libraries-hub-subnav")).toBeVisible();
     await expect(page.getByTestId("plex-library-mapping")).toBeVisible();
 
     await page.goto("/admin/advanced");
@@ -93,8 +92,8 @@ test.describe("Admin maintenance dashboard", () => {
   });
 
   test("Identify settings say a clip leaves the LAN and test does not rename", async ({ page }) => {
-    await page.goto("/admin/libraries");
-    await expect(page.getByRole("heading", { name: "Libraries", level: 1 })).toBeVisible();
+    await page.goto("/admin/library/fix-ups");
+    await expect(page.getByRole("heading", { name: "Fix-ups", level: 1 })).toBeVisible();
     const identify = page.getByRole("region", { name: "Identify" });
     await identify.scrollIntoViewIfNeeded();
     await expect(identify.getByRole("heading", { name: "Identify", exact: true })).toBeVisible();

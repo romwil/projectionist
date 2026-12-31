@@ -29,17 +29,12 @@ test.describe("Admin UX redesign Phase 1", () => {
     expect(attentionBox && healthBox && attentionBox.y <= healthBox.y).toBeTruthy();
   });
 
-  test("libraries hub shows sticky subnav and Sync panel", async ({ page }) => {
+  test("libraries Plex page shows mapping and Sync", async ({ page }) => {
     await page.goto("/admin/libraries");
-    await expect(page.getByRole("heading", { name: "Libraries", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Plex libraries & sync", level: 1 })).toBeVisible();
     await expect(page.getByTestId("libraries-hub")).toBeVisible();
-    await expect(page.getByTestId("libraries-hub-subnav")).toBeVisible();
-    await expect(page.getByTestId("libraries-hub-tab-sync")).toBeVisible();
-    await expect(page.getByTestId("libraries-hub-tab-repair")).toBeVisible();
     await expect(page.getByTestId("library-sync-card")).toBeVisible();
     await expect(page.getByTestId("library-sync-button")).toBeVisible();
-
-    await page.getByTestId("libraries-hub-tab-plex").click();
     await expect(page.getByTestId("plex-library-mapping")).toBeVisible();
   });
 

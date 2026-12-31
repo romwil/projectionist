@@ -23,7 +23,6 @@ const FIELD_HELP = {
 };
 
 const DISK_PATH_FIELDS = ["movies_root", "tv_root", "radarr_root_folder", "sonarr_root_folder"];
-const SYNC_FIELDS = ["library_sync_interval_hours", "tv_page_size", "library_enrich_workers"];
 
 function fieldLabel(key: string) {
   return (FIELD_LABELS as Record<string, string>)[key] || key.replace(/_/g, " ");
@@ -197,7 +196,9 @@ export default function AdvancedSettings({
     }
   }
 
-  const llmSummary = [settings?.llm_provider, settings?.llm_model].filter(Boolean).join(" · ") || "Configured under Connections";
+  const llmSummary =
+    [settings?.llm_provider, settings?.llm_model].filter(Boolean).join(" · ") ||
+    "Configured under Connections";
 
   return (
     <div className="advanced-settings" data-testid="advanced-settings">
@@ -303,7 +304,11 @@ export default function AdvancedSettings({
                 <input
                   type="text"
                   data-testid={
-                    key === "movies_root" ? "movie-library-path" : key === "tv_root" ? "tv-library-path" : undefined
+                    key === "movies_root"
+                      ? "movie-library-path"
+                      : key === "tv_root"
+                        ? "tv-library-path"
+                        : undefined
                   }
                   value={settings[key] ?? ""}
                   onChange={(event) =>
@@ -315,59 +320,6 @@ export default function AdvancedSettings({
                 ) : null}
               </label>
             ))}
-          </div>
-        </section>
-
-        <section className="config-panel">
-          <header className="config-panel-header">
-            <h2>Sync schedule &amp; performance</h2>
-            <p className="config-panel-lead">
-              Control automatic library refresh timing and how hard sync runs on your host.
-            </p>
-          </header>
-          <div className="config-grid config-grid-2col">
-            {SYNC_FIELDS.map((key) => (
-              <label key={key} className="config-form-field">
-                <span>{fieldLabel(key)}</span>
-                <input
-                  type="text"
-                  value={settings[key] ?? ""}
-                  onChange={(event) =>
-                    updateSettings({ [key]: parseNumericSetting(key, event.target.value) })
-                  }
-                />
-                {(FIELD_HELP as Record<string, string>)[key] ? (
-                  <span className="field-help">{(FIELD_HELP as Record<string, string>)[key]}</span>
-                ) : null}
-              </label>
-            ))}
-            <label className="config-form-field">
-              <span>{fieldLabel("library_sync_hour")}</span>
-              <select
-                data-testid="library-sync-hour"
-                value={
-                  settings.library_sync_hour === null || settings.library_sync_hour === undefined
-                    ? ""
-                    : String(settings.library_sync_hour)
-                }
-                onChange={(event) => {
-                  const raw = event.target.value;
-                  updateSettings({
-                    library_sync_hour: raw === "" ? null : Number(raw),
-                  });
-                }}
-              >
-                <option value="">Any time (interval only)</option>
-                {Array.from({ length: 24 }, (_, hour) => (
-                  <option key={hour} value={hour}>
-                    {String(hour).padStart(2, "0")}:00 (local)
-                  </option>
-                ))}
-              </select>
-              <span className="field-help">
-                Uses the container clock. Set <code>TZ</code> on Unraid if the hour looks wrong.
-              </span>
-            </label>
           </div>
           <footer className="config-panel-footer">
             <button
@@ -376,11 +328,15 @@ export default function AdvancedSettings({
               data-testid="advanced-paths-sync-save"
               onClick={onSavePathsAndSync}
             >
-              Save paths &amp; sync
+              Save paths
             </button>
             <InlineAlert type={saveAlert?.type} message={saveAlert?.message} />
           </footer>
         </section>
+        <p className="wizard-note">
+          Sync schedule and performance live on{" "}
+          <Link to="/admin/library/plex">Library → Plex libraries & sync</Link>.
+        </p>
       </div>
 
       <section className="config-panel" data-testid="advanced-mcp">

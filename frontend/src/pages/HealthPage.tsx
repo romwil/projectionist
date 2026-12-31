@@ -19,9 +19,7 @@ import {
   type HealthSummary,
 } from "../lib/healthSummary";
 import { HEALTH_TABS, resolveHealthTab } from "../lib/healthTabs.js";
-import DashboardPage from "./DashboardPage";
 import LlmUsagePage from "./LlmUsagePage";
-import MediaIssuesPanel from "./MediaIssuesPanel";
 import SecurityAuditPanel from "./SecurityAuditPanel";
 
 const SUMMARY_REFRESH_MS = 30_000;
@@ -94,9 +92,13 @@ function HealthSummaryCards() {
         </div>
         <div className="health-card" data-testid="health-card-backup">
           <div className="health-card-label">Last backup</div>
-          <div className="health-card-value">{backup ? formatBackupWhen(backup.latest_at) : "None yet"}</div>
+          <div className="health-card-value">
+            {backup ? formatBackupWhen(backup.latest_at) : "None yet"}
+          </div>
           <div className="health-card-sub">
-            {backup ? `${formatBytes(backup.size_bytes)} · ${backup.kept} kept` : "The nightly backup has not run"}
+            {backup
+              ? `${formatBytes(backup.size_bytes)} · ${backup.kept} kept`
+              : "The nightly backup has not run"}
           </div>
         </div>
       </div>
@@ -152,8 +154,8 @@ function HealthSummaryCards() {
               const label = problemLevelLabel(line.level);
               return (
                 <div key={`${line.at}-${index}`} className="health-log-line">
-                  {formatProblemTime(line.at)}{" "}
-                  {label === "ERROR" ? <b>Error</b> : <em>Warning</em>} {line.message}
+                  {formatProblemTime(line.at)} {label === "ERROR" ? <b>Error</b> : <em>Warning</em>}{" "}
+                  {line.message}
                 </div>
               );
             })}
@@ -221,9 +223,19 @@ export default function HealthPage() {
       </div>
 
       <div className="health-tab-panel" data-testid={`health-panel-${tab}`}>
-        {tab === "sync" ? <DashboardPage embedded /> : null}
+        {tab === "sync" ? (
+          <p className="wizard-note" data-testid="health-library-moved">
+            Library charts live on{" "}
+            <Link to="/admin/library/knowledge">Library → Collections & knowledge</Link>. Purge
+            candidates live on <Link to="/admin/library/cleanup">Library → Clean-up</Link>.
+          </p>
+        ) : null}
         {tab === "usage" ? <LlmUsagePage embedded /> : null}
-        {tab === "issues" ? <MediaIssuesPanel /> : null}
+        {tab === "issues" ? (
+          <p className="wizard-note" data-testid="health-issues-moved">
+            Media reports live on <Link to="/admin/library/fix-ups">Library → Fix-ups</Link>.
+          </p>
+        ) : null}
         {tab === "security" ? <SecurityAuditPanel /> : null}
       </div>
     </div>

@@ -55,7 +55,7 @@ test.describe("Admin → Libraries → Arrivals card", () => {
       await route.continue();
     });
 
-    await page.goto("/admin/libraries");
+    await page.goto("/admin/library/arrivals");
     const card = page.getByTestId("arrivals-card");
     await expect(card).toBeVisible();
     await expect(page.getByTestId("arrivals-source-plex-poll")).toContainText("Plex · polling");
@@ -184,7 +184,7 @@ test.describe("Admin → Libraries → Arrivals card", () => {
       await route.continue();
     });
 
-    await page.goto("/admin/libraries");
+    await page.goto("/admin/library/arrivals");
     const setupPanel = page.getByTestId("arrivals-webhook-setup-panel");
     await expect(setupPanel).toBeVisible();
     await expect(page.getByTestId("arrivals-webhook-base-url")).toHaveValue(
@@ -247,7 +247,7 @@ test.describe("Admin → Libraries → Arrivals card", () => {
       }),
     );
 
-    await page.goto("/admin/libraries");
+    await page.goto("/admin/library/arrivals");
     const row = page.getByTestId("arrivals-source-plex-webhook");
     await expect(row).toContainText("Requires Plex Pass");
     await expect(row).toContainText(

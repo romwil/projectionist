@@ -37,7 +37,8 @@ export default function SeerrSection({
           <div className="lls-row-copy">
             <p className="lls-row-title">Enable Seerr requests</p>
             <p className="lls-row-desc">
-              Route household requests through Overseerr or Jellyseerr instead of direct Radarr/Sonarr.
+              Route household requests through Overseerr or Jellyseerr instead of direct
+              Radarr/Sonarr.
             </p>
           </div>
           <div className="lls-row-actions">
@@ -153,51 +154,6 @@ export default function SeerrSection({
               hideLabel
               testId="seerr-require-linked-user"
             />
-          </div>
-        </div>
-
-        <div className="lls-row">
-          <div className="lls-row-copy">
-            <p className="lls-row-title">Who can request</p>
-            <p className="lls-row-desc">Members below this see &ldquo;ask the owner&rdquo;.</p>
-          </div>
-          <div className="lls-row-actions">
-            <div className="lls-ptabs" aria-disabled="true">
-              <span className="lls-ptab">Owner</span>
-              <span className="lls-ptab is-on">Adults</span>
-              <span className="lls-ptab">Everyone</span>
-            </div>
-            <span className="lls-coming-soon">Coming soon</span>
-          </div>
-        </div>
-
-        <div className="lls-row">
-          <div className="lls-row-copy">
-            <p className="lls-row-title">Approve automatically</p>
-            <p className="lls-row-desc">Send straight to Sonarr or Radarr without holding.</p>
-          </div>
-          <div className="lls-row-actions">
-            <span className="lls-coming-soon">Coming soon</span>
-          </div>
-        </div>
-
-        <div className="lls-row">
-          <div className="lls-row-copy">
-            <p className="lls-row-title">Youth requests</p>
-            <p className="lls-row-desc">Always hold for an adult to approve.</p>
-          </div>
-          <div className="lls-row-actions">
-            <span className="lls-coming-soon">Coming soon</span>
-          </div>
-        </div>
-
-        <div className="lls-row">
-          <div className="lls-row-copy">
-            <p className="lls-row-title">Monthly limit per member</p>
-            <p className="lls-row-desc">Cap requests per household account each month.</p>
-          </div>
-          <div className="lls-row-actions">
-            <span className="lls-coming-soon">Coming soon</span>
           </div>
         </div>
       </div>

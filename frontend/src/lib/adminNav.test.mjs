@@ -18,10 +18,7 @@ describe("adminNav", () => {
       ["Home", "Watching", "Library", "Live & Lobby", "People", "Letters & alerts", "System"],
     );
     assert.equal(ADMIN_AREAS[0].to, "/admin/home");
-    assert.equal(
-      adminNavLinks().find((item) => item.id === "health")?.to,
-      "/admin/system/health",
-    );
+    assert.equal(adminNavLinks().find((item) => item.id === "health")?.to, "/admin/system/health");
     assert.equal(
       adminNavLinks().find((item) => item.id === "how-it-plays")?.to,
       "/admin/watching/how-it-plays",
@@ -71,13 +68,29 @@ describe("adminNav", () => {
       ["sign-in", "curators"],
     );
     const links = adminNavLinks({ multiUserEnabled: false });
-    assert.equal(links.some((item) => item.id === "members"), false);
-    assert.equal(links.some((item) => item.id === "how-it-plays"), true);
-    assert.equal(links.some((item) => item.id === "email"), false);
+    assert.equal(
+      links.some((item) => item.id === "members"),
+      false,
+    );
+    assert.equal(
+      links.some((item) => item.id === "how-it-plays"),
+      true,
+    );
+    assert.equal(
+      links.some((item) => item.id === "email"),
+      false,
+    );
   });
 
   it("keeps Requests on a solo install when Seerr is on", () => {
     const library = resolveAdminAreas({ multiUserEnabled: false, seerrEnabled: true }).find(
+      (area) => area.id === "library",
+    );
+    assert.ok(library.pages.some((page) => page.id === "requests"));
+  });
+
+  it("keeps Requests on a solo install even when Seerr is off", () => {
+    const library = resolveAdminAreas({ multiUserEnabled: false, seerrEnabled: false }).find(
       (area) => area.id === "library",
     );
     assert.ok(library.pages.some((page) => page.id === "requests"));

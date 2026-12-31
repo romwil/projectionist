@@ -38,7 +38,7 @@ test.describe("Admin Library knowledge, Logs, and Curators (board rebuild)", () 
     });
 
     await page.goto("/admin/taxonomy");
-    await expect(page.getByRole("heading", { name: "Library knowledge" })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole("heading", { name: "Collections & knowledge" })).toBeVisible({ timeout: 15000 });
     await expect(page.getByTestId("knowledge-moods-card")).toBeVisible();
     await expect(page.getByTestId("knowledge-waiting-card")).toBeVisible();
     await expect(page.getByTestId("knowledge-ops-trickplay-coverage")).toContainText("42 of 100 titles");

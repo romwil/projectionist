@@ -49,7 +49,7 @@ export const ADMIN_AREAS: AdminArea[] = [
       { id: "plex", to: "/admin/library/plex", label: "Plex libraries & sync" },
       { id: "arrivals", to: "/admin/library/arrivals", label: "Arrivals" },
       { id: "fix-ups", to: "/admin/library/fix-ups", label: "Fix-ups" },
-      { id: "requests", to: "/admin/library/requests", label: "Requests", seerrOnly: true },
+      { id: "requests", to: "/admin/library/requests", label: "Requests" },
       { id: "knowledge", to: "/admin/library/knowledge", label: "Collections & knowledge" },
       { id: "cleanup", to: "/admin/library/cleanup", label: "Clean-up" },
     ],
@@ -74,7 +74,12 @@ export const ADMIN_AREAS: AdminArea[] = [
     to: "/admin/people/members",
     pages: [
       { id: "members", to: "/admin/people/members", label: "Members", multiUserOnly: true },
-      { id: "invites", to: "/admin/people/invites", label: "Invites & requests", multiUserOnly: true },
+      {
+        id: "invites",
+        to: "/admin/people/invites",
+        label: "Invites & requests",
+        multiUserOnly: true,
+      },
       { id: "sign-in", to: "/admin/people/sign-in", label: "Sign-in" },
       { id: "youth", to: "/admin/people/youth", label: "Youth", multiUserOnly: true },
       { id: "curators", to: "/admin/people/curators", label: "Curators" },
@@ -87,7 +92,12 @@ export const ADMIN_AREAS: AdminArea[] = [
     to: "/admin/letters/email",
     pages: [
       { id: "email", to: "/admin/letters/email", label: "Email & push", multiUserOnly: true },
-      { id: "owner-alerts", to: "/admin/letters/owner-alerts", label: "Owner alerts", multiUserOnly: true },
+      {
+        id: "owner-alerts",
+        to: "/admin/letters/owner-alerts",
+        label: "Owner alerts",
+        multiUserOnly: true,
+      },
       { id: "letters", to: "/admin/letters/letters", label: "Letters", multiUserOnly: true },
       { id: "year-in-review", to: "/admin/letters/year-in-review", label: "Year in review" },
     ],
@@ -137,9 +147,9 @@ export const ADMIN_LEGACY_REDIRECTS: Record<string, string> = {
   "/admin/newsletters": "/admin/letters/letters",
   "/admin/connections": "/admin/system/connections",
   "/admin/health": "/admin/system/health",
-  "/admin/dashboard": "/admin/system/health?tab=sync",
+  "/admin/dashboard": "/admin/library/cleanup",
   "/admin/usage": "/admin/system/health?tab=usage",
-  "/admin/issues": "/admin/system/health?tab=issues",
+  "/admin/issues": "/admin/library/fix-ups",
   "/admin/tasks": "/admin/system/tasks",
   "/admin/scheduled-tasks": "/admin/system/tasks",
   "/admin/logs": "/admin/system/logs",
@@ -148,7 +158,12 @@ export const ADMIN_LEGACY_REDIRECTS: Record<string, string> = {
 
 /** Flattened rail used by existing drawer helpers. Headings are the seven areas. */
 export const ADMIN_NAV = ADMIN_AREAS.flatMap((area) => [
-  { kind: "heading" as const, id: `heading-${area.id}`, label: area.label, subtitle: area.subtitle },
+  {
+    kind: "heading" as const,
+    id: `heading-${area.id}`,
+    label: area.label,
+    subtitle: area.subtitle,
+  },
   ...area.pages.map((page) => ({
     to: page.to,
     id: page.id,
@@ -247,7 +262,12 @@ export function isAdminPath(pathname: JsParam) {
 }
 
 function pathOnly(pathname: string) {
-  return String(pathname || "").split("?")[0].split("#")[0].replace(/\/+$/, "") || "/";
+  return (
+    String(pathname || "")
+      .split("?")[0]
+      .split("#")[0]
+      .replace(/\/+$/, "") || "/"
+  );
 }
 
 /** Area and sub-page for a current Admin URL, including studio under Channels. */
