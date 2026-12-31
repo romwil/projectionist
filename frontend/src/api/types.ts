@@ -296,6 +296,12 @@ export type NotificationPrefsResponse = {
   channels: {
     email_configured: boolean;
     push_configured: boolean;
+    web_push?: boolean;
+  };
+  push?: {
+    public_key: string;
+    missed: boolean;
+    subscribed: boolean;
   };
 };
 

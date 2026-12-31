@@ -748,6 +748,18 @@ class AppriseSettings:
     tag: str = ""
     # Sign-in and other security notices go by email only unless the owner turns this on.
     security_notices: bool = False
+    # email / push / both. Empty means derive from security_notices.
+    security_notices_channel: str = ""
+
+    def __post_init__(self) -> None:
+        channel = str(self.security_notices_channel or "").strip().lower()
+        if channel not in {"email", "push", "both"}:
+            channel = "both" if self.security_notices else "email"
+        elif not self.security_notices:
+            # The older boolean is still how Owner alerts turns notices off.
+            channel = "email"
+        self.security_notices_channel = channel
+        self.security_notices = channel in {"push", "both"}
 
 
 @dataclass

@@ -18,6 +18,7 @@
 - **Admin is seven areas**, each with its own pages: Home, Watching, Library, Live & Lobby, People, Letters & alerts, and System. Old Admin addresses still open.
 - **Play and Live each have their own pre-roll switch**, with a folder status the owner can see.
 - **Every film start from the beginning asks for a pre-roll**, and every outcome is logged per device.
+- **A browser can get a short notice** that someone needs your OK, that something you asked for is here, or that there was a new sign-in. The notice never names a title.
 
 ### Changed
 
@@ -28,6 +29,7 @@
 
 ### Added
 
+- **Web Push and one approvals object:** a browser can get a content-free notice ("Someone needs your OK", "Something you asked for is here", "New sign-in on your account"). The Push column already on Notifications now drives that notice as well as Apprise. The first missed push asks "Get these on this device?" Owners choose Email, Push, or Both for security notices. Session join requests use the shared approvals table. Apple push stays off until the relay exists.
 - **Home:** four stats (playing now, hours this week with the most-watched title and 14-day bars, library, Live), Needs you grouped by cause with Open, Dismiss, and Decline all, and one health strip (server, playback, Live, arrivals, backups). Pulse, the weekly check-up, and the setup checklist live on System → Health. Saved-key status lives on System → Connections. `POST /api/admin/attention/{key}/dismiss` keeps a dismiss until the row gets worse. `GET /api/admin/watch-hours` reads the watch ledger.
 - **Letters & alerts:** Email & push (SMTP or Resend, household push, tests), Owner alerts (what goes out; security notices say what happens today), Letters (house letter on/off, email or inbox only, Preview this week’s; weekly newsletter; previews; weekly digest and For you rails), Year in review. Mail and Newsletters addresses still open. Saving Email & push no longer turns security notices off. The letters delivery log stays hidden until the server can list recent sends.
 - **Live & Lobby:** `/admin/live/channels`, `/antenna`, `/filler`, `/weather`, `/lobby`, and `/holidays`. Each page opens with a status strip. Weather narration, music, webcams, and headlines live on Weather Channel. The music folder is a real field, with the server’s own note and “Plays in random order”. Antenna shows when the guide last refreshed and when it runs next. Youth can hide unrated antenna programmes from People → Youth. Extra home-network ranges and allowing a tuner on a public address live on System → Network. Filler folders, the ready check, captions, and **Before films on Live** live on Filler & station IDs. Old `/admin/live-channels`, `/admin/lobby`, `/admin/holidays`, and `?tab=antenna` still open.

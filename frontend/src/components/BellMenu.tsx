@@ -8,6 +8,7 @@ import {
   approveAccessRequest,
   denyAccessRequest,
   listJobs,
+  getNotificationPrefs,
   listNotifications,
   listRooms,
   listScheduledTasks,
@@ -43,6 +44,7 @@ import { isSyncChimeMuted, setSyncChimeMuted } from "../lib/syncChime";
 import { ROUTES } from "../lib/backNav.js";
 import { setBrandBusySource } from "../lib/brandMotion";
 import { useSetupReminder } from "../hooks/useSetupReminder";
+import { dismissPushPrompt, pushDismissed, subscribeThisBrowser } from "../lib/webPush";
 
 const POLL_MS = 5000;
 const INBOX_ROUTE = ROUTES.inbox;
@@ -124,6 +126,9 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
     isOwner,
   });
   const { items: householdMessages, dismiss: dismissHousehold } = useHouseholdMessages();
+  const [pushPrompt, setPushPrompt] = useState(false);
+  const [pushKey, setPushKey] = useState("");
+  const [pushBusy, setPushBusy] = useState(false);
 
   useEffect(() => setUnread(unreadCount), [unreadCount]);
 
@@ -189,6 +194,14 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
     void loadActivity();
     void loadRooms();
     void refreshHouseholdMessages();
+    void getNotificationPrefs()
+      .then((prefs) => {
+        const missed = Boolean(prefs?.push?.missed);
+        const subscribed = Boolean(prefs?.push?.subscribed);
+        setPushKey(String(prefs?.push?.public_key || ""));
+        setPushPrompt(missed && !subscribed && !pushDismissed());
+      })
+      .catch(() => setPushPrompt(false));
     const timer = window.setInterval(() => {
       if (document.visibilityState !== "visible") return;
       if (tab === "activity") void loadActivity();
@@ -352,6 +365,39 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
             <div className="bell-body">
               {error ? (
                 <PartError cause={error} isOwner={isOwner} onRetry={() => void loadInbox()} testId="bell-error" />
+              ) : null}
+              {tab === "for-you" && pushPrompt ? (
+                <div className="web-push-prompt" data-testid="bell-push-prompt">
+                  <p>Get these on this device?</p>
+                  <div className="web-push-prompt-actions">
+                    <button
+                      type="button"
+                      className="is-primary"
+                      data-testid="bell-push-turn-on"
+                      disabled={pushBusy}
+                      onClick={() => {
+                        setPushBusy(true);
+                        void subscribeThisBrowser(pushKey)
+                          .then((ok) => {
+                            if (ok) setPushPrompt(false);
+                          })
+                          .finally(() => setPushBusy(false));
+                      }}
+                    >
+                      Turn on
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="bell-push-not-now"
+                      onClick={() => {
+                        dismissPushPrompt();
+                        setPushPrompt(false);
+                      }}
+                    >
+                      Not now
+                    </button>
+                  </div>
+                </div>
               ) : null}
               {activeRooms.length ? (
                 <ul className="bell-list" data-testid="bell-active-rooms">

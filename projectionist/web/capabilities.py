@@ -40,8 +40,8 @@ def client_capabilities(settings: Any = None) -> dict[str, int]:
         "timeline_dialogue": 1,  # TML-002 dialogue from the subtitle cache
         "tracks": 0,  # TRK-003
         "native_sign_in": 1,  # NAT-002 device credential on every web sign-in path
-        "push": 0,  # NAT-006, accepted, not shipped
-        "approvals": 0,  # NAT-006, accepted, not shipped
+        "push": 0,  # Apple push waits on the relay (APL-074). Web Push is a browser channel.
+        "approvals": 1,  # one approvals object; session joins use it
         "cached_art": 1 if CACHED_ART_ENABLED else 0,
         # Signed-in features publish addresses.home and addresses.away.
         # Playlist URLs stay relative. The number is public; the addresses are not.

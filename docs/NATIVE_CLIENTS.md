@@ -85,8 +85,8 @@ Invite: `GET /api/invites/validate?token=…` stays public. The body is the invi
     "timeline_dialogue": 1,  // TML-002 cues from the subtitle cache
     "tracks": 0,             // TRK-003
     "native_sign_in": 1,     // NAT-002
-    "push": 0,               // NAT-006
-    "approvals": 0,          // NAT-006
+    "push": 0,               // Apple push waits on the relay; Web Push is a browser channel
+    "approvals": 1,          // one approvals object; session joins use it
     "cached_art": 1,         // same fact as features.cached_art
     "household_addresses": 1, // home and away on the signed-in payload
     "holiday_shelves": 1,    // EXP-020 theme, roles, and grounded notes
@@ -111,7 +111,7 @@ curl -s http://your-host:8788/api/features | python3 -m json.tool
 - `shared_sessions` is `1` when `/api/sessions/{id}/live` accepts commands from the starter and the screen, and events carry `server_time_ms`. A paused playhead does not advance. `session_object` is the record those commands update.
 - `session_object` is `1` when `POST /api/sessions` records an owner, a screen, a position, and a level. Other members cannot read it until they join.
 - `session_join` is `1` when a member can join a room with the screen's code, or ask the starter. A pending request does not include the title. Guests may send transport commands only after the starter allows the remote. They cannot change the level, the room's captions, or end the session. The join code is not on the session object.
-- `youth_join` is `1` when a Youth member must be approved before joining a looser session. Approve sets the room's ceiling and pauses a title above it. The approval is stored for the owner, including on the web. A push is not sent. `push` and `approvals` stay `0` until NAT-006.
+- `youth_join` is `1` when a Youth member must be approved before joining a looser session. Approve sets the room's ceiling and pauses a title above it. The approval is stored for the owner, including on the web. `approvals` is `1`. Apple `push` stays `0` until the relay exists. The web app can get a content-free Web Push.
 - `rooms` is `1` when `GET /api/rooms` lists named screens. The list does not include what is playing. See [shared sessions](SHARED_SESSIONS.md#rooms).
 - `household_addresses` is `1` when this server publishes `addresses.home` and `addresses.away` to a signed-in client. The strings are absent before sign-in. Home is the last origin seen from the home network; away is the owner’s public base URL, or empty. Engine playlist and segment URLs stay relative either way. See [shared sessions](SHARED_SESSIONS.md#home-and-away).
 - **Honest limit.** A `0` means this server knows the name and does not offer that contract yet. It is not a hint that the feature is about to appear.

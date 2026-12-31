@@ -1,7 +1,7 @@
 """Per-user notification inbox (generalized kinds).
 
 Kinds: recommendation, arrival, new-episode, access-request, digest, nudge,
-library-share, year-in-review, account, household-message.
+library-share, year-in-review, account, household-message, live-studio, approval.
 """
 
 from __future__ import annotations
@@ -29,6 +29,8 @@ NOTIFICATION_KINDS = frozenset(
         "household-message",
         # Live Studio: the Curator's restock and tune-up suggestions for owners (phase 3).
         "live-studio",
+        # Someone needs an OK (room join, later Youth asks and held requests).
+        "approval",
     }
 )
 

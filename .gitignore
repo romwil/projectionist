@@ -1,6 +1,8 @@
 .DS_Store
 .env
 config/settings.json
+config/web-push-vapid.json
+web-push-vapid.json
 config/mediacurator.db
 config/mediacurator.db-*
 config/curatorx.db
