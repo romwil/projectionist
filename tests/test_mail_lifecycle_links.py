@@ -165,8 +165,8 @@ class LifecycleMailTests(unittest.TestCase):
                 result = deliver_weekly_letter(db, _settings(domain="movies.example.com"), force=True)
         self.assertEqual(result["emailed"], 1)
         rendered = send.call_args.kwargs["rendered"]
-        self.assertIn("https://movies.example.com/admin/newsletters", rendered.text)
-        self.assertEqual(rendered.list_unsubscribe, "https://movies.example.com/admin/newsletters")
+        self.assertIn("https://movies.example.com/admin/letters/letters", rendered.text)
+        self.assertEqual(rendered.list_unsubscribe, "https://movies.example.com/admin/letters/letters")
 
 
 class InviteMailTests(unittest.TestCase):

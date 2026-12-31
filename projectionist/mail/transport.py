@@ -322,7 +322,7 @@ def send_mail(
     if not recipient or "@" not in recipient:
         raise MailSendError("A valid recipient email is required")
     if not mail_configured(mail):
-        raise MailSendError("Mail is not configured (enable SMTP or Resend in Admin → Mail)")
+        raise MailSendError("Mail is not configured (enable SMTP or Resend in Admin → Letters & alerts → Email & push)")
 
     if rendered is None:
         from projectionist.mail.kit.layouts import plain_message

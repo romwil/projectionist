@@ -11,11 +11,6 @@ test.describe("Admin Mail & alerts, Newsletters, and Advanced board kit", () => 
     await expect(page.getByTestId("admin-mail")).toBeVisible();
     await expect(page.getByTestId("mail-transport-panel")).toBeVisible();
     await expect(page.getByTestId("mail-apprise-panel")).toBeVisible();
-    await expect(page.getByTestId("mail-owner-alerts-card")).toBeVisible();
-    for (const kind of ["backup", "secrets", "people", "recovery"]) {
-      await expect(page.getByTestId(`owner-alert-${kind}`)).toBeVisible();
-    }
-    await expect(page.getByTestId("owner-alerts-no-channel")).toBeVisible();
 
     await page.getByTestId("mail-provider-select").selectOption("smtp");
     await expect(page.getByTestId("mail-smtp-host")).toBeVisible();
@@ -23,12 +18,19 @@ test.describe("Admin Mail & alerts, Newsletters, and Advanced board kit", () => 
     for (const testId of ["mail-enabled-toggle", "mail-smtp-tls-toggle", "apprise-enabled-toggle"]) {
       await expect(page.getByTestId(testId).locator(".settings-switch-label")).toHaveClass(/sr-only/);
     }
+
+    await page.goto("/admin/letters/owner-alerts");
+    await expect(page.getByTestId("mail-owner-alerts-card")).toBeVisible();
+    for (const kind of ["backup", "secrets", "people", "recovery"]) {
+      await expect(page.getByTestId(`owner-alert-${kind}`)).toBeVisible();
+    }
+    await expect(page.getByTestId("owner-alerts-no-channel")).toBeVisible();
   });
 
   test("Mail & alerts keeps a Needs attention switch turned off", async ({ page }) => {
     const isSave = (resp: Response) => resp.url().includes("/api/admin/owner-alerts") && resp.request().method() === "PUT";
     const people = () => page.getByTestId("owner-alert-people-toggle");
-    await page.goto("/admin/mail");
+    await page.goto("/admin/letters/owner-alerts");
     await expect(people().locator("input")).toBeChecked();
     const saved = page.waitForResponse(isSave);
     await people().locator(".settings-switch").click();
@@ -42,7 +44,7 @@ test.describe("Admin Mail & alerts, Newsletters, and Advanced board kit", () => 
 
   test("Mail & alerts puts a switch back when its save and the reload both fail", async ({ page }) => {
     const people = () => page.getByTestId("owner-alert-people-toggle");
-    await page.goto("/admin/mail");
+    await page.goto("/admin/letters/owner-alerts");
     await expect(people().locator("input")).toBeChecked();
     await page.route("**/api/admin/owner-alerts", (route) =>
       route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "Save failed" }) }),
@@ -57,11 +59,12 @@ test.describe("Admin Mail & alerts, Newsletters, and Advanced board kit", () => 
     await expect(page.getByTestId("admin-newsletters")).toBeVisible();
     await expect(page.getByTestId("newsletters-weekly-card")).toBeVisible();
     await expect(page.getByTestId("newsletters-house-card")).toBeVisible();
-    await expect(page.getByTestId("newsletters-yir-card")).toBeVisible();
-    await expect(page.getByTestId("newsletters-sent-card")).toBeVisible();
-    await expect(page.getByTestId("newsletters-open-yir")).toBeVisible();
     await expect(page.getByTestId("newsletters-letter-weekly").getByRole("switch")).toHaveCount(1);
     await expect(page.getByTestId("newsletters-letter-email").getByRole("switch")).toHaveCount(1);
+
+    await page.goto("/admin/letters/year-in-review");
+    await expect(page.getByTestId("newsletters-yir-card")).toBeVisible();
+    await expect(page.getByTestId("newsletters-open-yir")).toBeVisible();
   });
 
   test("Advanced renders board cards, careful danger dialogs, and fits mobile width", async ({ page }) => {

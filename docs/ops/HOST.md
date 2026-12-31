@@ -178,14 +178,14 @@ Trust a scrolled-to-bottom report plus screenshot. For authored Interactive UI Q
 
 ---
 
-## Ops UI (Newsletters vs Mail)
-
-As of **1.32.2+**:
+## Ops UI (Letters vs Email & push)
 
 | Surface | Route / nav | Job |
 |---------|-------------|-----|
-| **Newsletters** | **Admin → Ops → Newsletters** (`/admin/newsletters`) | Weekly newsletter push + Year in Review (YIR) admin generate / send-test |
-| **Mail** | **Admin → Mail** | SMTP / Resend / Apprise **transport** only |
+| **Letters** | **Admin → Letters & alerts → Letters** (`/admin/letters/letters`) | House letter, weekly newsletter, previews |
+| **Year in review** | **Admin → Letters & alerts → Year in review** (`/admin/letters/year-in-review`) | Generate a year-to-date reel |
+| **Email & push** | **Admin → Letters & alerts → Email & push** (`/admin/letters/email`) | SMTP / Resend / push **transport** only |
+| **Owner alerts** | **Admin → Letters & alerts → Owner alerts** (`/admin/letters/owner-alerts`) | What goes out to the owner |
 
 ### Historical footgun (why Newsletters exists)
 

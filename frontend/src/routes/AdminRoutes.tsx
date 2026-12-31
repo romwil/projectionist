@@ -6,6 +6,7 @@ import LiveStudioPage from "../pages/admin/liveStudio/LiveStudioPage";
 import HealthPage from "../pages/HealthPage";
 import YouthReviewPage from "../pages/YouthReviewPage";
 import MailSettingsPage from "../pages/MailSettingsPage";
+import LettersOwnerAlertsPage from "../pages/admin/LettersOwnerAlertsPage";
 import LobbyDisplayPage from "../pages/LobbyDisplayPage";
 import NewslettersPage from "../pages/NewslettersPage";
 import AccessRequestsPage from "../pages/AccessRequestsPage";
@@ -116,7 +117,7 @@ export default function AdminRoutes() {
         <Route path="people/messages" element={<AdminMessagesPage />} />
 
         <Route path="letters/email" element={<MailSettingsPage />} />
-        <Route path="letters/owner-alerts" element={<MailSettingsPage />} />
+        <Route path="letters/owner-alerts" element={<LettersOwnerAlertsPage />} />
         <Route path="letters/letters" element={<NewslettersPage />} />
         <Route path="letters/year-in-review" element={<AdminYearInReviewPage />} />
 

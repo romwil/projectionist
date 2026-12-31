@@ -242,7 +242,7 @@ def notice_email(
 
 
 def mail_test_email(settings: Any) -> RenderedEmail:
-    """The Admin → Mail test message."""
+    """The Email & push test message."""
     return notice_email(
         None,
         settings,
@@ -254,7 +254,7 @@ def mail_test_email(settings: Any) -> RenderedEmail:
         sentence="If you can read this, Projectionist can send email for your household.",
         button_label="Open Projectionist",
         button_url=front_door(settings, "/"),
-        why="You pressed Send test in Admin → Mail.",
+        why="You pressed Send test in Admin → Letters & alerts → Email & push.",
     )
 
 
@@ -560,7 +560,7 @@ def house_letter_email(
     letter: Mapping[str, Any],
     bucket: str,
     now: Optional[float] = None,
-    manage_label: str = "Admin → Ops → Newsletters",
+    manage_label: str = "Admin → Letters & alerts → Letters",
 ) -> RenderedEmail:
     """The owner's house letter (stats, most watched, storage, health)."""
     stats = dict(letter.get("stats") or {})
@@ -600,8 +600,8 @@ def house_letter_email(
     footer = kit_footer(
         settings,
         why=f"You turned on the weekly house letter. Change it in {manage_label}.",
-        settings_path="/admin/newsletters",
-        settings_label="Newsletter settings",
+        settings_path="/admin/letters/letters",
+        settings_label="Letter settings",
     )
     return layouts.house_letter(
         layouts.HouseLetterData(

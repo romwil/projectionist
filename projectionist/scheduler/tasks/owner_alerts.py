@@ -45,7 +45,7 @@ def register(scheduler: IdleScheduler) -> None:
             description=(
                 "Sends red Needs attention rows (backups, saved keys, people waiting, owner "
                 "sign-in) to owners by email and Apprise, at most once a day each. Choose which "
-                "in Admin → Mail & alerts. Nothing is sent while Projectionist is down."
+                "in Admin → Letters & alerts → Owner alerts. Nothing is sent while Projectionist is down."
             ),
         )
     )

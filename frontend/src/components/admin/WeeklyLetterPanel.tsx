@@ -96,7 +96,7 @@ export default function WeeklyLetterPanel({ testIdPrefix = "newsletters" }: Week
           "Uses the same outbound mail as the newsletters."
         ) : (
           <>
-            Email is off until <Link to="/admin/mail">Mail</Link> is configured. The letter still
+            Email is off until <Link to="/admin/letters/email">Email &amp; push</Link> is configured. The letter still
             arrives in your inbox.
           </>
         )}

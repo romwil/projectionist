@@ -1,0 +1,8 @@
+/* Letters & alerts: status first, hairlines, Coming soon rows gone. */
+
+.admin-year-in-review .mna-card,
+[data-testid="admin-newsletters"] .mna-card,
+[data-testid="admin-owner-alerts"] .mna-card,
+[data-testid="admin-mail"] .mna-card {
+  border-radius: var(--pj-r2, 6px);
+}

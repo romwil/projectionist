@@ -167,7 +167,7 @@ export default function AppriseDestinationsEditor({
           <p className="apprise-destinations-title">Your Apprise destinations (self-serve)</p>
           <p className="settings-field-hint">
             These are yours alone — no owner setup required. Household-wide destinations
-            {ownerConfigured ? " are also on" : " (if any)"} come from Admin → Mail.
+            {ownerConfigured ? " are also on" : " (if any)"} come from Admin → Letters & alerts → Email & push.
           </p>
         </div>
         <div className="apprise-destinations-actions">

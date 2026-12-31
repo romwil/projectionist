@@ -476,7 +476,7 @@ Identify is usually **show-level** (theme or score). It does **not** pick season
 
 **Admin → Overview** opens with one **Needs attention** list. It rolls up everything that wants you this week: people who asked to join (urgent once someone has waited two days), join links that expired or expire within a day, an owner password from the container that didn't apply, automatic backups that are off or more than three days old, an off-box copy that is on but older than 36 hours, a saved key the server can no longer read, a connection that was verified but whose key is now missing, scheduled tasks that failed or were quarantined, setup steps you haven't done or skipped, and an unfinished weekly check-up. Each row links to the page that fixes it. When the list is empty, it says so — there is no separate panel to check.
 
-**Red rows come to you.** The red rows (backups, saved keys, people who have waited days to join, the owner password from the container) are also sent to every owner by email and Apprise, each kind at most once a day while it stays red. Nothing goes to the inbox; the row is already on Overview. Turn a kind off under **Admin → Mail & alerts → Alerts to the owner**, which also shows when each was last sent. Nothing is sent until outbound email or Apprise is set up. **This only works while Projectionist runs:** if the server or the machine is down, nothing is sent. Noticing that is up to you, with a monitor of your choice (an uptime checker pointed at `/api/health`, for example).
+**Red rows come to you.** The red rows (backups, saved keys, people who have waited days to join, the owner password from the container) are also sent to every owner by email and Apprise, each kind at most once a day while it stays red. Nothing goes to the inbox; the row is already on Overview. Turn a kind off under **Admin → Letters & alerts → Owner alerts**, which also shows when each was last sent. Nothing is sent until outbound email or push is set up. **This only works while Projectionist runs:** if the server or the machine is down, nothing is sent. Noticing that is up to you, with a monitor of your choice (an uptime checker pointed at `/api/health`, for example).
 
 ### Off-box backups
 
@@ -601,7 +601,7 @@ Movies already in Plex but missing from Radarr (by TMDB id) can be registered wi
 
 Once a week a short **letter about the house** lands in the owner’s inbox — the same inbox as every other notification. It names unwatched hours, dead weight that has sat more than 90 days, and what the disks hold. It never starts a purge. If you want the house lighter, open **Health** and confirm each title.
 
-Turn the letter on or off under **Admin → Newsletters → Weekly household letter**. It is on by default. **Also email it to me** is a separate switch: it stays off, and cannot be turned on, until outbound mail is set up under **Mail**. With mail off the letter still arrives in your inbox. **Put this week’s letter in my inbox now** sends one on demand, and **Preview** shows this week’s text first. The scheduled send skips a week when the library has not been synced yet.
+Turn the letter on or off under **Admin → Letters & alerts → Letters**. It is on by default. **Also email it to me** is a separate switch: it stays off, and cannot be turned on, until outbound mail is set up under **Email & push**. With mail off the letter still arrives in your inbox. **Put this week’s letter in my inbox now** sends one on demand, and **Preview** shows this week’s text first. The scheduled send skips a week when the library has not been synced yet.
 
 The old **Admin → House** page is gone. Its gift queue, seasonal preview/veto, and trust diary are not coming back as a page: edit seasonal shelves from **Admin → Live & Lobby → Holidays & seasons** (see below), and use **Health** and **Tasks** for care and history.
 
@@ -824,9 +824,9 @@ curl -s http://localhost:8788/api/collections | python3 -m json.tool
 
 ### Weekly digest — "This week in your library"
 
-Projectionist assembles an in-app **weekly digest** — new additions, library counts, knowledge coverage, open issues, and purge-candidate pressure — as a snapshot you can read on **Admin → System → Health**. A scheduled `weekly_digest` task refreshes it once per weekly bucket; you can also **Generate now**.
+Projectionist assembles an in-app **weekly digest** — new additions, library counts, knowledge coverage, open issues, and purge-candidate pressure — as a snapshot you can read on **Admin → Letters & alerts → Letters** (under More weekly work). **Admin → System → Health** links there. A scheduled `weekly_digest` task refreshes it once per weekly bucket; you can also **Generate now**.
 
-Members who opt in under **Settings → Notifications** also get a personalized **weekly newsletter** (inbox + email when mail is configured). Owners can push that newsletter early from **Admin → Newsletters → Weekly newsletter** (the owner’s own **weekly household letter** is controlled on the same page) (just me / selected members / everyone opted in), or send a self-only copy from **Settings → Notifications**. A separate **monthly collection-curation** update goes to owners on the same transport. Gap / watchlist **arrival** notifications fire when matching titles land in the library. Opt-in **enthusiast nudges** ride a weekly `enthusiast_nudge` task (same transport; requires `nudge_opt_in`). **Year in Review** rides late-December tease / early-January drop tasks (`year_in_review_tease`, `year_in_review_drop`) and tells each member once per note. Adults get it in the Inbox by default; email, and any delivery to Youth members, is opt-in; generate and drop backfill that member’s Plex play history for the calendar year (optional Tautulli when configured — never required). Members turn email on under **Settings → Notifications**, and owners can generate a self-only test reel from **Admin → Newsletters → Year in Review** (or the same generate control under Settings → Notifications). The **member weekly For-you rail** rides the same weekly cadence (`member_weekly_rail`); owners can force a rebuild:
+Members who opt in under **Settings → Notifications** also get a personalized **weekly newsletter** (inbox + email when mail is configured). Owners can push that newsletter early from **Admin → Letters & alerts → Letters** (the owner’s own **weekly household letter** is controlled on the same page) (just me / selected members / everyone opted in), or send a self-only copy from **Settings → Notifications**. A separate **monthly collection-curation** update goes to owners on the same transport. Gap / watchlist **arrival** notifications fire when matching titles land in the library. Opt-in **enthusiast nudges** ride a weekly `enthusiast_nudge` task (same transport; requires `nudge_opt_in`). **Year in Review** rides late-December tease / early-January drop tasks (`year_in_review_tease`, `year_in_review_drop`) and tells each member once per note. Adults get it in the Inbox by default; email, and any delivery to Youth members, is opt-in; generate and drop backfill that member’s Plex play history for the calendar year (optional Tautulli when configured — never required). Members turn email on under **Settings → Notifications**, and owners can generate a self-only test reel from **Admin → Letters & alerts → Year in review** (or the same generate control under Settings → Notifications). The **member weekly For-you rail** rides the same weekly cadence (`member_weekly_rail`); owners can force a rebuild:
 
 ```bash
 curl -s -X POST http://localhost:8788/api/admin/weekly-rail/generate | python3 -m json.tool
@@ -865,11 +865,11 @@ curl -s http://localhost:8788/api/admin/weekly-digest | python3 -m json.tool
 curl -s -X POST http://localhost:8788/api/admin/weekly-digest/generate
 ```
 
-**How it works / honest limits.** The owner Health digest remains an in-app snapshot keyed to a fixed 7-day bucket. Member newsletters and arrival alerts reuse the shared notification inbox; email only sends when **Admin → Mail** is enabled and the member has opted in. On-demand newsletter pushes still respect newsletter opt-in and each member’s inbox/email channel prefs — opted-out people are skipped, not forced.
+**How it works / honest limits.** The owner Health digest remains an in-app snapshot keyed to a fixed 7-day bucket. Member newsletters and arrival alerts reuse the shared notification inbox; email only sends when **Admin → Letters & alerts → Email & push** is enabled and the member has opted in. On-demand newsletter pushes still respect newsletter opt-in and each member’s inbox/email channel prefs — opted-out people are skipped, not forced.
 
-### Mail (SMTP + Resend)
+### Email & push (SMTP + Resend)
 
-Configure outbound mail under **Admin → Mail**. Choose **SMTP** or **Resend**, set from-address / template fields (subject prefix, footer, logo URL), and use **Send test email**. Push the weekly newsletter early (yourself, selected members, or everyone opted in) and generate a Year in Review test reel under **Admin → Newsletters**. Secrets are stored in `settings.json` with mode `0600`, like other API keys.
+Configure outbound mail under **Admin → Letters & alerts → Email & push**. Choose **SMTP** or **Resend**, set from-address / template fields (subject prefix, footer, logo URL), and use **Send test email**. Push the weekly newsletter early (yourself, selected members, or everyone opted in) under **Admin → Letters & alerts → Letters**, and generate a Year in Review test reel under **Year in review**. Secrets are stored in `settings.json` with mode `0600`, like other API keys.
 
 ```bash
 # Inspect masked mail settings (owner session cookie required)
@@ -883,14 +883,14 @@ curl -s -X POST http://localhost:8788/api/admin/mail/test \
 
 **How it works / honest limits.** One provider is active at a time (`smtp` or `resend`). Empty password / API-key fields on save keep the previously stored secret. Without mail configured, notifications still appear in the in-app inbox.
 
-**Links in email.** Newsletter, arrival, nudge, and Year in Review emails end with **See these in your inbox** and **Stop these emails**. The owner's house letter links to **Admin → Ops → Newsletters**. Invite emails name you as the inviter and say when the link expires. These links are absolute only when a household domain is set (`household_domain` in `settings.json`, which the Public Household setup writes). Without one, the email says to open Projectionist on your home network and turn mail off in **Settings → Notifications**. Mail also carries a `List-Unsubscribe` header pointing at that page. It is not one-click: the reader signs in and flips the toggle, so no token ever sits in a URL.
+**Links in email.** Newsletter, arrival, nudge, and Year in Review emails end with **See these in your inbox** and **Stop these emails**. The owner's house letter links to **Admin → Letters & alerts → Letters**. Invite emails name you as the inviter and say when the link expires. These links are absolute only when a household domain is set (`household_domain` in `settings.json`, which the Public Household setup writes). Without one, the email says to open Projectionist on your home network and turn mail off in **Settings → Notifications**. Mail also carries a `List-Unsubscribe` header pointing at that page. It is not one-click: the reader signs in and flips the toggle, so no token ever sits in a URL.
 
 ### Apprise (Discord, Telegram, push, …)
 
 Projectionist can fan out the same alerts through [Apprise](https://github.com/caronc/apprise) URLs.
 
 - **Your own destinations (owner only):** under **Settings → Notifications**, turn on **Apprise alerts** and add destinations with the builder (Discord, Telegram, Slack, email, Pushover, Gotify, ntfy) or paste any Apprise URL. Use **Test** on a row to verify it.
-- **Installation / household:** under **Admin → Mail & alerts**, enable installation Apprise URLs (and optional config / tag) for household-wide destinations. Members who opt into Apprise receive those. Empty URL/config fields on save keep the previously stored secrets.
+- **Installation / household:** under **Admin → Letters & alerts → Email & push**, enable installation push URLs (and optional config / tag) for household-wide destinations. Members who opt into Apprise receive those. Empty URL/config fields on save keep the previously stored secrets.
 - **Why members can't add URLs:** an Apprise URL makes the server open a connection to whatever host it names, including services on your LAN. Member accounts can't save or test Apprise URLs, and any URLs a member saved earlier are ignored at send time. Their inbox and email alerts are unchanged.
 
 ```bash
@@ -908,7 +908,7 @@ curl -s -X POST http://localhost:8788/api/auth/me/apprise/test \
   -d '{"url":"json://localhost/hook"}'
 ```
 
-**How it works / honest limits.** Apprise ships with the web extras (`pip install '.[web]'`). Email still uses Admin → Mail; Apprise does not replace SMTP/Resend. Without any URLs configured, inbox delivery is unchanged.
+**How it works / honest limits.** Apprise ships with the web extras (`pip install '.[web]'`). Email still uses Admin → Letters & alerts → Email & push; push does not replace SMTP/Resend. Without any URLs configured, inbox delivery is unchanged.
 
 ### Youth gate & access requests
 

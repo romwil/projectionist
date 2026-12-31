@@ -99,7 +99,7 @@ export default function YearInReviewAdminPanel({
         {mailConfigured === false ? (
           <>
             {" "}
-            · Email off until <Link to="/admin/mail">Mail</Link> is configured (inbox still works)
+            · Email off until <Link to="/admin/letters/email">Email &amp; push</Link> is configured (inbox still works)
           </>
         ) : null}
         . With notify on, you’ll get the same Inbox item as a normal Year in Review delivery.

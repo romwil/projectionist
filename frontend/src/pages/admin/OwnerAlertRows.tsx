@@ -91,15 +91,15 @@ export default function OwnerAlertRows({ refreshKey = 0 }: { refreshKey?: number
         <div className="mna-row-copy">
           <p className="mna-row-title">Needs attention</p>
           <p className="mna-row-desc">
-            Red rows on Admin → Overview go out by email and push, each at most once a day. Only
-            while Projectionist runs: noticing a server that is down is up to your own monitor.
+            Red rows on Home go out by email and push, each at most once a day. Only while
+            Projectionist runs: noticing a server that is down is up to your own monitor.
           </p>
         </div>
       </div>
       {data && !ready ? (
         <div className="mna-pad">
           <p className="mna-row-desc" data-testid="owner-alerts-no-channel">
-            Set up outbound email or Apprise first; until then these stay on Admin → Overview.
+            Set up outbound email or push first; until then these stay on Home.
           </p>
         </div>
       ) : null}

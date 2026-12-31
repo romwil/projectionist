@@ -45,6 +45,24 @@ describe("adminSettingsMap", () => {
     });
   });
 
+  it("gives Letters & alerts each mail setting one home", () => {
+    assert.deepEqual(ADMIN_SETTING_HOMES["mail.enabled"], {
+      kind: "page",
+      area: "letters",
+      sub: "email",
+    });
+    assert.deepEqual(ADMIN_SETTING_HOMES["apprise.security_notices"], {
+      kind: "page",
+      area: "letters",
+      sub: "owner-alerts",
+    });
+    assert.deepEqual(ADMIN_SETTING_HOMES["owner_alerts.backup"], {
+      kind: "page",
+      area: "letters",
+      sub: "owner-alerts",
+    });
+  });
+
   it("gives Play and Live pre-rolls independent homes", () => {
     assert.deepEqual(ADMIN_SETTING_HOMES["preroll.play.enabled"], {
       kind: "page",

@@ -36,6 +36,10 @@ describe("routeTitles", () => {
     assert.equal(pageTitleFor("/admin/health"), "Health");
     assert.equal(pageTitleFor("/admin/system/health"), "Health");
     assert.equal(pageTitleFor("/admin/mail"), "Mail");
+    assert.equal(pageTitleFor("/admin/letters/email"), "Email & push");
+    assert.equal(pageTitleFor("/admin/letters/owner-alerts"), "Owner alerts");
+    assert.equal(pageTitleFor("/admin/letters/letters"), "Letters");
+    assert.equal(pageTitleFor("/admin/letters/year-in-review"), "Year in review");
     assert.equal(pageTitleFor("/admin/some-config-section"), "Some Config Section");
     assert.equal(pageTitleFor("/settings"), "Profile");
     assert.equal(pageTitleFor("/settings/curator"), "Your curator");

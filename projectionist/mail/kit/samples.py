@@ -139,7 +139,7 @@ def sample_house_letter() -> RenderedEmail:
             preheader="The house watched 14 hours this week.",
             headline="A letter about the house",
             summary="The house watched 14 hours this week, most of it on weekends.",
-            footer=sample_footer(why="You turned on the weekly house letter. Change it in Admin → Ops → Newsletters."),
+            footer=sample_footer(why="You turned on the weekly house letter. Change it in Admin → Letters & alerts → Letters."),
             aside="2026-W49",
             stats=[
                 Stat(value="14", label="hours watched"),

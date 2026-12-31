@@ -1,7 +1,7 @@
 /**
- * Regression: Ops → Newsletters must always mount Year in Review UI markers.
+ * Regression: Year in Review must always mount on its Admin page.
  * Mail-not-configured / generate failures are honest states — never omit the panel.
- * (1.32.1 shipped YIR on Mail; iPad Safari users could not reach it. Home is Newsletters.)
+ * (1.32.1 shipped YIR on Mail; iPad Safari users could not reach it.)
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -13,10 +13,10 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 describe("Newsletters Year in Review visibility", () => {
   it("always mounts YearInReviewAdminPanel (not gated on mailConfigured)", () => {
-    const page = readFileSync(join(root, "pages", "NewslettersPage.tsx"), "utf8");
+    const page = readFileSync(join(root, "pages", "admin", "AdminYearInReviewPage.tsx"), "utf8");
 
     assert.match(page, /import YearInReviewAdminPanel from/);
-    assert.match(page, /data-testid="admin-newsletters"/);
+    assert.match(page, /data-testid="admin-year-in-review-page"/);
     assert.match(
       page,
       /<YearInReviewAdminPanel[^>]*testIdPrefix="newsletters"[^>]*mailConfigured=\{mailConfigured\}\s*\/>/,
@@ -32,8 +32,9 @@ describe("Newsletters Year in Review visibility", () => {
       false,
       "YearInReviewAdminPanel must not be behind mailConfigured ?",
     );
-    // Honest disabled/error note is OK — omitting the panel is not
-    assert.match(page, /newsletters-mail-not-configured/);
+    // Honest disabled/error note lives on Letters; omitting the panel is not OK
+    const letters = readFileSync(join(root, "pages", "NewslettersPage.tsx"), "utf8");
+    assert.match(letters, /newsletters-mail-not-configured/);
   });
 
   it("panel always emits YIR section markers regardless of mailConfigured prop", () => {
@@ -46,7 +47,7 @@ describe("Newsletters Year in Review visibility", () => {
     assert.match(panel, /data-testid=\{`\$\{testIdPrefix\}-yir-self-generate`\}/);
     assert.match(panel, /Generate my Year in Review/);
     assert.match(panel, /title="Year in Review"/);
-    // Default prefix yields newsletters-yir-panel on Ops → Newsletters
+    // Default prefix yields newsletters-yir-panel on Year in review
     assert.match(panel, /testIdPrefix = "newsletters"/);
     // Test generate is YTD — not a stale prior year
     assert.match(panel, /current calendar year \(year to date\)/);
@@ -70,7 +71,7 @@ describe("Newsletters Year in Review visibility", () => {
     );
     assert.match(
       css,
-      /\.settings-stack\[data-testid="admin-newsletters"\]\s*\{[\s\S]*?safe-area-inset-bottom/,
+      /\.settings-stack\[data-testid="admin-newsletters"\][\s\S]*?safe-area-inset-bottom/,
     );
   });
 });

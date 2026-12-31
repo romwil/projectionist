@@ -375,7 +375,7 @@ def notification_channel_offerings(settings: Settings) -> List[Dict[str, Any]]:
             "label": "Email alerts",
             "requires_owner": True,
             "available": mail_ok,
-            "help": "Requires the owner to configure Admin → Mail (SMTP or Resend).",
+            "help": "Requires the owner to configure Admin → Letters & alerts → Email & push (SMTP or Resend).",
         },
         {
             "id": "apprise",
@@ -384,7 +384,7 @@ def notification_channel_offerings(settings: Settings) -> List[Dict[str, Any]]:
             "available": apprise_available(),
             "owner_configured": install_apprise,
             "help": (
-                "Members receive the household destinations the owner sets up under Admin → Mail. "
+                "Members receive the household destinations the owner sets up under Admin → Letters & alerts → Email & push. "
                 "Only the owner can add Apprise URLs."
             ),
         },

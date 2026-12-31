@@ -248,7 +248,7 @@ def _setup_definitions(db: Any, settings: Any, secrets: Mapping[str, Any]) -> Li
             "id": "mail",
             "label": "Turn on mail",
             "detail": "Lets the weekly letter and invites reach people by email.",
-            "to": "/admin/mail",
+            "to": "/admin/letters/email",
             "optional": True,
             "verified": bool(getattr(settings.mail, "enabled", False)),
         },

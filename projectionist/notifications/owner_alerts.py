@@ -3,7 +3,7 @@
 Admin → Overview lists what needs a look; nobody sees it unless they open the page.
 Each red (``high``) row kind is sent at most once a day, through the household's
 mail settings and Apprise destinations, never to the inbox (the row is already in
-Admin). Mail & alerts has a switch per kind.
+Admin). Owner alerts has a switch per kind.
 
 This runs inside Projectionist: when the server is down, nothing is sent. Watching
 for a server that is down is up to the installer.
@@ -37,7 +37,7 @@ ALERT_KINDS: Dict[str, str] = {
     "people": "People waiting to join",
     "recovery": "Owner sign-in",
 }
-SETTINGS_PATH = "/admin/mail"
+SETTINGS_PATH = "/admin/letters/owner-alerts"
 
 
 def _times(raw: Any) -> Dict[str, float]:
@@ -122,7 +122,7 @@ def _message(settings: Settings, kind: str, rows: Sequence[Mapping[str, Any]]) -
     )
     footer = kit_footer(
         settings,
-        why=f"You're an owner of this Projectionist. Turn off {ALERT_KINDS[kind]} alerts in Admin → Mail & alerts.",
+        why=f"You're an owner of this Projectionist. Turn off {ALERT_KINDS[kind]} alerts in Admin → Letters & alerts → Owner alerts.",
         allow_unsubscribe=False,
         settings_path=SETTINGS_PATH,
         settings_label="Alert settings",

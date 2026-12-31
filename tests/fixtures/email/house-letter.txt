@@ -16,7 +16,7 @@ HEALTH
 ✓ Library sync ran last night.
 ! 2 open issues to look at. https://projectionist-sample/admin/health
 
-You turned on the weekly house letter. Change it in Admin → Ops → Newsletters.
+You turned on the weekly house letter. Change it in Admin → Letters & alerts → Letters.
 Open Projectionist: https://projectionist-sample/
 Email settings: https://projectionist-sample/settings/notifications
 Unsubscribe: https://projectionist-sample/api/mail/unsubscribe/sample-token

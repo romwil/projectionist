@@ -155,7 +155,7 @@ export function MyLetterPreviewPanel() {
   );
 }
 
-/** Admin → Mail: every layout with sample data. */
+/** Admin → Letters: every layout with sample data. */
 export function MailPreviewsPanel() {
   const [previews, setPreviews] = useState<Preview[] | null>(null);
   const [loading, setLoading] = useState(false);

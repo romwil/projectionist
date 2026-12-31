@@ -129,7 +129,7 @@ export default function WeeklyNewsletterPanel({
         {mailConfigured === false ? (
           <>
             {" "}
-            · Email off until <Link to="/admin/mail">Mail</Link> is configured (inbox still works)
+            · Email off until <Link to="/admin/letters/email">Email &amp; push</Link> is configured (inbox still works)
           </>
         ) : null}
       </p>

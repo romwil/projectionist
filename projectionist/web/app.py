@@ -1069,6 +1069,7 @@ class AppriseSettingsPayload(BaseModel):
     urls: str = ""
     config: str = ""
     tag: str = ""
+    security_notices: bool = False
 
 
 class YouthSettingsPayload(BaseModel):
@@ -4340,7 +4341,7 @@ def test_mail_send(
     if not mail_configured(settings):
         raise HTTPException(
             status_code=400,
-            detail="Configure and enable SMTP or Resend under Admin → Mail first.",
+            detail="Configure and enable SMTP or Resend under Admin → Letters & alerts → Email & push first.",
         )
     to_email = str(payload.to_email or "").strip()
     if not to_email:
@@ -4393,7 +4394,7 @@ def test_apprise_send(
     if not override_urls and not apprise_install_configured(settings):
         raise HTTPException(
             status_code=400,
-            detail="Enable Apprise and add URLs (or config) under Admin → Mail, or pass test urls.",
+            detail="Enable push and add URLs (or config) under Admin → Letters & alerts → Email & push, or pass test urls.",
         )
     try:
         result = send_apprise(
