@@ -124,7 +124,8 @@ class FinishSetupTests(unittest.TestCase):
         )
         dumped = json.dumps(finish)
         self.assertNotIn("10.10.", dumped)
-        self.assertNotIn("automat", dumped.lower())
+        self.assertNotIn("http://", dumped)
+        self.assertNotIn(".local", dumped)
 
     def test_hide_is_per_owner_and_returns_when_open_set_changes(self) -> None:
         owner = self._client_for("owner")
