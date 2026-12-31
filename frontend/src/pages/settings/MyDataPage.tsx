@@ -4,6 +4,7 @@ import { deleteMyMemoryNote, eraseMyData, listMyMemoryNotes, listMyOwnerAccess }
 import Button from "../../components/Button";
 import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
 import SettingsPanel from "../../components/settings/SettingsPanel";
+import { Skeleton } from "../../components/states";
 import {
   ERASE_CONFIRM_PHRASE,
   erasePhraseMatches,
@@ -134,7 +135,9 @@ export default function MyDataPage() {
         lead="Changes the household owner made to your account, and any time they opened the Youth memory review. It never shows them notes from before Youth mode."
         testId="my-data-owner-access"
       >
-        {ownerAccess === null ? <p className="status status-secondary">Loading…</p> : null}
+        {ownerAccess === null ? (
+          <Skeleton kind="row" count={2} testId="my-data-owner-access-loading" label="Loading owner changes" />
+        ) : null}
         {ownerAccess && ownerAccess.length === 0 && !ownerAccessError ? (
           <p className="field-help" data-testid="my-data-owner-access-empty">
             The owner hasn&apos;t changed anything on your account.

@@ -40,6 +40,7 @@ import PosterArt from "../components/PosterArt";
 import RecommendModal from "../components/RecommendModal";
 import TitleDetailLink from "../components/TitleDetailLink";
 import { useAuthGate } from "../components/UserMenu";
+import { EmptyState, PartError, Skeleton } from "../components/states";
 import AppShell from "../layouts/AppShell";
 import { decadeYearRange } from "../lib/browseLinks.js";
 import {
@@ -384,7 +385,7 @@ function ExploreFacetView() {
             <h1 className="explore-section-title">{facetWall.label || "Explore"}</h1>
           </div>
           {facetWall.loading ? (
-            <p className="status status-secondary">Loading titles…</p>
+            <Skeleton kind="card" count={12} testId="explore-facet-loading" label="Loading titles" />
           ) : facetItems.length ? (
             <>
               <div className="explore-section-toolbar" data-testid="explore-facet-toolbar">
@@ -483,8 +484,10 @@ function ExploreFacetView() {
                 />
               </div>
             </>
+          ) : facetWall.error ? (
+            <PartError cause={facetWall.error} isOwner={Boolean(isOwner)} testId="explore-facet-error" />
           ) : empty ? (
-            <p className="status status-secondary">{empty}</p>
+            <EmptyState title="No titles here" body={empty} isOwner={Boolean(isOwner)} testId="explore-facet-empty" />
           ) : null}
         </section>
       </div>
@@ -534,6 +537,8 @@ function ExploreHome() {
   const [hubPayload, setHubPayload] = useState<any>(() => cached?.payload || null);
   const hubPayloadRef = useRef(hubPayload);
   const [hubLoading, setHubLoading] = useState<boolean>(() => !cached?.payload);
+  const [hubError, setHubError] = useState("");
+  const [hubAttempt, setHubAttempt] = useState(0);
   const [pickForMe, setPickForMe] = useState<Array<Record<string, any>>>([]);
   const [newEpisodes, setNewEpisodes] = useState<Array<Record<string, any>>>([]);
   const [liveChannels, setLiveChannels] = useState<LiveChannelCard[]>([]);
@@ -579,14 +584,20 @@ function ExploreHome() {
           const next = keepPendingExploreHubRails(hubPayloadRef.current, payload);
           hubPayloadRef.current = next;
           setHubPayload(next);
+          setHubError("");
           setHubLoading(false);
           writeExploreHubCache(next);
           if (exploreHubStillWarming(payload) && attempt < EXPLORE_HUB_WARMING_MAX_ATTEMPTS) {
             pollTimer = setTimeout(() => fetchHub(attempt + 1), EXPLORE_HUB_WARMING_POLL_MS);
           }
         })
-        .catch(() => {
-          if (!cancelled) setHubLoading(false);
+        .catch((err) => {
+          if (!cancelled) {
+            setHubLoading(false);
+            if (!hubPayloadRef.current) {
+              setHubError((err as { message?: string })?.message || "Explore didn't load.");
+            }
+          }
         });
     };
 
@@ -616,7 +627,7 @@ function ExploreHome() {
       cancelled = true;
       if (pollTimer != null) clearTimeout(pollTimer);
     };
-  }, []);
+  }, [hubAttempt]);
 
   // Immediately evict items deleted from the mini detail drawer or poster menus
   // so no rail or hero keeps a ghost card behind.
@@ -754,6 +765,19 @@ function ExploreHome() {
               Connect a language model in Admin for curated picks →
             </Link>
           </p>
+        ) : null}
+
+        {hubError ? (
+          <PartError
+            cause={hubError}
+            isOwner={Boolean(isOwner)}
+            onRetry={() => {
+              setHubError("");
+              setHubLoading(true);
+              setHubAttempt((n) => n + 1);
+            }}
+            testId="explore-hub-error"
+          />
         ) : null}
 
         {/* 1. Tonight hero */}

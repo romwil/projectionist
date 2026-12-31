@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { addWatchlistPin, deleteLibraryItems, getLibraryAggregate, queryLibrary } from "../../api/client";
+import { EmptyState, InlineBusy, PartError, Skeleton } from "../states";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { useRemovalProgressSession } from "../../hooks/useRemovalProgressSession.js";
 import {
@@ -112,6 +113,7 @@ export default function LibraryBrowseNew({ isOwner }: Props) {
     const kept = isFirstPageView(state) ? readLibraryFirstPage(libraryViewerKey(peekAuthSnapshot() as any)) : null;
     return kept ? { ...EMPTY_RESULTS, ...kept } : EMPTY_RESULTS;
   });
+  const [reloadTick, setReloadTick] = useState(0);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [announce, setAnnounce] = useState("");
@@ -224,7 +226,7 @@ export default function LibraryBrowseNew({ isOwner }: Props) {
       });
     // stateKey stands in for the parsed filters (tab changes never reach here).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stateKey]);
+  }, [stateKey, reloadTick]);
 
   useEffect(() => {
     return subscribeLibraryItemsDeleted((deleted) => {
@@ -679,36 +681,33 @@ export default function LibraryBrowseNew({ isOwner }: Props) {
       <div ref={gridTopRef} className="lib-results-anchor" />
 
       {results.error ? (
-        <p className="lib-error" role="alert">
-          {results.error}
-        </p>
+        <PartError
+          cause={results.error}
+          isOwner={isOwner}
+          onRetry={() => setReloadTick((n) => n + 1)}
+          testId="library-error"
+        />
       ) : results.loading && results.items.length === 0 ? (
-        <ul className="lib-grid lib-grid--skeleton" aria-hidden="true" data-testid="library-skeleton">
-          {Array.from({ length: 16 }, (_, index) => (
-            <li key={index} className="lib-card">
-              <span className="lib-card-art lib-skeleton" />
-            </li>
-          ))}
-        </ul>
-      ) : results.items.length === 0 ? (
-        <div className="lib-empty" data-testid="library-empty">
-          <p>{libraryEmptyLabel(state.type)}</p>
-          {hasLibraryFilters(state) ? (
-            <button
-              type="button"
-              className="lib-empty-clear"
-              data-testid="library-clear-filters"
-              onClick={() =>
-                setSearchParams((prev) => {
-                  const current = liveSearchParams(prev);
-                  return buildLibraryBrowseParams(current, clearLibraryFilters(parseLibraryBrowse(current)));
-                })
-              }
-            >
-              Clear filters
-            </button>
-          ) : null}
+        <div data-testid="library-skeleton">
+          <Skeleton kind="card" count={16} testId="library-skeleton-cards" label="Loading titles" />
         </div>
+      ) : results.items.length === 0 ? (
+        <EmptyState
+          title={libraryEmptyLabel(state.type)}
+          body={hasLibraryFilters(state) ? "Clear the filters to see the rest of the library." : "Titles show here once the library is indexed."}
+          isOwner={isOwner}
+          actionLabel={hasLibraryFilters(state) ? "Clear filters" : undefined}
+          onAction={
+            hasLibraryFilters(state)
+              ? () =>
+                  setSearchParams((prev) => {
+                    const current = liveSearchParams(prev);
+                    return buildLibraryBrowseParams(current, clearLibraryFilters(parseLibraryBrowse(current)));
+                  })
+              : undefined
+          }
+          testId="library-empty"
+        />
       ) : state.table && isOwner ? (
         <MediaListView
           items={results.items}
@@ -745,7 +744,7 @@ export default function LibraryBrowseNew({ isOwner }: Props) {
             data-testid="library-load-more"
             onClick={loadMore}
           >
-            {results.loadingMore ? "Loading…" : "Load more"}
+            {results.loadingMore ? <InlineBusy label="Loading more" /> : "Load more"}
           </button>
         </div>
       ) : null}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useLocation } from "react-router-dom";
 import PlayFromStart from "../PlayFromStart";
+import { Skeleton } from "../states";
 import TitleDetailLink from "../TitleDetailLink";
 import { wakeOnPoint } from "../../lib/preparePlay";
 import { formatResumeButtonLabel } from "../../lib/titleDetailNew";
@@ -406,7 +407,9 @@ export default function ExploreHeroNew({
         aria-label="Loading tonight's pick"
         aria-busy="true"
         data-testid="ex-hero-skeleton"
-      />
+      >
+        <Skeleton kind="hero" delayMs={0} testId="ex-hero-skeleton-kit" label="Loading tonight's pick" />
+      </section>
     );
   }
 

@@ -5,6 +5,7 @@ import type { JsonObject } from "../../api/types";
 import Button from "../../components/Button";
 import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
 import SettingsPanel from "../../components/settings/SettingsPanel";
+import { Skeleton } from "../../components/states";
 import { capabilityOn, joinSentence, roomRows, type RoomRow } from "../../lib/sessionRemote";
 
 /** Named screens. The list does not say what is playing. */
@@ -90,7 +91,7 @@ export default function RoomsPage() {
         These are the screens in the household. The list is only the name.
       </SettingsPageHeader>
       <SettingsPanel testId="rooms-list">
-        {rooms === null ? <p className="field-help">Loading…</p> : null}
+        {rooms === null ? <Skeleton kind="row" count={3} testId="rooms-loading" label="Loading rooms" /> : null}
         {!available ? (
           <p className="field-help" data-testid="rooms-unavailable">
             Rooms are not available on this server.

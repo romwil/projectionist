@@ -4,6 +4,7 @@ import { useConfirmModal } from "../hooks/useConfirmModal";
 import { deleteLibraryPage, getLibraryPage, listLibraryPages } from "../api/client";
 import AppShell from "../layouts/AppShell";
 import BackLink from "../components/BackLink";
+import { Skeleton } from "../components/states";
 import MessageText from "../components/MessageText";
 import TitleCard from "../components/TitleCard";
 import AgentAvatar from "../components/AgentAvatar";
@@ -66,7 +67,8 @@ export default function LibraryPage({ embedded = false }: LibraryPageProps) {
           <section className="explore-section library-detail-section" data-testid="library-detail-page">
             <div className="section-heading library-detail-heading">
               <p className="eyebrow">Saved curator library</p>
-              <h1>{page?.name || "Loading…"}</h1>
+              <h1>{page?.name || "Saved response"}</h1>
+              {!page ? <Skeleton kind="line" count={3} testId="library-saved-loading" label="Loading saved response" /> : null}
               {page ? (
                 <div className="library-detail-meta" data-testid="library-detail-meta">
                   <span className="library-privacy-pill" data-testid="library-privacy-pill">

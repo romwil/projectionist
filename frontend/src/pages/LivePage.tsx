@@ -7,6 +7,7 @@ import LiveSourceFilter from "../components/live/LiveSourceFilter";
 import LiveTuneShare from "../components/live/LiveTuneShare";
 import WeatherChannelPlayer from "../components/live/WeatherChannelPlayer";
 import TuningInterstitial from "../components/theater/TuningInterstitial";
+import { EmptyState, PartError, Skeleton } from "../components/states";
 import AppShell from "../layouts/AppShell";
 import { peekAuthSnapshot } from "../lib/authGate.js";
 import { ROUTES } from "../lib/backNav.js";
@@ -437,11 +438,14 @@ export default function LivePage({ popout = false }: LivePageProps) {
       <div className="live-page live-page--empty" data-testid="live-page">
         <div className="live-empty-card" data-testid={empty.testId}>
           <p className="live-eyebrow">{empty.eyebrow}</p>
-          <h1>{empty.title}</h1>
-          <p>{empty.body}</p>
-          <Link to={ctaTo} className="btn">
-            {empty.ctaLabel}
-          </Link>
+          <EmptyState
+            title={empty.title}
+            body={empty.body}
+            isOwner={isOwner}
+            actionLabel={empty.ctaLabel}
+            actionTo={ctaTo}
+            testId={`${empty.testId}-kit`}
+          />
         </div>
       </div>,
     );
@@ -594,19 +598,18 @@ export default function LivePage({ popout = false }: LivePageProps) {
       />
 
       {stallMessage ? (
-        <p className="live-page-error" data-testid="live-guide-error">
-          {stallMessage}{" "}
-          <button type="button" className="ghost" data-testid="live-guide-retry" onClick={tryAgain}>
-            Try again
-          </button>
-        </p>
+        <PartError
+          cause={stallMessage}
+          isOwner={isOwner}
+          onRetry={tryAgain}
+          testId="live-guide-error"
+          retryTestId="live-guide-retry"
+        />
       ) : null}
 
       {guidePending && !weatherMode ? (
         <div className="live-guide-skeleton" data-testid="live-guide-skeleton" aria-busy="true">
-          {Array.from({ length: 6 }, (_, row) => (
-            <div key={row} className="live-guide-skeleton-row" />
-          ))}
+          <Skeleton kind="row" count={6} delayMs={0} testId="live-guide-skeleton-rows" label="Tuning in" />
         </div>
       ) : weatherMode ? (
         <WeatherChannelPlayer

@@ -4,6 +4,7 @@ import type { JsonObject } from "../../api/types";
 import Button from "../../components/Button";
 import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
 import SettingsPanel from "../../components/settings/SettingsPanel";
+import { Skeleton } from "../../components/states";
 import { approvalSentence, type RoomApproval } from "../../lib/sessionApprovalCopy";
 
 function asApproval(row: JsonObject): RoomApproval {
@@ -62,7 +63,7 @@ export default function RoomApprovalsPage() {
         Someone in Youth mode needs a yes before they join. Approving limits the room. Not now leaves the film as it is.
       </SettingsPageHeader>
       <SettingsPanel testId="room-approvals-list">
-        {rows === null ? <p className="field-help">Loading…</p> : null}
+        {rows === null ? <Skeleton kind="row" count={3} testId="room-approvals-loading" label="Loading approvals" /> : null}
         {error ? (
           <p className="field-help" role="alert" data-testid="room-approvals-error">
             {error}

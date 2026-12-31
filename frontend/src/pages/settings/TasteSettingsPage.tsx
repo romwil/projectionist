@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { deleteTasteCluster, getTasteProfile, patchTasteProfile, submitTasteQuiz } from "../../api/client";
 import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
 import SettingsPanel from "../../components/settings/SettingsPanel";
+import { Skeleton } from "../../components/states";
 import { clampTasteWeight, formatTasteWeight } from "../../lib/tasteWeight.js";
 
 const QUIZ_OPTIONS = [
@@ -117,7 +118,8 @@ export default function TasteSettingsPage() {
   if (loading) {
     return (
       <div className="settings-stack" data-testid="settings-taste">
-        <SettingsPageHeader title="Taste">Loading…</SettingsPageHeader>
+        <SettingsPageHeader title="Taste">Taste</SettingsPageHeader>
+        <Skeleton kind="line" count={4} testId="taste-loading" label="Loading taste" />
       </div>
     );
   }

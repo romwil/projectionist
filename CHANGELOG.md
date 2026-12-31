@@ -4,6 +4,7 @@
 
 ### Highlights
 
+- **Pages wait, empty, and fail in one kit.** Explore, titles, Library, Search, Live, Lists, the bell, and You show a skeleton after a short wait, a plain empty line, and one box with Try again when a part fails.
 - **Admin Home is Needs you, four stats, and one health strip.** Hours watched come from the watch ledger. A dismissed row stays gone until that cause gets worse.
 - **Year in review speaks in the curator’s voice**: IBM Plex Serif italic, with the share image using the same face.
 - **Letters & alerts have their own pages**: Email & push, Owner alerts, Letters with previews, and Year in review. The house letter has real on, email, and preview controls. Security notices say what happens today.

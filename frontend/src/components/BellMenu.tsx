@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import KitIcon from "./kit/KitIcon";
+import { EmptyState, PartError } from "./states";
 import { applyStudioSuggestion } from "../api/liveStudio";
 import { toast } from "../lib/toast";
 import {
@@ -349,7 +350,9 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
               ) : null}
             </div>
             <div className="bell-body">
-              {error ? <p className="bell-empty">{error}</p> : null}
+              {error ? (
+                <PartError cause={error} isOwner={isOwner} onRetry={() => void loadInbox()} testId="bell-error" />
+              ) : null}
               {activeRooms.length ? (
                 <ul className="bell-list" data-testid="bell-active-rooms">
                   {activeRooms.map((room) => (
@@ -507,9 +510,13 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
                     ) : null}
                   </>
                 ) : (
-                  <p className="bell-empty" data-testid="bell-empty">
-                    You're all caught up.
-                  </p>
+                  <EmptyState
+                    title="You're all caught up"
+                    body="Nothing waiting for you right now."
+                    isOwner={isOwner}
+                    allClear={isOwner}
+                    testId="bell-empty"
+                  />
                 )
               ) : (
                 <div data-testid="bell-activity">
@@ -582,7 +589,12 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
                     ) : null,
                   )}
                   {!activity.running.length && !activity.needsYou.length && !activity.done.length ? (
-                    <p className="bell-empty">Nothing running.</p>
+                    <EmptyState
+                      title="Nothing running"
+                      body="Jobs that are going, waiting, or done show here."
+                      isOwner={isOwner}
+                      testId="bell-activity-empty"
+                    />
                   ) : null}
                 </div>
               )}

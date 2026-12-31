@@ -8,6 +8,7 @@ import {
   setLibraryItemWatched,
 } from "../api/client";
 import BackLink from "../components/BackLink";
+import { PartError, Skeleton } from "../components/states";
 import BulkLibraryDeleteDialog from "../components/BulkLibraryDeleteDialog";
 import Button from "../components/Button";
 import { useCuratorPageContext } from "../components/CuratorPanelProvider";
@@ -276,7 +277,12 @@ export default function TitleDetailPage() {
       >
         <div className="td-shell-state">
           <BackLink fallbackTo={ROUTES.explore} testId="title-detail-back" />
-          <p className="error">{error}</p>
+          <PartError
+            cause={error}
+            isOwner={interactions.userRole === "owner"}
+            onRetry={() => window.location.reload()}
+            testId="title-detail-error"
+          />
         </div>
       </AppShell>
     );
@@ -291,10 +297,9 @@ export default function TitleDetailPage() {
         showTitles={false}
         mainLandmark
       >
-        <div className="td-shell-state">
-          <p className="td-muted" data-testid="td-loading">
-            Loading…
-          </p>
+        <div className="td-shell-state" data-testid="td-loading">
+          <Skeleton kind="hero" testId="td-loading-hero" label="Loading this title" />
+          <Skeleton kind="line" count={3} testId="td-loading-lines" label="Loading this title" />
         </div>
       </AppShell>
     );

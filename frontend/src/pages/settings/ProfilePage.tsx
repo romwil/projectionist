@@ -16,6 +16,7 @@ import {
   type CuratorsRosterResponse,
 } from "../../api/client";
 import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
+import { ActionError, Skeleton } from "../../components/states";
 import SettingsPanel from "../../components/settings/SettingsPanel";
 import KitRow from "../../components/kit/KitRow";
 import { resolveProfileCuratorView } from "../../lib/curatorSettings";
@@ -354,8 +355,8 @@ export default function ProfilePage() {
   if (!user) {
     return (
       <div className="settings-stack" data-testid="settings-profile">
-        <SettingsPageHeader title="Profile">Loading profile…</SettingsPageHeader>
-        <p className="status status-secondary">Loading profile…</p>
+        <SettingsPageHeader title="Profile">Profile</SettingsPageHeader>
+        <Skeleton kind="line" count={4} testId="profile-loading" label="Loading profile" />
       </div>
     );
   }
@@ -577,11 +578,10 @@ export default function ProfilePage() {
         </aside>
       </div>
 
-      {status ? (
-        <p
-          className={`status ${status.type === "error" ? "status-error" : ""}`}
-          data-testid="profile-status"
-        >
+      {status?.type === "error" ? (
+        <ActionError message={status.message} testId="profile-status" />
+      ) : status ? (
+        <p className="status" data-testid="profile-status">
           {status.message}
         </p>
       ) : null}
@@ -592,8 +592,8 @@ export default function ProfilePage() {
         lead="Milestones from rating what you watch and finishing curated paths."
         testId="settings-badges"
       >
-        {engagement.loading ? <p className="status status-secondary">Loading badges…</p> : null}
-        {engagement.error ? <p className="status status-error">{engagement.error}</p> : null}
+        {engagement.loading ? <Skeleton kind="row" count={3} testId="profile-badges-loading" label="Loading badges" /> : null}
+        {engagement.error ? <ActionError message={engagement.error} testId="profile-badges-error" /> : null}
         {!engagement.loading && engagement.data ? (
           <>
             {(engagement.data.badges || []).length ? (

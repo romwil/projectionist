@@ -14,7 +14,8 @@
     "test:e2e:live": "E2E_MOCK_APIS=0 playwright test",
     "test:e2e:live-stack": "PROJECTIONIST_E2E_LIVE=1 E2E_MOCK_APIS=0 playwright test e2e/live.spec.ts",
     "test:e2e:ui": "playwright test --ui",
-    "lint:member-copy": "node scripts/lint-member-copy.mjs"
+    "lint:member-copy": "node scripts/lint-member-copy.mjs",
+    "lint:states-kit": "node scripts/check-states-kit.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
