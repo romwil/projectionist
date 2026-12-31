@@ -42,6 +42,8 @@ import { describePlexWebhookRow, formatManualWebhookExample } from "../../lib/pl
 import LibrariesHubChrome from "./LibrariesHubChrome";
 import RematchStudio from "./RematchStudio";
 import RepairMiss from "./RepairMiss";
+import PlexCollectionsChatRow from "../../components/admin/PlexCollectionsChatRow";
+import StillUnmatchedList from "../../components/admin/StillUnmatchedList";
 import { formatLastSyncRelative, formatSyncJobDetails } from "../../lib/jobProgress.js";
 import {
   FFMPEG_MISSING,
@@ -1682,6 +1684,18 @@ export default function LibrariesSection({
               </section>
             )}
           </div>
+
+          <StillUnmatchedList
+            onRematch={handleRepairRematch}
+            onRetry={handleRepairRetry}
+            onSkip={handleRepairSkip}
+            onInvestigate={handleRepairInvestigate}
+            onUseRadarr={handleRepairUseRadarr}
+            onUsePlex={handleRepairUsePlex}
+            retryingId={repairRetryingId}
+            skippingId={repairSkippingId}
+            actingId={repairActingId}
+          />
         </div>
       ) : null}
 
@@ -1695,6 +1709,11 @@ export default function LibrariesSection({
             className="config-section"
             data-testid={showPlex ? "plex-library-mapping" : "library-plex-extras"}
           >
+            {showPlex ? (
+              <PlexCollectionsChatRow
+                enabled={Boolean(settings?.features?.plex_collections_enabled)}
+              />
+            ) : null}
             {showPlex ? (
               <>
                 <h2>Plex libraries</h2>

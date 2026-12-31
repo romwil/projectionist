@@ -8,6 +8,8 @@ import HouseholdPulseCard from "../components/HouseholdPulseCard";
 import KitRow from "../components/kit/KitRow";
 import StatusPill from "../components/kit/StatusPill";
 import OffsiteBackupRow from "./admin/OffsiteBackupRow";
+import ServerSpeedCard from "../components/admin/ServerSpeedCard";
+import WatchLedgerCard from "../components/admin/WatchLedgerCard";
 import SetupChecklist from "./admin/SetupChecklist";
 import WeeklyCheckup from "./admin/WeeklyCheckup";
 import OwnerHealthHero from "../components/OwnerHealthHero";
@@ -305,6 +307,8 @@ export default function HealthPage() {
       </AdminStatusStrip>
 
       <HealthSummaryCards />
+      <ServerSpeedCard />
+      <WatchLedgerCard />
       <HouseholdPulseCard />
       <section className="config-section" id="health-backups" data-testid="health-backups">
         <h2>Backups</h2>

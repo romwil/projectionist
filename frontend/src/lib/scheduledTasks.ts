@@ -17,6 +17,7 @@ export const TASK_LABELS: Record<string, any> = {
   plot_neighbors: "Refresh similar titles",
   purge_candidates: "Purge candidates",
   semantic_embeddings: "Plot similarity index",
+  member_weekly_rail: "Members’ For-you rails",
   subtitle_enrichment: "Save subtitles",
   caption_prep: "Prepare text captions",
   summary_motifs: "Find plot patterns",

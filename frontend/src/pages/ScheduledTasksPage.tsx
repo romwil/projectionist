@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   getAllScheduledTaskHistory,
+  getAllScheduledTaskLogs,
   getScheduledTaskHistory,
   getScheduledTaskLog,
   getSubtitleBackfill,
@@ -48,6 +49,8 @@ import {
 import { TASK_VIEWS, resolveTaskView, taskCatchupShortlist } from "../lib/ownerOps.js";
 import { useConfirmModal } from "../hooks/useConfirmModal";
 import StatusPill, { type StatusTone } from "../components/kit/StatusPill";
+import TaskLastRuns from "../components/admin/TaskLastRuns";
+import WeeklyRailTaskPanel from "../components/admin/WeeklyRailTaskPanel";
 
 const POLL_IDLE_MS = 5000;
 const POLL_ACTIVE_MS = 1200;
@@ -132,6 +135,7 @@ export default function ScheduledTasksPage() {
   const [customHours, setCustomHours] = useState("");
   const [draftBatch, setDraftBatch] = useState<any | null>(null);
   const [historyRuns, setHistoryRuns] = useState<any[]>([]);
+  const [allLogEvents, setAllLogEvents] = useState<any[]>([]);
   const [executionRuns, setExecutionRuns] = useState<any[]>([]);
   const [executionCurrent, setExecutionCurrent] = useState<any | null>(null);
   const [executionLogOpen, setExecutionLogOpen] = useState(false);
@@ -281,6 +285,15 @@ export default function ScheduledTasksPage() {
     }
   }, []);
 
+  const refreshAllTaskLogs = useCallback(async () => {
+    try {
+      const data = await getAllScheduledTaskLogs({ limit: 200 });
+      setAllLogEvents(data.events || []);
+    } catch {
+      /* last runs stay as they were */
+    }
+  }, []);
+
   const refreshLog = useCallback(
     async ({ reset = false } = {}) => {
       if (!selectedName) return;
@@ -322,7 +335,8 @@ export default function ScheduledTasksPage() {
   useEffect(() => {
     refreshList();
     refreshExecutionLog();
-  }, [refreshList, refreshExecutionLog]);
+    refreshAllTaskLogs();
+  }, [refreshList, refreshExecutionLog, refreshAllTaskLogs]);
 
   useEffect(() => {
     latestSeqRef.current = 0;
@@ -398,6 +412,7 @@ export default function ScheduledTasksPage() {
       refreshList();
       refreshLog();
       refreshExecutionLog();
+      refreshAllTaskLogs();
     };
     // Each list poll recounts backlogs server-side; a hidden tab should not keep
     // doing that every 1.2–5s. Catch up immediately when the tab returns.
@@ -413,7 +428,7 @@ export default function ScheduledTasksPage() {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [running, currentRun, executionCurrent, refreshList, refreshLog, refreshExecutionLog]);
+  }, [running, currentRun, executionCurrent, refreshList, refreshLog, refreshExecutionLog, refreshAllTaskLogs]);
 
   useEffect(() => {
     logEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -427,6 +442,7 @@ export default function ScheduledTasksPage() {
       await refreshList();
       await refreshLog({ reset: false });
       await refreshExecutionLog();
+      await refreshAllTaskLogs();
       if (name === selectedName) {
         try {
           const data = await getScheduledTaskHistory(name, { limit: 12 });
@@ -733,6 +749,8 @@ export default function ScheduledTasksPage() {
         </p>
       ) : null}
 
+      <WeeklyRailTaskPanel />
+
       <KnowledgeCoverageCard variant="strip" className="scheduled-tasks-coverage" />
       <p
         className="status status-secondary scheduled-tasks-catchup-copy"
@@ -840,8 +858,8 @@ export default function ScheduledTasksPage() {
                     const running = isTaskRunning(task);
                     const quarantined = Boolean(task.quarantine?.is_quarantined);
                     return (
+                      <Fragment key={task.name}>
                       <tr
-                        key={task.name}
                         className={`scheduled-task-row tone-${tone}${selectedRow ? " is-selected" : ""}`}
                         data-testid={`scheduled-task-row-${task.name}`}
                         onClick={() => handleSelect(task.name)}
@@ -894,6 +912,12 @@ export default function ScheduledTasksPage() {
                           )}
                         </td>
                       </tr>
+                      <tr className="scheduled-task-runs-row" data-testid={`scheduled-task-runs-${task.name}`}>
+                        <td colSpan={4}>
+                          <TaskLastRuns taskName={task.name} events={allLogEvents} />
+                        </td>
+                      </tr>
+                      </Fragment>
                     );
                   })}
                 </tbody>
