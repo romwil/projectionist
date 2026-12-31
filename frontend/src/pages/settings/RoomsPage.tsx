@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { getFeatures, joinRoom, listRooms, renameRoom } from "../../api/client";
 import type { JsonObject } from "../../api/types";
 import Button from "../../components/Button";
@@ -11,6 +11,7 @@ import { capabilityOn, joinSentence, roomRows, type RoomRow } from "../../lib/se
 /** Named screens. The list does not say what is playing. */
 export default function RoomsPage() {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const [rooms, setRooms] = useState<RoomRow[] | null>(null);
   const [available, setAvailable] = useState(true);
   const [names, setNames] = useState<Record<string, string>>({});
@@ -38,6 +39,11 @@ export default function RoomsPage() {
           return;
         }
         apply(rows);
+        const room = String(params.get("room") || "").trim();
+        const code = String(params.get("code") || "").trim();
+        if (room && code) {
+          setCodes((current) => ({ ...current, [room]: code }));
+        }
       })
       .catch(() => {
         if (!cancelled) {
@@ -48,7 +54,7 @@ export default function RoomsPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [params]);
 
   async function save(room: RoomRow) {
     setError("");
@@ -91,7 +97,9 @@ export default function RoomsPage() {
         These are the screens in the household. The list is only the name.
       </SettingsPageHeader>
       <SettingsPanel testId="rooms-list">
-        {rooms === null ? <Skeleton kind="row" count={3} testId="rooms-loading" label="Loading rooms" /> : null}
+        {rooms === null ? (
+          <Skeleton kind="row" count={3} testId="rooms-loading" label="Loading rooms" />
+        ) : null}
         {!available ? (
           <p className="field-help" data-testid="rooms-unavailable">
             Rooms are not available on this server.
@@ -99,7 +107,11 @@ export default function RoomsPage() {
         ) : null}
         {error ? (
           error.startsWith("Could not load") ? (
-            <PartError cause={error} onRetry={() => window.location.reload()} testId="rooms-error" />
+            <PartError
+              cause={error}
+              onRetry={() => window.location.reload()}
+              testId="rooms-error"
+            />
           ) : (
             <ActionError message={error} testId="rooms-error" />
           )

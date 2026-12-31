@@ -4146,6 +4146,13 @@ export async function readJoinCode(sessionId: string) {
   return api<{ code?: string }>(`/sessions/${encodeURIComponent(sessionId)}/code`);
 }
 
+export async function readSessionCaptions(sessionId: string, language = "en") {
+  const lang = encodeURIComponent(String(language || "en").trim() || "en");
+  return api<{ language?: string; cues?: JsonObject[] }>(
+    `/sessions/${encodeURIComponent(sessionId)}/captions?language=${lang}`,
+  );
+}
+
 export async function listJoinRequests(sessionId: string) {
   return api<{ requests?: JsonObject[] }>(
     `/sessions/${encodeURIComponent(sessionId)}/join-requests`,

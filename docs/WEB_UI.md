@@ -61,7 +61,7 @@ Opening `/` sends you to your default page — **Explore** (`/explore`) by defau
 | `/title/episode/:ratingKey` | **Episode detail** | Episode synopsis, air date, play/resume, mark watched, and series context |
 | `/person/:tmdbPersonId` | **Person** | Filmography in your library and credits |
 | `/watch/:ratingKey` | **Watch** | In-app theater player (Native Play or Plex HLS proxy), warm-up screen, audio/subtitle/quality pickers, skip intro/credits, PiP, and pop-out (`/watch/:ratingKey/popout`) |
-| `/remote` | **Phone Remote** | Second-screen remote for a room (`/rooms/:roomId/remote`) or active shared session (`/remote/:sessionId`) with transport controls and handheld captions |
+| `/remote` | **Phone Remote** | Second-screen remote for a room (`/rooms/:roomId/remote`) or active shared session (`/remote/:sessionId`): title, join code and QR, who is here, transport, guest-remote switch, and knocks |
 | `/inbox` | **Inbox** | Full-page view of the same two groups as the bell (**For you** and **Needs you**), with kind filters and the letter reader |
 | `/year-in-review` | **Year in review** | Six-card household/personal recap (`/year-in-review/:year`) with one-tap list creation |
 

@@ -1,0 +1,128 @@
+/* Watch together (design/specs/rooms-widgets-mac.md). Tokens only. */
+.rooms-v3-head {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 16px;
+}
+
+.rooms-v3-kicker {
+  margin: 0;
+  color: var(--pj-text2);
+  font-size: var(--text-sm);
+}
+
+.rooms-v3-head h1 {
+  margin: 0;
+  font-family: var(--pj-font-display);
+  font-size: clamp(28px, 5vw, 44px);
+  line-height: 1.05;
+  color: var(--pj-text);
+}
+
+.rooms-v3-join {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.rooms-v3-code {
+  margin: 0;
+  font-family: var(--pj-font-mono);
+  font-size: 28px;
+  letter-spacing: 0.08em;
+  color: var(--pj-text);
+}
+
+.rooms-v3-qr {
+  width: 112px;
+  height: 112px;
+  padding: 6px;
+  background: var(--pj-s1);
+  border: 1px solid var(--pj-line);
+}
+
+.rooms-v3-qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.rooms-v3-here {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.rooms-v3-here li {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--pj-accent);
+  color: var(--pj-onacc);
+  font-weight: 700;
+}
+
+.rooms-v3-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.rooms-v3-round {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 16px 0;
+}
+
+.rooms-v3-round-btn {
+  min-width: 72px;
+  min-height: 72px;
+  border-radius: 50%;
+}
+
+.rooms-v3-round-main {
+  min-width: 96px;
+  min-height: 96px;
+}
+
+.rooms-v3-chips,
+.rooms-v3-sound {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+/* Dark glass and cream hold in both themes, including Lights Up. */
+.rooms-v3-cue {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--pj-r2);
+  background: rgba(21, 17, 14, 0.58);
+  color: var(--pj-on-art);
+  text-shadow: 0 1px 8px rgba(10, 8, 6, 0.55);
+}
+
+.rooms-v3-note {
+  margin: 16px 0 0;
+  font-family: var(--pj-font-voice);
+  font-style: italic;
+  color: var(--pj-text);
+}
+
+@media (max-width: 390px) {
+  .rooms-v3-code {
+    font-size: 24px;
+  }
+}

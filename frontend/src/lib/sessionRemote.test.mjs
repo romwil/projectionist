@@ -2,11 +2,18 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   capabilityOn,
+  captionCues,
+  cueAtPlayhead,
+  curatorNoteFrom,
   estimatePlayhead,
   formatPlayhead,
   joinSentence,
   openSessionBody,
+  heldSentence,
+  joinShareUrl,
   mayUseRemote,
+  peopleHere,
+  personInitial,
   remoteRole,
   roomRows,
   sessionLiveUrl,
@@ -71,5 +78,47 @@ describe("session remote", () => {
     assert.equal(mayUseRemote("guest", true), true);
     assert.equal(mayUseRemote("owner", false), true);
     assert.equal(mayUseRemote("screen", false), true);
+  });
+
+  it("builds a join link and a Youth pause line without naming a rating key", () => {
+    assert.equal(
+      joinShareUrl("https://films.example/", "room-1", "abcd1234"),
+      "https://films.example/settings/rooms?room=room-1&code=abcd1234",
+    );
+    assert.equal(joinShareUrl("https://films.example", "", "abcd1234"), "");
+    assert.equal(personInitial("Sam"), "S");
+    assert.equal(personInitial("  "), "");
+    assert.equal(heldSentence(false, "PG-13"), "");
+    assert.equal(
+      heldSentence(true, "PG-13"),
+      "Paused: this title is above the room's PG-13 limit.",
+    );
+    assert.equal(heldSentence(true, ""), "This room is paused for the rating limit.");
+    assert.equal(heldSentence(true, "PG-13").includes("plex-78"), false);
+  });
+
+  it("reads handheld cues, a curator note, and who is here without inventing names", () => {
+    const cues = captionCues({
+      cues: [
+        { start_ms: 1000, end_ms: 2500, text: "Hello there." },
+        { start_ms: "nope", end_ms: 3, text: "skip" },
+        { start_ms: 0, end_ms: 10, text: "  " },
+      ],
+    });
+    assert.equal(cues.length, 1);
+    assert.equal(cueAtPlayhead(cues, 1500), "Hello there.");
+    assert.equal(cueAtPlayhead(cues, 2500), "");
+    assert.equal(
+      curatorNoteFrom({ curator_note: "Stay for the quiet scene." }),
+      "Stay for the quiet scene.",
+    );
+    assert.equal(curatorNoteFrom({}), "");
+    assert.deepEqual(
+      peopleHere(["owner-1", "guest-1", "missing"], { "owner-1": "Alex", "guest-1": "Sam" }),
+      [
+        { id: "owner-1", name: "Alex" },
+        { id: "guest-1", name: "Sam" },
+      ],
+    );
   });
 });

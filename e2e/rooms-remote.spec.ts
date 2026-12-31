@@ -54,6 +54,7 @@ test.describe("Rooms and the remote", () => {
             session_object: 1,
             shared_sessions: 1,
             session_join: 1,
+            session_captions: 1,
           },
           auth_methods: ["plex"],
         }),
@@ -73,7 +74,25 @@ test.describe("Rooms and the remote", () => {
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({ rooms: [{ id: ROOM, name: "Living Room", kind: "tv" }] }),
+        body: JSON.stringify({
+          rooms: [
+            {
+              id: ROOM,
+              name: "Living Room",
+              kind: "tv",
+              session_id: "sess-1",
+              now_playing: {
+                title: "A Quiet Film",
+                rating_key: "plex-78",
+                position_ms: 15000,
+                duration_ms: 60000,
+                subtitles_on: false,
+                volume: 80,
+                muted: false,
+              },
+            },
+          ],
+        }),
       });
     });
     await page.route(`**/api/rooms/${ROOM}/join`, async (route) => {
@@ -112,6 +131,33 @@ test.describe("Rooms and the remote", () => {
         status: 200,
         contentType: "application/json",
         body: JSON.stringify(SESSION),
+      });
+    });
+    await page.route("**/api/household/peers", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          items: [{ id: "guest-1", display_name: "Sam", role: "member" }],
+          count: 1,
+        }),
+      });
+    });
+    await page.route("**/api/sessions/sess-1/captions**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          language: "en",
+          cues: [{ start_ms: 14000, end_ms: 18000, text: "Stay for the quiet scene." }],
+        }),
+      });
+    });
+    await page.route(`**/api/rooms/${ROOM}/command`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: true, volume: 70, muted: false, subtitles_on: true }),
       });
     });
     await page.route("**/api/sessions/sess-1/code", async (route) => {
@@ -168,6 +214,7 @@ test.describe("Rooms and the remote", () => {
     await expect(page.getByTestId(`room-name-${ROOM}`)).toHaveText("Living Room");
     await expect(page.getByTestId("rooms-page")).not.toContainText("plex-78");
     await expect(page.getByTestId("rooms-page")).not.toContainText("Blade Runner");
+    await expect(page.getByTestId("rooms-page")).not.toContainText("A Quiet Film");
     await page.getByTestId(`room-join-${ROOM}`).click();
     await expect(page.getByTestId("rooms-notice")).toContainText("Nothing about the film");
     await expect(page.getByTestId("rooms-page")).not.toContainText("plex-78");
@@ -179,12 +226,74 @@ test.describe("Rooms and the remote", () => {
     await page.getByTestId(`room-join-${ROOM}`).click();
     await expect(page.getByTestId("session-remote")).toBeVisible();
     await expect(page.getByTestId("session-remote-room")).toHaveText("Living Room");
+    await expect(page.getByTestId("session-remote-title")).toHaveText("A Quiet Film");
     await expect(page.getByTestId("session-remote-code")).toHaveText("Code abcd1234");
+    await expect(page.getByTestId("session-remote-qr")).toBeVisible();
+    await expect(page.getByTestId("session-remote-here")).toContainText("H");
     await expect(page.getByTestId("session-remote")).not.toContainText("plex-78");
     await expect(page.getByTestId("join-request-ask-1")).toContainText("Sam wants to join.");
+    await expect(page.getByTestId("join-approve-ask-1")).toHaveText("Let in");
+    await expect(page.getByTestId("join-decline-ask-1")).toHaveText("Not now");
     await expect(page.getByTestId("session-remote-state")).toHaveText("playing");
     await page.getByTestId("session-remote-pause").click();
     await expect(page.getByTestId("session-remote-state")).toHaveText("paused");
+    await expect(page.getByTestId("session-remote-start")).toBeVisible();
+  });
+
+  test("a guest sees the round remote, subtitles, and sound when allowed", async ({ page }) => {
+    await mockAuthUser(page, {
+      id: "guest-1",
+      display_name: "Sam",
+      role: "member",
+      default_page: "explore",
+    });
+    await page.route("**/api/sessions/sess-1", async (route) => {
+      if (route.request().url().includes("/live") || route.request().url().includes("/captions")) {
+        await route.fallback();
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ...SESSION,
+          guests: ["guest-1"],
+          guests_may_remote: true,
+        }),
+      });
+    });
+    await page.goto("/remote/sess-1");
+    await expect(page.getByTestId("session-remote-round")).toBeVisible();
+    await expect(page.getByTestId("session-remote-subtitles")).toBeVisible();
+    await expect(page.getByTestId("session-remote-sound")).toBeVisible();
+    await expect(page.getByTestId("session-remote")).not.toContainText("React");
+    await page.getByTestId("session-remote-subtitles").click();
+    await expect(page.getByTestId("session-remote-cue")).toHaveText("Stay for the quiet scene.");
+    await expect(page.getByTestId("session-remote")).not.toContainText("plex-78");
+  });
+
+  test("a Youth hold names the room limit", async ({ page }) => {
+    await page.route("**/api/sessions/sess-1", async (route) => {
+      if (route.request().url().includes("/live") || route.request().url().includes("/captions")) {
+        await route.fallback();
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ...SESSION,
+          held_for_ceiling: true,
+          ceiling: "PG-13",
+          state: "paused",
+        }),
+      });
+    });
+    await page.goto("/remote/sess-1");
+    await expect(page.getByTestId("session-remote-held")).toHaveText(
+      "Paused: this title is above the room's PG-13 limit.",
+    );
+    await expect(page.getByTestId("session-remote")).not.toContainText("plex-78");
   });
 
   test("Play in… starts a session on the chosen screen", async ({ page }) => {
