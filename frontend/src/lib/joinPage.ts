@@ -103,3 +103,21 @@ export function joinStepLabel(step: JoinStep, isYouth: boolean): string {
   if (step === 2) return "Sign in";
   return "Ready";
 }
+
+/** Invite heading: the invite is private, so the inviter may be named. */
+export function joinSeatHeading(inviter: string): string {
+  const name = String(inviter || "").trim();
+  return name ? `${name} saved you a seat.` : "Someone saved you a seat.";
+}
+
+/** Youth joins wait for the inviter. */
+export function joinYouthApproval(inviter: string): string {
+  const name = String(inviter || "").trim() || "The owner";
+  return `${name} approves it first.`;
+}
+
+/** One curator welcome line. Never library titles or counts. */
+export function joinCuratorWelcome(curatorName: string): string {
+  const name = String(curatorName || "").trim();
+  return name ? `${name} will be here when you sit down.` : "";
+}

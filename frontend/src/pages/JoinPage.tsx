@@ -20,9 +20,12 @@ import {
   type JoinStep,
   formatInviteExpiry,
   isLocalOnlyJoin,
+  joinCuratorWelcome,
   joinLede,
   joinMethods,
+  joinSeatHeading,
   joinStepLabel,
+  joinYouthApproval,
   openInAppUrl,
   resolveInitialCuratorId,
 } from "../lib/joinPage";
@@ -324,9 +327,8 @@ export default function JoinPage() {
           </span>
           Projectionist
         </div>
-        <p className="au-tag">
-          Movies and TV from your household&apos;s own collection, with a curator who knows what you
-          like.
+        <p className="au-home" data-testid="auth-join-home">
+          Lights down. You&apos;re home.
         </p>
         <p className="au-srv" data-testid="auth-join-status">
           {hostLabel ? `Projectionist at ${hostLabel}` : "Projectionist"}
@@ -390,12 +392,15 @@ export default function JoinPage() {
                   <p className="auj-eyebrow">
                     Step 1 of 3 · {isYouth ? "Youth account" : "Pick your curator"}
                   </p>
-                  <h1 className="au-h">
-                    {inviter ? `${inviter} invited you` : "You’re invited"}
-                  </h1>
+                  <h1 className="au-h">{joinSeatHeading(inviter)}</h1>
+                  {joinCuratorWelcome(activeCurator?.name || "") ? (
+                    <p className="auj-welcome" data-testid="join-curator-welcome">
+                      {joinCuratorWelcome(activeCurator?.name || "")}
+                    </p>
+                  ) : null}
                   <p className="au-s">
                     {isYouth
-                      ? "Your household set up a Youth account with age-appropriate browsing and a dedicated curator."
+                      ? joinYouthApproval(inviter)
                       : "Choose who you’d like to talk to about movies and TV. You can switch curators anytime in Settings."}
                   </p>
 

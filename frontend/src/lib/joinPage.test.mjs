@@ -6,7 +6,10 @@ import { describe, it } from "node:test";
 import {
   formatInviteExpiry,
   isLocalOnlyJoin,
+  joinCuratorWelcome,
   joinLede,
+  joinSeatHeading,
+  joinYouthApproval,
   joinMethods,
   joinStepLabel,
   openInAppUrl,
@@ -107,6 +110,14 @@ describe("join page copy and onboarding helpers (GRO-009 / 11h)", () => {
     assert.equal(joinStepLabel(1, true), "Your account");
     assert.equal(joinStepLabel(2, false), "Sign in");
     assert.equal(joinStepLabel(3, false), "Ready");
+  });
+
+  it("names the inviter and curator without library data", () => {
+    assert.equal(joinSeatHeading("Jordan"), "Jordan saved you a seat.");
+    assert.equal(joinSeatHeading("  "), "Someone saved you a seat.");
+    assert.equal(joinYouthApproval("Jordan"), "Jordan approves it first.");
+    assert.equal(joinCuratorWelcome("Arthur"), "Arthur will be here when you sit down.");
+    assert.equal(joinCuratorWelcome(""), "");
   });
 
   it("JoinPage renders Plex words only behind plexEnabled or an active Plex wait", () => {

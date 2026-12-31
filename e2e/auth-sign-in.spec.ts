@@ -56,7 +56,8 @@ test.describe("Sign in screen (11h)", () => {
     // Projector illustration + wordmark + tagline + connection status.
     await expect(brand.getByTestId("projector-illustration")).toBeVisible();
     await expect(brand).toContainText("Projectionist");
-    await expect(brand).toContainText("household's own collection");
+    await expect(brand).toContainText("Lights down. You're home.");
+    await expect(brand).not.toContainText("household's own collection");
     await expect(page.getByTestId("auth-signin-status")).toContainText("connected");
 
     // Lamp strike animation runs when motion is allowed.

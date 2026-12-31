@@ -225,7 +225,8 @@ test.describe("Join invite onboarding screen (11h)", () => {
 
     // Step 1: Inviter welcome, curator picker, and preferred name.
     await expect(page.getByTestId("join-step-1")).toBeVisible();
-    await expect(page.getByRole("heading", { level: 1, name: "Jordan invited you" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Jordan saved you a seat." })).toBeVisible();
+    await expect(page.getByTestId("join-curator-welcome")).toBeVisible();
 
     const curatorGrid = page.getByTestId("join-curator-grid");
     await expect(curatorGrid.locator("[role='radio']")).toHaveCount(5);

@@ -26,6 +26,15 @@
   background: var(--accent);
 }
 
+.auj-welcome {
+  margin: 10px 0 0;
+  font-family: var(--pj-font-voice);
+  font-style: italic;
+  font-size: var(--text-lg);
+  line-height: 1.4;
+  color: var(--text);
+}
+
 .auj-eyebrow {
   margin: 0 0 8px;
   font-size: var(--text-xs);

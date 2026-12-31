@@ -345,9 +345,8 @@ export default function LoginPage() {
           </span>
           Projectionist
         </div>
-        <p className="au-tag">
-          Movies and TV from your household&apos;s own collection, with a curator who knows what you
-          like.
+        <p className="au-home" data-testid="auth-signin-home">
+          Lights down. You&apos;re home.
         </p>
         <p className="au-srv" data-testid="auth-signin-status">
           {hostLabel ? `Projectionist at ${hostLabel}` : "Projectionist"}
