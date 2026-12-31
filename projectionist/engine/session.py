@@ -535,6 +535,7 @@ def ensure_audio_rendition(
         raw_seek_ms = int(session.seek_input_offset_ms or session.stream_start_offset_ms or 0)
         offset_s = max(0.0, raw_seek_ms / 1000.0)
         accurate_seek = session.plan == "transcode"
+        video_start_s = max(0, int(session.stream_start_offset_ms or 0)) / 1000.0
         expected_version = session.version
 
     from projectionist.engine.audio import start_audio_rendition
@@ -561,6 +562,7 @@ def ensure_audio_rendition(
             max_channels=max_channels,
             offset_s=offset_s,
             accurate_seek=accurate_seek,
+            video_start_s=video_start_s,
         )
     except Exception as error:  # noqa: BLE001
         with _LOCK:
@@ -737,6 +739,9 @@ def open_engine_session(
     markers: Optional[dict[str, Optional[dict[str, int]]]] = None,
     show_rating_key: str = "",
 ) -> EngineSession:
+    from projectionist.engine.audio import audio_encode_codec
+    from projectionist.engine.late_sound import first_audio_index, sound_is_late
+
     planned = plan_playback(
         asset,
         profile,
@@ -752,9 +757,14 @@ def open_engine_session(
     provider = str(planned.get("provider") or "")
     audio_codec = ""
     needs_audio = plan == "audio" or (plan == "try" and bool(planned.get("audio_transcode")))
+    if (
+        plan in {"remux", "direct", "try"}
+        and not needs_audio
+        and audio_encode_codec(profile)
+        and sound_is_late(play_asset.local_path, first_audio_index(play_asset.probe))
+    ):
+        needs_audio = True  # a copied track would lose its wait
     if needs_audio:
-        from projectionist.engine.audio import audio_encode_codec
-
         audio_codec = audio_encode_codec(profile)
         if not audio_codec:
             plan = "plex-fallback"
@@ -775,11 +785,15 @@ def open_engine_session(
         and bool(play_asset.local_path)
         and play_asset.probe is not None
     )
-    from projectionist.engine.audio import build_audio_renditions, pick_initial_audio_rendition
+    from projectionist.engine.audio import build_audio_renditions, convert_late_tracks, pick_initial_audio_rendition
 
     audio_renditions = build_audio_renditions(play_asset.probe, profile)
     initial_audio = pick_initial_audio_rendition(audio_renditions)
     multi_audio = len(audio_renditions) > 1
+    if multi_audio and playable:
+        # After the first choice is made, so a late track is not passed over for another language.
+        audio_renditions = convert_late_tracks(audio_renditions, play_asset.local_path, profile)
+        initial_audio = next((r for r in audio_renditions if initial_audio and r.track_id == initial_audio.track_id), None)
     resolved_duration_ms = max(0, int(duration_ms or 0))
     if (
         resolved_duration_ms <= 0

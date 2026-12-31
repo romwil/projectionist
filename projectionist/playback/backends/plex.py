@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 from urllib.parse import urljoin
 
+from projectionist.engine.late_sound import silence_until_sound
 from projectionist.playback.backends.base import BackendStart, RunBackend, Spawner
 
 _URI_LINE = re.compile(r"^[^#\s].*$")
@@ -80,9 +81,10 @@ def rewrap_command(ffmpeg: str, playlist_url: str, headers: dict[str, str], *, v
         "aac",
         "-b:a",
         "256k",
-        # The layouts AAC can name; players refuse 5.1(side) and 7.1 as they come.
+        # Sound that starts after the picture waits its turn (see engine/late_sound.py).
+        # The layouts are those AAC can name; players refuse 5.1(side) and 7.1 as they come.
         "-af",
-        "aformat=channel_layouts=5.1|stereo|mono",
+        f"{silence_until_sound()[1]},aformat=channel_layouts=5.1|stereo|mono",
     ]
     if video_codec.lower() in {"hevc", "h265"}:
         command += ["-tag:v", "hvc1"]
