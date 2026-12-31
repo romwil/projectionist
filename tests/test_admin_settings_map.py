@@ -7,6 +7,7 @@ from dataclasses import fields, is_dataclass
 from pathlib import Path
 
 from projectionist.config_store import NESTED_SETTINGS_TYPES, PrerollSettings, Settings
+from projectionist.config_table import INTERNAL_CONFIG_KEYS, OWNER_CONFIG_KEYS
 
 ROOT = Path(__file__).resolve().parents[1]
 MAP_PATH = ROOT / "frontend" / "src" / "lib" / "adminSettingsMap.ts"
@@ -42,10 +43,13 @@ def _map_entries() -> dict[str, str]:
     text = MAP_PATH.read_text(encoding="utf-8")
     entries: dict[str, str] = {}
     for match in re.finditer(
-        r'"([^"]+)": \{ kind: "(page|internal)"(?:, area: "([^"]+)", sub: "([^"]+)")?',
+        r'(?:"([^"]+)"|([A-Za-z_][\w.]*))\s*:\s*\{\s*'
+        r'kind:\s*"(page|internal)"'
+        r'(?:[^}]*?area:\s*"([^"]+)"[^}]*?sub:\s*"([^"]+)")?',
         text,
     ):
-        key, kind, area, sub = match.groups()
+        quoted, bare, kind, area, sub = match.groups()
+        key = quoted or bare
         entries[key] = f"{kind}:{area or ''}:{sub or ''}"
     return entries
 
@@ -82,5 +86,19 @@ def test_every_map_page_exists_in_admin_nav() -> None:
 
 
 def test_map_has_no_unknown_keys() -> None:
-    extra = sorted(set(_map_entries()) - _leaf_keys())
-    assert extra == [], f"adminSettingsMap keys that are not config_store fields: {extra}"
+    allowed = _leaf_keys() | set(OWNER_CONFIG_KEYS)
+    extra = sorted(set(_map_entries()) - allowed)
+    assert extra == [], (
+        "adminSettingsMap keys that are not config_store fields or owner config-table keys: "
+        f"{extra}"
+    )
+
+
+def test_every_owner_config_key_has_an_admin_home() -> None:
+    missing = sorted(set(OWNER_CONFIG_KEYS) - set(_map_entries()))
+    assert missing == [], f"owner config-table keys with no adminSettingsMap entry: {missing}"
+
+
+def test_owner_and_internal_config_keys_do_not_overlap() -> None:
+    overlap = sorted(set(OWNER_CONFIG_KEYS) & set(INTERNAL_CONFIG_KEYS))
+    assert overlap == [], f"config-table keys listed as both owner and internal: {overlap}"

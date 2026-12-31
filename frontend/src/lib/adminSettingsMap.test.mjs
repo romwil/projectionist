@@ -63,6 +63,29 @@ describe("adminSettingsMap", () => {
     });
   });
 
+  it("gives config-table owner keys a home", () => {
+    assert.deepEqual(ADMIN_SETTING_HOMES["weekly_letter_settings"], {
+      kind: "page",
+      area: "letters",
+      sub: "letters",
+    });
+    assert.deepEqual(ADMIN_SETTING_HOMES["curator_name"], {
+      kind: "page",
+      area: "people",
+      sub: "curators",
+    });
+    assert.deepEqual(ADMIN_SETTING_HOMES["active_lens_id"], {
+      kind: "page",
+      area: "people",
+      sub: "curators",
+    });
+    assert.deepEqual(ADMIN_SETTING_HOMES["llm_provider"], {
+      kind: "page",
+      area: "system",
+      sub: "connections",
+    });
+  });
+
   it("gives Play and Live pre-rolls independent homes", () => {
     assert.deepEqual(ADMIN_SETTING_HOMES["preroll.play.enabled"], {
       kind: "page",
