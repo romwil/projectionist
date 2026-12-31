@@ -74,6 +74,20 @@ test.describe("Admin → Members", () => {
     );
   });
 
+  test("on a phone each member fits the screen and the menu opens", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/admin/people/members");
+    const row = page.getByTestId("user-row-member-a");
+    await expect(row).toContainText("2 h ago");
+    await expect(page.getByTestId("user-status-member-a")).toBeInViewport();
+    await row.locator("summary").click();
+    await expect(row.locator(".members-menu-panel")).toBeInViewport({ ratio: 1 });
+    const over = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(over).toBeLessThanOrEqual(0);
+  });
+
   test("the table has the board's columns, pills and an invite row", async ({
     page,
   }) => {

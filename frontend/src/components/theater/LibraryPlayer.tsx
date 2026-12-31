@@ -445,10 +445,11 @@ export default function LibraryPlayer({
       .then((payload) => {
         const playback = (payload as { user?: { playback?: unknown } } | null)?.user?.playback;
         if (playback) setSubStyle(subtitleStyleFromPlayback(playback));
-        const quality = (playback as { default_quality?: string } | undefined)?.default_quality;
-        if (quality) {
-          accountAutoQualityRef.current = quality === "auto";
-          setAutoQuality(quality === "auto");
+        // Every account reports a quality; only one the member chose may turn Auto on or off.
+        const quality = playback as { default_quality?: string; default_quality_set?: boolean } | undefined;
+        if (quality?.default_quality_set) {
+          accountAutoQualityRef.current = quality.default_quality === "auto";
+          setAutoQuality(quality.default_quality === "auto");
         }
       })
       .catch(() => {});

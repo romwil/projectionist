@@ -578,6 +578,7 @@
 }
 
 .scheduled-tasks-table-wrap {
+  position: relative; /* screen-reader-only words inside must scroll with the table */
   overscroll-behavior-x: contain;
 }
 

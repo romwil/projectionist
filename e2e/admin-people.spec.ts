@@ -42,6 +42,22 @@ test.describe("Admin People", () => {
     await expect(page.locator("body")).not.toContainText("Coming soon");
   });
 
+  test("tables on Admin pages don't push a phone's page sideways", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const [url, table] of [
+      ["/admin/system/tasks", "scheduled-tasks-table"],
+      ["/admin/library/plex", "libraries-panel-sync"],
+    ]) {
+      await page.goto(url);
+      if (url.startsWith("/admin/system/tasks")) await page.getByTestId("tasks-view-all").click();
+      await expect(page.getByTestId(table)).toBeVisible();
+      const over = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(over, url).toBeLessThanOrEqual(0);
+    }
+  });
+
   test("owner changes one real setting on People pages that have one", async ({ page }) => {
     await page.goto("/admin/people/sign-in");
     const signIn = page.getByTestId("multi-user-enabled-toggle").locator("input");
