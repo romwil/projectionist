@@ -522,7 +522,7 @@ class ListsToolsMixin:
         offset = 0
         while len(rows) < MAX_LIBRARY_ITEMS:
             page = {**wanted, "limit": MAX_QUERY_LIMIT, "offset": offset}
-            result = query_library(self.db, self._apply_youth_filters(filters_from_mapping(page)))
+            result = query_library(self.watch_db, self._apply_youth_filters(filters_from_mapping(page)))
             page_rows = [
                 row
                 for row in self._youth_discovery_items(result["items"])

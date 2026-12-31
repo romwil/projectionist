@@ -524,7 +524,7 @@ async def gather_specialty_context(
                     enrich_rows_with_episode_play_sums,
                 )
 
-                with registry.db.connect() as conn:
+                with registry.watch_db.connect() as conn:
                     rows = conn.execute(
                         f"""
                         SELECT title, year, media_type, tmdb_id, view_count, last_viewed_at,
@@ -536,7 +536,7 @@ async def gather_specialty_context(
                         LIMIT 4
                         """
                     ).fetchall()
-                enriched = enrich_rows_with_episode_play_sums(registry.db, rows)
+                enriched = enrich_rows_with_episode_play_sums(registry.watch_db, rows)
                 heat["continue_watching"] = [
                     {
                         "title": r["title"],

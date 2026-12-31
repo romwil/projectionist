@@ -34,12 +34,12 @@ class ReviewsToolsMixin:
         decade_counts: Dict[int, int] = {}
         now = time.time()
         total_items = 0
-        with self.db.connect() as conn:
+        with self.watch_db.connect() as conn:
             rows = conn.execute(
                 f"SELECT * FROM library_items WHERE {where_sql}",
                 params,
             ).fetchall()
-        rows = enrich_rows_with_episode_play_sums(self.db, rows)
+        rows = enrich_rows_with_episode_play_sums(self.watch_db, rows)
         for row in rows:
             total_items += 1
             views = effective_view_count(row)

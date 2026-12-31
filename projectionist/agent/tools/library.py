@@ -213,7 +213,7 @@ class LibraryToolsMixin:
         limit = min(max(1, int(args.get("limit") or 8)), 12)
         youth_max = resolve_youth_max_rating(self.settings) if self.is_youth else None
         payload = feed_for_you(
-            self.db,
+            self.watch_db,
             limit=limit,
             user_id=self.user_id,
             multi_user_enabled=bool(self.user_id),
@@ -236,11 +236,11 @@ class LibraryToolsMixin:
     async def _tool_query_library(self, args: Mapping[str, Any]) -> str:
         filters = self._apply_youth_filters(filters_from_mapping(args))
         if filters.semantic_query:
-            result = await query_library_async(self.db, filters, self.settings)
+            result = await query_library_async(self.watch_db, filters, self.settings)
         else:
-            result = query_library(self.db, filters)
+            result = query_library(self.watch_db, filters)
         items = self._youth_discovery_items(result["items"])
-        _attach_query_cards(self, self.db, result["items"], filters)
+        _attach_query_cards(self, self.watch_db, result["items"], filters)
         self.note_turn_audit_label(maybe_set_audit_context_label(self.db, filters))
         payload = {
             **result,
@@ -444,7 +444,7 @@ class LibraryToolsMixin:
 
     async def _tool_query_tv_episodes(self, args: Mapping[str, Any]) -> str:
         result = query_episodes(
-            self.db,
+            self.watch_db,
             show=args.get("show"),
             show_id=args.get("show_id"),
             season=args.get("season"),
@@ -456,7 +456,7 @@ class LibraryToolsMixin:
 
     async def _tool_summarize_tv_progress(self, args: Mapping[str, Any]) -> str:
         result = summarize_tv_progress(
-            self.db,
+            self.watch_db,
             group_by=str(args.get("group_by") or "show"),
             in_progress_only=bool(args.get("in_progress_only")),
             limit=int(args.get("limit") or 25),
@@ -467,12 +467,14 @@ class LibraryToolsMixin:
         group_by = str(args.get("group_by") or "decade")
         filters = filters_from_mapping(args)
         self.note_turn_audit_label(maybe_set_audit_context_label(self.db, filters))
-        summary = aggregate_library(self.db, group_by, filters)  # type: ignore[arg-type]
+        summary = aggregate_library(self.watch_db, group_by, filters)  # type: ignore[arg-type]
         return json.dumps(summary)
 
     async def _tool_get_library_overview(self, args: Mapping[str, Any]) -> str:
         del args
-        return json.dumps(library_overview(self.db))
+        from projectionist.agent.tools.prompt import member_overview
+
+        return json.dumps(member_overview(self.db, self.settings, self.user_id))
 
     async def _tool_find_collection_gaps(self, args: Mapping[str, Any]) -> str:
         args = _augment_gaps_args_from_query(args)
@@ -980,7 +982,7 @@ class LibraryToolsMixin:
                 limit=page_limit,
             )
         )
-        owned_result = query_library(self.db, filters)
+        owned_result = query_library(self.watch_db, filters)
         owned_cards: List[TitleCard] = []
         for item in owned_result["items"]:
             row = self.db.library_item_by_id(int(item["id"]))
@@ -1144,7 +1146,7 @@ class LibraryToolsMixin:
         ]
 
         placeholders = ",".join("?" * len(milestone_years))
-        with self.db.connect() as conn:
+        with self.watch_db.connect() as conn:
             rows = conn.execute(
                 f"""
                 SELECT id, rating_key, media_type, title, year, genres, poster_url,
@@ -1188,7 +1190,7 @@ class LibraryToolsMixin:
         movies = overview.get("movies", 0)
         shows = overview.get("shows", 0)
 
-        with self.db.connect() as conn:
+        with self.watch_db.connect() as conn:
             genre_rows = conn.execute(
                 "SELECT genres FROM library_items WHERE genres != '[]'"
             ).fetchall()

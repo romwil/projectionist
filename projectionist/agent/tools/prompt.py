@@ -107,6 +107,16 @@ def _user_memory_context_block(
         block += "\nResume where you left off: " + "; ".join(resume[:3]) + "."
     return block + "\n\n"
 
+def member_overview(db: Database, settings: Any, user_id: Optional[str]) -> Mapping[str, Any]:
+    """The library overview, with watching counts that belong to this member."""
+    from projectionist.library.member_library import member_library, overview_for, reads_as_member
+
+    overview = library_overview(db)
+    if settings is None or not reads_as_member(settings, user_id):
+        return overview
+    return overview_for(member_library(db, user_id), overview)
+
+
 def build_system_prompt(
     db: Database,
     lens_id: Optional[str] = None,
@@ -138,7 +148,7 @@ def build_system_prompt(
         lens_block += f" Focus: {lens_desc}"
     persona = db.get_persona()
     curator_name = str(persona["curator_name"]) if persona else "Curator"
-    overview_block = format_overview_for_prompt(library_overview(db))
+    overview_block = format_overview_for_prompt(member_overview(db, settings, user_id))
     queued = db.list_recent_arr_queue(limit=30)
     if queued:
         queued_bits = []
@@ -277,6 +287,10 @@ def build_system_prompt(
         "user asked for that title. When add_to_radarr/add_to_sonarr are not in "
         "your tools, use request_via_seerr if it is available; otherwise tell the user to ask the owner.\n"
         "Star ratings accept half-stars (e.g. 4.5); never ask users to round fractional ratings.\n"
+        "The collection is not this person's history. Counts from get_facet_catalog, get_library_overview and "
+        "summarize_library say what the library holds: call that “the library has 12 of their films”, never "
+        "“you've watched” or “your favorite”. Only watch marks, tracked completions, reviews and memory notes "
+        "say anything about the person. If those are thin, say so and ask.\n"
         "For movies, Plex view_count is a per-user completed-or-marked-played counter, not playback sessions. "
         "Tool items preserve that legacy value as plex_played_event_count and completed_watches. Projectionist "
         "ingests Plex history into the watch tracker. When tracker_coverage is not none, prefer "
