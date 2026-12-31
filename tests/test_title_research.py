@@ -120,7 +120,9 @@ class TitleResearchTests(unittest.TestCase):
         self.assertEqual(result["sources_checked"]["tmdb"]["status"], "ok")
         self.assertEqual(result["sources_checked"]["wikipedia"]["status"], "ok")
         self.assertNotIn("api_key", str(result))
-        wiki.assert_called_once_with("Simpsley", year=2026, media_type="movie")
+        wiki.assert_called_once_with(
+            "Simpsley", year=2026, media_type="movie", imdb_id="tt43140642", tmdb_id=1725116
+        )
 
     def test_research_reports_unconfigured_optional_sources(self) -> None:
         from projectionist.research.title_research import research_title

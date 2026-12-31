@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- **The curator reads the right Wikipedia page.** Pages were found by title alone, so a film named after an everyday word got the page about the word. They are now found by the film's IMDb or TMDB number through Wikidata, and a page found by name counts only if it is about a film or series of that year. Wrong pages already stored are cleared once and fetched again in the background, which can take a few days in a big library.
 - **The curator tells each member about their own watching.** With several members, its lookups read the watch marks of the owner's Plex account, so another member could be told the owner's plays, unwatched films and shows in progress as their own. Every lookup now answers from the signed-in member's own plays, and a final check covers each title and card in the answer. Someone with no plays yet is told so.
 - **The curator keeps the collection and your history apart.** How many of a director's films the library holds is no longer a sign of what you've watched or like.
 - **The clock is right after a skip when Plex plays the film.** Plex can begin up to about 20 seconds before the place asked for, and the clock, downloaded subtitles and the saved place ran ahead by that much. The player now knows where the stream begins and goes to the place you chose.

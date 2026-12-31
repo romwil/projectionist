@@ -6,13 +6,45 @@ is ``wikipedia``; set ``off`` to disable. We never invent plot text.
 
 from __future__ import annotations
 
+import logging
+import re
 import urllib.parse
 from typing import Any, Mapping, Optional
 
 from projectionist.connectors.http import request_json
+from projectionist.connectors.wikidata import film_page
+
+logger = logging.getLogger(__name__)
 
 USER_AGENT = "Projectionist/1.0 (homelab media curator; https://github.com/romwil/projectionist)"
 API = "https://en.wikipedia.org/w/api.php"
+
+
+# How a page about a film or a series introduces itself.
+_KIND_WORDS = {
+    "movie": re.compile(r"\b(films?|movies?|documentary|featurette)\b", re.I),
+    "show": re.compile(
+        r"\b(series|miniseries|television|tv|sitcom|anime|web ?series|show|docuseries)\b", re.I
+    ),
+}
+_OPENING_CHARS = 600
+
+
+def is_about_title(text: str, *, year: Optional[int] = None, media_type: str = "movie") -> bool:
+    """Whether a page's opening introduces a film (or series) from about that year.
+
+    A year either way is allowed: festival and release years often differ. A page
+    that names no year is given the benefit of the doubt."""
+    opening = str(text or "")[:_OPENING_CHARS]
+    if re.search(r"\bmay (also )?refer to\b", opening[:200], re.I):
+        return False
+    kind = "show" if str(media_type or "").strip().lower() == "show" else "movie"
+    if not _KIND_WORDS[kind].search(opening):
+        return False
+    if year is None:
+        return True
+    years = [int(found) for found in re.findall(r"(?<!\d)\d{4}(?!\d)", opening)]
+    return not years or any(abs(found - int(year)) <= 1 for found in years)
 
 
 def _extract_from_payload(payload: Mapping[str, Any]) -> str:
@@ -24,10 +56,31 @@ def _extract_from_payload(payload: Mapping[str, Any]) -> str:
             continue
         if page.get("missing") is not None:
             continue
+        if "disambiguation" in (page.get("pageprops") or {}):
+            continue
         extract = str(page.get("extract") or "").strip()
         if extract:
             return extract
     return ""
+
+
+def _opening(page: str, timeout: int) -> str:
+    params = {
+        "action": "query",
+        "format": "json",
+        "prop": "extracts|pageprops",
+        "ppprop": "disambiguation",
+        "exintro": "1",
+        "explaintext": "1",
+        "redirects": "1",
+        "titles": page,
+    }
+    payload = request_json(
+        f"{API}?{urllib.parse.urlencode(params)}",
+        headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
+        timeout=timeout,
+    )
+    return _extract_from_payload(payload) if isinstance(payload, dict) else ""
 
 
 def fetch_extract(
@@ -35,52 +88,50 @@ def fetch_extract(
     *,
     year: Optional[int] = None,
     media_type: str = "movie",
+    imdb_id: str = "",
+    tmdb_id: Optional[int] = None,
     timeout: int = 20,
     strict: bool = False,
 ) -> str:
-    """Return a plain-text intro extract for *title*, or empty string.
+    """Return the plain-text opening of this title's page, or empty string.
+
+    The page is found by the title's IMDb or TMDB number first. Without one, or
+    when that finds nothing, pages are tried by name, and only one that says it is
+    a film (or series) of that year counts: many titles are everyday words.
 
     With ``strict=True`` a title that could not be looked up at all (every request
     failed) raises ``RuntimeError`` instead of looking like "Wikipedia has no
     page" — the retrieval task needs to tell an outage from a genuine miss.
-
-    Tries the bare title first, then a disambiguated film/series form when year
-    is known (e.g. ``Kill Bill: Volume 1 (2003 film)``).
     """
     cleaned = str(title or "").strip()
     if not cleaned:
         return ""
 
-    candidates = [cleaned]
-    if year is not None:
-        kind = "film" if str(media_type or "").strip().lower() == "movie" else "TV series"
-        candidates.append(f"{cleaned} ({int(year)} {kind})")
-        candidates.append(f"{cleaned} ({int(year)} film)")
-
-    headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
     answered = False
     last_error: Optional[RuntimeError] = None
+    try:
+        page = film_page(imdb_id=imdb_id, tmdb_id=tmdb_id, media_type=media_type, timeout=timeout)
+        if page:
+            extract = _opening(page, timeout)
+            answered = True
+            if extract:
+                return extract
+    except RuntimeError as error:
+        logger.debug("Page lookup by number failed: %s", error)
+        last_error = error
+
+    is_show = str(media_type or "").strip().lower() == "show"
+    kind = "TV series" if is_show else "film"
+    candidates = [f"{cleaned} ({int(year)} {kind})"] if year is not None else []
+    candidates += [f"{cleaned} ({kind})", cleaned]
     for candidate in candidates:
-        params = {
-            "action": "query",
-            "format": "json",
-            "prop": "extracts",
-            "exintro": "1",
-            "explaintext": "1",
-            "redirects": "1",
-            "titles": candidate,
-        }
-        url = f"{API}?{urllib.parse.urlencode(params)}"
         try:
-            payload = request_json(url, headers=headers, timeout=timeout)
+            extract = _opening(candidate, timeout)
         except RuntimeError as error:
             last_error = error
             continue
-        if not isinstance(payload, dict):
-            continue
         answered = True
-        extract = _extract_from_payload(payload)
-        if extract:
+        if extract and is_about_title(extract, year=year, media_type=media_type):
             return extract
     if strict and not answered and last_error is not None:
         raise last_error

@@ -565,7 +565,7 @@ class EnrichmentMixin:
             return list(
                 conn.execute(
                     f"""
-                    SELECT id, rating_key, media_type, title, year, imdb_id,
+                    SELECT id, rating_key, media_type, title, year, imdb_id, tmdb_id,
                            summary, tmdb_overview, tagline, long_synopsis, synopsis_source
                     FROM library_items
                     WHERE {self._LONG_SYNOPSIS_WHERE}

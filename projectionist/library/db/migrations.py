@@ -1451,6 +1451,28 @@ def _feedback_reason(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> N
         conn.execute("ALTER TABLE message_feedback ADD COLUMN reason TEXT")
 
 
+def _clear_wrong_synopses(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Drop Wikipedia text that isn't about the title, and look again.
+
+    Pages used to be found by bare title, so a film named after an everyday word
+    got the page about the word. The nightly job fills the gaps by film number."""
+    from projectionist.connectors.wikipedia import is_about_title
+
+    wrong = [
+        (row["id"],)
+        for row in conn.execute(
+            "SELECT id, year, media_type, long_synopsis FROM library_items "
+            "WHERE synopsis_source = 'wikipedia' AND COALESCE(long_synopsis, '') != ''"
+        ).fetchall()
+        if not is_about_title(row["long_synopsis"], year=row["year"], media_type=row["media_type"])
+    ]
+    conn.executemany(
+        "UPDATE library_items SET long_synopsis = '', synopsis_source = '' WHERE id = ?", wrong
+    )
+    # Titles given up on get another try, now that they can be found by number.
+    conn.execute("DELETE FROM knowledge_fetch_state WHERE kind = 'synopsis'")
+
+
 def _build_migrations() -> List[Migration]:
     def wrap(method_name: str) -> MigrationFn:
         def _run(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
@@ -1568,6 +1590,7 @@ def _build_migrations() -> List[Migration]:
         (107, "curator_picks", _curator_picks),
         (108, "curator_turns", _curator_turns),
         (109, "feedback_reason", _feedback_reason),
+        (110, "clear_wrong_synopses", _clear_wrong_synopses),
     ]
 
 

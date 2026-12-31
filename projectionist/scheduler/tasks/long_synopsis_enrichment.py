@@ -120,6 +120,8 @@ def _fetch_for_row(
                     title,
                     year=year if year is not None else None,
                     media_type=media_type,
+                    imdb_id=imdb_id,
+                    tmdb_id=row["tmdb_id"] if "tmdb_id" in keys else None,
                     strict=True,
                 )
             )

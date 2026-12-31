@@ -380,6 +380,7 @@ When the owner runs **Admin → Libraries → Investigate episodes**, Projection
 |--------|---------------------|------|
 | **Vision stills** | Up to five JPEG frames from the episode file to the chat LLM | Vision is on and the model accepts images |
 | **Identify (ACRCloud)** | A short (~12 s) audio clip to `identify-*.acrcloud.com` | Identify keys are configured |
+| **Film pages** | A title, its year, and its IMDb or TMDB number to Wikidata and Wikipedia (`www.wikidata.org`, `en.wikipedia.org`). Never who asked | Long synopses are on (the default), or the curator looks a title up |
 | **OpenSubtitles hash** | A file hash, not the video, to look up a subtitle match | An OpenSubtitles key is set (Admin → Connections or `PROJECTIONIST_OPENSUBTITLES_API_KEY`) |
 
 Stills and clips are cached under the data directory for the current job so you can review them. Older job folders are removed when a new job starts.
