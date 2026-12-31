@@ -21,6 +21,8 @@ type RepairItem = {
 };
 
 type RepairMissProps = {
+  items?: RepairItem[];
+  heading?: string;
   radarrRegister?: unknown;
   sonarrMissing?: unknown;
   onRematch?: (item: RepairItem) => void;
@@ -70,6 +72,8 @@ function actionClass(action: string, actions?: string[]) {
  * Human copy only — never a JSON dump.
  */
 export default function RepairMiss({
+  items: itemsProp,
+  heading,
   radarrRegister,
   sonarrMissing,
   onRematch,
@@ -84,16 +88,19 @@ export default function RepairMiss({
   actingId,
   rechecking,
 }: RepairMissProps) {
-  const items = collectRepairItems(radarrRegister, sonarrMissing);
+  const items = Array.isArray(itemsProp)
+    ? itemsProp
+    : collectRepairItems(radarrRegister, sonarrMissing);
   if (!items.length) return null;
   const pathConflicts = items.filter((item) => String(item.kind || "").toLowerCase() === "path_conflict");
 
   return (
     <section className="config-section" data-testid="repair-miss-card">
-      <h2>Repair the miss</h2>
+      <h2>{heading || "Repair the miss"}</h2>
       <p className="wizard-note">
-        A failed search or register is a miss to repair — re-check after an external fix, adopt an
-        identity when title/year soft-match, or open Rematch studio. No raw JSON.
+        {heading
+          ? "A failed search or register is a miss to repair. The same actions as Repair."
+          : "A failed search or register is a miss to repair — re-check after an external fix, adopt an identity when title/year soft-match, or open Rematch studio. No raw JSON."}
       </p>
       {pathConflicts.length && onRecheckAll ? (
         <div className="config-actions repair-miss-toolbar">

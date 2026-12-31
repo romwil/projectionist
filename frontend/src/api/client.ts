@@ -2322,6 +2322,44 @@ export async function cancelWeeklyRail() {
   return api("/admin/weekly-rail/cancel", { method: "POST" });
 }
 
+/** Dry-run how a title would play. No file paths. */
+export async function getPlaybackPlan(ratingKey: string, profile = "chrome") {
+  const search = new URLSearchParams({
+    rating_key: String(ratingKey || ""),
+    profile: String(profile || "chrome"),
+  });
+  return api(`/playback/plan?${search}`);
+}
+
+/** Owner request-timing snapshot. */
+export async function getAdminRuntime() {
+  return api("/admin/runtime");
+}
+
+/** Owner watch-ledger health. No titles. */
+export async function getWatchTrackerStatus() {
+  return api("/admin/watch-tracker/status");
+}
+
+/** Refresh Plex account links on the watch ledger. */
+export async function repairWatchIdentities() {
+  return api("/admin/watch-tracker/repair-identities", { method: "POST" });
+}
+
+/** Radarr and Sonarr misses still waiting for a repair. */
+export async function getRematchRepairs() {
+  return api("/admin/rematch/repairs");
+}
+
+/** Buffered run events across scheduled tasks. */
+export async function getAllScheduledTaskLogs({ after_seq = 0, limit = 200 }: JsonObject = {}) {
+  const search = new URLSearchParams({
+    after_seq: String(after_seq || 0),
+    limit: String(limit || 200),
+  });
+  return api(`/admin/scheduled-tasks-log?${search}`);
+}
+
 export async function getPersonas() {
   return api("/personas");
 }

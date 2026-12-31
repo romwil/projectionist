@@ -1,4 +1,5 @@
 import AdminStatusStrip from "../../../components/admin/AdminStatusStrip";
+import PlayabilityCheckTitle from "../../../components/admin/PlayabilityCheckTitle";
 import PlayabilityReport from "../../../components/settings/PlayabilityReport";
 import SettingsPageHeader from "../../../components/settings/SettingsPageHeader";
 
@@ -12,6 +13,7 @@ export default function WatchingPlayabilityPage() {
       <AdminStatusStrip testId="watching-playability-status">
         The report stays closed until you refresh it. Opening this page does not scan the library.
       </AdminStatusStrip>
+      <PlayabilityCheckTitle />
       <section className="olp-card" id="playability" data-testid="household-playability">
         <PlayabilityReport />
       </section>

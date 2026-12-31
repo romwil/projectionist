@@ -6,6 +6,7 @@
 
 - **You is six pages.** Watching, Your curator, Letters & alerts, and Privacy & data hold the member choices; old Settings addresses still open.
 - **Profile is about you.** Picture, name, member since, home town, this year so far, and the last seven days. Sign-in, browsers, Apple TVs, and rooms live on Sign-in & devices. Sending a title to a TV starts from a library search.
+- **Owners can use tools the server already had.** Check how a title would play, rebuild For-you rails, see server speed and the watch ledger, list unmatched Radarr and Sonarr titles, read each task’s last runs, and open Chat to propose a Plex collection.
 - **Title pages put the curator’s line in the picture.** The backdrop pushes in once, the room light takes the poster colour, More like this and Not for me save a taste signal, and Not for me hides the title from that member’s Explore.
 - **Sign in says Lights down. You’re home.** The public page shows no posters, titles, household name, or counts. An invite names who saved you a seat.
 - **Pages wait, empty, and fail in one kit.** Explore, titles, Library, Search, Live, Lists, the bell, and You show a skeleton after a short wait, a plain empty line, and one box with Try again when a part fails.
