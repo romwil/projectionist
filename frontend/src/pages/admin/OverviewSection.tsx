@@ -348,19 +348,11 @@ export default function OverviewSection({
                 </div>
                 <div className="olp-row-actions">
                   {liveOn ? (
-                    <Link
-                      to="/admin/live-channels"
-                      className="btn-link ghost"
-                      data-testid="live-overview-open"
-                    >
+                    <Link to="/admin/live-channels" className="btn-link ghost" data-testid="live-overview-open">
                       Open Live
                     </Link>
                   ) : tip ? (
-                    <Link
-                      to={tip.ctaTo}
-                      className="btn-link ghost"
-                      data-testid="live-onboarding-cta"
-                    >
+                    <Link to={tip.ctaTo} className="btn-link ghost" data-testid="live-onboarding-cta">
                       {tip.ctaLabel}
                     </Link>
                   ) : null}

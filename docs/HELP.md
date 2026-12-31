@@ -332,7 +332,7 @@ Household door: **Explore → Continue Watching → Play**. Finish, shrink onto 
 
 **Mark as watched — a guided one-tap.** For any title that lives in your Plex library, the grip offers **Mark as watched**. Say you just finished *Heat* on the TV downstairs but forgot to press play in Plex — open the ⋮ menu on its poster and choose **Mark as watched**. Projectionist records the view and tells Plex, using the episode on the card when the poster is an episode, so the poster's watched overlay turns on, the title leaves Continue Watching, and it stops showing up as "unwatched" everywhere it appears. Changed your mind, or marked the wrong one? The same spot now reads **Mark as unwatched** and reverses it. The action only appears on real library titles (the same rule as **Play**) — discovery cards for things you don't own never show it — and, like everything else, it's tied to *your* signed-in Plex context.
 
-**Reporting a title problem — safely.** Anyone who can browse can submit a typed **Report issue** (wrong language, bad video/audio, wrong title, missing subtitles, duplicate, or other) with an optional note. The report captures the title identity and a snapshot of what you saw, then lands in the owner queue at **Admin → Health** (Issues tab). Members never invoke Radarr or Sonarr commands from a report — this separation protects your files and downloads from accidental changes. An owner decides whether to resolve it or run a supported, logged repair.
+**Reporting a title problem — safely.** Anyone who can browse can submit a typed **Report issue** (wrong language, bad video/audio, wrong title, missing subtitles, duplicate, or other) with an optional note. The report captures the title identity and a snapshot of what you saw, then lands in the owner queue at **Admin → Library → Fix-ups**. Members never invoke Radarr or Sonarr commands from a report — this separation protects your files and downloads from accidental changes. An owner decides whether to resolve it or run a supported, logged repair.
 
 ### Title detail — Plot knowledge
 
@@ -688,7 +688,7 @@ curl -s "http://localhost:32400/:/scrobble?identifier=com.plexapp.plugins.librar
 
 **Where to read coverage in the app**
 
-- **Admin → Health** — full **Knowledge coverage** panel (% with overview, motifs, keywords, neighbors, loglines; themes/synopsis when present). Hash-fallback embeddings are labeled when that is the actual model.
+- **Admin → Library → Collections & knowledge** — full **Knowledge coverage** panel (% with overview, motifs, keywords, neighbors, loglines; themes/synopsis when present). Hash-fallback embeddings are labeled when that is the actual model.
 - **Admin → Scheduled Tasks** and **Explore** — compact honesty strip so sparsity stays visible while you tune cadence. The same hash-fallback line appears on the strip.
 
 Read the same numbers over HTTP when you're scripting a health check:
@@ -711,13 +711,13 @@ Admin shows last-run outcome, durable run history, measured items/hour, owner-se
 
 ### Issue queue and repair policy
 
-Open **Admin → Health** (Issues tab) to triage reports by status. Read the member's note and title identity first, then either resolve/reject the report or run a repair **only when the target is clear**. An owner may opt in to automatic repair for explicitly trusted issue codes, but the default is off.
+Open **Admin → Library → Fix-ups** to triage reports by status. Read the member's note and title identity first, then either resolve/reject the report or run a repair **only when the target is clear**. An owner may opt in to automatic repair for explicitly trusted issue codes, but the default is off.
 
 The safety model is deliberately conservative: auto-repair is an owner policy over narrow, logged playbooks — not a rule that every report should redownload or remove something. Supported high-confidence cases may identify a title already managed by the corresponding *arr service, mark a known bad file where the connector supports it, and request a search. Projectionist does **not** guess a title, delete arbitrary files, correct a bad metadata match blindly, or guarantee subtitles merely because a search was requested. If identity is incomplete, the title isn't managed, or the connector can't act safely, the issue records a clear skip/failure reason. Review the repair log after each run.
 
 ### Library-health hero & issue badge
 
-The **Admin → Health** (**Library intelligence**) opens with a **Weekly check-up** hero: about 20 minutes, in order — **Named kinship on opened titles** → **open issues** → **purge pressure** → **Scheduled Tasks catch-up**. Similar cache % is not useful relatedness. Below coverage, **Films with no related titles** opens to the titles someone opened to a blank More Like This. Tiles also include title count, unwatched share, and **rating coverage** (watched titles you’ve rated — with an honest note when ratings aren’t linked to watched titles yet). Each tile links into the page that fixes it. Weekly digest stat cards are drillable the same way. The Admin rail carries the open-issue count as a badge next to **Health**.
+**Admin → System → Health** opens with a **Weekly check-up**: about 20 minutes, in order — **Named kinship on opened titles** → **open issues** → **purge pressure** → **Scheduled Tasks catch-up**. Similar cache % is not useful relatedness. Coverage charts live on **Admin → Library → Collections & knowledge**, and **Films with no related titles** opens to the titles someone opened to a blank More Like This. Tiles also include title count, unwatched share, and **watched titles rated**. Each tile links into the page that fixes it. Weekly digest stat cards are drillable the same way. The Admin rail carries the open-issue count as a badge next to **Health**.
 
 The hero reuses the same aggregations the rest of Health already loads — nothing new is fetched per tile. The open-issue count comes from the existing queue:
 
@@ -768,7 +768,7 @@ curl -s -X POST http://localhost:8788/api/library/tv/remove \
 
 ### Purge candidates & index undo
 
-The **Purge candidates & index undo** panel sits **directly under** the Storage Intelligence grid on **Admin → Health**. It does two separate jobs: **Refresh purge candidates** rebuilds the suggestions (stale, unwatched, or low-signal titles) without deleting anything, and **Undo** restores Projectionist index rows from earlier **index-only** deletes.
+The **Purge candidates & index undo** panel sits **directly under** the purge grid on **Admin → Library → Clean-up**. It does two separate jobs: **Refresh purge candidates** rebuilds the suggestions (stale, unwatched, or low-signal titles) without deleting anything, and **Undo** restores Projectionist index rows from earlier **index-only** deletes.
 
 **Storage Intelligence** lists **movies and TV shows** in one grid (Type column) with **All / Movies / TV** filter tabs. Show sizes come from episode rollups in the library index (sum of episode file sizes), refreshed for the visible page when *arr is configured. The panel pages **20** rows at a time over a buffered list of up to **100** candidates; after you purge or keep titles, Projectionist tops the buffer back up in the background when it dips below **80**. **Keep** dismisses a title from future suggestions without deleting anything. Opening a title from the grid and fully removing it shows the same file/folder/freed summary as bulk purge.
 
@@ -789,7 +789,7 @@ curl -s http://localhost:8788/api/admin/grooming/actions | python3 -m json.tool
 curl -s -X POST http://localhost:8788/api/admin/grooming/actions/ACTION_ID/undo
 ```
 
-Use the **Purge candidates & index undo** panel on **Admin → Health** for the same thing without a terminal.
+Use the **Purge candidates & index undo** panel on **Admin → Library → Clean-up** for the same thing without a terminal.
 
 **How it works / honest limits.** Undo restores Projectionist **index rows** from index-only purge deletes (title details, plot knowledge, and similarity links); regenerable derived data such as plot-similarity data is rebuilt by the normal scheduled tasks, so it is not snapshotted. Undo does **not** restore disk files or reverse a full purge — full remove already deleted media through Radarr/Sonarr or Plex. Once an action is undone it is marked `undone_at` and can't be undone twice.
 
@@ -824,7 +824,7 @@ curl -s http://localhost:8788/api/collections | python3 -m json.tool
 
 ### Weekly digest — "This week in your library"
 
-Projectionist assembles an in-app **weekly digest** — new additions, library counts, knowledge coverage, open issues, and purge-candidate pressure — as a snapshot you can read on **Admin → Health**. A scheduled `weekly_digest` task refreshes it once per weekly bucket; you can also **Generate now**.
+Projectionist assembles an in-app **weekly digest** — new additions, library counts, knowledge coverage, open issues, and purge-candidate pressure — as a snapshot you can read on **Admin → System → Health**. A scheduled `weekly_digest` task refreshes it once per weekly bucket; you can also **Generate now**.
 
 Members who opt in under **Settings → Notifications** also get a personalized **weekly newsletter** (inbox + email when mail is configured). Owners can push that newsletter early from **Admin → Newsletters → Weekly newsletter** (the owner’s own **weekly household letter** is controlled on the same page) (just me / selected members / everyone opted in), or send a self-only copy from **Settings → Notifications**. A separate **monthly collection-curation** update goes to owners on the same transport. Gap / watchlist **arrival** notifications fire when matching titles land in the library. Opt-in **enthusiast nudges** ride a weekly `enthusiast_nudge` task (same transport; requires `nudge_opt_in`). **Year in Review** rides late-December tease / early-January drop tasks (`year_in_review_tease`, `year_in_review_drop`) and tells each member once per note. Adults get it in the Inbox by default; email, and any delivery to Youth members, is opt-in; generate and drop backfill that member’s Plex play history for the calendar year (optional Tautulli when configured — never required). Members turn email on under **Settings → Notifications**, and owners can generate a self-only test reel from **Admin → Newsletters → Year in Review** (or the same generate control under Settings → Notifications). The **member weekly For-you rail** rides the same weekly cadence (`member_weekly_rail`); owners can force a rebuild:
 

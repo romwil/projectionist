@@ -29,6 +29,8 @@ test.describe("Admin Library", () => {
     await page.goto("/admin/library/fix-ups");
     await expect(page.getByTestId("library-fix-ups-status")).toBeVisible();
     await expect(page.getByTestId("libraries-panel-identify")).toBeVisible();
+    await expect(page.getByTestId("libraries-panel-rematch")).toBeVisible();
+    await expect(page.getByTestId("libraries-panel-repair")).toBeVisible();
     await expect(page.locator("body")).not.toContainText("Coming soon");
 
     await page.goto("/admin/library/requests");

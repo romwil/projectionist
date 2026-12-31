@@ -7,6 +7,9 @@ import KitRow from "../components/kit/KitRow";
 import StatusPill from "../components/kit/StatusPill";
 import OffsiteBackupRow from "./admin/OffsiteBackupRow";
 import WeeklyCheckup from "./admin/WeeklyCheckup";
+import OwnerHealthHero from "../components/OwnerHealthHero";
+import OwnerNowPlayingBreakdown from "../components/OwnerNowPlayingBreakdown";
+import WeeklyDigestPanel from "../components/WeeklyDigestPanel";
 import {
   antennaHealthLine,
   arrivalsHealthLine,
@@ -200,6 +203,9 @@ export default function HealthPage() {
         <OffsiteBackupRow />
       </section>
       <WeeklyCheckup />
+      <OwnerHealthHero />
+      <OwnerNowPlayingBreakdown />
+      <WeeklyDigestPanel />
 
       <div
         className="explore-media-tabs health-tabs"

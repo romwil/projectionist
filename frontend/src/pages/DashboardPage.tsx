@@ -20,11 +20,8 @@ import BulkLibraryDeleteDialog from "../components/BulkLibraryDeleteDialog";
 import { useRemovalProgressSession } from "../hooks/useRemovalProgressSession.js";
 import KnowledgeCoverageCard from "../components/KnowledgeCoverageCard";
 import KinshipMissList from "../components/KinshipMissList";
-import OwnerHealthHero from "../components/OwnerHealthHero";
-import OwnerNowPlayingBreakdown from "../components/OwnerNowPlayingBreakdown";
 import RemovalSummaryDialog from "../components/RemovalSummaryDialog";
 import SectionHelp from "../components/SectionHelp";
-import WeeklyDigestPanel from "../components/WeeklyDigestPanel";
 import GroomingUndoPanel from "../components/GroomingUndoPanel";
 import TitleDetailDrawer from "../components/TitleDetailDrawer";
 import {
@@ -684,12 +681,6 @@ export default function DashboardPage({ embedded = false, slice = "all" }: Dashb
 
       {showCharts ? (
         <>
-          <OwnerHealthHero health={hlth} />
-
-          <OwnerNowPlayingBreakdown />
-
-          <WeeklyDigestPanel />
-
           {/* ─── Panel 1: Library Composition ─── */}
           <div className="dash-grid">
             <Panel title="Decade Distribution" loading={decadeAgg.loading} error={decadeAgg.error}>
@@ -761,7 +752,7 @@ export default function DashboardPage({ embedded = false, slice = "all" }: Dashb
               </Link>
             </Panel>
 
-            <Panel title="Rating Coverage" loading={health.loading} error={health.error}>
+            <Panel title="Watched titles rated" loading={health.loading} error={health.error}>
               <Link
                 className="dash-metric-link"
                 to="/explore/browse?watch_state=watched"
@@ -782,7 +773,7 @@ export default function DashboardPage({ embedded = false, slice = "all" }: Dashb
         <>
           <h2 className="dash-section-title">Titles nobody watches</h2>
           <div className="dash-grid">
-            <Panel title="Stale Adds" loading={health.loading} error={health.error}>
+            <Panel title="Stale titles" loading={health.loading} error={health.error}>
               <Link
                 className="dash-metric-link"
                 to="/explore/browse?watch_state=unwatched&sort=added_at&sort_dir=asc"
@@ -800,7 +791,7 @@ export default function DashboardPage({ embedded = false, slice = "all" }: Dashb
           {/* ─── Panel 3: Storage Intelligence ─── */}
           <div className="dash-section-heading" id="storage-intelligence">
             <h2 className="dash-section-title">Purge candidates</h2>
-            <SectionHelp label="About Storage Intelligence" testId="purge-section-help">
+            <SectionHelp label="About purge candidates" testId="purge-section-help">
               <p>
                 Purge candidates are titles that look stale or low-signal — good prune targets when
                 you need disk space. Filter by Movies or TV, then select rows and purge: full remove
@@ -809,7 +800,7 @@ export default function DashboardPage({ embedded = false, slice = "all" }: Dashb
               </p>
             </SectionHelp>
           </div>
-          <Panel title="Purge Candidates" loading={purge.loading} error={purge.error}>
+          <Panel title="Purge candidates" loading={purge.loading} error={purge.error}>
             <PurgeTable
               candidates={purgeCandidates}
               onRefresh={purge.reload}

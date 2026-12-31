@@ -18,6 +18,7 @@ import {
   PATH_CONFLICT_HINT,
   USE_PLEX_CONFIRM,
   USE_RADARR_CONFIRM,
+  collectRepairItems,
   pathConflictItemIds,
   radarrRegisterHasPathConflicts,
 } from "../../lib/rematchStudio.js";
@@ -539,6 +540,7 @@ export default function LibrariesSection({
         error: "",
       }
     : sonarrMissing;
+  const repairItemCount = collectRepairItems(repairRegister, repairSonarr).length;
 
   const attention = useMemo(
     () =>
@@ -1620,35 +1622,12 @@ export default function LibrariesSection({
         <div className="library-fixups-list">
           <div
             className="libraries-hub-panel is-active-panel"
-            id="libraries-panel-repair"
-            data-testid="libraries-panel-repair"
+            id="libraries-panel-identify"
+            data-testid="libraries-panel-identify"
           >
-            <RepairMiss
-              radarrRegister={repairRegister}
-              onRematch={handleRepairRematch}
-              onRetry={handleRepairRetry}
-              onSkip={handleRepairSkip}
-              onInvestigate={handleRepairInvestigate}
-              onUseRadarr={handleRepairUseRadarr}
-              onUsePlex={handleRepairUsePlex}
-              onRecheckAll={handleRecheckAllPathConflicts}
-              retryingId={repairRetryingId}
-              skippingId={repairSkippingId}
-              actingId={repairActingId}
-              rechecking={repairRechecking}
-            />
-            <RepairMiss
-              sonarrMissing={repairSonarr}
-              onRematch={handleRepairRematch}
-              onRetry={handleRepairRetry}
-              onSkip={handleRepairSkip}
-              onInvestigate={handleRepairInvestigate}
-              onUseRadarr={handleRepairUseRadarr}
-              onUsePlex={handleRepairUsePlex}
-              retryingId={repairRetryingId}
-              skippingId={repairSkippingId}
-              actingId={repairActingId}
-            />
+            <IdentifySettingsPanel />
+
+            <InvestigatePanel focusHint={investigateHint} />
           </div>
 
           <div
@@ -1664,12 +1643,44 @@ export default function LibrariesSection({
 
           <div
             className="libraries-hub-panel is-active-panel"
-            id="libraries-panel-identify"
-            data-testid="libraries-panel-identify"
+            id="libraries-panel-repair"
+            data-testid="libraries-panel-repair"
           >
-            <IdentifySettingsPanel />
-
-            <InvestigatePanel focusHint={investigateHint} />
+            {repairItemCount ? (
+              <>
+                <RepairMiss
+                  radarrRegister={repairRegister}
+                  onRematch={handleRepairRematch}
+                  onRetry={handleRepairRetry}
+                  onSkip={handleRepairSkip}
+                  onInvestigate={handleRepairInvestigate}
+                  onUseRadarr={handleRepairUseRadarr}
+                  onUsePlex={handleRepairUsePlex}
+                  onRecheckAll={handleRecheckAllPathConflicts}
+                  retryingId={repairRetryingId}
+                  skippingId={repairSkippingId}
+                  actingId={repairActingId}
+                  rechecking={repairRechecking}
+                />
+                <RepairMiss
+                  sonarrMissing={repairSonarr}
+                  onRematch={handleRepairRematch}
+                  onRetry={handleRepairRetry}
+                  onSkip={handleRepairSkip}
+                  onInvestigate={handleRepairInvestigate}
+                  onUseRadarr={handleRepairUseRadarr}
+                  onUsePlex={handleRepairUsePlex}
+                  retryingId={repairRetryingId}
+                  skippingId={repairSkippingId}
+                  actingId={repairActingId}
+                />
+              </>
+            ) : (
+              <section className="config-section" data-testid="repair-miss-empty">
+                <h2>Repair</h2>
+                <p className="wizard-note">No failed searches or register misses right now.</p>
+              </section>
+            )}
           </div>
         </div>
       ) : null}
