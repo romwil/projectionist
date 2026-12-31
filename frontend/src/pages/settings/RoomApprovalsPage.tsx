@@ -4,7 +4,7 @@ import type { JsonObject } from "../../api/types";
 import Button from "../../components/Button";
 import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
 import SettingsPanel from "../../components/settings/SettingsPanel";
-import { Skeleton } from "../../components/states";
+import { ActionError, EmptyState, PartError, Skeleton } from "../../components/states";
 import { approvalSentence, type RoomApproval } from "../../lib/sessionApprovalCopy";
 
 function asApproval(row: JsonObject): RoomApproval {
@@ -65,14 +65,20 @@ export default function RoomApprovalsPage() {
       <SettingsPanel testId="room-approvals-list">
         {rows === null ? <Skeleton kind="row" count={3} testId="room-approvals-loading" label="Loading approvals" /> : null}
         {error ? (
-          <p className="field-help" role="alert" data-testid="room-approvals-error">
-            {error}
-          </p>
+          error.startsWith("Could not load") ? (
+            <PartError cause={error} onRetry={() => void load()} testId="room-approvals-error" />
+          ) : (
+            <ActionError message={error} testId="room-approvals-error" />
+          )
         ) : null}
         {rows && rows.length === 0 ? (
-          <p className="field-help" data-testid="room-approvals-empty">
-            No one is waiting to join.
-          </p>
+          <EmptyState
+            title="No one waiting"
+            body="No one is waiting to join."
+            allClear
+            isOwner
+            testId="room-approvals-empty"
+          />
         ) : null}
         {rows?.map((row) => (
           <div key={row.id} data-testid={`room-approval-${row.id}`}>

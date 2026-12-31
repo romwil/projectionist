@@ -17,7 +17,7 @@ type DetailUpdate = LibraryItem | null | ((prev: LibraryItem | null) => LibraryI
  * A title already loaded this session paints from memory at once and refreshes
  * with a single enriched request.
  */
-export function useTitleDetail({ mediaType, itemId, idType = "tmdb", enabled = true }: { mediaType?: string; itemId?: string | number; idType?: string; enabled?: boolean }) {
+export function useTitleDetail({ mediaType, itemId, idType = "tmdb", enabled = true, reloadKey = 0 }: { mediaType?: string; itemId?: string | number; idType?: string; enabled?: boolean; reloadKey?: number }) {
   const key = enabled ? titleDetailCacheKey(mediaType, itemId, idType) : "";
   const [detail, setDetailState] = useState<LibraryItem | null>(() => readCachedTitleDetail(key));
   const [error, setError] = useState("");
@@ -98,7 +98,7 @@ export function useTitleDetail({ mediaType, itemId, idType = "tmdb", enabled = t
       controller.abort();
       enrichController.abort();
     };
-  }, [mediaType, itemId, idType, enabled]);
+  }, [mediaType, itemId, idType, enabled, reloadKey]);
 
   return { detail, setDetail, error, loading };
 }

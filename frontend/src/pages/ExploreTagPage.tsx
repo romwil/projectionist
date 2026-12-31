@@ -15,6 +15,7 @@ import {
   type ExploreTagSort,
 } from "../api/exploreTags";
 import PosterArt from "../components/PosterArt";
+import { EmptyState, PartError, Skeleton } from "../components/states";
 import TitleDetailLink from "../components/TitleDetailLink";
 import { useAuthGate } from "../components/UserMenu";
 import AppShell from "../layouts/AppShell";
@@ -77,7 +78,7 @@ function formatCardMeta(item: ExploreTagItem): string {
 export default function ExploreTagPage() {
   const { kind: rawKind = "", slug: rawSlug = "" } = useParams<{ kind: string; slug: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { authReady } = useAuthGate() as { authReady?: boolean };
+  const { authReady, isOwner } = useAuthGate() as { authReady?: boolean; isOwner?: boolean };
 
   const normalizedKind = String(rawKind || "").trim().toLowerCase();
   const isKindValid = VALID_KINDS.has(normalizedKind as ExploreTagKind);
@@ -402,38 +403,35 @@ export default function ExploreTagPage() {
         </div>
 
         {loading ? (
-          <ul className="et-grid" aria-busy="true" data-testid="et-skeleton">
-            {Array.from({ length: 14 }).map((_, idx) => (
-              <li key={idx} className="et-card" aria-hidden="true">
-                <div className="et-skeleton-poster" />
-                <div className="et-skeleton-line" />
-              </li>
-            ))}
-          </ul>
+          <div data-testid="et-skeleton" aria-busy="true">
+            <Skeleton kind="card" count={14} testId="et-skeleton-cards" label={`Loading ${title}`} />
+          </div>
         ) : errorKind !== "none" ? (
-          <section className="et-empty" data-testid="et-error">
-            <p className="et-empty-text">{errorMessage}</p>
-            {errorKind === "network" ? (
-              <button
-                type="button"
-                className="et-empty-action"
-                onClick={() => setReloadNonce((n) => n + 1)}
-              >
-                Try again
-              </button>
-            ) : (
+          <section data-testid="et-error">
+            <PartError
+              cause={errorMessage}
+              isOwner={Boolean(isOwner)}
+              onRetry={errorKind === "network" ? () => setReloadNonce((n) => n + 1) : undefined}
+              testId="et-error-kit"
+            />
+            {errorKind !== "network" ? (
               <Link to="/explore" className="et-empty-action">
                 Back to Explore
               </Link>
-            )}
+            ) : null}
           </section>
         ) : items.length === 0 ? (
-          <section className="et-empty" data-testid="et-empty">
-            <p className="et-empty-text">
-              {hasActiveFilters
-                ? `Nothing in ${title} matches these filters right now.`
-                : `No titles in your library match ${title} yet.`}
-            </p>
+          <section data-testid="et-empty">
+            <EmptyState
+              title={hasActiveFilters ? "Nothing matches" : "No titles here"}
+              body={
+                hasActiveFilters
+                  ? `Nothing in ${title} matches these filters right now.`
+                  : `No titles in your library match ${title} yet.`
+              }
+              isOwner={Boolean(isOwner)}
+              testId="et-empty-kit"
+            />
             {hasActiveFilters ? (
               <button
                 type="button"

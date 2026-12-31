@@ -609,7 +609,7 @@ export default function LivePage({ popout = false }: LivePageProps) {
 
       {guidePending && !weatherMode ? (
         <div className="live-guide-skeleton" data-testid="live-guide-skeleton" aria-busy="true">
-          <Skeleton kind="row" count={6} delayMs={0} testId="live-guide-skeleton-rows" label="Tuning in" />
+          <Skeleton kind="row" count={6} testId="live-guide-skeleton-rows" label="Tuning in" />
         </div>
       ) : weatherMode ? (
         <WeatherChannelPlayer

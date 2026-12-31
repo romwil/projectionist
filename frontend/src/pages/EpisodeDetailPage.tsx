@@ -7,6 +7,7 @@ import {
 } from "../api/client";
 import { useCuratorPageContext } from "../components/CuratorPanelProvider";
 import PosterArt from "../components/PosterArt";
+import { PartError, Skeleton } from "../components/states";
 import AppShell from "../layouts/AppShell";
 import { usePageName } from "../hooks/useRouteAnnounce";
 import { formatEpisodeAirDate, formatFullEpisodeAirDate } from "../lib/airDates";
@@ -35,6 +36,7 @@ import {
 import { usePreparePlay } from "../lib/preparePlay";
 import { toast } from "../lib/toast";
 import PlayFromStart from "../components/PlayFromStart";
+import { peekAuthSnapshot } from "../lib/authGate.js";
 
 type Credit = {
   name: string;
@@ -122,6 +124,7 @@ function EpisodeDetailPageContent() {
   const ratingKey = decodeURIComponent(String(rawKey || "").trim());
   const [payload, setPayload] = useState<any | null>(null);
   const [error, setError] = useState(ratingKey ? "" : "Missing episode.");
+  const [episodeAttempt, setEpisodeAttempt] = useState(0);
   const [synOpen, setSynOpen] = useState(false);
   const [watched, setWatched] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
@@ -133,6 +136,8 @@ function EpisodeDetailPageContent() {
   useEffect(() => {
     if (!ratingKey) return undefined;
     let active = true;
+    setError("");
+    setPayload(null);
     getLibraryEpisode(ratingKey)
       .then((data) => {
         if (!active) return;
@@ -145,7 +150,7 @@ function EpisodeDetailPageContent() {
     return () => {
       active = false;
     };
-  }, [ratingKey]);
+  }, [ratingKey, episodeAttempt]);
 
   usePreparePlay(String(payload?.episode?.rating_key || ""));
 
@@ -197,8 +202,24 @@ function EpisodeDetailPageContent() {
     </AppShell>
   );
 
-  if (error) return shell(<p className="epd-state error">{error}</p>);
-  if (!episode) return shell(<p className="epd-state td-muted">Opening the episode…</p>);
+  if (error) {
+    return shell(
+      <PartError
+        cause={error}
+        isOwner={peekAuthSnapshot()?.isOwner === true}
+        onRetry={() => setEpisodeAttempt((n) => n + 1)}
+        testId="episode-detail-failed"
+      />,
+    );
+  }
+  if (!episode) {
+    return shell(
+      <div className="epd-state" data-testid="episode-loading">
+        <Skeleton kind="hero" testId="episode-loading-hero" label="Opening the episode" />
+        <Skeleton kind="line" count={3} testId="episode-loading-lines" label="Opening the episode" />
+      </div>,
+    );
+  }
 
   const title = String(episode.title || "Episode");
   const showPath =

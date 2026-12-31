@@ -5,7 +5,7 @@ import type { JsonObject } from "../../api/types";
 import Button from "../../components/Button";
 import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
 import SettingsPanel from "../../components/settings/SettingsPanel";
-import { Skeleton } from "../../components/states";
+import { ActionError, EmptyState, PartError, Skeleton } from "../../components/states";
 import { capabilityOn, joinSentence, roomRows, type RoomRow } from "../../lib/sessionRemote";
 
 /** Named screens. The list does not say what is playing. */
@@ -98,9 +98,11 @@ export default function RoomsPage() {
           </p>
         ) : null}
         {error ? (
-          <p className="field-help" role="alert" data-testid="rooms-error">
-            {error}
-          </p>
+          error.startsWith("Could not load") ? (
+            <PartError cause={error} onRetry={() => window.location.reload()} testId="rooms-error" />
+          ) : (
+            <ActionError message={error} testId="rooms-error" />
+          )
         ) : null}
         {notice ? (
           <p className="field-help" data-testid="rooms-notice">
@@ -108,9 +110,11 @@ export default function RoomsPage() {
           </p>
         ) : null}
         {available && rooms && rooms.length === 0 ? (
-          <p className="field-help" data-testid="rooms-empty">
-            No screens are in this household yet.
-          </p>
+          <EmptyState
+            title="No screens yet"
+            body="No screens are in this household yet."
+            testId="rooms-empty"
+          />
         ) : null}
         {rooms?.map((room) => (
           <div key={room.id} className="rooms-row" data-testid={`room-${room.id}`}>

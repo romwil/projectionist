@@ -10,6 +10,7 @@ import {
 import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
 import SettingsPanel from "../../components/settings/SettingsPanel";
 import SettingsToggle from "../../components/settings/SettingsToggle";
+import { ActionError, Skeleton } from "../../components/states";
 import { ROUTES } from "../../lib/backNav.js";
 
 function formatSyncStats(status: any) {
@@ -101,8 +102,8 @@ export default function WatchlistSettingsPage() {
   if (loading && !status) {
     return (
       <div className="settings-stack" data-testid="settings-watchlist">
-        <SettingsPageHeader title="Watchlist">Loading sync status…</SettingsPageHeader>
-        <p className="status status-secondary">Loading sync status…</p>
+        <SettingsPageHeader title="Watchlist">Sync preferences for your Plex Discover watchlist.</SettingsPageHeader>
+        <Skeleton kind="row" count={3} testId="watchlist-settings-loading" label="Loading sync status" />
       </div>
     );
   }
@@ -191,11 +192,10 @@ export default function WatchlistSettingsPage() {
         ) : null}
       </SettingsPanel>
 
-      {message ? (
-        <p
-          className={`status ${message.type === "error" ? "status-error" : ""}`}
-          data-testid="watchlist-sync-message"
-        >
+      {message?.type === "error" ? (
+        <ActionError message={message.text} testId="watchlist-sync-message" />
+      ) : message ? (
+        <p className="status" data-testid="watchlist-sync-message">
           {message.text}
         </p>
       ) : null}

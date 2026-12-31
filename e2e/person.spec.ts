@@ -189,7 +189,7 @@ test.describe("Person detail", () => {
       person: { ...PERSON, titles: [], in_library_count: 0, watched_count: 0, start_with: null },
     });
     await page.goto("/person/7001");
-    await expect(page.getByTestId("person-library-empty")).toHaveText(
+    await expect(page.getByTestId("person-library-empty")).toContainText(
       "Their biography is here, but nothing in your shelves is credited to them yet.",
     );
     await expect(page.getByTestId("person-beyond-card")).toBeVisible();

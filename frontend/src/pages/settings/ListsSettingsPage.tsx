@@ -13,6 +13,7 @@ import {
 import { useConfirmModal } from "../../hooks/useConfirmModal";
 import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
 import SettingsPanel from "../../components/settings/SettingsPanel";
+import { ActionError, EmptyState, Skeleton } from "../../components/states";
 
 export default function ListsSettingsPage() {
   const { confirm, modal } = useConfirmModal();
@@ -223,7 +224,8 @@ export default function ListsSettingsPage() {
   if (loading && !lists.length) {
     return (
       <div className="settings-stack" data-testid="settings-lists">
-        <SettingsPageHeader title="Lists">Loading lists…</SettingsPageHeader>
+        <SettingsPageHeader title="Lists">Named shelves on Projectionist.</SettingsPageHeader>
+        <Skeleton kind="row" count={3} testId="lists-settings-loading" label="Loading lists" />
         {modal}
       </div>
     );
@@ -277,7 +279,11 @@ export default function ListsSettingsPage() {
               ))}
             </ul>
           ) : (
-            <p className="status status-secondary">No lists yet — create one above.</p>
+            <EmptyState
+              title="No lists yet"
+              body="Create one above. Lists group titles for a night or a course."
+              testId="lists-settings-none"
+            />
           )}
         </div>
 
@@ -335,7 +341,7 @@ export default function ListsSettingsPage() {
               ))}
             </ul>
             {!detail.items?.length ? (
-              <p className="status status-secondary">This list is empty.</p>
+              <EmptyState title="This list is empty" body="Add a title above." testId="lists-settings-detail-none" />
             ) : null}
 
             <form className="settings-form" onSubmit={handleAddFromWatchlist} data-testid="lists-add-watchlist-form">
@@ -417,11 +423,10 @@ export default function ListsSettingsPage() {
         ) : null}
       </div>
 
-      {message ? (
-        <p
-          className={`status ${message.type === "error" ? "status-error" : ""}`}
-          data-testid="lists-message"
-        >
+      {message?.type === "error" ? (
+        <ActionError message={message.text} testId="lists-message" />
+      ) : message ? (
+        <p className="status" data-testid="lists-message">
           {message.text}
         </p>
       ) : null}

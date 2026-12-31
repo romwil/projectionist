@@ -4,7 +4,7 @@ import { deleteMyMemoryNote, eraseMyData, listMyMemoryNotes, listMyOwnerAccess }
 import Button from "../../components/Button";
 import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
 import SettingsPanel from "../../components/settings/SettingsPanel";
-import { Skeleton } from "../../components/states";
+import { ActionError, EmptyState, PartError, Skeleton } from "../../components/states";
 import {
   ERASE_CONFIRM_PHRASE,
   erasePhraseMatches,
@@ -96,11 +96,15 @@ export default function MyDataPage() {
         lead="Notes the curator keeps so it knows you. Deleting one removes it for good."
         testId="my-data-notes"
       >
-        {notes === null ? <p className="status status-secondary">Loading notes…</p> : null}
+        {notes === null ? (
+          <Skeleton kind="row" count={2} testId="my-data-notes-loading" label="Loading notes" />
+        ) : null}
         {notes && notes.length === 0 && !notesError ? (
-          <p className="field-help" data-testid="my-data-notes-empty">
-            The curator isn&apos;t keeping any notes about you.
-          </p>
+          <EmptyState
+            title="No notes yet"
+            body="The curator isn't keeping any notes about you."
+            testId="my-data-notes-empty"
+          />
         ) : null}
         {notes && notes.length > 0 ? (
           <ul className="my-data-notes" aria-label="Memory notes">
@@ -123,11 +127,7 @@ export default function MyDataPage() {
             ))}
           </ul>
         ) : null}
-        {notesError ? (
-          <p className="status status-error" role="alert">
-            {notesError}
-          </p>
-        ) : null}
+        {notesError ? <PartError cause={notesError} onRetry={() => void loadNotes()} testId="my-data-notes-failed" /> : null}
       </SettingsPanel>
 
       <SettingsPanel
@@ -139,9 +139,11 @@ export default function MyDataPage() {
           <Skeleton kind="row" count={2} testId="my-data-owner-access-loading" label="Loading owner changes" />
         ) : null}
         {ownerAccess && ownerAccess.length === 0 && !ownerAccessError ? (
-          <p className="field-help" data-testid="my-data-owner-access-empty">
-            The owner hasn&apos;t changed anything on your account.
-          </p>
+          <EmptyState
+            title="No owner changes"
+            body="The owner hasn't changed anything on your account."
+            testId="my-data-owner-access-empty"
+          />
         ) : null}
         {ownerAccess && ownerAccess.length > 0 ? (
           <ul className="my-data-owner-access" aria-label="Owner actions on your account">
@@ -153,9 +155,20 @@ export default function MyDataPage() {
           </ul>
         ) : null}
         {ownerAccessError ? (
-          <p className="status status-error" role="alert">
-            {ownerAccessError}
-          </p>
+          <PartError
+            cause={ownerAccessError}
+            onRetry={() => {
+              setOwnerAccess(null);
+              setOwnerAccessError("");
+              listMyOwnerAccess()
+                .then((data) => setOwnerAccess(data?.items || []))
+                .catch((error: unknown) => {
+                  setOwnerAccess([]);
+                  setOwnerAccessError(errorText(error, "Could not load the owner-access log."));
+                });
+            }}
+            testId="my-data-owner-access-failed"
+          />
         ) : null}
       </SettingsPanel>
 

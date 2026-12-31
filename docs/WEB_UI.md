@@ -31,6 +31,10 @@ Projectionist uses one unified **Brand v2** interface across desktop, tablet, an
                             Help · Privacy · About
 ```
 
+### Waiting, empty, and failed parts
+
+Explore, titles, Library, Search, Live, Lists, the bell, and You use one kit: a skeleton sized like the content after a short wait, a plain empty line with one next step, and one box with **Try again** when a part fails. Owners can open **Details** on that box. Cached Explore, Library, Live, and title pages still paint the last good copy first.
+
 ### Default home
 
 Opening `/` sends you to your default page — **Explore** (`/explore`) by default for new accounts, or **Ask the curator** (`/chat`) if you chose that in **Settings → Profile** and an LLM is configured. When multi-user is off (the default), Projectionist runs as one household workspace with no login screen.

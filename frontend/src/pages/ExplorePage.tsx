@@ -98,6 +98,7 @@ function ExploreFacetView() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
+  const [facetAttempt, setFacetAttempt] = useState(0);
   const facetBrowse = useMemo(() => parseMediaBrowse(searchParams), [searchParams]);
   const [facetWall, setFacetWall] = useState<any>({
     loading: false,
@@ -168,7 +169,7 @@ function ExploreFacetView() {
     return () => {
       cancelled = true;
     };
-  }, [facetBrowse, searchParams]);
+  }, [facetBrowse, searchParams, facetAttempt]);
 
   const recommendProps = multiUserEnabled
     ? { showRecommend: true, onRecommend: setRecommendItem }
@@ -485,7 +486,12 @@ function ExploreFacetView() {
               </div>
             </>
           ) : facetWall.error ? (
-            <PartError cause={facetWall.error} isOwner={Boolean(isOwner)} testId="explore-facet-error" />
+            <PartError
+              cause={facetWall.error}
+              isOwner={Boolean(isOwner)}
+              onRetry={() => setFacetAttempt((n) => n + 1)}
+              testId="explore-facet-error"
+            />
           ) : empty ? (
             <EmptyState title="No titles here" body={empty} isOwner={Boolean(isOwner)} testId="explore-facet-empty" />
           ) : null}

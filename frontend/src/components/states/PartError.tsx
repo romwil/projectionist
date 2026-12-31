@@ -22,7 +22,7 @@ export default function PartError({
   retryTestId,
 }: PartErrorProps) {
   const [open, setOpen] = useState(false);
-  const showDetails = ownerSeesDetails(isOwner) && Boolean(requestId || occurredAt);
+  const showDetails = ownerSeesDetails(isOwner);
   return (
     <div className="pj-part" role="alert" data-testid={testId}>
       <p className="pj-part-cause">{cause}</p>
@@ -43,9 +43,8 @@ export default function PartError({
       ) : null}
       {showDetails && open ? (
         <p className="pj-part-details" data-testid={`${testId}-details-body`}>
-          {requestId ? `Request ${requestId}` : null}
-          {requestId && occurredAt ? " · " : null}
-          {occurredAt || null}
+          {requestId ? `Request ${requestId}` : "No request id was kept."}
+          {occurredAt ? ` · ${occurredAt}` : ""}
         </p>
       ) : null}
     </div>

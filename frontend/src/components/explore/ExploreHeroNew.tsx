@@ -408,7 +408,7 @@ export default function ExploreHeroNew({
         aria-busy="true"
         data-testid="ex-hero-skeleton"
       >
-        <Skeleton kind="hero" delayMs={0} testId="ex-hero-skeleton-kit" label="Loading tonight's pick" />
+        <Skeleton kind="hero" testId="ex-hero-skeleton-kit" label="Loading tonight's pick" />
       </section>
     );
   }

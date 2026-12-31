@@ -103,11 +103,13 @@ export default function TitleDetailPage() {
   const [recommendOpen, setRecommendOpen] = useState(false);
   const [storyExpanded, setStoryExpanded] = useState(false);
 
+  const [detailAttempt, setDetailAttempt] = useState(0);
   const { detail, setDetail, error, loading }: any = useTitleDetail({
     mediaType,
     itemId,
     idType,
     enabled: true,
+    reloadKey: detailAttempt,
   });
 
   const [onList, setOnList] = useState(false);
@@ -280,7 +282,7 @@ export default function TitleDetailPage() {
           <PartError
             cause={error}
             isOwner={interactions.userRole === "owner"}
-            onRetry={() => window.location.reload()}
+            onRetry={() => setDetailAttempt((n) => n + 1)}
             testId="title-detail-error"
           />
         </div>

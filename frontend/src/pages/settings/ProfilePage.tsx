@@ -16,7 +16,7 @@ import {
   type CuratorsRosterResponse,
 } from "../../api/client";
 import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
-import { ActionError, Skeleton } from "../../components/states";
+import { ActionError, EmptyState, Skeleton } from "../../components/states";
 import SettingsPanel from "../../components/settings/SettingsPanel";
 import KitRow from "../../components/kit/KitRow";
 import { resolveProfileCuratorView } from "../../lib/curatorSettings";
@@ -606,9 +606,11 @@ export default function ProfilePage() {
                 ))}
               </ul>
             ) : (
-              <p className="status status-secondary" data-testid="badges-empty">
-                No badges yet — rate something you watched to start.
-              </p>
+              <EmptyState
+                title="No badges yet"
+                body="No badges yet — rate something you watched to start."
+                testId="badges-empty"
+              />
             )}
             {(engagement.data.challenges || []).length ? (
               <ul className="engagement-card-list" data-testid="badges-challenges-list">
