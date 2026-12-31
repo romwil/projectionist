@@ -8,6 +8,7 @@ import { ROUTES } from "../lib/backNav.js";
 import { SETTINGS_NAV, SETTINGS_NAV_GROUPS } from "../lib/settingsNav.js";
 import { applyLiveChannelsFeature, initialLiveChannelsReady } from "../lib/liveNavReady.js";
 import { applyUiTheme, loadStoredUiTheme } from "../lib/uiPrefs.js";
+import { Skeleton } from "../components/states";
 
 export { SETTINGS_NAV };
 
@@ -106,7 +107,7 @@ export default function SettingsLayout() {
           onThemeChange={setUiTheme}
         />
         <div className="settings-shell-loading">
-          <p className="status status-secondary">Loading settings…</p>
+          <Skeleton kind="row" count={4} testId="settings-layout-loading-rows" label="Loading settings" />
         </div>
       </div>
     );

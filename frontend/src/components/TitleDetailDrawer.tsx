@@ -18,6 +18,7 @@ import { titleDetailHrefFromTarget } from "../lib/titleDetailDrawer.js";
 import { focusTrailerFrame, trailerEmbedUrl } from "../lib/trailerEmbed";
 import { playKeyFor, usePreparePlay } from "../lib/preparePlay";
 import Button from "./Button";
+import { PartError, Skeleton } from "./states";
 
 function getFocusableElements(root: any) {
   if (!root) return [];
@@ -61,6 +62,7 @@ export default function TitleDetailDrawer({
   const [trailerOpen, setTrailerOpen] = useState(false);
   const [recommendOpen, setRecommendOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [detailAttempt, setDetailAttempt] = useState(0);
 
   const mediaType = target?.mediaType;
   const itemId = target?.itemId;
@@ -71,6 +73,7 @@ export default function TitleDetailDrawer({
     itemId,
     idType,
     enabled: open && Boolean(target),
+    reloadKey: detailAttempt,
   });
 
   const interactions = useTitleDetailInteractions({
@@ -281,16 +284,15 @@ export default function TitleDetailDrawer({
                       </section>
                     </div>
                   ) : null}
-                  <div className="dash-skeleton" aria-label="Loading title">
-                    <div className="dash-skeleton-bar" />
-                    <div className="dash-skeleton-bar short" />
-                    <div className="dash-skeleton-bar" />
-                  </div>
+                  <Skeleton kind="line" count={3} testId="title-detail-drawer-loading" label="Loading title" />
                 </div>
               ) : error ? (
-                <p className="error title-detail-drawer-error" role="alert">
-                  {error}
-                </p>
+                <PartError
+                  cause={error}
+                  isOwner={interactions.userRole === "owner"}
+                  onRetry={() => setDetailAttempt((n) => n + 1)}
+                  testId="title-detail-drawer-failed"
+                />
               ) : detail ? (
                 <>
                   <TitleDetailContent

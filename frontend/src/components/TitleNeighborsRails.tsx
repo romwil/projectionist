@@ -12,6 +12,8 @@ import PosterArt from "./PosterArt";
 import PosterOverlayControls from "./PosterOverlayControls";
 import TitleDetailLink from "./TitleDetailLink";
 import TitleYearText from "./TitleYearText";
+import { PartError, Skeleton } from "./states";
+import { useAuthGate } from "./UserMenu";
 
 /** Props for TitleNeighborCard. `any` = API/handler bags until Wave 4 client generics. */
 type TitleNeighborCardProps = {
@@ -86,26 +88,35 @@ export default function TitleNeighborsRails({
   compact = false,
 }: TitleNeighborsRailsProps) {
   const [relations, setRelations] = useState<any | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const [neighborMode, setNeighborMode] = useState("similar");
   const carouselRef = useRef<HTMLDivElement | null>(null);
+  const { isOwner } = useAuthGate({ redirect: false }) as { isOwner?: boolean };
 
   useEffect(() => {
     if (!mediaType || !itemId) {
       setRelations([]);
+      setLoadError("");
       return undefined;
     }
     let cancelled = false;
+    setRelations(null);
+    setLoadError("");
     getTitleRelations(mediaType, itemId, { idType, limit: 50 })
       .then((data) => {
         if (!cancelled) setRelations(Array.isArray(data?.items) ? data.items : []);
       })
-      .catch(() => {
-        if (!cancelled) setRelations([]);
+      .catch((err: { message?: string }) => {
+        if (!cancelled) {
+          setRelations([]);
+          setLoadError(err?.message || "Related titles didn't load.");
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [mediaType, itemId, idType]);
+  }, [mediaType, itemId, idType, attempt]);
 
   const collectionEdges = (relations || []).filter((edge: any) => edge.relation === "collection");
   const crewEdges = (relations || []).filter((edge: any) =>
@@ -125,11 +136,20 @@ export default function TitleNeighborsRails({
     node.scrollBy({ left: dir * 320, behavior: "smooth" });
   }
 
+  if (loadError) {
+    return compact ? (
+      <PartError
+        cause={loadError}
+        isOwner={Boolean(isOwner)}
+        onRetry={() => setAttempt((n) => n + 1)}
+        testId="title-neighbors-failed"
+      />
+    ) : null;
+  }
+
   if (relations === null) {
     return compact ? (
-      <p className="title-neighbors-intro" data-testid="title-neighbors-loading">
-        Loading more like this…
-      </p>
+      <Skeleton kind="card" count={4} testId="title-neighbors-loading" label="Loading more like this" />
     ) : null;
   }
 

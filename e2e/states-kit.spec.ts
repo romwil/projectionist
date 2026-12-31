@@ -214,4 +214,68 @@ test.describe("States kit", () => {
     await expect(block).toHaveClass(/is-still/);
     release();
   });
+
+  test("a failed related rail shows one box, and Try again reloads", async ({ page }) => {
+    await signIn(page, OWNER);
+    let fail = true;
+    await page.route("**/api/title/movie/90101/relations**", async (route: Route) => {
+      if (fail) {
+        await route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({ detail: "Related titles didn't load." }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          items: [
+            {
+              relation: "neighbor",
+              why: "shared tide charts",
+              peer: {
+                media_type: "movie",
+                title: "Placeholder Feature 2",
+                year: 1991,
+                tmdb_id: 9202,
+                poster_url: "",
+                in_library: true,
+              },
+            },
+          ],
+        }),
+      });
+    });
+    await page.route("**/api/title/movie/90101**", async (route: Route) => {
+      if (route.request().url().includes("/relations")) {
+        await route.fallback();
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          media_type: "movie",
+          title: "Placeholder Feature 1",
+          year: 1990,
+          tmdb_id: 90101,
+          rating_key: "rk-kit-title",
+          in_library: true,
+          poster_url: "",
+          overview: "A placeholder film used only in mocked tests.",
+          genres: ["Drama"],
+        }),
+      });
+    });
+    await page.goto("/title/movie/90101");
+    await expect(page.getByTestId("title-detail-page")).toBeVisible();
+    await expect(page.getByTestId("td-rails-failed-box")).toBeVisible();
+    await expect(page.getByTestId("td-rails-failed-box")).toHaveCount(1);
+    fail = false;
+    await page.getByTestId("td-rails-failed-box-retry").click();
+    await expect(page.getByTestId("td-rails")).toBeVisible();
+    await expect(page.getByTestId("td-rails-failed-box")).toHaveCount(0);
+  });
 });

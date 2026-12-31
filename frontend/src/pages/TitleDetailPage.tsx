@@ -123,6 +123,7 @@ export default function TitleDetailPage() {
   const [activeSeason, setActiveSeason] = useState<number | null>(null);
   const [seasonsLoading, setSeasonsLoading] = useState(false);
   const [seasonsError, setSeasonsError] = useState("");
+  const [seasonsAttempt, setSeasonsAttempt] = useState(0);
   const [watchedBusyKeys, setWatchedBusyKeys] = useState<Set<string>>(() => new Set());
 
   usePageName(loading ? "" : titlePageName(detail));
@@ -213,6 +214,7 @@ export default function TitleDetailPage() {
     detail?.tvdb_id,
     detail?.resume,
     askedSeasonParam,
+    seasonsAttempt,
   ]);
 
   const interactions = useTitleDetailInteractions({
@@ -612,6 +614,8 @@ export default function TitleDetailPage() {
                   onSelectSeason={setActiveSeason}
                   loading={seasonsLoading}
                   error={seasonsError}
+                  isOwner={interactions.userRole === "owner"}
+                  onRetry={() => setSeasonsAttempt((n) => n + 1)}
                   resume={effectiveResume}
                   onToggleEpisodeWatched={handleToggleEpisodeWatched}
                   onMarkSeasonWatched={handleMarkSeasonWatched}

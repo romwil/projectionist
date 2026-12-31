@@ -9,7 +9,9 @@ import { hasSpecificStoryLink } from "../../lib/relationUx.js";
 import { titleDetailPath } from "../../lib/titleLinks.js";
 import { isRelatedRailHash } from "../../lib/watchNew";
 import Poster from "../Poster";
+import { PartError, Skeleton } from "../states";
 import TitleDetailLink from "../TitleDetailLink";
+import { useAuthGate } from "../UserMenu";
 
 export interface TitleRailsNewProps {
   mediaType?: string;
@@ -100,9 +102,12 @@ export default function TitleRailsNew({
   idType = "tmdb",
   detail,
 }: TitleRailsNewProps) {
-  const [relations, setRelations] = useState<any[]>([]);
+  const [relations, setRelations] = useState<any[] | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const railsRef = useRef<HTMLDivElement | null>(null);
   const { hash } = useLocation();
+  const { isOwner } = useAuthGate({ redirect: false }) as { isOwner?: boolean };
 
   const inLibrary = Boolean(detail?.in_library);
   const collectionName = String(detail?.collection_name || "").trim();
@@ -110,48 +115,56 @@ export default function TitleRailsNew({
   useEffect(() => {
     if (!inLibrary || !mediaType || !itemId) {
       setRelations([]);
+      setLoadError("");
       return undefined;
     }
     let cancelled = false;
+    setRelations(null);
+    setLoadError("");
     getTitleRelations(mediaType, itemId, { idType, limit: 50 })
       .then((data) => {
         if (!cancelled) setRelations(Array.isArray(data?.items) ? data.items : []);
       })
-      .catch(() => {
-        if (!cancelled) setRelations([]);
+      .catch((err: { message?: string }) => {
+        if (!cancelled) {
+          setRelations([]);
+          setLoadError(err?.message || "Related titles didn't load.");
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [inLibrary, mediaType, itemId, idType]);
+  }, [inLibrary, mediaType, itemId, idType, attempt]);
 
   useEffect(() => {
     return subscribeLibraryItemsDeleted((deleted) => {
       setRelations((prev) => {
+        if (!prev) return prev;
         const next = prev.filter((edge) => !itemMatchesDeletedMedia(edge?.peer, deleted));
         return next.length === prev.length ? prev : next;
       });
     });
   }, []);
 
-  const specificPlot = relations.filter(
+  const edges = relations || [];
+  const specificPlot = edges.filter(
     (edge) => edge?.relation === "neighbor" && hasSpecificStoryLink(edge?.why),
   );
   const moreLike = (
     specificPlot.length > 0
       ? specificPlot
-      : relations.filter((edge) => edge?.relation === "neighbor")
+      : edges.filter((edge) => edge?.relation === "neighbor")
   )
     .map((edge) => edge?.peer)
     .filter(Boolean);
 
-  const sharedCrew = relations
+  const sharedCrew = edges
     .filter((edge) => ["shared_crew", "directed_by", "written_by"].includes(edge?.relation))
     .map((edge) => edge?.peer)
     .filter(Boolean);
 
   const collectionItems = collectionName
-    ? relations
+    ? edges
         .filter((edge) => edge?.relation === "collection")
         .map((edge) => edge?.peer)
         .filter(Boolean)
@@ -169,6 +182,27 @@ export default function TitleRailsNew({
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     node.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
   }, [hasRails, hash]);
+
+  if (loadError) {
+    return (
+      <div className="td-rails" data-testid="td-rails-failed">
+        <PartError
+          cause={loadError}
+          isOwner={Boolean(isOwner)}
+          onRetry={() => setAttempt((n) => n + 1)}
+          testId="td-rails-failed-box"
+        />
+      </div>
+    );
+  }
+
+  if (relations === null) {
+    return (
+      <div className="td-rails" data-testid="td-rails-loading">
+        <Skeleton kind="card" count={6} testId="td-rails-skeleton" label="Loading related titles" />
+      </div>
+    );
+  }
 
   if (!hasRails) return null;
 

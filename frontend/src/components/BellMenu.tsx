@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import KitIcon from "./kit/KitIcon";
-import { EmptyState, PartError } from "./states";
+import { EmptyState, PartError, Skeleton } from "./states";
 import { applyStudioSuggestion } from "../api/liveStudio";
 import { toast } from "../lib/toast";
 import {
@@ -509,7 +509,9 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
                       </ul>
                     ) : null}
                   </>
-                ) : (
+                ) : !itemsLoaded && !error ? (
+                  <Skeleton kind="row" count={3} testId="bell-loading" label="Loading updates" />
+                ) : error ? null : (
                   <EmptyState
                     title="You're all caught up"
                     body="Nothing waiting for you right now."

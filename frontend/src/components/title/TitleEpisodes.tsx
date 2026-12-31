@@ -9,6 +9,8 @@ import {
 } from "../../lib/titleDetailNew";
 import { libraryEpisodeTo, libraryWatchTo } from "../../lib/titleLinks.js";
 import { wakeOnPoint } from "../../lib/preparePlay";
+import PartError from "../states/PartError";
+import Skeleton from "../states/Skeleton";
 
 export interface NormalizedEpisode {
   id: string | number | null;
@@ -45,6 +47,8 @@ export interface TitleEpisodesProps {
   onSelectSeason: (seasonNumber: number | null) => void;
   loading: boolean;
   error: string;
+  isOwner?: boolean;
+  onRetry?: () => void;
   resume?: TitleResume | null;
   onToggleEpisodeWatched?: (episode: NormalizedEpisode, nextWatched: boolean) => void;
   onMarkSeasonWatched?: (season: NormalizedSeason, nextWatched: boolean) => void;
@@ -58,6 +62,8 @@ export default function TitleEpisodes({
   onSelectSeason,
   loading,
   error,
+  isOwner = false,
+  onRetry,
   resume,
   onToggleEpisodeWatched,
   onMarkSeasonWatched,
@@ -119,7 +125,7 @@ export default function TitleEpisodes({
     return (
       <section className="td-episodes" aria-label="Episodes" data-testid="td-episodes">
         <h2 className="td-section-heading">Episodes</h2>
-        <p className="td-muted">Loading seasons…</p>
+        <Skeleton kind="row" count={4} testId="td-episodes-loading" label="Loading seasons" />
       </section>
     );
   }
@@ -128,7 +134,12 @@ export default function TitleEpisodes({
     return (
       <section className="td-episodes" aria-label="Episodes" data-testid="td-episodes">
         <h2 className="td-section-heading">Episodes</h2>
-        <p className="td-muted">{error}</p>
+        <PartError
+          cause={error}
+          isOwner={isOwner}
+          onRetry={onRetry}
+          testId="td-episodes-failed"
+        />
       </section>
     );
   }
