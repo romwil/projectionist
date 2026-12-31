@@ -53,7 +53,7 @@ HUB_CACHE_SOFT_TTL_SECONDS = 120.0
 # Keep memory/disk entries this long for SWR (revalidate asynchronously).
 HUB_CACHE_HARD_TTL_SECONDS = 6 * 3600.0
 # Bump the version when "why" rules change so a stored rail cannot replay old reasons.
-HUB_DISK_KEY_PREFIX = "explore_hub:v2:"
+HUB_DISK_KEY_PREFIX = "explore_hub:v3:"
 
 HUB_CACHE_TTL_SECONDS = HUB_CACHE_SOFT_TTL_SECONDS  # back-compat alias for tests/stats
 # Continue Watching may ask Plex. Cap it so a sleeping server cannot stall the
@@ -158,6 +158,7 @@ def _warming_payload(*, rail_limit: int, is_youth: bool) -> Dict[str, Any]:
         "overview": {},
         "health": {},
         "rail_limit": _cap_rail_limit(rail_limit),
+        "tonight": {"mode": "first-run", "items": []},
     }
 
 
@@ -220,6 +221,8 @@ def _disk_store(db: Database, cache_key: str, payload: Dict[str, Any]) -> None:
             "overview": payload.get("overview") or {},
             "health": payload.get("health") or {},
             "rail_limit": payload.get("rail_limit"),
+            "tonight": payload.get("tonight") or {"mode": "first-run", "items": []},
+            "_tonight_picks": payload.get("_tonight_picks") or [],
         }
         db.set_sync_state(_disk_key(cache_key), json.dumps(to_store))
     except Exception:  # noqa: BLE001 — disk cache must never break Explore
@@ -339,8 +342,30 @@ def _slow_rail_builders(
     )
 
 
+def _attach_tonight(
+    payload: Dict[str, Any],
+    db: Database,
+    settings: Settings,
+    *,
+    is_youth: bool,
+    user_id: Optional[str],
+    youth_max_rating: Optional[str] = None,
+) -> None:
+    from projectionist.library.tonight_programme import attach_tonight_programme
+
+    attach_tonight_programme(
+        payload,
+        db,
+        settings,
+        is_youth=is_youth,
+        user_id=user_id,
+        youth_max_rating=youth_max_rating,
+    )
+
+
 def _fast_partial(
     db: Database,
+    settings: Settings,
     *,
     is_youth: bool,
     user_id: Optional[str],
@@ -360,6 +385,14 @@ def _fast_partial(
         youth_max_rating=youth_max_rating,
     )
     payload["warming"] = True
+    _attach_tonight(
+        payload,
+        db,
+        settings,
+        is_youth=is_youth,
+        user_id=user_id,
+        youth_max_rating=youth_max_rating,
+    )
     return payload
 
 
@@ -398,6 +431,14 @@ def build_explore_hub(
         multi_user_enabled=multi_user,
         youth_max_rating=youth_max_rating,
     )
+    _attach_tonight(
+        payload,
+        db,
+        settings,
+        is_youth=is_youth,
+        user_id=user_id,
+        youth_max_rating=youth_max_rating,
+    )
     _emit_partial(payload, on_partial)
 
     payload["overview"] = library_overview(db, use_cache=True)
@@ -417,6 +458,14 @@ def build_explore_hub(
 
     payload["warming"] = False
     payload["generated_at"] = int(time.time())
+    _attach_tonight(
+        payload,
+        db,
+        settings,
+        is_youth=is_youth,
+        user_id=user_id,
+        youth_max_rating=youth_max_rating,
+    )
     return payload
 
 
@@ -446,6 +495,8 @@ def _public_copy(
             if youth_settings is not None:
                 rail = _youth_gate_rail(rail, youth_settings)
             rails["continue_watching"] = rail
+    if not isinstance(out.get("tonight"), dict):
+        out["tonight"] = {"mode": "first-run", "items": []}
     return out
 
 
@@ -639,6 +690,7 @@ def get_explore_hub(
         youth_max_rating = resolve_youth_max_rating(settings)
     partial = _fast_partial(
         db,
+        settings,
         is_youth=is_youth,
         user_id=user_id,
         rail_limit=rail_limit,

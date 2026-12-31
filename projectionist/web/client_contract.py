@@ -59,6 +59,7 @@ CLIENT_ROUTES: frozenset[tuple[str, str]] = frozenset(
         ("POST", "/api/session-approvals/{approval_id}"),
         ("GET", "/api/sessions/{session_id}/captions"),
         ("POST", "/api/sessions/{session_id}/handoff"),
+        # Hub includes additive ``tonight`` (mode + up to 6 picks) for every client.
         ("GET", "/api/library/feeds/hub"),
         ("GET", "/api/library/feeds/tonight-table"),
         ("GET", "/api/library/query"),

@@ -1351,6 +1351,46 @@ def library_feed_explore_hub(
             payload.get("health") or {}, user, attach_watch=False
         ),
     }
+    from projectionist.library.tonight_programme import (
+        TONIGHT_PICKS_KEY,
+        assemble_tonight_block,
+        llm_is_configured,
+        rail_items,
+    )
+    from projectionist.web.avatars import data_dir
+
+    settings = _settings()
+    picks = payload.get(TONIGHT_PICKS_KEY)
+    if not isinstance(picks, list):
+        picks = []
+    sanitized_picks = _sanitize_cached_art({"items": picks}, user, attach_watch=False)
+    pick_items = sanitized_picks.get("items") if isinstance(sanitized_picks, dict) else []
+    tonight = assemble_tonight_block(
+        for_you=rail_items({"rails": sanitized_rails}, "for_you"),
+        pick_for_me=pick_items if isinstance(pick_items, list) else [],
+        recently_added=rail_items({"rails": sanitized_rails}, "recently_added"),
+        llm_configured=llm_is_configured(settings),
+        data_dir=data_dir(),
+        schedule_accents=True,
+    )
+    sanitized_tonight_items = []
+    for entry in tonight.get("items") or []:
+        if not isinstance(entry, dict):
+            continue
+        item = entry.get("item") if isinstance(entry.get("item"), dict) else {}
+        sanitized_item = _sanitize_cached_art(item, user, attach_watch=False)
+        if not isinstance(sanitized_item, dict) or not sanitized_item:
+            continue
+        sanitized_tonight_items.append(
+            {
+                **entry,
+                "item": sanitized_item,
+                "backdrop_url": str(sanitized_item.get("backdrop_url") or entry.get("backdrop_url") or ""),
+                "poster_url": str(sanitized_item.get("poster_url") or entry.get("poster_url") or ""),
+            }
+        )
+    payload["tonight"] = {"mode": tonight.get("mode") or "first-run", "items": sanitized_tonight_items}
+    payload.pop(TONIGHT_PICKS_KEY, None)
     return payload
 
 
