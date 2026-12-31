@@ -124,6 +124,7 @@ class PlaybackPrefsApiTests(unittest.TestCase):
                 "autoplay_countdown_s": 8,
                 "still_watching_after": 3,
                 "default_quality": "auto",
+                "default_quality_set": False,
             },
         )
 
@@ -179,6 +180,7 @@ class PlaybackPrefsApiTests(unittest.TestCase):
                 "autoplay_countdown_s": 15,
                 "still_watching_after": 5,
                 "default_quality": "1080p",
+                "default_quality_set": True,
             },
         )
 
@@ -203,6 +205,10 @@ class PlaybackPrefsApiTests(unittest.TestCase):
         # Member B is unaffected (strictly per-member).
         pb_b = member_b.get("/api/auth/me").json()["user"]["playback"]
         self.assertEqual(pb_b["default_quality"], "auto")
+        self.assertFalse(pb_b["default_quality_set"])
+        # Choosing "auto" is a choice too.
+        chosen = member_b.patch("/api/auth/me", json={"playback": {"default_quality": "auto"}})
+        self.assertTrue(chosen.json()["user"]["playback"]["default_quality_set"])
         self.assertEqual(pb_b["subtitle_language"], "en")
         self.assertTrue(pb_b["autoplay_next"])
         self.assertEqual(pb_b["autoplay_countdown_s"], 8)

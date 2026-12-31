@@ -245,6 +245,13 @@ test("buildRediscoverCards omits empty sources", () => {
   assert.equal(cards[1].kicker, "AFTERGLOW");
 });
 
+test("a Rediscover sentence shows no Markdown stars", () => {
+  const [card] = buildRediscoverCards({
+    afterglow: [{ title: "Breakwater", why: "You've reached 90% of **Breakwater**." }],
+  });
+  assert.equal(card.sentence, "You've reached 90% of Breakwater.");
+});
+
 test("formatHeroFactsLine formats facts without star icon", () => {
   assert.equal(
     formatHeroFactsLine({

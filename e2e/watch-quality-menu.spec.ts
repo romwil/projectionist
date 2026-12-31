@@ -514,6 +514,37 @@ test.describe("Watch Settings → Quality menu & Auto step-down", () => {
     expect(qualityRequests.length).toBe(1);
   });
 
+  test("an account that never chose a quality stays at Original through stalls", async ({ page }) => {
+    const { qualityRequests } = await stubQualityWatch(page, { mode: "plex", sourceResolution: "1080p" });
+    await page.route("**/api/auth/me", async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      await route.fulfill({
+        json: {
+          authenticated: true,
+          user: {
+            id: "member-1",
+            role: "member",
+            display_name: "Household Member",
+            playback: { default_quality: "auto", default_quality_set: false },
+          },
+        },
+      });
+    });
+    const asked = page.waitForResponse("**/api/auth/me");
+    await openWatch(page);
+    await asked;
+    await setFakeClock(page, 45);
+    await page.evaluate(() => {
+      const video = document.querySelector("video");
+      video?.dispatchEvent(new Event("waiting"));
+      video?.dispatchEvent(new Event("waiting"));
+    });
+    await page.getByTestId("pl-settings").click();
+    await expect(page.getByTestId("pl-quality-original")).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByTestId("pl-quality-auto")).toHaveAttribute("aria-checked", "false");
+    expect(qualityRequests).toHaveLength(0);
+  });
+
   test("failed quality switch keeps playing current quality and shows inline error", async ({ page }) => {
     await stubQualityWatch(page, {
       mode: "plex",

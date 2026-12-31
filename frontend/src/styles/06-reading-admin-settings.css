@@ -2164,6 +2164,7 @@
 /* Libraries hub — sticky subnav + attention strip */
 .libraries-hub {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
 }
 

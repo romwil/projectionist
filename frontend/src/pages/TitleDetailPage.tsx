@@ -669,12 +669,10 @@ export default function TitleDetailPage() {
                   {storyBlock}
 
                   {concepts.length > 0 || keywords.length > 0 ? (
-                    <section
-                      className="td-about"
-                      aria-label="What it's about"
-                      data-testid="td-about"
-                    >
-                      <h2 className="td-section-heading">What it&apos;s about</h2>
+                    <section className="td-about" aria-label="Tags" data-testid="td-about">
+                      {storyBlock ? null : (
+                        <h2 className="td-section-heading">What it&apos;s about</h2>
+                      )}
                       <div className="td-chip-row">
                         {concepts
                           .filter((concept) => tagPath(concept))

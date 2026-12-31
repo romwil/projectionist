@@ -2,35 +2,32 @@
 
 ## [Unreleased]
 
+## [1.60.0] — 2026-12-31
+
+A new Explore, title pages, You and Admin, and a way for younger members to ask first.
+
 ### Highlights
 
-- **Explore can pick a film for you.** Runtime and mood chips call the existing surprise pick, and the hero shows that title. Mood is only for this pick.
+- **Explore opens on Tonight's programme**: up to six picks that change by themselves, and Pick for me when you can't decide.
+- **More like this and Not for me** on any title. Not for me takes it off your Explore.
+- **You is six simple pages**, with this year and your last seven days on your profile.
+- **Younger members can ask before a title above their limit**, if the owner allows it. The owner says yes once, or not.
+- **The bell keeps what needs you apart from the rest**, and you can answer right there.
+- **Watch together shows the title, a join code and who is here.**
+- **Admin is seven areas**, and Home says what needs you.
+
+### Changed
+
+- **Explore opens on Tonight's programme.** Up to six picks take turns behind a slow push-in, with a strip to jump between them and a pause button. Reduced motion keeps it still.
 - **A card’s menu can say More like this or Not for me.** Waiting for the curator uses that curator’s own thinking lines.
 - **Watch together shows the title, a join code, and who is here.** The host can let guests use the remote, and a Youth hold says why the room paused.
 - **The bell has For you and Needs you.** Joins, knocks, and alerts wait on Needs you with their answers inline. Running work is one quiet line. The sync chime switch is on You · Watching · On this device.
 - **The owner's first hour is six skippable steps**, then Lights down. Admin Home holds **Finish setting up**; the bell reminder is gone.
 - **You is six pages.** Watching, Your curator, Letters & alerts, and Privacy & data hold the member choices; old Settings addresses still open.
-- **Profile is about you.** Picture, name, member since, home town, this year so far, and the last seven days. Sign-in, browsers, Apple TVs, and rooms live on Sign-in & devices. Sending a title to a TV starts from a library search.
 - **Owners can use tools the server already had.** Check how a title would play, rebuild For-you rails, see server speed and the watch ledger, list unmatched Radarr and Sonarr titles, read each task’s last runs, and open Chat to propose a Plex collection.
 - **Title pages put the curator’s line in the picture.** The backdrop pushes in once, the room light takes the poster colour, More like this and Not for me save a taste signal, and Not for me hides the title from that member’s Explore.
-- **Sign in says Lights down. You’re home.** The public page shows no posters, titles, household name, or counts. An invite names who saved you a seat.
-- **Pages wait, empty, and fail in one kit.** Explore, titles, Library, Search, Live, Lists, the bell, and You show a skeleton after a short wait, a plain empty line, and one box with Try again when a part fails.
-- **Owners can add a code from an authenticator app** for Plex and SSO sign-ins, and for letting another browser or TV in. It starts off.
-- **Admin Home is Needs you, four stats, and one health strip.** Hours watched come from the watch ledger. A dismissed row stays gone until that cause gets worse.
-- **Year in review speaks in the curator’s voice**: IBM Plex Serif italic, with the share image using the same face.
-- **Letters & alerts have their own pages**: Email & push, Owner alerts, Letters with previews, and Year in review. The house letter has real on, email, and preview controls. Security notices say what happens today.
-- **Live & Lobby settings have their own pages**: channels, antenna, filler and station IDs, Weather Channel, lobby screen, and holidays. Weather lives in one place, and Live pre-rolls sit with filler.
-- **Library settings have their own pages**: Plex libraries and sync, arrivals, fix-ups, requests, collections and knowledge, and clean-up. Sync schedule moved off Advanced; purge candidates moved off Health.
-- **System settings have their own pages**: connections, health, tasks, logs, network, and advanced. Key forms open in a sheet, and the weekly check-up lives on Health.
-- **People settings have their own pages**: members, invites and requests, sign-in, youth, curators, and messages. Duplicate sign-in and youth controls now live in one place.
-- **Watching settings have their own pages**: how playback works, pre-rolls before a film, copies made ahead, and playability. The away address and proxy sit under System → Network.
 - **Admin is seven areas**, each with its own pages: Home, Watching, Library, Live & Lobby, People, Letters & alerts, and System. Old Admin addresses still open.
-- **Play and Live each have their own pre-roll switch**, with a folder status the owner can see.
 - **Every film start from the beginning asks for a pre-roll**, and every outcome is logged per device.
-- **A browser can get a short notice** that someone needs your OK, that something you asked for is here, or that there was a new sign-in. The notice never names a title.
-
-### Changed
-
 - **Profile and Sign-in & devices:** Profile shows this year, lately, badges, and Year in review when it is ready. Password change, Plex linking, browsers signed in, and Sign out everywhere moved to Sign-in & devices. A Youth profile says the household rating limit. Apple TV send uses a library search in place of a rating-key field.
 - **Sign in and join:** the brand side reads “Lights down. You’re home.” over the projector. Join greets with who saved a seat and one curator line. A Youth invite says the inviter approves it first. Sign-in methods stay the ones the server has turned on. The device-code path sits with the other methods. Checking an invite uses the same wait kit as the rest of the app. Unfilled join steps stay visible in Lights Up.
 - **Admin settings map:** owner choices saved in the config table (the house letter, the curator’s name, the active lens, and the language-model mirror) each have an Admin home. A new config-table key fails CI until it is listed as an owner choice or as internal state.
@@ -63,6 +60,9 @@
 
 - **Films whose sound starts after the picture stay in step.** The wait before the first sound was lost, so the whole film played with its sound early, or the browser refused it and it moved to Plex. The wait is now filled with silence. The picture is still copied.
 - **A question sent while Ask the curator is still opening stays put.** The conversation that was loading could replace the question and its reply, or move the panel to another conversation. The same goes for the panel in the player.
+- **Your curator on Profile says its own name.** Until you picked a curator, the card showed the bare word `{curator_name}`, and its picture was squeezed.
+- **Members, Tasks and Plex in Admin fit a phone.** Their tables used to push the whole page sideways.
+- **A film's page has one "What it's about"**, with the tags under the story instead of a second heading.
 
 ## [1.59.22] — 2026-12-30
 

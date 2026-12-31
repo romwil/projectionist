@@ -5,7 +5,9 @@ export type CuratorTone = "accent" | "success" | "warning" | "rose" | "slate";
 const KNOWN_TONES = new Set<string>(["accent", "success", "warning", "rose", "slate"]);
 
 export function curatorToneModifier(accentTone: string | null | undefined): CuratorTone {
-  const cleaned = String(accentTone || "").trim().toLowerCase();
+  const cleaned = String(accentTone || "")
+    .trim()
+    .toLowerCase();
   if (KNOWN_TONES.has(cleaned)) return cleaned as CuratorTone;
   return "accent";
 }
@@ -53,7 +55,11 @@ export function resolveProfileCuratorView({
   roster,
   householdPersona,
 }: {
-  user: { curator_id?: string | null; default_persona_id?: string | null; is_youth?: boolean } | null;
+  user: {
+    curator_id?: string | null;
+    default_persona_id?: string | null;
+    is_youth?: boolean;
+  } | null;
   roster: CuratorsRosterResponse | null;
   householdPersona: { curator_name?: string; persona_identity?: string } | null;
 }): ProfileCuratorSummary {
@@ -76,7 +82,10 @@ export function resolveProfileCuratorView({
   if (householdPersona?.curator_name) {
     return {
       name: householdPersona.curator_name,
-      subtitle: householdPersona.persona_identity || "",
+      subtitle: (householdPersona.persona_identity || "").replaceAll(
+        "{curator_name}",
+        householdPersona.curator_name,
+      ),
       note: "Writes your notes and your Sunday letter.",
       initial: householdPersona.curator_name.charAt(0).toUpperCase() || "C",
       tone: "accent",

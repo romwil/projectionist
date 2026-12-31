@@ -30,6 +30,7 @@
         "autoplay_countdown_s": 8,
         "autoplay_next": true,
         "default_quality": "auto",
+        "default_quality_set": false,
         "still_watching_after": 3,
         "subtitle_background": "box",
         "subtitle_color": "white",
