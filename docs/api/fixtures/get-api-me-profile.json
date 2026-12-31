@@ -6,9 +6,11 @@
     "films": 0,
     "hours": 0.0,
     "longest_streak_days": 0,
+    "member_since": 1700000000,
     "recent_titles": [],
     "top_genre": null,
-    "year": 2023
+    "year": 2023,
+    "youth_limit": null
   },
   "content_type": "application/json",
   "method": "GET",

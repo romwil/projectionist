@@ -1,5 +1,11 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { claimAppleTv, listPairedDevices, revokeAppleTv, throwToAppleTv } from "../../api/client";
+import {
+  claimAppleTv,
+  listPairedDevices,
+  queryLibrary,
+  revokeAppleTv,
+  throwToAppleTv,
+} from "../../api/client";
 import type { ApiError, JsonObject } from "../../api/types";
 import Button from "../../components/Button";
 import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
@@ -17,6 +23,7 @@ type PairedTv = {
   display_name: string;
   can_revoke: boolean;
   is_youth: boolean;
+  created_at: number;
 };
 
 function asTv(row: JsonObject): PairedTv {
@@ -27,7 +34,15 @@ function asTv(row: JsonObject): PairedTv {
     display_name: String(row.display_name || ""),
     can_revoke: Boolean(row.can_revoke),
     is_youth: Boolean(row.is_youth),
+    created_at: Number(row.created_at || 0),
   };
+}
+
+function formatPaired(stamp: number) {
+  if (!stamp) return "";
+  const date = new Date(stamp * 1000);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
 }
 
 /** How long an approved TV may take to pick up its sign-in. */
@@ -46,6 +61,12 @@ export default function AppleTvPage() {
   const [kind, setKind] = useState<"title" | "station">("title");
   const [mediaType, setMediaType] = useState<"movie" | "show">("movie");
   const [itemId, setItemId] = useState("");
+  const [itemQuery, setItemQuery] = useState("");
+  const [itemTitle, setItemTitle] = useState("");
+  const [itemHits, setItemHits] = useState<
+    Array<{ rating_key: string; title: string; media_type: string }>
+  >([]);
+  const [searching, setSearching] = useState(false);
   const [stationId, setStationId] = useState("");
   const [busyId, setBusyId] = useState("");
   const [actionError, setActionError] = useState("");
@@ -137,6 +158,38 @@ export default function AppleTvPage() {
       setClaimError(errorText(error, "That code did not work."));
     } finally {
       setClaiming(false);
+    }
+  }
+
+  async function searchTitles() {
+    const query = itemQuery.trim();
+    if (!query) {
+      setItemHits([]);
+      return;
+    }
+    setSearching(true);
+    setActionError("");
+    try {
+      const result = await queryLibrary({
+        query,
+        limit: 8,
+        sort: "relevance",
+      });
+      const items = Array.isArray(result?.items) ? result.items : [];
+      setItemHits(
+        items
+          .map((row: any) => ({
+            rating_key: String(row.rating_key || row.id || ""),
+            title: String(row.title || "A title"),
+            media_type: String(row.media_type || mediaType),
+          }))
+          .filter((row: { rating_key: string }) => row.rating_key),
+      );
+    } catch (error: unknown) {
+      setItemHits([]);
+      setActionError(errorText(error, "Could not search the library."));
+    } finally {
+      setSearching(false);
     }
   }
 
@@ -301,17 +354,58 @@ export default function AppleTvPage() {
               </select>
             </label>
             <label className="settings-field" htmlFor="apple-tv-item">
-              <span>Library rating key</span>
+              <span>Search the library</span>
               <input
                 id="apple-tv-item"
-                type="text"
+                type="search"
                 autoComplete="off"
                 spellCheck={false}
-                value={itemId}
-                onChange={(event) => setItemId(event.target.value)}
+                value={itemQuery}
+                onChange={(event) => setItemQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    void searchTitles();
+                  }
+                }}
                 data-testid="apple-tv-item"
               />
             </label>
+            <button
+              type="button"
+              className="ghost"
+              data-testid="apple-tv-search"
+              disabled={searching || !itemQuery.trim()}
+              onClick={() => void searchTitles()}
+            >
+              {searching ? "Searching…" : "Search"}
+            </button>
+            {itemTitle ? (
+              <p className="field-help" data-testid="apple-tv-picked">
+                Sending {itemTitle}
+              </p>
+            ) : null}
+            {itemHits.length ? (
+              <ul className="apple-tv-search-hits" data-testid="apple-tv-search-hits">
+                {itemHits.map((hit) => (
+                  <li key={hit.rating_key}>
+                    <button
+                      type="button"
+                      className="ghost apple-tv-search-hit"
+                      data-testid={`apple-tv-hit-${hit.rating_key}`}
+                      onClick={() => {
+                        setItemId(hit.rating_key);
+                        setItemTitle(hit.title);
+                        setMediaType(hit.media_type === "show" ? "show" : "movie");
+                        setItemHits([]);
+                      }}
+                    >
+                      {hit.title}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </>
         ) : (
           <label className="settings-field" htmlFor="apple-tv-station">
@@ -333,6 +427,9 @@ export default function AppleTvPage() {
               {device.label}
               {device.display_name ? ` · signed in as ${device.display_name}` : ""}
               {device.is_youth ? " · youth" : ""}
+              {formatPaired(device.created_at)
+                ? ` · paired ${formatPaired(device.created_at)}`
+                : ""}
             </p>
             <Button
               variant="primary"

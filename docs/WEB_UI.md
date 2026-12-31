@@ -71,7 +71,7 @@ Organized into four groups:
 
 | Group | Pages |
 |-------|-------|
-| **You** | **Profile** (`/settings/profile`), **Watching** (`/settings/watching`), **Your curator** (`/settings/curator`), **Letters & alerts** (`/settings/letters`), **Sign-in & devices** (`/settings/devices`), **Privacy & data** (`/settings/privacy`). Old `/settings/playback`, `/settings/notifications`, `/settings/taste`, `/settings/voice`, `/settings/apple-tv`, and `/settings/rooms` redirect. Watchlist and Lists settings live on Library. Room approvals live on the bell. |
+| **You** | **Profile** (`/settings/profile`: picture, name, this year, lately, badges), **Watching** (`/settings/watching`), **Your curator** (`/settings/curator`), **Letters & alerts** (`/settings/letters`), **Sign-in & devices** (`/settings/devices`: how you sign in, browsers, Apple TVs by library search, rooms, sign out everywhere), **Privacy & data** (`/settings/privacy`). Old `/settings/playback`, `/settings/notifications`, `/settings/taste`, `/settings/voice`, `/settings/apple-tv`, and `/settings/rooms` redirect. Watchlist and Lists settings live on Library. Room approvals live on the bell. |
 
 ### Admin (`/admin/*`, owners only)
 

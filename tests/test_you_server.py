@@ -340,6 +340,11 @@ class YouServerApiTests(unittest.TestCase):
             self.assertIn("recent_titles", body)
             self.assertIn("badges", body)
             self.assertEqual(body["curator_note"], "")
+            self.assertIn("member_since", body)
+            self.assertGreater(float(body["member_since"] or 0), 0)
+        self.assertIsNone(owner.json()["youth_limit"])
+        self.assertIsNone(member.json()["youth_limit"])
+        self.assertTrue(str(youth.json()["youth_limit"] or "").strip())
 
         self.assertGreaterEqual(owner.json()["films"], 1)
         self.assertGreaterEqual(member.json()["films"], 1)
