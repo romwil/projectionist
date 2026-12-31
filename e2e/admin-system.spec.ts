@@ -36,6 +36,8 @@ test.describe("Admin System", () => {
     await page.goto("/admin/system/network");
     await expect(page.getByTestId("system-network-status")).toBeVisible();
     await expect(page.getByTestId("lobby-port")).toBeVisible();
+    await expect(page.getByTestId("lan-cidrs")).toBeVisible();
+    await expect(page.getByTestId("allow-public-addresses")).toBeVisible();
     await expect(page.locator("body")).not.toContainText("Coming soon");
 
     await page.goto("/admin/system/advanced");

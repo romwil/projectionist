@@ -12,7 +12,12 @@ import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
 import SettingsToggle from "../../components/settings/SettingsToggle";
 import MuzakFolderPanel from "../../components/admin/MuzakFolderPanel";
 import WeatherNarrationPanel from "../../components/admin/WeatherNarrationPanel";
-import { getAntennaSettings, getLiveWeatherAdmin, patchAntennaSettings } from "../../api/client";
+import {
+  getAntennaSettings,
+  getLiveWeatherAdmin,
+  listScheduledTasks,
+  patchAntennaSettings,
+} from "../../api/client";
 
 export { buildCraftFiltersPayload, craftDraftFromStation };
 export {
@@ -80,8 +85,8 @@ function ChannelsPart(shared: LiveAdminShared) {
         Filler folders, the ready check, captions, and pre-rolls before films on Live live on{" "}
         <Link to="/admin/live/filler">Live &amp; Lobby → Filler &amp; station IDs</Link>. Weather
         narration, music, webcams, and headlines live on{" "}
-        <Link to="/admin/live/weather">Live &amp; Lobby → Weather Channel</Link>. Antenna tuners live
-        on <Link to="/admin/live/antenna">Live &amp; Lobby → Antenna</Link>.
+        <Link to="/admin/live/weather">Live &amp; Lobby → Weather Channel</Link>. Antenna tuners
+        live on <Link to="/admin/live/antenna">Live &amp; Lobby → Antenna</Link>.
       </p>
     </div>
   );
@@ -216,18 +221,72 @@ function AntennaSwitch(shared: LiveAdminShared) {
   );
 }
 
+function relativeHours(from: number, now: number, future: boolean) {
+  const seconds = Math.abs(now - from);
+  if (seconds < 3600) {
+    const mins = Math.max(1, Math.round(seconds / 60));
+    return future ? `in ${mins} min` : `${mins} min ago`;
+  }
+  const hours = Math.max(1, Math.round(seconds / 3600));
+  return future ? `in ${hours} h` : `${hours} h ago`;
+}
+
+function guideRefreshLine(task: Record<string, unknown> | null, now = Date.now() / 1000) {
+  if (!task) return "Guide refresh status isn’t available.";
+  if (task.running) return "Guide is refreshing now.";
+  const last = Number(task.last_run_at);
+  const next = Number(task.next_run_at);
+  const lastBit =
+    Number.isFinite(last) && last > 0
+      ? `Guide refreshed ${relativeHours(last, now, false)}`
+      : "Guide hasn’t refreshed yet";
+  if (Number.isFinite(next) && next > 0) {
+    return `${lastBit} · next ${relativeHours(next, now, true)}`;
+  }
+  return `${lastBit} · every 6 h`;
+}
+
 function AntennaPart(shared: LiveAdminShared) {
   const on = Boolean(shared.settings?.features?.live_ota_enabled);
+  const [guideLine, setGuideLine] = useState("");
   const line = on
     ? "Antenna channels are in the Live guide."
     : "Antenna is off. Turn it on to put over-the-air channels in the Live guide.";
+  useEffect(() => {
+    if (!on) return;
+    let live = true;
+    listScheduledTasks()
+      .then((payload) => {
+        if (!live) return;
+        const items = Array.isArray((payload as { items?: unknown[] })?.items)
+          ? (payload as { items: Record<string, unknown>[] }).items
+          : [];
+        const task = items.find((row) => row?.name === "live_ota_guide_refresh") || null;
+        setGuideLine(guideRefreshLine(task));
+      })
+      .catch(() => {
+        if (live) setGuideLine("Guide refresh status isn’t available.");
+      });
+    return () => {
+      live = false;
+    };
+  }, [on]);
   return (
     <div className="settings-stack" data-testid="live-antenna-page">
       <SettingsPageHeader title="Antenna" testId="live-antenna-header">
         Tuners, the lineup, and the guide for over-the-air channels.
       </SettingsPageHeader>
       <AdminStatusStrip testId="live-antenna-status">{line}</AdminStatusStrip>
+      {on && guideLine ? (
+        <p className="wizard-note" data-testid="antenna-guide-refresh-status">
+          {guideLine}
+        </p>
+      ) : null}
       <AntennaSwitch {...shared} />
+      <p className="wizard-note">
+        Unrated antenna programmes for Youth live on{" "}
+        <Link to="/admin/people/youth">People → Youth</Link>.
+      </p>
       {on ? (
         <>
           <LiveAntennaSection />
@@ -260,7 +319,8 @@ function AntennaMoreSettings() {
     getAntennaSettings()
       .then((payload) => {
         if (!live) return;
-        const next = ((payload as { live_ota?: LiveOtaSettings })?.live_ota || {}) as LiveOtaSettings;
+        const next = ((payload as { live_ota?: LiveOtaSettings })?.live_ota ||
+          {}) as LiveOtaSettings;
         setOta(next);
         setCidrsDraft(Array.isArray(next.discovery_cidrs) ? next.discovery_cidrs.join(", ") : "");
       })
@@ -322,7 +382,9 @@ function AntennaMoreSettings() {
           <label className="lls-row-title" htmlFor="antenna-remote-quality">
             Quality when watching from away
           </label>
-          <p className="lls-row-desc">Used when someone watches an antenna channel outside the house.</p>
+          <p className="lls-row-desc">
+            Used when someone watches an antenna channel outside the house.
+          </p>
         </div>
         <select
           id="antenna-remote-quality"
@@ -341,7 +403,9 @@ function AntennaMoreSettings() {
           <label className="lls-row-title" htmlFor="antenna-upload-budget">
             Away upload budget (Mbps)
           </label>
-          <p className="lls-row-desc">How much upload antenna streams may use when people watch from away.</p>
+          <p className="lls-row-desc">
+            How much upload antenna streams may use when people watch from away.
+          </p>
         </div>
         <input
           id="antenna-upload-budget"
@@ -370,9 +434,7 @@ function AntennaMoreSettings() {
           min={0}
           max={8}
           data-testid="antenna-remote-streams"
-          value={
-            ota?.remote_streams_per_member == null ? 2 : Number(ota.remote_streams_per_member)
-          }
+          value={ota?.remote_streams_per_member == null ? 2 : Number(ota.remote_streams_per_member)}
           onChange={(event) =>
             void save({ remote_streams_per_member: Number(event.target.value) || 0 })
           }
@@ -451,10 +513,8 @@ function AntennaMoreSettings() {
         />
       </div>
       <p className="wizard-note">
-        Youth rules for unrated antenna channels live on{" "}
-        <Link to="/admin/people/youth">People → Youth</Link>. Home-network addresses live on{" "}
-        <Link to="/admin/system/network">System → Network</Link>. Episode Identify keys stay with{" "}
-        <Link to="/admin/library/fix-ups">Library → Fix-ups</Link>.
+        Home-network addresses live on <Link to="/admin/system/network">System → Network</Link>.
+        Episode Identify keys stay with <Link to="/admin/library/fix-ups">Library → Fix-ups</Link>.
       </p>
       {saved ? (
         <p className="status" data-testid="admin-antenna-more-saved">
@@ -492,7 +552,8 @@ function FillerPart(shared: LiveAdminShared) {
   return (
     <div className="settings-stack" data-testid="live-filler-page">
       <SettingsPageHeader title="Filler & station IDs" testId="live-filler-header">
-        What plays between programmes, captions for new channels, and pre-rolls before films on Live.
+        What plays between programmes, captions for new channels, and pre-rolls before films on
+        Live.
       </SettingsPageHeader>
       <AdminStatusStrip testId="live-filler-status">{line}</AdminStatusStrip>
       <p className="wizard-note">
@@ -507,24 +568,34 @@ function FillerPart(shared: LiveAdminShared) {
 
 function WeatherPart(shared: LiveAdminShared) {
   const [line, setLine] = useState("Checking Weather Channel settings.");
+  const [muzakNote, setMuzakNote] = useState("");
+  const [muzakPath, setMuzakPath] = useState(
+    (shared.settings?.tunarr?.muzak_folder as string) || "",
+  );
+
+  function loadWeather() {
+    return getLiveWeatherAdmin().then((payload) => {
+      const body = payload as {
+        narration?: { enabled?: boolean; installed?: boolean };
+        headlines_enabled?: boolean;
+        muzak_folder?: string;
+        muzak_note?: string;
+      };
+      const narrating = Boolean(body.narration?.enabled);
+      const headlines = body.headlines_enabled !== false;
+      setLine(
+        `${narrating ? "Narration is on" : "Narration is off"}. Headlines are ${headlines ? "on" : "off"}.`,
+      );
+      setMuzakNote(String(body.muzak_note || ""));
+      if (typeof body.muzak_folder === "string") setMuzakPath(body.muzak_folder);
+    });
+  }
+
   useEffect(() => {
     let live = true;
-    getLiveWeatherAdmin()
-      .then((payload) => {
-        if (!live) return;
-        const body = payload as {
-          narration?: { enabled?: boolean; installed?: boolean };
-          headlines_enabled?: boolean;
-        };
-        const narrating = Boolean(body.narration?.enabled);
-        const headlines = body.headlines_enabled !== false;
-        setLine(
-          `${narrating ? "Narration is on" : "Narration is off"}. Headlines are ${headlines ? "on" : "off"}.`,
-        );
-      })
-      .catch(() => {
-        if (live) setLine("Couldn’t read Weather Channel settings.");
-      });
+    loadWeather().catch(() => {
+      if (live) setLine("Couldn’t read Weather Channel settings.");
+    });
     return () => {
       live = false;
     };
@@ -538,9 +609,13 @@ function WeatherPart(shared: LiveAdminShared) {
       <AdminStatusStrip testId="live-weather-status">{line}</AdminStatusStrip>
       <WeatherNarrationPanel />
       <MuzakFolderPanel
-        currentPath={(shared.settings?.tunarr?.muzak_folder as string) || ""}
+        key={muzakPath || (shared.settings?.tunarr?.muzak_folder as string) || "none"}
+        currentPath={muzakPath || (shared.settings?.tunarr?.muzak_folder as string) || ""}
+        serverNote={muzakNote}
         onSaved={(path: string) => {
+          setMuzakPath(path);
           shared.updateTunarrSettings?.({ muzak_folder: path });
+          void loadWeather().catch(() => undefined);
         }}
       />
     </div>

@@ -1094,7 +1094,7 @@ Live turns your library into always-on channels that household members watch in 
 
 **Weather place:** Household default is `PROJECTIONIST_WEATHER_PLACE` / `PROJECTIONIST_WEATHER_LAT` / `PROJECTIONIST_WEATHER_LON`. Anyone can override it from the Weather Channel (**Change place**) or **Settings → Profile**. Search accepts a ZIP, city and state, or city and country and calls Open-Meteo geocoding once (see Privacy). Saving stores the label and coordinates on that user’s profile. Later forecasts reuse those coordinates.
 
-**Weather Channel music:** Admin → **Live & Lobby → Weather Channel**. Pick a folder this container can see. Narration, webcams, and headlines are on the same page. **Shared in** marks Docker bind mounts (for example `/preroll`, `/movies`, `/tv`, and any other mount the process can detect). The browser does not offer the rest of the container filesystem. When the folder is unset or empty, the channel says so and plays the forecast without music.
+**Weather Channel music:** Admin → **Live & Lobby → Weather Channel**. Type a folder this container can see, or pick one in the browser. Narration, webcams, and headlines are on the same page. Tracks play in random order. The page shows the server’s own note when the folder is missing or empty. **Shared in** marks Docker bind mounts (for example `/preroll`, `/movies`, `/tv`, and any other mount the process can detect). The browser does not offer the rest of the container filesystem. When the folder is unset or empty, the channel says so and plays the forecast without music.
 
 **Weather headlines:** On that same Weather card, **Show headlines** is on until you turn it off. Off removes the headlines board and stops the news fetches. **Youth members can see headlines** is off until you allow it. Local headlines stay a news search for the place. An owner-chosen feed list is not available yet.
 
@@ -1136,6 +1136,9 @@ With **Live Studio** on (Admin → Live & Lobby → Channels), each channel has 
 - **Notifications.** You get a notification when a tuner has been offline for 15 minutes (and when it's back), when a channel loses its signal, and when a scan finishes. They go to your inbox (and Apprise, if you use it), never email.
 - **Failover.** If two tuners carry the same channel and one drops mid-show, the stream moves to the other without stopping anyone. An offline tuner is skipped when someone tunes.
 - **Streams.** The Streams panel lists every antenna stream: channel, tuner, who's watching (at home or away, and at which quality), how long it's been on, and ffmpeg's log, with **Stop**. It also shows encoders in use against the limit.
+- **Guide refresh.** The Antenna page says when the guide last refreshed and when the next run is due. It runs every 6 hours on its own; **Refresh now** on the Guide card still works.
+- **Youth.** A programme above a Youth account’s rating stays hidden. **Admin → People → Youth** chooses whether unrated antenna programmes play.
+- **Home network.** Extra ranges that count as home, and whether a tuner on a public address may be adopted, live on **Admin → System → Network**.
 - **Motion.** **Balanced** (30 frames a second) suits news and most shows. **Full motion** (60) is smoother for sports and costs about twice the CPU. New streams use the choice.
 - **Health.** [Health](/health) has an Antenna line: tuners online and how far the guide runs.
 

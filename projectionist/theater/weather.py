@@ -70,7 +70,7 @@ def select_muzak(
     if not text:
         return [], (
             "No music folder is set — the forecast plays with no soundtrack. "
-            "The owner can choose one under Admin → Live Channels → Setup."
+            "The owner can choose one under Admin → Live & Lobby → Weather Channel."
         )
     if allowed_roots is not None:
         from projectionist.theater.media_browser import resolve_within_roots

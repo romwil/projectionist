@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   getLiveWeatherAdmin,
   getSettings,
   getUserMemory,
   listUsers,
+  patchAntennaSettings,
   saveLiveWeatherAdmin,
   saveSettings,
 } from "../api/client";
@@ -47,6 +49,8 @@ export default function YouthReviewPage() {
   const [savingSettings, setSavingSettings] = useState(false);
   const [weatherAdmin, setWeatherAdmin] = useState<Record<string, any> | null>(null);
   const [savingWeather, setSavingWeather] = useState(false);
+  const [youthUnrated, setYouthUnrated] = useState("allow");
+  const [savingUnrated, setSavingUnrated] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -63,6 +67,8 @@ export default function YouthReviewPage() {
           const bag = settingsData as Record<string, any>;
           setFullSettings(bag);
           setYouthSettings(bag.youth || {});
+          const unrated = String(bag.live_ota?.youth_unrated || "allow");
+          setYouthUnrated(unrated === "block" ? "block" : "allow");
         }
         if (weatherData && typeof weatherData === "object") {
           setWeatherAdmin(weatherData as Record<string, any>);
@@ -89,9 +95,7 @@ export default function YouthReviewPage() {
       setNotes((data?.notes || []) as MemoryNote[]);
       setMemoryEnabled(typeof data?.memory_enabled === "boolean" ? data.memory_enabled : null);
     } catch (err: any) {
-      setNotesError(
-        err instanceof Error ? err.message : "Could not load memory for this account.",
-      );
+      setNotesError(err instanceof Error ? err.message : "Could not load memory for this account.");
     } finally {
       setNotesLoading(false);
     }
@@ -107,7 +111,9 @@ export default function YouthReviewPage() {
       const payload = fullSettings ? { ...fullSettings, youth: next } : { youth: next };
       const saved = (await saveSettings(payload)) as Record<string, any> | null;
       if (fullSettings) {
-        setFullSettings(saved && typeof saved === "object" && saved.youth ? { ...payload, ...saved } : payload);
+        setFullSettings(
+          saved && typeof saved === "object" && saved.youth ? { ...payload, ...saved } : payload,
+        );
       }
       setStatusMessage(message);
     } catch (err: unknown) {
@@ -115,6 +121,35 @@ export default function YouthReviewPage() {
       setStatusMessage(err instanceof Error ? err.message : "Could not save Youth setting.");
     } finally {
       setSavingSettings(false);
+    }
+  }
+
+  async function saveYouthUnrated(next: "allow" | "block") {
+    const previous = youthUnrated;
+    setYouthUnrated(next);
+    setSavingUnrated(true);
+    setStatusMessage("");
+    try {
+      const saved = (await patchAntennaSettings({ youth_unrated: next })) as {
+        live_ota?: { youth_unrated?: string };
+      };
+      const value = saved?.live_ota?.youth_unrated === "block" ? "block" : "allow";
+      setYouthUnrated(value);
+      setFullSettings((prev) =>
+        prev ? { ...prev, live_ota: { ...(prev.live_ota || {}), youth_unrated: value } } : prev,
+      );
+      setStatusMessage(
+        value === "block"
+          ? "Youth accounts hide antenna programmes with no rating."
+          : "Youth accounts can watch antenna programmes with no rating.",
+      );
+    } catch (err: unknown) {
+      setYouthUnrated(previous);
+      setStatusMessage(
+        err instanceof Error ? err.message : "Could not save the antenna Youth rule.",
+      );
+    } finally {
+      setSavingUnrated(false);
     }
   }
 
@@ -248,6 +283,33 @@ export default function YouthReviewPage() {
                   {rating}
                 </option>
               ))}
+            </select>
+          </div>
+
+          <div className="ay-row" data-testid="youth-antenna-unrated-field">
+            <div className="ay-row-copy">
+              <label className="ay-row-title" htmlFor="youth-antenna-unrated">
+                Antenna programmes with no rating
+              </label>
+              <p className="ay-row-desc">
+                A programme above their rating stays hidden. Unrated antenna programmes follow this
+                rule. Antenna itself lives on{" "}
+                <Link to="/admin/live/antenna">Live &amp; Lobby → Antenna</Link>.
+              </p>
+            </div>
+            <select
+              id="youth-antenna-unrated"
+              className="ay-sel"
+              data-testid="youth-antenna-unrated"
+              value={youthUnrated}
+              disabled={savingUnrated}
+              onChange={(event) => {
+                const next = event.target.value === "block" ? "block" : "allow";
+                void saveYouthUnrated(next);
+              }}
+            >
+              <option value="allow">Allow unrated antenna programmes</option>
+              <option value="block">Hide unrated antenna programmes</option>
             </select>
           </div>
 

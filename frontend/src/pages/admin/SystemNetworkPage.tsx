@@ -1,15 +1,18 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { getFeatures, getSettings, putPublicBaseUrl } from "../../api/client";
+import { getFeatures, getSettings, patchAntennaSettings, putPublicBaseUrl } from "../../api/client";
 import AdminStatusStrip from "../../components/admin/AdminStatusStrip";
 import ProxyInFront from "../../components/settings/ProxyInFront";
 import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
+import SettingsToggle from "../../components/settings/SettingsToggle";
 
-/** System → Network: away address, proxy, and the lobby port the host sets. */
+/** System → Network: away address, proxy, home-network ranges, and the lobby port. */
 export default function SystemNetworkPage() {
   const [awayAddress, setAwayAddress] = useState("");
   const [lobbyPort, setLobbyPort] = useState("8791");
   const [awaySaving, setAwaySaving] = useState(false);
+  const [lanDraft, setLanDraft] = useState("");
+  const [allowPublic, setAllowPublic] = useState(false);
   const [status, setStatus] = useState<{ type: string; message: string } | null>(null);
 
   useEffect(() => {
@@ -27,6 +30,9 @@ export default function SystemNetworkPage() {
         if (!live) return;
         const port = Number(data?.theater?.host_port);
         setLobbyPort(Number.isFinite(port) && port > 0 ? String(port) : "8791");
+        const cidrs = data?.live_ota?.lan_cidrs;
+        setLanDraft(Array.isArray(cidrs) ? cidrs.join(", ") : "");
+        setAllowPublic(Boolean(data?.live_ota?.allow_public_addresses));
       })
       .catch(() => {
         if (live) setLobbyPort("8791");
@@ -36,6 +42,25 @@ export default function SystemNetworkPage() {
     };
   }, []);
 
+  async function saveLiveOta(patch: Record<string, unknown>, message: string) {
+    try {
+      const saved = (await patchAntennaSettings(patch)) as {
+        live_ota?: { lan_cidrs?: string[]; allow_public_addresses?: boolean };
+      };
+      const cidrs = saved?.live_ota?.lan_cidrs;
+      if (Array.isArray(cidrs)) setLanDraft(cidrs.join(", "));
+      if (typeof saved?.live_ota?.allow_public_addresses === "boolean") {
+        setAllowPublic(saved.live_ota.allow_public_addresses);
+      }
+      setStatus({ type: "ok", message });
+    } catch (error) {
+      setStatus({
+        type: "error",
+        message: (error as { message?: string })?.message || "Could not save the network setting.",
+      });
+    }
+  }
+
   const line = awayAddress.trim()
     ? "An away address is saved for watching outside the house."
     : "No away address is saved. Watching outside the house needs one.";
@@ -43,7 +68,8 @@ export default function SystemNetworkPage() {
   return (
     <div className="settings-stack" data-testid="system-network">
       <SettingsPageHeader title="Network" testId="system-network-header">
-        How people reach Projectionist from away, which proxy passes visitors on, and the lobby port.
+        How people reach Projectionist from away, which ranges count as home, which proxy passes
+        visitors on, and the lobby port.
       </SettingsPageHeader>
       <AdminStatusStrip testId="system-network-status">{line}</AdminStatusStrip>
       {status ? (
@@ -105,6 +131,62 @@ export default function SystemNetworkPage() {
         </div>
 
         <ProxyInFront onStatus={setStatus} />
+
+        <div className="olp-row" data-testid="system-network-lan-cidrs">
+          <div className="olp-row-copy">
+            <label className="olp-row-title" htmlFor="lan-cidrs-input">
+              Extra home-network ranges
+            </label>
+            <p className="olp-row-desc">
+              Private addresses already count as home. Add ranges such as 192.168.1.0/24 when a VPN
+              or extra LAN should count as home too. Antenna uses the same rule.
+            </p>
+          </div>
+          <div className="olp-away-control">
+            <input
+              id="lan-cidrs-input"
+              type="text"
+              aria-label="Extra home-network ranges"
+              data-testid="lan-cidrs"
+              className="olp-inp olp-inp-mono"
+              value={lanDraft}
+              placeholder="192.168.1.0/24"
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(event) => setLanDraft(event.target.value)}
+              onBlur={() => {
+                const next = lanDraft
+                  .split(/[,\s]+/)
+                  .map((part) => part.trim())
+                  .filter(Boolean);
+                void saveLiveOta({ lan_cidrs: next }, "Saved the home-network ranges.");
+              }}
+            />
+          </div>
+        </div>
+
+        <div className="olp-row" data-testid="system-network-allow-public">
+          <div className="olp-row-copy">
+            <p className="olp-row-title">Allow a tuner outside the home network</p>
+            <p className="olp-row-desc">
+              Off by default. Turn it on only if a tuner sits on a public address you trust.
+            </p>
+          </div>
+          <SettingsToggle
+            checked={allowPublic}
+            label="Allow a tuner outside the home network"
+            hideLabel
+            testId="allow-public-addresses"
+            onChange={(next) =>
+              void saveLiveOta(
+                { allow_public_addresses: next },
+                next
+                  ? "Tuners on a public address can be adopted."
+                  : "Tuners must be on the home network.",
+              )
+            }
+          />
+        </div>
 
         <div className="olp-row" data-testid="system-network-lobby-port">
           <div className="olp-row-copy">

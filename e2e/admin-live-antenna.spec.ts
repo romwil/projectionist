@@ -102,6 +102,22 @@ async function mockAntenna(page: Page, { tuners = true } = {}) {
     }),
   );
   await page.route("**/api/admin/live-ota/settings", (route) => json(route, { live_ota: { cloud_discovery: false } }));
+  await page.route("**/api/admin/scheduled-tasks", (route) =>
+    json(route, {
+      items: [
+        {
+          name: "live_ota_guide_refresh",
+          enabled: true,
+          running: false,
+          last_run_at: now - 2 * 3600,
+          next_run_at: now + 4 * 3600,
+          run_interval_seconds: 6 * 3600,
+        },
+      ],
+      idle: true,
+      running: null,
+    }),
+  );
   await page.route("**/api/admin/live-ota/discover", (route) => json(route, { job_id: "j1", running: true }));
   await page.route("**/api/admin/live-ota/discover/j1", (route) =>
     json(route, {
@@ -207,6 +223,8 @@ test.describe("Admin · Live · Antenna (mocked)", () => {
     await expect(tuner).toContainText("Online");
     await expect(tuner).toContainText("192.0.2.40");
     await expect(tuner).toContainText("1 of 2 · 6.1 · High + Medium");
+    await expect(page.getByTestId("antenna-guide-refresh-status")).toContainText("Guide refreshed 2 h ago");
+    await expect(page.getByTestId("antenna-guide-refresh-status")).toContainText("next in 4 h");
     await expect(page.getByTestId("admin-antenna-guide-card")).toContainText("Broadcast guide (PSIP)");
     if (process.env.ANTENNA_SHOTS) {
       await page.waitForTimeout(1500);

@@ -668,6 +668,9 @@ class WeatherRoutesTests(unittest.TestCase):
         self.assertFalse(status["narration"]["installed"])
         self.assertGreater(status["narration"]["download_bytes"], 0)
         self.assertIn("US places only", status["alerts_note"])
+        self.assertIn("muzak_note", status)
+        self.assertIn("no soundtrack", status["muzak_note"])
+        self.assertIn("Weather Channel", status["muzak_note"])
         saved = self.client.put(
             "/api/admin/live/weather",
             json={"tts_engine": "piper", "tts_voice": "en_GB-alan-medium", "tts_rate": 1.1, "windy_api_key": "windy-secret-123"},

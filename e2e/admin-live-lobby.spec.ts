@@ -38,6 +38,9 @@ test.describe("Admin Live & Lobby", () => {
           headlines_enabled: true,
           youth_headlines: false,
           windy_api_key_set: false,
+          muzak_folder: "",
+          muzak_note:
+            "No music folder is set — the forecast plays with no soundtrack. The owner can choose one under Admin → Live & Lobby → Weather Channel.",
         },
       });
     });
@@ -58,6 +61,7 @@ test.describe("Admin Live & Lobby", () => {
               guide_order: body.guide_order || "by_number",
               psip_sweep: true,
               discovery_cidrs: [],
+              youth_unrated: body.youth_unrated === "block" ? "block" : "allow",
             },
           },
         });
@@ -101,7 +105,11 @@ test.describe("Admin Live & Lobby", () => {
     await expect(page.getByTestId("live-weather-status")).toBeVisible();
     await expect(page.getByTestId("weather-narration-panel")).toBeVisible();
     await expect(page.getByTestId("live-muzak-folder")).toBeVisible();
+    await expect(page.getByTestId("live-muzak-path")).toBeVisible();
+    await expect(page.getByTestId("live-muzak-shuffle")).toHaveText("Plays in random order.");
+    await expect(page.getByTestId("live-muzak-note")).toContainText("no soundtrack");
     await expect(page.locator("body")).not.toContainText("Coming soon");
+    await expect(page.locator("body")).not.toContainText("Shuffle");
 
     await page.goto("/admin/live/lobby");
     await expect(page.getByTestId("live-lobby-status")).toBeVisible();
@@ -129,9 +137,14 @@ test.describe("Admin Live & Lobby", () => {
     await page.goto("/admin/live/antenna");
     await page.getByTestId("admin-antenna-switch").locator("label.settings-switch").click();
     await expect(page.getByTestId("admin-antenna-switch-input")).toBeChecked();
+    await expect(page.getByRole("link", { name: "People → Youth" })).toBeVisible();
     await page.getByTestId("admin-antenna-more").locator("summary").click();
     await page.getByTestId("antenna-guide-order").selectOption("antenna_first");
     await expect(page.getByTestId("admin-antenna-more-saved")).toHaveText("Saved antenna settings.");
+
+    await page.goto("/admin/people/youth");
+    await page.getByTestId("youth-antenna-unrated").selectOption("block");
+    await expect(page.getByTestId("youth-settings-status")).toContainText("hide antenna programmes");
 
     await page.goto("/admin/live/filler");
     await page.getByTestId("preroll-live-enabled").locator("label").click();

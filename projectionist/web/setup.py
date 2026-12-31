@@ -1164,6 +1164,12 @@ def merge_secret_fields(incoming: Mapping[str, Any], existing: Settings) -> Dict
 
         # Play and Live pre-rolls are saved only by their own admin route.
         merged["preroll"] = asdict(existing_preroll)
+    existing_live_ota = getattr(existing, "live_ota", None)
+    if existing_live_ota is not None:
+        from dataclasses import asdict
+
+        # Antenna settings, including Youth unrated programmes, are saved by Live admin.
+        merged["live_ota"] = asdict(existing_live_ota)
     for field in PRESERVE_IF_EMPTY_FIELDS:
         if not str(merged.get(field) or "").strip():
             merged[field] = getattr(existing, field)

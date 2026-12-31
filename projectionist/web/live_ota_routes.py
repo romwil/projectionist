@@ -1,6 +1,6 @@
 """Live Antenna admin routes (owner only): discover, adopt, scan, lineup, settings.
 
-Everything answers 404 while ``features.live_ota_enabled`` is off. Device URLs,
+Most routes answer 404 while ``features.live_ota_enabled`` is off. Device URLs,
 stream paths and secrets never appear in a response.
 """
 
@@ -679,12 +679,13 @@ class LiveOtaSettingsPatch(BaseModel):
 @router.get("/api/admin/live-ota/settings")
 def live_ota_get_settings(user=Depends(require_role("owner"))) -> Dict[str, Any]:
     del user
-    return {"live_ota": asdict(_require_enabled().live_ota)}
+    # Settings stay readable while Antenna is off, so Youth can keep its unrated rule.
+    return {"live_ota": asdict(_settings().live_ota)}
 
 
 @router.patch("/api/admin/live-ota/settings")
 def live_ota_patch_settings(payload: LiveOtaSettingsPatch, user=Depends(require_role("owner"))) -> Dict[str, Any]:
-    settings = _require_enabled()
+    settings = _settings()
     changes = payload.model_dump(exclude_unset=True, exclude_none=True)
     live_ota = {**asdict(settings.live_ota), **changes}
     updated = Settings.from_mapping({**asdict(settings), "live_ota": live_ota})

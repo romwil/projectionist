@@ -49,6 +49,9 @@ describe("Weather Channel music section", () => {
     assert.match(panel, /className="service-card live-channels-muzak-card"/);
     assert.match(panel, /className="service-card-header"[\s\S]*?<h3>Weather Channel music<\/h3>/);
     assert.match(panel, /data-testid="live-muzak-folder"/);
+    assert.match(panel, /data-testid="live-muzak-path"/);
+    assert.match(panel, /data-testid="live-muzak-shuffle"/);
+    assert.match(panel, /Plays in random order/);
     assert.match(panel, /data-testid="live-muzak-clear"/);
     assert.match(panel, /data-testid="live-media-browser"/);
     assert.doesNotMatch(panel, /service-fields/);
