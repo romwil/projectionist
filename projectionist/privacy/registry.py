@@ -306,6 +306,13 @@ STORES: Tuple[PersonalStore, ...] = (
         erase="memory",
     ),
     PersonalStore(
+        table="curator_turns",
+        label="What the curator looked up to answer you, and how long it took (kept 30 days)",
+        match="user_id = ? OR session_id IN (SELECT id FROM chat_sessions WHERE user_id = ?)",
+        subject_cols=("user_id",),
+        erase="memory",
+    ),
+    PersonalStore(
         table="chat_messages",
         label="Chat messages",
         match="session_id IN (SELECT id FROM chat_sessions WHERE user_id = ?)",

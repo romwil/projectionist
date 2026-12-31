@@ -1415,6 +1415,36 @@ def _curator_picks(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> Non
     )
 
 
+def _curator_turns(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """What each of the curator's answers looked up, how long it took and what it cost."""
+    del db
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS curator_turns (
+            message_id TEXT PRIMARY KEY,
+            user_id TEXT,
+            session_id TEXT NOT NULL,
+            model TEXT NOT NULL DEFAULT '',
+            started_at REAL NOT NULL,
+            first_token_ms INTEGER,
+            total_ms INTEGER NOT NULL,
+            rounds INTEGER NOT NULL,
+            tools_json TEXT NOT NULL DEFAULT '[]',
+            input_tokens INTEGER,
+            cached_tokens INTEGER,
+            cache_write_tokens INTEGER,
+            output_tokens INTEGER,
+            usd REAL,
+            finish TEXT NOT NULL,
+            about_key TEXT,
+            FOREIGN KEY (session_id) REFERENCES chat_sessions(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_curator_turns_started ON curator_turns(started_at);
+        CREATE INDEX IF NOT EXISTS idx_curator_turns_session ON curator_turns(session_id);
+        """
+    )
+
+
 def _build_migrations() -> List[Migration]:
     def wrap(method_name: str) -> MigrationFn:
         def _run(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
@@ -1530,6 +1560,7 @@ def _build_migrations() -> List[Migration]:
         (105, "held_requests", _held_requests),
         (106, "owner_code_set_at", _owner_code_set_at),
         (107, "curator_picks", _curator_picks),
+        (108, "curator_turns", _curator_turns),
     ]
 
 

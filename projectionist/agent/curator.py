@@ -16,7 +16,7 @@ from projectionist.agent.tools import (
     fence_tool_result,
 )
 from projectionist.config_store import Settings, uses_seerr_request_path
-from projectionist.curator_ledger import picks
+from projectionist.curator_ledger import picks, turns
 from projectionist.library.db import DEFAULT_LENS_ID, Database
 from projectionist.library.db_io import run_db
 from projectionist.library.query import resolve_thread_ambient_context_label
@@ -610,10 +610,13 @@ class CuratorAgent:
         blocks: List[Dict[str, Any]],
         page_context: Optional[Any],
         registry: ToolRegistry,
+        turn: Optional[turns.TurnRecorder] = None,
     ) -> None:
         """Tell the ledger about a finished, saved answer. Never raises."""
         if not self.settings.features.curator_ledger:
             return
+        if turn is not None:
+            turn.save(self.db, message_id=message_id, page_context=page_context)
         picks.record_shown(
             self.db,
             user_id=self.user_id,
@@ -670,6 +673,7 @@ class CuratorAgent:
                 "context_label": context_label,
             }
 
+        turn = turns.start_turn(user_id=self.user_id, session_id=session_id, model=self.settings.llm_model)
         history = self.db.chat_history(session_id, limit=20, lens_id=self.lens_id)
         thread_persona_id = self.db.get_thread_persona_id(session_id)
         messages: List[Dict[str, Any]] = [
@@ -719,6 +723,7 @@ class CuratorAgent:
             persona_id=thread_persona_id,
             session_id=session_id,
             user_id=self.user_id,
+            on_usage=turn.usage,
         )
 
         # Accumulate prose from the initial response and every tool round so
@@ -752,15 +757,8 @@ class CuratorAgent:
                 try:
                     from projectionist.telemetry import TelemetryIngester
 
-                    result_count = None
-                    try:
-                        parsed = json.loads(result)
-                        if isinstance(parsed, dict) and "count" in parsed:
-                            result_count = int(parsed["count"])
-                        elif isinstance(parsed, list):
-                            result_count = len(parsed)
-                    except (json.JSONDecodeError, TypeError, ValueError):
-                        pass
+                    result_count = _tool_result_count(result)
+                    turn.tool(str(name), args, _duration_ms, not _tool_failed(result), result_count)
                     TelemetryIngester(self.db).record_tool_invocation(
                         tool_name=str(name),
                         duration_ms=_duration_ms,
@@ -779,7 +777,11 @@ class CuratorAgent:
                 )
             # Force a prose wrap-up without tools after fail-closed gap/discover, and
             # when the rounds run out: a reply never ends on "let me try again".
-            stop_retrying = stop_retrying or tool_round == MAX_TOOL_ROUNDS - 1
+            if stop_retrying:
+                turn.finish = turns.STOPPED
+            elif tool_round == MAX_TOOL_ROUNDS - 1:
+                stop_retrying = True
+                turn.finish = turns.OUT_OF_ROUNDS
             next_tools = None if stop_retrying else tool_defs
             response = await tracked_chat(
                 self.db,
@@ -790,6 +792,7 @@ class CuratorAgent:
                 persona_id=thread_persona_id,
                 session_id=session_id,
                 user_id=self.user_id,
+                on_usage=turn.usage,
             )
             _accumulate_response_text(response)
             if stop_retrying:
@@ -839,7 +842,7 @@ class CuratorAgent:
         )
         self.db.maybe_auto_title_thread(session_id, user_message)
         self.db.save_chat_message(session_id, assistant_id, "assistant", blocks, lens_id=self.lens_id)
-        self._note_answer(session_id, assistant_id, blocks, page_context, registry)
+        self._note_answer(session_id, assistant_id, blocks, page_context, registry, turn)
         from projectionist.agent.village import mark_persona_consults_promised
 
         mark_persona_consults_promised(session_id, blocks)
@@ -875,6 +878,26 @@ def _parse_tool_arguments(raw: Any) -> tuple[Dict[str, Any], Optional[str]]:
     if not isinstance(parsed, dict):
         return {}, "Tool arguments must be a JSON object."
     return parsed, None
+
+
+def _tool_failed(result: str) -> bool:
+    try:
+        parsed = json.loads(result)
+    except (TypeError, ValueError):
+        return False
+    return isinstance(parsed, dict) and bool(parsed.get("error"))
+
+
+def _tool_result_count(result: str) -> Optional[int]:
+    """How many things a tool found, when its result says or shows it."""
+    try:
+        parsed = json.loads(result)
+        if isinstance(parsed, dict) and "count" in parsed:
+            return int(parsed["count"])
+    except (TypeError, ValueError):
+        return None
+    found = parsed.get("items") if isinstance(parsed, dict) else parsed
+    return len(found) if isinstance(found, list) else None
 
 
 async def _execute_tool_safely(
@@ -942,6 +965,8 @@ async def stream_agent(
     # A Youth route may have swapped the model config; use the agent's copy.
     settings = agent.settings
     resolved_lens = agent.lens_id
+
+    turn = turns.start_turn(user_id=user_id, session_id=session_id, model=settings.llm_model)
 
     def _prepare_session() -> None:
         db.ensure_chat_session(session_id, resolved_lens, user_id=user_id, persona_id=persona_id)
@@ -1030,6 +1055,7 @@ async def stream_agent(
                 persona_id=thread_persona_id,
                 session_id=session_id,
                 user_id=user_id,
+                on_usage=turn.usage,
             ):
                 choice = (chunk.get("choices") or [{}])[0]
                 delta = choice.get("delta") or {}
@@ -1045,6 +1071,7 @@ async def stream_agent(
                         pending_segment_sep = False
                     round_text += content
                     streamed_any_token = True
+                    turn.first_token()
                     yield json.dumps({"type": "token", "content": content}) + "\n"
 
                 for tc_delta in delta.get("tool_calls") or []:
@@ -1077,6 +1104,7 @@ async def stream_agent(
                 persona_id=thread_persona_id,
                 session_id=session_id,
                 user_id=user_id,
+                on_usage=turn.usage,
                 meta={"fallback": "buffered"},
             )
             round_text = _extract_text(response)
@@ -1087,6 +1115,7 @@ async def stream_agent(
                 if pending_segment_sep and text_segments:
                     yield json.dumps({"type": "token", "content": _STREAM_SEGMENT_SEP}) + "\n"
                     pending_segment_sep = False
+                turn.first_token()
                 yield json.dumps({"type": "token", "content": round_text}) + "\n"
             for tc in _extract_tool_calls(response):
                 fn = tc.get("function") or {}
@@ -1140,15 +1169,8 @@ async def stream_agent(
                 try:
                     from projectionist.telemetry import TelemetryIngester
 
-                    result_count = None
-                    try:
-                        parsed = json.loads(result)
-                        if isinstance(parsed, dict) and "count" in parsed:
-                            result_count = int(parsed["count"])
-                        elif isinstance(parsed, list):
-                            result_count = len(parsed)
-                    except (json.JSONDecodeError, TypeError, ValueError):
-                        pass
+                    result_count = _tool_result_count(result)
+                    turn.tool(str(name), args, _duration_ms, not _tool_failed(result), result_count)
                     TelemetryIngester(db).record_tool_invocation(
                         tool_name=str(name),
                         duration_ms=_duration_ms,
@@ -1165,6 +1187,7 @@ async def stream_agent(
             if text_segments:
                 pending_segment_sep = True
             if stop_retrying or tool_round == MAX_TOOL_ROUNDS - 1:
+                turn.finish = turns.STOPPED if stop_retrying else turns.OUT_OF_ROUNDS
                 # One final prose turn without tools, then end the stream loop.
                 # Skip a second paid call when the wrap-up stream already produced
                 # a final completion (partial stream + buffered chat was double-pay).
@@ -1180,6 +1203,7 @@ async def stream_agent(
                         persona_id=thread_persona_id,
                         session_id=session_id,
                         user_id=user_id,
+                        on_usage=turn.usage,
                     ):
                         choice = (chunk.get("choices") or [{}])[0]
                         delta = choice.get("delta") or {}
@@ -1192,6 +1216,7 @@ async def stream_agent(
                                 pending_segment_sep = False
                             round_text += content
                             wrap_streamed = True
+                            turn.first_token()
                             yield json.dumps({"type": "token", "content": content}) + "\n"
                 except Exception as exc:
                     if (round_text or "").strip() or wrap_streamed:
@@ -1210,6 +1235,7 @@ async def stream_agent(
                             persona_id=thread_persona_id,
                             session_id=session_id,
                             user_id=user_id,
+                            on_usage=turn.usage,
                             meta={"fallback": "buffered_wrap_up"},
                         )
                         round_text = _extract_text(response) or ""
@@ -1217,6 +1243,7 @@ async def stream_agent(
                             if pending_segment_sep and text_segments:
                                 yield json.dumps({"type": "token", "content": _STREAM_SEGMENT_SEP}) + "\n"
                                 pending_segment_sep = False
+                            turn.first_token()
                             yield json.dumps({"type": "token", "content": round_text}) + "\n"
                 stripped = (round_text or "").strip()
                 if stripped and (not text_segments or text_segments[-1] != stripped):
@@ -1290,7 +1317,7 @@ async def stream_agent(
         "context_label": context_label,
     }
     _attach_action_results(stream_message, done_payload, blocks)
-    await run_db(agent._note_answer, session_id, assistant_id, blocks, page_context, registry)
+    await run_db(agent._note_answer, session_id, assistant_id, blocks, page_context, registry, turn)
     yield json.dumps(done_payload) + "\n"
 
 
