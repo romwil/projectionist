@@ -944,6 +944,25 @@ def preserve_backup_settings(existing: Settings, merged: Dict[str, Any]) -> None
     merged["owner_alerts"] = asdict(existing.owner_alerts)
 
 
+def preserve_apprise_security_notices(
+    payload: Any,
+    existing: Settings,
+    merged: Dict[str, Any],
+) -> None:
+    """Keep security-notice push when a settings PUT does not mention it.
+
+    Email & push saves the rest of Apprise and must not turn this switch off.
+    """
+    nested = getattr(payload, "apprise", None)
+    nested_set = getattr(nested, "model_fields_set", set()) or set()
+    if "security_notices" in nested_set:
+        return
+    if isinstance(merged.get("apprise"), dict):
+        merged["apprise"]["security_notices"] = bool(
+            getattr(existing.apprise, "security_notices", False)
+        )
+
+
 def merge_live_settings_payload(
     payload: Any,
     existing: Settings,

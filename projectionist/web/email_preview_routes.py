@@ -2,7 +2,7 @@
 
 - Settings → Notifications: a member sees this week's letter as it would
   arrive, and can send it to themselves.
-- Admin → Mail: the owner sees each of the five layouts with sample data, and
+- Admin → Letters: the owner sees each of the five layouts with sample data, and
   can send any of them to themselves.
 
 Previews show posters as ``data:`` URLs (browser only). The real send attaches
@@ -84,7 +84,7 @@ def _send(email: Any, to_email: str) -> Dict[str, Any]:
     if not mail_configured(settings):
         raise HTTPException(
             status_code=400,
-            detail="Email isn't set up on this server yet. The owner can turn it on under Admin → Mail.",
+            detail="Email isn't set up on this server yet. The owner can turn it on under Admin → Letters & alerts → Email & push.",
         )
     try:
         result = send_mail(settings, to_email=to_email, rendered=email)

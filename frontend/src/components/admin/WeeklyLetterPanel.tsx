@@ -81,7 +81,7 @@ export default function WeeklyLetterPanel({ testIdPrefix = "newsletters" }: Week
         checked={Boolean(state?.weekly)}
         disabled={!state || busy}
         onChange={(checked) => save({ weekly: checked })}
-        label="Send me the letter every week"
+        label="Send the house letter every week"
         testId={`${testIdPrefix}-letter-weekly`}
       />
       <SettingsToggle
@@ -93,17 +93,21 @@ export default function WeeklyLetterPanel({ testIdPrefix = "newsletters" }: Week
       />
       <p className="settings-field-hint" data-testid={`${testIdPrefix}-letter-email-hint`}>
         {mailReady ? (
-          "Uses the same outbound mail as the newsletters."
+          state?.email ? (
+            "On: inbox and email. Off: inbox only."
+          ) : (
+            "Inbox only. Turn this on to also send the letter by email."
+          )
         ) : (
           <>
-            Email is off until <Link to="/admin/mail">Mail</Link> is configured. The letter still
+            Inbox only until <Link to="/admin/letters/email">Email &amp; push</Link> is configured. The letter still
             arrives in your inbox.
           </>
         )}
       </p>
       {letter?.body ? (
         <details className="settings-details" data-testid={`${testIdPrefix}-letter-preview`}>
-          <summary>Preview this week’s letter</summary>
+          <summary>Preview this week’s</summary>
           <p>{letter.salutation}</p>
           {String(letter.body)
             .split(/\n{2,}/)

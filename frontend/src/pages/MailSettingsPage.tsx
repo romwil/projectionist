@@ -6,10 +6,10 @@ import {
   testAppriseSend,
   testMailSend,
 } from "../api/client";
+import AdminStatusStrip from "../components/admin/AdminStatusStrip";
 import InlineAlert from "../components/InlineAlert";
-import { MailPreviewsPanel } from "../components/settings/EmailPreview";
+import SettingsPageHeader from "../components/settings/SettingsPageHeader";
 import SettingsToggle from "../components/settings/SettingsToggle";
-import OwnerAlertRows from "./admin/OwnerAlertRows";
 import {
   appriseTestResultMessage,
   appriseUrlsLabel,
@@ -33,8 +33,23 @@ const EMPTY_APPRISE = {
   config_set: false,
   configured: false,
   package_available: true,
+  security_notices: false,
 };
 
+function emailStatusLine(mail: any, apprise: any) {
+  const mailOn =
+    Boolean(mail?.enabled) &&
+    (mail?.provider === "smtp" || mail?.provider === "resend") &&
+    String(mail?.from_email || "").trim();
+  const pushOn = Boolean(apprise?.enabled) && (Boolean(apprise?.urls_set) || Boolean(apprise?.config_set));
+  const mailWords = mailOn
+    ? `Email is on (${mail.provider === "resend" ? "Resend" : "SMTP"}).`
+    : "Email is off.";
+  const pushWords = pushOn ? "Push is on." : "Push is off.";
+  return `${mailWords} ${pushWords}`;
+}
+
+/** Letters & alerts → Email & push: SMTP or Resend, Apprise, and tests. */
 export default function MailSettingsPage() {
   const [mail, setMail] = useState<any>({
     enabled: false,
@@ -60,7 +75,6 @@ export default function MailSettingsPage() {
   const [mailTestStatus, setMailTestStatus] = useState<any | null>(null);
   const [appriseTestStatus, setAppriseTestStatus] = useState<any | null>(null);
   const [saving, setSaving] = useState(false);
-  const [savedCount, setSavedCount] = useState(0);
   const [testing, setTesting] = useState(false);
   const [testingApprise, setTestingApprise] = useState(false);
   const [ready, setReady] = useState(false);
@@ -126,8 +140,7 @@ export default function MailSettingsPage() {
         resend_api_key: "",
       }));
       setApprise((prev) => ({ ...prev, ...(result.apprise || {}), urls: "", config: "" }));
-      setSaveStatus({ type: "success", message: "Mail & Apprise settings saved." });
-      setSavedCount((n) => n + 1);
+      setSaveStatus({ type: "success", message: "Email and push settings saved." });
     } catch (error: unknown) {
       setSaveStatus({
         type: "error",
@@ -175,12 +188,9 @@ export default function MailSettingsPage() {
   if (!ready) {
     return (
       <div className="settings-stack" data-testid="admin-mail">
-        <header className="mna-head">
-          <div>
-            <h1>Mail &amp; alerts</h1>
-            <p className="mna-sub">Loading…</p>
-          </div>
-        </header>
+        <SettingsPageHeader title="Email & push" testId="letters-email-header">
+          Loading…
+        </SettingsPageHeader>
       </div>
     );
   }
@@ -189,15 +199,12 @@ export default function MailSettingsPage() {
 
   return (
     <div className="settings-stack" data-testid="admin-mail">
-      <header className="mna-head">
-        <div>
-          <h1>Mail &amp; alerts</h1>
-          <p className="mna-sub">
-            How Projectionist sends email and push. Weekly letters live under{" "}
-            <Link to="/admin/newsletters">Newsletters</Link>.
-          </p>
-        </div>
-      </header>
+      <SettingsPageHeader title="Email & push" testId="letters-email-header">
+        How Projectionist sends email and push. Letters live under{" "}
+        <Link to="/admin/letters/letters">Letters</Link>. Alerts to you live under{" "}
+        <Link to="/admin/letters/owner-alerts">Owner alerts</Link>.
+      </SettingsPageHeader>
+      <AdminStatusStrip testId="letters-email-status">{emailStatusLine(mail, apprise)}</AdminStatusStrip>
 
       <form onSubmit={handleSave} className="mail-settings-form">
         <div className="mna-g2">
@@ -459,141 +466,118 @@ export default function MailSettingsPage() {
             ) : null}
           </section>
 
-          <div className="mna-stack">
-            <section className="mna-card" data-testid="mail-apprise-panel">
-              <h2 className="mna-ch">Push (Apprise)</h2>
+          <section className="mna-card" data-testid="mail-apprise-panel">
+            <h2 className="mna-ch">Push</h2>
 
-              {!apprise.package_available ? (
-                <div className="mna-pad">
-                  <InlineAlert
-                    type="error"
-                    message='The Apprise package is not installed on this server. Reinstall with the web extras (pip install ".[web]") and restart.'
-                    testId="apprise-package-missing"
-                  />
-                </div>
-              ) : null}
-
-              <div className="mna-row">
-                <div className="mna-row-copy">
-                  <p className="mna-row-title">Apprise URLs</p>
-                  <p className="mna-row-desc">Push to phones, Discord, ntfy…; one per line.</p>
-                </div>
-                <div className="mna-row-actions">
-                  <SettingsToggle
-                    id="apprise-enabled"
-                    checked={Boolean(apprise.enabled)}
-                    onChange={(v) => patchApprise({ enabled: v })}
-                    label="Enable Apprise URLs"
-                    hideLabel
-                    testId="apprise-enabled-toggle"
-                  />
-                </div>
-              </div>
-
+            {!apprise.package_available ? (
               <div className="mna-pad">
-                <label className="settings-field">
-                  <span>{appriseUrlsLabel(apprise)}</span>
-                  <textarea
-                    rows={3}
-                    className="mna-ta"
-                    value={apprise.urls || ""}
-                    onChange={(e) => patchApprise({ urls: e.target.value })}
-                    placeholder={"ntfy://<topic>\ndiscord://…"}
-                    data-testid="apprise-urls"
-                    spellCheck={false}
-                  />
-                </label>
-                <details className="settings-advanced" style={{ marginTop: 10 }}>
-                  <summary>Advanced config</summary>
-                  <div className="settings-advanced-body">
-                    <label className="settings-field">
-                      <span>{savedSecretLabel("Apprise config (YAML/JSON)", Boolean(apprise.config_set))}</span>
-                      <textarea
-                        rows={4}
-                        className="mna-ta"
-                        value={apprise.config || ""}
-                        onChange={(e) => patchApprise({ config: e.target.value })}
-                        placeholder={"urls:\n  - json://hostname/path"}
-                        data-testid="apprise-config"
-                        spellCheck={false}
-                      />
-                    </label>
-                    <label className="settings-field">
-                      <span>Tag filter</span>
-                      <input
-                        type="text"
-                        value={apprise.tag || ""}
-                        onChange={(e) => patchApprise({ tag: e.target.value })}
-                        placeholder="Optional — blank means all tags"
-                        data-testid="apprise-tag"
-                      />
-                    </label>
-                  </div>
-                </details>
+                <InlineAlert
+                  type="error"
+                  message='The Apprise package is not installed on this server. Reinstall with the web extras (pip install ".[web]") and restart.'
+                  testId="apprise-package-missing"
+                />
               </div>
+            ) : null}
 
-              <div className="mna-row" data-testid="apprise-test-section">
-                <div className="mna-row-copy">
-                  <p className="mna-row-title">Test</p>
-                  <details className="settings-advanced settings-advanced-nested">
-                    <summary>Override URLs for this test</summary>
+            <div className="mna-row">
+              <div className="mna-row-copy">
+                <p className="mna-row-title">Push destinations</p>
+                <p className="mna-row-desc">Phones, Discord, ntfy…; one address per line.</p>
+              </div>
+              <div className="mna-row-actions">
+                <SettingsToggle
+                  id="apprise-enabled"
+                  checked={Boolean(apprise.enabled)}
+                  onChange={(v) => patchApprise({ enabled: v })}
+                  label="Enable push destinations"
+                  hideLabel
+                  testId="apprise-enabled-toggle"
+                />
+              </div>
+            </div>
+
+            <div className="mna-pad">
+              <label className="settings-field">
+                <span>{appriseUrlsLabel(apprise)}</span>
+                <textarea
+                  rows={3}
+                  className="mna-ta"
+                  value={apprise.urls || ""}
+                  onChange={(e) => patchApprise({ urls: e.target.value })}
+                  placeholder={"ntfy://<topic>\ndiscord://…"}
+                  data-testid="apprise-urls"
+                  spellCheck={false}
+                />
+              </label>
+              <details className="settings-advanced" style={{ marginTop: 10 }}>
+                <summary>More push settings</summary>
+                <div className="settings-advanced-body">
+                  <label className="settings-field">
+                    <span>{savedSecretLabel("Push config (YAML/JSON)", Boolean(apprise.config_set))}</span>
                     <textarea
-                      rows={2}
+                      rows={4}
                       className="mna-ta"
-                      value={appriseTestUrls}
-                      onChange={(e) => setAppriseTestUrls(e.target.value)}
-                      placeholder="Leave blank to use saved installation URLs"
-                      data-testid="apprise-test-urls"
+                      value={apprise.config || ""}
+                      onChange={(e) => patchApprise({ config: e.target.value })}
+                      placeholder={"urls:\n  - json://hostname/path"}
+                      data-testid="apprise-config"
                       spellCheck={false}
                     />
-                  </details>
+                  </label>
+                  <label className="settings-field">
+                    <span>Tag filter</span>
+                    <input
+                      type="text"
+                      value={apprise.tag || ""}
+                      onChange={(e) => patchApprise({ tag: e.target.value })}
+                      placeholder="Optional — blank means all tags"
+                      data-testid="apprise-tag"
+                    />
+                  </label>
                 </div>
-                <div className="mna-row-actions">
-                  <button
-                    type="button"
-                    className="ghost"
-                    onClick={handleAppriseTest}
-                    disabled={testingApprise}
-                    data-testid="apprise-test-send"
-                  >
-                    {testingApprise ? "Sending…" : "Send a test push"}
-                  </button>
-                </div>
-              </div>
-              {appriseTestStatus ? (
-                <div className="mna-pad">
-                  <InlineAlert
-                    type={appriseTestStatus.type}
-                    message={appriseTestStatus.message}
-                    testId="apprise-test-status"
-                    onDismiss={() => setAppriseTestStatus(null)}
+              </details>
+            </div>
+
+            <div className="mna-row" data-testid="apprise-test-section">
+              <div className="mna-row-copy">
+                <p className="mna-row-title">Test</p>
+                <details className="settings-advanced settings-advanced-nested">
+                  <summary>Override destinations for this test</summary>
+                  <textarea
+                    rows={2}
+                    className="mna-ta"
+                    value={appriseTestUrls}
+                    onChange={(e) => setAppriseTestUrls(e.target.value)}
+                    placeholder="Leave blank to use saved installation destinations"
+                    data-testid="apprise-test-urls"
+                    spellCheck={false}
                   />
-                </div>
-              ) : null}
-            </section>
-
-            <section className="mna-card" data-testid="mail-owner-alerts-card">
-              <h2 className="mna-ch">Alerts to the owner</h2>
-              <div className="mna-row">
-                <div className="mna-row-copy">
-                  <p className="mna-row-title">Security notices</p>
-                  <p className="mna-row-desc">New sign-in, new passkey, failed sign-ins.</p>
-                </div>
-                <div className="mna-row-actions">
-                  <div className="mna-ptabs" aria-disabled="true">
-                    <span className="mna-ptab">Email</span>
-                    <span className="mna-ptab">Push</span>
-                    <span className="mna-ptab is-on">Both</span>
-                  </div>
-                  <span className="mna-coming-soon">Coming soon</span>
-                </div>
+                </details>
               </div>
-              <OwnerAlertRows refreshKey={savedCount} />
-            </section>
-          </div>
+              <div className="mna-row-actions">
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={handleAppriseTest}
+                  disabled={testingApprise}
+                  data-testid="apprise-test-send"
+                >
+                  {testingApprise ? "Sending…" : "Send a test push"}
+                </button>
+              </div>
+            </div>
+            {appriseTestStatus ? (
+              <div className="mna-pad">
+                <InlineAlert
+                  type={appriseTestStatus.type}
+                  message={appriseTestStatus.message}
+                  testId="apprise-test-status"
+                  onDismiss={() => setAppriseTestStatus(null)}
+                />
+              </div>
+            ) : null}
+          </section>
         </div>
-
-        <MailPreviewsPanel />
 
         <div className="mail-settings-save-bar">
           <InlineAlert
@@ -606,9 +590,7 @@ export default function MailSettingsPage() {
             <button type="submit" className="primary" disabled={saving} data-testid="mail-save">
               {saving ? "Saving…" : "Save"}
             </button>
-            <span className="settings-field-hint">
-              Saves outbound email and installation Apprise together.
-            </span>
+            <span className="settings-field-hint">Saves outbound email and household push together.</span>
           </div>
         </div>
       </form>

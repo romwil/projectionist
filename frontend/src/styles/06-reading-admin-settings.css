@@ -948,8 +948,9 @@
   align-items: baseline;
 }
 
-/* Ops → Newsletters: room below YIR for iOS home indicator / bottom chrome */
-.settings-stack[data-testid="admin-newsletters"] {
+/* Letters and Year in review: room below for iOS home indicator / bottom chrome */
+.settings-stack[data-testid="admin-newsletters"],
+.settings-stack[data-testid="admin-year-in-review-page"] {
   padding-bottom: max(var(--space-8), env(safe-area-inset-bottom, 0px));
 }
 

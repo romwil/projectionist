@@ -141,9 +141,9 @@ def send_my_test_push(
 
     if not targets and not install_config:
         detail = (
-            "Push isn't set up yet. Connect Apprise under Admin → Mail or add a destination below."
+            "Push isn't set up yet. Connect push under Admin → Letters & alerts → Email & push or add a destination below."
             if is_owner
-            else "Push isn't set up yet. Ask the owner to connect Apprise under Admin → Mail."
+            else "Push isn't set up yet. Ask the owner to connect push under Admin → Letters & alerts → Email & push."
         )
         return {
             "ok": False,

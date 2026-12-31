@@ -772,7 +772,7 @@ class BackupSettings:
 
 @dataclass
 class OwnerAlertSettings:
-    """Which red Needs-attention rows are sent to owners by email and Apprise (Mail & alerts)."""
+    """Which red Needs-attention rows are sent to owners by email and push (Owner alerts)."""
 
     backup: bool = True
     secrets: bool = True

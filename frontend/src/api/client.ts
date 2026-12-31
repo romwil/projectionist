@@ -2265,6 +2265,19 @@ export async function cancelWeeklyDigest() {
   return api("/admin/weekly-digest/cancel", { method: "POST" });
 }
 
+/** Owner-only: rebuild each member’s weekly For you rail. */
+export async function generateWeeklyRail() {
+  return api("/admin/weekly-rail/generate", { method: "POST" });
+}
+
+export async function getWeeklyRailStatus() {
+  return api("/admin/weekly-rail/status");
+}
+
+export async function cancelWeeklyRail() {
+  return api("/admin/weekly-rail/cancel", { method: "POST" });
+}
+
 export async function getPersonas() {
   return api("/personas");
 }

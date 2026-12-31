@@ -84,7 +84,7 @@ class SendOwnerAlertsTests(unittest.TestCase):
         rendered = self.sent[0][1]
         self.assertIn("Needs attention: Last off-box backup was 40 hours ago", rendered.subject)
         self.assertIn("Copy now", rendered.text)
-        self.assertIn("Mail & alerts", rendered.text)
+        self.assertIn("Owner alerts", rendered.text)
         self.assertEqual(self.db.count_unread_notifications("owner-1"), 0)
 
     def test_each_kind_goes_at_most_once_a_day(self) -> None:

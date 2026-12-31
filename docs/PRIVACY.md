@@ -355,9 +355,9 @@ The status response returns no titles, rating keys, account ids, or event rows. 
 
 Newsletters, nudges, whispers, and Year in Review are built per member from that member's own mapped evidence. A member who wants email or Apprise also needs it on in **Settings → Notifications**.
 
-- **Email** goes through SMTP or Resend as set in **Admin → Mail**. Invites with an email address are mailed the same way.
-- **Apprise** goes to the household destinations set in **Admin → Mail**. Only the owner can add per-account destinations; members can't, so a member can't make the server call an address they chose.
-- Newsletter previews stay in **Admin → Newsletters** (authenticated owner session). Full MCP does not expose per-member letters. See [MCP](#mcp).
+- **Email** goes through SMTP or Resend as set in **Admin → Letters & alerts → Email & push**. Invites with an email address are mailed the same way.
+- **Apprise** goes to the household destinations set in **Admin → Letters & alerts → Email & push**. Only the owner can add per-account destinations; members can't, so a member can't make the server call an address they chose.
+- Newsletter previews stay in **Admin → Letters & alerts → Letters** (authenticated owner session). Full MCP does not expose per-member letters. See [MCP](#mcp).
 
 ### Investigate episodes
 
@@ -413,7 +413,7 @@ MCP lets external AI apps query your library. The key a client presents decides 
 
 ### Full mode (trusted LAN automation)
 
-- **Tools:** the privacy tools with internal fields, taste and watch-based helpers (`analyze_watch_patterns`, `recommend_hidden_gems`, purge candidates, watchlist pins), and confirm-gated Radarr/Sonarr/Seerr proposals. There is **no** per-member newsletter preview on MCP — owners preview letters under Admin → Newsletters.
+- **Tools:** the privacy tools with internal fields, taste and watch-based helpers (`analyze_watch_patterns`, `recommend_hidden_gems`, purge candidates, watchlist pins), and confirm-gated Radarr/Sonarr/Seerr proposals. There is **no** per-member newsletter preview on MCP — owners preview letters under Admin → Letters &amp; alerts → Letters.
 - **Never includes:** live `X-Plex-Token` URLs, webhook, session, LLM, or *arr keys, or `settings.json`.
 
 | Key | Env | Purpose |

@@ -183,7 +183,7 @@ class NotificationPrefsApiTests(unittest.TestCase):
         self.assertFalse(data["ok"])
         self.assertFalse(data["configured"])
         self.assertEqual(data["status"], "unconfigured")
-        self.assertIn("Admin → Mail", data["detail"])
+        self.assertIn("Email & push", data["detail"])
 
     def test_push_unavailable_returns_clean_honest_status(self) -> None:
         self._login("alice")

@@ -78,14 +78,14 @@
         },
         {
           "available": false,
-          "help": "Requires the owner to configure Admin \u2192 Mail (SMTP or Resend).",
+          "help": "Requires the owner to configure Admin \u2192 Letters & alerts \u2192 Email & push (SMTP or Resend).",
           "id": "email",
           "label": "Email alerts",
           "requires_owner": true
         },
         {
           "available": true,
-          "help": "Members receive the household destinations the owner sets up under Admin \u2192 Mail. Only the owner can add Apprise URLs.",
+          "help": "Members receive the household destinations the owner sets up under Admin \u2192 Letters & alerts \u2192 Email & push. Only the owner can add Apprise URLs.",
           "id": "apprise",
           "label": "Apprise (Discord, Telegram, push, \u2026)",
           "owner_configured": false,

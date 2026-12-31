@@ -1,12 +1,18 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { getFeatures } from "../api/client";
+import { getFeatures, getWeeklyLetter } from "../api/client";
+import AdminStatusStrip from "../components/admin/AdminStatusStrip";
 import WeeklyLetterPanel from "../components/admin/WeeklyLetterPanel";
 import WeeklyNewsletterPanel from "../components/admin/WeeklyNewsletterPanel";
-import YearInReviewAdminPanel from "../components/admin/YearInReviewAdminPanel";
+import WeeklyRailPanel from "../components/admin/WeeklyRailPanel";
+import WeeklyDigestPanel from "../components/WeeklyDigestPanel";
+import SettingsPageHeader from "../components/settings/SettingsPageHeader";
+import { MailPreviewsPanel } from "../components/settings/EmailPreview";
 
+/** Letters & alerts → Letters: house letter, member newsletter, and previews. */
 export default function NewslettersPage() {
   const [mailConfigured, setMailConfigured] = useState<boolean | null>(null);
+  const [letterWeekly, setLetterWeekly] = useState<boolean | null>(null);
 
   useEffect(() => {
     getFeatures()
@@ -14,87 +20,66 @@ export default function NewslettersPage() {
         setMailConfigured(Boolean(features?.notifications?.mail_configured));
       })
       .catch(() => setMailConfigured(null));
+    getWeeklyLetter()
+      .then((data) => setLetterWeekly(Boolean(data?.weekly)))
+      .catch(() => setLetterWeekly(null));
   }, []);
+
+  const mailWords =
+    mailConfigured === false
+      ? "Email is off, so letters still land in the inbox."
+      : mailConfigured
+        ? "Email is on for letters."
+        : "Checking how letters go out.";
+  const letterWords =
+    letterWeekly === true
+      ? "The house letter is on."
+      : letterWeekly === false
+        ? "The house letter is off."
+        : "";
 
   return (
     <div className="settings-stack" data-testid="admin-newsletters">
-      <header className="mna-head">
-        <div>
-          <h1>Newsletters</h1>
-          <p className="mna-sub">
-            Letters the household gets, and Year in review. Transport is configured under{" "}
-            <Link to="/admin/mail">Mail</Link>.
-          </p>
-        </div>
-      </header>
+      <SettingsPageHeader title="Letters" testId="letters-letters-header">
+        The house letter, the member newsletter, and a preview of every email. Transport is on{" "}
+        <Link to="/admin/letters/email">Email &amp; push</Link>. Year in review is on{" "}
+        <Link to="/admin/letters/year-in-review">Year in review</Link>.
+      </SettingsPageHeader>
+      <AdminStatusStrip testId="letters-letters-status">
+        {`${mailWords}${letterWords ? ` ${letterWords}` : ""}`}
+      </AdminStatusStrip>
 
       {mailConfigured === false ? (
         <p className="settings-field-hint" data-testid="newsletters-mail-not-configured">
-          Outbound email is not configured yet. Newsletter and Year in Review can still deliver to
-          the in-app inbox; email will send once you enable SMTP or Resend under{" "}
-          <Link to="/admin/mail">Mail</Link>.
+          Outbound email is not configured yet. The newsletter and Year in review can still deliver
+          to the in-app inbox; email will send once you enable SMTP or Resend under{" "}
+          <Link to="/admin/letters/email">Email &amp; push</Link>.
         </p>
       ) : null}
 
-      <div className="mna-g2">
-        <div className="mna-stack">
-          <section className="mna-card" data-testid="newsletters-weekly-card">
-            <h2 className="mna-ch">Weekly letter (members)</h2>
-            <div className="mna-panel-embed">
-              <WeeklyLetterPanel />
-              <WeeklyNewsletterPanel mailConfigured={mailConfigured} />
-            </div>
-          </section>
-
-          <section className="mna-card" data-testid="newsletters-house-card">
-            <h2 className="mna-ch">House letter (owner)</h2>
-            <div className="mna-row">
-              <div className="mna-row-copy">
-                <p className="mna-row-title">House letter</p>
-                <p className="mna-row-desc">
-                  Your weekly summary: arrivals, health, what got watched.
-                </p>
-              </div>
-              <div className="mna-row-actions">
-                <span className="mna-coming-soon">Coming soon</span>
-              </div>
-            </div>
-          </section>
+      <section className="mna-card" data-testid="newsletters-house-card">
+        <h2 className="mna-ch">House letter</h2>
+        <div className="mna-panel-embed">
+          <WeeklyLetterPanel />
         </div>
+      </section>
 
-        <div className="mna-stack">
-          <section className="mna-card" data-testid="newsletters-yir-card">
-            <h2 className="mna-ch">Year in review</h2>
-            <div className="mna-panel-embed">
-              <YearInReviewAdminPanel testIdPrefix="newsletters" mailConfigured={mailConfigured} />
-            </div>
-            <div className="mna-row">
-              <div className="mna-row-copy">
-                <p className="mna-row-title">Preview member cards</p>
-                <p className="mna-row-desc">Open your Year in review reel in a browser view.</p>
-              </div>
-              <div className="mna-row-actions">
-                <Link to="/year-in-review" className="btn-link ghost" data-testid="newsletters-open-yir">
-                  Open Year in review
-                </Link>
-              </div>
-            </div>
-          </section>
-
-          <section className="mna-card" data-testid="newsletters-sent-card">
-            <h2 className="mna-ch">Sent</h2>
-            <div className="mna-row">
-              <div className="mna-row-copy">
-                <p className="mna-row-title">Delivery log</p>
-                <p className="mna-row-desc">Recent member and owner sends.</p>
-              </div>
-              <div className="mna-row-actions">
-                <span className="mna-coming-soon">Coming soon</span>
-              </div>
-            </div>
-          </section>
+      <section className="mna-card" data-testid="newsletters-weekly-card">
+        <h2 className="mna-ch">Weekly newsletter</h2>
+        <div className="mna-panel-embed">
+          <WeeklyNewsletterPanel mailConfigured={mailConfigured} />
         </div>
-      </div>
+      </section>
+
+      <MailPreviewsPanel />
+
+      <details className="settings-advanced" data-testid="letters-more">
+        <summary>More weekly work</summary>
+        <div className="settings-advanced-body">
+          <WeeklyDigestPanel />
+          <WeeklyRailPanel />
+        </div>
+      </details>
     </div>
   );
 }

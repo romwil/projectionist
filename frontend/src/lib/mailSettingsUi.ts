@@ -1,5 +1,5 @@
 import type {JsonObject, JsParam} from "../api/types";
-/** Pure copy/helpers for Admin → Mail & alerts. */
+/** Pure copy/helpers for Admin → Letters & alerts → Email & push. */
 
 /**
  * Field label that notes a secret is already stored.

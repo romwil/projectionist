@@ -1,4 +1,5 @@
-/** Setting key → the Admin sub-page that will own it, or an internal reason. */
+/** Setting key → the Admin sub-page that owns it, or an internal reason.
+ * Letters & alerts homes: Email & push, Owner alerts, Letters, Year in review. */
 
 export type AdminSettingHome =
   | { kind: "page"; area: string; sub: string }
