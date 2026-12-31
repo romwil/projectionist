@@ -1,0 +1,145 @@
+/* Title pages, redone (title-page-v3). Tokens only. */
+
+.td-hero-backdrop {
+  animation: td-hero-push 9s linear forwards;
+  transform-origin: center 22%;
+}
+
+@keyframes td-hero-push {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.05);
+  }
+}
+
+.td-root {
+  --td-room-light: var(--pj-accent);
+  position: relative;
+}
+
+.td-root::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 180px;
+  background: radial-gradient(
+    70% 90% at 50% 100%,
+    color-mix(in srgb, var(--td-room-light) 42%, transparent),
+    transparent 72%
+  );
+  z-index: 0;
+}
+
+html[data-theme="lights-up"] .td-root::after {
+  opacity: 0.5;
+}
+
+.td-hero.has-backdrop .td-title,
+.td-hero.has-backdrop .td-facts,
+.td-hero.has-backdrop .td-credits {
+  color: var(--pj-on-art);
+  text-shadow: 0 1px 8px color-mix(in srgb, var(--pj-bg) 55%, transparent);
+}
+
+html[data-theme="lights-up"] .td-hero.has-backdrop .td-title,
+html[data-theme="lights-up"] .td-hero.has-backdrop .td-facts,
+html[data-theme="lights-up"] .td-hero.has-backdrop .td-credits {
+  color: var(--pj-text);
+  text-shadow: none;
+}
+
+/* Extra hero copy (curator line, taste buttons) must not grow the hero
+   so far that the Lights Up sample at 12% lands in the paper wash. */
+@media (min-width: 701px) and (max-width: 1194px) {
+  .td-hero {
+    min-height: 640px;
+  }
+}
+
+.td-hero-why {
+  margin: 2px 0 0;
+}
+
+.td-hero-why .td-curator-sentence {
+  font-family: var(--pj-font-voice);
+  font-style: italic;
+}
+
+.td-up-next {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--pj-line);
+  border-radius: var(--pj-r2);
+  background: color-mix(in srgb, var(--pj-s1) 78%, transparent);
+}
+
+.td-up-next-still {
+  width: 96px;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: var(--pj-r1);
+  background: var(--pj-s2);
+}
+
+.td-up-next-copy {
+  min-width: 0;
+}
+
+.td-up-next-kicker {
+  margin: 0;
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--pj-text2);
+}
+
+.td-up-next-title {
+  margin: 2px 0 0;
+  font-weight: 600;
+}
+
+.td-up-next-left {
+  margin: 2px 0 0;
+  font-family: var(--pj-font-mono);
+  font-size: 0.8rem;
+  color: var(--pj-text2);
+}
+
+.td-season-tab-new {
+  margin-left: 6px;
+  font-family: var(--pj-font-mono);
+  font-size: 0.72rem;
+  color: var(--pj-ink);
+}
+
+.td-btn-taste {
+  min-height: 44px;
+}
+
+@media (max-width: 700px) {
+  .td-btn-taste,
+  .td-btn-trailer {
+    border-radius: var(--pj-r-pill);
+    padding: 0 14px;
+    width: auto;
+    height: 44px;
+  }
+
+  .td-btn-trailer-label {
+    display: inline;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .td-hero-backdrop {
+    animation: none;
+    transform: none;
+  }
+}

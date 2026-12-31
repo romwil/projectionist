@@ -4065,6 +4065,10 @@ def add_preference(
         signal_type=payload.signal_type,
         user_id=_scoped_user_id(user),
     )
+    if payload.signal_type in {"dismiss", "negative"}:
+        from projectionist.library.explore_hub import invalidate_explore_hub_cache
+
+        invalidate_explore_hub_cache()
     return {"saved": True}
 
 

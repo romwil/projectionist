@@ -444,6 +444,14 @@ async function stubTitleApis(
     }),
   );
 
+  await page.route("**/api/preferences", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ saved: true }),
+    }),
+  );
+
   await page.route("**/api/recommendations/inbox*", (route) =>
     route.fulfill({
       status: 200,
@@ -483,6 +491,9 @@ test.describe("Title detail", () => {
       "href",
       /\/chat\?prefill=/,
     );
+    await expect(page.getByTestId("td-curator-card-ask")).toContainText("Tell me more");
+    await expect(page.getByTestId("td-more-like-btn")).toBeVisible();
+    await expect(page.getByTestId("td-not-for-me-btn")).toBeVisible();
 
     // My list toggles cleanly
     const myListBtn = page.getByTestId("td-mylist-btn");
@@ -555,6 +566,9 @@ test.describe("Title detail", () => {
     await expect(page.getByTestId("td-on-season")).toContainText(
       "You're on season 2",
     );
+    await expect(page.getByTestId("td-up-next")).toContainText("S2 E5 · Low Tide");
+    await expect(page.getByTestId("td-season-new-2")).toContainText("1 new");
+    await expect(page.getByTestId("td-season-new-3")).toContainText("1 new");
     // Watched button is not on TV shows
     await expect(page.getByTestId("td-watched-btn")).toHaveCount(0);
 

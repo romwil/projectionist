@@ -4,6 +4,7 @@ import {
   addWatchlistPin,
   getShowSeasons,
   removeWatchlistPin,
+  savePreference,
   setLibraryItemsWatchedBulk,
   setLibraryItemWatched,
 } from "../api/client";
@@ -15,7 +16,6 @@ import { useCuratorPageContext } from "../components/CuratorPanelProvider";
 import MarkBadMediaDialog from "../components/MarkBadMediaDialog";
 import RecommendModal from "../components/RecommendModal";
 import RemovalSummaryDialog from "../components/RemovalSummaryDialog";
-import CuratorWhyCard from "../components/title/CuratorWhyCard";
 import TitleDetails from "../components/title/TitleDetails";
 import TitleEpisodes, {
   type NormalizedEpisode,
@@ -102,6 +102,7 @@ export default function TitleDetailPage() {
   const [trailerOpen, setTrailerOpen] = useState(false);
   const [recommendOpen, setRecommendOpen] = useState(false);
   const [storyExpanded, setStoryExpanded] = useState(false);
+  const [tasteBusy, setTasteBusy] = useState(false);
 
   const [detailAttempt, setDetailAttempt] = useState(0);
   const { detail, setDetail, error, loading }: any = useTitleDetail({
@@ -332,8 +333,8 @@ export default function TitleDetailPage() {
   const cast = extractCastMembers(detail, 7);
 
   const storyBlock = overview ? (
-    <section className="td-story" aria-label="Story" data-testid="td-story">
-      <h2 className="td-section-heading">Story</h2>
+    <section className="td-story" aria-label="What it's about" data-testid="td-story">
+      <h2 className="td-section-heading">What it&apos;s about</h2>
       <p className={`td-story-text${storyExpanded ? " is-expanded" : ""}`}>{overview}</p>
       {overview.length > 220 ? (
         <button
@@ -366,6 +367,30 @@ export default function TitleDetailPage() {
       for (const k of keys) next.delete(k);
       return next;
     });
+  };
+
+  const handleTaste = async (signalType: "positive" | "dismiss") => {
+    if (!detail || tasteBusy) return;
+    setTasteBusy(true);
+    try {
+      await savePreference({
+        signal_type: signalType,
+        text: String(detail.title || ""),
+        tmdb_id: detail.tmdb_id ?? null,
+        tvdb_id: detail.tvdb_id ?? null,
+        media_type: detail.media_type === "show" ? "show" : "movie",
+      });
+      if (signalType === "dismiss") {
+        toast({ tone: "info", text: "We’ll leave this one off Explore." });
+        navigate(ROUTES.explore);
+      } else {
+        toast({ tone: "info", text: "We’ll look for more like this." });
+      }
+    } catch (err) {
+      toast({ tone: "error", text: err instanceof Error ? err.message : "Could not save that." });
+    } finally {
+      setTasteBusy(false);
+    }
   };
 
   const syncResumeAfterWatched = (affectedKeys: string[], nextWatched: boolean) => {
@@ -572,11 +597,21 @@ export default function TitleDetailPage() {
       showTitles={false}
       mainLandmark
     >
-      <div className="td-root" data-testid="td-new-root">
+      <div
+        className="td-root"
+        data-testid="td-new-root"
+        style={
+          detail?.accent
+            ? ({ ["--td-room-light" as string]: String(detail.accent) } as Record<string, string>)
+            : undefined
+        }
+      >
         {/* 1. Full-bleed hero */}
         <TitleHero
           detail={heroDetail}
           seasonsCount={seasonsCount}
+          curator={detail.curator}
+          reason={reason}
           actionsProps={{
             multiUserEnabled: interactions.multiUserEnabled,
             userRole: interactions.userRole,
@@ -597,13 +632,20 @@ export default function TitleDetailPage() {
             onOpenRecommend: () => setRecommendOpen(true),
             onOpenDelete: interactions.openLibraryDelete,
             onOpenMarkBadMedia: interactions.openMarkBadMedia,
+            tasteBusy: tasteBusy,
+            onMoreLikeThis: () => {
+              void handleTaste("positive");
+              document
+                .getElementById("related")
+                ?.scrollIntoView({ behavior: "smooth", block: "start" });
+            },
+            onNotForMe: () => {
+              void handleTaste("dismiss");
+            },
           }}
         />
 
         <div className="td-content">
-          {/* 2. Curator "why I picked this for you" card — hidden when no specific reason */}
-          <CuratorWhyCard curator={detail.curator} reason={reason} title={detail.title} />
-
           {/* 3. Two-column body */}
           <div className={`td-body${isShow ? " is-show" : " is-movie"}`}>
             <div className="td-col-main">
@@ -662,47 +704,13 @@ export default function TitleDetailPage() {
                     </section>
                   ) : null}
 
-                  {cast.length > 0 ? (
-                    <section className="td-cast" aria-label="Cast" data-testid="td-cast">
-                      <h2 className="td-section-heading">Cast</h2>
-                      <ul className="td-cast-grid">
-                        {cast.map((member) => {
-                          const to =
-                            personPath(member.tmdbPersonId) || exploreCastPath(member.name);
-                          const inner = (
-                            <>
-                              <span className="td-cast-avatar" aria-hidden="true">
-                                {member.profileUrl ? (
-                                  <img
-                                    src={member.profileUrl}
-                                    alt=""
-                                    loading="lazy"
-                                    decoding="async"
-                                  />
-                                ) : (
-                                  <span className="td-cast-initials">{member.initials}</span>
-                                )}
-                              </span>
-                              <span className="td-cast-name">{member.name}</span>
-                              {member.character ? (
-                                <span className="td-cast-role">{member.character}</span>
-                              ) : null}
-                            </>
-                          );
-                          return (
-                            <li key={member.name} className="td-cast-item">
-                              {to ? (
-                                <Link to={to} className="td-cast-link" data-testid="title-cast-link">
-                                  {inner}
-                                </Link>
-                              ) : (
-                                <div className="td-cast-link">{inner}</div>
-                              )}
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    </section>
+                  {!isShow ? (
+                    <TitleRailsNew
+                      mediaType={mediaType}
+                      itemId={itemId}
+                      idType={idType}
+                      detail={detail}
+                    />
                   ) : null}
                 </>
               )}
@@ -719,11 +727,48 @@ export default function TitleDetailPage() {
                   setDetail((prev: any) => (prev ? { ...prev, user_stars: savedStars } : prev));
                 }}
               />
+              {cast.length > 0 ? (
+                <section className="td-cast" aria-label="Cast" data-testid="td-cast">
+                  <h2 className="td-section-heading">Cast</h2>
+                  <ul className="td-cast-grid">
+                    {cast.map((member) => {
+                      const to = personPath(member.tmdbPersonId) || exploreCastPath(member.name);
+                      const inner = (
+                        <>
+                          <span className="td-cast-avatar" aria-hidden="true">
+                            {member.profileUrl ? (
+                              <img src={member.profileUrl} alt="" loading="lazy" decoding="async" />
+                            ) : (
+                              <span className="td-cast-initials">{member.initials}</span>
+                            )}
+                          </span>
+                          <span className="td-cast-name">{member.name}</span>
+                          {member.character ? (
+                            <span className="td-cast-role">{member.character}</span>
+                          ) : null}
+                        </>
+                      );
+                      return (
+                        <li key={member.name} className="td-cast-item">
+                          {to ? (
+                            <Link to={to} className="td-cast-link" data-testid="title-cast-link">
+                              {inner}
+                            </Link>
+                          ) : (
+                            <div className="td-cast-link">{inner}</div>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ) : null}
             </aside>
           </div>
 
-          {/* 4. Rails (at most three; hidden when empty) */}
-          <TitleRailsNew mediaType={mediaType} itemId={itemId} idType={idType} detail={detail} />
+          {isShow ? (
+            <TitleRailsNew mediaType={mediaType} itemId={itemId} idType={idType} detail={detail} />
+          ) : null}
         </div>
       </div>
 

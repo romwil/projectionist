@@ -77,6 +77,13 @@ test("formatLibraryLine shows badges only when playability provides them", () =>
   );
   assert.equal(formatLibraryLine(null, 8_400_000_000), "8.40 GB");
   assert.equal(formatLibraryLine(null, 0), "");
+  assert.equal(
+    formatLibraryLine(
+      { is_4k: true, audio: "DTS 5.1", subtitles: "English", how: "direct" },
+      0,
+    ),
+    "4K · DTS 5.1 · English · direct",
+  );
 });
 
 test("extractCastMembers caps at 7 and dedupes", () => {

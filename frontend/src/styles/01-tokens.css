@@ -59,6 +59,7 @@
   --pj-accent: #ff843d;
   --pj-ink: #ffa066;
   --pj-onacc: #2b1204;
+  --pj-on-art: #fff6ec;
   --pj-live: #ff4f45;
   --pj-ok: #7dba98;
   --pj-warn: #e8b44c;
@@ -187,6 +188,7 @@ html[data-theme="lights-down"] {
   --pj-accent: #ff843d;
   --pj-ink: #ffa066;
   --pj-onacc: #2b1204;
+  --pj-on-art: #fff6ec;
   --pj-live: #ff4f45;
   --pj-ok: #7dba98;
   --pj-warn: #e8b44c;
@@ -257,6 +259,7 @@ html[data-theme="lights-up"] {
   /* Tuned from #b04a0c so ink holds >= 4.5:1 on --pj-s2 (#e9e8e6) and accent-tinted badges/cards. */
   --pj-ink: #a04209;
   --pj-onacc: #1f0d03;
+  --pj-on-art: #fff6ec;
   --pj-live: #c8231b;
   /* Tuned from #1f7a4f so ok holds >= 4.5:1 on --pj-s2 (#e9e8e6) and tinted status pills. */
   --pj-ok: #16653f;

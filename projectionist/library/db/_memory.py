@@ -57,7 +57,7 @@ _PURGE_COUNT_KEYS = {
 class MemoryMixin:
     def add_preference(self, signal_type: str, text: str, **kwargs: Any) -> None:
         user_id = kwargs.get("user_id")
-        if user_id:
+        if user_id and kwargs.get("record_memory", True):
             self.add_user_memory_note(
                 str(user_id),
                 kind="preference",
