@@ -11,6 +11,7 @@ import {
 } from "../api/client";
 import AdminStatusStrip from "../components/admin/AdminStatusStrip";
 import SettingsPageHeader from "../components/settings/SettingsPageHeader";
+import RoomApprovalsPage from "./settings/RoomApprovalsPage";
 
 /**
  * Admin → Youth (design/boards/settings-admin/admin-youth.html).
@@ -479,6 +480,7 @@ export default function YouthReviewPage() {
           </section>
         </div>
       </div>
+      <RoomApprovalsPage />
     </div>
   );
 }

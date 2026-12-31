@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { mockCuratorApis, resetMockCertifications } from "./fixtures/api-mocks";
+import { mockAuthMe, mockCuratorApis, resetMockCertifications } from "./fixtures/api-mocks";
 
 /**
  * Item 11 Part 6 — Watch Quality menu & Auto step-down E2E coverage:
@@ -116,13 +116,7 @@ async function stubQualityWatch(page: Page, opts: QualityStubOpts = {}) {
     }),
   );
 
-  await page.route("**/api/auth/me", (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ authenticated: true, multi_user_enabled: true, user }),
-    }),
-  );
+  await mockAuthMe(page, user);
 
   await page.route("**/api/library/items/*/subtitles", (route) =>
     route.fulfill({
@@ -482,14 +476,18 @@ test.describe("Watch Settings → Quality menu & Auto step-down", () => {
     });
     await openWatch(page);
 
-    // Enable Auto (persists to localStorage).
+    // Enable Auto (persists on the member account).
     await page.getByTestId("pl-settings").click();
     await page.getByTestId("pl-quality-auto").click();
     await expect(page.getByTestId("pl-quality-auto")).toHaveAttribute("aria-checked", "true");
-    const persisted = await page.evaluate(() =>
-      window.localStorage.getItem("projectionist:watch:auto-quality:v1"),
-    );
-    expect(persisted).toBe("true");
+    await expect
+      .poll(async () =>
+        page.evaluate(async () => {
+          const payload = await fetch("/api/auth/me").then((response) => response.json());
+          return payload?.user?.playback?.default_quality;
+        }),
+      )
+      .toBe("auto");
 
     // Advance playhead and fire two waiting (stall) events within 60 s.
     await setFakeClock(page, 45);

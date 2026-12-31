@@ -47,22 +47,25 @@ test.describe("Settings → Profile", () => {
     await expect(page.getByTestId("settings-profile-curator")).toContainText("Placeholder");
     await expect(page.getByRole("button", { name: /save profile/i })).toHaveCount(0);
 
-    await page.getByText("Lights Up", { exact: true }).click();
-    await expect(page.getByTestId("settings-saved-toast")).toContainText("Saved");
-    expect(patches).toContainEqual({ ui_theme: "lights_up" });
-
     const name = page.getByTestId("preferred-name-input");
     await name.fill("Sam");
     await name.press("Enter");
     await expect.poll(() => patches.some((p) => p.preferred_name === "Sam")).toBe(true);
   });
 
-  test("the sidebar is grouped You · Lists · Devices · Privacy", async ({ page }) => {
+  test("the sidebar lists the six You pages", async ({ page }) => {
     await signIn(page);
     await page.goto("/settings/profile");
-    for (const group of ["you", "lists", "devices", "privacy"]) {
-      await expect(page.getByTestId(`settings-nav-group-${group}`)).toBeVisible();
+    await expect(page.getByTestId("settings-nav-group-you")).toBeVisible();
+    for (const id of ["profile", "watching", "curator", "letters", "devices", "privacy"]) {
+      await expect(page.getByTestId(`settings-nav-${id}`)).toBeVisible();
     }
     await expect(page.getByTestId("settings-nav-profile")).toHaveClass(/settings-rail-link-active/);
+  });
+
+  test("old Playback address opens Watching", async ({ page }) => {
+    await signIn(page);
+    await page.goto("/settings/playback");
+    await expect(page).toHaveURL(/\/settings\/watching/);
   });
 });

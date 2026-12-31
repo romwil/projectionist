@@ -474,8 +474,8 @@ test.describe("11j Lists & Watchlist (lists-home + list-detail)", () => {
     // Create a new list via the 11g system dialog
     await page.getByTestId("lists-new-button").click();
     await expect(page.getByTestId("new-list-modal")).toBeVisible();
-    await page.getByLabel("Name").fill("Sunday Double Feature");
-    await page.getByLabel("Description (optional)").fill("Two calm films for rain.");
+    await page.getByTestId("new-list-modal").getByLabel("Name", { exact: true }).fill("Sunday Double Feature");
+    await page.getByTestId("new-list-modal").getByLabel("Description (optional)").fill("Two calm films for rain.");
     await page.getByTestId("new-list-submit").click();
 
     await expect(page.getByTestId("list-detail-title")).toHaveText("Sunday Double Feature");
@@ -560,31 +560,22 @@ test.describe("11j Lists & Watchlist (lists-home + list-detail)", () => {
     await page.setViewportSize(DESKTOP);
     await setupListsMocks(page, OWNER);
 
-    // Lights Down
-    await page.addInitScript(() => {
-      localStorage.setItem("projectionist.ui.theme", "lights_down");
-    });
-    await page.goto("/library?tab=shelves");
-    await expect(page.getByTestId("lists-home-new")).toBeVisible();
-    await expectNoSeriousAxeViolations(page, "lists-home lights_down");
+    for (const theme of [
+      { stored: "lights_down", attr: "lights-down" },
+      { stored: "lights_up", attr: "lights-up" },
+    ] as const) {
+      await page.goto("/library?tab=shelves");
+      await page.evaluate((stored) => localStorage.setItem("projectionist.ui_theme", stored), theme.stored);
+      await page.reload();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme.attr);
+      await expect(page.getByTestId("lists-home-new")).toBeVisible();
+      await expect(page.getByTestId("settings-lists")).toBeVisible();
+      await expectNoSeriousAxeViolations(page, `lists-home ${theme.stored}`);
 
-    await page.goto("/library/shelves/list-mine");
-    await expect(page.getByTestId("list-detail-new")).toBeVisible();
-    await expectNoSeriousAxeViolations(page, "list-detail lights_down");
-
-    // Lights Up
-    await page.evaluate(() => {
-      localStorage.setItem("projectionist.ui.theme", "lights_up");
-      document.documentElement.setAttribute("data-theme", "lights-up");
-    });
-    await page.goto("/library?tab=shelves");
-    await expect(page.getByTestId("lists-home-new")).toBeVisible();
-    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "lights-up"));
-    await expectNoSeriousAxeViolations(page, "lists-home lights_up");
-
-    await page.goto("/library/shelves/list-mine");
-    await expect(page.getByTestId("list-detail-new")).toBeVisible();
-    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "lights-up"));
-    await expectNoSeriousAxeViolations(page, "list-detail lights_up");
+      await page.goto("/library/shelves/list-mine");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme.attr);
+      await expect(page.getByTestId("list-detail-new")).toBeVisible();
+      await expectNoSeriousAxeViolations(page, `list-detail ${theme.stored}`);
+    }
   });
 });

@@ -1,5 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { mockCuratorApis, resetMockCertifications } from "./fixtures/api-mocks";
+import {
+  mockAuthMe,
+  mockCuratorApis,
+  resetMockCertifications,
+  seedMockTitlePrefs,
+  setMockAccountUser,
+} from "./fixtures/api-mocks";
 
 /**
  * Native Play (capabilities.native_play = 1) on the web player:
@@ -131,13 +137,8 @@ async function stubNative(page: Page, opts: Stub = {}): Promise<Calls> {
       }),
     }),
   );
-  await page.route("**/api/auth/me", (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ authenticated: true, multi_user_enabled: true, user }),
-    }),
-  );
+  setMockAccountUser("u-member");
+  await mockAuthMe(page, user);
   await page.route("**/api/library/playback/**", async (route) => {
     if (route.request().url().endsWith("/start")) calls.libraryStarts += 1;
     if (route.request().url().endsWith("/nat-1/ping")) calls.pings += 1;
@@ -387,8 +388,8 @@ test.describe("Watch → Native Play session", () => {
       backend: "plex",
       session: { audio_tracks: [track("1", "English", true), track("2", "Japanese", false)], selected_audio_stream_id: "1" },
     });
-    await page.addInitScript((saved) => {
-      if (saved) for (const who of ["u-member", "device"]) localStorage.setItem(`projectionist.audio_track.${who}:rk-native`, saved);
+    if (savedTrack) seedMockTitlePrefs("u-member", "rk-native", { audio_track: savedTrack });
+    await page.addInitScript(() => {
       const asked: string[] = [];
       (window as any).__asked = asked;
       HTMLMediaElement.prototype.play = function () {
@@ -398,7 +399,7 @@ test.describe("Watch → Native Play session", () => {
       HTMLMediaElement.prototype.pause = function () {
         asked.push("pause");
       };
-    }, savedTrack);
+    });
     await before();
     await openWatch(page);
     return calls;

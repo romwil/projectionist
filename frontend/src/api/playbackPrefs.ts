@@ -39,6 +39,22 @@ export const SUBTITLE_SIZE_OPTIONS: ReadonlyArray<{ value: SubtitleSize; label: 
   { value: "large", label: "Large" },
 ];
 
+export const SUBTITLE_COLOR_OPTIONS: ReadonlyArray<{ value: SubtitleColor; label: string }> = [
+  { value: "white", label: "White" },
+  { value: "yellow", label: "Yellow" },
+  { value: "cyan", label: "Cyan" },
+  { value: "green", label: "Green" },
+];
+
+export const SUBTITLE_BACKGROUND_OPTIONS: ReadonlyArray<{
+  value: SubtitleBackground;
+  label: string;
+}> = [
+  { value: "box", label: "Box" },
+  { value: "solid", label: "Solid" },
+  { value: "outline", label: "Outline" },
+];
+
 export const SUBTITLE_LANGUAGE_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
   { value: "en", label: "English" },
   { value: "es", label: "Spanish" },

@@ -169,6 +169,65 @@ function ensureMockThread(sessionId: string, title = "New conversation") {
   return mockThreads.get(sessionId)!;
 }
 
+/** Per signed-in member, matching `/api/me/title-prefs` and `PATCH /api/auth/me` playback. */
+type MockTitlePrefs = { rating_key: string; audio_track: string | null; subtitle_delay_s: number };
+const mockTitlePrefs = new Map<string, Map<string, MockTitlePrefs>>();
+const mockPlaybackByUser = new Map<string, Record<string, unknown>>();
+let mockAccountUserId = "local";
+
+export function setMockAccountUser(userId: string) {
+  mockAccountUserId = String(userId || "local").trim() || "local";
+}
+
+export function seedMockTitlePrefs(
+  userId: string,
+  ratingKey: string,
+  prefs: { audio_track?: string | null; subtitle_delay_s?: number | null },
+) {
+  putMockTitlePrefs(userId, ratingKey, prefs);
+}
+
+function emptyMockTitlePrefs(ratingKey: string): MockTitlePrefs {
+  return { rating_key: ratingKey, audio_track: null, subtitle_delay_s: 0 };
+}
+
+function getMockTitlePrefs(userId: string, ratingKey: string): MockTitlePrefs {
+  return mockTitlePrefs.get(userId)?.get(ratingKey) || emptyMockTitlePrefs(ratingKey);
+}
+
+function putMockTitlePrefs(
+  userId: string,
+  ratingKey: string,
+  patch: { audio_track?: string | null; subtitle_delay_s?: number | null },
+): MockTitlePrefs {
+  const current = getMockTitlePrefs(userId, ratingKey);
+  const next: MockTitlePrefs = {
+    rating_key: ratingKey,
+    audio_track:
+      patch.audio_track === undefined
+        ? current.audio_track
+        : String(patch.audio_track || "").trim() || null,
+    subtitle_delay_s:
+      patch.subtitle_delay_s === undefined || patch.subtitle_delay_s === null
+        ? current.subtitle_delay_s
+        : Math.round(Number(patch.subtitle_delay_s) * 10) / 10,
+  };
+  let byKey = mockTitlePrefs.get(userId);
+  if (!byKey) {
+    byKey = new Map();
+    mockTitlePrefs.set(userId, byKey);
+  }
+  if (!next.audio_track && next.subtitle_delay_s === 0) byKey.delete(ratingKey);
+  else byKey.set(ratingKey, next);
+  return getMockTitlePrefs(userId, ratingKey);
+}
+
+export function resetMockAccount() {
+  mockTitlePrefs.clear();
+  mockPlaybackByUser.clear();
+  mockAccountUserId = "local";
+}
+
 export function resetMockCertifications() {
   certifiedServices.clear();
   forceWizardIncomplete = false;
@@ -176,6 +235,39 @@ export function resetMockCertifications() {
   mockThreads.clear();
   mockMessages.clear();
   mockFeedback.clear();
+  resetMockAccount();
+}
+
+/** GET and PATCH `/api/auth/me`, keeping playback on the signed-in member. */
+export async function mockAuthMe(page: Page, user: Record<string, unknown>) {
+  const userId = String(user.id || "local");
+  setMockAccountUser(userId);
+  await page.route("**/api/auth/me", async (route: Route) => {
+    const method = route.request().method();
+    if (method === "PATCH") {
+      const body = (route.request().postDataJSON() || {}) as Record<string, unknown>;
+      const playback = body.playback;
+      if (playback && typeof playback === "object") {
+        mockPlaybackByUser.set(userId, {
+          ...(mockPlaybackByUser.get(userId) || {}),
+          ...(playback as Record<string, unknown>),
+        });
+      }
+      for (const [key, value] of Object.entries(body)) {
+        if (key !== "playback") user[key] = value;
+      }
+    }
+    const playback = mockPlaybackByUser.get(userId);
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        authenticated: true,
+        multi_user_enabled: true,
+        user: playback ? { ...user, playback } : { ...user },
+      }),
+    });
+  });
 }
 
 function nonEmptyString(value: unknown): string {
@@ -299,6 +391,29 @@ export async function mockCuratorApis(page: Page) {
   // Title pages tell the server they are open, so the film's disk is awake by the time Play is pressed.
   await page.route("**/api/playback/prepare", async (route: Route) => {
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
+  });
+  await page.route("**/api/me/title-prefs/**", async (route: Route) => {
+    const url = new URL(route.request().url());
+    const match = url.pathname.match(/\/api\/me\/title-prefs\/([^/]+)$/);
+    const ratingKey = decodeURIComponent(match ? match[1] : "");
+    const userId = mockAccountUserId;
+    if (route.request().method() === "PUT") {
+      const body = (route.request().postDataJSON() || {}) as {
+        audio_track?: string | null;
+        subtitle_delay_s?: number | null;
+      };
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(putMockTitlePrefs(userId, ratingKey, body)),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(getMockTitlePrefs(userId, ratingKey)),
+    });
   });
   await page.route("**/api/admin/plex-webhook/status", async (route: Route) => {
     await route.fulfill({

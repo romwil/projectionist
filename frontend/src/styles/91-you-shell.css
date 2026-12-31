@@ -1,0 +1,76 @@
+/* You shell (design/specs/you-area.md). Tokens only. */
+
+.you-shell .settings-rail-title {
+  letter-spacing: 0.01em;
+}
+
+.you-shell .settings-rail-hairline {
+  height: 1px;
+  margin: 12px 12px 8px;
+  background: var(--pj-hairline, var(--line));
+}
+
+.you-shell .settings-rail-signout {
+  display: block;
+  width: calc(100% - 16px);
+  margin: 0 8px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+
+.you-phone-back {
+  padding: 8px 16px 0;
+}
+
+.you-phone-back-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--pj-text, var(--text));
+  text-decoration: none;
+}
+
+.you-phone-menu {
+  margin-top: 24px;
+  padding-top: 8px;
+  border-top: 1px solid var(--pj-hairline, var(--line));
+}
+
+.you-shell-phone .settings-main {
+  padding-bottom: 32px;
+}
+
+.you-watching-device,
+.you-look-section,
+.you-curator-extra {
+  margin-top: 24px;
+}
+
+.library-embedded-settings {
+  margin-top: 32px;
+  color: var(--pj-text);
+}
+
+.you-household-default {
+  display: block;
+  margin-top: 4px;
+  color: var(--pj-muted, var(--muted));
+  font-size: 0.85em;
+}
+
+@media (max-width: 700px) {
+  .you-shell-phone > .settings-rail,
+  .you-shell-phone .settings-drawer-toggle,
+  .you-shell-phone .shell-app-chrome {
+    display: none;
+  }
+}
+
+@media (min-width: 701px) and (max-width: 1100px) {
+  .you-shell > .settings-rail {
+    width: 200px;
+  }
+}

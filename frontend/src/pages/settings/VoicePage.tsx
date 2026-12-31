@@ -8,7 +8,7 @@ import {
   speechSupported,
 } from "../../lib/voicePrefs.js";
 
-export default function VoicePage() {
+export default function VoicePage({ embedded = false }: { embedded?: boolean }) {
   const [prefs, setPrefs] = useState(loadVoicePrefs);
   const support = speechSupported();
 
@@ -22,9 +22,11 @@ export default function VoicePage() {
 
   return (
     <div className="settings-stack" data-testid="settings-voice">
-      <SettingsPageHeader title="Voice" testId="settings-voice-header">
-        Speak to your curator. Hear replies aloud. Preferences stay on this device until account sync ships.
-      </SettingsPageHeader>
+      {embedded ? null : (
+        <SettingsPageHeader title="Voice" testId="settings-voice-header">
+          Speak to your curator. Hear replies aloud. These stay on this device.
+        </SettingsPageHeader>
+      )}
 
       <SettingsPanel title="Input &amp; output" testId="settings-voice-panel">
         <SettingsToggle

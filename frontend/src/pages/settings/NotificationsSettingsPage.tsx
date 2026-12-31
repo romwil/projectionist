@@ -1,15 +1,12 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import {
-  cancelWeeklyNewsletter,
-  cancelYearInReview,
   generateWeeklyNewsletter,
   generateYearInReview,
   getAuthMe,
   getFeatures,
   getNotificationPrefs,
   getWeeklyLetterPreview,
-  getWeeklyNewsletterStatus,
-  getYearInReviewStatus,
   patchAuthMe,
   putNotificationPrefs,
   sendMyLetterTest,
@@ -19,7 +16,6 @@ import {
   type NotificationPrefsMatrix,
   type WeeklyLetterPreviewResponse,
 } from "../../api/client";
-import AdminExecutionCard from "../../components/AdminExecutionCard";
 import InlineAlert from "../../components/InlineAlert";
 import KitRow from "../../components/kit/KitRow";
 import StatusPill from "../../components/kit/StatusPill";
@@ -44,7 +40,7 @@ import {
   toggleNotificationPref,
 } from "../../lib/notificationPrefs";
 import { toast } from "../../lib/toast";
-import { newsletterConfirmOptions, newsletterResultMessage } from "../../lib/weeklyNewsletter.js";
+import { newsletterConfirmOptions } from "../../lib/weeklyNewsletter.js";
 import { YIR_SELF_GENERATE_CONFIRM, runConfirmedYirGenerate } from "../../lib/yearInReview.js";
 import { dismissPushPrompt, pushDismissed, subscribeThisBrowser } from "../../lib/webPush";
 
@@ -68,6 +64,8 @@ export default function NotificationsSettingsPage() {
   const [notificationEmail, setNotificationEmail] = useState("");
   const savedEmailRef = useRef("");
   const [yirOn, setYirOn] = useState(false);
+  const [newsletterOn, setNewsletterOn] = useState(false);
+  const [nudgeOn, setNudgeOn] = useState(false);
   const [isYouth, setIsYouth] = useState(false);
   const [isOwner, setIsOwner] = useState(false);
   const [appriseRows, setAppriseRows] = useState<any[]>([]);
@@ -83,19 +81,6 @@ export default function NotificationsSettingsPage() {
     type: "success" | "error";
     message: string;
   } | null>(null);
-
-  const [sendingSelf, setSendingSelf] = useState(false);
-  const [selfStatus, setSelfStatus] = useState<{
-    type: "success" | "error";
-    message: string;
-  } | null>(null);
-  const [newsletterJob, setNewsletterJob] = useState<any | null>(null);
-  const [sendingYir, setSendingYir] = useState(false);
-  const [yirStatus, setYirStatus] = useState<{
-    type: "success" | "error";
-    message: string;
-  } | null>(null);
-  const [yirJob, setYirJob] = useState<any | null>(null);
 
   const lastSavedPrefsRef = useRef<NotificationPrefsMatrix>(DEFAULT_NOTIFICATION_PREFS);
   const saveSeqRef = useRef(0);
@@ -126,6 +111,8 @@ export default function NotificationsSettingsPage() {
       setNotificationEmail(email);
       savedEmailRef.current = email;
       setYirOn(Boolean(user.year_in_review_opt_in));
+      setNewsletterOn(Boolean(user.newsletter_opt_in));
+      setNudgeOn(Boolean(user.nudge_opt_in));
       setIsYouth(Boolean(user.is_youth));
       setIsOwner(user.role === "owner");
       setAppriseRows(parseAppriseDestinationRows(user.apprise_urls || ""));
@@ -140,29 +127,6 @@ export default function NotificationsSettingsPage() {
       cancelled = true;
     };
   }, []);
-
-  useEffect(() => {
-    if (!isOwner) return undefined;
-    let cancelled = false;
-    async function poll() {
-      try {
-        const [nl, yir] = await Promise.all([getWeeklyNewsletterStatus(), getYearInReviewStatus()]);
-        if (cancelled) return;
-        setNewsletterJob(nl);
-        setSendingSelf(Boolean(nl?.busy));
-        setYirJob(yir);
-        setSendingYir(Boolean(yir?.busy));
-      } catch {
-        /* keep last snapshot */
-      }
-    }
-    poll();
-    const interval = setInterval(poll, 2000);
-    return () => {
-      cancelled = true;
-      clearInterval(interval);
-    };
-  }, [isOwner]);
 
   async function handleToggle(kind: NotificationPrefKind, channel: NotificationPrefChannel) {
     const next = toggleNotificationPref(prefs, kind, channel, locked);
@@ -315,6 +279,58 @@ export default function NotificationsSettingsPage() {
     }
   }
 
+  async function handleGenerateYir() {
+    if (!(await confirm(YIR_SELF_GENERATE_CONFIRM))) return;
+    try {
+      await runConfirmedYirGenerate({
+        confirmed: true,
+        generate: generateYearInReview,
+      });
+      toast({
+        id: "yir-self",
+        text: "Year in review is generating.",
+        tone: "success",
+        testId: "notifications-yir-self-status",
+      });
+    } catch (error: unknown) {
+      toast({
+        id: "yir-self",
+        text: errorMessage(error, "Could not generate Year in Review."),
+        tone: "error",
+        testId: "notifications-yir-self-status",
+      });
+    }
+  }
+
+  async function handleSendSelf() {
+    if (!prefs.weekly_letter.email) {
+      toast({
+        id: "letter-self",
+        text: "Turn on Email for Weekly letter before sending yourself a copy.",
+        tone: "error",
+        testId: "notifications-newsletter-self-status",
+      });
+      return;
+    }
+    if (!(await confirm(newsletterConfirmOptions("self")))) return;
+    try {
+      await generateWeeklyNewsletter({ scope: "self" });
+      toast({
+        id: "letter-self",
+        text: "Sent to you.",
+        tone: "success",
+        testId: "notifications-newsletter-self-status",
+      });
+    } catch (error: unknown) {
+      toast({
+        id: "letter-self",
+        text: errorMessage(error, "Could not send the newsletter."),
+        tone: "error",
+        testId: "notifications-newsletter-self-status",
+      });
+    }
+  }
+
   async function handleAppriseRowsChange(nextRows: any[]) {
     setAppriseRows(nextRows);
     try {
@@ -339,53 +355,11 @@ export default function NotificationsSettingsPage() {
     }
   }
 
-  async function handleSendSelf() {
-    if (!prefs.weekly_letter.email) {
-      setSelfStatus({
-        type: "error",
-        message: "Turn on Email for Weekly letter before sending yourself a copy.",
-      });
-      return;
-    }
-    if (!(await confirm(newsletterConfirmOptions("self")))) return;
-    setSendingSelf(true);
-    setSelfStatus(null);
-    try {
-      const snap = await generateWeeklyNewsletter({ scope: "self" });
-      setNewsletterJob(snap);
-    } catch (error: unknown) {
-      setSelfStatus({
-        type: "error",
-        message: errorMessage(error, "Could not send the newsletter."),
-      });
-      setSendingSelf(false);
-    }
-  }
-
-  async function handleGenerateYir() {
-    if (!(await confirm(YIR_SELF_GENERATE_CONFIRM))) return;
-    setSendingYir(true);
-    setYirStatus(null);
-    try {
-      const snap = await runConfirmedYirGenerate({
-        confirmed: true,
-        generate: generateYearInReview,
-      });
-      setYirJob(snap);
-    } catch (error: unknown) {
-      setYirStatus({
-        type: "error",
-        message: errorMessage(error, "Could not generate Year in Review."),
-      });
-      setSendingYir(false);
-    }
-  }
-
   if (!ready) {
     return (
       <div className="notif-page" data-testid="settings-notifications">
-        <SettingsPageHeader title="Notifications" testId="settings-notifications-header">
-          Notifications
+        <SettingsPageHeader title="Letters & alerts" testId="settings-notifications-header">
+          Letters & alerts
         </SettingsPageHeader>
         <Skeleton kind="row" count={4} testId="notifications-loading" label="Loading notifications" />
         {modal}
@@ -395,8 +369,9 @@ export default function NotificationsSettingsPage() {
 
   return (
     <div className="notif-page" data-testid="settings-notifications">
-      <SettingsPageHeader title="Notifications" testId="settings-notifications-header">
-        Where each kind of update reaches you. The bell always keeps a copy.
+      <SettingsPageHeader title="Letters & alerts" testId="settings-notifications-header">
+        Where each kind of update reaches you. The bell always keeps a copy. Locked rows stay on
+        because those notices keep the household safe.
       </SettingsPageHeader>
 
       <section
@@ -520,6 +495,14 @@ export default function NotificationsSettingsPage() {
         </button>
         <button
           type="button"
+          className="primary"
+          onClick={() => void handleSendSelf()}
+          data-testid="notifications-newsletter-self-send"
+        >
+          Send me a copy
+        </button>
+        <button
+          type="button"
           className="ghost"
           onClick={() => void handleTestPush()}
           disabled={testingPush}
@@ -637,6 +620,86 @@ export default function NotificationsSettingsPage() {
         </KitRow>
 
         <KitRow
+          title="This week's letter"
+          description="Get the Sunday letter in your inbox. Email needs a ready address."
+          testId="notifications-newsletter-row"
+        >
+          <label className="kit-switch">
+            <input
+              type="checkbox"
+              role="switch"
+              aria-label="This week's letter"
+              checked={newsletterOn}
+              data-testid="notifications-newsletter-toggle"
+              onChange={(event) => {
+                const next = event.target.checked;
+                setNewsletterOn(next);
+                void patchAuthMe({ newsletter_opt_in: next })
+                  .then((result) => {
+                    setNewsletterOn(Boolean(result?.user?.newsletter_opt_in ?? next));
+                    toast({
+                      id: "settings-saved",
+                      text: "Saved",
+                      tone: "success",
+                      testId: "settings-saved-toast",
+                    });
+                  })
+                  .catch((error: unknown) => {
+                    setNewsletterOn(!next);
+                    toast({
+                      id: "settings-saved",
+                      text: errorMessage(error, "Could not save the weekly letter choice."),
+                      tone: "error",
+                      testId: "settings-error-toast",
+                    });
+                  });
+              }}
+            />
+            <span className="kit-switch-track" aria-hidden="true" />
+          </label>
+        </KitRow>
+
+        <KitRow
+          title="Gentle nudges"
+          description="A quiet reminder when something you started is waiting."
+          testId="notifications-nudge-row"
+        >
+          <label className="kit-switch">
+            <input
+              type="checkbox"
+              role="switch"
+              aria-label="Gentle nudges"
+              checked={nudgeOn}
+              data-testid="notifications-nudge-toggle"
+              onChange={(event) => {
+                const next = event.target.checked;
+                setNudgeOn(next);
+                void patchAuthMe({ nudge_opt_in: next })
+                  .then((result) => {
+                    setNudgeOn(Boolean(result?.user?.nudge_opt_in ?? next));
+                    toast({
+                      id: "settings-saved",
+                      text: "Saved",
+                      tone: "success",
+                      testId: "settings-saved-toast",
+                    });
+                  })
+                  .catch((error: unknown) => {
+                    setNudgeOn(!next);
+                    toast({
+                      id: "settings-saved",
+                      text: errorMessage(error, "Could not save the nudge choice."),
+                      tone: "error",
+                      testId: "settings-error-toast",
+                    });
+                  });
+              }}
+            />
+            <span className="kit-switch-track" aria-hidden="true" />
+          </label>
+        </KitRow>
+
+        <KitRow
           title="Year in Review"
           description={
             isYouth
@@ -657,90 +720,35 @@ export default function NotificationsSettingsPage() {
             <span className="kit-switch-track" aria-hidden="true" />
           </label>
         </KitRow>
+        <KitRow
+          title="Generate my Year in Review"
+          description="Builds this year's reel from your own plays and puts it in your inbox."
+          testId="notifications-yir-generate-row"
+        >
+          <button
+            type="button"
+            className="primary"
+            onClick={() => void handleGenerateYir()}
+            data-testid="notifications-yir-self-generate"
+          >
+            Generate & send to me
+          </button>
+        </KitRow>
       </section>
 
+      <SettingsPanel title="Your push destinations" testId="notifications-member-push">
+        <AppriseDestinationsEditor
+          rows={appriseRows}
+          onChange={(nextRows: any[]) => void handleAppriseRowsChange(nextRows)}
+          ownerConfigured={appriseHouseholdOn}
+        />
+      </SettingsPanel>
+
       {isOwner ? (
-        <details
-          className="settings-advanced notif-owner-more"
-          data-testid="notifications-owner-tools"
-        >
-          <summary>Owner push destinations & manual sends</summary>
-          <div className="notif-owner-stack">
-            <SettingsPanel title="Push destinations">
-              <AppriseDestinationsEditor
-                rows={appriseRows}
-                onChange={(nextRows: any[]) => void handleAppriseRowsChange(nextRows)}
-                ownerConfigured={appriseHouseholdOn}
-              />
-            </SettingsPanel>
-
-            <SettingsPanel title="Send me this week’s newsletter">
-              <p className="settings-field-hint">
-                Owners can also push to selected members or everyone under Admin → Newsletters. This
-                only sends to you, and only if Email is on for Weekly letter.
-              </p>
-              <button
-                type="button"
-                className="primary"
-                onClick={handleSendSelf}
-                disabled={sendingSelf || Boolean(newsletterJob?.busy)}
-                data-testid="notifications-newsletter-self-send"
-              >
-                {newsletterJob?.busy ? "Sending…" : "Send to me now"}
-              </button>
-              <AdminExecutionCard
-                job={newsletterJob}
-                testId="notifications-newsletter-progress"
-                onCancel={async () => setNewsletterJob(await cancelWeeklyNewsletter())}
-              />
-              {selfStatus ? (
-                <p
-                  className={`status ${selfStatus.type === "error" ? "status-error" : "status-success"}`}
-                  data-testid="notifications-newsletter-self-status"
-                >
-                  {selfStatus.message}
-                </p>
-              ) : !newsletterJob?.busy && newsletterJob?.result ? (
-                <p
-                  className="status status-success"
-                  data-testid="notifications-newsletter-self-status"
-                >
-                  {newsletterResultMessage(newsletterJob.result)}
-                </p>
-              ) : null}
-            </SettingsPanel>
-
-            <SettingsPanel title="Generate my Year in Review">
-              <p className="settings-field-hint">
-                Your Plex plays this year (this account), not the household and not only titles
-                played inside Projectionist. Generate builds the current calendar year (year to
-                date) and notifies your inbox with a durable link.
-              </p>
-              <button
-                type="button"
-                className="primary"
-                onClick={handleGenerateYir}
-                disabled={sendingYir || Boolean(yirJob?.busy)}
-                data-testid="notifications-yir-self-generate"
-              >
-                {yirJob?.busy ? "Generating…" : "Generate & send to me"}
-              </button>
-              <AdminExecutionCard
-                job={yirJob}
-                testId="notifications-yir-progress"
-                onCancel={async () => setYirJob(await cancelYearInReview())}
-              />
-              {yirStatus ? (
-                <p
-                  className={`status ${yirStatus.type === "error" ? "status-error" : "status-success"}`}
-                  data-testid="notifications-yir-self-status"
-                >
-                  {yirStatus.message}
-                </p>
-              ) : null}
-            </SettingsPanel>
-          </div>
-        </details>
+        <p className="field-help" data-testid="notifications-owner-tools">
+          Household push destinations and manual sends live in{" "}
+          <Link to="/admin/letters/email">Admin · Letters & alerts</Link>.
+        </p>
       ) : null}
 
       {modal}

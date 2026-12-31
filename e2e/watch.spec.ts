@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { mockCuratorApis, resetMockCertifications } from "./fixtures/api-mocks";
+import { mockAuthMe, mockCuratorApis, resetMockCertifications } from "./fixtures/api-mocks";
 
 /** Watch controls redo (design/specs/watch.md), behind the New look switch. */
 
@@ -34,13 +34,7 @@ async function stubWatch(page: Page, extras: PlaybackExtras = {}) {
       }),
     }),
   );
-  await page.route("**/api/auth/me", (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ authenticated: true, multi_user_enabled: true, user }),
-    }),
-  );
+  await mockAuthMe(page, user);
   await page.route("**/api/library/items/*/subtitles", (route) =>
     route.fulfill({
       status: 200,
@@ -161,13 +155,19 @@ test.describe("Watch controls", () => {
     await page.getByTestId("pl-position-top").click();
     await expect(page.locator(".library-watch")).toHaveAttribute("data-sub-size", "l");
     await expect(page.locator(".library-watch")).toHaveAttribute("data-sub-position", "top");
-    const saved = await page.evaluate(() => window.localStorage.getItem("projectionist.subtitle_style.u-member"));
-    expect(JSON.parse(saved || "{}")).toEqual({
-      size: "l",
-      position: "top",
-      color: "white",
-      background: "box",
-    });
+    await expect
+      .poll(async () =>
+        page.evaluate(async () => {
+          const payload = await fetch("/api/auth/me").then((response) => response.json());
+          return payload?.user?.playback || {};
+        }),
+      )
+      .toMatchObject({
+        subtitle_size: "large",
+        subtitle_position: "top",
+        subtitle_color: "white",
+        subtitle_background: "box",
+      });
     await page.getByTestId("pl-color-yellow").click();
     await page.getByTestId("pl-bg-outline").click();
     await expect(page.locator(".library-watch")).toHaveAttribute("data-sub-color", "yellow");

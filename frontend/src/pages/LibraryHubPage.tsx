@@ -9,6 +9,8 @@ import { DEFAULT_LIBRARY_TAB_NEW, LIBRARY_TABS_NEW, parseLibraryTabNew } from ".
 import CollectionsPage from "./CollectionsPage";
 import LibraryPage from "./LibraryPage";
 import ListsPage from "./ListsPage";
+import ListsSettingsPage from "./settings/ListsSettingsPage";
+import WatchlistSettingsPage from "./settings/WatchlistSettingsPage";
 
 function countOf(data: any): number | null {
   if (Array.isArray(data)) return data.length;
@@ -119,6 +121,9 @@ export default function LibraryHubPage() {
                   }
                 }}
               />
+              <div className="settings-shell library-embedded-settings">
+                <WatchlistSettingsPage />
+              </div>
             </div>
           ) : null}
           {activeTab === "shelves" ? (
@@ -133,6 +138,9 @@ export default function LibraryHubPage() {
                   }));
                 }}
               />
+              <div className="settings-shell library-embedded-settings">
+                <ListsSettingsPage />
+              </div>
             </div>
           ) : null}
           {activeTab === "collections" ? <div data-testid="library-hub-panel-collections"><CollectionsPage embedded /></div> : null}

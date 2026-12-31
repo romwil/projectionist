@@ -43,7 +43,9 @@ describe("routeTitles", () => {
     assert.equal(pageTitleFor("/admin/some-config-section"), "Some Config Section");
     assert.equal(pageTitleFor("/settings"), "Profile");
     assert.equal(pageTitleFor("/settings/curator"), "Your curator");
-    assert.equal(pageTitleFor("/settings/voice"), "Voice");
+    assert.equal(pageTitleFor("/settings/voice"), "Your curator");
+    assert.equal(pageTitleFor("/settings/watching"), "Watching");
+    assert.equal(pageTitleFor("/settings/letters"), "Letters & alerts");
     assert.equal(pageTitleFor("/watch/12345"), "Now Playing");
     assert.equal(pageTitleFor("/watch/12345/popout"), "Now Playing");
   });

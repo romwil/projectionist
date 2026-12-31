@@ -29,33 +29,14 @@ import { signOut } from "../../lib/signOut.js";
 import {
   applyUiFontSize,
   applyUiTheme,
-  loadPauseWhenBackgrounded,
   normalizeUiFontSize,
   normalizeUiTheme,
-  persistPauseWhenBackgrounded,
 } from "../../lib/uiPrefs.js";
-
-const FONT_OPTIONS = [
-  { value: "small", label: "Small" },
-  { value: "medium", label: "Medium" },
-  { value: "large", label: "Large" },
-];
-
-const THEME_OPTIONS = [
-  { value: "lights_down", label: "Lights Down" },
-  { value: "lights_up", label: "Lights Up" },
-  { value: "system", label: "Match the device" },
-];
 
 export default function ProfilePage() {
   const location = useLocation();
   const [user, setUser] = useState<any | null>(null);
   const [preferredName, setPreferredName] = useState("");
-  const [fontSize, setFontSize] = useState("medium");
-  const [uiTheme, setUiTheme] = useState("system");
-  const [pauseWhenBackgrounded, setPauseWhenBackgrounded] = useState(() =>
-    loadPauseWhenBackgrounded(),
-  );
   const [status, setStatus] = useState<any | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
@@ -77,8 +58,6 @@ export default function ProfilePage() {
   const [changingPassword, setChangingPassword] = useState(false);
   const [signOutEverywhereStatus, setSignOutEverywhereStatus] = useState<any | null>(null);
   const [signingOutEverywhere, setSigningOutEverywhere] = useState(false);
-  const [defaultPage, setDefaultPage] = useState("explore");
-  const [llmConfigured, setLlmConfigured] = useState(true);
   const [engagement, setEngagement] = useState<any>({ loading: true, data: null, error: "" });
   const [curator, setCurator] = useState<{ curator_name?: string; persona_identity?: string } | null>(null);
   const [curatorRoster, setCuratorRoster] = useState<CuratorsRosterResponse | null>(null);
@@ -106,20 +85,14 @@ export default function ProfilePage() {
         const next = payload?.user || null;
         setUser(next);
         setPreferredName(next?.preferred_name || "");
-        const nextFont = normalizeUiFontSize(next?.ui_font_size);
-        setFontSize(nextFont);
-        applyUiFontSize(nextFont);
-        const nextTheme = normalizeUiTheme(next?.ui_theme);
-        setUiTheme(nextTheme);
-        applyUiTheme(nextTheme);
+        applyUiFontSize(normalizeUiFontSize(next?.ui_font_size));
+        applyUiTheme(normalizeUiTheme(next?.ui_theme));
         setSeerrLinked(Boolean(next?.seerr_user_id));
-        setDefaultPage(String(next?.default_page || "explore"));
       })
       .catch(() => setUser(null));
     getFeatures()
       .then((data) => {
         setRequestPath(data?.request_path || data?.features?.request_path || "direct");
-        setLlmConfigured(Boolean(data?.features?.llm_configured));
       })
       .catch(() => {});
     getEngagementSummary()
@@ -242,44 +215,8 @@ export default function ProfilePage() {
     }
   }
 
-  /** Look and text size save on their own (settings-admin.md: no Save buttons). */
-  async function saveLook(patch: { ui_theme?: string; ui_font_size?: string }) {
-    if (patch.ui_theme) {
-      setUiTheme(patch.ui_theme);
-      applyUiTheme(patch.ui_theme);
-    }
-    if (patch.ui_font_size) {
-      setFontSize(patch.ui_font_size);
-      applyUiFontSize(patch.ui_font_size);
-    }
-    try {
-      const result = await patchAuthMe(patch);
-      const nextTheme = normalizeUiTheme(result.user?.ui_theme);
-      setUiTheme(nextTheme);
-      applyUiTheme(nextTheme);
-      const nextFont = normalizeUiFontSize(result.user?.ui_font_size);
-      setFontSize(nextFont);
-      applyUiFontSize(nextFont);
-      toast({ id: "settings-saved", text: "Saved", tone: "success", testId: "settings-saved-toast" });
-    } catch (error: unknown) {
-      toast({ text: (error as { message?: string }).message || "Could not save.", tone: "error" });
-    }
-  }
-
   async function handleSignOut() {
     await signOut();
-  }
-
-  async function handleDefaultPageChange(next: string) {
-    const previous = defaultPage;
-    setDefaultPage(next);
-    try {
-      const result = await patchAuthMe({ default_page: next });
-      setDefaultPage(String(result.user?.default_page || next));
-    } catch (error: unknown) {
-      setDefaultPage(previous);
-      setStatus({ type: "error", message: (error as { message?: string }).message || "Could not save default page." });
-    }
   }
 
   async function handleChangePassword(event: any) {
@@ -440,96 +377,13 @@ export default function ProfilePage() {
             </KitRow>
 
             <KitRow
-              title="Look"
-              description="Lights Down is the dark theater; Lights Up for daytime"
-              testId="ui-theme-fieldset"
+              title="Look and watching"
+              description="Lights, text size, start page, and playback defaults live on Watching."
+              testId="profile-watching-link-row"
             >
-              <div className="kit-segment" role="radiogroup" aria-label="Look">
-                {THEME_OPTIONS.map((option) => (
-                  <label key={option.value} className="kit-chip">
-                    <input
-                      type="radio"
-                      name="ui-theme"
-                      value={option.value}
-                      checked={uiTheme === option.value}
-                      data-testid={`ui-theme-${option.value}`}
-                      onChange={() => void saveLook({ ui_theme: option.value })}
-                    />
-                    {option.label}
-                  </label>
-                ))}
-              </div>
-            </KitRow>
-
-            <KitRow title="Text size" description="Scales text across Projectionist" testId="font-size-fieldset">
-              <div className="kit-segment" role="radiogroup" aria-label="Text size">
-                {FONT_OPTIONS.map((option) => (
-                  <label key={option.value} className="kit-chip">
-                    <input
-                      type="radio"
-                      name="ui-font-size"
-                      value={option.value}
-                      checked={fontSize === option.value}
-                      data-testid={`font-size-${option.value}`}
-                      onChange={() => void saveLook({ ui_font_size: option.value })}
-                    />
-                    {option.label}
-                  </label>
-                ))}
-              </div>
-            </KitRow>
-
-            <KitRow
-              title="Opens to"
-              description={
-                llmConfigured
-                  ? "Where Projectionist opens after you sign in"
-                  : "Where Projectionist opens after you sign in. Chat needs a language model first."
-              }
-              testId="default-page-fieldset"
-            >
-              <div className="kit-segment" role="radiogroup" aria-label="Default page">
-                {[
-                  { value: "auto", label: "Auto" },
-                  { value: "chat", label: "Chat" },
-                  { value: "explore", label: "Explore" },
-                ].map((option) => (
-                  <label key={option.value} className="kit-chip">
-                    <input
-                      type="radio"
-                      name="default-page"
-                      value={option.value}
-                      checked={defaultPage === option.value}
-                      data-testid={`default-page-${option.value}`}
-                      onChange={() => handleDefaultPageChange(option.value)}
-                    />
-                    {option.label}
-                  </label>
-                ))}
-              </div>
-            </KitRow>
-
-            <KitRow
-              title="Pause when in the background"
-              description="Pause the picture when you switch away from Projectionist. This browser only."
-              testId="playback-prefs-fieldset"
-            >
-              <label className="kit-switch">
-                <input
-                  type="checkbox"
-                  role="switch"
-                  aria-label="Pause when in the background"
-                  checked={pauseWhenBackgrounded}
-                  data-testid="pause-when-backgrounded"
-                  onChange={(event) => {
-                    const next = event.target.checked;
-                    setPauseWhenBackgrounded(next);
-                    persistPauseWhenBackgrounded(next);
-                    toast({ id: "settings-saved", text: "Saved", tone: "success", testId: "settings-saved-toast" });
-                  }}
-                />
-                <span className="kit-switch-track" aria-hidden="true" />
-              </label>
+              <Link to="/settings/watching" className="ghost" data-testid="profile-watching-link">
+                Open Watching
+              </Link>
             </KitRow>
           </section>
 

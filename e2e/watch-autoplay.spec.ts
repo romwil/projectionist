@@ -363,7 +363,7 @@ test.describe("Watch autoplay preferences & Still watching?", () => {
   }) => {
     const { patches } = await stubAutoplayWatch(page);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("/settings/playback");
+    await page.goto("/settings/watching");
 
     await expect(page.getByTestId("playback-autoplay-next-row")).toContainText(
       "Play the next episode automatically",

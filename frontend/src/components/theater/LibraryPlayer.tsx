@@ -27,6 +27,10 @@ import {
   stopLibraryPlayback,
   nativePlaybackTransport,
   failNativePlayback,
+  getAuthMe,
+  getMyTitlePrefs,
+  putMyTitlePrefs,
+  patchAuthMe,
 } from "../../api/client";
 import { nativeSessionForPlayer, openSession } from "../../lib/playbackSession";
 import { createNoPictureRecovery, describeMediaElement, noPictureMessage } from "../../lib/noPictureRecovery";
@@ -55,9 +59,8 @@ import {
   formatQualityStepDownToast,
   nextLowerQualityStep,
   autoStepAllowed,
+  isCellularPhoneConnection,
   normalizeQualityMetadata,
-  readAutoQualityPreference,
-  writeAutoQualityPreference,
 } from "../../lib/qualityMenu";
 import { toast } from "../../lib/toast";
 import { isCompactPlayViewport, isPhonePlayViewport } from "../../lib/chatLayout.js";
@@ -117,8 +120,7 @@ import {
   SUBTITLE_DELAY_STEP_SEC,
   SUBTITLE_EMPTY_TRACKS,
   SUBTITLE_NO_TEXT_TRACKS,
-  loadSubtitleDelay,
-  persistSubtitleDelay,
+  clampSubtitleDelay,
   playCaptionsDefaultIndex,
   resolvePlaySubtitleTracks,
   resolveSubtitlePresentation,
@@ -126,10 +128,8 @@ import {
   stepSubtitleDelay,
 } from "../../lib/subtitleCues.js";
 import {
-  loadSavedAudioTrack,
   matchHlsAudioTrackIndex,
   normalizeAudioTracks,
-  persistSavedAudioTrack,
 } from "../../lib/audioTracks";
 import type { AudioTrack } from "../../lib/audioTracks";
 import {
@@ -172,8 +172,10 @@ import {
   loadAutoplayStreak,
   loadSubtitleStyle,
   movieEndCardDestinations,
+  normalizeSubtitleStyle,
   persistAutoplayStreak,
-  persistSubtitleStyle,
+  playbackPatchFromSubtitleStyle,
+  subtitleStyleFromPlayback,
   resolveAutoplayCountdownSeconds,
   shouldPromptStillWatching,
   shouldShowNewMovieEndCard,
@@ -389,12 +391,13 @@ export default function LibraryPlayer({
   const [status, setStatus] = useState("idle");
   const [error, setError] = useState("");
   const [autoQuality, setAutoQuality] = useState<boolean>(() =>
-    readAutoQualityPreference({ phone: isPhonePlayViewport() }),
+    isCellularPhoneConnection({ phone: isPhonePlayViewport() }),
   );
   const [qualitySwitching, setQualitySwitching] = useState(false);
   const [qualityError, setQualityError] = useState("");
   const autoQualityRef = useRef(autoQuality);
   autoQualityRef.current = autoQuality;
+  const accountAutoQualityRef = useRef<boolean | null>(null);
   const qualitySwitchingRef = useRef(false);
   // When Auto last stepped down (ms); 0 = not yet this session. Auto may keep
   // stepping down rung by rung, at most once per AUTO_STEP_COOLDOWN_MS.
@@ -437,6 +440,19 @@ export default function LibraryPlayer({
   const [shiftHeld, setShiftHeld] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [subStyle, setSubStyle] = useState<SubtitleStyle>(() => loadSubtitleStyle(watchProfileId()));
+  useEffect(() => {
+    getAuthMe()
+      .then((payload) => {
+        const playback = (payload as { user?: { playback?: unknown } } | null)?.user?.playback;
+        if (playback) setSubStyle(subtitleStyleFromPlayback(playback));
+        const quality = (playback as { default_quality?: string } | undefined)?.default_quality;
+        if (quality) {
+          accountAutoQualityRef.current = quality === "auto";
+          setAutoQuality(quality === "auto");
+        }
+      })
+      .catch(() => {});
+  }, []);
   const [subSearch, setSubSearch] = useState<SubtitleSearchState>(SUBTITLE_SEARCH_IDLE);
   /** A found file was chosen for this title, so the first track list no longer applies. */
   const subChosenRef = useRef(false);
@@ -567,7 +583,9 @@ export default function LibraryPlayer({
     engineClockSessionRef.current = "";
     engineProgressRef.current = { bytes: 0, buffered: 0, playhead: -1, changedAt: 0 };
     seekTimelineOriginRef.current = 0;
-    setAutoQuality(readAutoQualityPreference({ phone: isPhonePlayViewport() }));
+    setAutoQuality(
+      accountAutoQualityRef.current ?? isCellularPhoneConnection({ phone: isPhonePlayViewport() }),
+    );
     setQualitySwitching(false);
     setQualityError("");
     qualitySwitchingRef.current = false;
@@ -586,7 +604,7 @@ export default function LibraryPlayer({
   const [subTracks, setSubTracks] = useState<any[]>([]);
   const [subListNote, setSubListNote] = useState("");
   const [activeSub, setActiveSub] = useState(-1);
-  const [subDelay, setSubDelay] = useState(() => loadSubtitleDelay(profileId, subtitleKey));
+  const [subDelay, setSubDelay] = useState(0);
   const [burnInTracks, setBurnInTracks] = useState<any[]>([]);
   const audioTracks = normalizeAudioTracks(session?.audio_tracks, session?.selected_audio_stream_id);
   const activeAudioId =
@@ -668,20 +686,36 @@ export default function LibraryPlayer({
   }, [session?.rating_key, session?.media_type, profileId, showKey]);
 
   useEffect(() => {
-    setSubDelay(loadSubtitleDelay(profileId, subtitleKey));
+    setSubDelay(0);
+    if (!subtitleKey) return undefined;
+    let cancelled = false;
+    getMyTitlePrefs(subtitleKey)
+      .then((prefs) => {
+        if (cancelled) return;
+        if (typeof prefs?.subtitle_delay_s === "number") {
+          setSubDelay(clampSubtitleDelay(prefs.subtitle_delay_s));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [profileId, subtitleKey]);
 
   const handleSubDelayChange = useCallback((value: number) => {
-    const memberId = profileIdRef.current || String(watchProfileId() || "").trim();
-    const next = persistSubtitleDelay(memberId, subtitleKeyRef.current, value);
+    const next = clampSubtitleDelay(value);
     setSubDelay(next);
+    const key = subtitleKeyRef.current;
+    if (key) void putMyTitlePrefs(key, { subtitle_delay_s: next }).catch(() => {});
   }, []);
 
   const stepSubDelay = useCallback((delta: number) => {
-    const memberId = profileIdRef.current || String(watchProfileId() || "").trim();
-    setSubDelay((prev) =>
-      persistSubtitleDelay(memberId, subtitleKeyRef.current, stepSubtitleDelay(prev, delta)),
-    );
+    setSubDelay((prev) => {
+      const next = clampSubtitleDelay(stepSubtitleDelay(prev, delta));
+      const key = subtitleKeyRef.current;
+      if (key) void putMyTitlePrefs(key, { subtitle_delay_s: next }).catch(() => {});
+      return next;
+    });
   }, []);
   const activeSubTrack = subTracks.find((track) => track.index === activeSub) || null;
   const activeBurnIn = burnInTracks.find((track) => track.index === activeSub) || null;
@@ -860,8 +894,17 @@ export default function LibraryPlayer({
     if (!track.renderable) return;
     setActiveSub(track.index);
     if (wasBurnIn) {
-      const memberId = profileIdRef.current || String(watchProfileId() || "").trim();
-      setSubDelay(loadSubtitleDelay(memberId, subtitleKeyRef.current));
+      setSubDelay(0);
+      const key = subtitleKeyRef.current;
+      if (key) {
+        void getMyTitlePrefs(key)
+          .then((prefs) => {
+            if (typeof prefs?.subtitle_delay_s === "number") {
+              setSubDelay(clampSubtitleDelay(prefs.subtitle_delay_s));
+            }
+          })
+          .catch(() => {});
+      }
       if (current?.session_id) {
         void restartPlaybackCaptions(null, offsetMs);
       }
@@ -2900,7 +2943,8 @@ export default function LibraryPlayer({
   /** Selecting Auto persists across sessions and resets stall step-down state. */
   function selectAutoQuality() {
     if (qualitySwitchingRef.current) return;
-    writeAutoQualityPreference(true);
+    accountAutoQualityRef.current = true;
+    void patchAuthMe({ playback: { default_quality: "auto" } }).catch(() => {});
     setAutoQuality(true);
     autoSteppedDownRef.current = 0;
     stallTrackerRef.current.reset();
@@ -2975,7 +3019,6 @@ export default function LibraryPlayer({
     const seq = ++audioSwitchSeqRef.current;
     clearAudioPoll();
     setAudioError("");
-    const memberId = profileIdRef.current || String(watchProfileId() || "").trim();
     const ratingKey = subtitleKeyRef.current || String(current.rating_key || "").trim();
 
     if (current.native) {
@@ -2998,7 +3041,9 @@ export default function LibraryPlayer({
       beginSeekPictureHold();
       await applySeekRestartNow(at, { request: async () => chosen, exact: true });
       setAudioPreparingId("");
-      if (persist && ratingKey) persistSavedAudioTrack(memberId, ratingKey, track.id);
+      if (persist && ratingKey) {
+        void putMyTitlePrefs(ratingKey, { audio_track: track.id }).catch(() => {});
+      }
       return;
     }
 
@@ -3018,7 +3063,7 @@ export default function LibraryPlayer({
         setSession(merged);
         applyHlsAudioTrack(track, updatedTracks);
         if (persist && ratingKey) {
-          persistSavedAudioTrack(memberId, ratingKey, track.id);
+          void putMyTitlePrefs(ratingKey, { audio_track: track.id }).catch(() => {});
         }
         setAudioPreparingId("");
       };
@@ -3133,7 +3178,7 @@ export default function LibraryPlayer({
       setSeekEpoch((epoch) => epoch + 1);
       armSeekPaintTimer();
       if (persist && ratingKey) {
-        persistSavedAudioTrack(memberId, ratingKey, track.id);
+        void putMyTitlePrefs(ratingKey, { audio_track: track.id }).catch(() => {});
       }
       setAudioPreparingId("");
     } catch (err) {
@@ -3149,8 +3194,7 @@ export default function LibraryPlayer({
     const rk = String(session?.rating_key || "").trim();
     // "ready" can pass too quickly to be seen here, so the states after it count as well.
     if (!sid || !rk || !["ready", "loading", "playing"].includes(status)) return;
-    const memberId = profileId || String(watchProfileId() || "").trim();
-    const restoreKey = `${sid}:${memberId}`;
+    const restoreKey = `${sid}:${profileId}`;
     if (audioRestoredRef.current === restoreKey) return;
     const tracks = normalizeAudioTracks(session?.audio_tracks, session?.selected_audio_stream_id);
     if (tracks.length < 2) {
@@ -3158,17 +3202,24 @@ export default function LibraryPlayer({
       return;
     }
     audioRestoredRef.current = restoreKey;
-    const savedId = loadSavedAudioTrack(memberId, rk);
-    if (!savedId) return;
-    const currentSelected =
-      String(session?.selected_audio_stream_id || "").trim() ||
-      tracks.find((item) => item.selected)?.id ||
-      "";
-    if (savedId === currentSelected) return;
-    const match = tracks.find((item) => item.id === savedId);
-    if (match) {
-      void selectAudioTrack(match, { persist: false });
-    }
+    const applySaved = (savedId: string) => {
+      if (!savedId) return;
+      const currentSelected =
+        String(session?.selected_audio_stream_id || "").trim() ||
+        tracks.find((item) => item.selected)?.id ||
+        "";
+      if (savedId === currentSelected) return;
+      const match = tracks.find((item) => item.id === savedId);
+      if (match) {
+        void selectAudioTrack(match, { persist: false });
+      }
+    };
+    getMyTitlePrefs(rk)
+      .then((prefs) => {
+        const fromAccount = String(prefs?.audio_track || "").trim();
+        applySaved(fromAccount);
+      })
+      .catch(() => {});
   }, [session?.session_id, session?.rating_key, profileId, status]);
 
   /** Local currentTime when the engine playlist can seek, or when the point is buffered. */
@@ -4021,7 +4072,11 @@ export default function LibraryPlayer({
       subDelay={subDelay}
       activeBurnIn={Boolean(activeBurnIn)}
       subStyle={subStyle}
-      onSubStyle={(patch) => setSubStyle(persistSubtitleStyle(watchProfileId(), patch))}
+      onSubStyle={(patch) => {
+        const next = normalizeSubtitleStyle({ ...subStyle, ...patch });
+        setSubStyle(next);
+        void patchAuthMe({ playback: playbackPatchFromSubtitleStyle(next) }).catch(() => {});
+      }}
       onFindMore={subtitleKey ? () => void findMoreSubtitles() : undefined}
       subSearch={subSearch}
       onChooseFound={(result) => void chooseFoundSubtitle(result)}

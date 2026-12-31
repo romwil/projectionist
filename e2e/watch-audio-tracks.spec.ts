@@ -1,6 +1,11 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { mockCuratorApis, resetMockCertifications } from "./fixtures/api-mocks";
+import {
+  mockAuthMe,
+  mockCuratorApis,
+  resetMockCertifications,
+  setMockAccountUser,
+} from "./fixtures/api-mocks";
 
 /**
  * Watch Item 11 Part 5 — Audio track switching:
@@ -79,6 +84,7 @@ type PlexStubOptions = {
   theme?: "lights_down" | "lights_up";
   viewOffsetMs?: number;
   failAudioSwitch?: boolean;
+  keepAccount?: boolean;
 };
 
 type PlexAudioCall = {
@@ -88,7 +94,7 @@ type PlexAudioCall = {
 };
 
 async function stubPlexWatchWithAudio(page: Page, opts: PlexStubOptions = {}) {
-  resetMockCertifications();
+  if (!opts.keepAccount) resetMockCertifications();
   await mockCuratorApis(page);
   const userId = opts.userId ?? "u-member";
   const displayName = opts.displayName ?? "Sam";
@@ -118,13 +124,8 @@ async function stubPlexWatchWithAudio(page: Page, opts: PlexStubOptions = {}) {
       }),
     }),
   );
-  await page.route("**/api/auth/me", (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ authenticated: true, multi_user_enabled: true, user }),
-    }),
-  );
+  setMockAccountUser(userId);
+  await mockAuthMe(page, user);
   await page.route("**/api/library/items/*/subtitles", (route) => {
     const url = new URL(route.request().url());
     const match = url.pathname.match(/\/api\/library\/items\/([^/]+)\/subtitles$/);
@@ -367,13 +368,8 @@ async function stubEngineWatchWithAudio(
       }),
     }),
   );
-  await page.route("**/api/auth/me", (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ authenticated: true, multi_user_enabled: true, user }),
-    }),
-  );
+  setMockAccountUser(String(user.id));
+  await mockAuthMe(page, user);
   await page.route("**/api/library/items/*/subtitles", (route) =>
     route.fulfill({
       status: 200,
@@ -530,11 +526,15 @@ test.describe("Watch audio track switching", () => {
     await expect(page.getByTestId("library-cc-picker-track").first()).toHaveAttribute("aria-checked", "true");
     await expect(page.getByTestId("pl-sync-value")).toHaveText("+0.2 s");
 
-    // Verify per-member per-title storage key.
-    const stored = await page.evaluate(() =>
-      window.localStorage.getItem("projectionist.audio_track.u-member:rk-audio"),
-    );
-    expect(stored).toBe("202");
+    // Verify per-member per-title account prefs.
+    await expect
+      .poll(async () =>
+        page.evaluate(async () => {
+          const payload = await fetch("/api/me/title-prefs/rk-audio").then((response) => response.json());
+          return payload?.audio_track;
+        }),
+      )
+      .toBe("202");
 
     // Reload same title as same member -> automatically restores track 202.
     await page.reload();
@@ -550,6 +550,7 @@ test.describe("Watch audio track switching", () => {
     const otherTracker = await stubPlexWatchWithAudio(page, {
       userId: "u-other",
       displayName: "Alex",
+      keepAccount: true,
     });
     await page.goto("/watch/rk-audio");
     await expect(page.getByTestId("library-player")).toBeVisible();

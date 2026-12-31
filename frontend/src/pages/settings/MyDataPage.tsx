@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { deleteMyMemoryNote, eraseMyData, listMyMemoryNotes, listMyOwnerAccess } from "../../api/client";
+import { eraseMyData, listMyOwnerAccess } from "../../api/client";
 import Button from "../../components/Button";
 import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
 import SettingsPanel from "../../components/settings/SettingsPanel";
@@ -10,9 +10,7 @@ import {
   erasePhraseMatches,
   erasedSummary,
   exportMyDataUrl,
-  noteKindLabel,
   ownerAccessLine,
-  type MemoryNote,
   type OwnerAccessEntry,
 } from "../../lib/myData";
 
@@ -22,9 +20,6 @@ function errorText(error: unknown, fallback: string) {
 
 /** PRIV-023: what Projectionist keeps about the signed-in member, and their controls over it. */
 export default function MyDataPage() {
-  const [notes, setNotes] = useState<MemoryNote[] | null>(null);
-  const [notesError, setNotesError] = useState("");
-  const [deletingNote, setDeletingNote] = useState("");
   const [phrase, setPhrase] = useState("");
   const [erasing, setErasing] = useState(false);
   const [eraseStatus, setEraseStatus] = useState("");
@@ -32,20 +27,7 @@ export default function MyDataPage() {
   const [ownerAccess, setOwnerAccess] = useState<OwnerAccessEntry[] | null>(null);
   const [ownerAccessError, setOwnerAccessError] = useState("");
 
-  function loadNotes() {
-    return listMyMemoryNotes()
-      .then((data) => {
-        setNotesError("");
-        setNotes(data?.notes || []);
-      })
-      .catch((error: unknown) => {
-        setNotes([]);
-        setNotesError(errorText(error, "Could not load your notes."));
-      });
-  }
-
   useEffect(() => {
-    void loadNotes();
     listMyOwnerAccess()
       .then((data) => setOwnerAccess(data?.items || []))
       .catch((error: unknown) => {
@@ -53,19 +35,6 @@ export default function MyDataPage() {
         setOwnerAccessError(errorText(error, "Could not load the owner-access log."));
       });
   }, []);
-
-  async function removeNote(noteId: string) {
-    setDeletingNote(noteId);
-    setNotesError("");
-    try {
-      await deleteMyMemoryNote(noteId);
-      setNotes((prev) => (prev || []).filter((note) => note.id !== noteId));
-    } catch (error: unknown) {
-      setNotesError(errorText(error, "Could not delete that note."));
-    } finally {
-      setDeletingNote("");
-    }
-  }
 
   async function eraseAll() {
     if (!erasePhraseMatches(phrase)) return;
@@ -76,7 +45,6 @@ export default function MyDataPage() {
       const result = await eraseMyData(phrase);
       setEraseStatus(erasedSummary(Number(result?.total) || 0));
       setPhrase("");
-      await loadNotes();
     } catch (error: unknown) {
       setEraseError(errorText(error, "Could not delete your data."));
     } finally {
@@ -86,48 +54,20 @@ export default function MyDataPage() {
 
   return (
     <div className="settings-stack" data-testid="settings-my-data">
-      <SettingsPageHeader title="My data" testId="settings-my-data-header">
+      <SettingsPageHeader title="Privacy & data" testId="settings-my-data-header">
         What Projectionist keeps about you, and what you can do about it. Everything here acts on your
         account only.
       </SettingsPageHeader>
 
       <SettingsPanel
         title="What the curator remembers"
-        lead="Notes the curator keeps so it knows you. Deleting one removes it for good."
+        lead="Those notes now live on Your curator."
         testId="my-data-notes"
       >
-        {notes === null ? (
-          <Skeleton kind="row" count={2} testId="my-data-notes-loading" label="Loading notes" />
-        ) : null}
-        {notes && notes.length === 0 && !notesError ? (
-          <EmptyState
-            title="No notes yet"
-            body="The curator isn't keeping any notes about you."
-            testId="my-data-notes-empty"
-          />
-        ) : null}
-        {notes && notes.length > 0 ? (
-          <ul className="my-data-notes" aria-label="Memory notes">
-            {notes.map((note) => (
-              <li key={note.id} className="my-data-note" data-testid="my-data-note">
-                <div>
-                  <p className="eyebrow">{noteKindLabel(note.kind)}</p>
-                  <p>{note.text}</p>
-                </div>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => removeNote(note.id)}
-                  disabled={deletingNote === note.id}
-                  aria-label={`Delete note: ${note.text || noteKindLabel(note.kind)}`}
-                >
-                  {deletingNote === note.id ? "Deleting…" : "Delete"}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        {notesError ? <PartError cause={notesError} onRetry={() => void loadNotes()} testId="my-data-notes-failed" /> : null}
+        <p className="field-help">
+          Read, forget one, or forget all from{" "}
+          <Link to="/settings/curator">Your curator · What it remembers</Link>.
+        </p>
       </SettingsPanel>
 
       <SettingsPanel
@@ -170,6 +110,21 @@ export default function MyDataPage() {
             testId="my-data-owner-access-failed"
           />
         ) : null}
+      </SettingsPanel>
+
+      <SettingsPanel
+        title="Download what Projectionist knows about your taste"
+        lead="A copy of the taste rows saved on your account. Other members' rows are never included."
+        testId="my-data-taste-export"
+      >
+        <a
+          className="btn btn-secondary btn-md"
+          href="/api/me/taste-export"
+          download
+          data-testid="my-taste-export-button"
+        >
+          Download your taste
+        </a>
       </SettingsPanel>
 
       <SettingsPanel
