@@ -601,7 +601,7 @@ Movies already in Plex but missing from Radarr (by TMDB id) can be registered wi
 
 Once a week a short **letter about the house** lands in the owner’s inbox — the same inbox as every other notification. It names unwatched hours, dead weight that has sat more than 90 days, and what the disks hold. It never starts a purge. If you want the house lighter, open **Health** and confirm each title.
 
-Turn the letter on or off under **Admin → Letters & alerts → Letters**. It is on by default. **Also email it to me** is a separate switch: it stays off, and cannot be turned on, until outbound mail is set up under **Email & push**. With mail off the letter still arrives in your inbox. **Put this week’s letter in my inbox now** sends one on demand, and **Preview** shows this week’s text first. The scheduled send skips a week when the library has not been synced yet.
+Turn the letter on or off under **Admin → Letters & alerts → Letters**. It is on by default. **Also email it to me** is a separate switch: off keeps the letter in the inbox only, and it cannot be turned on until outbound mail is set up under **Email & push**. With mail off the letter still arrives in your inbox. **Preview this week’s** shows this week’s text first, and **Put this week’s letter in my inbox now** sends one on demand. The scheduled send skips a week when the library has not been synced yet.
 
 The old **Admin → House** page is gone. Its gift queue, seasonal preview/veto, and trust diary are not coming back as a page: edit seasonal shelves from **Admin → Live & Lobby → Holidays & seasons** (see below), and use **Health** and **Tasks** for care and history.
 
@@ -865,7 +865,7 @@ curl -s http://localhost:8788/api/admin/weekly-digest | python3 -m json.tool
 curl -s -X POST http://localhost:8788/api/admin/weekly-digest/generate
 ```
 
-**How it works / honest limits.** The owner Health digest remains an in-app snapshot keyed to a fixed 7-day bucket. Member newsletters and arrival alerts reuse the shared notification inbox; email only sends when **Admin → Letters & alerts → Email & push** is enabled and the member has opted in. On-demand newsletter pushes still respect newsletter opt-in and each member’s inbox/email channel prefs — opted-out people are skipped, not forced.
+**How it works / honest limits.** The owner weekly digest remains an in-app snapshot keyed to a fixed 7-day bucket. Security notices for a new sign-in go to the owner’s inbox, and to that person by email when an address is set. Member newsletters and arrival alerts reuse the shared notification inbox; email only sends when **Admin → Letters & alerts → Email & push** is enabled and the member has opted in. On-demand newsletter pushes still respect newsletter opt-in and each member’s inbox/email channel prefs — opted-out people are skipped, not forced.
 
 ### Email & push (SMTP + Resend)
 

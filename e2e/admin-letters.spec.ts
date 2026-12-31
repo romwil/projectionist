@@ -25,17 +25,24 @@ test.describe("Admin Letters & alerts", () => {
     await page.goto("/admin/letters/owner-alerts");
     await expect(page.getByTestId("letters-owner-alerts-status")).toBeVisible();
     await expect(page.getByTestId("mail-owner-alerts-card")).toBeVisible();
-    await expect(page.getByTestId("apprise-security-notices-toggle")).toBeVisible();
+    await expect(page.getByTestId("owner-security-notices-today")).toContainText(
+      "A new sign-in goes to the owner’s inbox",
+    );
+    await expect(page.getByTestId("apprise-security-notices-toggle")).toHaveCount(0);
+    await expect(page.getByText("Both", { exact: true })).toHaveCount(0);
     await expect(page.locator("body")).not.toContainText("Coming soon");
 
     await page.goto("/admin/letters/letters");
     await expect(page.getByTestId("letters-letters-status")).toBeVisible();
     await expect(page.getByTestId("newsletters-letter-weekly")).toBeVisible();
+    await expect(page.getByTestId("newsletters-letter-email")).toBeVisible();
+    await expect(page.getByTestId("newsletters-letter-preview")).toContainText("Preview this week’s");
     await expect(page.getByTestId("mail-previews-panel")).toBeVisible();
     await page.getByTestId("letters-more").locator("summary").click();
     await expect(page.getByTestId("weekly-digest")).toBeVisible();
     await expect(page.getByTestId("letters-weekly-rail")).toBeVisible();
     await expect(page.locator("body")).not.toContainText("Coming soon");
+    await expect(page.locator("body")).not.toContainText("Delivery log");
 
     await page.goto("/admin/letters/year-in-review");
     await expect(page.getByTestId("letters-year-in-review-status")).toBeVisible();
