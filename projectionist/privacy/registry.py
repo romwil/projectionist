@@ -299,6 +299,13 @@ STORES: Tuple[PersonalStore, ...] = (
         erase="memory",
     ),
     PersonalStore(
+        table="curator_picks",
+        label="Library titles the curator showed you, and whether you watched them (kept 180 days)",
+        match="user_id = ? OR session_id IN (SELECT id FROM chat_sessions WHERE user_id = ?)",
+        subject_cols=("user_id",),
+        erase="memory",
+    ),
+    PersonalStore(
         table="chat_messages",
         label="Chat messages",
         match="session_id IN (SELECT id FROM chat_sessions WHERE user_id = ?)",

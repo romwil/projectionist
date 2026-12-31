@@ -223,6 +223,10 @@ Taste signals for agent context and purge scoring.
 
 Chat history API and agent context load messages filtered by `lens_id` so lenses remain isolated within a session.
 
+#### `curator_picks`
+
+One row per library title an answer showed (migration 107), written by `curator_ledger/picks.py` when an answer is saved. It holds the title's `rating_key`, where it was asked (`chat`, `panel`, `player`), the reason given, and when it was shown, opened, played, rated, dismissed and finished. `finish_kind` is `verified` (Play was pressed on the pick) or `likely` (shown, then started within 7 days by the same person). The two are never added together. Deleted with the chat, kept 180 days. `features.curator_ledger` in `settings.json` turns it off.
+
 #### `message_feedback`
 
 Helpful / not-helpful reactions on assistant messages (curator training signals).

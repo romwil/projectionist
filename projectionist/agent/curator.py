@@ -16,6 +16,7 @@ from projectionist.agent.tools import (
     fence_tool_result,
 )
 from projectionist.config_store import Settings, uses_seerr_request_path
+from projectionist.curator_ledger import picks
 from projectionist.library.db import DEFAULT_LENS_ID, Database
 from projectionist.library.db_io import run_db
 from projectionist.library.query import resolve_thread_ambient_context_label
@@ -602,6 +603,27 @@ class CuratorAgent:
             session_id=session_id,
         )
 
+    def _note_answer(
+        self,
+        session_id: str,
+        message_id: str,
+        blocks: List[Dict[str, Any]],
+        page_context: Optional[Any],
+        registry: ToolRegistry,
+    ) -> None:
+        """Tell the ledger about a finished, saved answer. Never raises."""
+        if not self.settings.features.curator_ledger:
+            return
+        picks.record_shown(
+            self.db,
+            user_id=self.user_id,
+            session_id=session_id,
+            message_id=message_id,
+            surface=picks.surface_for(page_context),
+            blocks=blocks,
+            cards=registry.cards,
+        )
+
     async def run(
         self,
         session_id: str,
@@ -635,6 +657,7 @@ class CuratorAgent:
             )
             self.db.maybe_auto_title_thread(session_id, user_message)
             self.db.save_chat_message(session_id, assistant_id, "assistant", blocks, lens_id=self.lens_id)
+            self._note_answer(session_id, assistant_id, blocks, page_context, registry)
             from projectionist.agent.village import mark_persona_consults_promised
 
             mark_persona_consults_promised(session_id, blocks)
@@ -816,6 +839,7 @@ class CuratorAgent:
         )
         self.db.maybe_auto_title_thread(session_id, user_message)
         self.db.save_chat_message(session_id, assistant_id, "assistant", blocks, lens_id=self.lens_id)
+        self._note_answer(session_id, assistant_id, blocks, page_context, registry)
         from projectionist.agent.village import mark_persona_consults_promised
 
         mark_persona_consults_promised(session_id, blocks)
@@ -943,7 +967,7 @@ async def stream_agent(
         else:
             text = await agent._fallback_run(registry, user_message)
         async for event in _emit_buffered(
-            db, registry, agent, session_id, user_message, text, resolved_lens,
+            db, registry, agent, session_id, user_message, text, resolved_lens, page_context,
         ):
             yield event
         return
@@ -1266,6 +1290,7 @@ async def stream_agent(
         "context_label": context_label,
     }
     _attach_action_results(stream_message, done_payload, blocks)
+    await run_db(agent._note_answer, session_id, assistant_id, blocks, page_context, registry)
     yield json.dumps(done_payload) + "\n"
 
 
@@ -1317,6 +1342,7 @@ async def _emit_buffered(
     user_message: str,
     text: str,
     lens_id: str,
+    page_context: Optional[Any] = None,
 ) -> AsyncIterator[str]:
     """Simulate token events from a fully-buffered text response."""
     chunk_size = 40
@@ -1366,4 +1392,5 @@ async def _emit_buffered(
         "context_label": context_label,
     }
     _attach_action_results(buffered_message, buffered_done, blocks)
+    await run_db(agent._note_answer, session_id, assistant_id, blocks, page_context, registry)
     yield json.dumps(buffered_done) + "\n"

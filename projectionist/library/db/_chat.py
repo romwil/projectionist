@@ -270,6 +270,7 @@ class ChatThreadsMixin:
             # before that pragma may carry rows without the constraint; delete the
             # transcript explicitly so none is left orphaned.
             conn.execute("PRAGMA secure_delete=ON")
+            conn.execute("DELETE FROM curator_picks WHERE session_id = ?", (session_id,))
             conn.execute("DELETE FROM chat_messages WHERE session_id = ?", (session_id,))
             conn.execute("DELETE FROM chat_sessions WHERE id = ?", (session_id,))
             return True

@@ -525,6 +525,8 @@ class FeatureFlags:
     # Native Play (phase 1): one PlaybackSession with copy, file and Plex backends.
     # Off: the engine and library playback paths stay exactly as they are.
     native_play: bool = False
+    # Count what became of the curator's picks. It only counts; answers never change.
+    curator_ledger: bool = True
 
 
 @dataclass

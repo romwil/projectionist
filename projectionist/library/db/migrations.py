@@ -1381,6 +1381,39 @@ def _held_requests(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> Non
     )
 
 
+def _curator_picks(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Library titles the curator's answers showed, and what became of each."""
+    del db
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS curator_picks (
+            id INTEGER PRIMARY KEY,
+            user_id TEXT,
+            session_id TEXT NOT NULL,
+            message_id TEXT NOT NULL,
+            surface TEXT NOT NULL,
+            position INTEGER NOT NULL,
+            rating_key TEXT NOT NULL,
+            media_type TEXT,
+            tmdb_id INTEGER,
+            reason TEXT NOT NULL DEFAULT '',
+            shown_at REAL NOT NULL,
+            opened_at REAL,
+            played_at REAL,
+            rated_at REAL,
+            dismissed_at REAL,
+            finished_at REAL,
+            finish_kind TEXT,
+            UNIQUE (message_id, rating_key),
+            FOREIGN KEY (session_id) REFERENCES chat_sessions(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_curator_picks_title
+            ON curator_picks(rating_key, user_id, shown_at);
+        CREATE INDEX IF NOT EXISTS idx_curator_picks_shown ON curator_picks(shown_at);
+        CREATE INDEX IF NOT EXISTS idx_curator_picks_session ON curator_picks(session_id);
+        """
+    )
+
 
 def _build_migrations() -> List[Migration]:
     def wrap(method_name: str) -> MigrationFn:
@@ -1496,6 +1529,7 @@ def _build_migrations() -> List[Migration]:
         (104, "youth_grants", _youth_grants),
         (105, "held_requests", _held_requests),
         (106, "owner_code_set_at", _owner_code_set_at),
+        (107, "curator_picks", _curator_picks),
     ]
 
 
