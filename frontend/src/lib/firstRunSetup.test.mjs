@@ -10,23 +10,33 @@ import {
   prevStep,
   setupReminderSummary,
   stepRailStatus,
+  uiStepFromServer,
+  curatorFirstLine,
 } from "./firstRunSetup.ts";
 
 describe("firstRunSetup helpers", () => {
-  it("defines the 4 ordered steps and marks only libraries and invite skippable", () => {
+  it("defines the six first-hour steps plus Done and keeps Plex required", () => {
     assert.deepEqual(
       FIRST_RUN_STEPS.map((s) => [s.id, s.skippable]),
       [
+        ["unlock", false],
+        ["you", false],
         ["plex", false],
         ["libraries", true],
+        ["curator", true],
         ["invite", true],
         ["done", false],
       ],
     );
     assert.equal(nextStep("plex"), "libraries");
+    assert.equal(nextStep("libraries"), "curator");
+    assert.equal(nextStep("curator"), "invite");
     assert.equal(nextStep("done"), "done");
     assert.equal(prevStep("libraries"), "plex");
     assert.equal(prevStep("plex"), "plex");
+    assert.equal(uiStepFromServer("invite"), "curator");
+    assert.equal(uiStepFromServer("invite", true), "invite");
+    assert.equal(curatorFirstLine("Nora"), "Hi — I'm Nora. What should we dig into today?");
   });
 
   it("infers sensible library roles and merges Plex sections with saved picks", () => {
@@ -79,7 +89,10 @@ describe("firstRunSetup helpers", () => {
       "2,860 titles · /data/movies",
     );
     assert.equal(formatLibraryMeta({ role: "tv", itemCount: 1, path: "" }), "1 show");
-    assert.equal(formatLibraryMeta({ role: "other", itemCount: 88, path: "/data/home" }), "88 items · /data/home");
+    assert.equal(
+      formatLibraryMeta({ role: "other", itemCount: 88, path: "/data/home" }),
+      "88 items · /data/home",
+    );
 
     const state = {
       step: "invite",
@@ -89,13 +102,43 @@ describe("firstRunSetup helpers", () => {
       reminder: true,
       already_configured: false,
       steps: {
-        plex: { complete: true, required: true, skipped: false, connected: true, verified: true, server_url: "http://plex.local:32400" },
-        libraries: { complete: false, required: false, skipped: true, movie_section: "", tv_section: "", kids_section: "", selected: [] },
-        curator: { complete: false, required: false, skipped: false, llm_configured: false, llm_provider: "", curator_name: "" },
-        invite: { complete: false, required: false, skipped: false, member_count: 1, invite_count: 0 },
+        plex: {
+          complete: true,
+          required: true,
+          skipped: false,
+          connected: true,
+          verified: true,
+          server_url: "http://plex.local:32400",
+        },
+        libraries: {
+          complete: false,
+          required: false,
+          skipped: true,
+          movie_section: "",
+          tv_section: "",
+          kids_section: "",
+          selected: [],
+        },
+        curator: {
+          complete: false,
+          required: false,
+          skipped: false,
+          llm_configured: false,
+          llm_provider: "",
+          curator_name: "",
+        },
+        invite: {
+          complete: false,
+          required: false,
+          skipped: false,
+          member_count: 1,
+          invite_count: 0,
+        },
         extras: { tmdb_configured: false, radarr_configured: false, sonarr_configured: false },
       },
     };
+    assert.equal(stepRailStatus("unlock", "invite", state), "done");
+    assert.equal(stepRailStatus("you", "invite", state), "done");
     assert.equal(stepRailStatus("plex", "invite", state), "done");
     assert.equal(stepRailStatus("libraries", "invite", state), "skipped");
     assert.equal(stepRailStatus("invite", "invite", state), "current");

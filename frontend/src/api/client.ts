@@ -519,7 +519,9 @@ export async function postPushSubscription(payload: {
   });
 }
 
-export async function deletePushSubscription(endpoint: string): Promise<{ ok: boolean; removed: boolean }> {
+export async function deletePushSubscription(
+  endpoint: string,
+): Promise<{ ok: boolean; removed: boolean }> {
   return api("/me/push-subscriptions", {
     method: "DELETE",
     body: JSON.stringify({ endpoint }),
@@ -1585,6 +1587,11 @@ export async function getPickForMeFeed({ limit = 8 }: JsonObject = {}) {
 /** Matches Plex Continue Watching's on-deck window (projectionist.library.feeds.EXPLORE_RAIL_LIMIT). */
 export const EXPLORE_RAIL_LIMIT = 50;
 
+/** One unwatched library title for Surprise me / tonight's pick. */
+export async function getLibraryQuickPick() {
+  return api("/library/quick-pick");
+}
+
 /** Single Explore home payload (rails + pulse). Prefer over per-rail fetches. */
 export async function getExploreHub({
   limit = EXPLORE_RAIL_LIMIT,
@@ -1709,7 +1716,10 @@ export async function adoptAntennaTuner(body: {
   return api("/admin/live-ota/tuners", { method: "POST", body: JSON.stringify(body) });
 }
 
-export async function patchAntennaTuner(tunerId: string, body: { name?: string; enabled?: boolean }) {
+export async function patchAntennaTuner(
+  tunerId: string,
+  body: { name?: string; enabled?: boolean },
+) {
   return api(`/admin/live-ota/tuners/${encodeURIComponent(tunerId)}`, {
     method: "PATCH",
     body: JSON.stringify(body),
@@ -1733,7 +1743,13 @@ export async function getAntennaChannels() {
 }
 
 export async function patchAntennaChannels(
-  edits: { id: string; enabled?: boolean; name?: string; display_number?: string; logo_url?: string }[],
+  edits: {
+    id: string;
+    enabled?: boolean;
+    name?: string;
+    display_number?: string;
+    logo_url?: string;
+  }[],
 ) {
   return api("/admin/live-ota/channels", { method: "PATCH", body: JSON.stringify(edits) });
 }
@@ -1746,11 +1762,14 @@ export async function getAntennaStreams() {
 export async function uploadAntennaLogo(channelId: string, file: File) {
   const body = new FormData();
   body.append("file", file);
-  const response = await fetch(`${API}/admin/live-ota/channels/${encodeURIComponent(channelId)}/logo`, {
-    method: "POST",
-    credentials: "include",
-    body,
-  });
+  const response = await fetch(
+    `${API}/admin/live-ota/channels/${encodeURIComponent(channelId)}/logo`,
+    {
+      method: "POST",
+      credentials: "include",
+      body,
+    },
+  );
   if (!response.ok) {
     const text = await response.text();
     throwApiError(text, response.statusText, response.status);
@@ -1833,7 +1852,9 @@ export async function patchAntennaGuideProvider(providerId: string, body: JsonOb
 }
 
 export async function removeAntennaGuideProvider(providerId: string) {
-  return api(`/admin/live-ota/guide/providers/${encodeURIComponent(providerId)}`, { method: "DELETE" });
+  return api(`/admin/live-ota/guide/providers/${encodeURIComponent(providerId)}`, {
+    method: "DELETE",
+  });
 }
 
 /** Antenna lineups for a postal code, before the Schedules Direct source is saved. */
@@ -1955,7 +1976,8 @@ export async function postPlayEvents(events: JsonObject[]) {
 /** Sends the log while the page is closing. Returns false when the browser refused it. */
 export function beaconPlayEvents(events: JsonObject[]): boolean {
   try {
-    if (typeof navigator === "undefined" || typeof navigator.sendBeacon !== "function") return false;
+    if (typeof navigator === "undefined" || typeof navigator.sendBeacon !== "function")
+      return false;
     const body = new Blob([JSON.stringify({ events })], { type: "application/json" });
     return navigator.sendBeacon(`${API}/playback/events`, body);
   } catch {
@@ -1997,7 +2019,11 @@ export async function reportEngineFirstFrame(sessionId: string, arrived: boolean
  */
 export async function stopEnginePlayback(
   sessionId: string,
-  { reason = "", time_ms, duration_ms }: { reason?: string; time_ms?: number; duration_ms?: number } = {},
+  {
+    reason = "",
+    time_ms,
+    duration_ms,
+  }: { reason?: string; time_ms?: number; duration_ms?: number } = {},
 ) {
   return api(`/playback/sessions/${encodeURIComponent(sessionId)}/stop`, {
     method: "POST",
@@ -3703,6 +3729,19 @@ export async function denyAllAccessRequests() {
 /** Owner: Household pulse — weekly on-box totals, north-star and guardrails. */
 export async function getHouseholdPulse() {
   return api("/admin/pulse");
+}
+
+/** Owner: hide the Home "Finish setting up" card until an open item changes. */
+export async function hideFinishSetup(fingerprint: string) {
+  return api("/admin/finish-setup/hide", {
+    method: "POST",
+    body: JSON.stringify({ fingerprint }),
+  });
+}
+
+/** Owner: mark the remote-access guide as read for Finish setting up. */
+export async function markFinishSetupRemoteRead() {
+  return api("/admin/finish-setup/remote-read", { method: "POST" });
 }
 
 /** Owner: skip/restore a setup row, or review/reopen a Monday pass step. */

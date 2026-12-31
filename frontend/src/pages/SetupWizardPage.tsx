@@ -12,6 +12,7 @@ import {
 import GlassDoor from "../components/GlassDoor";
 import FirstRunSetupView from "../components/FirstRunSetupView";
 import InlineAlert from "../components/InlineAlert";
+import SetupFlowBar from "../components/SetupFlowBar";
 import { resolveDefaultHome } from "../lib/defaultHome";
 import {
   setupCommitHouseholdDomain,
@@ -191,10 +192,12 @@ export default function SetupWizardPage() {
       {error ? <InlineAlert type="error" message={error} /> : null}
       {halt ? (
         <p className="login-help" data-testid="setup-halt">
-          Complete initial setup from your local network or a trusted tunnel — not from a raw public :8788 bind.
+          Complete initial setup from your local network or a trusted tunnel — not from a raw public
+          :8788 bind.
         </p>
       ) : (
         <>
+          <SetupFlowBar current="you" />
           <p className="glass-door-steps" data-testid="setup-steps">
             <span aria-current={step === 1 ? "step" : undefined}>1 Environment</span>
             <span aria-current={step === 2 ? "step" : undefined}>2 Connections</span>
@@ -216,7 +219,10 @@ export default function SetupWizardPage() {
                 }}
               >
                 <h2>Private Household</h2>
-                <p>LAN, Tailscale, or a private VPN. Multi-user is optional. Invite-only stays off unless you opt in.</p>
+                <p>
+                  LAN, Tailscale, or a private VPN. Multi-user is optional. Invite-only stays off
+                  unless you opt in.
+                </p>
               </button>
               <button
                 type="button"
@@ -231,7 +237,8 @@ export default function SetupWizardPage() {
               >
                 <h2>Public Household</h2>
                 <p>
-                  Custom domain or Cloudflare Tunnel. Multi-user and invite-only are required. No anonymous owner.
+                  Custom domain or Cloudflare Tunnel. Multi-user and invite-only are required. No
+                  anonymous owner.
                 </p>
               </button>
               {profile === "public" ? (
@@ -292,16 +299,21 @@ export default function SetupWizardPage() {
               <details className="glass-door-advanced" data-testid="setup-advanced">
                 <summary>Advanced network & topology</summary>
                 <p className="login-help glass-door-mono">
-                  Bind {snapshot.bind_host}:{snapshot.bind_port} · peer class {handshake?.peer_class || "unknown"} ·
-                  classification {handshake?.classification}
+                  Bind {snapshot.bind_host}:{snapshot.bind_port} · peer class{" "}
+                  {handshake?.peer_class || "unknown"} · classification {handshake?.classification}
                 </p>
                 <p className="login-help glass-door-mono">
-                  Forwarded proto {snapshot.forwarded_proto_present ? "present" : "absent"}, forwarded-for{" "}
-                  {snapshot.forwarded_for_present ? "present" : "absent"}, trusted proxy{" "}
-                  {snapshot.trusted_proxy_mode ? "on" : "off"}.
+                  Forwarded proto {snapshot.forwarded_proto_present ? "present" : "absent"},
+                  forwarded-for {snapshot.forwarded_for_present ? "present" : "absent"}, trusted
+                  proxy {snapshot.trusted_proxy_mode ? "on" : "off"}.
                 </p>
               </details>
-              <button type="button" className="login-primary" data-testid="setup-step1-next" onClick={() => setStep(2)}>
+              <button
+                type="button"
+                className="login-primary"
+                data-testid="setup-step1-next"
+                onClick={() => setStep(2)}
+              >
                 Continue
               </button>
             </div>
@@ -310,8 +322,8 @@ export default function SetupWizardPage() {
           {step === 2 ? (
             <div className="login-form">
               <p className="login-help">
-                Plex is optional. Leave both fields blank to skip, or bind the server now. This is the
-                library token, not the owner sign-in.
+                Plex is optional. Leave both fields blank to skip, or bind the server now. This is
+                the library token, not the owner sign-in.
               </p>
               <label className="login-field">
                 <span>Plex server URL</span>
@@ -335,29 +347,52 @@ export default function SetupWizardPage() {
                   autoComplete="off"
                 />
               </label>
-              <p className="login-help">Connection checks are optional. You can continue with warnings.</p>
-              <button type="button" className="login-secondary" data-testid="setup-run-checks" onClick={runChecks}>
+              <p className="login-help">
+                Connection checks are optional. You can continue with warnings.
+              </p>
+              <button
+                type="button"
+                className="login-secondary"
+                data-testid="setup-run-checks"
+                onClick={runChecks}
+              >
                 Check Plex and TMDB
               </button>
               {plexCheck ? (
                 <p className="login-help" data-testid="setup-plex-check">
-                  Plex: {plexCheck.pending ? "checking…" : plexCheck.ok ? plexCheck.message || "ok" : plexCheck.message || "not configured"}
+                  Plex:{" "}
+                  {plexCheck.pending
+                    ? "checking…"
+                    : plexCheck.ok
+                      ? plexCheck.message || "ok"
+                      : plexCheck.message || "not configured"}
                 </p>
               ) : null}
               {tmdbCheck ? (
                 <p className="login-help" data-testid="setup-tmdb-check">
-                  TMDB: {tmdbCheck.pending ? "checking…" : tmdbCheck.ok ? tmdbCheck.message || "ok" : tmdbCheck.message || "not configured"}
+                  TMDB:{" "}
+                  {tmdbCheck.pending
+                    ? "checking…"
+                    : tmdbCheck.ok
+                      ? tmdbCheck.message || "ok"
+                      : tmdbCheck.message || "not configured"}
                 </p>
               ) : null}
               {profile === "public" && (handshake?.trusted_proxy || trustProxy) ? (
                 <p className="login-help" data-testid="setup-tls-verified">
-                  TLS edge proxy {handshake?.trusted_proxy ? "verified" : "will be trusted after you confirm"}.
+                  TLS edge proxy{" "}
+                  {handshake?.trusted_proxy ? "verified" : "will be trusted after you confirm"}.
                 </p>
               ) : null}
               <button type="button" className="login-secondary" onClick={() => setStep(1)}>
                 Back
               </button>
-              <button type="button" className="login-primary" data-testid="setup-step2-next" onClick={() => setStep(3)}>
+              <button
+                type="button"
+                className="login-primary"
+                data-testid="setup-step2-next"
+                onClick={() => setStep(3)}
+              >
                 Continue
               </button>
             </div>
@@ -366,8 +401,13 @@ export default function SetupWizardPage() {
           {step === 3 ? (
             <form className="login-form" onSubmit={handleCommit} data-testid="setup-commit-form">
               <p className="login-help">
-                Profile: <strong>{profile === "public" ? "Public Household" : "Private Household"}</strong>
-                {profile === "public" ? " · invite-only · multi-user" : inviteOnly ? " · invite-only" : ""}
+                Profile:{" "}
+                <strong>{profile === "public" ? "Public Household" : "Private Household"}</strong>
+                {profile === "public"
+                  ? " · invite-only · multi-user"
+                  : inviteOnly
+                    ? " · invite-only"
+                    : ""}
               </p>
               <label className="login-field">
                 <span>Owner username</span>
@@ -395,7 +435,12 @@ export default function SetupWizardPage() {
               <button type="button" className="login-secondary" onClick={() => setStep(2)}>
                 Back
               </button>
-              <button type="submit" className="login-primary" data-testid="setup-commit" disabled={busy}>
+              <button
+                type="submit"
+                className="login-primary"
+                data-testid="setup-commit"
+                disabled={busy}
+              >
                 {busy ? "Locking household…" : "Create owner and lock"}
               </button>
             </form>

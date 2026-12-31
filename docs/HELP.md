@@ -523,6 +523,8 @@ curl -s http://<host>:8788/api/library/kinship-miss | python3 -m json.tool
 
 ### Setup checklist
 
+**Admin → Home** opens with **Finish setting up** until the nine household items are done or the owner hides the card. Done items are ticked (Plex, curator, household); each open item has one button to the place that finishes it. **Hide for now** is stored per owner and the card comes back if something regresses, such as backups stopping. The bell no longer carries this reminder.
+
 **Admin → System → Health → Setup & stewardship** replaces the old **Re-run setup** button. It lists what a well-kept server has: Plex connected, libraries chosen, a curator connection (optional), a dedicated secrets key, a household invite (optional), a recent backup, and mail (optional). Each step is checked against the server, not ticked by hand — connecting Plex is what marks Plex done. You can **Skip** an optional step (and **Restore** it later); the choice is saved on this server. **Open the first-run wizard** is still at the bottom if you want the guided flow again.
 
 ### Secrets & connections

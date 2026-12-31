@@ -5,19 +5,35 @@ import type {
   SetupLibraryRole,
 } from "../api/types";
 
+export type SetupUiStep = "unlock" | "you" | "plex" | "libraries" | "curator" | "invite" | "done";
+
 export type SetupStepMeta = {
-  id: FirstRunSetupStep;
+  id: SetupUiStep;
   number: number;
   label: string;
   skippable: boolean;
 };
 
 export const FIRST_RUN_STEPS: readonly SetupStepMeta[] = [
-  { id: "plex", number: 1, label: "Connect Plex", skippable: false },
-  { id: "libraries", number: 2, label: "Choose libraries", skippable: true },
-  { id: "invite", number: 3, label: "Invite people", skippable: true },
-  { id: "done", number: 4, label: "Done", skippable: false },
+  { id: "unlock", number: 1, label: "Unlock", skippable: false },
+  { id: "you", number: 2, label: "You", skippable: false },
+  { id: "plex", number: 3, label: "Plex server", skippable: false },
+  { id: "libraries", number: 4, label: "Libraries", skippable: true },
+  { id: "curator", number: 5, label: "Your curator", skippable: true },
+  { id: "invite", number: 6, label: "Household", skippable: true },
+  { id: "done", number: 7, label: "Done", skippable: false },
 ];
+
+export const SETUP_VOICES = [
+  { id: "warm", label: "Warm", preset: "classic-curator" },
+  { id: "dry", label: "Dry", preset: "blunt-archivist" },
+  { id: "bookish", label: "Bookish", preset: "academic-critic" },
+] as const;
+
+export function uiStepFromServer(step: FirstRunSetupStep, curatorComplete = false): SetupUiStep {
+  if (step === "invite") return curatorComplete ? "invite" : "curator";
+  return step;
+}
 
 export const LIBRARY_ROLE_OPTIONS: readonly { value: SetupLibraryRole; label: string }[] = [
   { value: "movies", label: "Movies" },
@@ -47,29 +63,32 @@ export type RawPlexSection = {
   locations?: string[];
 };
 
-export function stepIndex(step: FirstRunSetupStep): number {
+export function stepIndex(step: SetupUiStep): number {
   const idx = FIRST_RUN_STEPS.findIndex((item) => item.id === step);
   return idx >= 0 ? idx : 0;
 }
 
-export function nextStep(step: FirstRunSetupStep): FirstRunSetupStep {
+export function nextStep(step: SetupUiStep): SetupUiStep {
   const idx = stepIndex(step);
   return FIRST_RUN_STEPS[Math.min(idx + 1, FIRST_RUN_STEPS.length - 1)].id;
 }
 
-export function prevStep(step: FirstRunSetupStep): FirstRunSetupStep {
+export function prevStep(step: SetupUiStep): SetupUiStep {
   const idx = stepIndex(step);
-  return FIRST_RUN_STEPS[Math.max(idx - 1, 0)].id;
+  const previous = FIRST_RUN_STEPS[Math.max(idx - 1, 0)].id;
+  if (previous === "unlock" || previous === "you") return "plex";
+  return previous;
 }
 
 export type StepRailStatus = "done" | "current" | "skipped" | "pending";
 
 export function stepRailStatus(
-  stepId: FirstRunSetupStep,
-  activeStep: FirstRunSetupStep,
+  stepId: SetupUiStep,
+  activeStep: SetupUiStep,
   state: FirstRunSetupState | null,
 ): StepRailStatus {
   if (stepId === activeStep) return "current";
+  if (stepId === "unlock" || stepId === "you") return "done";
   if (!state) {
     return stepIndex(stepId) < stepIndex(activeStep) ? "done" : "pending";
   }
@@ -77,6 +96,10 @@ export function stepRailStatus(
   if (stepId === "libraries") {
     if (state.steps.libraries.complete) return "done";
     if (state.skipped.includes("libraries")) return "skipped";
+    return "pending";
+  }
+  if (stepId === "curator") {
+    if (state.steps.curator.complete) return "done";
     return "pending";
   }
   if (stepId === "invite") {
@@ -90,7 +113,9 @@ export function stepRailStatus(
 export function inferLibraryRole(title: string, rawType?: string): SetupLibraryRole {
   const lowered = title.trim().toLowerCase();
   if (/\b(kids?|youth|family|children)\b/.test(lowered)) return "kids";
-  const kind = String(rawType || "").trim().toLowerCase();
+  const kind = String(rawType || "")
+    .trim()
+    .toLowerCase();
   if (kind === "movie" || kind === "movies") return "movies";
   if (kind === "show" || kind === "shows" || kind === "tv") return "tv";
   if (/\b(tv|shows?|series|episodes?)\b/.test(lowered)) return "tv";
@@ -134,7 +159,9 @@ export function mergePlexSectionsWithSelection(
             : null;
     const firstLocation = Array.isArray(section?.locations) ? section.locations[0] : "";
     const path = String(section?.path || firstLocation || matched?.path || "").trim();
-    const selected = hasSaved ? Boolean(matched) : role === "movies" || role === "tv" || role === "kids";
+    const selected = hasSaved
+      ? Boolean(matched)
+      : role === "movies" || role === "tv" || role === "kids";
     rows.push({
       key,
       title,
@@ -199,7 +226,9 @@ export function buildLibrarySavePayload(rows: SetupLibraryRow[]): {
   };
 }
 
-export function formatLibraryMeta(row: Pick<SetupLibraryRow, "role" | "itemCount" | "path">): string {
+export function formatLibraryMeta(
+  row: Pick<SetupLibraryRow, "role" | "itemCount" | "path">,
+): string {
   const parts: string[] = [];
   if (typeof row.itemCount === "number" && row.itemCount >= 0) {
     const formatted = row.itemCount.toLocaleString("en-US");
@@ -225,7 +254,14 @@ export function setupReminderSummary(skipped: readonly FirstRunSetupStep[] = [])
   const labels: string[] = [];
   if (skipped.includes("libraries")) labels.push("choose libraries");
   if (skipped.includes("invite")) labels.push("invite your household");
-  if (labels.length === 0) return "Finish setting up your household when you're ready.";
+  if (labels.length === 0) return "Finish setting up on Admin Home whenever you're ready.";
   if (labels.length === 1) return `Finish setting up: ${labels[0]} whenever you're ready.`;
   return `Finish setting up: ${labels.join(" or ")} whenever you're ready.`;
+}
+
+export function curatorFirstLine(name: string, greeting?: string): string {
+  const who = name.trim() || "your curator";
+  const template = String(greeting || "").trim();
+  if (template) return template.replaceAll("{curator_name}", who);
+  return `Hi — I'm ${who}. What should we dig into today?`;
 }

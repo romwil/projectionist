@@ -18,6 +18,7 @@ import {
   playingSentence,
   type HealthSummary,
 } from "../../lib/healthSummary";
+import FinishSetupCard from "./FinishSetupCard";
 import "../../components/OwnerOpsOverview.css";
 
 /**
@@ -53,7 +54,11 @@ function hoursLabel(value: number | undefined) {
   return hours >= 10 ? String(Math.round(hours)) : hours.toFixed(1);
 }
 
-export default function OverviewSection({ libraryStats, settings, appVersion }: OverviewSectionProps) {
+export default function OverviewSection({
+  libraryStats,
+  settings,
+  appVersion,
+}: OverviewSectionProps) {
   const liveOn = Boolean(settings?.features?.live_channels_enabled);
   const [healthSummary, setHealthSummary] = useState<HealthSummary | null>(null);
   const [liveChannelsStatus, setLiveChannelsStatus] = useState<any | null>(null);
@@ -80,7 +85,8 @@ export default function OverviewSection({ libraryStats, settings, appVersion }: 
         if (!cancelled) setHealthSummary(null);
       });
     loadOps().catch((err) => {
-      if (!cancelled) setError((err as { message?: string })?.message || "Couldn't load Needs you.");
+      if (!cancelled)
+        setError((err as { message?: string })?.message || "Couldn't load Needs you.");
     });
     return () => {
       cancelled = true;
@@ -109,7 +115,9 @@ export default function OverviewSection({ libraryStats, settings, appVersion }: 
   const showCount = Number(libraryStats?.shows) || 0;
   const totalTitles = movieCount + showCount;
   const playingTotal = healthSummary?.playing?.total ?? 0;
-  const playingSub = healthSummary?.playing ? playingSentence(healthSummary.playing) : "Checking streams";
+  const playingSub = healthSummary?.playing
+    ? playingSentence(healthSummary.playing)
+    : "Checking streams";
   const channelCount = Number(liveChannelsStatus?.channel_count) || 0;
   const most = watch?.most_watched;
   const daily = Array.isArray(watch?.daily_hours) ? watch.daily_hours : [];
@@ -147,15 +155,18 @@ export default function OverviewSection({ libraryStats, settings, appVersion }: 
     }
   }
 
-  const serverTone = healthSummary?.server?.status === "attention" ? "warn" : healthSummary ? "ok" : "mut";
+  const serverTone =
+    healthSummary?.server?.status === "attention" ? "warn" : healthSummary ? "ok" : "mut";
   const arrivals = healthSummary?.arrivals;
-  const arrivalsTone = arrivals?.status === "healthy" ? "ok" : arrivals?.status === "warn" ? "warn" : "mut";
+  const arrivalsTone =
+    arrivals?.status === "healthy" ? "ok" : arrivals?.status === "warn" ? "warn" : "mut";
   const backup = healthSummary?.backup;
   const liveLabel = liveOn ? (channelCount ? `${channelCount} on air` : "On") : "Off";
 
   return (
     <div data-testid="admin-overview-page">
       {modal}
+      <FinishSetupCard />
       <section className="olp-hc" aria-label="Household summary" data-testid="admin-overview-stats">
         <Link to="/admin/system/health" className="olp-stat" data-testid="overview-stat-playing">
           <span className="olp-stat-label">Playing now</span>
@@ -174,7 +185,10 @@ export default function OverviewSection({ libraryStats, settings, appVersion }: 
           {daily.length ? (
             <span className="home-hours-bars" data-testid="home-hours-14d" aria-hidden="true">
               {daily.map((hours, index) => (
-                <i key={index} style={{ height: `${Math.max(8, ((Number(hours) || 0) / dailyMax) * 100)}%` }} />
+                <i
+                  key={index}
+                  style={{ height: `${Math.max(8, ((Number(hours) || 0) / dailyMax) * 100)}%` }}
+                />
               ))}
             </span>
           ) : null}
@@ -182,7 +196,9 @@ export default function OverviewSection({ libraryStats, settings, appVersion }: 
 
         <Link to="/admin/library/plex" className="olp-stat" data-testid="overview-stat-library">
           <span className="olp-stat-label">Library</span>
-          <span className="olp-stat-value">{totalTitles > 0 ? totalTitles.toLocaleString() : "—"}</span>
+          <span className="olp-stat-value">
+            {totalTitles > 0 ? totalTitles.toLocaleString() : "—"}
+          </span>
           <span className="olp-stat-sub">
             {totalTitles > 0
               ? `${movieCount.toLocaleString()} movies · ${showCount.toLocaleString()} shows`
@@ -194,7 +210,11 @@ export default function OverviewSection({ libraryStats, settings, appVersion }: 
           <span className="olp-stat-label">Live</span>
           <span className="olp-stat-value">{liveOn ? channelCount : "Off"}</span>
           <span className="olp-stat-sub">
-            {liveOn ? (channelCount === 1 ? "1 channel · on air" : `${channelCount} channels · on air`) : "Turn on in Live"}
+            {liveOn
+              ? channelCount === 1
+                ? "1 channel · on air"
+                : `${channelCount} channels · on air`
+              : "Turn on in Live"}
           </span>
         </Link>
       </section>
@@ -263,37 +283,73 @@ export default function OverviewSection({ libraryStats, settings, appVersion }: 
         )}
       </section>
 
-      <section className="home-health-strip" data-testid="home-health-strip" aria-label="Household health">
-        <Link to="/admin/system/health" className="home-health-pill" data-testid="home-health-server">
+      <section
+        className="home-health-strip"
+        data-testid="home-health-strip"
+        aria-label="Household health"
+      >
+        <Link
+          to="/admin/system/health"
+          className="home-health-pill"
+          data-testid="home-health-server"
+        >
           <span>Server</span>
           <StatusPill tone={serverTone}>
-            {healthSummary?.server?.status === "attention" ? "Needs a look" : healthSummary ? "Healthy" : "Checking"}
+            {healthSummary?.server?.status === "attention"
+              ? "Needs a look"
+              : healthSummary
+                ? "Healthy"
+                : "Checking"}
           </StatusPill>
           <span className="home-health-detail">
             {healthSummary?.server?.version || appVersion || "—"}
-            {healthSummary?.server?.uptime_s != null ? ` · ${formatUptime(healthSummary.server.uptime_s)}` : ""}
+            {healthSummary?.server?.uptime_s != null
+              ? ` · ${formatUptime(healthSummary.server.uptime_s)}`
+              : ""}
           </span>
         </Link>
-        <Link to="/admin/system/health" className="home-health-pill" data-testid="home-health-playback">
+        <Link
+          to="/admin/system/health"
+          className="home-health-pill"
+          data-testid="home-health-playback"
+        >
           <span>Playback</span>
-          <StatusPill tone={playingTotal ? "ok" : "mut"}>{playingTotal ? `${playingTotal} playing` : "Idle"}</StatusPill>
+          <StatusPill tone={playingTotal ? "ok" : "mut"}>
+            {playingTotal ? `${playingTotal} playing` : "Idle"}
+          </StatusPill>
           <span className="home-health-detail">{playingSub}</span>
         </Link>
         <Link to="/admin/live/channels" className="home-health-pill" data-testid="home-health-live">
           <span>Live</span>
           <StatusPill tone={liveOn ? "ok" : "mut"}>{liveLabel}</StatusPill>
           <span className="home-health-detail">
-            {healthSummary?.antenna ? antennaHealthLine(healthSummary.antenna) || liveLabel : liveLabel}
+            {healthSummary?.antenna
+              ? antennaHealthLine(healthSummary.antenna) || liveLabel
+              : liveLabel}
           </span>
         </Link>
-        <Link to="/admin/library/arrivals" className="home-health-pill" data-testid="home-health-arrivals">
+        <Link
+          to="/admin/library/arrivals"
+          className="home-health-pill"
+          data-testid="home-health-arrivals"
+        >
           <span>Arrivals</span>
           <StatusPill tone={arrivalsTone}>
-            {arrivals?.status === "healthy" ? "Healthy" : arrivals?.status === "warn" ? "Quiet" : "Not set up"}
+            {arrivals?.status === "healthy"
+              ? "Healthy"
+              : arrivals?.status === "warn"
+                ? "Quiet"
+                : "Not set up"}
           </StatusPill>
-          <span className="home-health-detail">{arrivalsHealthLine(arrivals).replace(/^Arrivals:\s*/i, "")}</span>
+          <span className="home-health-detail">
+            {arrivalsHealthLine(arrivals).replace(/^Arrivals:\s*/i, "")}
+          </span>
         </Link>
-        <Link to="/admin/system/health#health-backups" className="home-health-pill" data-testid="home-health-backups">
+        <Link
+          to="/admin/system/health#health-backups"
+          className="home-health-pill"
+          data-testid="home-health-backups"
+        >
           <span>Backups</span>
           <StatusPill tone={backup ? "ok" : "warn"}>{backup ? "Last copy" : "None yet"}</StatusPill>
           <span className="home-health-detail">

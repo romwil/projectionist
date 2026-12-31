@@ -193,9 +193,10 @@ def lock_page_html(*, configured: bool, error: str = "") -> str:
     )
     if configured:
         body = f"""
-        <p>Enter the owner passcode from <code>PROJECTIONIST_OWNER_PASSWORD</code>
-        to start setup. Setup creates the owner account. Plex is optional.
-        A Plex, SSO, or local sign-in cannot become the owner by arriving first.</p>
+        <p>Enter the setup passcode from the container log
+        (<code>PROJECTIONIST_OWNER_PASSWORD</code>).
+        It proves you're the one who installed it. Setup creates the owner account.
+        Plex is optional. A Plex, SSO, or local sign-in cannot become the owner by arriving first.</p>
         {error_html}
         <form method="post" action="/api/setup/unlock" data-testid="setup-lock-form">
           <label>Owner passcode
@@ -227,11 +228,24 @@ def lock_page_html(*, configured: bool, error: str = "") -> str:
     button {{ font-size: 1rem; padding: 0.6rem 1rem; }}
     .setup-lock-error {{ color: #ffb4a8; }}
     code {{ font-size: 0.95em; }}
+    .setup-flow-bar {{ display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 6px; list-style: none; margin: 0 0 1.2rem; padding: 0; }}
+    .setup-flow-seg {{ height: 6px; border-radius: 3px; background: #3a342c; }}
+    .setup-flow-seg.is-current {{ background: #d4a017; }}
+    .setup-flow-label {{ position: absolute; width: 1px; height: 1px; overflow: hidden; }}
   </style>
 </head>
 <body>
   <main data-testid="setup-lock">
-    <h1>Set up this server</h1>
+    <ol class="setup-flow-bar" data-testid="setup-flow-bar" aria-label="Setup progress">
+      <li class="setup-flow-seg is-current" aria-current="step"><span class="setup-flow-label">Unlock</span></li>
+      <li class="setup-flow-seg"><span class="setup-flow-label">You</span></li>
+      <li class="setup-flow-seg"><span class="setup-flow-label">Plex server</span></li>
+      <li class="setup-flow-seg"><span class="setup-flow-label">Libraries</span></li>
+      <li class="setup-flow-seg"><span class="setup-flow-label">Your curator</span></li>
+      <li class="setup-flow-seg"><span class="setup-flow-label">Household</span></li>
+    </ol>
+    <h1>Unlock</h1>
     {body}
   </main>
 </body>

@@ -92,7 +92,7 @@ Legacy `/config` redirects to `/admin` (`/admin/home`).
 
 | Route | Purpose |
 |-------|---------|
-| `/setup` | First-time bootstrap wizard (`1 Environment → 2 Connections → 3 Owner`) and signed-in first-run owner setup (`Connect Plex → Choose libraries → Invite people → Done`) |
+| `/setup` | First-time bootstrap wizard (`1 Environment → 2 Connections → 3 Owner`) and signed-in first-run owner setup (`Unlock → You → Plex server → Libraries → Your curator → Household → Lights down`) |
 | `/login`, `/sign-in/code`, `/link`, `/join`, `/invite/:token` | Sign-in, device code pairing, and one-time household invite join doors |
 | `/help`, `/privacy`, `/about` | In-app Help ([HELP.md](HELP.md)), Privacy ([PRIVACY.md](PRIVACY.md)), and About ([ABOUT.md](ABOUT.md)) |
 
