@@ -4,6 +4,7 @@
 
 ### Highlights
 
+- **Year in review speaks in the curator’s voice**: IBM Plex Serif italic, with the share image using the same face.
 - **Letters & alerts have their own pages**: Email & push, Owner alerts, Letters with previews, and Year in review. The house letter has real on, email, and preview controls. Security notices say what happens today.
 - **Live & Lobby settings have their own pages**: channels, antenna, filler and station IDs, Weather Channel, lobby screen, and holidays. Weather lives in one place, and Live pre-rolls sit with filler.
 - **Library settings have their own pages**: Plex libraries and sync, arrivals, fix-ups, requests, collections and knowledge, and clean-up. Sync schedule moved off Advanced; purge candidates moved off Health.
@@ -13,6 +14,10 @@
 - **Admin is seven areas**, each with its own pages: Home, Watching, Library, Live & Lobby, People, Letters & alerts, and System. Old Admin addresses still open.
 - **Play and Live each have their own pre-roll switch**, with a folder status the owner can see.
 - **Every film start from the beginning asks for a pre-roll**, and every outcome is logged per device.
+
+### Changed
+
+- **Year in review:** curator lines and recommendation reasons use IBM Plex Serif italic. The share image draws the quote in that face after the font loads. Phone quotes wrap to five lines. Emphasis in the big headline stays upright, because the display face has no italic.
 
 ### Added
 
