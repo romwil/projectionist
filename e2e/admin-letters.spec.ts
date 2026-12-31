@@ -59,7 +59,7 @@ test.describe("Admin Letters & alerts", () => {
 
     await page.goto("/admin/letters/owner-alerts");
     const people = page.getByTestId("owner-alert-people-toggle");
-    await expect(people.locator("input")).toBeVisible();
+    await expect(people).toBeVisible();
     const peopleOn = await people.locator("input").isChecked();
     await people.locator(".settings-switch").click();
     await expect(people.locator("input")).toBeChecked({ checked: !peopleOn });
