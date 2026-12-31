@@ -359,11 +359,11 @@
     "location_source": "household",
     "longitude": -87.63,
     "music": {
-      "note": "No music folder is set \u2014 the forecast plays with no soundtrack. The owner can choose one under Admin \u2192 Live Channels \u2192 Setup.",
+      "note": "No music folder is set \u2014 the forecast plays with no soundtrack. The owner can choose one under Admin \u2192 Live & Lobby \u2192 Weather Channel.",
       "tracks": []
     },
     "muzak": null,
-    "muzak_note": "No music folder is set \u2014 the forecast plays with no soundtrack. The owner can choose one under Admin \u2192 Live Channels \u2192 Setup.",
+    "muzak_note": "No music folder is set \u2014 the forecast plays with no soundtrack. The owner can choose one under Admin \u2192 Live & Lobby \u2192 Weather Channel.",
     "narration": {
       "enabled": false,
       "ready": false
