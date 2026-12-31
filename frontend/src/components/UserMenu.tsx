@@ -63,7 +63,7 @@ export default function UserMenu() {
             </Link>
           ) : null}
           <Link to="/settings" className="user-menu-link" onClick={() => setOpen(false)}>
-            Settings
+            You
           </Link>
           <InstallProjectionist className="user-menu-link" />
           <Link to="/help" className="user-menu-link" data-testid="user-menu-help" onClick={() => setOpen(false)}>

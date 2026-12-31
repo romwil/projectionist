@@ -394,6 +394,33 @@ export function loadSubtitleStyle(
   }
 }
 
+const ACCOUNT_SIZE: Record<string, SubtitleSize> = { small: "s", medium: "m", large: "l" };
+const PLAYER_SIZE: Record<SubtitleSize, "small" | "medium" | "large"> = {
+  s: "small",
+  m: "medium",
+  l: "large",
+};
+
+/** Map account playback subtitle fields onto the player's style. */
+export function subtitleStyleFromPlayback(playback: unknown): SubtitleStyle {
+  const value = (playback && typeof playback === "object" ? playback : {}) as Record<string, unknown>;
+  return normalizeSubtitleStyle({
+    size: ACCOUNT_SIZE[String(value.subtitle_size || "")] || "m",
+    position: value.subtitle_position,
+    color: value.subtitle_color,
+    background: value.subtitle_background,
+  });
+}
+
+export function playbackPatchFromSubtitleStyle(style: SubtitleStyle) {
+  return {
+    subtitle_size: PLAYER_SIZE[style.size],
+    subtitle_position: style.position,
+    subtitle_color: style.color,
+    subtitle_background: style.background,
+  };
+}
+
 export function persistSubtitleStyle(
   profileId: unknown,
   style: Partial<SubtitleStyle>,

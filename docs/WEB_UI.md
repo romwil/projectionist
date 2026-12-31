@@ -71,10 +71,7 @@ Organized into four groups:
 
 | Group | Pages |
 |-------|-------|
-| **You** | **Profile** (`/settings/profile`, includes badges/achievements; legacy `/my-journey` redirects to `#badges`), **Playback** (`/settings/playback`), **Notifications** (`/settings/notifications`), **Your curator** (`/settings/curator`), **Taste** (`/settings/taste`) |
-| **Lists** | **Watchlist** (`/settings/watchlist`, Plex Discover sync), **Lists** (`/settings/lists`) |
-| **Devices** | **Apple TV** (`/settings/apple-tv`), **Rooms** (`/settings/rooms`), **Room approvals** (`/settings/room-approvals`), **Voice** (`/settings/voice`) |
-| **Privacy** | **Privacy & data** (`/settings/privacy` — export JSON/Markdown, delete individual memory notes, erase account data, view owner-access log) |
+| **You** | **Profile** (`/settings/profile`), **Watching** (`/settings/watching`), **Your curator** (`/settings/curator`), **Letters & alerts** (`/settings/letters`), **Sign-in & devices** (`/settings/devices`), **Privacy & data** (`/settings/privacy`). Old `/settings/playback`, `/settings/notifications`, `/settings/taste`, `/settings/voice`, `/settings/apple-tv`, and `/settings/rooms` redirect. Watchlist and Lists settings live on Library. Room approvals live on the bell. |
 
 ### Admin (`/admin/*`, owners only)
 

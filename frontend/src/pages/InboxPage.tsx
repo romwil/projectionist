@@ -12,6 +12,7 @@ import {
 } from "../api/client";
 import ChamberEmpty from "../components/ChamberEmpty";
 import InboxNote from "../components/InboxNote";
+import RoomApprovalsPage from "./settings/RoomApprovalsPage";
 import { useAuthGate } from "../components/UserMenu";
 import AppShell from "../layouts/AppShell";
 import { ROUTES } from "../lib/backNav.js";
@@ -37,7 +38,7 @@ import { guestDeepLinkBlocked } from "../lib/memberShell.js";
  * not before it and not as a full unread scan.
  */
 export default function InboxPage() {
-  const { authReady, role, multiUserEnabled } = useAuthGate();
+  const { authReady, role, multiUserEnabled, isOwner } = useAuthGate();
   const [query, setQuery] = useState<any>({ status: "all", sort: "newest", kind: "", page: 0 });
   const [state, setState] = useState<any>({
     loading: true,
@@ -246,6 +247,7 @@ export default function InboxPage() {
       blockUntilAuth={false}
     >
       <main className="explore-main inbox-main">
+        {isOwner ? <RoomApprovalsPage /> : null}
         {showListFilters ? (
           <header className="inbox-toolbar">
             <h2>Inbox</h2>

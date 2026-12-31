@@ -132,7 +132,7 @@
 
 .pj-empty-clear {
   margin: 0;
-  color: var(--ok, var(--accent));
+  color: var(--success);
   font-weight: 700;
 }
 

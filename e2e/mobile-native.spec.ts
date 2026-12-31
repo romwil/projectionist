@@ -399,7 +399,7 @@ test.describe("Native mobile — member living-room", () => {
   });
 
   test("member notifications inputs stay 16px with 44px controls", async ({ page }) => {
-    await page.goto("/settings/notifications");
+    await page.goto("/settings/letters");
     await expect(page.getByTestId("settings-notifications")).toBeVisible();
     const email = page.getByTestId("notifications-email-input");
     await expect(email).toBeVisible();

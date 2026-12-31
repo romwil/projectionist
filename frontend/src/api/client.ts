@@ -4065,6 +4065,22 @@ export async function decideSessionApproval(approvalId: string, decision: "appro
 }
 
 export { getExploreTag } from "./exploreTags";
+export async function getMyTitlePrefs(ratingKey: string) {
+  return api<{ audio_track?: string | null; subtitle_delay_s?: number | null }>(
+    `/me/title-prefs/${encodeURIComponent(ratingKey)}`,
+  );
+}
+
+export async function putMyTitlePrefs(
+  ratingKey: string,
+  payload: { audio_track?: string | null; subtitle_delay_s?: number | null },
+) {
+  return api(`/me/title-prefs/${encodeURIComponent(ratingKey)}`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
 export type {
   ExploreTagCounts,
   ExploreTagItem,

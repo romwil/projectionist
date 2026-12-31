@@ -32,7 +32,7 @@ export const ROUTES = {
   library: "/library",
   tour: "/login",
   /** Sync/token settings only — browse pins on /watchlist. */
-  watchlistSettings: "/settings/watchlist",
+  watchlistSettings: "/library?tab=watchlist",
   settings: "/settings",
   admin: "/admin",
   adminTasks: "/admin/tasks",

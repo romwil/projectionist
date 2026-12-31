@@ -16,7 +16,7 @@ const QUIZ_OPTIONS = [
   "musical",
 ];
 
-export default function TasteSettingsPage() {
+export default function TasteSettingsPage({ embedded = false }: { embedded?: boolean }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [clusters, setClusters] = useState<any[]>([]);
@@ -118,7 +118,7 @@ export default function TasteSettingsPage() {
   if (loading) {
     return (
       <div className="settings-stack" data-testid="settings-taste">
-        <SettingsPageHeader title="Taste">Taste</SettingsPageHeader>
+        {embedded ? null : <SettingsPageHeader title="Taste">Taste</SettingsPageHeader>}
         <Skeleton kind="line" count={4} testId="taste-loading" label="Loading taste" />
       </div>
     );
@@ -126,10 +126,12 @@ export default function TasteSettingsPage() {
 
   return (
     <div className="settings-stack" data-testid="settings-taste">
-      <SettingsPageHeader title="Taste">
-        Tune what Projectionist leans toward. Lock is opt-in — weekly refresh
-        will drift unlocked clusters.
-      </SettingsPageHeader>
+      {embedded ? null : (
+        <SettingsPageHeader title="Taste">
+          Tune what Projectionist leans toward. Lock is opt-in — weekly refresh
+          will drift unlocked clusters.
+        </SettingsPageHeader>
+      )}
 
       {error ? <PartError cause={error} onRetry={() => reload()} testId="taste-load-failed" /> : null}
       {status?.type === "error" ? <ActionError message={status.message} testId="taste-status" /> : null}

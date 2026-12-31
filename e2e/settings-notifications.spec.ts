@@ -118,7 +118,7 @@ async function setupMemberSession(
   return { puts, patches };
 }
 
-test.describe("Settings → Notifications", () => {
+test.describe("You → Letters & alerts", () => {
   test.beforeEach(async ({ page }) => {
     resetMockCertifications();
     await mockCuratorApis(page);
@@ -129,10 +129,10 @@ test.describe("Settings → Notifications", () => {
     page,
   }) => {
     const { puts } = await setupMemberSession(page);
-    await page.goto("/settings/notifications");
+    await page.goto("/settings/letters");
 
     await expect(page.getByTestId("settings-notifications-header")).toContainText(
-      "Where each kind of update reaches you. The bell always keeps a copy.",
+      "Where each kind of update reaches you. The bell always keeps a copy. Locked rows stay on because those notices keep the household safe.",
     );
     await expect(page.getByRole("button", { name: /save preferences/i })).toHaveCount(0);
 
@@ -166,7 +166,7 @@ test.describe("Settings → Notifications", () => {
 
   test("Year in Review says it is in the Inbox already and the switch is for email", async ({ page }) => {
     const { patches } = await setupMemberSession(page);
-    await page.goto("/settings/notifications");
+    await page.goto("/settings/letters");
 
     const row = page.getByTestId("notifications-yir-row");
     await expect(row).toContainText("is in your Inbox each January. Turn this on to get it by email too.");
@@ -185,7 +185,7 @@ test.describe("Settings → Notifications", () => {
         detail: "No push destinations configured yet.",
       },
     });
-    await page.goto("/settings/notifications");
+    await page.goto("/settings/letters");
 
     await page.getByTestId("notifications-letter-preview").click();
     await expect(page.getByTestId("notifications-letter-preview-panel")).toBeVisible();
@@ -206,7 +206,7 @@ test.describe("Settings → Notifications", () => {
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await setupMemberSession(page);
-    await page.goto("/settings/notifications");
+    await page.goto("/settings/letters");
 
     await expect(page.getByTestId("notifications-matrix")).toBeVisible();
 
@@ -240,7 +240,7 @@ test.describe("Settings → Notifications", () => {
         window.localStorage.setItem("projectionist:ui-theme", chosenTheme);
       }, theme);
 
-      await page.goto("/settings/notifications");
+      await page.goto("/settings/letters");
       await page.evaluate((chosenTheme) => {
         document.documentElement.setAttribute("data-theme", chosenTheme);
       }, theme);

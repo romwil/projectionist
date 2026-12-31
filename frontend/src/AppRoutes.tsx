@@ -24,15 +24,9 @@ const SettingsLayout = lazyPage(() => import("./layouts/SettingsLayout"));
 const ProfilePage = lazyPage(() => import("./pages/settings/ProfilePage"));
 const PlaybackSettingsPage = lazyPage(() => import("./pages/settings/PlaybackSettingsPage"));
 const CuratorSettingsPage = lazyPage(() => import("./pages/settings/CuratorSettingsPage"));
-const VoicePage = lazyPage(() => import("./pages/settings/VoicePage"));
-const WatchlistSettingsPage = lazyPage(() => import("./pages/settings/WatchlistSettingsPage"));
-const ListsSettingsPage = lazyPage(() => import("./pages/settings/ListsSettingsPage"));
-const TasteSettingsPage = lazyPage(() => import("./pages/settings/TasteSettingsPage"));
 const NotificationsSettingsPage = lazyPage(() => import("./pages/settings/NotificationsSettingsPage"));
 const MyDataPage = lazyPage(() => import("./pages/settings/MyDataPage"));
-const AppleTvPage = lazyPage(() => import("./pages/settings/AppleTvPage"));
-const RoomApprovalsPage = lazyPage(() => import("./pages/settings/RoomApprovalsPage"));
-const RoomsPage = lazyPage(() => import("./pages/settings/RoomsPage"));
+const YouDevicesPage = lazyPage(() => import("./pages/settings/YouDevicesPage"));
 const RemotePhonePage = lazyPage(() => import("./pages/RemotePhonePage"));
 const SessionRemotePage = lazyPage(() => import("./pages/SessionRemotePage"));
 const LivePage = lazyPage(() => import("./pages/LivePage"));
@@ -183,18 +177,21 @@ export default function AppRoutes() {
       <Route path="/settings" element={<SettingsLayout />}>
         <Route index element={<Navigate to="profile" replace />} />
         <Route path="profile" element={<ProfilePage />} />
-        <Route path="playback" element={<PlaybackSettingsPage />} />
+        <Route path="watching" element={<PlaybackSettingsPage />} />
+        <Route path="playback" element={<Navigate to="/settings/watching" replace />} />
         <Route path="profile/playback" element={<Navigate to="/admin/watching/how-it-plays" replace />} />
-        <Route path="voice" element={<VoicePage />} />
-        <Route path="taste" element={<TasteSettingsPage />} />
+        <Route path="voice" element={<Navigate to="/settings/curator" replace />} />
+        <Route path="taste" element={<Navigate to="/settings/curator" replace />} />
         <Route path="curator" element={<CuratorSettingsPage />} />
-        <Route path="notifications" element={<NotificationsSettingsPage />} />
-        <Route path="watchlist" element={<WatchlistSettingsPage />} />
-        <Route path="lists" element={<ListsSettingsPage />} />
+        <Route path="letters" element={<NotificationsSettingsPage />} />
+        <Route path="notifications" element={<Navigate to="/settings/letters" replace />} />
+        <Route path="watchlist" element={<Navigate to="/library?tab=watchlist" replace />} />
+        <Route path="lists" element={<Navigate to="/library?tab=shelves" replace />} />
         <Route path="privacy" element={<MyDataPage />} />
-        <Route path="apple-tv" element={<AppleTvPage />} />
-        <Route path="rooms" element={<RoomsPage />} />
-        <Route path="room-approvals" element={<RoomApprovalsPage />} />
+        <Route path="devices" element={<YouDevicesPage />} />
+        <Route path="apple-tv" element={<Navigate to="/settings/devices" replace />} />
+        <Route path="rooms" element={<Navigate to="/settings/devices" replace />} />
+        <Route path="room-approvals" element={<Navigate to="/inbox" replace />} />
       </Route>
       <Route path="/title/:mediaType/:itemId" element={<TitleDetailPage />} />
       <Route path="/person/:tmdbPersonId" element={<PersonPage />} />

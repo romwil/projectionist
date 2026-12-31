@@ -87,7 +87,7 @@ async function signInWithPlayback(
   return { patches, getPlayback: () => playback };
 }
 
-test.describe("Settings → Playback", () => {
+test.describe("You → Watching", () => {
   test.beforeEach(async ({ page }) => {
     resetMockCertifications();
     await mockCuratorApis(page);
@@ -98,11 +98,11 @@ test.describe("Settings → Playback", () => {
     page,
   }) => {
     const { patches } = await signInWithPlayback(page);
-    await page.goto("/settings/playback");
+    await page.goto("/settings/watching");
 
     await expect(page.getByTestId("settings-playback")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Playback", level: 1 })).toBeVisible();
-    await expect(page.getByTestId("settings-nav-playback")).toHaveClass(/settings-rail-link-active/);
+    await expect(page.getByRole("heading", { name: "Watching", level: 1 })).toBeVisible();
+    await expect(page.getByTestId("settings-nav-watching")).toHaveClass(/settings-rail-link-active/);
     await expect(page.getByTestId("settings-playback-owner-link")).toHaveCount(0);
 
     // Adult defaults.
@@ -123,8 +123,8 @@ test.describe("Settings → Playback", () => {
 
     // Change subtitle language, position, size, audio language, autoplay, countdown, still watching, quality.
     await page.getByTestId("playback-subtitle-language").selectOption("es");
-    await page.getByText("Top", { exact: true }).click();
-    await page.getByText("Large", { exact: true }).click();
+    await page.getByTestId("playback-subtitle-position-top").click();
+    await page.getByTestId("playback-subtitle-size-large").click();
     await page.getByTestId("playback-audio-language").selectOption("ja");
     await page.getByTestId("playback-autoplay-next").click();
     await page.getByText("15 s", { exact: true }).click();
@@ -154,7 +154,7 @@ test.describe("Settings → Playback", () => {
     page,
   }) => {
     await signInWithPlayback(page, { isYouth: true });
-    await page.goto("/settings/playback");
+    await page.goto("/settings/watching");
 
     await expect(page.getByTestId("playback-autoplay-next")).not.toBeChecked();
     await expect(page.getByTestId("playback-autoplay-next-row")).toContainText(
@@ -163,14 +163,14 @@ test.describe("Settings → Playback", () => {
 
     // Owner sees shortcut to Admin -> Playback.
     await signInWithPlayback(page, { role: "owner" });
-    await page.goto("/settings/playback");
+    await page.goto("/settings/watching");
     await expect(page.getByTestId("settings-playback-owner-link")).toBeVisible();
   });
 
   test("renders cleanly at 390px phone viewport without horizontal overflow", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await signInWithPlayback(page);
-    await page.goto("/settings/playback");
+    await page.goto("/settings/watching");
 
     await expect(page.getByTestId("settings-playback")).toBeVisible();
     await expect(page.getByTestId("playback-default-quality")).toBeVisible();
@@ -188,7 +188,7 @@ test.describe("Settings → Playback", () => {
     test(`passes axe-core accessibility audit in ${theme.pref}`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       await signInWithPlayback(page, { theme: theme.pref });
-      await page.goto("/settings/playback");
+      await page.goto("/settings/watching");
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme.attr);
       await expect(page.getByTestId("settings-playback-watching-card")).toBeVisible();
 

@@ -218,8 +218,8 @@ test.describe("Household playback", () => {
     await expect(page.getByTestId("play-through-household-note")).toBeVisible();
     await page.setViewportSize({ width: 1280, height: 800 });
 
-    await page.goto("/settings/profile");
-    await expect(page.getByTestId("settings-profile")).toBeVisible();
+    await page.goto("/settings/watching");
+    await expect(page.getByTestId("settings-playback")).toBeVisible();
     await expect(page.getByTestId("pause-when-backgrounded")).toBeVisible();
     await expect(page.getByTestId("font-size-fieldset")).toBeVisible();
     await expect(page.getByTestId("default-page-fieldset")).toBeVisible();
@@ -308,8 +308,8 @@ test.describe("Household playback", () => {
       default_page: "explore",
     });
 
-    await page.goto("/settings/profile");
-    await expect(page.getByTestId("settings-profile")).toBeVisible();
+    await page.goto("/settings/watching");
+    await expect(page.getByTestId("settings-playback")).toBeVisible();
     await expect(page.getByTestId("pause-when-backgrounded")).toBeVisible();
     await expect(page.getByTestId("font-size-fieldset")).toBeVisible();
     await expect(page.getByTestId("default-page-fieldset")).toBeVisible();

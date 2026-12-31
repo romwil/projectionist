@@ -9,6 +9,9 @@ import SettingsPanel from "../../components/settings/SettingsPanel";
 import { PartError, Skeleton } from "../../components/states";
 import { curatorToneModifier } from "../../lib/curatorSettings";
 import { toast } from "../../lib/toast";
+import TasteSettingsPage from "./TasteSettingsPage";
+import VoicePage from "./VoicePage";
+import CuratorMemoryPanel from "./CuratorMemoryPanel";
 
 export default function CuratorSettingsPage() {
   const { openCuratorPanel } = useCuratorPanel();
@@ -153,13 +156,9 @@ export default function CuratorSettingsPage() {
                   </span>
                   Ask {currentCurator.name}
                 </button>
-                <Link
-                  to="/settings/taste"
-                  className="ghost"
-                  data-testid="curator-taste-link"
-                >
-                  Taste settings
-                </Link>
+                <a href="#taste" className="ghost" data-testid="curator-taste-link">
+                  Taste
+                </a>
                 {isOwner ? (
                   <Link
                     to="/admin/persona"
@@ -249,6 +248,21 @@ export default function CuratorSettingsPage() {
               })}
             </div>
           </SettingsPanel>
+
+          <section id="taste" className="you-curator-extra" data-testid="settings-curator-taste">
+            <h2 className="pb-section-heading">Taste</h2>
+            <TasteSettingsPage embedded />
+          </section>
+
+          <section className="you-curator-extra" data-testid="settings-curator-memory">
+            <h2 className="pb-section-heading">What it remembers</h2>
+            <CuratorMemoryPanel />
+          </section>
+
+          <section className="you-curator-extra" data-testid="settings-curator-voice">
+            <h2 className="pb-section-heading">Voice on this device</h2>
+            <VoicePage embedded />
+          </section>
         </>
       )}
     </div>
