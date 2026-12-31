@@ -43,10 +43,13 @@ def _map_entries() -> dict[str, str]:
     text = MAP_PATH.read_text(encoding="utf-8")
     entries: dict[str, str] = {}
     for match in re.finditer(
-        r'"([^"]+)": \{ kind: "(page|internal)"(?:, area: "([^"]+)", sub: "([^"]+)")?',
+        r'(?:"([^"]+)"|([A-Za-z_][\w.]*))\s*:\s*\{\s*'
+        r'kind:\s*"(page|internal)"'
+        r'(?:[^}]*?area:\s*"([^"]+)"[^}]*?sub:\s*"([^"]+)")?',
         text,
     ):
-        key, kind, area, sub = match.groups()
+        quoted, bare, kind, area, sub = match.groups()
+        key = quoted or bare
         entries[key] = f"{kind}:{area or ''}:{sub or ''}"
     return entries
 
