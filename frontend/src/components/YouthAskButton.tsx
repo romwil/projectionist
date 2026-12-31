@@ -8,6 +8,14 @@ export function youthOwnerName(): string {
   return name || "the owner";
 }
 
+export function YouthLockMark() {
+  return (
+    <span className="ya-lock-mark" aria-hidden="true">
+      Locked
+    </span>
+  );
+}
+
 type YouthAskButtonProps = {
   ratingKey?: string | number | null;
   ownerName?: string;

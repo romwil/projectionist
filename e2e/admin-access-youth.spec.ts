@@ -146,6 +146,10 @@ test.describe("Admin Access and Youth board layouts", () => {
     await expect(page.getByTestId("youth-review-page")).toBeVisible();
     await expect(page.getByTestId("youth-account-row-youth-1")).toContainText("Kit");
     await expect(page.getByTestId("youth-account-row-youth-1")).toContainText("Pip");
+    await expect(page.getByTestId("youth-above-limit")).toHaveValue("hidden");
+    await expect(page.getByTestId("youth-exception-hours")).toHaveValue("24");
+    await expect(page.getByTestId("youth-asks-card")).toContainText("No Youth asks waiting.");
+    await expect(page.getByTestId("youth-grants-card")).toContainText("No live exceptions.");
 
     const memoryToggle = page.getByTestId("youth-memory-toggle");
     const weatherToggle = page.getByTestId("youth-weather-headlines-toggle");

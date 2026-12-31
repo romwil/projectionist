@@ -23,7 +23,7 @@ import {
 } from "../../lib/watchCurator";
 import CuratorThinking from "../CuratorThinking";
 import MessageText, { type ConfirmTitleLinkTarget } from "../MessageText";
-import YouthAskButton, { youthOwnerName } from "../YouthAskButton";
+import YouthAskButton, { YouthLockMark, youthOwnerName } from "../YouthAskButton";
 
 export type WatchCuratorPanelProps = {
   context: CuratorPanelContext | null;
@@ -312,6 +312,7 @@ export default function WatchCuratorPanel({
                       <div className="pl-curator-card-info">
                         <div className="pl-curator-card-title">{cardTitleLabel}</div>
                         <p className="ya-lock-line">
+                          <YouthLockMark />
                           {item.above_limit_label || "above your limit"}
                         </p>
                         <YouthAskButton ratingKey={item.rating_key} ownerName={youthOwnerName()} />

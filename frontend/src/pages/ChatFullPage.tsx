@@ -21,7 +21,7 @@ import { executeSlashCommand, parseSlashCommand } from "../lib/slashCommands.js"
 import { getMyCuratorContext, type MyCuratorContext } from "../api/curatorPrefs";
 import Poster from "../components/Poster";
 import TitleDetailLink from "../components/TitleDetailLink";
-import YouthAskButton, { youthOwnerName } from "../components/YouthAskButton";
+import YouthAskButton, { YouthLockMark, youthOwnerName } from "../components/YouthAskButton";
 import { titleDetailPath } from "../lib/titleLinks.js";
 import CuratorThinking from "../components/CuratorThinking";
 import { useConfirmModal } from "../hooks/useConfirmModal";
@@ -831,6 +831,7 @@ export default function ChatFullPage() {
                               />
                               <span className="cf-pick-title">{item.title || "Untitled"}</span>
                               <p className="ya-lock-line">
+                                <YouthLockMark />
                                 {item.above_limit_label || "above your limit"}
                               </p>
                               <YouthAskButton

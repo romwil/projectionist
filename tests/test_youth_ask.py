@@ -5,9 +5,11 @@ from __future__ import annotations
 import importlib
 import json
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
@@ -20,8 +22,14 @@ from projectionist.web.session_tokens import (
 )
 from projectionist.web.rate_limit import clear_rate_limits
 from projectionist.library.member_progress import mark_watched
+from projectionist.youth.apply import art_allowed_for_user
 from projectionist.youth.grants import create_grant, grant_allows, revoke_grant
 from projectionist.youth.scrub import scrub_youth_chat_blocks
+
+_HARNESS = Path(__file__).resolve().parents[1] / "scripts" / "security" / "pentest"
+if str(_HARNESS) not in sys.path:
+    sys.path.insert(0, str(_HARNESS))
+from lib.surface import collect_routes, fill_path  # noqa: E402
 
 
 # SEC-044 title addresses that name one rating key. Same fail-closed answers as
@@ -437,6 +445,80 @@ class YouthAskTests(unittest.TestCase):
         self._as("youth-2")
         other_ep = self.client.get("/api/library/tv/episode/ep-over")
         self.assertEqual(other_ep.status_code, 404)
+
+    def test_every_rating_key_get_stays_closed_until_that_grant(self) -> None:
+        own_data = {
+            "/api/watch-tracker/summary/{rating_key}",
+            "/api/watch-tracker/shows/{rating_key}/summary",
+        }
+        routes = [
+            row
+            for row in collect_routes(self.app_mod.app)
+            if row["method"] == "GET"
+            and "{rating_key}" in row["path"]
+            and row["path"].startswith("/api/")
+            and row["path"] not in own_data
+            and row["auth"] != "owner"
+        ]
+        self.assertGreaterEqual(len(routes), 7)
+        self._lock()
+        self._as("youth-1")
+        for row in routes:
+            url = fill_path(row["path"], {"rating_key": "film-over"})
+            if row["path"].endswith("/search"):
+                response = self.client.get(url, params={"language": "en"})
+            else:
+                response = self.client.get(url)
+            self.assertIn(response.status_code, {403, 404}, f"{url} {response.text[:200]}")
+            self.assertNotIn("Night Harbor", response.text)
+        db = self.app_mod._db()
+        create_grant(
+            db,
+            member_id="youth-1",
+            rating_key="film-over",
+            granted_by="owner-1",
+            settings=Settings(youth=YouthSettings(exception_hours="24")),
+        )
+        opened = 0
+        for row in routes:
+            url = fill_path(row["path"], {"rating_key": "film-over"})
+            params = {"language": "en"} if row["path"].endswith("/search") else None
+            self._as("owner-1")
+            owner = self.client.get(url, params=params)
+            self._as("youth-1")
+            granted = self.client.get(url, params=params)
+            if owner.status_code not in {403, 404}:
+                self.assertNotIn(
+                    granted.status_code,
+                    {403, 404},
+                    f"{url} owner {owner.status_code} youth {granted.status_code} {granted.text[:200]}",
+                )
+                opened += 1
+        self.assertGreaterEqual(opened, 4)
+        self._as("youth-2")
+        for row in routes:
+            url = fill_path(row["path"], {"rating_key": "film-over"})
+            response = self.client.get(url)
+            self.assertIn(response.status_code, {403, 404}, f"other {url} {response.text[:200]}")
+
+    def test_art_opens_for_a_locked_rated_stub_or_a_grant(self) -> None:
+        youth = SimpleNamespace(is_youth=True, role="member", id="youth-1")
+        item = {"rating_key": "film-over", "content_rating": "R"}
+        unrated = {"rating_key": "film-none", "content_rating": ""}
+        hidden = Settings(youth=YouthSettings(max_content_rating="PG-13", above_limit="hidden"))
+        locked = Settings(youth=YouthSettings(max_content_rating="PG-13", above_limit="locked"))
+        db = self.app_mod._db()
+        self.assertFalse(art_allowed_for_user(item, user=youth, settings=hidden, db=db))
+        self.assertTrue(art_allowed_for_user(item, user=youth, settings=locked, db=db))
+        self.assertFalse(art_allowed_for_user(unrated, user=youth, settings=locked, db=db))
+        create_grant(
+            db,
+            member_id="youth-1",
+            rating_key="film-over",
+            granted_by="owner-1",
+            settings=Settings(youth=YouthSettings(exception_hours="24")),
+        )
+        self.assertTrue(art_allowed_for_user(item, user=youth, settings=hidden, db=db))
 
     def test_ask_is_rate_limited(self) -> None:
         self._lock()

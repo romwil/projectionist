@@ -13,7 +13,7 @@ import PosterArt from "../components/PosterArt";
 import { EmptyState, PartError, Skeleton } from "../components/states";
 import SearchBeyondPanel, { type BeyondState } from "../components/search/SearchBeyondPanel";
 import { useAuthGate } from "../components/UserMenu";
-import YouthAskButton from "../components/YouthAskButton";
+import YouthAskButton, { YouthLockMark } from "../components/YouthAskButton";
 import { loadAuthSnapshot } from "../lib/authGate";
 import {
   BEYOND_STATUS,
@@ -624,8 +624,13 @@ export default function SearchPage() {
                     <div className="sr-top-match__body">
                       <div className="sr-top-match__kicker">Top match · in your library</div>
                       <h2 className="sr-top-match__title">{split.topMatch.title}</h2>
-                      <div className="sr-top-match__facts">{formatResultFacts(split.topMatch)}</div>
+                      <div className="sr-top-match__facts">
+                        {[split.topMatch.year, split.topMatch.content_rating]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </div>
                       <p className="ya-lock-line">
+                        <YouthLockMark />
                         {split.topMatch.above_limit_label || "above your limit"}
                       </p>
                       <YouthAskButton
@@ -740,6 +745,7 @@ export default function SearchPage() {
                                     {[item.year, item.content_rating].filter(Boolean).join(" · ")}
                                   </div>
                                   <p className="ya-lock-line">
+                                    <YouthLockMark />
                                     {item.above_limit_label || "above your limit"}
                                   </p>
                                   <YouthAskButton
@@ -833,6 +839,7 @@ export default function SearchPage() {
                                   ) : null}
                                 </div>
                                 <p className="ya-lock-line">
+                                  <YouthLockMark />
                                   {item.content_rating ? `${item.content_rating} · ` : ""}
                                   {item.above_limit_label || "above your limit"}
                                 </p>

@@ -26,7 +26,7 @@ import CuratorThinking from "./CuratorThinking";
 import TitleDetailLink from "./TitleDetailLink";
 import CuratorReplyActions from "./CuratorReplyActions";
 import CuratorPendingActions from "./CuratorPendingActions";
-import YouthAskButton, { youthOwnerName } from "./YouthAskButton";
+import YouthAskButton, { YouthLockMark, youthOwnerName } from "./YouthAskButton";
 import { useCuratorThread } from "../hooks/useCuratorThread";
 import { useCuratorPanel } from "./CuratorPanelProvider";
 
@@ -294,6 +294,7 @@ export default function CuratorPanel() {
                         <div className="cp-card-info">
                           <div className="cp-card-title">{cardTitleLabel}</div>
                           <p className="ya-lock-line">
+                            <YouthLockMark />
                             {[item.content_rating, item.above_limit_label || "above your limit"]
                               .filter(Boolean)
                               .join(" · ")}

@@ -19,6 +19,14 @@
   font-size: 0.85rem;
 }
 
+.ya-lock-mark {
+  display: inline-block;
+  margin-right: 0.35rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 .ya-ask-btn {
   margin-top: 0.4rem;
   border: 1px solid var(--border, #3a332c);

@@ -33,7 +33,7 @@ import TitleYearText from "./TitleYearText";
 import WatchProgressBadge from "./WatchProgressBadge";
 import Button from "./Button";
 import { wakeOnPoint } from "../lib/preparePlay";
-import YouthAskButton, { youthOwnerName } from "./YouthAskButton";
+import YouthAskButton, { YouthLockMark, youthOwnerName } from "./YouthAskButton";
 
 let cachedPlexMachineId: any;
 let plexMachineIdPromise: any;
@@ -377,6 +377,7 @@ export default function TitleCard({
         <div className="title-card-body">
           <div className="title-card-title">{titleLabel}</div>
           <p className="ya-lock-line">
+            <YouthLockMark />
             {[item.content_rating, item.above_limit_label || "above your limit"]
               .filter(Boolean)
               .join(" · ")}
