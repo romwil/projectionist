@@ -23,6 +23,7 @@ Typical pattern: turn on **multi-user** + **seerr**, sign in with Plex, and let 
 ## What it does
 
 - Lets members request titles through the Seerr path instead of writing directly to Radarr/Sonarr
+- Lets the owner hold requests, set a monthly limit, and choose a Youth request rule on Admin → Library → Requests
 - Keeps owner fleet credentials in Projectionist Config
 
 ## What it does not do

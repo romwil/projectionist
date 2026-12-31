@@ -1,0 +1,49 @@
+/* Request rules: remaining count, waiting copy, Admin held list. */
+
+.rr-remaining,
+.rr-waiting {
+  margin: 0.35rem 0 0;
+  color: var(--text-muted, #b8b0a6);
+  font-size: 0.85rem;
+}
+
+.rr-held-list {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+}
+
+.rr-held-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.65rem 0;
+  border-top: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+}
+
+.rr-held-copy {
+  min-width: 12rem;
+}
+
+.rr-held-title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.rr-held-meta {
+  margin: 0.15rem 0 0;
+  color: var(--text-muted, #b8b0a6);
+  font-size: 0.85rem;
+}
+
+.rr-held-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.rr-select {
+  min-width: 12rem;
+}

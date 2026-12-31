@@ -4211,6 +4211,29 @@ export async function revokeYouthGrant(grantId: string) {
   return api(`/youth/grants/${encodeURIComponent(grantId)}`, { method: "DELETE" });
 }
 
+export async function getMyRequestRules() {
+  return api<{
+    owner?: boolean;
+    limit?: number;
+    used?: number;
+    remaining?: number | null;
+    remaining_copy?: string;
+    owner_name?: string;
+    held?: Array<{ id?: string; title?: string; waiting_for?: string }>;
+  }>("/me/request-rules");
+}
+
+export async function listHeldRequests() {
+  return api<{ held?: JsonObject[]; count?: number }>("/requests/held");
+}
+
+export async function answerHeldRequest(heldId: string, decision: "send" | "decline") {
+  return api(`/requests/held/${encodeURIComponent(heldId)}`, {
+    method: "POST",
+    body: JSON.stringify({ decision }),
+  });
+}
+
 export async function listSessionApprovals() {
   return api<{ approvals?: JsonObject[] }>("/session-approvals");
 }

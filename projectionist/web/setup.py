@@ -1150,6 +1150,38 @@ def merge_youth_settings_payload(
     merged["youth"] = youth_in
 
 
+def merge_requests_settings_payload(
+    payload: Any,
+    existing: Settings,
+    merged: Dict[str, Any],
+) -> None:
+    """Keep saved request rules a partial PUT /api/settings did not send."""
+    from dataclasses import asdict
+
+    base = asdict(existing.requests)
+    fields_set = getattr(payload, "model_fields_set", set())
+    incoming = merged.get("requests")
+    if "requests" not in fields_set or not isinstance(incoming, Mapping):
+        merged["requests"] = base
+        return
+    nested = getattr(payload, "requests", None)
+    nested_set = getattr(nested, "model_fields_set", set()) if nested is not None else set()
+    rules_in = dict(base)
+    for key in nested_set:
+        if key in incoming:
+            rules_in[key] = incoming[key]
+    adults = str(rules_in.get("adults") or "direct").strip().lower()
+    rules_in["adults"] = adults if adults in {"direct", "hold"} else "direct"
+    try:
+        limit = int(rules_in.get("monthly_limit") or 0)
+    except (TypeError, ValueError):
+        limit = 0
+    rules_in["monthly_limit"] = limit if limit in {0, 5, 10, 20} else 0
+    youth = str(rules_in.get("youth") or "hold").strip().lower()
+    rules_in["youth"] = youth if youth in {"hold", "within_limit"} else "hold"
+    merged["requests"] = rules_in
+
+
 def merge_secret_fields(incoming: Mapping[str, Any], existing: Settings) -> Dict[str, Any]:
     merged = dict(incoming)
     defaults = Settings()

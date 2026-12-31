@@ -12,9 +12,11 @@ import BackLink from "../components/BackLink";
 import { EmptyState, PartError, Skeleton } from "../components/states";
 import { useCuratorPageContext } from "../components/CuratorPanelProvider";
 import PosterArt from "../components/PosterArt";
+import RequestRulesHint from "../components/RequestRulesHint";
 import TitleDetailLink from "../components/TitleDetailLink";
 import CuratorWhyCard from "../components/title/CuratorWhyCard";
 import { useAuthGate } from "../components/UserMenu";
+import { useRequestRules } from "../hooks/useRequestRules";
 import AppShell from "../layouts/AppShell";
 import {
   alreadyInArrMessage,
@@ -28,6 +30,7 @@ import {
   serviceLabelForTarget,
 } from "../lib/addActions";
 import { loadAuthSnapshot } from "../lib/authGate";
+import { titleIsHeld, waitingLabel } from "../lib/requestRules";
 import { ROUTES } from "../lib/backNav.js";
 import {
   BEYOND_STATUS,
@@ -159,6 +162,7 @@ function PersonPageContent() {
     isYouth: Boolean(auth.isYouth),
     autoconfirmAdds,
   });
+  const requestRules = useRequestRules(Boolean(capability.canRequest && auth.role !== "owner"));
 
   const shell = (children: React.ReactNode) => (
     <AppShell
@@ -232,8 +236,13 @@ function PersonPageContent() {
         ? proposal
         : await confirmAction(proposal.confirmation_token);
       if (isAlreadyInArr(result)) setNotice(alreadyInArrMessage(result, { label, service }));
-      else
-        setNotice(target === "seerr" ? `Requested “${label}”.` : `Added “${label}” to ${service}.`);
+      else if (target === "seerr") {
+        const { seerrConfirmCopy } = await import("../lib/requestRules");
+        const copy = seerrConfirmCopy(result, label);
+        setNotice(copy.notice);
+        setCardActions((prev) => ({ ...prev, [key]: { state: "done", label: copy.label } }));
+        return;
+      } else setNotice(`Added “${label}” to ${service}.`);
       setCardActions((prev) => ({ ...prev, [key]: { state: "done", label: "In queue" } }));
     } catch (err) {
       const message = (err as { message?: string })?.message || "Could not add this title.";
@@ -501,12 +510,21 @@ function PersonPageContent() {
               </button>
             ) : null}
           </header>
+          <RequestRulesHint
+            remainingCopy={requestRules.remainingCopy}
+            ownerName={requestRules.ownerName}
+            heldTitles={requestRules.heldTitles}
+          />
           <ul className="pp-grid">
             {beyondItems.map((item, idx) => {
               const key = beyondKey(item, idx);
               const action = cardActions[key];
-              const queued = action?.state === "done" || !isBeyondItemAcquirable(item);
-              const canAcquire = !queued && beyondItemShowsAcquire(item, capability);
+              const held = titleIsHeld(item.title, requestRules.heldTitles);
+              const waiting =
+                held ||
+                (action?.state === "done" && String(action.label || "").startsWith("Waiting for"));
+              const queued = (!waiting && action?.state === "done") || !isBeyondItemAcquirable(item);
+              const canAcquire = !queued && !waiting && beyondItemShowsAcquire(item, capability);
               return (
                 <li
                   key={key}
@@ -527,7 +545,11 @@ function PersonPageContent() {
                       {[item.year, (item as any).role].filter(Boolean).join(" · ")}
                     </span>
                   </TitleDetailLink>
-                  {queued ? (
+                  {waiting ? (
+                    <span className="pp-queue-state" data-testid="person-beyond-waiting">
+                      {action?.state === "done" ? action.label : waitingLabel(requestRules.ownerName)}
+                    </span>
+                  ) : queued ? (
                     <span className="pp-queue-state" data-testid="person-beyond-in-queue">
                       In queue
                     </span>

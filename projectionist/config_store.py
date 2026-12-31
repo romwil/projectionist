@@ -833,6 +833,29 @@ class YouthSettings:
 
 
 @dataclass
+class RequestSettings:
+    """Household request rules. Owners are never limited."""
+
+    # Adults: "direct" (straight to Seerr) or "hold" (wait for an owner).
+    adults: str = "direct"
+    # Per-member monthly cap. 0 means no limit. Allowed: 0, 5, 10, 20.
+    monthly_limit: int = 0
+    # Youth: "hold" (always wait) or "within_limit" (send if the rating allows).
+    youth: str = "hold"
+
+    def __post_init__(self) -> None:
+        adults = str(self.adults or "").strip().lower()
+        self.adults = adults if adults in {"direct", "hold"} else "direct"
+        try:
+            limit = int(self.monthly_limit)
+        except (TypeError, ValueError):
+            limit = 0
+        self.monthly_limit = limit if limit in {0, 5, 10, 20} else 0
+        youth = str(self.youth or "").strip().lower()
+        self.youth = youth if youth in {"hold", "within_limit"} else "hold"
+
+
+@dataclass
 class AcrcloudSettings:
     """ACRCloud Identification API (Music / Audio Recognition). Env wins."""
 
@@ -1036,6 +1059,7 @@ NESTED_SETTINGS_TYPES.update(
         "backup": BackupSettings,
         "owner_alerts": OwnerAlertSettings,
         "youth": YouthSettings,
+        "requests": RequestSettings,
         "theater": TheaterSettings,
         "acrcloud": AcrcloudSettings,
         "weather": WeatherSettings,
@@ -1133,6 +1157,7 @@ class Settings:
     backup: BackupSettings = field(default_factory=BackupSettings)
     owner_alerts: OwnerAlertSettings = field(default_factory=OwnerAlertSettings)
     youth: YouthSettings = field(default_factory=YouthSettings)
+    requests: RequestSettings = field(default_factory=RequestSettings)
     theater: TheaterSettings = field(default_factory=TheaterSettings)
     acrcloud: AcrcloudSettings = field(default_factory=AcrcloudSettings)
     weather: WeatherSettings = field(default_factory=WeatherSettings)

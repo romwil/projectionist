@@ -206,16 +206,17 @@ test("only the owner adds to Radarr/Sonarr; members see Ask the owner (SEC-006)"
   assert.equal(singleUser.canAdd, true);
 });
 
-test("youth never get an acquisition control on either path", () => {
-  for (const requestPath of ["arr", "seerr"]) {
-    const youth = resolveAddCapability({ role: "member", requestPath, isYouth: true });
-    assert.equal(youth.canAdd, false);
-    assert.equal(youth.canRequest, false);
-    assert.equal(youth.showGuidedCopy, false);
-  }
+test("youth never add to Radarr or Sonarr; they may request on the Seerr path", () => {
+  const youthArr = resolveAddCapability({ role: "member", requestPath: "arr", isYouth: true });
+  assert.equal(youthArr.canAdd, false);
+  assert.equal(youthArr.canRequest, false);
+  assert.equal(youthArr.showGuidedCopy, false);
+  const youthSeerrCap = resolveAddCapability({ role: "member", requestPath: "seerr", isYouth: true });
+  assert.equal(youthSeerrCap.canAdd, false);
+  assert.equal(youthSeerrCap.canRequest, true);
   const items = [{ title: "Dune", media_type: "movie", tmdb_id: 1 }];
   const youthSeerr = groupAddableItems(items, { requestPath: "seerr", role: "member", isYouth: true });
-  assert.deepEqual(youthSeerr, { radarr: [], sonarr: [], seerr: [] });
+  assert.deepEqual(youthSeerr, { radarr: [], sonarr: [], seerr: items });
 });
 
 test("groupAddableItems treats legacy guest as member", () => {

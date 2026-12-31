@@ -36,8 +36,9 @@ OWNER_ONLY_PENDING_ACTIONS = frozenset(
     | ARR_ACQUIRE_ACTIONS
 )
 
-# Youth accounts never see an acquisition confirm, Seerr included.
-YOUTH_BLOCKED_PENDING_ACTIONS = OWNER_ONLY_PENDING_ACTIONS | frozenset({"request_seerr"})
+# Youth accounts never see a Radarr/Sonarr confirm. Seerr requests follow the
+# household request rules (rating check, monthly limit, hold or send).
+YOUTH_BLOCKED_PENDING_ACTIONS = OWNER_ONLY_PENDING_ACTIONS
 
 # Agent tools whose REST equivalent requires the owner role, or that change
 # *arr / Seerr / Plex state on the owner's credentials.
@@ -56,9 +57,7 @@ OWNER_ONLY_TOOL_NAMES = frozenset(
     }
 )
 
-YOUTH_BLOCKED_TOOL_NAMES = OWNER_ONLY_TOOL_NAMES | frozenset(
-    {"request_via_seerr", "propose_acquire_path"}
-)
+YOUTH_BLOCKED_TOOL_NAMES = OWNER_ONLY_TOOL_NAMES | frozenset({"propose_acquire_path"})
 
 OWNER_ONLY_MESSAGE = "Only the household owner can do that."
 ARR_ACQUIRE_MESSAGE = (

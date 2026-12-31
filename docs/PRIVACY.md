@@ -320,6 +320,8 @@ Account removal runs as one database transaction, so a failure part-way leaves t
 | Requests you were asked to decide | No | No | Name removed | `approvals` |
 | A yes that lets you watch one title above your Youth limit | Yes | Yes | Deleted | `youth_grants` |
 | Youth title exceptions you granted or took back | No | No | Name removed | `youth_grants` |
+| Requests you made that waited, went to Seerr, or were declined | Yes | Yes | Deleted | `held_requests` |
+| Held requests you sent to Seerr or declined | No | No | Name removed | `held_requests` |
 | Household message banners you closed | Yes | Yes | Deleted | `household_message_dismissals` |
 | Titles someone recommended to you, and ones you recommended | Yes | Yes | Deleted | `user_recommendations` |
 | Taste profile | Yes | Yes | Deleted | `user_taste_profile` |

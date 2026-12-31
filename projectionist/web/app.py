@@ -180,6 +180,7 @@ from projectionist.web.lists_routes import register_lists_routes
 from projectionist.web.notification_prefs_routes import register_notification_prefs_routes
 from projectionist.web.push_routes import register_push_routes
 from projectionist.web.youth_ask_routes import register_youth_ask_routes
+from projectionist.web.held_request_routes import register_held_request_routes
 from projectionist.web.household_messages_routes import register_household_message_routes
 from projectionist.web.weekly_letter_routes import register_weekly_letter_routes
 from projectionist.web.mail_unsubscribe_routes import register_mail_unsubscribe_routes
@@ -1093,6 +1094,12 @@ class YouthSettingsPayload(BaseModel):
     exception_hours: str = "24"
 
 
+class RequestSettingsPayload(BaseModel):
+    adults: str = "direct"
+    monthly_limit: int = 0
+    youth: str = "hold"
+
+
 class TheaterSettingsPayload(BaseModel):
     enabled: bool = False
     orientation: str = "landscape"
@@ -1162,6 +1169,7 @@ class SettingsPayload(BaseModel):
     mail: MailSettingsPayload = Field(default_factory=MailSettingsPayload)
     apprise: AppriseSettingsPayload = Field(default_factory=AppriseSettingsPayload)
     youth: YouthSettingsPayload = Field(default_factory=YouthSettingsPayload)
+    requests: RequestSettingsPayload = Field(default_factory=RequestSettingsPayload)
     theater: TheaterSettingsPayload = Field(default_factory=TheaterSettingsPayload)
 
 
@@ -1749,6 +1757,7 @@ register_lists_routes(app, db_factory=_db, settings_factory=_settings)
 register_notification_prefs_routes(app, db_factory=_db, settings_factory=_settings)
 register_push_routes(app, db_factory=_db, data_dir_factory=lambda: DATA_DIR)
 register_youth_ask_routes(app, db_factory=_db, settings_factory=_settings)
+register_held_request_routes(app, db_factory=_db, settings_factory=_settings)
 register_mail_unsubscribe_routes(app, db_factory=_db)
 register_augmentation_routes(
     app,
@@ -2739,6 +2748,9 @@ def propose_action(payload: Dict[str, Any], user=Depends(get_current_user_dep)) 
         }
         if payload.get("tvdb_id") is not None:
             pending["tvdb_id"] = int(payload["tvdb_id"])
+        rating = str(payload.get("content_rating") or "").strip()
+        if rating:
+            pending["content_rating"] = rating[:20]
         if settings.seerr.require_linked_user_for_requests and user.seerr_user_id is None:
             raise HTTPException(status_code=403, detail="Seerr account not linked for this user")
         if user.seerr_user_id is not None:

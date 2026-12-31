@@ -30,6 +30,9 @@ import { itemHasLibraryIdentity } from "../../lib/titleAvailability";
 import { titleDetailTo } from "../../lib/titleLinks";
 import { searchItemKey } from "../../lib/searchNew";
 import PosterArt from "../PosterArt";
+import RequestRulesHint from "../RequestRulesHint";
+import { useRequestRules } from "../../hooks/useRequestRules";
+import { seerrConfirmCopy, titleIsHeld, waitingLabel } from "../../lib/requestRules";
 
 export interface BeyondState {
   status: string;
@@ -79,6 +82,15 @@ export default function SearchBeyondPanel({
   const location = useLocation();
   const [cardActions, setCardActions] = useState<Record<string, CardActionState>>({});
   const [statusNotice, setStatusNotice] = useState("");
+  const requestPath = requestPathFromFeatures(features);
+  const capability = resolveAddCapability({
+    role: userRole,
+    requestPath,
+    multiUserEnabled,
+    isYouth,
+    autoconfirmAdds,
+  });
+  const requestRules = useRequestRules(Boolean(capability.canRequest && userRole !== "owner"));
 
   const unavailable = beyond.status === BEYOND_STATUS.unavailable;
   const showAffordance = shouldShowBeyondAffordance({ q: query, unavailable });
@@ -99,14 +111,6 @@ export default function SearchBeyondPanel({
 
   const placement = beyondAffordancePlacement({ hasLibraryResults });
   const isProminent = placement === "prominent";
-  const requestPath = requestPathFromFeatures(features);
-  const capability = resolveAddCapability({
-    role: userRole,
-    requestPath,
-    multiUserEnabled,
-    isYouth,
-    autoconfirmAdds,
-  });
 
   async function handleAcquire(
     item: LibraryItem,
@@ -132,11 +136,10 @@ export default function SearchBeyondPanel({
         setStatusNotice(msg);
         return;
       }
-      const doneLabel = target === "seerr" ? "Requested · waiting" : "Added";
+      const seerrCopy = target === "seerr" ? seerrConfirmCopy(confirm, label) : null;
+      const doneLabel = seerrCopy ? seerrCopy.label : "Added";
       setCardActions((prev) => ({ ...prev, [key]: { state: "done", label: doneLabel } }));
-      setStatusNotice(
-        target === "seerr" ? `Requested “${label}” in Seerr.` : `Added “${label}” to ${service}.`,
-      );
+      setStatusNotice(seerrCopy ? seerrCopy.notice : `Added “${label}” to ${service}.`);
     } catch (err) {
       const message =
         (err as { message?: string })?.message ||
@@ -192,6 +195,12 @@ export default function SearchBeyondPanel({
           <p className="sr-section-sub">{beyondSectionSubtitle({ q: query })}</p>
         </div>
       </div>
+
+      <RequestRulesHint
+        remainingCopy={requestRules.remainingCopy}
+        ownerName={requestRules.ownerName}
+        heldTitles={requestRules.heldTitles}
+      />
 
       {statusNotice ? (
         <p className="sr-beyond__status" role="status">
@@ -285,6 +294,10 @@ export default function SearchBeyondPanel({
                     <span className="sr-beyond-card__pill">In your library</span>
                   ) : queued ? (
                     <span className="sr-beyond-card__pill">In queue</span>
+                  ) : titleIsHeld(item.title, requestRules.heldTitles) ? (
+                    <span className="sr-beyond-card__pill sr-beyond-card__pill--done">
+                      {waitingLabel(requestRules.ownerName)}
+                    </span>
                   ) : target ? (
                     <button
                       type="button"

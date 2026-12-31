@@ -16,6 +16,7 @@ def register_setup_routes(app):
     from projectionist.web.setup import (
         merge_live_settings_payload,
         merge_youth_settings_payload,
+        merge_requests_settings_payload,
         preserve_apprise_security_notices,
         preserve_arrivals_settings,
         preserve_backup_settings,
@@ -268,6 +269,7 @@ def register_setup_routes(app):
         merged = merge_secret_fields(payload.model_dump(), existing)
         merge_theater_settings_payload(payload, existing, merged)
         merge_youth_settings_payload(payload, existing, merged)
+        merge_requests_settings_payload(payload, existing, merged)
         merge_live_settings_payload(payload, existing, merged)
         preserve_omitted_ask_delete_confirmation(payload, existing, merged)
         preserve_arrivals_settings(payload, existing, merged)

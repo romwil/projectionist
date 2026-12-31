@@ -118,6 +118,9 @@ Default values (also in `config/settings.example.json`):
 | `auth.mode` | `disabled` | Set to `plex`, `oidc`, or `local` when multi-user is on |
 | `seerr.link_on_login` | `true` | After Plex login, bridge identity to Seerr |
 | `seerr.require_linked_user_for_requests` | `false` | Block Seerr requests until the user is linked |
+| `requests.adults` | `direct` | `direct` sends adult member requests to Seerr after confirm. `hold` waits for an owner |
+| `requests.monthly_limit` | `0` | Per-member monthly cap. `0` is none. Allowed: `0`, `5`, `10`, `20`. Resets on the 1st. Owners unlimited |
+| `requests.youth` | `hold` | `hold` always waits. `within_limit` sends when the title is within the Youth rating |
 
 **Live filler env vars** (optional; prefer the Admin list):
 
@@ -231,7 +234,7 @@ Seerr (Overseerr / Jellyseerr) lets household **members** request movies and sho
 2. **Create an API key** — In Seerr: **Settings → General → API Key**. Copy the key.
 3. **Enable in Projectionist** — **Admin → Library → Requests** → turn on **Enable Seerr requests**, enter URL (e.g. `http://<host>:5055`) and API key, click **Test now**.
 4. **Certify** — A successful test marks Seerr certified (same as Plex/Radarr). Save settings.
-5. **Roles** — Owners keep **Add to Radarr/Sonarr**. Members (when multi-user is on) get **Request in Seerr**. Check `GET /api/features` → `request_path` (`arr` or `seerr`).
+5. **Roles** — Owners keep **Add to Radarr/Sonarr**. Members (when multi-user is on) get **Request in Seerr**. Youth can request on the Seerr path; Radarr and Sonarr stay owner-only. Check `GET /api/features` → `request_path` (`arr` or `seerr`). Request rules live on **Admin → Library → Requests**.
 
 ### API endpoints
 
