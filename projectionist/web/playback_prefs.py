@@ -70,6 +70,8 @@ def default_playback_prefs(*, is_youth: bool = False) -> Dict[str, Any]:
         "autoplay_countdown_s": DEFAULT_AUTOPLAY_COUNTDOWN_S,
         "still_watching_after": DEFAULT_STILL_WATCHING_AFTER,
         "default_quality": "auto",
+        # Players follow default_quality only when the member chose it.
+        "default_quality_set": False,
     }
 
 
@@ -132,7 +134,9 @@ def parse_stored_playback_prefs(raw: Any) -> Dict[str, Any]:
 def resolve_playback_prefs(raw: Any, *, is_youth: bool = False) -> Dict[str, Any]:
     """Return a complete playback prefs dict combining defaults + stored overrides."""
     resolved = default_playback_prefs(is_youth=is_youth)
-    resolved.update(parse_stored_playback_prefs(raw))
+    stored = parse_stored_playback_prefs(raw)
+    resolved.update(stored)
+    resolved["default_quality_set"] = "default_quality" in stored
     return resolved
 
 

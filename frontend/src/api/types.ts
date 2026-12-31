@@ -187,6 +187,8 @@ export type PlaybackPrefs = {
   autoplay_countdown_s: AutoplayCountdownSeconds;
   still_watching_after: number;
   default_quality: PlaybackDefaultQuality;
+  /** False until the member picks one: players then keep their own default. */
+  default_quality_set?: boolean;
 };
 
 export type PlaybackPrefsPatch = Partial<PlaybackPrefs>;
