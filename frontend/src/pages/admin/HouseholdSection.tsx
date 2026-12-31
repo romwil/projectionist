@@ -1,3 +1,4 @@
+import OwnerCodeModeField from "../../components/ownerCode/OwnerCodeModeField";
 import { Link } from "react-router-dom";
 import AdminStatusStrip from "../../components/admin/AdminStatusStrip";
 import InlineAlert from "../../components/InlineAlert";
@@ -233,8 +234,9 @@ export default function HouseholdSection({
             </label>
             <p className="wizard-note field-help">
               An owner who uses a password already needs a sign-in code. Turn this on to ask every
-              member for one too. Plex and SSO sign-in keep the provider&apos;s own second factor.
+              member for one too. Plex and SSO sign-ins are set below.
             </p>
+            <OwnerCodeModeField />
           </div>
           {featureFlags?.user?.role === "owner" || !featureFlags?.features?.multi_user_enabled ? (
             <div className="user-management-feedback">

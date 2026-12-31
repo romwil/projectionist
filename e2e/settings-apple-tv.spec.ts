@@ -29,6 +29,19 @@ async function open(page: Page, arrivesAfter: number | null) {
     const here = approved && arrivesAfter !== null && looks > arrivesAfter;
     return route.fulfill({ json: { devices: here ? [tv] : [] } });
   });
+  await page.route("**/api/auth/device-code/look", (route) =>
+    route.fulfill({
+      json: {
+        kind: "tv",
+        label: "Living room",
+        code: "ABCD-EFGH",
+        asked_from: "home",
+        asked_at: Date.now() / 1000,
+        expires_at: Date.now() / 1000 + 300,
+        needs: "",
+      },
+    }),
+  );
   await page.route("**/api/devices/pair/claim", (route) => {
     approved = true;
     return route.fulfill({ json: { status: "claimed", device_id: tv.id, label: tv.label } });
@@ -36,6 +49,8 @@ async function open(page: Page, arrivesAfter: number | null) {
   await page.goto("/settings/apple-tv");
   await page.getByTestId("apple-tv-code").fill("ABCD-EFGH");
   await page.getByTestId("apple-tv-claim-submit").click();
+  await expect(page.getByTestId("device-approval-what")).toHaveText("Apple TV · “Living room”");
+  await page.getByTestId("device-approval-approve").click();
 }
 
 test.describe("Settings → Apple TV", () => {

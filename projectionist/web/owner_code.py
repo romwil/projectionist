@@ -360,11 +360,20 @@ def status(db: Any, settings: Any, user: Any) -> Dict[str, Any]:
     chosen = mode(settings)
     ready = is_set_up(row)
     return {
+        # False with household login off: there is no account to put a code on.
+        "available": row is not None,
         "mode": chosen,
         "set_up": ready,
         "recovery_codes_left": recovery_left(row) if ready else 0,
-        "remind": chosen != "off" and not ready,
+        "remind": row is not None and chosen != "off" and not ready,
     }
+
+
+def owner_code_reminder(settings: Any, db: Any, user: Any) -> bool:
+    """For ``/api/features``, so an owner's pages know without another request."""
+    if str(getattr(user, "role", "") or "") != "owner" or mode(settings) == "off":
+        return False
+    return bool(status(db, settings, user)["remind"])
 
 
 def start_setup(db: Any, user: Any, *, code: Optional[str], request: Request) -> Dict[str, Any]:

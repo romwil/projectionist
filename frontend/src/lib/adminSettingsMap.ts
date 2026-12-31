@@ -27,6 +27,7 @@ export const ADMIN_SETTING_HOMES: Record<string, AdminSettingHome> = {
   "auth.oidc_enabled": { kind: "page", area: "people", sub: "sign-in" },
   "auth.local_login_enabled": { kind: "page", area: "people", sub: "sign-in" },
   "auth.require_totp": { kind: "page", area: "people", sub: "sign-in" },
+  "auth.owner_code_mode": { kind: "page", area: "people", sub: "sign-in" },
   "auth.oidc_issuer_url": { kind: "page", area: "people", sub: "sign-in" },
   "auth.oidc_client_id": { kind: "page", area: "people", sub: "sign-in" },
   "auth.oidc_client_secret": { kind: "page", area: "people", sub: "sign-in" },

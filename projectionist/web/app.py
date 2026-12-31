@@ -1603,9 +1603,11 @@ def _features_payload(
     if authenticated:
         from projectionist.web.addresses import addresses_payload
         from projectionist.web.first_run_setup import owner_setup_reminder
+        from projectionist.web.owner_code import owner_code_reminder
 
         payload["addresses"] = addresses_payload(request, settings)
         payload["setup_reminder"] = owner_setup_reminder(settings, _db(), user)
+        payload["owner_code_reminder"] = owner_code_reminder(settings, _db(), user)
     return _with_client_contract(payload)
 
 

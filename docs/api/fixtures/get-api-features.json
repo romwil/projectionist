@@ -95,6 +95,7 @@
       ],
       "mail_configured": false
     },
+    "owner_code_reminder": false,
     "request_path": "arr",
     "seerr": {
       "link_on_login": true,

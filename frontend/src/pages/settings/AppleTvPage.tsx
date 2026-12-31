@@ -1,10 +1,20 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { claimAppleTv, listPairedDevices, revokeAppleTv, throwToAppleTv } from "../../api/client";
+import {
+  approveDeviceCode,
+  claimAppleTv,
+  listPairedDevices,
+  revokeAppleTv,
+  throwToAppleTv,
+} from "../../api/client";
 import type { ApiError, JsonObject } from "../../api/types";
 import Button from "../../components/Button";
 import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
 import SettingsPanel from "../../components/settings/SettingsPanel";
 import { ActionError } from "../../components/states";
+import DeviceApproval from "../../components/ownerCode/DeviceApproval";
+import OwnerCodePanel from "../../components/ownerCode/OwnerCodePanel";
+import { lookAtDeviceCode, type DeviceRequest } from "../../api/ownerCode";
+import { loadAuthSnapshot } from "../../lib/authGate.js";
 
 function errorText(error: unknown, fallback: string) {
   return error instanceof Error && error.message ? error.message : fallback;
@@ -37,6 +47,8 @@ const APPROVAL_MS = 5 * 60 * 1000;
 export default function AppleTvPage() {
   const [code, setCode] = useState("");
   const [claiming, setClaiming] = useState(false);
+  const [request, setRequest] = useState<DeviceRequest | null>(null);
+  const [me, setMe] = useState<{ name: string; isOwner: boolean }>({ name: "you", isOwner: false });
   const [claimError, setClaimError] = useState("");
   const [claimStatus, setClaimStatus] = useState("");
   const [waitingFor, setWaitingFor] = useState<{ id: string; until: number } | null>(null);
@@ -69,6 +81,12 @@ export default function AppleTvPage() {
 
   useEffect(() => {
     void loadDevices();
+    void loadAuthSnapshot().then((snap: any) => {
+      setMe({
+        name: String(snap?.user?.display_name || "you"),
+        isOwner: Boolean(snap?.isOwner),
+      });
+    });
   }, []);
 
   /** The only way a wait ends, so an old error or a late check can't linger. */
@@ -121,7 +139,7 @@ export default function AppleTvPage() {
     }
   }
 
-  async function claim(event: FormEvent) {
+  async function look(event: FormEvent) {
     event.preventDefault();
     const trimmed = code.trim();
     if (!trimmed) return;
@@ -129,15 +147,28 @@ export default function AppleTvPage() {
     setClaimError("");
     setClaimStatus("");
     try {
-      const approved = (await claimAppleTv(trimmed)) as { device_id?: string };
-      setCode("");
-      setClaimStatus("Approved. Waiting for the TV…");
-      setWaitingFor({ id: String(approved?.device_id || ""), until: Date.now() + APPROVAL_MS });
+      setRequest(await lookAtDeviceCode(trimmed));
     } catch (error: unknown) {
       setClaimError(errorText(error, "That code did not work."));
     } finally {
       setClaiming(false);
     }
+  }
+
+  /** A rejection is shown by the approval itself. */
+  async function approve(asked: DeviceRequest, ownerCode?: string) {
+    if (asked.kind === "browser") {
+      await approveDeviceCode(asked.code, ownerCode);
+      setRequest(null);
+      setCode("");
+      setClaimStatus("That browser is signed in as you.");
+      return;
+    }
+    const approved = (await claimAppleTv(asked.code, ownerCode)) as { device_id?: string };
+    setRequest(null);
+    setCode("");
+    setClaimStatus("Approved. Waiting for the TV…");
+    setWaitingFor({ id: String(approved?.device_id || ""), until: Date.now() + APPROVAL_MS });
   }
 
   async function send(deviceId: string) {
@@ -190,30 +221,43 @@ export default function AppleTvPage() {
       />
 
       <SettingsPanel title="Enter this code" testId="apple-tv-claim">
-        <form onSubmit={claim}>
-          <label className="settings-field" htmlFor="apple-tv-code">
-            <span>Code on the TV</span>
-            <input
-              id="apple-tv-code"
-              type="text"
-              autoComplete="off"
-              autoCapitalize="characters"
-              spellCheck={false}
-              value={code}
-              disabled={claiming || Boolean(waitingFor)}
-              onChange={(event) => setCode(event.target.value)}
-              data-testid="apple-tv-code"
-            />
-          </label>
-          <Button
-            variant="primary"
-            type="submit"
-            disabled={claiming || Boolean(waitingFor) || !code.trim()}
-            data-testid="apple-tv-claim-submit"
-          >
-            {claiming ? "Checking…" : "Claim this TV"}
-          </Button>
-        </form>
+        {request ? (
+          <DeviceApproval
+            request={request}
+            name={me.name}
+            approve={(ownerCode) => approve(request, ownerCode)}
+            onRefused={() => {
+              setRequest(null);
+              setCode("");
+              setClaimStatus("Refused. That code no longer works.");
+            }}
+          />
+        ) : (
+          <form onSubmit={look}>
+            <label className="settings-field" htmlFor="apple-tv-code">
+              <span>Code on the TV</span>
+              <input
+                id="apple-tv-code"
+                type="text"
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+                value={code}
+                disabled={claiming || Boolean(waitingFor)}
+                onChange={(event) => setCode(event.target.value)}
+                data-testid="apple-tv-code"
+              />
+            </label>
+            <Button
+              variant="primary"
+              type="submit"
+              disabled={claiming || Boolean(waitingFor) || !code.trim()}
+              data-testid="apple-tv-claim-submit"
+            >
+              {claiming ? "Checking…" : "Continue"}
+            </Button>
+          </form>
+        )}
         {claimError ? <ActionError message={claimError} testId="apple-tv-claim-error" /> : null}
         {claimStatus ? (
           <p className="field-help" data-testid="apple-tv-claim-status">
@@ -231,6 +275,8 @@ export default function AppleTvPage() {
           </Button>
         ) : null}
       </SettingsPanel>
+
+      {me.isOwner ? <OwnerCodePanel /> : null}
 
       <SettingsPanel
         title="Signed-in devices"

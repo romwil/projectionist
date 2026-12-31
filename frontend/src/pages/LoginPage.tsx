@@ -26,6 +26,8 @@ import {
   signInSubtitle,
 } from "../lib/loginScreen";
 import { startPlexPinPoll } from "../lib/plexPinPoll";
+import { getOwnerCodeStep, ownerCodeStepFrom, type OwnerCodeStep } from "../api/ownerCode";
+import OwnerCodeStepPanel from "../components/ownerCode/OwnerCodeStep";
 
 const PIN_TIMEOUT_MS = 15 * 60 * 1000;
 
@@ -39,6 +41,9 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const pollRef = useRef<any>(null);
   const popupRef = useRef<any>(null);
+
+  // Plex or SSO worked and the owner's code is still to come.
+  const [ownerStep, setOwnerStep] = useState<OwnerCodeStep | null>(null);
 
   const [showLocal, setShowLocal] = useState(false);
   const [localUsername, setLocalUsername] = useState("");
@@ -150,6 +155,15 @@ export default function LoginPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navigate]);
 
+  // SSO comes back as a whole new page, so the waiting step is asked for.
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get("step") !== "code") return;
+    getOwnerCodeStep()
+      .then(setOwnerStep)
+      .catch((stepError) => setError(formatApiError(stepError)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // auth.md Accessibility: focus lands on the primary button once sign-in options load.
   useEffect(() => {
     if (!features || initialFocusDoneRef.current) return;
@@ -207,7 +221,9 @@ export default function LoginPage() {
       },
       onError: (pollError: any) => {
         stopPinWait();
-        setError(formatApiError(pollError));
+        const step = ownerCodeStepFrom(pollError);
+        if (step) setOwnerStep(step);
+        else setError(formatApiError(pollError));
       },
     });
   }
@@ -310,6 +326,19 @@ export default function LoginPage() {
     }
     setInviteError("");
     navigate(`/join?token=${encodeURIComponent(token)}`);
+  }
+
+  if (ownerStep) {
+    return (
+      <OwnerCodeStepPanel
+        step={ownerStep}
+        onDone={() => void postLoginDestination().then((to) => navigate(to, { replace: true }))}
+        onLeave={(reason) => {
+          setOwnerStep(null);
+          setError(reason || "");
+        }}
+      />
+    );
   }
 
   const methods = resolveSignInMethods(features?.auth_methods);
