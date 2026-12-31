@@ -1,6 +1,6 @@
 # Help
 
-Projectionist is a private cinema companion for the library you already own. It talks to *your* Plex catalog — not a Netflix top-10 — so every recommendation, comparison, and "what should we watch?" is grounded in titles you actually have. This page is the in-app guide for **Chat**, **Search**, **Explore**, **Live**, **Inbox**, **Related titles**, and — for owners — idle curation, **Lobby Theater**, and Live Channels craft.
+Projectionist is a private cinema companion for the library you already own. It talks to *your* Plex catalog — not a Netflix top-10 — so every recommendation, comparison, and "what should we watch?" is grounded in titles you actually have. This page is the in-app guide for **Chat**, **Search**, **Explore**, **Live**, **Inbox**, **Related titles**, and — for owners — idle curation, **Lobby Theater**, and Live Studio.
 
 New here? Start on **[Explore](/explore)** — that is home. Ask your curator in **[Chat](/chat)** whenever you want a conversation. The top bar keeps Explore, Live (when stations are on the air), Chat, Search, Inbox, and Settings as peer destinations (owners also see Admin). Prefer names to icons? The hamburger menu lists those same destinations by label under **Navigate**, then **More** for Related titles, Tags, Watchlist, Library, Help, Privacy, and About — so nothing is reachable from only one of the two. Badges and achievements (formerly "My Journey") live on **Settings → Profile**, not the top bar. Everything below shows you the shortest path to a result, then explains how it works so you can trust it.
 
@@ -135,7 +135,7 @@ Saved pages preserve the structured text, title cards, reply chips, and any quot
 
 When the owner has curated a season, that rail shows a short staff-pick note under each poster. **Chat about this** on those posters opens a conversation beside the rail — you stay on Explore — already knowing the season, the title, and the note.
 
-Want a double-feature pairing? Ask Companion or Concierge in **Chat**. Live Channels live on **[Live](/live)**, not this page.
+Want a double-feature pairing? Ask Companion or Concierge in **Chat**. Live channels live on **[Live](/live)**, not this page.
 
 **Chat about a rail.** Most Explore rails offer **Chat about these** — it opens a new conversation seeded with that rail's titles, stable library identities, and the persona *why* when present, so the curator discusses those same in-library picks (not outside search replacements). Posters and title detail also offer **Chat about this** for a single title — same Chat deep link, with a *Let's discuss* opener. Seasonal picks are the exception: their **Chat about this** stays docked on Explore.
 
@@ -145,7 +145,7 @@ Those discovery rails only appear when your library has enough matching metadata
 
 ### Live
 
-When the household owner turns **Live Channels** on and publishes stations, **[Live](/live)** appears in the top bar after Explore. It's cable-box TV from *your* library — Guide, Watch, and Weather in Projectionist, playing through the same library player as **Play**. If your household has an antenna tuner, its broadcast channels are in the same guide too (see **Antenna channels** below). **Plex → Live TV** (if you have it) is separate Plex gear that Projectionist doesn't manage.
+When the household owner turns **Live** on, **[Live](/live)** appears in the top bar after Explore. Channels are built in Live Studio. It's cable-box TV from *your* library — Guide, Watch, and Weather in Projectionist, playing through the same library player as **Play**. If your household has an antenna tuner, its broadcast channels are in the same guide too (see **Antenna channels** below). **Plex → Live TV** (if you have it) is separate Plex gear that Projectionist doesn't manage.
 
 #### Using the Live Guide
 
@@ -267,7 +267,7 @@ What the button on each beyond result does depends on your role, and Projectioni
 
 - **Owners** get **Add to Radarr** (movies) or **Add to Sonarr** (shows), which queues the title for download.
 - **Members** see **Ask the owner to add this** when the household adds through Radarr and Sonarr. Only the owner confirms those adds. When the household uses Seerr, members get **Request in Seerr** instead, sending it to the request queue for approval.
-- **Members the owner trusts to add** get the same **Add to Radarr** / **Add to Sonarr** button as the owner. Their add starts right away with no owner confirm, because the owner turned on **Without my confirm** for their account in **Admin → Members**. Each add is recorded in the owner's security log. Removing titles stays with the owner.
+- **Members the owner trusts to add** get the same **Add to Radarr** / **Add to Sonarr** button as the owner. Their add starts right away with no owner confirm, because the owner turned on **Without my confirm** for their account in **Admin → People → Members**. Each add is recorded in the owner's security log. Removing titles stays with the owner.
 - **Youth accounts** never get an add or request button. The owner can't turn on adding without a confirm for a Youth account, and turning Youth mode on turns it off.
 - Signed-out visitors see a gentle *"Ask owner"* note instead of a button — browsing and discovery stay open on the LAN, but only owners and members can bring titles in.
 
@@ -277,7 +277,7 @@ Anything already in your library (or already queued to download) is shown with a
 
 "Knowledge coverage" is an **honesty gauge, not a grade of your library.** It reports how much of each **plot-knowledge layer** the curator has filled in so far: overviews and keywords, plot-similarity data, plot patterns, similar-title links, and optional AI-written loglines (plus themes and full synopses when those refreshes run). A high percentage means the curator has rich signals to reason over when it recommends, compares, or explains; a low percentage means the background refresh still has work to do — recommendations may lean on thinner data until it catches up.
 
-**Why it matters:** every "more like *X*" and title-connection answer is only as deep as the layers behind it. Coverage climbs on its own as the server sits idle and background tasks refresh title details, plot-similarity data, plot patterns, and similar-title links. Sparse bars are **expected** right after a big import or an upgrade that improves extraction — they're a to-do list, not a fault. (Owners: nudge specific layers from [Scheduled Tasks](#refreshing-plot-patterns-after-an-update) and read the full breakdown under [Coverage over time](#coverage-over-time).)
+**Why it matters:** every "more like *X*" and title-connection answer is only as deep as the layers behind it. Coverage climbs on its own as the server sits idle and background tasks refresh title details, plot-similarity data, plot patterns, and similar-title links. Sparse bars are **expected** right after a big import or an upgrade that improves extraction — they're a to-do list, not a fault. (Owners: nudge specific layers from [Tasks](#refreshing-plot-patterns-after-an-update) and read the full breakdown under [Coverage over time](#coverage-over-time).)
 
 ### Related titles
 
@@ -356,11 +356,11 @@ If your account has **Youth mode** on, Projectionist uses a distinct big-poster 
 
 ### Joining the household
 
-Households that chose **Public Household** during setup are **invite-only**. Private (LAN) households stay open unless the owner turns invite-only on. The owner creates a one-time **join link** under **Admin → Access** (or approves your **Need an invite?** / **Request access** form on the login page, which creates the same kind of invite). Open the link at **/join** and finish with Plex first, or a username and password on the same token. The link works once.
+Households that chose **Public Household** during setup are **invite-only**. Private (LAN) households stay open unless the owner turns invite-only on. The owner creates a one-time **join link** under **Admin → People → Invites & requests** (or approves your **Need an invite?** / **Request access** form on the login page, which creates the same kind of invite). Open the link at **/join** and finish with Plex first, or a username and password on the same token. The link works once.
 
 There is no public guest tour and no self-serve signup. `/tour` sends you back to sign-in.
 
-If you don't have a link yet, use **Need an invite?** on `/login`. The owner sees it in their inbox and in **Admin → Access**.
+If you don't have a link yet, use **Need an invite?** on `/login`. The owner sees it in their inbox and in **Admin → People → Invites & requests**.
 
 ### Default page, password, and sessions
 
@@ -390,7 +390,7 @@ docker exec -u projectionist projectionist python -m projectionist.sign_in_code 
 
 It works for 15 minutes. Sign in as you normally do, with your password, Plex or SSO, and type it where Projectionist asks for your code. That removes the old code and signs you out everywhere. Then set up a new one. It does nothing without your own sign-in, and there is no web page for it.
 
-**Forgot your password?** Ask the household owner. They can set a new one for you from **Admin → Members → Reset password**, without needing your old one. There's no reset link on the login page and no email reset. If you sign in with Plex or SSO, there's no Projectionist password to forget — recover that account with Plex or your SSO provider.
+**Forgot your password?** Ask the household owner. They can set a new one for you from **Admin → People → Members → Reset password**, without needing your old one. There's no reset link on the login page and no email reset. If you sign in with Plex or SSO, there's no Projectionist password to forget — recover that account with Plex or your SSO provider.
 
 **Are you the owner, and locked out?** See [Owner recovery](#owner-recovery) in the owner section of this guide (it needs access to the container's settings).
 
@@ -412,7 +412,7 @@ See [About](/about#license) for the in-app note.
 
 Owners (or single-workspace installs with no login) also configure sync and idle enrichment. This half is hidden from members, so API and config depth is welcome here.
 
-### Library playability (Household → Playback)
+### Library playability (Watching → Playability)
 
 **Quality ceiling** is on the same screen. The default is 1080p. The playability report lists titles above that target, with the count, the resolution, the codec, the size, and the path. **Make a 1080p copy** queues that one title on the overnight copy pass, using the copy settings already in place. It does not copy the library. **Mark as replaced** takes the title off that list. The planner then treats it as replaced. Only the owner can change the ceiling.
 
@@ -425,9 +425,9 @@ Owners (or single-workspace installs with no login) also configure sync and idle
 - **Disk budget** (200 GiB unless you change it) covers both. Overnight copies use up to 90% of it and never delete another copy to fit, unless you asked for that title: then next-episode copies can go. When a next-episode copy needs room, the least recently played next-episode copies go first.
 - **Saved copies** lists each file with its size. **Remove copy** deletes one.
 
-**Before the film** is at the top of **Admin → Household → Playback**. Play pre-rolls and Live pre-rolls are independent: an owner can run one and not the other. A resumed film never gets a pre-roll.
+**Before the film** is **Admin → Watching → Before the film**. Play pre-rolls and Live pre-rolls are independent: an owner can run one and not the other. A resumed film never gets a pre-roll.
 
-**Admin → Household → Playback** also has **Away address** for the owner. That is the address people use when they are not on the home network. Playback links stay relative, so the same film works at home and away. Leave it blank until you have one. A path, a query, or a username in the address is refused. Play through Projectionist is on the same screen, and the line under the switch says it affects everyone in the household. Profile keeps pause, text size, and the default page.
+**Admin → System → Network** has **Away address** for the owner. That is the address people use when they are not on the home network. Playback links stay relative, so the same film works at home and away. Leave it blank until you have one. A path, a query, or a username in the address is refused. **Play through Projectionist** is on **Admin → Watching → How it plays**, and the line under the switch says it affects everyone in the household. Profile keeps pause, text size, and the default page.
 
 ```bash
 curl -s -X PUT http://your-host:8788/api/network/public-base-url \
@@ -446,7 +446,7 @@ curl -s -H "Authorization: Bearer YOUR_OWNER_CREDENTIAL" \
 
 The report is not on a timer. While it runs, that request includes how many titles were planned from Plex metadata, how many ffprobe has confirmed, each device’s shares, and whether it is still running. It does not include every title. Opening a tier loads a page of names. One title looks like this: a name, a tier such as `remux`, the label “Remux,” and the reason the planner recorded. There is no file path in the answer.
 
-### Curator persona (Admin → Persona)
+### Curator persona (Admin → People → Curators)
 
 Tune **name**, **identity**, **presets**, and **behavior sliders** — how the curator sounds when it recommends from your library. Builtin presets carry locked **nicknames** (The Professor, Spark, The Steward, The Host, The Ledger); the picker and Admin cards show **Nickname — Name**. This page is intentionally **not** a prompt editor: you cannot view or rewrite internal system prompts, tool lists, or function schemas from Admin. Capability wiring (search, gaps, acquisition, village consults, bad-media replace, etc.) is maintained in Projectionist releases.
 
@@ -462,7 +462,7 @@ Bind the host TV and movie libraries **read-write** into the container (`/tv` an
 
 Type a show title to filter the list (keyboard arrows + Enter work), then optionally pick a season for a long series. Season defaults to **All seasons**; the season list only offers seasons that have files in Sonarr (Plex’s season count can be ahead of what’s on disk). With vision on (default when the chat LLM accepts images), fusion uses **five** stills (they leave the LAN to the chat LLM), runtime, and OpenSubtitles **hash** lookups (the hash leaves the LAN when a key is configured — not the video file). Prefer a season scope on long series so vision’s episode catalog is not truncated. **Apply** remaps same-show rows only (rename on disk, Sonarr ManualImport onto the proposed episode, Plex refresh). Undo covers the last apply batch.
 
-**Reading the review table:** **Certain** means two independent signals agree and starts selected; **Likely** from OpenSubtitles or confident vision also starts selected; **Uncertain** stays off. A **runtime-only Likely** (unique duration, no hash or vision episode vote) starts unchecked — expand **Open stills** and compare to TMDB before checking Apply. If vision confirms the show but not the episode, that row stays Uncertain until OpenSubtitles or a manual stills-vs-TMDB check. Add an OpenSubtitles key in Admin → Connections. If every row is Uncertain, confirm that key (or `PROJECTIONIST_OPENSUBTITLES_API_KEY` on the host, which wins when set), leave vision on, then verify stills rather than Apply blindly. Identify (ACRCloud) is optional show-level audio — configure it under **Admin → Library → Fix-ups** or via host env; it does not pick season/episode.
+**Reading the review table:** **Certain** means two independent signals agree and starts selected; **Likely** from OpenSubtitles or confident vision also starts selected; **Uncertain** stays off. A **runtime-only Likely** (unique duration, no hash or vision episode vote) starts unchecked — expand **Open stills** and compare to TMDB before checking Apply. If vision confirms the show but not the episode, that row stays Uncertain until OpenSubtitles or a manual stills-vs-TMDB check. Add an OpenSubtitles key in Admin → System → Connections. If every row is Uncertain, confirm that key (or `PROJECTIONIST_OPENSUBTITLES_API_KEY` on the host, which wins when set), leave vision on, then verify stills rather than Apply blindly. Identify (ACRCloud) is optional show-level audio — configure it under **Admin → Library → Fix-ups** or via host env; it does not pick season/episode.
 
 **Worked example — right show, wrong episode:** the filename says *Expedition Unknown* S17E5, but playback is a different episode of the same series. Leave vision on, scope **Season 17** (not a higher empty season), then Apply only rows where file stills match the proposed TMDB stills. Runtime alone is a weak signal when most episodes are the same length — that is why runtime-only Likely does not auto-check. Identify (below) may confirm the series and still leave the row Uncertain — that is expected.
 
@@ -533,11 +533,11 @@ The **Secrets & connections** card on **Admin → System → Connections** shows
 
 ### Tasks catch-up
 
-**Admin → Tasks** opens on **Catch-up**: a short list of what needs a look — anything running, failed or quarantined tasks, Warm Explore, overdue tasks, and tasks skipped for a reason. Healthy, disabled, and on-schedule tasks live under **All tasks (Advanced)**, which is the full console with sorting and cadence controls. **Warm Explore** stays in the page header. Link straight to the full list with `/admin/tasks?view=all`.
+**Admin → System → Tasks** opens on **Catch-up**: a short list of what needs a look — anything running, failed or quarantined tasks, Warm Explore, overdue tasks, and tasks skipped for a reason. Healthy, disabled, and on-schedule tasks live under **All tasks (Advanced)**, which is the full console with sorting and cadence controls. **Warm Explore** stays in the page header. Link straight to the full list with `/admin/tasks?view=all`.
 
 ### Security log
 
-**Admin → Health → Security log** is the household's security trail: sign-ins (and failed sign-ins), password changes and resets, sign-out-everywhere, invites created, redeemed, and revoked, access requests approved or denied, role, Youth, disable, and delete changes, settings saves, secret reveals, MCP key changes, and backup downloads. Filter by event or by person. Only owners can open it — members and Youth accounts get a 403.
+**Admin → System → Health → Security log** is the household's security trail: sign-ins (and failed sign-ins), password changes and resets, sign-out-everywhere, invites created, redeemed, and revoked, access requests approved or denied, role, Youth, disable, and delete changes, settings saves, secret reveals, MCP key changes, and backup downloads. Filter by event or by person. Only owners can open it — members and Youth accounts get a 403.
 
 **How this works:** each row records who did it, who it was for, when, and whether it succeeded. A settings save lists the **names** of the settings that changed, never their values. Passwords, tokens, and keys are never written to the log. The log keeps the most recent 20,000 rows on this server.
 
@@ -580,7 +580,7 @@ curl -s http://localhost:8788/api/admin/knowledge-ops/summary | python3 -m json.
 ```
 
 
-Owners can live-tail the durable application log from **Admin → Logs** (`/admin/logs`). Filter by level (DEBUG / INFO / WARNING / ERROR) or logger name (for example `projectionist.web` or `uvicorn`), and use **Follow** to auto-scroll — scrolling up pauses the tail so you can read older lines.
+Owners can live-tail the durable application log from **Admin → System → Logs** (`/admin/system/logs`; old `/admin/logs` still opens). Filter by level (DEBUG / INFO / WARNING / ERROR) or logger name (for example `projectionist.web` or `uvicorn`), and use **Follow** to auto-scroll — scrolling up pauses the tail so you can read older lines.
 
 The same file Docker/Unraid writes under your config volume:
 
@@ -630,7 +630,7 @@ curl -s -X POST http://localhost:8788/api/admin/radarr/register-existing/cancel
 curl -s http://localhost:8788/api/admin/rematch/scan
 ```
 
-The same live card (phase, queued / running / completed / failed, current item, last error, cancel remaining) appears on **Send weekly newsletter**, **Generate my Year in Review**, and **This week in your library → Generate now**. Library sync, Sonarr Find all missing, Live Channels jobs, and Scheduled Tasks already had their own progress rails — those stay.
+The same live card (phase, queued / running / completed / failed, current item, last error, cancel remaining) appears on **Send weekly newsletter**, **Generate my Year in Review**, and **This week in your library → Generate now**. Library sync, Sonarr Find all missing, Live jobs, and Tasks already had their own progress rails — those stay.
 
 ### Find all missing (Sonarr)
 
@@ -663,7 +663,7 @@ curl -s "http://localhost:8788/api/search/external?q=arrival&media_type=movie&li
 The add/request buttons on beyond results reuse the same **propose → confirm** acquisition flow as the rest of the app, so it's role-aware without new plumbing:
 
 - **Owners** propose `add_radarr` (by `tmdb_id`) or `add_sonarr` (by `tvdb_id`, which shows results carry via TMDB enrichment). Requires Radarr/Sonarr configured with a valid root folder.
-- **Members** are refused `add_radarr` / `add_sonarr` (403, "Only the household owner can add titles…") at propose, at confirm, and in chat, unless you turned on **Without my confirm** for them in **Admin → Members** (`PATCH /api/users/{id}` with `{"autoconfirm_adds": true}`, owner-only, adult members only, off by default). With it on, their own click proposes and confirms in one step, and in chat the curator's `add_to_radarr` / `add_to_sonarr` adds right away with no confirm card. Every such add writes an `autoconfirm_add` row to the security log with the member, the service, and the title. It never records their chat or memory. `remove_from_arr`, collections, and the other owner tools stay owner-only. Youth accounts are refused the setting (409), and turning Youth mode on clears it; the Youth rating ceiling still applies.
+- **Members** are refused `add_radarr` / `add_sonarr` (403, "Only the household owner can add titles…") at propose, at confirm, and in chat, unless you turned on **Without my confirm** for them in **Admin → People → Members** (`PATCH /api/users/{id}` with `{"autoconfirm_adds": true}`, owner-only, adult members only, off by default). With it on, their own click proposes and confirms in one step, and in chat the curator's `add_to_radarr` / `add_to_sonarr` adds right away with no confirm card. Every such add writes an `autoconfirm_add` row to the security log with the member, the service, and the title. It never records their chat or memory. `remove_from_arr`, collections, and the other owner tools stay owner-only. Youth accounts are refused the setting (409), and turning Youth mode on clears it; the Youth rating ceiling still applies.
 - **Members** propose `request_seerr` — routed to Seerr for approval. With `seerr.require_linked_user_for_requests` on, the member must have a linked Seerr account.
 - Signed-out callers get no write path at all; the API rejects acquisition just as it does elsewhere.
 
@@ -700,7 +700,7 @@ curl -s "http://localhost:32400/:/scrobble?identifier=com.plexapp.plugins.librar
 **Where to read coverage in the app**
 
 - **Admin → Library → Collections & knowledge** — full **Knowledge coverage** panel (% with overview, motifs, keywords, neighbors, loglines; themes/synopsis when present). Hash-fallback embeddings are labeled when that is the actual model.
-- **Admin → Scheduled Tasks** and **Explore** — compact honesty strip so sparsity stays visible while you tune cadence. The same hash-fallback line appears on the strip.
+- **Admin → System → Tasks** and **Explore** — compact honesty strip so sparsity stays visible while you tune cadence. The same hash-fallback line appears on the strip.
 
 Read the same numbers over HTTP when you're scripting a health check:
 
@@ -710,11 +710,11 @@ curl -s http://localhost:8788/api/library/knowledge-coverage | python3 -m json.t
 # → {"overview_pct": 98, "embeddings_pct": 91, "motifs_pct": 63, "neighbors_pct": 44, "loglines_pct": 7}
 ```
 
-(The same object is nested under `GET /api/library/stats`.) Honest empty **More Like This** or **Related titles** notes mean caches are cold. Owners get a deep link to Scheduled Tasks; members see the note only.
+(The same object is nested under `GET /api/library/stats`.) Honest empty **More Like This** or **Related titles** notes mean caches are cold. Owners get a deep link to Tasks; members see the note only.
 
 ### Refreshing plot patterns after an update
 
-Plot patterns are materialized rows, not live query results. When a release improves their quality, open **Admin → Scheduled Tasks** (`/admin/tasks`) and run `summary_motifs` once (or wait for its next idle run). The task safely replaces only those derived rows from the existing layered plot text; no full library reindex is needed.
+Plot patterns are materialized rows, not live query results. When a release improves their quality, open **Admin → System → Tasks** (`/admin/system/tasks`; old `/admin/tasks` still opens) and run `summary_motifs` once (or wait for its next idle run). The task safely replaces only those derived rows from the existing layered plot text; no full library reindex is needed.
 
 ### Telemetry & tuning
 
@@ -728,7 +728,7 @@ The safety model is deliberately conservative: auto-repair is an owner policy ov
 
 ### Library-health hero & issue badge
 
-**Admin → System → Health** opens with a **Weekly check-up**: about 20 minutes, in order — **Named kinship on opened titles** → **open issues** → **purge pressure** → **Scheduled Tasks catch-up**. Similar cache % is not useful relatedness. Coverage charts live on **Admin → Library → Collections & knowledge**, and **Films with no related titles** opens to the titles someone opened to a blank More Like This. Tiles also include title count, unwatched share, and **watched titles rated**. Each tile links into the page that fixes it. Weekly digest stat cards are drillable the same way. The Admin rail carries the open-issue count as a badge next to **Health**. **Server speed** lists typical and slowest response in each area. **Watch ledger** counts watch events and linked accounts, never titles. **Repair account links** asks first, then refreshes those links.
+**Admin → System → Health** opens with a **Weekly check-up**: about 20 minutes, in order — **Named kinship on opened titles** → **open issues** → **purge pressure** → **Tasks catch-up**. Similar cache % is not useful relatedness. Coverage charts live on **Admin → Library → Collections & knowledge**, and **Films with no related titles** opens to the titles someone opened to a blank More Like This. Tiles also include title count, unwatched share, and **watched titles rated**. Each tile links into the page that fixes it. Weekly digest stat cards are drillable the same way. The Admin rail carries the open-issue count as a badge next to **Health**. **Server speed** lists typical and slowest response in each area. **Watch ledger** counts watch events and linked accounts, never titles. **Repair account links** asks first, then refreshes those links.
 
 The hero reuses the same aggregations the rest of Health already loads — nothing new is fetched per tile. The open-issue count comes from the existing queue:
 
@@ -923,13 +923,13 @@ curl -s -X POST http://localhost:8788/api/auth/me/apprise/test \
 
 ### Youth gate & access requests
 
-Under **Admin → Members**, set **Youth max content rating** (default `PG-13`). Youth-mode members never see empty/`content_rating` titles or anything above that max — browse, feeds, title detail, and chat cards all fail closed. Household accounts are **owner** or **member** (legacy guest rows map to member).
+Under **Admin → People → Youth**, set **Youth max content rating** (default `PG-13`). Youth-mode members never see empty/`content_rating` titles or anything above that max — browse, feeds, title detail, and chat cards all fail closed. Household accounts are **owner** or **member** (legacy guest rows map to member). Flag an account as Youth from **Admin → People → Members**.
 
-Turning **Set Youth mode** on for an existing account opens a confirm dialog. On confirm, that member gets an inbox notice and the change lands in **Admin → Health → Security log** (who, when, which account). Turning it off needs no confirm. The same rule holds over HTTP: `PATCH /api/users/{id}` with `{"is_youth": true}` returns **409** unless the body also carries `"confirm_youth": true`, and nothing changes.
+Turning **Set Youth mode** on for an existing account opens a confirm dialog. On confirm, that member gets an inbox notice and the change lands in **Admin → System → Health → Security log** (who, when, which account). Turning it off needs no confirm. The same rule holds over HTTP: `PATCH /api/users/{id}` with `{"is_youth": true}` returns **409** unless the body also carries `"confirm_youth": true`, and nothing changes.
 
-Two more Youth settings live on the same page:
+Two more Youth settings live on **Admin → People → Youth**:
 
-- **Let the curator remember things for Youth accounts** (`youth.memory_enabled`, default off). Off means the curator neither reads nor saves memory for Youth accounts: no memory notes in the prompt, no memory tools, and ratings or preference signals don't add personal notes. On means **Admin → Youth** can review notes saved after an account entered Youth mode. Memory from before Youth mode is never shown, even after you turn this on.
+- **Let the curator remember things for Youth accounts** (`youth.memory_enabled`, default off). Off means the curator neither reads nor saves memory for Youth accounts: no memory notes in the prompt, no memory tools, and ratings or preference signals don't add personal notes. On means **Admin → People → Youth** can review notes saved after an account entered Youth mode. Memory from before Youth mode is never shown, even after you turn this on.
 - **Youth chat model** (`youth.chat_route`): `none` (default) or `local`. With `none`, Youth chat makes no model call and shows a short explanation. With `local`, set **Local model address** (`youth.local_base_url`, an OpenAI-compatible `/v1` URL such as `http://ollama:11434/v1`) and **Local model name** (`youth.local_model`). The address must be a private IP, `localhost`, a container name, or a `.local` / `.lan` / `.home.arpa` / `.internal` host. Anything else is refused and Youth chat explains that it is not set up. Youth chat never falls back to the household model, and with a local route its library search uses on-box embeddings, not the household embedding endpoint.
 
 ```bash
@@ -957,7 +957,7 @@ curl -s -X POST http://localhost:8788/api/admin/invites \
 
 ### Invites & access requests
 
-Household join is **invite-only by default** when multi-user is on. Create invites (or approve requests) under **Admin → Access** — choose role, Youth mode, and allowed sign-in methods, then copy the `/join?token=…` link (email is sent when Mail is configured and an address is present). Revoke unused invites from the same page.
+Household join is **invite-only by default** when multi-user is on. Create invites (or approve requests) under **Admin → People → Invites & requests** — choose role, Youth mode, and allowed sign-in methods, then copy the `/join?token=…` link (email is sent when Mail is configured and an address is present). Revoke unused invites from the same page.
 
 Visitors can still submit **Request access** on `/login` (`POST /api/access-requests`). Approvals notify you via the inbox (`access-request` kind) and email when mail is configured. Denying a request soft-blocks that email (and any known identity) from redeeming later invites. Seerr stays for post-member *media* requests only.
 
@@ -965,7 +965,7 @@ To restore pre-1.26 LAN-open auto-provision (any reachable Plex/SSO identity bec
 
 ### Member accounts — role changes and password resets
 
-The members table on **Admin → Members** confirms before it does anything destructive or hard to undo: changing a member's role (especially promoting to owner) and removing a member both open a confirm dialog first, naming who and what before you commit.
+The members table on **Admin → People → Members** confirms before it does anything destructive or hard to undo: changing a member's role (especially promoting to owner) and removing a member both open a confirm dialog first, naming who and what before you commit.
 
 For a member who signed in with a username and password (not Plex or SSO) and is locked out, **Reset password** on that member's row sets a new password for them without needing their old one. They are signed out of every existing session the next time they load the app, the same as if they had changed their own password.
 
@@ -998,7 +998,7 @@ If you are the owner and forgot your Projectionist password, you recover from th
 
 - The username must match an existing **owner** account. If it matches nobody and an owner already exists, nothing changes. **Admin → Home → Needs you** then shows *"Owner password from the container didn't apply"*, and the container log has a warning.
 - If it matches a **member**, that member is not promoted while another owner exists.
-- An owner who signs in only with Plex or SSO has no Projectionist password. Recover that account through Plex or your SSO provider. If that account is gone for good, a second owner (if you made one) can promote someone from **Admin → Members**.
+- An owner who signs in only with Plex or SSO has no Projectionist password. Recover that account through Plex or your SSO provider. If that account is gone for good, a second owner (if you made one) can promote someone from **Admin → People → Members**.
 - If no owner exists at all, a fresh sign-in can't claim the server. Set `PROJECTIONIST_OWNER_PASSWORD` and restart. The lock page asks for that passcode, then setup creates the owner. The next login does not become owner. See [Configuration](https://github.com/romwil/projectionist/blob/main/docs/CONFIGURATION.md).
 
 ### Memory & privacy controls (owner)
@@ -1016,7 +1016,7 @@ curl -s -b 'curatorx_session=YOUR_SESSION' -X DELETE \
   http://localhost:8788/api/me/memory
 ```
 
-**Honest limits.** Export and purge cover the same set, but it is not everything. The export leaves out the profile, watchlist, lists, reviews, inbox, and taste profile, and the Markdown format lists thread titles without messages. Removing an account in **Admin → Members** runs the purge, then deletes the profile and everything tied to it. Reviews, rating prompts, pending confirmations, the join request, invite emails, the avatar file, shared repository insights, and the security log stay. So do existing backups. The full table is in [Privacy](/privacy#export-and-removal-exactly). For **Youth-mode** accounts only, an owner may review that account's memory for moderation from the **Admin → Youth review** dashboard, which lists Youth-flagged accounts and the notes saved since each entered Youth mode (Youth memory is off by default, so this is often empty). The same data is available over HTTP (`GET /api/users/{id}/memory`, owner-only); adult member memory is not readable in the app, and the endpoint fails closed — it returns memory only for accounts actually flagged Youth, and only notes saved since that account's Youth mode started. Turning Youth mode on for an adult account needs a confirm, tells them, and is written to the security log; it never opens what the curator remembered before. Full data map: [Privacy](/privacy).
+**Honest limits.** Export and purge cover the same set, but it is not everything. The export leaves out the profile, watchlist, lists, reviews, inbox, and taste profile, and the Markdown format lists thread titles without messages. Removing an account in **Admin → People → Members** runs the purge, then deletes the profile and everything tied to it. Reviews, rating prompts, pending confirmations, the join request, invite emails, the avatar file, shared repository insights, and the security log stay. So do existing backups. The full table is in [Privacy](/privacy#export-and-removal-exactly). For **Youth-mode** accounts only, an owner may review that account's memory for moderation from the **Admin → People → Youth** dashboard, which lists Youth-flagged accounts and the notes saved since each entered Youth mode (Youth memory is off by default, so this is often empty). The same data is available over HTTP (`GET /api/users/{id}/memory`, owner-only); adult member memory is not readable in the app, and the endpoint fails closed — it returns memory only for accounts actually flagged Youth, and only notes saved since that account's Youth mode started. Turning Youth mode on for an adult account needs a confirm, tells them, and is written to the security log; it never opens what the curator remembered before. Full data map: [Privacy](/privacy).
 
 ### LLM vs free sources
 
@@ -1055,15 +1055,15 @@ Projectionist can expose your **indexed library** to external tools over MCP, ga
 | Privacy MCP key | `PROJECTIONIST_MCP_API_KEY` | Read-oriented library intelligence with a **public content** schema |
 | Full / in-stack MCP key | `PROJECTIONIST_MCP_FULL_API_KEY` | Deeper internal fields + confirm-gated *arr propose tools for trusted LAN automation |
 
-Generate/rotate both in **Admin → Advanced** (or set the env vars); the keys must differ. Privacy mode never exposes `X-Plex-Token` media URLs, `rating_key`, or secrets. Details and the exposure model: [MCP.md](MCP.md) and [Privacy](/privacy).
+Generate/rotate both in **Admin → System → Advanced** (or set the env vars); the keys must differ. Privacy mode never exposes `X-Plex-Token` media URLs, `rating_key`, or secrets. Details and the exposure model: [MCP.md](MCP.md) and [Privacy](/privacy).
 
 ## Lobby Theater (owners)
 
 **Lobby Theater** is a second HTTP listener for wall-mounted kiosks — not part of the main SPA on `:8788`. It shows live Plex **now playing** when sessions exist; otherwise an idle **now available** poster carousel sourced from your indexed library.
 
-**Off until you turn it on.** A fresh install does not listen on the theater port. Turn on **Enable lobby display** under Admin → Lobby, save, and restart the container; the theater port opens on the next start. `PROJECTIONIST_THEATER_DISABLE=1` keeps it closed regardless.
+**Off until you turn it on.** A fresh install does not listen on the theater port. Turn on **Enable lobby display** under Admin → Live & Lobby → Lobby screen, save, and restart the container; the theater port opens on the next start. `PROJECTIONIST_THEATER_DISABLE=1` keeps it closed regardless.
 
-**Tune (Admin → Lobby):** orientation, audience filter, idle mode (`empty` vs `now_available`), multi-poster layout, header mode (dynamic feed labels vs static text), and rotate interval. Save persists to `settings.json`; once the theater is listening, the watcher picks up changes on the next tick.
+**Tune (Admin → Live & Lobby → Lobby screen):** orientation, audience filter, idle mode (`empty` vs `now_available`), multi-poster layout, header mode (dynamic feed labels vs static text), and rotate interval. Save persists to `settings.json`; once the theater is listening, the watcher picks up changes on the next tick.
 
 **Open the kiosk:** `http://<host>:8791/` (default theater port — map it LAN-only in Docker/Unraid). Add a feed for the idle deck:
 
@@ -1081,27 +1081,23 @@ When `header_mode` is **dynamic**, idle boards show **RECENTLY ADDED**, **RECENT
 
 ---
 
-## Live Channels (owners)
+## Live channels (owners)
 
-Live turns your library into always-on channels that household members watch in Projectionist **[Live](/live)** (Guide / Watch / Weather). You pick what’s on a channel; Projectionist builds and runs the lineup from its own schedule (`live_lineup.json`). Playback uses the same library Play path as `/watch` — not a separate broadcast container, and not a Projectionist-managed Plex Live TV tuner. If you already have antenna / HDHomeRun Live TV in Plex, keep it; that stack stays yours.
+Live turns your library into always-on channels that household members watch in Projectionist **[Live](/live)** (Guide / Watch / Weather). With **Live Studio** on, each channel’s programme is kept about 14 days ahead. Playback uses the same library Play path as `/watch`. If you already have antenna / HDHomeRun Live TV in Plex, keep it; that stack stays yours.
 
 **Guide length.** The household guide carries about a week of real programme titles. It does not stop at the end of the day: later slots stay titled instead of **Unknown Airing**, and playback does not end just because the evening slice ran out. A background job loads the next week when fewer than two days remain. It refills a station from its saved lineup only when that station’s own cycle is shorter than a week. A station whose saved cycle is a single title is rewritten from its show, collection, or theme the next time the guide is read. Quarter-hour breaks between titles stay. If the library really has only one playable item, that title still repeats.
 
-**Turn it on and make a channel (Admin → Live & Lobby → Channels):**
+**Turn it on and program a channel (Admin → Live & Lobby → Channels):**
 1. **Turn on Live.** Use the **Live channels** switch; you can turn it off any time and your channels are kept.
-2. **What’s on it.** Pick one: a **show, nonstop**; a **collection or list**; a **mood or taste** (a story mood, your taste, or family-safe); or **Suggest some for me**.
-3. **Make it yours.** Name, channel number, play order (**In order** or **Shuffled**), and whether it includes movies, TV, or both. Under **Fine-tune what qualifies** you can narrow by genre, decade, and rating, and ask how many titles match. Titles in your **NoLive** Plex collection are always skipped.
-4. **Go on air.** Projectionist builds the lineup and puts the station on **[Live](/live)**. Anything that blocks the launch is named in plain words.
-
-**Keep up to N on rotation.** Each channel has one setting: **Keep on rotation — No padding, or up to 1–5 titles** — and **Fill spare slots from — Recently added or Recently released**. What’s playing fills the slots first; any spare slots (N minus what’s playing) are filled from the feed you picked, and the padded titles play *after* the playing block, so the channel doesn’t snap back to the start the moment it ends. Four playing with up to 5 adds one title; five or more adds none; nothing playing with up to 3 fills three from the feed. New channels default to **up to 5, Recently added**. Change it later from the channel’s **Settings**, then **Rebuild lineup**. Padded channels keep their order (they don’t use the random shuffle schedule), and a feed title is never one that’s already playing.
-
-**Channels tab.** One board for every channel: number and name, what’s on now and next, and health (**Airing**, **Empty lineup**, **Idle**, **Not reachable**), with links to Watch, the Guide, and the channel’s **Settings**. Settings lets you rename the channel, change what qualifies, switch captions, set rotation padding, and delete it. **Rebuild lineup** re-applies it. Placeholder slots read **Between programs**.
+2. **Turn on Live Studio** if it is off. Today’s channels come across with the same numbers and names. The Board then lists every channel.
+3. **Make a channel.** Press **New channel** and name it, or **Ask the curator for a channel** with one sentence. Open the channel. **Pool** is what it may play: **Lists**, **Shows**, **Collections**, **Movies by filter**, **Recently added**, or **Ask the curator**, with order **In order**, **Rotate**, **Shuffle**, or **Newest**. **Schedule** is the week. **Programme** is what will actually air; **Rebuild** fills it again. **Look & health** holds station IDs, that channel’s filler and breaks, who can watch, and viewing. Titles in your **NoLive** Plex collection are skipped during channel fill (the skip list is on **Filler & station IDs**).
+4. **Go on air.** The channel appears on **[Live](/live)**. Drag channels on the Board to reorder them; the number follows the order. **Rebuild all** rebuilds every channel on air and leaves the next 6 hours and anything pinned.
 
 **Holiday shelves.** Explore’s seasonal shelves are edited on **Admin → Live & Lobby → Holidays & seasons**, not under the channel board. Live links there and keeps channel settings. **Ask the professor to curate** proposes a theme and a mix — Classic, Family, New this year, Deep cut, and one After bedtime — each with a short note and why it matched. Nothing replaces the shelf until you **Apply**. **Redo** asks again. **Cancel** leaves the shelf alone. A pick with an empty note does not ship. Youth members do not see After bedtime. Drag a card, or use **↑ / ↓**, to reorder. **Not a fit** keeps a title off the next proposal. **Add a title from your library** puts one at the front. The theme shows on the Explore rail header. Dates, the Live block, and keyword terms are the other tabs on the same page.
 
-**Filler & station IDs.** The ready check, filler folders, gap fill, and captions for new channels live on **Admin → Live & Lobby → Filler & station IDs**. Weather Channel music lives on **Weather Channel**. Setup no longer asks for a separate broadcast address, image, or API key, and it does not start another container or rebuild a Plex tuner.
+**Filler & station IDs.** The ready check, filler folders, gap fill, the NoLive skip list, and captions for new channels live on **Admin → Live & Lobby → Filler & station IDs**. Weather Channel music lives on **Weather Channel**. Setup no longer asks for a separate broadcast address, image, or API key, and it does not start another container or rebuild a Plex tuner.
 
-**Preroll bumpers (Play + Live):** Bind a host folder of short videos at `/preroll` — the maintainer host default `/mnt/user/data/media/preroll`. Unraid CA / Compose / `rollout.sh` all accept `PROJECTIONIST_PREROLL_MEDIA`. **Admin → Watching → Before the film** turns Play pre-rolls on or off, picks the whole folder or one subfolder, and can let members skip. **Admin → Live & Lobby → Filler & station IDs → Before films on Live** is a separate switch and clip choice. Each movie play from the beginning draws a random video from that library. Live draws one only when the guide says a movie is starting now or about to air (within a few minutes); a show or a movie already underway does not. **Between programs** uses commercials or a named slate, not a bumper. Bumpers do not show a title. Each browser picks on its own (there is no shared bumper clock). If a Live bumper never starts or freezes on the first frame, it times out and the lineup continues; channel controls stay above the overlay. Missing folder, empty folder, unreadable clips, or the switch off → the picture starts with no bumper (HTTP 204). Health and Overview say so when Play pre-rolls are on and no clip can be read.
+**Preroll bumpers (Play + Live):** Bind a host folder of short videos at `/preroll` — the maintainer host default `/mnt/user/data/media/preroll`. Unraid CA / Compose / `rollout.sh` all accept `PROJECTIONIST_PREROLL_MEDIA`. **Admin → Watching → Before the film** turns Play pre-rolls on or off, picks the whole folder or one subfolder, and can let members skip. **Admin → Live & Lobby → Filler & station IDs → Before films on Live** is a separate switch and clip choice. Each movie play from the beginning draws a random video from that library. Live draws one only when the guide says a movie is starting now or about to air (within a few minutes); a show or a movie already underway does not. **Between programs** uses commercials or a named slate, not a bumper. Bumpers do not show a title. Each browser picks on its own (there is no shared bumper clock). If a Live bumper never starts or freezes on the first frame, it times out and the lineup continues; channel controls stay above the overlay. Missing folder, empty folder, unreadable clips, or the switch off → the picture starts with no bumper (HTTP 204). Health and Admin Home say so when Play pre-rolls are on and no clip can be read.
 
 **Weather place:** Household default is `PROJECTIONIST_WEATHER_PLACE` / `PROJECTIONIST_WEATHER_LAT` / `PROJECTIONIST_WEATHER_LON`. Anyone can override it from the Weather Channel (**Change place**) or **Settings → Profile**. Search accepts a ZIP, city and state, or city and country and calls Open-Meteo geocoding once (see Privacy). Saving stores the label and coordinates on that user’s profile. Later forecasts reuse those coordinates.
 
@@ -1109,7 +1105,7 @@ Live turns your library into always-on channels that household members watch in 
 
 **Weather headlines:** On that same Weather card, **Show headlines** is on until you turn it off. Off removes the headlines board and stops the news fetches. **Youth members can see headlines** is off until you allow it. Local headlines stay a news search for the place. An owner-chosen feed list is not available yet.
 
-**Break length and shuffle.** On **Filler & station IDs**, set gap fill toward :00/:30 cuts; **0** means back-to-back. After a library sync, channels with a stored recipe refill automatically when **Rebuild channels after a library sync** is on. Shuffled channels reshuffle within their full resolved pool across days; show and collection channels fill with every episode, not a short loop. A channel with rotation padding keeps its order instead.
+**Break length.** On **Filler & station IDs**, set **Gap fill (minutes)** toward :00/:30 cuts; **0** means back-to-back. After a library sync, channels refill automatically when **Rebuild channels after a library sync** is on. Per-channel mid-programme breaks are on that channel’s **Look & health** (see Live Studio below).
 
 While a Live job is running, a sticky rail says what is working and other mutating Live buttons stay off — you can still refresh status, switch tabs, and edit forms.
 
@@ -1170,7 +1166,7 @@ Those keys live in `settings.json`; every one is listed in [CONFIGURATION.md](CO
 
 **Honest limits (Antenna).** No DVR, no start-over, no pause beyond a few seconds. Encrypted ATSC 3.0 channels and ATSC 3.0 AC-4 audio can't play. Hardware encoding isn't used yet. Projectionist reads the tuner itself; it doesn't set up Plex Live TV or emulate an HDHomeRun for Plex. Drivers and how to add one: [LIVE_OTA_DRIVERS.md](LIVE_OTA_DRIVERS.md).
 
-**Honest limits.** Projectionist does not attach HDHomeRun / XMLTV devices to Plex or rebuild Plex Live TV tuners. Those Tunarr-era paths are sunset — see [PRODUCT.md](PRODUCT.md). If a station won’t play, rebuild its lineup from the channel’s Settings and confirm the title still has a playable Plex rating key.
+**Honest limits.** Projectionist does not attach HDHomeRun / XMLTV devices to Plex or rebuild Plex Live TV tuners. If a station won’t play, open the channel in Live Studio, **Rebuild**, and confirm the title still has a playable Plex rating key.
 
 ---
 
