@@ -2220,7 +2220,10 @@ def title_detail(
         user=user,
         data_dir=DATA_DIR,
     )
-    return _sanitize_library_payload(dumped, user)
+    payload = _sanitize_library_payload(dumped, user)
+    from projectionist.library.tonight_programme import attach_title_accent
+
+    return attach_title_accent(payload, DATA_DIR)
 
 
 def _relation_seed_row(db, media_type: str, item_id: str, id_type: str):

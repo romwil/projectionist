@@ -1,5 +1,6 @@
 {
   "body": {
+    "accent": null,
     "add_blocked_reason": "",
     "arr_id": null,
     "backdrop_url": "/api/library/art/movie/949?id_type=tmdb&kind=backdrop&v=0643424b",

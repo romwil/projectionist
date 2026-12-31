@@ -245,6 +245,21 @@ def tonight_pick_for_me_items(
     return [dict(item) for item in items if isinstance(item, Mapping)]
 
 
+def attach_title_accent(payload: Any, data_dir: Any) -> Any:
+    """Put the stored backdrop accent on a title-detail payload.
+
+    Reads the sidecar only. A missing colour stays ``null`` and is filled off
+    the request path when the backdrop is already on disk.
+    """
+    if not isinstance(payload, dict):
+        return payload
+    accent = lookup_stored_accent(payload, data_dir)
+    payload["accent"] = accent
+    if accent is None:
+        schedule_missing_accents([payload], data_dir)
+    return payload
+
+
 def assemble_tonight_block(
     *,
     for_you: Sequence[Mapping[str, Any]],
