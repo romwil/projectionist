@@ -18,12 +18,21 @@
   flex: 1 1 0;
   height: 4px;
   border-radius: var(--pj-r1);
-  background: var(--border-subtle);
+  background: var(--pj-field);
   transition: background-color 160ms ease;
 }
 
 .auj-step--on {
   background: var(--accent);
+}
+
+.auj-welcome {
+  margin: 10px 0 0;
+  font-family: var(--pj-font-voice);
+  font-style: italic;
+  font-size: var(--text-lg);
+  line-height: 1.4;
+  color: var(--text);
 }
 
 .auj-eyebrow {

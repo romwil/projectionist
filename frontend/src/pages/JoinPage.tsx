@@ -15,14 +15,18 @@ import {
 import BrandLamp from "../components/BrandLamp";
 import KitIcon from "../components/kit/KitIcon";
 import ProjectorIllustration from "../components/brand/ProjectorIllustration";
+import { InlineBusy } from "../components/states";
 import { resolveDefaultHome } from "../lib/defaultHome";
 import {
   type JoinStep,
   formatInviteExpiry,
   isLocalOnlyJoin,
+  joinCuratorWelcome,
   joinLede,
   joinMethods,
+  joinSeatHeading,
   joinStepLabel,
+  joinYouthApproval,
   openInAppUrl,
   resolveInitialCuratorId,
 } from "../lib/joinPage";
@@ -45,7 +49,9 @@ type JoinedResult = {
 const VALID_TONES = new Set(["accent", "success", "warning", "rose", "slate"]);
 
 function toneClass(tone: string | undefined): string {
-  const cleaned = String(tone || "").trim().toLowerCase();
+  const cleaned = String(tone || "")
+    .trim()
+    .toLowerCase();
   return VALID_TONES.has(cleaned) ? `auj-av--${cleaned}` : "auj-av--accent";
 }
 
@@ -101,7 +107,9 @@ export default function JoinPage() {
   const reloadInvite = useCallback(() => {
     if (!token) {
       setInvite(null);
-      setError("This join link is missing a token. Ask the person who invited you for the full link.");
+      setError(
+        "This join link is missing a token. Ask the person who invited you for the full link.",
+      );
       setLoading(false);
       getFeatures()
         .then((feat) => setFeatures(feat))
@@ -111,11 +119,7 @@ export default function JoinPage() {
     setLoading(true);
     setError("");
     setStepError("");
-    Promise.all([
-      getFeatures(),
-      validateInvite(token),
-      getCurators().catch(() => null),
-    ])
+    Promise.all([getFeatures(), validateInvite(token), getCurators().catch(() => null)])
       .then(([feat, data, roster]) => {
         setFeatures(feat);
         const inv = data?.invite || null;
@@ -128,7 +132,7 @@ export default function JoinPage() {
             curators: list,
             defaultCuratorId: roster?.default_curator_id,
             defaultYouthCuratorId: roster?.default_youth_curator_id,
-          })
+          }),
         );
         setStep(1);
         setError("");
@@ -155,12 +159,13 @@ export default function JoinPage() {
 
   const methods = useMemo(
     () => joinMethods(resolveAuthMethods(features?.auth_methods), invite?.allowed_methods),
-    [features?.auth_methods, invite?.allowed_methods]
+    [features?.auth_methods, invite?.allowed_methods],
   );
   const inviter = (invite?.inviter_display_name || "").trim();
   const isYouth = Boolean(invite?.is_youth);
   const curatorLocked = Boolean(invite?.curator_locked || isYouth);
-  const appHref = token && typeof window !== "undefined" ? openInAppUrl(window.location.origin, token) : "";
+  const appHref =
+    token && typeof window !== "undefined" ? openInAppUrl(window.location.origin, token) : "";
   const hostLabel = typeof window !== "undefined" ? window.location.host : "";
   const plexEnabled = methods.plex;
   const oidcEnabled = methods.oidc;
@@ -192,9 +197,12 @@ export default function JoinPage() {
   }
 
   function finishJoin(userObj?: Record<string, unknown>, returnedCuratorId?: string) {
-    const displayName = String(userObj?.display_name || username.trim() || preferredName.trim() || "").trim();
+    const displayName = String(
+      userObj?.display_name || username.trim() || preferredName.trim() || "",
+    ).trim();
     const pref = String(userObj?.preferred_name || preferredName.trim() || "").trim();
-    const defaultPage = typeof userObj?.default_page === "string" ? userObj.default_page : undefined;
+    const defaultPage =
+      typeof userObj?.default_page === "string" ? userObj.default_page : undefined;
     setJoined({
       displayName,
       preferredName: pref,
@@ -324,9 +332,8 @@ export default function JoinPage() {
           </span>
           Projectionist
         </div>
-        <p className="au-tag">
-          Movies and TV from your household&apos;s own collection, with a curator who knows what you
-          like.
+        <p className="au-home" data-testid="auth-join-home">
+          Lights down. You&apos;re home.
         </p>
         <p className="au-srv" data-testid="auth-join-status">
           {hostLabel ? `Projectionist at ${hostLabel}` : "Projectionist"}
@@ -347,9 +354,8 @@ export default function JoinPage() {
             <>
               <h1 className="au-h">Checking your invite</h1>
               <p className="au-s">{lede}</p>
-              <div className="auj-loading" role="status" aria-live="polite" data-testid="join-loading">
-                <span className="auj-loading-dot" aria-hidden="true" />
-                <span>Verifying your one-time household link…</span>
+              <div data-testid="join-loading">
+                <InlineBusy label="Checking your invite" testId="join-loading-busy" />
               </div>
             </>
           ) : hasFatalError ? (
@@ -364,7 +370,11 @@ export default function JoinPage() {
                 <span className="au-error-text">{error || "This invite is not valid."}</span>
               </div>
               <div className="auj-actions">
-                <Link to="/login" className="au-btn au-btn--primary" data-testid="join-back-to-login">
+                <Link
+                  to="/login"
+                  className="au-btn au-btn--primary"
+                  data-testid="join-back-to-login"
+                >
                   Go to sign in
                 </Link>
               </div>
@@ -390,12 +400,15 @@ export default function JoinPage() {
                   <p className="auj-eyebrow">
                     Step 1 of 3 · {isYouth ? "Youth account" : "Pick your curator"}
                   </p>
-                  <h1 className="au-h">
-                    {inviter ? `${inviter} invited you` : "You’re invited"}
-                  </h1>
+                  <h1 className="au-h">{joinSeatHeading(inviter)}</h1>
+                  {joinCuratorWelcome(activeCurator?.name || "") ? (
+                    <p className="auj-welcome" data-testid="join-curator-welcome">
+                      {joinCuratorWelcome(activeCurator?.name || "")}
+                    </p>
+                  ) : null}
                   <p className="au-s">
                     {isYouth
-                      ? "Your household set up a Youth account with age-appropriate browsing and a dedicated curator."
+                      ? joinYouthApproval(inviter)
                       : "Choose who you’d like to talk to about movies and TV. You can switch curators anytime in Settings."}
                   </p>
 
@@ -430,11 +443,10 @@ export default function JoinPage() {
                           {activeCurator?.avatar || "S"}
                         </span>
                         <div>
-                          <p className="auj-youth-title">
-                            {activeCurator?.name || "Spark"}
-                          </p>
+                          <p className="auj-youth-title">{activeCurator?.name || "Spark"}</p>
                           <p className="auj-youth-sub">
-                            {activeCurator?.tagline || "Youth-friendly curator"} · chosen for Youth accounts
+                            {activeCurator?.tagline || "Youth-friendly curator"} · chosen for Youth
+                            accounts
                           </p>
                         </div>
                       </div>
@@ -442,9 +454,8 @@ export default function JoinPage() {
                         <p className="auj-sample">“{activeCurator.sample_note}”</p>
                       ) : null}
                       <p className="auj-youth-note">
-                        Ratings are capped at{" "}
-                        <strong>{invite?.youth_max_rating || "PG-13"}</strong> and unrated titles stay
-                        hidden.
+                        Ratings are capped at <strong>{invite?.youth_max_rating || "PG-13"}</strong>{" "}
+                        and unrated titles stay hidden.
                       </p>
                     </section>
                   ) : (
@@ -578,7 +589,12 @@ export default function JoinPage() {
                   ) : null}
 
                   {waitingForPlex ? (
-                    <div className="au-subform" role="status" aria-live="polite" data-testid="join-plex-wait">
+                    <div
+                      className="au-subform"
+                      role="status"
+                      aria-live="polite"
+                      data-testid="join-plex-wait"
+                    >
                       <h2 className="au-subform-title">Waiting for Plex</h2>
                       <p className="au-subform-help">
                         Finish signing in with Plex in the window that opened. This page continues
