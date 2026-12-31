@@ -11,6 +11,9 @@ import {
   preferPhonePlexPlayHref,
   titleDetailPath,
   titleDetailTo,
+  libraryEpisodeTo,
+  libraryWatchTo,
+  withRec,
 } from "./titleLinks.ts";
 
 test("libraryEpisodePath encodes the rating key", () => {
@@ -136,4 +139,19 @@ test("canWatchOnPlex only when in library with rating_key", () => {
 test("plexPlayRatingKey prefers play_rating_key for resume", () => {
   assert.equal(plexPlayRatingKey({ play_rating_key: "ep-1", rating_key: "show-1" }), "ep-1");
   assert.equal(plexPlayRatingKey({ rating_key: "movie-1" }), "movie-1");
+});
+
+test("withRec adds the pick to a title address and leaves others alone", () => {
+  assert.equal(withRec("/title/movie/78", "chat:m1"), "/title/movie/78?rec=chat%3Am1");
+  assert.equal(withRec("/title/show/9?id_type=rating_key", "chat:m1"), "/title/show/9?id_type=rating_key&rec=chat%3Am1");
+  assert.equal(withRec("/title/movie/78", ""), "/title/movie/78");
+  assert.equal(withRec("/person/5", "chat:m1"), "/person/5");
+  assert.equal(withRec(null, "chat:m1"), null);
+});
+
+test("Play and episode links on a title opened from a pick carry it on", () => {
+  const page = { pathname: "/title/show/9", search: "?rec=chat%3Am1" };
+  assert.equal(libraryWatchTo("99", page).search, "?resume=1&rec=chat%3Am1");
+  assert.equal(libraryEpisodeTo("ep-1", page).search, "?rec=chat%3Am1");
+  assert.equal(libraryWatchTo("99", { pathname: "/title/show/9", search: "" }).search, "?resume=1");
 });

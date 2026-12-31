@@ -10,6 +10,7 @@ import {
   parseMarkdownFootnotes,
 } from "../lib/chatFootnotes.js";
 import { isAllowedMarkdownHref } from "../lib/markdownHref.js";
+import { withRec } from "../lib/titleLinks.js";
 import { linkifyKnownTitles, titleItemFromHref } from "../lib/titleDigIn.js";
 import { isWatchTitleLinkHref } from "../lib/watchCurator";
 import TitleDetailLink from "./TitleDetailLink";
@@ -28,6 +29,7 @@ export type ConfirmTitleLinkTarget = { href: string; label: string };
 
 /** Props for MarkdownTitleLink. `any` = API/handler bags until Wave 4 client generics. */
 type MarkdownTitleLinkProps = {
+  rec?: string;
   href?: any;
   children?: React.ReactNode;
   titleLinkMode?: TitleLinkMode;
@@ -39,13 +41,15 @@ function MarkdownTitleLink({
   children,
   titleLinkMode = "default",
   onConfirmTitleLink,
+  rec = "",
 }: MarkdownTitleLinkProps) {
   const rawHref = String(href || "").trim();
   const isTitleOrLibrary = isWatchTitleLinkHref(rawHref);
+  const pickHref = withRec(rawHref, rec);
   if (isTitleOrLibrary && titleLinkMode === "new-tab") {
     return (
       <a
-        href={rawHref}
+        href={pickHref}
         target="_blank"
         rel="noopener noreferrer"
         className="message-title-link"
@@ -58,13 +62,13 @@ function MarkdownTitleLink({
   if (isTitleOrLibrary && titleLinkMode === "confirm") {
     return (
       <a
-        href={rawHref}
+        href={pickHref}
         className="message-title-link"
         data-testid="message-title-link"
         onClick={(event) => {
           event.preventDefault();
           onConfirmTitleLink?.({
-            href: rawHref,
+            href: pickHref,
             label: childText(children).trim() || "this title",
           });
         }}
@@ -76,7 +80,7 @@ function MarkdownTitleLink({
   const item = titleItemFromHref(href);
   if (item) {
     return (
-      <TitleDetailLink item={item} className="message-title-link" data-testid="message-title-link">
+      <TitleDetailLink item={item} rec={rec} className="message-title-link" data-testid="message-title-link">
         {children}
       </TitleDetailLink>
     );
@@ -109,6 +113,7 @@ function childText(children: any): string {
 /** Props for buildMarkdownComponents. `any` = API/handler bags until Wave 4 client generics. */
 type buildMarkdownComponentsProps = {
   onOpenFootnote?: (...args: any[]) => void;
+  rec?: string;
   titleLinkMode?: TitleLinkMode;
   onConfirmTitleLink?: (target: ConfirmTitleLinkTarget) => void;
 };
@@ -123,6 +128,7 @@ function buildMarkdownComponents({
   onOpenFootnote,
   titleLinkMode = "default",
   onConfirmTitleLink,
+  rec = "",
 }: buildMarkdownComponentsProps) {
   return {
     ol: ({ node, children, start, ...props }: any) => {
@@ -156,6 +162,7 @@ function buildMarkdownComponents({
           href={href}
           titleLinkMode={titleLinkMode}
           onConfirmTitleLink={onConfirmTitleLink}
+          rec={rec}
         >
           {children}
         </MarkdownTitleLink>
@@ -207,6 +214,8 @@ type MessageTextProps = {
   titleRefs?: any;
   headingActionLabel?: string;
   headingActions?: any;
+  /** The curator's answer these words are from, ``chat:<message id>``. */
+  rec?: string;
   titleLinkMode?: TitleLinkMode;
   onConfirmTitleLink?: (target: ConfirmTitleLinkTarget) => void;
 };
@@ -220,6 +229,7 @@ export default function MessageText({
   headingActions = null,
   titleLinkMode = "default",
   onConfirmTitleLink,
+  rec = "",
 }: MessageTextProps) {
   const text = linkifyKnownTitles(content, titleRefs);
   const footnotes = useMemo(() => parseMarkdownFootnotes(text), [text]);
@@ -232,8 +242,9 @@ export default function MessageText({
         onOpenFootnote: setOpenId,
         titleLinkMode,
         onConfirmTitleLink,
+        rec,
       }),
-    [titleLinkMode, onConfirmTitleLink],
+    [titleLinkMode, onConfirmTitleLink, rec],
   );
   const components = headingActions && headingActionLabel
     ? {

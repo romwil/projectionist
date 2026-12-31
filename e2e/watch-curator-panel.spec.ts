@@ -375,7 +375,7 @@ test.describe("Watch — Ask the curator panel", () => {
 
     // Title link opens in a new tab on desktop so playback isn't disturbed.
     const titleLink = panel.getByTestId("message-title-link");
-    await expect(titleLink).toHaveAttribute("href", "/title/movie/42");
+    await expect(titleLink).toHaveAttribute("href", "/title/movie/42?rec=chat%3Aasst-watch-1");
     await expect(titleLink).toHaveAttribute("target", "_blank");
     await expect(titleLink).toHaveAttribute("rel", /noopener/);
 

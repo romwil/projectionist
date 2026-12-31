@@ -14,7 +14,7 @@ import {
 } from "../../lib/curatorPanel";
 import { isEditableShortcutTarget } from "../../lib/shortcutsKeymap";
 import { titleRefsFromBlocks } from "../../lib/titleDigIn.js";
-import { titleDetailPath } from "../../lib/titleLinks";
+import { titleDetailPath, withRec } from "../../lib/titleLinks";
 import {
   formatWatchCuratorContextPill,
   resolveWatchTitleLinkAction,
@@ -260,6 +260,7 @@ export default function WatchCuratorPanel({
         {messages.map((msg, index) => {
           const text = extractMessageText(msg);
           const cards = msg.role === "assistant" ? extractMessageCards(msg) : [];
+          const rec = msg.id ? `chat:${msg.id}` : "";
           const titleRefs = msg.role === "assistant" ? titleRefsFromBlocks(msg.blocks) : [];
           const key = msg.id || `${msg.role}-${index}`;
 
@@ -276,6 +277,7 @@ export default function WatchCuratorPanel({
               {text ? (
                 <MessageText
                   content={text}
+                  rec={rec}
                   markdown
                   className="pl-curator-them-text"
                   titleRefs={titleRefs}
@@ -287,7 +289,7 @@ export default function WatchCuratorPanel({
               {cards.map((item) => {
                 const wlKey = cardWatchlistKey(item);
                 const saved = Boolean(savedKeys[wlKey]);
-                const detailHref = titleDetailPath(item);
+                const detailHref = withRec(titleDetailPath(item), rec);
                 const subtitle = formatCardSubtitle(item);
                 const linkAction = detailHref
                   ? resolveWatchTitleLinkAction(detailHref, isSheet)

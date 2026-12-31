@@ -22,7 +22,7 @@ import { getMyCuratorContext, type MyCuratorContext } from "../api/curatorPrefs"
 import Poster from "../components/Poster";
 import TitleDetailLink from "../components/TitleDetailLink";
 import YouthAskButton, { YouthLockMark, youthOwnerName } from "../components/YouthAskButton";
-import { titleDetailPath } from "../lib/titleLinks.js";
+import { titleDetailPath, withRec } from "../lib/titleLinks.js";
 import CuratorThinking from "../components/CuratorThinking";
 import { useConfirmModal } from "../hooks/useConfirmModal";
 import AppShell from "../layouts/AppShell";
@@ -773,6 +773,7 @@ export default function ChatFullPage() {
               const role = msg.role === "user" ? "user" : "assistant";
               const text = extractMessageText(msg);
               const cards = role === "assistant" ? extractMessageCards(msg) : [];
+              const rec = msg.id ? `chat:${msg.id}` : "";
               const actions = role === "assistant" ? extractMessageActions(msg) : [];
               const msgKey = String(msg.id || `${role}-${idx}`);
 
@@ -795,6 +796,7 @@ export default function ChatFullPage() {
                   {text ? (
                     <MessageText
                       content={text}
+                      rec={rec}
                       markdown
                       className="cf-msg-text cf-msg-md"
                       titleRefs={titleRefsFromBlocks(msg.blocks)}
@@ -805,7 +807,7 @@ export default function ChatFullPage() {
                     <div className="cf-picks" data-testid="chat-inline-picks">
                       {cards.map((item: LibraryItem, cardIdx: number) => {
                         const meta = formatPickMeta(item);
-                        const detailHref = pickTitlePath(item);
+                        const detailHref = withRec(pickTitlePath(item), rec);
                         if (!detailHref) {
                           warnUnlinkedPickOnce(item, "ChatFullPage");
                         }
@@ -858,6 +860,7 @@ export default function ChatFullPage() {
                           <TitleDetailLink
                             key={cardKey}
                             item={item}
+                            rec={rec}
                             className="cf-pick"
                             data-testid="chat-inline-pick"
                           >

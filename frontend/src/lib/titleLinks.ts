@@ -1,6 +1,6 @@
 import { returnStateFromLocation } from "./backNav.js";
 import { isPhonePlayViewport } from "./chatLayout.js";
-import { libraryWatchPath, libraryWatchTo } from "./theaterPlayer.js";
+import { libraryWatchPath, libraryWatchTo, watchRec } from "./theaterPlayer.js";
 import type {JsonObject, LibraryItem, JsParam} from "../api/types";
 
 export { libraryWatchPath, libraryWatchTo };
@@ -15,10 +15,18 @@ export function libraryEpisodePath(ratingKey: string) {
 export function libraryEpisodeTo(ratingKey: string, fromLocation: JsParam = null) {
   const pathname = libraryEpisodePath(ratingKey);
   if (!pathname) return null;
+  const rec = watchRec(fromLocation);
   return {
     pathname,
+    ...(rec ? { search: `?rec=${encodeURIComponent(rec)}` } : {}),
     state: returnStateFromLocation(fromLocation),
   };
+}
+
+/** Add the curator's pick (``chat:<message id>``) to a title address, so Play there still counts for it. */
+export function withRec<T extends string | null>(path: T, rec = ""): T {
+  if (!path || !rec || !path.startsWith("/title/")) return path;
+  return `${path}${path.includes("?") ? "&" : "?"}rec=${encodeURIComponent(rec)}` as T;
 }
 
 function normalizeTitleMediaType(raw: unknown): "movie" | "show" {

@@ -1,7 +1,7 @@
 import type { MouseEventHandler } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { shouldOpenTitleOverlayClick } from "../lib/titleDetailDrawer.js";
-import { titleDetailTo } from "../lib/titleLinks.js";
+import { titleDetailTo, withRec } from "../lib/titleLinks.js";
 import { useTitleDetailOverlayOptional } from "./TitleDetailOverlayProvider";
 
 type TitleDetailLinkProps = {
@@ -10,6 +10,8 @@ type TitleDetailLinkProps = {
   children?: React.ReactNode;
   onClick?: MouseEventHandler<HTMLAnchorElement>;
   replaceOverlayItem?: unknown;
+  /** The curator's answer this title came from, ``chat:<message id>``. */
+  rec?: string;
 } & Omit<React.ComponentProps<typeof Link>, "to" | "onClick" | "className" | "children">;
 
 /**
@@ -23,6 +25,7 @@ export default function TitleDetailLink({
   children,
   onClick,
   replaceOverlayItem,
+  rec = "",
   ...rest
 }: TitleDetailLinkProps) {
   const location = useLocation();
@@ -31,6 +34,7 @@ export default function TitleDetailLink({
   if (!to) {
     return children;
   }
+  if (rec) to.search = withRec(`${to.pathname}${to.search}`, rec).slice(to.pathname.length);
 
   return (
     <Link
@@ -42,6 +46,7 @@ export default function TitleDetailLink({
         if (!overlay || !shouldOpenTitleOverlayClick(event)) return;
         const opened = overlay.openTitleDetail(replaceOverlayItem || item, {
           triggerEl: event.currentTarget,
+          rec,
         });
         if (opened) event.preventDefault();
       }}

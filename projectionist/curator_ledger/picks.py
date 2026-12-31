@@ -126,6 +126,26 @@ def record_shown(
         return 0
 
 
+def picked_key(db: Any, *, message_id: str, rating_key: str, user_id: Optional[str]) -> Optional[str]:
+    """The pick in this answer that ``rating_key`` belongs to: itself, or its show.
+
+    ``user_id`` must own the chat; None on single-owner installs. None when it was no pick.
+    """
+    with db.connect() as conn:
+        row = conn.execute(
+            """
+            SELECT p.rating_key FROM curator_picks p JOIN chat_sessions s ON s.id = p.session_id
+            WHERE p.message_id = ? AND (? IS NULL OR s.user_id = ?)
+              AND p.rating_key IN (?, (SELECT i.rating_key FROM library_episodes e
+                                       JOIN library_items i ON i.id = e.show_item_id
+                                       WHERE e.rating_key = ?))
+            LIMIT 1
+            """,
+            (message_id, user_id, user_id, str(rating_key), str(rating_key)),
+        ).fetchone()
+    return str(row["rating_key"]) if row is not None else None
+
+
 def mark(db: Any, *, message_id: str, rating_key: str, event: str, at: Optional[float] = None) -> bool:
     """Note the first time a pick was opened, played, rated or dismissed. Never raises."""
     column = _EVENT_COLUMNS[event]

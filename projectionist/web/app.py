@@ -181,6 +181,7 @@ from projectionist.web.notification_prefs_routes import register_notification_pr
 from projectionist.web.push_routes import register_push_routes
 from projectionist.web.youth_ask_routes import register_youth_ask_routes
 from projectionist.web.held_request_routes import register_held_request_routes
+from projectionist.web.curator_ledger_routes import register_curator_ledger_routes
 from projectionist.web.household_messages_routes import register_household_message_routes
 from projectionist.web.weekly_letter_routes import register_weekly_letter_routes
 from projectionist.web.mail_unsubscribe_routes import register_mail_unsubscribe_routes
@@ -1758,6 +1759,7 @@ register_notification_prefs_routes(app, db_factory=_db, settings_factory=_settin
 register_push_routes(app, db_factory=_db, data_dir_factory=lambda: DATA_DIR)
 register_youth_ask_routes(app, db_factory=_db, settings_factory=_settings)
 register_held_request_routes(app, db_factory=_db, settings_factory=_settings)
+register_curator_ledger_routes(app, db_factory=_db, settings_factory=_settings)
 register_mail_unsubscribe_routes(app, db_factory=_db)
 register_augmentation_routes(
     app,

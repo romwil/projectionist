@@ -8,6 +8,8 @@ import PosterArt from "./PosterArt";
 import TitleDetailContent from "./TitleDetailContent";
 import TitleNeighborsRails from "./TitleNeighborsRails";
 import TitleReviewModal from "./TitleReviewModal";
+import { usePickOpened } from "../hooks/usePickOpened";
+import { withRec } from "../lib/titleLinks.js";
 import { useTitleDetail } from "../hooks/useTitleDetail.js";
 import { useTitleDetailInteractions } from "../hooks/useTitleDetailInteractions.js";
 import {
@@ -88,7 +90,9 @@ export default function TitleDetailDrawer({
     },
   });
 
-  const fullPageHref = titleDetailHrefFromTarget(target);
+  const rec = String(target?.rec || "");
+  const fullPageHref = withRec(titleDetailHrefFromTarget(target), rec);
+  usePickOpened(rec, detail?.rating_key);
   const preview = target?.preview || null;
   usePreparePlay(playKeyFor(detail, detail?.resume));
 
@@ -298,6 +302,7 @@ export default function TitleDetailDrawer({
                   <TitleDetailContent
                     detail={detail}
                     variant="compact"
+                    rec={rec}
                     titleId={titleId}
                     multiUserEnabled={interactions.multiUserEnabled}
                     userRole={interactions.userRole}

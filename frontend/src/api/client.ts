@@ -4182,6 +4182,13 @@ export async function decideJoinRequest(
   );
 }
 
+export async function markPickOpened(rec: string, ratingKey: string) {
+  return api("/curator/picks/opened", {
+    method: "POST",
+    body: JSON.stringify({ rec, rating_key: ratingKey }),
+  });
+}
+
 export async function askYouthTitle(ratingKey: string) {
   return api("/youth/asks", {
     method: "POST",

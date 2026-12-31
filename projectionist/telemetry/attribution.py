@@ -8,9 +8,10 @@ records the play with empty attribution — never inferred from Plex history.
 
 from __future__ import annotations
 
-import json
 import logging
 from typing import Any, Callable, Optional, Tuple
+
+from projectionist.curator_ledger import picks
 
 logger = logging.getLogger(__name__)
 
@@ -28,46 +29,6 @@ def parse_rec_claim(raw: Optional[str]) -> Optional[Tuple[str, str]]:
     if source not in REC_SOURCES or not rec_id:
         return None
     return source, rec_id
-
-
-def _card_keys(item: Any) -> set[str]:
-    if not isinstance(item, dict):
-        return set()
-    keys = set()
-    for field in ("rating_key", "plex_rating_key", "play_rating_key"):
-        value = item.get(field)
-        if value not in (None, ""):
-            keys.add(str(value))
-    return keys
-
-
-def _chat_card_matches(
-    db: Any, message_id: str, rating_key: str, *, user_id: Optional[str]
-) -> bool:
-    with db.connect() as conn:
-        row = conn.execute(
-            """
-            SELECT m.role, m.blocks_json, s.user_id AS owner_id
-            FROM chat_messages m JOIN chat_sessions s ON s.id = m.session_id
-            WHERE m.id = ?
-            """,
-            (message_id,),
-        ).fetchone()
-    if row is None or str(row["role"]) != "assistant":
-        return False
-    if user_id is not None and str(row["owner_id"] or "") != str(user_id):
-        return False
-    try:
-        blocks = json.loads(row["blocks_json"] or "[]")
-    except (TypeError, ValueError):
-        return False
-    for block in blocks if isinstance(blocks, list) else []:
-        if not isinstance(block, dict) or block.get("type") != "title_cards":
-            continue
-        for item in block.get("items") or []:
-            if rating_key in _card_keys(item):
-                return True
-    return False
 
 
 def _share_matches(db: Any, rec_id: str, rating_key: str, *, user_id: Optional[str]) -> bool:
@@ -104,13 +65,24 @@ def resolve_play_attribution(
     if not key:
         return None, None
     try:
-        if source == "chat" and _chat_card_matches(db, rec_id, key, user_id=scoped_user_id):
+        if source == "chat" and picks.picked_key(db, message_id=rec_id, rating_key=key, user_id=scoped_user_id):
             return source, rec_id
         if source == "share" and _share_matches(db, rec_id, key, user_id=user_id):
             return source, rec_id
     except Exception:  # noqa: BLE001
         return None, None
     return None, None
+
+
+def mark_pick(
+    db: Any, *, rec: Optional[str], rating_key: str, event: str, scoped_user_id: Optional[str]
+) -> bool:
+    """Note what became of a pick, when the claim checks out."""
+    claim = parse_rec_claim(rec)
+    if claim is None or claim[0] != "chat":
+        return False
+    key = picks.picked_key(db, message_id=claim[1], rating_key=rating_key, user_id=scoped_user_id)
+    return bool(key) and picks.mark(db, message_id=claim[1], rating_key=str(key), event=event)
 
 
 def record_play(
@@ -133,5 +105,6 @@ def record_play(
         TelemetryIngester(db).record_play_start(
             rating_key=rating_key, user_id=user_id, rec_source=source, rec_id=rec_id
         )
+        mark_pick(db, rec=rec, rating_key=rating_key, event="played", scoped_user_id=scoped)
     except Exception:  # noqa: BLE001
         logger.debug("play_start telemetry skipped", exc_info=True)

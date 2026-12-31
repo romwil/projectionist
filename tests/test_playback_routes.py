@@ -170,6 +170,7 @@ class SwitchOnTests(_Base):
         self.assertEqual(caps.get("native_play"), 1)
 
     def test_a_play_is_counted_with_the_pick_it_came_from(self) -> None:
+        from projectionist.curator_ledger.picks import record_shown
         from projectionist.library.db import DEFAULT_LENS_ID
 
         db = self.db
@@ -178,8 +179,13 @@ class SwitchOnTests(_Base):
             "chat-1",
             "message-1",
             "assistant",
-            [{"type": "title_cards", "items": [{"rating_key": "100001", "title": "A film"}]}],
+            [{"type": "title_cards", "items": [{"title": "A film"}]}],
             lens_id=DEFAULT_LENS_ID,
+        )
+        # Saved cards carry no play key; the ledger does.
+        record_shown(
+            db, user_id=None, session_id="chat-1", message_id="message-1", surface="chat",
+            blocks=[{"type": "title_cards", "items": [{"rating_key": "100001", "title": "A film"}]}],
         )
         self.install_service()
         self.assertEqual(self.open_native(rec="chat:message-1").status_code, 200)
