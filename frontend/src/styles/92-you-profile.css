@@ -1,0 +1,77 @@
+/* You · Profile and Sign-in & devices (design/specs/you-area.md). Tokens only. */
+
+.profile-year-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.profile-year-stats li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  background: var(--pj-surface, var(--surface));
+  color: var(--pj-text, var(--text));
+}
+
+.profile-year-stats strong {
+  font-size: 1.4rem;
+}
+
+.profile-year-stats span {
+  color: var(--pj-muted, var(--muted));
+  font-size: 0.85em;
+}
+
+.profile-lately-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.profile-lately-list li {
+  padding: 8px 0;
+  border-top: 1px solid var(--pj-hairline, var(--line));
+  color: var(--pj-text, var(--text));
+}
+
+.you-password-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: color-mix(in srgb, var(--pj-bg, var(--bg)) 55%, transparent);
+}
+
+.you-password-sheet-card {
+  width: min(28rem, 100%);
+  margin: 16px;
+  padding: 20px;
+  background: var(--pj-surface, var(--surface));
+  color: var(--pj-text, var(--text));
+  border: 1px solid var(--pj-hairline, var(--line));
+}
+
+.you-sign-in-row,
+.you-browser-row,
+.apple-tv-search-hit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 0;
+  border-top: 1px solid var(--pj-hairline, var(--line));
+}
+
+.apple-tv-search-hits {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}

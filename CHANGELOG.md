@@ -5,6 +5,7 @@
 ### Highlights
 
 - **You is six pages.** Watching, Your curator, Letters & alerts, and Privacy & data hold the member choices; old Settings addresses still open.
+- **Profile is about you.** Picture, name, member since, home town, this year so far, and the last seven days. Sign-in, browsers, Apple TVs, and rooms live on Sign-in & devices. Sending a title to a TV starts from a library search.
 - **Title pages put the curator’s line in the picture.** The backdrop pushes in once, the room light takes the poster colour, More like this and Not for me save a taste signal, and Not for me hides the title from that member’s Explore.
 - **Sign in says Lights down. You’re home.** The public page shows no posters, titles, household name, or counts. An invite names who saved you a seat.
 - **Pages wait, empty, and fail in one kit.** Explore, titles, Library, Search, Live, Lists, the bell, and You show a skeleton after a short wait, a plain empty line, and one box with Try again when a part fails.
@@ -24,6 +25,7 @@
 
 ### Changed
 
+- **Profile and Sign-in & devices:** Profile shows this year, lately, badges, and Year in review when it is ready. Password change, Plex linking, browsers signed in, and Sign out everywhere moved to Sign-in & devices. A Youth profile says the household rating limit. Apple TV send uses a library search in place of a rating-key field.
 - **Sign in and join:** the brand side reads “Lights down. You’re home.” over the projector. Join greets with who saved a seat and one curator line. A Youth invite says the inviter approves it first. Sign-in methods stay the ones the server has turned on. The device-code path sits with the other methods. Checking an invite uses the same wait kit as the rest of the app. Unfilled join steps stay visible in Lights Up.
 - **Admin settings map:** owner choices saved in the config table (the house letter, the curator’s name, the active lens, and the language-model mirror) each have an Admin home. A new config-table key fails CI until it is listed as an owner choice or as internal state.
 - **States kit:** Explore, title pages, Library, Search, Live, Lists, the bell, and You wait with a skeleton, say when a part is empty, and show one box with **Try again** when a part fails. Owners can open **Details**. A CI check fails on a new “Loading…” line or a new empty, error, spinner, or skeleton class outside the kit.
@@ -32,7 +34,7 @@
 ### Added
 
 - **Web Push and one approvals object:** a browser can get a content-free notice ("Someone needs your OK", "Something you asked for is here", "New sign-in on your account"). The Push column already on Notifications now drives that notice as well as Apprise. The first missed push asks "Get these on this device?" Owners choose Email, Push, or Both for security notices. Session join requests use the shared approvals table. Apple push stays off until the relay exists.
-- **Owner code:** set up under Settings → Devices, asked for as chosen under Admin → People → Sign-in (off, owners who have one, every owner). `auth.owner_code_mode`, `capabilities.owner_code`, `/api/auth/owner-code` and `/api/auth/owner-code/step`. Plex and OIDC answer 401 with `code_required` when it is needed.
+- **Owner code:** set up under Settings → Sign-in & devices, asked for as chosen under Admin → People → Sign-in (off, owners who have one, every owner). `auth.owner_code_mode`, `capabilities.owner_code`, `/api/auth/owner-code` and `/api/auth/owner-code/step`. Plex and OIDC answer 401 with `code_required` when it is needed.
 - **Approving a device** shows what is asking and whether it asked from home or outside, and has **Not me**. `POST /api/auth/device-code/look` and `/refuse`; `owner_code` on the two approval routes.
 - **Authenticator secrets are encrypted in the database.** Existing ones are encrypted at the first start (migration 103). An older version can't read them, so an owner's password sign-in needs the reset command after going back.
 - **Home:** four stats (playing now, hours this week with the most-watched title and 14-day bars, library, Live), Needs you grouped by cause with Open, Dismiss, and Decline all, and one health strip (server, playback, Live, arrivals, backups). Pulse, the weekly check-up, and the setup checklist live on System → Health. Saved-key status lives on System → Connections. `POST /api/admin/attention/{key}/dismiss` keeps a dismiss until the row gets worse. `GET /api/admin/watch-hours` reads the watch ledger.

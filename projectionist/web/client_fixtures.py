@@ -62,6 +62,7 @@ _FROZEN_TIMES = {
     "last_seen_at",
     "generated_at",
     "completed_at_ms",
+    "member_since",
 }
 
 

@@ -830,6 +830,18 @@ export async function signOutEverywhere() {
   return api("/auth/sign-out-everywhere", { method: "POST" });
 }
 
+export async function getMyProfile() {
+  return api("/me/profile");
+}
+
+export async function listMySignIns() {
+  return api("/me/sign-ins");
+}
+
+export async function signOutMyBrowser(signInId: string) {
+  return api(`/me/sign-ins/${encodeURIComponent(signInId)}/sign-out`, { method: "POST" });
+}
+
 export async function resetUserPassword(userId: string, newPassword: string) {
   return api(`/users/${encodeURIComponent(userId)}/reset-password`, {
     method: "POST",

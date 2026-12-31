@@ -1,16 +1,483 @@
+import { useEffect, useState, type FormEvent } from "react";
+import {
+  changePassword,
+  getAuthMe,
+  linkPlexAccount,
+  listMySignIns,
+  pollPlexPinLogin,
+  signOutEverywhere,
+  signOutMyBrowser,
+  startPlexPinLogin,
+} from "../../api/client";
+import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
+import SettingsPanel from "../../components/settings/SettingsPanel";
+import KitRow from "../../components/kit/KitRow";
+import { ActionError, EmptyState, PartError, Skeleton } from "../../components/states";
+import { startPlexPinPoll } from "../../lib/plexPinPoll";
 import AppleTvPage from "./AppleTvPage";
 import RoomsPage from "./RoomsPage";
-import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
 
-/** Sign-in & devices: Apple TVs and rooms. Brief 48 adds how you sign in and browsers. */
+type SignInRow = {
+  id: string;
+  label: string;
+  first_seen: number;
+  last_seen: number;
+  this_one: boolean;
+};
+
+function formatSeen(stamp: number) {
+  if (!stamp) return "";
+  const date = new Date(stamp * 1000);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString();
+}
+
+/** Sign-in & devices: how you sign in, browsers, Apple TVs, rooms. */
 export default function YouDevicesPage() {
+  const [user, setUser] = useState<any | null>(null);
+  const [signIns, setSignIns] = useState<SignInRow[] | null>(null);
+  const [signInError, setSignInError] = useState("");
+  const [busyId, setBusyId] = useState("");
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordStatus, setPasswordStatus] = useState("");
+  const [passwordError, setPasswordError] = useState("");
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [signOutStatus, setSignOutStatus] = useState("");
+  const [signOutError, setSignOutError] = useState("");
+  const [signingOut, setSigningOut] = useState(false);
+  const [linkBusy, setLinkBusy] = useState(false);
+  const [linkWaiting, setLinkWaiting] = useState(false);
+  const [linkAuthorized, setLinkAuthorized] = useState(false);
+  const [linkPinId, setLinkPinId] = useState<any | null>(null);
+  const [linkAuthUrl, setLinkAuthUrl] = useState("");
+  const [linkPassword, setLinkPassword] = useState("");
+  const [linkError, setLinkError] = useState("");
+  const [linkStatus, setLinkStatus] = useState("");
+  const [linkPollStop, setLinkPollStop] = useState<(() => void) | null>(null);
+
+  function loadSignIns() {
+    return listMySignIns()
+      .then((data) => {
+        setSignIns(Array.isArray(data?.sign_ins) ? (data.sign_ins as SignInRow[]) : []);
+        setSignInError("");
+      })
+      .catch((error: unknown) => {
+        setSignIns([]);
+        setSignInError(
+          error instanceof Error && error.message
+            ? error.message
+            : "Could not load signed-in browsers.",
+        );
+      });
+  }
+
+  useEffect(() => {
+    getAuthMe()
+      .then((payload) => setUser(payload?.user || null))
+      .catch(() => setUser(null));
+    void loadSignIns();
+    return () => {
+      if (typeof linkPollStop === "function") linkPollStop();
+    };
+  }, []);
+
+  async function handleChangePassword(event: FormEvent) {
+    event.preventDefault();
+    setPasswordStatus("");
+    setPasswordError("");
+    if (newPassword.length < 8) {
+      setPasswordError("New password must be at least 8 characters.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError("New password and confirmation do not match.");
+      return;
+    }
+    setChangingPassword(true);
+    try {
+      await changePassword(currentPassword, newPassword);
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setPasswordStatus("Password changed. Every other signed-in device was signed out.");
+      setPasswordOpen(false);
+    } catch (error: unknown) {
+      setPasswordError(
+        error instanceof Error && error.message ? error.message : "Could not change password.",
+      );
+    } finally {
+      setChangingPassword(false);
+    }
+  }
+
+  async function handleSignOutEverywhere() {
+    setSignOutStatus("");
+    setSignOutError("");
+    setSigningOut(true);
+    try {
+      await signOutEverywhere();
+      setSignOutStatus("Every other signed-in device was signed out. This device stays signed in.");
+      await loadSignIns();
+    } catch (error: unknown) {
+      setSignOutError(
+        error instanceof Error && error.message
+          ? error.message
+          : "Could not sign out other devices.",
+      );
+    } finally {
+      setSigningOut(false);
+    }
+  }
+
+  async function handleSignOutOne(id: string) {
+    setBusyId(id);
+    setSignInError("");
+    try {
+      await signOutMyBrowser(id);
+      await loadSignIns();
+    } catch (error: unknown) {
+      setSignInError(
+        error instanceof Error && error.message
+          ? error.message
+          : "Could not sign out that browser.",
+      );
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  function stopLinkWait() {
+    if (typeof linkPollStop === "function") linkPollStop();
+    setLinkPollStop(null);
+    setLinkWaiting(false);
+    setLinkBusy(false);
+  }
+
+  async function handleStartLinkPlex() {
+    setLinkBusy(true);
+    setLinkError("");
+    setLinkAuthorized(false);
+    setLinkPassword("");
+    try {
+      const pin = await startPlexPinLogin();
+      setLinkPinId(pin.id);
+      setLinkAuthUrl(pin.auth_url || "");
+      setLinkWaiting(true);
+      if (pin.auth_url) {
+        window.open(pin.auth_url, "projectionist-plex-link", "width=600,height=700");
+      }
+      const stop = startPlexPinPoll({
+        deadline: Date.now() + 15 * 60 * 1000,
+        peek: true,
+        poll: () => pollPlexPinLogin(pin.id, { peek: true }),
+        onSuccess: () => {
+          setLinkPollStop(null);
+          setLinkAuthorized(true);
+          setLinkWaiting(false);
+          setLinkBusy(false);
+        },
+        onTimeout: () => {
+          stopLinkWait();
+          setLinkError("Plex sign-in timed out. Try again.");
+        },
+        onError: (error: unknown) => {
+          stopLinkWait();
+          setLinkError(
+            error instanceof Error && error.message ? error.message : "Could not check Plex.",
+          );
+        },
+      });
+      setLinkPollStop(() => stop);
+    } catch (error: unknown) {
+      setLinkBusy(false);
+      setLinkError(
+        error instanceof Error && error.message ? error.message : "Could not start Plex linking.",
+      );
+    }
+  }
+
+  async function handleConfirmLinkPlex(event: FormEvent) {
+    event.preventDefault();
+    if (!linkPinId || !linkPassword) {
+      setLinkError("Enter your password to finish linking Plex.");
+      return;
+    }
+    setLinkBusy(true);
+    setLinkError("");
+    try {
+      const result = await linkPlexAccount({ pinId: linkPinId, password: linkPassword });
+      setUser(result.user);
+      setLinkAuthorized(false);
+      setLinkPinId(null);
+      setLinkAuthUrl("");
+      setLinkPassword("");
+      setLinkStatus("Plex is linked. Watch history can now map to this account.");
+    } catch (error: unknown) {
+      setLinkError(
+        error instanceof Error && error.message ? error.message : "Could not link Plex.",
+      );
+    } finally {
+      setLinkBusy(false);
+    }
+  }
+
+  const plexLinked = Boolean(user?.plex_user_id || user?.plex_linked || user?.plex_username);
+  const localPassword = user?.auth_method === "local";
+
   return (
     <div className="settings-stack" data-testid="settings-devices">
       <SettingsPageHeader title="Sign-in & devices" testId="settings-devices-header">
-        Apple TVs you have paired, and the rooms you can join from this household.
+        How you sign in, the browsers that are signed in, Apple TVs, and rooms.
       </SettingsPageHeader>
+
+      <SettingsPanel title="How you sign in" testId="settings-how-you-sign-in">
+        <div data-testid="settings-link-plex">
+          <KitRow
+            title="Plex"
+            description={
+              plexLinked ? "Linked. Watch history maps to this account." : "Not linked yet."
+            }
+            testId="settings-plex-row"
+          >
+            {plexLinked ? (
+              <span data-testid="settings-plex-linked">Linked</span>
+            ) : (
+              <button
+                type="button"
+                className="primary"
+                data-testid="link-plex-start"
+                disabled={linkBusy}
+                onClick={() => void handleStartLinkPlex()}
+              >
+                {linkBusy ? "Starting…" : "Link Plex"}
+              </button>
+            )}
+          </KitRow>
+          {linkWaiting ? (
+            <p className="status status-secondary" data-testid="link-plex-waiting">
+              Finish signing in with Plex
+              {linkAuthUrl ? (
+                <>
+                  {" "}
+                  <a href={linkAuthUrl} target="_blank" rel="noreferrer">
+                    Open Plex
+                  </a>
+                </>
+              ) : null}
+              .
+              <button type="button" className="ghost" onClick={stopLinkWait}>
+                Cancel
+              </button>
+            </p>
+          ) : null}
+          {linkAuthorized ? (
+            <form onSubmit={handleConfirmLinkPlex} data-testid="link-plex-confirm">
+              <label>
+                <span>Confirm with your password</span>
+                <input
+                  type="password"
+                  data-testid="link-plex-password"
+                  value={linkPassword}
+                  onChange={(event) => setLinkPassword(event.target.value)}
+                  autoComplete="current-password"
+                  required
+                />
+              </label>
+              <button
+                type="submit"
+                className="primary"
+                data-testid="link-plex-submit"
+                disabled={linkBusy || !linkPassword}
+              >
+                {linkBusy ? "Linking…" : "Confirm and link Plex"}
+              </button>
+            </form>
+          ) : null}
+          {linkError ? <ActionError message={linkError} testId="link-plex-error" /> : null}
+          {linkStatus ? (
+            <p className="status" data-testid="link-plex-status">
+              {linkStatus}
+            </p>
+          ) : null}
+        </div>
+
+        <KitRow
+          title="Password"
+          description={
+            localPassword
+              ? "Changing it signs out every other device."
+              : "This account signs in with Plex."
+          }
+          testId="settings-password"
+        >
+          {localPassword ? (
+            <button
+              type="button"
+              className="ghost"
+              data-testid="password-open"
+              onClick={() => setPasswordOpen(true)}
+            >
+              Change password
+            </button>
+          ) : (
+            <span>Not set</span>
+          )}
+        </KitRow>
+        {passwordStatus ? (
+          <p className="status" data-testid="password-status">
+            {passwordStatus}
+          </p>
+        ) : null}
+
+        <KitRow
+          title="Sign-in code"
+          description="A code always works if you need to sign in on a new screen."
+          testId="settings-sign-in-code"
+        >
+          <span>Always on</span>
+        </KitRow>
+      </SettingsPanel>
+
+      {passwordOpen ? (
+        <div
+          className="you-password-sheet"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="password-sheet-title"
+          data-testid="password-sheet"
+        >
+          <form className="you-password-sheet-card settings-form" onSubmit={handleChangePassword}>
+            <h2 id="password-sheet-title">Change password</h2>
+            <label>
+              <span>Current password</span>
+              <input
+                type="password"
+                data-testid="current-password-input"
+                value={currentPassword}
+                autoComplete="current-password"
+                onChange={(event) => setCurrentPassword(event.target.value)}
+                required
+              />
+            </label>
+            <label>
+              <span>New password</span>
+              <input
+                type="password"
+                data-testid="new-password-input"
+                value={newPassword}
+                autoComplete="new-password"
+                minLength={8}
+                onChange={(event) => setNewPassword(event.target.value)}
+                required
+              />
+            </label>
+            <label>
+              <span>Confirm new password</span>
+              <input
+                type="password"
+                data-testid="confirm-password-input"
+                value={confirmPassword}
+                autoComplete="new-password"
+                minLength={8}
+                onChange={(event) => setConfirmPassword(event.target.value)}
+                required
+              />
+            </label>
+            {passwordError ? <ActionError message={passwordError} testId="password-error" /> : null}
+            <div className="settings-actions">
+              <button
+                type="submit"
+                data-testid="change-password-submit"
+                disabled={changingPassword}
+              >
+                {changingPassword ? "Changing…" : "Change password"}
+              </button>
+              <button
+                type="button"
+                className="ghost"
+                data-testid="password-sheet-close"
+                onClick={() => setPasswordOpen(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+
+      <SettingsPanel
+        title="Browsers signed in"
+        lead="This browser is marked. You can sign out another one."
+        testId="settings-sign-ins"
+      >
+        {signIns === null ? (
+          <Skeleton kind="row" count={2} testId="sign-ins-loading" label="Loading browsers" />
+        ) : null}
+        {signInError ? (
+          <PartError
+            cause={signInError}
+            onRetry={() => void loadSignIns()}
+            testId="sign-ins-error"
+          />
+        ) : null}
+        {signIns && signIns.length === 0 && !signInError ? (
+          <EmptyState
+            title="No other browser is listed."
+            body="This sign-in will show here after the server records it."
+            testId="sign-ins-empty"
+          />
+        ) : null}
+        {(signIns || []).map((row) => (
+          <div key={row.id} className="you-browser-row" data-testid={`sign-in-${row.id}`}>
+            <div>
+              <strong>{row.label || "A browser"}</strong>
+              {row.this_one ? <span data-testid="sign-in-this-one"> · this one</span> : null}
+              <p className="kit-row-desc">{formatSeen(row.last_seen)}</p>
+            </div>
+            {row.this_one ? null : (
+              <button
+                type="button"
+                className="ghost"
+                data-testid={`sign-in-out-${row.id}`}
+                disabled={busyId === row.id}
+                onClick={() => void handleSignOutOne(row.id)}
+              >
+                Sign out
+              </button>
+            )}
+          </div>
+        ))}
+      </SettingsPanel>
+
       <AppleTvPage />
       <RoomsPage />
+
+      <SettingsPanel
+        title="Sign out everywhere"
+        lead="Sign out every other device signed in as you. This device stays signed in."
+        testId="settings-sessions"
+      >
+        <button
+          type="button"
+          className="ghost"
+          data-testid="sign-out-everywhere"
+          disabled={signingOut}
+          onClick={() => void handleSignOutEverywhere()}
+        >
+          {signingOut ? "Signing out other devices…" : "Sign out everywhere else"}
+        </button>
+        {signOutError ? (
+          <ActionError message={signOutError} testId="sign-out-everywhere-error" />
+        ) : null}
+        {signOutStatus ? (
+          <p className="status" data-testid="sign-out-everywhere-status">
+            {signOutStatus}
+          </p>
+        ) : null}
+      </SettingsPanel>
     </div>
   );
 }

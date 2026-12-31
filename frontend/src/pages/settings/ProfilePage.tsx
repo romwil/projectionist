@@ -1,22 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import {
-  changePassword,
   getAuthMe,
   getCurators,
   getEngagementSummary,
-  getFeatures,
-  linkPlexAccount,
+  getMyProfile,
   getPersona,
+  getYearInReview,
   patchAuthMe,
-  pollPlexPinLogin,
-  signOutEverywhere,
-  startPlexPinLogin,
   uploadAuthAvatar,
   type CuratorsRosterResponse,
 } from "../../api/client";
 import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
-import { ActionError, EmptyState, Skeleton } from "../../components/states";
+import { ActionError, EmptyState, PartError, Skeleton } from "../../components/states";
 import SettingsPanel from "../../components/settings/SettingsPanel";
 import KitRow from "../../components/kit/KitRow";
 import { resolveProfileCuratorView } from "../../lib/curatorSettings";
@@ -24,7 +20,6 @@ import { toast } from "../../lib/toast";
 import { householdPlaybackRedirect } from "../../lib/householdPlaybackRedirect.js";
 import WeatherLocationPicker from "../../components/weather/WeatherLocationPicker";
 import UserAvatar from "../../components/UserAvatar";
-import { startPlexPinPoll } from "../../lib/plexPinPoll";
 import { signOut } from "../../lib/signOut.js";
 import {
   applyUiFontSize,
@@ -32,6 +27,32 @@ import {
   normalizeUiFontSize,
   normalizeUiTheme,
 } from "../../lib/uiPrefs.js";
+
+type ProfileSummary = {
+  year?: number;
+  films?: number;
+  episodes?: number;
+  hours?: number;
+  top_genre?: string | null;
+  recent_titles?: Array<{
+    rating_key?: string;
+    title?: string;
+    media_type?: string;
+    year?: number;
+  }>;
+  badges?: number;
+  curator_note?: string;
+  member_since?: number | null;
+  youth_limit?: string | null;
+};
+
+function formatMemberSince(stamp: number | null | undefined) {
+  const value = Number(stamp || 0);
+  if (!value) return "";
+  const date = new Date(value * 1000);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString(undefined, { year: "numeric", month: "long" });
+}
 
 export default function ProfilePage() {
   const location = useLocation();
@@ -41,26 +62,23 @@ export default function ProfilePage() {
   const [saving, setSaving] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [avatarBust, setAvatarBust] = useState("");
-  const [requestPath, setRequestPath] = useState("direct");
-  const [seerrLinked, setSeerrLinked] = useState(false);
-  const [linkBusy, setLinkBusy] = useState(false);
-  const [linkWaiting, setLinkWaiting] = useState(false);
-  const [linkAuthorized, setLinkAuthorized] = useState(false);
-  const [linkPinId, setLinkPinId] = useState<any | null>(null);
-  const [linkAuthUrl, setLinkAuthUrl] = useState("");
-  const [linkPassword, setLinkPassword] = useState("");
-  const linkPollRef = useRef<any>(null);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [passwordStatus, setPasswordStatus] = useState<any | null>(null);
-  const [changingPassword, setChangingPassword] = useState(false);
-  const [signOutEverywhereStatus, setSignOutEverywhereStatus] = useState<any | null>(null);
-  const [signingOutEverywhere, setSigningOutEverywhere] = useState(false);
   const [engagement, setEngagement] = useState<any>({ loading: true, data: null, error: "" });
-  const [curator, setCurator] = useState<{ curator_name?: string; persona_identity?: string } | null>(null);
+  const [curator, setCurator] = useState<{
+    curator_name?: string;
+    persona_identity?: string;
+  } | null>(null);
   const [curatorRoster, setCuratorRoster] = useState<CuratorsRosterResponse | null>(null);
+  const [summary, setSummary] = useState<{
+    loading: boolean;
+    data: ProfileSummary | null;
+    error: string;
+  }>({
+    loading: true,
+    data: null,
+    error: "",
+  });
+  const [yearReady, setYearReady] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -87,14 +105,26 @@ export default function ProfilePage() {
         setPreferredName(next?.preferred_name || "");
         applyUiFontSize(normalizeUiFontSize(next?.ui_font_size));
         applyUiTheme(normalizeUiTheme(next?.ui_theme));
-        setSeerrLinked(Boolean(next?.seerr_user_id));
       })
       .catch(() => setUser(null));
-    getFeatures()
+    getMyProfile()
       .then((data) => {
-        setRequestPath(data?.request_path || data?.features?.request_path || "direct");
+        const next = (data || {}) as ProfileSummary;
+        setSummary({ loading: false, data: next, error: "" });
+        const year = Number(next.year || new Date().getUTCFullYear()) - 1;
+        if (year > 2000) {
+          getYearInReview(year)
+            .then(() => setYearReady(true))
+            .catch(() => setYearReady(false));
+        }
       })
-      .catch(() => {});
+      .catch((err) =>
+        setSummary({
+          loading: false,
+          data: null,
+          error: (err as { message?: string }).message || "Could not load your year.",
+        }),
+      );
     getEngagementSummary()
       .then((data) => setEngagement({ loading: false, data, error: "" }))
       .catch((err) =>
@@ -106,98 +136,11 @@ export default function ProfilePage() {
       );
   }, []);
 
-  // BD-2: /my-journey redirects here with #badges — land on the badges panel.
   useEffect(() => {
     if (typeof window === "undefined" || window.location.hash !== "#badges") return;
     const el = document.getElementById("badges");
     if (el && typeof el.scrollIntoView === "function") el.scrollIntoView();
   }, [engagement.loading]);
-
-  useEffect(() => {
-    return () => {
-      if (typeof linkPollRef.current === "function") linkPollRef.current();
-    };
-  }, []);
-
-  function stopLinkWait() {
-    if (typeof linkPollRef.current === "function") {
-      linkPollRef.current();
-      linkPollRef.current = null;
-    }
-    setLinkWaiting(false);
-    setLinkBusy(false);
-  }
-
-  function scheduleLinkPoll(pinId: any, deadline: any) {
-    if (typeof linkPollRef.current === "function") {
-      linkPollRef.current();
-    }
-    linkPollRef.current = startPlexPinPoll({
-      deadline,
-      peek: true,
-      poll: () => pollPlexPinLogin(pinId, { peek: true }),
-      onSuccess: () => {
-        linkPollRef.current = null;
-        setLinkAuthorized(true);
-        setLinkWaiting(false);
-        setLinkBusy(false);
-      },
-      onTimeout: () => {
-        stopLinkWait();
-        setStatus({ type: "error", message: "Plex sign-in timed out. Try again." });
-      },
-      onError: (error: any) => {
-        stopLinkWait();
-        setStatus({ type: "error", message: (error as { message?: string }).message || "Could not check Plex." });
-      },
-    });
-  }
-
-  async function handleStartLinkPlex() {
-    setLinkBusy(true);
-    setStatus(null);
-    setLinkAuthorized(false);
-    setLinkPassword("");
-    try {
-      const pin = await startPlexPinLogin();
-      setLinkPinId(pin.id);
-      setLinkAuthUrl(pin.auth_url || "");
-      setLinkWaiting(true);
-      if (pin.auth_url) {
-        window.open(pin.auth_url, "projectionist-plex-link", "width=600,height=700");
-      }
-      scheduleLinkPoll(pin.id, Date.now() + 15 * 60 * 1000);
-    } catch (error: unknown) {
-      setLinkBusy(false);
-      setStatus({ type: "error", message: (error as { message?: string }).message || "Could not start Plex linking." });
-    }
-  }
-
-  async function handleConfirmLinkPlex(event: any) {
-    event.preventDefault();
-    if (!linkPinId || !linkPassword) {
-      setStatus({ type: "error", message: "Enter your password to finish linking Plex." });
-      return;
-    }
-    setLinkBusy(true);
-    setStatus(null);
-    try {
-      const result = await linkPlexAccount({ pinId: linkPinId, password: linkPassword });
-      setUser(result.user);
-      setLinkAuthorized(false);
-      setLinkPinId(null);
-      setLinkAuthUrl("");
-      setLinkPassword("");
-      setStatus({
-        type: "success",
-        message: "Plex is linked. Watch history can now map to this account.",
-      });
-    } catch (error: unknown) {
-      setStatus({ type: "error", message: (error as { message?: string }).message || "Could not link Plex." });
-    } finally {
-      setLinkBusy(false);
-    }
-  }
 
   async function savePreferredName() {
     const next = preferredName.trim();
@@ -207,62 +150,19 @@ export default function ProfilePage() {
       const result = await patchAuthMe({ preferred_name: next });
       setUser(result.user);
       setPreferredName(result.user?.preferred_name || "");
-      toast({ id: "settings-saved", text: "Saved", tone: "success", testId: "settings-saved-toast" });
+      toast({
+        id: "settings-saved",
+        text: "Saved",
+        tone: "success",
+        testId: "settings-saved-toast",
+      });
     } catch (error: unknown) {
-      toast({ text: (error as { message?: string }).message || "Could not save your name.", tone: "error" });
+      toast({
+        text: (error as { message?: string }).message || "Could not save your name.",
+        tone: "error",
+      });
     } finally {
       setSaving(false);
-    }
-  }
-
-  async function handleSignOut() {
-    await signOut();
-  }
-
-  async function handleChangePassword(event: any) {
-    event.preventDefault();
-    setPasswordStatus(null);
-    if (newPassword.length < 8) {
-      setPasswordStatus({ type: "error", message: "New password must be at least 8 characters." });
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setPasswordStatus({ type: "error", message: "New password and confirmation do not match." });
-      return;
-    }
-    setChangingPassword(true);
-    try {
-      await changePassword(currentPassword, newPassword);
-      setCurrentPassword("");
-      setNewPassword("");
-      setConfirmPassword("");
-      setPasswordStatus({
-        type: "success",
-        message: "Password changed. Every other signed-in device was signed out.",
-      });
-    } catch (error: unknown) {
-      setPasswordStatus({ type: "error", message: (error as { message?: string }).message || "Could not change password." });
-    } finally {
-      setChangingPassword(false);
-    }
-  }
-
-  async function handleSignOutEverywhere() {
-    setSignOutEverywhereStatus(null);
-    setSigningOutEverywhere(true);
-    try {
-      await signOutEverywhere();
-      setSignOutEverywhereStatus({
-        type: "success",
-        message: "Every other signed-in device was signed out. This device stays signed in.",
-      });
-    } catch (error: unknown) {
-      setSignOutEverywhereStatus({
-        type: "error",
-        message: (error as { message?: string }).message || "Could not sign out other devices.",
-      });
-    } finally {
-      setSigningOutEverywhere(false);
     }
   }
 
@@ -278,7 +178,10 @@ export default function ProfilePage() {
       setAvatarBust(String(Date.now()));
       setStatus({ type: "success", message: "Profile photo updated." });
     } catch (error: unknown) {
-      setStatus({ type: "error", message: (error as { message?: string }).message || "Could not upload photo." });
+      setStatus({
+        type: "error",
+        message: (error as { message?: string }).message || "Could not upload photo.",
+      });
     } finally {
       setUploadingAvatar(false);
     }
@@ -299,17 +202,24 @@ export default function ProfilePage() {
   }
 
   const roleLabel = user.role === "owner" ? "Owner" : user.is_youth ? "Youth" : "Member";
-  const signInLabel = user.plex_linked || user.plex_username ? "Plex linked" : user.email || "";
   const profileCurator = resolveProfileCuratorView({
     user,
     roster: curatorRoster,
     householdPersona: curator,
   });
+  const curatorNote = String(summary.data?.curator_note || "").trim() || profileCurator.note;
+  const memberSince = formatMemberSince(summary.data?.member_since);
+  const films = Number(summary.data?.films || 0);
+  const episodes = Number(summary.data?.episodes || 0);
+  const hours = Number(summary.data?.hours || 0);
+  const emptyYear = !summary.loading && !summary.error && films + episodes === 0;
+  const lately = summary.data?.recent_titles || [];
+  const youthLimit = String(summary.data?.youth_limit || "").trim();
 
   return (
     <div className="settings-stack" data-testid="settings-profile">
       <SettingsPageHeader title="Profile" testId="settings-profile-header">
-        Your name, look and sign-in.
+        Your picture, your year, and the curator who knows you.
       </SettingsPageHeader>
 
       <div className="profile-grid">
@@ -323,15 +233,20 @@ export default function ProfilePage() {
                 cacheBust={avatarBust}
               />
               <div className="kit-row-copy">
-                <p className="profile-identity-name">{user.display_name}</p>
+                <p className="profile-identity-name">{user.preferred_name || user.display_name}</p>
                 <p className="kit-row-desc">
                   {roleLabel}
-                  {signInLabel ? ` · ${signInLabel}` : ""}
+                  {memberSince ? ` · Member since ${memberSince}` : ""}
                 </p>
                 {user.is_youth ? (
                   <p className="kit-row-desc" data-testid="youth-mode-badge">
-                    Youth mode · the owner can review curator notes saved since Youth mode started. Older
-                    memory stays private.
+                    Youth mode · the owner can review curator notes saved since Youth mode started.
+                    Older memory stays private.
+                  </p>
+                ) : null}
+                {user.is_youth && youthLimit ? (
+                  <p className="kit-row-desc" data-testid="profile-youth-limit">
+                    Your household allows titles up to {youthLimit}.
                   </p>
                 ) : null}
               </div>
@@ -368,6 +283,7 @@ export default function ProfilePage() {
                 value={preferredName}
                 maxLength={80}
                 placeholder={user.display_name || "How should we address you?"}
+                disabled={saving}
                 onChange={(event) => setPreferredName(event.target.value)}
                 onBlur={() => void savePreferredName()}
                 onKeyDown={(event) => {
@@ -375,20 +291,10 @@ export default function ProfilePage() {
                 }}
               />
             </KitRow>
-
-            <KitRow
-              title="Look and watching"
-              description="Lights, text size, start page, and playback defaults live on Watching."
-              testId="profile-watching-link-row"
-            >
-              <Link to="/settings/watching" className="ghost" data-testid="profile-watching-link">
-                Open Watching
-              </Link>
-            </KitRow>
           </section>
 
           <SettingsPanel
-            title="Weather place"
+            title="Home town"
             lead="Used by the Weather Channel. The household default applies until you save a place."
             testId="settings-weather-place"
           >
@@ -400,6 +306,81 @@ export default function ProfilePage() {
                 if (next) setUser((prev: any) => ({ ...(prev || {}), ...next }));
               }}
             />
+          </SettingsPanel>
+
+          <SettingsPanel title="This year so far" testId="profile-year-strip">
+            {summary.loading ? (
+              <Skeleton
+                kind="line"
+                count={2}
+                testId="profile-year-loading"
+                label="Loading this year"
+              />
+            ) : null}
+            {summary.error ? (
+              <PartError
+                cause={summary.error}
+                onRetry={() => window.location.reload()}
+                testId="profile-year-error"
+              />
+            ) : null}
+            {emptyYear ? (
+              <EmptyState
+                title="Your first film starts the count."
+                body="Films, episodes and hours show here after you finish something."
+                testId="profile-year-empty"
+              />
+            ) : null}
+            {!summary.loading && !summary.error && !emptyYear ? (
+              <ul className="profile-year-stats" data-testid="profile-year-stats">
+                <li>
+                  <strong>{films}</strong>
+                  <span>Films</span>
+                </li>
+                <li>
+                  <strong>{episodes}</strong>
+                  <span>Episodes</span>
+                </li>
+                <li>
+                  <strong>{hours}</strong>
+                  <span>Hours</span>
+                </li>
+                {summary.data?.top_genre ? (
+                  <li>
+                    <strong>{summary.data.top_genre}</strong>
+                    <span>Top genre</span>
+                  </li>
+                ) : null}
+              </ul>
+            ) : null}
+          </SettingsPanel>
+
+          <SettingsPanel title="Lately" lead="The last seven days." testId="profile-lately">
+            {summary.loading ? (
+              <Skeleton
+                kind="row"
+                count={3}
+                testId="profile-lately-loading"
+                label="Loading lately"
+              />
+            ) : null}
+            {!summary.loading && lately.length === 0 ? (
+              <EmptyState
+                title="Nothing finished this week."
+                body="Titles you finish show up here."
+                testId="profile-lately-empty"
+              />
+            ) : null}
+            {lately.length ? (
+              <ul className="profile-lately-list" data-testid="profile-lately-list">
+                {lately.map((item) => (
+                  <li key={String(item.rating_key || item.title)}>
+                    {item.title || "A title"}
+                    {item.year ? ` · ${item.year}` : ""}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </SettingsPanel>
         </div>
 
@@ -420,15 +401,31 @@ export default function ProfilePage() {
                 ) : null}
               </div>
             </div>
-            <p className="profile-curator-note">{profileCurator.note}</p>
-            <Link
-              to="/settings/curator"
-              className="ghost profile-curator-change"
-              data-testid="profile-curator-change"
-            >
-              {user.is_youth ? "View curator" : "Change curator"}
-            </Link>
+            <p className="profile-curator-note">{curatorNote}</p>
+            {user.is_youth ? null : (
+              <Link
+                to="/settings/curator"
+                className="ghost profile-curator-change"
+                data-testid="profile-curator-change"
+              >
+                Change curator
+              </Link>
+            )}
           </section>
+
+          {yearReady ? (
+            <section className="kit-card" data-testid="profile-year-in-review">
+              <p className="profile-aside-label">Year in review</p>
+              <p className="kit-row-desc">Your reel from last year is ready.</p>
+              <Link
+                to="/year-in-review"
+                className="ghost"
+                data-testid="profile-year-in-review-open"
+              >
+                Open Year in review
+              </Link>
+            </section>
+          ) : null}
         </aside>
       </div>
 
@@ -442,12 +439,16 @@ export default function ProfilePage() {
 
       <SettingsPanel
         id="badges"
-        title="Badges &amp; achievements"
+        title="Badges"
         lead="Milestones from rating what you watch and finishing curated paths."
         testId="settings-badges"
       >
-        {engagement.loading ? <Skeleton kind="row" count={3} testId="profile-badges-loading" label="Loading badges" /> : null}
-        {engagement.error ? <ActionError message={engagement.error} testId="profile-badges-error" /> : null}
+        {engagement.loading ? (
+          <Skeleton kind="row" count={3} testId="profile-badges-loading" label="Loading badges" />
+        ) : null}
+        {engagement.error ? (
+          <ActionError message={engagement.error} testId="profile-badges-error" />
+        ) : null}
         {!engagement.loading && engagement.data ? (
           <>
             {(engagement.data.badges || []).length ? (
@@ -484,170 +485,12 @@ export default function ProfilePage() {
         ) : null}
       </SettingsPanel>
 
-      <SettingsPanel title="Requests" testId="settings-profile-requests">
-        <p className="status status-secondary">
-          Request path: <strong>{requestPath}</strong>
-          {requestPath === "seerr" ? (
-            <> · Seerr {seerrLinked ? "linked" : "not linked — re-sign in with Plex to refresh"}</>
-          ) : null}
-        </p>
-      </SettingsPanel>
-
-      {!user.plex_user_id ? (
-        <SettingsPanel
-          title="Link Plex"
-          lead="Link Plex to count watches from the server. Confirm with your household password in the same step — the PIN poll never binds on its own."
-          testId="settings-link-plex"
-        >
-          {!linkWaiting && !linkAuthorized ? (
-            <button
-              type="button"
-              className="primary"
-              data-testid="link-plex-start"
-              disabled={linkBusy}
-              onClick={handleStartLinkPlex}
-            >
-              {linkBusy ? "Starting…" : "Link Plex"}
-            </button>
-          ) : null}
-          {linkWaiting ? (
-            <p className="status status-secondary" data-testid="link-plex-waiting">
-              Finish signing in with Plex
-              {linkAuthUrl ? (
-                <>
-                  {" "}
-                  <a href={linkAuthUrl} target="_blank" rel="noreferrer">
-                    Open Plex
-                  </a>
-                </>
-              ) : null}
-              . This page waits until Plex authorizes — it does not attach yet.
-              <button type="button" className="ghost" onClick={stopLinkWait}>
-                Cancel
-              </button>
-            </p>
-          ) : null}
-          {linkAuthorized ? (
-            <form onSubmit={handleConfirmLinkPlex} data-testid="link-plex-confirm">
-              <label>
-                <span>Confirm with your password</span>
-                <input
-                  type="password"
-                  data-testid="link-plex-password"
-                  value={linkPassword}
-                  onChange={(event) => setLinkPassword(event.target.value)}
-                  autoComplete="current-password"
-                  required
-                />
-              </label>
-              <button
-                type="submit"
-                className="primary"
-                data-testid="link-plex-submit"
-                disabled={linkBusy || !linkPassword}
-              >
-                {linkBusy ? "Linking…" : "Confirm and link Plex"}
-              </button>
-            </form>
-          ) : null}
-        </SettingsPanel>
-      ) : (
-        <SettingsPanel title="Plex" testId="settings-plex-linked">
-          <p className="status status-secondary">
-            Plex account linked. Watch history maps to this household member.
-          </p>
-        </SettingsPanel>
-      )}
-
-      {user.auth_method === "local" ? (
-        <SettingsPanel
-          title="Password"
-          lead="Changing your password signs out every other device that is signed in as you."
-          testId="settings-password"
-        >
-          <form className="settings-form" onSubmit={handleChangePassword}>
-            <label>
-              <span>Current password</span>
-              <input
-                type="password"
-                data-testid="current-password-input"
-                value={currentPassword}
-                autoComplete="current-password"
-                onChange={(event) => setCurrentPassword(event.target.value)}
-                required
-              />
-            </label>
-            <label>
-              <span>New password</span>
-              <input
-                type="password"
-                data-testid="new-password-input"
-                value={newPassword}
-                autoComplete="new-password"
-                minLength={8}
-                onChange={(event) => setNewPassword(event.target.value)}
-                required
-              />
-            </label>
-            <label>
-              <span>Confirm new password</span>
-              <input
-                type="password"
-                data-testid="confirm-password-input"
-                value={confirmPassword}
-                autoComplete="new-password"
-                minLength={8}
-                onChange={(event) => setConfirmPassword(event.target.value)}
-                required
-              />
-            </label>
-            <div className="settings-actions">
-              <button type="submit" data-testid="change-password-submit" disabled={changingPassword}>
-                {changingPassword ? "Changing…" : "Change password"}
-              </button>
-            </div>
-          </form>
-          {passwordStatus ? (
-            <p
-              className={`status ${passwordStatus.type === "error" ? "status-error" : ""}`}
-              data-testid="password-status"
-            >
-              {passwordStatus.message}
-            </p>
-          ) : null}
-        </SettingsPanel>
-      ) : null}
-
-      <SettingsPanel
-        title="Sessions"
-        lead="Sign out every other device signed in as you (phones, tablets, shared TVs). This device stays signed in."
-        testId="settings-sessions"
-      >
-        <button
-          type="button"
-          className="ghost"
-          data-testid="sign-out-everywhere"
-          disabled={signingOutEverywhere}
-          onClick={handleSignOutEverywhere}
-        >
-          {signingOutEverywhere ? "Signing out other devices…" : "Sign out everywhere else"}
-        </button>
-        {signOutEverywhereStatus ? (
-          <p
-            className={`status ${signOutEverywhereStatus.type === "error" ? "status-error" : ""}`}
-            data-testid="sign-out-everywhere-status"
-          >
-            {signOutEverywhereStatus.message}
-          </p>
-        ) : null}
-      </SettingsPanel>
-
       <div className="settings-actions">
         <button
           type="button"
           className="ghost"
           data-testid="settings-sign-out"
-          onClick={handleSignOut}
+          onClick={() => void signOut()}
         >
           Sign out
         </button>

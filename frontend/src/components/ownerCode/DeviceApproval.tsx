@@ -83,7 +83,7 @@ export default function DeviceApproval({
       {request.needs === "set_up" ? (
         <p className="oc-lead" data-testid="device-approval-set-up">
           This household asks owners for a code.{" "}
-          <Link to="/settings/apple-tv?owner-code=1">Set up yours</Link>, then come back.
+          <Link to="/settings/devices?owner-code=1">Set up yours</Link>, then come back.
         </p>
       ) : null}
       {needsCode ? (

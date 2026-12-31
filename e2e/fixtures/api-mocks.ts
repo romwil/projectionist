@@ -388,6 +388,78 @@ export async function mockCuratorApis(page: Page) {
     return;
   }
 
+  await page.route("**/api/me/profile", async (route: Route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        year: 2026,
+        films: 0,
+        episodes: 0,
+        hours: 0,
+        top_genre: null,
+        longest_streak_days: 0,
+        recent_titles: [],
+        badges: 0,
+        curator_note: "",
+        member_since: 1_700_000_000,
+        youth_limit: null,
+      }),
+    });
+  });
+  await page.route("**/api/me/sign-ins", async (route: Route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        sign_ins: [
+          {
+            id: "sign-this",
+            label: "This browser",
+            first_seen: 1_700_000_000,
+            last_seen: 1_700_000_100,
+            this_one: true,
+          },
+          {
+            id: "sign-other",
+            label: "Another browser",
+            first_seen: 1_700_000_000,
+            last_seen: 1_700_000_050,
+            this_one: false,
+          },
+        ],
+      }),
+    });
+  });
+  await page.route("**/api/me/sign-ins/*/sign-out", async (route: Route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ status: "signed_out", id: "sign-other", this_one: false }),
+    });
+  });
+  await page.route("**/api/engagement/summary", async (route: Route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ badges: [], challenges: [] }),
+    });
+  });
+  await page.route("**/api/year-in-review/**", async (route: Route) => {
+    await route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ detail: "Not ready" }) });
+  });
+  await page.route("**/api/devices", async (route: Route) => {
+    if (route.request().method() !== "GET") {
+      await route.fallback();
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ devices: [] }),
+    });
+  });
+
   // Title pages tell the server they are open, so the film's disk is awake by the time Play is pressed.
   await page.route("**/api/playback/prepare", async (route: Route) => {
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
