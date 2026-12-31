@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
 import {
   applyBrandMotionAttributes,
+  applyReducedMotionAttribute,
   getBrandMotionState,
+  prefersReducedMotion,
   resetBrandMotionForTests,
   setBrandBusySource,
   setBrandOfflineSource,
@@ -96,5 +98,36 @@ describe("brandMotion", () => {
     assert.equal(root.attrs.get("data-busy"), "true");
 
     unsubscribe();
+  });
+
+  it("reads Reduce Motion from the system query or html[data-reduce-motion]", () => {
+    assert.equal(
+      prefersReducedMotion({
+        matchMedia: () => ({ matches: true }),
+        documentElement: { dataset: {} },
+      }),
+      true,
+    );
+    assert.equal(
+      prefersReducedMotion({
+        matchMedia: () => ({ matches: false }),
+        documentElement: {
+          getAttribute: (name) => (name === "data-reduce-motion" ? "true" : null),
+        },
+      }),
+      true,
+    );
+    assert.equal(
+      prefersReducedMotion({
+        matchMedia: () => ({ matches: false }),
+        documentElement: { dataset: {} },
+      }),
+      false,
+    );
+    const root = makeFakeRoot();
+    applyReducedMotionAttribute(root, true);
+    assert.equal(root.attrs.get("data-reduce-motion"), "true");
+    applyReducedMotionAttribute(root, false);
+    assert.equal(root.attrs.has("data-reduce-motion"), false);
   });
 });

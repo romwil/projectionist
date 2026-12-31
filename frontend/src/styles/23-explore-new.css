@@ -1064,30 +1064,13 @@
     font-size: 32px;
   }
 
-  /* Reason sentence is desktop only per spec */
-  .ex-hero-reason {
-    display: none;
-  }
-
-  /* Phone hero actions: Play full width + "Another" */
+  /* Phone hero actions: Play full width, then Details and Pause */
   .ex-hero-actions {
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
   }
 
   .ex-btn-primary {
     flex: 1 1 auto;
-  }
-
-  .ex-hero-details-btn {
-    display: none;
-  }
-
-  .ex-another-desktop {
-    display: none;
-  }
-
-  .ex-another-phone {
-    display: inline;
   }
 
   .ex-continue-card {

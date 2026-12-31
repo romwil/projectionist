@@ -1,4 +1,4 @@
-import type {ExploreHubPayload, JsonObject, LibraryItem, JsParam} from "../api/types";
+import type { ExploreHubPayload, JsonObject, LibraryItem, JsParam } from "../api/types";
 /**
  * Session cache for Explore hub — stale-while-revalidate for snappy revisits.
  * Server also TTL-caches; this avoids a blank first paint when bouncing back
@@ -8,7 +8,12 @@ import type {ExploreHubPayload, JsonObject, LibraryItem, JsParam} from "../api/t
 export const EXPLORE_HUB_CACHE_KEY = "projectionist.exploreHub.v1";
 export const EXPLORE_HUB_CLIENT_TTL_MS = 60_000;
 
-export function readExploreHubCache(storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null | undefined = globalThis.sessionStorage) {
+export function readExploreHubCache(
+  storage:
+    | Pick<Storage, "getItem" | "setItem" | "removeItem">
+    | null
+    | undefined = globalThis.sessionStorage,
+) {
   if (!storage) return null;
   try {
     const raw = storage.getItem(EXPLORE_HUB_CACHE_KEY);
@@ -28,7 +33,13 @@ export function readExploreHubCache(storage: Pick<Storage, 'getItem' | 'setItem'
   }
 }
 
-export function writeExploreHubCache(payload: JsParam, storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null | undefined = globalThis.sessionStorage) {
+export function writeExploreHubCache(
+  payload: JsParam,
+  storage:
+    | Pick<Storage, "getItem" | "setItem" | "removeItem">
+    | null
+    | undefined = globalThis.sessionStorage,
+) {
   if (!storage || !payload || typeof payload !== "object") return;
   try {
     storage.setItem(EXPLORE_HUB_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), payload }));
@@ -37,7 +48,12 @@ export function writeExploreHubCache(payload: JsParam, storage: Pick<Storage, 'g
   }
 }
 
-export function clearExploreHubCache(storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null | undefined = globalThis.sessionStorage) {
+export function clearExploreHubCache(
+  storage:
+    | Pick<Storage, "getItem" | "setItem" | "removeItem">
+    | null
+    | undefined = globalThis.sessionStorage,
+) {
   if (!storage) return;
   try {
     storage.removeItem(EXPLORE_HUB_CACHE_KEY);
@@ -60,17 +76,21 @@ export type DeletedLibraryItemsDetail = {
 };
 
 function normalizeMediaType(value: unknown): string {
-  const raw = String(value || "").trim().toLowerCase();
+  const raw = String(value || "")
+    .trim()
+    .toLowerCase();
   if (raw === "tv" || raw === "series" || raw === "show") return "show";
   if (raw === "movie" || raw === "film") return "movie";
   return raw;
 }
 
-export function normalizeDeletedLibraryItemsDetail(input: {
-  ratingKeys?: Array<string | number | null | undefined>;
-  tmdbIds?: Array<string | number | null | undefined>;
-  mediaType?: string | null;
-} = {}): DeletedLibraryItemsDetail {
+export function normalizeDeletedLibraryItemsDetail(
+  input: {
+    ratingKeys?: Array<string | number | null | undefined>;
+    tmdbIds?: Array<string | number | null | undefined>;
+    mediaType?: string | null;
+  } = {},
+): DeletedLibraryItemsDetail {
   const ratingKeys = [
     ...new Set(
       (Array.isArray(input.ratingKeys) ? input.ratingKeys : [])
@@ -143,8 +163,24 @@ export function evictDeletedItemsFromExploreHub(
   if (!payload || typeof payload !== "object" || !deleted) return payload;
   if (!deleted.ratingKeys?.length && !deleted.tmdbIds?.length) return payload;
   const rails = payload.rails && typeof payload.rails === "object" ? payload.rails : null;
-  if (!rails) return payload;
   let changed = false;
+  let nextTonight = payload.tonight;
+  if (
+    payload.tonight &&
+    typeof payload.tonight === "object" &&
+    Array.isArray(payload.tonight.items)
+  ) {
+    const prevTonight = payload.tonight.items;
+    const nextItems = prevTonight.filter((entry: Record<string, any>) => {
+      const item = entry?.item && typeof entry.item === "object" ? entry.item : entry;
+      return !itemMatchesDeletedMedia(item, deleted);
+    });
+    if (nextItems.length !== prevTonight.length) {
+      changed = true;
+      nextTonight = { ...payload.tonight, items: nextItems };
+    }
+  }
+  if (!rails) return changed ? { ...payload, tonight: nextTonight } : payload;
   const nextRails: Record<string, any> = { ...rails };
   for (const [railKey, rail] of Object.entries(rails)) {
     if (!rail || typeof rail !== "object" || !Array.isArray((rail as any).items)) continue;
@@ -163,7 +199,7 @@ export function evictDeletedItemsFromExploreHub(
       total: nextItems.length === 0 ? 0 : nextTotal,
     };
   }
-  return changed ? { ...payload, rails: nextRails } : payload;
+  return changed ? { ...payload, rails: nextRails, tonight: nextTonight } : payload;
 }
 
 const deletedItemListeners = new Set<(detail: DeletedLibraryItemsDetail) => void>();
@@ -174,7 +210,10 @@ export function notifyLibraryItemsDeleted(
     tmdbIds?: Array<string | number | null | undefined>;
     mediaType?: string | null;
   },
-  storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null | undefined = globalThis.sessionStorage,
+  storage:
+    | Pick<Storage, "getItem" | "setItem" | "removeItem">
+    | null
+    | undefined = globalThis.sessionStorage,
 ) {
   const detail = normalizeDeletedLibraryItemsDetail(input);
   if (!detail.ratingKeys.length && !detail.tmdbIds.length) return;
@@ -189,7 +228,9 @@ export function notifyLibraryItemsDeleted(
     const keySet = new Set(detail.ratingKeys);
     const notes = readProgressNotes(storage);
     const remaining = notes.filter(
-      (note) => !keySet.has(String(note?.ratingKey || "")) && !keySet.has(String(note?.showRatingKey || "")),
+      (note) =>
+        !keySet.has(String(note?.ratingKey || "")) &&
+        !keySet.has(String(note?.showRatingKey || "")),
     );
     if (remaining.length !== notes.length) {
       writeProgressNotes(remaining, storage);
@@ -202,7 +243,10 @@ export function notifyLibraryItemsDeleted(
       // isolate subscriber errors
     }
   }
-  if (typeof globalThis.dispatchEvent === "function" && typeof globalThis.CustomEvent === "function") {
+  if (
+    typeof globalThis.dispatchEvent === "function" &&
+    typeof globalThis.CustomEvent === "function"
+  ) {
     globalThis.dispatchEvent(new CustomEvent(LIBRARY_ITEMS_DELETED_EVENT, { detail }));
   }
 }
@@ -216,19 +260,26 @@ export function subscribeLibraryItemsDeleted(
   };
 }
 
-function readProgressNotes(storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null | undefined) {
+function readProgressNotes(
+  storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null | undefined,
+) {
   if (!storage) return [];
   try {
     const parsed = JSON.parse(storage.getItem(CONTINUE_WATCHING_PROGRESS_KEY) || "[]");
     if (!Array.isArray(parsed)) return [];
     const now = Date.now();
-    return parsed.filter((note) => note && now - (Number(note.at) || 0) < CONTINUE_WATCHING_PROGRESS_TTL_MS);
+    return parsed.filter(
+      (note) => note && now - (Number(note.at) || 0) < CONTINUE_WATCHING_PROGRESS_TTL_MS,
+    );
   } catch {
     return [];
   }
 }
 
-function writeProgressNotes(notes: JsParam, storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null | undefined) {
+function writeProgressNotes(
+  notes: JsParam,
+  storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null | undefined,
+) {
   if (!storage) return;
   try {
     storage.setItem(CONTINUE_WATCHING_PROGRESS_KEY, JSON.stringify(notes));
@@ -237,16 +288,14 @@ function writeProgressNotes(notes: JsParam, storage: Pick<Storage, 'getItem' | '
   }
 }
 
-export function continueWatchingResumeLabel(
-  {
+export function continueWatchingResumeLabel({
   mediaType = "",
   viewOffsetMs = 0,
   durationMs = 0,
   season = null,
   episode = null,
   episodeTitle = "",
-}: JsParam = {},
-) {
+}: JsParam = {}) {
   const parts: JsParam[] = [];
   if (mediaType === "episode" || season != null || episode != null) {
     if (season != null && episode != null) parts.push(`S${Number(season)}E${Number(episode)}`);
@@ -271,10 +320,10 @@ function continueWatchingIdentity(item: LibraryItem | null | undefined) {
   const mediaType = String(item?.media_type || "");
   const episodeLike = Boolean(
     mediaType === "show" ||
-      mediaType === "episode" ||
-      item?.continue_season != null ||
-      item?.continue_episode != null ||
-      (playKey && ratingKey && playKey !== ratingKey),
+    mediaType === "episode" ||
+    item?.continue_season != null ||
+    item?.continue_episode != null ||
+    (playKey && ratingKey && playKey !== ratingKey),
   );
   if (episodeLike && ratingKey) return `show:${ratingKey}`;
   return `play:${playKey || ratingKey}`;
@@ -299,8 +348,12 @@ function progressShowKey(progress: JsParam) {
 }
 
 function titlesMatchShow(item: LibraryItem | null | undefined, progress: JsParam) {
-  const wanted = String(progress?.title || "").trim().toLowerCase();
-  const have = String(item?.title || "").trim().toLowerCase();
+  const wanted = String(progress?.title || "")
+    .trim()
+    .toLowerCase();
+  const have = String(item?.title || "")
+    .trim()
+    .toLowerCase();
   if (!wanted || wanted !== have) return false;
   return (
     item?.media_type === "show" ||
@@ -328,11 +381,7 @@ function sameShowRow(item: LibraryItem | null | undefined, progress: JsParam, ca
 }
 
 function isEpisodeProgress(progress: JsParam) {
-  return (
-    progress?.mediaType === "episode" ||
-    progress?.season != null ||
-    progress?.episode != null
-  );
+  return progress?.mediaType === "episode" || progress?.season != null || progress?.episode != null;
 }
 
 function resolveShowRatingKey(items: LibraryItem[] | null | undefined, progress: JsParam) {
@@ -351,9 +400,11 @@ function resolveShowRatingKey(items: LibraryItem[] | null | undefined, progress:
 
 function sameProgressShow(row: JsParam, note: JsParam) {
   if (row?.ratingKey === note.ratingKey) return true;
-  if (note.showRatingKey && row?.showRatingKey && row.showRatingKey === note.showRatingKey) return true;
+  if (note.showRatingKey && row?.showRatingKey && row.showRatingKey === note.showRatingKey)
+    return true;
   if (note.showRatingKey && row?.ratingKey === note.showRatingKey) return true;
-  if (isEpisodeProgress(row) && isEpisodeProgress(note) && row?.title && row.title === note.title) return true;
+  if (isEpisodeProgress(row) && isEpisodeProgress(note) && row?.title && row.title === note.title)
+    return true;
   return false;
 }
 
@@ -368,10 +419,13 @@ export function applyContinueWatchingProgress(payload: JsParam, progress: JsPara
   const duration = Math.max(0, Math.floor(Number(progress.durationMs) || 0));
   const finished = Boolean(progress.finished) || offset <= 0;
   const rails = payload.rails && typeof payload.rails === "object" ? payload.rails : {};
-  const rail = rails.continue_watching && typeof rails.continue_watching === "object"
-    ? rails.continue_watching
-    : { feed: "continue-watching", items: [], total: 0, note: null };
-  let items = Array.isArray(rail.items) ? rail.items.filter((item: JsParam) => item && typeof item === "object") : [];
+  const rail =
+    rails.continue_watching && typeof rails.continue_watching === "object"
+      ? rails.continue_watching
+      : { feed: "continue-watching", items: [], total: 0, note: null };
+  let items = Array.isArray(rail.items)
+    ? rail.items.filter((item: JsParam) => item && typeof item === "object")
+    : [];
   if (finished) {
     items = items.filter((item: JsParam) => !progressMatchesItem(item, ratingKey));
   } else {
@@ -437,7 +491,9 @@ function railMatchesProgress(payload: JsParam, progress: JsParam) {
   const list = Array.isArray(items) ? items : [];
   const ratingKey = String(progress.ratingKey || "");
   const foundEpisode = list.find(
-    (item) => String(item?.play_rating_key || "") === ratingKey || String(item?.rating_key || "") === ratingKey,
+    (item) =>
+      String(item?.play_rating_key || "") === ratingKey ||
+      String(item?.rating_key || "") === ratingKey,
   );
   if (progress.finished || Number(progress.viewOffsetMs) <= 0) return !foundEpisode;
   const found = list.find((item) => progressMatchesItem(item, progress));
@@ -455,9 +511,13 @@ export function spliceContinueWatchingRail(payload: JsParam, liveFeed: JsParam |
   const base = payload && typeof payload === "object" ? payload : {};
   const rails = base.rails && typeof base.rails === "object" ? base.rails : {};
   const previous =
-    rails.continue_watching && typeof rails.continue_watching === "object" ? rails.continue_watching : {};
+    rails.continue_watching && typeof rails.continue_watching === "object"
+      ? rails.continue_watching
+      : {};
   const items = dedupeContinueWatchingItems(
-    Array.isArray(liveFeed.items) ? liveFeed.items.filter((item: JsParam) => item && typeof item === "object") : [],
+    Array.isArray(liveFeed.items)
+      ? liveFeed.items.filter((item: JsParam) => item && typeof item === "object")
+      : [],
   );
   const note = items.length
     ? null
@@ -483,7 +543,13 @@ export function spliceContinueWatchingRail(payload: JsParam, liveFeed: JsParam |
   };
 }
 
-export function dropReflectedContinueWatchingNotes(payload: JsParam, storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null | undefined = globalThis.sessionStorage) {
+export function dropReflectedContinueWatchingNotes(
+  payload: JsParam,
+  storage:
+    | Pick<Storage, "getItem" | "setItem" | "removeItem">
+    | null
+    | undefined = globalThis.sessionStorage,
+) {
   const notes = readProgressNotes(storage);
   if (!notes.length) return;
   const remaining = notes.filter((note) => !railMatchesProgress(payload, note));
@@ -495,7 +561,13 @@ export function dropReflectedContinueWatchingNotes(payload: JsParam, storage: Pi
  * Notes stay until they expire so a later stale on-deck row cannot paint over them.
  * When the payload already has that offset, the server card is left as-is.
  */
-export function mergeContinueWatchingNotes(payload: JsParam, storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null | undefined = globalThis.sessionStorage) {
+export function mergeContinueWatchingNotes(
+  payload: JsParam,
+  storage:
+    | Pick<Storage, "getItem" | "setItem" | "removeItem">
+    | null
+    | undefined = globalThis.sessionStorage,
+) {
   const notes = readProgressNotes(storage);
   if (!payload || !notes.length) return payload;
   let next = payload;
@@ -506,7 +578,13 @@ export function mergeContinueWatchingNotes(payload: JsParam, storage: Pick<Stora
   return next;
 }
 
-export function rememberContinueWatchingProgress(progress: JsParam, storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null | undefined = globalThis.sessionStorage) {
+export function rememberContinueWatchingProgress(
+  progress: JsParam,
+  storage:
+    | Pick<Storage, "getItem" | "setItem" | "removeItem">
+    | null
+    | undefined = globalThis.sessionStorage,
+) {
   if (!progress?.ratingKey) return;
   const note = {
     ...progress,
@@ -591,7 +669,11 @@ export function keepPendingExploreHubRails(previous: JsParam, incoming: JsParam)
 }
 
 /** Normalize a hub rail into the shape ExplorePage rails expect. */
-export function hubRailState(hubPayload: ExploreHubPayload | null | undefined, railKey: string, { loading = false, error = "" }: JsParam = {}) {
+export function hubRailState(
+  hubPayload: ExploreHubPayload | null | undefined,
+  railKey: string,
+  { loading = false, error = "" }: JsParam = {},
+) {
   const rail = hubPayload?.rails?.[railKey];
   if (!rail || typeof rail !== "object") {
     return {

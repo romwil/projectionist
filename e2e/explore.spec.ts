@@ -185,6 +185,61 @@ function buildFullHubPayload() {
       accent: "#E5A00D",
       initial: "T",
     },
+    tonight: {
+      mode: "curated",
+      items: [
+        {
+          item: {
+            id: 301,
+            rating_key: "rk-fy-1",
+            media_type: "movie",
+            title: "Quiet Pier",
+            year: 2019,
+            genres: ["Drama", "Mystery"],
+            runtime_min: 112,
+            content_rating: "PG-13",
+            vote_average: 8.1,
+            poster_url: SAMPLE_POSTER,
+            backdrop_url: SAMPLE_BACKDROP,
+            why: "Pairs the slow coastal suspense you liked in Harbor Watch with patient character drama.",
+            seed_title: "Harbor Watch",
+            in_library: true,
+          },
+          reason: {
+            sentence: "Pairs the slow coastal suspense you liked in Harbor Watch with patient character drama.",
+            seed_title: "Harbor Watch",
+          },
+          backdrop_url: SAMPLE_BACKDROP,
+          poster_url: SAMPLE_POSTER,
+          accent: "#3a2a1c",
+        },
+        {
+          item: {
+            id: 302,
+            rating_key: "rk-fy-2",
+            media_type: "movie",
+            title: "Lantern District",
+            year: 2021,
+            genres: ["Thriller"],
+            runtime_min: 104,
+            content_rating: "R",
+            vote_average: 7.8,
+            poster_url: SAMPLE_POSTER,
+            backdrop_url: SAMPLE_BACKDROP,
+            why: "Same crisp late-night pacing as Amber Meridian, told across a single rainy weekend.",
+            seed_title: "Amber Meridian",
+            in_library: true,
+          },
+          reason: {
+            sentence: "Same crisp late-night pacing as Amber Meridian, told across a single rainy weekend.",
+            seed_title: "Amber Meridian",
+          },
+          backdrop_url: SAMPLE_BACKDROP,
+          poster_url: SAMPLE_POSTER,
+          accent: "#3a2a1c",
+        },
+      ],
+    },
     rails: {
       continue_watching: {
         items: [
@@ -526,11 +581,11 @@ test.describe("Explore sections and interactions", () => {
     await expect(page.getByTestId("ex-section-continue")).toContainText("Harbor Watch");
     await expect(page.getByTestId("ex-section-continue")).toContainText("New episode");
 
-    // Hero shows first pick & Pick another cycles without changing hero height
+    // Hero shows first pick & the Tonight strip jumps without changing hero height
     const hero = page.getByTestId("ex-hero");
     await expect(page.getByTestId("ex-hero-title")).toHaveText("Quiet Pier");
     const heightBefore = (await hero.boundingBox())!.height;
-    await page.getByTestId("ex-hero-another").click();
+    await page.getByTestId("ex-hero-thumb-1").click();
     await expect(page.getByTestId("ex-hero-title")).toHaveText("Lantern District");
     await expect(page.getByTestId("ex-hero-live")).toContainText("Lantern District");
     const heightAfter = (await hero.boundingBox())!.height;

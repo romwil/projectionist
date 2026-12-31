@@ -3,10 +3,13 @@ import { useBulkProgressState } from "./BulkActionProgress";
 import { getServerState, subscribeServerState } from "../lib/serverHealth";
 import {
   applyBrandMotionAttributes,
+  applyReducedMotionAttribute,
   getBrandMotionState,
+  getReducedMotionSnapshot,
   setBrandBusySource,
   setBrandOfflineSource,
   subscribeBrandMotion,
+  subscribeReducedMotion,
 } from "../lib/brandMotion";
 
 /**
@@ -21,6 +24,11 @@ export default function BrandMotionSync() {
     subscribeBrandMotion,
     getBrandMotionState,
     getBrandMotionState,
+  );
+  const reducedMotion = useSyncExternalStore(
+    subscribeReducedMotion,
+    getReducedMotionSnapshot,
+    () => false,
   );
 
   const bulkRunning = bulk.active?.state === "running";
@@ -37,7 +45,10 @@ export default function BrandMotionSync() {
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
     const syncOnline = () => {
-      setBrandOfflineSource("navigator", typeof navigator !== "undefined" && navigator.onLine === false);
+      setBrandOfflineSource(
+        "navigator",
+        typeof navigator !== "undefined" && navigator.onLine === false,
+      );
     };
     syncOnline();
     window.addEventListener("online", syncOnline);
@@ -53,6 +64,11 @@ export default function BrandMotionSync() {
     if (typeof document === "undefined") return;
     applyBrandMotionAttributes(document.documentElement, motion);
   }, [motion]);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    applyReducedMotionAttribute(document.documentElement, reducedMotion);
+  }, [reducedMotion]);
 
   return null;
 }

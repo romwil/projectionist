@@ -12,6 +12,7 @@ import {
   formatTonightEyebrow,
   continuingCardFor,
   mergeContinueItems,
+  resolveTonightHeroSelection,
   selectTonightHeroCandidates,
 } from "./exploreNew.ts";
 
@@ -27,7 +28,10 @@ test("selectTonightHeroCandidates prioritizes curated specific reasons, then fir
       {
         title: "Harbor Watch",
         tmdb_id: 2,
-        reason: { sentence: "You watched Salt Fog; Harbor Watch shares the coast.", seed_title: "Salt Fog" },
+        reason: {
+          sentence: "You watched Salt Fog; Harbor Watch shares the coast.",
+          seed_title: "Salt Fog",
+        },
       },
     ],
     pickForMe: [{ title: "Signal Tower", tmdb_id: 3 }],
@@ -60,6 +64,77 @@ test("selectTonightHeroCandidates prioritizes curated specific reasons, then fir
   assert.equal(noLlm.mode, "no-llm");
   assert.equal(noLlm.candidates[0].item.title, "Signal Tower");
   assert.equal(noLlm.candidates[0].reasonSentence, "");
+});
+
+test("resolveTonightHeroSelection reads hub.tonight when present and falls back when missing", () => {
+  const fromHub = resolveTonightHeroSelection({
+    hub: {
+      tonight: {
+        mode: "curated",
+        items: [
+          {
+            item: { title: "Lantern District", tmdb_id: 3, rating_key: "rk-3" },
+            reason: { sentence: "A quiet harbour after Harbor Watch.", seed_title: "Harbor Watch" },
+            backdrop_url: "/lantern.jpg",
+            poster_url: "/lantern-p.jpg",
+            accent: "#3a2a1c",
+          },
+          {
+            item: { title: "Quiet Pier", tmdb_id: 2, rating_key: "rk-2" },
+            reason: { sentence: "", seed_title: "" },
+            accent: null,
+          },
+        ],
+      },
+    },
+    forYou: [
+      {
+        title: "Should Not Lead",
+        tmdb_id: 9,
+        reason: { sentence: "Local chooser.", seed_title: "X" },
+      },
+    ],
+    pickForMe: [],
+    recentlyAdded: [],
+    llmConfigured: true,
+  });
+  assert.equal(fromHub.mode, "curated");
+  assert.equal(fromHub.candidates[0].item.title, "Lantern District");
+  assert.equal(fromHub.candidates[0].accent, "#3a2a1c");
+  assert.equal(fromHub.candidates[0].item.backdrop_url, "/lantern.jpg");
+  assert.equal(fromHub.candidates[1].item.title, "Quiet Pier");
+
+  const capped = resolveTonightHeroSelection({
+    hub: {
+      tonight: {
+        mode: "no-llm",
+        items: Array.from({ length: 8 }, (_, i) => ({
+          item: { title: `Placeholder ${i + 1}`, tmdb_id: i + 1 },
+        })),
+      },
+    },
+  });
+  assert.equal(capped.candidates.length, 6);
+  assert.equal(capped.mode, "no-llm");
+
+  const fallback = resolveTonightHeroSelection({
+    hub: { rails: {} },
+    forYou: [
+      {
+        title: "Harbor Watch",
+        tmdb_id: 2,
+        reason: {
+          sentence: "You watched Salt Fog; Harbor Watch shares the coast.",
+          seed_title: "Salt Fog",
+        },
+      },
+    ],
+    pickForMe: [],
+    recentlyAdded: [],
+    llmConfigured: true,
+  });
+  assert.equal(fallback.mode, "curated");
+  assert.equal(fallback.candidates[0].item.title, "Harbor Watch");
 });
 
 test("mergeContinueItems merges progress items and member new episodes with badges", () => {
@@ -185,19 +260,29 @@ test("formatHeroFactsLine formats facts without star icon", () => {
 
 test("each New in the collection tab pages its own feed", () => {
   assert.deepEqual(collectionTabFeedRequest("show", 20), {
-    feed: "recently-added", days: 30, mediaType: "show", offset: 20, limit: NEW_COLLECTION_PAGE,
+    feed: "recently-added",
+    days: 30,
+    mediaType: "show",
+    offset: 20,
+    limit: NEW_COLLECTION_PAGE,
   });
   assert.equal(collectionTabFeedRequest("movie", 0).mediaType, "movie");
   assert.equal(collectionTabFeedRequest("all", 0).mediaType, undefined);
   assert.deepEqual(collectionTabFeedRequest("recent_releases", 0), {
-    feed: "recent-releases", days: 90, offset: 0, limit: NEW_COLLECTION_PAGE,
+    feed: "recent-releases",
+    days: 90,
+    offset: 0,
+    limit: NEW_COLLECTION_PAGE,
   });
 });
 
 test("mergeRailItems appends only new titles, in order", () => {
   const a = [{ rating_key: "1" }, { rating_key: "2" }];
   const b = [{ rating_key: "2" }, { rating_key: "3" }];
-  assert.deepEqual(mergeRailItems(a, b).map((i) => i.rating_key), ["1", "2", "3"]);
+  assert.deepEqual(
+    mergeRailItems(a, b).map((i) => i.rating_key),
+    ["1", "2", "3"],
+  );
 });
 
 test("feedPageHasMore reads has_more, then total", () => {
@@ -257,7 +342,14 @@ test("a pick finds where the member is: the film, or the show's current episode"
   const cards = mergeContinueItems(
     [
       { media_type: "movie", tmdb_id: 1, title: "Film", rating_key: "f1", view_offset_ms: 60_000 },
-      { media_type: "show", tmdb_id: 2, title: "Show", rating_key: "s2", episode_rating_key: "e9", view_offset_ms: 90_000 },
+      {
+        media_type: "show",
+        tmdb_id: 2,
+        title: "Show",
+        rating_key: "s2",
+        episode_rating_key: "e9",
+        view_offset_ms: 90_000,
+      },
       { media_type: "show", tmdb_id: 3, title: "Next", rating_key: "s3", episode_rating_key: "e1" },
     ],
     [],
