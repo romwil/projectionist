@@ -15,7 +15,7 @@ Projectionist uses one unified **Brand v2** interface across desktop, tablet, an
 - **Desktop top bar (≥ 900 px):**
   - Four labelled navigation tabs: **Explore**, **Live** (shown when Live channels, Live Studio, or Antenna tuners are ready), **Library**, and **Search**.
   - **Ask the curator** pill (`/chat`; labelled **Ask** for Youth accounts).
-  - **Bell** button opening the **Updates** panel with two tabs: **For you** (personal recommendations, course notes, household inbox) and **Activity** (running library syncs, scheduled tasks, bulk actions, and recent completions).
+  - **Bell** button opening the **Updates** panel with two tabs: **For you** (recommendations, arrivals, letters, account changes) and **Needs you** (joins, knocks, alerts). Running work is one quiet line at the bottom.
   - **Account menu** with **Profile & settings**, **Admin** (owners only), theme toggle, **Help**, and **Sign out** (when multi-user is enabled).
 - **Phone / tablet bottom bar (< 900 px):** **Explore**, **Live** (when ready), **Library**, **Search**, and **Ask**. The bottom bar hides automatically over video players (`/watch/*`, `/live/watch`), Year in Review, and signed-out doors (`/login`, `/join`, `/setup`), and when the on-screen keyboard is open in chat on iOS.
 - **Footer:** Quiet **Help · Privacy · About** links.
@@ -62,7 +62,7 @@ Opening `/` sends you to your default page — **Explore** (`/explore`) by defau
 | `/person/:tmdbPersonId` | **Person** | Filmography in your library and credits |
 | `/watch/:ratingKey` | **Watch** | In-app theater player (Native Play or Plex HLS proxy), warm-up screen, audio/subtitle/quality pickers, skip intro/credits, PiP, and pop-out (`/watch/:ratingKey/popout`) |
 | `/remote` | **Phone Remote** | Second-screen remote for a room (`/rooms/:roomId/remote`) or active shared session (`/remote/:sessionId`) with transport controls and handheld captions |
-| `/inbox` | **Inbox** | Full-page view of the **For you** inbox (also accessible from the top-bar Bell) |
+| `/inbox` | **Inbox** | Full-page view of the same two groups as the bell (**For you** and **Needs you**), with kind filters and the letter reader |
 | `/year-in-review` | **Year in review** | Six-card household/personal recap (`/year-in-review/:year`) with one-tap list creation |
 
 ### Settings (`/settings/*`)

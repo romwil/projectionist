@@ -10,10 +10,11 @@ import {
   markNotificationsSeen,
   sendChatStream,
 } from "../api/client";
-import ChamberEmpty from "../components/ChamberEmpty";
 import InboxNote from "../components/InboxNote";
 import RoomApprovalsPage from "./settings/RoomApprovalsPage";
+import { EmptyState, PartError, Skeleton } from "../components/states";
 import { useAuthGate } from "../components/UserMenu";
+import { isNeedsYouItem } from "../lib/bellPanel";
 import AppShell from "../layouts/AppShell";
 import { ROUTES } from "../lib/backNav.js";
 import {
@@ -237,6 +238,8 @@ export default function InboxPage() {
   const pageCount = Math.max(1, Math.ceil((state.total || 0) / inboxListParams().limit));
   const showKindFilter = state.kinds.length > 1;
   const showListFilters = inboxShowsListFilters(openItem);
+  const forYouItems = state.items.filter((item: any) => !isNeedsYouItem(item));
+  const needsYouItems = state.items.filter((item: any) => isNeedsYouItem(item));
 
   return (
     <AppShell
@@ -247,7 +250,6 @@ export default function InboxPage() {
       blockUntilAuth={false}
     >
       <main className="explore-main inbox-main">
-        {isOwner ? <RoomApprovalsPage /> : null}
         {showListFilters ? (
           <header className="inbox-toolbar">
             <h2>Inbox</h2>
@@ -297,9 +299,16 @@ export default function InboxPage() {
         ) : null}
 
         {state.loading && !state.items.length ? (
-          <p className="status status-secondary">Loading inbox…</p>
+          <Skeleton kind="row" count={4} testId="inbox-loading" label="Loading inbox" />
         ) : null}
-        {state.error ? <p className="status status-error">{state.error}</p> : null}
+        {state.error ? (
+          <PartError
+            cause={state.error}
+            isOwner={isOwner}
+            onRetry={() => loadInbox(query)}
+            testId="inbox-error"
+          />
+        ) : null}
 
         {openItem ? (
           <InboxNote
@@ -316,94 +325,196 @@ export default function InboxPage() {
 
         {!openItem && !state.loading && !state.error && !state.items.length ? (
           <section className="explore-section" data-testid="inbox-empty">
-            <ChamberEmpty
-              title="Nothing waiting"
-              body="When someone recommends a title or a request lands, it shows up here."
-              ctaLabel="Back to Explore"
-              ctaTo={ROUTES.explore}
+            <EmptyState
+              title="Nothing new. You're all caught up."
+              body="When someone recommends a title or a letter lands, it shows up here."
+              actionLabel="Back to Explore"
+              actionTo={ROUTES.explore}
+              isOwner={isOwner}
+              allClear={isOwner}
               testId="inbox-empty-state"
             />
           </section>
         ) : null}
 
-        {!openItem && state.items.length ? (
+        {!openItem && !state.loading && isOwner ? <RoomApprovalsPage /> : null}
+
+        {!openItem && state.items.length && !state.loading ? (
           <section className="inbox-list" aria-label="Inbox messages" data-testid="inbox-list">
-            <div className="inbox-list-actions">
-              <label className="inbox-select-all inbox-hit">
-                <input
-                  type="checkbox"
-                  data-testid="inbox-select-all"
-                  checked={selection.all}
-                  onChange={(event) => {
-                    setSelected(event.target.checked ? new Set(selection.ids) : new Set());
-                  }}
-                />
-                Select all
-              </label>
-              {selected.size ? (
-                <button
-                  type="button"
-                  className="ghost inbox-hit"
-                  data-testid="inbox-dismiss-selected"
-                  onClick={() => dismissIds([...selected])}
-                >
-                  Dismiss selected
-                </button>
-              ) : null}
-              {state.unread ? (
-                <button type="button" className="ghost inbox-hit" data-testid="inbox-dismiss-all" onClick={dismissAll}>
-                  Dismiss all
-                </button>
-              ) : null}
-            </div>
-            <ul className="inbox-rows">
-              {state.items.map((item: any) => {
-                const preview = inboxScanPreview(inboxFullMessage(item).body);
-                const when = inboxRowWhen(item);
-                return (
-                  <li key={item.id} className={item.read_at ? "inbox-row is-read" : "inbox-row"} data-testid={`inbox-row-${item.id}`}>
-                    <label className="inbox-hit inbox-row-check">
-                      <input
-                        type="checkbox"
-                        aria-label={`Select ${item.title || "note"}`}
-                        checked={selected.has(item.id)}
-                        onChange={(event) => {
-                          setSelected((prev) => {
-                            const next = new Set(prev);
-                            if (event.target.checked) next.add(item.id);
-                            else next.delete(item.id);
-                            return next;
-                          });
-                        }}
-                      />
-                    </label>
-                    <button type="button" className="inbox-row-open" onClick={() => openNote(item)}>
-                      <span className="inbox-row-title">{item.title || "Note"}</span>
-                      {when ? <span className="inbox-row-when">{when}</span> : null}
-                      {preview.text ? (
-                        <span className="inbox-row-preview">
-                          {preview.text}
-                          {preview.continues ? " Read the rest." : ""}
-                        </span>
-                      ) : null}
-                    </button>
-                    <button type="button" className="ghost inbox-hit" onClick={() => openNote(item)}>
-                      Read
-                    </button>
-                    <button type="button" className="ghost inbox-hit" onClick={() => dismissIds([item.id])}>
-                      Dismiss
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+            {state.items.length ? (
+              <div className="inbox-list-actions">
+                <label className="inbox-select-all inbox-hit">
+                  <input
+                    type="checkbox"
+                    data-testid="inbox-select-all"
+                    checked={selection.all}
+                    onChange={(event) => {
+                      setSelected(event.target.checked ? new Set(selection.ids) : new Set());
+                    }}
+                  />
+                  Select all
+                </label>
+                {selected.size ? (
+                  <button
+                    type="button"
+                    className="ghost inbox-hit"
+                    data-testid="inbox-dismiss-selected"
+                    onClick={() => dismissIds([...selected])}
+                  >
+                    Dismiss selected
+                  </button>
+                ) : null}
+                {state.unread ? (
+                  <button
+                    type="button"
+                    className="ghost inbox-hit"
+                    data-testid="inbox-dismiss-all"
+                    onClick={dismissAll}
+                  >
+                    Dismiss all
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+            {forYouItems.length ? (
+              <>
+                <h3 className="inbox-group" data-testid="inbox-for-you">
+                  For you
+                </h3>
+                <ul className="inbox-rows">
+                  {forYouItems.map((item: any) => {
+                    const preview = inboxScanPreview(inboxFullMessage(item).body);
+                    const when = inboxRowWhen(item);
+                    return (
+                      <li
+                        key={item.id}
+                        className={item.read_at ? "inbox-row is-read" : "inbox-row"}
+                        data-testid={`inbox-row-${item.id}`}
+                      >
+                        <label className="inbox-hit inbox-row-check">
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${item.title || "note"}`}
+                            checked={selected.has(item.id)}
+                            onChange={(event) => {
+                              setSelected((prev) => {
+                                const next = new Set(prev);
+                                if (event.target.checked) next.add(item.id);
+                                else next.delete(item.id);
+                                return next;
+                              });
+                            }}
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          className="inbox-row-open"
+                          onClick={() => openNote(item)}
+                        >
+                          <span className="inbox-row-title">{item.title || "Note"}</span>
+                          {when ? <span className="inbox-row-when">{when}</span> : null}
+                          {preview.text ? (
+                            <span className="inbox-row-preview">
+                              {preview.text}
+                              {preview.continues ? " Read the rest." : ""}
+                            </span>
+                          ) : null}
+                        </button>
+                        <button
+                          type="button"
+                          className="ghost inbox-hit"
+                          onClick={() => openNote(item)}
+                        >
+                          Read
+                        </button>
+                        <button
+                          type="button"
+                          className="ghost inbox-hit"
+                          onClick={() => dismissIds([item.id])}
+                        >
+                          Dismiss
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            ) : null}
+            {needsYouItems.length ? (
+              <>
+                <h3 className="inbox-group" data-testid="inbox-needs-you">
+                  Needs you
+                </h3>
+                {needsYouItems.length ? (
+                  <ul className="inbox-rows">
+                    {needsYouItems.map((item: any) => {
+                      const preview = inboxScanPreview(inboxFullMessage(item).body);
+                      const when = inboxRowWhen(item);
+                      return (
+                        <li
+                          key={item.id}
+                          className={item.read_at ? "inbox-row is-read" : "inbox-row"}
+                          data-testid={`inbox-row-${item.id}`}
+                        >
+                          <label className="inbox-hit inbox-row-check">
+                            <input
+                              type="checkbox"
+                              aria-label={`Select ${item.title || "note"}`}
+                              checked={selected.has(item.id)}
+                              onChange={(event) => {
+                                setSelected((prev) => {
+                                  const next = new Set(prev);
+                                  if (event.target.checked) next.add(item.id);
+                                  else next.delete(item.id);
+                                  return next;
+                                });
+                              }}
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            className="inbox-row-open"
+                            onClick={() => openNote(item)}
+                          >
+                            <span className="inbox-row-title">{item.title || "Note"}</span>
+                            {when ? <span className="inbox-row-when">{when}</span> : null}
+                            {preview.text ? (
+                              <span className="inbox-row-preview">
+                                {preview.text}
+                                {preview.continues ? " Read the rest." : ""}
+                              </span>
+                            ) : null}
+                          </button>
+                          <button
+                            type="button"
+                            className="ghost inbox-hit"
+                            onClick={() => openNote(item)}
+                          >
+                            Read
+                          </button>
+                          <button
+                            type="button"
+                            className="ghost inbox-hit"
+                            onClick={() => dismissIds([item.id])}
+                          >
+                            Dismiss
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : null}
+              </>
+            ) : null}
             <nav className="inbox-pager" aria-label="Inbox pages">
               <button
                 type="button"
                 className="ghost inbox-hit"
                 data-testid="inbox-page-prev"
                 disabled={query.page <= 0}
-                onClick={() => setQuery((prev: any) => ({ ...prev, page: Math.max(0, prev.page - 1) }))}
+                onClick={() =>
+                  setQuery((prev: any) => ({ ...prev, page: Math.max(0, prev.page - 1) }))
+                }
               >
                 Previous
               </button>

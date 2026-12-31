@@ -20,7 +20,7 @@ Jump to: [Densities](#one-language-three-densities) · [Items](#roadmap-items) �
 
 **Brand v2 visual tokens (shipped 1.51.0):** Lights Down (`#15110e` smoked espresso room) and Lights Up (`#f2f2f1` neutral daylight booth), tungsten amber accent (`#ff843d`), sharp radii (`3/6/10 px`), and self-hosted **Big Shoulders Display**, **Instrument Sans**, **IBM Plex Mono**, and **IBM Plex Serif**.
 
-**Explore is the default home** for every member, Youth, and guest, on every client. The top bar puts **Explore · Live · Library · Search** plus **Ask the curator**, the **Bell** (For you + Activity), and the **Account menu** in one shared shell.
+**Explore is the default home** for every member, Youth, and guest, on every client. The top bar puts **Explore · Live · Library · Search** plus **Ask the curator**, the **Bell** (For you + Needs you), and the **Account menu** in one shared shell.
 
 ---
 

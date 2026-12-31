@@ -12,7 +12,7 @@ It is a **separate product** from [Reclaimspace](https://github.com/romwil/recla
 |------|---------------------------|
 | **Intent-aware curation** | Ambient context + curator memory; lenses sandbox taste for advanced/agent isolation |
 | **Anti-monolith taste** | `lens_id` on chat, telemetry, and taste profiles prevents context contamination (advanced) |
-| **Explore-first, chat-deep** | Brand v2 shell with Explore, Live, Library, Search, Ask the curator, and Bell (`For you` + `Activity`) |
+| **Explore-first, chat-deep** | Brand v2 shell with Explore, Live, Library, Search, Ask the curator, and Bell (`For you` + `Needs you`) |
 | **Own the stream** | Native Play fallback chain (`copy → file → 1080p transcode → plex`), Live Studio, and Live Antenna |
 | **Informed recommendations** | RAG embeddings + TMDB discovery + explainable kinship grounded in library ownership |
 | **Safe automation** | Radarr/Sonarr/Seerr writes require explicit confirmation tokens |
@@ -186,7 +186,7 @@ flowchart LR
 
 The SPA is TypeScript (`React Router 7`, `Vite 6`); `npm run build` runs `tsc --noEmit` before Vite.
 
-- **Brand v2 unified shell** — desktop top bar (`Explore`, `Live`, `Library`, `Search`, `Ask the curator`, Bell with `For you` + `Activity`, Account menu) and mobile bottom bar (<900 px). Lights Down (`#15110e`) and Lights Up (`#f2f2f1`) palettes with tungsten amber (`#ff843d`).
+- **Brand v2 unified shell** — desktop top bar (`Explore`, `Live`, `Library`, `Search`, `Ask the curator`, Bell with `For you` + `Needs you`, Account menu) and mobile bottom bar (<900 px). Lights Down (`#15110e`) and Lights Up (`#f2f2f1`) palettes with tungsten amber (`#ff843d`).
 - **Explore & Library hubs** — `/explore` feeds, Related titles (`/explore/related`), Tags (`/explore/tags`), and the 5-tab `/library` hub (Browse, My list, Shelves, Collections + Courses, Saved).
 - **Watch & Live theaters** — full-viewport `/watch/{ratingKey}` player (Native Play + Plex fallback, warm-up screen, Phone Remote `/remote`) and `/live` blended guide (Live Studio, Live Antenna, Weather Channel).
 - **Ask the curator** — `/chat` streaming threads (`text`, `title_cards`, `action_prompt`, review prompts) with per-thread persona switching.
@@ -598,7 +598,7 @@ See [SECURITY.md](SECURITY.md) and [wiki/Multi-User.md](wiki/Multi-User.md) for 
 
 | Subsystem | Status |
 |-----------|--------|
-| Brand v2 web shell & tokens | **Implemented** — Lights Down (`#15110e`) / Lights Up (`#f2f2f1`), Explore-first top/bottom nav, Bell (`For you` + `Activity`) |
+| Brand v2 web shell & tokens | **Implemented** — Lights Down (`#15110e`) / Lights Up (`#f2f2f1`), Explore-first top/bottom nav, Bell (`For you` + `Needs you`) |
 | Native Play & Playback Engine | **Implemented** — `projectionist/playback/` fallback chain, failover, WebVTT tracks, warm-up screen, playability report |
 | Live Studio & Live Antenna | **Implemented** — 14-day station schedules, Curator programming, breaks/logos/insights, HDHomeRun/Tvheadend/M3U hub + PSIP |
 | Courses & Year in Review | **Implemented** — owner-published Courses in Library → Collections; 6-card Year in Review |

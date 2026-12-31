@@ -1,0 +1,22 @@
+/* The bell, redone (design/specs/bell-v3.md): one quiet working line. */
+.bell-working {
+  margin: 0;
+  padding: 8px 16px;
+  border-top: 1px solid var(--pj-line);
+  color: var(--pj-text2);
+  font-family: var(--pj-font-mono);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.bell-group-act {
+  padding: 8px 16px 0;
+}
+
+.inbox-group {
+  margin: 16px 0 8px;
+  font-family: var(--pj-font-ui);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--pj-text);
+}

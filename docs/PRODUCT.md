@@ -26,7 +26,7 @@ Runtime watch surfaces: **library Play** (`/watch`, served by Native Play's fall
 | **Search** (`/search`) | Filtered movie, show, and person search across the archive |
 | **Ask the curator** (`/chat`) | Library-grounded curator with persona switching, repository + private memory, and confirm-gated *arr / Seerr writes |
 | **Play** (`/watch/{ratingKey}`) | Full-viewport theater player with Native Play (direct / remux / audio / bounded 1080p transcode → Plex fallback), warm-up screen, shrink / pop-out / PiP, and Phone Remote (`/remote`) |
-| **Bell** (`For you` + `Activity`) | Top-bar notifications inbox (recommendations, arrivals, Live specials, access requests) plus background job and pending-action activity |
+| **Bell** (`For you` + `Needs you`) | Top-bar notifications inbox (recommendations, arrivals, Live specials) plus joins, knocks, and alerts that need an answer. Running work is one quiet line |
 | **Settings** (`/settings/*`) | Personal preferences grouped under **You**, **Lists**, **Devices** (paired companions), and **Privacy** |
 | **Admin** (`/admin/*`) | Owner hub grouped under **Overview**, **Setup** (`Connections`, `Libraries`), **Household** (`Members`, `Messages`, `Playback`, `Access`, `Youth`), **Experience** (`Live` [Studio + Antenna], `Lobby`, `Holidays & seasons`, `Seerr`), **Health** (`Tasks`, `Health`, `Library knowledge`, `Logs`), and **Advanced** (`Persona`, `Mail`, `Newsletters`, `Advanced`) |
 | **Year in Review** (`/year-in-review`) | Six-card household annual retrospective |

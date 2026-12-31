@@ -140,7 +140,7 @@ E2E_PORT=8799 npm run test:e2e
 
 | Suite | Coverage |
 |-------|----------|
-| `e2e/app-shell.spec.ts`, `e2e/bell-panel.spec.ts` | Brand v2 top bar, mobile bottom bar, Bell (`For you` + `Activity`) and Account menu |
+| `e2e/app-shell.spec.ts`, `e2e/bell-panel.spec.ts` | Brand v2 top bar, mobile bottom bar, Bell (`For you` + `Needs you`) and Account menu |
 | `e2e/explore.spec.ts`, `e2e/library.spec.ts`, `e2e/search.spec.ts` | Explore hub, 5-tab Library hub, Search, Related titles, Tags |
 | `e2e/chat.spec.ts`, `e2e/chat-full.spec.ts` | Ask the curator (`/chat`), threads, cards, composer |
 | `e2e/watch.spec.ts`, `e2e/watch-native-play.spec.ts`, `e2e/warmup-screen.spec.ts` | Watch theater, Native Play sessions, audio/quality/subtitle menus, warm-up screen |

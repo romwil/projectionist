@@ -159,6 +159,7 @@
     "frontend/src/pages/HealthPage.tsx::health-summary-error",
     "frontend/src/pages/HolidaysPage.tsx::status-error",
     "frontend/src/pages/InboxPage.tsx::inbox-empty",
+    "frontend/src/pages/InboxPage.tsx::inbox-error",
     "frontend/src/pages/InboxPage.tsx::status-error",
     "frontend/src/pages/JoinPage.tsx::au-art--error",
     "frontend/src/pages/JoinPage.tsx::au-error",

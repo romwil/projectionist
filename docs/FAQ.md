@@ -101,7 +101,7 @@ Yes. Sync **state** is persisted; an in-flight job is marked failed with *"Inter
 
 ## How do I watch sync progress?
 
-Open **Admin → Libraries** (`/admin/libraries`) or click the top-bar **Bell** icon and switch to **Activity** to see live phase, counts, and percent for running jobs and scheduled tasks. Or poll it from a terminal:
+Open **Admin → Libraries** (`/admin/libraries`). The top-bar **Bell** shows running work as one quiet line at the bottom, with the percent when the job reports one. Or poll it from a terminal:
 
 ```bash
 curl -s http://localhost:8788/api/library/stats | python3 -m json.tool

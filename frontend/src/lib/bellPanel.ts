@@ -1,10 +1,10 @@
 /**
- * The bell panel ("Updates", design/specs/system.md §1): what each inbox
- * notification looks like under "For you", and how running work groups under
- * "Activity". Pure, so the panel only renders.
+ * The bell panel ("Updates", design/specs/bell-v3.md): what each inbox
+ * notification looks like under "For you" and "Needs you", and one quiet
+ * line for running work. Pure, so the panel only renders.
  */
 
-export type BellTab = "for-you" | "activity";
+export type BellTab = "for-you" | "needs-you";
 
 export type BellNotification = {
   id: string;
@@ -21,7 +21,39 @@ export type BellNotification = {
   from_display_name?: string | null;
 };
 
-export type BellAction = "approve-access" | "decline-access" | "apply-suggestion" | "open";
+const NEEDS_YOU_KINDS = new Set(["access-request", "approval", "owner-alert", "live-studio"]);
+
+function text(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+export function isNeedsYouItem(item: Pick<BellNotification, "kind">): boolean {
+  return NEEDS_YOU_KINDS.has(text(item.kind));
+}
+
+export function splitBellItems(items: readonly BellNotification[]): {
+  forYou: BellNotification[];
+  needsYou: BellNotification[];
+} {
+  const forYou: BellNotification[] = [];
+  const needsYou: BellNotification[] = [];
+  for (const item of items) {
+    if (isNeedsYouItem(item)) needsYou.push(item);
+    else forYou.push(item);
+  }
+  return { forYou, needsYou };
+}
+
+export function workingLine(jobs: readonly Pick<BellJob, "label" | "percent" | "state">[]): string {
+  const running = jobs.filter((job) => job.state === "running");
+  if (!running.length) return "";
+  const job = running[0];
+  if (typeof job.percent === "number") return `${job.label} · ${Math.round(job.percent)}%`;
+  return job.label;
+}
+
+export type BellAction =
+  "approve-access" | "decline-access" | "apply-suggestion" | "let-in" | "refuse" | "open";
 
 export type BellItemView = {
   id: string;
@@ -72,7 +104,11 @@ export function activePinnedMessages(
   return messages
     .filter((msg) => {
       if (!msg || !text(msg.body)) return false;
-      if (typeof msg.expires_at === "number" && msg.expires_at > 0 && msg.expires_at <= nowSeconds) {
+      if (
+        typeof msg.expires_at === "number" &&
+        msg.expires_at > 0 &&
+        msg.expires_at <= nowSeconds
+      ) {
         return false;
       }
       return true;
@@ -114,25 +150,27 @@ export function countBellUnread({
   pinned: readonly BellHouseholdMessage[];
   serverUnread: number;
   itemsLoaded: boolean;
-}): { forYouUnread: number; bellUnread: number } {
-  const unreadVisible = filterOutPinnedNotifications(items, pinned).filter(isUnread).length;
+}): { forYouUnread: number; needsYouUnread: number; bellUnread: number } {
+  const visible = filterOutPinnedNotifications(items, pinned);
+  const split = splitBellItems(visible);
   const unreadPinned = pinned.filter((m) => !m.read).length;
-  const forYouUnread = unreadVisible + unreadPinned;
+  const forYouUnread = split.forYou.filter(isUnread).length + unreadPinned;
+  const needsYouUnread = split.needsYou.filter(isUnread).length;
+  const localUnread = forYouUnread + needsYouUnread;
   const base = Math.max(0, Number(serverUnread) || 0);
-  const bellUnread = itemsLoaded ? Math.max(base, forYouUnread) : Math.max(base, unreadPinned);
-  return { forYouUnread, bellUnread };
+  const bellUnread = itemsLoaded ? Math.max(base, localUnread) : Math.max(base, unreadPinned);
+  return { forYouUnread, needsYouUnread, bellUnread };
 }
 
 export function isUnread(item: Pick<BellNotification, "read_at" | "seen_at">): boolean {
   return !item.read_at && !item.seen_at;
 }
 
-function text(value: unknown): string {
-  return typeof value === "string" ? value.trim() : "";
-}
-
 /** One notification as a row under "For you". */
-export function bellItemView(item: BellNotification, { isOwner = false }: { isOwner?: boolean } = {}): BellItemView {
+export function bellItemView(
+  item: BellNotification,
+  { isOwner = false }: { isOwner?: boolean } = {},
+): BellItemView {
   const kind = text(item.kind);
   const payload = (item.payload || {}) as Record<string, unknown>;
   const from = text(item.from_display_name);
@@ -145,12 +183,15 @@ export function bellItemView(item: BellNotification, { isOwner = false }: { isOw
   if (kind === "live-studio" && isOwner && text(payload.suggestion_id) && !item.read_at) {
     actions.push("apply-suggestion");
   }
+  if (kind === "approval" && isOwner && item.related_id != null && !item.read_at) {
+    actions.push("let-in", "refuse");
+  }
   const path = text(payload.path) || null;
   return {
     id: String(item.id),
     icon: KIND_ICONS[kind] || "notifications",
     initial: person && from ? from.charAt(0).toUpperCase() : null,
-    posterUrl: kind === "arrival" || kind === "new-episode" ? item.poster_url || null : null,
+    posterUrl: text(item.poster_url) || null,
     title: text(item.title) || "Update",
     body: text(item.body) || text(item.message),
     unread: isUnread(item),
@@ -169,7 +210,7 @@ export type BellJob = {
   finishedAt: number | null;
   /** A scheduled task's name, for Retry now / View log. */
   taskName: string | null;
-  /** A failed Plex watched-state sync that can be retried from Activity. */
+  /** A failed Plex watched-state sync that can be retried from Needs you. */
   retryWatched?: { ratingKey: string; watched: boolean } | null;
 };
 
@@ -178,13 +219,20 @@ export type ActivityGroups = { running: BellJob[]; needsYou: BellJob[]; done: Be
 const DAY_SECONDS = 24 * 60 * 60;
 
 /** Running first, then failures (Needs you), then the last day's finished work. */
-export function groupActivity(jobs: BellJob[], nowSeconds: number = Date.now() / 1000): ActivityGroups {
-  const recent = (job: BellJob) => job.finishedAt == null || nowSeconds - job.finishedAt <= DAY_SECONDS;
+export function groupActivity(
+  jobs: BellJob[],
+  nowSeconds: number = Date.now() / 1000,
+): ActivityGroups {
+  const recent = (job: BellJob) =>
+    job.finishedAt == null || nowSeconds - job.finishedAt <= DAY_SECONDS;
   const byNewest = (a: BellJob, b: BellJob) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0);
   return {
     running: jobs.filter((job) => job.state === "running"),
     needsYou: jobs.filter((job) => job.state === "failed" && recent(job)).sort(byNewest),
-    done: jobs.filter((job) => job.state === "done" && recent(job)).sort(byNewest).slice(0, 5),
+    done: jobs
+      .filter((job) => job.state === "done" && recent(job))
+      .sort(byNewest)
+      .slice(0, 5),
   };
 }
 
@@ -202,11 +250,12 @@ type ScheduledTask = {
 function percentOf(progress: ScheduledTask["progress"]): number | null {
   if (!progress) return null;
   if (typeof progress.percent === "number") return Math.max(0, Math.min(100, progress.percent));
-  if (progress.total && progress.current != null) return Math.round((progress.current / progress.total) * 100);
+  if (progress.total && progress.current != null)
+    return Math.round((progress.current / progress.total) * 100);
   return null;
 }
 
-/** A scheduled task (owner only) as an Activity row, or null when it has nothing to show. */
+/** A scheduled task (owner only) as a job row, or null when it has nothing to show. */
 export function taskToJob(task: ScheduledTask): BellJob | null {
   const name = text(task.name);
   if (!name) return null;
@@ -214,16 +263,43 @@ export function taskToJob(task: ScheduledTask): BellJob | null {
   const finishedAt = typeof task.last_finished_at === "number" ? task.last_finished_at : null;
   if (task.running) {
     const counts =
-      task.progress?.total != null ? `${task.progress.current ?? 0} of ${task.progress.total}` : text(task.progress?.message);
-    return { id: `task:${name}`, label, detail: counts, percent: percentOf(task.progress), state: "running", finishedAt: null, taskName: name };
+      task.progress?.total != null
+        ? `${task.progress.current ?? 0} of ${task.progress.total}`
+        : text(task.progress?.message);
+    return {
+      id: `task:${name}`,
+      label,
+      detail: counts,
+      percent: percentOf(task.progress),
+      state: "running",
+      finishedAt: null,
+      taskName: name,
+    };
   }
   const status = text(task.last_status).toLowerCase();
   if (status === "failed" || status === "error") {
-    const error = text(task.quarantine?.last_error) || text(task.last_run_summary_line) || "It didn't finish.";
-    return { id: `task:${name}`, label, detail: error, percent: null, state: "failed", finishedAt, taskName: name };
+    const error =
+      text(task.quarantine?.last_error) || text(task.last_run_summary_line) || "It didn't finish.";
+    return {
+      id: `task:${name}`,
+      label,
+      detail: error,
+      percent: null,
+      state: "failed",
+      finishedAt,
+      taskName: name,
+    };
   }
   if (status === "ok" || status === "success" || status === "completed") {
-    return { id: `task:${name}`, label, detail: text(task.last_run_summary_line), percent: null, state: "done", finishedAt, taskName: name };
+    return {
+      id: `task:${name}`,
+      label,
+      detail: text(task.last_run_summary_line),
+      percent: null,
+      state: "done",
+      finishedAt,
+      taskName: name,
+    };
   }
   return null;
 }

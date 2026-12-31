@@ -53,6 +53,7 @@ test("inbox lists notes, opens a library title, and dismisses unread", async ({ 
   await expect(page.getByTestId("inbox-page")).toBeVisible();
 
   const list = page.getByTestId("inbox-list");
+  await expect(page.getByTestId("inbox-for-you")).toHaveText("For you");
   await expect(list.getByTestId("inbox-row-detailed")).toContainText("Heat");
   await expect(list.getByTestId("inbox-row-other")).toContainText("Pulp Fiction");
 

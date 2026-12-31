@@ -36,6 +36,7 @@ import {
   persistPlayBlackFrame,
 } from "../../lib/uiPrefs.js";
 import { toast } from "../../lib/toast";
+import { isSyncChimeMuted, setSyncChimeMuted } from "../../lib/syncChime";
 
 const FONT_OPTIONS = [
   { value: "small", label: "Small" },
@@ -64,6 +65,7 @@ export default function PlaybackSettingsPage() {
     loadPauseWhenBackgrounded(),
   );
   const [playBlackFrame, setPlayBlackFrame] = useState(() => loadPlayBlackFrame());
+  const [syncChimeOn, setSyncChimeOn] = useState(() => !isSyncChimeMuted());
 
   useEffect(() => {
     let active = true;
@@ -88,7 +90,9 @@ export default function PlaybackSettingsPage() {
       .catch((error: unknown) => {
         if (!active) return;
         const message =
-          error instanceof Error && error.message ? error.message : "Could not load playback defaults.";
+          error instanceof Error && error.message
+            ? error.message
+            : "Could not load playback defaults.";
         setLoadError(message);
       })
       .finally(() => {
@@ -115,7 +119,9 @@ export default function PlaybackSettingsPage() {
     } catch (error: unknown) {
       setPrefs(previous);
       const message =
-        error instanceof Error && error.message ? error.message : "Could not save playback preference.";
+        error instanceof Error && error.message
+          ? error.message
+          : "Could not save playback preference.";
       toast({
         id: "settings-playback-error",
         tone: "error",
@@ -157,7 +163,12 @@ export default function PlaybackSettingsPage() {
 
       {loading ? (
         <div data-testid="settings-playback-loading">
-          <Skeleton kind="row" count={4} testId="settings-playback-loading-rows" label="Loading playback defaults" />
+          <Skeleton
+            kind="row"
+            count={4}
+            testId="settings-playback-loading-rows"
+            label="Loading playback defaults"
+          />
         </div>
       ) : loadError ? (
         <PartError
@@ -184,7 +195,9 @@ export default function PlaybackSettingsPage() {
                     aria-label="Subtitles by default"
                     data-testid="playback-subtitles-default"
                     checked={prefs.subtitles_default}
-                    onChange={(event) => void savePatch({ subtitles_default: event.target.checked })}
+                    onChange={(event) =>
+                      void savePatch({ subtitles_default: event.target.checked })
+                    }
                   />
                   <span className="kit-switch-track" aria-hidden="true" />
                 </label>
@@ -248,7 +261,9 @@ export default function PlaybackSettingsPage() {
                         value={option.value}
                         checked={prefs.subtitle_size === option.value}
                         data-testid={`playback-subtitle-size-${option.value}`}
-                        onChange={() => void savePatch({ subtitle_size: option.value as SubtitleSize })}
+                        onChange={() =>
+                          void savePatch({ subtitle_size: option.value as SubtitleSize })
+                        }
                       />
                       {option.label}
                     </label>
@@ -270,7 +285,9 @@ export default function PlaybackSettingsPage() {
                         value={option.value}
                         checked={prefs.subtitle_color === option.value}
                         data-testid={`playback-subtitle-color-${option.value}`}
-                        onChange={() => void savePatch({ subtitle_color: option.value as SubtitleColor })}
+                        onChange={() =>
+                          void savePatch({ subtitle_color: option.value as SubtitleColor })
+                        }
                       />
                       {option.label}
                     </label>
@@ -293,7 +310,9 @@ export default function PlaybackSettingsPage() {
                         checked={prefs.subtitle_background === option.value}
                         data-testid={`playback-subtitle-background-${option.value}`}
                         onChange={() =>
-                          void savePatch({ subtitle_background: option.value as SubtitleBackground })
+                          void savePatch({
+                            subtitle_background: option.value as SubtitleBackground,
+                          })
                         }
                       />
                       {option.label}
@@ -490,7 +509,11 @@ export default function PlaybackSettingsPage() {
                   ))}
                 </div>
               </KitRow>
-              <KitRow title="Text size" description="Scales text across Projectionist" testId="font-size-fieldset">
+              <KitRow
+                title="Text size"
+                description="Scales text across Projectionist"
+                testId="font-size-fieldset"
+              >
                 <div className="kit-segment" role="radiogroup" aria-label="Text size">
                   {FONT_OPTIONS.map((option) => (
                     <label key={option.value} className="kit-chip">
@@ -567,6 +590,33 @@ export default function PlaybackSettingsPage() {
                       const next = event.target.checked;
                       setPauseWhenBackgrounded(next);
                       persistPauseWhenBackgrounded(next);
+                      toast({
+                        id: "settings-saved",
+                        text: "Saved",
+                        tone: "success",
+                        testId: "settings-saved-toast",
+                      });
+                    }}
+                  />
+                  <span className="kit-switch-track" aria-hidden="true" />
+                </label>
+              </KitRow>
+              <KitRow
+                title="Sync chime"
+                description="A short sound when a library sync finishes. This browser only."
+                testId="sync-chime-row"
+              >
+                <label className="kit-switch">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    aria-label="Sync chime"
+                    checked={syncChimeOn}
+                    data-testid="sync-chime-toggle"
+                    onChange={(event) => {
+                      const next = event.target.checked;
+                      setSyncChimeOn(next);
+                      setSyncChimeMuted(!next);
                       toast({
                         id: "settings-saved",
                         text: "Saved",
