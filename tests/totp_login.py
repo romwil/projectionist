@@ -8,9 +8,22 @@ A later login on the same client reuses the secret from that setup.
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 _SECRETS: dict[tuple[int, str], str] = {}
+_LAST_STEP: dict[str, int] = {}
+
+
+def unused_code(secret: str) -> str:
+    """Each code works once, so take the oldest one still accepted that wasn't sent yet."""
+    from projectionist.web.totp import STEP_SECONDS, totp_at
+
+    step = max(int(time.time() // STEP_SECONDS) - 1, _LAST_STEP.get(secret, 0) + 1)
+    _LAST_STEP[secret] = step
+    # The server accepts one step ahead. More sign-ins than that have to wait for the clock.
+    time.sleep(max(0.0, (step - 1) * STEP_SECONDS - time.time()))
+    return totp_at(secret, step)
 
 
 def finish_sign_in_code(
@@ -22,7 +35,7 @@ def finish_sign_in_code(
     payload: dict | None = None,
     **request_kwargs: Any,
 ):
-    from projectionist.web.totp import SIGN_IN_CODE_REQUIRED, current_code
+    from projectionist.web.totp import SIGN_IN_CODE_REQUIRED
 
     key = (id(client), str(username).casefold())
     current = response
@@ -43,6 +56,6 @@ def finish_sign_in_code(
         else:
             return current
         sent = dict(payload or {"username": username, "password": password})
-        sent["code"] = current_code(str(secret))
+        sent["code"] = unused_code(str(secret))
         current = client.post("/api/auth/local/login", json=sent, **request_kwargs)
     return current

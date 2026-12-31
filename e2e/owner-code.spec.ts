@@ -218,6 +218,32 @@ test.describe("Owner code: setting one up", () => {
     await expect(page.getByTestId("owner-code-mode-save")).toHaveCount(0);
     expect(saved).toEqual({ mode: "require", code: "123456" });
   });
+
+  for (const [name, over, waits] of [
+    ["an owner without a code can't turn it off", {}, false],
+    [
+      "a new code can't turn it down yet",
+      { set_up: true, remind: false, can_lower_at: Date.now() / 1000 + 3600 },
+      true,
+    ],
+  ] as const) {
+    test(name, async ({ page, request }) => {
+      await completeOnboardingViaApi(request);
+      await asOwner(page);
+      await mockSetupStatus(page, { onboardingComplete: true, radarrOk: true, sonarrOk: true });
+      await page.route("**/api/auth/owner-code", (route) => route.fulfill({ json: status(over) }));
+      await page.goto("/admin/people/sign-in");
+      const household = page.getByTestId("multi-user-enabled-toggle");
+      if (!(await household.locator("input").isChecked())) await household.click();
+      await page.getByTestId("owner-code-mode-select").selectOption("off");
+      await expect(page.getByTestId("owner-code-mode-save")).toBeDisabled();
+      await expect(page.getByTestId("owner-code-mode-code")).toHaveCount(0);
+      await expect(page.getByTestId("owner-code-mode-wait")).toHaveCount(waits ? 1 : 0);
+      if (!waits) {
+        await expect(page.getByTestId("owner-code-mode")).toContainText("Set up your own code first");
+      }
+    });
+  }
 });
 
 test.describe("Owner code: approving a device", () => {

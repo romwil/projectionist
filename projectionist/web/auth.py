@@ -1723,7 +1723,7 @@ def authenticate_local_user(
         GENERIC_LOGIN_DETAIL,
         account_throttle,
     )
-    from projectionist.web.owner_code import seal, unseal
+    from projectionist.web.owner_code import CODE_USED, seal, unseal
     from projectionist.web.rate_limit import limit_key
     from projectionist.web.visitor import identify
     from projectionist.web.totp import (
@@ -1734,7 +1734,6 @@ def authenticate_local_user(
         new_secret,
         otpauth_uri,
         take_recovery_code,
-        totp_matches,
         totp_step,
     )
 
@@ -1774,8 +1773,9 @@ def authenticate_local_user(
         confirmed, pending, submitted = False, "", ""
 
     if not confirmed:
-        if pending and submitted and not reset_sign_in_code and totp_matches(pending, submitted):
-            db.confirm_user_totp(user_id)
+        first = totp_step(pending, submitted) if pending and not reset_sign_in_code else None
+        if first is not None:
+            db.confirm_user_totp(user_id, step=first)
             account_throttle.sign_in_worked(username, address=address)
             return row_to_current_user(row)
         codes: List[str] = []
@@ -1797,8 +1797,9 @@ def authenticate_local_user(
         raise SignInCodeRequired()
     step = totp_step(active_secret, submitted)
     if step is not None:
-        # The same code can't then approve a device or finish another sign-in.
-        db.use_user_totp_step(user_id, step)
+        # Each code works once, here and for approving a device or finishing a sign-in.
+        if not db.use_user_totp_step(user_id, step):
+            raise HTTPException(status_code=401, detail=CODE_USED)
         account_throttle.sign_in_worked(username, address=address)
         return row_to_current_user(row)
     remaining = take_recovery_code(recovery, submitted)

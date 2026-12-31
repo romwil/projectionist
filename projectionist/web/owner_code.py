@@ -51,6 +51,9 @@ SETUP_SECONDS = 15 * 60
 # Whoever gets this far already has the owner's Plex or SSO account, so tries from
 # anywhere run out sooner than a password's do, and the lock grows to a day.
 ACCOUNT_FAILURES_PER_LOCK = 20
+# Someone holding an owner's session could set up a code of their own. This gives the
+# owner a day to act on the notice before that code can make sign-in easier.
+NEW_CODE_SECONDS = 24 * 60 * 60
 
 CODE_NEEDED = "Your owner code is needed to finish signing in."
 SET_UP_FIRST = (
@@ -59,6 +62,7 @@ SET_UP_FIRST = (
 )
 APPROVE_NEEDS_CODE = "Enter your owner code to approve this."
 APPROVE_NEEDS_SETUP = "Set up your owner code before you approve a device."
+CODE_TOO_NEW = "Your code is less than a day old. It can turn this down 24 hours after you set it up."
 CODE_USED = "That code was already used. Wait for the next one."
 CODE_LOCKED = "Too many wrong codes. Try again later."
 STEP_GONE = "That took too long. Start signing in again."
@@ -109,6 +113,17 @@ def _text(row: Any, key: str) -> str:
 
 def is_set_up(row: Any) -> bool:
     return row is not None and _text(row, "totp_confirmed") == "1"
+
+
+def can_lower_at(row: Any) -> Optional[float]:
+    """When this code is old enough to turn the mode down. None when it already is.
+
+    A code from before ages were kept has no time, and doesn't wait.
+    """
+    if not is_set_up(row) or not _text(row, "totp_set_at"):
+        return None
+    at = float(row["totp_set_at"]) + NEW_CODE_SECONDS
+    return at if at > time.time() else None
 
 
 def recovery_left(row: Any) -> int:
@@ -366,6 +381,7 @@ def status(db: Any, settings: Any, user: Any) -> Dict[str, Any]:
         "set_up": ready,
         "recovery_codes_left": recovery_left(row) if ready else 0,
         "remind": row is not None and chosen != "off" and not ready,
+        "can_lower_at": can_lower_at(row),
     }
 
 
@@ -481,13 +497,18 @@ def change_mode(
     """Raise unless this owner may switch the household to ``wanted``.
 
     An owner who has a code proves it works first, so nobody locks themself out by
-    turning this on, and a stolen session can't turn it off.
+    turning this on. Once it is on, only an owner with a code can change it, and a new
+    code waits a day before it can turn it down, so a stolen session can't.
     """
     if wanted not in MODES:
         raise HTTPException(status_code=400, detail="Choose off, ask or require.")
-    if is_set_up(db.get_user(str(user.id))):
+    current = mode(settings)
+    row = db.get_user(str(user.id))
+    if is_set_up(row):
         if not str(code or "").strip():
             raise HTTPException(status_code=403, detail="Enter your owner code to change this.")
+        if MODES.index(wanted) < MODES.index(current) and can_lower_at(row) is not None:
+            raise HTTPException(status_code=409, detail=CODE_TOO_NEW)
         check_code(db, str(user.id), str(code), request, method="mode_code")
-    elif "require" in (wanted, mode(settings)):
+    elif current != "off" or wanted == "require":
         raise HTTPException(status_code=409, detail="Set up your own code first.")

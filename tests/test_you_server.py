@@ -17,7 +17,8 @@ from fastapi.testclient import TestClient
 from projectionist.web.auth import _hash_password
 from projectionist.web.rate_limit import clear_rate_limits
 from projectionist.web.session_tokens import SESSION_COOKIE_NAME, clear_session_secret_cache
-from projectionist.web.totp import SIGN_IN_CODE_REQUIRED, current_code
+from projectionist.web.totp import SIGN_IN_CODE_REQUIRED
+from tests.totp_login import unused_code
 
 
 def _seed_completion(
@@ -206,7 +207,7 @@ class YouServerApiTests(unittest.TestCase):
             if not secret:
                 break
             sent = dict(payload)
-            sent["code"] = current_code(secret)
+            sent["code"] = unused_code(secret)
             resp = client.post("/api/auth/local/login", json=sent, headers=headers)
         self.assertEqual(resp.status_code, 200, f"login failed ({resp.status_code})")
         self.assertIn(SESSION_COOKIE_NAME, resp.cookies)
