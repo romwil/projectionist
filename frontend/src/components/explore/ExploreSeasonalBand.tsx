@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import PosterArt from "../PosterArt";
+import PosterActionMenu from "../PosterActionMenu";
 import TitleDetailLink from "../TitleDetailLink";
 import ExploreRailScroller from "./ExploreRailScroller";
 import { titleDetailPath } from "../../lib/titleLinks.js";
@@ -195,6 +196,7 @@ export default function ExploreSeasonalBand({ items, meta }: ExploreSeasonalBand
               ) : (
                 <div className="ex-poster-link">{inner}</div>
               )}
+              <PosterActionMenu item={item} />
               {reason ? (
                 <button
                   type="button"

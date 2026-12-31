@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import PosterArt from "../PosterArt";
+import PosterActionMenu from "../PosterActionMenu";
 import TitleDetailLink from "../TitleDetailLink";
 import type { RediscoverCardItem } from "../../lib/exploreNew";
 import { titleDetailPath } from "../../lib/titleLinks.js";
@@ -55,6 +56,7 @@ export default function ExploreRediscoverGrid({ cards }: ExploreRediscoverGridPr
                     itemId={item.id || item.rating_key || item.tmdb_id}
                   />
                 )}
+                <PosterActionMenu item={item} />
               </div>
 
               <div className="ex-rediscover-body">

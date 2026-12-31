@@ -22,6 +22,7 @@ import { libraryWatchTo } from "../lib/theaterPlayer";
 import { titleRefsFromBlocks } from "../lib/titleDigIn.js";
 import { titleDetailPath } from "../lib/titleLinks.js";
 import CuratorReplyText, { useMessageText } from "./CuratorReplyText";
+import CuratorThinking from "./CuratorThinking";
 import TitleDetailLink from "./TitleDetailLink";
 import CuratorReplyActions from "./CuratorReplyActions";
 import CuratorPendingActions from "./CuratorPendingActions";
@@ -441,7 +442,7 @@ export default function CuratorPanel() {
                   <i />
                   <i />
                 </span>
-                <span>Thinking…</span>
+                <CuratorThinking className="cp-typing-phrase" />
               </div>
             )
           ) : null}

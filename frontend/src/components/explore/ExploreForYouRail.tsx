@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import PosterArt from "../PosterArt";
+import PosterActionMenu from "../PosterActionMenu";
 import TitleDetailLink from "../TitleDetailLink";
 import ExploreRailScroller from "./ExploreRailScroller";
 import { extractItemReason } from "../../lib/exploreNew";
@@ -93,6 +94,7 @@ export default function ExploreForYouRail({
               ) : (
                 <div className="ex-poster-link">{inner}</div>
               )}
+              <PosterActionMenu item={item} />
             </article>
           );
         })}

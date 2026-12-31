@@ -1,0 +1,91 @@
+/* Member touches (ui-gaps A15–A17). Tokens only. */
+
+.ex-pick {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0 8px;
+}
+
+.ex-pick-head h2 {
+  margin: 0;
+  font-family: var(--pj-font-display);
+  font-size: 22px;
+  color: var(--pj-text);
+}
+
+.ex-pick-head p {
+  margin: 4px 0 0;
+  color: var(--pj-text2);
+  font-size: var(--text-sm);
+}
+
+.ex-pick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ex-pick-chip,
+.ex-pick-go {
+  min-height: var(--tap-min);
+  padding: 6px 12px;
+  border: 1px solid var(--pj-line);
+  border-radius: var(--pj-r2);
+  background: var(--pj-s1);
+  color: var(--pj-text);
+}
+
+.ex-pick-chip.is-on,
+.ex-pick-go {
+  border-color: var(--pj-accent);
+  color: var(--pj-text);
+}
+
+.ex-pick-go {
+  font-weight: 700;
+}
+
+.ex-pick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.ex-poster-card,
+.ex-continue-still,
+.ex-rediscover-poster,
+.lib-card-art-wrap {
+  position: relative;
+}
+
+.lib-card-art-wrap {
+  display: block;
+}
+
+.lib-card-art-link {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+
+.ex-poster-card .poster-action-menu,
+.ex-continue-still .poster-action-menu,
+.ex-rediscover-poster .poster-action-menu,
+.lib-card-art-wrap .poster-action-menu {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 5;
+  width: auto;
+  height: auto;
+}
+
+.cf-typing,
+.cp-typing-phrase,
+.pl-curator-typing-phrase {
+  margin: 0;
+  font-family: var(--pj-font-voice);
+  font-style: italic;
+  color: var(--pj-text);
+}

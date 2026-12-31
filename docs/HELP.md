@@ -123,7 +123,7 @@ Saved pages preserve the structured text, title cards, reply chips, and any quot
 
 ### Explore
 
-**[Explore](/explore) is cinema browse** over the same SQLite feeds the curator uses. Open it to skim:
+**[Explore](/explore) is cinema browse** over the same SQLite feeds the curator uses. Beside the Tonight strip, **Pick for me** takes a length (under 90 minutes, under 2 hours, or any) and an optional mood (Light, Gripping, Cosy, Strange) and puts one unwatched title on the hero. A mood is only for that pick. Open it to skim:
 
 - **Continue Watching** — titles you started and have not finished. Play, pause, or skip ahead in this app and that spot shows on the rail right away. Plays from another device still arrive from Plex On Deck. This is not a live list of what is on in another room.
 - **For you** — the first Explore rail. Unwatched titles with a named link to something this house finished or pinned — same honesty as inbox, never a random similar-title filler. Finishing a TV episode uses that episode’s plot (not a random similar movie). Empty copy: *no named link to something you finished yet.*
@@ -218,7 +218,7 @@ Open **[Settings → Profile](/settings/profile#badges)** for your badges and ac
 
 Youth-mode accounts see youth-safe badges and challenges only. Member-facing copy never says “engagement.”
 
-**Surprise Me with a mood.** Above the dice in chat, tap a mood chip (**Cozy**, **Thrill**, **Laugh**, **Think**, **Escape**) for an instant one-shot pick in that mood — or use the dice for a fully random surprise. The dice stays a random unwatched pick; a named “why” is attached when that random title has a watched-bridge, not used to repeat the same title every click. Mood chips do not overwrite your durable taste profile.
+**Surprise Me with a mood.** Above the dice in chat, tap a mood chip (**Cozy**, **Thrill**, **Laugh**, **Think**, **Escape**) for an instant one-shot pick in that mood — or use the dice for a fully random surprise. Explore’s **Pick for me** uses the same pick, with Light, Gripping, Cosy, and Strange. On a card’s ⋯ menu, **More like this** and **Not for me** save the same taste signal as the title page. The dice stays a random unwatched pick; a named “why” is attached when that random title has a watched-bridge, not used to repeat the same title every click. Mood chips do not overwrite your durable taste profile.
 
 **Scholar footnotes in chat.** When the curator cites sources with footnote-style markdown (`claim[^1]` plus `[^1]: source` definitions), chat renders them as theme-safe footnote refs under the reply.
 
@@ -350,7 +350,7 @@ The curator keeps two kinds of memory:
 
 ### Youth mode
 
-If your account has **Youth mode** on, Projectionist uses a distinct big-poster layout. The top bar keeps **Ask**, **Browse**, and **Inbox** (plus Search and Settings). The hamburger lists those same destinations under **Navigate**, plus **My list** under **More**. Explore and Chat only show titles with a content rating at or below the owner's max — **unrated titles stay hidden**. Try **Pick for me** on Explore for a quick surprise from safe shelves.
+If your account has **Youth mode** on, Projectionist uses a distinct big-poster layout. The top bar keeps **Ask**, **Browse**, and **Inbox** (plus Search and Settings). The hamburger lists those same destinations under **Navigate**, plus **My list** under **More**. Explore and Chat only show titles with a content rating at or below the owner's max — **unrated titles stay hidden**. Try **Pick for me** on Explore for a quick surprise from safe shelves. Runtime and mood chips narrow that one pick; a mood does not change taste.
 
 **Chat in Youth mode.** Youth chats never use the household's AI model. Unless the owner connects a model that runs at home, chat with the curator is off and tells you so; nothing you type is sent to an AI model. When a home model is connected, the curator stays friendly and age-aware. If the owner turns Youth mode on for your account, you get an inbox notice.
 

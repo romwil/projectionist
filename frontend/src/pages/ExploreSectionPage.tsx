@@ -29,7 +29,9 @@ import {
   evictDeletedItemsFromList,
   notifyLibraryItemsDeleted,
   subscribeLibraryItemsDeleted,
+  type DeletedLibraryItemsDetail,
 } from "../lib/exploreHubCache.js";
+import { subscribeTasteDismissed } from "../lib/memberTouches";
 import { ROUTES } from "../lib/backNav.js";
 import {
   BULK_DELETE_EMPTY_SELECTION_MESSAGE,
@@ -167,7 +169,7 @@ export default function ExploreSectionPage() {
   }, [config, pageKey]);
 
   useEffect(() => {
-    return subscribeLibraryItemsDeleted((deleted) => {
+    const evict = (deleted: DeletedLibraryItemsDetail) => {
       setState((prev: any) => {
         const nextItems = evictDeletedItemsFromList(prev.items, deleted);
         if (nextItems === prev.items) return prev;
@@ -184,7 +186,13 @@ export default function ExploreSectionPage() {
             : prev.payload,
         };
       });
-    });
+    };
+    const stopDeleted = subscribeLibraryItemsDeleted(evict);
+    const stopDismissed = subscribeTasteDismissed(evict);
+    return () => {
+      stopDeleted();
+      stopDismissed();
+    };
   }, []);
 
   const matchingItems = useMemo(
