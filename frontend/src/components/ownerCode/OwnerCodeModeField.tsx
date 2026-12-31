@@ -11,6 +11,8 @@ import { setOwnerCodeReminder } from "../../hooks/useOwnerCodeReminder";
 import { ActionError } from "../states";
 import Button from "../Button";
 
+const MODES: OwnerCodeMode[] = ["off", "ask", "require"];
+
 /**
  * When Plex and SSO sign-ins ask an owner for their code, on Admin → People → Sign-in.
  * It saves on its own route, because changing it takes the owner's code.
@@ -38,7 +40,9 @@ export default function OwnerCodeModeField() {
 
   if (!status?.available) return null;
   const changed = wanted !== status.mode;
-  const needsOwn = !status.set_up && (wanted === "require" || status.mode === "require");
+  const needsOwn = !status.set_up && (wanted === "require" || status.mode !== "off");
+  const lowers = MODES.indexOf(wanted) < MODES.indexOf(status.mode);
+  const tooNew = lowers && status.can_lower_at ? new Date(status.can_lower_at * 1000) : null;
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -75,7 +79,7 @@ export default function OwnerCodeModeField() {
             <option value="require">Every owner</option>
           </select>
         </label>
-        {changed && status.set_up ? (
+        {changed && status.set_up && !tooNew ? (
           <label>
             <span>Your owner code</span>
             <input
@@ -96,12 +100,18 @@ export default function OwnerCodeModeField() {
         {needsOwn ? "Set up your own code first: " : "Your own code is under "}
         <Link to="/settings/devices">Sign-in & devices</Link>.
       </p>
+      {tooNew ? (
+        <p className="wizard-note field-help" data-testid="owner-code-mode-wait">
+          Your code is new. You can turn this down from{" "}
+          {tooNew.toLocaleString([], { weekday: "long", hour: "numeric", minute: "2-digit" })}.
+        </p>
+      ) : null}
       <ActionError message={error} testId="owner-code-mode-problem" />
       {changed ? (
         <Button
           variant="primary"
           type="submit"
-          disabled={busy || needsOwn || (status.set_up && !code.trim())}
+          disabled={busy || needsOwn || Boolean(tooNew) || (status.set_up && !code.trim())}
           data-testid="owner-code-mode-save"
         >
           {busy ? "Saving…" : "Save"}

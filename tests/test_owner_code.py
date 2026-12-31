@@ -373,16 +373,75 @@ class OwnerCodeTests(unittest.TestCase):
             member.post("/api/auth/owner-code/mode", json={"mode": "off"}).status_code, 403
         )
 
+    MODE = "/api/auth/owner-code/mode"
+
+    def age_code(self, seconds: float) -> None:
+        with self.db.connect() as conn:
+            conn.execute(
+                "UPDATE users SET totp_set_at = ? WHERE id = 'owner-1'", (time.time() - seconds,)
+            )
+
     def test_changing_the_mode_needs_a_working_code(self) -> None:
         owner = self.owner()
-        url = "/api/auth/owner-code/mode"
-        self.assertEqual(owner.post(url, json={"mode": "require"}).status_code, 409)
+        self.assertEqual(owner.post(self.MODE, json={"mode": "require"}).status_code, 409)
         secret, _ = self.set_up(owner)
-        self.assertEqual(owner.post(url, json={"mode": "off"}).status_code, 403)
-        done = owner.post(url, json={"mode": "require", "code": code_for(secret)})
+        self.assertEqual(owner.post(self.MODE, json={"mode": "require"}).status_code, 403)
+        done = owner.post(self.MODE, json={"mode": "require", "code": code_for(secret)})
         self.assertEqual((done.status_code, done.json()["mode"]), (200, "require"))
         saved = json.loads(self.settings_path.read_text())
         self.assertEqual(saved["auth"]["owner_code_mode"], "require")
+
+    def test_an_owner_without_a_code_cannot_change_a_mode_that_is_on(self) -> None:
+        owner = self.owner()
+        for current, wanted in (("ask", "off"), ("require", "ask"), ("require", "off")):
+            with self.subTest(current=current, wanted=wanted):
+                self.mode(current)
+                self.assertEqual(owner.post(self.MODE, json={"mode": wanted}).status_code, 409)
+                saved = json.loads(self.settings_path.read_text())
+                self.assertEqual(saved["auth"]["owner_code_mode"], current)
+
+    def test_a_new_code_waits_a_day_before_it_lowers_the_mode(self) -> None:
+        owner = self.owner()
+        secret, recovery = self.set_up(owner)
+        lower = {"mode": "off", "code": code_for(secret)}
+        self.assertGreater(
+            owner.get("/api/auth/owner-code").json()["can_lower_at"], time.time() + 23 * 3600
+        )
+        self.age_code(owner_code.NEW_CODE_SECONDS - 60)
+        early = owner.post(self.MODE, json=lower)
+        self.assertEqual((early.status_code, early.json()["detail"]), (409, owner_code.CODE_TOO_NEW))
+        early = owner.post(self.MODE, json={"mode": "off", "code": recovery[0]})
+        self.assertEqual(early.status_code, 409)
+        self.age_code(owner_code.NEW_CODE_SECONDS + 60)
+        self.assertIsNone(owner.get("/api/auth/owner-code").json()["can_lower_at"])
+        # The refused try didn't use the code up.
+        done = owner.post(self.MODE, json=lower)
+        self.assertEqual((done.status_code, done.json()["mode"]), (200, "off"))
+
+    def test_replacing_a_code_keeps_its_age(self) -> None:
+        owner = self.owner()
+        for age, waits in ((60, True), (owner_code.NEW_CODE_SECONDS + 60, False)):
+            with self.subTest(age=age):
+                if age == 60:
+                    _, recovery = self.set_up(owner)
+                self.age_code(age)
+                clear_rate_limits()
+                started = owner.post("/api/auth/owner-code/setup", json={"code": recovery[0]})
+                new = started.json()["secret"]
+                checked = owner.post(
+                    "/api/auth/owner-code/setup/check", json={"code": code_for(new, -1)}
+                )
+                recovery = checked.json()["recovery_codes"]
+                done = owner.post("/api/auth/owner-code/setup/finish").json()
+                self.assertEqual(done["can_lower_at"] is not None, waits)
+
+    def test_a_code_from_before_ages_were_kept_does_not_wait(self) -> None:
+        owner = self.owner()
+        secret, _ = self.set_up(owner)
+        with self.db.connect() as conn:
+            conn.execute("UPDATE users SET totp_set_at = NULL")
+        done = owner.post(self.MODE, json={"mode": "off", "code": code_for(secret)})
+        self.assertEqual(done.status_code, 200, done.text)
 
     def test_a_normal_settings_save_cannot_change_the_mode(self) -> None:
         owner = self.owner()

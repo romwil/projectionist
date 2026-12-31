@@ -1319,6 +1319,14 @@ def _owner_code_step(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> N
         conn.execute("ALTER TABLE device_pair_pending ADD COLUMN asked_from TEXT")
 
 
+def _owner_code_set_at(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """When a sign-in code was first turned on. Empty for one from before this."""
+    del db
+    users = {str(row[1]) for row in conn.execute("PRAGMA table_info(users)")}
+    if "totp_set_at" not in users:
+        conn.execute("ALTER TABLE users ADD COLUMN totp_set_at REAL")
+
+
 def _youth_grants(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
     """Allow-once rows: one member, one title, an expiry, who granted it."""
     del db
@@ -1487,6 +1495,7 @@ def _build_migrations() -> List[Migration]:
         (103, "owner_code_step", _owner_code_step),
         (104, "youth_grants", _youth_grants),
         (105, "held_requests", _held_requests),
+        (106, "owner_code_set_at", _owner_code_set_at),
     ]
 
 

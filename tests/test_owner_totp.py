@@ -6,6 +6,7 @@ import importlib
 import json
 import os
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from projectionist.web.account_throttle import GENERIC_LOGIN_DETAIL, clear_accou
 from projectionist.web.passwords import COMMON_PASSWORD_DETAIL, SHORT_PASSWORD_DETAIL, password_rejection
 from projectionist.web.rate_limit import clear_rate_limits
 from projectionist.web.session_tokens import SESSION_COOKIE_NAME
+from projectionist.web.owner_code import CODE_USED
 from projectionist.web.totp import SIGN_IN_CODE_REQUIRED, current_code, totp_matches
 
 
@@ -127,7 +129,8 @@ class OwnerSignInCodeTests(unittest.TestCase):
         self.assertNotIn("correct-horse", json.dumps(body))
         self.assertIsNone(setup.cookies.get(SESSION_COOKIE_NAME))
 
-        code = current_code(body["secret"])
+        # The step before this one, so the current code is still unused below.
+        code = current_code(body["secret"], now=time.time() - 30)
         self.assertTrue(totp_matches(body["secret"], code))
         clear_rate_limits()
         signed_in = self._login("Ada", code=code)
@@ -143,6 +146,23 @@ class OwnerSignInCodeTests(unittest.TestCase):
         clear_rate_limits()
         with_code = self._login("Ada", code=current_code(body["secret"]))
         self.assertEqual(with_code.status_code, 200, with_code.text)
+
+    def test_a_sign_in_code_works_once(self) -> None:
+        secret = self._login("Ada").json()["secret"]
+        first = current_code(secret, now=time.time() - 30)
+        second = current_code(secret)
+        for code in (first, second):
+            clear_rate_limits()
+            self.assertEqual(self._login("Ada", code=code).status_code, 200)
+            self.client.cookies.clear()
+            clear_rate_limits()
+            replay = self._login("Ada", code=code)
+            self.assertEqual(replay.status_code, 401, replay.text)
+            self.assertEqual(replay.json()["detail"], CODE_USED)
+            self.assertIsNone(replay.cookies.get(SESSION_COOKIE_NAME))
+        with self.db.connect() as conn:
+            set_at = conn.execute("SELECT totp_set_at FROM users WHERE id = 'ada'").fetchone()[0]
+        self.assertAlmostEqual(set_at, time.time(), delta=60)
 
     def test_recovery_code_works_once(self) -> None:
         setup = self._login("Ada")
@@ -244,8 +264,6 @@ class OwnerSignInCodeTests(unittest.TestCase):
         self.assertEqual([row["target_id"] for row in rows], ["ada"])
 
     def test_a_note_for_someone_else_an_old_one_or_a_broken_one_is_refused(self) -> None:
-        import time
-
         from projectionist.sign_in_code import leave_note
 
         self._enrolled_owner()

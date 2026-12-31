@@ -638,6 +638,7 @@ STORES: Tuple[PersonalStore, ...] = (
             "totp_recovery_hashes",
             "totp_setup",
             "totp_last_step",
+            "totp_set_at",
         ),
         covers_cols=(
             "display_name",

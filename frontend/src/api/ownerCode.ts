@@ -12,6 +12,8 @@ export type OwnerCodeStatus = {
   set_up: boolean;
   recovery_codes_left: number;
   remind: boolean;
+  /** Epoch seconds. Set while this owner's code is too new to turn the setting down. */
+  can_lower_at?: number | null;
 };
 
 /** A Plex or SSO sign-in that is waiting for the code. */

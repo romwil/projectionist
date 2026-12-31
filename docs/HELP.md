@@ -383,6 +383,8 @@ If you don't have a link yet, use **Need an invite?** on `/login`. The owner see
 
 An owner's username and password always needs a code, whichever you choose. Each code works once, so wait for the next one if you just used it. Members are not asked.
 
+Once the setting is on, changing it takes your own code. Turning it down takes one you set up at least a day ago.
+
 **Lost your sign-in code?** If you no longer have the app or a recovery code, whoever runs the server can make a one-time code for you:
 
 ```bash

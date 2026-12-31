@@ -169,18 +169,20 @@ class UsersAuthMixin:
                 (secret, recovery_hashes_json, user_id),
             )
 
-    def confirm_user_totp(self, user_id: str) -> None:
-        """Make the pending sign-in code the one local login accepts."""
+    def confirm_user_totp(self, user_id: str, *, step: int) -> None:
+        """Make the pending sign-in code the one local login accepts. ``step`` is then used."""
         with self.connect() as conn:
             conn.execute(
                 """
                 UPDATE users
                 SET totp_secret = totp_pending_secret,
                     totp_confirmed = 1,
-                    totp_pending_secret = NULL
+                    totp_pending_secret = NULL,
+                    totp_last_step = ?,
+                    totp_set_at = ?
                 WHERE id = ? AND totp_pending_secret IS NOT NULL
                 """,
-                (user_id,),
+                (int(step), time.time(), user_id),
             )
 
     def reset_user_totp(self, user_id: str) -> None:
@@ -191,7 +193,7 @@ class UsersAuthMixin:
                 UPDATE users
                 SET totp_secret = NULL, totp_pending_secret = NULL,
                     totp_confirmed = 0, totp_recovery_hashes = NULL,
-                    totp_setup = NULL,
+                    totp_setup = NULL, totp_set_at = NULL,
                     session_epoch = COALESCE(session_epoch, 0) + 1
                 WHERE id = ?
                 """,
@@ -227,16 +229,20 @@ class UsersAuthMixin:
     def activate_user_totp(
         self, user_id: str, *, secret: str, recovery_hashes_json: str, step: int
     ) -> None:
-        """Make the code set up in Settings the one this account uses."""
+        """Make the code set up in Settings the one this account uses.
+
+        Replacing a working code took that code, so the new one keeps its age.
+        """
         with self.connect() as conn:
             conn.execute(
                 """
                 UPDATE users
                 SET totp_secret = ?, totp_recovery_hashes = ?, totp_last_step = ?,
+                    totp_set_at = CASE WHEN totp_confirmed = 1 THEN totp_set_at ELSE ? END,
                     totp_confirmed = 1, totp_pending_secret = NULL, totp_setup = NULL
                 WHERE id = ?
                 """,
-                (secret, recovery_hashes_json, int(step), user_id),
+                (secret, recovery_hashes_json, int(step), time.time(), user_id),
             )
 
     def list_user_totp_secrets(self) -> List[tuple[str, str, str]]:
