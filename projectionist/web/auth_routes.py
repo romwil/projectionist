@@ -324,8 +324,6 @@ def register_auth_routes(app):
             updates["default_page"] = payload.default_page
         if "email_muted_kinds" in fields_set:
             updates["email_muted_kinds"] = payload.email_muted_kinds or []
-        # ui_new_look is accepted on AuthMeUpdatePayload and intentionally ignored
-        # for one release (1.50.0) so older clients do not 400.
         if "play_through_just_for_me" in fields_set:
             updates["play_through_just_for_me"] = bool(payload.play_through_just_for_me)
         if "playback" in fields_set and payload.playback is not None:

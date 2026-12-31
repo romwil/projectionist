@@ -209,6 +209,20 @@ STORES: Tuple[PersonalStore, ...] = (
         erase="memory",
     ),
     PersonalStore(
+        table="user_title_prefs",
+        label="Audio track and subtitle timing you picked for a title",
+        match=_direct("user_id"),
+        subject_cols=("user_id",),
+        erase="activity",
+    ),
+    PersonalStore(
+        table="user_profile_notes",
+        label="The curator's one-line note on your Profile",
+        match=_direct("user_id"),
+        subject_cols=("user_id",),
+        erase="activity",
+    ),
+    PersonalStore(
         table="watch_completions",
         label="Plex viewing: finished titles",
         match=_direct("user_id"),

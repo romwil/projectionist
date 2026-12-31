@@ -240,17 +240,6 @@
             ],
             "title": "Ui Font Size"
           },
-          "ui_new_look": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ui New Look"
-          },
           "ui_theme": {
             "anyOf": [
               {
@@ -960,6 +949,39 @@
             ],
             "title": "Still Watching After"
           },
+          "subtitle_background": {
+            "anyOf": [
+              {
+                "enum": [
+                  "box",
+                  "solid",
+                  "outline"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle Background"
+          },
+          "subtitle_color": {
+            "anyOf": [
+              {
+                "enum": [
+                  "white",
+                  "yellow",
+                  "cyan",
+                  "green"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle Color"
+          },
           "subtitle_language": {
             "anyOf": [
               {
@@ -1421,6 +1443,35 @@
           }
         },
         "title": "SubtitlesBody",
+        "type": "object"
+      },
+      "TitlePrefsPayload": {
+        "properties": {
+          "audio_track": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Track"
+          },
+          "subtitle_delay_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle Delay S"
+          }
+        },
+        "title": "TitlePrefsPayload",
         "type": "object"
       },
       "UpdateSessionPayload": {
@@ -4085,6 +4136,198 @@
         "tags": [
           "client",
           "theater-delight"
+        ]
+      }
+    },
+    "/api/me/profile": {
+      "get": {
+        "operationId": "get_my_profile_api_me_profile_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get My Profile Api Me Profile Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get My Profile",
+        "tags": [
+          "client",
+          "me"
+        ]
+      }
+    },
+    "/api/me/sign-ins": {
+      "get": {
+        "operationId": "list_my_sign_ins_api_me_sign_ins_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List My Sign Ins Api Me Sign Ins Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List My Sign Ins",
+        "tags": [
+          "client",
+          "me"
+        ]
+      }
+    },
+    "/api/me/sign-ins/{sign_in_id}/sign-out": {
+      "post": {
+        "description": "Refuse this browser's later requests by retiring its session ids.",
+        "operationId": "sign_out_one_browser_api_me_sign_ins__sign_in_id__sign_out_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sign_in_id",
+            "required": true,
+            "schema": {
+              "title": "Sign In Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Sign Out One Browser Api Me Sign Ins  Sign In Id  Sign Out Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sign Out One Browser",
+        "tags": [
+          "client",
+          "me"
+        ]
+      }
+    },
+    "/api/me/title-prefs/{rating_key}": {
+      "get": {
+        "operationId": "get_my_title_prefs_api_me_title_prefs__rating_key__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rating_key",
+            "required": true,
+            "schema": {
+              "title": "Rating Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get My Title Prefs Api Me Title Prefs  Rating Key  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get My Title Prefs",
+        "tags": [
+          "client",
+          "me"
+        ]
+      },
+      "put": {
+        "operationId": "put_my_title_prefs_api_me_title_prefs__rating_key__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rating_key",
+            "required": true,
+            "schema": {
+              "title": "Rating Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TitlePrefsPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Put My Title Prefs Api Me Title Prefs  Rating Key  Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put My Title Prefs",
+        "tags": [
+          "client",
+          "me"
         ]
       }
     },

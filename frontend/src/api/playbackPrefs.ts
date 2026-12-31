@@ -5,12 +5,16 @@ import type {
   PlaybackDefaultQuality,
   PlaybackPrefs,
   PlaybackPrefsPatch,
+  PlaybackSubtitleBackground,
+  PlaybackSubtitleColor,
   PlaybackSubtitlePosition,
   PlaybackSubtitleSize,
 } from "./types";
 
 export type SubtitlePosition = PlaybackSubtitlePosition;
 export type SubtitleSize = PlaybackSubtitleSize;
+export type SubtitleColor = PlaybackSubtitleColor;
+export type SubtitleBackground = PlaybackSubtitleBackground;
 export type DefaultQuality = PlaybackDefaultQuality;
 export type { AutoplayCountdownSeconds, PlaybackPrefs, PlaybackPrefsPatch };
 
@@ -23,10 +27,11 @@ export const AUTOPLAY_COUNTDOWN_OPTIONS: ReadonlyArray<{
   { value: 15, label: "15 s" },
 ];
 
-export const SUBTITLE_POSITION_OPTIONS: ReadonlyArray<{ value: SubtitlePosition; label: string }> = [
-  { value: "bottom", label: "Bottom" },
-  { value: "top", label: "Top" },
-];
+export const SUBTITLE_POSITION_OPTIONS: ReadonlyArray<{ value: SubtitlePosition; label: string }> =
+  [
+    { value: "bottom", label: "Bottom" },
+    { value: "top", label: "Top" },
+  ];
 
 export const SUBTITLE_SIZE_OPTIONS: ReadonlyArray<{ value: SubtitleSize; label: string }> = [
   { value: "small", label: "Small" },
@@ -83,6 +88,8 @@ export const QUALITY_OPTIONS: ReadonlyArray<{ value: DefaultQuality; label: stri
 
 const VALID_POSITIONS = new Set<string>(["bottom", "top"]);
 const VALID_SIZES = new Set<string>(["small", "medium", "large"]);
+const VALID_COLORS = new Set<string>(["white", "yellow", "cyan", "green"]);
+const VALID_BACKGROUNDS = new Set<string>(["box", "solid", "outline"]);
 const VALID_QUALITIES = new Set<string>(["auto", "original", "2160p", "1080p", "720p", "480p"]);
 const VALID_AUTOPLAY_COUNTDOWNS = new Set<number>([5, 8, 15]);
 const SUB_LANG_RE = /^(auto|[a-z]{2,3})$/;
@@ -94,6 +101,8 @@ export function defaultPlaybackPrefs(isYouth = false): PlaybackPrefs {
     subtitle_language: "en",
     subtitle_position: "bottom",
     subtitle_size: "medium",
+    subtitle_color: "white",
+    subtitle_background: "box",
     audio_language: "original",
     autoplay_next: !isYouth,
     autoplay_countdown_s: 8,
@@ -119,6 +128,15 @@ export function normalizePlaybackPrefs(raw: unknown, isYouth = false): PlaybackP
   }
   if (typeof obj.subtitle_size === "string" && VALID_SIZES.has(obj.subtitle_size)) {
     base.subtitle_size = obj.subtitle_size as SubtitleSize;
+  }
+  if (typeof obj.subtitle_color === "string" && VALID_COLORS.has(obj.subtitle_color)) {
+    base.subtitle_color = obj.subtitle_color as SubtitleColor;
+  }
+  if (
+    typeof obj.subtitle_background === "string" &&
+    VALID_BACKGROUNDS.has(obj.subtitle_background)
+  ) {
+    base.subtitle_background = obj.subtitle_background as SubtitleBackground;
   }
   if (typeof obj.audio_language === "string") {
     const alang = obj.audio_language.trim().toLowerCase();

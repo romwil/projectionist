@@ -203,6 +203,7 @@ from projectionist.web import runtime_metrics
 from projectionist.web.setup_routes import register_setup_routes
 from projectionist.web.whisper_routes import register_whisper_routes
 from projectionist.web.device_routes import register_device_routes
+from projectionist.web.me_routes import register_me_routes
 from projectionist.web.library_routes import register_library_routes
 from projectionist.web.chat_routes import register_chat_routes
 from projectionist.web.setup import (
@@ -942,8 +943,6 @@ class AuthMeUpdatePayload(BaseModel):
     default_page: Optional[str] = Field(default=None, pattern="^(auto|chat|explore)$")
     email_muted_kinds: Optional[List[str]] = Field(default=None, max_length=16)
     play_through_just_for_me: Optional[bool] = None
-    # Accepted and ignored for one release (1.50.0) so older clients do not 400; remove in 1.51.0.
-    ui_new_look: Optional[bool] = None
     playback: Optional[PlaybackPrefsPayload] = None
     curator_id: Optional[str] = Field(default=None, max_length=64)
     default_persona_id: Optional[str] = Field(default=None, max_length=64)
@@ -1703,6 +1702,7 @@ register_investigate_routes(app)
 register_rematch_routes(app)
 register_whisper_routes(app)
 register_device_routes(app)
+register_me_routes(app)
 register_room_routes(app)
 register_shared_session_routes(app)
 register_timeline_routes(app)

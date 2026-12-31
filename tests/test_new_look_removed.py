@@ -86,17 +86,17 @@ class NewLookFlagRemovedTests(unittest.TestCase):
         me_user = self.client.get("/api/auth/me").json().get("user") or {}
         self.assertNotIn("ui_new_look", me_user)
 
-    def test_patch_auth_me_accepts_and_ignores_ui_new_look_for_owner_and_member(self) -> None:
+    def test_patch_auth_me_ignores_removed_ui_new_look_for_owner_and_member(self) -> None:
         self._multi_user()
         self._login_as(101, "owner")
 
-        # Owner sending legacy ui_new_look field gets 200 and no flag in response.
+        # The field is gone from the payload. Extra keys are ignored, so older
+        # clients still get 200 and the flag never comes back.
         owner_resp = self.client.patch("/api/auth/me", json={"ui_new_look": True})
         self.assertEqual(owner_resp.status_code, 200, owner_resp.text)
         self.assertNotIn("ui_new_look", owner_resp.json().get("user") or {})
         self.assertNotIn("ui_new_look", self.client.get("/api/features").json().get("user") or {})
 
-        # Non-owner sending ui_new_look also gets 200 (not 400 or 403), and other fields still save.
         self.client.cookies.clear()
         self._login_as(202, "member")
         member_only = self.client.patch("/api/auth/me", json={"ui_new_look": True})

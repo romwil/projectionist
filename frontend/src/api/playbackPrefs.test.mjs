@@ -11,6 +11,8 @@ describe("playbackPrefs", () => {
     assert.equal(adult.subtitle_language, "en");
     assert.equal(adult.subtitle_position, "bottom");
     assert.equal(adult.subtitle_size, "medium");
+    assert.equal(adult.subtitle_color, "white");
+    assert.equal(adult.subtitle_background, "box");
     assert.equal(adult.audio_language, "original");
     assert.equal(adult.still_watching_after, 3);
     assert.equal(adult.default_quality, "auto");
@@ -28,6 +30,8 @@ describe("playbackPrefs", () => {
         subtitle_language: "ja",
         subtitle_position: "top",
         subtitle_size: "large",
+        subtitle_color: "yellow",
+        subtitle_background: "outline",
         audio_language: "ja",
         autoplay_next: false,
         autoplay_countdown_s: 15,
@@ -41,6 +45,8 @@ describe("playbackPrefs", () => {
       subtitle_language: "ja",
       subtitle_position: "top",
       subtitle_size: "large",
+      subtitle_color: "yellow",
+      subtitle_background: "outline",
       audio_language: "ja",
       autoplay_next: false,
       autoplay_countdown_s: 15,
@@ -53,6 +59,8 @@ describe("playbackPrefs", () => {
         subtitle_language: "bad-code!",
         subtitle_position: "middle",
         subtitle_size: "huge",
+        subtitle_color: "purple",
+        subtitle_background: "glow",
         audio_language: "123",
         autoplay_countdown_s: 10,
         still_watching_after: 99,
