@@ -77,12 +77,6 @@
   font-family: var(--pj-font-mono);
 }
 
-.oc-error {
-  margin: 0 0 14px;
-  color: var(--danger);
-  font-size: 14px;
-}
-
 /* One input lies over the six boxes: it takes the typing, they show it. */
 .oc-digits {
   position: relative;

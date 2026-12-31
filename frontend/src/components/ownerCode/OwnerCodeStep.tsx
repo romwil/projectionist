@@ -9,6 +9,7 @@ import {
 import type { ApiError } from "../../api/types";
 import { signedInWith } from "../../lib/ownerCode";
 import BrandLamp from "../BrandLamp";
+import { ActionError } from "../states";
 import CodeDigits from "./CodeDigits";
 
 /**
@@ -84,11 +85,7 @@ export default function OwnerCodeStep({
             ? "Because you run this household, enter the 6-digit code from your authenticator app."
             : "This household asks owners for a code, and yours isn’t set up yet. Sign in on your home network and add one, or use a one-time code made on the server."}
         </p>
-        {error ? (
-          <p className="oc-error" role="alert" data-testid="owner-code-error">
-            {error}
-          </p>
-        ) : null}
+        <ActionError message={error} testId="owner-code-problem" />
         {recovery ? (
           <label className="oc-field">
             <span>

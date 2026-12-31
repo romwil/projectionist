@@ -11,6 +11,7 @@ import {
 import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { recoveryFile, spacedKey } from "../../lib/ownerCode";
 import Button from "../Button";
+import { ActionError } from "../states";
 import CodeDigits from "./CodeDigits";
 
 /**
@@ -100,11 +101,7 @@ export default function OwnerCodeSetup({
           Three steps, about a minute. You’ll need an authenticator app on your phone (Passwords,
           1Password, Google Authenticator…).
         </p>
-        {error ? (
-          <p className="oc-error" role="alert" data-testid="owner-code-setup-error">
-            {error}
-          </p>
-        ) : null}
+        <ActionError message={error} testId="owner-code-setup-problem" />
 
         {replacing && !key ? (
           <form

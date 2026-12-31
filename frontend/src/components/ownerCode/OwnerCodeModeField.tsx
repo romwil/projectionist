@@ -8,6 +8,7 @@ import {
   type OwnerCodeStatus,
 } from "../../api/ownerCode";
 import { setOwnerCodeReminder } from "../../hooks/useOwnerCodeReminder";
+import { ActionError } from "../states";
 import Button from "../Button";
 
 /**
@@ -95,11 +96,7 @@ export default function OwnerCodeModeField() {
         {needsOwn ? "Set up your own code first: " : "Your own code is under "}
         <Link to="/settings/apple-tv">Settings → Devices</Link>.
       </p>
-      {error ? (
-        <p className="oc-error" role="alert" data-testid="owner-code-mode-error">
-          {error}
-        </p>
-      ) : null}
+      <ActionError message={error} testId="owner-code-mode-problem" />
       {changed ? (
         <Button
           variant="primary"

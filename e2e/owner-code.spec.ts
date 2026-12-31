@@ -86,7 +86,7 @@ test.describe("Owner code: signing in", () => {
     await expect(input).toBeFocused();
     await expect(input).toHaveAttribute("autocomplete", "one-time-code");
     await input.fill("000000");
-    await expect(page.getByTestId("owner-code-error")).toHaveText("That code is wrong.");
+    await expect(page.getByTestId("owner-code-problem")).toHaveText("That code is wrong.");
     await expect(input).toHaveValue("");
     await expect(input).toBeFocused();
     await input.fill("123 456");
@@ -159,7 +159,7 @@ test.describe("Owner code: setting one up", () => {
       await noSidewaysScroll(page);
       await expect(page.getByTestId("owner-code-turn-on")).toBeDisabled();
       await page.getByTestId("owner-code-check").fill("000000");
-      await expect(page.getByTestId("owner-code-setup-error")).toContainText("match");
+      await expect(page.getByTestId("owner-code-setup-problem")).toContainText("match");
       await page.getByTestId("owner-code-check").fill("123456");
       await expect(page.getByTestId("owner-code-matches")).toBeVisible();
       await expect(page.getByTestId("owner-code-recovery-codes").locator("li")).toHaveCount(4);

@@ -4,6 +4,7 @@ import { formatApiError } from "../../api/client";
 import { refuseDeviceCode, type DeviceRequest } from "../../api/ownerCode";
 import { askedFrom, askedWhat, askedWhen } from "../../lib/ownerCode";
 import Button from "../Button";
+import { ActionError } from "../states";
 import CodeDigits from "./CodeDigits";
 
 /**
@@ -125,11 +126,7 @@ export default function DeviceApproval({
           </button>
         </div>
       ) : null}
-      {error ? (
-        <p className="oc-error" role="alert" data-testid="device-approval-error">
-          {error}
-        </p>
-      ) : null}
+      <ActionError message={error} testId="device-approval-problem" />
       <div className="oc-actions">
         <Button
           variant="primary"
