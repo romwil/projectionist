@@ -22,6 +22,7 @@ import { getMyCuratorContext, type MyCuratorContext } from "../api/curatorPrefs"
 import Poster from "../components/Poster";
 import TitleDetailLink from "../components/TitleDetailLink";
 import { titleDetailPath } from "../lib/titleLinks.js";
+import CuratorThinking from "../components/CuratorThinking";
 import { useConfirmModal } from "../hooks/useConfirmModal";
 import AppShell from "../layouts/AppShell";
 import {
@@ -920,7 +921,7 @@ export default function ChatFullPage() {
                 {streamingText ? (
                   <MessageText content={streamingText} markdown className="cf-msg-text cf-msg-md" />
                 ) : (
-                  <p className="cf-typing">Thinking…</p>
+                  <CuratorThinking className="cf-typing" />
                 )}
               </div>
             ) : null}

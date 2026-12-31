@@ -1,4 +1,5 @@
 import { Link, useLocation } from "react-router-dom";
+import PosterActionMenu from "../PosterActionMenu";
 import TitleDetailLink from "../TitleDetailLink";
 import ExploreRailScroller from "./ExploreRailScroller";
 import type { ContinueCardItem } from "../../lib/exploreNew";
@@ -96,6 +97,7 @@ export default function ExploreContinueRail({ items }: ExploreContinueRailProps)
                     />
                   </span>
                 ) : null}
+                <PosterActionMenu item={card.item} />
               </div>
 
               <div className="ex-continue-copy">

@@ -22,7 +22,9 @@ import AppShell from "../layouts/AppShell";
 import {
   evictDeletedItemsFromList,
   subscribeLibraryItemsDeleted,
+  type DeletedLibraryItemsDetail,
 } from "../lib/exploreHubCache.js";
+import { subscribeTasteDismissed } from "../lib/memberTouches";
 import { titleDetailPath } from "../lib/titleLinks.js";
 
 const PAGE_LIMIT = 28;
@@ -186,7 +188,7 @@ export default function ExploreTagPage() {
   ]);
 
   useEffect(() => {
-    return subscribeLibraryItemsDeleted((deleted) => {
+    const evict = (deleted: DeletedLibraryItemsDetail) => {
       setItems((prev) => {
         const next = evictDeletedItemsFromList(prev as any[], deleted) as ExploreTagItem[];
         if (next === prev) return prev;
@@ -194,7 +196,13 @@ export default function ExploreTagPage() {
         setTotal((prevTotal) => Math.max(next.length, prevTotal - removed));
         return next;
       });
-    });
+    };
+    const stopDeleted = subscribeLibraryItemsDeleted(evict);
+    const stopDismissed = subscribeTasteDismissed(evict);
+    return () => {
+      stopDeleted();
+      stopDismissed();
+    };
   }, []);
 
   function updateFilters(next: ExploreTagFilterState) {

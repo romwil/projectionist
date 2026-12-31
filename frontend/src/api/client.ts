@@ -1,4 +1,5 @@
 import { beginWork } from "../lib/working.js";
+import { pickQuery, type PickMood, type PickRuntime } from "../lib/memberTouches";
 import { createId } from "../lib/id.js";
 import { isFrontDoorRefusal, isServerDownStatus, noteServerTrouble } from "../lib/serverHealth.js";
 import { formatApiError, parseApiErrorBody } from "../lib/apiError.js";
@@ -1588,8 +1589,16 @@ export async function getPickForMeFeed({ limit = 8 }: JsonObject = {}) {
 export const EXPLORE_RAIL_LIMIT = 50;
 
 /** One unwatched library title for Surprise me / tonight's pick. */
-export async function getLibraryQuickPick() {
-  return api("/library/quick-pick");
+export async function getLibraryQuickPick({
+  runtime = "any",
+  mood = "",
+}: { runtime?: PickRuntime; mood?: PickMood } = {}) {
+  const query = pickQuery(runtime, mood);
+  return api(`/library/quick-pick${query ? `?${query}` : ""}`);
+}
+
+export async function getPersonaUiCopy() {
+  return api<{ typing_phrases?: string[] }>("/persona/ui-copy");
 }
 
 /** Single Explore home payload (rails + pulse). Prefer over per-rail fetches. */

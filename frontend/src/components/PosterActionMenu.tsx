@@ -9,8 +9,10 @@ import {
   deleteLibraryItems,
   listCuratedLists,
   markBadMedia,
+  savePreference,
   setLibraryItemWatched,
 } from "../api/client";
+import { notifyTasteDismissed, tastePayload } from "../lib/memberTouches";
 import MarkBadMediaDialog from "./MarkBadMediaDialog";
 import { useConfirmModal } from "../hooks/useConfirmModal";
 import { useAuthGate } from "./UserMenu";
@@ -220,7 +222,46 @@ export default function PosterActionMenu({
       {onRecommend && multiUserEnabled ? <button type="button" className="poster-action-item" onClick={() => { onRecommend(item); setOpen(false); }}>Recommend</button> : null}
       {item?.title ? <Link className="poster-action-item" to={recommendLikeHref(item)} onClick={() => setOpen(false)}>Recommend like this in chat</Link> : null}
       {item?.title ? <Link className="poster-action-item" to={chatAboutTitleHref(item)} onClick={() => setOpen(false)}>Chat about this</Link> : null}
-      {onSeed ? <button type="button" className="poster-action-item" onClick={() => { onSeed(item); setOpen(false); }}>More like this</button> : null}
+      {item?.title ? (
+        <button
+          type="button"
+          className="poster-action-item"
+          data-testid="poster-action-more-like"
+          onClick={() => {
+            void savePreference(tastePayload(item, "positive"))
+              .then(() => {
+                onSeed?.(item);
+                flashStatus("We’ll look for more like this.");
+              })
+              .catch((error: unknown) =>
+                flashStatus((error as { message?: string }).message || "Could not save that.", "error"),
+              );
+            setOpen(false);
+          }}
+        >
+          More like this
+        </button>
+      ) : null}
+      {item?.title ? (
+        <button
+          type="button"
+          className="poster-action-item"
+          data-testid="poster-action-not-for-me"
+          onClick={() => {
+            void savePreference(tastePayload(item, "dismiss"))
+              .then(() => {
+                notifyTasteDismissed(item);
+                flashStatus("We’ll leave this one off Explore.");
+              })
+              .catch((error: unknown) =>
+                flashStatus((error as { message?: string }).message || "Could not save that.", "error"),
+              );
+            setOpen(false);
+          }}
+        >
+          Not for me
+        </button>
+      ) : null}
       {motifWhy ? <button type="button" className="poster-action-item" onClick={() => { flashStatus(motifWhy.summary || "This title matches the current context."); }}>Why this?</button> : null}
       <button type="button" className="poster-action-item" onClick={() => setReportOpen(true)}>Report issue…</button>
       {isOwner ? <div className="poster-action-owner">

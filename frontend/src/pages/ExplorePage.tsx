@@ -28,6 +28,7 @@ import ExploreContinueRail from "../components/explore/ExploreContinueRail";
 import ExploreCourseCard from "../components/explore/ExploreCourseCard";
 import ExploreForYouRail from "../components/explore/ExploreForYouRail";
 import ExploreHeroNew from "../components/explore/ExploreHeroNew";
+import ExplorePickForMe from "../components/explore/ExplorePickForMe";
 import ExplorePageMotion from "../components/explore/ExplorePageMotion";
 import ExploreLiveSection, { type LiveChannelCard } from "../components/explore/ExploreLiveSection";
 import ExploreNewCollectionRail from "../components/explore/ExploreNewCollectionRail";
@@ -37,6 +38,7 @@ import ExploreSeasonalBand from "../components/explore/ExploreSeasonalBand";
 import MediaBrowseControls from "../components/MediaBrowseControls";
 import MediaBrowseResults from "../components/MediaBrowseResults";
 import PosterArt from "../components/PosterArt";
+import PosterActionMenu from "../components/PosterActionMenu";
 import RecommendModal from "../components/RecommendModal";
 import TitleDetailLink from "../components/TitleDetailLink";
 import { useAuthGate } from "../components/UserMenu";
@@ -57,6 +59,7 @@ import {
   EXPLORE_HUB_WARMING_POLL_MS,
   evictDeletedItemsFromExploreHub,
   evictDeletedItemsFromList,
+  type DeletedLibraryItemsDetail,
   exploreHubStillWarming,
   hubRailState,
   keepPendingExploreHubRails,
@@ -73,6 +76,7 @@ import {
   queryFiltersFromBrowse,
 } from "../lib/mediaBrowse.js";
 import { normalizeOnNow } from "../lib/onNow.js";
+import { subscribeTasteDismissed } from "../lib/memberTouches";
 import { titleDetailPath } from "../lib/titleLinks.js";
 import LanguageLandingPage from "./LanguageLandingPage";
 
@@ -217,13 +221,19 @@ function ExploreFacetView() {
   }, [selectionKey]);
 
   useEffect(() => {
-    return subscribeLibraryItemsDeleted((deleted) => {
+    const evict = (deleted: DeletedLibraryItemsDetail) => {
       setFacetWall((prev: any) => {
         const nextItems = evictDeletedItemsFromList(prev.items, deleted);
         if (nextItems === prev.items) return prev;
         return { ...prev, items: nextItems };
       });
-    });
+    };
+    const stopDeleted = subscribeLibraryItemsDeleted(evict);
+    const stopDismissed = subscribeTasteDismissed(evict);
+    return () => {
+      stopDeleted();
+      stopDismissed();
+    };
   }, []);
 
   function toggleSelect(item: any) {
@@ -546,6 +556,10 @@ function ExploreHome() {
   const [hubError, setHubError] = useState("");
   const [hubAttempt, setHubAttempt] = useState(0);
   const [pickForMe, setPickForMe] = useState<Array<Record<string, any>>>([]);
+  const [pickedHero, setPickedHero] = useState<{
+    item: Record<string, any>;
+    why: string;
+  } | null>(null);
   const [newEpisodes, setNewEpisodes] = useState<Array<Record<string, any>>>([]);
   const [liveChannels, setLiveChannels] = useState<LiveChannelCard[]>([]);
   const [tabOverride, setTabOverride] = useState<{ userKey: string; tab: NewCollectionTab } | null>(
@@ -638,7 +652,7 @@ function ExploreHome() {
   // Immediately evict items deleted from the mini detail drawer or poster menus
   // so no rail or hero keeps a ghost card behind.
   useEffect(() => {
-    return subscribeLibraryItemsDeleted((deleted) => {
+    const evict = (deleted: DeletedLibraryItemsDetail) => {
       setHubPayload((prev: any) => {
         const next = evictDeletedItemsFromExploreHub(prev, deleted);
         hubPayloadRef.current = next;
@@ -646,7 +660,17 @@ function ExploreHome() {
       });
       setPickForMe((prev) => evictDeletedItemsFromList(prev, deleted));
       setNewEpisodes((prev) => evictDeletedItemsFromList(prev, deleted));
-    });
+      setPickedHero((prev) => {
+        if (!prev) return prev;
+        return evictDeletedItemsFromList([prev.item], deleted).length ? prev : null;
+      });
+    };
+    const stopDeleted = subscribeLibraryItemsDeleted(evict);
+    const stopDismissed = subscribeTasteDismissed(evict);
+    return () => {
+      stopDeleted();
+      stopDismissed();
+    };
   }, []);
 
   // Load Live channels only when Live is ready
@@ -789,10 +813,23 @@ function ExploreHome() {
         {/* 1. Tonight hero */}
         <ExploreHeroNew
           loading={hubLoading}
-          mode={heroSelection.mode}
-          candidates={heroSelection.candidates}
+          mode={pickedHero ? "curated" : heroSelection.mode}
+          candidates={
+            pickedHero
+              ? [
+                  {
+                    item: pickedHero.item,
+                    reasonSentence: pickedHero.why,
+                    seedTitle: "",
+                  },
+                ]
+              : heroSelection.candidates
+          }
           curator={curator}
           continuing={continueCards}
+        />
+        <ExplorePickForMe
+          onPick={(item, why) => setPickedHero({ item: item as Record<string, any>, why })}
         />
 
         {/* 2. Continue watching (16:9 cards + newly added episodes with badge) */}
@@ -875,6 +912,7 @@ function ExploreHome() {
                     ) : (
                       <div className="ex-poster-link">{inner}</div>
                     )}
+                    <PosterActionMenu item={item} />
                   </article>
                 );
               })}

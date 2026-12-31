@@ -4,6 +4,8 @@
 
 ### Highlights
 
+- **Explore can pick a film for you.** Runtime and mood chips call the existing surprise pick, and the hero shows that title. Mood is only for this pick.
+- **A card’s menu can say More like this or Not for me.** Waiting for the curator uses that curator’s own thinking lines.
 - **Watch together shows the title, a join code, and who is here.** The host can let guests use the remote, and a Youth hold says why the room paused.
 - **The bell has For you and Needs you.** Joins, knocks, and alerts wait on Needs you with their answers inline. Running work is one quiet line. The sync chime switch is on You · Watching · On this device.
 - **The owner's first hour is six skippable steps**, then Lights down. Admin Home holds **Finish setting up**; the bell reminder is gone.
@@ -37,6 +39,7 @@
 
 ### Added
 
+- **Pick for me on Explore:** runtime and mood chips call `GET /api/library/quick-pick` and put one title on the hero, with the curator’s line when there is one. Mood is only for that pick. A card’s ⋯ menu on Explore and Library can say **More like this** or **Not for me** (`POST /api/preferences`). Chat and the curator panel show the curator’s thinking lines from `GET /api/persona/ui-copy` while a reply is on the way.
 - **Finish setting up on Admin Home:** nine rows from status already on the box (Plex, curator, household, owner code, backups, mail, pre-roll folder, the remote-access guide, antenna). Hide for now is stored per owner and comes back if an open row changes. `POST /api/admin/finish-setup/hide` and `/remote-read`.
 - **Web Push and one approvals object:** a browser can get a content-free notice ("Someone needs your OK", "Something you asked for is here", "New sign-in on your account"). The Push column already on Notifications now drives that notice as well as Apprise. The first missed push asks "Get these on this device?" Owners choose Email, Push, or Both for security notices. Session join requests use the shared approvals table. Apple push stays off until the relay exists.
 - **Owner code:** set up under Settings → Sign-in & devices, asked for as chosen under Admin → People → Sign-in (off, owners who have one, every owner). `auth.owner_code_mode`, `capabilities.owner_code`, `/api/auth/owner-code` and `/api/auth/owner-code/step`. Plex and OIDC answer 401 with `code_required` when it is needed.

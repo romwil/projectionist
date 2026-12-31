@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { getExploreFeedRecentlyAdded, getExploreFeedRecentReleases } from "../../api/client";
 import PosterArt from "../PosterArt";
+import PosterActionMenu from "../PosterActionMenu";
 import TitleDetailLink from "../TitleDetailLink";
 import ExploreRailScroller from "./ExploreRailScroller";
 import {
@@ -12,6 +13,8 @@ import {
   newCollectionCardMeta,
   type NewCollectionTab,
 } from "../../lib/exploreNew";
+import { evictDeletedItemsFromList } from "../../lib/exploreHubCache.js";
+import { rememberedTasteDismissed, subscribeTasteDismissed } from "../../lib/memberTouches";
 import { libraryEpisodeTo, titleDetailPath } from "../../lib/titleLinks.js";
 
 export interface ExploreNewCollectionRailProps {
@@ -68,6 +71,24 @@ export default function ExploreNewCollectionRail({
     }
   }, [activeTab, loadMore]);
 
+  useEffect(() => {
+    return subscribeTasteDismissed((dismissed) => {
+      const next: typeof pagesRef.current = {};
+      let changed = false;
+      for (const [tab, page] of Object.entries(pagesRef.current) as Array<
+        [NewCollectionTab, (typeof pagesRef.current)[NewCollectionTab]]
+      >) {
+        if (!page) continue;
+        const items = evictDeletedItemsFromList(page.items, dismissed);
+        if (items !== page.items) changed = true;
+        next[tab] = { ...page, items };
+      }
+      if (!changed) return;
+      pagesRef.current = next;
+      setPages(next);
+    });
+  }, []);
+
   if (!recentlyAdded.length && !recentReleases.length) return null;
 
   const hasRecentReleases = recentReleases.length > 0;
@@ -84,7 +105,10 @@ export default function ExploreNewCollectionRail({
   }
 
   const fromHub = filterNewCollectionItems(recentlyAdded, recentReleases, effectiveTab);
-  const visibleItems = mergeRailItems(fromHub, pages[effectiveTab]?.items || []);
+  const visibleItems = evictDeletedItemsFromList(
+    mergeRailItems(fromHub, pages[effectiveTab]?.items || []),
+    rememberedTasteDismissed(),
+  );
   const seeAllTo =
     effectiveTab === "recent_releases"
       ? "/explore/section/recent-releases"
@@ -180,6 +204,7 @@ export default function ExploreNewCollectionRail({
                 ) : (
                   <div className="ex-poster-link">{inner}</div>
                 )}
+                <PosterActionMenu item={item} />
               </article>
             );
           })}

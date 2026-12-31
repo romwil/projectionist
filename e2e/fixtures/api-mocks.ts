@@ -1094,6 +1094,37 @@ export async function mockCuratorApis(page: Page) {
     });
   });
 
+  await page.route("**/api/preferences", async (route: Route) => {
+    if (route.request().method() === "POST") {
+      const body = (route.request().postDataJSON() || {}) as Record<string, unknown>;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: true, ...body }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+
+  await page.route("**/api/persona/ui-copy", async (route: Route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        typing_phrases: ["Thinking…", "Looking through the shelves…"],
+        composer_placeholders: [],
+        welcome_greeting: "",
+        welcome_starters: [],
+        review_prompt_templates: {},
+        accent_hue: "",
+        job_status_phrases: [],
+        preset_tagline: "",
+        preset_name: "",
+      }),
+    });
+  });
+
   await page.route("**/api/library/tv/progress**", async (route: Route) => {
     await route.fulfill({
       status: 200,

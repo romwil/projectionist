@@ -455,7 +455,9 @@
 
 @media (hover: hover) and (pointer: fine) {
   .lib-card-link:hover .poster,
-  .lib-card-link:focus-visible .poster {
+  .lib-card-link:focus-visible .poster,
+  .lib-card-art-link:hover .poster,
+  .lib-card-art-link:focus-visible .poster {
     transform: translateY(-4px) scale(1.04);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.45),
@@ -464,18 +466,22 @@
   }
 }
 
-.lib-card-link:focus-visible {
+.lib-card-link:focus-visible,
+.lib-card-art-link:focus-visible {
   outline: none;
 }
 
-.lib-card-link:focus-visible .poster {
+.lib-card-link:focus-visible .poster,
+.lib-card-art-link:focus-visible .poster {
   outline: 2px solid var(--accent-line);
   outline-offset: 3px;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .lib-card-link:hover .poster,
-  .lib-card-link:focus-visible .poster {
+  .lib-card-link:focus-visible .poster,
+  .lib-card-art-link:hover .poster,
+  .lib-card-art-link:focus-visible .poster {
     transform: none;
   }
 }

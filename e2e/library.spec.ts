@@ -402,3 +402,31 @@ test("the page paints the last known list at once, then refreshes it", async ({ 
   release();
   await expect(grid).toContainText("Placeholder Arrival");
 });
+
+test("Library card menu saves More like this and Not for me", async ({ page }) => {
+  resetMockCertifications();
+  await mockCuratorApis(page);
+  await mockLibraryDataset(page);
+  await page.setViewportSize(DESKTOP);
+  await signIn(page, MEMBER);
+  await page.goto("/library");
+  await expect(page.getByTestId("library-grid")).toContainText("Placeholder Feature 1");
+  let saved: Record<string, unknown> | null = null;
+  await page.route("**/api/preferences", async (route) => {
+    saved = (route.request().postDataJSON() || {}) as Record<string, unknown>;
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ ok: true }),
+    });
+  });
+  await page.getByRole("button", { name: "Actions for Placeholder Feature 1", exact: true }).click();
+  await page.getByTestId("poster-action-more-like").click();
+  await expect(page.getByTestId("poster-action-flash")).toContainText("more like this");
+  expect(saved?.signal_type).toBe("positive");
+  expect(saved?.text).toBe("Placeholder Feature 1");
+  await page.getByRole("button", { name: "Actions for Placeholder Feature 1", exact: true }).click();
+  await page.getByTestId("poster-action-not-for-me").click();
+  await expect(page.getByTestId("poster-action-flash")).toContainText("leave this one off Explore");
+  await expect(page.getByTestId("library-grid")).toContainText("Placeholder Feature 1");
+});

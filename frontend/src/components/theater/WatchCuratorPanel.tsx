@@ -21,6 +21,7 @@ import {
   watchCuratorPlayheadMinute,
   watchCuratorSuggestions,
 } from "../../lib/watchCurator";
+import CuratorThinking from "../CuratorThinking";
 import MessageText, { type ConfirmTitleLinkTarget } from "../MessageText";
 
 export type WatchCuratorPanelProps = {
@@ -425,7 +426,7 @@ export default function WatchCuratorPanel({
                 <i />
                 <i />
               </span>
-              <span>Thinking…</span>
+              <CuratorThinking className="pl-curator-typing-phrase" />
             </div>
           )
         ) : null}

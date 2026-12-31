@@ -934,4 +934,73 @@ test.describe("Explore sections and interactions", () => {
       await expectHeroArtwork(page, "[data-testid=ex-hero]", size.width < 700 ? { x: 0.7, y: 0.15 } : { x: 0.97, y: 0.5 });
     });
   }
+
+  test("Pick for me puts one title on the hero", async ({ page }) => {
+    await setupExploreMocks(page, { llmConfigured: true, liveEnabled: false });
+    await page.route("**/api/library/quick-pick**", async (route) => {
+      const url = new URL(route.request().url());
+      expect(url.searchParams.get("max_runtime")).toBe("90");
+      expect(url.searchParams.get("mood")).toBe("laugh");
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          item: {
+            title: "Sample Feature",
+            year: 1999,
+            media_type: "movie",
+            tmdb_id: 11,
+            in_library: true,
+            rating_key: "rk-pick",
+          },
+          why: "A short one for tonight.",
+        }),
+      });
+    });
+    await page.goto("/explore");
+    await expect(page.getByTestId("ex-pick-for-me")).toBeVisible();
+    await page.getByTestId("ex-pick-runtime-under-90").click();
+    await page.getByTestId("ex-pick-mood-light").click();
+    await page.getByTestId("ex-pick-go").click();
+    await expect(page.getByTestId("ex-hero-title")).toHaveText("Sample Feature");
+    await expect(page.getByTestId("ex-hero")).toContainText("A short one for tonight.");
+  });
+
+  test("card menu saves More like this", async ({ page }) => {
+    await setupExploreMocks(page, { llmConfigured: true, liveEnabled: false });
+    let saved: Record<string, unknown> | null = null;
+    await page.route("**/api/preferences", async (route) => {
+      saved = (route.request().postDataJSON() || {}) as Record<string, unknown>;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: true }),
+      });
+    });
+    await page.goto("/explore");
+    await page.getByTestId("ex-new-tab-movie").click();
+    await page.getByRole("button", { name: "Actions for Amber Meridian" }).click();
+    await page.getByTestId("poster-action-more-like").click();
+    await expect(page.getByTestId("poster-action-flash")).toContainText("more like this");
+    expect(saved?.signal_type).toBe("positive");
+    expect(saved?.text).toBe("Amber Meridian");
+  });
+
+  test("Not for me hides the card from Explore", async ({ page }) => {
+    await setupExploreMocks(page, { llmConfigured: true, liveEnabled: false });
+    await page.route("**/api/preferences", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: true }),
+      });
+    });
+    await page.goto("/explore");
+    await page.getByTestId("ex-new-tab-movie").click();
+    await expect(page.getByTestId("ex-new-track")).toContainText("Amber Meridian");
+    await page.getByRole("button", { name: "Actions for Amber Meridian" }).click();
+    await page.getByTestId("poster-action-not-for-me").click();
+    await expect(page.getByTestId("poster-action-flash")).toContainText("leave this one off Explore");
+    await expect(page.getByTestId("ex-section-new")).not.toContainText("Amber Meridian");
+  });
 });
