@@ -29,7 +29,7 @@ from projectionist.library.plot_kinship import (
 
 _CREW_JOBS = ("director", "writer", "screenplay", "creator")
 _ITEM_COLUMNS = """
-    id, title, year, media_type, tmdb_id, tvdb_id, rating_key, poster_url,
+    id, title, year, media_type, tmdb_id, tvdb_id, rating_key, poster_url, backdrop_url,
     summary, tmdb_overview, tagline, long_synopsis, llm_logline,
     genres, keywords, tmdb_collection_id, collection_name, view_count,
     content_rating
@@ -1143,6 +1143,7 @@ def _pick_from_row(
         "tvdb_id": tvdb_id,
         "rating_key": str(row.get("rating_key") or "") or None,
         "poster_url": str(row.get("poster_url") or "") or None,
+        "backdrop_url": str(row.get("backdrop_url") or "") or None,
         "why": why,
         "seed_title": seed_title,
         "cluster": None,

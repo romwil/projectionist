@@ -23,6 +23,7 @@ from projectionist.notifications.newsletters import (
 )
 from projectionist.notifications.nudges import pick_nudge_title
 from projectionist.library.feeds import feed_for_you
+from projectionist.library.tonight_programme import assemble_tonight_block
 from projectionist.notifications.recommendation_reasons import (
     bridge_between,
     list_linked_unwatched,
@@ -406,9 +407,22 @@ class HouseholdBridgeTests(unittest.TestCase):
             completed_at_ms=1_700_000_000_000,
         )
 
+        wide = "https://image.tmdb.org/t/p/w1280/thief-wide.jpg"
+        with self.db.connect() as conn:
+            conn.execute("UPDATE library_items SET backdrop_url = ? WHERE title = 'Thief'", (wide,))
+
         picks = list_linked_unwatched(self.db, limit=8)
         self.assertEqual(len(picks), 1)
         self.assertEqual(picks[0]["title"], "Thief")
+        # Tonight's programme is made of these cards: without this the hero is a blurred poster.
+        self.assertEqual(picks[0]["backdrop_url"], wide)
+        block = assemble_tonight_block(
+            for_you=feed_for_you(self.db, limit=8)["items"],
+            pick_for_me=[],
+            recently_added=[],
+            llm_configured=True,
+        )
+        self.assertEqual(block["items"][0]["backdrop_url"], wide)
         self.assertEqual((picks[0].get("explanation") or {}).get("kind"), "watched_bridge")
 
         feed = feed_for_you(self.db, limit=8)
