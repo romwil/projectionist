@@ -153,22 +153,53 @@ class ToolRegistry(
         if text:
             self._youth_blocked_titles.add(text)
 
-    def _card_allowed(self, card: TitleCard) -> bool:
+    def _title_open_to_youth(self, detail: Any) -> bool:
+        """True only when this Youth member may open the title itself."""
         if not self.is_youth:
             return True
         from projectionist.youth.apply import title_allowed_for_user
+
+        if isinstance(detail, Mapping):
+            payload = detail
+        else:
+            payload = {
+                "content_rating": getattr(detail, "content_rating", "") or "",
+                "rating_key": getattr(detail, "rating_key", "") or "",
+            }
+        return title_allowed_for_user(
+            payload, user=_youth_user(self), settings=self.settings, db=self.db
+        )
+
+    def _card_allowed(self, card: TitleCard) -> bool:
+        if not self.is_youth:
+            return True
         from projectionist.youth.grants import above_limit_locked
         from projectionist.youth.rating_gate import rating_rank
 
-        payload = {
-            "content_rating": getattr(card, "content_rating", "") or "",
-            "rating_key": getattr(card, "rating_key", "") or "",
-        }
-        if title_allowed_for_user(payload, user=_youth_user(self), settings=self.settings, db=self.db):
+        if self._title_open_to_youth(card):
             return True
-        if above_limit_locked(self.settings) and rating_rank(payload["content_rating"]) is not None:
+        rating = getattr(card, "content_rating", "") or ""
+        if above_limit_locked(self.settings) and rating_rank(rating) is not None:
             return True
         return False
+
+    def _lock_card(self, card: TitleCard) -> TitleCard:
+        return _maybe_lock_card(self, card)
+
+    def _youth_discovery_items(self, items: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
+        """Keep allowed titles; turn over-limit rated titles into locked stubs."""
+        if not self.is_youth:
+            return [dict(item) for item in items if isinstance(item, Mapping)]
+        from projectionist.youth.apply import filter_cards_for_youth
+        from projectionist.youth.grants import above_limit_locked
+
+        return filter_cards_for_youth(
+            [item for item in items if isinstance(item, Mapping)],
+            user=_youth_user(self),
+            settings=self.settings,
+            db=self.db,
+            locked_discovery=above_limit_locked(self.settings),
+        )
 
     def _allowed_cards(self, cards: Sequence[TitleCard]) -> List[TitleCard]:
         """Youth-safe subset of ``cards`` — also used to build tool JSON items.
@@ -205,25 +236,24 @@ class ToolRegistry(
         from projectionist.youth.rating_gate import resolve_youth_max_rating
 
         max_rating = resolve_youth_max_rating(self.settings)
-        allowed_ids: set[int] = set()
+        cards_by_tmdb: Dict[int, TitleCard] = {}
         if cards is not None:
-            for card in self._allowed_cards(cards):
-                if card.tmdb_id:
-                    allowed_ids.add(int(card.tmdb_id))
+            for card in cards:
+                tmdb_id = int(getattr(card, "tmdb_id", 0) or 0)
+                if tmdb_id:
+                    cards_by_tmdb[tmdb_id] = card
 
-        from projectionist.youth.apply import title_allowed_for_user
         from projectionist.youth.grants import above_limit_locked, locked_stub
         from projectionist.youth.rating_gate import rating_rank
 
         kept: List[Dict[str, Any]] = []
         locked = above_limit_locked(self.settings)
-        youth = _youth_user(self)
         for item in items:
             if not isinstance(item, Mapping):
                 continue
             rating = item.get("content_rating")
             if rating is not None and str(rating).strip() != "":
-                if title_allowed_for_user(item, user=youth, settings=self.settings, db=self.db):
+                if self._title_open_to_youth(item):
                     kept.append(dict(item))
                 elif locked and rating_rank(rating) is not None:
                     kept.append(locked_stub(item, ceiling=max_rating))
@@ -231,11 +261,20 @@ class ToolRegistry(
                     self._note_youth_blocked_title(item.get("title"))
                 continue
             tmdb_id = int(item.get("tmdb_id") or 0)
-            if tmdb_id and tmdb_id in allowed_ids:
-                kept.append(dict(item))
-            else:
-                # Unrated / no matching allowed card → fail closed.
-                self._note_youth_blocked_title(item.get("title"))
+            card = cards_by_tmdb.get(tmdb_id) if tmdb_id else None
+            if card is not None and self._card_allowed(card):
+                if self._title_open_to_youth(card) or self._title_open_to_youth(item):
+                    kept.append(dict(item))
+                else:
+                    stub_src = dict(item)
+                    if not str(stub_src.get("content_rating") or "").strip():
+                        stub_src["content_rating"] = getattr(card, "content_rating", "") or ""
+                    if not str(stub_src.get("title") or "").strip():
+                        stub_src["title"] = getattr(card, "title", "") or ""
+                    kept.append(locked_stub(stub_src, ceiling=max_rating))
+                continue
+            # Unrated / no matching allowed card → fail closed.
+            self._note_youth_blocked_title(item.get("title"))
         return kept
 
     def _offer_card(self, card: TitleCard) -> None:

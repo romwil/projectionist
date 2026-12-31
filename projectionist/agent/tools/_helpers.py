@@ -581,7 +581,29 @@ def _person_credit_explanation(
     )
 
 
+def _locked_tool_stub(item: Mapping[str, Any] | TitleCard) -> Dict[str, Any]:
+    """Curator JSON for a locked stub: title, year, rating, ask key. No plot."""
+    if isinstance(item, TitleCard):
+        payload = item.model_dump()
+    else:
+        payload = dict(item)
+    ceiling = str(payload.get("above_limit_label") or "").strip()
+    return {
+        "title": payload.get("title"),
+        "year": payload.get("year"),
+        "media_type": payload.get("media_type") or "movie",
+        "content_rating": payload.get("content_rating") or "",
+        "rating_key": payload.get("rating_key") or "",
+        "locked": True,
+        "youth_ask": True,
+        "above_limit_label": ceiling or "above your limit",
+        "in_library": bool(payload.get("in_library", True)),
+    }
+
+
 def _card_to_tool_item(card: TitleCard) -> Dict[str, Any]:
+    if getattr(card, "locked", False):
+        return _locked_tool_stub(card)
     card_data = card.model_dump()
     view_count = effective_view_count(card_data)
     item: Dict[str, Any] = {
@@ -626,6 +648,8 @@ def _card_to_tool_item(card: TitleCard) -> Dict[str, Any]:
 
 
 def _query_item_to_tool_item(item: Mapping[str, Any]) -> Dict[str, Any]:
+    if item.get("locked"):
+        return _locked_tool_stub(item)
     view_count = effective_view_count(item)
     payload: Dict[str, Any] = {
         "title": item.get("title"),

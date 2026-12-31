@@ -571,5 +571,130 @@ class YouthAskTests(unittest.TestCase):
         self.assertTrue(stub["items"][0].get("locked"))
 
 
+class YouthAskCuratorToolTests(unittest.IsolatedAsyncioTestCase):
+    """Locked discovery must stub curator tool JSON. Title pages stay closed."""
+
+    def setUp(self) -> None:
+        self._tmpdir = tempfile.TemporaryDirectory()
+        self.db = Database(Path(self._tmpdir.name) / "projectionist.db")
+        self.settings = Settings(
+            youth=YouthSettings(max_content_rating="PG-13", above_limit="locked")
+        )
+        self.db.upsert_plex_user(
+            user_id="youth-1",
+            display_name="Sam",
+            email=None,
+            plex_user_id="2",
+            role="member",
+        )
+        self.db.set_user_youth("youth-1", True)
+        for key, title, rating, summary in (
+            ("film-ok", "Sunny Day", "PG", "A kind day."),
+            ("film-over", "Night Harbor", "R", "A secret plot the model must not see."),
+            ("film-none", "Unlabeled Reel", "", "Unrated plot."),
+        ):
+            self.db.upsert_library_item(
+                {
+                    "rating_key": key,
+                    "media_type": "movie",
+                    "title": title,
+                    "year": 2001,
+                    "content_rating": rating,
+                    "summary": summary,
+                    "genres": ["Drama"],
+                    "tmdb_id": 300,
+                }
+            )
+
+    def tearDown(self) -> None:
+        self._tmpdir.cleanup()
+
+    def _registry(self):
+        from projectionist.agent.tools import ToolRegistry
+
+        return ToolRegistry(
+            self.db,
+            self.settings,
+            "default",
+            user_id="youth-1",
+            is_youth=True,
+        )
+
+    async def test_locked_query_library_stubs_over_limit_and_hides_unrated(self) -> None:
+        youth = self._registry()
+        payload = json.loads(await youth.execute("query_library", {"query": "Night"}))
+        blob = json.dumps(payload)
+        self.assertNotIn("secret plot", blob)
+        self.assertNotIn("Drama", blob)
+        stub = next(item for item in payload["items"] if item.get("title") == "Night Harbor")
+        self.assertTrue(stub.get("locked"))
+        self.assertEqual(stub.get("content_rating"), "R")
+        self.assertNotIn("genres", stub)
+        self.assertNotIn("tmdb_id", stub)
+        unrated = json.loads(await youth.execute("query_library", {"query": "Unlabeled"}))
+        self.assertNotIn("Unlabeled Reel", json.dumps(unrated))
+
+        from projectionist.agent.tools import ToolRegistry
+
+        hidden = ToolRegistry(
+            self.db,
+            Settings(youth=YouthSettings(max_content_rating="PG-13", above_limit="hidden")),
+            "default",
+            user_id="youth-1",
+            is_youth=True,
+        )
+        closed = json.loads(await hidden.execute("query_library", {"query": "Night"}))
+        self.assertNotIn("Night Harbor", json.dumps(closed))
+        self.assertNotIn("film-over", json.dumps(closed))
+
+    async def test_locked_title_detail_stays_closed_without_a_grant(self) -> None:
+        youth = self._registry()
+        blocked = json.loads(
+            await youth.execute(
+                "get_title_detail",
+                {"media_type": "movie", "rating_key": "film-over"},
+            )
+        )
+        self.assertIn("error", blocked)
+        self.assertNotIn("secret plot", json.dumps(blocked))
+        self.assertNotIn("Night Harbor", {card.title for card in youth.cards})
+
+    async def test_grant_opens_query_and_detail_for_that_member_only(self) -> None:
+        create_grant(
+            self.db,
+            member_id="youth-1",
+            rating_key="film-over",
+            granted_by="owner-1",
+            settings=self.settings,
+        )
+        youth = self._registry()
+        payload = json.loads(await youth.execute("query_library", {"query": "Night"}))
+        opened = next(item for item in payload["items"] if item.get("title") == "Night Harbor")
+        self.assertFalse(opened.get("locked"))
+        self.assertIn("Drama", opened.get("genres") or [])
+        detail = json.loads(
+            await youth.execute(
+                "get_title_detail",
+                {"media_type": "movie", "rating_key": "film-over"},
+            )
+        )
+        self.assertNotIn("error", detail)
+        self.assertEqual(detail.get("title"), "Night Harbor")
+
+        from projectionist.agent.tools import ToolRegistry as Registry
+
+        other = Registry(
+            self.db,
+            self.settings,
+            "default",
+            user_id="youth-2",
+            is_youth=True,
+        )
+        closed = json.loads(await other.execute("query_library", {"query": "Night"}))
+        stub = next(item for item in closed["items"] if item.get("title") == "Night Harbor")
+        self.assertTrue(stub.get("locked"))
+        self.assertNotIn("Drama", stub.get("genres") or [])
+
+
 if __name__ == "__main__":
     unittest.main()
