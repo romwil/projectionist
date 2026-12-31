@@ -82,8 +82,8 @@ export default function WeeklyRailPanel() {
         }}
       />
       <InlineAlert
-        type={status?.type || null}
-        message={status?.message || null}
+        type={status?.type}
+        message={status?.message}
         testId="weekly-rail-status"
         onDismiss={() => setStatus(null)}
       />
