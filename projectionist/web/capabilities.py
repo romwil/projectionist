@@ -40,6 +40,9 @@ def client_capabilities(settings: Any = None) -> dict[str, int]:
         "timeline_dialogue": 1,  # TML-002 dialogue from the subtitle cache
         "tracks": 0,  # TRK-003
         "native_sign_in": 1,  # NAT-002 device credential on every web sign-in path
+        # Step 2 after Plex or SSO (401 code_required, POST /api/auth/owner-code/step) and
+        # owner_code on device approvals. auth.owner_code_mode decides whether it is asked.
+        "owner_code": 1,
         "push": 0,  # Apple push waits on the relay (APL-074). Web Push is a browser channel.
         "approvals": 1,  # one approvals object; session joins use it
         "cached_art": 1 if CACHED_ART_ENABLED else 0,

@@ -535,6 +535,9 @@ class AuthSettings:
     local_login_enabled: bool = False
     # When true, every local password also needs a sign-in code. Owners always do.
     require_totp: bool = False
+    # When an owner's code is asked for after Plex or SSO and to approve a device:
+    # off, ask (once they have one) or require. See web/owner_code.py.
+    owner_code_mode: str = "off"
     oidc_issuer_url: str = ""
     oidc_client_id: str = ""
     oidc_client_secret: str = ""

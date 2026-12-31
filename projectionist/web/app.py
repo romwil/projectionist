@@ -314,6 +314,15 @@ async def lifespan(_app: FastAPI):
     logger.info("Startup: job manager ready")
 
     try:
+        from projectionist.web.owner_code import seal_stored
+
+        sealed = seal_stored(manager.db)
+        if sealed:
+            logger.info("Startup: %s sign-in code secrets encrypted", sealed)
+    except Exception:  # noqa: BLE001
+        logger.exception("Startup: could not encrypt sign-in code secrets (continuing)")
+
+    try:
         import threading
 
         from projectionist.library.title_member_context import warm_playability_badge_index

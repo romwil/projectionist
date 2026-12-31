@@ -433,7 +433,7 @@ STORES: Tuple[PersonalStore, ...] = (
         subject_cols=("user_id",),
         erase="activity",
         secret_cols=("code_hash", "credential_hash", "credential_secret"),
-        covers_cols=("device_id", "label", "purpose", "consumed_at"),
+        covers_cols=("device_id", "label", "purpose", "consumed_at", "asked_from"),
     ),
     PersonalStore(
         table="paired_devices",
@@ -602,6 +602,8 @@ STORES: Tuple[PersonalStore, ...] = (
             "totp_secret",
             "totp_pending_secret",
             "totp_recovery_hashes",
+            "totp_setup",
+            "totp_last_step",
         ),
         covers_cols=(
             "display_name",
