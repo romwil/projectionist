@@ -393,7 +393,7 @@ export default function YearInReviewPage() {
 
           <div className="yir-letter">
             <p className="yir-quote" data-testid="yir-curator-quote">
-              “{ov.curator_quote}”
+              <span className="yir-quote-text">“{ov.curator_quote}”</span>
               {ov.curator_name ? (
                 <span className="yir-quote-attr">— {ov.curator_name}</span>
               ) : null}
@@ -582,7 +582,9 @@ export default function YearInReviewPage() {
           </div>
 
           <div className="yir-note-panel">
-            <p className="yir-quote">{ln.note}</p>
+            <p className="yir-quote">
+              <span className="yir-quote-text">{ln.note}</span>
+            </p>
             <Link to="/live" className="yir-top-btn">
               <span className="material-symbols-outlined" aria-hidden="true">
                 live_tv
@@ -629,7 +631,9 @@ export default function YearInReviewPage() {
           </div>
 
           <div className="yir-note-panel">
-            <p className="yir-quote">{hh.note}</p>
+            <p className="yir-quote">
+              <span className="yir-quote-text">{hh.note}</span>
+            </p>
             <span className="yir-privacy-badge" data-testid="yir-privacy-badge">
               <span className="material-symbols-outlined" aria-hidden="true">
                 lock
@@ -728,8 +732,10 @@ export default function YearInReviewPage() {
         ) : (
           <div className="yir-note-panel">
             <p className="yir-quote">
-              You’ve made a serious dent in the shelf — head to Explore whenever you want a fresh
-              pick.
+              <span className="yir-quote-text">
+                You’ve made a serious dent in the shelf — head to Explore whenever you want a fresh
+                pick.
+              </span>
             </p>
             <Link to="/explore" className="yir-top-btn yir-top-btn--primary">
               <span>Browse Explore</span>

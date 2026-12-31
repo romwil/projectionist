@@ -90,6 +90,15 @@ export async function exportYearInReviewCardPng(
     '"Big Shoulders Display", "Arial Narrow", sans-serif';
   const fontBody =
     readToken(rootStyle, "--pj-font-ui", "--font-body") || '"Instrument Sans", system-ui, sans-serif';
+  const fontVoice = readToken(rootStyle, "--pj-font-voice") || "Georgia, serif";
+  const voiceFace = fontVoice.split(",")[0]?.trim() || "Georgia";
+  if (document.fonts?.load) {
+    try {
+      await document.fonts.load(`italic 22px ${voiceFace}`);
+    } catch {
+      // Draw with Georgia if the voice face is missing.
+    }
+  }
 
   // Background + subtle warm projector wash
   ctx.fillStyle = bg;
@@ -172,7 +181,7 @@ export async function exportYearInReviewCardPng(
   // Quote / editorial line
   if (data.quote) {
     ctx.fillStyle = text;
-    ctx.font = `500 22px ${fontDisplay}`;
+    ctx.font = `italic 22px ${fontVoice}`;
     const qLines = wrapLines(
       ctx,
       data.attribution ? `“${data.quote}”` : data.quote,

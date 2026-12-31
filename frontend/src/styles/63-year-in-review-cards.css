@@ -55,7 +55,7 @@
 }
 
 .yir-rec-reason--quote {
-  font-family: var(--font-display);
+  font-family: var(--pj-font-voice);
   font-style: italic;
   font-size: 14.5px;
   line-height: 1.45;

@@ -163,7 +163,7 @@
 
 .yir-big em {
   color: var(--accent-ink);
-  font-style: italic;
+  font-style: normal;
 }
 
 .yir-subtitle {
@@ -218,17 +218,22 @@
 }
 
 .yir-quote {
-  font-family: var(--font-display);
+  font-family: var(--pj-font-voice);
+  font-style: italic;
+  font-weight: 400;
   font-size: clamp(18px, 1.6vw, 21px);
   line-height: 1.5;
   margin: 0;
+  padding-left: 12px;
+  border-left: 3px solid var(--pj-accent);
   color: var(--text);
 }
 
 .yir-quote-attr {
   color: var(--muted);
   font-size: var(--text-base);
-  font-family: var(--font-body);
+  font-family: var(--pj-font-ui, var(--font-body));
+  font-style: normal;
   white-space: nowrap;
   margin-left: var(--space-2);
 }
@@ -717,6 +722,18 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     width: 100%;
+  }
+
+  .yir-quote-text {
+    display: -webkit-box;
+    -webkit-line-clamp: 5;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .yir-quote-attr {
+    display: inline-block;
+    white-space: normal;
   }
 
   .yir-state-card {

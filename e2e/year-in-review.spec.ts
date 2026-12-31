@@ -281,6 +281,12 @@ test.describe("Year in Review (/year-in-review)", () => {
 
     await expect(page.getByTestId("yir-curator-quote")).toContainText("Forty-one nights");
     await expect(page.getByTestId("yir-curator-quote")).toContainText("The Professor");
+    const quoteFace = await page.getByTestId("yir-curator-quote").evaluate((el) => {
+      const style = getComputedStyle(el);
+      return { family: style.fontFamily, italic: style.fontStyle };
+    });
+    expect(quoteFace.family).toMatch(/IBM Plex Serif/i);
+    expect(quoteFace.italic).toBe("italic");
     await expect(page.getByTestId("yir-overview-posters").locator("a")).toHaveCount(3);
     await expect(page.getByTestId("yir-prev")).toBeDisabled();
     await assertNoHorizontalOverflow(page);
@@ -381,10 +387,41 @@ test.describe("Year in Review (/year-in-review)", () => {
     await expect(page.getByTestId("yir-card-overview")).toBeVisible();
     await assertNoHorizontalOverflow(page);
 
+    const shareBox = await page.getByTestId("yir-save-card").boundingBox();
+    const nextBox = await page.getByTestId("yir-next").boundingBox();
+    expect(shareBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+    expect(nextBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+
+    const quoteText = page.getByTestId("yir-curator-quote").locator(".yir-quote-text");
+    const quoteLines = await quoteText.evaluate((el) => {
+      const style = getComputedStyle(el);
+      const lineHeight = Number.parseFloat(style.lineHeight);
+      return lineHeight > 0 ? el.getBoundingClientRect().height / lineHeight : 0;
+    });
+    expect(quoteLines).toBeLessThanOrEqual(5.2);
+    await expect(page.getByTestId("yir-curator-quote")).toContainText("The Professor");
+
     for (let idx = 2; idx <= 6; idx++) {
       await page.getByTestId(`yir-dash-${idx}`).click();
       await assertNoHorizontalOverflow(page);
     }
+  });
+
+  test("reduced motion still swaps cards with a plain change", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await setupSignedInSession(page, { theme: "lights_down" });
+    await page.route("**/api/year-in-review/2026", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(buildMockYearInReviewPayload(2026)),
+      });
+    });
+    await page.goto("/year-in-review/2026");
+    await expect(page.getByTestId("yir-card-overview")).toBeVisible();
+    await page.getByTestId("yir-next").click();
+    await expect(page.getByTestId("yir-card-top-titles")).toBeVisible();
+    await expect(page.getByTestId("yir-card-overview")).toHaveCount(0);
   });
 
   test("shows graceful pre-December-1 notice and empty-year state", async ({ page }) => {
