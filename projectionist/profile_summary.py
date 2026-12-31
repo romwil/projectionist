@@ -14,7 +14,11 @@ from projectionist.config_store import Settings, validate_llm_settings
 from projectionist.watch_tracker.rollups import build_year_rollup
 from projectionist.year_in_review.cards import _combined_genre_counts
 from projectionist.youth.chat_route import CHAT_ROUTE_NONE, resolve_youth_chat_route
-from projectionist.youth.rating_gate import content_rating_allowed, youth_ceiling_for
+from projectionist.youth.rating_gate import (
+    content_rating_allowed,
+    resolve_youth_max_rating,
+    youth_ceiling_for,
+)
 
 RECENT_DAYS = 7
 RECENT_LIMIT = 20
@@ -197,6 +201,21 @@ def curator_note_for_profile(
     return cached_curator_note(db, user_id=user_id)
 
 
+def member_since(db: Any, *, user_id: str) -> Optional[float]:
+    with db.connect() as conn:
+        row = conn.execute(
+            "SELECT created_at FROM users WHERE id = ?",
+            (str(user_id),),
+        ).fetchone()
+    if row is None or row["created_at"] is None:
+        return None
+    try:
+        stamp = float(row["created_at"])
+    except (TypeError, ValueError):
+        return None
+    return stamp if stamp > 0 else None
+
+
 def build_profile_summary(
     db: Any,
     settings: Settings,
@@ -216,7 +235,7 @@ def build_profile_summary(
     hours = round(int(rollup.catalog_minutes or 0) / 60.0, 1)
     films = int(rollup.unique_movies or rollup.movie_completions or 0)
     episodes = int(rollup.unique_episodes or rollup.episode_completions or 0)
-    return {
+    payload: Dict[str, Any] = {
         "year": year,
         "films": films,
         "episodes": episodes,
@@ -232,7 +251,10 @@ def build_profile_summary(
         "curator_note": curator_note_for_profile(
             db, settings, user_id=user_id, is_youth=is_youth
         ),
+        "member_since": member_since(db, user_id=user_id),
+        "youth_limit": resolve_youth_max_rating(settings) if is_youth else None,
     }
+    return payload
 
 
 def note_is_fresh(generated_at: Any, *, now: Optional[float] = None) -> bool:

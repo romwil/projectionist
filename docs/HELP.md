@@ -51,7 +51,7 @@ Keyboard cheat sheet: press `?` (outside a text field). Ctrl or Command K opens 
 
 **Where your badges live.** **[Settings → Profile](/settings/profile#badges)**, in the badges and achievements section. They are not in the top bar.
 
-**How to sign out.** Open the menu under your name in the top bar and choose **Sign out**, or use **Sign out** at the bottom of **Settings → Profile**. To sign out a lost phone or a shared TV, use **Settings → Profile → Sessions → Sign out everywhere else** — this device stays signed in.
+**How to sign out.** Open the menu under your name in the top bar and choose **Sign out**, or use **Sign out** at the bottom of **Settings → Profile**. To sign out a lost phone or a shared TV, use **Settings → Sign-in & devices → Sign out everywhere else** — this device stays signed in.
 
 **When no chat provider is connected.** Chat needs a language model, and only the owner can connect one. Explore stays home either way. Search, Explore, Library, Inbox, and Play keep working; Chat shows a note that says why and can't reply. If you changed **Settings → Profile → Default page** to **Chat**, you still land on Chat — it just can't answer yet.
 
@@ -368,13 +368,13 @@ If you don't have a link yet, use **Need an invite?** on `/login`. The owner see
 
 > **You try to open a title while signed out → sign in → you land back on that title**, not on the default page.
 
-**Changing your password.** If you signed in with a username and password (not Plex or SSO), **Settings → Profile → Password** lets you set a new one. Changing it signs out every other device that is signed in as you — a shared tablet or a phone you lost stays logged out.
+**Changing your password.** If you signed in with a username and password (not Plex or SSO), **Settings → Sign-in & devices → Password** lets you set a new one. Changing it signs out every other device that is signed in as you — a shared tablet or a phone you lost stays logged out.
 
-**Sign out everywhere.** **Settings → Profile → Sessions → Sign out everywhere else** ends every other signed-in session for your account without changing your password. This device stays signed in.
+**Sign out everywhere.** **Settings → Sign-in & devices → Sign out everywhere else** ends every other signed-in session for your account without changing your password. This device stays signed in.
 
 **Signed out by itself.** A browser that hasn't opened Projectionist for a while signs out: 7 days for owners, 30 for everyone else. Using it starts the time again. Paired TVs and phones are not affected.
 
-**Owner code.** If you run the household, you can add a code from an authenticator app, so a stolen Plex password isn't enough to get in. Set it up under **Settings → Devices → Owner code**, and keep the recovery codes somewhere safe. Then choose when it's asked for under **Admin → People → Sign-in**:
+**Owner code.** If you run the household, you can add a code from an authenticator app, so a stolen Plex password isn't enough to get in. Set it up under **Settings → Sign-in & devices → Owner code**, and keep the recovery codes somewhere safe. Then choose when it's asked for under **Admin → People → Sign-in**:
 
 - **Off** (the way it starts): Plex and SSO sign you in on their own.
 - **Owners who have one**: they type it after Plex or SSO, and to let another browser or TV sign in as them.

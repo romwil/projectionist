@@ -6,7 +6,7 @@ import Button from "../Button";
 import SettingsPanel from "../settings/SettingsPanel";
 import OwnerCodeSetup from "./OwnerCodeSetup";
 
-/** The owner's own code, on Settings → Devices. `?owner-code=1` opens the sheet. */
+/** The owner's own code, on Sign-in & devices. `?owner-code=1` opens the sheet. */
 export default function OwnerCodePanel() {
   const [status, setStatus] = useState<OwnerCodeStatus | null>(null);
   const [params, setParams] = useSearchParams();

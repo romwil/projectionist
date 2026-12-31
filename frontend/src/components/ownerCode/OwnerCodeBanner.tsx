@@ -16,7 +16,7 @@ export default function OwnerCodeBanner({ isOwner }: { isOwner: boolean }) {
         get in.
       </p>
       <Link
-        to="/settings/apple-tv?owner-code=1"
+        to="/settings/devices?owner-code=1"
         className="setup-reminder-cta"
         data-testid="owner-code-banner-link"
       >

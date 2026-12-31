@@ -94,7 +94,7 @@ export default function OwnerCodeModeField() {
         Also asked when an owner lets another browser or TV sign in. With <b>Every owner</b>, an
         owner without a code can only sign in from home.{" "}
         {needsOwn ? "Set up your own code first: " : "Your own code is under "}
-        <Link to="/settings/apple-tv">Settings → Devices</Link>.
+        <Link to="/settings/devices">Sign-in & devices</Link>.
       </p>
       <ActionError message={error} testId="owner-code-mode-problem" />
       {changed ? (

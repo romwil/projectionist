@@ -97,11 +97,11 @@ describe("plex PIN poll", () => {
     assert.equal(queued.length, 1);
   });
 
-  it("is what login, join, and profile use", () => {
+  it("is what login, join, and sign-in devices use", () => {
     for (const rel of [
       "../pages/LoginPage.tsx",
       "../pages/JoinPage.tsx",
-      "../pages/settings/ProfilePage.tsx",
+      "../pages/settings/YouDevicesPage.tsx",
     ]) {
       const source = readFileSync(join(here, rel), "utf8");
       assert.match(source, /startPlexPinPoll/);

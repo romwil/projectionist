@@ -43,7 +43,7 @@ test.describe("Settings → Profile", () => {
   test("Look and Name save on their own with a toast", async ({ page }) => {
     const patches = await signIn(page);
     await page.goto("/settings/profile");
-    await expect(page.getByTestId("settings-profile-header")).toContainText("Your name, look and sign-in.");
+    await expect(page.getByTestId("settings-profile-header")).toContainText("Your picture, your year, and the curator who knows you.");
     await expect(page.getByTestId("settings-profile-curator")).toContainText("Placeholder");
     await expect(page.getByRole("button", { name: /save profile/i })).toHaveCount(0);
 
