@@ -2,8 +2,21 @@
 
 ## [Unreleased]
 
+## [1.60.1] — 2026-12-31
+
+Explore gets its pictures back, late sound stays in step, and a film can be played straight from the curator's answer.
+
+### Highlights
+
+- **Tonight's programme shows its wide pictures again.**
+- **Pick for me is one slim line** under it.
+- **Films whose sound starts after the picture stay in step.**
+- **Press Play on a title in the curator's answer**, in old conversations too.
+
 ### Fixed
 
+- **Tonight's programme shows its wide pictures again.** Picks from For you came without one, so Explore blurred the poster instead.
+- **Pick for me is one slim line** under the programme. On touch screens its buttons keep their full height.
 - **Films whose sound starts after the picture stay in step.** The wait before the first sound was lost, so the whole film played with its sound early, or the browser refused it and it moved to Plex. The wait is now filled with silence. The picture is still copied.
 - **The clock is right after a skip when Plex plays the film.** Plex can begin up to about 20 seconds before the place asked for, and the clock, downloaded subtitles and the saved place ran ahead by that much. The player now knows where the stream begins and goes to the place you chose.
 - **A thumbs-down is about the answer.** It no longer teaches the household to dislike the genres the answer talked about.
