@@ -103,3 +103,79 @@ export function sessionLiveUrl(sessionId: string, pageUrl = "http://127.0.0.1/")
   const protocol = page.protocol === "https:" ? "wss:" : "ws:";
   return `${protocol}//${page.host}/api/sessions/${encodeURIComponent(sessionId)}/live`;
 }
+
+/** A join link a guest can scan. The code stays off the session object. */
+export function joinShareUrl(origin: string, roomId: string, code: string) {
+  const base = String(origin || "").replace(/\/$/, "");
+  const room = String(roomId || "").trim();
+  const ticket = String(code || "").trim();
+  if (!base || !room || !ticket) return "";
+  return `${base}/settings/rooms?room=${encodeURIComponent(room)}&code=${encodeURIComponent(ticket)}`;
+}
+
+export function personInitial(name: string) {
+  const text = String(name || "").trim();
+  return text ? text.charAt(0).toUpperCase() : "";
+}
+
+/** The Youth hold, in the existing room wording. A ceiling is a rating, not a person. */
+export function heldSentence(held: boolean, ceiling = "") {
+  if (!held) return "";
+  const limit = String(ceiling || "").trim();
+  if (limit) return `Paused: this title is above the room's ${limit} limit.`;
+  return "This room is paused for the rating limit.";
+}
+
+export type CaptionCue = {
+  start_ms: number;
+  end_ms: number;
+  text: string;
+};
+
+export function captionCues(payload: unknown): CaptionCue[] {
+  const rows = Array.isArray((payload as { cues?: unknown } | null)?.cues)
+    ? (payload as { cues: unknown[] }).cues
+    : [];
+  const cues: CaptionCue[] = [];
+  for (const row of rows) {
+    if (!row || typeof row !== "object") continue;
+    const item = row as Record<string, unknown>;
+    const start = Number(item.start_ms);
+    const end = Number(item.end_ms);
+    const text = String(item.text || "").trim();
+    if (!text || !Number.isFinite(start) || !Number.isFinite(end) || end < start) continue;
+    cues.push({ start_ms: Math.max(0, Math.floor(start)), end_ms: Math.floor(end), text });
+  }
+  return cues;
+}
+
+export function cueAtPlayhead(cues: CaptionCue[], positionMs: number) {
+  const at = Math.max(0, Math.floor(Number(positionMs) || 0));
+  for (const cue of cues) {
+    if (at >= cue.start_ms && at < cue.end_ms) return cue.text;
+  }
+  return "";
+}
+
+export function curatorNoteFrom(payload: unknown) {
+  if (!payload || typeof payload !== "object") return "";
+  const bag = payload as Record<string, unknown>;
+  return String(bag.curator_note || bag.note || "").trim();
+}
+
+export type HerePerson = { id: string; name: string };
+
+/** Initials for people already in the room. Unknown ids stay off the list. */
+export function peopleHere(ids: string[], names: Record<string, string>): HerePerson[] {
+  const seen = new Set<string>();
+  const people: HerePerson[] = [];
+  for (const raw of ids) {
+    const id = String(raw || "").trim();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const name = String(names[id] || "").trim();
+    if (!name) continue;
+    people.push({ id, name });
+  }
+  return people;
+}

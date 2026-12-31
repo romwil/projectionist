@@ -113,6 +113,16 @@ def _raise(error: SharedSessionError) -> None:
     raise HTTPException(status_code=error.status_code, detail=error.detail) from error
 
 
+
+def _session_body(session) -> dict:
+    """Participant view, plus the library title. The join code stays off this object."""
+    body = session.public()
+    title, _rating = _title_facts(session.rating_key)
+    if title:
+        body["title"] = title
+    return body
+
+
 def _remote_state(engine_state: str) -> str:
     """The remote's clock uses playing, paused, or buffering. Ready means the picture is up."""
     if engine_state == "ready":
@@ -179,13 +189,13 @@ def open_session(payload: OpenSessionPayload, user=Depends(get_current_user_dep)
         )
     except SharedSessionError as error:
         _raise(error)
-    return session.public()
+    return _session_body(session)
 
 
 @router.get("/api/sessions/{session_id}")
 def read_session(session_id: str, user=Depends(get_current_user_dep)) -> dict:
     session, _user_id, _screen_user = _visible(session_id, user)
-    return session.public()
+    return _session_body(session)
 
 
 @router.patch("/api/sessions/{session_id}")
@@ -212,7 +222,7 @@ def patch_session(
                 allow_level=True,
                 allow_remote=True,
             )
-            return change_title(session, payload.rating_key, rating).public()
+            return _session_body(change_title(session, payload.rating_key, rating))
         if (payload.position_ms is not None or payload.state is not None) and user_id not in {
             session.owner_id,
             screen_signed_in_user(_db(), session.screen_id),
@@ -232,7 +242,7 @@ def patch_session(
         )
     except SharedSessionError as error:
         _raise(error)
-    return updated.public()
+    return _session_body(updated)
 
 
 @router.delete("/api/sessions/{session_id}")
@@ -292,13 +302,18 @@ def join_room(room_id: str, payload: JoinPayload, user=Depends(get_current_user_
             _raise(error)
         return {"status": "pending", "request_id": approval_id}
     try:
-        return request_join(
+        joined = request_join(
             session,
             user_id=user_id,
             display_name=_display_name(user),
             code=payload.code,
             screen_user_id=screen_user,
         )
+        if joined.get("status") == "joined":
+            body = _session_body(session)
+            body["status"] = "joined"
+            return body
+        return joined
     except SharedSessionError as error:
         _raise(error)
 
