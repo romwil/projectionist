@@ -160,7 +160,9 @@ def _maybe_emit_explore_miss(payload: Any) -> None:
         pass
 
 
-def _sanitize_library_payload(payload: Any, user, *, attach_watch: bool = True) -> Any:
+def _sanitize_library_payload(
+    payload: Any, user, *, attach_watch: bool = True, locked_discovery: bool = False
+) -> Any:
     settings = _settings()
     if attach_watch:
         from projectionist.watch_tracker.store import attach_user_watch_summaries
@@ -173,28 +175,40 @@ def _sanitize_library_payload(payload: Any, user, *, attach_watch: bool = True) 
     else:
         tracker_adopted = payload
     from projectionist.library.cached_art import serialize_library_art
+    from projectionist.youth.apply import filter_payload_for_youth
 
-    sanitized = sanitize_library_payload(
+    # Filter first so locked stubs and grants keep the ask/play key through sanitize.
+    filtered = filter_payload_for_youth(
         serialize_library_art(tracker_adopted, settings),
+        user=user,
+        settings=settings,
+        db=_db(),
+        locked_discovery=locked_discovery,
+    )
+    sanitized = sanitize_library_payload(
+        filtered,
         settings=settings,
         user=user,
     )
-    from projectionist.youth.apply import filter_payload_for_youth
-
-    filtered = filter_payload_for_youth(sanitized, user=user, settings=settings)
-    _maybe_emit_explore_miss(filtered)
-    return filtered
+    _maybe_emit_explore_miss(sanitized)
+    return sanitized
 
 
-def _sanitize_cached_art(payload: Any, user, *, attach_watch: bool = True) -> Any:
+def _sanitize_cached_art(
+    payload: Any, user, *, attach_watch: bool = True, locked_discovery: bool = False
+) -> Any:
     """Library responses share one art serializer inside the audience filter."""
-    return _sanitize_library_payload(payload, user, attach_watch=attach_watch)
+    return _sanitize_library_payload(
+        payload, user, attach_watch=attach_watch, locked_discovery=locked_discovery
+    )
 
 
-def _apply_youth_filters(filters, user):
+def _apply_youth_filters(filters, user, *, locked_discovery: bool = False):
     from projectionist.youth.apply import apply_youth_gate_to_filters
 
-    return apply_youth_gate_to_filters(filters, user=user, settings=_settings())
+    return apply_youth_gate_to_filters(
+        filters, user=user, settings=_settings(), locked_discovery=locked_discovery
+    )
 
 class LibraryItemWatchedPayload(BaseModel):
     rating_key: str = Field(min_length=1, max_length=64)
@@ -958,7 +972,9 @@ def _require_playable(rating_key: str, user: Any) -> None:
     from projectionist.library.playback import PlaybackError, assert_youth_allowed, resolve_playable_item
 
     try:
-        assert_youth_allowed(user, _settings(), resolve_playable_item(_db(), rating_key))
+        assert_youth_allowed(
+            user, _settings(), resolve_playable_item(_db(), rating_key), db=_db()
+        )
     except PlaybackError as error:
         raise HTTPException(status_code=error.status_code, detail=str(error)) from error
 
@@ -1774,10 +1790,15 @@ def library_quick_pick_endpoint(
 
     # Youth: fail-closed content-rating gate (same SQL shape as library query).
     if bool(getattr(user, "is_youth", False)):
-        from projectionist.youth.rating_gate import resolve_youth_max_rating, youth_content_rating_sql
+        from projectionist.youth.grants import youth_rating_sql
+        from projectionist.youth.rating_gate import resolve_youth_max_rating
 
         max_rating = resolve_youth_max_rating(settings)
-        sql_frag, rating_params = youth_content_rating_sql(max_rating)
+        sql_frag, rating_params = youth_rating_sql(
+            db,
+            max_rating=max_rating,
+            member_id=str(getattr(user, "id", "") or ""),
+        )
         where_clauses.append(sql_frag)
         params.extend(rating_params)
 
@@ -1900,6 +1921,7 @@ async def library_query_endpoint(
     sort_dir: Optional[Literal["asc", "desc"]] = None,
     offset: int = 0,
     limit: int = 25,
+    search: bool = False,
     user=Depends(get_current_user_dep),
 ) -> Dict[str, Any]:
     filters = filters_from_mapping(
@@ -1950,12 +1972,18 @@ async def library_query_endpoint(
 
     # Main and theater servers share one event loop: sync SQLite and settings
     # reads here would stall every other request.
-    filters = await run_db(_apply_youth_filters, filters, user)
+    filters = await run_db(_apply_youth_filters, filters, user, locked_discovery=bool(search))
     if filters.semantic_query:
         result = await query_library_async(_db(), filters, await run_db(_settings))
     else:
         result = await run_db(query_library, _db(), filters)
-    return await run_db(_sanitize_cached_art, result, user)
+    return await run_db(
+        lambda payload, viewer: _sanitize_cached_art(
+            payload, viewer, locked_discovery=bool(search)
+        ),
+        result,
+        user,
+    )
 
 
 @router.get("/api/search/external")
@@ -2143,20 +2171,28 @@ def library_tv_episodes_endpoint(
     limit: int = 25,
     user=Depends(get_current_user_dep),
 ) -> Dict[str, Any]:
-    return _sanitize_library_payload(
-        query_episodes(
-            _db(),
-            show=show,
-            show_id=show_id,
-            tmdb_id=tmdb_id,
-            tvdb_id=tvdb_id,
-            season=season,
-            unwatched_only=unwatched_only,
-            offset=offset,
-            limit=limit,
-        ),
-        user,
+    payload = query_episodes(
+        _db(),
+        show=show,
+        show_id=show_id,
+        tmdb_id=tmdb_id,
+        tvdb_id=tvdb_id,
+        season=season,
+        unwatched_only=unwatched_only,
+        offset=offset,
+        limit=limit,
     )
+    from projectionist.library.episodes import _resolve_show
+    from projectionist.library.playback import hidden_from_youth
+
+    show_row = _resolve_show(
+        _db(), show=show, show_id=show_id, tmdb_id=tmdb_id, tvdb_id=tvdb_id
+    )
+    if show_row is not None:
+        show_key = str(show_row["rating_key"] or "").strip()
+        if show_key and hidden_from_youth(user, _settings(), _db(), show_key):
+            raise HTTPException(status_code=404, detail="Show not found")
+    return _sanitize_library_payload(payload, user)
 
 
 @router.get("/api/library/tv/episode/{rating_key}")
@@ -2168,6 +2204,12 @@ def library_tv_episode_detail_endpoint(
     payload = get_episode_detail(db, rating_key)
     if payload.get("error"):
         raise HTTPException(status_code=404, detail=str(payload["error"]))
+    from projectionist.library.playback import hidden_from_youth
+
+    # Same fail-closed rule as a title page: an episode of a show above the
+    # Youth limit does not exist unless this member has a live grant.
+    if hidden_from_youth(user, _settings(), db, rating_key):
+        raise HTTPException(status_code=404, detail="Episode not found")
     from projectionist.library.episode_context import attach_episode_context
 
     attach_episode_context(db, _settings(), _scoped_user_id(user) or user.id, payload)
@@ -2199,6 +2241,11 @@ def library_tv_seasons_endpoint(
     )
     if payload.get("error"):
         raise HTTPException(status_code=404, detail=str(payload["error"]))
+    from projectionist.library.playback import hidden_from_youth
+
+    show_key = str(payload.get("rating_key") or "").strip()
+    if show_key and hidden_from_youth(user, _settings(), _db(), show_key):
+        raise HTTPException(status_code=404, detail="Show not found")
     return _sanitize_library_payload(payload, user)
 
 

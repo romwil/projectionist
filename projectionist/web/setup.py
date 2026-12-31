@@ -1143,6 +1143,10 @@ def merge_youth_settings_payload(
     youth_in["chat_route"] = normalize_chat_route(youth_in.get("chat_route"))
     youth_in["local_base_url"] = str(youth_in.get("local_base_url") or "").strip()
     youth_in["local_model"] = str(youth_in.get("local_model") or "").strip()
+    above = str(youth_in.get("above_limit") or "hidden").strip().lower()
+    youth_in["above_limit"] = above if above in {"hidden", "locked"} else "hidden"
+    hours = str(youth_in.get("exception_hours") or "24").strip().lower()
+    youth_in["exception_hours"] = hours if hours in {"24", "48", "until_watched"} else "24"
     merged["youth"] = youth_in
 
 

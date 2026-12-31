@@ -25,7 +25,7 @@ from projectionist.agent.tools._helpers import (
 class ReviewsToolsMixin:
     async def _tool_analyze_watch_patterns(self, args: Mapping[str, Any]) -> str:
         filters = filters_from_mapping(args)
-        where_sql, params = _build_where_for_patterns(filters)
+        where_sql, params = _build_where_for_patterns(filters, getattr(self, "db", None))
         genre_counts: Dict[str, int] = {}
         movie_completed_watches = 0
         episode_completed_plays = 0

@@ -815,6 +815,21 @@ class YouthSettings:
     chat_route: str = "none"
     local_base_url: str = ""
     local_model: str = ""
+    # Titles above the cap: "hidden" (today) or "locked" (Search and curator
+    # suggestions may show a stub the member can ask about). Anything else
+    # falls back to hidden.
+    above_limit: str = "hidden"
+    # How long an owner yes lasts: "24", "48", or "until_watched".
+    exception_hours: str = "24"
+
+    def __post_init__(self) -> None:
+        above = str(self.above_limit or "").strip().lower()
+        self.above_limit = above if above in {"hidden", "locked"} else "hidden"
+        hours = str(self.exception_hours or "").strip().lower()
+        if hours in {"24", "48", "until_watched"}:
+            self.exception_hours = hours
+        else:
+            self.exception_hours = "24"
 
 
 @dataclass

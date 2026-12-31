@@ -508,6 +508,8 @@ def _finalize_chat_blocks(blocks: List[Dict[str, Any]], registry: ToolRegistry) 
             blocks,
             settings=registry.settings,
             blocked_titles=getattr(registry, "youth_blocked_titles", ()) or (),
+            user={"is_youth": True, "id": getattr(registry, "user_id", "") or ""},
+            db=getattr(registry, "db", None),
         )
     return _sanitize_chat_blocks(blocks, registry)
 

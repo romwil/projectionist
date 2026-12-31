@@ -351,6 +351,8 @@ The curator keeps two kinds of memory:
 
 If your account has **Youth mode** on, Projectionist uses a distinct big-poster layout. On a wide screen the top bar keeps **Browse**, **Live** (when stations are on the air), **Library**, and **Search**. **Ask**, the Inbox bell, and your name sit beside them. On a phone, the bottom bar has the same tabs plus **Ask**. Leaf pages still have a drawer: **Navigate**, then **More**, with **My list** under **More**. Explore and Ask only show titles with a content rating at or below the owner's max — **unrated titles stay hidden**. Try **Pick for me** on Explore for a quick surprise from safe shelves. Runtime and mood chips narrow that one pick; a mood does not change taste.
 
+If the owner sets titles above your limit to **Locked, can ask**, Search and the curator's suggestions can show that title as a dimmed stub with its rating and **Ask** the owner. You cannot play it, open its page, or see a trailer until they say yes. **Hidden** (the default) keeps today's rule: a title above your limit never appears.
+
 **Chat in Youth mode.** Youth chats never use the household's AI model. Unless the owner connects a model that runs at home, chat with the curator is off and tells you so; nothing you type is sent to an AI model. When a home model is connected, the curator stays friendly and age-aware. If the owner turns Youth mode on for your account, you get an inbox notice.
 
 ### Joining the household
@@ -923,6 +925,8 @@ curl -s -X POST http://localhost:8788/api/auth/me/apprise/test \
 ### Youth gate & access requests
 
 Under **Admin → People → Youth**, set **Maximum content rating** (default `PG-13`). Youth-mode members never see empty/`content_rating` titles or anything above that max — browse, feeds, title detail, and chat cards all fail closed. Household accounts are **owner** or **member** (legacy guest rows map to member). Flag an account as Youth from **Admin → People → Members**.
+
+**Above a Youth member's limit** stays **Hidden** unless you choose **Locked, can ask**. Locked shows a stub on Search and curator suggestions only: title, year, rating, dimmed art, and Ask. Title pages, play, trailers, and files stay closed. A Youth member asks; you get a Needs you row and answer **Allow once**, **Not this one**, or **Ask me later**. Allow once opens that title for that member for **24 hours**, **48 hours**, or **until watched**. Live exceptions are listed on the same page and can be taken back. Unrated library titles still stay hidden.
 
 Turning **Set Youth mode** on for an existing account opens a confirm dialog. On confirm, that member gets an inbox notice and the change lands in **Admin → System → Health → Security log** (who, when, which account). Turning it off needs no confirm. The same rule holds over HTTP: `PATCH /api/users/{id}` with `{"is_youth": true}` returns **409** unless the body also carries `"confirm_youth": true`, and nothing changes.
 

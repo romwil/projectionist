@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
+  answerYouthAsk,
   getLiveWeatherAdmin,
   getSettings,
   getUserMemory,
   listUsers,
+  listYouthAsks,
+  listYouthGrants,
   patchAntennaSettings,
+  revokeYouthGrant,
   saveLiveWeatherAdmin,
   saveSettings,
 } from "../api/client";
@@ -52,6 +56,9 @@ export default function YouthReviewPage() {
   const [savingWeather, setSavingWeather] = useState(false);
   const [youthUnrated, setYouthUnrated] = useState("allow");
   const [savingUnrated, setSavingUnrated] = useState(false);
+  const [asks, setAsks] = useState<Record<string, unknown>[]>([]);
+  const [grants, setGrants] = useState<Record<string, unknown>[]>([]);
+  const [answeringId, setAnsweringId] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -59,8 +66,10 @@ export default function YouthReviewPage() {
       listUsers(),
       getSettings().catch(() => null),
       getLiveWeatherAdmin().catch(() => null),
+      listYouthAsks().catch(() => ({ asks: [] })),
+      listYouthGrants().catch(() => ({ grants: [] })),
     ])
-      .then(([userData, settingsData, weatherData]) => {
+      .then(([userData, settingsData, weatherData, asksData, grantsData]) => {
         if (cancelled) return;
         const all = (userData?.items || userData || []) as YouthUser[];
         setUsers(all.filter((u) => u.is_youth));
@@ -74,6 +83,18 @@ export default function YouthReviewPage() {
         if (weatherData && typeof weatherData === "object") {
           setWeatherAdmin(weatherData as Record<string, any>);
         }
+        setAsks(
+          ((asksData as { asks?: Record<string, unknown>[] })?.asks || []) as Record<
+            string,
+            unknown
+          >[],
+        );
+        setGrants(
+          ((grantsData as { grants?: Record<string, unknown>[] })?.grants || []) as Record<
+            string,
+            unknown
+          >[],
+        );
         setError("");
       })
       .catch(
@@ -177,8 +198,55 @@ export default function YouthReviewPage() {
     }
   }
 
+  async function reloadAsksAndGrants() {
+    const [asksData, grantsData] = await Promise.all([
+      listYouthAsks().catch(() => ({ asks: [] })),
+      listYouthGrants().catch(() => ({ grants: [] })),
+    ]);
+    setAsks((asksData?.asks || []) as Record<string, unknown>[]);
+    setGrants((grantsData?.grants || []) as Record<string, unknown>[]);
+  }
+
+  async function answerAsk(id: string, decision: "allow_once" | "not_this_one" | "later") {
+    if (!id || answeringId) return;
+    setAnsweringId(id);
+    setStatusMessage("");
+    try {
+      await answerYouthAsk(id, decision);
+      await reloadAsksAndGrants();
+      setStatusMessage(
+        decision === "allow_once"
+          ? "Allowed that title once."
+          : decision === "later"
+            ? "Asked them to wait."
+            : "That title stays closed.",
+      );
+    } catch (err: unknown) {
+      setStatusMessage(err instanceof Error ? err.message : "Could not answer that ask.");
+    } finally {
+      setAnsweringId("");
+    }
+  }
+
+  async function revokeGrant(id: string) {
+    if (!id) return;
+    setStatusMessage("");
+    try {
+      await revokeYouthGrant(id);
+      await reloadAsksAndGrants();
+      setStatusMessage("Took that yes back.");
+    } catch (err: unknown) {
+      setStatusMessage(err instanceof Error ? err.message : "Could not take that yes back.");
+    }
+  }
+
   const maxRating = String(youthSettings?.max_content_rating || "PG-13");
   const youthMemoryOn = Boolean(youthSettings?.memory_enabled);
+  const aboveLimit = youthSettings?.above_limit === "locked" ? "locked" : "hidden";
+  const exceptionHours =
+    youthSettings?.exception_hours === "48" || youthSettings?.exception_hours === "until_watched"
+      ? String(youthSettings.exception_hours)
+      : "24";
 
   return (
     <div className="dash-page settings-stack" data-testid="youth-review-page">
@@ -252,6 +320,94 @@ export default function YouthReviewPage() {
         )}
       </section>
 
+      <section className="ay-card ay-card-mb ya-asks" data-testid="youth-asks-card">
+        <p className="ay-ch">Asks waiting</p>
+        {!asks.length ? (
+          <p className="ay-empty">No Youth asks waiting.</p>
+        ) : (
+          asks.map((ask) => {
+            const id = String(ask.id || "");
+            return (
+              <div key={id} className="ya-ask-row" data-testid={`youth-ask-${id}`}>
+                <div>
+                  <strong>
+                    {String(ask.requester_name || "Someone")} asked about{" "}
+                    {String(ask.title || "a title")}
+                  </strong>
+                  <p className="ay-muted">{String(ask.why || "")}</p>
+                </div>
+                <div className="ya-ask-actions">
+                  <button
+                    type="button"
+                    data-testid={`youth-ask-allow-${id}`}
+                    disabled={Boolean(answeringId)}
+                    onClick={() => void answerAsk(id, "allow_once")}
+                  >
+                    Allow once
+                  </button>
+                  <button
+                    type="button"
+                    className="ghost"
+                    data-testid={`youth-ask-no-${id}`}
+                    disabled={Boolean(answeringId)}
+                    onClick={() => void answerAsk(id, "not_this_one")}
+                  >
+                    Not this one
+                  </button>
+                  <button
+                    type="button"
+                    className="ghost"
+                    data-testid={`youth-ask-later-${id}`}
+                    disabled={Boolean(answeringId)}
+                    onClick={() => void answerAsk(id, "later")}
+                  >
+                    Ask me later
+                  </button>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </section>
+
+      <section className="ay-card ay-card-mb ya-grants" data-testid="youth-grants-card">
+        <p className="ay-ch">Allowed titles</p>
+        {!grants.filter((row) => row.live).length ? (
+          <p className="ay-empty">No live exceptions.</p>
+        ) : (
+          grants
+            .filter((row) => row.live)
+            .map((row) => {
+              const id = String(row.id || "");
+              return (
+                <div key={id} className="ya-grant-row" data-testid={`youth-grant-${id}`}>
+                  <div>
+                    <strong>
+                      {String(row.member_name || "A Youth member")} ·{" "}
+                      {String(row.title || "a title")}
+                    </strong>
+                    <p className="ay-muted">
+                      {row.until_watched
+                        ? "Until watched"
+                        : row.expires_at
+                          ? "Time-limited"
+                          : "Open"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="ghost"
+                    data-testid={`youth-grant-revoke-${id}`}
+                    onClick={() => void revokeGrant(id)}
+                  >
+                    Take back
+                  </button>
+                </div>
+              );
+            })
+        )}
+      </section>
+
       <div className="ay-g2">
         <section className="ay-card" data-testid="youth-rules-card">
           <p className="ay-ch">Rules for every youth member</p>
@@ -284,6 +440,70 @@ export default function YouthReviewPage() {
                   {rating}
                 </option>
               ))}
+            </select>
+          </div>
+
+          <div className="ay-row" data-testid="youth-above-limit-field">
+            <div className="ay-row-copy">
+              <label className="ay-row-title" htmlFor="youth-above-limit">
+                Above a Youth member's limit
+              </label>
+              <p className="ay-row-desc">
+                Hidden keeps today's rule: they never learn the title exists. Locked lets Search and
+                curator suggestions show a stub they can ask about. Play and title pages stay closed
+                until you allow that title.
+              </p>
+            </div>
+            <select
+              id="youth-above-limit"
+              className="ay-sel"
+              data-testid="youth-above-limit"
+              value={aboveLimit}
+              disabled={savingSettings}
+              onChange={(event) => {
+                const next = event.target.value === "locked" ? "locked" : "hidden";
+                void updateYouthSetting(
+                  { above_limit: next },
+                  next === "locked"
+                    ? "Youth members can ask about titles above their limit."
+                    : "Titles above a Youth member's limit stay hidden.",
+                );
+              }}
+            >
+              <option value="hidden">Hidden (today)</option>
+              <option value="locked">Locked, can ask</option>
+            </select>
+          </div>
+
+          <div className="ay-row" data-testid="youth-exception-hours-field">
+            <div className="ay-row-copy">
+              <label className="ay-row-title" htmlFor="youth-exception-hours">
+                A yes lasts
+              </label>
+              <p className="ay-row-desc">
+                Allow once opens that title for that member only, then the gate closes again.
+              </p>
+            </div>
+            <select
+              id="youth-exception-hours"
+              className="ay-sel"
+              data-testid="youth-exception-hours"
+              value={exceptionHours}
+              disabled={savingSettings}
+              onChange={(event) => {
+                const next =
+                  event.target.value === "48" || event.target.value === "until_watched"
+                    ? event.target.value
+                    : "24";
+                void updateYouthSetting(
+                  { exception_hours: next },
+                  `A yes lasts ${next === "until_watched" ? "until watched" : `${next} hours`}.`,
+                );
+              }}
+            >
+              <option value="24">24 hours</option>
+              <option value="48">48 hours</option>
+              <option value="until_watched">Until watched</option>
             </select>
           </div>
 

@@ -175,6 +175,10 @@ class TonightToolsMixin:
             )
         allowed = self._allowed_cards(cards)
         self._cards.extend(allowed)
+        payload = dict(payload)
+        payload["items"] = self._youth_discovery_items(payload.get("items") or [])
+        if payload.get("continue"):
+            payload["continue"] = self._youth_discovery_items(payload.get("continue") or [])
         return json.dumps(payload)
 
     async def _tool_get_tonight_picks(self, args: Mapping[str, Any]) -> str:
@@ -207,7 +211,7 @@ class TonightToolsMixin:
         for row in rows:
             runtime = row["runtime_minutes"]
             reason = f"{runtime} min" if runtime else "Unwatched"
-            card = row_to_title_card(dict(row), reason=reason)
+            card = self._lock_card(row_to_title_card(dict(row), reason=reason))
             if not self._card_allowed(card):
                 continue
             cards.append(card)
@@ -241,7 +245,7 @@ class TonightToolsMixin:
         card_a = _feed_item_to_title_card(item_a)
         card_b = _feed_item_to_title_card(item_b)
         if self.is_youth and (
-            not self._card_allowed(card_a) or not self._card_allowed(card_b)
+            not self._title_open_to_youth(card_a) or not self._title_open_to_youth(card_b)
         ):
             return json.dumps({"error": "Not enough titles to form a double feature."})
 
@@ -250,8 +254,8 @@ class TonightToolsMixin:
 
         return json.dumps({
             "double_feature": True,
-            "title_a": _card_to_tool_item(card_a),
-            "title_b": _card_to_tool_item(card_b),
+            "title_a": _card_to_tool_item(self._lock_card(card_a)),
+            "title_b": _card_to_tool_item(self._lock_card(card_b)),
             "bridge_text": payload.get("bridge_text") or "",
             "combined_runtime": int(payload.get("combined_runtime") or 0),
         })
@@ -305,7 +309,7 @@ class TonightToolsMixin:
                     continue
             except (TypeError, ValueError, KeyError):
                 pass
-            if not self._card_allowed(row_to_title_card(dict(candidate))):
+            if not self._title_open_to_youth(dict(candidate)):
                 continue
             row = candidate
             break
@@ -336,10 +340,12 @@ class TonightToolsMixin:
             youth_max_rating=youth_max,
         )
         sentence = str((explanation or {}).get("sentence") or "").strip()
-        card = row_to_title_card(item, reason=sentence)
+        card = self._lock_card(row_to_title_card(item, reason=sentence))
+        if not self._title_open_to_youth(card):
+            return json.dumps({"error": "No unwatched titles match the criteria."})
         self._offer_card(card)
         tool_item = _card_to_tool_item(card)
-        if explanation:
+        if explanation and not card.locked:
             tool_item["explanation"] = explanation
         return json.dumps({
             "quick_pick": True,

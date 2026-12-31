@@ -177,20 +177,24 @@ class PlayIdApiTests(unittest.TestCase):
         self.assertEqual(
             kid.get("/api/title/movie/101", params={"enrich": "false"}).status_code, 404
         )
-        for name, expected in (
-            ("family", {"show-family", "family-e1", "family-e2"}),
-            ("adult", set()),
-        ):
-            with self.subTest(show=name):
-                seasons = kid.get(
-                    "/api/library/tv/seasons", params={"show_id": self.shows[name]}
-                ).json()
-                self.assertEqual(keys_in(seasons), expected)
+        seasons = kid.get(
+            "/api/library/tv/seasons", params={"show_id": self.shows["family"]}
+        )
+        self.assertEqual(seasons.status_code, 200, seasons.text)
+        self.assertEqual(keys_in(seasons.json()), {"show-family", "family-e1", "family-e2"})
+        adult_seasons = kid.get(
+            "/api/library/tv/seasons", params={"show_id": self.shows["adult"]}
+        )
+        self.assertEqual(adult_seasons.status_code, 404)
+        self.assertNotIn("Show adult", adult_seasons.text)
         self.assertEqual(
             keys_in(kid.get("/api/library/tv/episode/family-e1").json()),
             {"show-family", "family-e1", "family-e2"},
         )
-        self.assertEqual(keys_in(kid.get("/api/library/tv/episode/adult-e1").json()), set())
+        over = kid.get("/api/library/tv/episode/adult-e1")
+        self.assertEqual(over.status_code, 404)
+        self.assertNotIn("Show adult", over.text)
+        self.assertNotIn("adult-e1", over.text)
 
     def test_every_way_to_start_refuses_a_youth_member_who_knows_the_id(self) -> None:
         kid = self.client("kid")

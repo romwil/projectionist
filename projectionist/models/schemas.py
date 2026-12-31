@@ -42,6 +42,9 @@ class TitleCard(BaseModel):
     total_episode_count: Optional[int] = None
     unwatched_episode_count: Optional[int] = None
     card_kind: Optional[str] = None
+    locked: bool = False
+    youth_ask: bool = False
+    above_limit_label: str = ""
 
 
 class CreditPerson(BaseModel):

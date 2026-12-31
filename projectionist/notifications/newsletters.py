@@ -256,6 +256,7 @@ def build_member_newsletter(
         watched_library_rows(db, user_id=member_id, multi_user_enabled=multi_user),
         user=user,
         settings=settings,
+        db=db,
     )
     tracker_watched = tracker_watched_item_ids(db)
     linked: List[Dict[str, Any]] = []
@@ -268,7 +269,7 @@ def build_member_newsletter(
         row = library_row_for_ref(db, item)
         if row is None:
             continue
-        if not youth_visible_rows([row], user=user, settings=settings):
+        if not youth_visible_rows([row], user=user, settings=settings, db=db):
             continue
         try:
             if int(row.get("view_count") or 0) > 0:
@@ -329,7 +330,7 @@ def build_member_newsletter(
             if not isinstance(item, dict):
                 continue
             row = library_row_for_ref(db, item)
-            if row is None or not youth_visible_rows([row], user=user, settings=settings):
+            if row is None or not youth_visible_rows([row], user=user, settings=settings, db=db):
                 continue
             visible_new_titles.append(item)
         new_count = len(visible_new_titles)

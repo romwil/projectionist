@@ -1,0 +1,72 @@
+/* Locked Youth titles: Search and curator suggestions. */
+
+.ya-locked {
+  position: relative;
+}
+
+.ya-locked .poster-art,
+.ya-locked img,
+.ya-locked .sr-card__poster-wrap,
+.ya-locked .cp-card-poster,
+.ya-locked .cf-pick,
+.ya-locked .pl-curator-card-poster {
+  filter: brightness(0.45);
+}
+
+.ya-lock-line {
+  margin: 0.35rem 0 0;
+  color: var(--text-muted, #b8b0a6);
+  font-size: 0.85rem;
+}
+
+.ya-lock-mark {
+  display: inline-block;
+  margin-right: 0.35rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.ya-ask-btn {
+  margin-top: 0.4rem;
+  border: 1px solid var(--border, #3a332c);
+  background: transparent;
+  color: inherit;
+  border-radius: 6px;
+  padding: 0.35rem 0.7rem;
+  cursor: pointer;
+}
+
+.ya-ask-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.ya-ask-status {
+  display: inline-block;
+  margin-top: 0.4rem;
+  color: var(--text-muted, #b8b0a6);
+  font-size: 0.85rem;
+}
+
+.ya-asks,
+.ya-grants {
+  margin-top: 1rem;
+}
+
+.ya-ask-row,
+.ya-grant-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.65rem 0;
+  border-top: 1px solid var(--border, #3a332c);
+}
+
+.ya-ask-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}

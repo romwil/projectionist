@@ -782,6 +782,27 @@ def build_owner_ops_overview(
         proxy=unrecognised_proxy(),
         preroll=_preroll_attention(settings),
     )
+    try:
+        from projectionist.youth.asks import pending_ask_count
+
+        pending_asks = pending_ask_count(db)
+    except Exception:  # noqa: BLE001
+        pending_asks = 0
+    if pending_asks:
+        attention.append(
+            {
+                "id": "youth-asks",
+                "kind": "people",
+                "severity": "medium",
+                "title": (
+                    "A Youth member asked about a title"
+                    if pending_asks == 1
+                    else f"{pending_asks} Youth asks are waiting"
+                ),
+                "detail": "Open People → Youth to allow once, decline, or ask later.",
+                "to": "/admin/people/youth",
+            }
+        )
     return {
         "setup": setup,
         "monday": monday,

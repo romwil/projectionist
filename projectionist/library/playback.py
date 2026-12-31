@@ -617,24 +617,37 @@ def _resolve_playable_item(db: Any, rating_key: str, *, user_id: Optional[str]) 
     raise PlaybackError("Library item not found", status_code=404)
 
 
-def assert_youth_allowed(user: Any, settings: Any, item: Mapping[str, Any]) -> None:
+def assert_youth_allowed(
+    user: Any,
+    settings: Any,
+    item: Mapping[str, Any],
+    *,
+    db: Any = None,
+) -> None:
     if not youth_gate_active(user):
         return
     ceiling = resolve_youth_max_rating(settings)
-    if not content_rating_allowed(item.get("content_rating"), max_rating=ceiling):
-        raise YouthBlockedError()
+    if content_rating_allowed(item.get("content_rating"), max_rating=ceiling):
+        return
+    from projectionist.youth.grants import grant_allows
+
+    if grant_allows(db, user, item):
+        return
+    raise YouthBlockedError()
 
 
 def hidden_from_youth(user: Any, settings: Any, db: Any, rating_key: str) -> bool:
     """True when this youth member may not see the title, or nobody knows its rating (SEC-044).
 
     Every route that answers about one title by rating key asks this. For anyone
-    else it is False without a lookup.
+    else it is False without a lookup. A live grant for this member and this
+    title is the only other way through.
     """
     if not youth_gate_active(user):
         return False
     try:
-        assert_youth_allowed(user, settings, resolve_playable_item(db, rating_key))
+        playable = resolve_playable_item(db, rating_key)
+        assert_youth_allowed(user, settings, playable, db=db)
     except PlaybackError:
         return True
     return False
@@ -1784,7 +1797,7 @@ def start_playback(
     playable = player_art(
         resolve_playable_item(db, rating_key, user_id=str(getattr(user, "id", "") or "") or None), settings
     )
-    assert_youth_allowed(user, settings, playable)
+    assert_youth_allowed(user, settings, playable, db=db)
     plex_url = str(getattr(settings, "plex_url", "") or "").strip()
     if not plex_url:
         raise PlaybackError("Plex isn’t connected.", status_code=503)

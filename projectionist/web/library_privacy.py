@@ -31,7 +31,13 @@ def _rating_key_rule(settings: Settings, user: Any) -> Optional[Callable[[Mappin
     ceiling = youth_ceiling_for(user, settings)
     if ceiling is None:
         return lambda item: True
-    return lambda item: content_rating_allowed(item.get("content_rating"), max_rating=ceiling)
+    def _keep(item: Mapping[str, Any]) -> bool:
+        if content_rating_allowed(item.get("content_rating"), max_rating=ceiling):
+            return True
+        # Locked stubs need the key to ask. A grant needs it to play.
+        return bool(item.get("locked") or item.get("youth_granted"))
+
+    return _keep
 
 
 def sanitize_library_payload(payload: Any, *, settings: Settings, user: Any) -> Any:

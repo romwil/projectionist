@@ -4182,6 +4182,35 @@ export async function decideJoinRequest(
   );
 }
 
+export async function askYouthTitle(ratingKey: string) {
+  return api("/youth/asks", {
+    method: "POST",
+    body: JSON.stringify({ rating_key: ratingKey }),
+  });
+}
+
+export async function listYouthAsks() {
+  return api<{ asks?: JsonObject[] }>("/youth/asks");
+}
+
+export async function answerYouthAsk(
+  approvalId: string,
+  decision: "allow_once" | "not_this_one" | "later",
+) {
+  return api(`/youth/asks/${encodeURIComponent(approvalId)}`, {
+    method: "POST",
+    body: JSON.stringify({ decision }),
+  });
+}
+
+export async function listYouthGrants() {
+  return api<{ grants?: JsonObject[] }>("/youth/grants");
+}
+
+export async function revokeYouthGrant(grantId: string) {
+  return api(`/youth/grants/${encodeURIComponent(grantId)}`, { method: "DELETE" });
+}
+
 export async function listSessionApprovals() {
   return api<{ approvals?: JsonObject[] }>("/session-approvals");
 }

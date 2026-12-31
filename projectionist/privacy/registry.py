@@ -502,6 +502,22 @@ STORES: Tuple[PersonalStore, ...] = (
         anonymize_cols=("actor_id", "acted_by"),
     ),
     PersonalStore(
+        table="youth_grants",
+        label="A yes that lets you watch one title above your Youth limit",
+        match=_direct("member_id"),
+        subject_cols=("member_id",),
+        erase="activity",
+    ),
+    PersonalStore(
+        table="youth_grants",
+        label="Youth title exceptions you granted or took back",
+        match="granted_by = ? OR revoked_by = ?",
+        subject_cols=("granted_by", "revoked_by"),
+        export=False,
+        on_delete="anonymize",
+        anonymize_cols=("granted_by", "revoked_by"),
+    ),
+    PersonalStore(
         table="household_message_dismissals",
         label="Household message banners you closed",
         match=_direct("user_id"),

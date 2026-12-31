@@ -172,14 +172,17 @@ class LibraryToolsMixin:
             sentence = str((explanation or {}).get("sentence") or "").strip()
             if not sentence:
                 continue
-            card = row_to_title_card(row, reason=sanitize_recommendation_reason(sentence))
+            card = self._lock_card(
+                row_to_title_card(row, reason=sanitize_recommendation_reason(sentence))
+            )
             if not self._card_allowed(card):
                 continue
             cards.append(card)
             payload = _card_to_tool_item(card)
-            payload["score"] = float(row["score"] or 0)
-            payload["surprise_score"] = float(row["surprise_score"] or 0)
-            payload["explanation"] = explanation
+            if not card.locked:
+                payload["score"] = float(row["score"] or 0)
+                payload["surprise_score"] = float(row["surprise_score"] or 0)
+                payload["explanation"] = explanation
             items.append(payload)
         self._cards.extend(cards)
         payload = kinship_empty_payload(
@@ -216,6 +219,8 @@ class LibraryToolsMixin:
             multi_user_enabled=bool(self.user_id),
             youth_max_rating=youth_max,
         )
+        payload = dict(payload)
+        payload["items"] = self._youth_discovery_items(payload.get("items") or [])
         for item in payload.get("items") or []:
             if not isinstance(item, Mapping):
                 continue
@@ -234,11 +239,13 @@ class LibraryToolsMixin:
             result = await query_library_async(self.db, filters, self.settings)
         else:
             result = query_library(self.db, filters)
+        items = self._youth_discovery_items(result["items"])
         _attach_query_cards(self, self.db, result["items"], filters)
         self.note_turn_audit_label(maybe_set_audit_context_label(self.db, filters))
         payload = {
             **result,
-            "items": [_query_item_to_tool_item(item) for item in result["items"]],
+            "items": [_query_item_to_tool_item(item) for item in items],
+            "returned": len(items),
         }
         if result.get("has_more"):
             payload["hint"] = "More titles match — increase offset or call summarize_library first."
@@ -285,6 +292,8 @@ class LibraryToolsMixin:
                     """,
                     [*params, title.lower()],
                 ).fetchone()
+        if seed_row is not None and not self._title_open_to_youth(dict(seed_row)):
+            return None
         return seed_row
 
     async def _tool_list_relations(self, args: Mapping[str, Any]) -> str:
@@ -308,7 +317,9 @@ class LibraryToolsMixin:
             "year": seed_row["year"],
             "media_type": str(seed_row["media_type"]),
         }
-        payload["items"] = peers_with_named_explanation(payload.get("items") or [])
+        payload["items"] = self._youth_discovery_items(
+            peers_with_named_explanation(payload.get("items") or [])
+        )
         payload = kinship_empty_payload(payload)
         if payload.get("items"):
             payload["note"] = (
@@ -337,7 +348,9 @@ class LibraryToolsMixin:
             "year": seed_row["year"],
             "media_type": str(seed_row["media_type"]),
         }
-        payload["items"] = peers_with_named_explanation(payload.get("items") or [])
+        payload["items"] = self._youth_discovery_items(
+            peers_with_named_explanation(payload.get("items") or [])
+        )
         payload = kinship_empty_payload(payload)
         return json.dumps(payload)
 
@@ -402,15 +415,18 @@ class LibraryToolsMixin:
             sentence = str((explanation or {}).get("sentence") or "").strip()
             if not sentence:
                 continue
-            card = row_to_title_card(row, reason=sanitize_recommendation_reason(sentence))
+            card = self._lock_card(
+                row_to_title_card(row, reason=sanitize_recommendation_reason(sentence))
+            )
             if not self._card_allowed(card):
                 continue
             cards.append(card)
             payload = _card_to_tool_item(card)
-            payload["department"] = str(row["department"] or "") if "department" in row.keys() else ""
-            payload["job"] = str(row["job"] or "") if "job" in row.keys() else ""
-            payload["character"] = str(row["character"] or "") if "character" in row.keys() else ""
-            payload["explanation"] = explanation
+            if not card.locked:
+                payload["department"] = str(row["department"] or "") if "department" in row.keys() else ""
+                payload["job"] = str(row["job"] or "") if "job" in row.keys() else ""
+                payload["character"] = str(row["character"] or "") if "character" in row.keys() else ""
+                payload["explanation"] = explanation
             items.append(payload)
         self._cards.extend(cards)
         payload = kinship_empty_payload(
@@ -942,7 +958,7 @@ class LibraryToolsMixin:
         if not isinstance(dumped.get("content_rating"), str):
             dumped["content_rating"] = ""
         card = TitleCard.model_validate(dumped)
-        if not self._card_allowed(card):
+        if not self._title_open_to_youth(card):
             return json.dumps({"error": "Title not available under Youth content rules"})
         self._offer_card(card)
         return json.dumps(_detail_to_tool_payload(detail, self.settings))
@@ -969,7 +985,9 @@ class LibraryToolsMixin:
         for item in owned_result["items"]:
             row = self.db.library_item_by_id(int(item["id"]))
             if row is not None:
-                card = row_to_title_card(row, reason=f"In library · {genre.title()}")
+                card = self._lock_card(
+                    row_to_title_card(row, reason=f"In library · {genre.title()}")
+                )
                 if self._card_allowed(card):
                     owned_cards.append(card)
         missing_cards: List[TitleCard] = []
@@ -1027,7 +1045,7 @@ class LibraryToolsMixin:
                         continue
                     if not self._card_allowed(card):
                         continue
-                    missing_cards.append(card)
+                    missing_cards.append(self._lock_card(card))
                     if len(missing_cards) >= page_limit:
                         break
 
@@ -1131,7 +1149,7 @@ class LibraryToolsMixin:
                 f"""
                 SELECT id, rating_key, media_type, title, year, genres, poster_url,
                        backdrop_url, view_count, last_viewed_at, tmdb_id, tvdb_id,
-                       runtime_minutes, summary, in_radarr, in_sonarr
+                       runtime_minutes, summary, in_radarr, in_sonarr, content_rating
                 FROM library_items
                 WHERE year IN ({placeholders})
                 ORDER BY year ASC
@@ -1151,12 +1169,14 @@ class LibraryToolsMixin:
             if last_viewed:
                 months_ago = max(1, int((time.time() - last_viewed) / (30 * 86400)))
                 context += f" \u00b7 Last played on this server {months_ago} month{'s' if months_ago != 1 else ''} ago"
-            card = row_to_title_card(
-                dict(row),
-                reason=context,
-            )
+            card = self._lock_card(row_to_title_card(dict(row), reason=context))
+            if not self._card_allowed(card):
+                continue
             self._offer_card(card)
-            items.append({**_card_to_tool_item(card), "anniversary_context": context})
+            payload = _card_to_tool_item(card)
+            if not card.locked:
+                payload["anniversary_context"] = context
+            items.append(payload)
 
         return json.dumps({"items": items, "count": len(items)})
 

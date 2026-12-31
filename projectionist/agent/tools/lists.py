@@ -519,11 +519,18 @@ class ListsToolsMixin:
             return [], 0, "from_library needs at least one filter, for example genres or year_from and year_to."
         rows: List[Dict[str, Any]] = []
         total = 0
+        offset = 0
         while len(rows) < MAX_LIBRARY_ITEMS:
-            page = {**wanted, "limit": MAX_QUERY_LIMIT, "offset": len(rows)}
+            page = {**wanted, "limit": MAX_QUERY_LIMIT, "offset": offset}
             result = query_library(self.db, self._apply_youth_filters(filters_from_mapping(page)))
+            page_rows = [
+                row
+                for row in self._youth_discovery_items(result["items"])
+                if not row.get("locked")
+            ]
             total = int(result.get("total_matched") or 0)
-            rows.extend(result["items"])
+            rows.extend(page_rows)
+            offset += len(result["items"])
             if not result.get("has_more") or not result["items"]:
                 break
         if not rows:

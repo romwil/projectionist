@@ -71,6 +71,10 @@ export type LibraryItem = JsonObject & {
   explanation?: RecommendationExplanation;
   why?: RecommendationReason;
   card_kind?: string;
+  locked?: boolean;
+  youth_ask?: boolean;
+  above_limit_label?: string;
+  content_rating?: string;
   continue_season?: number | null;
   continue_episode?: number | null;
   continue_episode_title?: string;
@@ -192,6 +196,9 @@ export type AuthUser = JsonObject & {
   username?: string;
   role?: string;
   is_youth?: boolean;
+  youth_above_limit?: string;
+  youth_max_rating?: string;
+  youth_owner_name?: string;
   disabled?: boolean;
   playback?: Partial<PlaybackPrefs>;
 };

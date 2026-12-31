@@ -13,6 +13,7 @@ import time
 from typing import Any, Mapping, Optional
 
 KIND_YOUTH_JOIN = "youth_join"
+KIND_YOUTH_ASK = "youth_ask"
 DEFAULT_TTL_SECONDS = 600.0
 
 
