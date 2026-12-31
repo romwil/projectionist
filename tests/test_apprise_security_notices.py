@@ -24,8 +24,10 @@ class AppriseSecurityNoticesSaveTests(unittest.TestCase):
         clear_session_secret_cache()
         clear_rate_limits()
         import importlib
+        import projectionist.web.jobs as jobs
         import projectionist.web.app as app_mod
 
+        jobs._manager = None
         importlib.reload(app_mod)
         self.client = TestClient(app_mod.app)
         from tests.owner_claim_helpers import grant_owner_claim
@@ -43,6 +45,9 @@ class AppriseSecurityNoticesSaveTests(unittest.TestCase):
         )
 
     def tearDown(self) -> None:
+        import projectionist.web.jobs as jobs
+
+        jobs._manager = None
         clear_session_secret_cache()
         clear_rate_limits()
         os.environ.pop("PROJECTIONIST_SKIP_DOTENV", None)
