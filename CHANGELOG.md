@@ -5,6 +5,7 @@
 ### Fixed
 
 - **The clock is right after a skip when Plex plays the film.** Plex can begin up to about 20 seconds before the place asked for, and the clock, downloaded subtitles and the saved place ran ahead by that much. The player now knows where the stream begins and goes to the place you chose.
+- **The clock stays right when Plex takes over mid-film.** Plex's part was added to a stream that had failed, though it begins earlier: some seconds were shown again and the clock ran ahead from there. The film now goes on in a new stream at the place you were watching, after a short reload. The web player also finds the new stream after a server restart, where it used to keep asking for the old one.
 
 ## [1.60.1] — 2026-12-31
 
