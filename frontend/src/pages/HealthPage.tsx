@@ -9,7 +9,6 @@ import OffsiteBackupRow from "./admin/OffsiteBackupRow";
 import WeeklyCheckup from "./admin/WeeklyCheckup";
 import OwnerHealthHero from "../components/OwnerHealthHero";
 import OwnerNowPlayingBreakdown from "../components/OwnerNowPlayingBreakdown";
-import WeeklyDigestPanel from "../components/WeeklyDigestPanel";
 import {
   antennaHealthLine,
   arrivalsHealthLine,
@@ -205,7 +204,10 @@ export default function HealthPage() {
       <WeeklyCheckup />
       <OwnerHealthHero />
       <OwnerNowPlayingBreakdown />
-      <WeeklyDigestPanel />
+      <p className="wizard-note" data-testid="health-digest-link">
+        This week in your library lives on{" "}
+        <Link to="/admin/letters/letters">Letters &amp; alerts → Letters</Link>.
+      </p>
 
       <div
         className="explore-media-tabs health-tabs"

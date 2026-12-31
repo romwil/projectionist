@@ -32,6 +32,9 @@ test.describe("Admin Letters & alerts", () => {
     await expect(page.getByTestId("letters-letters-status")).toBeVisible();
     await expect(page.getByTestId("newsletters-letter-weekly")).toBeVisible();
     await expect(page.getByTestId("mail-previews-panel")).toBeVisible();
+    await page.getByTestId("letters-more").locator("summary").click();
+    await expect(page.getByTestId("weekly-digest")).toBeVisible();
+    await expect(page.getByTestId("letters-weekly-rail")).toBeVisible();
     await expect(page.locator("body")).not.toContainText("Coming soon");
 
     await page.goto("/admin/letters/year-in-review");

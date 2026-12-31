@@ -90,8 +90,8 @@ export default function LettersOwnerAlertsPage() {
           <div className="mna-row-copy">
             <p className="mna-row-title">Also send security notices by push</p>
             <p className="mna-row-desc">
-              New sign-in, a new passkey, and failed sign-ins already go by email when mail is on.
-              Turn this on to send them to household push as well.
+              Today the owner gets a note in the inbox, and the person who signed in gets email when
+              mail is on. Turn this on to send those notices to household push as well.
             </p>
           </div>
           <div className="mna-row-actions">

@@ -189,7 +189,7 @@ Trust a scrolled-to-bottom report plus screenshot. For authored Interactive UI Q
 
 ### Historical footgun (why Newsletters exists)
 
-Before the Newsletters page, YIR / weekly controls lived on Mail. On **iPad Safari**, the sticky Save bar could push that content effectively off-screen even when Chromium still had the panels in the DOM — so owners (and agents arguing from DOM mounts) disagreed about whether YIR “existed.” Newsletters mounts those panels on their own page so they stay reachable.
+Before the Newsletters page, YIR / weekly controls lived on Mail. On **iPad Safari**, the sticky Save bar could push that content effectively off-screen even when Chromium still had the panels in the DOM — so owners (and agents arguing from DOM mounts) disagreed about whether YIR “existed.” Year in review now lives on **Admin → Letters & alerts → Year in review** so it stays reachable.
 
 ### Year in Review defaults
 

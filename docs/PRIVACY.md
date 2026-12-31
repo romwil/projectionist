@@ -413,7 +413,7 @@ MCP lets external AI apps query your library. The key a client presents decides 
 
 ### Full mode (trusted LAN automation)
 
-- **Tools:** the privacy tools with internal fields, taste and watch-based helpers (`analyze_watch_patterns`, `recommend_hidden_gems`, purge candidates, watchlist pins), and confirm-gated Radarr/Sonarr/Seerr proposals. There is **no** per-member newsletter preview on MCP — owners preview letters under Admin → Newsletters.
+- **Tools:** the privacy tools with internal fields, taste and watch-based helpers (`analyze_watch_patterns`, `recommend_hidden_gems`, purge candidates, watchlist pins), and confirm-gated Radarr/Sonarr/Seerr proposals. There is **no** per-member newsletter preview on MCP — owners preview letters under Admin → Letters &amp; alerts → Letters.
 - **Never includes:** live `X-Plex-Token` URLs, webhook, session, LLM, or *arr keys, or `settings.json`.
 
 | Key | Env | Purpose |
