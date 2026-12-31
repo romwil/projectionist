@@ -55,12 +55,24 @@ def _channel_status(settings: Any, user: Any, user_row: Dict[str, Any]) -> Dict[
 
 def _prefs_response(db: Any, settings: Any, user: Any, prefs: Dict[str, Dict[str, bool]]) -> Dict[str, Any]:
     from projectionist.notifications.prefs import LOCKED_NOTIFICATION_PREFS
+    from projectionist.notifications.push_subscriptions import push_state
+    from projectionist.notifications.web_push import public_vapid_key
+    import os
+    from pathlib import Path
 
     user_row = _user_row(db, user)
+    state = push_state(db, user.id)
+    channels = _channel_status(settings, user, user_row)
+    channels["web_push"] = True
     return {
         "prefs": prefs,
         "locked": {kind: list(channels) for kind, channels in LOCKED_NOTIFICATION_PREFS.items()},
-        "channels": _channel_status(settings, user, user_row),
+        "channels": channels,
+        "push": {
+            "public_key": public_vapid_key(Path(os.environ.get("DATA_DIR", "/config"))),
+            "missed": bool(state["missed"]),
+            "subscribed": bool(state["subscribed"]),
+        },
     }
 
 

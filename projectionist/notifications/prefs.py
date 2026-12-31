@@ -49,6 +49,8 @@ DELIVERY_KIND_TO_PREF_KIND: Dict[str, str] = {
     "household-message": "household_message",
     "account": "security",
     "live-studio": "curator_note",
+    "approval": "household_message",
+    "year-in-review": "arrival",
 }
 
 PREF_KIND_TO_DELIVERY_KINDS: Dict[str, Tuple[str, ...]] = {

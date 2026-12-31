@@ -56,6 +56,11 @@ describe("adminSettingsMap", () => {
       area: "letters",
       sub: "owner-alerts",
     });
+    assert.deepEqual(ADMIN_SETTING_HOMES["apprise.security_notices_channel"], {
+      kind: "page",
+      area: "letters",
+      sub: "owner-alerts",
+    });
     assert.deepEqual(ADMIN_SETTING_HOMES["owner_alerts.backup"], {
       kind: "page",
       area: "letters",

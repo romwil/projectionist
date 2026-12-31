@@ -1,7 +1,8 @@
 """Tell the household about a new browser or device (SEC-025).
 
 The owner gets an inbox letter. The account holder gets email when an address
-is set. Push stays NAT-006. A repeat visit from the same browser is quiet.
+is set. Web Push follows the owner's Email / Push / Both choice. Apple push
+waits on the relay. A repeat visit from the same browser is quiet.
 """
 
 from __future__ import annotations

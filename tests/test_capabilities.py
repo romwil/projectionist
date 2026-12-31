@@ -43,13 +43,13 @@ SHIPPED = {
     "session_handoff": 1,
     "timeline_files": 1,
     "timeline_dialogue": 1,
+    "approvals": 1,
 }
 ACCEPTED_NOT_SHIPPED = {
     "caption_tracks": 0,
     "timeline": 0,
     "tracks": 0,
     "push": 0,
-    "approvals": 0,
 }
 
 

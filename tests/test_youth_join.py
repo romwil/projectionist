@@ -127,7 +127,7 @@ class YouthJoinApiTests(unittest.TestCase):
         features = self.client.get("/api/features").json()["capabilities"]
         self.assertEqual(features["youth_join"], 1)
         self.assertEqual(features["push"], 0)
-        self.assertEqual(features["approvals"], 0)
+        self.assertEqual(features["approvals"], 1)
         session_id = self._open("movie-r")
         code = self.client.get(f"/api/sessions/{session_id}/code").json()["code"]
         self._as("youth-1")

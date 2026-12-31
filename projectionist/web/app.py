@@ -178,6 +178,7 @@ from projectionist.web.knowledge_ops_routes import register_knowledge_ops_routes
 from projectionist.web.email_preview_routes import register_email_preview_routes
 from projectionist.web.lists_routes import register_lists_routes
 from projectionist.web.notification_prefs_routes import register_notification_prefs_routes
+from projectionist.web.push_routes import register_push_routes
 from projectionist.web.household_messages_routes import register_household_message_routes
 from projectionist.web.weekly_letter_routes import register_weekly_letter_routes
 from projectionist.web.mail_unsubscribe_routes import register_mail_unsubscribe_routes
@@ -1069,6 +1070,7 @@ class AppriseSettingsPayload(BaseModel):
     config: str = ""
     tag: str = ""
     security_notices: bool = False
+    security_notices_channel: str = ""
 
 
 class YouthSettingsPayload(BaseModel):
@@ -1726,6 +1728,7 @@ register_household_message_routes(app, db_factory=_db, settings_factory=_setting
 register_email_preview_routes(app, db_factory=_db, settings_factory=_settings)
 register_lists_routes(app, db_factory=_db, settings_factory=_settings)
 register_notification_prefs_routes(app, db_factory=_db, settings_factory=_settings)
+register_push_routes(app, db_factory=_db, data_dir_factory=lambda: DATA_DIR)
 register_mail_unsubscribe_routes(app, db_factory=_db)
 register_augmentation_routes(
     app,

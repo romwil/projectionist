@@ -505,6 +505,27 @@ export async function sendTestPush(): Promise<TestPushResponse> {
   return api<TestPushResponse>("/me/test-push", { method: "POST" });
 }
 
+export async function getPushKey(): Promise<{ public_key: string }> {
+  return api<{ public_key: string }>("/me/push-key");
+}
+
+export async function postPushSubscription(payload: {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+}): Promise<{ ok: boolean; id: string }> {
+  return api("/me/push-subscriptions", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deletePushSubscription(endpoint: string): Promise<{ ok: boolean; removed: boolean }> {
+  return api("/me/push-subscriptions", {
+    method: "DELETE",
+    body: JSON.stringify({ endpoint }),
+  });
+}
+
 /** Member: send this week's letter to yourself. */
 export async function sendMyLetterTest() {
   return api("/me/email/letter-test", { method: "POST" });
