@@ -24,7 +24,6 @@ const SESSION = {
   guests: [] as string[],
   guests_may_remote: false,
   held_for_ceiling: false,
-  title: "A Quiet Film",
 };
 
 const DETAIL = {

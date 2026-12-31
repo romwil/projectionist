@@ -81,16 +81,6 @@ class SessionJoinApiTests(unittest.TestCase):
                 )
 
         db.run_write(_write, label="test_screen")
-        db.upsert_library_item(
-            {
-                "rating_key": "movie-1",
-                "media_type": "movie",
-                "title": "Sample Feature",
-                "year": 1982,
-                "content_rating": "PG",
-                "duration_ms": 1000,
-            }
-        )
 
     def tearDown(self) -> None:
         import projectionist.web.jobs as jobs
@@ -138,7 +128,6 @@ class SessionJoinApiTests(unittest.TestCase):
         self.assertEqual(asked.status_code, 200, asked.text)
         self.assertEqual(asked.json()["status"], "pending")
         self.assertNotIn("movie-1", asked.text)
-        self.assertNotIn("Sample Feature", asked.text)
         self.assertNotIn(secret, asked.text)
         wrong = self.client.post(f"/api/rooms/{TV}/join", json={"code": "00000000"})
         self.assertEqual(wrong.status_code, 403, wrong.text)
@@ -152,8 +141,6 @@ class SessionJoinApiTests(unittest.TestCase):
         seen = self.client.get(f"/api/sessions/{session_id}")
         self.assertEqual(seen.status_code, 200, seen.text)
         self.assertNotIn("code", seen.json())
-        self.assertEqual(seen.json()["title"], "Sample Feature")
-        self.assertEqual(joined.json()["title"], "Sample Feature")
         stolen = self.client.get(f"/api/sessions/{session_id}/code")
         self.assertEqual(stolen.status_code, 404, stolen.text)
         self.assertNotIn(secret, stolen.text)

@@ -139,7 +139,7 @@ export default function SessionRemotePage() {
           String(room.id || "") === String(session.screen_id || ""),
       );
       const playing = match?.now_playing;
-      setTitle(String(session.title || playing?.title || "").trim());
+      setTitle(String(playing?.title || "").trim());
       if (playing) {
         setSubtitlesOn(Boolean(playing.subtitles_on));
         if (typeof playing.volume === "number") setVolume(playing.volume);
