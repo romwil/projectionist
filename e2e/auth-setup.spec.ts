@@ -8,7 +8,7 @@ import {
 } from "./fixtures/api-mocks";
 
 // First-run owner setup wizard (11h, design/boards/auth/setup-libraries.html,
-// design/specs/auth.md §4) + owner setup_reminder banner and bell card.
+// design/specs/auth.md §4) plus the six-step first hour (brief 53).
 // All names, server URLs, paths, and counts below are placeholders.
 
 const DESKTOP = { width: 1440, height: 900 };
@@ -113,7 +113,7 @@ test.describe("First-run owner setup (11h)", () => {
     await mockCuratorApis(page);
   });
 
-  test("walks Connect Plex -> Choose libraries -> Invite & extras -> Done and saves choices", async ({
+  test("walks Plex, libraries, curator, household, then Lights down and saves choices", async ({
     page,
   }) => {
     await page.setViewportSize(DESKTOP);
@@ -164,7 +164,7 @@ test.describe("First-run owner setup (11h)", () => {
             plexConnected: true,
             selected: currentState.steps.libraries.selected,
             inviteComplete: true,
-            curatorName: body.curator_name || "",
+            curatorName: currentState.steps.curator.curator_name || body.curator_name || "",
           });
         } else if (url.endsWith("/api/setup/done")) {
           currentState = makeSetupState({
@@ -195,6 +195,15 @@ test.describe("First-run owner setup (11h)", () => {
         });
         return;
       }
+      const body = req.postDataJSON() || {};
+      postedSteps.push({ url: req.url(), body });
+      if (body.curator_name) {
+        currentState = makeSetupState({
+          plexConnected: true,
+          selected: currentState.steps.libraries.selected,
+          curatorName: body.curator_name,
+        });
+      }
       await route.fulfill({
         status: 200,
         contentType: "application/json",
@@ -202,25 +211,53 @@ test.describe("First-run owner setup (11h)", () => {
       });
     });
 
+    await page.route("**/api/library/quick-pick", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ item: null, why: "" }),
+      });
+    });
+    await page.route("**/api/persona/presets", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([
+          {
+            id: "classic-curator",
+            welcome_greeting: "Hi — I'm {curator_name}. What should we dig into today?",
+          },
+        ]),
+      });
+    });
+    await page.route("**/api/persona", async (route) => {
+      if (route.request().method() === "PUT") {
+        await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+        return;
+      }
+      return route.fallback();
+    });
+
     await page.goto("/setup");
 
-    // Step 1: Connect Plex (required, no skip button)
+    // Plex server (required, no skip). Unlock and You already happened.
     await expect(page.getByTestId("setup-step-plex")).toBeVisible();
-    await expect(page.getByTestId("setup-step-eyebrow")).toHaveText("Step 1 of 4");
+    await expect(page.getByTestId("setup-flow-bar")).toBeVisible();
+    await expect(page.getByTestId("setup-step-eyebrow")).toHaveText("Step 3 of 6");
     await expect(page.getByTestId("setup-skip")).toHaveCount(0);
 
     await page.getByTestId("setup-plex-url").fill("http://plex.local:32400");
     await page.getByTestId("setup-plex-token").fill("placeholder-plex-token");
     await page.getByTestId("setup-plex-test").click();
-    await expect(page.getByTestId("setup-plex-test-result")).toContainText("Connected to Plex.");
+    await expect(page.getByTestId("setup-plex-test-result")).toContainText("Connected to Plex");
     await page.getByTestId("setup-continue").click();
 
     // Step 2: Choose libraries (board frame)
     await expect(page.getByTestId("setup-step-libraries")).toBeVisible();
-    await expect(page.getByTestId("setup-step-eyebrow")).toHaveText("Step 2 of 4");
+    await expect(page.getByTestId("setup-step-eyebrow")).toHaveText("Step 4 of 6");
     await expect(page.getByTestId("setup-lib-1")).toContainText("Movies");
     await expect(page.getByTestId("setup-lib-1")).toContainText("2,860 titles");
-    await expect(page.getByTestId("setup-lib-youth-3")).toHaveText("Youth-safe");
+    await expect(page.getByTestId("setup-lib-youth-3")).toHaveText("Youth too");
     await expect(page.getByTestId("setup-lib-toggle-4")).toHaveAttribute("aria-checked", "false");
 
     // Toggle Home videos on and save
@@ -237,18 +274,22 @@ test.describe("First-run owner setup (11h)", () => {
     expect(libPost?.body.tv_section).toBe("TV Shows");
     expect(libPost?.body.kids_section).toBe("Kids");
 
-    // Step 3: Invite & optional extras
-    await expect(page.getByTestId("setup-step-invite")).toBeVisible();
+    await expect(page.getByTestId("setup-step-curator")).toBeVisible();
     await page.getByTestId("setup-curator-name").fill("Nora");
+    await page.getByTestId("setup-voice-warm").click();
+    await expect(page.getByTestId("setup-curator-line")).toContainText("Nora");
     await page.getByTestId("setup-continue").click();
 
-    // Step 4: Done -> Finish navigates to Explore
+    await expect(page.getByTestId("setup-step-invite")).toBeVisible();
+    await page.getByTestId("setup-continue").click();
+
     await expect(page.getByTestId("setup-step-done")).toBeVisible();
+    await expect(page.getByTestId("setup-step-eyebrow")).toHaveText("Lights down.");
     await page.getByTestId("setup-finish").click();
     await expect(page).toHaveURL(/\/explore/);
   });
 
-  test("skip sets skipped badge; owner sees dismissible reminder banner and bell card; member does not", async ({
+  test("skip sets skipped badge; owner sees no top-bar reminder; the bell stays quiet", async ({
     page,
   }) => {
     await page.setViewportSize(DESKTOP);
@@ -260,7 +301,6 @@ test.describe("First-run owner setup (11h)", () => {
     await mockAuthUser(page, OWNER as never);
 
     let currentState = makeSetupState({ plexConnected: true, step: "libraries" });
-    let dismissedPayload: Record<string, any> | null = null;
 
     await page.route("**/api/plex/sections", async (route) => {
       await route.fulfill({
@@ -298,11 +338,9 @@ test.describe("First-run owner setup (11h)", () => {
         return;
       }
       if (req.method() === "POST") {
-        dismissedPayload = req.postDataJSON() || {};
         currentState = makeSetupState({
           plexConnected: true,
           skipped: ["libraries"],
-          dismissed: Boolean(dismissedPayload?.dismiss_reminder),
         });
         await route.fulfill({
           status: 200,
@@ -319,28 +357,15 @@ test.describe("First-run owner setup (11h)", () => {
     await expect(page.getByTestId("setup-step-libraries")).toBeVisible();
     await page.getByTestId("setup-skip").click();
     await expect(page.getByTestId("setup-rail-libraries")).toContainText("Skipped");
-    await expect(page.getByTestId("setup-step-invite")).toBeVisible();
+    await expect(page.getByTestId("setup-step-curator")).toBeVisible();
 
-    // Navigate to /explore: discreet reminder banner + bell card are visible
     await page.goto("/explore");
-    await expect(page.getByTestId("setup-reminder-banner")).toBeVisible();
-    await expect(page.getByTestId("setup-reminder-continue")).toHaveAttribute("href", "/setup");
-
-    await page.getByTestId("topbar-inbox-button").click();
-    await expect(page.getByTestId("bell-setup-reminder")).toBeVisible();
-    await expect(page.getByTestId("bell-setup-reminder")).toContainText("Finish setting up");
-
-    // Dismissing from the banner sends POST /api/setup { dismiss_reminder: true } and hides both
-    await page.keyboard.press("Escape");
-    await page.getByTestId("setup-reminder-dismiss").click();
     await expect(page.getByTestId("setup-reminder-banner")).toHaveCount(0);
-    expect(dismissedPayload).toEqual({ dismiss_reminder: true });
-
     await page.getByTestId("topbar-inbox-button").click();
     await expect(page.getByTestId("bell-setup-reminder")).toHaveCount(0);
   });
 
-  test("non-owner member is redirected away from /setup and never sees the reminder banner", async ({
+  test("non-owner member is redirected away from /setup and never sees a setup reminder", async ({
     page,
   }) => {
     await page.setViewportSize(DESKTOP);
@@ -407,18 +432,5 @@ test.describe("First-run owner setup (11h)", () => {
       .withTags(["wcag2a", "wcag2aa"])
       .analyze();
     expect(phoneAudit.violations, "axe violations on /setup (390px phone)").toEqual([]);
-
-    // Reminder banner axe checks in Lights Down & Lights Up
-    await page.setViewportSize(DESKTOP);
-    await page.goto("/explore");
-    await expect(page.getByTestId("setup-reminder-banner")).toBeVisible();
-    for (const theme of ["lights-down", "lights-up"] as const) {
-      await applyTheme(page, theme);
-      const bannerAudit = await new AxeBuilder({ page })
-        .include("[data-testid='setup-reminder-banner']")
-        .withTags(["wcag2a", "wcag2aa"])
-        .analyze();
-      expect(bannerAudit.violations, `axe violations on setup-reminder-banner (${theme})`).toEqual([]);
-    }
   });
 });

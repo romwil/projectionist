@@ -4,6 +4,7 @@
 
 ### Highlights
 
+- **The owner's first hour is six skippable steps**, then Lights down. Admin Home holds **Finish setting up**; the bell reminder is gone.
 - **You is six pages.** Watching, Your curator, Letters & alerts, and Privacy & data hold the member choices; old Settings addresses still open.
 - **Profile is about you.** Picture, name, member since, home town, this year so far, and the last seven days. Sign-in, browsers, Apple TVs, and rooms live on Sign-in & devices. Sending a title to a TV starts from a library search.
 - **Owners can use tools the server already had.** Check how a title would play, rebuild For-you rails, see server speed and the watch ledger, list unmatched Radarr and Sonarr titles, read each task’s last runs, and open Chat to propose a Plex collection.
@@ -34,6 +35,7 @@
 
 ### Added
 
+- **Finish setting up on Admin Home:** nine rows from status already on the box (Plex, curator, household, owner code, backups, mail, pre-roll folder, the remote-access guide, antenna). Hide for now is stored per owner and comes back if an open row changes. `POST /api/admin/finish-setup/hide` and `/remote-read`.
 - **Web Push and one approvals object:** a browser can get a content-free notice ("Someone needs your OK", "Something you asked for is here", "New sign-in on your account"). The Push column already on Notifications now drives that notice as well as Apprise. The first missed push asks "Get these on this device?" Owners choose Email, Push, or Both for security notices. Session join requests use the shared approvals table. Apple push stays off until the relay exists.
 - **Owner code:** set up under Settings → Sign-in & devices, asked for as chosen under Admin → People → Sign-in (off, owners who have one, every owner). `auth.owner_code_mode`, `capabilities.owner_code`, `/api/auth/owner-code` and `/api/auth/owner-code/step`. Plex and OIDC answer 401 with `code_required` when it is needed.
 - **Approving a device** shows what is asking and whether it asked from home or outside, and has **Not me**. `POST /api/auth/device-code/look` and `/refuse`; `owner_code` on the two approval routes.

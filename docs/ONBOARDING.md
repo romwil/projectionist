@@ -56,7 +56,7 @@ flowchart LR
 | **2 · Connections** | Enter and test your **Plex** server URL/token (and optional **TMDB** key) |
 | **3 · Owner** | Create your owner username and password |
 
-After signing in as owner, **First-run setup** walks through **Connect Plex → Choose libraries → Invite people → Done** so you pick your Movie and TV libraries and can optionally create your first household invite.
+After signing in as owner, **First-run setup** walks through **Plex server → Libraries → Your curator → Household → Lights down**. Unlock and You already happened. Each later step can be skipped; skipped work stays on **Admin → Home → Finish setting up**.
 
 You can return to any setting later under **Account menu → Admin** (`/admin`; legacy `/config` redirects here): **Admin → Connections** (`/admin/connections`), **Admin → Libraries** (`/admin/libraries`), **Admin → Household → Members** (`/admin/household`), and **Admin → Persona** (`/admin/persona`).
 

@@ -1,32 +1,42 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { renderSVG } from "uqr";
 import {
   createInvite,
   formatApiError,
   getFirstRunSetup,
+  getLibraryQuickPick,
+  getPersonaPresets,
   getPlexSections,
+  putPersona,
+  saveFirstRunSetup,
   saveFirstRunSetupStep,
   testPlex,
   type FirstRunSetupState,
-  type FirstRunSetupStep,
   type SetupLibraryRole,
 } from "../api/client";
 import BrandLamp from "./BrandLamp";
 import InlineAlert from "./InlineAlert";
+import SetupFlowBar from "./SetupFlowBar";
+import { Skeleton } from "./states";
+import { libraryWatchPath } from "../lib/theaterPlayer";
 import { setSetupReminderFlag } from "../hooks/useSetupReminder";
 import { clearAuthSnapshot } from "../lib/authGate.js";
 import {
   buildLibrarySavePayload,
+  curatorFirstLine,
   FIRST_RUN_STEPS,
   formatLibraryMeta,
   LIBRARY_ROLE_OPTIONS,
   mergePlexSectionsWithSelection,
-  nextStep,
   prevStep,
+  SETUP_VOICES,
   stepIndex,
   stepRailStatus,
+  uiStepFromServer,
   type RawPlexSection,
   type SetupLibraryRow,
+  type SetupUiStep,
 } from "../lib/firstRunSetup";
 
 function extractPlexSections(payload: any): { sections: RawPlexSection[]; serverName: string } {
@@ -55,7 +65,7 @@ export default function FirstRunSetupView() {
 
   const [loading, setLoading] = useState(true);
   const [setupState, setSetupState] = useState<FirstRunSetupState | null>(null);
-  const [activeStep, setActiveStep] = useState<FirstRunSetupStep>("plex");
+  const [activeStep, setActiveStep] = useState<SetupUiStep>("plex");
   const [error, setError] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -85,6 +95,13 @@ export default function FirstRunSetupView() {
   const [createdInviteUrl, setCreatedInviteUrl] = useState("");
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [curatorName, setCuratorName] = useState("");
+  const [curatorVoice, setCuratorVoice] = useState<(typeof SETUP_VOICES)[number]["id"]>("warm");
+  const [curatorGreeting, setCuratorGreeting] = useState("");
+  const [tonightPick, setTonightPick] = useState<{
+    title: string;
+    line: string;
+    ratingKey: string;
+  } | null>(null);
   const [tmdbKey, setTmdbKey] = useState("");
 
   const syncState = useCallback((next: FirstRunSetupState, { followStep = false } = {}) => {
@@ -98,30 +115,33 @@ export default function FirstRunSetupView() {
       setCuratorName((prev) => prev || next.steps.curator.curator_name);
     }
     if (followStep) {
-      setActiveStep(next.step);
+      setActiveStep(uiStepFromServer(next.step, Boolean(next.steps.curator.complete)));
     }
   }, []);
 
-  const loadLibraries = useCallback(async (savedSelected: FirstRunSetupState["steps"]["libraries"]["selected"]) => {
-    setLibrariesLoading(true);
-    setLibrariesError("");
-    try {
-      const payload = await getPlexSections();
-      const { sections, serverName } = extractPlexSections(payload);
-      if (serverName) setPlexServerName(serverName);
-      setLibraryRows(mergePlexSectionsWithSelection(sections, savedSelected));
-    } catch {
-      const fallback = mergePlexSectionsWithSelection([], savedSelected);
-      setLibraryRows(fallback);
-      setLibrariesError(
-        fallback.length
-          ? "Showing your saved libraries. You can reconnect Plex or add another below."
-          : "Couldn't list libraries from Plex yet. Add a library name below or skip for now.",
-      );
-    } finally {
-      setLibrariesLoading(false);
-    }
-  }, []);
+  const loadLibraries = useCallback(
+    async (savedSelected: FirstRunSetupState["steps"]["libraries"]["selected"]) => {
+      setLibrariesLoading(true);
+      setLibrariesError("");
+      try {
+        const payload = await getPlexSections();
+        const { sections, serverName } = extractPlexSections(payload);
+        if (serverName) setPlexServerName(serverName);
+        setLibraryRows(mergePlexSectionsWithSelection(sections, savedSelected));
+      } catch {
+        const fallback = mergePlexSectionsWithSelection([], savedSelected);
+        setLibraryRows(fallback);
+        setLibrariesError(
+          fallback.length
+            ? "Showing your saved libraries. You can reconnect Plex or add another below."
+            : "Couldn't list libraries from Plex yet. Add a library name below or skip for now.",
+        );
+      } finally {
+        setLibrariesLoading(false);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -161,13 +181,66 @@ export default function FirstRunSetupView() {
     primaryActionRef.current?.focus();
   }, [activeStep, loading]);
 
-  const currentStepNumber = stepIndex(activeStep) + 1;
+  useEffect(() => {
+    if (activeStep !== "curator") return undefined;
+    let cancelled = false;
+    getPersonaPresets()
+      .then((rows) => {
+        if (cancelled || !Array.isArray(rows)) return;
+        const voice = SETUP_VOICES.find((item) => item.id === curatorVoice) || SETUP_VOICES[0];
+        const match = rows.find((row: { id?: string }) => row?.id === voice.preset);
+        setCuratorGreeting(String(match?.welcome_greeting || ""));
+      })
+      .catch(() => {
+        if (!cancelled) setCuratorGreeting("");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeStep, curatorVoice]);
+
+  useEffect(() => {
+    if (activeStep !== "done") return undefined;
+    let cancelled = false;
+    getLibraryQuickPick()
+      .then((body: { item?: { title?: string; rating_key?: string } | null }) => {
+        if (cancelled) return;
+        const title = String(body?.item?.title || "").trim();
+        const ratingKey = String(body?.item?.rating_key || "").trim();
+        if (!title) {
+          setTonightPick(null);
+          return;
+        }
+        setTonightPick({
+          title,
+          ratingKey,
+          line: curatorFirstLine(curatorName, curatorGreeting),
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setTonightPick(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeStep, curatorGreeting, curatorName]);
+
+  const currentStepNumber = Math.min(stepIndex(activeStep) + 1, 6);
   const plexConnected = Boolean(setupState?.steps.plex.connected);
 
   const selectedCount = useMemo(
     () => libraryRows.filter((row) => row.selected).length,
     [libraryRows],
   );
+
+  const inviteQrSvg = useMemo(() => {
+    if (!createdInviteUrl) return "";
+    try {
+      return renderSVG(createdInviteUrl, { ecc: "M", border: 2 });
+    } catch {
+      return "";
+    }
+  }, [createdInviteUrl]);
 
   async function handleTestPlex() {
     setError("");
@@ -176,11 +249,14 @@ export default function FirstRunSetupView() {
       const body: Record<string, string> = {};
       if (plexUrl.trim()) body.plex_url = plexUrl.trim();
       if (plexToken.trim()) body.plex_token = plexToken.trim();
+      const started = Date.now();
       const result = await testPlex(body);
       const ok = Boolean(result?.ok ?? true);
+      const elapsed = Date.now() - started;
+      const fallback = ok ? `Connected to Plex in ${elapsed} ms.` : "Couldn't reach Plex.";
       setPlexTestState({
         ok,
-        message: String(result?.message || (ok ? "Connected to Plex." : "Couldn't reach Plex.")),
+        message: String(result?.message || fallback),
       });
     } catch (err) {
       setPlexTestState({ ok: false, message: formatApiError(err) || "Couldn't reach Plex." });
@@ -227,10 +303,14 @@ export default function FirstRunSetupView() {
   function changeLibraryRole(key: string, role: SetupLibraryRole) {
     setLibraryRows((rows) =>
       rows.map((row) =>
-        row.key === key
-          ? { ...row, role, youthSafe: role === "kids" }
-          : row,
+        row.key === key ? { ...row, role, youthSafe: role === "kids" ? true : row.youthSafe } : row,
       ),
+    );
+  }
+
+  function toggleYouthSees(key: string) {
+    setLibraryRows((rows) =>
+      rows.map((row) => (row.key === key ? { ...row, youthSafe: !row.youthSafe } : row)),
     );
   }
 
@@ -269,7 +349,7 @@ export default function FirstRunSetupView() {
       const updated = await saveFirstRunSetupStep("libraries", payload);
       syncState(updated);
       setStatusMessage("Library choices saved.");
-      setActiveStep("invite");
+      setActiveStep("curator");
     } catch (err) {
       setError(formatApiError(err) || "Couldn't save your library choices.");
     } finally {
@@ -286,12 +366,32 @@ export default function FirstRunSetupView() {
       syncState(updated);
       setStatusMessage(
         step === "libraries"
-          ? "Skipped library selection for now. We'll keep a reminder in Updates."
-          : "Skipped invitations for now. We'll keep a reminder in Updates.",
+          ? "Skipped libraries for now. Finish setting up on Admin Home whenever you like."
+          : "Skipped invitations for now. Finish setting up on Admin Home whenever you like.",
       );
-      setActiveStep(nextStep(step));
+      setActiveStep(step === "libraries" ? "curator" : "done");
     } catch (err) {
       setError(formatApiError(err) || "Couldn't skip this step.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSaveCurator() {
+    setError("");
+    setStatusMessage("");
+    setBusy(true);
+    try {
+      const voice = SETUP_VOICES.find((item) => item.id === curatorVoice) || SETUP_VOICES[0];
+      if (curatorName.trim()) {
+        const updated = await saveFirstRunSetup({ curator_name: curatorName.trim() });
+        syncState(updated);
+      }
+      await putPersona({ apply_preset: voice.preset }).catch(() => null);
+      setStatusMessage("Curator saved.");
+      setActiveStep("invite");
+    } catch (err) {
+      setError(formatApiError(err) || "Couldn't save the curator.");
     } finally {
       setBusy(false);
     }
@@ -310,7 +410,8 @@ export default function FirstRunSetupView() {
       const rawUrl = String(created?.invite_url || created?.url || "").trim();
       const token = String(created?.token || "").trim();
       const fullUrl =
-        rawUrl || (token ? `${window.location.origin}/join?token=${encodeURIComponent(token)}` : "");
+        rawUrl ||
+        (token ? `${window.location.origin}/join?token=${encodeURIComponent(token)}` : "");
       setCreatedInviteUrl(fullUrl);
       setInviteNote("");
       setStatusMessage("Invite link created.");
@@ -353,13 +454,13 @@ export default function FirstRunSetupView() {
     }
   }
 
-  async function handleFinishSetup() {
+  async function completeSetup(target: string) {
     setError("");
     setBusy(true);
     try {
       const updated = await saveFirstRunSetupStep("done", { complete: true });
       syncState(updated);
-      navigate("/explore", { replace: true });
+      navigate(target, { replace: true });
     } catch (err) {
       setError(formatApiError(err) || "Couldn't finish setup.");
     } finally {
@@ -367,13 +468,21 @@ export default function FirstRunSetupView() {
     }
   }
 
-  function handleSelectRailStep(target: FirstRunSetupStep) {
+  async function handleFinishSetup() {
+    const watch = tonightPick?.ratingKey ? libraryWatchPath(tonightPick.ratingKey) : "";
+    await completeSetup(watch || "/explore");
+  }
+
+  function handleSelectRailStep(target: SetupUiStep) {
+    if (target === "unlock" || target === "you") return;
     if (target !== "plex" && !plexConnected && !setupState?.completed) return;
     setError("");
     setActiveStep(target);
   }
 
-  const serverLabel = plexServerName || (setupState?.steps.plex.server_url ? setupState.steps.plex.server_url : "your Plex server");
+  const serverLabel =
+    plexServerName ||
+    (setupState?.steps.plex.server_url ? setupState.steps.plex.server_url : "your Plex server");
 
   return (
     <div className="setup-shell" data-testid="first-run-setup">
@@ -385,10 +494,17 @@ export default function FirstRunSetupView() {
           <span className="setup-brand-name">Projectionist</span>
         </div>
 
-        <nav className="setup-steps" aria-label="First-run setup steps" data-testid="setup-step-rail">
+        <nav
+          className="setup-steps"
+          aria-label="First-run setup steps"
+          data-testid="setup-step-rail"
+        >
           {FIRST_RUN_STEPS.map((item) => {
             const status = stepRailStatus(item.id, activeStep, setupState);
-            const disabled = item.id !== "plex" && !plexConnected && !setupState?.completed;
+            const disabled =
+              item.id === "unlock" ||
+              item.id === "you" ||
+              (item.id !== "plex" && !plexConnected && !setupState?.completed);
             return (
               <button
                 key={item.id}
@@ -407,9 +523,7 @@ export default function FirstRunSetupView() {
                   )}
                 </span>
                 <span className="setup-step-label">{item.label}</span>
-                {status === "skipped" ? (
-                  <span className="setup-step-tag">Skipped</span>
-                ) : null}
+                {status === "skipped" ? <span className="setup-step-tag">Skipped</span> : null}
               </button>
             );
           })}
@@ -429,28 +543,33 @@ export default function FirstRunSetupView() {
 
         {loading ? (
           <div className="setup-loading" data-testid="setup-loading">
-            <p className="setup-eyebrow">First-run setup</p>
-            <h1 className="setup-h1">Loading your setup…</h1>
+            <Skeleton kind="hero" testId="setup-loading-skeleton" label="Loading setup" />
           </div>
         ) : (
           <div className="setup-content">
+            <SetupFlowBar current={activeStep} />
             <p className="setup-eyebrow" data-testid="setup-step-eyebrow">
-              Step {currentStepNumber} of {FIRST_RUN_STEPS.length}
+              {activeStep === "done" ? "Lights down." : `Step ${currentStepNumber} of 6`}
             </p>
 
             {error ? <InlineAlert type="error" message={error} /> : null}
 
             {activeStep === "plex" ? (
               <form className="setup-panel" onSubmit={handleSavePlex} data-testid="setup-step-plex">
-                <h1 className="setup-h1">Connect your Plex server</h1>
+                <h1 className="setup-h1">Plex server</h1>
                 <p className="setup-sub">
-                  Projectionist reads your library and plays through Plex. It never modifies your media files.
+                  {plexConnected
+                    ? `${serverLabel} is connected. Use another server if this is the wrong one.`
+                    : "Found automatically when Plex answers. Projectionist reads your library and never modifies your media files."}
                 </p>
 
                 <div className="setup-card">
                   <div className="setup-card-head">
                     <span className="setup-card-title">Plex Media Server</span>
-                    <span className={`setup-pill ${plexConnected ? "is-ok" : "is-mut"}`} data-testid="setup-plex-pill">
+                    <span
+                      className={`setup-pill ${plexConnected ? "is-ok" : "is-mut"}`}
+                      data-testid="setup-plex-pill"
+                    >
                       <i aria-hidden="true" />
                       {plexConnected ? "Connected" : "Required"}
                     </span>
@@ -481,7 +600,11 @@ export default function FirstRunSetupView() {
                           type={showToken ? "text" : "password"}
                           value={plexToken}
                           onChange={(e) => setPlexToken(e.target.value)}
-                          placeholder={plexConnected ? "Saved — enter a new token to replace" : "Paste your X-Plex-Token"}
+                          placeholder={
+                            plexConnected
+                              ? "Saved — enter a new token to replace"
+                              : "Paste your X-Plex-Token"
+                          }
                           autoComplete="off"
                           data-testid="setup-plex-token"
                         />
@@ -542,9 +665,10 @@ export default function FirstRunSetupView() {
 
             {activeStep === "libraries" ? (
               <section className="setup-panel" data-testid="setup-step-libraries">
-                <h1 className="setup-h1">Which libraries should Projectionist use?</h1>
+                <h1 className="setup-h1">Libraries</h1>
                 <p className="setup-sub">
-                  Found on <b>{serverLabel}</b>. Projectionist reads these; it never changes your files.
+                  Found on <b>{serverLabel}</b>. Switch each library on, and say whether Youth can
+                  see it.
                 </p>
 
                 {librariesLoading ? (
@@ -588,10 +712,28 @@ export default function FirstRunSetupView() {
                           <div className="setup-lib-title-row">
                             <span className="setup-lib-title">{row.title}</span>
                             {row.youthSafe || row.role === "kids" ? (
-                              <span className="setup-pill is-mut" data-testid={`setup-lib-youth-${row.key}`}>
-                                Youth-safe
+                              <span
+                                className="setup-pill is-mut"
+                                data-testid={`setup-lib-youth-${row.key}`}
+                              >
+                                Youth too
                               </span>
-                            ) : null}
+                            ) : (
+                              <span
+                                className="setup-pill is-mut"
+                                data-testid={`setup-lib-youth-${row.key}`}
+                              >
+                                All members
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              className="setup-btn-ghost"
+                              data-testid={`setup-lib-youth-toggle-${row.key}`}
+                              onClick={() => toggleYouthSees(row.key)}
+                            >
+                              {row.youthSafe || row.role === "kids" ? "Youth too" : "All members"}
+                            </button>
                           </div>
                           {meta ? <p className="setup-lib-meta">{meta}</p> : null}
                         </div>
@@ -601,7 +743,9 @@ export default function FirstRunSetupView() {
                           <select
                             aria-label={`What ${row.title} is for`}
                             value={row.role}
-                            onChange={(e) => changeLibraryRole(row.key, e.target.value as SetupLibraryRole)}
+                            onChange={(e) =>
+                              changeLibraryRole(row.key, e.target.value as SetupLibraryRole)
+                            }
                             data-testid={`setup-lib-role-${row.key}`}
                           >
                             {LIBRARY_ROLE_OPTIONS.map((opt) => (
@@ -690,11 +834,86 @@ export default function FirstRunSetupView() {
               </section>
             ) : null}
 
+            {activeStep === "curator" ? (
+              <section className="setup-panel" data-testid="setup-step-curator">
+                <h1 className="setup-h1">Your curator</h1>
+                <p className="setup-sub">
+                  Name the voice of the house. It works without an AI key, and better with one.
+                </p>
+                <div className="setup-card">
+                  <div className="setup-field">
+                    <label htmlFor="setup-curator-name">Household curator name</label>
+                    <input
+                      id="setup-curator-name"
+                      type="text"
+                      value={curatorName}
+                      onChange={(e) => setCuratorName(e.target.value)}
+                      placeholder="e.g. Nora"
+                      data-testid="setup-curator-name"
+                    />
+                  </div>
+                  <div className="setup-voice-row" role="group" aria-label="Curator voice">
+                    {SETUP_VOICES.map((voice) => (
+                      <button
+                        key={voice.id}
+                        type="button"
+                        className={`setup-voice-pill${curatorVoice === voice.id ? " is-on" : ""}`}
+                        aria-pressed={curatorVoice === voice.id}
+                        data-testid={`setup-voice-${voice.id}`}
+                        onClick={() => setCuratorVoice(voice.id)}
+                      >
+                        {voice.label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="setup-curator-line" data-testid="setup-curator-line">
+                    {curatorFirstLine(curatorName, curatorGreeting)}
+                  </p>
+                  <p className="setup-hint">
+                    Add an AI key (optional): works without one, better with one.{" "}
+                    <Link to="/admin/system/connections">System · Connections</Link>
+                  </p>
+                </div>
+                <div className="setup-actions">
+                  <button
+                    type="button"
+                    className="setup-btn-ghost"
+                    disabled={busy}
+                    onClick={() => setActiveStep(prevStep("curator"))}
+                    data-testid="setup-back"
+                  >
+                    Back
+                  </button>
+                  <div className="setup-actions-end">
+                    <button
+                      type="button"
+                      className="setup-btn-ghost"
+                      disabled={busy}
+                      onClick={() => setActiveStep("invite")}
+                      data-testid="setup-skip"
+                    >
+                      Skip for now
+                    </button>
+                    <button
+                      ref={primaryActionRef}
+                      type="button"
+                      className="setup-btn-primary"
+                      disabled={busy}
+                      onClick={() => void handleSaveCurator()}
+                      data-testid="setup-continue"
+                    >
+                      {busy ? "Saving…" : "Continue"}
+                    </button>
+                  </div>
+                </div>
+              </section>
+            ) : null}
+
             {activeStep === "invite" ? (
               <section className="setup-panel" data-testid="setup-step-invite">
-                <h1 className="setup-h1">Invite people &amp; optional extras</h1>
+                <h1 className="setup-h1">Household</h1>
                 <p className="setup-sub">
-                  Send a private invite link for anyone in your household, or skip this and add people later in Admin → Members.
+                  Adults join straight away; Youth wait for your OK. Skip to do it later.
                 </p>
 
                 <div className="setup-card">
@@ -741,7 +960,20 @@ export default function FirstRunSetupView() {
                   {createdInviteUrl ? (
                     <div className="setup-invite-box" data-testid="setup-invite-result">
                       <code>{createdInviteUrl}</code>
-                      <button type="button" className="setup-btn-ghost" onClick={() => void handleCopyInvite()}>
+                      {inviteQrSvg ? (
+                        <div
+                          className="setup-invite-qr"
+                          data-testid="setup-invite-qr"
+                          dangerouslySetInnerHTML={{ __html: inviteQrSvg }}
+                          role="img"
+                          aria-label="QR code for this invite"
+                        />
+                      ) : null}
+                      <button
+                        type="button"
+                        className="setup-btn-ghost"
+                        onClick={() => void handleCopyInvite()}
+                      >
                         {copiedInvite ? "Copied" : "Copy link"}
                       </button>
                     </div>
@@ -749,45 +981,22 @@ export default function FirstRunSetupView() {
                 </div>
 
                 <div className="setup-card">
-                  <div className="setup-card-head">
-                    <span className="setup-card-title">Curator &amp; optional extras</span>
-                    <span className="setup-pill is-mut">
-                      {setupState?.steps.extras.tmdb_configured ? "TMDB connected" : "Optional"}
-                    </span>
+                  <div className="setup-field">
+                    <label htmlFor="setup-tmdb-key">TMDB API key (optional)</label>
+                    <input
+                      id="setup-tmdb-key"
+                      type="password"
+                      value={tmdbKey}
+                      onChange={(e) => setTmdbKey(e.target.value)}
+                      placeholder={
+                        setupState?.steps.extras.tmdb_configured
+                          ? "Saved — enter a new key to replace"
+                          : "For posters, cast, and metadata"
+                      }
+                      autoComplete="off"
+                      data-testid="setup-tmdb-key"
+                    />
                   </div>
-                  <div className="setup-fields setup-fields--inline">
-                    <div className="setup-field">
-                      <label htmlFor="setup-curator-name">Household curator name</label>
-                      <input
-                        id="setup-curator-name"
-                        type="text"
-                        value={curatorName}
-                        onChange={(e) => setCuratorName(e.target.value)}
-                        placeholder="e.g. Nora"
-                        data-testid="setup-curator-name"
-                      />
-                    </div>
-                    <div className="setup-field">
-                      <label htmlFor="setup-tmdb-key">TMDB API key (optional)</label>
-                      <input
-                        id="setup-tmdb-key"
-                        type="password"
-                        value={tmdbKey}
-                        onChange={(e) => setTmdbKey(e.target.value)}
-                        placeholder={
-                          setupState?.steps.extras.tmdb_configured
-                            ? "Saved — enter a new key to replace"
-                            : "For posters, cast, and metadata"
-                        }
-                        autoComplete="off"
-                        data-testid="setup-tmdb-key"
-                      />
-                    </div>
-                  </div>
-                  <p className="setup-hint">
-                    You can connect AI providers, Radarr, Sonarr, or OpenSubtitles anytime in{" "}
-                    <Link to="/admin/connections">Admin → Connections</Link>.
-                  </p>
                 </div>
 
                 <div className="setup-actions">
@@ -795,7 +1004,7 @@ export default function FirstRunSetupView() {
                     type="button"
                     className="setup-btn-ghost"
                     disabled={busy}
-                    onClick={() => setActiveStep(prevStep("invite"))}
+                    onClick={() => setActiveStep("curator")}
                     data-testid="setup-back"
                   >
                     Back
@@ -827,10 +1036,17 @@ export default function FirstRunSetupView() {
 
             {activeStep === "done" ? (
               <section className="setup-panel" data-testid="setup-step-done">
-                <h1 className="setup-h1">You’re ready to watch</h1>
+                <h1 className="setup-h1">Lights down.</h1>
                 <p className="setup-sub">
-                  Everything here can be updated later from Admin. Any step you skipped stays available in Updates until you finish or dismiss it.
+                  {tonightPick
+                    ? tonightPick.line
+                    : "The first pick will be waiting on Explore. Anything you skipped stays on Admin Home."}
                 </p>
+                {tonightPick ? (
+                  <p className="setup-curator-line" data-testid="setup-tonight-pick">
+                    Tonight: {tonightPick.title}
+                  </p>
+                ) : null}
 
                 <div className="setup-card setup-summary">
                   <div className="setup-summary-row">
@@ -838,7 +1054,9 @@ export default function FirstRunSetupView() {
                       <b>Connect Plex</b>
                       <p>{setupState?.steps.plex.server_url || "Media server connected"}</p>
                     </div>
-                    <span className={`setup-pill ${setupState?.steps.plex.complete ? "is-ok" : "is-warn"}`}>
+                    <span
+                      className={`setup-pill ${setupState?.steps.plex.complete ? "is-ok" : "is-warn"}`}
+                    >
                       <i aria-hidden="true" />
                       {setupState?.steps.plex.complete ? "Ready" : "Needs Plex"}
                     </span>
@@ -951,9 +1169,15 @@ export default function FirstRunSetupView() {
                     Back
                   </button>
                   <div className="setup-actions-end">
-                    <Link to="/admin/connections" className="setup-btn-ghost">
-                      Open Connections
-                    </Link>
+                    <button
+                      type="button"
+                      className="setup-btn-ghost"
+                      disabled={busy}
+                      data-testid="setup-admin-home"
+                      onClick={() => void completeSetup("/admin/home")}
+                    >
+                      Go to Admin Home
+                    </button>
                     <button
                       ref={primaryActionRef}
                       type="button"
@@ -962,7 +1186,7 @@ export default function FirstRunSetupView() {
                       onClick={() => void handleFinishSetup()}
                       data-testid="setup-finish"
                     >
-                      {busy ? "Finishing…" : "Finish setup"}
+                      {busy ? "Finishing…" : "Play tonight's pick"}
                     </button>
                   </div>
                 </div>

@@ -59,6 +59,10 @@ class ScheduledTaskUpdatePayload(BaseModel):
     items_per_cycle: Optional[int] = Field(default=None, ge=1, le=500)
 
 
+class FinishSetupHidePayload(BaseModel):
+    fingerprint: str = Field(default="", max_length=200)
+
+
 def register_owner_ops_routes(app) -> None:
     import projectionist.web.app as app_mod
 
@@ -72,8 +76,30 @@ def register_owner_ops_routes(app) -> None:
 
     @router.get("/api/admin/ops/overview")
     def owner_ops_overview(user=Depends(require_role("owner"))) -> Dict[str, Any]:
-        del user
-        return build_owner_ops_overview(_db(), app_mod._settings(), app_mod.DATA_DIR, _scheduler())
+        return build_owner_ops_overview(
+            _db(), app_mod._settings(), app_mod.DATA_DIR, _scheduler(), user=user
+        )
+
+    @router.post("/api/admin/finish-setup/hide")
+    def hide_finish_setup_card(
+        payload: FinishSetupHidePayload,
+        user=Depends(require_role("owner")),
+    ) -> Dict[str, Any]:
+        from projectionist.web.finish_setup import hide_finish_setup
+
+        try:
+            return hide_finish_setup(_db(), user, payload.model_dump())
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
+
+    @router.post("/api/admin/finish-setup/remote-read")
+    def mark_finish_setup_remote_read(user=Depends(require_role("owner"))) -> Dict[str, Any]:
+        from projectionist.web.finish_setup import mark_remote_guide_read
+
+        try:
+            return mark_remote_guide_read(_db(), user)
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
 
     @router.post("/api/admin/attention/{key}/dismiss")
     def dismiss_attention_row(key: str, user=Depends(require_role("owner"))) -> Dict[str, Any]:

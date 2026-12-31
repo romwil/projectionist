@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import KitIcon from "./kit/KitIcon";
 import { EmptyState, PartError, Skeleton } from "./states";
 import { applyStudioSuggestion } from "../api/liveStudio";
 import { toast } from "../lib/toast";
@@ -43,7 +42,6 @@ import { formatUnreadBadge } from "../lib/recommendationInbox.js";
 import { isSyncChimeMuted, setSyncChimeMuted } from "../lib/syncChime";
 import { ROUTES } from "../lib/backNav.js";
 import { setBrandBusySource } from "../lib/brandMotion";
-import { useSetupReminder } from "../hooks/useSetupReminder";
 import { dismissPushPrompt, pushDismissed, subscribeThisBrowser } from "../lib/webPush";
 
 const POLL_MS = 5000;
@@ -66,7 +64,12 @@ function bulkToJob(item: BulkProgress): BellJob {
 function syncToJob(job: any): BellJob | null {
   if (!job?.id) return null;
   const status = String(job.status || "");
-  const state = status === "running" || status === "queued" ? "running" : status === "failed" ? "failed" : "done";
+  const state =
+    status === "running" || status === "queued"
+      ? "running"
+      : status === "failed"
+        ? "failed"
+        : "done";
   if (job.job_type === "plex_watched_sync") {
     if (state !== "failed") return null;
     const summary = job.summary || {};
@@ -106,7 +109,11 @@ type BellMenuProps = {
  * inbox) and Activity (running work, failures, the last day's finished work).
  * Replaces StatusDock's job list and the bulk progress bar.
  */
-export default function BellMenu({ unreadCount = 0, isOwner = false, className = "shell-icon-button" }: BellMenuProps) {
+export default function BellMenu({
+  unreadCount = 0,
+  isOwner = false,
+  className = "shell-icon-button",
+}: BellMenuProps) {
   const navigate = useNavigate();
   const panelId = useId();
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -121,10 +128,6 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
   const [error, setError] = useState("");
   const bulk = useBulkProgressState();
   const [chimeMuted, setChimeMuted] = useState(() => isSyncChimeMuted());
-  const { reminder: setupReminder, dismiss: dismissSetupReminder } = useSetupReminder({
-    enabled: isOwner,
-    isOwner,
-  });
   const { items: householdMessages, dismiss: dismissHousehold } = useHouseholdMessages();
   const [pushPrompt, setPushPrompt] = useState(false);
   const [pushKey, setPushKey] = useState("");
@@ -132,7 +135,10 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
 
   useEffect(() => setUnread(unreadCount), [unreadCount]);
 
-  const pinnedMessages = useMemo(() => activePinnedMessages(householdMessages), [householdMessages]);
+  const pinnedMessages = useMemo(
+    () => activePinnedMessages(householdMessages),
+    [householdMessages],
+  );
   const visibleItems = useMemo(
     () => filterOutPinnedNotifications(items, pinnedMessages),
     [items, pinnedMessages],
@@ -142,7 +148,10 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
     () => [...(bulk.active ? [bulk.active] : []), ...bulk.history].map(bulkToJob),
     [bulk.active, bulk.history],
   );
-  const activity = useMemo(() => groupActivity([...bulkJobs, ...serverJobs]), [bulkJobs, serverJobs]);
+  const activity = useMemo(
+    () => groupActivity([...bulkJobs, ...serverJobs]),
+    [bulkJobs, serverJobs],
+  );
   const showActivity = isOwner || bulkJobs.length > 0;
   const activityCount = activity.running.length + activity.needsYou.length;
   const hasRunningActivity = activity.running.length > 0;
@@ -175,7 +184,9 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
       .filter(Boolean) as BellJob[];
     const watchedFailures = allJobRows.filter((job) => Boolean(job.retryWatched));
     const syncRows = allJobRows.filter((job) => !job.retryWatched).slice(0, 3);
-    const taskRows = (Array.isArray(tasks?.items) ? tasks.items : []).map(taskToJob).filter(Boolean) as BellJob[];
+    const taskRows = (Array.isArray(tasks?.items) ? tasks.items : [])
+      .map(taskToJob)
+      .filter(Boolean) as BellJob[];
     setServerJobs([...watchedFailures, ...syncRows, ...taskRows]);
   }, [isOwner]);
 
@@ -202,11 +213,14 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
         setPushPrompt(missed && !subscribed && !pushDismissed());
       })
       .catch(() => setPushPrompt(false));
-    const timer = window.setInterval(() => {
-      if (document.visibilityState !== "visible") return;
-      if (tab === "activity") void loadActivity();
-      else void loadInbox();
-    }, POLL_MS * (tab === "activity" ? 1 : 6));
+    const timer = window.setInterval(
+      () => {
+        if (document.visibilityState !== "visible") return;
+        if (tab === "activity") void loadActivity();
+        else void loadInbox();
+      },
+      POLL_MS * (tab === "activity" ? 1 : 6),
+    );
     return () => window.clearInterval(timer);
   }, [loadActivity, loadInbox, loadRooms, open, tab]);
 
@@ -234,11 +248,15 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
     const ids = Array.from(
       new Set([
         ...items.filter(isUnread).map((item) => item.id),
-        ...pinnedMessages.filter((msg) => !msg.read && msg.notification_id).map((msg) => msg.notification_id),
+        ...pinnedMessages
+          .filter((msg) => !msg.read && msg.notification_id)
+          .map((msg) => msg.notification_id),
       ]),
     );
     if (!ids.length) return;
-    setItems((list) => list.map((item) => (ids.includes(item.id) ? { ...item, read_at: Date.now() / 1000 } : item)));
+    setItems((list) =>
+      list.map((item) => (ids.includes(item.id) ? { ...item, read_at: Date.now() / 1000 } : item)),
+    );
     markHouseholdMessagesRead(ids);
     setUnread(0);
     await markNotificationsRead({ ids }).catch(() => {});
@@ -262,7 +280,9 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
       if (approve) await approveAccessRequest(requestId);
       else await denyAccessRequest(requestId);
       await markNotificationsRead({ ids: [item.id] }).catch(() => {});
-      setItems((list) => list.map((row) => (row.id === item.id ? { ...row, read_at: Date.now() / 1000 } : row)));
+      setItems((list) =>
+        list.map((row) => (row.id === item.id ? { ...row, read_at: Date.now() / 1000 } : row)),
+      );
     } catch (err) {
       setError((err as Error)?.message || "Couldn't answer the request.");
     }
@@ -273,7 +293,9 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
     try {
       await applyStudioSuggestion(suggestionId);
       await markNotificationsRead({ ids: [item.id] }).catch(() => {});
-      setItems((list) => list.map((row) => (row.id === item.id ? { ...row, read_at: Date.now() / 1000 } : row)));
+      setItems((list) =>
+        list.map((row) => (row.id === item.id ? { ...row, read_at: Date.now() / 1000 } : row)),
+      );
       toast({ text: "Applied. The channel rebuilds with the changes.", tone: "success" });
     } catch (err) {
       setError((err as Error)?.message || "Couldn't apply the tune-up.");
@@ -297,7 +319,7 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
     [items, pinnedMessages, unread, itemsLoaded],
   );
   const badge = formatUnreadBadge(bellUnread);
-  const showDot = Boolean(badge || (isOwner && setupReminder));
+  const showDot = Boolean(badge);
 
   return (
     <div className="bell-root" ref={rootRef}>
@@ -306,9 +328,7 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
         type="button"
         className={`${className}${open ? " is-active" : ""}`}
         data-testid="topbar-inbox-button"
-        aria-label={
-          badge ? `Inbox, ${bellUnread} unread` : isOwner && setupReminder ? "Inbox, setup reminder" : "Inbox"
-        }
+        aria-label={badge ? `Inbox, ${bellUnread} unread` : "Inbox"}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
@@ -317,7 +337,9 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
         <span className="material-symbols-outlined" aria-hidden="true">
           notifications
         </span>
-        {showDot ? <span className="shell-dot" data-testid="topbar-inbox-badge" aria-hidden="true" /> : null}
+        {showDot ? (
+          <span className="shell-dot" data-testid="topbar-inbox-badge" aria-hidden="true" />
+        ) : null}
       </button>
       {open ? (
         <>
@@ -332,7 +354,12 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
             <span className="bell-grab" aria-hidden="true" />
             <header className="bell-head">
               <b>Updates</b>
-              <button type="button" className="bell-x" aria-label="Close" onClick={() => setOpen(false)}>
+              <button
+                type="button"
+                className="bell-x"
+                aria-label="Close"
+                onClick={() => setOpen(false)}
+              >
                 <span className="material-symbols-outlined" aria-hidden="true">
                   close
                 </span>
@@ -364,7 +391,12 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
             </div>
             <div className="bell-body">
               {error ? (
-                <PartError cause={error} isOwner={isOwner} onRetry={() => void loadInbox()} testId="bell-error" />
+                <PartError
+                  cause={error}
+                  isOwner={isOwner}
+                  onRetry={() => void loadInbox()}
+                  testId="bell-error"
+                />
               ) : null}
               {tab === "for-you" && pushPrompt ? (
                 <div className="web-push-prompt" data-testid="bell-push-prompt">
@@ -410,7 +442,8 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
                         <p className="bell-title-text">{room.name}</p>
                         {room.now_playing?.title ? (
                           <p className="bell-m">
-                            {room.status === "paused" ? "Paused" : "Playing"} · {room.now_playing.title}
+                            {room.status === "paused" ? "Paused" : "Playing"} ·{" "}
+                            {room.now_playing.title}
                           </p>
                         ) : null}
                         <div className="bell-act">
@@ -428,40 +461,8 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
                 </ul>
               ) : null}
               {tab === "for-you" ? (
-                (isOwner && setupReminder) || pinnedMessages.length || visibleItems.length ? (
+                pinnedMessages.length || visibleItems.length ? (
                   <>
-                    {isOwner && setupReminder ? (
-                      <div className="bell-setup-card" data-testid="bell-setup-reminder">
-                        <div className="bell-setup-head">
-                          <KitIcon name="checklist" size={18} />
-                          <span>Finish setting up</span>
-                        </div>
-                        <p className="bell-setup-body">
-                          Pick your libraries or invite your household when you’re ready.
-                        </p>
-                        <div className="bell-setup-actions">
-                          <button
-                            type="button"
-                            className="bell-setup-primary"
-                            data-testid="bell-setup-continue"
-                            onClick={() => {
-                              setOpen(false);
-                              navigate("/setup");
-                            }}
-                          >
-                            Continue setup
-                          </button>
-                          <button
-                            type="button"
-                            className="bell-setup-dismiss"
-                            data-testid="bell-setup-dismiss"
-                            onClick={() => void dismissSetupReminder()}
-                          >
-                            Dismiss
-                          </button>
-                        </div>
-                      </div>
-                    ) : null}
                     {pinnedMessages.length ? (
                       <div className="bp-msg-stack" data-testid="bell-pinned-messages">
                         {pinnedMessages.map((msg) => (
@@ -472,7 +473,10 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
                             aria-label={`Pinned message from ${msg.from_name}`}
                           >
                             <div className="bp-msg-k">
-                              <span className="material-symbols-outlined bp-msg-ic" aria-hidden="true">
+                              <span
+                                className="material-symbols-outlined bp-msg-ic"
+                                aria-hidden="true"
+                              >
                                 campaign
                               </span>
                               <span className="bp-msg-k-text">From {msg.from_name} · pinned</span>
@@ -501,9 +505,17 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
                         {visibleItems.map((item) => {
                           const view = bellItemView(item, { isOwner });
                           return (
-                            <li key={view.id} className={`bell-it${view.unread ? " is-unread" : ""}`} data-testid="bell-item">
+                            <li
+                              key={view.id}
+                              className={`bell-it${view.unread ? " is-unread" : ""}`}
+                              data-testid="bell-item"
+                            >
                               {view.posterUrl ? (
-                                <img className="bell-ic bell-ic--poster" src={view.posterUrl} alt="" />
+                                <img
+                                  className="bell-ic bell-ic--poster"
+                                  src={view.posterUrl}
+                                  alt=""
+                                />
                               ) : view.initial ? (
                                 <span className="bell-ic bell-ic--av" aria-hidden="true">
                                   {view.initial}
@@ -514,11 +526,17 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
                                 </span>
                               )}
                               <div className="bell-b">
-                                <button type="button" className="bell-title" onClick={() => openItem(item, view.href)}>
+                                <button
+                                  type="button"
+                                  className="bell-title"
+                                  onClick={() => openItem(item, view.href)}
+                                >
                                   {view.title}
                                 </button>
                                 {view.body ? <p className="bell-text">{view.body}</p> : null}
-                                {view.createdAt ? <p className="bell-m">{relativeTime(view.createdAt)}</p> : null}
+                                {view.createdAt ? (
+                                  <p className="bell-m">{relativeTime(view.createdAt)}</p>
+                                ) : null}
                                 {view.actions.includes("approve-access") ? (
                                   <div className="bell-act">
                                     <button
@@ -529,7 +547,11 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
                                     >
                                       Approve
                                     </button>
-                                    <button type="button" data-testid="bell-decline" onClick={() => answerAccess(item, false)}>
+                                    <button
+                                      type="button"
+                                      data-testid="bell-decline"
+                                      onClick={() => answerAccess(item, false)}
+                                    >
                                       Decline
                                     </button>
                                   </div>
@@ -543,7 +565,11 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
                                     >
                                       Apply
                                     </button>
-                                    <button type="button" data-testid="bell-review" onClick={() => openItem(item, view.href)}>
+                                    <button
+                                      type="button"
+                                      data-testid="bell-review"
+                                      onClick={() => openItem(item, view.href)}
+                                    >
                                       Review
                                     </button>
                                   </div>
@@ -571,13 +597,23 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
                   {(["running", "needsYou", "done"] as const).map((group) =>
                     activity[group].length ? (
                       <section key={group}>
-                        <h3 className="bell-sec">{group === "running" ? "Running" : group === "needsYou" ? "Needs you" : "Done"}</h3>
+                        <h3 className="bell-sec">
+                          {group === "running"
+                            ? "Running"
+                            : group === "needsYou"
+                              ? "Needs you"
+                              : "Done"}
+                        </h3>
                         <ul className="bell-list">
                           {activity[group].map((job) => (
                             <li key={job.id} className="bell-it" data-testid={`bell-job-${group}`}>
                               <span className="bell-ic" aria-hidden="true">
                                 <span className="material-symbols-outlined">
-                                  {group === "running" ? "sync" : group === "needsYou" ? "error" : "check_circle"}
+                                  {group === "running"
+                                    ? "sync"
+                                    : group === "needsYou"
+                                      ? "error"
+                                      : "check_circle"}
                                 </span>
                               </span>
                               <div className="bell-b">
@@ -592,7 +628,10 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
                                     aria-valuemax={100}
                                     aria-valuenow={job.percent ?? undefined}
                                   >
-                                    <i className={job.percent == null ? "is-sweep" : ""} style={{ width: `${job.percent ?? 30}%` }} />
+                                    <i
+                                      className={job.percent == null ? "is-sweep" : ""}
+                                      style={{ width: `${job.percent ?? 30}%` }}
+                                    />
                                   </div>
                                 ) : null}
                                 {group === "needsYou" && job.taskName && isOwner ? (
@@ -601,12 +640,17 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
                                       type="button"
                                       className="is-primary"
                                       onClick={() => {
-                                        void runScheduledTask(job.taskName as string).then(loadActivity).catch(() => {});
+                                        void runScheduledTask(job.taskName as string)
+                                          .then(loadActivity)
+                                          .catch(() => {});
                                       }}
                                     >
                                       Retry now
                                     </button>
-                                    <Link to={`/admin/tasks?task=${encodeURIComponent(job.taskName)}`} onClick={() => setOpen(false)}>
+                                    <Link
+                                      to={`/admin/tasks?task=${encodeURIComponent(job.taskName)}`}
+                                      onClick={() => setOpen(false)}
+                                    >
                                       View log
                                     </Link>
                                   </div>
@@ -636,7 +680,9 @@ export default function BellMenu({ unreadCount = 0, isOwner = false, className =
                       </section>
                     ) : null,
                   )}
-                  {!activity.running.length && !activity.needsYou.length && !activity.done.length ? (
+                  {!activity.running.length &&
+                  !activity.needsYou.length &&
+                  !activity.done.length ? (
                     <EmptyState
                       title="Nothing running"
                       body="Jobs that are going, waiting, or done show here."

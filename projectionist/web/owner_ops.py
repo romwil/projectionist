@@ -750,7 +750,12 @@ def build_needs_attention(
 
 
 def build_owner_ops_overview(
-    db: Any, settings: Any, data_dir: Optional[Path], scheduler: Any
+    db: Any,
+    settings: Any,
+    data_dir: Optional[Path],
+    scheduler: Any,
+    *,
+    user: Any = None,
 ) -> Dict[str, Any]:
     secrets = build_secrets_health(db, settings, data_dir)
     setup = build_setup_checklist(db, settings, secrets)
@@ -788,7 +793,26 @@ def build_owner_ops_overview(
         "needs_you": visible_needs_you(db, attention, people=people),
         "activity_7d": activity,
         "watch": watch_hours(db),
+        "finish_setup": _finish_setup_payload(
+            db, settings, secrets, user=user, data_dir=data_dir, scheduler=scheduler
+        ),
     }
+
+
+def _finish_setup_payload(
+    db: Any,
+    settings: Any,
+    secrets: Mapping[str, Any],
+    *,
+    user: Any,
+    data_dir: Optional[Path],
+    scheduler: Any,
+) -> Dict[str, Any]:
+    from projectionist.web.finish_setup import build_finish_setup
+
+    return build_finish_setup(
+        db, settings, secrets, user=user, data_dir=data_dir, scheduler=scheduler
+    )
 
 
 _SEVERITY_RANK = {"high": 3, "medium": 2, "low": 1}

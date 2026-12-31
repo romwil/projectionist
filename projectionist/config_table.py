@@ -36,6 +36,8 @@ INTERNAL_CONFIG_KEYS = frozenset(
         "setup_unlock",
         "owner_claim",
         "first_run_setup_state",
+        "finish_setup_hide",
+        "finish_setup_remote_read",
         "env_owner_status",
         "subtitle_backfill",
         "subtitle_opensubtitles_paused_until",
