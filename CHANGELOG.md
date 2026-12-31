@@ -19,6 +19,7 @@
 
 ### Changed
 
+- **States kit:** Explore, title pages, Library, Search, Live, Lists, the bell, and You wait with a skeleton, say when a part is empty, and show one box with **Try again** when a part fails. Owners can open **Details**. A CI check fails on a new “Loading…” line or a new empty, error, spinner, or skeleton class outside the kit.
 - **Year in review:** curator lines and recommendation reasons use IBM Plex Serif italic. The share image draws the quote in that face after the font loads. Phone quotes wrap to five lines. Emphasis in the big headline stays upright, because the display face has no italic.
 
 ### Added
