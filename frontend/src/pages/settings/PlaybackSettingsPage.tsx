@@ -138,10 +138,10 @@ export default function PlaybackSettingsPage() {
       const message =
         error instanceof Error && error.message ? error.message : "Could not save that choice.";
       toast({
-        id: "settings-error",
+        id: "settings-playback-error",
         tone: "error",
         text: message,
-        testId: "settings-error-toast",
+        testId: "settings-playback-error-toast",
       });
     }
   }

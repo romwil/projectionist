@@ -72,6 +72,8 @@ export const YOU_SETTING_HOMES: Record<string, YouSettingHome> = {
   room_approvals: { kind: "moved", to: "/inbox" },
   owner_push_manual_sends: { kind: "moved", to: "/admin/letters/email" },
   title_prefs: { kind: "page", page: "watching" },
+  "push-key": { kind: "page", page: "letters" },
+  "push-subscriptions": { kind: "page", page: "letters" },
 };
 
 export function youSettingKeys(): string[] {

@@ -280,9 +280,15 @@ class MyDataPageTests(unittest.TestCase):
         routes = (ROOT / "frontend" / "src" / "AppRoutes.tsx").read_text(encoding="utf-8")
         self.assertRegex(routes, r'<Route path="privacy" element=\{<MyDataPage />\}')
         page = (ROOT / "frontend" / "src" / "pages" / "settings" / "MyDataPage.tsx").read_text(encoding="utf-8")
-        for call in ("exportMyData", "deleteMyMemoryNote", "eraseMyData", "listMyMemoryNotes"):
+        for call in ("exportMyData", "eraseMyData"):
             self.assertIn(call, page)
         self.assertNotIn("/users/", page, "My data acts on the signed-in account, not by user id")
+        memory = (ROOT / "frontend" / "src" / "pages" / "settings" / "CuratorMemoryPanel.tsx").read_text(
+            encoding="utf-8"
+        )
+        for call in ("deleteMyMemoryNote", "listMyMemoryNotes"):
+            self.assertIn(call, memory)
+        self.assertNotIn("/users/", memory, "Memory notes act on the signed-in account, not by user id")
 
 
 if __name__ == "__main__":

@@ -49,6 +49,11 @@
   margin-top: 24px;
 }
 
+.library-embedded-settings {
+  margin-top: 32px;
+  color: var(--pj-text);
+}
+
 .you-household-default {
   display: block;
   margin-top: 4px;

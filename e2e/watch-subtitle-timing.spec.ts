@@ -1,6 +1,11 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { mockCuratorApis, resetMockCertifications } from "./fixtures/api-mocks";
+import {
+  mockAuthMe,
+  mockCuratorApis,
+  resetMockCertifications,
+  setMockAccountUser,
+} from "./fixtures/api-mocks";
 
 /**
  * Watch Item 11 Part 1 — Subtitle timing in 0.1 s steps:
@@ -31,10 +36,11 @@ type StubOptions = {
   userId?: string;
   displayName?: string;
   theme?: "lights_down" | "lights_up";
+  keepAccount?: boolean;
 };
 
 async function stubWatchWithSubtitles(page: Page, opts: StubOptions = {}) {
-  resetMockCertifications();
+  if (!opts.keepAccount) resetMockCertifications();
   await mockCuratorApis(page);
   const userId = opts.userId ?? "u-member";
   const displayName = opts.displayName ?? "Sam";
@@ -57,13 +63,8 @@ async function stubWatchWithSubtitles(page: Page, opts: StubOptions = {}) {
       }),
     }),
   );
-  await page.route("**/api/auth/me", (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ authenticated: true, multi_user_enabled: true, user }),
-    }),
-  );
+  setMockAccountUser(userId);
+  await mockAuthMe(page, user);
   await page.route("**/api/library/items/*/subtitles", (route) => {
     const url = new URL(route.request().url());
     const match = url.pathname.match(/\/api\/library\/items\/([^/]+)\/subtitles$/);
@@ -210,18 +211,26 @@ test.describe("Watch subtitle timing (0.1 s steps)", () => {
     await expect(value).toHaveText("+0.1 s");
 
     // Reset returns to 0.0 s and removes the stored entry cleanly.
-    const beforeReset = await page.evaluate(() =>
-      window.localStorage.getItem("projectionist.subtitle_delay.u-member:rk-watch"),
-    );
-    expect(beforeReset).toBe("0.1");
+    await expect
+      .poll(async () =>
+        page.evaluate(async () => {
+          const payload = await fetch("/api/me/title-prefs/rk-watch").then((response) => response.json());
+          return payload?.subtitle_delay_s;
+        }),
+      )
+      .toBe(0.1);
 
     await reset.click();
     await expect(value).toHaveText("0.0 s");
     await expect(reset).toBeDisabled();
-    const afterReset = await page.evaluate(() =>
-      window.localStorage.getItem("projectionist.subtitle_delay.u-member:rk-watch"),
-    );
-    expect(afterReset).toBeNull();
+    await expect
+      .poll(async () =>
+        page.evaluate(async () => {
+          const payload = await fetch("/api/me/title-prefs/rk-watch").then((response) => response.json());
+          return payload?.subtitle_delay_s;
+        }),
+      )
+      .toBe(0);
   });
 
   test("holding pointerdown on + advances multiple 0.1 s steps and stops cleanly on pointerup", async ({
@@ -341,7 +350,7 @@ test.describe("Watch subtitle timing (0.1 s steps)", () => {
 
     // Switch member on the original title -> starts at 0.0 s (no leak from u-member).
     await page.unrouteAll({ behavior: "ignoreErrors" });
-    await stubWatchWithSubtitles(page, { userId: "u-other", displayName: "Alex" });
+    await stubWatchWithSubtitles(page, { userId: "u-other", displayName: "Alex", keepAccount: true });
     await openWatchWithSubtitleSelected(page, "/watch/rk-watch");
     await expect(value).toHaveText("0.0 s");
 
@@ -350,7 +359,7 @@ test.describe("Watch subtitle timing (0.1 s steps)", () => {
     await expect(value).toHaveText("−0.1 s");
 
     await page.unrouteAll({ behavior: "ignoreErrors" });
-    await stubWatchWithSubtitles(page, { userId: "u-member", displayName: "Sam" });
+    await stubWatchWithSubtitles(page, { userId: "u-member", displayName: "Sam", keepAccount: true });
     await openWatchWithSubtitleSelected(page, "/watch/rk-watch");
     await expect(value).toHaveText("+0.2 s");
   });

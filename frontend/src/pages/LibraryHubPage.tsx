@@ -121,7 +121,9 @@ export default function LibraryHubPage() {
                   }
                 }}
               />
-              <WatchlistSettingsPage />
+              <div className="settings-shell library-embedded-settings">
+                <WatchlistSettingsPage />
+              </div>
             </div>
           ) : null}
           {activeTab === "shelves" ? (
@@ -136,7 +138,9 @@ export default function LibraryHubPage() {
                   }));
                 }}
               />
-              <ListsSettingsPage />
+              <div className="settings-shell library-embedded-settings">
+                <ListsSettingsPage />
+              </div>
             </div>
           ) : null}
           {activeTab === "collections" ? <div data-testid="library-hub-panel-collections"><CollectionsPage embedded /></div> : null}
