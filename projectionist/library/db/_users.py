@@ -869,20 +869,22 @@ class UsersAuthMixin:
         user_id: Optional[str],
         feedback_type: str,
         excerpt: str,
+        reason: Optional[str] = None,
     ) -> Dict[str, Any]:
         now = time.time()
         with self.connect() as conn:
             conn.execute(
                 """
                 INSERT INTO message_feedback (
-                    id, message_id, session_id, user_id, feedback_type, excerpt, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    id, message_id, session_id, user_id, feedback_type, excerpt, created_at, reason
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(message_id, user_id) DO UPDATE SET
                     feedback_type = excluded.feedback_type,
                     excerpt = excluded.excerpt,
-                    created_at = excluded.created_at
+                    created_at = excluded.created_at,
+                    reason = excluded.reason
                 """,
-                (feedback_id, message_id, session_id, user_id, feedback_type, excerpt, now),
+                (feedback_id, message_id, session_id, user_id, feedback_type, excerpt, now, reason),
             )
             row = conn.execute(
                 """
@@ -901,6 +903,7 @@ class UsersAuthMixin:
             "user_id": str(row["user_id"]) if row["user_id"] is not None else None,
             "feedback": str(row["feedback_type"]),
             "excerpt": str(row["excerpt"] or ""),
+            "reason": row["reason"],
             "created_at": float(row["created_at"]),
         }
 
@@ -937,6 +940,7 @@ class UsersAuthMixin:
                 "user_id": str(row["user_id"]) if row["user_id"] is not None else None,
                 "feedback": str(row["feedback_type"]),
                 "excerpt": str(row["excerpt"] or ""),
+                "reason": row["reason"],
                 "created_at": float(row["created_at"]),
             }
             for row in rows

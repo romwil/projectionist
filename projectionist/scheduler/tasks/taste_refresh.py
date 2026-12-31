@@ -175,15 +175,14 @@ async def run(
         if should_stop():
             return with_stage_stats({"status": "interrupted"}, stage_stats)
 
-        # Message feedback — positive/negative signals from chat responses.
+        # Helpful answers. An unhelpful one says nothing about what it talked about.
         fb_rows = conn.execute(
-            "SELECT feedback_type, excerpt FROM message_feedback"
+            "SELECT excerpt FROM message_feedback WHERE feedback_type = 'helpful'"
         ).fetchall()
         for row in fb_rows:
-            w = 1.0 if str(row["feedback_type"]) == "helpful" else -0.5
             excerpt = str(row["excerpt"] or "").strip().lower()
             for token in cluster_tokens_from_text(excerpt)[:20]:
-                cluster_weights[token] += w
+                cluster_weights[token] += 1.0
         if should_stop():
             return with_stage_stats({"status": "interrupted"}, stage_stats)
 

@@ -2,18 +2,25 @@
 
 from __future__ import annotations
 
+import asyncio
 import importlib
 import os
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
 
+from projectionist.curator_ledger import picks
 from projectionist.library.db import DEFAULT_LENS_ID, Database
+from projectionist.models.schemas import MessageFeedbackRequest
+from projectionist.scheduler.tasks import taste_refresh
 from projectionist.taste import build_weekly_rail_for_user, deliver_member_weekly_rails, feed_for_you_weekly
 from projectionist.engagement import engagement_summary, sync_review_challenges
 from projectionist.config_store import Settings
+from projectionist.web import chat_routes
 from projectionist.web.auth import clear_pin_bindings
 from projectionist.web.rate_limit import clear_rate_limits
 from projectionist.web.session_tokens import clear_session_secret_cache
@@ -119,6 +126,68 @@ class TasteEngagementDbTests(unittest.TestCase):
         rate5 = next(c for c in progress if c["slug"] == "rate-5-films")
         self.assertEqual(rate5["progress"], 5)
         self.assertIsNotNone(rate5["completed_at"])
+
+
+class AnswerFeedbackTests(unittest.TestCase):
+    """A thumbs-down is about the answer. It never teaches a dislike of what the answer was about."""
+
+    def setUp(self) -> None:
+        self._tmpdir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmpdir.cleanup)
+        self.db = Database(Path(self._tmpdir.name) / "projectionist.db")
+        self.db.create_local_user(user_id="u1", display_name="u1", password_hash="x", role="member")
+        self.db.ensure_chat_session("s1", DEFAULT_LENS_ID, user_id="u1")
+        blocks = [{"type": "text", "content": "A bleak western noir."},
+                  {"type": "title_cards", "items": [{"rating_key": "rk-1", "title": "Film", "media_type": "movie"}]}]
+        for message in ("m1", "m2"):
+            self.db.save_chat_message("s1", message, "assistant", blocks, lens_id=DEFAULT_LENS_ID)
+            picks.record_shown(self.db, user_id="u1", session_id="s1", message_id=message, surface="chat",
+                               blocks=blocks)
+
+    def vote(self, feedback: str | None, reason: str | None = None) -> dict:
+        body = MessageFeedbackRequest(session_id="s1", feedback=feedback, reason=reason)
+        user = SimpleNamespace(id="u1", role="member")
+        with patch.multiple(chat_routes, _db=lambda: self.db, _telemetry=MagicMock(),
+                            _scoped_user_id=lambda _u: "u1", _include_orphan_threads=lambda _u: False):
+            return chat_routes.submit_message_feedback("m1", body, user)
+
+    def weights(self) -> dict[str, float]:
+        return {c["cluster_tag"]: c["weight"] for c in self.db.get_effective_taste_profile("u1", limit=50)}
+
+    def dismissed(self) -> list[str]:
+        with self.db.connect() as conn:
+            return [r["message_id"] for r in conn.execute(
+                "SELECT message_id FROM curator_picks WHERE dismissed_at IS NOT NULL")]
+
+    def refresh(self) -> None:
+        asyncio.run(taste_refresh.run(self.db, Settings(), lambda: False))
+
+    def test_thumbs_down_on_an_answer_leaves_taste_alone(self) -> None:
+        self.refresh()
+        before = self.weights()
+        for reason in (None, "wrong_facts", "not_for_me", "missed_the_ask"):
+            self.vote("not_helpful", reason)
+            self.assertEqual(self.weights(), before)
+            self.refresh()
+            self.assertEqual(self.weights(), before)
+
+    def test_thumbs_up_still_teaches_taste(self) -> None:
+        self.vote("helpful")
+        self.assertIn("noir", self.weights())
+
+    def test_reason_not_for_me_marks_the_picks(self) -> None:
+        self.assertEqual(self.vote("not_helpful", "wrong_facts")["feedback"]["reason"], "wrong_facts")
+        self.assertEqual(self.dismissed(), [])
+        self.vote("not_helpful", "not_for_me")
+        self.assertEqual(self.dismissed(), ["m1"])
+
+    def test_changing_or_taking_back_the_vote_unmarks_the_picks(self) -> None:
+        self.vote("not_helpful", "not_for_me")
+        self.assertIsNone(self.vote("helpful", "not_for_me")["feedback"]["reason"])
+        self.assertEqual(self.dismissed(), [])
+        self.vote("not_helpful", "not_for_me")
+        self.vote(None)
+        self.assertEqual(self.dismissed(), [])
 
 
 class TasteEngagementApiTests(unittest.TestCase):

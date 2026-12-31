@@ -277,6 +277,8 @@ class SystemConfigUpdate(BaseModel):
 class MessageFeedbackRequest(BaseModel):
     session_id: str = Field(..., min_length=1)
     feedback: Optional[Literal["helpful", "not_helpful"]] = None
+    # Why it was not helpful; ignored with "helpful".
+    reason: Optional[Literal["wrong_facts", "not_for_me", "missed_the_ask"]] = None
 
 
 class LensTasteEntry(BaseModel):

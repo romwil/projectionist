@@ -245,7 +245,7 @@ Helpful / not-helpful reactions on assistant messages (curator training signals)
 | `excerpt` | TEXT | Truncated assistant message text sent to preference training |
 | `created_at` | REAL | Unix timestamp |
 
-Unique per `(message_id, user_id)`. POST feedback also writes a `positive` or `negative` row to `preference_facts` via `remember_preference`.
+Unique per `(message_id, user_id)`. `reason` (migration 109) is `wrong_facts`, `not_for_me` or `missed_the_ask`, when a member says why an answer was not helpful. A `helpful` vote also writes a `positive` row to `preference_facts`; a `not_helpful` one teaches nothing about taste, and `not_for_me` marks that answer's `curator_picks` as dismissed.
 
 #### `watchlist_pins`
 

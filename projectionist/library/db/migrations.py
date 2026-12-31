@@ -1445,6 +1445,12 @@ def _curator_turns(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> Non
     )
 
 
+def _feedback_reason(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Why an answer was not helpful, when the person said."""
+    if "reason" not in db._table_columns(conn, "message_feedback"):
+        conn.execute("ALTER TABLE message_feedback ADD COLUMN reason TEXT")
+
+
 def _build_migrations() -> List[Migration]:
     def wrap(method_name: str) -> MigrationFn:
         def _run(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
@@ -1561,6 +1567,7 @@ def _build_migrations() -> List[Migration]:
         (106, "owner_code_set_at", _owner_code_set_at),
         (107, "curator_picks", _curator_picks),
         (108, "curator_turns", _curator_turns),
+        (109, "feedback_reason", _feedback_reason),
     ]
 
 

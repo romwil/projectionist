@@ -161,6 +161,18 @@ def mark(db: Any, *, message_id: str, rating_key: str, event: str, at: Optional[
         return False
 
 
+def dismiss_answer(db: Any, *, message_id: str, dismissed: bool) -> None:
+    """The person said "not for me" to a whole answer, or took that back. Never raises."""
+    try:
+        with db.connect() as conn:
+            conn.execute(
+                "UPDATE curator_picks SET dismissed_at = ? WHERE message_id = ?",
+                (time.time() if dismissed else None, message_id),
+            )
+    except Exception:  # noqa: BLE001
+        logger.debug("curator picks not marked dismissed", exc_info=True)
+
+
 def _credited_pick(conn: Any, done: Mapping[str, Any]) -> Optional[tuple[Mapping[str, Any], str]]:
     """The one pick this finish belongs to, finished already or not."""
     started, ended = done["started_at_ms"] / 1000.0, done["completed_at_ms"] / 1000.0
