@@ -31,6 +31,9 @@ export interface TitleActionsProps {
   onOpenRecommend: () => void;
   onOpenDelete: () => void;
   onOpenMarkBadMedia: () => void;
+  onMoreLikeThis?: () => void;
+  onNotForMe?: () => void;
+  tasteBusy?: boolean;
 }
 
 export default function TitleActions({
@@ -54,6 +57,9 @@ export default function TitleActions({
   onOpenRecommend,
   onOpenDelete,
   onOpenMarkBadMedia,
+  onMoreLikeThis,
+  onNotForMe,
+  tasteBusy = false,
 }: TitleActionsProps) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -83,7 +89,9 @@ export default function TitleActions({
   const trailerKey = String(detail?.trailer_youtube_key || "").trim();
   const watched = isTitleWatched(detail);
   const canToggleWatched =
-    mediaType === "movie" && inLibrary && canMarkTitleWatched(detail, { role: userRole, multiUserEnabled });
+    mediaType === "movie" &&
+    inLibrary &&
+    canMarkTitleWatched(detail, { role: userRole, multiUserEnabled });
   const canShare = Boolean(multiUserEnabled);
   const plexHref = inLibrary
     ? plexWatchUrl(baseRatingKey, String(detail?.plex_machine_id || ""))
@@ -254,7 +262,9 @@ export default function TitleActions({
                 </span>
               ) : null}
             </Link>
-            {Number(resume?.offset_ms || 0) > 0 ? <PlayFromStart to={startOverTo} className="td-btn-primary" /> : null}
+            {Number(resume?.offset_ms || 0) > 0 ? (
+              <PlayFromStart to={startOverTo} className="td-btn-primary" />
+            ) : null}
           </div>
         ) : canRequest ? (
           <button
@@ -288,6 +298,30 @@ export default function TitleActions({
                 movie
               </span>
               <span className="td-btn-trailer-label">Trailer</span>
+            </button>
+          ) : null}
+
+          {onMoreLikeThis ? (
+            <button
+              type="button"
+              className="td-btn-ghost td-btn-taste"
+              onClick={onMoreLikeThis}
+              disabled={tasteBusy}
+              data-testid="td-more-like-btn"
+            >
+              ＋ More like this
+            </button>
+          ) : null}
+
+          {onNotForMe ? (
+            <button
+              type="button"
+              className="td-btn-ghost td-btn-taste"
+              onClick={onNotForMe}
+              disabled={tasteBusy}
+              data-testid="td-not-for-me-btn"
+            >
+              Not for me
             </button>
           ) : null}
 

@@ -105,7 +105,7 @@ export default function CuratorWhyCard({
               }
             }}
           >
-            <span>Ask {identity.name} more</span>
+            <span>Tell me more</span>
             <span className="material-symbols-outlined td-icon-sm" aria-hidden="true">
               chevron_right
             </span>

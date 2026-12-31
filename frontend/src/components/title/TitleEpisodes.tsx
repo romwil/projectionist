@@ -134,12 +134,7 @@ export default function TitleEpisodes({
     return (
       <section className="td-episodes" aria-label="Episodes" data-testid="td-episodes">
         <h2 className="td-section-heading">Episodes</h2>
-        <PartError
-          cause={error}
-          isOwner={isOwner}
-          onRetry={onRetry}
-          testId="td-episodes-failed"
-        />
+        <PartError cause={error} isOwner={isOwner} onRetry={onRetry} testId="td-episodes-failed" />
       </section>
     );
   }
@@ -186,6 +181,7 @@ export default function TitleEpisodes({
               ? season.episodes.filter((ep) => !ep.unwatched).length
               : season.watched_count;
             const seasonComplete = epTotal > 0 && epWatched >= epTotal;
+            const seasonNew = Math.max(0, Number(epTotal) - Number(epWatched || 0));
             const yearRange = formatSeasonAirYears(season.air_date_first, season.air_date_last);
             return (
               <button
@@ -215,6 +211,14 @@ export default function TitleEpisodes({
                     </span>
                   ) : null}
                   <span>{formatSeasonLabel(season.season_number)}</span>
+                  {seasonNew > 0 ? (
+                    <span
+                      className="td-season-tab-new"
+                      data-testid={`td-season-new-${season.season_number ?? index}`}
+                    >
+                      {seasonNew} new
+                    </span>
+                  ) : null}
                 </span>
                 {yearRange ? (
                   <span className="td-season-tab-year" data-testid="td-season-tab-year">

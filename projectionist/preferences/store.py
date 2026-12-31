@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import List, Optional
+from typing import Any, List, Optional
 
 from projectionist.library.db import DEFAULT_LENS_ID, Database
 from projectionist.models.schemas import PreferenceSignal
@@ -62,6 +62,20 @@ def remember_preference(
         )
 
     if memory_paused:
+        # Youth memory off still keeps a dismiss so Explore can hide the title.
+        if signal.signal_type in {"dismiss", "negative"} and (
+            signal.tmdb_id is not None or signal.tvdb_id is not None
+        ):
+            db.add_preference(
+                signal.signal_type,
+                signal.text,
+                weight=weight,
+                tmdb_id=signal.tmdb_id,
+                tvdb_id=signal.tvdb_id,
+                media_type=signal.media_type,
+                user_id=user_id,
+                record_memory=False,
+            )
         return
     db.add_preference(
         signal.signal_type,
@@ -72,6 +86,51 @@ def remember_preference(
         media_type=signal.media_type,
         user_id=user_id,
     )
+
+
+def dismissed_title_ids(
+    db: Database,
+    user_id: Optional[str],
+) -> tuple[set[int], set[int]]:
+    """TMDB and TVDB ids this member marked Not for me."""
+    if not user_id:
+        return set(), set()
+    tmdb_ids: set[int] = set()
+    tvdb_ids: set[int] = set()
+    with db.connect() as conn:
+        rows = conn.execute(
+            """
+            SELECT tmdb_id, tvdb_id
+            FROM preference_facts
+            WHERE user_id = ? AND signal_type IN ('dismiss', 'negative')
+            """,
+            (str(user_id),),
+        ).fetchall()
+    for row in rows:
+        if row["tmdb_id"] is not None:
+            tmdb_ids.add(int(row["tmdb_id"]))
+        if row["tvdb_id"] is not None:
+            tvdb_ids.add(int(row["tvdb_id"]))
+    return tmdb_ids, tvdb_ids
+
+
+def title_is_dismissed(item: Any, tmdb_ids: set[int], tvdb_ids: set[int]) -> bool:
+    if not isinstance(item, dict) and not hasattr(item, "get"):
+        return False
+    raw = item.get("item") if isinstance(item.get("item"), dict) else item
+    try:
+        tmdb_id = raw.get("tmdb_id")
+        if tmdb_id is not None and int(tmdb_id) in tmdb_ids:
+            return True
+    except (TypeError, ValueError):
+        pass
+    try:
+        tvdb_id = raw.get("tvdb_id")
+        if tvdb_id is not None and int(tvdb_id) in tvdb_ids:
+            return True
+    except (TypeError, ValueError):
+        pass
+    return False
 
 
 def preference_context(

@@ -4,6 +4,7 @@
 
 ### Highlights
 
+- **Title pages put the curator’s line in the picture.** The backdrop pushes in once, the room light takes the poster colour, More like this and Not for me save a taste signal, and Not for me hides the title from that member’s Explore.
 - **Sign in says Lights down. You’re home.** The public page shows no posters, titles, household name, or counts. An invite names who saved you a seat.
 - **Pages wait, empty, and fail in one kit.** Explore, titles, Library, Search, Live, Lists, the bell, and You show a skeleton after a short wait, a plain empty line, and one box with Try again when a part fails.
 - **Admin Home is Needs you, four stats, and one health strip.** Hours watched come from the watch ledger. A dismissed row stays gone until that cause gets worse.

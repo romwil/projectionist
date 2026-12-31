@@ -6,18 +6,23 @@ import { exploreCastPath, exploreDirectorsPath, personPath } from "../../lib/bro
 import {
   extractCastMembers,
   extractDirectors,
+  formatRemainingDuration,
   formatRuntimeMinutes,
   formatTmdbScore,
   normalizeTvStatus,
   type TitlePlayability,
+  type TitleReason,
   type TitleResume,
 } from "../../lib/titleDetailNew";
 import TitleActions, { type TitleActionsProps } from "./TitleActions";
+import CuratorWhyCard from "./CuratorWhyCard";
 
 export interface TitleHeroProps {
   detail: Record<string, any>;
   seasonsCount?: number;
   actionsProps: Omit<TitleActionsProps, "detail">;
+  curator?: Record<string, any> | null;
+  reason?: TitleReason | null;
 }
 
 function PersonInlineLink({
@@ -40,7 +45,13 @@ function PersonInlineLink({
   );
 }
 
-export default function TitleHero({ detail, seasonsCount, actionsProps }: TitleHeroProps) {
+export default function TitleHero({
+  detail,
+  seasonsCount,
+  actionsProps,
+  curator,
+  reason,
+}: TitleHeroProps) {
   const isShow = detail?.media_type === "show";
   const backdropUrl = String(detail?.backdrop_url || "").trim();
   const year = detail?.year ? String(detail.year) : "";
@@ -128,7 +139,9 @@ export default function TitleHero({ detail, seasonsCount, actionsProps }: TitleH
                 {playability.hdr || "HDR"}
               </span>
             ) : null}
-            {tmdbScore ? <span className="td-fact td-fact-score td-fact-mono">{tmdbScore}</span> : null}
+            {tmdbScore ? (
+              <span className="td-fact td-fact-score td-fact-mono">{tmdbScore}</span>
+            ) : null}
             {onSeasonLabel ? (
               <span className="td-fact td-fact-progress" data-testid="td-on-season">
                 {onSeasonLabel}
@@ -185,6 +198,39 @@ export default function TitleHero({ detail, seasonsCount, actionsProps }: TitleH
                 </>
               ) : null}
             </p>
+          ) : null}
+
+          <CuratorWhyCard
+            curator={curator}
+            reason={reason}
+            title={detail?.title}
+            eyebrow="your curator"
+            className="td-hero-why"
+          />
+
+          {isShow && resume?.episode_title ? (
+            <div className="td-up-next" data-testid="td-up-next">
+              {detail?.still_url || detail?.episode_still_url ? (
+                <img
+                  className="td-up-next-still"
+                  src={String(detail.still_url || detail.episode_still_url)}
+                  alt=""
+                />
+              ) : (
+                <div className="td-up-next-still" aria-hidden="true" />
+              )}
+              <div className="td-up-next-copy">
+                <p className="td-up-next-kicker">Up next</p>
+                <p className="td-up-next-title">
+                  {resume.season_number != null && resume.episode_number != null
+                    ? `S${resume.season_number} E${resume.episode_number} · ${resume.episode_title}`
+                    : resume.episode_title}
+                </p>
+                {formatRemainingDuration(resume.remaining_ms) ? (
+                  <p className="td-up-next-left">{formatRemainingDuration(resume.remaining_ms)}</p>
+                ) : null}
+              </div>
+            </div>
           ) : null}
 
           <TitleActions detail={detail} {...actionsProps} />

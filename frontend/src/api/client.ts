@@ -935,6 +935,14 @@ export async function listReviews(params: QueryParams = {}) {
   return api(`/reviews${query ? `?${query}` : ""}`);
 }
 
+export async function savePreference(payload: JsonObject) {
+  return api("/preferences", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
 export async function saveReview(payload: JsonObject) {
   const response = await fetch(`${API}/reviews`, {
     method: "POST",

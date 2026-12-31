@@ -497,6 +497,39 @@ def _public_copy(
             rails["continue_watching"] = rail
     if not isinstance(out.get("tonight"), dict):
         out["tonight"] = {"mode": "first-run", "items": []}
+    if db is not None and user_id:
+        from projectionist.preferences.store import dismissed_title_ids, title_is_dismissed
+
+        tmdb_ids, tvdb_ids = dismissed_title_ids(db, user_id)
+        if tmdb_ids or tvdb_ids:
+            rails = out.get("rails")
+            if isinstance(rails, dict):
+                for key, rail in list(rails.items()):
+                    if not isinstance(rail, dict):
+                        continue
+                    items = rail.get("items") or []
+                    kept = [
+                        item
+                        for item in items
+                        if not title_is_dismissed(item, tmdb_ids, tvdb_ids)
+                    ]
+                    if len(kept) != len(items):
+                        updated = dict(rail)
+                        updated["items"] = kept
+                        updated["total"] = len(kept)
+                        rails[key] = updated
+            tonight = out.get("tonight")
+            if isinstance(tonight, dict):
+                items = tonight.get("items") or []
+                kept = [
+                    item
+                    for item in items
+                    if not title_is_dismissed(item, tmdb_ids, tvdb_ids)
+                ]
+                if len(kept) != len(items):
+                    tonight = dict(tonight)
+                    tonight["items"] = kept
+                    out["tonight"] = tonight
     return out
 
 

@@ -499,6 +499,14 @@ export function formatLibraryLine(
       parts.push(playability.hdr || "HDR");
     }
   }
+  const extra = playability as TitlePlayability & {
+    audio?: string;
+    subtitles?: string;
+    how?: string;
+  };
+  if (extra?.audio) parts.push(extra.audio);
+  if (extra?.subtitles) parts.push(extra.subtitles);
+  if (extra?.how) parts.push(extra.how);
   const size = formatFileSize(fileSizeBytes);
   if (size) parts.push(size);
   return parts.join(" · ");
