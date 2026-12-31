@@ -730,7 +730,7 @@ export default function BellMenu({
                 )
               ) : (
                 <div data-testid="bell-needs-you">
-                  {accessRequests.length ? (
+                  {isOwner && accessRequests.length ? (
                     <div className="bell-act bell-group-act">
                       <Link
                         to="/admin/people/invites"

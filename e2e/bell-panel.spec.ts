@@ -187,6 +187,8 @@ test.describe("Bell panel", () => {
     await page.getByTestId("bell-tab-needs-you").click();
     await expect(page.getByTestId("bell-item").first()).toContainText("Placeholder wants to join");
     await expect(page.getByTestId("bell-approve")).toHaveCount(0);
+    await expect(page.getByTestId("bell-decline-all")).toHaveCount(0);
+    await expect(page.getByTestId("bell-review-all")).toHaveCount(0);
   });
 
   test("owner: a Youth join is answered with Let in from the bell", async ({ page }) => {
