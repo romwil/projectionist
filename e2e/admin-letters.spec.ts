@@ -61,9 +61,15 @@ test.describe("Admin Letters & alerts", () => {
     const people = page.getByTestId("owner-alert-people-toggle");
     await expect(people).toBeVisible();
     const peopleOn = await people.locator("input").isChecked();
+    const isAlertSave = (resp: { url: () => string; request: () => { method: () => string } }) =>
+      resp.url().includes("/api/admin/owner-alerts") && resp.request().method() === "PUT";
+    const savedOff = page.waitForResponse(isAlertSave);
     await people.locator(".settings-switch").click();
+    expect((await savedOff).status()).toBe(200);
     await expect(people.locator("input")).toBeChecked({ checked: !peopleOn });
+    const savedOn = page.waitForResponse(isAlertSave);
     await people.locator(".settings-switch").click();
+    expect((await savedOn).status()).toBe(200);
     await expect(people.locator("input")).toBeChecked({ checked: peopleOn });
 
     await page.goto("/admin/letters/letters");
