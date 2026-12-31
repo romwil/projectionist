@@ -112,4 +112,16 @@ describe("curatorSettings", () => {
     assert.equal(fallbackPersona.name, "Placeholder");
     assert.equal(fallbackPersona.subtitle, "A patient guide");
   });
+
+  it("puts the curator's name into a household persona that leaves room for it", () => {
+    const view = resolveProfileCuratorView({
+      user: { curator_id: null, is_youth: false },
+      roster: ROSTER,
+      householdPersona: {
+        curator_name: "Placeholder",
+        persona_identity: "I am {curator_name}. Ask {curator_name}.",
+      },
+    });
+    assert.equal(view.subtitle, "I am Placeholder. Ask Placeholder.");
+  });
 });

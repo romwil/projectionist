@@ -62,6 +62,7 @@
 ### Fixed
 
 - **A question sent while Ask the curator is still opening stays put.** The conversation that was loading could replace the question and its reply, or move the panel to another conversation. The same goes for the panel in the player.
+- **Your curator on Profile says its own name.** Until you picked a curator, the card showed the bare word `{curator_name}`, and its picture was squeezed.
 
 ## [1.59.22] — 2026-12-30
 
