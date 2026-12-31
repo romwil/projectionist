@@ -149,7 +149,13 @@ def research_title(
 
     if resolved_title:
         try:
-            extract = fetch_extract(resolved_title, year=year, media_type=kind)
+            extract = fetch_extract(
+                resolved_title,
+                year=year,
+                media_type=kind,
+                imdb_id=str(result["identity"]["imdb_id"] or ""),
+                tmdb_id=result["identity"]["tmdb_id"],
+            )
             if extract:
                 result["plot"]["wikipedia_extract"] = extract
                 result["sources_checked"]["wikipedia"] = _source("ok")
