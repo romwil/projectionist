@@ -11,7 +11,12 @@ export interface ExploreHeroCandidate {
   item: Record<string, any>;
   reasonSentence: string;
   seedTitle: string;
+  accent?: string | null;
+  backdropUrl?: string;
+  posterUrl?: string;
 }
+
+export const TONIGHT_PROGRAMME_LIMIT = 6;
 
 export interface ExploreHeroSelection {
   mode: ExploreHeroMode;
@@ -148,6 +153,76 @@ export function selectTonightHeroCandidates({
     pushUnique(firstRun, item, false);
   }
   return { mode: "first-run", candidates: firstRun };
+}
+
+function capHeroCandidates(candidates: ExploreHeroCandidate[]): ExploreHeroCandidate[] {
+  return candidates.slice(0, TONIGHT_PROGRAMME_LIMIT);
+}
+
+function isTonightBlock(value: unknown): value is { mode?: unknown; items: unknown[] } {
+  return Boolean(
+    value && typeof value === "object" && Array.isArray((value as { items?: unknown }).items),
+  );
+}
+
+function heroModeFromTonight(mode: unknown): ExploreHeroMode {
+  if (mode === "curated" || mode === "no-llm" || mode === "first-run") return mode;
+  return "first-run";
+}
+
+/** Map `hub.tonight` (brief 45) onto the hero's candidate list. Missing field → null. */
+export function heroSelectionFromHubTonight(
+  hub: Record<string, any> | null | undefined,
+): ExploreHeroSelection | null {
+  const tonight = hub?.tonight;
+  if (!isTonightBlock(tonight)) return null;
+  const candidates: ExploreHeroCandidate[] = [];
+  for (const entry of tonight.items) {
+    if (!entry || typeof entry !== "object") continue;
+    const raw = (entry as { item?: unknown }).item;
+    if (!raw || typeof raw !== "object") continue;
+    const item = { ...(raw as Record<string, any>) };
+    const backdropUrl = String(
+      (entry as { backdrop_url?: unknown }).backdrop_url || item.backdrop_url || "",
+    ).trim();
+    const posterUrl = String(
+      (entry as { poster_url?: unknown }).poster_url || item.poster_url || "",
+    ).trim();
+    if (backdropUrl) item.backdrop_url = backdropUrl;
+    if (posterUrl) item.poster_url = posterUrl;
+    const reason = (entry as { reason?: { sentence?: unknown; seed_title?: unknown } }).reason;
+    const accentRaw = (entry as { accent?: unknown }).accent;
+    const accent = typeof accentRaw === "string" && accentRaw.trim() ? accentRaw.trim() : null;
+    candidates.push({
+      item,
+      reasonSentence: String(reason?.sentence || "").trim(),
+      seedTitle: String(reason?.seed_title || "").trim(),
+      accent,
+      backdropUrl,
+      posterUrl,
+    });
+  }
+  return { mode: heroModeFromTonight(tonight.mode), candidates: capHeroCandidates(candidates) };
+}
+
+/** Prefer `hub.tonight`; fall back to the local chooser only when that field is missing. */
+export function resolveTonightHeroSelection({
+  hub,
+  forYou = [],
+  pickForMe = [],
+  recentlyAdded = [],
+  llmConfigured = true,
+}: {
+  hub?: Record<string, any> | null;
+  forYou?: Array<Record<string, any>>;
+  pickForMe?: Array<Record<string, any>>;
+  recentlyAdded?: Array<Record<string, any>>;
+  llmConfigured?: boolean;
+}): ExploreHeroSelection {
+  const fromHub = heroSelectionFromHubTonight(hub);
+  if (fromHub) return fromHub;
+  const local = selectTonightHeroCandidates({ forYou, pickForMe, recentlyAdded, llmConfigured });
+  return { ...local, candidates: capHeroCandidates(local.candidates) };
 }
 
 export function formatContinueSubtitle(item: Record<string, any>, isNewEpisode: boolean): string {

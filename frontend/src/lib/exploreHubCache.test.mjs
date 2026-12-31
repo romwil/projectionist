@@ -93,7 +93,14 @@ describe("exploreHubCache", () => {
       rails: {
         recently_added: { items: [{ title: "Heat" }] },
         continue_watching: {
-          items: [{ title: "Heat", rating_key: "movie-1", play_rating_key: "movie-1", view_offset_ms: 60_000 }],
+          items: [
+            {
+              title: "Heat",
+              rating_key: "movie-1",
+              play_rating_key: "movie-1",
+              view_offset_ms: 60_000,
+            },
+          ],
           note: null,
         },
       },
@@ -121,7 +128,14 @@ describe("exploreHubCache", () => {
       rails: {
         continue_watching: {
           source: "plex_on_deck",
-          items: [{ title: "Heat", rating_key: "movie-1", play_rating_key: "movie-1", view_offset_ms: 60_000 }],
+          items: [
+            {
+              title: "Heat",
+              rating_key: "movie-1",
+              play_rating_key: "movie-1",
+              view_offset_ms: 60_000,
+            },
+          ],
         },
       },
     };
@@ -402,7 +416,12 @@ describe("exploreHubCache", () => {
         },
         continue_watching: {
           items: [
-            { rating_key: "rk-del", play_rating_key: "rk-del", media_type: "movie", title: "Sample Film A" },
+            {
+              rating_key: "rk-del",
+              play_rating_key: "rk-del",
+              media_type: "movie",
+              title: "Sample Film A",
+            },
           ],
           total: 1,
         },
@@ -423,7 +442,10 @@ describe("exploreHubCache", () => {
     const received = [];
     const unsubscribe = subscribeLibraryItemsDeleted((detail) => received.push(detail));
     try {
-      notifyLibraryItemsDeleted({ ratingKeys: ["rk-del"], tmdbIds: [101], mediaType: "movie" }, storage);
+      notifyLibraryItemsDeleted(
+        { ratingKeys: ["rk-del"], tmdbIds: [101], mediaType: "movie" },
+        storage,
+      );
     } finally {
       unsubscribe();
     }
@@ -443,9 +465,60 @@ describe("exploreHubCache", () => {
     assert.equal(JSON.parse(storage.getItem(CONTINUE_WATCHING_PROGRESS_KEY) || "[]").length, 0);
 
     // Pure helpers leave non-matching payloads untouched by reference.
-    const untouched = evictDeletedItemsFromExploreHub(cached, { ratingKeys: ["rk-missing"], tmdbIds: [] });
+    const untouched = evictDeletedItemsFromExploreHub(cached, {
+      ratingKeys: ["rk-missing"],
+      tmdbIds: [],
+    });
     assert.equal(untouched, cached);
     const list = [{ rating_key: "rk-keep" }];
-    assert.equal(evictDeletedItemsFromList(list, { ratingKeys: ["rk-missing"], tmdbIds: [] }), list);
+    assert.equal(
+      evictDeletedItemsFromList(list, { ratingKeys: ["rk-missing"], tmdbIds: [] }),
+      list,
+    );
+  });
+
+  it("evicts a deleted title from hub.tonight as well as the rails", () => {
+    const hub = {
+      rails: {
+        for_you: {
+          items: [
+            { rating_key: "rk-del", tmdb_id: 101, media_type: "movie", title: "Sample Film A" },
+            { rating_key: "rk-keep", tmdb_id: 102, media_type: "movie", title: "Sample Film B" },
+          ],
+          total: 2,
+        },
+      },
+      tonight: {
+        mode: "curated",
+        items: [
+          {
+            item: {
+              rating_key: "rk-del",
+              tmdb_id: 101,
+              media_type: "movie",
+              title: "Sample Film A",
+            },
+          },
+          {
+            item: {
+              rating_key: "rk-keep",
+              tmdb_id: 102,
+              media_type: "movie",
+              title: "Sample Film B",
+            },
+          },
+        ],
+      },
+    };
+    const next = evictDeletedItemsFromExploreHub(hub, {
+      ratingKeys: ["rk-del"],
+      tmdbIds: [101],
+      mediaType: "movie",
+    });
+    assert.deepEqual(
+      next.tonight.items.map((entry) => entry.item.rating_key),
+      ["rk-keep"],
+    );
+    assert.equal(next.rails.for_you.items.length, 1);
   });
 });

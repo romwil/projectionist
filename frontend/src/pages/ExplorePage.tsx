@@ -28,6 +28,7 @@ import ExploreContinueRail from "../components/explore/ExploreContinueRail";
 import ExploreCourseCard from "../components/explore/ExploreCourseCard";
 import ExploreForYouRail from "../components/explore/ExploreForYouRail";
 import ExploreHeroNew from "../components/explore/ExploreHeroNew";
+import ExplorePageMotion from "../components/explore/ExplorePageMotion";
 import ExploreLiveSection, { type LiveChannelCard } from "../components/explore/ExploreLiveSection";
 import ExploreNewCollectionRail from "../components/explore/ExploreNewCollectionRail";
 import ExploreRailScroller from "../components/explore/ExploreRailScroller";
@@ -47,7 +48,7 @@ import {
   loadSavedCollectionTab,
   mergeContinueItems,
   saveCollectionTab,
-  selectTonightHeroCandidates,
+  resolveTonightHeroSelection,
   type NewCollectionTab,
 } from "../lib/exploreNew";
 import {
@@ -174,9 +175,9 @@ function ExploreFacetView() {
 
   const facetFilterOptions = useMemo(
     () => ({
-      years: [
-        ...new Set(facetWall.items.map((item: any) => item.year).filter(Boolean)),
-      ].sort((a, b) => (b as any) - (a as any)),
+      years: [...new Set(facetWall.items.map((item: any) => item.year).filter(Boolean))].sort(
+        (a, b) => (b as any) - (a as any),
+      ),
       genres: [
         ...new Set(facetWall.items.flatMap((item: any) => item.genres || []).filter(Boolean)),
       ].sort(),
@@ -536,7 +537,9 @@ function ExploreHome() {
   const [pickForMe, setPickForMe] = useState<Array<Record<string, any>>>([]);
   const [newEpisodes, setNewEpisodes] = useState<Array<Record<string, any>>>([]);
   const [liveChannels, setLiveChannels] = useState<LiveChannelCard[]>([]);
-  const [tabOverride, setTabOverride] = useState<{ userKey: string; tab: NewCollectionTab } | null>(null);
+  const [tabOverride, setTabOverride] = useState<{ userKey: string; tab: NewCollectionTab } | null>(
+    null,
+  );
   const userKey = userId || "anon";
   const newTab: NewCollectionTab =
     tabOverride && tabOverride.userKey === userKey
@@ -681,7 +684,8 @@ function ExploreHome() {
 
   const curator = hubPayload?.curator || null;
 
-  const heroSelection = selectTonightHeroCandidates({
+  const heroSelection = resolveTonightHeroSelection({
+    hub: hubPayload,
     forYou: forYou.items || [],
     pickForMe,
     recentlyAdded: recentlyAdded.items || [],
@@ -714,6 +718,7 @@ function ExploreHome() {
       mainLandmark
     >
       <div className="ex-root" data-testid="ex-new-root">
+        <ExplorePageMotion />
         {/* Page header */}
         <header className="ex-header" data-testid="ex-header">
           <div className="ex-header-left">
@@ -785,10 +790,7 @@ function ExploreHome() {
         <ExploreLiveSection channels={liveChannels} />
 
         {/* 6. Seasonal shelf band (only while a holiday theme is active) */}
-        <ExploreSeasonalBand
-          items={seasonalSpotlight.items || []}
-          meta={seasonalSpotlight.meta}
-        />
+        <ExploreSeasonalBand items={seasonalSpotlight.items || []} meta={seasonalSpotlight.meta} />
 
         {/* 7. Rediscover (Revisit / On This Day / Afterglow) */}
         <ExploreRediscoverGrid cards={rediscoverCards} />
