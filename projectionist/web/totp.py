@@ -64,16 +64,21 @@ def current_code(secret: str, *, now: Optional[float] = None) -> str:
     return totp_at(secret, int(moment // STEP_SECONDS))
 
 
-def totp_matches(secret: str, code: str, *, now: Optional[float] = None) -> bool:
+def totp_step(secret: str, code: str, *, now: Optional[float] = None) -> Optional[int]:
+    """The 30-second step this code belongs to, so it can be used only once. None if wrong."""
     cleaned = "".join(ch for ch in str(code or "") if ch.isdigit())
     if len(cleaned) != DIGITS or not secret:
-        return False
+        return None
     moment = time.time() if now is None else now
     counter = int(moment // STEP_SECONDS)
     for delta in range(-WINDOW, WINDOW + 1):
         if hmac.compare_digest(totp_at(secret, counter + delta), cleaned):
-            return True
-    return False
+            return counter + delta
+    return None
+
+
+def totp_matches(secret: str, code: str, *, now: Optional[float] = None) -> bool:
+    return totp_step(secret, code, now=now) is not None
 
 
 def otpauth_uri(secret: str, account: str) -> str:

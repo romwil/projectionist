@@ -452,6 +452,9 @@ class ApiAuthzTests(unittest.TestCase):
             ("POST", "/api/devices/pair/issue"),
             ("POST", "/api/devices/pair/rotate"),
             ("POST", "/api/auth/device-code"),
+            ("GET", "/api/auth/owner-code/step"),
+            ("POST", "/api/auth/owner-code/step"),
+            ("DELETE", "/api/auth/owner-code/step"),
         }
         self.assertEqual(PUBLIC_HANDSHAKE_EXACT, documented)
         self.assertTrue(is_public_handshake("GET", "/api/auth/plex/pin/42"))

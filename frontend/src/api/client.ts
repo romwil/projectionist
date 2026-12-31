@@ -757,10 +757,13 @@ export async function pollDeviceCode(pollToken: string): Promise<DeviceCodePollR
 }
 
 /** Signed-in member approves a waiting browser sign-in code from /link. */
-export async function approveDeviceCode(code: string): Promise<DeviceCodeApproveResponse> {
+export async function approveDeviceCode(
+  code: string,
+  ownerCode?: string,
+): Promise<DeviceCodeApproveResponse> {
   return api("/auth/device-code/approve", {
     method: "POST",
-    body: JSON.stringify({ code }),
+    body: JSON.stringify({ code, owner_code: ownerCode }),
   });
 }
 
@@ -3895,10 +3898,10 @@ export async function listPairedDevices() {
   return api<{ devices?: JsonObject[] }>("/devices");
 }
 
-export async function claimAppleTv(code: string) {
+export async function claimAppleTv(code: string, ownerCode?: string) {
   return api("/devices/pair/claim", {
     method: "POST",
-    body: JSON.stringify({ code }),
+    body: JSON.stringify({ code, owner_code: ownerCode }),
   });
 }
 

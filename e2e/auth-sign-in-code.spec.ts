@@ -241,7 +241,7 @@ test.describe("Code sign-in and /link approval (11h Part 2)", () => {
     });
 
     let approvedCode = "";
-    await page.route("**/api/auth/device-code/approve", async (route) => {
+    await page.route("**/api/auth/device-code/look", async (route) => {
       const payload = route.request().postDataJSON() as { code?: string };
       if (payload?.code === "BAD-234") {
         await route.fulfill({
@@ -253,6 +253,20 @@ test.describe("Code sign-in and /link approval (11h Part 2)", () => {
         });
         return;
       }
+      await route.fulfill({
+        json: {
+          kind: "browser",
+          label: "Browser",
+          code: payload?.code,
+          asked_from: "home",
+          asked_at: Date.now() / 1000,
+          expires_at: Date.now() / 1000 + 300,
+          needs: "",
+        },
+      });
+    });
+    await page.route("**/api/auth/device-code/approve", async (route) => {
+      const payload = route.request().postDataJSON() as { code?: string };
       approvedCode = String(payload?.code || "");
       await route.fulfill({
         status: 200,
@@ -278,6 +292,8 @@ test.describe("Code sign-in and /link approval (11h Part 2)", () => {
     await input.fill("k7q4zp");
     await expect(input).toHaveValue("K7Q-4ZP");
     await page.getByTestId("device-link-approve").click();
+    expect(approvedCode).toBe("");
+    await page.getByTestId("device-approval-approve").click();
 
     await expect(page.getByTestId("device-link-success")).toBeVisible();
     await expect(page.getByTestId("device-link-success")).toContainText("That browser is signed in");

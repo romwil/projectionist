@@ -197,7 +197,9 @@ def _purge_stale_pending(conn: Any, now: float) -> None:
     )
 
 
-def issue_pair(db: Any, *, label: Optional[str] = None) -> Dict[str, Any]:
+def issue_pair(
+    db: Any, *, label: Optional[str] = None, asked_from: Optional[str] = None
+) -> Dict[str, Any]:
     """Start an unsigned sign-in. The response never includes a credential."""
     cleaned = clean_label(label)
     now = _now()
@@ -212,10 +214,10 @@ def issue_pair(db: Any, *, label: Optional[str] = None) -> Dict[str, Any]:
             conn.execute(
                 """
                 INSERT INTO device_pair_pending (
-                    id, code_hash, expires_at, created_at, label
-                ) VALUES (?, ?, ?, ?, ?)
+                    id, code_hash, expires_at, created_at, label, asked_from
+                ) VALUES (?, ?, ?, ?, ?, ?)
                 """,
-                (hash_secret(pending_id), hash_secret(raw), expires_at, now, cleaned),
+                (hash_secret(pending_id), hash_secret(raw), expires_at, now, cleaned, asked_from),
             )
             return {
                 "pending_id": pending_id,
@@ -228,7 +230,7 @@ def issue_pair(db: Any, *, label: Optional[str] = None) -> Dict[str, Any]:
     return db.run_write(_write, label="device_pair_issue")
 
 
-def rotate_pair(db: Any, pending_id: str) -> Dict[str, Any]:
+def rotate_pair(db: Any, pending_id: str, *, asked_from: Optional[str] = None) -> Dict[str, Any]:
     """Replace the code on an unclaimed pending sign-in, including an expired one."""
     pending = str(pending_id or "").strip()
     if not _PENDING_ID.match(pending):
@@ -250,10 +252,10 @@ def rotate_pair(db: Any, pending_id: str) -> Dict[str, Any]:
             conn.execute(
                 """
                 UPDATE device_pair_pending
-                SET code_hash = ?, expires_at = ?, created_at = ?
+                SET code_hash = ?, expires_at = ?, created_at = ?, asked_from = ?
                 WHERE id = ? AND purpose = 'tv' AND claimed_at IS NULL
                 """,
-                (hash_secret(raw), expires_at, now, row_id),
+                (hash_secret(raw), expires_at, now, asked_from, row_id),
             )
             return {
                 "http": 200,
@@ -405,7 +407,9 @@ def claim_pair(db: Any, *, code: str, user_id: str, label: Optional[str] = None)
     return db.run_write(_write, label="device_pair_claim")
 
 
-def issue_browser_code(db: Any, *, label: Optional[str] = None) -> Dict[str, Any]:
+def issue_browser_code(
+    db: Any, *, label: Optional[str] = None, asked_from: Optional[str] = None
+) -> Dict[str, Any]:
     """Start an unsigned browser code sign-in.
 
     Returns a short 6-character code (``XXX-XXX``) to display and an
@@ -426,10 +430,10 @@ def issue_browser_code(db: Any, *, label: Optional[str] = None) -> Dict[str, Any
             conn.execute(
                 """
                 INSERT INTO device_pair_pending (
-                    id, code_hash, expires_at, created_at, label, purpose
-                ) VALUES (?, ?, ?, ?, ?, 'browser')
+                    id, code_hash, expires_at, created_at, label, asked_from, purpose
+                ) VALUES (?, ?, ?, ?, ?, ?, 'browser')
                 """,
-                (hash_secret(poll_token), hash_secret(raw), expires_at, now, cleaned),
+                (hash_secret(poll_token), hash_secret(raw), expires_at, now, cleaned, asked_from),
             )
             return {
                 "poll_token": poll_token,
@@ -539,6 +543,65 @@ def poll_browser_code(db: Any, poll_token: str) -> Dict[str, Any]:
             }
 
     return db.run_write(_write, label="browser_code_poll")
+
+
+def _waiting(conn: Any, code: str, now: float) -> Any:
+    """The unanswered request behind a TV or browser code. Raises when there is none."""
+    normalized = normalize_code(code)
+    tv = len(normalized) == CODE_LENGTH
+    if not (code_is_well_formed(normalized) or browser_code_is_well_formed(normalized)):
+        raise DevicePairError(BROWSER_INVALID_DETAIL, status_code=400)
+    row = conn.execute(
+        "SELECT * FROM device_pair_pending WHERE code_hash = ? AND purpose = ?",
+        (hash_secret(normalized), "tv" if tv else "browser"),
+    ).fetchone()
+    if row is None:
+        raise DevicePairError(
+            CLAIM_INVALID_DETAIL if tv else BROWSER_INVALID_DETAIL, status_code=400
+        )
+    if row["claimed_at"] is not None:
+        raise DevicePairError(CLAIM_USED_DETAIL, status_code=409)
+    if float(row["expires_at"]) <= now:
+        raise DevicePairError(
+            CLAIM_EXPIRED_DETAIL if tv else BROWSER_EXPIRED_DETAIL, status_code=400
+        )
+    return row
+
+
+def look_up_code(db: Any, code: str) -> Dict[str, Any]:
+    """What is asking to sign in, for the person about to approve it. Changes nothing.
+
+    ``asked_from`` is ``home``, ``outside`` or ``unknown``. ``label`` was chosen by
+    whoever is asking, so a page shows it as their words.
+    """
+    with db.connect() as conn:
+        row = _waiting(conn, code, _now())
+    tv = str(row["purpose"]) == "tv"
+    normalized = normalize_code(code)
+    return {
+        "kind": "tv" if tv else "browser",
+        "label": str(row["label"] or (DEFAULT_LABEL if tv else BROWSER_DEFAULT_LABEL)),
+        "code": format_code(normalized) if tv else format_browser_code(normalized),
+        "asked_from": str(row["asked_from"] or "unknown"),
+        "asked_at": int(row["created_at"]),
+        "expires_at": int(row["expires_at"]),
+    }
+
+
+def refuse_code(db: Any, code: str) -> None:
+    """Not me: the code stops working, and the screen that shows it says it expired."""
+    now = _now()
+
+    def _write() -> None:
+        with db.connect() as conn:
+            begin_immediate(conn)
+            row = _waiting(conn, code, now)
+            conn.execute(
+                "UPDATE device_pair_pending SET expires_at = ? WHERE id = ? AND claimed_at IS NULL",
+                (now, str(row["id"])),
+            )
+
+    db.run_write(_write, label="device_code_refuse")
 
 
 def credential_status(db: Any, token: str) -> tuple[str, Optional[str]]:

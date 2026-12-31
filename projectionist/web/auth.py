@@ -79,6 +79,9 @@ PUBLIC_HANDSHAKE_EXACT = frozenset(
         ("POST", "/api/devices/pair/issue"),
         ("POST", "/api/devices/pair/rotate"),
         ("POST", "/api/auth/device-code"),
+        ("GET", "/api/auth/owner-code/step"),
+        ("POST", "/api/auth/owner-code/step"),
+        ("DELETE", "/api/auth/owner-code/step"),
     }
 )
 # Pending poll is a capability URL (unguessable id), same shape as the Plex PIN poll.
@@ -1720,6 +1723,7 @@ def authenticate_local_user(
         GENERIC_LOGIN_DETAIL,
         account_throttle,
     )
+    from projectionist.web.owner_code import seal, unseal
     from projectionist.web.rate_limit import limit_key
     from projectionist.web.visitor import identify
     from projectionist.web.totp import (
@@ -1731,6 +1735,7 @@ def authenticate_local_user(
         otpauth_uri,
         take_recovery_code,
         totp_matches,
+        totp_step,
     )
 
     visitor = identify(request)
@@ -1760,8 +1765,8 @@ def authenticate_local_user(
     user_id = str(row["id"])
     display_name = str(row["display_name"])
     confirmed = _row_flag(row, "totp_confirmed")
-    active_secret = _row_text(row, "totp_secret")
-    pending = _row_text(row, "totp_pending_secret")
+    active_secret = unseal(_row_text(row, "totp_secret"))
+    pending = unseal(_row_text(row, "totp_pending_secret"))
     recovery = _row_text(row, "totp_recovery_hashes")
     submitted = str(code or "").strip()
 
@@ -1779,7 +1784,7 @@ def authenticate_local_user(
             codes, hashes = new_recovery_codes()
             db.set_user_totp_pending(
                 user_id,
-                secret=pending,
+                secret=seal(pending),
                 recovery_hashes_json=hashes,
             )
         raise SignInCodeEnrollment(
@@ -1790,12 +1795,14 @@ def authenticate_local_user(
 
     if not submitted:
         raise SignInCodeRequired()
-    if totp_matches(active_secret, submitted):
+    step = totp_step(active_secret, submitted)
+    if step is not None:
+        # The same code can't then approve a device or finish another sign-in.
+        db.use_user_totp_step(user_id, step)
         account_throttle.sign_in_worked(username, address=address)
         return row_to_current_user(row)
     remaining = take_recovery_code(recovery, submitted)
-    if remaining is not None:
-        db.set_user_recovery_hashes(user_id, remaining)
+    if remaining is not None and db.swap_user_recovery_hashes(user_id, old=recovery, new=remaining):
         account_throttle.sign_in_worked(username, address=address)
         return row_to_current_user(row)
     _note_login_failure(db, username=username, address=address)

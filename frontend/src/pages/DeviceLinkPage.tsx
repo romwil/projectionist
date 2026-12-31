@@ -18,6 +18,8 @@ import {
   isCompleteDeviceCode,
 } from "../lib/deviceCode";
 import { applyUiTheme, loadStoredUiTheme } from "../lib/uiPrefs";
+import { lookAtDeviceCode, type DeviceRequest } from "../api/ownerCode";
+import DeviceApproval from "../components/ownerCode/DeviceApproval";
 
 export default function DeviceLinkPage() {
   const navigate = useNavigate();
@@ -38,6 +40,7 @@ export default function DeviceLinkPage() {
   const [code, setCode] = useState(initialCode);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [request, setRequest] = useState<DeviceRequest | null>(null);
   const [approvedLabel, setApprovedLabel] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -104,8 +107,7 @@ export default function DeviceLinkPage() {
     }
     setSubmitting(true);
     try {
-      const res = await approveDeviceCode(code);
-      setApprovedLabel(res.label || "Browser");
+      setRequest(await lookAtDeviceCode(code));
     } catch (err) {
       setError(formatApiError(err));
       inputRef.current?.focus();
@@ -116,6 +118,7 @@ export default function DeviceLinkPage() {
 
   function handleReset() {
     setApprovedLabel(null);
+    setRequest(null);
     setCode("");
     setError("");
   }
@@ -148,11 +151,15 @@ export default function DeviceLinkPage() {
 
       <main id="main" tabIndex={-1} className="au-r">
         <div className="au-card" data-testid="device-link-card">
-          <h1 className="au-h">Sign in another device</h1>
-          <AuthHostStrip />
-          <p className="au-s">
-            Enter the 6-character code shown on the browser you want to sign in.
-          </p>
+          {request && !approvedLabel ? null : (
+            <>
+              <h1 className="au-h">Sign in another device</h1>
+              <AuthHostStrip />
+              <p className="au-s">
+                Enter the 6-character code shown on the browser you want to sign in.
+              </p>
+            </>
+          )}
 
           {!ready ? (
             <div className="auc-wait" role="status" aria-live="polite">
@@ -193,6 +200,20 @@ export default function DeviceLinkPage() {
                 </div>
               </div>
             </div>
+          ) : request ? (
+            <DeviceApproval
+              request={request}
+              heading="h1"
+              name={displayName}
+              approve={async (ownerCode) => {
+                const res = await approveDeviceCode(request.code, ownerCode);
+                setApprovedLabel(res.label || "Browser");
+              }}
+              onRefused={() => {
+                handleReset();
+                setError("Refused. That code no longer works.");
+              }}
+            />
           ) : (
             <>
               {user ? (
@@ -250,7 +271,7 @@ export default function DeviceLinkPage() {
                     disabled={submitting || !isCompleteDeviceCode(code)}
                   >
                     <KitIcon name="verified_user" size={18} />
-                    {submitting ? "Approving…" : "Approve sign-in"}
+                    {submitting ? "Checking…" : "Continue"}
                   </button>
                   <div className="auc-back-row">
                     <Link to={homePath} className="au-ln" data-testid="device-link-cancel">

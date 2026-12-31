@@ -374,13 +374,21 @@ If you don't have a link yet, use **Need an invite?** on `/login`. The owner see
 
 **Signed out by itself.** A browser that hasn't opened Projectionist for a while signs out: 7 days for owners, 30 for everyone else. Using it starts the time again. Paired TVs and phones are not affected.
 
+**Owner code.** If you run the household, you can add a code from an authenticator app, so a stolen Plex password isn't enough to get in. Set it up under **Settings → Devices → Owner code**, and keep the recovery codes somewhere safe. Then choose when it's asked for under **Admin → People → Sign-in**:
+
+- **Off** (the way it starts): Plex and SSO sign you in on their own.
+- **Owners who have one**: they type it after Plex or SSO, and to let another browser or TV sign in as them.
+- **Every owner**: as above, and an owner without a code can only sign in from home until they set one up.
+
+An owner's username and password always needs a code, whichever you choose. Each code works once, so wait for the next one if you just used it. Members are not asked.
+
 **Lost your sign-in code?** If you no longer have the app or a recovery code, whoever runs the server can make a one-time code for you:
 
 ```bash
 docker exec -u projectionist projectionist python -m projectionist.sign_in_code reset "Your name"
 ```
 
-It works for 15 minutes. Sign in with your password, and type it where Projectionist asks for your sign-in code. That removes the old code, signs you out everywhere, and shows a new one to set up. It does nothing without your password, and there is no web page for it.
+It works for 15 minutes. Sign in as you normally do, with your password, Plex or SSO, and type it where Projectionist asks for your code. That removes the old code and signs you out everywhere. Then set up a new one. It does nothing without your own sign-in, and there is no web page for it.
 
 **Forgot your password?** Ask the household owner. They can set a new one for you from **Admin → Members → Reset password**, without needing your old one. There's no reset link on the login page and no email reset. If you sign in with Plex or SSO, there's no Projectionist password to forget — recover that account with Plex or your SSO provider.
 

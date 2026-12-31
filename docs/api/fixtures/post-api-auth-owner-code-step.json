@@ -1,0 +1,9 @@
+{
+  "body": {
+    "detail": "That took too long. Start signing in again."
+  },
+  "content_type": "application/json",
+  "method": "POST",
+  "path": "/api/auth/owner-code/step",
+  "status": 410
+}

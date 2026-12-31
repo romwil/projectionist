@@ -1306,6 +1306,19 @@ def _push_and_approvals(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -
         )
 
 
+def _owner_code_step(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """A code being set up, the last one used, and where a sign-in code was asked from."""
+    del db
+    users = {str(row[1]) for row in conn.execute("PRAGMA table_info(users)")}
+    if "totp_setup" not in users:
+        conn.execute("ALTER TABLE users ADD COLUMN totp_setup TEXT")
+    if "totp_last_step" not in users:
+        conn.execute("ALTER TABLE users ADD COLUMN totp_last_step INTEGER")
+    pending = {str(row[1]) for row in conn.execute("PRAGMA table_info(device_pair_pending)")}
+    if "asked_from" not in pending:
+        conn.execute("ALTER TABLE device_pair_pending ADD COLUMN asked_from TEXT")
+
+
 def _build_migrations() -> List[Migration]:
     def wrap(method_name: str) -> MigrationFn:
         def _run(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
@@ -1416,6 +1429,7 @@ def _build_migrations() -> List[Migration]:
         (100, "attention_dismissals", _attention_dismissals),
         (101, "you_server", _you_server),
         (102, "push_and_approvals", _push_and_approvals),
+        (103, "owner_code_step", _owner_code_step),
     ]
 
 
