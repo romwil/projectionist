@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { ChangeEvent } from "react";
 import type { ApiError, JsonObject, JsParam } from "../api/types";
 import { useConfirmModal } from "../hooks/useConfirmModal";
-import { Link, Navigate, useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useOutletContext, useParams, useSearchParams } from "react-router-dom";
 import {
   AUTO_CERTIFY_SERVICES,
   ANTHROPIC_MODEL_OPTIONS,
@@ -90,7 +90,7 @@ const ADMIN_SECTIONS = new Set([
 ]);
 
 const SECTION_TITLES: Record<string, string> = {
-  overview: "Overview",
+  overview: "Home",
   connections: "Connections",
   libraries: "Libraries",
   persona: "Persona",
@@ -512,6 +512,7 @@ export default function ConfigPage({
   livePart?: "channels" | "antenna" | "filler" | "weather";
 } = {}) {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { section: sectionParam } = useParams();
   const outletContext = useOutletContext<{ setWizardMode?: (value: boolean) => void }>() || {};
   const setWizardMode = outletContext.setWizardMode;
@@ -543,6 +544,9 @@ export default function ConfigPage({
   });
   const [stepIndex, setStepIndex] = useState(0);
   const [showWizard, setShowWizard] = useState(true);
+  useEffect(() => {
+    if (searchParams.get("wizard") === "1") setShowWizard(true);
+  }, [searchParams]);
   const [onboardingHints, setOnboardingHints] = useState<JsParam[]>([]);
   const [savingPersona, setSavingPersona] = useState(false);
   const [plexCollapsed, setPlexCollapsed] = useState(false);
@@ -621,7 +625,7 @@ export default function ConfigPage({
     if (wizardData.certifications) {
       applyCertifications(wizardData.certifications);
     }
-    if (wizardData.onboarding_complete) {
+    if (wizardData.onboarding_complete && searchParams.get("wizard") !== "1") {
       setShowWizard(false);
     }
     setVerification((prev: JsParam) => ({
@@ -652,7 +656,7 @@ export default function ConfigPage({
         );
         setPersona(personaData);
         setWizard(wizardData);
-        setShowWizard(!wizardData.onboarding_complete);
+        setShowWizard(!wizardData.onboarding_complete || searchParams.get("wizard") === "1");
         if (wizardData.certifications) {
           applyCertifications(wizardData.certifications);
         }
@@ -2178,21 +2182,7 @@ export default function ConfigPage({
     return (
       <>
         {showSection("overview") ? (
-          <OverviewSection
-            libraryHealth={libraryHealth}
-            libraryStats={libraryStats}
-            verification={verification}
-            settings={settings}
-            sections={sections}
-            featureFlags={featureFlags}
-            appVersion={appVersion}
-            setShowWizard={setShowWizard}
-            handleExportMyTaste={handleExportMyTaste}
-            exportingTaste={exportingTaste}
-            handleDownloadAdminSnapshot={handleDownloadAdminSnapshot}
-            exportingSnapshot={exportingSnapshot}
-            actionAlert={actionAlert}
-          />
+          <OverviewSection libraryStats={libraryStats} settings={settings} appVersion={appVersion} />
         ) : null}
 
         {showSection("persona") ? (
@@ -2416,11 +2406,7 @@ export default function ConfigPage({
           />
         ) : null}
 
-        {appVersion && showSection("overview") ? (
-          <p className="status status-secondary" data-testid="app-version">
-            Projectionist {appVersion}
-          </p>
-        ) : null}
+        {null}
       </>
     );
   }

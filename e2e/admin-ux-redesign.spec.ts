@@ -22,10 +22,12 @@ test.describe("Admin UX redesign Phase 1", () => {
     await expect(page.getByTestId("admin-nav-area-people")).toBeVisible();
     await expect(page.getByTestId("admin-nav-area-system")).toBeVisible();
     await expect(page.getByTestId("admin-nav-members")).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
 
+    const statsBox = await page.getByTestId("admin-overview-stats").boundingBox();
     const attentionBox = await page.getByTestId("owner-needs-attention").boundingBox();
-    const healthBox = await page.getByTestId("household-health-hero").boundingBox();
+    const healthBox = await page.getByTestId("home-health-strip").boundingBox();
+    expect(statsBox && attentionBox && statsBox.y <= attentionBox.y).toBeTruthy();
     expect(attentionBox && healthBox && attentionBox.y <= healthBox.y).toBeTruthy();
   });
 

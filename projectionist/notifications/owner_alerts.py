@@ -115,7 +115,7 @@ def _message(settings: Settings, kind: str, rows: Sequence[Mapping[str, Any]]) -
     text = "\n\n".join(
         lines
         + [
-            "Open Admin → Overview to see what needs a look"
+            "Open Admin → Home to see what needs a look"
             + (f": {link}" if link else ".")
             + " This is sent at most once a day while it stays red."
         ]

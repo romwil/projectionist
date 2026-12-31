@@ -74,11 +74,11 @@ Organized into four groups:
 
 ### Admin (`/admin/*`, owners only)
 
-Legacy `/config` redirects to `/admin` (`/admin/overview`).
+Legacy `/config` redirects to `/admin` (`/admin/home`).
 
 | Group | Pages |
 |-------|-------|
-| **Overview** | **Overview** (`/admin/overview`) |
+| **Home** | **Home** (`/admin/home`) — four stats, Needs you, one health strip. Legacy `/admin/overview` redirects. |
 | **System** | **Connections** (`/admin/system/connections` — one status per service, keys in a sheet), **Health** (`/admin/system/health` — server, disk, backups, weekly check-up), **Tasks** (`/admin/system/tasks`), **Logs** (`/admin/system/logs`), **Network** (`/admin/system/network` — away address, proxy, home-network ranges, lobby port), **Advanced** (`/admin/system/advanced` — disk paths, MCP keys). Legacy `/admin/connections`, `/admin/health`, `/admin/tasks`, `/admin/logs`, `/admin/advanced` redirect. |
 | **Library** | **Plex libraries & sync** (`/admin/library/plex` — mapping, Sync library, schedule), **Arrivals** (`/admin/library/arrivals`), **Fix-ups** (`/admin/library/fix-ups`), **Requests** (`/admin/library/requests` — Sonarr/Radarr and Seerr), **Collections & knowledge** (`/admin/library/knowledge`), **Clean-up** (`/admin/library/cleanup`). Legacy `/admin/libraries`, `/admin/sync`, `/admin/seerr`, `/admin/taxonomy`, `/admin/dashboard`, and `/admin/issues` redirect. |
 | **Household** | **Members** (`/admin/household`; legacy `/admin/members` redirects), **Messages** (`/admin/messages`), **Watching** (`/admin/watching/how-it-plays` and the other Watching pages — play through, quality ceiling, "How playback is going", pre-rolls, copies, playability; away address and proxy live on `/admin/system/network`; legacy `/admin/playback` redirects), **Access** (`/admin/access` — invites & access requests), **Youth** (`/admin/youth`) |

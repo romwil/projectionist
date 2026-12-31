@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { getAdminHealthSummary } from "../api/client";
+import { downloadAdminBackupSnapshot, getAdminHealthSummary } from "../api/client";
+import Button from "../components/Button";
+import InlineAlert from "../components/InlineAlert";
 import AdminStatusStrip from "../components/admin/AdminStatusStrip";
 import HouseholdPulseCard from "../components/HouseholdPulseCard";
 import KitRow from "../components/kit/KitRow";
 import StatusPill from "../components/kit/StatusPill";
 import OffsiteBackupRow from "./admin/OffsiteBackupRow";
+import SetupChecklist from "./admin/SetupChecklist";
 import WeeklyCheckup from "./admin/WeeklyCheckup";
 import OwnerHealthHero from "../components/OwnerHealthHero";
 import OwnerNowPlayingBreakdown from "../components/OwnerNowPlayingBreakdown";
@@ -172,6 +175,112 @@ function HealthSummaryCards() {
   );
 }
 
+function HealthKeepSafe() {
+  const [backupAcknowledged, setBackupAcknowledged] = useState(false);
+  const [exportingSnapshot, setExportingSnapshot] = useState(false);
+  const [exportingTaste, setExportingTaste] = useState(false);
+  const [snapshotAlert, setSnapshotAlert] = useState<{ type: string; message: string } | null>(null);
+  const [tasteAlert, setTasteAlert] = useState<{ type: string; message: string } | null>(null);
+
+  async function downloadSnapshot() {
+    setExportingSnapshot(true);
+    setSnapshotAlert(null);
+    try {
+      const { blob, filename } = await downloadAdminBackupSnapshot();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      link.click();
+      URL.revokeObjectURL(url);
+      setSnapshotAlert({ type: "success", message: "Household backup downloaded." });
+    } catch (error) {
+      setSnapshotAlert({
+        type: "error",
+        message: (error as { message?: string }).message || "Snapshot download failed.",
+      });
+    } finally {
+      setExportingSnapshot(false);
+    }
+  }
+
+  async function exportTaste() {
+    setExportingTaste(true);
+    setTasteAlert(null);
+    try {
+      const response = await fetch("/api/me/taste-export", { credentials: "include" });
+      if (!response.ok) throw new Error(`Export failed (${response.status})`);
+      const blob = await response.blob();
+      const disposition = response.headers.get("Content-Disposition") || "";
+      const match = disposition.match(/filename="([^"]+)"/);
+      const filename = match?.[1] || "projectionist-my-taste.json";
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      link.click();
+      URL.revokeObjectURL(url);
+      setTasteAlert({ type: "success", message: "Taste data downloaded." });
+    } catch (error) {
+      setTasteAlert({
+        type: "error",
+        message: (error as { message?: string }).message || "Taste data export failed.",
+      });
+    } finally {
+      setExportingTaste(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="olp-row" id="admin-backup-snapshot" data-testid="admin-backup-snapshot">
+        <div className="olp-row-copy">
+          <p className="olp-row-title">Full household backup</p>
+          <p className="olp-row-desc">Includes every member&apos;s chats, watch history, settings, and library database.</p>
+          <label className="olp-backup-ack" data-testid="admin-backup-snapshot-ack">
+            <input
+              type="checkbox"
+              checked={backupAcknowledged}
+              onChange={(event) => setBackupAcknowledged(event.target.checked)}
+            />
+            <span>I&apos;ll store this like a password vault.</span>
+          </label>
+          <InlineAlert type={snapshotAlert?.type} message={snapshotAlert?.message} />
+        </div>
+        <div className="olp-row-actions">
+          <Button
+            variant="secondary"
+            size="sm"
+            data-testid="admin-backup-snapshot-button"
+            onClick={() => void downloadSnapshot()}
+            disabled={exportingSnapshot || !backupAcknowledged}
+          >
+            {exportingSnapshot ? "Preparing…" : "Back up now"}
+          </Button>
+        </div>
+      </div>
+      <div className="olp-row" data-testid="my-taste-export">
+        <div className="olp-row-copy">
+          <p className="olp-row-title">Export your taste data</p>
+          <p className="olp-row-desc">Download your ratings, lists, preferences, and reviews as JSON.</p>
+          <InlineAlert type={tasteAlert?.type} message={tasteAlert?.message} />
+        </div>
+        <div className="olp-row-actions">
+          <Button
+            variant="secondary"
+            size="sm"
+            data-testid="my-taste-export-button"
+            onClick={() => void exportTaste()}
+            disabled={exportingTaste}
+          >
+            {exportingTaste ? "Preparing…" : "Export"}
+          </Button>
+        </div>
+      </div>
+    </>
+  );
+}
+
 export default function HealthPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const tab = resolveHealthTab(searchParams.get("tab"));
@@ -197,10 +306,12 @@ export default function HealthPage() {
 
       <HealthSummaryCards />
       <HouseholdPulseCard />
-      <section className="config-section" data-testid="health-backups">
+      <section className="config-section" id="health-backups" data-testid="health-backups">
         <h2>Backups</h2>
+        <HealthKeepSafe />
         <OffsiteBackupRow />
       </section>
+      <SetupChecklist />
       <WeeklyCheckup />
       <OwnerHealthHero />
       <OwnerNowPlayingBreakdown />

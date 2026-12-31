@@ -10,7 +10,7 @@ test.describe("Admin Overview, Libraries & Playback board layouts", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
   });
 
-  test("Overview shows 4-stat strip, Needs you, Keep it safe, Library pulse, and At a glance", async ({
+  test("Home shows 4-stat strip, Needs you, and one health strip", async ({
     page,
   }) => {
     const now = Date.now() / 1000;
@@ -40,17 +40,10 @@ test.describe("Admin Overview, Libraries & Playback board layouts", () => {
     await expect(page.getByTestId("admin-overview-stats")).toBeVisible();
     await expect(page.getByTestId("overview-stat-playing")).toContainText("2");
     await expect(page.getByTestId("owner-needs-attention")).toBeVisible();
-    await expect(page.getByTestId("admin-overview-keep-safe")).toBeVisible();
-    await expect(page.getByTestId("admin-backup-snapshot")).toContainText("214 MB · 14 kept");
-    await expect(page.getByTestId("my-taste-export-button")).toBeVisible();
-    await expect(page.getByTestId("admin-library-pulse")).toBeVisible();
-    await expect(page.getByTestId("overview-arrivals-row")).toContainText("Healthy");
-    await expect(page.getByTestId("overview-server-row")).toContainText("1.50.0 · up 3 days · disk 71%");
-
-    // Backup button stays disabled until vault checkbox is checked.
-    await expect(page.getByTestId("admin-backup-snapshot-button")).toBeDisabled();
-    await page.getByTestId("admin-backup-snapshot-ack").click();
-    await expect(page.getByTestId("admin-backup-snapshot-button")).toBeEnabled();
+    await expect(page.getByTestId("home-health-strip")).toBeVisible();
+    await expect(page.getByTestId("home-health-arrivals")).toContainText("Healthy");
+    await expect(page.getByTestId("home-health-server")).toContainText("1.50.0");
+    await expect(page.getByTestId("admin-overview-keep-safe")).toHaveCount(0);
   });
 
   test("Libraries Plex page renders the mapping table and sync control", async ({ page }) => {

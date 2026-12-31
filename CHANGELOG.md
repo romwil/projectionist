@@ -4,6 +4,7 @@
 
 ### Highlights
 
+- **Admin Home is Needs you, four stats, and one health strip.** Hours watched come from the watch ledger. A dismissed row stays gone until that cause gets worse.
 - **Year in review speaks in the curator’s voice**: IBM Plex Serif italic, with the share image using the same face.
 - **Letters & alerts have their own pages**: Email & push, Owner alerts, Letters with previews, and Year in review. The house letter has real on, email, and preview controls. Security notices say what happens today.
 - **Live & Lobby settings have their own pages**: channels, antenna, filler and station IDs, Weather Channel, lobby screen, and holidays. Weather lives in one place, and Live pre-rolls sit with filler.
@@ -21,6 +22,7 @@
 
 ### Added
 
+- **Home:** four stats (playing now, hours this week with the most-watched title and 14-day bars, library, Live), Needs you grouped by cause with Open, Dismiss, and Decline all, and one health strip (server, playback, Live, arrivals, backups). Pulse, the weekly check-up, and the setup checklist live on System → Health. Saved-key status lives on System → Connections. `POST /api/admin/attention/{key}/dismiss` keeps a dismiss until the row gets worse. `GET /api/admin/watch-hours` reads the watch ledger.
 - **Letters & alerts:** Email & push (SMTP or Resend, household push, tests), Owner alerts (what goes out; security notices say what happens today), Letters (house letter on/off, email or inbox only, Preview this week’s; weekly newsletter; previews; weekly digest and For you rails), Year in review. Mail and Newsletters addresses still open. Saving Email & push no longer turns security notices off. The letters delivery log stays hidden until the server can list recent sends.
 - **Live & Lobby:** `/admin/live/channels`, `/antenna`, `/filler`, `/weather`, `/lobby`, and `/holidays`. Each page opens with a status strip. Weather narration, music, webcams, and headlines live on Weather Channel. The music folder is a real field, with the server’s own note and “Plays in random order”. Antenna shows when the guide last refreshed and when it runs next. Youth can hide unrated antenna programmes from People → Youth. Extra home-network ranges and allowing a tuner on a public address live on System → Network. Filler folders, the ready check, captions, and **Before films on Live** live on Filler & station IDs. Old `/admin/live-channels`, `/admin/lobby`, `/admin/holidays`, and `?tab=antenna` still open.
 - **Library:** `/admin/library/plex`, `/arrivals`, `/fix-ups`, `/requests`, `/knowledge`, and `/cleanup`. Each page opens with a status strip. Sync schedule lives on Plex libraries & sync. Purge candidates and stale titles live on Clean-up. Coming soon controls in this area are hidden. Old `/admin/libraries`, `/admin/seerr`, `/admin/taxonomy`, `/admin/dashboard`, and `/admin/issues` still open.
