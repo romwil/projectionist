@@ -191,6 +191,8 @@ type TitleDetailContentProps = {
   onOpenDelete?: (...args: any[]) => void;
   onOpenMarkBadMedia?: (...args: any[]) => void;
   titleId?: string;
+  /** The curator's answer this title was opened from. */
+  rec?: string;
 };
 
 export default function TitleDetailContent({
@@ -214,6 +216,7 @@ export default function TitleDetailContent({
   onOpenDelete,
   onOpenMarkBadMedia,
   titleId,
+  rec = "",
 }: TitleDetailContentProps) {
   const location = useLocation();
   const overlay = useTitleDetailOverlayOptional();
@@ -225,10 +228,10 @@ export default function TitleDetailContent({
   const resume = detail.resume && typeof detail.resume === "object" ? detail.resume : null;
   // A show goes on with its own episode, not its first one.
   const playKey = playKeyFor(detail, resume) || plexPlayRatingKey(detail);
-  const playTo = canWatchOnPlex(detail) ? libraryWatchTo(playKey, location as never) : null;
+  const playTo = canWatchOnPlex(detail) ? libraryWatchTo(playKey, location as never, { rec }) : null;
   const startOverTo =
     playTo && Number(resume?.offset_ms || 0) > 0
-      ? libraryWatchTo(playKey, location as never, { startOver: true })
+      ? libraryWatchTo(playKey, location as never, { startOver: true, rec })
       : null;
   const plexHref =
     String(detail.plex_watch_url || "").trim() ||
@@ -499,6 +502,7 @@ export default function TitleDetailContent({
             userRole={userRole}
             multiUserEnabled={multiUserEnabled}
             compact={compact}
+            rec={rec}
             onShowDelete={canDeleteLibrary ? onOpenDelete : undefined}
           />
 

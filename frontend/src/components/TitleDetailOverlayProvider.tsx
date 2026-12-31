@@ -15,6 +15,8 @@ type TitleDetailTarget = {
   idType?: string;
   /** Card fields (title, poster, year) so the drawer paints before the API answers. */
   preview?: TitleDetailPreview | null;
+  /** The curator's answer it was opened from. */
+  rec?: string;
 };
 
 type OpenTitleDetailOptions = {
@@ -22,6 +24,7 @@ type OpenTitleDetailOptions = {
   onDeleted?: (info?: unknown) => void;
   deleteDefaultMode?: string;
   deleteSurface?: string;
+  rec?: string;
 };
 
 type TitleDetailOverlayApi = {
@@ -85,6 +88,7 @@ export function TitleDetailOverlayProvider({ children }: TitleDetailOverlayProvi
           }
         : null);
     if (!nextTarget) return false;
+    nextTarget.rec = options.rec || "";
     nextTarget.preview = titleDetailPreviewFromItem(itemOrTarget as any);
     if (options.triggerEl) {
       returnFocusRef.current = options.triggerEl;

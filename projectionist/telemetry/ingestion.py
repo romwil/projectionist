@@ -305,6 +305,8 @@ class TelemetryIngester:
         session_id: Optional[str] = None,
         user_id: Optional[str] = None,
         meta: Optional[Dict[str, Any]] = None,
+        cached_tokens: Optional[int] = None,
+        cache_write_tokens: Optional[int] = None,
     ) -> None:
         """Persist one LLM call into ``llm_usage`` (fire-and-forget).
 
@@ -333,6 +335,8 @@ class TelemetryIngester:
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
             total_tokens=total_tokens,
+            cached_tokens=cached_tokens,
+            cache_write_tokens=cache_write_tokens,
         )
         event_id = uuid.uuid4().hex
         safe_meta = {

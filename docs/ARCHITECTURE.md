@@ -412,7 +412,8 @@ Some features span both sides. The scheduler pre-computes; the agent tool (or Ex
 | `title_relations_refresh` → `title_relations` | `list_relations`, `walk_relations` |
 | `llm_logline_enrichment` | layered embedding text (optional; never invents plot) |
 | `anniversary_scanner` | `get_todays_anniversaries`, On This Day feed fallback |
-| `taste_refresh` | persona/taste personalization |
+| `taste_refresh` | persona/taste personalization (a not-helpful vote on an answer is not a dislike) |
+| `curator_ledger` | hourly: credits finished watches to the curator's picks and removes old rows |
 
 ### Metadata trickle (sync vs idle)
 

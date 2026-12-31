@@ -5,6 +5,13 @@
 ### Fixed
 
 - **Films whose sound starts after the picture stay in step.** The wait before the first sound was lost, so the whole film played with its sound early, or the browser refused it and it moved to Plex. The wait is now filled with silence. The picture is still copied.
+- **A thumbs-down is about the answer.** It no longer teaches the household to dislike the genres the answer talked about.
+- **A Play that began with a curator's pick is counted.** Until now none could be, because answers carry no play key. A pick opened from its title page counts too.
+- **The AI cost estimate includes cached tokens**, and knows the newest Claude models.
+
+### Added
+
+- **The curator keeps count.** Which library titles each answer showed and whether they were watched (180 days), and what it looked up, how long it took and what it cost (30 days). Deleted with the chat, listed in your data export, off with `features.curator_ledger`. Nothing new on screen yet.
 
 ## [1.60.0] — 2026-12-31
 

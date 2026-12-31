@@ -20,6 +20,7 @@ import {
 } from "../lib/chatFull";
 import { libraryWatchTo } from "../lib/theaterPlayer";
 import { titleRefsFromBlocks } from "../lib/titleDigIn.js";
+import { withRec } from "../lib/titleLinks";
 import { titleDetailPath } from "../lib/titleLinks.js";
 import CuratorReplyText, { useMessageText } from "./CuratorReplyText";
 import CuratorThinking from "./CuratorThinking";
@@ -131,11 +132,11 @@ export default function CuratorPanel() {
   );
 
   const handlePlayCard = useCallback(
-    (item: LibraryItem, messageId: string) => {
+    (item: LibraryItem, rec: string) => {
       const key = String(item.rating_key || item.plex_rating_key || "").trim();
       if (!key) return;
       closeCuratorPanel();
-      const to = libraryWatchTo(key, location, { rec: messageId ? `chat:${messageId}` : "" });
+      const to = libraryWatchTo(key, location, { rec });
       if (to) navigate(to);
     },
     [closeCuratorPanel, location, navigate],
@@ -246,6 +247,7 @@ export default function CuratorPanel() {
           {messages.map((msg, index) => {
             const text = extractMessageText(msg);
             const cards = msg.role === "assistant" ? extractMessageCards(msg) : [];
+            const rec = msg.id ? `chat:${msg.id}` : "";
             const key = msg.id || `${msg.role}-${index}`;
             if (msg.role === "user") {
               return (
@@ -260,6 +262,7 @@ export default function CuratorPanel() {
                   <CuratorReplyText
                     formatter={formatter}
                     content={text}
+                    rec={rec}
                     className="cp-them-text cf-msg-md"
                     titleRefs={titleRefsFromBlocks(msg.blocks)}
                   />
@@ -268,7 +271,7 @@ export default function CuratorPanel() {
                   const wlKey = cardWatchlistKey(item);
                   const saved = Boolean(savedKeys[wlKey]);
                   const playableKey = String(item.rating_key || item.plex_rating_key || "").trim();
-                  const detailHref = pickTitlePath(item);
+                  const detailHref = withRec(pickTitlePath(item), rec);
                   const overlayPath = titleDetailPath(item);
                   if (!detailHref) {
                     warnUnlinkedPickOnce(item, "CuratorPanel");
@@ -323,6 +326,7 @@ export default function CuratorPanel() {
                       {overlayPath ? (
                         <TitleDetailLink
                           item={item}
+                          rec={rec}
                           className="cp-card-poster-link"
                           aria-hidden="true"
                           tabIndex={-1}
@@ -348,6 +352,7 @@ export default function CuratorPanel() {
                           {overlayPath ? (
                             <TitleDetailLink
                               item={item}
+                              rec={rec}
                               className="cp-card-title-link"
                               data-testid="curator-panel-card-link"
                               onClick={closeCuratorPanel}
@@ -373,7 +378,7 @@ export default function CuratorPanel() {
                             <button
                               type="button"
                               className="cp-card-btn is-primary"
-                              onClick={() => handlePlayCard(item, String(msg.id || ""))}
+                              onClick={() => handlePlayCard(item, rec)}
                             >
                               <span className="material-symbols-outlined" aria-hidden="true">
                                 play_arrow

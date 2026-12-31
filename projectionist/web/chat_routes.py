@@ -14,6 +14,7 @@ from sse_starlette.sse import EventSourceResponse
 
 from projectionist.agent.curator import CuratorAgent, stream_agent
 from projectionist.agent.providers import LLMProviderError
+from projectionist.curator_ledger import picks
 from projectionist.config_store import Settings, validate_llm_settings
 from projectionist.library.db import DEFAULT_LENS_ID
 from projectionist.models.schemas import ChatRequest, MessageFeedbackRequest, PreferenceSignal
@@ -353,6 +354,7 @@ def submit_message_feedback(
 
     if payload.feedback is None:
         deleted = db.delete_message_feedback(message_id, user_id=user.id)
+        picks.dismiss_answer(db, message_id=message_id, dismissed=False)
         return {"saved": False, "deleted": deleted, "feedback": None}
 
     _telemetry().record_chat_feedback(
@@ -364,15 +366,18 @@ def submit_message_feedback(
 
     blocks = json.loads(str(row["blocks_json"]))
     excerpt = _message_text_excerpt(blocks)
-    signal_type = "positive" if payload.feedback == "helpful" else "negative"
-    remember_preference(
-        db,
-        PreferenceSignal(
-            signal_type=signal_type,
-            text=excerpt or f"Curator response marked {payload.feedback}",
-            lens_id=str(row["lens_id"]) if row["lens_id"] is not None else None,
-        ),
-    )
+    # A thumbs-down is about the answer. Its words must not become dislikes.
+    reason = payload.reason if payload.feedback == "not_helpful" else None
+    if payload.feedback == "helpful":
+        remember_preference(
+            db,
+            PreferenceSignal(
+                signal_type="positive",
+                text=excerpt or "Curator response marked helpful",
+                lens_id=str(row["lens_id"]) if row["lens_id"] is not None else None,
+            ),
+        )
+    picks.dismiss_answer(db, message_id=message_id, dismissed=reason == "not_for_me")
     saved = db.upsert_message_feedback(
         feedback_id=uuid.uuid4().hex,
         message_id=message_id,
@@ -380,6 +385,7 @@ def submit_message_feedback(
         user_id=user.id,
         feedback_type=payload.feedback,
         excerpt=excerpt,
+        reason=reason,
     )
     return {"saved": True, "deleted": False, "feedback": saved}
 
@@ -404,6 +410,7 @@ def delete_message_feedback(
     if str(row["role"]) != "assistant":
         raise HTTPException(status_code=400, detail="Feedback is only supported on assistant messages")
     deleted = db.delete_message_feedback(message_id, user_id=user.id)
+    picks.dismiss_answer(db, message_id=message_id, dismissed=False)
     return {"saved": False, "deleted": deleted, "feedback": None}
 
 

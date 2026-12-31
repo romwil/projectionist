@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import Any, AsyncIterator, Dict, List, Mapping, Optional
+from typing import Any, AsyncIterator, Callable, Dict, List, Mapping, Optional
 
 from projectionist.telemetry.ingestion import TelemetryIngester
 from projectionist.telemetry.llm_usage import merge_stream_usage, parse_token_usage
@@ -46,6 +46,8 @@ def record_from_response(
             prompt_tokens=tokens.get("prompt_tokens"),
             completion_tokens=tokens.get("completion_tokens"),
             total_tokens=tokens.get("total_tokens"),
+            cached_tokens=tokens.get("cached_tokens"),
+            cache_write_tokens=tokens.get("cache_write_tokens"),
             latency_ms=latency_ms,
             persona_id=persona_id,
             session_id=session_id,
@@ -67,6 +69,7 @@ async def tracked_chat(
     session_id: Optional[str] = None,
     user_id: Optional[str] = None,
     meta: Optional[Dict[str, Any]] = None,
+    on_usage: Optional[Callable[[Optional[Mapping[str, Any]]], None]] = None,
 ) -> Mapping[str, Any]:
     """Call ``provider.chat`` and persist token usage."""
     t0 = time.time()
@@ -83,6 +86,8 @@ async def tracked_chat(
         user_id=user_id,
         meta=meta,
     )
+    if on_usage is not None:
+        on_usage(response)
     return response
 
 
@@ -97,6 +102,7 @@ async def tracked_stream(
     session_id: Optional[str] = None,
     user_id: Optional[str] = None,
     meta: Optional[Dict[str, Any]] = None,
+    on_usage: Optional[Callable[[Optional[Mapping[str, Any]]], None]] = None,
 ) -> AsyncIterator[Mapping[str, Any]]:
     """Yield stream chunks, then persist accumulated usage once the stream ends."""
     t0 = time.time()
@@ -136,3 +142,5 @@ async def tracked_stream(
                 usage=usage_acc,
                 meta=meta,
             )
+            if on_usage is not None:
+                on_usage(usage_acc)

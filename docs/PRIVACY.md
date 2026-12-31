@@ -291,6 +291,8 @@ Account removal runs as one database transaction, so a failure part-way leaves t
 | Picks you probably watched in Plex within 7 days (likely, not confirmed) | Yes | Yes | Deleted | `pick_watched_likely` |
 | Your linked Plex account on the Plex server | Yes | Yes | Deleted | `watch_source_identities` |
 | Thumbs up or down on curator replies | Yes | Yes | Deleted | `message_feedback` |
+| Library titles the curator showed you, and whether you watched them (kept 180 days) | Yes | Yes | Deleted | `curator_picks` |
+| What the curator looked up to answer you, and how long it took (kept 30 days) | Yes | Yes | Deleted | `curator_turns` |
 | Chat messages | Yes | Yes | Deleted | `chat_messages` |
 | Chat threads | Yes | Yes | Deleted | `chat_sessions` |
 | Saved library pages | Yes | Yes | Deleted | `saved_library_pages` |

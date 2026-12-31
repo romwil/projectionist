@@ -25,6 +25,8 @@ import TitleHero from "../components/title/TitleHero";
 import TitleRailsNew from "../components/title/TitleRailsNew";
 import AppShell from "../layouts/AppShell";
 import { usePageName } from "../hooks/useRouteAnnounce";
+import { usePickOpened } from "../hooks/usePickOpened";
+import { watchRec } from "../lib/theaterPlayer.js";
 import { useTitleDetail } from "../hooks/useTitleDetail.js";
 import { useTitleDetailInteractions } from "../hooks/useTitleDetailInteractions.js";
 import { resolveBackTarget, ROUTES } from "../lib/backNav.js";
@@ -127,6 +129,7 @@ export default function TitleDetailPage() {
   const [seasonsAttempt, setSeasonsAttempt] = useState(0);
   const [watchedBusyKeys, setWatchedBusyKeys] = useState<Set<string>>(() => new Set());
 
+  usePickOpened(watchRec(location), detail?.rating_key);
   usePageName(loading ? "" : titlePageName(detail));
   // A show's Play button settles on its episode only once the seasons are here.
   usePreparePlay(

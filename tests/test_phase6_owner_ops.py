@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
+from projectionist.curator_ledger.picks import record_shown
 from projectionist.library.db import DEFAULT_LENS_ID, Database
 from projectionist.web.auth import _hash_password, clear_pin_bindings
 from projectionist.web.rate_limit import clear_rate_limits
@@ -471,8 +472,17 @@ class PlayAttributionTests(_Household):
             session_id,
             message_id,
             "assistant",
-            [{"type": "title_cards", "items": [{"rating_key": rating_key, "title": "Heat"}]}],
+            [{"type": "title_cards", "items": [{"title": "Heat"}]}],
             lens_id=DEFAULT_LENS_ID,
+        )
+        # Saved cards carry no play key; the ledger does.
+        record_shown(
+            self.db,
+            user_id=user_id,
+            session_id=session_id,
+            message_id=message_id,
+            surface="chat",
+            blocks=[{"type": "title_cards", "items": [{"rating_key": rating_key, "title": "Heat"}]}],
         )
         return message_id
 

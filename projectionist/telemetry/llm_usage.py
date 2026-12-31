@@ -62,6 +62,10 @@ _PRICE_PER_MTOK: Dict[str, Tuple[float, float]] = {
     "claude-3-haiku-20240307": (0.25, 1.25),
     "claude-3-5-haiku-20241022": (0.80, 4.00),
     "claude-haiku-4-5": (1.00, 5.00),
+    # Checked against Anthropic's pricing page on 2026-12-31.
+    "claude-haiku-5-5": (0.10, 0.50),
+    "claude-sonnet-5-6": (2.00, 10.00),
+    "claude-opus-5-6": (4.00, 20.00),
     "claude-sonnet-4-6": (3.00, 15.00),
     "claude-sonnet-4-20250514": (3.00, 15.00),
     "claude-sonnet-4-5-20250929": (3.00, 15.00),
@@ -73,6 +77,14 @@ _PRICE_PER_MTOK: Dict[str, Tuple[float, float]] = {
     "deepseek-chat": (0.14, 0.28),
 }
 
+# Reading from Anthropic's prompt cache, as a share of the input rate. Writing to it costs 1.25.
+_CACHE_READ_SHARE = 0.1
+_CACHE_READ_SHARES = {"claude-sonnet-5-6": 0.05, "claude-opus-5-6": 0.05}
+_CACHE_WRITE_SHARE = 1.25
+
+# Models that charge a multiple once one prompt, cached parts included, passes a length.
+_LONG_PROMPT = {"claude-haiku-5-5": (100_000, 5.0)}
+
 _CHEAPER_HINTS = (
     (re.compile(r"haiku|mini|nano|flash|small|lite", re.I), "cheaper-tier"),
     (re.compile(r"sonnet|gpt-4o$|gpt-4\.1$|opus|o3$|o4$", re.I), "standard-tier"),
@@ -83,12 +95,18 @@ _JOB_CACHE_TTL_SECONDS = 6 * 3600
 
 
 def parse_token_usage(payload: Any) -> Dict[str, Optional[int]]:
-    """Normalize OpenAI / Anthropic usage blobs into prompt/completion/total."""
+    """Normalize OpenAI / Anthropic usage blobs into prompt/completion/total.
+
+    ``cached_tokens`` and ``cache_write_tokens`` are Anthropic's, which it counts
+    apart from ``input_tokens``; None when not given.
+    """
     usage: Any = payload
     if isinstance(payload, Mapping):
         usage = payload.get("usage") if "usage" in payload else payload
     if not isinstance(usage, Mapping):
-        return {"prompt_tokens": None, "completion_tokens": None, "total_tokens": None}
+        return dict.fromkeys(
+            ("prompt_tokens", "completion_tokens", "total_tokens", "cached_tokens", "cache_write_tokens")
+        )
 
     prompt = _coalesce_int(usage.get("prompt_tokens"), usage.get("input_tokens"))
     completion = _coalesce_int(usage.get("completion_tokens"), usage.get("output_tokens"))
@@ -101,6 +119,10 @@ def parse_token_usage(payload: Any) -> Dict[str, Optional[int]]:
         "prompt_tokens": prompt,
         "completion_tokens": completion,
         "total_tokens": total,
+        "cached_tokens": _coalesce_int(usage.get("cached_tokens"), usage.get("cache_read_input_tokens")),
+        "cache_write_tokens": _coalesce_int(
+            usage.get("cache_write_tokens"), usage.get("cache_creation_input_tokens")
+        ),
     }
 
 
@@ -140,6 +162,8 @@ def estimate_usd(
     prompt_tokens: Optional[int] = None,
     completion_tokens: Optional[int] = None,
     total_tokens: Optional[int] = None,
+    cached_tokens: Optional[int] = None,
+    cache_write_tokens: Optional[int] = None,
 ) -> Optional[float]:
     """Estimate USD cost from the built-in price table. Unknown model → None."""
     price = _lookup_price(model)
@@ -148,10 +172,17 @@ def estimate_usd(
     in_rate, out_rate = price
     prompt = int(prompt_tokens or 0)
     completion = int(completion_tokens or 0)
-    if prompt == 0 and completion == 0 and total_tokens:
+    cached, written = int(cached_tokens or 0), int(cache_write_tokens or 0)
+    name = str(model).strip().lower().rsplit("/", 1)[-1]
+    for key, (limit, factor) in _LONG_PROMPT.items():
+        if name.startswith(key) and prompt + cached + written > limit:
+            in_rate, out_rate = in_rate * factor, out_rate * factor
+    if prompt == 0 and completion == 0 and cached == 0 and written == 0 and total_tokens:
         # Embeddings / incomplete splits: charge total at the input rate.
         return round((int(total_tokens) / 1_000_000.0) * in_rate, 6)
-    return round((prompt / 1_000_000.0) * in_rate + (completion / 1_000_000.0) * out_rate, 6)
+    read_share = next((v for k, v in _CACHE_READ_SHARES.items() if name.startswith(k)), _CACHE_READ_SHARE)
+    billed_input = prompt + cached * read_share + written * _CACHE_WRITE_SHARE
+    return round((billed_input / 1_000_000.0) * in_rate + (completion / 1_000_000.0) * out_rate, 6)
 
 
 def cheaper_tier_hint(model_id: str) -> Optional[str]:
@@ -225,7 +256,7 @@ def merge_stream_usage(
             return acc
         parsed = parse_token_usage(nested)
     out = dict(acc)
-    for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
+    for key in ("prompt_tokens", "completion_tokens", "total_tokens", "cached_tokens", "cache_write_tokens"):
         incoming = parsed.get(key)
         if incoming is None:
             continue

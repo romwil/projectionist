@@ -38,13 +38,15 @@ export function libraryWatchTo(
 ) {
   const pathname = libraryWatchPath(ratingKey);
   if (!pathname) return null;
+  // A title page opened from a pick passes it on; the server checks every claim.
+  const pick = rec || watchRec(fromLocation);
   const from =
     typeof fromLocation?.state?.from === "string" && fromLocation.state.from.startsWith("/")
       ? fromLocation.state.from
       : `${fromLocation?.pathname || ""}${fromLocation?.search || ""}` || "/";
   // Play means: go on where I was. It is in the address because a <Link> drops ``to.state``;
   // the player takes it out again. Only a bare address asks.
-  const search = `${startOver ? "?start_over=1" : "?resume=1"}${rec ? `&rec=${encodeURIComponent(String(rec))}` : ""}`;
+  const search = `${startOver ? "?start_over=1" : "?resume=1"}${pick ? `&rec=${encodeURIComponent(String(pick))}` : ""}`;
   return { pathname, search, state: { from } };
 }
 

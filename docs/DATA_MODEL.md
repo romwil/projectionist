@@ -223,6 +223,14 @@ Taste signals for agent context and purge scoring.
 
 Chat history API and agent context load messages filtered by `lens_id` so lenses remain isolated within a session.
 
+#### `curator_picks`
+
+One row per library title an answer showed (migration 107), written by `curator_ledger/picks.py` when an answer is saved. It holds the title's `rating_key`, where it was asked (`chat`, `panel`, `player`), the reason given, and when it was shown, opened, played, rated, dismissed and finished. `finish_kind` is `verified` (Play was pressed on the pick) or `likely` (shown, then started within 7 days by the same person). The two are never added together. Deleted with the chat, kept 180 days. `features.curator_ledger` in `settings.json` turns it off.
+
+#### `curator_turns`
+
+One row per answer a member received (migration 108), written by `curator_ledger/turns.py`: the model, the time to the first words and to the end, each lookup in order (`tools_json`: name, arguments, milliseconds, whether it worked, how many results), tokens with Anthropic's cached ones apart, an estimated price, how it ended (`answered`, `stopped`, `out_of_rounds`) and the title whose page it was asked from (`about_key`). Arguments can hold the member's own words, so they are cut to 1,000 characters and the row is deleted with the chat or after 30 days. An answer that was cut off leaves no row. `features.curator_ledger` turns this off too.
+
 #### `message_feedback`
 
 Helpful / not-helpful reactions on assistant messages (curator training signals).
@@ -237,7 +245,7 @@ Helpful / not-helpful reactions on assistant messages (curator training signals)
 | `excerpt` | TEXT | Truncated assistant message text sent to preference training |
 | `created_at` | REAL | Unix timestamp |
 
-Unique per `(message_id, user_id)`. POST feedback also writes a `positive` or `negative` row to `preference_facts` via `remember_preference`.
+Unique per `(message_id, user_id)`. `reason` (migration 109) is `wrong_facts`, `not_for_me` or `missed_the_ask`, when a member says why an answer was not helpful. A `helpful` vote also writes a `positive` row to `preference_facts`; a `not_helpful` one teaches nothing about taste, and `not_for_me` marks that answer's `curator_picks` as dismissed.
 
 #### `watchlist_pins`
 

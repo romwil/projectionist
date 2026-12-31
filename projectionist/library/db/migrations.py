@@ -1381,6 +1381,75 @@ def _held_requests(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> Non
     )
 
 
+def _curator_picks(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Library titles the curator's answers showed, and what became of each."""
+    del db
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS curator_picks (
+            id INTEGER PRIMARY KEY,
+            user_id TEXT,
+            session_id TEXT NOT NULL,
+            message_id TEXT NOT NULL,
+            surface TEXT NOT NULL,
+            position INTEGER NOT NULL,
+            rating_key TEXT NOT NULL,
+            media_type TEXT,
+            tmdb_id INTEGER,
+            reason TEXT NOT NULL DEFAULT '',
+            shown_at REAL NOT NULL,
+            opened_at REAL,
+            played_at REAL,
+            rated_at REAL,
+            dismissed_at REAL,
+            finished_at REAL,
+            finish_kind TEXT,
+            UNIQUE (message_id, rating_key),
+            FOREIGN KEY (session_id) REFERENCES chat_sessions(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_curator_picks_title
+            ON curator_picks(rating_key, user_id, shown_at);
+        CREATE INDEX IF NOT EXISTS idx_curator_picks_shown ON curator_picks(shown_at);
+        CREATE INDEX IF NOT EXISTS idx_curator_picks_session ON curator_picks(session_id);
+        """
+    )
+
+
+def _curator_turns(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """What each of the curator's answers looked up, how long it took and what it cost."""
+    del db
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS curator_turns (
+            message_id TEXT PRIMARY KEY,
+            user_id TEXT,
+            session_id TEXT NOT NULL,
+            model TEXT NOT NULL DEFAULT '',
+            started_at REAL NOT NULL,
+            first_token_ms INTEGER,
+            total_ms INTEGER NOT NULL,
+            rounds INTEGER NOT NULL,
+            tools_json TEXT NOT NULL DEFAULT '[]',
+            input_tokens INTEGER,
+            cached_tokens INTEGER,
+            cache_write_tokens INTEGER,
+            output_tokens INTEGER,
+            usd REAL,
+            finish TEXT NOT NULL,
+            about_key TEXT,
+            FOREIGN KEY (session_id) REFERENCES chat_sessions(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_curator_turns_started ON curator_turns(started_at);
+        CREATE INDEX IF NOT EXISTS idx_curator_turns_session ON curator_turns(session_id);
+        """
+    )
+
+
+def _feedback_reason(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Why an answer was not helpful, when the person said."""
+    if "reason" not in db._table_columns(conn, "message_feedback"):
+        conn.execute("ALTER TABLE message_feedback ADD COLUMN reason TEXT")
+
 
 def _build_migrations() -> List[Migration]:
     def wrap(method_name: str) -> MigrationFn:
@@ -1496,6 +1565,9 @@ def _build_migrations() -> List[Migration]:
         (104, "youth_grants", _youth_grants),
         (105, "held_requests", _held_requests),
         (106, "owner_code_set_at", _owner_code_set_at),
+        (107, "curator_picks", _curator_picks),
+        (108, "curator_turns", _curator_turns),
+        (109, "feedback_reason", _feedback_reason),
     ]
 
 

@@ -317,7 +317,7 @@ class MessageFeedbackEdgeTests(CaApiFixture):
             [{"type": "text", "content": "Try something quieter tonight."}],
         )
 
-    def test_not_helpful_records_negative_preference(self) -> None:
+    def test_not_helpful_records_the_vote_and_no_dislike(self) -> None:
         import projectionist.web.jobs as jobs
 
         session_id = "fb-not-helpful"
@@ -330,7 +330,7 @@ class MessageFeedbackEdgeTests(CaApiFixture):
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.json()["feedback"]["feedback"], "not_helpful")
         facts = jobs.get_job_manager().db.preference_facts(limit=10)
-        self.assertTrue(any(f["signal_type"] == "negative" for f in facts))
+        self.assertFalse(any(f["signal_type"] == "negative" for f in facts))
 
     def test_invalid_feedback_type_rejected(self) -> None:
         self._seed_assistant("fb-bad", "asst-bad")

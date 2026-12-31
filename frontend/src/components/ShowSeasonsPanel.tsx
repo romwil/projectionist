@@ -31,6 +31,7 @@ type ShowSeasonsPanelProps = {
   userRole?: any;
   multiUserEnabled?: boolean;
   compact?: boolean;
+  rec?: string;
   onShowDelete?: (...args: any[]) => void;
 };
 
@@ -39,9 +40,12 @@ export default function ShowSeasonsPanel({
   userRole = "owner",
   multiUserEnabled = true,
   compact = false,
+  rec = "",
   onShowDelete,
 }: ShowSeasonsPanelProps) {
-  const location = useLocation();
+  const page = useLocation();
+  // The window opens in place, so the pick is not in the page's address.
+  const location = rec ? { ...page, state: { ...page.state, rec } } : page;
   const [data, setData] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");

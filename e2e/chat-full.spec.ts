@@ -682,8 +682,8 @@ test.describe("Ask the curator, full page (chat-full)", () => {
     await expect(picks).toHaveCount(3);
 
     // Library movie & catalog show picks keep semantic hrefs and open the mini detail drawer in place
-    await expect(picks.nth(0)).toHaveAttribute("href", "/title/movie/401");
-    await expect(picks.nth(1)).toHaveAttribute("href", "/title/show/901");
+    await expect(picks.nth(0)).toHaveAttribute("href", "/title/movie/401?rec=chat%3Am-2");
+    await expect(picks.nth(1)).toHaveAttribute("href", "/title/show/901?rec=chat%3Am-2");
     // Id-less pick is rendered as a non-clickable div (no href)
     await expect(picks.nth(2)).not.toHaveAttribute("href");
     await expect(picks.nth(2)).toHaveClass(/is-unlinked/);

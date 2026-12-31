@@ -114,6 +114,7 @@ Default values (also in `config/settings.example.json`):
 | `features.ephemeral_collection_gc_dry_run` | `false` | Log what `collection_gc` would delete without calling Plex DELETE |
 | `features.seerr_enabled` | `false` | Activates Seerr connector for household discovery and requests |
 | `features.live_channels_enabled` | `false` | Live channels on household `/live`. Owner toggle: **Admin → Live & Lobby → Channels** |
+| `features.curator_ledger` | `true` | Keeps two records of the curator's answers: which library titles each one showed and whether they were watched (180 days), and what it looked up, how long it took and what it cost (30 days). Set in `settings.json` only. Both are deleted with the chat; the hourly `curator_ledger` task removes old rows |
 | `features.live_studio` | `false` | Live Studio programme (SQLite airings, 14 days ahead) instead of the looping lineup. Owner toggle: **Admin → Live & Lobby → Channels → Turn on Live Studio**. Owner API under `/api/admin/live-studio/`. Screens: Board, Pool, Schedule, Programme, Look & health. The Curator can draft a channel from a sentence, restock, run weekly tune-ups, say why an airing is on, notify specials, and take over a holiday; task `live_studio_curator`. Off = the older schedule |
 | `auth.mode` | `disabled` | Set to `plex`, `oidc`, or `local` when multi-user is on |
 | `seerr.link_on_login` | `true` | After Plex login, bridge identity to Seerr |
@@ -208,7 +209,7 @@ Use these to spot backlog, forgotten imports, and gaps in your review log before
 
 Any signed-in account can download its own taste data as JSON from **You → Privacy & data → Download your taste** (`GET /api/me/taste-export`, file `projectionist-my-taste-YYYY-MM-DD.json`). Owners can also use **Admin → System → Health → Export your taste data**. The file includes only the caller's rows (an owner also gets legacy rows that predate multi-user and have no account):
 
-- `message_feedback` — helpful / not-helpful reactions on curator replies
+- `message_feedback` — helpful / not-helpful reactions on curator replies, with the reason when you gave one
 - `preference_facts` — explicit and inferred taste signals
 - `user_title_reviews` — your personal star ratings and notes
 
