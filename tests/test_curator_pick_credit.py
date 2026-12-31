@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -52,6 +53,9 @@ class PickCreditTests(unittest.TestCase):
 
     def play(self, rating_key: str, rec: str) -> dict:
         record_play(lambda: self.db, lambda: SETTINGS, rating_key=rating_key, rec=rec, user_id="local-alex")
+        for thread in threading.enumerate():  # the play is written in the background
+            if thread.name.startswith("telemetry-"):
+                thread.join(5)
         with self.db.connect() as conn:
             row = conn.execute(
                 "SELECT payload_json FROM system_telemetry_stream WHERE event_class = 'play_start' ORDER BY id DESC"

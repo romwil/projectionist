@@ -11,6 +11,7 @@
 
 ### Added
 
+- **Play on the curator's cards.** A title the household owns can be played straight from an answer in Ask the curator, in old conversations too. A Youth member gets it only for titles they may open, and can ask for a locked one from its card. Privacy-mode tools still never see a play key.
 - **The curator keeps count.** Which library titles each answer showed and whether they were watched (180 days), and what it looked up, how long it took and what it cost (30 days). Deleted with the chat, listed in your data export, off with `features.curator_ledger`. Nothing new on screen yet.
 
 ## [1.60.0] — 2026-12-31

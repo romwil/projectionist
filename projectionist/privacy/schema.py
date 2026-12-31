@@ -292,7 +292,8 @@ def sanitize(
     """Return a deep-copied payload scrubbed for the given audience.
 
     ``rating_key`` is dropped for public audiences unless ``keep_rating_key`` allows the
-    item. Only the library API passes it, for signed-in members; MCP and chat never do.
+    item. Only the library API passes it, for signed-in members; MCP never does. Chat
+    replies are saved without it and get it as they are read (``web/chat_privacy.py``).
     """
     if payload is None:
         return None

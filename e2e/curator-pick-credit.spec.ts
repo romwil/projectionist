@@ -7,7 +7,7 @@ import { mockAuthUser, mockCuratorApis, mockFeatures, resetMockCertifications } 
 const REC = "chat:asst-1";
 const CARD = { media_type: "movie", tmdb_id: 42, title: "Sample Noir Feature", year: 1949, in_library: true };
 
-async function setup(page: Page) {
+async function setup(page: Page, card: Record<string, unknown> = CARD) {
   resetMockCertifications();
   await mockCuratorApis(page);
   await mockFeatures(page, { multi_user_enabled: true, live_channels_enabled: false, live_channels_ready: false });
@@ -28,7 +28,7 @@ async function setup(page: Page) {
         message_id: "asst-1",
         blocks: [
           { type: "text", content: "Try [Sample Noir Feature](/title/movie/42)." },
-          { type: "title_cards", items: [CARD] },
+          { type: "title_cards", items: [card] },
         ],
       })}\n\n`,
     }),
@@ -64,6 +64,17 @@ test("a card's title window passes the pick on, and says it was opened", async (
   await panel.getByTestId("curator-panel-card-link").click();
   await expect.poll(() => opened).toEqual([{ rec: REC, rating_key: "rk-101" }]);
   expect(await recSentByPlay(page)).toBe(REC);
+});
+
+test("Play on the card itself starts the film and passes the pick on", async ({ page }) => {
+  await setup(page, { ...CARD, rating_key: "rk-101" });
+  const panel = await askInPanel(page);
+  const started = page.waitForRequest(
+    (r) => r.method() === "POST" && /playback/.test(r.url()) && Boolean(r.postData()?.includes('"rating_key":"rk-101"')) && !/events|prepare/.test(r.url()),
+  );
+  await panel.getByTestId("curator-panel-title-card").getByRole("button", { name: "Play" }).click();
+  await expect(page).toHaveURL(/\/watch\/rk-101/);
+  expect((await started).postDataJSON().rec).toBe(REC);
 });
 
 test("so does the full title page, from a title named in the text", async ({ page }) => {
