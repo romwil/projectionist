@@ -53,7 +53,16 @@ def fixture_slug(method: str, path: str) -> str:
     return f"{method.lower()}-{cleaned}.json"
 
 
-_FROZEN_TIMES = {"created_at", "last_login_at", "updated_at", "generated_at"}
+_FROZEN_TIMES = {
+    "created_at",
+    "last_login_at",
+    "updated_at",
+    "first_seen",
+    "last_seen",
+    "last_seen_at",
+    "generated_at",
+    "completed_at_ms",
+}
 
 
 def _freeze_times(node: Any) -> None:
@@ -67,6 +76,8 @@ def _freeze_times(node: Any) -> None:
     elif isinstance(node, list):
         for item in node:
             _freeze_times(item)
+
+
 def _envelope(
     method: str,
     path: str,
@@ -367,6 +378,7 @@ def collect_client_fixtures() -> dict[str, dict[str, Any]]:
 
         with (
             patch("projectionist.devices.pairing.time.time", return_value=1_700_000_000),
+            patch("projectionist.profile_summary.time.time", return_value=1_700_000_000),
             patch("projectionist.devices.pairing.secrets.choice", side_effect=_choice),
             patch("projectionist.devices.pairing.secrets.token_urlsafe", side_effect=_token_urlsafe),
             # Worked out from the session secret, so the example shows a stand-in.
@@ -519,6 +531,52 @@ def collect_client_fixtures() -> dict[str, dict[str, Any]]:
                 "PATCH",
                 "/api/auth/me",
                 client.patch("/api/auth/me", json={"preferred_name": "Member"}),
+            )
+            keep("GET", "/api/me/profile", client.get("/api/me/profile"))
+            keep(
+                "PUT",
+                "/api/me/title-prefs/{rating_key}",
+                client.put(
+                    "/api/me/title-prefs/movie-1",
+                    json={"audio_track": "2", "subtitle_delay_s": 0.5},
+                ),
+                example_path="/api/me/title-prefs/movie-1",
+            )
+            keep(
+                "GET",
+                "/api/me/title-prefs/{rating_key}",
+                client.get("/api/me/title-prefs/movie-1"),
+                example_path="/api/me/title-prefs/movie-1",
+            )
+            me_user = (client.get("/api/auth/me").json().get("user") or {})
+            this_sign_in = "00000000-0000-4000-8000-000000000098"
+            other_sign_in = "00000000-0000-4000-8000-000000000099"
+            fixture_user = str(me_user.get("id") or "bootstrap-owner")
+            with db.connect() as conn:
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO sign_in_clients (
+                        id, user_id, kind, label, fingerprint, session_jti_hashes,
+                        created_at, last_seen_at
+                    ) VALUES (?, ?, 'browser', 'a browser', 'fixture-this-browser', '[]', ?, ?)
+                    """,
+                    (this_sign_in, fixture_user, 1_700_000_000, 1_700_000_000),
+                )
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO sign_in_clients (
+                        id, user_id, kind, label, fingerprint, session_jti_hashes,
+                        created_at, last_seen_at
+                    ) VALUES (?, ?, 'browser', 'a browser', 'fixture-other-browser', '[]', ?, ?)
+                    """,
+                    (other_sign_in, fixture_user, 1_700_000_000, 1_700_000_000),
+                )
+            keep("GET", "/api/me/sign-ins", client.get("/api/me/sign-ins"))
+            keep(
+                "POST",
+                "/api/me/sign-ins/{sign_in_id}/sign-out",
+                client.post(f"/api/me/sign-ins/{other_sign_in}/sign-out"),
+                example_path=f"/api/me/sign-ins/{other_sign_in}/sign-out",
             )
             issued = client.post("/api/devices/pair/issue", json={})
             keep("POST", "/api/devices/pair/issue", issued)

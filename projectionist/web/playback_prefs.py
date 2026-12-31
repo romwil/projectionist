@@ -15,6 +15,8 @@ from pydantic import BaseModel, Field
 
 SUBTITLE_POSITIONS = ("bottom", "top")
 SUBTITLE_SIZES = ("small", "medium", "large")
+SUBTITLE_COLORS = ("white", "yellow", "cyan", "green")
+SUBTITLE_BACKGROUNDS = ("box", "solid", "outline")
 QUALITY_OPTIONS = ("auto", "original", "2160p", "1080p", "720p", "480p")
 AUTOPLAY_COUNTDOWN_OPTIONS = (5, 8, 15)
 
@@ -28,6 +30,8 @@ DEFAULT_AUTOPLAY_COUNTDOWN_S = 8
 
 SubtitlePosition = Literal["bottom", "top"]
 SubtitleSize = Literal["small", "medium", "large"]
+SubtitleColor = Literal["white", "yellow", "cyan", "green"]
+SubtitleBackground = Literal["box", "solid", "outline"]
 DefaultQuality = Literal["auto", "original", "2160p", "1080p", "720p", "480p"]
 AutoplayCountdownSeconds = Literal[5, 8, 15]
 
@@ -39,6 +43,8 @@ class PlaybackPrefsPayload(BaseModel):
     subtitle_language: Optional[str] = Field(default=None, pattern=r"^(auto|[a-z]{2,3})$")
     subtitle_position: Optional[SubtitlePosition] = None
     subtitle_size: Optional[SubtitleSize] = None
+    subtitle_color: Optional[SubtitleColor] = None
+    subtitle_background: Optional[SubtitleBackground] = None
     audio_language: Optional[str] = Field(default=None, pattern=r"^(original|[a-z]{2,3})$")
     autoplay_next: Optional[bool] = None
     autoplay_countdown_s: Optional[AutoplayCountdownSeconds] = None
@@ -57,6 +63,8 @@ def default_playback_prefs(*, is_youth: bool = False) -> Dict[str, Any]:
         "subtitle_language": "en",
         "subtitle_position": "bottom",
         "subtitle_size": "medium",
+        "subtitle_color": "white",
+        "subtitle_background": "box",
         "audio_language": "original",
         "autoplay_next": not bool(is_youth),
         "autoplay_countdown_s": DEFAULT_AUTOPLAY_COUNTDOWN_S,
@@ -77,6 +85,10 @@ def _sanitize_overrides(data: Mapping[str, Any]) -> Dict[str, Any]:
         out["subtitle_position"] = str(data["subtitle_position"])
     if "subtitle_size" in data and data["subtitle_size"] in SUBTITLE_SIZES:
         out["subtitle_size"] = str(data["subtitle_size"])
+    if "subtitle_color" in data and data["subtitle_color"] in SUBTITLE_COLORS:
+        out["subtitle_color"] = str(data["subtitle_color"])
+    if "subtitle_background" in data and data["subtitle_background"] in SUBTITLE_BACKGROUNDS:
+        out["subtitle_background"] = str(data["subtitle_background"])
     if "audio_language" in data and isinstance(data["audio_language"], str):
         alang = data["audio_language"].strip().lower()
         if AUDIO_LANGUAGE_RE.match(alang):

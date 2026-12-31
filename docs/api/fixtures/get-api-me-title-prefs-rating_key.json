@@ -1,0 +1,12 @@
+{
+  "body": {
+    "audio_track": "2",
+    "rating_key": "movie-1",
+    "subtitle_delay_s": 0.5
+  },
+  "content_type": "application/json",
+  "example_path": "/api/me/title-prefs/movie-1",
+  "method": "GET",
+  "path": "/api/me/title-prefs/{rating_key}",
+  "status": 200
+}

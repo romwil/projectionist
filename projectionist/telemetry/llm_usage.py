@@ -25,6 +25,7 @@ PURPOSE_PERSONA_CONSULT = "persona_consult"
 PURPOSE_SEASONAL_CURATION = "seasonal_curation"
 PURPOSE_YEAR_IN_REVIEW = "year_in_review"
 PURPOSE_LIVE_STUDIO = "live_studio"
+PURPOSE_PROFILE_NOTE = "profile_note"
 
 VALID_PURPOSES = frozenset(
     {
@@ -38,6 +39,7 @@ VALID_PURPOSES = frozenset(
         PURPOSE_SEASONAL_CURATION,
         PURPOSE_YEAR_IN_REVIEW,
         PURPOSE_LIVE_STUDIO,
+        PURPOSE_PROFILE_NOTE,
     }
 )
 

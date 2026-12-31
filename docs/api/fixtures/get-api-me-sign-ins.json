@@ -1,0 +1,24 @@
+{
+  "body": {
+    "sign_ins": [
+      {
+        "first_seen": 1700000000,
+        "id": "00000000-0000-4000-8000-000000000098",
+        "label": "a browser",
+        "last_seen": 1700000000,
+        "this_one": false
+      },
+      {
+        "first_seen": 1700000000,
+        "id": "00000000-0000-4000-8000-000000000099",
+        "label": "a browser",
+        "last_seen": 1700000000,
+        "this_one": false
+      }
+    ]
+  },
+  "content_type": "application/json",
+  "method": "GET",
+  "path": "/api/me/sign-ins",
+  "status": 200
+}

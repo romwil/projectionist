@@ -1,0 +1,12 @@
+{
+  "body": {
+    "id": "00000000-0000-4000-8000-000000000099",
+    "status": "signed_out",
+    "this_one": false
+  },
+  "content_type": "application/json",
+  "example_path": "/api/me/sign-ins/00000000-0000-4000-8000-000000000099/sign-out",
+  "method": "POST",
+  "path": "/api/me/sign-ins/{sign_in_id}/sign-out",
+  "status": 200
+}

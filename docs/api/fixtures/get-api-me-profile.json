@@ -1,0 +1,17 @@
+{
+  "body": {
+    "badges": 0,
+    "curator_note": "",
+    "episodes": 0,
+    "films": 0,
+    "hours": 0.0,
+    "longest_streak_days": 0,
+    "recent_titles": [],
+    "top_genre": null,
+    "year": 2023
+  },
+  "content_type": "application/json",
+  "method": "GET",
+  "path": "/api/me/profile",
+  "status": 200
+}

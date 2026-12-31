@@ -1199,6 +1199,36 @@ def _attention_dismissals(db: "SchemaMigrationsMixin", conn: sqlite3.Connection)
     )
 
 
+def _you_server(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Title prefs, Profile notes, and last-seen times for signed-in browsers."""
+    del db
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS user_title_prefs (
+            user_id TEXT NOT NULL,
+            rating_key TEXT NOT NULL,
+            audio_track TEXT,
+            subtitle_delay_s REAL NOT NULL DEFAULT 0,
+            updated_at REAL NOT NULL,
+            PRIMARY KEY (user_id, rating_key),
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+        CREATE TABLE IF NOT EXISTS user_profile_notes (
+            user_id TEXT PRIMARY KEY,
+            note TEXT NOT NULL DEFAULT '',
+            generated_at REAL NOT NULL DEFAULT 0,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+        """
+    )
+    columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(sign_in_clients)")}
+    if "last_seen_at" not in columns:
+        conn.execute("ALTER TABLE sign_in_clients ADD COLUMN last_seen_at REAL")
+        conn.execute(
+            "UPDATE sign_in_clients SET last_seen_at = created_at WHERE last_seen_at IS NULL"
+        )
+
+
 def _build_migrations() -> List[Migration]:
     def wrap(method_name: str) -> MigrationFn:
         def _run(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
@@ -1307,6 +1337,7 @@ def _build_migrations() -> List[Migration]:
         (98, "chat_messages_session_created", _chat_messages_session_created),
         (99, "pairing_secrets_cleared", _pairing_secrets_cleared),
         (100, "attention_dismissals", _attention_dismissals),
+        (101, "you_server", _you_server),
     ]
 
 

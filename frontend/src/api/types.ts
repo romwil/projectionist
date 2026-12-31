@@ -166,6 +166,8 @@ export type PlaybackQualityMetadata = {
 
 export type PlaybackSubtitlePosition = "bottom" | "top";
 export type PlaybackSubtitleSize = "small" | "medium" | "large";
+export type PlaybackSubtitleColor = "white" | "yellow" | "cyan" | "green";
+export type PlaybackSubtitleBackground = "box" | "solid" | "outline";
 export type PlaybackDefaultQuality = "auto" | "original" | "2160p" | "1080p" | "720p" | "480p";
 export type AutoplayCountdownSeconds = 5 | 8 | 15;
 
@@ -174,6 +176,8 @@ export type PlaybackPrefs = {
   subtitle_language: string;
   subtitle_position: PlaybackSubtitlePosition;
   subtitle_size: PlaybackSubtitleSize;
+  subtitle_color: PlaybackSubtitleColor;
+  subtitle_background: PlaybackSubtitleBackground;
   audio_language: string;
   autoplay_next: boolean;
   autoplay_countdown_s: AutoplayCountdownSeconds;

@@ -121,6 +121,21 @@
   },
   {
     "method": "GET",
+    "path": "/api/me/profile",
+    "file": "get-api-me-profile.json"
+  },
+  {
+    "method": "GET",
+    "path": "/api/me/sign-ins",
+    "file": "get-api-me-sign-ins.json"
+  },
+  {
+    "method": "GET",
+    "path": "/api/me/title-prefs/{rating_key}",
+    "file": "get-api-me-title-prefs-rating_key.json"
+  },
+  {
+    "method": "GET",
     "path": "/api/playback/sessions/{session_id}",
     "file": "get-api-playback-sessions-session_id.json"
   },
@@ -276,6 +291,11 @@
   },
   {
     "method": "POST",
+    "path": "/api/me/sign-ins/{sign_in_id}/sign-out",
+    "file": "post-api-me-sign-ins-sign_in_id-sign-out.json"
+  },
+  {
+    "method": "POST",
     "path": "/api/playback/events",
     "file": "post-api-playback-events.json"
   },
@@ -358,5 +378,10 @@
     "method": "POST",
     "path": "/api/sessions/{session_id}/join-requests/{request_id}",
     "file": "post-api-sessions-session_id-join-requests-request_id.json"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/me/title-prefs/{rating_key}",
+    "file": "put-api-me-title-prefs-rating_key.json"
   }
 ]

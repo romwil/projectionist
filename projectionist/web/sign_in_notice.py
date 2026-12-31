@@ -106,20 +106,31 @@ def _record_browser(
                 """,
                 (user_id, fingerprint),
             ).fetchone()
+            now = time.time()
             if row is not None:
                 hashes = _load_hashes(str(row["session_jti_hashes"] or "[]"))
                 if jti_hash and not any(item[0] == jti_hash for item in hashes):
                     hashes.append([jti_hash, expires_at])
                     conn.execute(
-                        "UPDATE sign_in_clients SET session_jti_hashes = ? WHERE id = ?",
-                        (json.dumps(hashes[-_MAX_SESSIONS:]), row["id"]),
+                        """
+                        UPDATE sign_in_clients
+                        SET session_jti_hashes = ?, last_seen_at = ?
+                        WHERE id = ?
+                        """,
+                        (json.dumps(hashes[-_MAX_SESSIONS:]), now, row["id"]),
+                    )
+                else:
+                    conn.execute(
+                        "UPDATE sign_in_clients SET last_seen_at = ? WHERE id = ?",
+                        (now, row["id"]),
                     )
                 return False
             conn.execute(
                 """
                 INSERT INTO sign_in_clients (
-                    id, user_id, kind, label, fingerprint, session_jti_hashes, created_at
-                ) VALUES (?, ?, 'browser', ?, ?, ?, ?)
+                    id, user_id, kind, label, fingerprint, session_jti_hashes,
+                    created_at, last_seen_at
+                ) VALUES (?, ?, 'browser', ?, ?, ?, ?, ?)
                 """,
                 (
                     str(uuid.uuid4()),
@@ -127,7 +138,8 @@ def _record_browser(
                     label,
                     fingerprint,
                     json.dumps([[jti_hash, expires_at]] if jti_hash else []),
-                    time.time(),
+                    now,
+                    now,
                 ),
             )
             return True
@@ -221,7 +233,7 @@ def list_sign_in_clients(db: Any) -> list[dict[str, Any]]:
     with db.connect() as conn:
         rows = conn.execute(
             """
-            SELECT c.id, c.user_id, c.label, c.kind, c.created_at,
+            SELECT c.id, c.user_id, c.label, c.kind, c.created_at, c.last_seen_at,
                    u.display_name, u.role, u.is_youth
             FROM sign_in_clients c
             LEFT JOIN users u ON u.id = c.user_id
@@ -241,9 +253,73 @@ def list_sign_in_clients(db: Any) -> list[dict[str, Any]]:
                 "role": str(row["role"] or "member"),
                 "is_youth": bool(int(row["is_youth"] or 0)) if row["is_youth"] is not None else False,
                 "created_at": float(row["created_at"] or 0),
+                "last_seen_at": float(row["last_seen_at"] or row["created_at"] or 0),
             }
         )
     return clients
+
+
+def list_my_sign_in_clients(
+    db: Any, *, user_id: str, current_jti_hash: str = ""
+) -> list[dict[str, Any]]:
+    """Browsers signed in to this account. Never includes session hashes."""
+    uid = str(user_id or "").strip()
+    current = str(current_jti_hash or "")
+    with db.connect() as conn:
+        rows = conn.execute(
+            """
+            SELECT id, label, created_at, last_seen_at, session_jti_hashes
+            FROM sign_in_clients
+            WHERE user_id = ? AND revoked_at IS NULL
+            ORDER BY COALESCE(last_seen_at, created_at) DESC
+            """,
+            (uid,),
+        ).fetchall()
+    clients = []
+    now = time.time()
+    touched = ""
+    for row in rows:
+        hashes = _load_hashes(str(row["session_jti_hashes"] or "[]"))
+        this_one = bool(current) and any(item[0] == current for item in hashes)
+        first_seen = float(row["created_at"] or 0)
+        last_seen = float(row["last_seen_at"] or first_seen or 0)
+        if this_one:
+            last_seen = now
+            touched = str(row["id"])
+        clients.append(
+            {
+                "id": str(row["id"]),
+                "label": str(row["label"] or "a browser"),
+                "first_seen": first_seen,
+                "last_seen": last_seen,
+                "this_one": this_one,
+            }
+        )
+    if touched:
+        def _touch() -> None:
+            with db.connect() as conn:
+                conn.execute(
+                    "UPDATE sign_in_clients SET last_seen_at = ? WHERE id = ?",
+                    (now, touched),
+                )
+
+        db.run_write(_touch, label="sign_in_client_seen")
+    return clients
+
+
+def sign_in_holds_jti(db: Any, client_id: str, jti_hash: str) -> bool:
+    cleaned = str(client_id or "").strip()
+    digest = str(jti_hash or "").strip()
+    if not cleaned or not digest:
+        return False
+    with db.connect() as conn:
+        row = conn.execute(
+            "SELECT session_jti_hashes FROM sign_in_clients WHERE id = ?",
+            (cleaned,),
+        ).fetchone()
+    if row is None:
+        return False
+    return any(item[0] == digest for item in _load_hashes(str(row["session_jti_hashes"] or "[]")))
 
 
 def get_sign_in_client(db: Any, client_id: str) -> Optional[dict[str, Any]]:
