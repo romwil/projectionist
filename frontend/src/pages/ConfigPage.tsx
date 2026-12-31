@@ -504,10 +504,12 @@ export default function ConfigPage({
   section: forcedSection,
   householdPart = "all",
   libraryPart = "all",
+  livePart = "channels",
 }: {
   section?: string;
   householdPart?: "all" | "members" | "sign-in";
   libraryPart?: LibraryPart;
+  livePart?: "channels" | "antenna" | "filler" | "weather";
 } = {}) {
   const navigate = useNavigate();
   const { section: sectionParam } = useParams();
@@ -2291,6 +2293,7 @@ export default function ConfigPage({
 
         {!showWizard && showSection("live-channels") ? (
           <LiveChannelsSection
+            part={livePart}
             settings={settings}
             persistSettings={persistSettings}
             updateTunarrSettings={updateTunarrSettings}
@@ -2424,6 +2427,7 @@ export default function ConfigPage({
 
   return (
     <div className={`config-page admin-config-page ${showWizard ? "config-wizard-mode" : ""}`}>
+      {showSection("live-channels") ? null : (
       <header className="topbar admin-section-topbar">
         <div>
           {showWizard ? <p className="eyebrow">Configuration</p> : null}
@@ -2446,6 +2450,7 @@ export default function ConfigPage({
           </Link>
         ) : null}
       </header>
+      )}
 
       {showWizard ? (
         <>

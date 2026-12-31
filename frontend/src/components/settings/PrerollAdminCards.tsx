@@ -179,7 +179,7 @@ export function PrerollPlayCard() {
   );
 }
 
-/** Live pre-rolls, on Live household settings until Live & Lobby exists. */
+/** Live pre-rolls, on Live & Lobby → Filler & station IDs. Independent of Play. */
 export function PrerollLiveCard() {
   const [body, setBody] = useState<PrerollBody | null>(null);
   const [error, setError] = useState("");

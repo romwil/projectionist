@@ -1,17 +1,16 @@
 import { PrerollLiveCard } from "../../components/settings/PrerollAdminCards";
-import MuzakFolderPanel from "../../components/admin/MuzakFolderPanel";
-import WeatherNarrationPanel from "../../components/admin/WeatherNarrationPanel";
 import SectionHelp from "../../components/SectionHelp";
 import { patchLiveChannelsEngineSettings, postLiveChannelsPreflight } from "../../api/client";
 import { liveSetupStepNumbers } from "../../lib/liveChannelsCopy.js";
 import { isLiveMutatingDisabled } from "../../lib/liveChannelsJob.js";
+import { useEffect, useState } from "react";
 import { useConfirmModal } from "../../hooks/useConfirmModal";
 import { LiveJobRail, LiveReadyBadge, LiveStatusCheck } from "./LiveChannelsParts";
 
 /**
- * Household Live settings under the Board: ready check, filler folders and rescan,
- * gap fill / exclusion / caption defaults, Weather narration and music, the Plex note.
- * Per-channel settings live in the Studio (liveStudio/).
+ * Filler & station IDs: ready check, filler folders and rescan, gap fill,
+ * caption defaults, Before films on Live, and the Plex note.
+ * Per-channel station IDs live in the Studio (liveStudio/).
  */
 
 /** Props for LiveHouseholdSettings. */
@@ -45,6 +44,12 @@ export default function LiveHouseholdSettings({
   const { confirm, modal } = useConfirmModal();
   const liveLaunched = true;
   const effectiveLiveTab = "setup";
+  const [autoRefresh, setAutoRefresh] = useState(
+    settings?.tunarr?.auto_refresh_stations_after_sync !== false,
+  );
+  useEffect(() => {
+    setAutoRefresh(settings?.tunarr?.auto_refresh_stations_after_sync !== false);
+  }, [settings?.tunarr?.auto_refresh_stations_after_sync]);
   const setupSteps = liveSetupStepNumbers({
     dockerOrchestration: false,
   });
@@ -67,7 +72,7 @@ export default function LiveHouseholdSettings({
                 {!liveLaunched ? (
                   <p className="live-channels-step-label">Step {setupSteps.ready}</p>
                 ) : null}
-                <h3>Check you're ready</h3>
+                <h3>Ready check</h3>
                 <LiveReadyBadge
                   ready={Boolean(livePreflight?.ready)}
                   label="Ready"
@@ -134,7 +139,7 @@ export default function LiveHouseholdSettings({
                   <p className="live-channels-step-label">Step {(setupSteps as any).breaks}</p>
                 ) : null}
                 <h3>
-                  Between-show breaks{" "}
+                  Filler between shows{" "}
                   <SectionHelp glossaryKey="Filler programming paths" testId="live-breaks-help" />
                 </h3>
                 <LiveReadyBadge
@@ -294,7 +299,7 @@ export default function LiveHouseholdSettings({
                 />
               </label>
               <label>
-                Exclusion collection name
+                Skip titles in this collection
                 <input
                   type="text"
                   data-testid="live-channels-exclusion-name"
@@ -334,6 +339,15 @@ export default function LiveHouseholdSettings({
                 />
                 New channels: show captions when available
               </label>
+              <label className="live-channels-checkbox">
+                <input
+                  type="checkbox"
+                  data-testid="live-channels-auto-refresh"
+                  checked={autoRefresh}
+                  onChange={(event) => setAutoRefresh(event.target.checked)}
+                />
+                Rebuild channels after a library sync
+              </label>
             </div>
             <p className="wizard-note">
               Language prefs guide “Ask Plex for subtitles” and the Live CC picker. Projectionist
@@ -364,7 +378,7 @@ export default function LiveHouseholdSettings({
                     const result = await patchLiveChannelsEngineSettings({
                       pad_flex_max_minutes: Number.isFinite(minutes) ? minutes : 15,
                       exclusion_collection_name: exclusionNameDraft || "NoLive",
-                      auto_refresh_stations_after_sync: true,
+                      auto_refresh_stations_after_sync: autoRefresh,
                       subtitle_language_primary: primary,
                       subtitle_language_fallback: fallback,
                       subtitles_enabled_default: captionsDefault,
@@ -401,17 +415,10 @@ export default function LiveHouseholdSettings({
                   }
                 }}
               >
-                {liveBusy === "engine-settings" ? "Saving…" : "Save gap fill, exclusion & captions"}
+                {liveBusy === "engine-settings" ? "Saving…" : "Save gap fill, skip list & captions"}
               </button>
             </div>
           </div>
-
-          <MuzakFolderPanel
-            currentPath={settings?.tunarr?.muzak_folder || ""}
-            onSaved={(path) => updateTunarrSettings({ muzak_folder: path })}
-          />
-
-          <WeatherNarrationPanel />
 
           <div
             className={`service-card${mappingOk ? " service-ok" : ""}`}

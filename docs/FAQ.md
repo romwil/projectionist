@@ -10,7 +10,7 @@ A household media-intelligence platform for self-hosted **Plex** libraries — E
 
 ## What is Lobby Theater?
 
-An optional **LAN-only** full-screen lightbox for a TV or kiosk in your lobby — separate from the main app port. When something is playing on Plex, the board shows **now playing** with progress; when idle, it rotates posters from your library. Owners enable it under **Admin → Lobby** (`/admin/lobby`) and open the dedicated theater port (default **8791**). Idle carousels can pick a feed with `?feed=recently_added`, `recently_released`, or `trending` (aliases: `recently-added`, `recent-releases`, `popular`). Keep the port on your private LAN only — do not publish it through a public reverse proxy. See [SECURITY.md](SECURITY.md) and [HELP.md](HELP.md#lobby-theater-owners).
+An optional **LAN-only** full-screen lightbox for a TV or kiosk in your lobby — separate from the main app port. When something is playing on Plex, the board shows **now playing** with progress; when idle, it rotates posters from your library. Owners enable it under **Admin → Live & Lobby → Lobby screen** (`/admin/live/lobby`; old `/admin/lobby` still opens) and open the dedicated theater port (default **8791**). Idle carousels can pick a feed with `?feed=recently_added`, `recently_released`, or `trending` (aliases: `recently-added`, `recent-releases`, `popular`). Keep the port on your private LAN only — do not publish it through a public reverse proxy. See [SECURITY.md](SECURITY.md) and [HELP.md](HELP.md#lobby-theater-owners).
 
 ## How does in-app playback (Native Play) work?
 

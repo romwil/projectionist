@@ -576,6 +576,28 @@ class RouteTests(unittest.TestCase):
         put({"live_ota_enabled": False})
         self.assertEqual(self.client.get("/api/admin/live-ota/tuners").status_code, 404)
 
+    def test_put_settings_keeps_live_ota_youth_unrated(self) -> None:
+        self._enable()
+        saved = self.client.patch("/api/admin/live-ota/settings", json={"youth_unrated": "block"})
+        self.assertEqual(saved.status_code, 200, saved.text)
+        self.assertEqual(saved.json()["live_ota"]["youth_unrated"], "block")
+        body = self.client.get("/api/settings").json()
+        response = self.client.put("/api/settings", json=body)
+        self.assertEqual(response.status_code, 200, response.text)
+        kept = self.client.get("/api/admin/live-ota/settings").json()["live_ota"]
+        self.assertEqual(kept["youth_unrated"], "block")
+        body = self.client.get("/api/settings").json()
+        features = dict(body.get("features") or {})
+        features["live_ota_enabled"] = False
+        body["features"] = features
+        self.client.put("/api/settings", json=body)
+        still = self.client.get("/api/admin/live-ota/settings")
+        self.assertEqual(still.status_code, 200, still.text)
+        self.assertEqual(still.json()["live_ota"]["youth_unrated"], "block")
+        patched = self.client.patch("/api/admin/live-ota/settings", json={"youth_unrated": "allow"})
+        self.assertEqual(patched.status_code, 200, patched.text)
+        self.assertEqual(patched.json()["live_ota"]["youth_unrated"], "allow")
+
     def test_blended_guide_and_sources(self) -> None:
         self.assertEqual(self.client.get("/api/live/sources").json()["sources"], [])
         self._enable()

@@ -454,9 +454,8 @@ test.describe("Native mobile — admin pass", () => {
     const live = page.getByTestId("live-studio-switch").or(page.getByTestId("live-studio-board"));
     await expect(live).toBeVisible({ timeout: 15_000 });
     await assertNoHorizontalPageOverflow(page);
-    const household = page.getByTestId("live-household-toggle");
-    await assertMinTapSize(household);
-    await household.click();
+    await page.goto("/admin/live/filler");
+    await expect(page.getByTestId("live-channels-filler-editor")).toBeVisible({ timeout: 15_000 });
     await assertNoHorizontalPageOverflow(page);
     const notes = page.locator(".wizard-note").first();
     if (await notes.count()) {

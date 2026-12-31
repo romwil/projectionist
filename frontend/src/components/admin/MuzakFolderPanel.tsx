@@ -8,17 +8,27 @@ import { browseLiveMedia, saveLiveMuzakFolder } from "../../api/client";
 /** Props for MuzakFolderPanel. `any` = API/handler bags until Wave 4 client generics. */
 type MuzakFolderPanelProps = {
   currentPath?: any;
+  serverNote?: string;
   onSaved?: (...args: any[]) => void;
 };
 
-export default function MuzakFolderPanel({ currentPath = "", onSaved }: MuzakFolderPanelProps) {
+export default function MuzakFolderPanel({
+  currentPath = "",
+  serverNote = "",
+  onSaved,
+}: MuzakFolderPanelProps) {
   const [browserPath, setBrowserPath] = useState("");
   const [entries, setEntries] = useState<any[]>([]);
   const [parent, setParent] = useState<any | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
+  const [pathDraft, setPathDraft] = useState(currentPath || "");
   const savedPath = currentPath || "";
+
+  useEffect(() => {
+    setPathDraft(currentPath || "");
+  }, [currentPath]);
 
   useEffect(() => {
     let cancelled = false;
@@ -52,6 +62,7 @@ export default function MuzakFolderPanel({ currentPath = "", onSaved }: MuzakFol
       const payload = await saveLiveMuzakFolder(path);
       const next = payload?.muzak_folder || "";
       onSaved?.(next);
+      setPathDraft(next);
       setStatus(
         next
           ? `Music folder set to ${next}.`
@@ -78,6 +89,35 @@ export default function MuzakFolderPanel({ currentPath = "", onSaved }: MuzakFol
           stays hidden. If this is empty, the Weather Channel says so and plays the forecast without
           music.
         </p>
+        <label className="lls-row-title" htmlFor="live-muzak-path">
+          Music folder
+        </label>
+        <div className="media-browser-nav">
+          <input
+            id="live-muzak-path"
+            className="lls-inp lls-inp-mono"
+            data-testid="live-muzak-path"
+            aria-label="Music folder"
+            value={pathDraft}
+            disabled={busy}
+            onChange={(event) => setPathDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                void handleSave(pathDraft);
+              }
+            }}
+          />
+          <button
+            type="button"
+            className="ghost"
+            data-testid="live-muzak-save-path"
+            disabled={busy}
+            onClick={() => void handleSave(pathDraft)}
+          >
+            Use this folder
+          </button>
+        </div>
         <p data-testid="live-muzak-current">
           {savedPath ? (
             <>
@@ -87,6 +127,14 @@ export default function MuzakFolderPanel({ currentPath = "", onSaved }: MuzakFol
             "No music folder yet."
           )}
         </p>
+        <p className="field-help" data-testid="live-muzak-shuffle">
+          Plays in random order.
+        </p>
+        {serverNote ? (
+          <p className="field-help" data-testid="live-muzak-note">
+            {serverNote}
+          </p>
+        ) : null}
         <div className="media-browser" data-testid="live-media-browser">
           <div className="media-browser-nav">
             {browserPath ? (

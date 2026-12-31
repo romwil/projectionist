@@ -79,10 +79,10 @@ Legacy `/config` redirects to `/admin` (`/admin/overview`).
 | Group | Pages |
 |-------|-------|
 | **Overview** | **Overview** (`/admin/overview`) |
-| **System** | **Connections** (`/admin/system/connections` — one status per service, keys in a sheet), **Health** (`/admin/system/health` — server, disk, backups, weekly check-up), **Tasks** (`/admin/system/tasks`), **Logs** (`/admin/system/logs`), **Network** (`/admin/system/network` — away address, proxy, lobby port), **Advanced** (`/admin/system/advanced` — disk paths, MCP keys). Legacy `/admin/connections`, `/admin/health`, `/admin/tasks`, `/admin/logs`, `/admin/advanced` redirect. |
+| **System** | **Connections** (`/admin/system/connections` — one status per service, keys in a sheet), **Health** (`/admin/system/health` — server, disk, backups, weekly check-up), **Tasks** (`/admin/system/tasks`), **Logs** (`/admin/system/logs`), **Network** (`/admin/system/network` — away address, proxy, home-network ranges, lobby port), **Advanced** (`/admin/system/advanced` — disk paths, MCP keys). Legacy `/admin/connections`, `/admin/health`, `/admin/tasks`, `/admin/logs`, `/admin/advanced` redirect. |
 | **Library** | **Plex libraries & sync** (`/admin/library/plex` — mapping, Sync library, schedule), **Arrivals** (`/admin/library/arrivals`), **Fix-ups** (`/admin/library/fix-ups`), **Requests** (`/admin/library/requests` — Sonarr/Radarr and Seerr), **Collections & knowledge** (`/admin/library/knowledge`), **Clean-up** (`/admin/library/cleanup`). Legacy `/admin/libraries`, `/admin/sync`, `/admin/seerr`, `/admin/taxonomy`, `/admin/dashboard`, and `/admin/issues` redirect. |
 | **Household** | **Members** (`/admin/household`; legacy `/admin/members` redirects), **Messages** (`/admin/messages`), **Watching** (`/admin/watching/how-it-plays` and the other Watching pages — play through, quality ceiling, "How playback is going", pre-rolls, copies, playability; away address and proxy live on `/admin/system/network`; legacy `/admin/playback` redirects), **Access** (`/admin/access` — invites & access requests), **Youth** (`/admin/youth`) |
-| **Experience** | **Live** (`/admin/live-channels` — Live Studio board, channel studio `/admin/live-channels/studio/:channelId/:tab`, and Antenna tuners), **Lobby** (`/admin/lobby`), **Holidays & seasons** (`/admin/holidays`) |
+| **Live & Lobby** | **Channels** (`/admin/live/channels` — Live Studio board and channel studio), **Antenna** (`/admin/live/antenna` — tuners, guide, last refresh), **Filler & station IDs** (`/admin/live/filler` — filler, ready check, captions, Live pre-rolls), **Weather Channel** (`/admin/live/weather` — narration, music folder, webcams, headlines), **Lobby screen** (`/admin/live/lobby`), **Holidays & seasons** (`/admin/live/holidays`). Unrated antenna programmes for Youth live on **People → Youth**. Legacy `/admin/live-channels`, `/admin/lobby`, `/admin/holidays` redirect. **Seerr** lives under Library → Requests. |
 | **Health** | **Tasks** (`/admin/tasks`; legacy `/admin/scheduled-tasks` redirects), **Health** (`/admin/health` with tabs **Sync health**, **Usage / LLM spend**, **Issues / media**, **Security log**; legacy `/admin/usage` still opens Health. `/admin/dashboard` opens Library Clean-up and `/admin/issues` opens Library Fix-ups), **Logs** (`/admin/logs`) |
 | **Advanced** | **Persona** (`/admin/persona`), **Mail** (`/admin/mail`), **Newsletters** (`/admin/newsletters`), **Advanced** (`/admin/advanced` — MCP keys & integrations) |
 
@@ -106,10 +106,10 @@ Legacy `/config` redirects to `/admin` (`/admin/overview`).
 - Background playback continues by default when switching tabs; opt in to **Pause when backgrounded** in **Settings → Playback**.
 - See [HELP.md](HELP.md#play-in-projectionist) and [PLAYBACK_ENGINE.md](PLAYBACK_ENGINE.md).
 
-### Live guide, Live Studio & Antenna (`/live`, `/admin/live-channels`)
+### Live guide, Live Studio & Antenna (`/live`, `/admin/live/channels`)
 
 - Members browse one blended guide on `/live` combining scheduled **Live Studio** channels, optional **Antenna** OTA channels (with source filter and busy-tuner Join sheet), and the **Weather** channel boards.
-- Owners build and program stations inside **Admin → Live** (Live Studio: Board, Pool, Schedule, Programme, Look & health — plus Curator-assisted drafting, station IDs, filler, mid-programme breaks, PNG logos, and per-member visibility) and adopt tuners on the **Antenna** tab. See [HELP.md](HELP.md#live) and [HELP.md](HELP.md#live-channels-owners).
+- Owners build and program stations inside **Admin → Live & Lobby → Channels** (Live Studio: Board, Pool, Schedule, Programme, Look & health — plus Curator-assisted drafting, station IDs, filler, mid-programme breaks, PNG logos, and per-member visibility) and adopt tuners on **Antenna**. Household filler, captions, and Live pre-rolls live on **Filler & station IDs**. Weather narration, music, webcams, and headlines live on **Weather Channel**. See [HELP.md](HELP.md#live) and [HELP.md](HELP.md#live-channels-owners).
 
 ### Ask the curator (`/chat`)
 

@@ -20,6 +20,7 @@ import {
 } from "../api/client";
 import SettingsPageHeader from "../components/settings/SettingsPageHeader";
 import SettingsToggle from "../components/settings/SettingsToggle";
+import AdminStatusStrip from "../components/admin/AdminStatusStrip";
 
 const EMPTY_FORM = {
   name: "",
@@ -392,12 +393,12 @@ export default function HolidaysPage() {
       ) : liveChannelsEnabled === false && form.schedule_publish ? (
         <p className="hol-hint" data-testid="holiday-live-channel-status">
           Live Channels is currently off — turn it on in{" "}
-          <Link to="/admin/live-channels">Live settings</Link> to air this holiday channel.
+          <Link to="/admin/live/channels">Live settings</Link> to air this holiday channel.
         </p>
       ) : null}
       <p className="hol-hint">
         Channel settings stay on{" "}
-        <Link to="/admin/live-channels" data-testid="holiday-live-link">
+        <Link to="/admin/live/channels" data-testid="holiday-live-link">
           Live
         </Link>
         .
@@ -428,6 +429,11 @@ export default function HolidaysPage() {
         One place for every holiday: when it shows up, what&rsquo;s on its Explore shelf, and what
         Live plays.
       </SettingsPageHeader>
+      <AdminStatusStrip testId="live-holidays-status">
+        {loading
+          ? "Loading the household calendar."
+          : `${items.length} ${items.length === 1 ? "holiday" : "holidays"} on the calendar.`}
+      </AdminStatusStrip>
 
       {status ? (
         <p

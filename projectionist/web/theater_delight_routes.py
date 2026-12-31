@@ -20,7 +20,12 @@ from projectionist.theater.preroll import (
     preroll_folder_status,
     resolve_asset,
 )
-from projectionist.theater.weather import get_weather_service, narration_settings, weather_channel_payload
+from projectionist.theater.weather import (
+    get_weather_service,
+    narration_settings,
+    select_muzak,
+    weather_channel_payload,
+)
 from projectionist.theater.weather_channel.place import short_place
 from projectionist.theater.weather_channel.tts import normalize_choice
 from projectionist.theater.weather_geo import geocode_query
@@ -296,6 +301,11 @@ def _weather_admin_status(settings: Settings) -> Dict[str, Any]:
         "headlines_enabled": bool(getattr(settings.weather, "headlines_enabled", True)),
         "youth_headlines": bool(getattr(settings.weather, "youth_headlines", False)),
         "previews": previews,
+        "muzak_folder": str(getattr(settings.tunarr, "muzak_folder", "") or ""),
+        "muzak_note": select_muzak(
+            str(getattr(settings.tunarr, "muzak_folder", "") or ""),
+            settings=settings,
+        )[1],
     }
 
 
