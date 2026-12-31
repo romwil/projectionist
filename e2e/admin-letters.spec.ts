@@ -63,6 +63,8 @@ test.describe("Admin Letters & alerts", () => {
     const peopleOn = await people.locator("input").isChecked();
     await people.locator(".settings-switch").click();
     await expect(people.locator("input")).toBeChecked({ checked: !peopleOn });
+    await people.locator(".settings-switch").click();
+    await expect(people.locator("input")).toBeChecked({ checked: peopleOn });
 
     await page.goto("/admin/letters/letters");
     const weekly = page.getByTestId("newsletters-letter-weekly").getByRole("switch");
