@@ -4,6 +4,7 @@ import type { ApiError, JsonObject } from "../../api/types";
 import Button from "../../components/Button";
 import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
 import SettingsPanel from "../../components/settings/SettingsPanel";
+import { ActionError } from "../../components/states";
 
 function errorText(error: unknown, fallback: string) {
   return error instanceof Error && error.message ? error.message : fallback;
@@ -213,11 +214,7 @@ export default function AppleTvPage() {
             {claiming ? "Checking…" : "Claim this TV"}
           </Button>
         </form>
-        {claimError ? (
-          <p className="field-help" role="alert" data-testid="apple-tv-claim-error">
-            {claimError}
-          </p>
-        ) : null}
+        {claimError ? <ActionError message={claimError} testId="apple-tv-claim-error" /> : null}
         {claimStatus ? (
           <p className="field-help" data-testid="apple-tv-claim-status">
             {claimStatus}
@@ -357,11 +354,7 @@ export default function AppleTvPage() {
             ) : null}
           </div>
         ))}
-        {actionError ? (
-          <p className="field-help" role="alert" data-testid="apple-tv-action-error">
-            {actionError}
-          </p>
-        ) : null}
+        {actionError ? <ActionError message={actionError} testId="apple-tv-action-error" /> : null}
         {actionStatus ? (
           <p className="field-help" data-testid="apple-tv-action-status">
             {actionStatus}

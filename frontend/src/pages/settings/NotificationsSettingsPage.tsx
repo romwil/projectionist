@@ -27,6 +27,7 @@ import AppriseDestinationsEditor from "../../components/settings/AppriseDestinat
 import { EmailFrame } from "../../components/settings/EmailPreview";
 import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
 import SettingsPanel from "../../components/settings/SettingsPanel";
+import { Skeleton } from "../../components/states";
 import { useConfirmModal } from "../../hooks/useConfirmModal";
 import {
   parseAppriseDestinationRows,
@@ -378,8 +379,9 @@ export default function NotificationsSettingsPage() {
     return (
       <div className="notif-page" data-testid="settings-notifications">
         <SettingsPageHeader title="Notifications" testId="settings-notifications-header">
-          Loading…
+          Notifications
         </SettingsPageHeader>
+        <Skeleton kind="row" count={4} testId="notifications-loading" label="Loading notifications" />
         {modal}
       </div>
     );

@@ -49,6 +49,9 @@ jobs:
       - name: member-copy vocabulary (EXP-005)
         run: npm run lint:member-copy
 
+      - name: states kit (no new Loading… or empty/error classes)
+        run: node scripts/check-states-kit.mjs
+
       # Non-blocking: existing source predates Prettier. Informational until a
       # dedicated formatting pass lands.
       - name: prettier --check

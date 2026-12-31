@@ -10,6 +10,7 @@ import {
 } from "../api/client";
 import AppShell from "../layouts/AppShell";
 import PosterArt from "../components/PosterArt";
+import { EmptyState, PartError, Skeleton } from "../components/states";
 import SearchBeyondPanel, { type BeyondState } from "../components/search/SearchBeyondPanel";
 import { useAuthGate } from "../components/UserMenu";
 import { loadAuthSnapshot } from "../lib/authGate";
@@ -90,6 +91,7 @@ export default function SearchPage() {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [searchAttempt, setSearchAttempt] = useState(0);
   const [primaryItems, setPrimaryItems] = useState<LibraryItem[]>([]);
   const [plotItems, setPlotItems] = useState<LibraryItem[]>([]);
   const [beyond, setBeyond] = useState<BeyondState>(IDLE_BEYOND);
@@ -242,7 +244,7 @@ export default function SearchPage() {
         setLoading(false);
         setError((err as { message?: string })?.message || "Could not search your library.");
       });
-  }, [settledQuery, userId]);
+  }, [settledQuery, userId, searchAttempt]);
 
   // Global `/` shortcut focuses search field when not typing in an editable control.
   useEffect(() => {
@@ -551,28 +553,16 @@ export default function SearchPage() {
           <div className="sr-results" ref={resultsRef} data-testid="search-results">
             {loading ? (
               <div className="sr-loading" aria-busy="true" aria-label="Loading search results">
-                <div className="sr-top-skeleton">
-                  <div className="sr-skeleton-poster sr-top-skeleton__poster" />
-                  <div className="sr-top-skeleton__body">
-                    <div className="sr-skeleton-line sr-skeleton-line--short" />
-                    <div className="sr-skeleton-line sr-skeleton-line--lg" />
-                    <div className="sr-skeleton-line" />
-                  </div>
-                </div>
-                <div className="sr-poster-grid">
-                  {Array.from({ length: 7 }).map((_, idx) => (
-                    <div key={idx} className="sr-skeleton-card">
-                      <div className="sr-skeleton-poster" />
-                      <div className="sr-skeleton-line" />
-                      <div className="sr-skeleton-line sr-skeleton-line--short" />
-                    </div>
-                  ))}
-                </div>
+                <Skeleton kind="row" testId="search-loading-top" label="Loading search results" />
+                <Skeleton kind="card" count={7} testId="search-loading-grid" label="Loading search results" />
               </div>
             ) : error ? (
-              <div className="sr-empty" role="alert">
-                <p className="sr-empty__title">{error}</p>
-              </div>
+              <PartError
+                cause={error}
+                isOwner={userRole === "owner"}
+                onRetry={() => setSearchAttempt((n) => n + 1)}
+                testId="search-error"
+              />
             ) : (
               <>
                 {scopes.length > 0 ? (
@@ -777,11 +767,12 @@ export default function SearchPage() {
                 ) : null}
 
                 {!hasLibraryResults ? (
-                  <div className="sr-empty" data-testid="search-empty">
-                    <p className="sr-empty__title">
-                      Nothing in your library matches &ldquo;{settledQuery}&rdquo;.
-                    </p>
-                  </div>
+                  <EmptyState
+                    title="Nothing in your library"
+                    body={`Nothing in your library matches “${settledQuery}”.`}
+                    isOwner={userRole === "owner"}
+                    testId="search-empty"
+                  />
                 ) : null}
 
                 {showBeyondSection ? (

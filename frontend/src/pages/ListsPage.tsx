@@ -8,6 +8,7 @@ import {
   type CuratedList,
 } from "../api/client";
 import PosterArt from "../components/PosterArt";
+import { EmptyState, PartError, Skeleton } from "../components/states";
 import { useAuthGate } from "../components/UserMenu";
 import AppShell from "../layouts/AppShell";
 import { libraryShelvesDetailPath } from "../lib/libraryTabs.js";
@@ -196,9 +197,7 @@ export default function ListsPage({
   const content = (
     <div className="ls-home" data-testid="lists-home-new">
       {error ? (
-        <p className="ls-modal-error" role="alert">
-          {error}
-        </p>
+        <PartError cause={error} isOwner={Boolean(isOwner)} onRetry={() => void loadData()} testId="lists-error" />
       ) : null}
 
       {!watchlistOnly ? (
@@ -241,32 +240,34 @@ export default function ListsPage({
 
           <div style={{ marginTop: "var(--space-5)" }}>
             {loading ? (
-              <p className="ls-card-meta">Loading lists…</p>
+              <Skeleton kind="row" count={4} testId="lists-loading" label="Loading lists" />
             ) : filteredLists.length === 0 ? (
-              <div className="ls-empty" data-testid="lists-empty">
-                <span>
-                  {filter === "all"
-                    ? "No lists yet. Group titles for a weekend marathon, a theme night, or a course."
-                    : filter === "shared"
-                      ? "Nobody in your household has shared a list with you yet."
-                      : filter === "curator"
-                        ? "No curator lists saved yet."
-                        : filter === "courses"
-                          ? "No courses yet. Ask the Curator to build one around a director, a genre or a question."
-                        : "You haven't created any lists yet."}
-                </span>
-                {filter === "all" || filter === "mine" ? (
-                  <button
-                    type="button"
-                    className="ls-btn ls-btn-sm"
-                    onClick={() => {
-                      setCreateError("");
-                      setNewOpen(true);
-                    }}
-                  >
-                    Create your first list
-                  </button>
-                ) : null}
+              <div data-testid="lists-empty">
+                <EmptyState
+                  title="No lists here"
+                  body={
+                    filter === "all"
+                      ? "No lists yet. Group titles for a weekend marathon, a theme night, or a course."
+                      : filter === "shared"
+                        ? "Nobody in your household has shared a list with you yet."
+                        : filter === "curator"
+                          ? "No curator lists saved yet."
+                          : filter === "courses"
+                            ? "No courses yet. Ask the Curator to build one around a director, a genre or a question."
+                            : "You haven't created any lists yet."
+                  }
+                  isOwner={Boolean(isOwner)}
+                  actionLabel={filter === "all" || filter === "mine" ? "Create your first list" : undefined}
+                  onAction={
+                    filter === "all" || filter === "mine"
+                      ? () => {
+                          setCreateError("");
+                          setNewOpen(true);
+                        }
+                      : undefined
+                  }
+                  testId="lists-empty-kit"
+                />
               </div>
             ) : (
               <div className="ls-grid" data-testid="lists-card-grid">
@@ -331,11 +332,14 @@ export default function ListsPage({
         </div>
 
         {loading ? (
-          <p className="ls-card-meta">Loading watchlist…</p>
+          <Skeleton kind="card" count={6} testId="watchlist-loading" label="Loading watchlist" />
         ) : watchlist.length === 0 ? (
-          <div className="ls-empty" data-testid="watchlist-empty">
-            <span>Nothing pinned to your watchlist yet. Pin titles from Library or Explore to keep them handy.</span>
-          </div>
+          <EmptyState
+            title="Watchlist is empty"
+            body="Nothing pinned to your watchlist yet. Pin titles from Library or Explore to keep them handy."
+            isOwner={Boolean(isOwner)}
+            testId="watchlist-empty"
+          />
         ) : (
           <div className="ls-wl-grid" data-testid="watchlist-poster-grid">
             {watchlist.map((pin) => {

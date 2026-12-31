@@ -6,6 +6,7 @@ import { useCuratorPanel } from "../../components/CuratorPanelProvider";
 import StatusPill from "../../components/kit/StatusPill";
 import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
 import SettingsPanel from "../../components/settings/SettingsPanel";
+import { PartError, Skeleton } from "../../components/states";
 import { curatorToneModifier } from "../../lib/curatorSettings";
 import { toast } from "../../lib/toast";
 
@@ -91,13 +92,16 @@ export default function CuratorSettingsPage() {
       </SettingsPageHeader>
 
       {loading ? (
-        <p className="status status-secondary" data-testid="settings-curator-loading">
-          Loading curator voices…
-        </p>
+        <div data-testid="settings-curator-loading">
+          <Skeleton kind="row" count={4} testId="settings-curator-loading-rows" label="Loading curator voices" />
+        </div>
       ) : loadError ? (
-        <p className="status status-error" role="alert" data-testid="settings-curator-error">
-          {loadError}
-        </p>
+        <PartError
+          cause={loadError}
+          isOwner={isOwner}
+          onRetry={() => window.location.reload()}
+          testId="settings-curator-error"
+        />
       ) : (
         <>
           {currentCurator ? (

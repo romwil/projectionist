@@ -9,6 +9,7 @@ import {
   proposeAction,
 } from "../api/client";
 import BackLink from "../components/BackLink";
+import { EmptyState, PartError, Skeleton } from "../components/states";
 import { useCuratorPageContext } from "../components/CuratorPanelProvider";
 import PosterArt from "../components/PosterArt";
 import TitleDetailLink from "../components/TitleDetailLink";
@@ -91,6 +92,7 @@ function PersonPageContent() {
   const auth = useAuthGate();
   const [person, setPerson] = useState<any | null>(null);
   const [error, setError] = useState("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [bioOpen, setBioOpen] = useState(false);
   const [role, setRole] = useState("all");
   const [features, setFeatures] = useState<Features | null>(null);
@@ -118,6 +120,7 @@ function PersonPageContent() {
   // The parent keys this page by person, so state starts fresh for each one.
   useEffect(() => {
     let active = true;
+    setError("");
     getPerson(tmdbPersonId)
       .then((payload) => active && setPerson(payload))
       .catch((err) => {
@@ -126,7 +129,7 @@ function PersonPageContent() {
     return () => {
       active = false;
     };
-  }, [tmdbPersonId]);
+  }, [tmdbPersonId, loadAttempt]);
 
   useEffect(() => {
     let active = true;
@@ -168,8 +171,25 @@ function PersonPageContent() {
     </AppShell>
   );
 
-  if (error) return shell(<p className="pp-state error">{error}</p>);
-  if (!person) return shell(<p className="pp-state td-muted">Loading…</p>);
+  const isOwner = String(auth.role || "") === "owner";
+  if (error) {
+    return shell(
+      <PartError
+        cause={error}
+        isOwner={isOwner}
+        onRetry={() => setLoadAttempt((n) => n + 1)}
+        testId="person-error"
+      />,
+    );
+  }
+  if (!person) {
+    return shell(
+      <div className="pp-state" data-testid="person-loading">
+        <Skeleton kind="hero" testId="person-loading-hero" label="Loading this person" />
+        <Skeleton kind="line" count={3} testId="person-loading-lines" label="Loading this person" />
+      </div>,
+    );
+  }
 
   const name = String(person.name || "Unknown");
   const bio = String(person.biography || "").trim();
@@ -422,9 +442,14 @@ function PersonPageContent() {
             ))}
           </ul>
         ) : (
-          <p className="pp-empty td-muted" data-testid="person-library-empty">
-            {EMPTY_LIBRARY_COPY}
-          </p>
+          <div data-testid="person-library-empty">
+            <EmptyState
+              title="Nothing credited here"
+              body={EMPTY_LIBRARY_COPY}
+              isOwner={isOwner}
+              testId="person-library-empty-kit"
+            />
+          </div>
         )}
       </section>
 

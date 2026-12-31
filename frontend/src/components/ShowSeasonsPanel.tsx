@@ -19,6 +19,7 @@ import {
 } from "../lib/watchTracker.js";
 import RemovalSummaryDialog from "./RemovalSummaryDialog";
 import ScopedTvRemoveDialog from "./ScopedTvRemoveDialog";
+import { EmptyState, PartError, Skeleton } from "./states";
 import { wakeOnPoint } from "../lib/preparePlay";
 
 /**
@@ -188,15 +189,21 @@ export default function ShowSeasonsPanel({
       ) : null}
 
       {loading ? (
-        <p className="status status-secondary">Loading seasons…</p>
+        <Skeleton kind="row" count={4} testId="show-seasons-loading" label="Loading seasons" />
       ) : error ? (
-        <p className="dash-panel-error" role="alert">
-          {error}
-        </p>
+        <PartError
+          cause={error}
+          isOwner={userRole === "owner"}
+          onRetry={() => void load()}
+          testId="show-seasons-failed"
+        />
       ) : !data || data.total_episodes === 0 ? (
-        <p className="status status-secondary" data-testid="show-seasons-empty">
-          Episode list not synced yet — run a library sync to pull seasons from Plex.
-        </p>
+        <EmptyState
+          title="Episode list not synced yet"
+          body="Run a library sync to pull seasons from Plex."
+          isOwner={userRole === "owner"}
+          testId="show-seasons-empty"
+        />
       ) : (
         <>
           <p className="show-seasons-summary" data-testid="show-seasons-summary">

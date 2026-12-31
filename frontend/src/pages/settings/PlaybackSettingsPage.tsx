@@ -19,6 +19,7 @@ import {
   type SubtitleSize,
 } from "../../api/playbackPrefs";
 import KitRow from "../../components/kit/KitRow";
+import { PartError, Skeleton } from "../../components/states";
 import { toast } from "../../lib/toast";
 
 export default function PlaybackSettingsPage() {
@@ -92,13 +93,16 @@ export default function PlaybackSettingsPage() {
       </header>
 
       {loading ? (
-        <p className="status status-secondary" data-testid="settings-playback-loading">
-          Loading playback defaults…
-        </p>
+        <div data-testid="settings-playback-loading">
+          <Skeleton kind="row" count={4} testId="settings-playback-loading-rows" label="Loading playback defaults" />
+        </div>
       ) : loadError ? (
-        <p className="status status-error" role="alert" data-testid="settings-playback-error">
-          {loadError}
-        </p>
+        <PartError
+          cause={loadError}
+          isOwner={isOwner}
+          onRetry={() => window.location.reload()}
+          testId="settings-playback-error"
+        />
       ) : (
         <>
           <section aria-labelledby="pb-captions-heading">

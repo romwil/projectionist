@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { deleteTasteCluster, getTasteProfile, patchTasteProfile, submitTasteQuiz } from "../../api/client";
 import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
 import SettingsPanel from "../../components/settings/SettingsPanel";
+import { ActionError, PartError, Skeleton } from "../../components/states";
 import { clampTasteWeight, formatTasteWeight } from "../../lib/tasteWeight.js";
 
 const QUIZ_OPTIONS = [
@@ -117,7 +118,8 @@ export default function TasteSettingsPage() {
   if (loading) {
     return (
       <div className="settings-stack" data-testid="settings-taste">
-        <SettingsPageHeader title="Taste">Loading…</SettingsPageHeader>
+        <SettingsPageHeader title="Taste">Taste</SettingsPageHeader>
+        <Skeleton kind="line" count={4} testId="taste-loading" label="Loading taste" />
       </div>
     );
   }
@@ -129,7 +131,8 @@ export default function TasteSettingsPage() {
         will drift unlocked clusters.
       </SettingsPageHeader>
 
-      {error ? <p className="status status-error">{error}</p> : null}
+      {error ? <PartError cause={error} onRetry={() => reload()} testId="taste-load-failed" /> : null}
+      {status?.type === "error" ? <ActionError message={status.message} testId="taste-status" /> : null}
 
       <form onSubmit={handleSave}>
         <SettingsPanel title="Quick taste quiz">
@@ -261,11 +264,8 @@ export default function TasteSettingsPage() {
           )}
         </SettingsPanel>
 
-        {status ? (
-          <p
-            className={`status ${status.type === "error" ? "status-error" : "status-success"}`}
-            data-testid="taste-status"
-          >
+        {status && status.type !== "error" ? (
+          <p className="status status-success" data-testid="taste-status">
             {status.message}
           </p>
         ) : null}

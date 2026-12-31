@@ -8,6 +8,7 @@ import {
   setLibraryItemWatched,
 } from "../api/client";
 import BackLink from "../components/BackLink";
+import { PartError, Skeleton } from "../components/states";
 import BulkLibraryDeleteDialog from "../components/BulkLibraryDeleteDialog";
 import Button from "../components/Button";
 import { useCuratorPageContext } from "../components/CuratorPanelProvider";
@@ -102,11 +103,13 @@ export default function TitleDetailPage() {
   const [recommendOpen, setRecommendOpen] = useState(false);
   const [storyExpanded, setStoryExpanded] = useState(false);
 
+  const [detailAttempt, setDetailAttempt] = useState(0);
   const { detail, setDetail, error, loading }: any = useTitleDetail({
     mediaType,
     itemId,
     idType,
     enabled: true,
+    reloadKey: detailAttempt,
   });
 
   const [onList, setOnList] = useState(false);
@@ -120,6 +123,7 @@ export default function TitleDetailPage() {
   const [activeSeason, setActiveSeason] = useState<number | null>(null);
   const [seasonsLoading, setSeasonsLoading] = useState(false);
   const [seasonsError, setSeasonsError] = useState("");
+  const [seasonsAttempt, setSeasonsAttempt] = useState(0);
   const [watchedBusyKeys, setWatchedBusyKeys] = useState<Set<string>>(() => new Set());
 
   usePageName(loading ? "" : titlePageName(detail));
@@ -210,6 +214,7 @@ export default function TitleDetailPage() {
     detail?.tvdb_id,
     detail?.resume,
     askedSeasonParam,
+    seasonsAttempt,
   ]);
 
   const interactions = useTitleDetailInteractions({
@@ -276,7 +281,12 @@ export default function TitleDetailPage() {
       >
         <div className="td-shell-state">
           <BackLink fallbackTo={ROUTES.explore} testId="title-detail-back" />
-          <p className="error">{error}</p>
+          <PartError
+            cause={error}
+            isOwner={interactions.userRole === "owner"}
+            onRetry={() => setDetailAttempt((n) => n + 1)}
+            testId="title-detail-error"
+          />
         </div>
       </AppShell>
     );
@@ -291,10 +301,9 @@ export default function TitleDetailPage() {
         showTitles={false}
         mainLandmark
       >
-        <div className="td-shell-state">
-          <p className="td-muted" data-testid="td-loading">
-            Loading…
-          </p>
+        <div className="td-shell-state" data-testid="td-loading">
+          <Skeleton kind="hero" testId="td-loading-hero" label="Loading this title" />
+          <Skeleton kind="line" count={3} testId="td-loading-lines" label="Loading this title" />
         </div>
       </AppShell>
     );
@@ -605,6 +614,8 @@ export default function TitleDetailPage() {
                   onSelectSeason={setActiveSeason}
                   loading={seasonsLoading}
                   error={seasonsError}
+                  isOwner={interactions.userRole === "owner"}
+                  onRetry={() => setSeasonsAttempt((n) => n + 1)}
                   resume={effectiveResume}
                   onToggleEpisodeWatched={handleToggleEpisodeWatched}
                   onMarkSeasonWatched={handleMarkSeasonWatched}
