@@ -420,21 +420,19 @@ test.describe("Native mobile — admin pass", () => {
     await mockLiveChannelsHousehold(page, { enabled: true, ready: true });
   });
 
-  test("Overview keeps one gold primary and does not overflow", async ({ page }) => {
+  test("Home keeps the health strip and does not overflow", async ({ page }) => {
     await page.goto("/admin/overview");
-    await page.getByTestId("household-health-hero").waitFor();
+    await page.getByTestId("home-health-strip").waitFor();
     await assertNoHorizontalPageOverflow(page);
-    await expect(page.getByTestId("household-health-hero")).toBeVisible();
+    await expect(page.getByTestId("home-health-strip")).toBeVisible();
+    await expect(page.getByTestId("admin-overview-stats")).toBeVisible();
     await expect(page.getByTestId("projectionist-brand")).toContainText("Projectionist");
 
-    const grid = page.getByTestId("household-health-grid");
+    const grid = page.getByTestId("home-health-strip");
     const cols = await grid.evaluate((el) => getComputedStyle(el).gridTemplateColumns);
-    expect(cols.split(" ").length, "narrow Overview tiles should be 2-col").toBeLessThanOrEqual(2);
+    expect(cols.split(" ").length, "narrow Home health tiles should be 2-col").toBeLessThanOrEqual(2);
 
-    const gold = page.locator(".service-card-actions .primary, .service-card-actions button.primary");
-    if (await gold.count()) {
-      await assertMinTapSize(gold.first());
-    }
+    await assertMinTapSize(page.getByTestId("home-health-server"));
   });
 
   test("Libraries mapping is reachable at 44px without 100vw bounce", async ({ page }) => {
