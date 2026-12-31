@@ -5,6 +5,7 @@
 ### Fixed
 
 - **Films whose sound starts after the picture stay in step.** The wait before the first sound was lost, so the whole film played with its sound early, or the browser refused it and it moved to Plex. The wait is now filled with silence. The picture is still copied.
+- **The clock is right after a skip when Plex plays the film.** Plex can begin up to about 20 seconds before the place asked for, and the clock, downloaded subtitles and the saved place ran ahead by that much. The player now knows where the stream begins and goes to the place you chose.
 - **A thumbs-down is about the answer.** It no longer teaches the household to dislike the genres the answer talked about.
 - **A Play that began with a curator's pick is counted.** Until now none could be, because answers carry no play key. A pick opened from its title page counts too.
 - **The AI cost estimate includes cached tokens**, and knows the newest Claude models.

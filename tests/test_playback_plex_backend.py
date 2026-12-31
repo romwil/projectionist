@@ -55,6 +55,8 @@ class PlexBackendTests(unittest.TestCase):
         self.urls: list[str] = []
         self.argvs: list[list[str]] = []
         self.processes: list[FakeProcess] = []
+        # Seconds into the film where Plex's stream begins. None: just where it was asked to.
+        self.stream_begins: float | None = None
 
     def tearDown(self) -> None:
         reset_playback_sessions()
@@ -67,6 +69,12 @@ class PlexBackendTests(unittest.TestCase):
 
     def spawn(self, argv, cwd):
         self.argvs.append(list(argv))
+        asked = float(self.starts()[-1]["offset"][0])
+        begins = asked if self.stream_begins is None else self.stream_begins
+        # What ffmpeg says about its input. Plex's clock is ten seconds ahead of the film's.
+        (Path(cwd) / "ffmpeg.log").write_text(
+            f"Input #0, hls, from 'x':\n  Duration: 02:00:00.00, start: {begins + 10:.6f}, bitrate: 0 kb/s\n"
+        )
         process = FakeProcess(5000 + len(self.argvs))
         self.processes.append(process)
         return process
@@ -97,6 +105,49 @@ class PlexBackendTests(unittest.TestCase):
         started = self.backend().start(600_000)
         self.assertEqual(started.actual_start_ms, 600_000)
         self.assertEqual(self.starts()[0]["offset"], ["600"])
+
+    def test_a_start_is_where_plex_really_began(self) -> None:
+        """Plex cuts a copied film every ten seconds, each piece from the keyframe before."""
+        self.stream_begins = 18.0
+        backend = self.backend()
+        self.assertEqual(backend.start(28_112).actual_start_ms, 18_000)
+        self.stream_begins = 1222.452
+        self.assertEqual(backend.seek(1_234_700).actual_start_ms, 1_222_452)
+        self.stream_begins = 1232.977
+        self.assertEqual(backend.set_quality("720p").actual_start_ms, 1_232_977)
+        self.assertEqual(self.starts()[-1]["offset"], ["1234"])  # still asks for the viewer's place
+
+    def test_a_skip_near_the_start_begins_at_the_start(self) -> None:
+        self.stream_begins = -0.02  # the sound, a moment before the first picture
+        self.assertEqual(self.backend().start(5_000).actual_start_ms, 0)
+
+    def test_ffmpeg_is_asked_to_say_where_its_input_begins(self) -> None:
+        argv = rewrap_command("ffmpeg", "http://plex.test/x.m3u8", {})
+        self.assertEqual(argv[argv.index("-loglevel") + 1], "info")
+
+    def test_a_start_nobody_can_read_is_the_place_asked_for(self) -> None:
+        for said in ("", "  Duration: N/A, start: 3.000000, bitrate: N/A\n", "  Duration: N/A, start: 99999.0, bitrate: N/A\n"):
+            def spawn(argv, cwd, said=said):
+                (Path(cwd) / "ffmpeg.log").write_text(said)
+                process = FakeProcess(1)
+                process.code = 1  # gave up: nothing more to wait for
+                return process
+
+            backend = self.backend()
+            backend._spawn = spawn
+            self.assertEqual(backend.start(28_112).actual_start_ms, 28_112)
+
+    def test_a_silent_ffmpeg_is_not_waited_for_long(self) -> None:
+        now = [0.0]
+
+        def pause(seconds: float) -> None:
+            now[0] += seconds
+
+        backend = self.backend(clock=lambda: now[0])
+        backend._spawn = lambda argv, cwd: FakeProcess(1)
+        backend._pause = pause
+        self.assertEqual(backend.start(28_112).actual_start_ms, 28_112)
+        self.assertTrue(2 <= now[0] <= 8, now[0])
 
     def test_plex_decides_on_each_start_first(self) -> None:
         """Without it Plex reuses the last decision made for this app: a member's 720p is

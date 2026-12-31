@@ -331,16 +331,18 @@ const NEW_STREAM_LEAD_MS = 15_000;
  * The `view_offset_ms` for a stream the server just started around `targetMs`.
  * One made for that spot plays from its own beginning (0 here), unless the viewer
  * didn't move (`exact`). One that begins at 0:00 may hold the whole film, so the
- * player has to go to the target itself, however near the start that is.
+ * player has to go to the target itself, however near the start that is. So does one
+ * from Plex: it cuts the film every ten seconds, and a short skip would go nowhere.
  */
 export function newStreamOffsetMs({
   startOffsetMs = 0,
   targetMs = 0,
   exact = false,
-}: { startOffsetMs?: unknown; targetMs?: unknown; exact?: boolean } = {}): number {
+  backend = "",
+}: { startOffsetMs?: unknown; targetMs?: unknown; exact?: boolean; backend?: unknown } = {}): number {
   const target = Math.max(0, Number(targetMs) || 0);
   const start = Math.max(0, Number(startOffsetMs) || 0);
-  return exact || start === 0 || target - start > NEW_STREAM_LEAD_MS ? target : 0;
+  return exact || backend === "plex" || start === 0 || target - start > NEW_STREAM_LEAD_MS ? target : 0;
 }
 
 export function theaterHlsConfig({

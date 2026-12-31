@@ -8,13 +8,22 @@ TS to fMP4 (Task 7 spike), so our ffmpeg reads Plex's media playlist and
 re-muxes it (``-c copy``, no re-encode) into fMP4 with timestamps from zero,
 the same shape every other backend serves.
 
+Plex's playlist lists the whole film in pieces, and its transcoder begins at the
+piece that holds the place asked for. A copied piece starts on the keyframe
+before it, so the picture can begin many seconds early. Only the stream itself
+says where, and reading it twice sends Plex back to the start of the film, so
+the answer is taken from what our ffmpeg says as it opens it.
+
 The member's Plex token stays on the server: it goes to ffmpeg as a request
 header and never appears in a playlist, a segment name or a response.
 """
 
 from __future__ import annotations
 
+import logging
 import re
+import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Callable, Optional
 from urllib.parse import urljoin
@@ -22,7 +31,19 @@ from urllib.parse import urljoin
 from projectionist.engine.late_sound import silence_until_sound
 from projectionist.playback.backends.base import BackendStart, RunBackend, Spawner
 
+logger = logging.getLogger(__name__)
+
 _URI_LINE = re.compile(r"^[^#\s].*$")
+
+# "Duration: 01:42:53.00, start: 28.018978, bitrate: 0 kb/s": the time our output calls zero.
+_INPUT_START = re.compile(r"^\s*Duration: .*?\bstart: (-?\d+(?:\.\d+)?)", re.MULTILINE)
+# Plex's stream (copyts=1) runs this far ahead of the film.
+_PLEX_CLOCK_AHEAD_S = 10.0
+# Read within 0.4 to 1.9 seconds on a real server. The player waits for the first piece anyway.
+_START_KNOWN_WITHIN_S = 5.0
+# Further than this before the film, or after the place asked for, is a misreading.
+_BEFORE_FILM_MS = -1_000  # sound may begin a moment before the first picture
+_AFTER_TARGET_MS = 10_000
 
 # Plex hands us a TS playlist that grows; read it as live and keep the output an EVENT playlist.
 _HLS_OUT = [
@@ -63,7 +84,7 @@ def rewrap_command(ffmpeg: str, playlist_url: str, headers: dict[str, str], *, v
         ffmpeg,
         "-nostats",
         "-loglevel",
-        "error",
+        "info",  # says where the input begins (see _INPUT_START)
         "-y",
         "-headers",
         header_block(headers),
@@ -124,6 +145,7 @@ class PlexBackend(RunBackend):
         self.parent_session_id = parent_session_id
         self._fetch = fetch
         self.library: Any = None  # projectionist.library.playback.PlaybackSession
+        self._pause: Callable[[float], None] = time.sleep
 
     # --- Plex side (existing library code) ---------------------------------
     def _open_library(self, at_ms: int) -> None:
@@ -181,7 +203,35 @@ class PlexBackend(RunBackend):
             self._open_library(target)
         else:
             self._library_call("seek", target)
-        return super().start(target)
+        return self._begin(target)
+
+    def _begin(self, target: int) -> BackendStart:
+        """Start re-muxing, and say where in the film Plex's stream really begins."""
+        started = super().start(target)
+        if target <= 0:
+            return started
+        began = self._began_ms(started.directory)
+        if began is None or not _BEFORE_FILM_MS <= began <= target + _AFTER_TARGET_MS:
+            logger.warning("Plex's stream did not say where it begins (asked for %s ms, read %s)", target, began)
+            return started
+        return replace(started, actual_start_ms=max(0, began))
+
+    def _began_ms(self, directory: Optional[Path]) -> Optional[int]:
+        if directory is None:
+            return None
+        deadline = self._clock() + _START_KNOWN_WITHIN_S
+        while True:
+            ended = not self.pids()  # looked at first: what it said last still counts
+            try:
+                said = (directory / "ffmpeg.log").read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                said = ""
+            found = _INPUT_START.search(said)
+            if found:
+                return int(round((float(found.group(1)) - _PLEX_CLOCK_AHEAD_S) * 1000))
+            if ended or self._clock() >= deadline:
+                return None
+            self._pause(0.05)
 
     def seek(self, at_ms: int) -> BackendStart:
         return self.start(at_ms)
@@ -191,7 +241,7 @@ class PlexBackend(RunBackend):
         if self.library is None:
             return self.start(self._position_ms)
         self._library_call("change", self._position_ms)
-        return super().start(self._position_ms)
+        return self._begin(self._position_ms)
 
     def set_audio(self, track_id: str) -> None:
         """Choose the track in Plex. The seek that follows starts the stream with it."""
