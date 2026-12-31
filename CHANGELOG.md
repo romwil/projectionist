@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [1.60.1] — 2026-12-31
+
+Explore gets its pictures back, late sound stays in step, and a film can be played straight from the curator's answer.
+
+### Highlights
+
+- **Tonight's programme shows its wide pictures again.**
+- **Pick for me is one slim line** under it.
+- **Films whose sound starts after the picture stay in step.**
+- **Press Play on a title in the curator's answer**, in old conversations too.
+
 ### Fixed
 
 - **Tonight's programme shows its wide pictures again.** Picks from For you came without one, so Explore blurred the poster instead.
