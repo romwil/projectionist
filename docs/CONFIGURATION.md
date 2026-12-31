@@ -79,7 +79,7 @@ remain masked and are never emitted to chat or MCP clients.
 
 ## Feature flags (optional, off by default)
 
-Projectionist ships as a **single-owner homelab app** with no login screen. Household multi-user auth and Seerr integration are **opt-in** and stay disabled until you turn them on in Configuration or `settings.json`.
+Projectionist ships as a **single-owner homelab app** with no login screen. Household multi-user auth and Seerr integration are **opt-in** and stay disabled until you turn them on in Admin or `settings.json`.
 
 Default values (also in `config/settings.example.json`):
 
@@ -114,7 +114,7 @@ Default values (also in `config/settings.example.json`):
 | `features.ephemeral_collection_gc_dry_run` | `false` | Log what `collection_gc` would delete without calling Plex DELETE |
 | `features.seerr_enabled` | `false` | Activates Seerr connector for household discovery and requests |
 | `features.live_channels_enabled` | `false` | Live channels on household `/live`. Owner toggle: **Admin → Live & Lobby → Channels** |
-| `features.live_studio` | `false` | Live Studio programme (SQLite airings, 14 days ahead) instead of the looping lineup. Owner API under `/api/admin/live-studio/`; the Channel Studio screens and, from phase 3, the Curator (draft a channel from a sentence, restock, weekly tune-ups, why an airing is on, specials that notify, holiday takeovers; task `live_studio_curator`). Off = today's engine |
+| `features.live_studio` | `false` | Live Studio programme (SQLite airings, 14 days ahead) instead of the looping lineup. Owner toggle: **Admin → Live & Lobby → Channels → Turn on Live Studio**. Owner API under `/api/admin/live-studio/`. Screens: Board, Pool, Schedule, Programme, Look & health. The Curator can draft a channel from a sentence, restock, run weekly tune-ups, say why an airing is on, notify specials, and take over a holiday; task `live_studio_curator`. Off = the older schedule |
 | `auth.mode` | `disabled` | Set to `plex`, `oidc`, or `local` when multi-user is on |
 | `seerr.link_on_login` | `true` | After Plex login, bridge identity to Seerr |
 | `seerr.require_linked_user_for_requests` | `false` | Block Seerr requests until the user is linked |
@@ -132,17 +132,17 @@ Default values (also in `config/settings.example.json`):
 
 **For a new install:** set `PROJECTIONIST_OWNER_PASSWORD` (8+ characters). The server stays on the lock page until that passcode is entered, then setup creates the owner with sign-in on. An install that already has an owner keeps its current mode and does not show the lock.
 
-**To enable multi-user or Seerr later:** open **Admin → People → Sign-in** and **Admin → Library → Requests** (or edit `{DATA_DIR}/settings.json`), set `features.multi_user_enabled` to `true`, enable one or more of `auth.plex_login_enabled`, `auth.local_login_enabled`, and `auth.oidc_enabled` (set `auth.mode` to match your primary method), and save. For Seerr, set `features.seerr_enabled` to `true`, add your Seerr URL and API key, and test the connection. The frontend reads `GET /api/features` (`auth_methods`, flags) to show or hide login options, Seerr request buttons, and user-management UI.
+**To enable multi-user or Seerr later:** open **Admin → People → Sign-in** and turn on **Require Plex sign-in for the app**. **Sign-in method** is **Plex (recommended)** or **Off**. **Local accounts** and **Other providers** are listed and currently unavailable on that page. The keys `auth.local_login_enabled`, `auth.oidc_enabled`, and `auth.mode` still exist in `{DATA_DIR}/settings.json`. For Seerr, open **Admin → Library → Requests**, turn on **Enable Seerr requests**, add the URL and API key, and click **Test now**. The frontend reads `GET /api/features` (`auth_methods`, flags) to show or hide login options, Seerr request buttons, and user-management UI.
 
 ### Multi-user login
 
 When `features.multi_user_enabled` is `true`, Projectionist requires sign-in for the chat UI and enforces session auth on `/api/*` (allowlisted health/features/auth/webhooks). See [SECURITY.md](SECURITY.md) and [PRIVACY.md](PRIVACY.md).
 
-1. **Enable in Admin** — On **Admin → People → Sign-in**, turn on **Require Plex sign-in for the app** and choose login methods (Plex, local password, OIDC).
+1. **Enable in Admin** — On **Admin → People → Sign-in**, turn on **Require Plex sign-in for the app**. **Sign-in method** is **Plex (recommended)** or **Off**. Local accounts and other providers are listed and currently unavailable on that page.
 2. **Set a session secret (required for any real deploy)** — Export `CURATORX_SESSION_SECRET` to a long random string in your container or `.env`. Without it, Projectionist auto-generates one under `DATA_DIR` (or refuses the public dev default for multi-user).
 3. **Sign in** — Open Projectionist; you are redirected to `/login`. Use a configured method. For Plex, Projectionist opens the plex.tv link flow; after approval, Projectionist stores a signed session cookie. A pasted Plex token is not a sign-in method.
 4. **Roles** — On a new install the owner is created in setup, after `PROJECTIONIST_OWNER_PASSWORD` is entered. A Plex, SSO, or local sign-in cannot become owner just by arriving first. Optional `PROJECTIONIST_OWNER_USERNAME` (default `owner`) is the account whose password a restart will reset when `PROJECTIONIST_OWNER_PASSWORD` is set (see [Owner recovery](HELP.md#owner-recovery)). Owners can promote/demote, disable, or remove users under **Admin → People → Members**. Chat, pending actions, watchlist, recommendations, and reviews are partitioned by user. Turning household login off is possible only after that owner exists; Admin then warns that the LAN is trusted.
-5. **Seerr bridge** — With Seerr enabled and **Link Plex users to Seerr on login** checked, Projectionist calls Seerr `POST /auth/plex` during Plex login and stores `seerr_user_id` + permissions on the user row.
+5. **Seerr bridge** — With Seerr enabled and **Match Plex users automatically** on, Projectionist calls Seerr `POST /auth/plex` during Plex login and stores `seerr_user_id` + permissions on the user row.
 6. **OIDC** — Set `oidc_issuer_url`, `oidc_client_id`, `oidc_client_secret`, and `oidc_redirect_uri` (callback to your Projectionist URL). The authorize flow uses a CSRF `state` parameter.
 
 | Endpoint | Purpose |
@@ -169,13 +169,13 @@ When `features.multi_user_enabled` is `true`, Projectionist requires sign-in for
 - **401 after enabling multi-user** — Expected until you sign in at `/login`.
 - **Popup blocked** — Use the **Open Plex sign-in** link on the login page.
 - **Plex sign-in never completes** — Confirm outbound access to plex.tv; retry Sign in with Plex.
-- **Seerr not linked** — Confirm Seerr URL/API key, enable **Link on login**, and ensure the Plex account exists in Seerr.
+- **Seerr not linked** — Confirm Seerr URL/API key, enable **Match Plex users automatically**, and ensure the Plex account exists in Seerr.
 
 ---
 
 ## Library sync (Settings)
 
-After onboarding, open **Config** / **Settings**. The **Library sync** card lets you pull your Plex libraries into Projectionist on demand.
+After onboarding, open **Admin → Library → Plex libraries & sync**. **Sync library** pulls your Plex libraries into Projectionist on demand.
 
 | Control | What it does |
 |---------|----------------|
@@ -186,23 +186,24 @@ After onboarding, open **Config** / **Settings**. The **Library sync** card lets
 
 **When to use it:** after adding new movies or shows in Plex, when title cards look stale, or when `/stats` in chat shows an old last-sync time. Automatic sync also runs on a schedule (`library_sync_interval_hours`, default 24 h). Optionally set `library_sync_hour` (0–23) so daily sync prefers a clock hour in the container’s local timezone (`TZ` env) instead of firing purely on elapsed time after the last run.
 
-**If sync fails:** check Plex server URL / server token and library section keys in Config, then read container logs (`docker compose logs -f curatorx`). The status line shows the error when the job fails. After a container restart, start sync again — phase checkpoints resume unfinished work when still valid (≤72h).
+**If sync fails:** check Plex server URL / server token and library section keys in **Admin → System → Connections** and **Admin → Library → Plex libraries & sync**, then read container logs (`docker compose logs -f curatorx`). The status line shows the error when the job fails. After a container restart, start sync again — phase checkpoints resume unfinished work when still valid (≤72h).
 
 ### Library health dashboard
 
-Settings includes a **Library health** section with three at-a-glance metrics from `GET /api/library/health`:
+**Admin → System → Health** shows at-a-glance tiles from `GET /api/library/health`:
 
 | Metric | Meaning |
 |--------|---------|
-| **Unwatched %** | Share of indexed titles with zero plays |
+| **Unwatched** | Share of indexed titles with zero plays; the tile also counts stale adds |
 | **Stale adds** | Titles added 90+ days ago that you still have not watched |
 | **Rating coverage** | Share of watched titles that have a personal 1–5 star review |
+| **Titles indexed** | How many titles are in the library index, with how many are watched |
 
 Use these to spot backlog, forgotten imports, and gaps in your review log before asking the curator for purge or rating suggestions.
 
 ### Export your taste data
 
-Any signed-in account can download its own taste data as JSON from **Admin → System → Health → Export your taste data** (`GET /api/me/taste-export`, file `projectionist-my-taste-YYYY-MM-DD.json`). The file includes only the caller's rows (an owner also gets legacy rows that predate multi-user and have no account):
+Any signed-in account can download its own taste data as JSON from **You → Privacy & data → Download your taste** (`GET /api/me/taste-export`, file `projectionist-my-taste-YYYY-MM-DD.json`). Owners can also use **Admin → System → Health → Export your taste data**. The file includes only the caller's rows (an owner also gets legacy rows that predate multi-user and have no account):
 
 - `message_feedback` — helpful / not-helpful reactions on curator replies
 - `preference_facts` — explicit and inferred taste signals
@@ -228,7 +229,7 @@ Seerr (Overseerr / Jellyseerr) lets household **members** request movies and sho
 
 1. **Install Seerr** — Deploy [Seerr](https://github.com/seerr-team/seerr) on your LAN alongside Plex, Radarr, and Sonarr. Complete its setup wizard and link Plex + *arr inside Seerr.
 2. **Create an API key** — In Seerr: **Settings → General → API Key**. Copy the key.
-3. **Enable in Projectionist** — **Admin → Library → Requests** → check **Enable Seerr requests**, enter URL (e.g. `http://<host>:5055`) and API key, click **Test connection**.
+3. **Enable in Projectionist** — **Admin → Library → Requests** → turn on **Enable Seerr requests**, enter URL (e.g. `http://<host>:5055`) and API key, click **Test now**.
 4. **Certify** — A successful test marks Seerr certified (same as Plex/Radarr). Save settings.
 5. **Roles** — Owners keep **Add to Radarr/Sonarr**. Members (when multi-user is on) get **Request in Seerr**. Check `GET /api/features` → `request_path` (`arr` or `seerr`).
 
@@ -244,7 +245,7 @@ Seerr (Overseerr / Jellyseerr) lets household **members** request movies and sho
 
 ### Troubleshooting
 
-- **401 on test** — Regenerate the Seerr API key and save again in Config.
+- **401 on test** — Regenerate the Seerr API key and save again on **Admin → Library → Requests**.
 - **Connection refused** — Verify the URL from the Projectionist host/container (not just your desktop browser).
 - **Members still see Radarr** — Requires `features.seerr_enabled` **and** `user.role` = `member` from `GET /api/features`.
 - **Request fails after confirm** — Ensure Radarr/Sonarr are configured in Seerr and the service API key has admin/request rights.
@@ -528,9 +529,9 @@ The owner sets this in **Admin → System → Network**, or with `PUT /api/netwo
 
 ## Secrets handling
 
-API keys are stored in `settings.json` on the config volume when saved via the UI. Environment variables (including values from `.env` when running locally or via Docker `env_file`) override file values at runtime and are **not** written back unless you explicitly save a new value in Settings.
+API keys are stored in `settings.json` on the config volume when saved via the UI. Environment variables (including values from `.env` when running locally or via Docker `env_file`) override file values at runtime and are **not** written back unless you explicitly save a new value in Admin.
 
-`GET /api/settings` masks secret fields and returns `{field}_set: true` plus `{field}_source` (`env` or `file`) instead of raw values. The config UI shows placeholders such as “Configured via environment (.env)” for env-backed secrets.
+`GET /api/settings` masks secret fields and returns `{field}_set: true` plus `{field}_source` (`env` or `file`) instead of raw values. Admin shows placeholders such as “Configured via environment (.env)” for env-backed secrets.
 
 Local dev: copy `.env.example` to `.env` — the web app loads it on startup (`load_dotenv_file`). Docker Compose also passes `.env` via `env_file`.
 
