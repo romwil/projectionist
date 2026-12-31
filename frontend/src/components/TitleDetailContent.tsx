@@ -9,6 +9,8 @@ import {
   resolveAddCapability,
 } from "../lib/addActions.js";
 import { peekViewerAutoconfirmsAdds, peekViewerIsYouth } from "../lib/authGate.js";
+import RequestRulesHint from "./RequestRulesHint";
+import { useRequestRules } from "../hooks/useRequestRules";
 import {
   exploreCastPath,
   exploreDirectorsPath,
@@ -215,6 +217,7 @@ export default function TitleDetailContent({
 }: TitleDetailContentProps) {
   const location = useLocation();
   const overlay = useTitleDetailOverlayOptional();
+  const requestRules = useRequestRules(Boolean(detail && userRole !== "owner"));
   if (!detail) return null;
 
   const compact = variant === "compact";
@@ -441,6 +444,16 @@ export default function TitleDetailContent({
             onOpenMarkBadMedia={onOpenMarkBadMedia}
             onOpenDelete={onOpenDelete}
           />
+          {canRequestSeerr || requestRules.heldTitles.includes(String(detail.title || "")) ? (
+            <RequestRulesHint
+              remainingCopy={requestRules.remainingCopy}
+              ownerName={requestRules.ownerName}
+              heldTitles={requestRules.heldTitles.filter(
+                (title) =>
+                  title.trim().toLowerCase() === String(detail.title || "").trim().toLowerCase(),
+              )}
+            />
+          ) : null}
           {addMessage ? (
             <p
               className={`title-detail-add-feedback ${addStatus === "error" ? "is-error" : ""}`}

@@ -55,8 +55,9 @@ export const ASK_OWNER_COPY = "Ask the owner to add this";
  * Capability for Add / Request CTAs given role + requestPathFromFeatures.
  * The owner adds to Radarr/Sonarr. A member adds too when the owner turned on
  * add-without-confirm for them (`autoconfirmAdds`); other members on that path
- * see "Ask the owner". Members on the Seerr path may request. Youth never get
- * an acquisition CTA. The server enforces the same rule in projectionist/authz.py.
+ * see "Ask the owner". Members and Youth on the Seerr path may request; Youth
+ * never add to Radarr or Sonarr. The server enforces the same rule in
+ * projectionist/authz.py and the household request rules.
  * @param {{ role?: string, requestPath?: string, multiUserEnabled?: boolean, isYouth?: boolean, autoconfirmAdds?: boolean }} [opts]
  */
 export function resolveAddCapability(
@@ -79,7 +80,7 @@ export function resolveAddCapability(
     role: normalized,
     requestPath: path,
     canAdd: !useSeerr && (isOwner || memberAdds) && !youth,
-    canRequest: useSeerr && !youth,
+    canRequest: useSeerr,
     showGuidedCopy: memberOnArr,
     guidedCopy: memberOnArr ? ASK_OWNER_COPY : null,
   };
@@ -114,6 +115,7 @@ export function buildProposeActionBody(item: LibraryItem | null | undefined, tar
       tmdb_id: item!.tmdb_id,
       tvdb_id: item!.tvdb_id,
       title: item!.title,
+      content_rating: item!.content_rating,
     };
   }
   if (target === "sonarr") {

@@ -53,7 +53,14 @@ export function workingLine(jobs: readonly Pick<BellJob, "label" | "percent" | "
 }
 
 export type BellAction =
-  "approve-access" | "decline-access" | "apply-suggestion" | "let-in" | "refuse" | "open";
+  | "approve-access"
+  | "decline-access"
+  | "apply-suggestion"
+  | "let-in"
+  | "refuse"
+  | "send-seerr"
+  | "decline-held"
+  | "open";
 
 export type BellItemView = {
   id: string;
@@ -184,7 +191,11 @@ export function bellItemView(
     actions.push("apply-suggestion");
   }
   if (kind === "approval" && isOwner && item.related_id != null && !item.read_at) {
-    actions.push("let-in", "refuse");
+    if (text(payload.approval_kind) === "held_request") {
+      actions.push("send-seerr", "decline-held");
+    } else {
+      actions.push("let-in", "refuse");
+    }
   }
   const path = text(payload.path) || null;
   return {

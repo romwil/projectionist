@@ -65,10 +65,9 @@ class AcquisitionConfirmPolicyTests(unittest.TestCase):
                 authz.YOUTH_MESSAGE,
             )
         self.assertIsNone(authz.pending_action_denial("request_seerr", is_owner=False, is_youth=False))
-        self.assertEqual(
-            authz.pending_action_denial("request_seerr", is_owner=False, is_youth=True),
-            authz.YOUTH_MESSAGE,
-        )
+        # Request rules (brief 59) replaced the old Youth Seerr block: Youth may
+        # request, then the rating, monthly limit, and hold decide what happens.
+        self.assertIsNone(authz.pending_action_denial("request_seerr", is_owner=False, is_youth=True))
         self.assertIsNotNone(authz.pending_action_denial("remove_arr", is_owner=False, is_youth=False))
         self.assertIsNone(authz.pending_action_denial("remove_arr", is_owner=True, is_youth=False))
 
@@ -81,7 +80,7 @@ class AcquisitionConfirmPolicyTests(unittest.TestCase):
         self.assertFalse(member & ACQUIRE_TOOLS)
         self.assertFalse(youth & ACQUIRE_TOOLS)
         self.assertIn("request_via_seerr", member)
-        self.assertNotIn("request_via_seerr", youth)
+        self.assertIn("request_via_seerr", youth)
         self.assertNotIn("propose_acquire_path", youth)
 
     def test_agent_refuses_member_and_youth_add_with_no_arr_call(self) -> None:
@@ -153,11 +152,12 @@ class AcquisitionRouteTests(_HouseholdApp):
             radarr_cls.assert_not_called()
             sonarr_cls.assert_not_called()
 
-    def test_youth_cannot_propose_seerr_request(self) -> None:
+    def test_youth_can_propose_seerr_request(self) -> None:
+        # Brief 59: Youth Seerr requests are no longer refused at propose.
         resp = self._client_for("youth").post(
             "/api/actions/propose", json={"action": "request_seerr", "tmdb_id": 603, "media_type": "movie"}
         )
-        self.assertEqual(resp.status_code, 403, resp.text)
+        self.assertNotEqual(resp.status_code, 403, resp.text)
 
     def test_owner_propose_reaches_radarr(self) -> None:
         owner = self._client_for("owner")

@@ -803,6 +803,27 @@ def build_owner_ops_overview(
                 "to": "/admin/people/youth",
             }
         )
+    try:
+        from projectionist.requests.held import pending_held_count
+
+        pending_held = pending_held_count(db)
+    except Exception:  # noqa: BLE001
+        pending_held = 0
+    if pending_held:
+        attention.append(
+            {
+                "id": "held-requests",
+                "kind": "people",
+                "severity": "medium",
+                "title": (
+                    "A request is waiting for you"
+                    if pending_held == 1
+                    else f"{pending_held} requests are waiting"
+                ),
+                "detail": "Open Library → Requests to send it to Seerr or decline.",
+                "to": "/admin/library/requests",
+            }
+        )
     return {
         "setup": setup,
         "monday": monday,

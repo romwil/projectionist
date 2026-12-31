@@ -1343,6 +1343,36 @@ def _youth_grants(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None
     )
 
 
+def _held_requests(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Member requests that wait for an owner, plus sent and declined rows for the monthly count."""
+    del db
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS held_requests (
+            id TEXT PRIMARY KEY,
+            member_id TEXT NOT NULL,
+            media_type TEXT NOT NULL,
+            tmdb_id INTEGER NOT NULL,
+            tvdb_id INTEGER,
+            title TEXT NOT NULL DEFAULT '',
+            content_rating TEXT NOT NULL DEFAULT '',
+            seerr_user_id INTEGER,
+            status TEXT NOT NULL,
+            approval_id TEXT NOT NULL DEFAULT '',
+            created_at REAL NOT NULL,
+            acted_at REAL,
+            acted_by TEXT NOT NULL DEFAULT '',
+            seerr_request_id INTEGER,
+            FOREIGN KEY (member_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_held_requests_member_month
+            ON held_requests(member_id, created_at, status);
+        CREATE INDEX IF NOT EXISTS idx_held_requests_status
+            ON held_requests(status, created_at);
+        """
+    )
+
+
 
 def _build_migrations() -> List[Migration]:
     def wrap(method_name: str) -> MigrationFn:
@@ -1456,6 +1486,7 @@ def _build_migrations() -> List[Migration]:
         (102, "push_and_approvals", _push_and_approvals),
         (103, "owner_code_step", _owner_code_step),
         (104, "youth_grants", _youth_grants),
+        (105, "held_requests", _held_requests),
     ]
 
 

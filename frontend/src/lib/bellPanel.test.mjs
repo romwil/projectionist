@@ -38,6 +38,18 @@ describe("bell panel: For you", () => {
     assert.deepEqual(bellItemView({ ...item, read_at: 5 }, { isOwner: true }).actions, []);
   });
 
+  it("lets the owner send or decline a held request", () => {
+    const item = {
+      id: "h1",
+      kind: "approval",
+      title: "A request is waiting",
+      related_id: "ap-h",
+      payload: { approval_kind: "held_request", held_id: "held-1" },
+    };
+    assert.deepEqual(bellItemView(item, { isOwner: true }).actions, ["send-seerr", "decline-held"]);
+    assert.deepEqual(bellItemView(item).actions, []);
+  });
+
   it("uses a person's initial for shares and a poster whenever a title has one", () => {
     const share = bellItemView({ id: "a", kind: "recommendation", from_display_name: "avery", title: "Avery recommends" });
     assert.equal(share.initial, "A");

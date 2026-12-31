@@ -210,7 +210,15 @@ async def execute_confirmed_action(
         return await _execute_member_autoconfirmed_add(
             db, settings, token, payload, user_id=user_id
         )
-    return await _execute_payload(db, settings, token, payload, user_id=user_id)
+    return await _execute_payload(
+        db,
+        settings,
+        token,
+        payload,
+        user_id=user_id,
+        actor_is_owner=actor_is_owner,
+        actor_is_youth=actor_is_youth,
+    )
 
 
 async def _execute_member_autoconfirmed_add(
@@ -270,6 +278,8 @@ async def _execute_payload(
     payload: Mapping[str, Any],
     *,
     user_id: Optional[str],
+    actor_is_owner: bool = True,
+    actor_is_youth: bool = False,
 ) -> dict:
     action = payload.get("action")
     logger.info("Executing confirmed action=%s", action)
@@ -355,50 +365,16 @@ async def _execute_payload(
         mark_in_sonarr(db, tvdb_id, title=title)
         return {"action": action, "result": result}
     if action == "request_seerr":
-        config_error = seerr_configuration_error(settings)
-        if config_error:
-            raise RuntimeError(config_error)
-        client = SeerrClient(settings.seerr.url, settings.seerr.api_key)
-        media_type = str(payload.get("media_type") or "movie")
-        tmdb_id = int(payload["tmdb_id"])
-        tvdb_id = payload.get("tvdb_id")
-        title = str(payload.get("title") or "")
-        excluded = False
-        if media_type == "movie":
-            excluded = db.is_acquisition_excluded(media_type="movie", tmdb_id=tmdb_id)
-        elif tvdb_id is not None and db.is_acquisition_excluded(
-            media_type="show", tvdb_id=int(tvdb_id)
-        ):
-            excluded = True
-        elif db.is_acquisition_excluded(media_type="show", tmdb_id=tmdb_id):
-            excluded = True
-        if excluded:
-            raise RuntimeError(
-                f"{title or 'This title'} was removed with an acquisition exclusion "
-                "and will not be re-requested. Clear the exclusion first if you want it back."
-            )
-        seerr_uid = payload.get("seerr_user_id")
-        result = client.create_request(
-            media_type,
-            tmdb_id,
-            tvdb_id=int(tvdb_id) if tvdb_id is not None else None,
-            user_id=int(seerr_uid) if seerr_uid is not None else None,
+        from projectionist.requests.held import apply_confirmed_request
+
+        return apply_confirmed_request(
+            db,
+            settings,
+            payload,
+            user_id=user_id,
+            actor_is_owner=actor_is_owner,
+            actor_is_youth=actor_is_youth,
         )
-        db.record_arr_queue(
-            media_type=media_type,
-            source="seerr",
-            tmdb_id=tmdb_id,
-            tvdb_id=int(tvdb_id) if tvdb_id is not None else None,
-            title=title,
-        )
-        return {
-            "action": action,
-            "result": {
-                "id": result.get("id"),
-                "status": result.get("status"),
-                "title": title,
-            },
-        }
     if action == "remove_arr":
         delete_files = bool(payload.get("delete_files"))
         add_exclusion = bool(payload.get("add_exclusion"))

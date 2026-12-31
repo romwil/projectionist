@@ -7,6 +7,7 @@ import {
   approveAccessRequest,
   decideJoinRequest,
   decideSessionApproval,
+  answerHeldRequest,
   denyAccessRequest,
   denyAllAccessRequests,
   listJobs,
@@ -406,6 +407,20 @@ export default function BellMenu({
     }
   }
 
+  async function answerHeld(item: BellNotification, decision: "send" | "decline") {
+    const heldId = String((item.payload as { held_id?: string } | null)?.held_id || "");
+    if (!heldId) return;
+    try {
+      await answerHeldRequest(heldId, decision);
+      await markNotificationsRead({ ids: [item.id] }).catch(() => {});
+      setItems((list) =>
+        list.map((row) => (row.id === item.id ? { ...row, read_at: Date.now() / 1000 } : row)),
+      );
+    } catch (err) {
+      setError((err as Error)?.message || "That request is not available.");
+    }
+  }
+
   async function applySuggestion(item: BellNotification) {
     const suggestionId = String(item.payload?.suggestion_id || "");
     try {
@@ -483,6 +498,24 @@ export default function BellMenu({
                 onClick={() => answerAccess(item, false)}
               >
                 Not now
+              </button>
+            </div>
+          ) : view.actions.includes("send-seerr") ? (
+            <div className="bell-act">
+              <button
+                type="button"
+                className="is-primary"
+                data-testid="bell-send-seerr"
+                onClick={() => answerHeld(item, "send")}
+              >
+                Send to Seerr
+              </button>
+              <button
+                type="button"
+                data-testid="bell-decline-held"
+                onClick={() => answerHeld(item, "decline")}
+              >
+                Decline
               </button>
             </div>
           ) : view.actions.includes("let-in") ? (

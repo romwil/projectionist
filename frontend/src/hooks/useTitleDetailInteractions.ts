@@ -151,9 +151,12 @@ export function useTitleDetailInteractions({
         return;
       }
       setAddStatus("success");
-      setAddMessage(
-        target === "seerr" ? `Requested "${label}" in Seerr.` : `Added "${label}" to ${service}.`,
-      );
+      if (target === "seerr") {
+        const { seerrConfirmCopy } = await import("../lib/requestRules");
+        setAddMessage(seerrConfirmCopy(confirm, label).notice);
+      } else {
+        setAddMessage(`Added "${label}" to ${service}.`);
+      }
     } catch (err) {
       setAddStatus("error");
       setAddMessage(formatApiError(err));
