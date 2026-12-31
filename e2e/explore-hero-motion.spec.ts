@@ -181,6 +181,21 @@ test.describe("Explore hero: Tonight's programme", () => {
     await expect(page.getByTestId("ex-hero-play")).toHaveAttribute("href", /rk-fy-2/);
   });
 
+  for (const width of [1440, 1100]) {
+    test(`six picks stay inside the Tonight panel at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const six = Array.from({ length: 6 }, (_, i) => tonightItem(`Sample ${i + 1}`, `rk-six-${i}`));
+      await mockExplore(page, hubWithTonight(six));
+      await page.goto("/explore");
+      const strip = await page.getByTestId("ex-hero-strip").boundingBox();
+      for (const slot of [0, 5]) {
+        const thumb = await page.getByTestId(`ex-hero-thumb-${slot}`).boundingBox();
+        expect(thumb!.x).toBeGreaterThanOrEqual(strip!.x);
+        expect(thumb!.x + thumb!.width).toBeLessThanOrEqual(strip!.x + strip!.width);
+      }
+    });
+  }
+
   test("one pick hides the strip, bar, and cycle", async ({ page }) => {
     await page.clock.install();
     await page.setViewportSize({ width: 1440, height: 900 });

@@ -527,6 +527,8 @@ export function buildRediscoverCards({
       seeAllTo: "/explore/section/afterglow",
     });
   }
+  // Curator lines may carry Markdown bold; these cards show plain words.
+  for (const card of cards) card.sentence = card.sentence.replaceAll("**", "");
   return cards;
 }
 

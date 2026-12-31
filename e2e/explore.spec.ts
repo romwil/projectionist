@@ -986,6 +986,18 @@ test.describe("Explore sections and interactions", () => {
     expect(saved?.text).toBe("Amber Meridian");
   });
 
+  test("the card menu sits on the poster, not on the words under it", async ({ page }) => {
+    await setupExploreMocks(page, { llmConfigured: true, liveEnabled: false });
+    await page.goto("/explore");
+    const card = page.locator('[data-testid="ex-section-new"] .ex-poster-card').first();
+    await card.scrollIntoViewIfNeeded();
+    const poster = await card.locator(".ex-poster-140").boundingBox();
+    const button = await card.getByRole("button", { name: /^Actions for/ }).boundingBox();
+    expect(poster && button).toBeTruthy();
+    expect(button!.y + button!.height).toBeLessThanOrEqual(poster!.y + poster!.height);
+    expect(button!.y).toBeGreaterThan(poster!.y);
+  });
+
   test("Not for me hides the card from Explore", async ({ page }) => {
     await setupExploreMocks(page, { llmConfigured: true, liveEnabled: false });
     await page.route("**/api/preferences", async (route) => {
