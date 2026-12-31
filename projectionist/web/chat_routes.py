@@ -17,9 +17,11 @@ from projectionist.agent.providers import LLMProviderError
 from projectionist.curator_ledger import picks
 from projectionist.config_store import Settings, validate_llm_settings
 from projectionist.library.db import DEFAULT_LENS_ID
+from projectionist.library.db_io import run_db
 from projectionist.models.schemas import ChatRequest, MessageFeedbackRequest, PreferenceSignal
 from projectionist.preferences.store import remember_preference
 from projectionist.web.auth import get_current_user_dep
+from projectionist.web.chat_privacy import message_for, messages_for
 from projectionist.web.rate_limit import enforce_rate_limit
 
 logger = logging.getLogger(__name__)
@@ -224,6 +226,8 @@ async def chat(request: Request, payload: ChatRequest, user=Depends(get_current_
             outcome="completed",
             blocks=(message or {}).get("blocks") if isinstance(message, dict) else None,
         )
+        if message is not None:
+            result["message"] = await run_db(message_for, message, db=db, settings=settings, user=user)
         return result
     except LLMProviderError as error:
         _record_chat_turn(**turn, outcome="error")
@@ -291,12 +295,9 @@ def get_chat_thread_messages(
         if message.get("role") == "assistant" and isinstance(message.get("blocks"), list):
             messages[index] = {**message, "blocks": repair_blocks(message["blocks"], db, lookup=lookup)}
     # Re-gate persisted title_cards for Youth (pre-fix threads often lack
-    # content_rating and would otherwise leak over-ceiling posters on reopen).
-    from projectionist.youth.scrub import scrub_youth_history_messages
-
-    messages = scrub_youth_history_messages(
-        messages, user=user, settings=_settings(), db=_db()
-    )
+    # content_rating and would otherwise leak over-ceiling posters on reopen),
+    # and add the play IDs this reader may have.
+    messages = messages_for(messages, db=db, settings=_settings(), user=user)
     return {"session_id": session_id, "messages": messages, "thread": thread}
 
 
@@ -509,6 +510,10 @@ async def chat_stream(
                         message = data.get("message")
                         if isinstance(message, Mapping):
                             final_blocks = message.get("blocks")
+                            data["message"] = await run_db(
+                                message_for, message, db=_db(), settings=_settings(), user=user
+                            )
+                            chunk = json.dumps(data)
                     elif event_type == "error":
                         errored = True
                     yield {"event": event_type, "data": chunk.strip()}
