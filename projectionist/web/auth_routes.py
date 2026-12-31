@@ -99,7 +99,25 @@ def register_auth_routes(app):
         issue_device_credential,
         parse_native_client,
     )
+    from projectionist.web import owner_code
     from projectionist.web.auth import NativeOidcRedirect, exchange_native_oidc, native_client_for_pin
+
+    def _needs_owner_code(
+        request: Request, *, user_id: str, method: str, native: Optional[Dict[str, str]] = None
+    ) -> Optional[JSONResponse]:
+        """The answer to a Plex or OIDC sign-in that still needs the owner's code."""
+        step = owner_code.begin_step(
+            _db(), _settings(), request, user_id=user_id, method=method, native=native
+        )
+        if step is None:
+            return None
+        token, body = step
+        if native is not None:
+            body["step_token"] = token
+        answer = JSONResponse(body, status_code=401, headers={"Cache-Control": "no-store"})
+        if native is None:
+            owner_code.set_step_cookie(answer, token, request)
+        return answer
 
     def _client_or_400(value: Any) -> Optional[Dict[str, str]]:
         try:
@@ -548,6 +566,10 @@ def register_auth_routes(app):
         if user is None:
             return {"authenticated": False, "pending": True}
         native = native_client_for_pin(pin_id, request)
+        waiting = _needs_owner_code(request, user_id=user.id, method="plex_pin", native=native)
+        if waiting is not None:
+            clear_pin_nonce_cookie(waiting, request)
+            return waiting
         audit_detail: Dict[str, Any] = {"method": "plex_pin"}
         if native is not None:
             audit_detail["client_kind"] = native["kind"]
@@ -747,6 +769,14 @@ def register_auth_routes(app):
                 status_code=302,
                 headers={"Cache-Control": "no-store"},
             )
+        waiting = _needs_owner_code(request, user_id=result.id, method="oidc")
+        if waiting is not None:
+            # The provider sent a whole page here, so go to one that can ask.
+            to_step = RedirectResponse(
+                "/login?step=code", status_code=302, headers={"Cache-Control": "no-store"}
+            )
+            to_step.headers.append("set-cookie", waiting.headers["set-cookie"])
+            return to_step
         sa.audit(_db(), sa.SIGN_IN, actor_id=result.id, method="oidc")
         set_session_cookie(response, result.id, request, db=_db())
         return {"user": result.to_dict(), "authenticated": True}
@@ -773,6 +803,9 @@ def register_auth_routes(app):
             db=_db(),
             request=request,
         )
+        waiting = _needs_owner_code(request, user_id=user.id, method="oidc", native=native)
+        if waiting is not None:
+            return waiting
         sa.audit(
             _db(),
             sa.SIGN_IN,
@@ -1410,6 +1443,10 @@ def register_auth_routes(app):
 
     class DeviceCodeApprovePayload(BaseModel):
         code: str = Field(..., min_length=1, max_length=32)
+        owner_code: Optional[str] = Field(default=None, max_length=64)
+
+    class DeviceCodePayload(BaseModel):
+        code: str = Field(..., min_length=1, max_length=32)
 
     @router.post("/api/auth/device-code")
     def auth_device_code_issue(
@@ -1428,10 +1465,11 @@ def register_auth_routes(app):
             request, bucket="auth_device_code_issue", limit=60, window_seconds=60
         )
         from projectionist.devices.pairing import DevicePairError, issue_browser_code
+        from projectionist.web.visitor import asked_from
 
         label = payload.label if payload is not None else None
         try:
-            issued = issue_browser_code(_db(), label=label)
+            issued = issue_browser_code(_db(), label=label, asked_from=asked_from(request))
         except DevicePairError as error:
             raise HTTPException(
                 status_code=error.status_code, detail=error.detail
@@ -1455,9 +1493,13 @@ def register_auth_routes(app):
         from projectionist.devices.pairing import (
             DevicePairError,
             approve_browser_code,
+            look_up_code,
         )
 
         try:
+            # The browser's code first, so a mistyped one doesn't use up the owner's.
+            look_up_code(_db(), payload.code)
+            owner_code.check_approval(_db(), _settings(), user, payload.owner_code, request)
             approved = approve_browser_code(
                 _db(), code=payload.code, user_id=str(user.id)
             )
@@ -1476,6 +1518,146 @@ def register_auth_routes(app):
             content=approved,
             headers={"Cache-Control": "no-store"},
         )
+
+    @router.post("/api/auth/device-code/look")
+    def auth_device_code_look(
+        request: Request, payload: DeviceCodePayload, user=Depends(get_current_user_dep)
+    ) -> JSONResponse:
+        """What a TV's or browser's code would sign in, before a member approves it.
+
+        ``needs`` is empty, ``code`` (send ``owner_code`` with the approval) or
+        ``set_up`` (this owner has to set one up first).
+        """
+        enforce_rate_limit(request, bucket="auth_device_code_look", limit=20, window_seconds=60)
+        from projectionist.devices.pairing import DevicePairError, look_up_code
+
+        try:
+            found = look_up_code(_db(), payload.code)
+        except DevicePairError as error:
+            raise HTTPException(status_code=error.status_code, detail=error.detail) from error
+        found["needs"] = owner_code.approval_needs(_db(), _settings(), user)
+        return JSONResponse(found, headers={"Cache-Control": "no-store"})
+
+    @router.post("/api/auth/device-code/refuse")
+    def auth_device_code_refuse(
+        request: Request, payload: DeviceCodePayload, user=Depends(get_current_user_dep)
+    ) -> JSONResponse:
+        """Not me: end a TV's or browser's code."""
+        enforce_rate_limit(request, bucket="auth_device_code_refuse", limit=20, window_seconds=60)
+        from projectionist.devices.pairing import DevicePairError, refuse_code
+
+        try:
+            refuse_code(_db(), payload.code)
+        except DevicePairError as error:
+            raise HTTPException(status_code=error.status_code, detail=error.detail) from error
+        sa.audit(_db(), sa.SIGN_IN_FAILED, outcome="denied", actor_id=user.id, method="device_code")
+        return JSONResponse({"status": "refused"}, headers={"Cache-Control": "no-store"})
+
+    class OwnerCodeStepPayload(BaseModel):
+        code: str = Field(..., min_length=1, max_length=64)
+        step_token: Optional[str] = Field(default=None, max_length=128)
+
+    @router.get("/api/auth/owner-code/step")
+    def auth_owner_code_step(request: Request) -> JSONResponse:
+        """The sign-in this browser still has to finish. 410 when there is none."""
+        enforce_rate_limit(request, bucket="auth_owner_code_step", limit=30, window_seconds=60)
+        token = request.cookies.get(owner_code.STEP_COOKIE) or ""
+        return JSONResponse(owner_code.describe_step(token), headers={"Cache-Control": "no-store"})
+
+    @router.post("/api/auth/owner-code/step")
+    def auth_owner_code_finish(request: Request, payload: OwnerCodeStepPayload) -> JSONResponse:
+        """Step 2: the code. A browser gets its session, an app its device credential."""
+        enforce_rate_limit(request, bucket="auth_owner_code_finish", limit=10, window_seconds=60)
+        from projectionist.web.auth import row_to_current_user
+
+        app_token = str(payload.step_token or "").strip()
+        token = app_token or request.cookies.get(owner_code.STEP_COOKIE) or ""
+        db = _db()
+        row, step = owner_code.finish_step(db, token, payload.code, request, app=bool(app_token))
+        user = row_to_current_user(row)
+        detail: Dict[str, Any] = {"method": step.method, "owner_code": True}
+        if step.native is not None:
+            detail["client_kind"] = step.native["kind"]
+        sa.audit(db, sa.SIGN_IN, actor_id=user.id, **detail)
+        body: Dict[str, Any] = {"user": user.to_dict(), "authenticated": True}
+        if step.native is not None:
+            body = _with_device(body, user_id=user.id, client=step.native, request=request)
+        answer = JSONResponse(body, headers={"Cache-Control": "no-store"})
+        if step.native is None:
+            owner_code.clear_step_cookie(answer, request)
+            set_session_cookie(answer, user.id, request, db=db)
+        return answer
+
+    @router.delete("/api/auth/owner-code/step")
+    def auth_owner_code_leave(request: Request) -> JSONResponse:
+        """Not you: forget the sign-in that was waiting."""
+        enforce_rate_limit(request, bucket="auth_owner_code_step", limit=30, window_seconds=60)
+        owner_code.drop_step(request.cookies.get(owner_code.STEP_COOKIE) or "")
+        answer = JSONResponse({"status": "gone"}, headers={"Cache-Control": "no-store"})
+        owner_code.clear_step_cookie(answer, request)
+        return answer
+
+    class OwnerCodePayload(BaseModel):
+        code: Optional[str] = Field(default=None, max_length=64)
+
+    class OwnerCodeModePayload(BaseModel):
+        mode: Literal["off", "ask", "require"]
+        code: Optional[str] = Field(default=None, max_length=64)
+
+    def _setup_answer(body: Dict[str, Any]) -> JSONResponse:
+        return JSONResponse(body, headers={"Cache-Control": "no-store"})
+
+    @router.get("/api/auth/owner-code")
+    def auth_owner_code_status(user=Depends(require_role("owner"))) -> Dict[str, Any]:
+        """Whether this owner's code is set up, and when the household asks for it."""
+        return owner_code.status(_db(), _settings(), user)
+
+    @router.post("/api/auth/owner-code/setup")
+    def auth_owner_code_setup(
+        request: Request, payload: OwnerCodePayload, user=Depends(require_role("owner"))
+    ) -> JSONResponse:
+        """Step 1: a key to scan. Replacing a working code needs the current one."""
+        enforce_rate_limit(request, bucket="auth_owner_code_setup", limit=10, window_seconds=60)
+        return _setup_answer(
+            owner_code.start_setup(_db(), user, code=payload.code, request=request)
+        )
+
+    @router.post("/api/auth/owner-code/setup/check")
+    def auth_owner_code_check(
+        request: Request, payload: OwnerCodePayload, user=Depends(require_role("owner"))
+    ) -> JSONResponse:
+        """Step 2: the app's code matches, so here are the recovery codes. Shown once."""
+        enforce_rate_limit(request, bucket="auth_owner_code_setup", limit=10, window_seconds=60)
+        return _setup_answer(
+            {"recovery_codes": owner_code.check_setup(_db(), user, str(payload.code or ""))}
+        )
+
+    @router.post("/api/auth/owner-code/setup/finish")
+    def auth_owner_code_finish_setup(
+        request: Request, user=Depends(require_role("owner"))
+    ) -> JSONResponse:
+        """Step 3: turn it on."""
+        enforce_rate_limit(request, bucket="auth_owner_code_setup", limit=10, window_seconds=60)
+        return _setup_answer(owner_code.finish_setup(_db(), _settings(), user, request))
+
+    @router.post("/api/auth/owner-code/mode")
+    def auth_owner_code_mode(
+        request: Request, payload: OwnerCodeModePayload, user=Depends(require_role("owner"))
+    ) -> Dict[str, Any]:
+        """When the household asks owners for their code."""
+        from dataclasses import replace
+
+        from projectionist.config_store import save_settings
+
+        enforce_rate_limit(request, bucket="auth_owner_code_mode", limit=10, window_seconds=60)
+        settings = _settings()
+        owner_code.change_mode(
+            _db(), settings, user, wanted=payload.mode, code=payload.code, request=request
+        )
+        settings = replace(settings, auth=replace(settings.auth, owner_code_mode=payload.mode))
+        save_settings(app_mod.DATA_DIR, settings)
+        sa.audit(_db(), sa.SETTINGS_SAVE, actor_id=user.id, fields=["auth.owner_code_mode"])
+        return owner_code.status(_db(), settings, user)
 
     @router.get("/api/auth/device-code/{poll_token}")
     def auth_device_code_poll(

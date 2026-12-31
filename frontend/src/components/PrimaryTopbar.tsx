@@ -2,6 +2,7 @@ import type { ComponentProps } from "react";
 import ShellTopbar from "./ShellTopbar";
 import HouseholdBanner from "./HouseholdBanner";
 import SetupReminderBanner from "./SetupReminderBanner";
+import OwnerCodeBanner from "./ownerCode/OwnerCodeBanner";
 
 /**
  * The top bar (design/specs/app-shell.md), with the owner setup reminder and
@@ -13,6 +14,7 @@ export default function PrimaryTopbar(props: ComponentProps<typeof ShellTopbar>)
     <>
       <ShellTopbar {...props} />
       <SetupReminderBanner enabled={signedIn} isOwner={Boolean(props.isOwner)} />
+      <OwnerCodeBanner isOwner={signedIn && Boolean(props.isOwner)} />
       <HouseholdBanner enabled={signedIn} />
     </>
   );

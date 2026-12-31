@@ -12,7 +12,7 @@ from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
 from projectionist.devices.pairing import (
@@ -33,6 +33,7 @@ from projectionist.devices.pairing import (
     get_device,
     issue_pair,
     list_devices,
+    look_up_code,
     poll_pending,
     revoke_device,
     rotate_pair,
@@ -40,7 +41,9 @@ from projectionist.devices.pairing import (
     take_intent,
 )
 from projectionist.web.auth import _bearer_token, get_current_user_dep, row_to_current_user
+from projectionist.web.owner_code import check_approval
 from projectionist.web.rate_limit import enforce_household_limit, enforce_rate_limit
+from projectionist.web.visitor import asked_from
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +64,7 @@ class PairRotatePayload(BaseModel):
 
 class PairClaimPayload(BaseModel):
     code: str = ""
+    owner_code: Optional[str] = Field(default=None, max_length=64)
 
 
 class ThrowPayload(BaseModel):
@@ -126,7 +130,7 @@ def pair_issue(request: Request, payload: Optional[PairIssuePayload] = None) -> 
     enforce_household_limit(request, bucket="device_pair_issue", limit=60, window_seconds=60)
     body = payload or PairIssuePayload()
     try:
-        issued = issue_pair(_db(), label=body.label)
+        issued = issue_pair(_db(), label=body.label, asked_from=asked_from(request))
     except DevicePairError as error:
         _raise_pair(error)
         raise
@@ -138,7 +142,7 @@ def pair_rotate(request: Request, payload: PairRotatePayload) -> JSONResponse:
     """New code for this pending TV. The previous code is dead."""
     enforce_rate_limit(request, bucket="device_pair_rotate", limit=30, window_seconds=60)
     try:
-        result = rotate_pair(_db(), payload.pending_id)
+        result = rotate_pair(_db(), payload.pending_id, asked_from=asked_from(request))
     except DevicePairError as error:
         _raise_pair(error)
         raise
@@ -183,6 +187,9 @@ def pair_claim(
     """Logged-in web session consumes the code once and binds that member."""
     enforce_rate_limit(request, bucket="device_pair_claim", limit=20, window_seconds=60)
     try:
+        # The TV's code first, so a mistyped one doesn't use up the owner's.
+        look_up_code(_db(), payload.code)
+        check_approval(_db(), _settings(), user, payload.owner_code, request)
         claimed = claim_pair(_db(), code=payload.code, user_id=str(user.id))
     except DevicePairError as error:
         _raise_pair(error)

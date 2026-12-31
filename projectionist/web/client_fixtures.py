@@ -502,6 +502,13 @@ def collect_client_fixtures() -> dict[str, dict[str, Any]]:
                 ),
             )
             keep(
+                "POST",
+                "/api/auth/owner-code/step",
+                client.post(
+                    "/api/auth/owner-code/step", json={"code": "000000", "step_token": "none"}
+                ),
+            )
+            keep(
                 "GET",
                 "/api/invites/validate",
                 client.get("/api/invites/validate", params={"token": "not-an-invite"}),

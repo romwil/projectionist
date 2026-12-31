@@ -59,6 +59,12 @@ function RedirectLegacyLibraryPage() {
   return <Navigate to={`/library/saved/${encodeURIComponent(pageId || "")}`} replace />;
 }
 
+/** Old You addresses keep the query, so `?owner-code=1` still opens the sheet. */
+function SettingsPathRedirect({ to }: { to: string }) {
+  const { search, hash } = useLocation();
+  return <Navigate to={`${to}${search}${hash}`} replace />;
+}
+
 function RedirectLegacyListDetail() {
   const { listId } = useParams();
   return <Navigate to={`/library/shelves/${encodeURIComponent(listId || "")}`} replace />;
@@ -189,8 +195,8 @@ export default function AppRoutes() {
         <Route path="lists" element={<Navigate to="/library?tab=shelves" replace />} />
         <Route path="privacy" element={<MyDataPage />} />
         <Route path="devices" element={<YouDevicesPage />} />
-        <Route path="apple-tv" element={<Navigate to="/settings/devices" replace />} />
-        <Route path="rooms" element={<Navigate to="/settings/devices" replace />} />
+        <Route path="apple-tv" element={<SettingsPathRedirect to="/settings/devices" />} />
+        <Route path="rooms" element={<SettingsPathRedirect to="/settings/devices" />} />
         <Route path="room-approvals" element={<Navigate to="/inbox" replace />} />
       </Route>
       <Route path="/title/:mediaType/:itemId" element={<TitleDetailPage />} />

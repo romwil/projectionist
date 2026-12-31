@@ -7,7 +7,8 @@ Someone at the server runs::
 It prints a one-time code that works for 15 minutes, and leaves only its hash in
 the config folder. Signing in with the password and that code removes the old
 code, signs the account out everywhere, records it in the security log, and shows
-a new code to set up. Both are needed, so neither the command nor a stolen
+a new code to set up. An owner who signs in with Plex or single sign-on types it at
+step 2 instead, and sets up a new code from Settings. Both are needed, so neither the command nor a stolen
 password opens anything alone. No web page or API can make one.
 
 The command reads the database and never writes it, so it is safe to run beside
@@ -87,7 +88,7 @@ def take_note(data_dir: Path, user_id: str, code: str, *, now: Optional[float] =
 
 
 def find_account(data_dir: Path, name: str) -> dict[str, Any]:
-    """The one account with a password and this name or email. Raises ``LookupError``."""
+    """The one account with this name or email that can have a code. Raises ``LookupError``."""
     database = resolve_database_path(Path(data_dir))
     if not database.is_file():
         raise LookupError(f"No Projectionist database in {data_dir}.")
@@ -109,7 +110,7 @@ def find_account(data_dir: Path, name: str) -> dict[str, Any]:
         raise LookupError(f"No account is called {name!r}.")
     if len(found) > 1:
         raise LookupError(f"More than one account matches {name!r}. Use the email address.")
-    if not str(found[0]["password_hash"] or ""):
+    if not str(found[0]["password_hash"] or "") and str(found[0]["role"] or "") != "owner":
         raise LookupError(f"{found[0]['display_name']} signs in without a password, so there is no code to reset.")
     return found[0]
 
@@ -133,9 +134,9 @@ def _main(argv: Optional[Sequence[str]] = None) -> int:
         return 1
     print(
         f"One-time code for {account['display_name']}, good for 15 minutes:\n\n    {code}\n\n"
-        "Sign in with the password, and type this where it asks for the sign-in code.\n"
-        "That removes the old code and its recovery codes, signs the account out\n"
-        "everywhere, and shows a new code to set up."
+        "Sign in as usual, and type this where it asks for the code.\n"
+        "That removes the old code and its recovery codes and signs the account out\n"
+        "everywhere. Then set up a new one."
     )
     return 0
 

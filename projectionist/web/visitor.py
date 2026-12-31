@@ -204,6 +204,14 @@ def at_home(request: HTTPConnection, lan_cidrs: Iterable[str] = ()) -> bool:
     return is_home_address(visitor.address, lan_cidrs)
 
 
+def asked_from(request: HTTPConnection) -> str:
+    """``home``, ``outside``, or ``unknown`` when nothing says who is behind a proxy."""
+    visitor = identify(request)
+    if visitor.outside:
+        return "outside"
+    return "home" if visitor.known else "unknown"
+
+
 def _note_unrecognised(request: HTTPConnection) -> None:
     peer = socket_peer(request)
     named = forwarding_headers(request)

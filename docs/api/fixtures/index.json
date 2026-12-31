@@ -226,6 +226,11 @@
   },
   {
     "method": "POST",
+    "path": "/api/auth/owner-code/step",
+    "file": "post-api-auth-owner-code-step.json"
+  },
+  {
+    "method": "POST",
     "path": "/api/auth/plex/pin",
     "file": "post-api-auth-plex-pin.json"
   },

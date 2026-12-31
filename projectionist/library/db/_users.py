@@ -191,18 +191,75 @@ class UsersAuthMixin:
                 UPDATE users
                 SET totp_secret = NULL, totp_pending_secret = NULL,
                     totp_confirmed = 0, totp_recovery_hashes = NULL,
+                    totp_setup = NULL,
                     session_epoch = COALESCE(session_epoch, 0) + 1
                 WHERE id = ?
                 """,
                 (user_id,),
             )
 
-    def set_user_recovery_hashes(self, user_id: str, recovery_hashes_json: str) -> None:
+    def swap_user_recovery_hashes(self, user_id: str, *, old: str, new: str) -> bool:
+        """Spend a recovery code. False when another request spent one first."""
+        with self.connect() as conn:
+            cursor = conn.execute(
+                "UPDATE users SET totp_recovery_hashes = ? WHERE id = ? AND totp_recovery_hashes = ?",
+                (new, user_id, old),
+            )
+            return cursor.rowcount == 1
+
+    def use_user_totp_step(self, user_id: str, step: int) -> bool:
+        """Spend a sign-in code. False when that one, or a later one, was already used."""
+        with self.connect() as conn:
+            cursor = conn.execute(
+                """
+                UPDATE users SET totp_last_step = ?
+                WHERE id = ? AND (totp_last_step IS NULL OR totp_last_step < ?)
+                """,
+                (int(step), user_id, int(step)),
+            )
+            return cursor.rowcount == 1
+
+    def set_user_totp_setup(self, user_id: str, sealed: str) -> None:
+        """A code being set up from Settings. It never touches the one in use."""
+        with self.connect() as conn:
+            conn.execute("UPDATE users SET totp_setup = ? WHERE id = ?", (sealed, user_id))
+
+    def activate_user_totp(
+        self, user_id: str, *, secret: str, recovery_hashes_json: str, step: int
+    ) -> None:
+        """Make the code set up in Settings the one this account uses."""
         with self.connect() as conn:
             conn.execute(
-                "UPDATE users SET totp_recovery_hashes = ? WHERE id = ?",
-                (recovery_hashes_json, user_id),
+                """
+                UPDATE users
+                SET totp_secret = ?, totp_recovery_hashes = ?, totp_last_step = ?,
+                    totp_confirmed = 1, totp_pending_secret = NULL, totp_setup = NULL
+                WHERE id = ?
+                """,
+                (secret, recovery_hashes_json, int(step), user_id),
             )
+
+    def list_user_totp_secrets(self) -> List[tuple[str, str, str]]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT id, totp_secret, totp_pending_secret FROM users"
+                " WHERE totp_secret IS NOT NULL OR totp_pending_secret IS NOT NULL"
+            ).fetchall()
+        return [
+            (str(row["id"]), column, str(row[column] or ""))
+            for row in rows
+            for column in ("totp_secret", "totp_pending_secret")
+        ]
+
+    def replace_user_totp_secret(self, user_id: str, column: str, *, old: str, new: str) -> bool:
+        if column not in {"totp_secret", "totp_pending_secret"}:
+            raise ValueError("Unknown sign-in code column")
+        with self.connect() as conn:
+            cursor = conn.execute(
+                f"UPDATE users SET {column} = ? WHERE id = ? AND {column} = ?",
+                (new, user_id, old),
+            )
+            return cursor.rowcount == 1
 
     def bump_session_epoch(self, user_id: str) -> Dict[str, Any]:
         """Invalidate every existing session token for a user ("sign out everywhere").

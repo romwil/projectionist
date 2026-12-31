@@ -698,6 +698,33 @@
         "title": "OpenSessionPayload",
         "type": "object"
       },
+      "OwnerCodeStepPayload": {
+        "properties": {
+          "code": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "step_token": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step Token"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "OwnerCodeStepPayload",
+        "type": "object"
+      },
       "PairIssuePayload": {
         "properties": {
           "label": {
@@ -2021,6 +2048,47 @@
           }
         },
         "summary": "Auth Oidc Exchange",
+        "tags": [
+          "auth",
+          "client"
+        ]
+      }
+    },
+    "/api/auth/owner-code/step": {
+      "post": {
+        "description": "Step 2: the code. A browser gets its session, an app its device credential.",
+        "operationId": "auth_owner_code_finish_api_auth_owner_code_step_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnerCodeStepPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Auth Owner Code Finish",
         "tags": [
           "auth",
           "client"

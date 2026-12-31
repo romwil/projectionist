@@ -892,7 +892,15 @@ def preserve_require_totp(
     existing: Settings,
     merged: Dict[str, Any],
 ) -> None:
-    """Keep the household sign-in-code setting when a save does not mention it."""
+    """Keep the household sign-in-code setting when a save does not mention it.
+
+    ``owner_code_mode`` is never taken from here: only its own route changes it,
+    and that asks for the owner's code.
+    """
+    merged["auth"] = {
+        **(merged.get("auth") or {}),
+        "owner_code_mode": getattr(getattr(existing, "auth", None), "owner_code_mode", "off"),
+    }
     auth_payload = getattr(payload, "auth", None)
     fields_set = getattr(auth_payload, "model_fields_set", set()) or set()
     if "require_totp" in fields_set:

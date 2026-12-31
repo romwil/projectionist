@@ -1278,6 +1278,7 @@ type MockFeaturesOptions = FeatureFlags & {
   setup_state?: string;
   /** Top-level `/api/features` setup_reminder flag for unfinished owner setups. */
   setup_reminder?: boolean;
+  owner_code_reminder?: boolean;
   /** The signed-in profile as /api/features reports it (e.g. `{ role: "owner" }`). */
   user?: Record<string, unknown>;
 };
@@ -1293,6 +1294,7 @@ export async function mockFeatures(page: Page, features: MockFeaturesOptions = {
     capabilities: capabilitiesOverride,
     setup_state: setupStateOverride,
     setup_reminder: setupReminderOverride,
+    owner_code_reminder: ownerCodeReminder,
     user: featuresUser,
     ...featureFlags
   } = features;
@@ -1335,6 +1337,7 @@ export async function mockFeatures(page: Page, features: MockFeaturesOptions = {
         ...(capabilitiesOverride ? { capabilities: capabilitiesOverride } : {}),
         ...(setupStateOverride ? { setup_state: setupStateOverride } : {}),
         ...(setupReminderOverride !== undefined ? { setup_reminder: setupReminderOverride } : {}),
+        ...(ownerCodeReminder ? { owner_code_reminder: true } : {}),
         ...(featuresUser ? { user: featuresUser } : {}),
       }),
     });
