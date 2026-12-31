@@ -125,6 +125,8 @@ export const ADMIN_SETTING_HOMES: Record<string, AdminSettingHome> = {
   "youth.chat_route": { kind: "page", area: "people", sub: "youth" },
   "youth.local_base_url": { kind: "page", area: "people", sub: "youth" },
   "youth.local_model": { kind: "page", area: "people", sub: "youth" },
+  "youth.above_limit": { kind: "page", area: "people", sub: "youth" },
+  "youth.exception_hours": { kind: "page", area: "people", sub: "youth" },
   "acrcloud.host": { kind: "page", area: "library", sub: "fix-ups" },
   "acrcloud.access_key": { kind: "page", area: "library", sub: "fix-ups" },
   "acrcloud.access_secret": { kind: "page", area: "library", sub: "fix-ups" },

@@ -335,7 +335,7 @@ def youth_item_visible(
         return True
     row = _library_row(db, item)
     candidate: Mapping[str, Any] = row if row is not None else item
-    return bool(youth_visible_rows([candidate], user=user, settings=settings))
+    return bool(youth_visible_rows([candidate], user=user, settings=settings, db=db))
 
 
 def visible_continue_rows(
@@ -364,7 +364,7 @@ def visible_continue_rows(
         )
         item = _library_item(db, lookup_key)
         if gated:
-            if item is None or not youth_visible_rows([item], user=user, settings=settings):
+            if item is None or not youth_visible_rows([item], user=user, settings=settings, db=db):
                 continue
         elif item is None:
             item = {"rating_key": rating_key, "title": rating_key}

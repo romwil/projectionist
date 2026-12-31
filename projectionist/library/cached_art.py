@@ -371,9 +371,9 @@ async def load_cached_art(
     row = await run_db(resolve_art_row, db, media_type, item_id, id_type)
     if row is None:
         raise ArtNotFound()
-    from projectionist.youth.apply import title_allowed_for_user
+    from projectionist.youth.apply import art_allowed_for_user
 
-    if not title_allowed_for_user(row, user=user, settings=settings):
+    if not art_allowed_for_user(row, user=user, settings=settings, db=db):
         raise ArtNotFound()
     if art_kind == "thumb":
         if str(media_type or "").strip().lower() != "episode":

@@ -108,6 +108,8 @@ test.describe("Admin Access and Youth board layouts", () => {
         },
       }),
     );
+    await page.route("**/api/youth/asks", (route) => route.fulfill({ json: { asks: [] } }));
+    await page.route("**/api/youth/grants", (route) => route.fulfill({ json: { grants: [] } }));
     await page.route("**/api/settings", async (route) => {
       if (route.request().method() === "PUT") {
         savedSettings.push(route.request().postDataJSON() as Record<string, unknown>);
@@ -117,7 +119,12 @@ test.describe("Admin Access and Youth board layouts", () => {
       await route.fulfill({
         json: {
           plex_url: "http://plex.example:32400",
-          youth: { max_content_rating: "PG", memory_enabled: false },
+          youth: {
+            max_content_rating: "PG",
+            memory_enabled: false,
+            above_limit: "hidden",
+            exception_hours: "24",
+          },
         },
       });
     });

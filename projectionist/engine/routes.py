@@ -360,7 +360,7 @@ def open_playback_session(
         playable = player_art(
             resolve_playable_item(_db(), key, user_id=str(getattr(user, "id", "") or "") or None), _settings()
         )
-        assert_session_allowed(user, _settings(), playable)
+        assert_session_allowed(user, _settings(), playable, db=_db())
     except YouthBlockedError as error:
         raise HTTPException(status_code=error.status_code, detail=error.message) from error
     except PlaybackError as error:

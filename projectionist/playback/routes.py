@@ -448,7 +448,7 @@ class NativePlayService:
             playable = player_art(
                 resolve_playable_item(db, key, user_id=str(getattr(user, "id", "") or "") or None), settings
             )
-            assert_session_allowed(user, settings, playable)
+            assert_session_allowed(user, settings, playable, db=db)
         except (YouthBlockedError, PlaybackError) as error:
             raise HTTPException(status_code=error.status_code, detail=error.message) from error
         rating_key = str(playable.get("rating_key") or key)
@@ -573,7 +573,7 @@ class NativePlayService:
         try:
             key = validate_rating_key(rating_key)
             playable = resolve_playable_item(db, key, user_id=str(getattr(user, "id", "") or "") or None)
-            assert_session_allowed(user, settings, playable)
+            assert_session_allowed(user, settings, playable, db=db)
         except (YouthBlockedError, PlaybackError) as error:
             raise HTTPException(status_code=error.status_code, detail=error.message) from error
         found = str(playable.get("rating_key") or key)

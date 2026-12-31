@@ -150,7 +150,17 @@ def register_auth_routes(app):
 
     @router.get("/api/auth/me")
     def auth_me(user=Depends(get_current_user_dep)) -> Dict[str, Any]:
-        return {"user": user.to_dict(), "authenticated": True}
+        payload = user.to_dict()
+        if bool(getattr(user, "is_youth", False)):
+            from projectionist.youth.asks import owner_display_name
+            from projectionist.youth.grants import above_limit_locked
+            from projectionist.youth.rating_gate import resolve_youth_max_rating
+
+            settings = _settings()
+            payload["youth_above_limit"] = "locked" if above_limit_locked(settings) else "hidden"
+            payload["youth_max_rating"] = resolve_youth_max_rating(settings)
+            payload["youth_owner_name"] = owner_display_name(_db())
+        return {"user": payload, "authenticated": True}
 
 
     def _memory_service() -> UserMemoryService:

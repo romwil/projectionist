@@ -26,6 +26,7 @@ import CuratorThinking from "./CuratorThinking";
 import TitleDetailLink from "./TitleDetailLink";
 import CuratorReplyActions from "./CuratorReplyActions";
 import CuratorPendingActions from "./CuratorPendingActions";
+import YouthAskButton, { youthOwnerName } from "./YouthAskButton";
 import { useCuratorThread } from "../hooks/useCuratorThread";
 import { useCuratorPanel } from "./CuratorPanelProvider";
 
@@ -35,13 +36,8 @@ const FOCUSABLE_SELECTOR =
 export default function CuratorPanel() {
   const navigate = useNavigate();
   const location = useLocation();
-  const {
-    context,
-    closeCuratorPanel,
-    clearContext,
-    pendingPrefill,
-    clearPrefill,
-  } = useCuratorPanel();
+  const { context, closeCuratorPanel, clearContext, pendingPrefill, clearPrefill } =
+    useCuratorPanel();
 
   const panelRef = useRef<HTMLElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -103,9 +99,9 @@ export default function CuratorPanel() {
       if (event.key !== "Tab") return;
       const root = panelRef.current;
       if (!root) return;
-      const focusables = Array.from(
-        root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
-      ).filter((el) => el.offsetParent !== null);
+      const focusables = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+        (el) => el.offsetParent !== null,
+      );
       if (focusables.length === 0) return;
       const first = focusables[0];
       const last = focusables[focusables.length - 1];
@@ -145,10 +141,7 @@ export default function CuratorPanel() {
     [closeCuratorPanel, location, navigate],
   );
 
-  const handleAddWatchlist = useCallback(
-    (item: LibraryItem) => addWatchlist(item),
-    [addWatchlist],
-  );
+  const handleAddWatchlist = useCallback((item: LibraryItem) => addWatchlist(item), [addWatchlist]);
 
   return (
     <div className="cp-layer">
@@ -274,9 +267,7 @@ export default function CuratorPanel() {
                 {cards.map((item) => {
                   const wlKey = cardWatchlistKey(item);
                   const saved = Boolean(savedKeys[wlKey]);
-                  const playableKey = String(
-                    item.rating_key || item.plex_rating_key || "",
-                  ).trim();
+                  const playableKey = String(item.rating_key || item.plex_rating_key || "").trim();
                   const detailHref = pickTitlePath(item);
                   const overlayPath = titleDetailPath(item);
                   if (!detailHref) {
@@ -284,6 +275,37 @@ export default function CuratorPanel() {
                   }
                   const subtitle = formatCardSubtitle(item);
                   const cardTitleLabel = `${item.title}${item.year ? ` (${item.year})` : ""}`;
+                  if (item.locked) {
+                    return (
+                      <div
+                        key={wlKey}
+                        className="cp-card ya-locked"
+                        data-testid="curator-panel-title-card-locked"
+                      >
+                        <div className="cp-card-poster">
+                          {item.poster_url ? (
+                            <img src={item.poster_url} alt="" loading="lazy" />
+                          ) : (
+                            <span className="material-symbols-outlined" aria-hidden="true">
+                              movie
+                            </span>
+                          )}
+                        </div>
+                        <div className="cp-card-info">
+                          <div className="cp-card-title">{cardTitleLabel}</div>
+                          <p className="ya-lock-line">
+                            {[item.content_rating, item.above_limit_label || "above your limit"]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </p>
+                          <YouthAskButton
+                            ratingKey={item.rating_key}
+                            ownerName={youthOwnerName()}
+                          />
+                        </div>
+                      </div>
+                    );
+                  }
                   const posterEl = (
                     <div className="cp-card-poster">
                       {item.poster_url ? (
@@ -296,11 +318,7 @@ export default function CuratorPanel() {
                     </div>
                   );
                   return (
-                    <div
-                      key={wlKey}
-                      className="cp-card"
-                      data-testid="curator-panel-title-card"
-                    >
+                    <div key={wlKey} className="cp-card" data-testid="curator-panel-title-card">
                       {overlayPath ? (
                         <TitleDetailLink
                           item={item}
@@ -386,10 +404,7 @@ export default function CuratorPanel() {
                       key={`cp-action-${action.type}-${actionIdx}`}
                       className={`cf-action-chip${followUp.status === "error" ? " is-error" : ""}`}
                     >
-                      <span
-                        className="material-symbols-outlined cf-action-icon"
-                        aria-hidden="true"
-                      >
+                      <span className="material-symbols-outlined cf-action-icon" aria-hidden="true">
                         {followUp.status === "error" ? "error" : "check_circle"}
                       </span>
                       <span>{followUp.label}</span>
@@ -419,7 +434,9 @@ export default function CuratorPanel() {
                   curatorName={identity.name}
                   disabled={sending}
                   onContinue={
-                    index === messages.length - 1 ? () => void handleSend(CONTINUE_PROMPT) : undefined
+                    index === messages.length - 1
+                      ? () => void handleSend(CONTINUE_PROMPT)
+                      : undefined
                   }
                 />
               </div>

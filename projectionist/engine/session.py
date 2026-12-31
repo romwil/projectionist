@@ -1288,12 +1288,12 @@ def stop_engine_session(session: EngineSession) -> dict[str, Any]:
     }
 
 
-def assert_session_allowed(user: Any, settings: Any, item: dict[str, Any]) -> None:
+def assert_session_allowed(user: Any, settings: Any, item: dict[str, Any], *, db: Any = None) -> None:
     """Youth ceiling matches library playback. Re-raised for the route."""
     from projectionist.library.playback import assert_youth_allowed as _allow
 
     try:
-        _allow(user, settings, item)
+        _allow(user, settings, item, db=db)
     except YouthBlockedError:
         raise
 

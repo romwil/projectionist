@@ -23,7 +23,6 @@ from projectionist.library.query import (
     row_to_query_item,
     unseen_sql_for_user,
 )
-from projectionist.youth.rating_gate import youth_content_rating_sql
 
 VALID_TAG_KINDS: Tuple[str, ...] = ("mood", "genre", "decade", "studio", "person")
 
@@ -236,10 +235,25 @@ def _parse_json_strings(raw: Any) -> List[str]:
     return []
 
 
-def _youth_where_fragment(youth_max_content_rating: Optional[str]) -> Tuple[str, List[Any]]:
+def _youth_where_fragment(
+    youth_max_content_rating: Optional[str],
+    *,
+    db: Any = None,
+    member_id: str = "",
+    column: str = "content_rating",
+    key_column: str = "rating_key",
+) -> Tuple[str, List[Any]]:
     if not youth_max_content_rating:
         return "1=1", []
-    return youth_content_rating_sql(youth_max_content_rating)
+    from projectionist.youth.grants import youth_rating_sql
+
+    return youth_rating_sql(
+        db,
+        max_rating=youth_max_content_rating,
+        member_id=member_id,
+        column=column,
+        key_column=key_column,
+    )
 
 
 def _format_count_phrase(counts: Mapping[str, int]) -> str:
@@ -286,7 +300,7 @@ def _compute_tag_counts(
     *,
     user_id: Optional[str],
 ) -> Dict[str, int]:
-    where_sql, where_params = _build_where(base_filters)
+    where_sql, where_params = _build_where(base_filters, db)
     unseen_sql, unseen_params = unseen_sql_for_user(user_id)
     sql = (
         "SELECT "
@@ -313,9 +327,12 @@ def _compute_tag_counts(
 def _collect_genre_index(
     db: Database,
     youth_max_content_rating: Optional[str],
+    youth_member_id: str = "",
 ) -> Dict[str, Tuple[str, int]]:
     """Return slug -> (display_title, count) for genres in the Youth-filtered library."""
-    youth_sql, youth_params = _youth_where_fragment(youth_max_content_rating)
+    youth_sql, youth_params = _youth_where_fragment(
+        youth_max_content_rating, db=db, member_id=youth_member_id
+    )
     counts_by_slug: Dict[str, int] = {}
     label_by_slug: Dict[str, str] = {}
     with db.connect() as conn:
@@ -338,9 +355,12 @@ def _collect_genre_index(
 def _collect_decade_index(
     db: Database,
     youth_max_content_rating: Optional[str],
+    youth_member_id: str = "",
 ) -> Dict[str, Tuple[str, int, int]]:
     """Return slug -> (label, start_year, count) for decades in the Youth-filtered library."""
-    youth_sql, youth_params = _youth_where_fragment(youth_max_content_rating)
+    youth_sql, youth_params = _youth_where_fragment(
+        youth_max_content_rating, db=db, member_id=youth_member_id
+    )
     with db.connect() as conn:
         rows = conn.execute(
             f"""
@@ -363,9 +383,12 @@ def _collect_decade_index(
 def _collect_studio_index(
     db: Database,
     youth_max_content_rating: Optional[str],
+    youth_member_id: str = "",
 ) -> Dict[str, Tuple[str, int]]:
     """Return slug -> (display_title, count) across production_companies & networks."""
-    youth_sql, youth_params = _youth_where_fragment(youth_max_content_rating)
+    youth_sql, youth_params = _youth_where_fragment(
+        youth_max_content_rating, db=db, member_id=youth_member_id
+    )
     counts_by_slug: Dict[str, int] = {}
     label_by_slug: Dict[str, str] = {}
     with db.connect() as conn:
@@ -391,9 +414,19 @@ def _collect_studio_index(
 def _collect_person_index(
     db: Database,
     youth_max_content_rating: Optional[str],
+    youth_member_id: str = "",
 ) -> Tuple[Dict[str, Tuple[str, int, Optional[int]]], Dict[int, str]]:
     """Return (slug -> (name, count, tmdb_person_id), tmdb_id -> slug) within Youth gate."""
-    youth_sql, youth_params = _youth_where_fragment(youth_max_content_rating)
+    youth_sql, youth_params = _youth_where_fragment(
+        youth_max_content_rating, db=db, member_id=youth_member_id
+    )
+    join_sql, join_params = _youth_where_fragment(
+        youth_max_content_rating,
+        db=db,
+        member_id=youth_member_id,
+        column="li.content_rating",
+        key_column="li.rating_key",
+    )
     item_sets: Dict[str, set[int]] = {}
     label_by_slug: Dict[str, str] = {}
     tmdb_by_slug: Dict[str, Optional[int]] = {}
@@ -419,9 +452,9 @@ def _collect_person_index(
             FROM credits c
             JOIN people p ON p.id = c.person_id
             JOIN library_items li ON li.id = c.item_id
-            WHERE {youth_sql}
+            WHERE {join_sql}
             """,
-            youth_params,
+            join_params,
         ).fetchall()
         for row in credit_rows:
             name = str(row["name"] or "").strip()
@@ -445,9 +478,16 @@ def _collect_person_index(
 def _collect_mood_facet_index(
     db: Database,
     youth_max_content_rating: Optional[str],
+    youth_member_id: str = "",
 ) -> Dict[str, Tuple[str, int]]:
     """Return slug -> (display_title, count) for motif/theme/keyword facets in Youth scope."""
-    youth_sql, youth_params = _youth_where_fragment(youth_max_content_rating)
+    youth_sql, youth_params = _youth_where_fragment(
+        youth_max_content_rating,
+        db=db,
+        member_id=youth_member_id,
+        column="li.content_rating",
+        key_column="li.rating_key",
+    )
     item_sets: Dict[str, set[int]] = {}
     label_by_slug: Dict[str, str] = {}
 
@@ -493,6 +533,7 @@ def _curated_mood_filters(
     mood: CuratedMood,
     *,
     youth_max_content_rating: Optional[str],
+    youth_member_id: str = "",
 ) -> LibraryFilters:
     return LibraryFilters(
         mood_genres=list(mood.genres),
@@ -501,6 +542,7 @@ def _curated_mood_filters(
         vote_min=mood.vote_min,
         year_to=mood.year_to,
         youth_max_content_rating=youth_max_content_rating,
+        youth_member_id=youth_member_id,
     )
 
 
@@ -519,6 +561,7 @@ def _build_nearby_moods(
     *,
     curated: Optional[CuratedMood],
     youth_max_content_rating: Optional[str],
+    youth_member_id: str = "",
 ) -> List[Dict[str, Any]]:
     nearby: List[Dict[str, Any]] = []
     seen: set[str] = {current_slug}
@@ -539,9 +582,11 @@ def _build_nearby_moods(
         if mood is None:
             continue
         filters = _curated_mood_filters(
-            mood, youth_max_content_rating=youth_max_content_rating
+            mood,
+            youth_max_content_rating=youth_max_content_rating,
+            youth_member_id=youth_member_id,
         )
-        where_sql, where_params = _build_where(filters)
+        where_sql, where_params = _build_where(filters, db)
         with db.connect() as conn:
             cnt = int(
                 conn.execute(
@@ -562,7 +607,7 @@ def _build_nearby_moods(
             )
 
     if len(nearby) < MAX_NEARBY_TAGS:
-        facet_index = _collect_mood_facet_index(db, youth_max_content_rating)
+        facet_index = _collect_mood_facet_index(db, youth_max_content_rating, youth_member_id)
         ranked_facets = sorted(
             facet_index.items(),
             key=lambda kv: (-kv[1][1], kv[1][0].lower()),
@@ -663,6 +708,7 @@ def _resolve_tag(
     raw_slug: str,
     *,
     youth_max_content_rating: Optional[str],
+    youth_member_id: str = "",
 ) -> Tuple[str, str, LibraryFilters, Optional[CuratedMood], List[Dict[str, Any]]]:
     """Resolve ``(kind, slug)`` to ``(canonical_slug, title, base_filters, curated, nearby)``."""
     slug = slugify_tag(raw_slug)
@@ -673,17 +719,20 @@ def _resolve_tag(
         curated = CURATED_MOODS_BY_SLUG.get(slug)
         if curated is not None:
             base = _curated_mood_filters(
-                curated, youth_max_content_rating=youth_max_content_rating
+                curated,
+                youth_max_content_rating=youth_max_content_rating,
+                youth_member_id=youth_member_id,
             )
             nearby = _build_nearby_moods(
                 db,
                 curated.slug,
                 curated=curated,
                 youth_max_content_rating=youth_max_content_rating,
+                youth_member_id=youth_member_id,
             )
             return curated.slug, curated.title, base, curated, nearby
 
-        facet_index = _collect_mood_facet_index(db, youth_max_content_rating)
+        facet_index = _collect_mood_facet_index(db, youth_max_content_rating, youth_member_id)
         hit = facet_index.get(slug)
         if hit is None:
             raise ExploreTagNotFoundError(f"Unknown mood tag: {slug}")
@@ -691,17 +740,19 @@ def _resolve_tag(
         base = LibraryFilters(
             mood_terms=[facet_label],
             youth_max_content_rating=youth_max_content_rating,
+            youth_member_id=youth_member_id,
         )
         nearby = _build_nearby_moods(
             db,
             slug,
             curated=None,
             youth_max_content_rating=youth_max_content_rating,
+            youth_member_id=youth_member_id,
         )
         return slug, _format_facet_title(facet_label), base, None, nearby
 
     if kind == "genre":
-        genre_index = _collect_genre_index(db, youth_max_content_rating)
+        genre_index = _collect_genre_index(db, youth_max_content_rating, youth_member_id)
         matched_slug = slug if slug in genre_index else None
         if matched_slug is None:
             for alias in _GENRE_SLUG_ALIASES.get(slug, ()):
@@ -714,6 +765,7 @@ def _resolve_tag(
         base = LibraryFilters(
             genres=[genre_label],
             youth_max_content_rating=youth_max_content_rating,
+            youth_member_id=youth_member_id,
         )
         nearby = _build_nearby_genres(genre_index, matched_slug)
         return matched_slug, genre_label, base, None, nearby
@@ -725,7 +777,7 @@ def _resolve_tag(
         start = int(match.group(1))
         if start < 1900 or start > 2090 or start % 10 != 0:
             raise ExploreTagNotFoundError(f"Invalid decade tag: {slug}")
-        decade_index = _collect_decade_index(db, youth_max_content_rating)
+        decade_index = _collect_decade_index(db, youth_max_content_rating, youth_member_id)
         if slug not in decade_index:
             raise ExploreTagNotFoundError(f"No titles found for decade: {slug}")
         label, _s, _cnt = decade_index[slug]
@@ -733,12 +785,13 @@ def _resolve_tag(
             year_from=start,
             year_to=start + 9,
             youth_max_content_rating=youth_max_content_rating,
+            youth_member_id=youth_member_id,
         )
         nearby = _build_nearby_decades(decade_index, start)
         return slug, label, base, None, nearby
 
     if kind == "studio":
-        studio_index = _collect_studio_index(db, youth_max_content_rating)
+        studio_index = _collect_studio_index(db, youth_max_content_rating, youth_member_id)
         hit = studio_index.get(slug)
         if hit is None:
             raise ExploreTagNotFoundError(f"Unknown studio tag: {slug}")
@@ -746,12 +799,15 @@ def _resolve_tag(
         base = LibraryFilters(
             studios=[studio_label],
             youth_max_content_rating=youth_max_content_rating,
+            youth_member_id=youth_member_id,
         )
         nearby = _build_nearby_studios(studio_index, slug)
         return slug, studio_label, base, None, nearby
 
     if kind == "person":
-        person_index, slug_by_tmdb = _collect_person_index(db, youth_max_content_rating)
+        person_index, slug_by_tmdb = _collect_person_index(
+            db, youth_max_content_rating, youth_member_id
+        )
         person_slug: Optional[str] = None
         if slug in person_index:
             person_slug = slug
@@ -764,6 +820,7 @@ def _resolve_tag(
             person_name=person_name,
             person_tmdb_id=tmdb_id,
             youth_max_content_rating=youth_max_content_rating,
+            youth_member_id=youth_member_id,
         )
         nearby = _build_nearby_people(person_index, person_slug)
         return person_slug, person_name, base, None, nearby
@@ -843,7 +900,10 @@ def query_explore_tag(
         norm_kind,
         slug,
         youth_max_content_rating=youth_max_content_rating,
+        youth_member_id=str(user_id or ""),
     )
+    if youth_max_content_rating and user_id:
+        base_filters.youth_member_id = str(user_id)
 
     counts = _compute_tag_counts(db, base_filters, user_id=user_id)
     description = _build_curator_description(
@@ -870,6 +930,7 @@ def query_explore_tag(
         mood_genres=list(base_filters.mood_genres),
         mood_terms=list(base_filters.mood_terms),
         youth_max_content_rating=base_filters.youth_max_content_rating,
+        youth_member_id=base_filters.youth_member_id,
         runtime_min=1 if max_runtime is not None else base_filters.runtime_min,
         runtime_max=effective_runtime_max,
         vote_min=base_filters.vote_min,
@@ -880,7 +941,7 @@ def query_explore_tag(
         limit=safe_limit,
     )
 
-    where_sql, where_params = _build_where(page_filters)
+    where_sql, where_params = _build_where(page_filters, db)
     sort_sql, sort_params = _order_for_filters(page_filters)
     total, rows = _fetch_rows(
         db,

@@ -27,7 +27,13 @@ def _filter_card_dicts(
     items: Sequence[Any],
     *,
     max_rating: str,
+    locked_discovery: bool = False,
+    user: Any = None,
+    db: Any = None,
 ) -> List[Dict[str, Any]]:
+    from projectionist.youth.grants import grant_allows, locked_stub
+    from projectionist.youth.rating_gate import rating_rank
+
     kept: List[Dict[str, Any]] = []
     for item in items:
         if not isinstance(item, Mapping):
@@ -35,6 +41,12 @@ def _filter_card_dicts(
         rating = item.get("content_rating")
         if content_rating_allowed(rating, max_rating=max_rating):
             kept.append(dict(item))
+            continue
+        if item.get("youth_granted") or grant_allows(db, user, item):
+            kept.append(dict(item))
+            continue
+        if locked_discovery and rating_rank(rating) is not None:
+            kept.append(locked_stub(item, ceiling=max_rating))
     return kept
 
 
@@ -54,6 +66,8 @@ def scrub_youth_chat_blocks(
     *,
     settings: Any,
     blocked_titles: Iterable[str] = (),
+    user: Any = None,
+    db: Any = None,
 ) -> List[Dict[str, Any]]:
     """Filter Youth assistant blocks before persist / done events.
 
@@ -61,6 +75,9 @@ def scrub_youth_chat_blocks(
     - ``text`` / suggested reply strings: redact titles from ``blocked_titles`` only
     """
     max_rating = resolve_youth_max_rating(settings)
+    from projectionist.youth.grants import above_limit_locked
+
+    locked = above_limit_locked(settings)
     blocked = [str(t) for t in blocked_titles if t]
     out: List[Dict[str, Any]] = []
 
@@ -69,13 +86,25 @@ def scrub_youth_chat_blocks(
             continue
         btype = block.get("type")
         if btype == "title_cards":
-            items = _filter_card_dicts(block.get("items") or [], max_rating=max_rating)
+            items = _filter_card_dicts(
+                block.get("items") or [],
+                max_rating=max_rating,
+                locked_discovery=locked,
+                user=user,
+                db=db,
+            )
             if items:
                 out.append({**dict(block), "items": items})
             continue
         if btype == "action_prompt":
             payload = dict(block.get("payload") or {})
-            items = _filter_card_dicts(payload.get("items") or [], max_rating=max_rating)
+            items = _filter_card_dicts(
+                payload.get("items") or [],
+                max_rating=max_rating,
+                locked_discovery=locked,
+                user=user,
+                db=db,
+            )
             if not items:
                 continue
             out.append({**dict(block), "payload": {**payload, "items": items}})
@@ -117,6 +146,7 @@ def scrub_youth_history_messages(
     *,
     user: Any,
     settings: Any,
+    db: Any = None,
 ) -> List[Dict[str, Any]]:
     """Re-apply the Youth card gate when loading persisted chat history.
 
@@ -133,6 +163,8 @@ def scrub_youth_history_messages(
         entry = dict(message)
         blocks = entry.get("blocks")
         if isinstance(blocks, list):
-            entry["blocks"] = scrub_youth_chat_blocks(blocks, settings=settings)
+            entry["blocks"] = scrub_youth_chat_blocks(
+                blocks, settings=settings, user=user, db=db
+            )
         out.append(entry)
     return out

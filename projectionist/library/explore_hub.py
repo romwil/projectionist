@@ -493,7 +493,7 @@ def _public_copy(
             # does not sit on the on-deck row from before this play.
             rail = apply_known_continue_watching(db, rail, user_id=user_id)
             if youth_settings is not None:
-                rail = _youth_gate_rail(rail, youth_settings)
+                rail = _youth_gate_rail(rail, youth_settings, db=db, user_id=user_id)
             rails["continue_watching"] = rail
     if not isinstance(out.get("tonight"), dict):
         out["tonight"] = {"mode": "first-run", "items": []}
@@ -533,12 +533,23 @@ def _public_copy(
     return out
 
 
-def _youth_gate_rail(rail: Dict[str, Any], settings: Settings) -> Dict[str, Any]:
+def _youth_gate_rail(
+    rail: Dict[str, Any],
+    settings: Settings,
+    *,
+    db: Any = None,
+    user_id: Optional[str] = None,
+) -> Dict[str, Any]:
     """Apply the shared youth rating gate to one rail's items (Play uses the same ceiling)."""
     from projectionist.youth.rating_gate import youth_visible_rows
 
     items = rail.get("items") or []
-    kept = youth_visible_rows(items, user={"is_youth": True}, settings=settings)
+    kept = youth_visible_rows(
+        items,
+        user={"is_youth": True, "id": str(user_id or "")},
+        settings=settings,
+        db=db,
+    )
     if len(kept) == len(items):
         return rail
     gated = dict(rail)
@@ -607,7 +618,7 @@ def _refresh_continue_watching_cache(cache_key: str, db: Database, ctx: Mapping[
     rail = feed_continue_watching(db, user_id=user_id, limit=rail_limit, plex_client=plex)
     rail = apply_known_continue_watching(db, rail, user_id=user_id)
     if is_youth:
-        rail = _youth_gate_rail(rail, settings)
+        rail = _youth_gate_rail(rail, settings, db=db, user_id=user_id)
     with _LOCK:
         hit = _CACHE.get(cache_key)
         if not hit:

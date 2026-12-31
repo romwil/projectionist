@@ -293,7 +293,9 @@ def get_chat_thread_messages(
     # content_rating and would otherwise leak over-ceiling posters on reopen).
     from projectionist.youth.scrub import scrub_youth_history_messages
 
-    messages = scrub_youth_history_messages(messages, user=user, settings=_settings())
+    messages = scrub_youth_history_messages(
+        messages, user=user, settings=_settings(), db=_db()
+    )
     return {"session_id": session_id, "messages": messages, "thread": thread}
 
 

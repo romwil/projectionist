@@ -97,6 +97,10 @@ class LibraryFilters:
     content_ratings: List[str] = field(default_factory=list)
     # When set (Youth gate): require non-empty content_rating at or below this max.
     youth_max_content_rating: Optional[str] = None
+    # Member whose live grants may open one title above that max.
+    youth_member_id: Optional[str] = None
+    # Search / curator discovery: skip the SQL ceiling so locked stubs can form.
+    youth_locked_search: bool = False
     collection_name: Optional[str] = None
     original_language: Optional[str] = None
     query: Optional[str] = None
@@ -592,7 +596,7 @@ def unseen_sql_for_user(user_id: Optional[str] = None) -> Tuple[str, List[Any]]:
     ), [uid]
 
 
-def _build_where(filters: LibraryFilters) -> Tuple[str, List[Any]]:
+def _build_where(filters: LibraryFilters, db: Any = None) -> Tuple[str, List[Any]]:
     clauses: List[str] = ["1=1"]
     params: List[Any] = []
 
@@ -773,10 +777,17 @@ def _build_where(filters: LibraryFilters) -> Tuple[str, List[Any]]:
             params.append(f"%{rating.lower()}%")
         clauses.append(f"({' OR '.join(rating_clauses)})")
     if filters.youth_max_content_rating:
-        from projectionist.youth.rating_gate import youth_content_rating_sql
+        from projectionist.youth.grants import youth_rating_sql
 
         # Exact token bind — matches Python content_rating_allowed (fail-closed).
-        sql_frag, rating_params = youth_content_rating_sql(filters.youth_max_content_rating)
+        # Live grants for this member may open one extra title. Locked Search
+        # skips the ceiling here; the payload filter then makes stubs.
+        sql_frag, rating_params = youth_rating_sql(
+            db,
+            max_rating=filters.youth_max_content_rating,
+            member_id=str(filters.youth_member_id or ""),
+            locked_discovery=bool(filters.youth_locked_search),
+        )
         clauses.append(sql_frag)
         params.extend(rating_params)
     if filters.runtime_min is not None:
@@ -921,7 +932,7 @@ async def query_library_async(
     filters: LibraryFilters,
     settings: Optional[Settings] = None,
 ) -> Dict[str, Any]:
-    where_sql, params = _build_where(filters)
+    where_sql, params = _build_where(filters, db)
     limit = filters.normalized_limit()
     offset = filters.normalized_offset()
     sort_sql, sort_params = _order_for_filters(filters)
@@ -1191,7 +1202,7 @@ def attach_motif_why(
 
 
 def query_library(db: Database, filters: LibraryFilters) -> Dict[str, Any]:
-    where_sql, params = _build_where(filters)
+    where_sql, params = _build_where(filters, db)
     limit = filters.normalized_limit()
     offset = filters.normalized_offset()
     sort_sql, sort_params = _order_for_filters(filters)
@@ -1229,7 +1240,7 @@ def aggregate_library(
     top_examples: int = 3,
 ) -> Dict[str, Any]:
     base_filters = filters or LibraryFilters(limit=MAX_QUERY_LIMIT)
-    where_sql, params = _build_where(base_filters)
+    where_sql, params = _build_where(base_filters, db)
 
     handlers = {
         "media_type": lambda: _aggregate_media_type(db, where_sql, params),

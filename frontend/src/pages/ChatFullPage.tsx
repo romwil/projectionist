@@ -21,6 +21,7 @@ import { executeSlashCommand, parseSlashCommand } from "../lib/slashCommands.js"
 import { getMyCuratorContext, type MyCuratorContext } from "../api/curatorPrefs";
 import Poster from "../components/Poster";
 import TitleDetailLink from "../components/TitleDetailLink";
+import YouthAskButton, { youthOwnerName } from "../components/YouthAskButton";
 import { titleDetailPath } from "../lib/titleLinks.js";
 import CuratorThinking from "../components/CuratorThinking";
 import { useConfirmModal } from "../hooks/useConfirmModal";
@@ -363,7 +364,9 @@ export default function ChatFullPage() {
                 : undefined;
             const singleAction = msgObj?.action ?? payload?.action;
             const assistantMsg: ChatMessage = {
-              id: String(msgObj?.id || payload?.message_id || `asst-${createId({ compact: true })}`),
+              id: String(
+                msgObj?.id || payload?.message_id || `asst-${createId({ compact: true })}`,
+              ),
               role: "assistant",
               blocks,
               actions,
@@ -401,7 +404,9 @@ export default function ChatFullPage() {
             setMessages((prev) => [
               ...prev,
               {
-                id: String(msgObj?.id || reply?.message_id || `asst-${createId({ compact: true })}`),
+                id: String(
+                  msgObj?.id || reply?.message_id || `asst-${createId({ compact: true })}`,
+                ),
                 role: "assistant",
                 blocks,
                 actions: msgObj?.actions ?? reply?.actions,
@@ -588,7 +593,16 @@ export default function ChatFullPage() {
               New conversation
             </button>
             <Link to={librarySavedPath()} className="cf-saved-link" data-testid="chat-saved-link">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+              <svg
+                viewBox="0 0 24 24"
+                width="18"
+                height="18"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
                 <path d="M6 4h12v16l-6-4.5L6 20V4z" />
               </svg>
               Saved
@@ -720,11 +734,7 @@ export default function ChatFullPage() {
         </aside>
 
         {/* Center column: active conversation + pinned composer */}
-        <main
-          id="main-content"
-          className="cf-conv"
-          data-testid="chat-conversation-column"
-        >
+        <main id="main-content" className="cf-conv" data-testid="chat-conversation-column">
           <h1 className="sr-only">Ask {curator.name}</h1>
 
           <div
@@ -768,22 +778,14 @@ export default function ChatFullPage() {
 
               if (role === "user") {
                 return (
-                  <div
-                    key={msgKey}
-                    className="cf-msg cf-msg--me"
-                    data-testid="chat-message-user"
-                  >
+                  <div key={msgKey} className="cf-msg cf-msg--me" data-testid="chat-message-user">
                     <p className="cf-msg-text">{text}</p>
                   </div>
                 );
               }
 
               return (
-                <div
-                  key={msgKey}
-                  className="cf-msg cf-msg--cu"
-                  data-testid="chat-message-curator"
-                >
+                <div key={msgKey} className="cf-msg cf-msg--cu" data-testid="chat-message-curator">
                   <div className="cf-who">
                     <span className="cf-who-badge" aria-hidden="true">
                       {curator.initial}
@@ -808,8 +810,36 @@ export default function ChatFullPage() {
                           warnUnlinkedPickOnce(item, "ChatFullPage");
                         }
                         const cardKey = String(
-                          item.rating_key || item.plex_rating_key || item.tmdb_id || item.id || cardIdx,
+                          item.rating_key ||
+                            item.plex_rating_key ||
+                            item.tmdb_id ||
+                            item.id ||
+                            cardIdx,
                         );
+                        if (item.locked) {
+                          return (
+                            <div
+                              key={cardKey}
+                              className="cf-pick ya-locked"
+                              data-testid="chat-inline-pick-locked"
+                            >
+                              <Poster
+                                src={item.poster_url}
+                                title={item.title}
+                                year={item.year}
+                                itemId={cardKey}
+                              />
+                              <span className="cf-pick-title">{item.title || "Untitled"}</span>
+                              <p className="ya-lock-line">
+                                {item.above_limit_label || "above your limit"}
+                              </p>
+                              <YouthAskButton
+                                ratingKey={item.rating_key}
+                                ownerName={youthOwnerName()}
+                              />
+                            </div>
+                          );
+                        }
                         const overlayPath = titleDetailPath(item);
                         const content = (
                           <>
@@ -900,7 +930,9 @@ export default function ChatFullPage() {
                     curatorName={curator.name}
                     disabled={sending}
                     onContinue={
-                      idx === messages.length - 1 ? () => void handleSend(CONTINUE_PROMPT) : undefined
+                      idx === messages.length - 1
+                        ? () => void handleSend(CONTINUE_PROMPT)
+                        : undefined
                     }
                   />
                 </div>

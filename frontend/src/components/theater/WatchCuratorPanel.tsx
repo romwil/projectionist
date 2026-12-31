@@ -23,6 +23,7 @@ import {
 } from "../../lib/watchCurator";
 import CuratorThinking from "../CuratorThinking";
 import MessageText, { type ConfirmTitleLinkTarget } from "../MessageText";
+import YouthAskButton, { youthOwnerName } from "../YouthAskButton";
 
 export type WatchCuratorPanelProps = {
   context: CuratorPanelContext | null;
@@ -292,6 +293,32 @@ export default function WatchCuratorPanel({
                   ? resolveWatchTitleLinkAction(detailHref, isSheet)
                   : "default";
                 const cardTitleLabel = `${item.title}${item.year ? ` (${item.year})` : ""}`;
+                if (item.locked) {
+                  return (
+                    <div
+                      key={wlKey}
+                      className="pl-curator-card ya-locked"
+                      data-testid="pl-curator-title-card-locked"
+                    >
+                      <div className="pl-curator-card-poster">
+                        {item.poster_url ? (
+                          <img src={item.poster_url} alt="" loading="lazy" />
+                        ) : (
+                          <span className="material-symbols-outlined" aria-hidden="true">
+                            movie
+                          </span>
+                        )}
+                      </div>
+                      <div className="pl-curator-card-info">
+                        <div className="pl-curator-card-title">{cardTitleLabel}</div>
+                        <p className="ya-lock-line">
+                          {item.above_limit_label || "above your limit"}
+                        </p>
+                        <YouthAskButton ratingKey={item.rating_key} ownerName={youthOwnerName()} />
+                      </div>
+                    </div>
+                  );
+                }
 
                 return (
                   <div key={wlKey} className="pl-curator-card" data-testid="pl-curator-title-card">

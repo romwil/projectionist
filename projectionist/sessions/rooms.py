@@ -153,7 +153,14 @@ def find_next_episode(db: Any, rating_key: str) -> Optional[tuple[str, str]]:
     return next_key, rating
 
 
-def _title_allowed_for_viewer(content_rating: str, *, user: Any, settings: Any) -> bool:
+def _title_allowed_for_viewer(
+    content_rating: str,
+    *,
+    user: Any,
+    settings: Any,
+    db: Any = None,
+    rating_key: str = "",
+) -> bool:
     if user is None or not bool(getattr(user, "is_youth", False)):
         return True
     if settings is not None:
@@ -161,9 +168,10 @@ def _title_allowed_for_viewer(content_rating: str, *, user: Any, settings: Any) 
 
         return bool(
             title_allowed_for_user(
-                {"content_rating": content_rating},
+                {"content_rating": content_rating, "rating_key": rating_key},
                 user=user,
                 settings=settings,
+                db=db,
             )
         )
     from projectionist.youth.rating_gate import DEFAULT_YOUTH_MAX_RATING, content_rating_allowed
@@ -243,7 +251,9 @@ def build_now_playing(
     content_rating = str(
         _row_cell(source_for_rating, "content_rating") or session.content_rating or ""
     )
-    if not _title_allowed_for_viewer(content_rating, user=user, settings=settings):
+    if not _title_allowed_for_viewer(
+        content_rating, user=user, settings=settings, db=db, rating_key=rating_key
+    ):
         return None
 
     current_ms = server_time_ms() if now_ms is None else int(now_ms)

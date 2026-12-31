@@ -757,8 +757,8 @@ def _excluded_add_tmdb_ids(db: Database, media_type: str) -> set[int]:
         | db.excluded_tmdb_ids(media_type)
     )
 
-def _build_where_for_patterns(filters: LibraryFilters) -> tuple[str, List[Any]]:
-    return _build_where(filters)
+def _build_where_for_patterns(filters: LibraryFilters, db: Any = None) -> tuple[str, List[Any]]:
+    return _build_where(filters, db)
 
 def _callback_title_metadata(args: Mapping[str, Any]) -> Dict[str, Any]:
     """Optional title identity for callback / memory notes (dig-in + Chat about this)."""

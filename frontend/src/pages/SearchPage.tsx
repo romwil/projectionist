@@ -13,6 +13,7 @@ import PosterArt from "../components/PosterArt";
 import { EmptyState, PartError, Skeleton } from "../components/states";
 import SearchBeyondPanel, { type BeyondState } from "../components/search/SearchBeyondPanel";
 import { useAuthGate } from "../components/UserMenu";
+import YouthAskButton from "../components/YouthAskButton";
 import { loadAuthSnapshot } from "../lib/authGate";
 import {
   BEYOND_STATUS,
@@ -21,10 +22,7 @@ import {
   normalizeExternalResults,
 } from "../lib/beyondSearch";
 import { curatorDisplayName } from "../lib/curatorName";
-import {
-  evictDeletedItemsFromList,
-  subscribeLibraryItemsDeleted,
-} from "../lib/exploreHubCache.js";
+import { evictDeletedItemsFromList, subscribeLibraryItemsDeleted } from "../lib/exploreHubCache.js";
 import {
   SEARCH_DEBOUNCE_MS,
   type SearchScopeId,
@@ -75,6 +73,7 @@ export default function SearchPage() {
   const auth = useAuthGate();
   const [userId, setUserId] = useState<string | number | null>(null);
   const [autoconfirmAdds, setAutoconfirmAdds] = useState(false);
+  const [youthOwnerName, setYouthOwnerName] = useState("the owner");
 
   const urlQuery = normalizeQuery(searchParams.get("q") || "");
   const [inputValue, setInputValue] = useState(urlQuery);
@@ -105,15 +104,25 @@ export default function SearchPage() {
   useEffect(() => {
     let active = true;
     loadAuthSnapshot()
-      .then((snap: { user?: { id?: string | number; autoconfirm_adds?: boolean } | null }) => {
-        if (!active) return;
-        const nextId = snap?.user?.id ?? null;
-        setUserId(nextId);
-        setAutoconfirmAdds(Boolean(snap?.user?.autoconfirm_adds));
-        if (typeof window !== "undefined") {
-          setRecentSearches(loadRecentSearches(window.localStorage, nextId));
-        }
-      })
+      .then(
+        (snap: {
+          user?: {
+            id?: string | number;
+            autoconfirm_adds?: boolean;
+            youth_owner_name?: string;
+          } | null;
+        }) => {
+          if (!active) return;
+          const nextId = snap?.user?.id ?? null;
+          setUserId(nextId);
+          setAutoconfirmAdds(Boolean(snap?.user?.autoconfirm_adds));
+          const owner = String(snap?.user?.youth_owner_name || "").trim();
+          if (owner) setYouthOwnerName(owner);
+          if (typeof window !== "undefined") {
+            setRecentSearches(loadRecentSearches(window.localStorage, nextId));
+          }
+        },
+      )
       .catch(() => {});
     return () => {
       active = false;
@@ -213,9 +222,9 @@ export default function SearchPage() {
     setError("");
 
     const ftsQuery = buildSafeFtsPlotQuery(q);
-    const primaryPromise = queryLibrary({ query: q, limit: 28, sort: "relevance" });
+    const primaryPromise = queryLibrary({ query: q, limit: 28, sort: "relevance", search: true });
     const plotPromise = ftsQuery
-      ? queryLibrary({ fts_query: ftsQuery, limit: 12 }).catch(() => null)
+      ? queryLibrary({ fts_query: ftsQuery, limit: 12, search: true }).catch(() => null)
       : Promise.resolve(null);
 
     Promise.all([primaryPromise, plotPromise])
@@ -554,7 +563,12 @@ export default function SearchPage() {
             {loading ? (
               <div className="sr-loading" aria-busy="true" aria-label="Loading search results">
                 <Skeleton kind="row" testId="search-loading-top" label="Loading search results" />
-                <Skeleton kind="card" count={7} testId="search-loading-grid" label="Loading search results" />
+                <Skeleton
+                  kind="card"
+                  count={7}
+                  testId="search-loading-grid"
+                  label="Loading search results"
+                />
               </div>
             ) : error ? (
               <PartError
@@ -593,7 +607,34 @@ export default function SearchPage() {
                   </div>
                 ) : null}
 
-                {showTopMatch && split.topMatch ? (
+                {showTopMatch && split.topMatch?.locked ? (
+                  <section
+                    className="sr-top-match ya-locked"
+                    aria-label="Top match"
+                    data-testid="search-top-match-locked"
+                  >
+                    <div className="sr-top-match__poster">
+                      <PosterArt
+                        posterUrl={split.topMatch.poster_url}
+                        title={split.topMatch.title}
+                        year={split.topMatch.year}
+                        itemId={split.topMatch.rating_key || split.topMatch.id}
+                      />
+                    </div>
+                    <div className="sr-top-match__body">
+                      <div className="sr-top-match__kicker">Top match · in your library</div>
+                      <h2 className="sr-top-match__title">{split.topMatch.title}</h2>
+                      <div className="sr-top-match__facts">{formatResultFacts(split.topMatch)}</div>
+                      <p className="ya-lock-line">
+                        {split.topMatch.above_limit_label || "above your limit"}
+                      </p>
+                      <YouthAskButton
+                        ratingKey={split.topMatch.rating_key}
+                        ownerName={youthOwnerName}
+                      />
+                    </div>
+                  </section>
+                ) : showTopMatch && split.topMatch ? (
                   <section
                     className="sr-top-match"
                     aria-label="Top match"
@@ -673,6 +714,43 @@ export default function SearchPage() {
                         const sub = [item.year, formatMediaKindLabel(item)]
                           .filter(Boolean)
                           .join(" · ");
+                        const locked = Boolean(item.locked);
+                        const ownerName = youthOwnerName;
+                        if (locked) {
+                          return (
+                            <article
+                              key={key}
+                              className="sr-card ya-locked"
+                              data-testid="search-locked-card"
+                            >
+                              <div className="sr-card__link">
+                                <div className="sr-card__poster-wrap">
+                                  <PosterArt
+                                    posterUrl={item.poster_url}
+                                    title={item.title}
+                                    year={item.year}
+                                    itemId={item.rating_key || item.id}
+                                  />
+                                </div>
+                                <div className="sr-card__meta">
+                                  <div className="sr-card__title" title={item.title || ""}>
+                                    {item.title}
+                                  </div>
+                                  <div className="sr-card__sub">
+                                    {[item.year, item.content_rating].filter(Boolean).join(" · ")}
+                                  </div>
+                                  <p className="ya-lock-line">
+                                    {item.above_limit_label || "above your limit"}
+                                  </p>
+                                  <YouthAskButton
+                                    ratingKey={item.rating_key}
+                                    ownerName={ownerName}
+                                  />
+                                </div>
+                              </div>
+                            </article>
+                          );
+                        }
                         return (
                           <article key={key} className="sr-card">
                             <Link
@@ -732,6 +810,40 @@ export default function SearchPage() {
                         const snippet = item.summary
                           ? extractSnippet(String(item.summary), settledQuery, 180)
                           : "";
+                        if (item.locked) {
+                          return (
+                            <div
+                              key={key}
+                              className="sr-plot-row ya-locked"
+                              data-testid="search-locked-plot"
+                            >
+                              <div className="sr-plot-row__poster">
+                                <PosterArt
+                                  posterUrl={item.poster_url}
+                                  title={item.title}
+                                  year={item.year}
+                                  itemId={item.rating_key || item.id}
+                                />
+                              </div>
+                              <div className="sr-plot-row__body">
+                                <div className="sr-plot-row__title">
+                                  <span>{item.title}</span>
+                                  {item.year ? (
+                                    <span className="sr-plot-row__year">({item.year})</span>
+                                  ) : null}
+                                </div>
+                                <p className="ya-lock-line">
+                                  {item.content_rating ? `${item.content_rating} · ` : ""}
+                                  {item.above_limit_label || "above your limit"}
+                                </p>
+                                <YouthAskButton
+                                  ratingKey={item.rating_key}
+                                  ownerName={youthOwnerName}
+                                />
+                              </div>
+                            </div>
+                          );
+                        }
                         return (
                           <Link
                             key={key}

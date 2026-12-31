@@ -156,6 +156,16 @@ def _forget_waiting(db: Any, user_id: str, rating_keys: Sequence[str]) -> None:
             waiting.pop(("position", user_id, key), None)
 
 
+def _close_until_watched(conn: Any, user_id: str, rating_keys: Sequence[str], *, now: Optional[float] = None) -> None:
+    """A finished title closes any until-watched Youth grant on this same write."""
+    try:
+        from projectionist.youth.grants import close_until_watched_on
+
+        close_until_watched_on(conn, user_id, rating_keys, now=now)
+    except Exception:  # noqa: BLE001
+        return
+
+
 def is_finished(offset_ms: int, duration_ms: int) -> bool:
     return duration_ms >= MIN_DURATION_FOR_FINISH_MS and offset_ms >= duration_ms * FINISHED_RATIO
 
@@ -182,6 +192,7 @@ def record_progress(
     duration = max(0, int(duration_ms or 0))
     if now is None:
         now = time.time() if reported_at is None else reported_at
+    finished = is_finished(offset, duration)
     with db.connect() as conn:
         stored = _upsert(
             conn,
@@ -190,10 +201,12 @@ def record_progress(
             offset_ms=offset,
             duration_ms=duration,
             viewed_at=int(now),
-            completed=is_finished(offset, duration),
+            completed=finished,
             only_if_newer=False,
             reported_at=reported_at,
         )
+        if stored and finished:
+            _close_until_watched(conn, uid, [key], now=now)
     if reported_at is None:
         _forget_waiting(db, uid, [key])
     return stored
@@ -218,6 +231,7 @@ def mark_watched(db: Any, user_id: Any, rating_key: Any, *, watched: bool, now: 
                 completed=True,
                 only_if_newer=False,
             )
+            _close_until_watched(conn, uid, [key], now=now)
         else:
             # Keep a fresh row with no progress rather than deleting it: an older
             # Plex session must not bring the progress back on the next sync.
@@ -365,6 +379,8 @@ def mark_watched_bulk(
             """,
             params,
         )
+        if watched:
+            _close_until_watched(conn, uid, ordered_keys, now=now)
 
     _forget_waiting(db, uid, ordered_keys)
     return {

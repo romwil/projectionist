@@ -1319,6 +1319,31 @@ def _owner_code_step(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> N
         conn.execute("ALTER TABLE device_pair_pending ADD COLUMN asked_from TEXT")
 
 
+def _youth_grants(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Allow-once rows: one member, one title, an expiry, who granted it."""
+    del db
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS youth_grants (
+            id TEXT PRIMARY KEY,
+            member_id TEXT NOT NULL,
+            rating_key TEXT NOT NULL,
+            granted_by TEXT NOT NULL,
+            created_at REAL NOT NULL,
+            expires_at REAL,
+            until_watched INTEGER NOT NULL DEFAULT 0,
+            watched_at REAL,
+            revoked_at REAL,
+            revoked_by TEXT NOT NULL DEFAULT '',
+            FOREIGN KEY (member_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_youth_grants_member
+            ON youth_grants(member_id, rating_key);
+        """
+    )
+
+
+
 def _build_migrations() -> List[Migration]:
     def wrap(method_name: str) -> MigrationFn:
         def _run(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
@@ -1430,6 +1455,7 @@ def _build_migrations() -> List[Migration]:
         (101, "you_server", _you_server),
         (102, "push_and_approvals", _push_and_approvals),
         (103, "owner_code_step", _owner_code_step),
+        (104, "youth_grants", _youth_grants),
     ]
 
 

@@ -231,6 +231,8 @@ def tonight_pick_for_me_items(
     )
     if youth_max_rating:
         filters.youth_max_content_rating = youth_max_rating
+        if user_id:
+            filters.youth_member_id = str(user_id)
     fillers = list((query_library(db, filters).get("items") or []))
     random.shuffle(fillers)
     payload = feed_pick_for_me(

@@ -179,6 +179,7 @@ from projectionist.web.email_preview_routes import register_email_preview_routes
 from projectionist.web.lists_routes import register_lists_routes
 from projectionist.web.notification_prefs_routes import register_notification_prefs_routes
 from projectionist.web.push_routes import register_push_routes
+from projectionist.web.youth_ask_routes import register_youth_ask_routes
 from projectionist.web.household_messages_routes import register_household_message_routes
 from projectionist.web.weekly_letter_routes import register_weekly_letter_routes
 from projectionist.web.mail_unsubscribe_routes import register_mail_unsubscribe_routes
@@ -1088,6 +1089,8 @@ class YouthSettingsPayload(BaseModel):
     chat_route: Literal["none", "local"] = "none"
     local_base_url: str = Field(default="", max_length=500)
     local_model: str = Field(default="", max_length=200)
+    above_limit: str = "hidden"
+    exception_hours: str = "24"
 
 
 class TheaterSettingsPayload(BaseModel):
@@ -1424,16 +1427,21 @@ def _sanitize_library_payload(payload: Any, user, *, attach_watch: bool = True) 
         tracker_adopted = payload
     from projectionist.library.cached_art import serialize_library_art
 
-    sanitized = sanitize_library_payload(
+    from projectionist.youth.apply import filter_payload_for_youth
+
+    filtered = filter_payload_for_youth(
         serialize_library_art(tracker_adopted, settings),
+        user=user,
+        settings=settings,
+        db=_db(),
+    )
+    sanitized = sanitize_library_payload(
+        filtered,
         settings=settings,
         user=user,
     )
-    from projectionist.youth.apply import filter_payload_for_youth
-
-    filtered = filter_payload_for_youth(sanitized, user=user, settings=settings)
-    _maybe_emit_explore_miss(filtered)
-    return filtered
+    _maybe_emit_explore_miss(sanitized)
+    return sanitized
 
 
 def _apply_youth_filters(filters, user):
@@ -1740,6 +1748,7 @@ register_email_preview_routes(app, db_factory=_db, settings_factory=_settings)
 register_lists_routes(app, db_factory=_db, settings_factory=_settings)
 register_notification_prefs_routes(app, db_factory=_db, settings_factory=_settings)
 register_push_routes(app, db_factory=_db, data_dir_factory=lambda: DATA_DIR)
+register_youth_ask_routes(app, db_factory=_db, settings_factory=_settings)
 register_mail_unsubscribe_routes(app, db_factory=_db)
 register_augmentation_routes(
     app,
@@ -2218,7 +2227,7 @@ def title_detail(
     dumped = detail.model_dump()
     from projectionist.youth.apply import title_allowed_for_user
 
-    if not title_allowed_for_user(dumped, user=user, settings=settings):
+    if not title_allowed_for_user(dumped, user=user, settings=settings, db=db):
         raise HTTPException(status_code=404, detail="Title not available")
     from projectionist.engine.caption_prep import note_caption_titles
 
@@ -2261,7 +2270,7 @@ def _member_relation_payload(payload: Dict[str, Any], *, user, settings: Setting
     items = [
         edge
         for edge in payload.get("items", [])
-        if title_allowed_for_user(edge.get("peer", {}), user=user, settings=settings)
+        if title_allowed_for_user(edge.get("peer", {}), user=user, settings=settings, db=_db())
     ]
     return _sanitize_library_payload(
         {
@@ -2287,6 +2296,10 @@ def title_relations(
     db = _db()
     settings = _settings()
     seed = _relation_seed_row(db, media_type, item_id, id_type)
+    from projectionist.youth.apply import title_allowed_for_user
+
+    if not title_allowed_for_user(dict(seed), user=user, settings=settings, db=db):
+        raise HTTPException(status_code=404, detail="Title not found")
     payload = list_relations_for_item(
         db,
         int(seed["id"]),
@@ -2311,6 +2324,10 @@ def title_relations_walk(
     db = _db()
     settings = _settings()
     seed = _relation_seed_row(db, media_type, item_id, id_type)
+    from projectionist.youth.apply import title_allowed_for_user
+
+    if not title_allowed_for_user(dict(seed), user=user, settings=settings, db=db):
+        raise HTTPException(status_code=404, detail="Title not found")
     payload = walk_relations(
         db,
         int(seed["id"]),
@@ -2536,6 +2553,10 @@ def title_neighbors(
     )
     if row is None:
         return _sanitize_library_payload({"items": [], "total": 0}, user)
+    from projectionist.youth.apply import title_allowed_for_user
+
+    if not title_allowed_for_user(dict(row), user=user, settings=_settings(), db=db):
+        raise HTTPException(status_code=404, detail="Title not available")
     seed_id = int(row["id"])
     capped = min(max(1, int(limit or 12)), 24)
     payload = neighbors_payload(db, seed_id, mode=mode, limit=capped)

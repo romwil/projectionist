@@ -263,12 +263,12 @@ def _require_title(payload: ThrowPayload, thrower: Any, paired_row: Any) -> Dict
         )
     keys = set(row.keys()) if hasattr(row, "keys") else set()
     rating = str(row["content_rating"] or "") if "content_rating" in keys else ""
-    detail = {"content_rating": rating}
+    detail = {"content_rating": rating, "rating_key": item_id}
     from projectionist.youth.apply import title_allowed_for_user
 
-    if not title_allowed_for_user(detail, user=thrower, settings=settings):
+    if not title_allowed_for_user(detail, user=thrower, settings=settings, db=_db()):
         raise HTTPException(status_code=404, detail=TITLE_HIDDEN_DETAIL)
-    if not title_allowed_for_user(detail, user=_viewer(paired_row), settings=settings):
+    if not title_allowed_for_user(detail, user=_viewer(paired_row), settings=settings, db=_db()):
         raise HTTPException(status_code=403, detail=YOUTH_TITLE_DETAIL)
     return {"media_type": media_type, "item_id": item_id, "id_type": "rating_key"}
 

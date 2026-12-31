@@ -179,20 +179,29 @@ def youth_visible_rows(
     user: Any,
     settings: Any,
     rating_key: str = "content_rating",
+    db: Any = None,
 ) -> List[Any]:
     """The one rating gate for feeds and outbound letters.
 
     Non-youth viewers get ``rows`` back unchanged. Youth viewers get only rows
     whose rating is at or under the ceiling; unrated rows are dropped.
+    A live grant for this member and this title is the only other way through.
     """
     ceiling = youth_ceiling_for(user, settings)
     if ceiling is None:
         return list(rows)
-    return [
-        row
-        for row in rows
-        if isinstance(row, Mapping) and content_rating_allowed(row.get(rating_key), max_rating=ceiling)
-    ]
+    from projectionist.youth.grants import grant_allows
+
+    kept: List[Any] = []
+    for row in rows:
+        if not isinstance(row, Mapping):
+            continue
+        if content_rating_allowed(row.get(rating_key), max_rating=ceiling):
+            kept.append(row)
+            continue
+        if grant_allows(db, user, row):
+            kept.append(row)
+    return kept
 
 
 def filter_items_for_youth(

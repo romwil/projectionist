@@ -135,8 +135,16 @@ class ToolRegistry(
 
         class _YouthUser:
             is_youth = True
+            id = self.user_id
 
-        return apply_youth_gate_to_filters(filters, user=_YouthUser(), settings=self.settings)
+        from projectionist.youth.grants import above_limit_locked
+
+        return apply_youth_gate_to_filters(
+            filters,
+            user=_YouthUser(),
+            settings=self.settings,
+            locked_discovery=above_limit_locked(self.settings),
+        )
 
     def _note_youth_blocked_title(self, title: Any) -> None:
         if not self.is_youth:
@@ -148,25 +156,33 @@ class ToolRegistry(
     def _card_allowed(self, card: TitleCard) -> bool:
         if not self.is_youth:
             return True
-        from projectionist.youth.rating_gate import content_rating_allowed, resolve_youth_max_rating
+        from projectionist.youth.apply import title_allowed_for_user
+        from projectionist.youth.grants import above_limit_locked
+        from projectionist.youth.rating_gate import rating_rank
 
-        return content_rating_allowed(
-            getattr(card, "content_rating", "") or "",
-            max_rating=resolve_youth_max_rating(self.settings),
-        )
+        payload = {
+            "content_rating": getattr(card, "content_rating", "") or "",
+            "rating_key": getattr(card, "rating_key", "") or "",
+        }
+        if title_allowed_for_user(payload, user=_youth_user(self), settings=self.settings, db=self.db):
+            return True
+        if above_limit_locked(self.settings) and rating_rank(payload["content_rating"]) is not None:
+            return True
+        return False
 
     def _allowed_cards(self, cards: Sequence[TitleCard]) -> List[TitleCard]:
         """Youth-safe subset of ``cards`` — also used to build tool JSON items.
 
         Tool payloads must be filtered too, not just the rendered cards: an
         over-ceiling title left in the JSON is a title the model can name in prose.
+        Locked discovery keeps a stub the member can ask about.
         """
         if not self.is_youth:
             return list(cards)
         allowed: List[TitleCard] = []
         for card in cards:
             if self._card_allowed(card):
-                allowed.append(card)
+                allowed.append(_maybe_lock_card(self, card))
             else:
                 self._note_youth_blocked_title(getattr(card, "title", ""))
         return allowed
@@ -186,7 +202,7 @@ class ToolRegistry(
         if not self.is_youth:
             return [dict(item) for item in items if isinstance(item, Mapping)]
 
-        from projectionist.youth.rating_gate import content_rating_allowed, resolve_youth_max_rating
+        from projectionist.youth.rating_gate import resolve_youth_max_rating
 
         max_rating = resolve_youth_max_rating(self.settings)
         allowed_ids: set[int] = set()
@@ -195,14 +211,22 @@ class ToolRegistry(
                 if card.tmdb_id:
                     allowed_ids.add(int(card.tmdb_id))
 
+        from projectionist.youth.apply import title_allowed_for_user
+        from projectionist.youth.grants import above_limit_locked, locked_stub
+        from projectionist.youth.rating_gate import rating_rank
+
         kept: List[Dict[str, Any]] = []
+        locked = above_limit_locked(self.settings)
+        youth = _youth_user(self)
         for item in items:
             if not isinstance(item, Mapping):
                 continue
             rating = item.get("content_rating")
             if rating is not None and str(rating).strip() != "":
-                if content_rating_allowed(rating, max_rating=max_rating):
+                if title_allowed_for_user(item, user=youth, settings=self.settings, db=self.db):
                     kept.append(dict(item))
+                elif locked and rating_rank(rating) is not None:
+                    kept.append(locked_stub(item, ceiling=max_rating))
                 else:
                     self._note_youth_blocked_title(item.get("title"))
                 continue
@@ -216,7 +240,7 @@ class ToolRegistry(
 
     def _offer_card(self, card: TitleCard) -> None:
         if self._card_allowed(card):
-            self._cards.append(card)
+            self._cards.append(_maybe_lock_card(self, card))
         else:
             self._note_youth_blocked_title(getattr(card, "title", ""))
 
@@ -327,4 +351,56 @@ class ToolRegistry(
         except Exception:
             logger.exception("Tool %s failed", name)
             raise
+
+
+def _youth_user(registry: Any) -> Any:
+    class _YouthUser:
+        is_youth = True
+        id = getattr(registry, "user_id", "") or ""
+
+    return _YouthUser()
+
+
+def _maybe_lock_card(registry: Any, card: TitleCard) -> TitleCard:
+    if not getattr(registry, "is_youth", False):
+        return card
+    from projectionist.youth.apply import title_allowed_for_user
+    from projectionist.youth.grants import above_limit_locked
+    from projectionist.youth.rating_gate import resolve_youth_max_rating
+
+    payload = {
+        "content_rating": getattr(card, "content_rating", "") or "",
+        "rating_key": getattr(card, "rating_key", "") or "",
+        "title": getattr(card, "title", "") or "",
+        "year": getattr(card, "year", None),
+        "media_type": getattr(card, "media_type", "") or "movie",
+        "poster_url": getattr(card, "poster_url", "") or "",
+        "backdrop_url": getattr(card, "backdrop_url", "") or "",
+    }
+    if title_allowed_for_user(
+        payload, user=_youth_user(registry), settings=registry.settings, db=registry.db
+    ):
+        return card
+    if not above_limit_locked(registry.settings):
+        return card
+    ceiling = resolve_youth_max_rating(registry.settings)
+    return card.model_copy(
+        update={
+            "overview": "",
+            "genres": [],
+            "rating": None,
+            "runtime_minutes": None,
+            "view_count": 0,
+            "view_offset_ms": None,
+            "duration_ms": None,
+            "tmdb_id": None,
+            "tvdb_id": None,
+            "in_radarr": False,
+            "in_sonarr": False,
+            "locked": True,
+            "youth_ask": True,
+            "above_limit_label": f"above your limit ({ceiling})",
+            "recommendation_reason": "",
+        }
+    )
 

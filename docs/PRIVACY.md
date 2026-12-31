@@ -318,6 +318,8 @@ Account removal runs as one database transaction, so a failure part-way leaves t
 | Whether a push was missed on this account | No | Yes | Deleted | `user_push_state` |
 | A request you made that needed someone's OK | Yes | No | Deleted | `approvals` |
 | Requests you were asked to decide | No | No | Name removed | `approvals` |
+| A yes that lets you watch one title above your Youth limit | Yes | Yes | Deleted | `youth_grants` |
+| Youth title exceptions you granted or took back | No | No | Name removed | `youth_grants` |
 | Household message banners you closed | Yes | Yes | Deleted | `household_message_dismissals` |
 | Titles someone recommended to you, and ones you recommended | Yes | Yes | Deleted | `user_recommendations` |
 | Taste profile | Yes | Yes | Deleted | `user_taste_profile` |

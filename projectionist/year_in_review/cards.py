@@ -24,7 +24,6 @@ from projectionist.year_in_review.recap import format_catalog_hours, ranked_name
 from projectionist.youth.rating_gate import (
     content_rating_allowed,
     youth_ceiling_for,
-    youth_content_rating_sql,
 )
 
 MAX_TOP_POSTERS = 3
@@ -752,7 +751,14 @@ def _build_next_year_recommendations(
         where_clauses = ["media_type IN ('movie', 'show')"]
         params: List[Any] = []
         if ceiling is not None:
-            youth_sql, youth_params = youth_content_rating_sql(ceiling, column="content_rating")
+            from projectionist.youth.grants import youth_rating_sql
+
+            youth_sql, youth_params = youth_rating_sql(
+                db,
+                max_rating=ceiling,
+                member_id=str(user_id or ""),
+                column="content_rating",
+            )
             where_clauses.append(f"({youth_sql})")
             params.extend(youth_params)
 

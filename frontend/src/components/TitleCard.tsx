@@ -14,10 +14,7 @@ import { peekViewerAutoconfirmsAdds, peekViewerIsYouth } from "../lib/authGate.j
 import { setTitleCardDragData } from "../lib/easterEggs.js";
 import { formatMatchPercent } from "../lib/matchScore.js";
 import { displayRecommendationReason } from "../lib/recommendationReason.js";
-import {
-  titleAvailability,
-  titleAvailabilityClassName,
-} from "../lib/titleAvailability.js";
+import { titleAvailability, titleAvailabilityClassName } from "../lib/titleAvailability.js";
 import { titleWithYear } from "../lib/titleLine.js";
 import {
   canWatchOnPlex,
@@ -36,6 +33,7 @@ import TitleYearText from "./TitleYearText";
 import WatchProgressBadge from "./WatchProgressBadge";
 import Button from "./Button";
 import { wakeOnPoint } from "../lib/preparePlay";
+import YouthAskButton, { youthOwnerName } from "./YouthAskButton";
 
 let cachedPlexMachineId: any;
 let plexMachineIdPromise: any;
@@ -145,10 +143,8 @@ export default function TitleCard({
   });
   const canRequestSeerr =
     capability.canRequest && isRequestableInSeerr(item) && addStatus !== "success";
-  const canAddRadarr =
-    capability.canAdd && isAddableToRadarr(item) && addStatus !== "success";
-  const canAddSonarr =
-    capability.canAdd && isAddableToSonarr(item) && addStatus !== "success";
+  const canAddRadarr = capability.canAdd && isAddableToRadarr(item) && addStatus !== "success";
+  const canAddSonarr = capability.canAdd && isAddableToSonarr(item) && addStatus !== "success";
   const sonarrBlockedReason =
     capability.canAdd &&
     itemIsAcquirable(item) &&
@@ -160,7 +156,9 @@ export default function TitleCard({
   const showAskOwner =
     capability.showGuidedCopy && itemNeedsAddGuidance(item) && addStatus !== "success";
   const showWatchPlex = canWatchOnPlex(item);
-  const playTo = showWatchPlex ? libraryWatchTo(plexPlayRatingKey(item), (location as any), { rec: recId }) : null;
+  const playTo = showWatchPlex
+    ? libraryWatchTo(plexPlayRatingKey(item), location as any, { rec: recId })
+    : null;
   const backdropUrl = item.backdrop_url || item.art || "";
   const showRing =
     item.media_type === "show" &&
@@ -174,9 +172,7 @@ export default function TitleCard({
   const detailPath = titleDetailPath(item);
   const titleLabel = titleWithYear(item, { fallback: "Unknown title" });
   const trackedLabel =
-    item.media_type === "movie"
-      ? trackedCompletionCardLabel(normalizeWatchSummary(item))
-      : "";
+    item.media_type === "movie" ? trackedCompletionCardLabel(normalizeWatchSummary(item)) : "";
 
   useEffect(() => {
     const provided = String(item?.plex_watch_url || "").trim();
@@ -359,12 +355,37 @@ export default function TitleCard({
 
   const showCompactOverlay = Boolean(
     watchPlexAction ||
-      onRecommend ||
-      canRequestSeerr ||
-      canAddRadarr ||
-      canAddSonarr ||
-      showAskOwner,
+    onRecommend ||
+    canRequestSeerr ||
+    canAddRadarr ||
+    canAddSonarr ||
+    showAskOwner,
   );
+
+  if (item?.locked) {
+    return (
+      <article
+        className={`title-card ya-locked ${compact ? "compact" : ""}`}
+        data-testid="title-card-locked"
+      >
+        <PosterArt
+          posterUrl={item.poster_url}
+          title={item.title}
+          year={item.year}
+          itemId={item.id || item.rating_key || item.plex_rating_key}
+        />
+        <div className="title-card-body">
+          <div className="title-card-title">{titleLabel}</div>
+          <p className="ya-lock-line">
+            {[item.content_rating, item.above_limit_label || "above your limit"]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+          <YouthAskButton ratingKey={item.rating_key} ownerName={youthOwnerName()} />
+        </div>
+      </article>
+    );
+  }
 
   return (
     <article
@@ -423,7 +444,11 @@ export default function TitleCard({
           </span>
         ) : null}
         {userStars ? (
-          <span className="user-review-badge" data-testid="user-review-badge" title={`You rated ${userStars}/5`}>
+          <span
+            className="user-review-badge"
+            data-testid="user-review-badge"
+            title={`You rated ${userStars}/5`}
+          >
             {Number(userStars) % 1 === 0 ? "★".repeat(userStars) : `${userStars}★`}
           </span>
         ) : null}
@@ -464,13 +489,19 @@ export default function TitleCard({
           )}
         </h3>
         {item.rating ? <p className="rating">★ {item.rating.toFixed(1)}</p> : null}
-        {userStars ? <p className="user-review-stars" data-testid="user-review-stars">Your rating: {Number(userStars) % 1 === 0 ? "★".repeat(userStars) : `${userStars}★`}</p> : null}
+        {userStars ? (
+          <p className="user-review-stars" data-testid="user-review-stars">
+            Your rating: {Number(userStars) % 1 === 0 ? "★".repeat(userStars) : `${userStars}★`}
+          </p>
+        ) : null}
         {trackedLabel ? (
           <p className="title-card-tracked-count" data-testid="title-card-tracked-count">
             {trackedLabel}
           </p>
         ) : null}
-        {item.genres?.length ? <p className="genres">{item.genres.slice(0, 3).join(" · ")}</p> : null}
+        {item.genres?.length ? (
+          <p className="genres">{item.genres.slice(0, 3).join(" · ")}</p>
+        ) : null}
         {item.runtime_minutes ? (
           <p className={`runtime ${item.runtime_minutes < 100 ? "runtime-emphasis" : ""}`}>
             {item.runtime_minutes} min
