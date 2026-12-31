@@ -63,6 +63,7 @@ class ToolRegistry(
         self.is_youth = bool(is_youth)
         self.persona_id = persona_id
         self.session_id = session_id
+        self._watch_db: Any = None
         self._cards: List[TitleCard] = []
         # (kind, TMDB id) -> title for everything the tools returned this turn.
         self.known_titles: Dict[tuple[str, int], str] = {}
@@ -82,6 +83,26 @@ class ToolRegistry(
         self._persona_consults: List[Dict[str, Any]] = []
         # Structured outcomes for mutating curator actions (e.g. watchlist / list / play).
         self._action_results: List[Dict[str, Any]] = []
+
+    @property
+    def watch_db(self) -> Any:
+        """The database for anything that reads what was watched: this member's own view.
+
+        ``self.db`` holds the owner's Plex marks. Use it for the collection itself,
+        for writes and for shared caches."""
+        if self._watch_db is None:
+            from projectionist.library.member_library import member_library, reads_as_member
+
+            scoped = reads_as_member(self.settings, self.user_id)
+            self._watch_db = member_library(self.db, self.user_id) if scoped else self.db
+        return self._watch_db
+
+    def _put_own_marks(self, payload: Any) -> Any:
+        if self.watch_db is self.db:
+            return payload
+        from projectionist.library.member_library import put_own_marks
+
+        return put_own_marks(self.watch_db, payload, [*self._cards, *self._discussed_cards])
 
     def _deny_personal_mutation_if_gated(self) -> Optional[str]:
         """H5: under multi-user, block personal writes unless the household opts in.
@@ -386,7 +407,7 @@ class ToolRegistry(
                 parsed,
                 user_id=self.user_id,
             )
-            return json.dumps(adopted)
+            return json.dumps(self._put_own_marks(adopted))
         except Exception:
             logger.exception("Tool %s failed", name)
             raise

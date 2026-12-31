@@ -154,7 +154,7 @@ class TonightToolsMixin:
 
             youth_ceiling = resolve_youth_max_rating(self.settings)
         payload = build_tonight_watch(
-            self.db,
+            self.watch_db,
             media_type=args.get("media_type"),
             runtime_max=args.get("runtime_max"),
             limit=int(args.get("limit") or 8),
@@ -193,7 +193,7 @@ class TonightToolsMixin:
             params.append(int(max_runtime))
 
         where_sql = " AND ".join(where_clauses)
-        with self.db.connect() as conn:
+        with self.watch_db.connect() as conn:
             rows = conn.execute(
                 f"""
                 SELECT id, rating_key, media_type, title, year, genres, poster_url,
@@ -233,7 +233,7 @@ class TonightToolsMixin:
             youth_ceiling = resolve_youth_max_rating(self.settings)
 
         payload = suggest_tonight_double_feature(
-            self.db,
+            self.watch_db,
             theme=theme,
             youth_max_rating=youth_ceiling,
         )
@@ -280,7 +280,7 @@ class TonightToolsMixin:
         where_sql = " AND ".join(where_clauses)
         # Draw a small random pool rather than one row so the Youth gate can reject
         # an over-ceiling draw without turning the roulette into a dead end.
-        with self.db.connect() as conn:
+        with self.watch_db.connect() as conn:
             rows = conn.execute(
                 f"""
                 SELECT id, rating_key, media_type, title, year, genres, poster_url,
@@ -300,7 +300,7 @@ class TonightToolsMixin:
         )
         from projectionist.youth.rating_gate import resolve_youth_max_rating
 
-        watched_ids = tracker_watched_item_ids(self.db)
+        watched_ids = tracker_watched_item_ids(self.watch_db)
         youth_max = resolve_youth_max_rating(self.settings) if self.is_youth else None
         row = None
         for candidate in rows:
@@ -331,7 +331,7 @@ class TonightToolsMixin:
         item = dict(row)
         item["genres"] = json.dumps(genres_list)
         explanation = named_bridge_for_item(
-            self.db,
+            self.watch_db,
             dict(row),
             user_id=self.user_id,
             multi_user_enabled=bool(
