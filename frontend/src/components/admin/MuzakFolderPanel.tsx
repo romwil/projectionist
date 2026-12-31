@@ -27,6 +27,10 @@ export default function MuzakFolderPanel({
   const savedPath = currentPath || "";
 
   useEffect(() => {
+    setPathDraft(currentPath || "");
+  }, [currentPath]);
+
+  useEffect(() => {
     let cancelled = false;
     (async () => {
       setBusy(true);
