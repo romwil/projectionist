@@ -93,7 +93,7 @@ export default function WeeklyLetterPanel({ testIdPrefix = "newsletters" }: Week
       />
       <p className="settings-field-hint" data-testid={`${testIdPrefix}-letter-email-hint`}>
         {mailReady ? (
-          Boolean(state?.email) ? (
+          state?.email ? (
             "On: inbox and email. Off: inbox only."
           ) : (
             "Inbox only. Turn this on to also send the letter by email."
