@@ -11,7 +11,6 @@ import NewslettersPage from "../pages/NewslettersPage";
 import AccessRequestsPage from "../pages/AccessRequestsPage";
 import LogsPage from "../pages/LogsPage";
 import HolidaysPage from "../pages/HolidaysPage";
-import StagedAugmentationsPage from "../pages/StagedAugmentationsPage";
 import WatchingHowItPlaysPage from "../pages/admin/watching/WatchingHowItPlaysPage";
 import WatchingBeforeFilmPage from "../pages/admin/watching/WatchingBeforeFilmPage";
 import WatchingCopiesPage from "../pages/admin/watching/WatchingCopiesPage";
@@ -20,6 +19,7 @@ import SystemNetworkPage from "../pages/admin/SystemNetworkPage";
 import AdminMessagesPage from "../pages/admin/AdminMessagesPage";
 import AdminYearInReviewPage from "../pages/admin/AdminYearInReviewPage";
 import { playbackLegacyDestination } from "../lib/playbackLegacyRedirect";
+import { libraryLegacyDestination } from "../lib/libraryLegacyRedirect";
 import "../styles-admin.css";
 
 function AdminRedirect({ to }: { to: string }) {
@@ -35,6 +35,12 @@ function LegacyPlaybackRedirect() {
   const dest = playbackLegacyDestination(location.hash);
   const to = dest.includes("#") ? dest : `${dest}${location.search || ""}`;
   return <Navigate to={to} replace />;
+}
+
+function LegacyLibrariesRedirect() {
+  const location = useLocation();
+  const dest = libraryLegacyDestination(location.hash);
+  return <Navigate to={`${dest}${location.search || ""}`} replace />;
 }
 
 function LegacyStudioRedirect() {
@@ -62,12 +68,30 @@ export default function AdminRoutes() {
         <Route path="watching/copies" element={<WatchingCopiesPage />} />
         <Route path="watching/playability" element={<WatchingPlayabilityPage />} />
 
-        <Route path="library/plex" element={<ConfigPage section="libraries" />} />
-        <Route path="library/arrivals" element={<ConfigPage section="libraries" />} />
-        <Route path="library/fix-ups" element={<ConfigPage section="libraries" />} />
-        <Route path="library/requests" element={<ConfigPage section="seerr" />} />
-        <Route path="library/knowledge" element={<StagedAugmentationsPage />} />
-        <Route path="library/cleanup" element={<HealthPage />} />
+        <Route
+          path="library/plex"
+          element={<ConfigPage section="libraries" libraryPart="plex" />}
+        />
+        <Route
+          path="library/arrivals"
+          element={<ConfigPage section="libraries" libraryPart="arrivals" />}
+        />
+        <Route
+          path="library/fix-ups"
+          element={<ConfigPage section="libraries" libraryPart="fix-ups" />}
+        />
+        <Route
+          path="library/requests"
+          element={<ConfigPage section="libraries" libraryPart="requests" />}
+        />
+        <Route
+          path="library/knowledge"
+          element={<ConfigPage section="libraries" libraryPart="knowledge" />}
+        />
+        <Route
+          path="library/cleanup"
+          element={<ConfigPage section="libraries" libraryPart="cleanup" />}
+        />
 
         <Route path="live/channels" element={<ConfigPage section="live-channels" />} />
         <Route path="live/antenna" element={<ConfigPage section="live-channels" />} />
@@ -78,9 +102,15 @@ export default function AdminRoutes() {
         <Route path="live/channels/studio/:channelId" element={<LiveStudioPage />} />
         <Route path="live/channels/studio/:channelId/:tab" element={<LiveStudioPage />} />
 
-        <Route path="people/members" element={<ConfigPage section="household" householdPart="members" />} />
+        <Route
+          path="people/members"
+          element={<ConfigPage section="household" householdPart="members" />}
+        />
         <Route path="people/invites" element={<AccessRequestsPage />} />
-        <Route path="people/sign-in" element={<ConfigPage section="household" householdPart="sign-in" />} />
+        <Route
+          path="people/sign-in"
+          element={<ConfigPage section="household" householdPart="sign-in" />}
+        />
         <Route path="people/youth" element={<YouthReviewPage />} />
         <Route path="people/curators" element={<ConfigPage section="persona" />} />
         <Route path="people/messages" element={<AdminMessagesPage />} />
@@ -99,7 +129,7 @@ export default function AdminRoutes() {
 
         <Route path="overview" element={<AdminRedirect to="/admin/home" />} />
         <Route path="playback" element={<LegacyPlaybackRedirect />} />
-        <Route path="libraries" element={<AdminRedirect to="/admin/library/plex" />} />
+        <Route path="libraries" element={<LegacyLibrariesRedirect />} />
         <Route path="sync" element={<AdminRedirect to="/admin/library/plex" />} />
         <Route path="seerr" element={<AdminRedirect to="/admin/library/requests" />} />
         <Route path="taxonomy" element={<AdminRedirect to="/admin/library/knowledge" />} />
@@ -119,9 +149,9 @@ export default function AdminRoutes() {
         <Route path="newsletters" element={<AdminRedirect to="/admin/letters/letters" />} />
         <Route path="connections" element={<AdminRedirect to="/admin/system/connections" />} />
         <Route path="health" element={<AdminRedirect to="/admin/system/health" />} />
-        <Route path="dashboard" element={<AdminRedirect to="/admin/system/health?tab=sync" />} />
+        <Route path="dashboard" element={<AdminRedirect to="/admin/library/cleanup" />} />
         <Route path="usage" element={<AdminRedirect to="/admin/system/health?tab=usage" />} />
-        <Route path="issues" element={<AdminRedirect to="/admin/system/health?tab=issues" />} />
+        <Route path="issues" element={<AdminRedirect to="/admin/library/fix-ups" />} />
         <Route path="tasks" element={<AdminRedirect to="/admin/system/tasks" />} />
         <Route path="scheduled-tasks" element={<AdminRedirect to="/admin/system/tasks" />} />
         <Route path="logs" element={<AdminRedirect to="/admin/system/logs" />} />

@@ -200,7 +200,7 @@ def _setup_definitions(db: Any, settings: Any, secrets: Mapping[str, Any]) -> Li
             "id": "libraries",
             "label": "Map and sync your libraries",
             "detail": "Pick the movie and TV libraries, then run the first sync.",
-            "to": "/admin/libraries",
+            "to": "/admin/library/plex",
             "optional": False,
             "verified": libraries_mapped and synced,
         },
@@ -348,7 +348,7 @@ def build_monday_pass(db: Any, *, now: Optional[float] = None) -> Dict[str, Any]
             "label": "Open issues",
             "metric": None if issues is None else str(issues),
             "detail": "Media problems members reported. Done when none are open.",
-            "to": "/admin/health?tab=issues",
+            "to": "/admin/library/fix-ups",
             "auto_done": issues == 0,
         },
         {
@@ -356,7 +356,7 @@ def build_monday_pass(db: Any, *, now: Optional[float] = None) -> Dict[str, Any]
             "label": "Purge pressure",
             "metric": None if purge is None else str(purge),
             "detail": "Titles nobody is watching that hold disk. Done when the buffer is clear.",
-            "to": "/admin/health?tab=sync#storage-intelligence",
+            "to": "/admin/library/cleanup#storage-intelligence",
             "auto_done": purge == 0,
         },
         {

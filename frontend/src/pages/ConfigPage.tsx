@@ -55,6 +55,10 @@ import LibrariesSection from "./admin/LibrariesSection";
 import OverviewSection from "./admin/OverviewSection";
 import ConnectionsSection from "./admin/ConnectionsSection";
 import SeerrSection from "./admin/SeerrSection";
+import DashboardPage from "./DashboardPage";
+import MediaIssuesPanel from "./MediaIssuesPanel";
+import StagedAugmentationsPage from "./StagedAugmentationsPage";
+import AdminStatusStrip from "../components/admin/AdminStatusStrip";
 import { seerrSyncConfirmOptions } from "../lib/seerrHousehold.js";
 import {
   canToggleSecretVisibility,
@@ -98,7 +102,8 @@ const SECTION_TITLES: Record<string, string> = {
 
 const SECTION_LEADS: Record<string, string> = {
   overview: "What needs you, and how the household is doing.",
-  connections: "The services Projectionist talks to. Keys are stored encrypted and never shown again.",
+  connections:
+    "The services Projectionist talks to. Keys are stored encrypted and never shown again.",
   libraries: "Which Plex libraries Projectionist uses, and how to keep them tidy.",
   household: "Everyone in the household, their curator, and what they can see.",
   advanced: "Integrations & keys",
@@ -457,10 +462,53 @@ function firstIncompleteWizardStep(wizardData: JsParam) {
   return 2;
 }
 
+type LibraryPart = "all" | "plex" | "arrivals" | "fix-ups" | "requests" | "knowledge" | "cleanup";
+
+const LIBRARY_PART_COPY: Record<
+  Exclude<LibraryPart, "all">,
+  { title: string; lead: string; status: string }
+> = {
+  plex: {
+    title: "Plex libraries & sync",
+    lead: "Which Plex libraries Projectionist uses, and when it refreshes them.",
+    status: "Mapping, Sync library, and the automatic refresh live here.",
+  },
+  arrivals: {
+    title: "Arrivals",
+    lead: "How Projectionist hears about new episodes and films.",
+    status: "Sources and the poll interval live here. More than one source is fine.",
+  },
+  "fix-ups": {
+    title: "Fix-ups",
+    lead: "Identify, Investigate episodes, Rematch, and Repair, in one list.",
+    status: "Each tool opens below. Member reports of playback problems sit here too.",
+  },
+  requests: {
+    title: "Requests",
+    lead: "Sonarr and Radarr jobs, and Seerr requests from the household.",
+    status: "Register films already on disk, find missing episodes, and set Seerr.",
+  },
+  knowledge: {
+    title: "Collections & knowledge",
+    lead: "Collections, moods and tags, name review, and scrubber thumbnails.",
+    status: "The curator’s shelves and the names it uses to understand the collection.",
+  },
+  cleanup: {
+    title: "Clean-up",
+    lead: "Ratings and removals, titles nobody watches, and purge candidates.",
+    status: "A second check before a title leaves, and the titles that look stale.",
+  },
+};
+
 export default function ConfigPage({
   section: forcedSection,
   householdPart = "all",
-}: { section?: string; householdPart?: "all" | "members" | "sign-in" } = {}) {
+  libraryPart = "all",
+}: {
+  section?: string;
+  householdPart?: "all" | "members" | "sign-in";
+  libraryPart?: LibraryPart;
+} = {}) {
   const navigate = useNavigate();
   const { section: sectionParam } = useParams();
   const outletContext = useOutletContext<{ setWizardMode?: (value: boolean) => void }>() || {};
@@ -2147,23 +2195,23 @@ export default function ConfigPage({
 
         {showSection("persona") ? (
           <>
-          <PersonaSection
-            persona={persona}
-            setPersona={setPersona}
-            savingPersona={savingPersona}
-            setSavingPersona={setSavingPersona}
-            actionAlert={actionAlert}
-            setActionFeedback={setActionFeedback}
-            showCuratorName
-            onCuratorNameBlur={async (name) => {
-              await putSystemConfig({ curator_name: String(name) });
-              setVerification((prev: JsParam) => ({
-                ...prev,
-                identity: Boolean(String(name || "").trim()),
-              }));
-            }}
-          />
-          <CuratorChatTools />
+            <PersonaSection
+              persona={persona}
+              setPersona={setPersona}
+              savingPersona={savingPersona}
+              setSavingPersona={setSavingPersona}
+              actionAlert={actionAlert}
+              setActionFeedback={setActionFeedback}
+              showCuratorName
+              onCuratorNameBlur={async (name) => {
+                await putSystemConfig({ curator_name: String(name) });
+                setVerification((prev: JsParam) => ({
+                  ...prev,
+                  identity: Boolean(String(name || "").trim()),
+                }));
+              }}
+            />
+            <CuratorChatTools />
           </>
         ) : null}
 
@@ -2259,40 +2307,73 @@ export default function ConfigPage({
         ) : null}
 
         {showSection("libraries") ? (
-          <LibrariesSection
-            libraryStats={libraryStats}
-            setLibraryStats={setLibraryStats}
-            setLibraryHealth={setLibraryHealth}
-            actionAlert={actionAlert}
-            radarrGapStats={radarrGapStats}
-            registeringRadarr={registeringRadarr}
-            radarrRegister={radarrRegister}
-            handleRegisterRadarrExisting={handleRegisterRadarrExisting}
-            handleRadarrRegisterCancel={handleRadarrRegisterCancel}
-            sonarrIncludeSpecials={sonarrIncludeSpecials}
-            setSonarrIncludeSpecials={setSonarrIncludeSpecials}
-            sonarrMissing={sonarrMissing}
-            handleSonarrMissingScan={handleSonarrMissingScan}
-            handleSonarrMissingSearch={handleSonarrMissingSearch}
-            handleSonarrMissingCancel={handleSonarrMissingCancel}
-            certifications={certifications}
-            testing={testing}
-            runTest={runTest}
-            sections={sections}
-            settings={settings}
-            handleSectionChange={handleSectionChange}
-            movieSections={movieSections}
-            tvSections={tvSections}
-            handleSyncReviewsToggle={handleSyncReviewsToggle}
-            handleAskDeleteConfirmationToggle={handleAskDeleteConfirmationToggle}
-            handlePlexCollectionsToggle={handlePlexCollectionsToggle}
-            handleEphemeralCollectionGcToggle={handleEphemeralCollectionGcToggle}
-            handleEphemeralCollectionGcDryRunToggle={handleEphemeralCollectionGcDryRunToggle}
-            updateSettings={updateSettings}
-            persistSettings={persistSettings}
-            setActionFeedback={setActionFeedback}
-            CertifiedBadge={CertifiedBadge}
-          />
+          <>
+            {libraryPart !== "all" ? (
+              <AdminStatusStrip testId={`library-${libraryPart}-status`}>
+                {LIBRARY_PART_COPY[libraryPart].status}
+              </AdminStatusStrip>
+            ) : null}
+            <LibrariesSection
+              part={libraryPart}
+              onSaveSyncSchedule={handleSaveSettings}
+              libraryStats={libraryStats}
+              setLibraryStats={setLibraryStats}
+              setLibraryHealth={setLibraryHealth}
+              actionAlert={actionAlert}
+              radarrGapStats={radarrGapStats}
+              registeringRadarr={registeringRadarr}
+              radarrRegister={radarrRegister}
+              handleRegisterRadarrExisting={handleRegisterRadarrExisting}
+              handleRadarrRegisterCancel={handleRadarrRegisterCancel}
+              sonarrIncludeSpecials={sonarrIncludeSpecials}
+              setSonarrIncludeSpecials={setSonarrIncludeSpecials}
+              sonarrMissing={sonarrMissing}
+              handleSonarrMissingScan={handleSonarrMissingScan}
+              handleSonarrMissingSearch={handleSonarrMissingSearch}
+              handleSonarrMissingCancel={handleSonarrMissingCancel}
+              certifications={certifications}
+              testing={testing}
+              runTest={runTest}
+              sections={sections}
+              settings={settings}
+              handleSectionChange={handleSectionChange}
+              movieSections={movieSections}
+              tvSections={tvSections}
+              handleSyncReviewsToggle={handleSyncReviewsToggle}
+              handleAskDeleteConfirmationToggle={handleAskDeleteConfirmationToggle}
+              handlePlexCollectionsToggle={handlePlexCollectionsToggle}
+              handleEphemeralCollectionGcToggle={handleEphemeralCollectionGcToggle}
+              handleEphemeralCollectionGcDryRunToggle={handleEphemeralCollectionGcDryRunToggle}
+              updateSettings={updateSettings}
+              persistSettings={persistSettings}
+              setActionFeedback={setActionFeedback}
+              CertifiedBadge={CertifiedBadge}
+            />
+            {libraryPart === "requests" ? (
+              <SeerrSection
+                settings={settings}
+                persistSettings={persistSettings}
+                updateFeatureFlags={updateFeatureFlags}
+                updateSeerrSettings={updateSeerrSettings}
+                testing={testing}
+                testResults={testResults}
+                certifications={certifications}
+                runTest={runTest}
+                actionAlert={actionAlert}
+                setActionFeedback={setActionFeedback}
+                CertifiedBadge={CertifiedBadge}
+                renderSeerrSecretInput={renderSeerrSecretInput}
+              />
+            ) : null}
+            {libraryPart === "fix-ups" ? <MediaIssuesPanel /> : null}
+            {libraryPart === "knowledge" ? (
+              <>
+                <DashboardPage embedded slice="charts" />
+                <StagedAugmentationsPage embedded />
+              </>
+            ) : null}
+            {libraryPart === "cleanup" ? <DashboardPage embedded slice="cleanup" /> : null}
+          </>
         ) : null}
 
         {showSection("advanced") ? (
@@ -2347,9 +2428,15 @@ export default function ConfigPage({
         <div>
           {showWizard ? <p className="eyebrow">Configuration</p> : null}
           <h1>
-            {showWizard ? "First-run setup" : SECTION_TITLES[section || "overview"] || "Admin"}
+            {showWizard
+              ? "First-run setup"
+              : libraryPart !== "all"
+                ? LIBRARY_PART_COPY[libraryPart].title
+                : SECTION_TITLES[section || "overview"] || "Admin"}
           </h1>
-          {!showWizard && SECTION_LEADS[section || ""] ? (
+          {!showWizard && libraryPart !== "all" ? (
+            <p className="muted admin-section-lead">{LIBRARY_PART_COPY[libraryPart].lead}</p>
+          ) : !showWizard && SECTION_LEADS[section || ""] ? (
             <p className="muted admin-section-lead">{SECTION_LEADS[section || ""]}</p>
           ) : null}
         </div>

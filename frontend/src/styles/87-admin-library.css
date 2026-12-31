@@ -1,0 +1,14 @@
+/* Library Admin sub-pages: status first, then the few settings people change. */
+
+.library-admin-page .admin-status-strip {
+  margin-bottom: var(--space-3);
+}
+
+.library-fixups-list {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.library-cleanup-page .dash-page-embedded {
+  margin-top: var(--space-3);
+}

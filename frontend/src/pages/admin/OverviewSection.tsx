@@ -127,11 +127,7 @@ export default function OverviewSection({
 
   return (
     <div data-testid="admin-overview-page">
-      <section
-        className="olp-hc"
-        aria-label="Household summary"
-        data-testid="admin-overview-stats"
-      >
+      <section className="olp-hc" aria-label="Household summary" data-testid="admin-overview-stats">
         <Link to="/admin/health" className="olp-stat" data-testid="overview-stat-playing">
           <span className="olp-stat-label">Playing now</span>
           <span className="olp-stat-value">{playingTotal}</span>
@@ -144,7 +140,7 @@ export default function OverviewSection({
           <span className="olp-stat-sub">Weekly watch hours · Coming soon</span>
         </div>
 
-        <Link to="/admin/libraries" className="olp-stat" data-testid="overview-stat-library">
+        <Link to="/admin/library/plex" className="olp-stat" data-testid="overview-stat-library">
           <span className="olp-stat-label">Library</span>
           <span className="olp-stat-value">
             {totalTitles > 0 ? totalTitles.toLocaleString() : "—"}

@@ -85,7 +85,11 @@ type SummaryStripProps = {
 
 function SummaryStrip({ summary, loading }: SummaryStripProps) {
   if (loading) {
-    return <p className="status status-secondary" data-testid="knowledge-ops-summary-loading">Loading summary…</p>;
+    return (
+      <p className="status status-secondary" data-testid="knowledge-ops-summary-loading">
+        Loading summary…
+      </p>
+    );
   }
   if (!summary) return null;
   const funnel = summary.funnel || {};
@@ -125,11 +129,7 @@ function SummaryStrip({ summary, loading }: SummaryStripProps) {
           value={funnel.at_threshold ?? 0}
           max={funnel.observed ?? 1}
         />
-        <FunnelBar
-          label="waiting"
-          value={funnel.staged_pending ?? 0}
-          max={funnel.observed ?? 1}
-        />
+        <FunnelBar label="waiting" value={funnel.staged_pending ?? 0} max={funnel.observed ?? 1} />
         <FunnelBar
           label="saved"
           value={funnel.staged_approved ?? 0}
@@ -182,7 +182,13 @@ function Sparkline({ series }: SparklineProps) {
       data-testid="knowledge-ops-sparkline"
       aria-hidden="true"
     >
-      <path d={path} fill="none" stroke="var(--accent)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+      <path
+        d={path}
+        fill="none"
+        stroke="var(--accent)"
+        strokeWidth="2"
+        vectorEffect="non-scaling-stroke"
+      />
     </svg>
   );
 }
@@ -202,7 +208,12 @@ function ContextPanel({ item, onClose }: ContextPanelProps) {
     <aside className="knowledge-ops-context" data-testid="knowledge-ops-context">
       <div className="knowledge-ops-context-header">
         <h3>Candidate context</h3>
-        <button type="button" className="ghost" onClick={onClose} data-testid="knowledge-ops-context-close">
+        <button
+          type="button"
+          className="ghost"
+          onClick={onClose}
+          data-testid="knowledge-ops-context-close"
+        >
           Close
         </button>
       </div>
@@ -328,8 +339,7 @@ function StagedRow({
   selected,
 }: StagedRowProps) {
   const candidate = item.candidate || {};
-  const suggested =
-    candidate.suggested_concept_id || candidate.suggested_canonical_name || "";
+  const suggested = candidate.suggested_concept_id || candidate.suggested_canonical_name || "";
   const pending = item.status === "pending";
   const isFacet = item.target_entity_type === "facet";
   const actLabel = actLabelForStagedItem(item);
@@ -353,9 +363,7 @@ function StagedRow({
         </strong>
         <p>
           {knowledgeTaskDisplayName(item.task_name)}
-          {candidate.deficit_kind
-            ? ` · ${knowledgeGapDisplayName(candidate.deficit_kind)}`
-            : ""}
+          {candidate.deficit_kind ? ` · ${knowledgeGapDisplayName(candidate.deficit_kind)}` : ""}
           {" · confidence "}
           {(Number(item.confidence_score) || 0).toFixed(2)}
           {suggested ? ` · suggested ${suggested}` : ""}
@@ -380,9 +388,7 @@ function StagedRow({
                     type="text"
                     placeholder={candidate.suggested_concept_id || "science_fiction"}
                     value={overrideFor(item.id).concept_id}
-                    onChange={(event) =>
-                      patchOverride(item.id, { concept_id: event.target.value })
-                    }
+                    onChange={(event) => patchOverride(item.id, { concept_id: event.target.value })}
                     onClick={(event) => event.stopPropagation()}
                     data-testid={`taxonomy-concept-${item.id}`}
                   />
@@ -449,7 +455,7 @@ function StagedRow({
  * Admin → Library knowledge: activity, queued reviews, and saved name mappings.
  * Route and backend identifiers stay stable; only owner-facing copy is translated.
  */
-export default function StagedAugmentationsPage() {
+export default function StagedAugmentationsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const [tab, setTab] = useState("taxonomy");
   const [statusFilter, setStatusFilter] = useState("pending");
   const [summary, setSummary] = useState<any | null>(null);
@@ -492,7 +498,9 @@ export default function StagedAugmentationsPage() {
       setTopEvents(topData?.items || []);
     } catch (err: any) {
       setSummary(null);
-      setError((err as { message?: string }).message || "Could not load library knowledge summary.");
+      setError(
+        (err as { message?: string }).message || "Could not load library knowledge summary.",
+      );
     }
   }, []);
 
@@ -547,10 +555,7 @@ export default function StagedAugmentationsPage() {
       if (result?.acted?.action) {
         setFeedback("Knowledge refresh started.");
       } else if (result?.promoted?.alias) {
-        const alias =
-          result.promoted.alias ||
-          stagedItemDisplayTitle(item) ||
-          "name";
+        const alias = result.promoted.alias || stagedItemDisplayTitle(item) || "name";
         setFeedback(`Saved “${alias}” as a recognized name.`);
       } else {
         setFeedback("Saved mapping.");
@@ -585,14 +590,18 @@ export default function StagedAugmentationsPage() {
     setFeedback("");
     try {
       const nextTrickplay = await setKnowledgeOpsTrickplay(nextEnabled);
-      setSummary((prev: any) => (prev ? { ...prev, trickplay: nextTrickplay } : { trickplay: nextTrickplay }));
+      setSummary((prev: any) =>
+        prev ? { ...prev, trickplay: nextTrickplay } : { trickplay: nextTrickplay },
+      );
       setFeedback(
         nextEnabled
           ? "Scrubber thumbnail generation turned on."
           : "Scrubber thumbnail generation turned off.",
       );
     } catch (err: any) {
-      setError((err as { message?: string }).message || "Could not update scrubber thumbnail setting.");
+      setError(
+        (err as { message?: string }).message || "Could not update scrubber thumbnail setting.",
+      );
     } finally {
       setTrickplayBusy(false);
     }
@@ -608,20 +617,16 @@ export default function StagedAugmentationsPage() {
 
   return (
     <div className="settings-stack knowledge-ops-page" data-testid="admin-taxonomy">
-      <header className="klc-head">
-        <div>
-          <h1>Library knowledge</h1>
-          <p className="klc-sub">
-            The moods, tags and fixes the curator uses to understand the collection.
-          </p>
-        </div>
-        <div className="klc-head-actions">
-          <button type="button" className="ghost" disabled data-testid="knowledge-rebuild-btn">
-            Rebuild knowledge
-          </button>
-          <span className="klc-coming-soon">Coming soon</span>
-        </div>
-      </header>
+      {embedded ? null : (
+        <header className="klc-head">
+          <div>
+            <h1>Collections & knowledge</h1>
+            <p className="klc-sub">
+              The moods, tags and fixes the curator uses to understand the collection.
+            </p>
+          </div>
+        </header>
+      )}
 
       {feedback ? (
         <p className="status status-success" data-testid="taxonomy-feedback">
@@ -711,15 +716,6 @@ export default function StagedAugmentationsPage() {
                 />
               </div>
             </div>
-            <div className="klc-row">
-              <div className="klc-row-copy">
-                <p className="klc-row-title">Rebuild new titles nightly</p>
-                <p className="klc-row-desc">Only titles added since the last run.</p>
-              </div>
-              <div className="klc-row-actions">
-                <span className="klc-coming-soon">Coming soon</span>
-              </div>
-            </div>
           </section>
         </div>
 
@@ -748,7 +744,8 @@ export default function StagedAugmentationsPage() {
                       <td>
                         <strong>{stagedItemDisplayTitle(item) || "Suggestion"}</strong>
                         <div className="klc-muted">
-                          {actDescriptionForStagedItem(item) || knowledgeTaskDisplayName(item.task_type)}
+                          {actDescriptionForStagedItem(item) ||
+                            knowledgeTaskDisplayName(item.task_type)}
                         </div>
                       </td>
                       <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
@@ -783,11 +780,11 @@ export default function StagedAugmentationsPage() {
         <p>
           <strong>Name mappings are the human review queue.</strong> Unrecognized genre and tag
           names wait under Name mappings so you can save an overlay for this installation (built-in
-          definitions stay unchanged). A plot or title detail that is simply not fetched yet is
-          not an exception: the scheduled tasks retrieve it on their own, paced so large
-          libraries do not flood upstream sources. A title shows up under Couldn&apos;t fill in only
-          after automatic lookup was tried, retried, and failed; Try again now looks once more,
-          and Reject clears it.
+          definitions stay unchanged). A plot or title detail that is simply not fetched yet is not
+          an exception: the scheduled tasks retrieve it on their own, paced so large libraries do
+          not flood upstream sources. A title shows up under Couldn&apos;t fill in only after
+          automatic lookup was tried, retried, and failed; Try again now looks once more, and Reject
+          clears it.
         </p>
       </SectionHelp>
 
@@ -795,7 +792,11 @@ export default function StagedAugmentationsPage() {
 
       <div id="knowledge-review-workspace" />
 
-      <nav className="knowledge-ops-tabs" aria-label="Library knowledge sections" data-testid="knowledge-ops-tabs">
+      <nav
+        className="knowledge-ops-tabs"
+        aria-label="Library knowledge sections"
+        data-testid="knowledge-ops-tabs"
+      >
         {TABS.map((entry) => (
           <button
             key={entry.id}
@@ -825,10 +826,7 @@ export default function StagedAugmentationsPage() {
               <li>Built-in sets: {registry?.registry?.pack_count ?? "—"}</li>
               <li>Your saved mappings: {registry?.registry?.overlay_alias_count ?? 0}</li>
               <li>
-                Saved-name file:{" "}
-                {registry?.registry?.overlay_exists
-                  ? "ready"
-                  : "not created yet"}
+                Saved-name file: {registry?.registry?.overlay_exists ? "ready" : "not created yet"}
               </li>
             </ul>
           </SettingsPanel>
@@ -888,7 +886,11 @@ export default function StagedAugmentationsPage() {
           ) : null}
           <ul className="knowledge-coverage-grid" data-testid="knowledge-ops-coverage-grid">
             {coverageRows.map((row) => (
-              <li key={row.id} className="knowledge-coverage-metric" data-testid={`knowledge-ops-coverage-${row.id}`}>
+              <li
+                key={row.id}
+                className="knowledge-coverage-metric"
+                data-testid={`knowledge-ops-coverage-${row.id}`}
+              >
                 <span className="knowledge-coverage-metric-value">{row.pctLabel}</span>
                 <span className="knowledge-coverage-metric-label">{row.label}</span>
                 {row.detail ? (

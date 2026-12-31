@@ -332,7 +332,7 @@ Household door: **Explore → Continue Watching → Play**. Finish, shrink onto 
 
 **Mark as watched — a guided one-tap.** For any title that lives in your Plex library, the grip offers **Mark as watched**. Say you just finished *Heat* on the TV downstairs but forgot to press play in Plex — open the ⋮ menu on its poster and choose **Mark as watched**. Projectionist records the view and tells Plex, using the episode on the card when the poster is an episode, so the poster's watched overlay turns on, the title leaves Continue Watching, and it stops showing up as "unwatched" everywhere it appears. Changed your mind, or marked the wrong one? The same spot now reads **Mark as unwatched** and reverses it. The action only appears on real library titles (the same rule as **Play**) — discovery cards for things you don't own never show it — and, like everything else, it's tied to *your* signed-in Plex context.
 
-**Reporting a title problem — safely.** Anyone who can browse can submit a typed **Report issue** (wrong language, bad video/audio, wrong title, missing subtitles, duplicate, or other) with an optional note. The report captures the title identity and a snapshot of what you saw, then lands in the owner queue at **Admin → Health** (Issues tab). Members never invoke Radarr or Sonarr commands from a report — this separation protects your files and downloads from accidental changes. An owner decides whether to resolve it or run a supported, logged repair.
+**Reporting a title problem — safely.** Anyone who can browse can submit a typed **Report issue** (wrong language, bad video/audio, wrong title, missing subtitles, duplicate, or other) with an optional note. The report captures the title identity and a snapshot of what you saw, then lands in the owner queue at **Admin → Library → Fix-ups**. Members never invoke Radarr or Sonarr commands from a report — this separation protects your files and downloads from accidental changes. An owner decides whether to resolve it or run a supported, logged repair.
 
 ### Title detail — Plot knowledge
 
@@ -449,11 +449,11 @@ Bind the host TV and movie libraries **read-write** into the container (`/tv` an
 
 ### Investigate episodes (wrong file vs wrong show)
 
-**Admin → Libraries → Investigate episodes** checks what is *inside* the file. Scene names and Sonarr `SxxEyy` are a claim, not evidence.
+**Admin → Library → Fix-ups → Investigate episodes** checks what is *inside* the file. Scene names and Sonarr `SxxEyy` are a claim, not evidence.
 
 Type a show title to filter the list (keyboard arrows + Enter work), then optionally pick a season for a long series. Season defaults to **All seasons**; the season list only offers seasons that have files in Sonarr (Plex’s season count can be ahead of what’s on disk). With vision on (default when the chat LLM accepts images), fusion uses **five** stills (they leave the LAN to the chat LLM), runtime, and OpenSubtitles **hash** lookups (the hash leaves the LAN when a key is configured — not the video file). Prefer a season scope on long series so vision’s episode catalog is not truncated. **Apply** remaps same-show rows only (rename on disk, Sonarr ManualImport onto the proposed episode, Plex refresh). Undo covers the last apply batch.
 
-**Reading the review table:** **Certain** means two independent signals agree and starts selected; **Likely** from OpenSubtitles or confident vision also starts selected; **Uncertain** stays off. A **runtime-only Likely** (unique duration, no hash or vision episode vote) starts unchecked — expand **Open stills** and compare to TMDB before checking Apply. If vision confirms the show but not the episode, that row stays Uncertain until OpenSubtitles or a manual stills-vs-TMDB check. Add an OpenSubtitles key in Admin → Connections. If every row is Uncertain, confirm that key (or `PROJECTIONIST_OPENSUBTITLES_API_KEY` on the host, which wins when set), leave vision on, then verify stills rather than Apply blindly. Identify (ACRCloud) is optional show-level audio — configure it under **Admin → Libraries** or via host env; it does not pick season/episode.
+**Reading the review table:** **Certain** means two independent signals agree and starts selected; **Likely** from OpenSubtitles or confident vision also starts selected; **Uncertain** stays off. A **runtime-only Likely** (unique duration, no hash or vision episode vote) starts unchecked — expand **Open stills** and compare to TMDB before checking Apply. If vision confirms the show but not the episode, that row stays Uncertain until OpenSubtitles or a manual stills-vs-TMDB check. Add an OpenSubtitles key in Admin → Connections. If every row is Uncertain, confirm that key (or `PROJECTIONIST_OPENSUBTITLES_API_KEY` on the host, which wins when set), leave vision on, then verify stills rather than Apply blindly. Identify (ACRCloud) is optional show-level audio — configure it under **Admin → Library → Fix-ups** or via host env; it does not pick season/episode.
 
 **Worked example — right show, wrong episode:** the filename says *Expedition Unknown* S17E5, but playback is a different episode of the same series. Leave vision on, scope **Season 17** (not a higher empty season), then Apply only rows where file stills match the proposed TMDB stills. Runtime alone is a weak signal when most episodes are the same length — that is why runtime-only Likely does not auto-check. Identify (below) may confirm the series and still leave the row Uncertain — that is expected.
 
@@ -461,16 +461,16 @@ Type a show title to filter the list (keyboard arrows + Enter work), then option
 
 ### Identify (ACRCloud)
 
-**Admin → Libraries** has Identify settings and a **Test Identify** control next to Investigate. When Identify is on, a 12-second clip leaves the LAN so ACRCloud can listen. A miss does not rename files. **Test Identify** sends a silent clip (or a chosen file) and always reports that it did not rename anything — use it to check keys, not to fix a filename.
+**Admin → Library → Fix-ups** has Identify settings and a **Test Identify** control next to Investigate. When Identify is on, a 12-second clip leaves the LAN so ACRCloud can listen. A miss does not rename files. **Test Identify** sends a silent clip (or a chosen file) and always reports that it did not rename anything — use it to check keys, not to fix a filename.
 
 Identify is usually **show-level** (theme or score). It does **not** pick season or episode. Use it when the file might be the wrong series entirely; use Investigate vision and OpenSubtitles hash when the series is right but the episode slot is wrong.
 
 ### After sync
 
-1. Run **Sync library** from **Admin → Libraries** (`/admin/libraries`) — library sources and the refresh control live on the same page. Bookmarks to `/admin/sync` redirect there. (Or type `/sync` in chat when multi-user is off.)
+1. Run **Sync library** from **Admin → Library → Plex libraries & sync** (`/admin/library/plex`) — mapping and the refresh control live on the same page. Bookmarks to `/admin/libraries` and `/admin/sync` redirect there. (Or type `/sync` in chat when multi-user is off.)
 2. Leave the server **idle** so scheduled tasks can refresh title details, plot-similarity data, plot patterns, and similar-title links.
 3. Open **Admin → Scheduled Tasks** (`/admin/tasks`) — confirm knowledge tasks are enabled; adjust cadence after large imports.
-4. Open **Admin → Library knowledge** (`/admin/taxonomy`) — start with **name mappings**; a title appears under **Couldn't fill in** only after automatic lookup failed.
+4. Open **Admin → Library → Collections & knowledge** (`/admin/library/knowledge`) — start with **name mappings**; a title appears under **Couldn't fill in** only after automatic lookup failed.
 
 ### Needs attention
 
@@ -593,7 +593,7 @@ curl -s http://localhost:8788/api/library/stats | python3 -m json.tool
 
 ### Register on disk (Radarr)
 
-Movies already in Plex but missing from Radarr (by TMDB id) can be registered without starting a download search. **Register up to 25 in Radarr** on **Admin → Libraries** (`/admin/libraries`) queues those titles and shows each one as queued, in flight, registered, already in Radarr, path conflict, or failed. A path conflict means Radarr already owns that folder under a different TMDB id — that is an identification mismatch, not “not in Plex.” Submitting the batch is not “done” — watch the card until remaining titles finish. **Cancel remaining** skips titles that have not started; a title already talking to Radarr is left to finish. Titles without a TMDB id need a Plex rematch first.
+Movies already in Plex but missing from Radarr (by TMDB id) can be registered without starting a download search. **Register up to 25 in Radarr** on **Admin → Library → Requests** (`/admin/library/requests`) queues those titles and shows each one as queued, in flight, registered, already in Radarr, path conflict, or failed. A path conflict means Radarr already owns that folder under a different TMDB id — that is an identification mismatch, not “not in Plex.” Submitting the batch is not “done” — watch the card until remaining titles finish. **Cancel remaining** skips titles that have not started; a title already talking to Radarr is left to finish. Titles without a TMDB id need a Plex rematch first.
 
 **Rematch studio** on the same page compares Plex GUID, Radarr TMDB, and the folder (Presence / Savages). Same title vs path conflict stays honest — FileBot, Plex Match, and Gracenote are not investigators. Failed register or Sonarr search rows offer **Rematch**, **Skip**, **Retry**, or **Investigate** with human copy, not a JSON dump.
 
@@ -623,7 +623,7 @@ The same live card (phase, queued / running / completed / failed, current item, 
 
 ### Find all missing (Sonarr)
 
-Sonarr’s **Wanted** list is not the source of truth here. **Find all missing** on **Admin → Libraries** (`/admin/libraries`) re-derives gaps from every monitored series’ episode records: aired, monitored, no file. Specials (S00) stay off unless you turn **Include specials** on. The card compares “Library scan found M; Sonarr Wanted lists N”, then you **pick which shows to search**: tick the checkbox on each show row (or **Select all** / **Deselect all**) and press **Search selected (N)**. Nothing is ticked after a scan, and the button stays disabled at zero, so a stray click cannot queue the whole backlog. Only the ticked shows’ episodes are submitted as Sonarr `EpisodeSearch` commands in batches of about 50 — it does not fire `MissingEpisodeSearch` (that uses Wanted). **Search all missing…** is the deliberate whole-scan path and asks for confirmation first.
+Sonarr’s **Wanted** list is not the source of truth here. **Find all missing** on **Admin → Library → Requests** (`/admin/library/requests`) re-derives gaps from every monitored series’ episode records: aired, monitored, no file. Specials (S00) stay off unless you turn **Include specials** on. The card compares “Library scan found M; Sonarr Wanted lists N”, then you **pick which shows to search**: tick the checkbox on each show row (or **Select all** / **Deselect all**) and press **Search selected (N)**. Nothing is ticked after a scan, and the button stays disabled at zero, so a stray click cannot queue the whole backlog. Only the ticked shows’ episodes are submitted as Sonarr `EpisodeSearch` commands in batches of about 50 — it does not fire `MissingEpisodeSearch` (that uses Wanted). **Search all missing…** is the deliberate whole-scan path and asks for confirmation first.
 
 Submitting to Sonarr is only the first step. Sonarr then runs those commands from its own command queue, often a few at a time — many EpisodeSearch commands can rate-limit Sonarr, which is why the card watches that queue instead of firing Wanted’s MissingEpisodeSearch. Counts are queued, running, completed, and failed (command-level — not SABnzbd / download-client aborts). **Cancel remaining** stops Projectionist from sending more batches and deletes queued (not yet started) EpisodeSearch commands. A command that is already running is left to finish.
 
@@ -688,7 +688,7 @@ curl -s "http://localhost:32400/:/scrobble?identifier=com.plexapp.plugins.librar
 
 **Where to read coverage in the app**
 
-- **Admin → Health** — full **Knowledge coverage** panel (% with overview, motifs, keywords, neighbors, loglines; themes/synopsis when present). Hash-fallback embeddings are labeled when that is the actual model.
+- **Admin → Library → Collections & knowledge** — full **Knowledge coverage** panel (% with overview, motifs, keywords, neighbors, loglines; themes/synopsis when present). Hash-fallback embeddings are labeled when that is the actual model.
 - **Admin → Scheduled Tasks** and **Explore** — compact honesty strip so sparsity stays visible while you tune cadence. The same hash-fallback line appears on the strip.
 
 Read the same numbers over HTTP when you're scripting a health check:
@@ -711,13 +711,13 @@ Admin shows last-run outcome, durable run history, measured items/hour, owner-se
 
 ### Issue queue and repair policy
 
-Open **Admin → Health** (Issues tab) to triage reports by status. Read the member's note and title identity first, then either resolve/reject the report or run a repair **only when the target is clear**. An owner may opt in to automatic repair for explicitly trusted issue codes, but the default is off.
+Open **Admin → Library → Fix-ups** to triage reports by status. Read the member's note and title identity first, then either resolve/reject the report or run a repair **only when the target is clear**. An owner may opt in to automatic repair for explicitly trusted issue codes, but the default is off.
 
 The safety model is deliberately conservative: auto-repair is an owner policy over narrow, logged playbooks — not a rule that every report should redownload or remove something. Supported high-confidence cases may identify a title already managed by the corresponding *arr service, mark a known bad file where the connector supports it, and request a search. Projectionist does **not** guess a title, delete arbitrary files, correct a bad metadata match blindly, or guarantee subtitles merely because a search was requested. If identity is incomplete, the title isn't managed, or the connector can't act safely, the issue records a clear skip/failure reason. Review the repair log after each run.
 
 ### Library-health hero & issue badge
 
-The **Admin → Health** (**Library intelligence**) opens with a **Weekly check-up** hero: about 20 minutes, in order — **Named kinship on opened titles** → **open issues** → **purge pressure** → **Scheduled Tasks catch-up**. Similar cache % is not useful relatedness. Below coverage, **Films with no related titles** opens to the titles someone opened to a blank More Like This. Tiles also include title count, unwatched share, and **rating coverage** (watched titles you’ve rated — with an honest note when ratings aren’t linked to watched titles yet). Each tile links into the page that fixes it. Weekly digest stat cards are drillable the same way. The Admin rail carries the open-issue count as a badge next to **Health**.
+**Admin → System → Health** opens with a **Weekly check-up**: about 20 minutes, in order — **Named kinship on opened titles** → **open issues** → **purge pressure** → **Scheduled Tasks catch-up**. Similar cache % is not useful relatedness. Coverage charts live on **Admin → Library → Collections & knowledge**, and **Films with no related titles** opens to the titles someone opened to a blank More Like This. Tiles also include title count, unwatched share, and **watched titles rated**. Each tile links into the page that fixes it. Weekly digest stat cards are drillable the same way. The Admin rail carries the open-issue count as a badge next to **Health**.
 
 The hero reuses the same aggregations the rest of Health already loads — nothing new is fetched per tile. The open-issue count comes from the existing queue:
 
@@ -734,7 +734,7 @@ Owner delete from a title detail page, browse multi-select, or the toolbar on Li
 - **Index only** (default) — drops the Projectionist library index row. Plex files stay; the title can reappear on the next library sync.
 - **Full remove** — asks Radarr or Sonarr to delete the managed title **with files** and **add an import exclusion** (so list syncs do not re-add it). When the title is not in either app, files this container can already see are unlinked, or Plex deletes the on-disk media, then the Plex library entry and Projectionist index go. After those files were unlinked, a Plex 404 still drops the index — the media is gone, so the row must not stay. A no-op (not in *arr, not deleted via Plex, and nothing unlinked) leaves the index row — it is not marked Removed with 0 B.
 
-**Don’t ask again** on that dialog turns the typed word off for later removals (`ask_delete_confirmation`, owner-only). **Admin → Libraries** shows **Ask me to type DELETE before removing titles**. It starts checked. Unchecked, the dialog still offers Index only or Full remove, still shows the warning and the titles, and still does not remove anything until you confirm there. The grid Delete button opens that dialog either way. Check the Admin box again to require the typed word.
+**Don’t ask again** on that dialog turns the typed word off for later removals (`ask_delete_confirmation`, owner-only). **Admin → Library → Clean-up** shows **Ask me to type DELETE before removing titles**. It starts checked. Unchecked, the dialog still offers Index only or Full remove, still shows the warning and the titles, and still does not remove anything until you confirm there. The grid Delete button opens that dialog either way. Check the Admin box again to require the typed word.
 
 On a **TV show** title detail page, owners also see **Seasons & episodes** (counts and per-episode rows from the library index). From that list you can fully remove one **season** or one **episode** (typed `DELETE`) — Sonarr deletes the matching episode files when it has them; otherwise Plex deletes those episodes from disk. Plex metadata is cleaned up, and Projectionist drops only the episode rows that actually left. Season/episode remove does not add an import exclusion for the whole show.
 
@@ -768,7 +768,7 @@ curl -s -X POST http://localhost:8788/api/library/tv/remove \
 
 ### Purge candidates & index undo
 
-The **Purge candidates & index undo** panel sits **directly under** the Storage Intelligence grid on **Admin → Health**. It does two separate jobs: **Refresh purge candidates** rebuilds the suggestions (stale, unwatched, or low-signal titles) without deleting anything, and **Undo** restores Projectionist index rows from earlier **index-only** deletes.
+The **Purge candidates & index undo** panel sits **directly under** the purge grid on **Admin → Library → Clean-up**. It does two separate jobs: **Refresh purge candidates** rebuilds the suggestions (stale, unwatched, or low-signal titles) without deleting anything, and **Undo** restores Projectionist index rows from earlier **index-only** deletes.
 
 **Storage Intelligence** lists **movies and TV shows** in one grid (Type column) with **All / Movies / TV** filter tabs. Show sizes come from episode rollups in the library index (sum of episode file sizes), refreshed for the visible page when *arr is configured. The panel pages **20** rows at a time over a buffered list of up to **100** candidates; after you purge or keep titles, Projectionist tops the buffer back up in the background when it dips below **80**. **Keep** dismisses a title from future suggestions without deleting anything. Opening a title from the grid and fully removing it shows the same file/folder/freed summary as bulk purge.
 
@@ -789,7 +789,7 @@ curl -s http://localhost:8788/api/admin/grooming/actions | python3 -m json.tool
 curl -s -X POST http://localhost:8788/api/admin/grooming/actions/ACTION_ID/undo
 ```
 
-Use the **Purge candidates & index undo** panel on **Admin → Health** for the same thing without a terminal.
+Use the **Purge candidates & index undo** panel on **Admin → Library → Clean-up** for the same thing without a terminal.
 
 **How it works / honest limits.** Undo restores Projectionist **index rows** from index-only purge deletes (title details, plot knowledge, and similarity links); regenerable derived data such as plot-similarity data is rebuilt by the normal scheduled tasks, so it is not snapshotted. Undo does **not** restore disk files or reverse a full purge — full remove already deleted media through Radarr/Sonarr or Plex. Once an action is undone it is marked `undone_at` and can't be undone twice.
 
@@ -824,7 +824,7 @@ curl -s http://localhost:8788/api/collections | python3 -m json.tool
 
 ### Weekly digest — "This week in your library"
 
-Projectionist assembles an in-app **weekly digest** — new additions, library counts, knowledge coverage, open issues, and purge-candidate pressure — as a snapshot you can read on **Admin → Health**. A scheduled `weekly_digest` task refreshes it once per weekly bucket; you can also **Generate now**.
+Projectionist assembles an in-app **weekly digest** — new additions, library counts, knowledge coverage, open issues, and purge-candidate pressure — as a snapshot you can read on **Admin → System → Health**. A scheduled `weekly_digest` task refreshes it once per weekly bucket; you can also **Generate now**.
 
 Members who opt in under **Settings → Notifications** also get a personalized **weekly newsletter** (inbox + email when mail is configured). Owners can push that newsletter early from **Admin → Newsletters → Weekly newsletter** (the owner’s own **weekly household letter** is controlled on the same page) (just me / selected members / everyone opted in), or send a self-only copy from **Settings → Notifications**. A separate **monthly collection-curation** update goes to owners on the same transport. Gap / watchlist **arrival** notifications fire when matching titles land in the library. Opt-in **enthusiast nudges** ride a weekly `enthusiast_nudge` task (same transport; requires `nudge_opt_in`). **Year in Review** rides late-December tease / early-January drop tasks (`year_in_review_tease`, `year_in_review_drop`) and tells each member once per note. Adults get it in the Inbox by default; email, and any delivery to Youth members, is opt-in; generate and drop backfill that member’s Plex play history for the calendar year (optional Tautulli when configured — never required). Members turn email on under **Settings → Notifications**, and owners can generate a self-only test reel from **Admin → Newsletters → Year in Review** (or the same generate control under Settings → Notifications). The **member weekly For-you rail** rides the same weekly cadence (`member_weekly_rail`); owners can force a rebuild:
 

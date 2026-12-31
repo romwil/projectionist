@@ -1,4 +1,4 @@
-import type {JsonObject, JsParam} from "../api/types";
+import type { JsonObject, JsParam } from "../api/types";
 /**
  * Admin overview “household health” hero chips — library + Live readiness.
  * Pure helpers for unit tests; ConfigPage renders the tiles.
@@ -19,7 +19,11 @@ function num(value: unknown) {
  * Live readiness chip state for the household health hero.
  * @param {{ liveEnabled?: boolean, liveReady?: boolean, stationCount?: number }} args
  */
-export function liveReadinessChip({ liveEnabled = false, liveReady = false, stationCount = 0 }: JsParam = {}) {
+export function liveReadinessChip({
+  liveEnabled = false,
+  liveReady = false,
+  stationCount = 0,
+}: JsParam = {}) {
   if (liveReady) {
     const stations = num(stationCount);
     return {
@@ -62,8 +66,7 @@ export function liveReadinessChip({ liveEnabled = false, liveReady = false, stat
  * @param {number} [args.stationCount]
  * @returns {Array<{id:string,label:string,value:string,detail:string,to:string,tone:string}>}
  */
-export function buildHouseholdHealthChips(
-  {
+export function buildHouseholdHealthChips({
   libraryHealth,
   libraryStats,
   plexConnected = false,
@@ -71,8 +74,7 @@ export function buildHouseholdHealthChips(
   liveEnabled = false,
   liveReady = false,
   stationCount = 0,
-}: JsParam = {},
-) {
+}: JsParam = {}) {
   const h = libraryHealth || {};
   const stats = libraryStats || {};
   const total = num(h.total) || num(stats.movies) + num(stats.shows);
@@ -100,7 +102,7 @@ export function buildHouseholdHealthChips(
       detail: stats.last_sync
         ? `${num(stats.movies)} movies · ${num(stats.shows)} shows`
         : "Sync your library once Plex is connected",
-      to: "/admin/libraries",
+      to: "/admin/library/plex",
       tone: total ? "neutral" : "warn",
     },
     {
@@ -108,7 +110,7 @@ export function buildHouseholdHealthChips(
       label: "Unwatched",
       value: unwatched == null ? "—" : `${unwatched}%`,
       detail: `${num(h.stale_adds).toLocaleString()} never played`,
-      to: "/admin/health?tab=sync",
+      to: "/admin/library/cleanup",
       tone: unwatched != null && unwatched >= 70 ? "warn" : "neutral",
     },
     {
@@ -116,7 +118,7 @@ export function buildHouseholdHealthChips(
       label: "Rated",
       value: rating == null ? "—" : `${rating}%`,
       detail: "Of watched titles",
-      to: "/admin/health?tab=sync",
+      to: "/admin/library/knowledge",
       tone: "neutral",
     },
     liveReadinessChip({ liveEnabled, liveReady, stationCount }),

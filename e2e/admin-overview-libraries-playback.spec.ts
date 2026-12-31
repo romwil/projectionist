@@ -53,20 +53,17 @@ test.describe("Admin Overview, Libraries & Playback board layouts", () => {
     await expect(page.getByTestId("admin-backup-snapshot-button")).toBeEnabled();
   });
 
-  test("Libraries renders Plex table, 2x2 action cards, and working tab jumps", async ({ page }) => {
+  test("Libraries Plex page renders the mapping table and sync control", async ({ page }) => {
     await page.goto("/admin/libraries");
-    await expect(page.getByTestId("libraries-hub")).toBeVisible();
+    await expect(page).toHaveURL(/\/admin\/library\/plex/);
     await expect(page.getByTestId("libraries-header-sync-button")).toBeVisible();
     await expect(page.getByTestId("libraries-plex-table-card")).toBeVisible();
-    await expect(page.getByTestId("libraries-board-cards")).toBeVisible();
-    await expect(page.getByTestId("arrivals-card")).toBeVisible();
+    await expect(page.getByTestId("plex-library-mapping")).toBeVisible();
+    await expect(page.getByTestId("library-sync-card")).toBeVisible();
 
-    await page.getByTestId("libraries-card-identify").click();
-    await expect(page.getByTestId("libraries-panel-rematch")).toHaveClass(/is-active-panel/);
-
-    await page.getByTestId("libraries-hub-tab-sync").click();
-    await page.getByTestId("libraries-card-investigate").click();
-    await expect(page.getByTestId("libraries-panel-repair")).toHaveClass(/is-active-panel/);
+    await page.goto("/admin/library/fix-ups");
+    await expect(page.getByTestId("libraries-panel-rematch")).toBeVisible();
+    await expect(page.getByTestId("libraries-panel-repair")).toBeVisible();
   });
 
   test("Playback switches Off / Just me / Everyone via segmented control", async ({ page }) => {

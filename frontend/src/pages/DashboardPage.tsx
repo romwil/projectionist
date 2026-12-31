@@ -20,11 +20,8 @@ import BulkLibraryDeleteDialog from "../components/BulkLibraryDeleteDialog";
 import { useRemovalProgressSession } from "../hooks/useRemovalProgressSession.js";
 import KnowledgeCoverageCard from "../components/KnowledgeCoverageCard";
 import KinshipMissList from "../components/KinshipMissList";
-import OwnerHealthHero from "../components/OwnerHealthHero";
-import OwnerNowPlayingBreakdown from "../components/OwnerNowPlayingBreakdown";
 import RemovalSummaryDialog from "../components/RemovalSummaryDialog";
 import SectionHelp from "../components/SectionHelp";
-import WeeklyDigestPanel from "../components/WeeklyDigestPanel";
 import GroomingUndoPanel from "../components/GroomingUndoPanel";
 import TitleDetailDrawer from "../components/TitleDetailDrawer";
 import {
@@ -57,7 +54,9 @@ function useDashData(fetcher: any) {
       .catch((e: any) => setError(e.message || "Failed"))
       .finally(() => setLoading(false));
   }, [fetcher]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+  }, [load]);
   return { data, loading, error, reload: load };
 }
 
@@ -187,9 +186,7 @@ function PurgeTable({
   }, [candidates, mediaTypeFilter]);
 
   useEffect(() => {
-    const keys = displayed
-      .map((c) => String(c?.rating_key || "").trim())
-      .filter(Boolean);
+    const keys = displayed.map((c) => String(c?.rating_key || "").trim()).filter(Boolean);
     if (!keys.length) return undefined;
     let cancelled = false;
     (async () => {
@@ -257,7 +254,9 @@ function PurgeTable({
       return;
     }
     const targets = keys.map((rating_key) => {
-      const item = (candidates as any || []).find((row: any) => String(row?.rating_key || "") === String(rating_key));
+      const item = ((candidates as any) || []).find(
+        (row: any) => String(row?.rating_key || "") === String(rating_key),
+      );
       return {
         rating_key,
         title: String(item?.title || "Untitled").trim() || "Untitled",
@@ -337,7 +336,9 @@ function PurgeTable({
             ? "Cache empty — run Refresh now to compute candidates."
             : generatedLabel
               ? `Cached ${generatedLabel} · ${filtered.length}/${bufferTarget || 100} shown${
-                  mediaTypeFilter ? ` (${mediaTypeFilter === "show" ? "TV" : "movies"})` : " buffered"
+                  mediaTypeFilter
+                    ? ` (${mediaTypeFilter === "show" ? "TV" : "movies"})`
+                    : " buffered"
                 }`
               : filtered.length
                 ? `Showing ${filtered.length} candidates${
@@ -415,8 +416,8 @@ function PurgeTable({
       {confirmAction === "dismiss" && (
         <div className="dash-purge-confirm" role="alertdialog" aria-label="Confirm keep">
           <p>
-            Keep {selected.size} title{selected.size > 1 ? "s" : ""} out of purge suggestions?
-            They won&apos;t appear again.
+            Keep {selected.size} title{selected.size > 1 ? "s" : ""} out of purge suggestions? They
+            won&apos;t appear again.
           </p>
           <div className="dash-purge-confirm-actions">
             <button
@@ -480,7 +481,9 @@ function PurgeTable({
                   <th onClick={() => handleSort("title")}>Title{arrow("title")}</th>
                   <th onClick={() => handleSort("media_type")}>Type{arrow("media_type")}</th>
                   <th onClick={() => handleSort("file_size")}>Size{arrow("file_size")}</th>
-                  <th onClick={() => handleSort("last_watched")}>Last Watched{arrow("last_watched")}</th>
+                  <th onClick={() => handleSort("last_watched")}>
+                    Last Watched{arrow("last_watched")}
+                  </th>
                   <th onClick={() => handleSort("taste_match")}>Taste %{arrow("taste_match")}</th>
                   <th onClick={() => handleSort("purge_score")}>Score{arrow("purge_score")}</th>
                   <th>Reason</th>
@@ -488,7 +491,10 @@ function PurgeTable({
               </thead>
               <tbody>
                 {displayed.map((c, i) => (
-                  <tr key={c.rating_key || c.title + i} className={selected.has(c.rating_key) ? "dash-table-row--selected" : ""}>
+                  <tr
+                    key={c.rating_key || c.title + i}
+                    className={selected.has(c.rating_key) ? "dash-table-row--selected" : ""}
+                  >
                     <td className="dash-table-check">
                       <input
                         type="checkbox"
@@ -580,9 +586,12 @@ const fetchLanguageAgg = () => getLibraryAggregate("language");
 
 type DashboardPageProps = {
   embedded?: boolean;
+  slice?: "all" | "charts" | "cleanup";
 };
 
-export default function DashboardPage({ embedded = false }: DashboardPageProps) {
+export default function DashboardPage({ embedded = false, slice = "all" }: DashboardPageProps) {
+  const showCharts = slice !== "cleanup";
+  const showCleanup = slice !== "charts";
   const overview = useDashData(fetchOverview);
   const health = useDashData(fetchHealth);
   const stats = useDashData(fetchStats);
@@ -634,23 +643,24 @@ export default function DashboardPage({ embedded = false }: DashboardPageProps) 
 
   const purgeCandidates = Array.isArray(purge.data)
     ? purge.data
-    : purge.data?.candidates ?? purge.data?.items ?? [];
+    : (purge.data?.candidates ?? purge.data?.items ?? []);
   const purgeStale = Boolean(purge.data && !Array.isArray(purge.data) && purge.data.stale);
-  const purgeGeneratedAt = Array.isArray(purge.data) ? null : purge.data?.generated_at ?? null;
+  const purgeGeneratedAt = Array.isArray(purge.data) ? null : (purge.data?.generated_at ?? null);
   const purgePageSize = Array.isArray(purge.data) ? 20 : Number(purge.data?.page_size) || 20;
   const purgeBufferTarget = Array.isArray(purge.data)
     ? 100
     : Number(purge.data?.buffer_target) || 100;
-  const purgeRefilling = Boolean(
-    !Array.isArray(purge.data) && purge.data?.refilling,
-  );
+  const purgeRefilling = Boolean(!Array.isArray(purge.data) && purge.data?.refilling);
 
   const recentReviews = Array.isArray(reviews.data)
     ? reviews.data
-    : reviews.data?.reviews ?? reviews.data?.items ?? [];
+    : (reviews.data?.reviews ?? reviews.data?.items ?? []);
 
   return (
-    <div className={`dash-page${embedded ? " dash-page-embedded" : ""}`} data-testid="dashboard-page">
+    <div
+      className={`dash-page${embedded ? " dash-page-embedded" : ""}`}
+      data-testid="dashboard-page"
+    >
       {embedded ? null : (
         <header className="dash-header">
           <div>
@@ -669,190 +679,182 @@ export default function DashboardPage({ embedded = false }: DashboardPageProps) 
         </div>
       ) : null}
 
-      <OwnerHealthHero health={hlth} />
+      {showCharts ? (
+        <>
+          {/* ─── Panel 1: Library Composition ─── */}
+          <div className="dash-grid">
+            <Panel title="Decade Distribution" loading={decadeAgg.loading} error={decadeAgg.error}>
+              <BarChart data={decadeData} />
+            </Panel>
 
-      <OwnerNowPlayingBreakdown />
+            <Panel title="Top Genres" loading={genreAgg.loading} error={genreAgg.error}>
+              <BarChart data={genreData} />
+            </Panel>
 
-      <WeeklyDigestPanel />
+            <Panel
+              title="Movies vs Shows"
+              loading={stats.loading && overview.loading}
+              error={stats.error && overview.error}
+            >
+              {movieCount || showCount ? (
+                <DonutChart
+                  segments={[
+                    { label: "Movies", value: movieCount },
+                    { label: "Shows", value: showCount },
+                  ]}
+                />
+              ) : (
+                <p className="dash-empty">No library data.</p>
+              )}
+            </Panel>
 
-      {/* ─── Panel 1: Library Composition ─── */}
-      <div className="dash-grid">
-        <Panel
-          title="Decade Distribution"
-          loading={decadeAgg.loading}
-          error={decadeAgg.error}
-        >
-          <BarChart data={decadeData} />
-        </Panel>
+            <Panel title="Countries" loading={countryAgg.loading} error={countryAgg.error}>
+              <BarChart data={countryData} barHeight={20} />
+            </Panel>
 
-        <Panel
-          title="Top Genres"
-          loading={genreAgg.loading}
-          error={genreAgg.error}
-        >
-          <BarChart data={genreData} />
-        </Panel>
+            <Panel title="Languages" loading={languageAgg.loading} error={languageAgg.error}>
+              <BarChart data={languageData} barHeight={20} />
+            </Panel>
 
-        <Panel
-          title="Movies vs Shows"
-          loading={stats.loading && overview.loading}
-          error={stats.error && overview.error}
-        >
-          {movieCount || showCount ? (
-            <DonutChart
-              segments={[
-                { label: "Movies", value: movieCount },
-                { label: "Shows", value: showCount },
-              ]}
+            <Panel
+              title="Runtime Distribution"
+              loading={runtimeAgg.loading}
+              error={runtimeAgg.error}
+            >
+              <BarChart data={runtimeBuckets} />
+            </Panel>
+          </div>
+
+          {/* ─── Knowledge depth (Phase D) ─── */}
+          <div className="dash-section-heading">
+            <h2 className="dash-section-title">Curator knowledge</h2>
+            <SectionHelp label="About curator knowledge" testId="knowledge-section-help">
+              <p>
+                These bars show how thoroughly Projectionist has learned your shelves — overviews,
+                plot motifs, keywords, and neighbors. Sparse coverage just means idle enrichment
+                tasks still have work; it is not a library problem.
+              </p>
+            </SectionHelp>
+          </div>
+          <KnowledgeCoverageCard variant="panel" />
+          <KinshipMissList />
+
+          {/* ─── Panel 2: Health ─── */}
+          <h2 className="dash-section-title">Library health</h2>
+          <div className="dash-grid">
+            <Panel title="Unwatched" loading={health.loading} error={health.error}>
+              <Link
+                className="dash-metric-link"
+                to="/explore/browse?watch_state=unwatched&sort=added_at&sort_dir=asc"
+                data-testid="dash-health-unwatched"
+              >
+                <Gauge value={unwatchedPct} label="Unwatched titles" />
+              </Link>
+            </Panel>
+
+            <Panel title="Watched titles rated" loading={health.loading} error={health.error}>
+              <Link
+                className="dash-metric-link"
+                to="/explore/browse?watch_state=watched"
+                data-testid="dash-health-rating"
+              >
+                <Gauge
+                  value={ratingCoverage}
+                  label={ratingCoverageNote || "Watched titles rated"}
+                  invert
+                />
+              </Link>
+            </Panel>
+          </div>
+        </>
+      ) : null}
+
+      {showCleanup ? (
+        <>
+          <h2 className="dash-section-title">Titles nobody watches</h2>
+          <div className="dash-grid">
+            <Panel title="Stale titles" loading={health.loading} error={health.error}>
+              <Link
+                className="dash-metric-link"
+                to="/explore/browse?watch_state=unwatched&sort=added_at&sort_dir=asc"
+                data-testid="dash-health-stale"
+              >
+                <StatCard
+                  value={staleAdds}
+                  label="Stale titles"
+                  detail="Added 90+ days ago, never watched"
+                />
+              </Link>
+            </Panel>
+          </div>
+
+          {/* ─── Panel 3: Storage Intelligence ─── */}
+          <div className="dash-section-heading" id="storage-intelligence">
+            <h2 className="dash-section-title">Purge candidates</h2>
+            <SectionHelp label="About purge candidates" testId="purge-section-help">
+              <p>
+                Purge candidates are titles that look stale or low-signal — good prune targets when
+                you need disk space. Filter by Movies or TV, then select rows and purge: full remove
+                deletes files through Radarr/Sonarr; index-only only drops Projectionist&apos;s copy
+                (undoable from the maintenance panel below).
+              </p>
+            </SectionHelp>
+          </div>
+          <Panel title="Purge candidates" loading={purge.loading} error={purge.error}>
+            <PurgeTable
+              candidates={purgeCandidates}
+              onRefresh={purge.reload}
+              stale={purgeStale}
+              generatedAt={purgeGeneratedAt}
+              pageSize={purgePageSize}
+              bufferTarget={purgeBufferTarget}
+              refilling={purgeRefilling}
+              onRefreshNow={handlePurgeRefreshNow}
+              onGroomingChanged={() => setGroomingEpoch((n) => n + 1)}
             />
-          ) : (
-            <p className="dash-empty">No library data.</p>
-          )}
-        </Panel>
+          </Panel>
 
-        <Panel
-          title="Countries"
-          loading={countryAgg.loading}
-          error={countryAgg.error}
-        >
-          <BarChart data={countryData} barHeight={20} />
-        </Panel>
+          {/* ─── Purge candidate refresh + index-only undo (below the grid) ─── */}
+          <GroomingUndoPanel key={groomingEpoch} onChanged={purge.reload} />
 
-        <Panel
-          title="Languages"
-          loading={languageAgg.loading}
-          error={languageAgg.error}
-        >
-          <BarChart data={languageData} barHeight={20} />
-        </Panel>
-
-        <Panel
-          title="Runtime Distribution"
-          loading={runtimeAgg.loading}
-          error={runtimeAgg.error}
-        >
-          <BarChart data={runtimeBuckets} />
-        </Panel>
-      </div>
-
-      {/* ─── Knowledge depth (Phase D) ─── */}
-      <div className="dash-section-heading">
-        <h2 className="dash-section-title">Curator knowledge</h2>
-        <SectionHelp label="About curator knowledge" testId="knowledge-section-help">
-          <p>
-            These bars show how thoroughly Projectionist has learned your shelves —
-            overviews, plot motifs, keywords, and neighbors. Sparse coverage just means
-            idle enrichment tasks still have work; it is not a library problem.
-          </p>
-        </SectionHelp>
-      </div>
-      <KnowledgeCoverageCard variant="panel" />
-      <KinshipMissList />
-
-      {/* ─── Panel 2: Health ─── */}
-      <h2 className="dash-section-title">Library health</h2>
-      <div className="dash-grid">
-        <Panel title="Unwatched" loading={health.loading} error={health.error}>
-          <Link
-            className="dash-metric-link"
-            to="/explore/browse?watch_state=unwatched&sort=added_at&sort_dir=asc"
-            data-testid="dash-health-unwatched"
-          >
-            <Gauge value={unwatchedPct} label="Unwatched titles" />
-          </Link>
-        </Panel>
-
-        <Panel title="Stale Adds" loading={health.loading} error={health.error}>
-          <Link
-            className="dash-metric-link"
-            to="/explore/browse?watch_state=unwatched&sort=added_at&sort_dir=asc"
-            data-testid="dash-health-stale"
-          >
-            <StatCard
-              value={staleAdds}
-              label="Stale titles"
-              detail="Added 90+ days ago, never watched"
-            />
-          </Link>
-        </Panel>
-
-        <Panel title="Rating Coverage" loading={health.loading} error={health.error}>
-          <Link
-            className="dash-metric-link"
-            to="/explore/browse?watch_state=watched"
-            data-testid="dash-health-rating"
-          >
-            <Gauge
-              value={ratingCoverage}
-              label={ratingCoverageNote || "Watched titles rated"}
-              invert
-            />
-          </Link>
-        </Panel>
-      </div>
-
-      {/* ─── Panel 3: Storage Intelligence ─── */}
-      <div className="dash-section-heading" id="storage-intelligence">
-        <h2 className="dash-section-title">Storage Intelligence</h2>
-        <SectionHelp label="About Storage Intelligence" testId="purge-section-help">
-          <p>
-            Purge candidates are titles that look stale or low-signal — good prune
-            targets when you need disk space. Filter by Movies or TV, then select rows
-            and purge: full remove deletes files through Radarr/Sonarr; index-only only
-            drops Projectionist&apos;s copy (undoable from the maintenance panel below).
-          </p>
-        </SectionHelp>
-      </div>
-      <Panel title="Purge Candidates" loading={purge.loading} error={purge.error}>
-        <PurgeTable
-          candidates={purgeCandidates}
-          onRefresh={purge.reload}
-          stale={purgeStale}
-          generatedAt={purgeGeneratedAt}
-          pageSize={purgePageSize}
-          bufferTarget={purgeBufferTarget}
-          refilling={purgeRefilling}
-          onRefreshNow={handlePurgeRefreshNow}
-          onGroomingChanged={() => setGroomingEpoch((n) => n + 1)}
-        />
-      </Panel>
-
-      {/* ─── Purge candidate refresh + index-only undo (below the grid) ─── */}
-      <GroomingUndoPanel key={groomingEpoch} onChanged={purge.reload} />
-
-      {/* ─── Panel 4: Taste ─── */}
-      <h2 className="dash-section-title">Taste</h2>
-      <Panel title="Recent ratings" loading={reviews.loading} error={reviews.error}>
-        {recentReviews.length ? (
-          <ul className="dash-timeline">
-            {recentReviews.slice(0, 10).map((r: any, i: any) => {
-              const starVal = r.stars ?? r.rating;
-              return (
-                <li key={r.id ?? i} className="dash-timeline-item">
-                  <span className="dash-timeline-icon">
-                    {starVal ? "★" : r.dismissed ? "✕" : "♥"}
-                  </span>
-                  <div className="dash-timeline-body">
-                    <strong>{r.title || r.media_title || "Untitled"}</strong>
-                    {starVal ? (
-                      <span className="dash-timeline-meta">{"★".repeat(Math.round(starVal))}{starVal}/5</span>
-                    ) : null}
-                    {r.review_text ? (
-                      <span className="dash-timeline-detail">
-                        {r.review_text.length > 80
-                          ? r.review_text.slice(0, 77) + "…"
-                          : r.review_text}
+          {/* ─── Panel 4: Taste ─── */}
+          <h2 className="dash-section-title">Taste</h2>
+          <Panel title="Recent ratings" loading={reviews.loading} error={reviews.error}>
+            {recentReviews.length ? (
+              <ul className="dash-timeline">
+                {recentReviews.slice(0, 10).map((r: any, i: any) => {
+                  const starVal = r.stars ?? r.rating;
+                  return (
+                    <li key={r.id ?? i} className="dash-timeline-item">
+                      <span className="dash-timeline-icon">
+                        {starVal ? "★" : r.dismissed ? "✕" : "♥"}
                       </span>
-                    ) : null}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <p className="dash-empty">No recent ratings yet.</p>
-        )}
-      </Panel>
+                      <div className="dash-timeline-body">
+                        <strong>{r.title || r.media_title || "Untitled"}</strong>
+                        {starVal ? (
+                          <span className="dash-timeline-meta">
+                            {"★".repeat(Math.round(starVal))}
+                            {starVal}/5
+                          </span>
+                        ) : null}
+                        {r.review_text ? (
+                          <span className="dash-timeline-detail">
+                            {r.review_text.length > 80
+                              ? r.review_text.slice(0, 77) + "…"
+                              : r.review_text}
+                          </span>
+                        ) : null}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="dash-empty">No recent ratings yet.</p>
+            )}
+          </Panel>
+        </>
+      ) : null}
     </div>
   );
 }
@@ -861,10 +863,17 @@ function extractAggData(raw: any) {
   if (!raw) return [];
   const arr = Array.isArray(raw)
     ? raw
-    : raw.buckets ?? raw.groups ?? raw.data ?? raw.results ?? [];
+    : (raw.buckets ?? raw.groups ?? raw.data ?? raw.results ?? []);
   return arr.map((d: any) => ({
     label:
-      d.label ?? d.group ?? d.name ?? d.decade ?? d.genre ?? d.bucket ?? d.key ?? String(d.value ?? ""),
+      d.label ??
+      d.group ??
+      d.name ??
+      d.decade ??
+      d.genre ??
+      d.bucket ??
+      d.key ??
+      String(d.value ?? ""),
     value: d.count ?? d.total ?? 0,
   }));
 }

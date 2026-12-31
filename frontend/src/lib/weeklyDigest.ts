@@ -1,7 +1,7 @@
 /** Normalize the weekly in-app digest payload into a display model. Pure logic. */
 
 import { titleWithYear } from "./titleLine.js";
-import type {JsonObject, LibraryItem, JsParam} from "../api/types";
+import type { JsonObject, LibraryItem, JsParam } from "../api/types";
 
 function pct(value: unknown) {
   const num = Number(value);
@@ -30,7 +30,9 @@ export function dedupeDigestTitles(titles: JsParam) {
     if (item.tmdb_id != null && item.tmdb_id !== "") {
       key = `tmdb:${item.tmdb_id}:${String(item.media_type || "").toLowerCase()}`;
     } else {
-      const title = String(item.title || "").trim().toLowerCase();
+      const title = String(item.title || "")
+        .trim()
+        .toLowerCase();
       const year = item.year != null && item.year !== "" ? String(item.year) : "";
       key = `title:${title}|${year}`;
     }
@@ -87,7 +89,7 @@ export function normalizeWeeklyDigest(latest: JsParam) {
         id: "open-issues",
         label: "Open issues",
         value: String(num(issues.open)),
-        to: "/admin/health?tab=issues",
+        to: "/admin/library/fix-ups",
       },
       {
         id: "unwatched",
@@ -99,13 +101,13 @@ export function normalizeWeeklyDigest(latest: JsParam) {
         id: "coverage",
         label: "Plot knowledge",
         value: overview == null ? "—" : `${overview}%`,
-        to: "/admin/taxonomy",
+        to: "/admin/library/knowledge",
       },
       {
         id: "purge",
         label: "Purge candidates",
         value: String(num(purge.candidates)),
-        to: "/admin/health?tab=sync#storage-intelligence",
+        to: "/admin/library/cleanup#storage-intelligence",
       },
     ],
   };
