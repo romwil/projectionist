@@ -8,6 +8,7 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
+from projectionist.library.playback import hidden_from_youth
 from projectionist.web.auth import clear_session_cookie, get_current_user_dep
 from projectionist.web.rate_limit import enforce_rate_limit
 from projectionist.web.session_tokens import SESSION_COOKIE_NAME, hash_session_jti, parse_session_claims
@@ -34,6 +35,12 @@ class TitlePrefsPayload(BaseModel):
     subtitle_delay_s: Optional[float] = None
 
 
+def _refuse_over_youth_limit(rating_key: str, user: Any) -> None:
+    """A title above a youth member's limit does not exist for them (SEC-044)."""
+    if hidden_from_youth(user, _settings(), _db(), rating_key):
+        raise HTTPException(status_code=404, detail="Title not found")
+
+
 def _current_jti_hash(request: Request) -> str:
     token = request.cookies.get(SESSION_COOKIE_NAME) or ""
     claims = parse_session_claims(token) if token else None
@@ -48,6 +55,7 @@ def get_my_title_prefs(rating_key: str, user=Depends(get_current_user_dep)) -> D
     key = clean_rating_key(rating_key)
     if not key:
         raise HTTPException(status_code=400, detail="A title is required.")
+    _refuse_over_youth_limit(key, user)
     return get_title_prefs(_db(), user_id=str(user.id), rating_key=key)
 
 
@@ -62,6 +70,7 @@ def put_my_title_prefs(
     key = clean_rating_key(rating_key)
     if not key:
         raise HTTPException(status_code=400, detail="A title is required.")
+    _refuse_over_youth_limit(key, user)
     fields = payload.model_fields_set
     kwargs: Dict[str, Any] = {}
     if "audio_track" in fields:

@@ -234,6 +234,18 @@ class YouServerApiTests(unittest.TestCase):
         self.assertIsNone(empty.json()["audio_track"])
         self.assertEqual(empty.json()["subtitle_delay_s"], 0.0)
 
+        youth = self._client_for("you-youth")
+        self.assertEqual(youth.get("/api/me/title-prefs/movie-1").status_code, 404)
+        self.assertEqual(
+            youth.put(
+                "/api/me/title-prefs/movie-1",
+                json={"audio_track": "2", "subtitle_delay_s": 0.5},
+            ).status_code,
+            404,
+        )
+        within = youth.get("/api/me/title-prefs/movie-2")
+        self.assertEqual(within.status_code, 200, within.text)
+
     def test_subtitle_look_and_auto_quality_save_on_the_account(self) -> None:
         member = self._client_for("you-member-a")
         patched = member.patch(
