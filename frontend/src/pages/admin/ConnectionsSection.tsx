@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import ConnectionsOverview from "./ConnectionsOverview";
+import SecretsConnectionsCard from "../../components/admin/SecretsConnectionsCard";
 import AdminStatusStrip from "../../components/admin/AdminStatusStrip";
 import InlineAlert from "../../components/InlineAlert";
 import StatusPill from "../../components/kit/StatusPill";
@@ -354,6 +355,7 @@ export default function ConnectionsSection({
         TV and movie folders live on{" "}
         <Link to="/admin/system/advanced">Advanced</Link>, with the other disk paths.
       </p>
+      <SecretsConnectionsCard />
 
       {openSheet ? (
         <div

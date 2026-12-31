@@ -3603,6 +3603,21 @@ export async function getOwnerOpsOverview() {
   return api("/admin/ops/overview");
 }
 
+/** Owner: hide a Home Needs you row until that cause gets worse. */
+export async function dismissAdminAttention(key: string) {
+  return api(`/admin/attention/${encodeURIComponent(key)}/dismiss`, { method: "POST" });
+}
+
+/** Owner: hours watched from the watch ledger. */
+export async function getAdminWatchHours(days = 14) {
+  return api(`/admin/watch-hours?days=${encodeURIComponent(String(days))}`);
+}
+
+/** Owner: decline every pending join request. */
+export async function denyAllAccessRequests() {
+  return api("/admin/access-requests/deny-all", { method: "POST" });
+}
+
 /** Owner: Household pulse — weekly on-box totals, north-star and guardrails. */
 export async function getHouseholdPulse() {
   return api("/admin/pulse");

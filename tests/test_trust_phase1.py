@@ -505,7 +505,7 @@ class NeedsAttentionPeopleTests(unittest.TestCase):
         self.assertEqual(people["invites_expired"], 1)
         items = self._items(people=people)
         self.assertEqual(items["access-requests"]["severity"], "high")
-        self.assertEqual(items["access-requests"]["to"], "/admin/access")
+        self.assertEqual(items["access-requests"]["to"], "/admin/people/invites")
         self.assertIn("invites-expiring", items)
 
     def test_backup_and_env_owner_rows(self) -> None:

@@ -27,7 +27,9 @@ from projectionist.web.owner_ops import (
     build_secrets_health,
     build_setup_checklist,
     current_period,
+    dismiss_attention,
     queue_warm_explore,
+    watch_hours,
 )
 
 class ChecklistMarkPayload(BaseModel):
@@ -72,6 +74,23 @@ def register_owner_ops_routes(app) -> None:
     def owner_ops_overview(user=Depends(require_role("owner"))) -> Dict[str, Any]:
         del user
         return build_owner_ops_overview(_db(), app_mod._settings(), app_mod.DATA_DIR, _scheduler())
+
+    @router.post("/api/admin/attention/{key}/dismiss")
+    def dismiss_attention_row(key: str, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+        del user
+        overview = build_owner_ops_overview(_db(), app_mod._settings(), app_mod.DATA_DIR, _scheduler())
+        try:
+            return dismiss_attention(_db(), key, overview)
+        except ValueError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+
+    @router.get("/api/admin/watch-hours")
+    def admin_watch_hours(
+        days: int = Query(default=14, ge=1, le=90),
+        user=Depends(require_role("owner")),
+    ) -> Dict[str, Any]:
+        del user
+        return watch_hours(_db(), days=days)
 
     @router.put("/api/admin/ops/checklist/{scope}/{item_id}")
     def set_checklist_mark(
