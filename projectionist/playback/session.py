@@ -9,7 +9,8 @@ choice, the media token, and every backend run so far. It is saved to SQLite
 ``seek``, ``set_quality``, ``set_audio``, ``failover``, ``watch_backend`` and
 ``stop``. The client sees one master playlist for the whole session. A
 failover appends a new run to the current epoch behind an
-``EXT-X-DISCONTINUITY`` (no reload). A seek, quality or audio change starts a
+``EXT-X-DISCONTINUITY`` (no reload), if the next step starts exactly there; if
+not, it starts a new epoch. A seek, quality or audio change always starts a
 new epoch: the master URL stays the same and the client reloads it at the new
 position, as both playback paths do today.
 """
@@ -293,6 +294,13 @@ class _Live:
     last_growth_at: float = 0.0
 
 
+def _starts_exactly(step: PlanStep) -> bool:
+    """Whether a stream begins at the very place asked for, so it can follow another one in
+    the same playlist. A copied picture begins on an earlier keyframe and Plex up to many
+    seconds early: joined on, they would show the film late and the clock would run ahead."""
+    return step.kind == "file" and step.plan == "transcode"
+
+
 class SessionRuntime:
     """Live backends for open sessions, and the lifecycle that moves between them."""
 
@@ -437,6 +445,10 @@ class SessionRuntime:
         That point is the end of what the failed run produced (never before the
         player, which cannot be past produced media), or the run's own start
         when it produced nothing, which after a seek is the seek target.
+
+        A step that can't start exactly there (see ``_starts_exactly``) gets a new
+        epoch at the viewer's place instead. The player finds its playlist refused
+        and loads the session's new one.
         """
         with self._lock:
             self._catch_up(session)
@@ -562,9 +574,12 @@ class SessionRuntime:
         errors: list[Exception] = []
         while index < len(session.chain):
             step = session.chain[index]
+            # Another stream came before this one in the same playlist (a failover).
+            apart = bool(session.epoch_runs()) and not _starts_exactly(step)
+            at = max(0, int(session.position_ms)) if apart else position
             try:
                 backend = self.factory(session, step)
-                started = backend.start(position)
+                started = backend.start(at)
             except Exception as error:  # noqa: BLE001 - any start failure moves down the chain
                 logger.info("step %s/%s did not start for %s: %s", step.kind, step.plan, session.id, error)
                 errors.append(error)
@@ -573,6 +588,8 @@ class SessionRuntime:
                 previous = previous or step
                 continue
             session.step_index = index
+            if apart:
+                session.epoch += 1
             playing = getattr(backend, "playing_audio_id", None)
             if session.audio_id and callable(playing):
                 # Plex may not have taken the chosen track: say what is really playing.
@@ -582,7 +599,7 @@ class SessionRuntime:
                 swap = {
                     "from": f"{previous.kind}:{previous.plan}",
                     "to": f"{step.kind}:{step.plan}",
-                    "at_ms": position,
+                    "at_ms": at,
                     "reason": reason,
                 }
                 session.swaps.append(swap)
@@ -592,7 +609,7 @@ class SessionRuntime:
                     path=step.kind,
                     reason=reason,
                     message=f"{swap['from']} -> {swap['to']}",
-                    position_ms=position,
+                    position_ms=at,
                 )
             self._add_run(session, started)
             return

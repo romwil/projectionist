@@ -9,7 +9,7 @@ from pathlib import Path
 from projectionist.engine.copies import load_copy_requests, remember_copy_request
 from projectionist.library.db import Database
 from projectionist.playback.playlist import compose_media
-from projectionist.playback.session import EndOfChain
+from projectionist.playback.session import EndOfChain, PlanStep
 from tests.playback_helpers import Harness, make
 
 
@@ -75,6 +75,63 @@ class FailoverTests(unittest.TestCase):
         session.runs[-1].start_ms = 1_300_000
         self.h.made[1].produce(6.0, 1)
         self.assertEqual(tag(session), "#EXT-X-START:TIME-OFFSET=0.000,PRECISE=YES")
+
+    def to_plex_mid_film(self, position_ms: int):
+        """Our own conversion made 24 s from 10:00, then died; Plex begins 8 s before it is asked to."""
+        self.h.early = {"plex": 8_000}
+        session = make(position_ms=600_000)
+        session.chain = session.chain[1:]
+        self.rt.open(session)
+        self.h.made[0].produce(6.0, 4)
+        session.position_ms = position_ms
+        self.h.made[0].state = "dead"
+        self.rt.watch_backend(session)
+        self.h.made[1].produce(6.0, 3)
+        return session
+
+    def test_plex_taking_over_mid_film_starts_a_new_stream_where_the_viewer_is(self) -> None:
+        session = self.to_plex_mid_film(612_000)
+        self.assertEqual(session.step.kind, "plex")
+        self.assertEqual(self.h.made[1].started_at, [612_000])  # not at 624 000, the end of what was made
+        self.assertEqual((session.epoch, session.epoch_origin_ms()), (2, 604_000))
+        text = compose_media(session)
+        self.assertNotIn("#EXT-X-DISCONTINUITY\n", text)
+        self.assertNotIn("r1/", text)
+        self.assertIn("#EXT-X-START:TIME-OFFSET=8.000,PRECISE=YES", text)
+        self.assertEqual(session.swaps[-1]["at_ms"], 612_000)
+        self.assertEqual(self.h.store.load(session.id).epoch, 2)
+
+    def test_plex_taking_over_before_the_first_picture_says_where_it_begins(self) -> None:
+        self.h.early = {"file": 2_000, "plex": 8_000}
+        session = make(position_ms=600_000)
+        session.chain = session.chain[1:]
+        self.rt.open(session)
+        self.h.made[0].state = "dead"  # nothing made yet
+        self.rt.watch_backend(session)
+        self.assertEqual(self.h.made[1].started_at, [600_000])
+        self.assertEqual(session.epoch_origin_ms(), 592_000)
+
+    def test_a_step_that_fails_on_the_way_to_plex_still_gives_plex_its_own_stream(self) -> None:
+        self.h.early = {"plex": 8_000}
+        self.h.failing = {"file"}
+        session = self.rt.open(make(position_ms=600_000))
+        self.h.made[0].produce(6.0, 4)
+        session.position_ms = 612_000
+        self.h.made[0].state = "dead"
+        self.rt.watch_backend(session)
+        self.assertEqual((session.step.kind, session.epoch), ("plex", 2))
+        self.assertEqual(session.epoch_origin_ms(), 604_000)
+
+    def test_a_copied_picture_is_not_joined_mid_film(self) -> None:
+        self.h.early = {"file": 3_000}
+        session = make(position_ms=600_000)
+        session.chain[1] = PlanStep("file", "remux", "the picture is copied")
+        self.rt.open(session)
+        self.h.made[0].produce(6.0, 4)
+        session.position_ms = 612_000
+        self.h.made[0].state = "dead"
+        self.rt.watch_backend(session)
+        self.assertEqual((session.epoch, session.epoch_origin_ms()), (2, 609_000))
 
     def test_failover_while_paused_keeps_position(self) -> None:
         session = self.rt.open(make(position_ms=1_000_000))

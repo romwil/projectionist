@@ -84,12 +84,16 @@ type Stub = {
   wholeFilm?: boolean;
   /** How far before the place asked for a new stream begins (Plex cuts every ten seconds). */
   leadMs?: number;
+  /** Plex takes over once the film plays: the old playlist is refused, and the session has a new one. */
+  movesOn?: { at: number; startMs: number };
+  /** ... and it does so before the first piece was made. */
+  movedBeforeReady?: boolean;
   /** How many polls answer "starting" before the film is ready. */
   startingReads?: number;
   session?: Record<string, unknown>;
   media?: string;
 };
-type Calls = { opens: any[]; libraryStarts: number; stops: any[]; quality: any[]; audio: any[]; master: number; failed: any[]; segments: string[]; pings: number; reads: number[] };
+type Calls = { opens: any[]; libraryStarts: number; stops: any[]; quality: any[]; audio: any[]; master: number; failed: any[]; segments: string[]; pings: number; reads: number[]; seeks: number[] };
 
 function sessionBody(sid: string, version: number, extra: Record<string, unknown> = {}) {
   const master = `/api/playback/sessions/${sid}/tok-${sid}/master.m3u8`;
@@ -124,7 +128,7 @@ function sessionBody(sid: string, version: number, extra: Record<string, unknown
 }
 
 async function stubNative(page: Page, opts: Stub = {}): Promise<Calls> {
-  const calls: Calls = { opens: [], libraryStarts: 0, stops: [], quality: [], audio: [], master: 0, failed: [], segments: [], pings: 0, reads: [] };
+  const calls: Calls = { opens: [], libraryStarts: 0, stops: [], quality: [], audio: [], master: 0, failed: [], segments: [], pings: 0, reads: [], seeks: [] };
   resetMockCertifications();
   await mockCuratorApis(page);
   const user = { id: "u-member", display_name: "Sam", role: "member", ui_theme: "lights_down" };
@@ -141,12 +145,19 @@ async function stubNative(page: Page, opts: Stub = {}): Promise<Calls> {
   );
   setMockAccountUser("u-member");
   await mockAuthMe(page, user);
+  let version = 1;
   await page.route("**/api/library/playback/**", async (route) => {
     if (route.request().url().endsWith("/start")) calls.libraryStarts += 1;
     if (route.request().url().endsWith("/nat-1/ping")) calls.pings += 1;
+    if (route.request().url().endsWith("/nat-1/seek")) {
+      const at = Number(route.request().postDataJSON().offset_ms);
+      calls.seeks.push(at);
+      version += 1;
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(sessionBody("nat-1", version, { start_offset_ms: at })) });
+      return;
+    }
     await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "not here" }) });
   });
-  let version = 1;
   await page.route("**/api/playback/sessions**", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -177,7 +188,9 @@ async function stubNative(page: Page, opts: Stub = {}): Promise<Calls> {
         await json(200, sessionBody("nat-1", version, { backend: opts.backend ?? "file", ...opts.session, state: "starting" }));
         return;
       }
-      await json(200, sessionBody("nat-1", version, { backend: opts.backend ?? "file", ...opts.session }));
+      if (opts.movedBeforeReady) version = 2;
+      const moved = opts.movesOn && version > 1 ? { backend: "plex", plan: "transcode", start_offset_ms: opts.movesOn.startMs } : {};
+      await json(200, sessionBody("nat-1", version, { backend: opts.backend ?? "file", ...opts.session, ...moved }));
       return;
     }
     if (req.method() === "POST" && url.pathname.endsWith("/quality")) {
@@ -236,7 +249,12 @@ async function stubNative(page: Page, opts: Stub = {}): Promise<Calls> {
     }
     if (url.pathname.endsWith("/master.m3u8")) {
       calls.master += 1;
-      await route.fulfill({ status: 200, contentType: "application/vnd.apple.mpegurl", body: MASTER });
+      await route.fulfill({ status: 200, contentType: "application/vnd.apple.mpegurl", body: opts.movesOn ? MASTER.replace("e1/", `e${version}/`) : MASTER });
+      return;
+    }
+    if (url.pathname.endsWith("/media.m3u8") && opts.movesOn && version === 1 && Date.now() >= opts.movesOn.at) version += 1;
+    if (url.pathname.endsWith("/e1/media.m3u8") && opts.movesOn && version > 1) {
+      await json(404, { detail: "This playlist was replaced by a seek." });
       return;
     }
     if (url.pathname.endsWith("/media.m3u8") && opts.undecodable && calls.failed.length === 0) {
@@ -606,6 +624,62 @@ test.describe("Watch → Native Play session", () => {
     await expect.poll(() => calls.master).toBeGreaterThan(loaded);
     await page.waitForTimeout(500);
     expect(await pictureArrives(page)).toContain("pause");
+  });
+
+  /** A film on screen at ``seconds``: this mock never decodes a picture itself. */
+  async function showPictureAt(page: Page, seconds: number) {
+    await page.evaluate((start) => {
+      const video = document.querySelector("video");
+      if (!video) return;
+      let at = start;
+      Object.defineProperty(video, "currentTime", { configurable: true, get: () => at, set: (value) => { at = value; } });
+      Object.defineProperty(video, "paused", { configurable: true, get: () => false });
+      Object.defineProperty(video, "videoWidth", { configurable: true, get: () => 640 });
+      Object.defineProperty(video, "readyState", { configurable: true, get: () => 4 });
+      video.dispatchEvent(new Event("timeupdate"));
+    }, seconds);
+  }
+
+  test("when Plex takes over mid-film the player loads its stream and stays at the same place", async ({ page }) => {
+    const movesOn = { at: Infinity, startMs: 31_000 };
+    const calls = await stubNative(page, { media: MEDIA_GROWING, movesOn });
+    await openWatch(page);
+    await expect.poll(() => calls.segments.length).toBeGreaterThan(0);
+    await showPictureAt(page, 41);
+    const loaded = calls.master;
+    calls.segments.length = 0;
+    movesOn.at = 0;
+    await expect.poll(() => calls.master, { timeout: 8_000 }).toBeGreaterThan(loaded);
+    // The new stream begins at 0:31, so 0:41 is in its third four-second piece.
+    await expect.poll(() => calls.segments.at(-1)).toBe("seg_0002.m4s");
+    expect(calls.opens.length).toBe(1);
+    expect(calls.failed.length).toBe(0);
+    expect(calls.seeks).toEqual([]);
+  });
+
+  test("a place before the new stream's beginning is asked for", async ({ page }) => {
+    const movesOn = { at: Infinity, startMs: 31_000 };
+    const calls = await stubNative(page, { media: MEDIA_GROWING, movesOn });
+    await openWatch(page);
+    await expect.poll(() => calls.segments.length).toBeGreaterThan(0);
+    await showPictureAt(page, 12);
+    movesOn.at = 0;
+    await expect.poll(() => calls.seeks.length, { timeout: 8_000 }).toBeGreaterThan(0);
+    expect(calls.seeks[0]).toBe(12_000);
+  });
+
+  test("Plex taking over while the film starts brings its own beginning", async ({ page }) => {
+    // Our own stream would have begun 2 s before the saved place. Plex's begins 11 s before it.
+    const calls = await stubNative(page, {
+      media: MEDIA_GROWING,
+      movesOn: { at: 0, startMs: 2_399_000 },
+      movedBeforeReady: true,
+      session: { view_offset_ms: 2_410_000, start_offset_ms: 2_408_000, position_ms: 2_410_000, can_resume: true },
+    });
+    await openWatch(page);
+    await page.getByRole("button", { name: /^resume/i }).first().click();
+    await expect.poll(() => calls.segments[0], { timeout: 15_000 }).toBe("seg_0002.m4s");
+    expect(calls.opens.length).toBe(1);
   });
 
   test("media the player can't parse or decode moves the session down its chain", async ({ page }) => {

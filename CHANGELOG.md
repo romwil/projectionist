@@ -7,6 +7,7 @@
 - **The curator tells each member about their own watching.** With several members, its lookups read the watch marks of the owner's Plex account, so another member could be told the owner's plays, unwatched films and shows in progress as their own. Every lookup now answers from the signed-in member's own plays, and a final check covers each title and card in the answer. Someone with no plays yet is told so.
 - **The curator keeps the collection and your history apart.** How many of a director's films the library holds is no longer a sign of what you've watched or like.
 - **The clock is right after a skip when Plex plays the film.** Plex can begin up to about 20 seconds before the place asked for, and the clock, downloaded subtitles and the saved place ran ahead by that much. The player now knows where the stream begins and goes to the place you chose.
+- **The clock stays right when Plex takes over mid-film.** Plex's part was added to a stream that had failed, though it begins earlier: some seconds were shown again and the clock ran ahead from there. The film now goes on in a new stream at the place you were watching, after a short reload. The web player also finds the new stream after a server restart, where it used to keep asking for the old one.
 
 ## [1.60.1] — 2026-12-31
 
