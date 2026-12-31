@@ -1,6 +1,75 @@
 {
-  "generated_at": "2026-12-30T21:10:51Z",
+  "generated_at": "2026-12-31T18:19:48Z",
   "releases": [
+    {
+      "version": "1.60.0",
+      "date": "2026-12-31",
+      "summary": "A new Explore, title pages, You and Admin, and a way for younger members to ask first.",
+      "highlights": [
+        "**Explore opens on Tonight's programme**: up to six picks that change by themselves, and Pick for me when you can't decide.",
+        "**More like this and Not for me** on any title. Not for me takes it off your Explore.",
+        "**You is six simple pages**, with this year and your last seven days on your profile.",
+        "**Younger members can ask before a title above their limit**, if the owner allows it. The owner says yes once, or not.",
+        "**The bell keeps what needs you apart from the rest**, and you can answer right there.",
+        "**Watch together shows the title, a join code and who is here.**",
+        "**Admin is seven areas**, and Home says what needs you."
+      ],
+      "sections": [
+        {
+          "title": "Changed",
+          "bullets": [
+            "**Explore opens on Tonight's programme.** Up to six picks take turns behind a slow push-in, with a strip to jump between them and a pause button. Reduced motion keeps it still.",
+            "**A card’s menu can say More like this or Not for me.** Waiting for the curator uses that curator’s own thinking lines.",
+            "**Watch together shows the title, a join code, and who is here.** The host can let guests use the remote, and a Youth hold says why the room paused.",
+            "**The bell has For you and Needs you.** Joins, knocks, and alerts wait on Needs you with their answers inline. Running work is one quiet line. The sync chime switch is on You · Watching · On this device.",
+            "**The owner's first hour is six skippable steps**, then Lights down. Admin Home holds **Finish setting up**; the bell reminder is gone.",
+            "**You is six pages.** Watching, Your curator, Letters & alerts, and Privacy & data hold the member choices; old Settings addresses still open.",
+            "**Owners can use tools the server already had.** Check how a title would play, rebuild For-you rails, see server speed and the watch ledger, list unmatched Radarr and Sonarr titles, read each task’s last runs, and open Chat to propose a Plex collection.",
+            "**Title pages put the curator’s line in the picture.** The backdrop pushes in once, the room light takes the poster colour, More like this and Not for me save a taste signal, and Not for me hides the title from that member’s Explore.",
+            "**Admin is seven areas**, each with its own pages: Home, Watching, Library, Live & Lobby, People, Letters & alerts, and System. Old Admin addresses still open.",
+            "**Every film start from the beginning asks for a pre-roll**, and every outcome is logged per device.",
+            "**Profile and Sign-in & devices:** Profile shows this year, lately, badges, and Year in review when it is ready. Password change, Plex linking, browsers signed in, and Sign out everywhere moved to Sign-in & devices. A Youth profile says the household rating limit. Apple TV send uses a library search in place of a rating-key field.",
+            "**Sign in and join:** the brand side reads “Lights down. You’re home.” over the projector. Join greets with who saved a seat and one curator line. A Youth invite says the inviter approves it first. Sign-in methods stay the ones the server has turned on. The device-code path sits with the other methods. Checking an invite uses the same wait kit as the rest of the app. Unfilled join steps stay visible in Lights Up.",
+            "**Admin settings map:** owner choices saved in the config table (the house letter, the curator’s name, the active lens, and the language-model mirror) each have an Admin home. A new config-table key fails CI until it is listed as an owner choice or as internal state.",
+            "**States kit:** Explore, title pages, Library, Search, Live, Lists, the bell, and You wait with a skeleton, say when a part is empty, and show one box with **Try again** when a part fails. Owners can open **Details**. A CI check fails on a new “Loading…” line or a new empty, error, spinner, or skeleton class outside the kit.",
+            "**Year in review:** curator lines and recommendation reasons use IBM Plex Serif italic. The share image draws the quote in that face after the font loads. Phone quotes wrap to five lines. Emphasis in the big headline stays upright, because the display face has no italic."
+          ]
+        },
+        {
+          "title": "Added",
+          "bullets": [
+            "**Pick for me on Explore:** runtime and mood chips call `GET /api/library/quick-pick` and put one title on the hero, with the curator’s line when there is one. Mood is only for that pick. A card’s ⋯ menu on Explore and Library can say **More like this** or **Not for me** (`POST /api/preferences`). Chat and the curator panel show the curator’s thinking lines from `GET /api/persona/ui-copy` while a reply is on the way.",
+            "**Finish setting up on Admin Home:** nine rows from status already on the box (Plex, curator, household, owner code, backups, mail, pre-roll folder, the remote-access guide, antenna). Hide for now is stored per owner and comes back if an open row changes. `POST /api/admin/finish-setup/hide` and `/remote-read`.",
+            "**Youth asks before a title above their limit.** Hidden stays the default. Locked lets Search and curator suggestions show a stub the member can ask about. Allow once opens that title for that member only. Unrated library titles stay hidden.",
+            "**Web Push and one approvals object:** a browser can get a content-free notice (\"Someone needs your OK\", \"Something you asked for is here\", \"New sign-in on your account\"). The Push column already on Notifications now drives that notice as well as Apprise. The first missed push asks \"Get these on this device?\" Owners choose Email, Push, or Both for security notices. Session join requests use the shared approvals table. Apple push stays off until the relay exists.",
+            "**Owner code:** set up under Settings → Sign-in & devices, asked for as chosen under Admin → People → Sign-in (off, owners who have one, every owner). `auth.owner_code_mode`, `capabilities.owner_code`, `/api/auth/owner-code` and `/api/auth/owner-code/step`. Plex and OIDC answer 401 with `code_required` when it is needed. Once it is on, changing it takes the acting owner's own code, and turning it down takes one set up at least 24 hours ago (`can_lower_at`, migration 106). A code works once for password sign-ins too.",
+            "**Approving a device** shows what is asking and whether it asked from home or outside, and has **Not me**. `POST /api/auth/device-code/look` and `/refuse`; `owner_code` on the two approval routes.",
+            "**Authenticator secrets are encrypted in the database.** Existing ones are encrypted at the first start (migration 103). An older version can't read them, so an owner's password sign-in needs the reset command after going back.",
+            "**Home:** four stats (playing now, hours this week with the most-watched title and 14-day bars, library, Live), Needs you grouped by cause with Open, Dismiss, and Decline all, and one health strip (server, playback, Live, arrivals, backups). Pulse, the weekly check-up, and the setup checklist live on System → Health. Saved-key status lives on System → Connections. `POST /api/admin/attention/{key}/dismiss` keeps a dismiss until the row gets worse. `GET /api/admin/watch-hours` reads the watch ledger.",
+            "**Letters & alerts:** Email & push (SMTP or Resend, household push, tests), Owner alerts (what goes out; security notices say what happens today), Letters (house letter on/off, email or inbox only, Preview this week’s; weekly newsletter; previews; weekly digest and For you rails), Year in review. Mail and Newsletters addresses still open. Saving Email & push no longer turns security notices off. The letters delivery log stays hidden until the server can list recent sends.",
+            "**Live & Lobby:** `/admin/live/channels`, `/antenna`, `/filler`, `/weather`, `/lobby`, and `/holidays`. Each page opens with a status strip. Weather narration, music, webcams, and headlines live on Weather Channel. The music folder is a real field, with the server’s own note and “Plays in random order”. Antenna shows when the guide last refreshed and when it runs next. Youth can hide unrated antenna programmes from People → Youth. Extra home-network ranges and allowing a tuner on a public address live on System → Network. Filler folders, the ready check, captions, and **Before films on Live** live on Filler & station IDs. Old `/admin/live-channels`, `/admin/lobby`, `/admin/holidays`, and `?tab=antenna` still open.",
+            "**Library:** `/admin/library/plex`, `/arrivals`, `/fix-ups`, `/requests`, `/knowledge`, and `/cleanup`. Each page opens with a status strip. Sync schedule lives on Plex libraries & sync. Purge candidates and stale titles live on Clean-up. Coming soon controls in this area are hidden. Old `/admin/libraries`, `/admin/seerr`, `/admin/taxonomy`, `/admin/dashboard`, and `/admin/issues` still open.",
+            "**System:** Connections (one status per service, key forms in a sheet, language model only here), Health (server, disk, backups, recent problems, weekly check-up), Tasks with plain names, Logs, Network (away address, proxy, home-network ranges, lobby port), Advanced (disk paths, MCP keys). Coming soon controls in this area are hidden. Library folders moved from Connections to Advanced.",
+            "**People:** Members, Invites & requests (who may join, Decline all), Sign-in (methods and the second-factor rule), Youth (rating cap, memory, chat model), Curators (what chat may change), and Messages. Coming soon controls in this area are hidden.",
+            "**Watching:** `/admin/watching/how-it-plays`, `/before-the-film`, `/copies`, and `/playability`. Each page opens with a status strip. **Play pre-rolls** live on Before the film. Away address and proxy moved to `/admin/system/network`. Old `/admin/playback` hashes still land on the new home.",
+            "**Admin shell:** `/admin/<area>/<page>` for each sub-page. Desktop keeps a left rail of areas and the open area's pages. Under 1100 px, two menus sit under the top bar. The Help · Privacy · About line sits below the page instead of over it. Settings stay on today's screens until the later Admin briefs move them. A settings map fails CI when a `config_store.py` field has no home.",
+            "**Play pre-rolls** (`preroll.play`: on/off, clips, members can skip) live on Watching → Before the film. **Live pre-rolls** (`preroll.live`) live on Live & Lobby → Filler & station IDs. `GET/PUT /api/admin/preroll` returns both blocks. Defaults: Play on, Live on, skip off.",
+            "`/api/preroll/next` respects the matching switch and clip choice. A 204 names why (`off`, `no_folder`, `empty`, `unreadable`) in `X-Preroll-Reason`, and the server logs that reason at most once an hour.",
+            "Play events `preroll_asked`, `preroll_played`, `preroll_skipped`, and `preroll_not_asked`. How playback is going shows those counts per device for the last 7 days.",
+            "Health and Overview name it when Play pre-rolls are on and no clip can be read."
+          ]
+        },
+        {
+          "title": "Fixed",
+          "bullets": [
+            "**A question sent while Ask the curator is still opening stays put.** The conversation that was loading could replace the question and its reply, or move the panel to another conversation. The same goes for the panel in the player.",
+            "**Your curator on Profile says its own name.** Until you picked a curator, the card showed the bare word `{curator_name}`, and its picture was squeezed.",
+            "**Members, Tasks and Plex in Admin fit a phone.** Their tables used to push the whole page sideways.",
+            "**A film's page has one \"What it's about\"**, with the tags under the story instead of a second heading."
+          ]
+        }
+      ]
+    },
     {
       "version": "1.59.22",
       "date": "2026-12-30",
