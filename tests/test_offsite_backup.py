@@ -289,7 +289,7 @@ class AttentionTests(OffsiteFixture):
         row = self._items(stale)["backup-offsite-stale"]
         self.assertEqual(row["severity"], "high")
         self.assertIn("36 hours", row["title"])
-        self.assertEqual(row["to"], "/admin/overview#admin-backup-offsite")
+        self.assertEqual(row["to"], "/admin/system/health#admin-backup-offsite")
 
     def test_row_when_on_without_any_copy_and_none_when_off(self) -> None:
         on = Settings(backup=BackupSettings(offsite_enabled=True, offsite_dir=str(self.dest)))

@@ -90,7 +90,7 @@ export function buildLibraryHealthStory({ health, coverage, openIssues, purgeCou
   const order =
     "About 20 minutes, in order: Named kinship → open issues → purge pressure → Scheduled Tasks catch-up.";
   return {
-    headline: "Monday pass",
+    headline: "Weekly check-up",
     body: [order, ...bits].join(" "),
     tone: warn ? "warn" : "good",
   };

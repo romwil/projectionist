@@ -1,0 +1,53 @@
+/* System Admin: key forms open in a sheet; Coming soon rows are gone. */
+
+.connection-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+}
+
+.connection-sheet {
+  width: min(640px, 100%);
+  max-height: min(88vh, 720px);
+  overflow: auto;
+  padding: 20px 20px 28px;
+  background: var(--surface);
+  color: var(--text);
+  border-radius: var(--pj-r3) var(--pj-r3) 0 0;
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.connection-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.connection-sheet-head h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.connections-more-keys {
+  margin-top: 16px;
+}
+
+.connections-paths-link {
+  margin-top: 16px;
+}
+
+@media (min-width: 720px) {
+  .connection-sheet-backdrop {
+    align-items: center;
+  }
+
+  .connection-sheet {
+    border-radius: var(--pj-r3);
+  }
+}

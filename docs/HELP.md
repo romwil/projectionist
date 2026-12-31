@@ -445,7 +445,7 @@ If an older install still has a legacy custom prompt, Admin shows a one-click **
 
 ### Library folders (Investigate / ffmpeg)
 
-Bind the host TV and movie libraries **read-write** into the container (`/tv` and `/movies`, or the same host path). Investigate Apply renames episode files on disk — a read-only bind will fail. Set **Admin → Connections → Library folders** (`tv_root` / `movies_root`), or host env `PROJECTIONIST_TV_MEDIA` / `PROJECTIONIST_MOVIE_MEDIA` (those win when set). Unraid/the maintainer host defaults: `/mnt/user/data/media/tv` and `/mnt/user/data/media/movies`.
+Bind the host TV and movie libraries **read-write** into the container (`/tv` and `/movies`, or the same host path). Investigate Apply renames episode files on disk — a read-only bind will fail. Set **Admin → System → Advanced** (`tv_root` / `movies_root`), or host env `PROJECTIONIST_TV_MEDIA` / `PROJECTIONIST_MOVIE_MEDIA` (those win when set). Unraid/the maintainer host defaults: `/mnt/user/data/media/tv` and `/mnt/user/data/media/movies`.
 
 ### Investigate episodes (wrong file vs wrong show)
 
@@ -474,7 +474,7 @@ Identify is usually **show-level** (theme or score). It does **not** pick season
 
 ### Needs attention
 
-**Admin → Overview** opens with one **Needs attention** list. It rolls up everything that wants you this week: people who asked to join (urgent once someone has waited two days), join links that expired or expire within a day, an owner password from the container that didn't apply, automatic backups that are off or more than three days old, an off-box copy that is on but older than 36 hours, a saved key the server can no longer read, a connection that was verified but whose key is now missing, scheduled tasks that failed or were quarantined, setup steps you haven't done or skipped, and an unfinished Monday pass. Each row links to the page that fixes it. When the list is empty, it says so — there is no separate panel to check.
+**Admin → Overview** opens with one **Needs attention** list. It rolls up everything that wants you this week: people who asked to join (urgent once someone has waited two days), join links that expired or expire within a day, an owner password from the container that didn't apply, automatic backups that are off or more than three days old, an off-box copy that is on but older than 36 hours, a saved key the server can no longer read, a connection that was verified but whose key is now missing, scheduled tasks that failed or were quarantined, setup steps you haven't done or skipped, and an unfinished weekly check-up. Each row links to the page that fixes it. When the list is empty, it says so — there is no separate panel to check.
 
 **Red rows come to you.** The red rows (backups, saved keys, people who have waited days to join, the owner password from the container) are also sent to every owner by email and Apprise, each kind at most once a day while it stays red. Nothing goes to the inbox; the row is already on Overview. Turn a kind off under **Admin → Mail & alerts → Alerts to the owner**, which also shows when each was last sent. Nothing is sent until outbound email or Apprise is set up. **This only works while Projectionist runs:** if the server or the machine is down, nothing is sent. Noticing that is up to you, with a monitor of your choice (an uptime checker pointed at `/api/health`, for example).
 
@@ -492,16 +492,16 @@ Each copy is written under a temporary name, read back and checked (every file i
 
 **Honest limits.** The copy runs inside Projectionist, so it stops when Projectionist stops. It doesn't encrypt the files: protect that folder like the data folder. Watching for a server that is down is up to you, with a monitor of your choice.
 
-### Monday pass
+### Weekly check-up
 
-**Admin → Overview → Monday pass** is a checklist you work through once a week — about 20 minutes, in this order:
+**Admin → System → Health → Weekly check-up** is a checklist you work through once a week — about 20 minutes, in this order:
 
 1. **Named kinship on opened titles** (the number to watch — catch-up is the lever; Similar cache % is not useful relatedness)
 2. **Open issues**
 3. **Purge pressure**
 4. **Tasks catch-up**
 
-A step ticks itself when the number already says you're fine (kinship at 50% or better, no open issues, nothing to purge). Otherwise open the linked page, then mark the step **Reviewed**. **Run catch-up** queues Warm Explore and the related idle tasks one after another. When every step is done, **Mark this week done** stamps the week. The marks are saved on this server per ISO week (Monday to Sunday), so a new week starts fresh and **Undo** reopens a step without losing last week's stamp. **Admin → Health** links to the same pass.
+A step ticks itself when the number already says you're fine (kinship at 50% or better, no open issues, nothing to purge). Otherwise open the linked page, then mark the step **Reviewed**. **Run catch-up** queues Warm Explore and the related idle tasks one after another. When every step is done, **Mark this week done** stamps the week. The marks are saved on this server per ISO week (Monday to Sunday), so a new week starts fresh and **Undo** reopens a step without losing last week's stamp. Home’s Needs attention list links here when this week’s check-up is still open.
 
 Similar-cache % can look full while Named kinship stays low; empty More Like This shelves queue idle catch-up. After overnight idle, re-read coverage:
 
@@ -518,7 +518,7 @@ curl -s http://<host>:8788/api/library/kinship-miss | python3 -m json.tool
 
 ### Secrets & connections
 
-The **Secrets & connections** card on Overview shows, for each service, whether its saved key can actually be read with this server's secrets key. **Connected** means the key decrypts and the service passed its last test. **Key can't be read** means a key is saved but this server can't decrypt it — usually the secrets key changed (a restore onto a new box, or `PROJECTIONIST_SECRETS_KEY` removed). Re-enter that key under **Admin → Connections**. **Marked connected, no key** means the service was verified before but no key is saved now. **Key saved, not tested** means run **Test** once. On **Admin → Connections**, **Save** stores what you typed without contacting the service, and **Test** checks it and saves it when it passes. A failed Test says **Not saved**; use Save if you want to keep the key anyway. The card shows the last test time when there is one. It never contacts the services itself; use **Test** on Connections for that. It also tells you whether the server uses a dedicated secrets key or one derived from the session secret — set `PROJECTIONIST_SECRETS_KEY` so a restore keeps your keys readable.
+The **Secrets & connections** card on Overview shows, for each service, whether its saved key can actually be read with this server's secrets key. **Connected** means the key decrypts and the service passed its last test. **Key can't be read** means a key is saved but this server can't decrypt it — usually the secrets key changed (a restore onto a new box, or `PROJECTIONIST_SECRETS_KEY` removed). Re-enter that key under **Admin → System → Connections**. **Marked connected, no key** means the service was verified before but no key is saved now. **Key saved, not tested** means run **Test** once. On **Admin → System → Connections**, **Save** stores what you typed without contacting the service, and **Test** checks it and saves it when it passes. A failed Test says **Not saved**; use Save if you want to keep the key anyway. The card shows the last test time when there is one. It never contacts the services itself; use **Test** on Connections for that. It also tells you whether the server uses a dedicated secrets key or one derived from the session secret — set `PROJECTIONIST_SECRETS_KEY` so a restore keeps your keys readable.
 
 ### Tasks catch-up
 
@@ -538,7 +538,7 @@ curl -s -b cookies.txt "http://localhost:8788/api/admin/security-audit?event=sig
 
 ### On-box activity
 
-The Monday pass ends with a line like *"On this server, last 7 days: 42 chat turns · 9 plays · 3 from a pick."* Those counts come from the interaction stream on this server. A chat turn records the outcome, how many cards and tools it used, and how long it took — never the words. A play counts as **from a pick** only when you pressed Play on a card the curator showed you in chat, or on a title someone in the household recommended to you. A play is never credited to a pick based on Plex history alone. Nothing is sent to us or to any analytics service. Rows are kept 90 days, and a member's export and purge include their own rows.
+The weekly check-up ends with a line like *"On this server, last 7 days: 42 chat turns · 9 plays · 3 from a pick."* Those counts come from the interaction stream on this server. A chat turn records the outcome, how many cards and tools it used, and how long it took — never the words. A play counts as **from a pick** only when you pressed Play on a card the curator showed you in chat, or on a title someone in the household recommended to you. A play is never credited to a pick based on Plex history alone. Nothing is sent to us or to any analytics service. Rows are kept 90 days, and a member's export and purge include their own rows.
 
 There is no in-app switch for this yet. To stop recording on the host, set the `telemetry_enabled` flag to `false` (the app reads it on every event, so no restart is needed):
 
@@ -717,7 +717,7 @@ The safety model is deliberately conservative: auto-repair is an owner policy ov
 
 ### Library-health hero & issue badge
 
-The **Admin → Health** (**Library intelligence**) opens with a **Monday pass** hero: about 20 minutes, in order — **Named kinship on opened titles** → **open issues** → **purge pressure** → **Scheduled Tasks catch-up**. Similar cache % is not useful relatedness. Below coverage, **Films with no related titles** opens to the titles someone opened to a blank More Like This. Tiles also include title count, unwatched share, and **rating coverage** (watched titles you’ve rated — with an honest note when ratings aren’t linked to watched titles yet). Each tile links into the page that fixes it. Weekly digest stat cards are drillable the same way. The Admin rail carries the open-issue count as a badge next to **Health**.
+The **Admin → Health** (**Library intelligence**) opens with a **Weekly check-up** hero: about 20 minutes, in order — **Named kinship on opened titles** → **open issues** → **purge pressure** → **Scheduled Tasks catch-up**. Similar cache % is not useful relatedness. Below coverage, **Films with no related titles** opens to the titles someone opened to a blank More Like This. Tiles also include title count, unwatched share, and **rating coverage** (watched titles you’ve rated — with an honest note when ratings aren’t linked to watched titles yet). Each tile links into the page that fixes it. Weekly digest stat cards are drillable the same way. The Admin rail carries the open-issue count as a badge next to **Health**.
 
 The hero reuses the same aggregations the rest of Health already loads — nothing new is fetched per tile. The open-issue count comes from the existing queue:
 

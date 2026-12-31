@@ -15,7 +15,7 @@ type OwnerHealthHeroProps = {
 };
 
 /**
- * At-a-glance owner health: one Monday pass story plus tiles for Named kinship,
+ * At-a-glance owner health: one weekly check-up story plus tiles for Named kinship,
  * issues, purge pressure, and Scheduled Tasks catch-up.
  */
 export default function OwnerHealthHero({ health }: OwnerHealthHeroProps) {
@@ -59,15 +59,15 @@ export default function OwnerHealthHero({ health }: OwnerHealthHeroProps) {
   });
 
   return (
-    <section className="owner-health-hero" data-testid="owner-health-hero" aria-label="Monday pass">
+    <section className="owner-health-hero" data-testid="owner-health-hero" aria-label="Weekly check-up">
       {story ? (
         <div className="owner-health-hero-head" data-testid="owner-health-story">
           <div>
             <h2 className="owner-health-story-headline">{story.headline}</h2>
             <p className={`owner-health-story-body tone-${story.tone}`}>{story.body}</p>
           </div>
-          <Link to="/admin/overview#monday-pass" className="app-topbar-link" data-testid="owner-health-monday-pass">
-            Work through the Monday pass
+          <Link to="/admin/system/health#monday-pass" className="app-topbar-link" data-testid="owner-health-monday-pass">
+            Work through the weekly check-up
           </Link>
           <Link to="/admin/tasks" className="app-topbar-link" data-testid="owner-health-catchup">
             Tasks catch-up

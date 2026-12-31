@@ -4,6 +4,7 @@
 
 ### Highlights
 
+- **System settings have their own pages**: connections, health, tasks, logs, network, and advanced. Key forms open in a sheet, and the weekly check-up lives on Health.
 - **People settings have their own pages**: members, invites and requests, sign-in, youth, curators, and messages. Duplicate sign-in and youth controls now live in one place.
 - **Watching settings have their own pages**: how playback works, pre-rolls before a film, copies made ahead, and playability. The away address and proxy sit under System → Network.
 - **Admin is seven areas**, each with its own pages: Home, Watching, Library, Live & Lobby, People, Letters & alerts, and System. Old Admin addresses still open.
@@ -12,6 +13,7 @@
 
 ### Added
 
+- **System:** Connections (one status per service, key forms in a sheet, language model only here), Health (server, disk, backups, recent problems, weekly check-up), Tasks with plain names, Logs, Network (away address, proxy, lobby port), Advanced (disk paths, MCP keys). Coming soon controls in this area are hidden. Library folders moved from Connections to Advanced.
 - **People:** Members, Invites & requests (who may join, Decline all), Sign-in (methods and the second-factor rule), Youth (rating cap, memory, chat model), Curators (what chat may change), and Messages. Coming soon controls in this area are hidden.
 - **Watching:** `/admin/watching/how-it-plays`, `/before-the-film`, `/copies`, and `/playability`. Each page opens with a status strip. **Play pre-rolls** live on Before the film. Away address and proxy moved to `/admin/system/network`. Old `/admin/playback` hashes still land on the new home.
 - **Admin shell:** `/admin/<area>/<page>` for each sub-page. Desktop keeps a left rail of areas and the open area's pages. Under 1100 px, two menus sit under the top bar. The Help · Privacy · About line sits below the page instead of over it. Settings stay on today's screens until the later Admin briefs move them. A settings map fails CI when a `config_store.py` field has no home.

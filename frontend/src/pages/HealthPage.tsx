@@ -1,8 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { getAdminHealthSummary } from "../api/client";
+import AdminStatusStrip from "../components/admin/AdminStatusStrip";
+import HouseholdPulseCard from "../components/HouseholdPulseCard";
 import KitRow from "../components/kit/KitRow";
 import StatusPill from "../components/kit/StatusPill";
+import OffsiteBackupRow from "./admin/OffsiteBackupRow";
+import WeeklyCheckup from "./admin/WeeklyCheckup";
 import {
   antennaHealthLine,
   arrivalsHealthLine,
@@ -149,7 +153,7 @@ function HealthSummaryCards() {
               return (
                 <div key={`${line.at}-${index}`} className="health-log-line">
                   {formatProblemTime(line.at)}{" "}
-                  {label === "ERROR" ? <b>ERROR</b> : <em>WARN</em>} {line.logger}: {line.message}
+                  {label === "ERROR" ? <b>Error</b> : <em>Warning</em>} {line.message}
                 </div>
               );
             })}
@@ -183,8 +187,17 @@ export default function HealthPage() {
         <h1 className="settings-page-title">Health</h1>
         <p className="settings-page-lead">How the server is doing right now.</p>
       </header>
+      <AdminStatusStrip testId="system-health-status">
+        Server, disk, backups, and this week&apos;s check-up.
+      </AdminStatusStrip>
 
       <HealthSummaryCards />
+      <HouseholdPulseCard />
+      <section className="config-section" data-testid="health-backups">
+        <h2>Backups</h2>
+        <OffsiteBackupRow />
+      </section>
+      <WeeklyCheckup />
 
       <div
         className="explore-media-tabs health-tabs"

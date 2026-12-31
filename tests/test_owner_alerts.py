@@ -23,8 +23,8 @@ RED_BACKUP = {
     "kind": "backup",
     "severity": "high",
     "title": "Last off-box backup was 40 hours ago",
-    "detail": "Press Check destination under Keep it safe, then Copy now.",
-    "to": "/admin/overview#admin-backup-offsite",
+    "detail": "Press Check destination on Health, then Copy now.",
+    "to": "/admin/system/health#admin-backup-offsite",
 }
 RED_SECRETS = {
     "id": "secrets-unreadable",
@@ -210,7 +210,7 @@ class SendOwnerAlertsTests(unittest.TestCase):
         self.assertEqual(result["sent"], ["backup"])
         self.assertEqual(len(pushes), 1)
         self.assertIn("needs attention", pushes[0]["title"])
-        self.assertIn("/admin/overview#admin-backup-offsite", pushes[0]["body"])
+        self.assertIn("/admin/system/health#admin-backup-offsite", pushes[0]["body"])
         self.assertEqual(self.sent, [])
 
 

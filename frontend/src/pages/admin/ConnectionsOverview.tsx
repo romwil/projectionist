@@ -4,9 +4,8 @@ import StatusPill from "../../components/kit/StatusPill";
 import { buildConnectionCards } from "../../lib/connectionsOverview";
 
 /**
- * Admin → Connections overview (design/boards/settings-admin/admin-connections):
- * one card per service with its status, a few facts and its actions. The forms
- * below stay where keys are entered; Manage scrolls to them.
+ * Admin → Connections overview: one card per service with its status.
+ * Manage / Add key opens the key form in a sheet.
  */
 export default function ConnectionsOverview({
   settings,
@@ -14,16 +13,16 @@ export default function ConnectionsOverview({
   testResults,
   testing,
   runTest,
+  onOpenSheet,
 }: {
   settings: Record<string, any>;
   certifications: Record<string, any>;
   testResults: Record<string, any>;
   testing?: string | null;
   runTest: (service: string) => void;
+  onOpenSheet: (sheet: string) => void;
 }) {
   const cards = buildConnectionCards(settings, certifications, testResults);
-  const scrollTo = (id: string) =>
-    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 
   return (
     <div className="connections-overview" data-testid="connections-overview">
@@ -66,7 +65,8 @@ export default function ConnectionsOverview({
                   key={action.label}
                   type="button"
                   className="ghost"
-                  onClick={() => scrollTo(action.target)}
+                  data-testid={`connection-open-${card.id}`}
+                  onClick={() => onOpenSheet(action.sheet)}
                 >
                   {action.label}
                 </button>
