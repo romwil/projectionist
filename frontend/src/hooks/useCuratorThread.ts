@@ -43,6 +43,9 @@ export type UseCuratorThreadResult = {
  */
 export function useCuratorThread(): UseCuratorThreadResult {
   const abortRef = useRef<AbortController | null>(null);
+  // Set once a question is sent: from then on the first load must not replace
+  // the messages or move to another conversation.
+  const userInteractedRef = useRef(false);
 
   const [persona, setPersona] = useState<JsParam | null>(null);
   const [voices, setVoices] = useState<JsParam[]>([]);
@@ -93,10 +96,9 @@ export function useCuratorThread(): UseCuratorThreadResult {
           threadMessages = [];
         }
         const sidExists = threads.some((t) => t.id === sid);
-        if (!sidExists && threadMessages.length === 0) {
+        if (!sidExists && threadMessages.length === 0 && !cancelled && !userInteractedRef.current) {
           if (threads.length > 0 && threads[0]?.id) {
             sid = threads[0].id;
-            setActiveSession(sid);
             try {
               const msgRes = await getThreadMessages(sid);
               if (Array.isArray(msgRes?.messages)) {
@@ -110,7 +112,6 @@ export function useCuratorThread(): UseCuratorThreadResult {
               const created: JsParam = await createThread();
               if (created?.session_id) {
                 sid = String(created.session_id);
-                setActiveSession(sid);
               }
             } catch {
               // Keep client-generated sessionId
@@ -118,14 +119,19 @@ export function useCuratorThread(): UseCuratorThreadResult {
           }
         }
         if (cancelled) return;
-        setActiveSessionId(sid);
+        if (userInteractedRef.current) {
+          sid = sessionId();
+        } else {
+          setActiveSession(sid);
+          setActiveSessionId(sid);
+          setMessages(threadMessages);
+        }
         const activeThread = threads.find((t) => t.id === sid);
         if (activeThread?.persona_id) {
           setActivePersonaId(String(activeThread.persona_id));
         } else if (voicesRes?.default_persona_id) {
           setActivePersonaId(String(voicesRes.default_persona_id));
         }
-        setMessages(threadMessages);
       } finally {
         if (!cancelled) setLoadingThread(false);
       }
@@ -158,6 +164,7 @@ export function useCuratorThread(): UseCuratorThreadResult {
     async (rawText: string, context?: CuratorPanelContext | null) => {
       const text = String(rawText ?? "").trim();
       if (!text || sending) return;
+      userInteractedRef.current = true;
 
       setError(null);
       setSending(true);

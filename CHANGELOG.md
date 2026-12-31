@@ -59,6 +59,10 @@
 - Play events `preroll_asked`, `preroll_played`, `preroll_skipped`, and `preroll_not_asked`. How playback is going shows those counts per device for the last 7 days.
 - Health and Overview name it when Play pre-rolls are on and no clip can be read.
 
+### Fixed
+
+- **A question sent while Ask the curator is still opening stays put.** The conversation that was loading could replace the question and its reply, or move the panel to another conversation. The same goes for the panel in the player.
+
 ## [1.59.22] — 2026-12-30
 
 A better picture when a film has to be converted, and sound that stays on when you go back to the Live guide.

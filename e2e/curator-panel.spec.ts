@@ -192,6 +192,87 @@ test.describe("Ask the curator side panel", () => {
     });
   }
 
+  for (const opened of ["a saved conversation", "a conversation the server has not seen"] as const) {
+    test(`keeps a question sent while ${opened} is loading`, async ({ page }) => {
+      const saved = opened === "a saved conversation";
+      const openId = saved ? "saved-thread" : "unseen-thread";
+      let deliver = () => {};
+      const delivered = new Promise<void>((resolve) => (deliver = resolve));
+      const messageReads: string[] = [];
+      await page.addInitScript((id) => {
+        if (!localStorage.getItem("curatorx_session")) {
+          localStorage.setItem("curatorx_session", id);
+        }
+      }, openId);
+      await page.setViewportSize(DESKTOP);
+      await setupSignedIn(page);
+      await page.route("**/api/chat/threads", (route) =>
+        route.fulfill({
+          json: { threads: [{ id: "saved-thread", title: "Earlier", persona_id: "default" }] },
+        }),
+      );
+      await page.route("**/api/chat/threads/*/messages", async (route) => {
+        const id = new URL(route.request().url()).pathname.split("/").at(-2)!;
+        messageReads.push(id);
+        await delivered;
+        if (id !== "saved-thread") {
+          return route.fulfill({ status: 404, json: { detail: "Thread not found" } });
+        }
+        return route.fulfill({
+          json: {
+            session_id: id,
+            messages: [
+              { id: "old-1", role: "user", blocks: [{ type: "text", content: "Old question" }] },
+            ],
+          },
+        });
+      });
+      const postedTo: unknown[] = [];
+      await page.route("**/api/chat/stream", (route) => {
+        const body = route.request().postDataJSON();
+        postedTo.push(body.session_id);
+        return route.fulfill({
+          status: 200,
+          contentType: "text/event-stream",
+          body: sseBody([
+            {
+              event: "done",
+              data: {
+                session_id: body.session_id,
+                message_id: `asst-${postedTo.length}`,
+                blocks: [{ type: "text", content: `Reply ${postedTo.length}` }],
+              },
+            },
+          ]),
+        });
+      });
+      await page.goto("/explore");
+      await page.getByTestId("topbar-ask-link").click();
+      const dialog = page.getByTestId("curator-panel");
+      await expect.poll(() => messageReads).toContain(openId);
+
+      const questions = dialog.getByTestId("curator-panel-msg-user");
+      const replies = dialog.getByTestId("curator-panel-msg-assistant");
+      await dialog.getByRole("textbox").fill("First question");
+      await page.keyboard.press("Enter");
+      await expect(replies).toContainText(["Reply 1"]);
+
+      // The held load finishes only now.
+      deliver();
+      await expect(dialog.getByText("Loading conversation…")).toBeHidden();
+      await expect(questions).toContainText(["First question"]);
+      await expect(replies).toContainText(["Reply 1"]);
+
+      // The next question goes to the same conversation, here and in full chat.
+      await dialog.getByRole("textbox").fill("Second question");
+      await page.keyboard.press("Enter");
+      await expect(replies).toContainText(["Reply 1", "Reply 2"]);
+      await expect(questions).toContainText(["First question", "Second question"]);
+      expect(postedTo).toEqual([openId, openId]);
+      expect(await page.evaluate(() => localStorage.getItem("curatorx_session"))).toBe(openId);
+    });
+  }
+
   test("title context chip, POST context payload, response + inline card, and full-chat handoff", async ({
     page,
   }) => {
