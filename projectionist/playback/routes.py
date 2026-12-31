@@ -988,6 +988,9 @@ class NativePlayService:
                 target = safe_child(run.path(), parts[1])
             except ValueError as error:
                 raise HTTPException(status_code=400, detail="Invalid stream path") from error
+            if target.suffix not in {".m4s", ".mp4"}:
+                # ffmpeg's log lies in the same folder and names the server Plex runs on.
+                raise HTTPException(status_code=404, detail="Stream segment is not ready.")
             if not target.is_file() and (found := prepared_segment(run.path(), parts[1])) is not None:
                 self.runtime.touch(session)
                 return _segment_from(*found)

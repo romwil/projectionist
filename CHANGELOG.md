@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **The clock is right after a skip when Plex plays the film.** Plex can begin up to about 20 seconds before the place asked for, and the clock, downloaded subtitles and the saved place ran ahead by that much. The player now knows where the stream begins and goes to the place you chose.
+
 ## [1.60.1] — 2026-12-31
 
 Explore gets its pictures back, late sound stays in step, and a film can be played straight from the curator's answer.

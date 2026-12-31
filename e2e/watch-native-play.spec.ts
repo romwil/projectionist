@@ -82,6 +82,8 @@ type Stub = {
   undecodable?: boolean;
   /** A prepared file: every stream is the whole film, beginning at 0:00. */
   wholeFilm?: boolean;
+  /** How far before the place asked for a new stream begins (Plex cuts every ten seconds). */
+  leadMs?: number;
   /** How many polls answer "starting" before the film is ready. */
   startingReads?: number;
   session?: Record<string, unknown>;
@@ -185,7 +187,8 @@ async function stubNative(page: Page, opts: Stub = {}): Promise<Calls> {
       await json(
         200,
         sessionBody("nat-1", version, {
-          start_offset_ms: opts.wholeFilm ? 0 : Number(body.offset_ms || 0),
+          backend: opts.backend ?? "file",
+          start_offset_ms: opts.wholeFilm ? 0 : Math.max(0, Number(body.offset_ms || 0) - (opts.leadMs ?? 0)),
           plan: "transcode",
           quality: { ...QUALITY, current: body.quality, delivery: "transcode", summary: `720p · 4 Mbps · transcode` },
         }),
@@ -352,6 +355,28 @@ test.describe("Watch → Native Play session", () => {
     await expect.poll(() => calls.master).toBeGreaterThan(loaded);
     // 41 s is in the eleventh four-second piece.
     await expect.poll(() => calls.segments[0]).toBe("seg_0010.m4s");
+  });
+
+  test("a stream Plex began ten seconds early is played from the place asked for", async ({ page }) => {
+    const calls = await stubNative(page, { backend: "plex", media: MEDIA_GROWING, leadMs: 10_000 });
+    await openWatch(page);
+    await expect.poll(() => calls.segments.length).toBeGreaterThan(0);
+    await page.evaluate(() => {
+      const video = document.querySelector("video");
+      if (!video) return;
+      let at = 41;
+      Object.defineProperty(video, "currentTime", { configurable: true, get: () => at, set: (value) => { at = value; } });
+      Object.defineProperty(video, "paused", { configurable: true, get: () => false });
+      video.dispatchEvent(new Event("timeupdate"));
+    });
+    const loaded = calls.master;
+    calls.segments.length = 0;
+    await page.getByTestId("pl-settings").click();
+    await page.getByTestId("pl-quality-720p").click();
+    await expect.poll(() => calls.quality.length).toBe(1);
+    await expect.poll(() => calls.master).toBeGreaterThan(loaded);
+    // Ten seconds in is the third four-second piece.
+    await expect.poll(() => calls.segments[0]).toBe("seg_0002.m4s");
   });
 
   test("an audio change sends the playhead and loads the new stream there", async ({ page }) => {

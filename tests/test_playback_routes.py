@@ -729,6 +729,22 @@ class SwitchOnTests(_Base):
         got = self.client.get(f"{media}/e1/r{run.index}/seg_0007.m4s")
         self.assertEqual(got.status_code, 404, got.text)
 
+    def test_a_run_folders_own_notes_are_never_served(self) -> None:
+        """ffmpeg's log names the server Plex runs on, and the link needs no sign-in."""
+        self.install_service()
+        body = self.open_native().json()
+        self.made[-1].produce(4.0, 1, files=True)
+        first = self.made[-1].run_dir
+        assert first is not None
+        (first / "ffmpeg.log").write_text("Input #0, hls, from 'http://plex.test:32400/x'")
+        media = body["master_url"].rsplit("/", 1)[0]
+        for moved_on in (False, True):
+            if moved_on:  # an earlier run is served from disk as it is
+                self.client.post(f"/api/playback/sessions/{body['session_id']}/seek", json={"position_ms": 60_000})
+                self.assertEqual(self.client.get(f"{media}/r1/seg_0000.m4s").status_code, 200)
+            for path in ("r1/ffmpeg.log", "e1/r1/ffmpeg.log"):
+                self.assertEqual(self.client.get(f"{media}/{path}").status_code, 404, path)
+
     def test_shim_start_returns_a_native_session(self) -> None:
         self.install_service()
         with patch("projectionist.web.playback_routes.start_playback") as plex_start:

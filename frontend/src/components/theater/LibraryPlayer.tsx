@@ -2718,7 +2718,12 @@ export default function LibraryPlayer({
       let next = await request(current.session_id, offsetMs);
       if (next?.native) {
         next = { ...current, ...(reshapeSession(next) || next) };
-        next.view_offset_ms = newStreamOffsetMs({ startOffsetMs: next.start_offset_ms, targetMs: offsetMs, exact });
+        next.view_offset_ms = newStreamOffsetMs({
+          startOffsetMs: next.start_offset_ms,
+          targetMs: offsetMs,
+          exact,
+          backend: next.backend,
+        });
         seekCommittedMsRef.current = Number(next.start_offset_ms ?? offsetMs) || 0;
       }
       sessionRef.current = next;
@@ -2859,7 +2864,11 @@ export default function LibraryPlayer({
           ...current,
           ...next,
           engine: true,
-          view_offset_ms: newStreamOffsetMs({ startOffsetMs: raw?.start_offset_ms ?? target, targetMs: target }),
+          view_offset_ms: newStreamOffsetMs({
+            startOffsetMs: raw?.start_offset_ms ?? target,
+            targetMs: target,
+            backend: raw?.backend,
+          }),
           start_offset_ms: Number(raw?.start_offset_ms ?? target),
           stream_url: raw?.playlist_url || raw?.master_url || next.stream_url,
         };
