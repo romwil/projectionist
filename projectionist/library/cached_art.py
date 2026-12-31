@@ -109,6 +109,17 @@ def _identity(item: Mapping[str, Any]) -> Optional[tuple[str, str, str]]:
     return None
 
 
+def _store_backdrop_accent(cache: Any, miss_key: str, body: bytes) -> None:
+    """Compute the room-light colour once, when the backdrop is cached."""
+    from projectionist.library.art_accent import accent_from_image_bytes
+
+    if cache.get_accent(miss_key):
+        return
+    accent = accent_from_image_bytes(body)
+    if accent:
+        cache.put_accent(miss_key, accent)
+
+
 def serialize_library_art(payload: Any, settings: object) -> Any:
     """Set poster and backdrop addresses to the art route for library items.
 
@@ -438,7 +449,10 @@ async def load_cached_art(
                 raise
             if served_width:
                 body, media = await asyncio.to_thread(resize_art, body, media, served_width)
-            return await run_db(cache.put, cache_key, body, media, source=source_url)
+            stored_poster = await run_db(cache.put, cache_key, body, media, source=source_url)
+            if art_kind == "backdrop":
+                await run_db(_store_backdrop_accent, cache, miss_key, stored_poster.body)
+            return stored_poster
 
         stored = await cache.single_flight(cache_key, _load)
         return stored.body, stored.content_type, stored.etag

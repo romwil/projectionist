@@ -190,9 +190,43 @@ class TheaterPosterCache:
             self._memory_bytes -= len(old.body)
             del old_key
 
+    def _safe_stem(self, key: str) -> str:
+        return "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in key)[:80]
+
     def _meta_path(self, key: str) -> Path:
-        safe = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in key)[:80]
-        return self.cache_dir / f"{safe}.meta.json"
+        return self.cache_dir / f"{self._safe_stem(key)}.meta.json"
+
+    def _accent_path(self, key: str) -> Path:
+        return self.cache_dir / f"{self._safe_stem(key)}.accent"
+
+    def get_accent(self, rating_key: str) -> Optional[str]:
+        """Stored room-light colour for this picture, or None when unknown."""
+        key = str(rating_key or "").strip()
+        if not key:
+            return None
+        path = self._accent_path(key)
+        try:
+            text = path.read_text(encoding="utf-8").strip()
+        except OSError:
+            return None
+        if len(text) == 7 and text.startswith("#"):
+            return text.lower()
+        return None
+
+    def put_accent(self, rating_key: str, accent: str) -> None:
+        """Keep one accent beside the picture. Call from a worker thread."""
+        key = str(rating_key or "").strip()
+        colour = str(accent or "").strip().lower()
+        if not key or len(colour) != 7 or not colour.startswith("#"):
+            return
+        try:
+            self.cache_dir.mkdir(parents=True, exist_ok=True)
+            path = self._accent_path(key)
+            tmp = path.with_suffix(".accent.tmp")
+            tmp.write_text(colour, encoding="utf-8")
+            tmp.replace(path)
+        except OSError:
+            logger.debug("art accent write failed for %s", key, exc_info=True)
 
     def _body_path(self, key: str, content_type: str) -> Path:
         safe = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in key)[:80]

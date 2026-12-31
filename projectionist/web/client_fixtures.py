@@ -53,7 +53,7 @@ def fixture_slug(method: str, path: str) -> str:
     return f"{method.lower()}-{cleaned}.json"
 
 
-_FROZEN_TIMES = {"created_at", "last_login_at", "updated_at"}
+_FROZEN_TIMES = {"created_at", "last_login_at", "updated_at", "generated_at"}
 
 
 def _freeze_times(node: Any) -> None:
@@ -285,6 +285,9 @@ def collect_client_fixtures() -> dict[str, dict[str, Any]]:
     tmp = tempfile.TemporaryDirectory()
     data_dir = Path(tmp.name)
     saved_env = dict(os.environ)
+    import random
+
+    random.seed(0)
     keep = {
         "PATH",
         "HOME",
