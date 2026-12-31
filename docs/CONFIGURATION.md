@@ -34,8 +34,8 @@ Canonical branded variables use the `PROJECTIONIST_*` prefix.
 | Setting | Env var | Description |
 |---------|---------|-------------|
 | Fanart.tv key | `FANART_API_KEY` | Rich poster/backdrop art |
-| OpenSubtitles key | `PROJECTIONIST_OPENSUBTITLES_API_KEY` (wins when set) or `OPENSUBTITLES_API_KEY` | Subtitle downloads and the Investigate hash. Also settable in **Admin → Connections**; the environment wins over the saved key. |
-| OpenSubtitles account | `PROJECTIONIST_OPENSUBTITLES_USERNAME`, `PROJECTIONIST_OPENSUBTITLES_PASSWORD` | Optional sign-in so downloads use the account's daily allowance (VIP: 1,000 a day). Use the OpenSubtitles **username**, not the email address. The allowance belongs to the account: a free account gets 20 a day. Also settable in **Admin → Connections**, where **Run diagnostics** checks the key, the sign-in and the downloads left today; the environment wins. |
+| OpenSubtitles key | `PROJECTIONIST_OPENSUBTITLES_API_KEY` (wins when set) or `OPENSUBTITLES_API_KEY` | Subtitle downloads and the Investigate hash. Also settable in **Admin → System → Connections**; the environment wins over the saved key. |
+| OpenSubtitles account | `PROJECTIONIST_OPENSUBTITLES_USERNAME`, `PROJECTIONIST_OPENSUBTITLES_PASSWORD` | Optional sign-in so downloads use the account's daily allowance (VIP: 1,000 a day). Use the OpenSubtitles **username**, not the email address. The allowance belongs to the account: a free account gets 20 a day. Also settable in **Admin → System → Connections**, where **Run diagnostics** checks the key, the sign-in and the downloads left today; the environment wins. |
 | TVDB key | `TVDB_API_KEY` | TV metadata parity (client present; sync wiring partial) |
 | Long synopsis source | `PROJECTIONIST_LONG_SYNOPSIS_SOURCE` | Idle long plots. Default **`wikipedia`** (free, no key, deeper plot without LLM). Prefer **`off`** to disable (also empty/`none`/`disabled`). Or `omdb` / `auto`. Never overwrites Plex/TMDB. |
 | OMDb API key | `OMDB_API_KEY` | Required only when synopsis source is `omdb` (or `auto` fallback). Free OMDb key. |
@@ -54,9 +54,9 @@ Canonical branded variables use the `PROJECTIONIST_*` prefix.
 | Sync reviews to Plex | `sync_reviews_to_plex` in settings | When `true`, saving a 1–5 star review writes the matching Plex user rating (2/4/6/8/10) via `PUT /:/rate` |
 | Log level | `PROJECTIONIST_LOG_LEVEL` or `LOG_LEVEL` | `ERROR`, `WARNING`, `INFO` (default), or `DEBUG` |
 | Log format | `LOG_FORMAT` or `PROJECTIONIST_LOG_FORMAT` | `text` (default) or `json` |
-| App log file | `PROJECTIONIST_LOG_FILE` or `LOG_FILE` | Durable rotating log for **Admin → Logs**. Default `{DATA_DIR}/logs/projectionist.log` (Docker/Unraid: `/config/logs/projectionist.log`). Stdout still receives the same stream. |
+| App log file | `PROJECTIONIST_LOG_FILE` or `LOG_FILE` | Durable rotating log for **Admin → System → Logs**. Default `{DATA_DIR}/logs/projectionist.log` (Docker/Unraid: `/config/logs/projectionist.log`). Stdout still receives the same stream. |
 | Log rotation | `PROJECTIONIST_LOG_MAX_BYTES` / `PROJECTIONIST_LOG_BACKUP_COUNT` | Max size per file (default 5 MiB) and rotated backups kept (default 3). |
-| Privacy MCP key | `PROJECTIONIST_MCP_API_KEY` | Enables HTTP `/mcp` in **privacy** mode (public schema, read-only). Or generate in **Admin → Advanced**. |
+| Privacy MCP key | `PROJECTIONIST_MCP_API_KEY` | Enables HTTP `/mcp` in **privacy** mode (public schema, read-only). Or generate in **Admin → System → Advanced**. |
 | Full MCP key | `PROJECTIONIST_MCP_FULL_API_KEY` | Enables `/mcp` in **full** mode (internal fields + confirm-gated *arr proposes). Must differ from the privacy key. |
 | MCP full confirm | `PROJECTIONIST_MCP_FULL_CONFIRM` | Active-curation scope: `1`/`true` lets the full MCP key confirm/execute its own *arr proposals. Off by default — a human confirms on the web plane. |
 | Session secret | `PROJECTIONIST_SESSION_SECRET` | Multi-user session cookies (auto-generated under `DATA_DIR` if unset). Also encrypts saved keys and authenticator secrets when `PROJECTIONIST_SECRETS_KEY` is not set. If it changes, owners reset their code with `python -m projectionist.sign_in_code reset "<name>"` |
@@ -72,14 +72,14 @@ MCP details: [MCP.md](MCP.md). Privacy disclosure: [PRIVACY.md](PRIVACY.md) and 
 uses only configured official APIs: TMDB (key required), Wikipedia MediaWiki
 (no key), OMDb (optional key), and TVDB (optional v4 key/subscription for TV).
 The response names every source checked and preserves source gaps instead of
-inventing details. Source readiness appears in **Admin → Connections**; keys
+inventing details. Source readiness appears in **Admin → System → Connections**; keys
 remain masked and are never emitted to chat or MCP clients.
 
 ---
 
 ## Feature flags (optional, off by default)
 
-Projectionist ships as a **single-owner homelab app** with no login screen. Household multi-user auth and Seerr integration are **opt-in** and stay disabled until you turn them on in Configuration or `settings.json`.
+Projectionist ships as a **single-owner homelab app** with no login screen. Household multi-user auth and Seerr integration are **opt-in** and stay disabled until you turn them on in Admin or `settings.json`.
 
 Default values (also in `config/settings.example.json`):
 
@@ -113,58 +113,36 @@ Default values (also in `config/settings.example.json`):
 | `features.ephemeral_collection_gc_enabled` | `true` | Idle prune of expired `[Projectionist]` movie-night / agent collections |
 | `features.ephemeral_collection_gc_dry_run` | `false` | Log what `collection_gc` would delete without calling Plex DELETE |
 | `features.seerr_enabled` | `false` | Activates Seerr connector for household discovery and requests |
-| `features.live_channels_enabled` | `false` | Native Live Channels (household `/live` from the library lineup); owner toggle in Admin → Live Channels |
-| `features.live_studio` | `false` | Live Studio programme (SQLite airings, 14 days ahead) instead of the looping lineup. Owner API under `/api/admin/live-studio/`; the Channel Studio screens and, from phase 3, the Curator (draft a channel from a sentence, restock, weekly tune-ups, why an airing is on, specials that notify, holiday takeovers; task `live_studio_curator`). Off = today's engine |
-| `tunarr.url` | `""` | BYO Tunarr base URL for Projectionist→Tunarr API; may be `host.docker.internal` for sibling containers |
-| `tunarr.public_url` | `""` | LAN-reachable Tunarr base for **Plex** Live TV attach paste URLs (never `host.docker.internal`). Example: `http://<host>:18765` |
-| `tunarr.host_port` | `0` | Preferred host port for managed Tunarr HTTP (default candidate **18765**; probed for freeness). `0` = built-in default |
-| `tunarr.hdhr_port` | `0` | Preferred host port for Tunarr HDHR remap (default candidate **15004**; probed). Container still listens on 5004 internally |
-| `tunarr.docker_orchestration` | `false` | Allow pull/start/stop of a Tunarr sibling when a Docker socket is present |
-| `tunarr.image_tag` | `chrisbenincasa/tunarr:1.3.9` | Pinned image for orchestrated installs |
+| `features.live_channels_enabled` | `false` | Live channels on household `/live`. Owner toggle: **Admin → Live & Lobby → Channels** |
+| `features.live_studio` | `false` | Live Studio programme (SQLite airings, 14 days ahead) instead of the looping lineup. Owner toggle: **Admin → Live & Lobby → Channels → Turn on Live Studio**. Owner API under `/api/admin/live-studio/`. Screens: Board, Pool, Schedule, Programme, Look & health. The Curator can draft a channel from a sentence, restock, run weekly tune-ups, say why an airing is on, notify specials, and take over a holiday; task `live_studio_curator`. Off = the older schedule |
 | `auth.mode` | `disabled` | Set to `plex`, `oidc`, or `local` when multi-user is on |
 | `seerr.link_on_login` | `true` | After Plex login, bridge identity to Seerr |
 | `seerr.require_linked_user_for_requests` | `false` | Block Seerr requests until the user is linked |
 
-**Live Channels env overrides** (optional; prefer settings UI for BYO URL):
+**Live filler env vars** (optional; prefer the Admin list):
 
 | Env var | Behavior |
 |---------|----------|
-| `PROJECTIONIST_TUNARR_URL` | Fills `tunarr.url` when the settings file leaves it empty |
-| `PROJECTIONIST_TUNARR_PUBLIC_URL` | Fills `tunarr.public_url` when the settings file leaves it empty (Plex-facing attach base) |
-| `PROJECTIONIST_TUNARR_HOST_PORT` | Preferred managed Tunarr HTTP host port (probed; default start **18765**) |
-| `PROJECTIONIST_TUNARR_HDHR_PORT` | Preferred managed Tunarr HDHR host port (probed; default start **15004**) |
-| `PROJECTIONIST_TUNARR_IMAGE` | When set, wins over `tunarr.image_tag` (deploy pin) |
-| `PROJECTIONIST_TUNARR_MEDIA_BINDS` | Comma-separated Docker binds for Tunarr media (e.g. `/mnt/user/data/media:/data/media:ro`). Must match Plex on-disk paths inside Tunarr so ffmpeg can seek local files; without this, cold Live TV tunes often end immediately in Plex |
-| `PROJECTIONIST_TUNARR_FILLER_BINDS` | **Deprecated.** Filler folders are now `live.filler_binds`, edited in Admin → Live → Filler folders. When this variable is set it still overrides the Admin list (and logs a warning once); unset it. There is no replacement variable. It is not the host mount variable `PROJECTIONIST_FILLER_BINDS` (below) |
-| `PROJECTIONIST_FILLER_BINDS` | **Host only.** Read by `scripts/unraid-rollout.sh` (`host:container:ro`, comma-separated) and turned into read-only `-v` mounts. The app never reads it. The container path must match a folder listed in Admin → Live → Filler folders |
+| `PROJECTIONIST_TUNARR_FILLER_BINDS` | **Deprecated.** Filler folders are now `live.filler_binds`, edited in **Admin → Live & Lobby → Filler & station IDs** (`Filler between shows`). When this variable is set it still overrides the Admin list (and logs a warning once); unset it. There is no replacement variable. It is not the host mount variable `PROJECTIONIST_FILLER_BINDS` (below) |
+| `PROJECTIONIST_FILLER_BINDS` | **Host only.** Read by `scripts/unraid-rollout.sh` (`host:container:ro`, comma-separated) and turned into read-only `-v` mounts. The app never reads it. The container path must match a folder listed on **Admin → Live & Lobby → Filler & station IDs** |
 | `PROJECTIONIST_BACKUP_BINDS` | **Host only.** Read by `scripts/unraid-rollout.sh` (`host:container`, read-write) and turned into a `-v` mount for the off-box backup copy. The app never reads it. Put the host folder on other storage than appdata, and name the container path (for example `/backups`) in Admin → System → Health → Backups → Off-box copy |
-| `PROJECTIONIST_DOCKER_ORCHESTRATION` | When set (`1`/`true`/`yes`/`on`), wins over `tunarr.docker_orchestration` |
-| `PROJECTIONIST_HOST_DATA_DIR` (alias `HOST_DATA_DIR`) | Host path of the Config volume for managed Tunarr Docker binds (e.g. `/mnt/user/appdata/projectionist/config`). Required when docker.sock is mounted so Tunarr is not created at host `/config/tunarr` |
-| `PROJECTIONIST_HOST_IP` / `HOST_IP` | Optional LAN IP used to derive Plex attach URLs when `tunarr.public_url` is unset and Admin is opened via a Docker-only host |
+| `PROJECTIONIST_HOST_DATA_DIR` (alias `HOST_DATA_DIR`) | Template value (Unraid default `/mnt/user/appdata/projectionist/config`). The app does not read it |
 
-**Managed Tunarr ports:** new creates do **not** assume host `8000` (heavily reused on Unraid). Projectionist starts candidates at **18765** (HTTP) and **15004** (HDHR remap), checks Docker published ports, and walks upward until free. Existing containers keep their published mapping (e.g. a maintainer host Tunarr already on `8000` is left alone). Plex attach uses the **actual** published HTTP port in `public_url`.
-
-**Plex attach URLs:** the Admin checklist prefers `tunarr.public_url`, then a LAN-safe `tunarr.url`, then the browser `Host` / `PROJECTIONIST_PUBLIC_URL` / host IP with Tunarr’s **published** port. Projectionist may keep `http://host.docker.internal:<port>` for its own API calls; that hostname must never be pasted into Plex. Example LAN paste: `http://<host>:18765/` (tuner) and `…/api/xmltv.xml` (guide) — or whatever port was allocated.
-
-**Published guide length:** that XMLTV file is seven days (`programmingHours` **168**), not Tunarr’s short default window. Scheduler task `live_guide_week` (also once at startup) rolls the next week when fewer than two days remain, refills a station from its saved lineup only when that station’s cycle is shorter than a week, and asks Plex to re-read the guide. It does not recreate the tuner. After an upgrade, use **Refresh Plex map** once (not **Rebuild tuner in Plex**).
-
-**Publish note:** Re-publishing starters is additive by channel number. Existing numbers refresh lineups when `fill_programming=true` (default); with `fill_programming=false` they count as skipped (`number_exists`). A free number with a colliding name is renamed (for example `Mystery 2`) and still created. Craft publish remaps an occupied form number to the next free dial slot.
-
-**Unraid CA:** the template does not mount the Docker socket. A socket is root on the host, and `rollout.sh` stops if `MOUNT_DOCKER_SOCK` or `DOCKER_SOCK` is set. Point Live Channels at a Tunarr URL you run yourself. `PROJECTIONIST_HOST_DATA_DIR` still names the host path of the Config volume (default `/mnt/user/appdata/projectionist/config`).
+**Unraid CA:** the template does not mount the Docker socket. A socket is root on the host, and `rollout.sh` stops if `MOUNT_DOCKER_SOCK` or `DOCKER_SOCK` is set. `PROJECTIONIST_HOST_DATA_DIR` still names the host path of the Config volume (default `/mnt/user/appdata/projectionist/config`).
 
 **For a new install:** set `PROJECTIONIST_OWNER_PASSWORD` (8+ characters). The server stays on the lock page until that passcode is entered, then setup creates the owner with sign-in on. An install that already has an owner keeps its current mode and does not show the lock.
 
-**To enable multi-user or Seerr later:** open **Admin → Multi-user auth** and **Admin → Seerr** (or edit `{DATA_DIR}/settings.json`), set `features.multi_user_enabled` to `true`, enable one or more of `auth.plex_login_enabled`, `auth.local_login_enabled`, and `auth.oidc_enabled` (set `auth.mode` to match your primary method), and save. For Seerr, set `features.seerr_enabled` to `true`, add your Seerr URL and API key, and test the connection. The frontend reads `GET /api/features` (`auth_methods`, flags) to show or hide login options, Seerr request buttons, and user-management UI.
+**To enable multi-user or Seerr later:** open **Admin → People → Sign-in** and turn on **Require Plex sign-in for the app**. **Sign-in method** is **Plex (recommended)** or **Off**. **Local accounts** and **Other providers** are listed and currently unavailable on that page. The keys `auth.local_login_enabled`, `auth.oidc_enabled`, and `auth.mode` still exist in `{DATA_DIR}/settings.json`. For Seerr, open **Admin → Library → Requests**, turn on **Enable Seerr requests**, add the URL and API key, and click **Test now**. The frontend reads `GET /api/features` (`auth_methods`, flags) to show or hide login options, Seerr request buttons, and user-management UI.
 
 ### Multi-user login
 
 When `features.multi_user_enabled` is `true`, Projectionist requires sign-in for the chat UI and enforces session auth on `/api/*` (allowlisted health/features/auth/webhooks). See [SECURITY.md](SECURITY.md) and [PRIVACY.md](PRIVACY.md).
 
-1. **Enable in Admin** — Turn on **Enable multi-user auth** and choose login methods (Plex, local password, OIDC).
+1. **Enable in Admin** — On **Admin → People → Sign-in**, turn on **Require Plex sign-in for the app**. **Sign-in method** is **Plex (recommended)** or **Off**. Local accounts and other providers are listed and currently unavailable on that page.
 2. **Set a session secret (required for any real deploy)** — Export `CURATORX_SESSION_SECRET` to a long random string in your container or `.env`. Without it, Projectionist auto-generates one under `DATA_DIR` (or refuses the public dev default for multi-user).
 3. **Sign in** — Open Projectionist; you are redirected to `/login`. Use a configured method. For Plex, Projectionist opens the plex.tv link flow; after approval, Projectionist stores a signed session cookie. A pasted Plex token is not a sign-in method.
-4. **Roles** — On a new install the owner is created in setup, after `PROJECTIONIST_OWNER_PASSWORD` is entered. A Plex, SSO, or local sign-in cannot become owner just by arriving first. Optional `PROJECTIONIST_OWNER_USERNAME` (default `owner`) is the account whose password a restart will reset when `PROJECTIONIST_OWNER_PASSWORD` is set (see [Owner recovery](HELP.md#owner-recovery)). Owners can promote/demote, disable, or remove users under **Admin → Users**. Chat, pending actions, watchlist, recommendations, and reviews are partitioned by user. Turning household login off is possible only after that owner exists; Admin then warns that the LAN is trusted.
-5. **Seerr bridge** — With Seerr enabled and **Link Plex users to Seerr on login** checked, Projectionist calls Seerr `POST /auth/plex` during Plex login and stores `seerr_user_id` + permissions on the user row.
+4. **Roles** — On a new install the owner is created in setup, after `PROJECTIONIST_OWNER_PASSWORD` is entered. A Plex, SSO, or local sign-in cannot become owner just by arriving first. Optional `PROJECTIONIST_OWNER_USERNAME` (default `owner`) is the account whose password a restart will reset when `PROJECTIONIST_OWNER_PASSWORD` is set (see [Owner recovery](HELP.md#owner-recovery)). Owners can promote/demote, disable, or remove users under **Admin → People → Members**. Chat, pending actions, watchlist, recommendations, and reviews are partitioned by user. Turning household login off is possible only after that owner exists; Admin then warns that the LAN is trusted.
+5. **Seerr bridge** — With Seerr enabled and **Match Plex users automatically** on, Projectionist calls Seerr `POST /auth/plex` during Plex login and stores `seerr_user_id` + permissions on the user row.
 6. **OIDC** — Set `oidc_issuer_url`, `oidc_client_id`, `oidc_client_secret`, and `oidc_redirect_uri` (callback to your Projectionist URL). The authorize flow uses a CSRF `state` parameter.
 
 | Endpoint | Purpose |
@@ -191,13 +169,13 @@ When `features.multi_user_enabled` is `true`, Projectionist requires sign-in for
 - **401 after enabling multi-user** — Expected until you sign in at `/login`.
 - **Popup blocked** — Use the **Open Plex sign-in** link on the login page.
 - **Plex sign-in never completes** — Confirm outbound access to plex.tv; retry Sign in with Plex.
-- **Seerr not linked** — Confirm Seerr URL/API key, enable **Link on login**, and ensure the Plex account exists in Seerr.
+- **Seerr not linked** — Confirm Seerr URL/API key, enable **Match Plex users automatically**, and ensure the Plex account exists in Seerr.
 
 ---
 
 ## Library sync (Settings)
 
-After onboarding, open **Config** / **Settings**. The **Library sync** card lets you pull your Plex libraries into Projectionist on demand.
+After onboarding, open **Admin → Library → Plex libraries & sync**. **Sync library** pulls your Plex libraries into Projectionist on demand.
 
 | Control | What it does |
 |---------|----------------|
@@ -208,23 +186,24 @@ After onboarding, open **Config** / **Settings**. The **Library sync** card lets
 
 **When to use it:** after adding new movies or shows in Plex, when title cards look stale, or when `/stats` in chat shows an old last-sync time. Automatic sync also runs on a schedule (`library_sync_interval_hours`, default 24 h). Optionally set `library_sync_hour` (0–23) so daily sync prefers a clock hour in the container’s local timezone (`TZ` env) instead of firing purely on elapsed time after the last run.
 
-**If sync fails:** check Plex server URL / server token and library section keys in Config, then read container logs (`docker compose logs -f curatorx`). The status line shows the error when the job fails. After a container restart, start sync again — phase checkpoints resume unfinished work when still valid (≤72h).
+**If sync fails:** check Plex server URL / server token and library section keys in **Admin → System → Connections** and **Admin → Library → Plex libraries & sync**, then read container logs (`docker compose logs -f curatorx`). The status line shows the error when the job fails. After a container restart, start sync again — phase checkpoints resume unfinished work when still valid (≤72h).
 
 ### Library health dashboard
 
-Settings includes a **Library health** section with three at-a-glance metrics from `GET /api/library/health`:
+**Admin → System → Health** shows at-a-glance tiles from `GET /api/library/health`:
 
 | Metric | Meaning |
 |--------|---------|
-| **Unwatched %** | Share of indexed titles with zero plays |
+| **Unwatched** | Share of indexed titles with zero plays; the tile also counts stale adds |
 | **Stale adds** | Titles added 90+ days ago that you still have not watched |
 | **Rating coverage** | Share of watched titles that have a personal 1–5 star review |
+| **Titles indexed** | How many titles are in the library index, with how many are watched |
 
 Use these to spot backlog, forgotten imports, and gaps in your review log before asking the curator for purge or rating suggestions.
 
 ### Export your taste data
 
-Any signed-in account can download its own taste data as JSON from **Admin → System → Health → Export your taste data** (`GET /api/me/taste-export`, file `projectionist-my-taste-YYYY-MM-DD.json`). The file includes only the caller's rows (an owner also gets legacy rows that predate multi-user and have no account):
+Any signed-in account can download its own taste data as JSON from **You → Privacy & data → Download your taste** (`GET /api/me/taste-export`, file `projectionist-my-taste-YYYY-MM-DD.json`). Owners can also use **Admin → System → Health → Export your taste data**. The file includes only the caller's rows (an owner also gets legacy rows that predate multi-user and have no account):
 
 - `message_feedback` — helpful / not-helpful reactions on curator replies
 - `preference_facts` — explicit and inferred taste signals
@@ -250,7 +229,7 @@ Seerr (Overseerr / Jellyseerr) lets household **members** request movies and sho
 
 1. **Install Seerr** — Deploy [Seerr](https://github.com/seerr-team/seerr) on your LAN alongside Plex, Radarr, and Sonarr. Complete its setup wizard and link Plex + *arr inside Seerr.
 2. **Create an API key** — In Seerr: **Settings → General → API Key**. Copy the key.
-3. **Enable in Projectionist** — **Config → Seerr** → check **Enable Seerr integration**, enter URL (e.g. `http://10.0.0.10:5055`) and API key, click **Test connection**.
+3. **Enable in Projectionist** — **Admin → Library → Requests** → turn on **Enable Seerr requests**, enter URL (e.g. `http://<host>:5055`) and API key, click **Test now**.
 4. **Certify** — A successful test marks Seerr certified (same as Plex/Radarr). Save settings.
 5. **Roles** — Owners keep **Add to Radarr/Sonarr**. Members (when multi-user is on) get **Request in Seerr**. Check `GET /api/features` → `request_path` (`arr` or `seerr`).
 
@@ -266,7 +245,7 @@ Seerr (Overseerr / Jellyseerr) lets household **members** request movies and sho
 
 ### Troubleshooting
 
-- **401 on test** — Regenerate the Seerr API key and save again in Config.
+- **401 on test** — Regenerate the Seerr API key and save again on **Admin → Library → Requests**.
 - **Connection refused** — Verify the URL from the Projectionist host/container (not just your desktop browser).
 - **Members still see Radarr** — Requires `features.seerr_enabled` **and** `user.role` = `member` from `GET /api/features`.
 - **Request fails after confirm** — Ensure Radarr/Sonarr are configured in Seerr and the service API key has admin/request rights.
@@ -283,7 +262,7 @@ Projectionist can mirror your **personal 1–5 star reviews** back to Plex so th
 
 **Star mapping:** Projectionist uses 0.5–5 stars internally (half-star steps). Plex stores ratings on a 0–10 scale, so Projectionist maps `stars × 2` (e.g. `4.5→9`, `5→10`).
 
-**Where to turn it on:** Configuration → **Plex library mapping** → check **Sync personal reviews to Plex star ratings**, then save (the toggle saves immediately).
+**Where to turn it on:** **Admin → Library → Plex libraries & sync** → **Ratings & removals** → check **Copy star ratings to Plex when you review a title**. The toggle saves immediately.
 
 **Requirements:** Plex URL and token must be configured. The reviewed title needs a Plex `rating_key` (usually present after a library sync). If sync fails (Plex offline, missing key), the review is still saved locally; `plex_rating_synced` stays `false` until a later save succeeds.
 
@@ -293,7 +272,7 @@ Projectionist can mirror your **personal 1–5 star reviews** back to Plex so th
 
 **Rating conflicts:** If Plex already has a different star rating when you save a review with sync enabled, the API returns **409** with `code: plex_rating_conflict` and the message `Plex has X★ — keep or replace?`. Your review is saved locally either way. Choose **Keep Plex rating** to leave Plex unchanged, or **Replace on Plex** (resubmit with `replace_plex_rating: true`) to overwrite Plex.
 
-**Collections (curator tools):** The agent can propose creating Plex collections or adding owned titles to an existing collection when `features.plex_collections_enabled` is `true`. These writes require the same confirmation tokens as Radarr/Sonarr adds — nothing is sent to Plex until you confirm (one-click Confirm in chat/status dock, or by saying yes so the agent calls `confirm_pending_action` with the pending token). Turn this on in Configuration → **Plex library mapping** → **Allow curator to manage Plex collections**.
+**Collections (curator tools):** The agent can propose creating Plex collections or adding owned titles to an existing collection when `features.plex_collections_enabled` is `true`. These writes require the same confirmation tokens as Radarr/Sonarr adds — nothing is sent to Plex until you confirm (the Confirm card under the curator reply in chat, or by saying yes so the agent calls `confirm_pending_action` with the pending token). Turn this on in **Admin → Library → Collections & knowledge** → **Let the curator propose Plex collections**.
 
 Agent / movie-night collections are tagged with a `[Projectionist]` title prefix and recorded with a TTL (`ephemeral_collection_ttl_hours`, default 168). Idle task `collection_gc` deletes only those tracked rows when expired — never owner-named evergreen collections without the marker. Owner toggles: `features.ephemeral_collection_gc_enabled` (default true) and `features.ephemeral_collection_gc_dry_run` (log-only).
 
@@ -339,7 +318,7 @@ When `webhook_secret` is non-empty, every `POST /api/webhooks/plex` must include
 2. **Open Plex webhook settings** — Plex Web App → your avatar → **Account Settings** → **Webhooks** (or Plex Media Server → **Settings** → **Webhooks**, depending on Plex version).
 3. **Add the URL** — Paste `http://YOUR_CURATORX_IP:8765/api/webhooks/plex` and save.
 4. **Test with a short watch** — Play a movie or episode past **85%**, then stop playback. Within a few seconds, open Projectionist chat; a persona-voiced rating card should appear at the bottom of the thread.
-5. **Optional: Tautulli** — If you use Tautulli, configure it under **Config → Tautulli**. Library sync will also use Tautulli `get_metadata` for completion % when Plex `viewOffset` is missing locally.
+5. **Optional: Tautulli** — If you use Tautulli, configure it under **Admin → System → Connections**. Library sync will also use Tautulli `get_metadata` for completion % when Plex `viewOffset` is missing locally.
 
 ### What Projectionist listens for
 
@@ -351,11 +330,11 @@ When `webhook_secret` is non-empty, every `POST /api/webhooks/plex` must include
 
 Prompts are skipped when you already saved a review, or if you dismissed the same title within the last 30 days.
 
-**Personal watch nudges need a mapped Plex identity.** Projectionist only queues “You’re X% through…” prompts when the webhook `Account.id` matches a Projectionist user with that Plex id linked (Admin → Access / household users). Unmapped or server-token watches are ignored on purpose so one person’s progress never becomes another account’s nudge.
+**Personal watch nudges need a mapped Plex identity.** Projectionist only queues “You’re X% through…” prompts when the webhook `Account.id` matches a Projectionist user with that Plex id linked (Admin → People → Members). Unmapped or server-token watches are ignored on purpose so one person’s progress never becomes another account’s nudge.
 
 ### Troubleshooting
 
-- **No prompt after finishing** — Confirm the webhook URL is saved in Plex and Projectionist logs show `Plex webhook` entries. Try a full stop (not just back-button) past 85%. If logs show `unattributed_account`, link that Plex user under Admin → Access so personal nudges can bind.
+- **No prompt after finishing** — Confirm the webhook URL is saved in Plex and Projectionist logs show `Plex webhook` entries. Try a full stop (not just back-button) past 85%. If logs show `unattributed_account`, link that Plex user under Admin → People → Members so personal nudges can bind.
 - **Connection refused** — Use the LAN IP Projectionist listens on, not `localhost`, unless Plex runs on the same host.
 - **Prompt only after sync** — Webhook not reaching Projectionist; fix URL/firewall. Sync-based detection still works via `viewOffset` during library sync.
 - **Duplicate prompts** — One row per `(user_id, rating_key)` in `rating_prompt_queue`; re-watching updates completion but won't spam if you already reviewed.
@@ -493,7 +472,7 @@ Default lens: **`general`**.
 
 ## Live Antenna
 
-Off until `features.live_ota_enabled` is `true`. The owner manages tuners in Admin → Live → Antenna. Settings live in the `live_ota` block of `settings.json` (no environment variables); out-of-range values are clamped at load.
+Off until `features.live_ota_enabled` is `true`. The owner manages tuners in **Admin → Live & Lobby → Antenna**. Settings live in the `live_ota` block of `settings.json` (no environment variables); out-of-range values are clamped at load.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -511,11 +490,11 @@ Off until `features.live_ota_enabled` is `true`. The owner manages tuners in Adm
 | `youth_unrated` | `allow` | `allow` or `block` unrated programmes for youth accounts |
 | `allow_public_addresses` | `false` | Allows a tuner or M3U stream at a non-private address |
 
-**Guide sources.** The broadcast guide (PSIP) is always on for antenna tuners. In Admin → Live → Antenna → Guide the owner can add Schedules Direct (username, password and postal code, then an antenna lineup; recommended), the HDHomeRun guide (offered when an adopted HDHomeRun has a guide sign-in; a 403 shows as Not entitled), and XMLTV by URL (`.xml` or `.xml.gz`, optional basic auth) or by uploaded file (up to 200 MB, kept under `DATA_DIR/live_ota/guide/`). An M3U source with a guide URL gets its own guide source automatically. Scheduler task `live_ota_guide_refresh` refreshes every source every 6 hours and soon after startup (the HDHomeRun guide every 20–28 hours, as SiliconDust asks), then matches guide channels to antenna channels by number and call sign. Each fetch has a 60 s timeout and a 200 MB cap; a failed refresh keeps the last good guide. With `youth_unrated: block`, programmes with no rating, and channels with no guide, are hidden from youth accounts; a rating above the member's ceiling is always blocked.
+**Guide sources.** The broadcast guide (PSIP) is always on for antenna tuners. In **Admin → Live & Lobby → Antenna → Guide** the owner can add Schedules Direct (username, password and postal code, then an antenna lineup; recommended), the HDHomeRun guide (offered when an adopted HDHomeRun has a guide sign-in; a 403 shows as Not entitled), and XMLTV by URL (`.xml` or `.xml.gz`, optional basic auth) or by uploaded file (up to 200 MB, kept under `DATA_DIR/live_ota/guide/`). An M3U source with a guide URL gets its own guide source automatically. Scheduler task `live_ota_guide_refresh` refreshes every source every 6 hours and soon after startup (the HDHomeRun guide every 20–28 hours, as SiliconDust asks), then matches guide channels to antenna channels by number and call sign. Each fetch has a 60 s timeout and a 200 MB cap; a failed refresh keeps the last good guide. With `youth_unrated: block`, programmes with no rating, and channels with no guide, are hidden from youth accounts; a rating above the member's ceiling is always blocked.
 
 In Docker bridge mode (the shipped compose files), broadcast and SSDP discovery can't reach the LAN. The tuner search then sweeps a network range: the one you enter, or a /22 around the container's LAN address when it has one. You can always add a tuner by address. See [DOCKER.md](DOCKER.md#live-antenna-tuners-and-networking).
 
-**Profile.** `balanced` encodes 720p at 30 frames a second. `full_motion` keeps 60 frames a second for sports and costs roughly twice the CPU per encoder; lower `max_concurrent_streams` if you turn it on. Both can be switched from the Streams panel in Admin → Live → Antenna; new streams use the new profile.
+**Profile.** `balanced` encodes 720p at 30 frames a second. `full_motion` keeps 60 frames a second for sports and costs roughly twice the CPU per encoder; lower `max_concurrent_streams` if you turn it on. Both can be switched from the Streams panel in **Admin → Live & Lobby → Antenna**; new streams use the new profile.
 
 **Tvheadend.** Added by address (port `9981` is assumed) with an optional user name and password. The login is stored encrypted with the other tuner secrets and is never returned by the API. Use a Tvheadend user with streaming rights and, for scans, admin rights.
 
@@ -536,7 +515,7 @@ The owner sets Play and Live independently with `GET/PUT /api/admin/preroll`. De
 
 ## Away address
 
-The owner sets this in **Admin → Household → Playback**, or with `PUT /api/network/public-base-url`. It is stored as `network.public_base_url` in `settings.json`: an `http` or `https` origin, with no path, query, username, or password. An empty string clears it.
+The owner sets this in **Admin → System → Network**, or with `PUT /api/network/public-base-url`. It is stored as `network.public_base_url` in `settings.json`: an `http` or `https` origin, with no path, query, username, or password. An empty string clears it.
 
 Signed-in `GET /api/features` publishes `addresses.away` (that origin, or `""`) and `addresses.home` (the last origin seen from the home network, remembered until restart). Signed-out clients do not receive either string. Engine playlist and segment URLs stay relative; clients join them to whichever address they are using.
 
@@ -544,15 +523,15 @@ There is no environment variable. A settings file that contains something other 
 
 ## Proxy in front
 
-The owner sets this in **Admin → Household → Playback**, or with `PUT /api/network/proxy`. It is stored as `network.proxy_kind` (`none`, `cloudflare` or `forwarded`) and `network.trusted_proxies` in `settings.json`. `PROJECTIONIST_PROXY_KIND` and `PROJECTIONIST_TRUSTED_PROXIES` win when set. What each kind means is in [SECURITY.md](SECURITY.md#naming-the-proxy-in-front).
+The owner sets this in **Admin → System → Network**, or with `PUT /api/network/proxy`. It is stored as `network.proxy_kind` (`none`, `cloudflare` or `forwarded`) and `network.trusted_proxies` in `settings.json`. `PROJECTIONIST_PROXY_KIND` and `PROJECTIONIST_TRUSTED_PROXIES` win when set. What each kind means is in [SECURITY.md](SECURITY.md#naming-the-proxy-in-front).
 
 ---
 
 ## Secrets handling
 
-API keys are stored in `settings.json` on the config volume when saved via the UI. Environment variables (including values from `.env` when running locally or via Docker `env_file`) override file values at runtime and are **not** written back unless you explicitly save a new value in Settings.
+API keys are stored in `settings.json` on the config volume when saved via the UI. Environment variables (including values from `.env` when running locally or via Docker `env_file`) override file values at runtime and are **not** written back unless you explicitly save a new value in Admin.
 
-`GET /api/settings` masks secret fields and returns `{field}_set: true` plus `{field}_source` (`env` or `file`) instead of raw values. The config UI shows placeholders such as “Configured via environment (.env)” for env-backed secrets.
+`GET /api/settings` masks secret fields and returns `{field}_set: true` plus `{field}_source` (`env` or `file`) instead of raw values. Admin shows placeholders such as “Configured via environment (.env)” for env-backed secrets.
 
 Local dev: copy `.env.example` to `.env` — the web app loads it on startup (`load_dotenv_file`). Docker Compose also passes `.env` via `env_file`.
 
