@@ -111,6 +111,11 @@ test.describe("Sign in screen (11h)", () => {
     await expect(codeLink).toHaveAttribute("href", "/sign-in/code");
     await expect(page.getByTestId("invite-link-toggle")).toContainText("I have an invite");
     await expect(page.getByTestId("need-invite-toggle")).toContainText("Ask for access");
+    const codeBox = await codeLink.boundingBox();
+    const inviteBox = await page.getByTestId("invite-link-toggle").boundingBox();
+    expect(codeBox).not.toBeNull();
+    expect(inviteBox).not.toBeNull();
+    expect(codeBox!.y).toBeLessThan(inviteBox!.y);
   });
 
   test("shows danger-outlined inline error row on failed sign-in and supports invite paste", async ({

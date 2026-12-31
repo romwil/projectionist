@@ -20,7 +20,7 @@
 
 ### Changed
 
-- **Sign in and join:** the brand side reads “Lights down. You’re home.” over the projector. Join greets with who saved a seat and one curator line. A Youth invite says the inviter approves it first. Sign-in methods stay the ones the server has turned on.
+- **Sign in and join:** the brand side reads “Lights down. You’re home.” over the projector. Join greets with who saved a seat and one curator line. A Youth invite says the inviter approves it first. Sign-in methods stay the ones the server has turned on. The device-code path sits with the other methods. Checking an invite uses the same wait kit as the rest of the app. Unfilled join steps stay visible in Lights Up.
 - **Admin settings map:** owner choices saved in the config table (the house letter, the curator’s name, the active lens, and the language-model mirror) each have an Admin home. A new config-table key fails CI until it is listed as an owner choice or as internal state.
 - **States kit:** Explore, title pages, Library, Search, Live, Lists, the bell, and You wait with a skeleton, say when a part is empty, and show one box with **Try again** when a part fails. Owners can open **Details**. A CI check fails on a new “Loading…” line or a new empty, error, spinner, or skeleton class outside the kit.
 - **Year in review:** curator lines and recommendation reasons use IBM Plex Serif italic. The share image draws the quote in that face after the font loads. Phone quotes wrap to five lines. Emphasis in the big headline stays upright, because the display face has no italic.

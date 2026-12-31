@@ -28,7 +28,10 @@ describe("join page copy and onboarding helpers (GRO-009 / 11h)", () => {
         assert.doesNotMatch(joinLede({ loading, hasInvite, methods }), /plex/i);
       }
     }
-    assert.equal(joinLede({ loading: false, hasInvite: true, methods }), "Choose a username and password to join.");
+    assert.equal(
+      joinLede({ loading: false, hasInvite: true, methods }),
+      "Choose a username and password to join.",
+    );
   });
 
   it("an invite that only allows local is local-only even when Plex is on", () => {
@@ -71,7 +74,7 @@ describe("join page copy and onboarding helpers (GRO-009 / 11h)", () => {
         defaultCuratorId: "classic-curator",
         defaultYouthCuratorId: "enthusiastic-scout",
       }),
-      "classic-curator"
+      "classic-curator",
     );
     assert.equal(
       resolveInitialCuratorId({
@@ -80,7 +83,7 @@ describe("join page copy and onboarding helpers (GRO-009 / 11h)", () => {
         defaultCuratorId: "classic-curator",
         defaultYouthCuratorId: "enthusiastic-scout",
       }),
-      "blunt-archivist"
+      "blunt-archivist",
     );
     assert.equal(
       resolveInitialCuratorId({
@@ -89,7 +92,7 @@ describe("join page copy and onboarding helpers (GRO-009 / 11h)", () => {
         defaultCuratorId: "classic-curator",
         defaultYouthCuratorId: "enthusiastic-scout",
       }),
-      "enthusiastic-scout"
+      "enthusiastic-scout",
     );
     assert.equal(
       resolveInitialCuratorId({
@@ -98,7 +101,7 @@ describe("join page copy and onboarding helpers (GRO-009 / 11h)", () => {
         defaultCuratorId: "classic-curator",
         defaultYouthCuratorId: "enthusiastic-scout",
       }),
-      "enthusiastic-scout"
+      "enthusiastic-scout",
     );
   });
 
@@ -125,10 +128,16 @@ describe("join page copy and onboarding helpers (GRO-009 / 11h)", () => {
     const view = source.slice(source.indexOf('  return (\n    <div className="au"'));
     assert.match(source, /joinLede\(/);
     assert.match(view, /showLocal \|\| localOnly \?/);
-    const jsxPlex = [...view.matchAll(/>[^<>{}]*Plex[^<>{}]*</g)].map((m) => ({ text: m[0], at: m.index }));
+    const jsxPlex = [...view.matchAll(/>[^<>{}]*Plex[^<>{}]*</g)].map((m) => ({
+      text: m[0],
+      at: m.index,
+    }));
     for (const { text, at } of jsxPlex) {
       const before = view.slice(0, at);
-      const guard = Math.max(before.lastIndexOf("{plexEnabled ? ("), before.lastIndexOf("{waitingForPlex ? ("));
+      const guard = Math.max(
+        before.lastIndexOf("{plexEnabled ? ("),
+        before.lastIndexOf("{waitingForPlex ? ("),
+      );
       const closed = before.lastIndexOf(") : null}");
       assert.ok(guard > closed, `unguarded Plex copy: ${text}`);
     }

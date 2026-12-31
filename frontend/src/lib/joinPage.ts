@@ -5,7 +5,10 @@ import type { JoinInviteInfo, PublicCurator } from "../api/client";
 export type JoinMethods = { plex: boolean; oidc: boolean; local: boolean };
 export type JoinStep = 1 | 2 | 3;
 
-export function joinMethods(installMethods: string[], inviteMethods: string[] | undefined): JoinMethods {
+export function joinMethods(
+  installMethods: string[],
+  inviteMethods: string[] | undefined,
+): JoinMethods {
   const allowed = inviteMethods || [];
   const on = (id: string) => installMethods.includes(id) && allowed.includes(id);
   return { plex: on("plex"), oidc: on("oidc"), local: on("local") };

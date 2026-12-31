@@ -18,7 +18,7 @@
   flex: 1 1 0;
   height: 4px;
   border-radius: var(--pj-r1);
-  background: var(--border-subtle);
+  background: var(--pj-field);
   transition: background-color 160ms ease;
 }
 

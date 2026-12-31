@@ -13,6 +13,7 @@ import {
 import BrandLamp from "../components/BrandLamp";
 import AuthHostStrip from "../components/auth/AuthHostStrip";
 import ProjectorIllustration from "../components/brand/ProjectorIllustration";
+import { InlineBusy } from "../components/states";
 import { applyUiTheme, loadStoredUiTheme } from "../lib/uiPrefs";
 import { resolveDefaultHome } from "../lib/defaultHome";
 import {
@@ -330,7 +331,9 @@ export default function LoginPage() {
   const deviceCodeEnabled = hasDeviceCodeSignIn(features);
   const accessRequestsOn =
     features != null && features?.features?.access_requests_enabled !== false;
-  const subtitle = featuresLoading ? "Loading sign-in options…" : signInSubtitle(features?.auth_methods);
+  const subtitle = featuresLoading
+    ? "Loading sign-in options…"
+    : signInSubtitle(features?.auth_methods);
   const hostLabel = typeof window !== "undefined" ? window.location.host : "";
 
   return (
@@ -365,7 +368,13 @@ export default function LoginPage() {
         <div className="au-card" data-testid="auth-signin-card">
           <h1 className="au-h">Sign in</h1>
           <AuthHostStrip />
-          <p className="au-s">{subtitle}</p>
+          {featuresLoading ? (
+            <p className="au-s">
+              <InlineBusy label="Checking sign-in options" testId="auth-signin-busy" />
+            </p>
+          ) : (
+            <p className="au-s">{subtitle}</p>
+          )}
 
           {error ? (
             <div className="au-error" role="alert" data-testid="auth-signin-error">
@@ -412,9 +421,7 @@ export default function LoginPage() {
                   ref={primaryMethod === "plex" ? primaryActionRef : undefined}
                   type="button"
                   className={
-                    primaryMethod === "plex"
-                      ? "au-btn au-btn--primary"
-                      : "au-btn au-btn--ghost"
+                    primaryMethod === "plex" ? "au-btn au-btn--primary" : "au-btn au-btn--ghost"
                   }
                   data-testid="sign-in-with-plex"
                   disabled={loading}
@@ -575,6 +582,21 @@ export default function LoginPage() {
             OR
           </div>
 
+          {deviceCodeEnabled ? (
+            <Link to="/sign-in/code" className="au-ln" data-testid="sign-in-with-code-link">
+              <span className="material-symbols-outlined" aria-hidden="true">
+                devices
+              </span>
+              <span className="au-ln-copy">
+                <strong>Use a code from another device</strong>
+                <span>Approve this browser from a phone that&apos;s signed in</span>
+              </span>
+              <span className="material-symbols-outlined au-chev" aria-hidden="true">
+                chevron_right
+              </span>
+            </Link>
+          ) : null}
+
           <div data-testid="invite-link-section">
             <button
               type="button"
@@ -598,7 +620,11 @@ export default function LoginPage() {
               </span>
             </button>
             {showInvite ? (
-              <form className="au-subform" data-testid="invite-link-form" onSubmit={handleInviteSubmit}>
+              <form
+                className="au-subform"
+                data-testid="invite-link-form"
+                onSubmit={handleInviteSubmit}
+              >
                 <label className="login-field">
                   <span>Invite link or code</span>
                   <input
@@ -615,7 +641,11 @@ export default function LoginPage() {
                   />
                 </label>
                 {inviteError ? (
-                  <p className="au-status au-status--err" role="alert" data-testid="invite-link-error">
+                  <p
+                    className="au-status au-status--err"
+                    role="alert"
+                    data-testid="invite-link-error"
+                  >
                     {inviteError}
                   </p>
                 ) : null}
@@ -631,21 +661,6 @@ export default function LoginPage() {
               </form>
             ) : null}
           </div>
-
-          {deviceCodeEnabled ? (
-            <Link to="/sign-in/code" className="au-ln" data-testid="sign-in-with-code-link">
-              <span className="material-symbols-outlined" aria-hidden="true">
-                devices
-              </span>
-              <span className="au-ln-copy">
-                <strong>Use a code from another device</strong>
-                <span>Approve this browser from a phone that&apos;s signed in</span>
-              </span>
-              <span className="material-symbols-outlined au-chev" aria-hidden="true">
-                chevron_right
-              </span>
-            </Link>
-          ) : null}
 
           {accessRequestsOn ? (
             <div data-testid="request-access-section">

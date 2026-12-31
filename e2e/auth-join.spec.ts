@@ -504,4 +504,34 @@ test.describe("Join invite onboarding screen (11h)", () => {
       await expectNoSeriousAxeViolations(page);
     });
   }
+
+  test("an invite may name the inviter and curator, never library data", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await mockFeatures(page, {
+      multi_user_enabled: true,
+      local_login_enabled: true,
+      auth_methods: ["plex", "local"],
+    });
+    await mockInviteValidation(page, "demo-invite-private", {
+      valid: true,
+      invite: {
+        role: "member",
+        is_youth: false,
+        allowed_methods: ["plex", "local"],
+        inviter_display_name: "Jordan",
+        expires_at: "2026-12-12T12:00:00Z",
+        curator_id: "classic-curator",
+        curator: DEMO_CURATORS[0],
+        curator_locked: false,
+        youth_max_rating: null,
+      },
+    });
+
+    await page.goto("/join?token=demo-invite-private");
+    await expect(page.getByRole("heading", { level: 1, name: "Jordan saved you a seat." })).toBeVisible();
+    await expect(page.getByTestId("join-curator-welcome")).toContainText("Arthur");
+    const text = await page.getByTestId("auth-join-page").innerText();
+    expect(text).not.toMatch(/\b\d+\s+(films|movies|shows|titles)\b/i);
+    await expect(page.getByTestId("auth-join-page").locator("[data-testid*='poster']")).toHaveCount(0);
+  });
 });
