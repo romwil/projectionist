@@ -4,6 +4,7 @@
 
 ### Highlights
 
+- **Live & Lobby settings have their own pages**: channels, antenna, filler and station IDs, Weather Channel, lobby screen, and holidays. Weather lives in one place, and Live pre-rolls sit with filler.
 - **Library settings have their own pages**: Plex libraries and sync, arrivals, fix-ups, requests, collections and knowledge, and clean-up. Sync schedule moved off Advanced; purge candidates moved off Health.
 - **System settings have their own pages**: connections, health, tasks, logs, network, and advanced. Key forms open in a sheet, and the weekly check-up lives on Health.
 - **People settings have their own pages**: members, invites and requests, sign-in, youth, curators, and messages. Duplicate sign-in and youth controls now live in one place.
@@ -14,12 +15,13 @@
 
 ### Added
 
+- **Live & Lobby:** `/admin/live/channels`, `/antenna`, `/filler`, `/weather`, `/lobby`, and `/holidays`. Each page opens with a status strip. Weather narration, music, webcams, and headlines live on Weather Channel. Filler folders, the ready check, captions, and **Before films on Live** live on Filler & station IDs. Coming soon controls in this area are hidden. Old `/admin/live-channels`, `/admin/lobby`, `/admin/holidays`, and `?tab=antenna` still open.
 - **Library:** `/admin/library/plex`, `/arrivals`, `/fix-ups`, `/requests`, `/knowledge`, and `/cleanup`. Each page opens with a status strip. Sync schedule lives on Plex libraries & sync. Purge candidates and stale titles live on Clean-up. Coming soon controls in this area are hidden. Old `/admin/libraries`, `/admin/seerr`, `/admin/taxonomy`, `/admin/dashboard`, and `/admin/issues` still open.
 - **System:** Connections (one status per service, key forms in a sheet, language model only here), Health (server, disk, backups, recent problems, weekly check-up), Tasks with plain names, Logs, Network (away address, proxy, lobby port), Advanced (disk paths, MCP keys). Coming soon controls in this area are hidden. Library folders moved from Connections to Advanced.
 - **People:** Members, Invites & requests (who may join, Decline all), Sign-in (methods and the second-factor rule), Youth (rating cap, memory, chat model), Curators (what chat may change), and Messages. Coming soon controls in this area are hidden.
 - **Watching:** `/admin/watching/how-it-plays`, `/before-the-film`, `/copies`, and `/playability`. Each page opens with a status strip. **Play pre-rolls** live on Before the film. Away address and proxy moved to `/admin/system/network`. Old `/admin/playback` hashes still land on the new home.
 - **Admin shell:** `/admin/<area>/<page>` for each sub-page. Desktop keeps a left rail of areas and the open area's pages. Under 1100 px, two menus sit under the top bar. The Help · Privacy · About line sits below the page instead of over it. Settings stay on today's screens until the later Admin briefs move them. A settings map fails CI when a `config_store.py` field has no home.
-- **Play pre-rolls** (`preroll.play`: on/off, clips, members can skip) live on Watching → Before the film. **Live pre-rolls** (`preroll.live`) live on Live household settings until Live & Lobby moves them. `GET/PUT /api/admin/preroll` returns both blocks. Defaults: Play on, Live on, skip off.
+- **Play pre-rolls** (`preroll.play`: on/off, clips, members can skip) live on Watching → Before the film. **Live pre-rolls** (`preroll.live`) live on Live & Lobby → Filler & station IDs. `GET/PUT /api/admin/preroll` returns both blocks. Defaults: Play on, Live on, skip off.
 - `/api/preroll/next` respects the matching switch and clip choice. A 204 names why (`off`, `no_folder`, `empty`, `unreadable`) in `X-Preroll-Reason`, and the server logs that reason at most once an hour.
 - Play events `preroll_asked`, `preroll_played`, `preroll_skipped`, and `preroll_not_asked`. How playback is going shows those counts per device for the last 7 days.
 - Health and Overview name it when Play pre-rolls are on and no clip can be read.

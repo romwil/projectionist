@@ -98,7 +98,7 @@ export default function LiveStudioPage() {
   if (error && !channel) {
     return (
       <div className="lst-page" data-testid="live-studio">
-        <Link className="lst-crumb" to="/admin/live-channels">
+        <Link className="lst-crumb" to="/admin/live/channels">
           <span className="material-symbols-outlined" aria-hidden="true">
             arrow_back
           </span>
@@ -141,7 +141,7 @@ export default function LiveStudioPage() {
     <StudioContext.Provider value={value}>
       <div className="lst-page" data-testid="live-studio">
         <div className="lst-main">
-          <Link className="lst-crumb" to="/admin/live-channels" data-testid="lst-back">
+          <Link className="lst-crumb" to="/admin/live/channels" data-testid="lst-back">
             <span className="material-symbols-outlined" aria-hidden="true">
               arrow_back
             </span>

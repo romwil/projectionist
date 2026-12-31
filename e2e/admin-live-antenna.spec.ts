@@ -177,9 +177,8 @@ test.describe("Admin · Live · Antenna (mocked)", () => {
   test("lineup editor, tuner card and guide card", async ({ page }) => {
     const patches = await mockAntenna(page);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("/admin/live-channels");
-    await page.getByTestId("admin-live-tab-antenna").click();
-    await expect(page).toHaveURL(/tab=antenna/);
+    await page.goto("/admin/live/antenna");
+    await expect(page.getByTestId("live-antenna-status")).toBeVisible();
 
     const lineup = page.getByTestId("admin-antenna-lineup");
     await expect(lineup).toBeVisible({ timeout: 15_000 });
@@ -243,7 +242,7 @@ test.describe("Admin · Live · Antenna (mocked)", () => {
       checked += 1;
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, online: false, error: "The tuner didn't answer." }) });
     });
-    await page.goto("/admin/live-channels?tab=antenna");
+    await page.goto("/admin/live/antenna");
     const card = page.getByTestId("admin-antenna-tuner-card");
     await expect(page.getByTestId("admin-antenna-slot")).toHaveCount(1, { timeout: 15_000 });
     await expect(page.getByTestId("admin-antenna-slot")).toContainText("Signal on 6.1");
@@ -307,7 +306,7 @@ test.describe("Admin · Live · Antenna (mocked)", () => {
       }
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ live_ota: { profile } }) });
     });
-    await page.goto("/admin/live-channels?tab=antenna");
+    await page.goto("/admin/live/antenna");
     const panel = page.getByTestId("admin-antenna-streams");
     await expect(page.getByTestId("admin-antenna-stream")).toHaveCount(1, { timeout: 15_000 });
     await expect(panel).toContainText("2 of 2 encoders in use");
@@ -358,7 +357,7 @@ test.describe("Admin · Live · Antenna (mocked)", () => {
       }),
     );
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("/admin/live-channels?tab=antenna");
+    await page.goto("/admin/live/antenna");
     const card = page.getByTestId("admin-antenna-guide-card");
     await expect(card).toContainText("Schedules Direct", { timeout: 15_000 });
     await expect(card).toContainText(/Through /);
@@ -426,7 +425,7 @@ test.describe("Admin · Live · Antenna (mocked)", () => {
       }),
     );
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("/admin/live-channels?tab=antenna");
+    await page.goto("/admin/live/antenna");
     const card = page.getByTestId("admin-antenna-guide-card");
     await expect(card).toContainText("Recommended", { timeout: 15_000 });
     await expect(card).toContainText("Not available");
@@ -453,7 +452,7 @@ test.describe("Admin · Live · Antenna (mocked)", () => {
       }
       return route.fallback();
     });
-    await page.goto("/admin/live-channels?tab=antenna");
+    await page.goto("/admin/live/antenna");
     const find = page.getByTestId("admin-antenna-find");
     await expect(find).toBeVisible({ timeout: 15_000 });
     await expect(find).toContainText("HDHomeRun · HDHR5-2US");
@@ -480,7 +479,7 @@ test.describe("Admin · Live · Antenna (mocked)", () => {
       }
       return route.fallback();
     });
-    await page.goto("/admin/live-channels?tab=antenna");
+    await page.goto("/admin/live/antenna");
     const card = page.getByTestId("admin-antenna-tvheadend");
     await expect(card).toBeVisible({ timeout: 15_000 });
     await card.getByLabel("Server address").fill("192.0.2.60:9981");
@@ -503,14 +502,14 @@ test.describe("Admin · Live · Antenna (mocked)", () => {
       const body = { ...(saved as Record<string, unknown>) };
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
     });
-    await page.goto("/admin/live-channels");
-    await expect(page.getByTestId("admin-live-tab-antenna")).toHaveCount(0);
+    await page.goto("/admin/live/antenna");
+    await expect(page.getByTestId("admin-antenna-lineup")).toHaveCount(0);
     const toggle = page.getByTestId("admin-antenna-switch-input");
     const copyBox = await page.getByTestId("admin-antenna-switch").locator(".lls-row-copy").boundingBox();
     expect(copyBox?.width ?? 0).toBeGreaterThan(200);
     await expect(toggle).not.toBeChecked();
     await page.getByTestId("admin-antenna-switch").locator("label.settings-switch").click();
     await expect.poll(() => (saved?.features as Record<string, unknown> | undefined)?.live_ota_enabled).toBe(true);
-    await expect(page.getByTestId("admin-live-tab-antenna")).toBeVisible();
+    await expect(page.getByTestId("admin-antenna-find")).toBeVisible();
   });
 });

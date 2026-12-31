@@ -93,10 +93,10 @@ export default function AdminRoutes() {
           element={<ConfigPage section="libraries" libraryPart="cleanup" />}
         />
 
-        <Route path="live/channels" element={<ConfigPage section="live-channels" />} />
-        <Route path="live/antenna" element={<ConfigPage section="live-channels" />} />
-        <Route path="live/filler" element={<ConfigPage section="live-channels" />} />
-        <Route path="live/weather" element={<ConfigPage section="live-channels" />} />
+        <Route path="live/channels" element={<ConfigPage section="live-channels" livePart="channels" />} />
+        <Route path="live/antenna" element={<ConfigPage section="live-channels" livePart="antenna" />} />
+        <Route path="live/filler" element={<ConfigPage section="live-channels" livePart="filler" />} />
+        <Route path="live/weather" element={<ConfigPage section="live-channels" livePart="weather" />} />
         <Route path="live/lobby" element={<LobbyDisplayPage />} />
         <Route path="live/holidays" element={<HolidaysPage />} />
         <Route path="live/channels/studio/:channelId" element={<LiveStudioPage />} />

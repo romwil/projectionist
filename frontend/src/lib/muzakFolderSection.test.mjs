@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 import { readAllStyles } from "./readStyles.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const advanced = readFileSync(join(here, "../pages/admin/LiveHouseholdSettings.tsx"), "utf8");
+const filler = readFileSync(join(here, "../pages/admin/LiveHouseholdSettings.tsx"), "utf8");
+const weather = readFileSync(join(here, "../pages/admin/LiveChannelsSection.tsx"), "utf8");
 const panel = readFileSync(join(here, "../components/admin/MuzakFolderPanel.tsx"), "utf8");
 const styles = readAllStyles();
 
@@ -30,19 +31,18 @@ function elementByTestId(source, testId) {
 }
 
 describe("Weather Channel music section", () => {
-  it("is a sibling card after Between-show breaks, not inside the filler card", () => {
-    const filler = elementByTestId(advanced, "live-channels-filler-paths");
-    assert.match(filler, /live-channels-schedule-settings/);
-    assert.match(filler, /live-channels-filler-add/);
+  it("lives on Weather Channel with narration, not on Filler & station IDs", () => {
+    const fillerCard = elementByTestId(filler, "live-channels-filler-paths");
+    assert.match(fillerCard, /live-channels-schedule-settings/);
+    assert.match(fillerCard, /live-channels-filler-add/);
     assert.doesNotMatch(filler, /MuzakFolderPanel/);
     assert.doesNotMatch(filler, /live-muzak-folder/);
     assert.doesNotMatch(filler, /Weather Channel music/);
-
-    const fillerEnd = advanced.indexOf(filler) + filler.length;
-    const musicAt = advanced.indexOf("<MuzakFolderPanel");
-    const plexAt = advanced.indexOf('data-testid="live-channels-plex-attach"');
-    assert.ok(musicAt > fillerEnd, "music panel should follow the filler card");
-    assert.ok(plexAt > musicAt, "music panel should precede Plex Live TV");
+    assert.match(weather, /WeatherNarrationPanel/);
+    const narrationAt = weather.indexOf("<WeatherNarrationPanel");
+    const musicAt = weather.indexOf("<MuzakFolderPanel");
+    assert.ok(narrationAt > 0, "Weather page should render narration");
+    assert.ok(musicAt > narrationAt, "music panel should follow narration on Weather Channel");
   });
 
   it("uses its own service card and a single-column body, not the filler field grid", () => {

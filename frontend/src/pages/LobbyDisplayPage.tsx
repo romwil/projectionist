@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { getSettings, saveSettings } from "../api/client";
 import InlineAlert from "../components/InlineAlert";
 import SettingsToggle from "../components/settings/SettingsToggle";
-import WeatherNarrationPanel from "../components/admin/WeatherNarrationPanel";
+import { Link } from "react-router-dom";
+import AdminStatusStrip from "../components/admin/AdminStatusStrip";
+import SettingsPageHeader from "../components/settings/SettingsPageHeader";
 
 const EMPTY = {
   enabled: false,
@@ -119,12 +121,18 @@ export default function LobbyDisplayPage() {
 
   return (
     <div className="page-shell config-page lobby-admin-page" data-testid="lobby-display-page">
-      <header className="page-header">
-        <div>
-          <h1>Lobby &amp; Weather Channel</h1>
-          <p className="page-lead">The shared screen and the Weather Channel.</p>
-        </div>
-      </header>
+      <SettingsPageHeader title="Lobby screen" testId="lobby-display-header">
+        Display settings and feeds for the wall screen.
+      </SettingsPageHeader>
+      <AdminStatusStrip testId="live-lobby-status">
+        {theater.enabled
+          ? `The lobby screen is on, on port ${port}.`
+          : "The lobby screen is off."}
+      </AdminStatusStrip>
+      <p className="wizard-note">
+        Weather narration, music, webcams, and headlines live on{" "}
+        <Link to="/admin/live/weather">Live &amp; Lobby → Weather Channel</Link>.
+      </p>
 
       {saveStatus ? (
         <InlineAlert type={saveStatus.type} message={saveStatus.message} />
@@ -318,35 +326,6 @@ export default function LobbyDisplayPage() {
             </section>
           </form>
 
-          <section className="lls-card" data-testid="lobby-music-card">
-            <h2 className="lls-ch">Music</h2>
-            <div className="lls-row">
-              <div className="lls-row-copy">
-                <p className="lls-row-title">Weather Channel music</p>
-                <p className="lls-row-desc">Smooth jazz or ambient tracks behind the forecast.</p>
-              </div>
-              <div className="lls-row-actions">
-                <input
-                  type="text"
-                  className="lls-inp lls-inp-mono"
-                  value="/data/music/weather"
-                  disabled
-                  aria-label="Weather Channel music folder"
-                />
-                <span className="lls-coming-soon">Coming soon</span>
-              </div>
-            </div>
-            <div className="lls-row">
-              <div className="lls-row-copy">
-                <p className="lls-row-title">Shuffle</p>
-                <p className="lls-row-desc">Play tracks in random order.</p>
-              </div>
-              <div className="lls-row-actions">
-                <span className="lls-coming-soon">Coming soon</span>
-              </div>
-            </div>
-          </section>
-
           <aside className="lls-card" data-testid="lobby-setup-guide">
             <h2 className="lls-ch">Feed URLs &amp; preview</h2>
             <div className="lls-panel-pad">
@@ -383,15 +362,6 @@ export default function LobbyDisplayPage() {
               ) : null}
             </div>
           </aside>
-        </div>
-
-        <div className="lls-stack">
-          <section className="lls-card" data-testid="lobby-weather-card">
-            <h2 className="lls-ch">Weather Channel narration</h2>
-            <div className="lls-weather-wrap">
-              <WeatherNarrationPanel embedded />
-            </div>
-          </section>
         </div>
       </div>
     </div>

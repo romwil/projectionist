@@ -603,7 +603,7 @@ Once a week a short **letter about the house** lands in the owner’s inbox — 
 
 Turn the letter on or off under **Admin → Newsletters → Weekly household letter**. It is on by default. **Also email it to me** is a separate switch: it stays off, and cannot be turned on, until outbound mail is set up under **Mail**. With mail off the letter still arrives in your inbox. **Put this week’s letter in my inbox now** sends one on demand, and **Preview** shows this week’s text first. The scheduled send skips a week when the library has not been synced yet.
 
-The old **Admin → House** page is gone. Its gift queue, seasonal preview/veto, and trust diary are not coming back as a page: edit seasonal shelves from **Admin → Live Channels** (see below), and use **Health** and **Tasks** for care and history.
+The old **Admin → House** page is gone. Its gift queue, seasonal preview/veto, and trust diary are not coming back as a page: edit seasonal shelves from **Admin → Live & Lobby → Holidays & seasons** (see below), and use **Health** and **Tasks** for care and history.
 
 ```bash
 # Owner host — this week's letter text and the two switches
@@ -1076,8 +1076,8 @@ Live turns your library into always-on channels that household members watch in 
 
 **Guide length.** The household guide carries about a week of real programme titles. It does not stop at the end of the day: later slots stay titled instead of **Unknown Airing**, and playback does not end just because the evening slice ran out. A background job loads the next week when fewer than two days remain. It refills a station from its saved lineup only when that station’s own cycle is shorter than a week. A station whose saved cycle is a single title is rewritten from its show, collection, or theme the next time the guide is read. Quarter-hour breaks between titles stay. If the library really has only one playable item, that title still repeats.
 
-**Turn it on and make a channel (Admin → Live Channels):**
-1. **Turn on Live.** One button; you can turn it off any time and your channels are kept.
+**Turn it on and make a channel (Admin → Live & Lobby → Channels):**
+1. **Turn on Live.** Use the **Live channels** switch; you can turn it off any time and your channels are kept.
 2. **What’s on it.** Pick one: a **show, nonstop**; a **collection or list**; a **mood or taste** (a story mood, your taste, or family-safe); or **Suggest some for me**.
 3. **Make it yours.** Name, channel number, play order (**In order** or **Shuffled**), and whether it includes movies, TV, or both. Under **Fine-tune what qualifies** you can narrow by genre, decade, and rating, and ask how many titles match. Titles in your **NoLive** Plex collection are always skipped.
 4. **Go on air.** Projectionist builds the lineup and puts the station on **[Live](/live)**. Anything that blocks the launch is named in plain words.
@@ -1086,25 +1086,25 @@ Live turns your library into always-on channels that household members watch in 
 
 **Channels tab.** One board for every channel: number and name, what’s on now and next, and health (**Airing**, **Empty lineup**, **Idle**, **Not reachable**), with links to Watch, the Guide, and the channel’s **Settings**. Settings lets you rename the channel, change what qualifies, switch captions, set rotation padding, and delete it. **Rebuild lineup** re-applies it. Placeholder slots read **Between programs**.
 
-**Holiday shelves.** Explore’s seasonal shelves are edited on **Admin → Experience → Holidays & seasons**, not under the Live board. Live links there and keeps channel settings. **Ask the professor to curate** proposes a theme and a mix — Classic, Family, New this year, Deep cut, and one After bedtime — each with a short note and why it matched. Nothing replaces the shelf until you **Apply**. **Redo** asks again. **Cancel** leaves the shelf alone. A pick with an empty note does not ship. Youth members do not see After bedtime. Drag a card, or use **↑ / ↓**, to reorder. **Not a fit** keeps a title off the next proposal. **Add a title from your library** puts one at the front. The theme shows on the Explore rail header. Dates, the Live block, and keyword terms are the other tabs on the same page.
+**Holiday shelves.** Explore’s seasonal shelves are edited on **Admin → Live & Lobby → Holidays & seasons**, not under the channel board. Live links there and keeps channel settings. **Ask the professor to curate** proposes a theme and a mix — Classic, Family, New this year, Deep cut, and one After bedtime — each with a short note and why it matched. Nothing replaces the shelf until you **Apply**. **Redo** asks again. **Cancel** leaves the shelf alone. A pick with an empty note does not ship. Youth members do not see After bedtime. Drag a card, or use **↑ / ↓**, to reorder. **Not a fit** keeps a title off the next proposal. **Add a title from your library** puts one at the front. The theme shows on the Explore rail header. Dates, the Live block, and keyword terms are the other tabs on the same page.
 
-**Setup tab.** **Health** and **Refresh status** cover whether stations have lineups and whether Live is on. **Advanced** holds **Between-show breaks**, gap fill, Weather Channel music, and related craft controls. Setup no longer asks for a separate broadcast address, image, or API key, and it does not start another container or rebuild a Plex tuner.
+**Filler & station IDs.** The ready check, filler folders, gap fill, and captions for new channels live on **Admin → Live & Lobby → Filler & station IDs**. Weather Channel music lives on **Weather Channel**. Setup no longer asks for a separate broadcast address, image, or API key, and it does not start another container or rebuild a Plex tuner.
 
-**Preroll bumpers (Play + Live):** Bind a host folder of short videos at `/preroll` — the maintainer host default `/mnt/user/data/media/preroll`. Unraid CA / Compose / `rollout.sh` all accept `PROJECTIONIST_PREROLL_MEDIA`. **Admin → Household → Playback → Before the film** turns Play pre-rolls on or off, picks the whole folder or one subfolder, and can let members skip. **Live household settings → Before films on Live** is a separate switch and clip choice. Each movie play from the beginning draws a random video from that library. Live draws one only when the guide says a movie is starting now or about to air (within a few minutes); a show or a movie already underway does not. **Between programs** uses commercials or a named slate, not a bumper. Bumpers do not show a title. Each browser picks on its own (there is no shared bumper clock). If a Live bumper never starts or freezes on the first frame, it times out and the lineup continues; channel controls stay above the overlay. Missing folder, empty folder, unreadable clips, or the switch off → the picture starts with no bumper (HTTP 204). Health and Overview say so when Play pre-rolls are on and no clip can be read.
+**Preroll bumpers (Play + Live):** Bind a host folder of short videos at `/preroll` — the maintainer host default `/mnt/user/data/media/preroll`. Unraid CA / Compose / `rollout.sh` all accept `PROJECTIONIST_PREROLL_MEDIA`. **Admin → Watching → Before the film** turns Play pre-rolls on or off, picks the whole folder or one subfolder, and can let members skip. **Admin → Live & Lobby → Filler & station IDs → Before films on Live** is a separate switch and clip choice. Each movie play from the beginning draws a random video from that library. Live draws one only when the guide says a movie is starting now or about to air (within a few minutes); a show or a movie already underway does not. **Between programs** uses commercials or a named slate, not a bumper. Bumpers do not show a title. Each browser picks on its own (there is no shared bumper clock). If a Live bumper never starts or freezes on the first frame, it times out and the lineup continues; channel controls stay above the overlay. Missing folder, empty folder, unreadable clips, or the switch off → the picture starts with no bumper (HTTP 204). Health and Overview say so when Play pre-rolls are on and no clip can be read.
 
 **Weather place:** Household default is `PROJECTIONIST_WEATHER_PLACE` / `PROJECTIONIST_WEATHER_LAT` / `PROJECTIONIST_WEATHER_LON`. Anyone can override it from the Weather Channel (**Change place**) or **Settings → Profile**. Search accepts a ZIP, city and state, or city and country and calls Open-Meteo geocoding once (see Privacy). Saving stores the label and coordinates on that user’s profile. Later forecasts reuse those coordinates.
 
-**Weather Channel music:** Admin → **Live Channels → Setup → Advanced → Weather Channel music**. It is its own card beside **Between-show breaks**, not a control inside that grid. Pick a folder this container can see. **Shared in** marks Docker bind mounts (for example `/preroll`, `/movies`, `/tv`, and any other mount the process can detect). The browser does not offer the rest of the container filesystem. When the folder is unset or empty, the channel says so and plays the forecast without music.
+**Weather Channel music:** Admin → **Live & Lobby → Weather Channel**. Pick a folder this container can see. Narration, webcams, and headlines are on the same page. **Shared in** marks Docker bind mounts (for example `/preroll`, `/movies`, `/tv`, and any other mount the process can detect). The browser does not offer the rest of the container filesystem. When the folder is unset or empty, the channel says so and plays the forecast without music.
 
 **Weather headlines:** On that same Weather card, **Show headlines** is on until you turn it off. Off removes the headlines board and stops the news fetches. **Youth members can see headlines** is off until you allow it. Local headlines stay a news search for the place. An owner-chosen feed list is not available yet.
 
-**Break length and shuffle.** Under **Advanced → Between-show breaks**, set gap fill toward :00/:30 cuts; **0** means back-to-back. After a library sync, channels with a stored recipe refill automatically when auto-refresh is on. Shuffled channels reshuffle within their full resolved pool across days; show and collection channels fill with every episode, not a short loop. A channel with rotation padding keeps its order instead.
+**Break length and shuffle.** On **Filler & station IDs**, set gap fill toward :00/:30 cuts; **0** means back-to-back. After a library sync, channels with a stored recipe refill automatically when **Rebuild channels after a library sync** is on. Shuffled channels reshuffle within their full resolved pool across days; show and collection channels fill with every episode, not a short loop. A channel with rotation padding keeps its order instead.
 
 While a Live job is running, a sticky rail says what is working and other mutating Live buttons stay off — you can still refresh status, switch tabs, and edit forms.
 
 ### Live Studio (owners)
 
-With **Live Studio** on (Admin → Live), each channel has a Studio page: **Pool**, **Schedule**, **Programme** and **Look & health**. Clients read the contract in [LIVE_STUDIO_API.md](LIVE_STUDIO_API.md).
+With **Live Studio** on (Admin → Live & Lobby → Channels), each channel has a Studio page: **Pool**, **Schedule**, **Programme** and **Look & health**. Clients read the contract in [LIVE_STUDIO_API.md](LIVE_STUDIO_API.md).
 
 **Between programmes** (Look & health), all off until you turn them on:
 
@@ -1120,7 +1120,7 @@ With **Live Studio** on (Admin → Live), each channel has a Studio page: **Pool
 
 ### Antenna (owners)
 
-**Admin → Live → Antenna** connects a network tuner so its broadcast channels play in Live. Turn on **Antenna channels** in Admin → Live first; the **Antenna** tab appears. Nothing records, and nothing leaves your network unless you turn on one of the outside services below.
+**Admin → Live & Lobby → Antenna** connects a network tuner so its broadcast channels play in Live. Turn on **Antenna channels** on that page first. Nothing records, and nothing leaves your network unless you turn on one of the outside services below.
 
 **Set it up (about five minutes):**
 

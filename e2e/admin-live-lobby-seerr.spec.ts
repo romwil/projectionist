@@ -53,11 +53,15 @@ test.describe("Admin Live, Lobby & Weather, and Seerr (board rebuild)", () => {
     await page.goto("/admin/live-channels");
     await expect(page.getByTestId("live-studio-switch")).toBeVisible({ timeout: 15000 });
     await expect(page.getByTestId("live-channels-board-table")).toHaveCount(0);
+    await expect(page.getByTestId("live-household-toggle")).toHaveCount(0);
 
-    await page.getByTestId("live-household-toggle").click();
+    await page.goto("/admin/live/filler");
     await expect(page.getByTestId("live-household-settings")).toBeVisible();
     await expect(page.getByTestId("live-channels-filler-editor")).toBeVisible();
+    await expect(page.getByTestId("preroll-live-card")).toBeVisible();
     await expect(page.getByTestId("live-channels-station-settings-card")).toHaveCount(0);
+
+    await page.goto("/admin/live-channels");
 
     await page.getByTestId("live-studio-switch-on").click();
     await expect.poll(() => imported).toBe(1);
@@ -65,7 +69,7 @@ test.describe("Admin Live, Lobby & Weather, and Seerr (board rebuild)", () => {
     await expect(page.getByTestId("live-studio-switch")).toHaveCount(0);
   });
 
-  test("Lobby & Weather page renders 2-column layout with Lobby, Music, and Weather narration", async ({ page }) => {
+  test("Lobby screen and Weather Channel each keep their own settings", async ({ page }) => {
     let weatherState = {
       narration: {
         enabled: true,
@@ -111,12 +115,12 @@ test.describe("Admin Live, Lobby & Weather, and Seerr (board rebuild)", () => {
     });
 
     await page.goto("/admin/lobby");
-    await expect(page.getByRole("heading", { name: "Lobby & Weather Channel" })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole("heading", { name: "Lobby screen" })).toBeVisible({ timeout: 15000 });
     await expect(page.getByTestId("lobby-theater-panel")).toBeVisible();
-    await expect(page.getByTestId("lobby-music-card")).toBeVisible();
-    await expect(page.getByTestId("lobby-weather-card")).toBeVisible();
+    await expect(page.getByTestId("lobby-weather-card")).toHaveCount(0);
     await expect(page.getByTestId("lobby-open-kiosk")).toBeVisible();
     await expect(page.getByTestId("lobby-copy-url")).toBeVisible();
+    await expect(page.locator("body")).not.toContainText("Coming soon");
 
     // No duplicate visible "Enable lobby display" label next to the toggle switch.
     const lobbyToggleLabel = page
@@ -124,10 +128,10 @@ test.describe("Admin Live, Lobby & Weather, and Seerr (board rebuild)", () => {
       .locator(".settings-switch-label");
     await expect(lobbyToggleLabel).toHaveClass(/sr-only/);
 
-    // Weather narration card uses unified Settings Kit switches (no raw unstyled checkboxes) and no duplicate h3 heading.
-    const weatherCard = page.getByTestId("lobby-weather-card");
-    await expect(weatherCard.locator("h3.wx-title")).toHaveCount(0);
-    await expect(weatherCard.locator("label.checkbox-row")).toHaveCount(0);
+    await page.getByTestId("lobby-save").click();
+
+    await page.goto("/admin/live/weather");
+    await expect(page.getByTestId("weather-narration-panel")).toBeVisible();
     for (const id of [
       "weather-narration-enabled",
       "weather-headlines-enabled",
@@ -138,13 +142,10 @@ test.describe("Admin Live, Lobby & Weather, and Seerr (board rebuild)", () => {
       await expect(sw.locator("xpath=ancestor::label[contains(@class,'kit-switch')]")).toHaveCount(1);
     }
 
-    // Toggling Weather narration switch persists state cleanly.
     const narrationSwitch = page.getByTestId("weather-narration-enabled");
     await expect(narrationSwitch).toBeChecked();
     await narrationSwitch.locator("xpath=ancestor::label[1]").click();
     await expect(narrationSwitch).not.toBeChecked();
-
-    await page.getByTestId("lobby-save").click();
   });
 
   test("Seerr page renders server and Requests cards without overflow on mobile", async ({ page }) => {

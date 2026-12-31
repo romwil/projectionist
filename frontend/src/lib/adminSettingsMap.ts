@@ -43,7 +43,7 @@ export const ADMIN_SETTING_HOMES: Record<string, AdminSettingHome> = {
   "tunarr.volume_path": { kind: "internal", reason: "legacy Tunarr state, not shown" },
   "tunarr.media_binds": { kind: "internal", reason: "legacy Tunarr state, not shown" },
   "tunarr.filler_binds": { kind: "page", area: "live", sub: "filler" },
-  "tunarr.muzak_folder": { kind: "page", area: "live", sub: "filler" },
+  "tunarr.muzak_folder": { kind: "page", area: "live", sub: "weather" },
   "tunarr.continuity_filler_list_id": { kind: "internal", reason: "legacy Tunarr state, not shown" },
   "tunarr.pad_flex_max_minutes": { kind: "page", area: "live", sub: "filler" },
   "tunarr.exclusion_collection_name": { kind: "internal", reason: "legacy Tunarr state, not shown" },
