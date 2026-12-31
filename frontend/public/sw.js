@@ -38,6 +38,51 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+const PUSH_COPY = {
+  approval_needed: "Someone needs your OK",
+  something_ready: "Something you asked for is here",
+  security_notice: "New sign-in on your account",
+  owner_alert: "Something needs a look",
+};
+
+self.addEventListener("push", (event) => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch {
+    payload = {};
+  }
+  const kind = typeof payload.kind === "string" ? payload.kind : "";
+  const title = PUSH_COPY[kind] || "Projectionist";
+  const href =
+    typeof payload.href === "string" && payload.href.startsWith("/") && !payload.href.startsWith("//")
+      ? payload.href
+      : "/inbox";
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: title,
+      data: { href, id: typeof payload.id === "string" ? payload.id : "" },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const href = event.notification.data && event.notification.data.href ? event.notification.data.href : "/inbox";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if ("focus" in client) {
+          client.navigate(href);
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) return self.clients.openWindow(href);
+      return undefined;
+    }),
+  );
+});
+
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.mode === "navigate") {

@@ -97,9 +97,15 @@ def channel_status(settings: Settings, owners: Sequence[Mapping[str, Any]]) -> D
     return {"email": bool(_email_owners(settings, owners)), "apprise": bool(targets or config_body)}
 
 
-def channels_ready(settings: Settings, owners: Sequence[Mapping[str, Any]]) -> bool:
-    """True when at least one owner can be reached by email or Apprise."""
-    return any(channel_status(settings, owners).values())
+def channels_ready(settings: Settings, owners: Sequence[Mapping[str, Any]], db: Any = None) -> bool:
+    """True when at least one owner can be reached by email, Apprise, or Web Push."""
+    if any(channel_status(settings, owners).values()):
+        return True
+    if db is None:
+        return False
+    from projectionist.notifications.push_subscriptions import subscription_count
+
+    return any(subscription_count(db, str(owner.get("id") or "")) > 0 for owner in owners)
 
 
 def _message(settings: Settings, kind: str, rows: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
@@ -199,7 +205,7 @@ def send_owner_alerts(
     if not grouped:
         return result
     owners = alert_owners(db)
-    if not owners or not channels_ready(settings, owners):
+    if not owners or not channels_ready(settings, owners, db):
         result["status"] = "no_channel"
         return result
     email_owners = _email_owners(settings, owners)
@@ -213,7 +219,11 @@ def send_owner_alerts(
         done = state["delivered"].setdefault(kind, {})
         mail_due = [o for o in email_owners if now - done.get(f"email:{o['id']}", 0.0) >= RESEND_SECONDS]
         push_due = can_push and now - done.get("push", 0.0) >= RESEND_SECONDS
-        if not mail_due and not push_due:
+        from projectionist.notifications.push_subscriptions import subscription_count
+
+        web_ready = any(subscription_count(db, str(owner.get("id") or "")) > 0 for owner in owners)
+        web_due = web_ready and now - done.get("webpush", 0.0) >= RESEND_SECONDS
+        if not mail_due and not push_due and not web_due:
             result["recent"].append(kind)
             continue
         message = _message(settings, kind, rows)
@@ -231,6 +241,7 @@ def send_owner_alerts(
                     rendered=message["rendered"],
                     force_email=True,
                     allow_apprise=False,
+                    skip_web_push=True,
                 )
             except Exception as exc:  # noqa: BLE001 - one owner's failure never stops the rest
                 logger.warning("Owner alert %s failed for %s", kind, owner.get("id"), exc_info=True)
@@ -246,6 +257,23 @@ def send_owner_alerts(
                 delivered.append("push")
             elif push_error:
                 errors.append(push_error)
+        if web_due:
+            from projectionist.notifications.events import EVENT_HREF, fan_out_web_push
+
+            web_sent = False
+            for owner in owners:
+                if fan_out_web_push(
+                    db,
+                    settings,
+                    user_id=str(owner["id"]),
+                    event="owner_alert",
+                    opaque_id=kind,
+                    href=EVENT_HREF["owner_alert"],
+                    delivery_kind="owner-alert",
+                ):
+                    web_sent = True
+            if web_sent:
+                delivered.append("webpush")
         if delivered:
             for target in delivered:
                 done[target] = now

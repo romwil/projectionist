@@ -955,11 +955,23 @@ def preserve_apprise_security_notices(
     """
     nested = getattr(payload, "apprise", None)
     nested_set = getattr(nested, "model_fields_set", set()) or set()
-    if "security_notices" in nested_set:
+    if "security_notices" in nested_set or "security_notices_channel" in nested_set:
+        if isinstance(merged.get("apprise"), dict):
+            notices = bool(merged["apprise"].get("security_notices"))
+            channel = str(merged["apprise"].get("security_notices_channel") or "").strip().lower()
+            if "security_notices" in nested_set and not notices:
+                channel = "email"
+            elif channel not in {"email", "push", "both"}:
+                channel = "both" if notices else "email"
+            merged["apprise"]["security_notices_channel"] = channel
+            merged["apprise"]["security_notices"] = channel in {"push", "both"}
         return
     if isinstance(merged.get("apprise"), dict):
         merged["apprise"]["security_notices"] = bool(
             getattr(existing.apprise, "security_notices", False)
+        )
+        merged["apprise"]["security_notices_channel"] = str(
+            getattr(existing.apprise, "security_notices_channel", "") or ""
         )
 
 

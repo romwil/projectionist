@@ -49,6 +49,8 @@ const KIND_ICONS: Record<string, string> = {
   "year-in-review": "calendar_month",
   "household-message": "campaign",
   "live-studio": "live_tv",
+  approval: "how_to_reg",
+  "owner-alert": "error",
 };
 
 export type BellHouseholdMessage = {

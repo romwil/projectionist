@@ -76,7 +76,7 @@ A guest (or the owner) can read captions on their own device while the room watc
 
 - **Taste stays personal.** A guest’s curator chat in a session is the guest’s own conversation and memory, with the same rules as Chat today. The session owner never sees a guest’s questions.
 - **Youth.** A session started by a Youth member carries the rating ceiling: track content, detour clips, and curator answers are Youth-safe. An adult guest joining a Youth session sees the session as it is; they do not loosen it.
-- **A Youth member joining an adult’s session asks first** (decided 2026-11-18). The owner sees **“<Name> wants to join. Approving limits this room to <ceiling>.”** with **Approve** / **Not now**. The approval is stored and shown in Settings → Room approvals. A push is not sent; that waits on NAT-006.
+- **A Youth member joining an adult’s session asks first** (decided 2026-11-18). The owner sees **“<Name> wants to join. Approving limits this room to <ceiling>.”** with **Approve** / **Not now**. The approval is stored and shown in Settings → Room approvals. The web app can get a content-free notice; Apple push waits on the relay.
   - **Approve** tightens the whole session to the Youth member’s rating ceiling for as long as they are joined. If the title already playing is above that ceiling, playback pauses until the next title. The prompt can name the title and the rating, because the owner started it.
   - **Not now** declines the join. The Youth member sees a plain sentence and nothing about what is playing.
   - When the Youth member leaves, the ceiling stays until the next title.

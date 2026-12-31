@@ -111,6 +111,7 @@ export const ADMIN_SETTING_HOMES: Record<string, AdminSettingHome> = {
   "apprise.config": { kind: "page", area: "letters", sub: "email" },
   "apprise.tag": { kind: "page", area: "letters", sub: "email" },
   "apprise.security_notices": { kind: "page", area: "letters", sub: "owner-alerts" },
+  "apprise.security_notices_channel": { kind: "page", area: "letters", sub: "owner-alerts" },
   "backup.offsite_enabled": { kind: "page", area: "system", sub: "health" },
   "backup.offsite_dir": { kind: "page", area: "system", sub: "health" },
   "backup.offsite_keep": { kind: "page", area: "system", sub: "health" },

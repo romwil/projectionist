@@ -42,6 +42,7 @@ import {
 import { toast } from "../../lib/toast";
 import { newsletterConfirmOptions } from "../../lib/weeklyNewsletter.js";
 import { YIR_SELF_GENERATE_CONFIRM, runConfirmedYirGenerate } from "../../lib/yearInReview.js";
+import { dismissPushPrompt, pushDismissed, subscribeThisBrowser } from "../../lib/webPush";
 
 function errorMessage(error: unknown, fallback: string): string {
   return (error as { message?: string })?.message || fallback;
@@ -56,6 +57,9 @@ export default function NotificationsSettingsPage() {
   >(DEFAULT_LOCKED_NOTIFICATION_PREFS);
   const [emailConfigured, setEmailConfigured] = useState(false);
   const [pushConfigured, setPushConfigured] = useState(false);
+  const [pushKey, setPushKey] = useState("");
+  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
 
   const [notificationEmail, setNotificationEmail] = useState("");
   const savedEmailRef = useRef("");
@@ -97,6 +101,8 @@ export default function NotificationsSettingsPage() {
         lastSavedPrefsRef.current = normalized;
         setEmailConfigured(Boolean(prefsResp.channels?.email_configured));
         setPushConfigured(Boolean(prefsResp.channels?.push_configured));
+        setPushKey(String(prefsResp.push?.public_key || ""));
+        setPushSubscribed(Boolean(prefsResp.push?.subscribed));
       } else {
         setEmailConfigured(Boolean(features?.notifications?.mail_configured));
       }
@@ -431,6 +437,47 @@ export default function NotificationsSettingsPage() {
             ))}
           </tbody>
         </table>
+      </section>
+
+      <section
+        className="kit-card web-push-where"
+        aria-label="This device"
+        data-testid="notifications-push-where"
+      >
+        <h2>Where</h2>
+        <p>
+          {pushSubscribed
+            ? "This browser can get a short notice. The notice never names a title."
+            : "Get these on this device? The notice never names a title."}
+        </p>
+        <div className="web-push-prompt-actions">
+          {pushSubscribed ? null : (
+            <button
+              type="button"
+              data-testid="notifications-push-turn-on"
+              disabled={pushBusy || !pushKey}
+              onClick={() => {
+                setPushBusy(true);
+                void subscribeThisBrowser(pushKey)
+                  .then((ok) => {
+                    if (ok) setPushSubscribed(true);
+                  })
+                  .finally(() => setPushBusy(false));
+              }}
+            >
+              Turn on
+            </button>
+          )}
+          {pushSubscribed || pushDismissed() ? null : (
+            <button
+              type="button"
+              data-testid="notifications-push-not-now"
+              onClick={() => dismissPushPrompt()}
+            >
+              Not now
+            </button>
+          )}
+        </div>
       </section>
 
       <div className="notif-actions" data-testid="notifications-actions">

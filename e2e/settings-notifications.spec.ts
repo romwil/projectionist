@@ -134,6 +134,8 @@ test.describe("You → Letters & alerts", () => {
     await expect(page.getByTestId("settings-notifications-header")).toContainText(
       "Where each kind of update reaches you. The bell always keeps a copy. Locked rows stay on because those notices keep the household safe.",
     );
+    await expect(page.getByTestId("notifications-push-where")).toContainText("Get these on this device?");
+    await expect(page.getByTestId("notifications-cell-arrival-push")).toBeVisible();
     await expect(page.getByRole("button", { name: /save preferences/i })).toHaveCount(0);
 
     // Locked security cells stay checked and disabled.

@@ -8,6 +8,7 @@ numbered migrations rather than more ad-hoc boot calls.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import sqlite3
@@ -1229,6 +1230,82 @@ def _you_server(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
         )
 
 
+def _push_and_approvals(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Web Push subscriptions, a missed-push flag, and one approvals table."""
+    del db
+    conn.row_factory = sqlite3.Row
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS approvals (
+            id TEXT PRIMARY KEY,
+            kind TEXT NOT NULL,
+            requester_id TEXT NOT NULL,
+            actor_id TEXT NOT NULL,
+            payload_json TEXT NOT NULL DEFAULT '{}',
+            status TEXT NOT NULL,
+            created_at REAL NOT NULL,
+            expires_at REAL NOT NULL,
+            acted_at REAL,
+            acted_by TEXT NOT NULL DEFAULT ''
+        );
+        CREATE INDEX IF NOT EXISTS idx_approvals_actor
+            ON approvals(actor_id, status, created_at);
+        CREATE INDEX IF NOT EXISTS idx_approvals_requester
+            ON approvals(requester_id, status, created_at);
+        CREATE TABLE IF NOT EXISTS web_push_subscriptions (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            endpoint TEXT NOT NULL UNIQUE,
+            p256dh TEXT NOT NULL,
+            auth TEXT NOT NULL,
+            created_at REAL NOT NULL,
+            last_ok_at REAL,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_web_push_subscriptions_user
+            ON web_push_subscriptions(user_id);
+        CREATE TABLE IF NOT EXISTS user_push_state (
+            user_id TEXT PRIMARY KEY,
+            missed_at REAL,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+        """
+    )
+    try:
+        rows = conn.execute("SELECT * FROM session_approvals").fetchall()
+    except sqlite3.OperationalError:
+        rows = []
+    for row in rows:
+        payload = {
+            "session_id": str(row["session_id"] or ""),
+            "requester_name": str(row["requester_name"] or "Someone"),
+            "ceiling": str(row["ceiling"] or ""),
+            "title": str(row["title"] or ""),
+            "content_rating": str(row["content_rating"] or ""),
+            "title_above": bool(row["title_above"]),
+        }
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO approvals (
+                id, kind, requester_id, actor_id, payload_json, status,
+                created_at, expires_at, acted_at, acted_by
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                str(row["id"]),
+                str(row["kind"] or "youth_join"),
+                str(row["requester_id"]),
+                str(row["owner_id"]),
+                json.dumps(payload, sort_keys=True),
+                str(row["status"]),
+                float(row["created_at"] or 0),
+                float(row["expires_at"] or 0),
+                row["acted_at"],
+                str(row["acted_by"] or ""),
+            ),
+        )
+
+
 def _build_migrations() -> List[Migration]:
     def wrap(method_name: str) -> MigrationFn:
         def _run(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
@@ -1338,6 +1415,7 @@ def _build_migrations() -> List[Migration]:
         (99, "pairing_secrets_cleared", _pairing_secrets_cleared),
         (100, "attention_dismissals", _attention_dismissals),
         (101, "you_server", _you_server),
+        (102, "push_and_approvals", _push_and_approvals),
     ]
 
 

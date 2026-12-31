@@ -28,8 +28,9 @@ test.describe("Admin Letters & alerts", () => {
     await expect(page.getByTestId("owner-security-notices-today")).toContainText(
       "A new sign-in goes to the owner’s inbox",
     );
-    await expect(page.getByTestId("apprise-security-notices-toggle")).toHaveCount(0);
-    await expect(page.getByText("Both", { exact: true })).toHaveCount(0);
+    await expect(page.getByTestId("owner-security-channel-email")).toBeVisible();
+    await expect(page.getByTestId("owner-security-channel-push")).toBeVisible();
+    await expect(page.getByTestId("owner-security-channel-both")).toHaveText("Both");
     await expect(page.locator("body")).not.toContainText("Coming soon");
 
     await page.goto("/admin/letters/letters");

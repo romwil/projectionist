@@ -67,7 +67,7 @@ def user_wants_channel(
             if cleaned_kind in set(user.get("email_muted_kinds") or ()):
                 return False
             return bool(entry.get("email"))
-        if cleaned_channel == "apprise":
+        if cleaned_channel in ("apprise", "push"):
             return bool(entry.get("push"))
         return False
 
@@ -103,6 +103,14 @@ def user_wants_channel(
         if cleaned_kind == "digest" and not user.get("newsletter_opt_in"):
             return False
         return True
+    if cleaned_channel == "push":
+        from projectionist.notifications.prefs import DEFAULT_NOTIFICATION_PREFS
+
+        pref_kind = "security" if security else DELIVERY_KIND_TO_PREF_KIND.get(cleaned_kind)
+        if not pref_kind:
+            return False
+        entry = DEFAULT_NOTIFICATION_PREFS.get(pref_kind) or {}
+        return bool(entry.get("push"))
     return False
 
 
@@ -133,6 +141,7 @@ def deliver_notification(
     force_inbox: bool = False,
     allow_email: bool = True,
     allow_apprise: bool = True,
+    skip_web_push: bool = False,
 ) -> Dict[str, Any]:
     """Create an inbox notification and optionally email / Apprise the member.
 
@@ -162,6 +171,7 @@ def deliver_notification(
         "email_error": None,
         "apprised": False,
         "apprise_error": None,
+        "pushed": False,
     }
     if force_inbox or user_wants_channel(
         user, kind=kind, channel="inbox", prefs=saved_prefs, security=is_security
@@ -200,12 +210,21 @@ def deliver_notification(
                 built["email"] = None
         return built["email"]
 
+    security_channel = "email"
+    if is_security:
+        security_channel = str(getattr(settings.apprise, "security_notices_channel", "") or "")
+        if security_channel not in {"email", "push", "both"}:
+            security_channel = (
+                "both" if bool(getattr(settings.apprise, "security_notices", False)) else "email"
+            )
     should_email = allow_email and (
         force_email
         or user_wants_channel(
             user, kind=kind, channel="email", prefs=saved_prefs, security=is_security
         )
     )
+    if is_security and security_channel == "push" and not force_email:
+        should_email = False
     if should_email and mail_configured(settings):
         to_email = resolve_notification_email(user)
         if to_email:
@@ -256,10 +275,8 @@ def deliver_notification(
     if should_apprise:
         rendered_for_push = kit_email()
         push_is_security = bool(is_security or (rendered_for_push is not None and rendered_for_push.security))
-        if push_is_security and not bool(
-            getattr(settings.apprise, "security_notices", False)
-        ):
-            # Security notices go by email only unless the owner turned Apprise on for them.
+        if push_is_security and security_channel == "email":
+            # Security notices go by email only unless the owner chose Push or Both.
             should_apprise = False
     if should_apprise:
         user_urls = str(user.get("apprise_urls") or "").strip()
@@ -292,6 +309,21 @@ def deliver_notification(
             except AppriseSendError as exc:
                 logger.warning("Notification Apprise failed for %s: %s", user_id, exc)
                 result["apprise_error"] = str(exc)
+    if not skip_web_push:
+        from projectionist.notifications.events import event_for_delivery, fan_out_web_push, EVENT_HREF
+
+        event = event_for_delivery(kind, security=is_security)
+        if event:
+            result["pushed"] = fan_out_web_push(
+                db,
+                settings,
+                user_id=user_id,
+                event=event,
+                opaque_id=str(related_id or (result.get("notification") or {}).get("id") or ""),
+                href=EVENT_HREF[event],
+                security=is_security,
+                delivery_kind=kind,
+            )
     return result
 
 

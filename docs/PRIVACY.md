@@ -81,6 +81,7 @@ Choose what reaches you in **Settings → Notifications**:
 
 - **Email.** Sent through the mail service the owner set up. Depending on their choice, that is their own mail server or Resend, an email delivery company.
 - **Apprise** (push to apps like Discord or Telegram). Only the owner adds destinations. If you turn it on, your notes go to the household destinations the owner chose, and other people may read those.
+- **Web Push.** If you turn it on in this browser, Projectionist stores that browser's push subscription and sends a content-free notice to the push service the browser named (for example Google, Mozilla, or Apple). The notice never includes a title, a name, or a count. The household VAPID private key stays encrypted in the data folder.
 
 ### What the curator remembers
 
@@ -313,6 +314,10 @@ Account removal runs as one database transaction, so a failure part-way leaves t
 | Browsers that have signed in to your account | Yes | Yes | Deleted | `sign_in_clients` |
 | Inbox: newsletters, nudges, whispers, and alerts | Yes | Yes | Deleted | `user_notifications` |
 | Notification channel preferences | Yes | Yes | Deleted | `user_notification_prefs` |
+| Browsers that asked for push on this account | Yes | Yes | Deleted | `web_push_subscriptions` |
+| Whether a push was missed on this account | No | Yes | Deleted | `user_push_state` |
+| A request you made that needed someone's OK | Yes | No | Deleted | `approvals` |
+| Requests you were asked to decide | No | No | Name removed | `approvals` |
 | Household message banners you closed | Yes | Yes | Deleted | `household_message_dismissals` |
 | Titles someone recommended to you, and ones you recommended | Yes | Yes | Deleted | `user_recommendations` |
 | Taste profile | Yes | Yes | Deleted | `user_taste_profile` |
