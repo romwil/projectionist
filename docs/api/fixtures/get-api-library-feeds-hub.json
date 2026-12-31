@@ -115,6 +115,52 @@
       }
     },
     "stale": true,
+    "tonight": {
+      "items": [
+        {
+          "accent": null,
+          "backdrop_url": "/api/library/art/movie/949?id_type=tmdb&kind=backdrop&v=0643424b",
+          "item": {
+            "added_at": null,
+            "backdrop_url": "/api/library/art/movie/949?id_type=tmdb&kind=backdrop&v=0643424b",
+            "cast": [],
+            "collection_name": "",
+            "content_rating": "R",
+            "countries": [],
+            "directors": [],
+            "duration_ms": 10200000,
+            "file_size": 0,
+            "genres": [],
+            "id": 1,
+            "in_library": true,
+            "in_radarr": false,
+            "in_sonarr": false,
+            "keywords": [],
+            "last_viewed_at": null,
+            "media_type": "movie",
+            "original_language": "",
+            "poster_url": "/api/library/art/movie/949?id_type=tmdb&kind=poster&v=644e5123",
+            "rating_key": "movie-1",
+            "runtime_minutes": null,
+            "title": "Heat",
+            "tmdb_id": 949,
+            "total_episode_count": 0,
+            "tvdb_id": null,
+            "unwatched_episode_count": 0,
+            "view_count": 0,
+            "view_offset_ms": 0,
+            "vote_average": null,
+            "year": 1995
+          },
+          "poster_url": "/api/library/art/movie/949?id_type=tmdb&kind=poster&v=644e5123",
+          "reason": {
+            "seed_title": "",
+            "sentence": ""
+          }
+        }
+      ],
+      "mode": "curated"
+    },
     "warming": true
   },
   "content_type": "application/json",
