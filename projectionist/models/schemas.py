@@ -97,6 +97,8 @@ class TitleDetail(TitleCard):
     on_list: bool = False
     watchlist_pin_id: Optional[str] = None
     playability: Optional[Dict[str, Any]] = None
+    # Room-light colour from the cached backdrop. Null until that colour is stored.
+    accent: Optional[str] = None
 
 
 class ChatMessageBlock(BaseModel):

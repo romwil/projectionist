@@ -63,6 +63,7 @@ CLIENT_ROUTES: frozenset[tuple[str, str]] = frozenset(
         ("GET", "/api/library/feeds/hub"),
         ("GET", "/api/library/feeds/tonight-table"),
         ("GET", "/api/library/query"),
+        # Title detail includes additive ``accent`` from the cached backdrop.
         ("GET", "/api/title/{media_type}/{item_id}"),
         ("GET", "/api/library/art/{media_type}/{item_id}"),
         ("GET", "/api/playback/warmup-lines"),

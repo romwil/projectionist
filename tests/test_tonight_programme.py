@@ -314,3 +314,56 @@ class TonightHubRouteTests(unittest.TestCase):
         rebuilt = self._tonight("owner", refresh=True)
         self.assertEqual(rebuilt["mode"], first["mode"])
         self.assertTrue(rebuilt["items"])
+
+    def test_title_detail_reads_a_stored_accent_and_does_not_compute_one(self) -> None:
+        cache = get_poster_cache(self.data_dir, cache_name=ART_CACHE_NAME)
+        cache.put_accent("tmdb:movie:101:backdrop", "#3a2a1c")
+        self._login("owner")
+        with patch(
+            "projectionist.library.art_accent.accent_from_image_bytes",
+            side_effect=AssertionError("title detail must not compute an accent"),
+        ):
+            resp = self.client.get(
+                "/api/title/movie/101",
+                params={"id_type": "tmdb", "enrich": "false"},
+            )
+        self.assertEqual(resp.status_code, 200, resp.text)
+        body = resp.json()
+        self.assertEqual(body["title"], "Family Night")
+        self.assertEqual(body["accent"], "#3a2a1c")
+        self.assertNotIn("/Users/", json.dumps(body))
+        self.assertNotIn("/mnt/", json.dumps(body))
+
+        self._login("member")
+        member = self.client.get(
+            "/api/title/movie/101",
+            params={"id_type": "tmdb", "enrich": "false"},
+        )
+        self.assertEqual(member.status_code, 200, member.text)
+        self.assertEqual(member.json()["accent"], "#3a2a1c")
+
+        self._login("youth")
+        allowed = self.client.get(
+            "/api/title/movie/101",
+            params={"id_type": "tmdb", "enrich": "false"},
+        )
+        self.assertEqual(allowed.status_code, 200, allowed.text)
+        self.assertEqual(allowed.json()["accent"], "#3a2a1c")
+        blocked = self.client.get(
+            "/api/title/movie/102",
+            params={"id_type": "tmdb", "enrich": "false"},
+        )
+        self.assertEqual(blocked.status_code, 404)
+
+    def test_title_detail_accent_is_null_until_stored(self) -> None:
+        self._login("owner")
+        with patch(
+            "projectionist.library.art_accent.accent_from_image_bytes",
+            side_effect=AssertionError("title detail must not compute an accent"),
+        ):
+            resp = self.client.get(
+                "/api/title/movie/101",
+                params={"id_type": "tmdb", "enrich": "false"},
+            )
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assertIsNone(resp.json()["accent"])
