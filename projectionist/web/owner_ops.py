@@ -192,7 +192,7 @@ def _setup_definitions(db: Any, settings: Any, secrets: Mapping[str, Any]) -> Li
             "id": "plex",
             "label": "Connect Plex",
             "detail": "Projectionist reads your library and plays titles through Plex.",
-            "to": "/admin/connections",
+            "to": "/admin/system/connections",
             "optional": False,
             "verified": by_id.get("plex", {}).get("state") == "connected",
         },
@@ -208,7 +208,7 @@ def _setup_definitions(db: Any, settings: Any, secrets: Mapping[str, Any]) -> Li
             "id": "curator",
             "label": "Connect the curator",
             "detail": "Chat and written picks need an LLM. Browse and Play work without one.",
-            "to": "/admin/connections",
+            "to": "/admin/system/connections",
             "optional": True,
             "verified": by_id.get("llm", {}).get("state") == "connected",
         },
@@ -219,7 +219,7 @@ def _setup_definitions(db: Any, settings: Any, secrets: Mapping[str, Any]) -> Li
                 "Set PROJECTIONIST_SECRETS_KEY so saved keys survive a restore. "
                 "Keep it with your backups."
             ),
-            "to": "/admin/overview#secrets-connections",
+            "to": "/admin/system/connections#secrets-connections",
             "optional": False,
             "verified": secrets.get("key_source") == "dedicated"
             and not secrets.get("unreadable_fields"),
@@ -232,7 +232,7 @@ def _setup_definitions(db: Any, settings: Any, secrets: Mapping[str, Any]) -> Li
                 if multi_user
                 else "Each person gets their own sign-in, picks, and history."
             ),
-            "to": "/admin/access" if multi_user else "/admin/household",
+            "to": "/admin/people/invites" if multi_user else "/admin/people/members",
             "optional": True,
             "verified": multi_user and _household_invited(db),
         },
@@ -240,7 +240,7 @@ def _setup_definitions(db: Any, settings: Any, secrets: Mapping[str, Any]) -> Li
             "id": "backup",
             "label": "Download a household backup",
             "detail": "One zip with settings and the library database. Store it like a password vault.",
-            "to": "/admin/overview#admin-backup-snapshot",
+            "to": "/admin/system/health#admin-backup-snapshot",
             "optional": False,
             "verified": _backup_downloaded(db),
         },
@@ -340,7 +340,7 @@ def build_monday_pass(db: Any, *, now: Optional[float] = None) -> Dict[str, Any]
                 "Share of opened titles whose More Like This names a real link."
                 f" Done at {KINSHIP_TARGET_PCT}% or when you mark it reviewed."
             ),
-            "to": "/admin/tasks",
+            "to": "/admin/system/tasks",
             "auto_done": kinship is not None and kinship >= KINSHIP_TARGET_PCT,
         },
         {
@@ -364,7 +364,7 @@ def build_monday_pass(db: Any, *, now: Optional[float] = None) -> Dict[str, Any]
             "label": "Tasks catch-up",
             "metric": None,
             "detail": "Run catch-up to queue Warm Explore, or review the Tasks shortlist.",
-            "to": "/admin/tasks",
+            "to": "/admin/system/tasks",
             "auto_done": False,
         },
     ]
@@ -576,9 +576,10 @@ def _owner_attention_items(
                 "id": "access-requests",
                 "kind": "people",
                 "severity": "high" if oldest >= ACCESS_REQUEST_URGENT_DAYS else "medium",
+                "count": requests,
                 "title": f"{requests} {'person' if requests == 1 else 'people'} asked to join",
                 "detail": "Oldest waiting less than a day." if oldest == 0 else f"Oldest waiting {_plural(oldest, 'day')}.",
-                "to": "/admin/access",
+                "to": "/admin/people/invites",
             }
         )
     expired = int(people.get("invites_expired") or 0)
@@ -596,7 +597,7 @@ def _owner_attention_items(
                 "severity": "medium",
                 "title": "Join links are running out",
                 "detail": "; ".join(parts) + ". Revoke and send a new link if they still want in.",
-                "to": "/admin/access",
+                "to": "/admin/people/invites",
             }
         )
     backup = backup or {}
@@ -608,7 +609,7 @@ def _owner_attention_items(
                 "severity": "medium",
                 "title": "Automatic backups are off",
                 "detail": "Turn Household backup back on in Tasks so a bad upgrade or disk error is recoverable.",
-                "to": "/admin/tasks",
+                "to": "/admin/system/tasks",
             }
         )
     elif backup.get("age_days") is not None and int(backup["age_days"]) >= BACKUP_STALE_DAYS:
@@ -619,7 +620,7 @@ def _owner_attention_items(
                 "severity": "medium",
                 "title": f"Last automatic backup was {_plural(int(backup['age_days']), 'day')} ago",
                 "detail": "Check Household backup in Tasks.",
-                "to": "/admin/tasks",
+                "to": "/admin/system/tasks",
             }
         )
     if backup.get("offsite_enabled"):
@@ -690,7 +691,7 @@ def build_needs_attention(
                     + (f": {', '.join(unreadable_services)}" if unreadable_services else "")
                     + ". Re-enter each key and press Test, or restore the old key."
                 ),
-                "to": "/admin/connections",
+                "to": "/admin/system/connections",
             }
         )
     for service_id in secrets.get("disagreements", []):
@@ -704,7 +705,7 @@ def build_needs_attention(
                 "title": f"{labels.get(service_id, service_id)} "
                 + ("is marked connected but has no saved key" if stale else "has a key that was never tested"),
                 "detail": "Open Connections and press Test so the badge matches the key.",
-                "to": "/admin/connections",
+                "to": "/admin/system/connections",
             }
         )
     if failed:
@@ -717,7 +718,7 @@ def build_needs_attention(
                 "severity": "medium",
                 "title": f"{len(failed)} task{'s' if len(failed) != 1 else ''} failed last run",
                 "detail": f"{names}{more}.",
-                "to": "/admin/tasks",
+                "to": "/admin/system/tasks",
             }
         )
     for item in setup.get("items", []):
@@ -765,6 +766,17 @@ def build_owner_ops_overview(
         activity = db.local_event_counts(days=7)
     except Exception:  # noqa: BLE001
         activity = {"chat_turns": 0, "plays": 0, "plays_from_picks": 0, "plays_likely_from_picks": 0}
+    attention = build_needs_attention(
+        secrets=secrets,
+        setup=setup,
+        monday=monday,
+        failed=failed,
+        people=people,
+        backup=backup,
+        env_owner=env_owner,
+        proxy=unrecognised_proxy(),
+        preroll=_preroll_attention(settings),
+    )
     return {
         "setup": setup,
         "monday": monday,
@@ -772,16 +784,229 @@ def build_owner_ops_overview(
         "failed_tasks": failed,
         "people_waiting": people,
         "backup": backup,
-        "needs_attention": build_needs_attention(
-            secrets=secrets,
-            setup=setup,
-            monday=monday,
-            failed=failed,
-            people=people,
-            backup=backup,
-            env_owner=env_owner,
-            proxy=unrecognised_proxy(),
-            preroll=_preroll_attention(settings),
-        ),
+        "needs_attention": attention,
+        "needs_you": visible_needs_you(db, attention, people=people),
         "activity_7d": activity,
+        "watch": watch_hours(db),
+    }
+
+
+_SEVERITY_RANK = {"high": 3, "medium": 2, "low": 1}
+_CAUSE_ORDER = (
+    "network",
+    "recovery",
+    "people",
+    "secrets",
+    "backup",
+    "tasks",
+    "preroll",
+    "setup",
+    "monday",
+)
+
+
+def _item_count(item: Mapping[str, Any]) -> int:
+    try:
+        count = int(item.get("count") or 0)
+    except (TypeError, ValueError):
+        count = 0
+    return count if count > 0 else 1
+
+
+def _fingerprint(severity: str, count: int) -> str:
+    return f"{severity}:{int(count)}"
+
+
+def _parse_fingerprint(raw: str) -> tuple[int, int]:
+    severity, _, count = str(raw or "").partition(":")
+    try:
+        n = int(count)
+    except ValueError:
+        n = 0
+    return _SEVERITY_RANK.get(severity, 0), max(0, n)
+
+
+def _is_worse(current: str, dismissed: str) -> bool:
+    now_sev, now_count = _parse_fingerprint(current)
+    old_sev, old_count = _parse_fingerprint(dismissed)
+    return now_sev > old_sev or now_count > old_count
+
+
+def _cause_title(kind: str, members: List[Mapping[str, Any]], count: int) -> str:
+    if kind == "people":
+        return members[0]["title"] if len(members) == 1 else f"{count} people items need a look"
+    if kind == "secrets":
+        return "Saved keys need a look" if count == 1 else f"{count} saved-key items need a look"
+    if kind == "backup":
+        return members[0]["title"] if len(members) == 1 else f"{count} backup items need a look"
+    if kind == "setup":
+        return "A setup step is still to do" if count == 1 else f"{count} setup steps still to do"
+    if kind == "tasks":
+        return members[0]["title"]
+    return str(members[0].get("title") or kind)
+
+
+def group_needs_you(
+    items: List[Mapping[str, Any]],
+    *,
+    people: Optional[Mapping[str, Any]] = None,
+) -> List[Dict[str, Any]]:
+    """One row per cause, with a count, the first fix, and bulk actions."""
+    buckets: Dict[str, List[Mapping[str, Any]]] = {}
+    for item in items:
+        kind = str(item.get("kind") or "other")
+        buckets.setdefault(kind, []).append(item)
+    people = people or {}
+    rows: List[Dict[str, Any]] = []
+    kinds = [k for k in _CAUSE_ORDER if k in buckets] + [k for k in buckets if k not in _CAUSE_ORDER]
+    for kind in kinds:
+        members = buckets[kind]
+        count = sum(_item_count(m) for m in members)
+        if kind == "people":
+            count = max(
+                count,
+                int(people.get("requests") or 0)
+                + int(people.get("invites_expired") or 0)
+                + int(people.get("invites_expiring") or 0),
+            )
+        severity = max(members, key=lambda m: _SEVERITY_RANK.get(str(m.get("severity")), 0))["severity"]
+        first = members[0]
+        bulk = []
+        if kind == "people" and int(people.get("requests") or 0) > 0:
+            bulk.append("decline_all")
+        rows.append(
+            {
+                "id": f"cause-{kind}",
+                "kind": kind,
+                "severity": severity,
+                "count": count,
+                "title": _cause_title(kind, members, count),
+                "detail": str(first.get("detail") or ""),
+                "to": str(first.get("to") or "/admin/home"),
+                "fingerprint": _fingerprint(str(severity), count),
+                "bulk": bulk,
+                "member_ids": [str(m.get("id")) for m in members],
+            }
+        )
+    rows.sort(key=lambda row: (-_SEVERITY_RANK.get(str(row["severity"]), 0), _CAUSE_ORDER.index(row["kind"]) if row["kind"] in _CAUSE_ORDER else 99))
+    return rows
+
+
+def _list_dismissals(db: Any) -> Dict[str, str]:
+    try:
+        with db.connect() as conn:
+            rows = conn.execute("SELECT key, fingerprint FROM attention_dismissals").fetchall()
+    except Exception:  # noqa: BLE001
+        logger.debug("Needs you: dismissals unavailable", exc_info=True)
+        return {}
+    return {str(row["key"]): str(row["fingerprint"]) for row in rows}
+
+
+def visible_needs_you(
+    db: Any,
+    items: List[Mapping[str, Any]],
+    *,
+    people: Optional[Mapping[str, Any]] = None,
+) -> List[Dict[str, Any]]:
+    grouped = group_needs_you(items, people=people)
+    dismissed = _list_dismissals(db)
+    visible = []
+    for row in grouped:
+        previous = dismissed.get(row["id"])
+        if previous and not _is_worse(row["fingerprint"], previous):
+            continue
+        visible.append(row)
+    return visible
+
+
+def dismiss_attention(db: Any, key: str, overview: Mapping[str, Any]) -> Dict[str, Any]:
+    """Hide a Needs you cause until its fingerprint gets worse."""
+    wanted = str(key or "").strip()
+    if not wanted.startswith("cause-"):
+        raise ValueError("Unknown Needs you row")
+    current = None
+    for row in group_needs_you(list(overview.get("needs_attention") or []), people=overview.get("people_waiting")):
+        if row["id"] == wanted:
+            current = row
+            break
+    if current is None:
+        raise ValueError("That row is not asking for you now")
+    now = time.time()
+    with db.connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO attention_dismissals (key, fingerprint, dismissed_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(key) DO UPDATE SET fingerprint = excluded.fingerprint, dismissed_at = excluded.dismissed_at
+            """,
+            (wanted, current["fingerprint"], now),
+        )
+    return {"ok": True, "key": wanted, "fingerprint": current["fingerprint"]}
+
+
+def _watched_ms(row: Mapping[str, Any]) -> int:
+    start = row["start_progress_ms"]
+    peak = row["max_progress_ms"]
+    if peak is not None:
+        base = int(start or 0)
+        return max(0, int(peak) - base)
+    started = row["started_at_ms"]
+    ended = row["ended_at_ms"]
+    if started is not None and ended is not None:
+        return max(0, int(ended) - int(started))
+    return 0
+
+
+def watch_hours(db: Any, *, days: int = 14, now_ms: Optional[int] = None) -> Dict[str, Any]:
+    """Hours watched from the watch ledger. Telemetry summary has no per-day hours."""
+    days = max(1, min(int(days), 90))
+    now_ms = int(now_ms if now_ms is not None else time.time() * 1000)
+    since_ms = now_ms - days * 86_400_000
+    week_since_ms = now_ms - 7 * 86_400_000
+    daily_ms = [0] * days
+    week_ms = 0
+    by_title: Dict[str, int] = {}
+    try:
+        with db.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT rating_key, started_at_ms, ended_at_ms, start_progress_ms, max_progress_ms
+                FROM watch_sessions
+                WHERE started_at_ms >= ?
+                """,
+                (since_ms,),
+            ).fetchall()
+            titles = {
+                str(item["rating_key"]): str(item["title"])
+                for item in conn.execute("SELECT rating_key, title FROM library_items").fetchall()
+                if item["rating_key"]
+            }
+    except Exception:  # noqa: BLE001
+        logger.debug("Watch hours unavailable", exc_info=True)
+        rows = []
+        titles = {}
+    for row in rows:
+        watched = _watched_ms(row)
+        started = int(row["started_at_ms"] or 0)
+        age_days = int((now_ms - started) // 86_400_000)
+        if 0 <= age_days < days:
+            daily_ms[days - 1 - age_days] += watched
+        if started >= week_since_ms:
+            week_ms += watched
+            key = str(row["rating_key"] or "")
+            if key:
+                by_title[key] = by_title.get(key, 0) + watched
+    most = None
+    if by_title:
+        top_key = max(by_title, key=by_title.get)
+        most = {
+            "title": titles.get(top_key) or "A title",
+            "hours": round(by_title[top_key] / 3_600_000, 1),
+        }
+    return {
+        "days": days,
+        "hours_14d": round(sum(daily_ms) / 3_600_000, 1),
+        "hours_7d": round(week_ms / 3_600_000, 1),
+        "daily_hours": [round(ms / 3_600_000, 2) for ms in daily_ms],
+        "most_watched": most,
     }

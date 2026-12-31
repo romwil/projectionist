@@ -1066,6 +1066,25 @@ def register_auth_routes(app):
         return result
 
 
+    @router.post("/api/admin/access-requests/deny-all")
+    def deny_all_access_requests_endpoint(
+        user=Depends(require_role("owner")),
+    ) -> Dict[str, Any]:
+        from projectionist.access_requests import deny_access_request
+
+        pending = _db().list_access_requests(status="pending", limit=200)
+        denied = []
+        for row in pending:
+            request_id = str(row.get("id") or "")
+            if not request_id:
+                continue
+            try:
+                denied.append(deny_access_request(_db(), request_id=request_id, owner_id=str(user.id)))
+            except ValueError:
+                continue
+            sa.audit(_db(), sa.ACCESS_REQUEST_DENY, actor_id=user.id, target_id=request_id)
+        return {"denied": len(denied), "items": denied}
+
     @router.post("/api/admin/access-requests/{request_id}/deny")
     def deny_access_request_endpoint(
         request_id: str,
