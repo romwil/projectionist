@@ -63,7 +63,7 @@ const PAGES: PageSpec[] = [
   {
     id: "inbox",
     path: "/inbox",
-    content: "heading “Nothing waiting” or inbox rows (not “Loading inbox…”)",
+    content: "heading “Nothing new. You're all caught up.” or inbox rows (not “Loading inbox…”)",
     jsonNeedle: "/api/notifications",
   },
   {
@@ -138,7 +138,7 @@ function installReleasePerf(pageId: string) {
       const bodyText = document.body ? document.body.innerText : "";
       if (bodyText.includes("Loading inbox")) return "";
       if (textOf(document.body) === "Loading…") return "";
-      if (heading("Nothing waiting")) return "Nothing waiting";
+      if (heading("Nothing new. You're all caught up.")) return "Nothing new. You're all caught up.";
       const main = document.querySelector("main");
       if (main && textOf(main).length > 40 && heading("Inbox")) return "inbox rows";
       return "";

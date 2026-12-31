@@ -132,7 +132,7 @@ SONARR_API_KEY=YOUR_SONARR_KEY
 ## 3. Index your library (first sync)
 
 1. Open **Admin → Libraries** (`/admin/libraries`) and click **Sync library** (or type `/sync` in **Ask the curator** when multi-user mode is off).
-2. Watch progress on the **Admin → Libraries** sync card or in the top-bar **Bell → Activity** panel (phase, counts, percent).
+2. Watch progress on the **Admin → Libraries** sync card or as one quiet line at the bottom of the top-bar **Bell** (phase, counts, percent).
 3. Confirm counts and sync health in **Admin → Health** (`/admin/health`) or open **Library** (`/library`).
 
 Prefer the terminal?

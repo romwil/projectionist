@@ -36,15 +36,13 @@ test.describe("CA release mocked flows", () => {
     );
   });
 
-  test("the bell's Activity shows a running library sync", async ({ page }) => {
-    // design/specs/system.md §1: running work moved from StatusDock into the bell panel.
+  test("the bell shows a running library sync as one quiet line", async ({ page }) => {
+    // design/specs/bell-v3.md: running work is one quiet line, not a tab.
     await mockLibrarySyncJobs(page, [runningLibrarySyncJob()]);
     await page.goto("/chat");
     await page.getByTestId("topbar-inbox-button").click();
-    await page.getByTestId("bell-tab-activity").click();
-    await expect(
-      page.getByTestId("bell-job-running").filter({ hasText: /Scanning Plex movies/i }),
-    ).toBeVisible();
+    await expect(page.getByTestId("bell-working")).toContainText("Library sync");
+    await expect(page.getByTestId("bell-working")).toContainText("18%");
   });
 
   test("config library sync card shows friendly phase label and percent", async ({

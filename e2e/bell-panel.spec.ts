@@ -2,9 +2,9 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { mockAuthUser, mockCuratorApis, mockFeatures, resetMockCertifications } from "./fixtures/api-mocks";
 
-// The bell panel (design/specs/system.md §1): "For you" and, for the owner,
-// "Activity"; Mark all read; Approve / Decline on an access request; pinned
-// household message card (.bp-msg).
+// The bell panel (design/specs/bell-v3.md): "For you" and "Needs you";
+// Mark all read; Approve / Not now on an access request; pinned
+// household message card (.bp-msg). Running work is one quiet line.
 
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
@@ -70,6 +70,13 @@ async function mockInbox(page: Page) {
       body: JSON.stringify([]),
     });
   });
+  await page.route("**/api/session-approvals", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ approvals: [] }),
+    });
+  });
   await page.route("**/api/admin/scheduled-tasks", async (route) => {
     await route.fulfill({
       status: 200,
@@ -100,13 +107,17 @@ test.describe("Bell panel", () => {
     await page.getByTestId("topbar-inbox-button").click();
     const panel = page.getByTestId("bell-panel");
     await expect(panel).toBeVisible();
-    await expect(panel.getByTestId("bell-item")).toHaveCount(2);
+    await expect(panel.getByTestId("bell-for-you").getByTestId("bell-item")).toHaveCount(1);
+    await expect(panel.getByTestId("bell-item").first()).toContainText("Avery recommends a film");
+    await panel.getByTestId("bell-tab-needs-you").click();
     await expect(panel.getByTestId("bell-item").first()).toContainText("Placeholder wants to join");
+    await expect(panel.getByTestId("bell-decline")).toHaveText("Not now");
 
     await panel.getByTestId("bell-approve").click();
     await expect.poll(() => calls.approved.length).toBe(1);
     expect(calls.approved[0]).toContain("/admin/access-requests/7/approve");
 
+    await panel.getByTestId("bell-tab-for-you").click();
     await panel.getByTestId("bell-mark-all").click();
     await expect.poll(() => calls.read.length).toBeGreaterThan(0);
     await expect(page.getByTestId("topbar-inbox-badge")).toHaveCount(0);
@@ -144,6 +155,7 @@ test.describe("Bell panel", () => {
     await page.goto("/explore");
     await page.getByTestId("topbar-inbox-button").click();
     const panel = page.getByTestId("bell-panel");
+    await panel.getByTestId("bell-tab-needs-you").click();
     await expect(panel.getByTestId("bell-item")).toContainText("Tune-up for Example Channel");
     await panel.getByTestId("bell-apply").click();
     await expect.poll(() => applied.length).toBe(1);
@@ -152,19 +164,19 @@ test.describe("Bell panel", () => {
     await expect(panel.getByTestId("bell-apply")).toHaveCount(0);
   });
 
-  test("owner: Activity shows running work and what needs you", async ({ page }) => {
+  test("owner: running work is one quiet line, and a failed job sits on Needs you", async ({ page }) => {
     await signIn(page, OWNER);
     await mockInbox(page);
     await page.goto("/explore");
 
     await page.getByTestId("topbar-inbox-button").click();
-    await page.getByTestId("bell-tab-activity").click();
-    const activity = page.getByTestId("bell-activity");
-    await expect(activity.getByTestId("bell-job-running")).toContainText("Fetch subtitles");
-    await expect(activity.getByTestId("bell-job-needsYou")).toContainText("Disk full");
+    await expect(page.getByTestId("bell-working")).toContainText("Fetch subtitles");
+    await expect(page.getByTestId("bell-working")).toContainText("25%");
+    await page.getByTestId("bell-tab-needs-you").click();
+    await expect(page.getByTestId("bell-job-needsYou")).toContainText("Disk full");
   });
 
-  test("member: no Activity tab and no Approve", async ({ page }) => {
+  test("member: Needs you has the request, and no Approve", async ({ page }) => {
     await signIn(page, MEMBER);
     await mockInbox(page);
     await page.goto("/explore");
@@ -172,7 +184,50 @@ test.describe("Bell panel", () => {
     await page.getByTestId("topbar-inbox-button").click();
     await expect(page.getByTestId("bell-panel")).toBeVisible();
     await expect(page.getByTestId("bell-tab-activity")).toHaveCount(0);
+    await page.getByTestId("bell-tab-needs-you").click();
+    await expect(page.getByTestId("bell-item").first()).toContainText("Placeholder wants to join");
     await expect(page.getByTestId("bell-approve")).toHaveCount(0);
+    await expect(page.getByTestId("bell-decline-all")).toHaveCount(0);
+    await expect(page.getByTestId("bell-review-all")).toHaveCount(0);
+  });
+
+  test("owner: a Youth join is answered with Let in from the bell", async ({ page }) => {
+    await signIn(page, OWNER);
+    await mockInbox(page);
+    const decided: unknown[] = [];
+    await page.route("**/api/session-approvals", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          approvals: decided.length
+            ? []
+            : [
+                {
+                  id: "ap-1",
+                  status: "pending",
+                  requester_name: "Placeholder",
+                  ceiling: "PG-13",
+                  title: "Example Film",
+                  content_rating: "R",
+                  title_above: true,
+                },
+              ],
+        }),
+      });
+    });
+    await page.route("**/api/session-approvals/*", async (route) => {
+      decided.push(route.request().postDataJSON());
+      await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+    });
+    await page.goto("/explore");
+    await page.getByTestId("topbar-inbox-button").click();
+    await page.getByTestId("bell-tab-needs-you").click();
+    await expect(page.getByTestId("bell-knock-ap-1")).toContainText("Placeholder");
+    await page.getByTestId("bell-let-in").click();
+    await expect.poll(() => decided.length).toBe(1);
+    expect(decided[0]).toEqual({ decision: "approve" });
+    await expect(page.getByTestId("bell-knock-ap-1")).toHaveCount(0);
   });
 
   test("pinned household message renders at top of For you, avoids duplicates, and stays after banner close", async ({
@@ -232,8 +287,9 @@ test.describe("Bell panel", () => {
     await expect(pinned).toHaveCount(1);
     await expect(pinned).toContainText("From Owner · pinned");
     await expect(pinned).toContainText("Movie night moves to Saturday this week. Popcorn is on me.");
-    await expect(panel.getByTestId("bell-item")).toHaveCount(2);
-    await expect(panel.getByTestId("bell-tab-for-you")).toContainText("3");
+    await expect(panel.getByTestId("bell-for-you").getByTestId("bell-item")).toHaveCount(1);
+    await expect(panel.getByTestId("bell-tab-for-you")).toContainText("2");
+    await expect(panel.getByTestId("bell-tab-needs-you")).toContainText("1");
 
     // Pinned card sits above the regular notification list.
     const pinnedBox = await pinned.boundingBox();

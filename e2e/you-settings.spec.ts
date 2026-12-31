@@ -75,6 +75,7 @@ test.describe("You pages", () => {
       await expect(page.getByTestId("settings-layout")).toBeVisible();
     }
     await page.goto("/settings/watching");
+    await expect(page.getByTestId("sync-chime-toggle")).toBeVisible();
     await page.getByTestId("playback-subtitles-default").click();
     await expect(page.getByTestId("settings-saved-toast")).toContainText("Saved");
     expect(patches.some((patch) => (patch.playback as { subtitles_default?: boolean })?.subtitles_default === true)).toBe(

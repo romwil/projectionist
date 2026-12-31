@@ -20,6 +20,11 @@ const KIND_LABELS: Record<string, any> = {
   "library-share": "Shared pages",
   "year-in-review": "Year in Review",
   account: "Account",
+  "new-episode": "New episodes",
+  "household-message": "Household notes",
+  "live-studio": "Live Studio",
+  approval: "Approvals",
+  "owner-alert": "Alerts",
 };
 
 export function inboxKindLabel(kind: string) {

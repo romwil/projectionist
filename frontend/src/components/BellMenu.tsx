@@ -5,12 +5,17 @@ import { applyStudioSuggestion } from "../api/liveStudio";
 import { toast } from "../lib/toast";
 import {
   approveAccessRequest,
+  decideJoinRequest,
+  decideSessionApproval,
   denyAccessRequest,
+  denyAllAccessRequests,
   listJobs,
   getNotificationPrefs,
+  listJoinRequests,
   listNotifications,
   listRooms,
   listScheduledTasks,
+  listSessionApprovals,
   markNotificationsRead,
   relativeTime,
   runScheduledTask,
@@ -26,7 +31,9 @@ import {
   filterOutPinnedNotifications,
   groupActivity,
   isUnread,
+  splitBellItems,
   taskToJob,
+  workingLine,
   type BellHouseholdMessage,
   type BellJob,
   type BellNotification,
@@ -39,10 +46,19 @@ import {
 } from "../hooks/useHouseholdMessages";
 import { formatSyncJobStatus } from "../lib/jobProgress.js";
 import { formatUnreadBadge } from "../lib/recommendationInbox.js";
-import { isSyncChimeMuted, setSyncChimeMuted } from "../lib/syncChime";
 import { ROUTES } from "../lib/backNav.js";
 import { setBrandBusySource } from "../lib/brandMotion";
 import { dismissPushPrompt, pushDismissed, subscribeThisBrowser } from "../lib/webPush";
+import { approvalSentence, type RoomApproval } from "../lib/sessionApprovalCopy";
+import { useConfirmModal } from "../hooks/useConfirmModal";
+import type { JsonObject } from "../api/types";
+
+type JoinKnock = {
+  sessionId: string;
+  requestId: string;
+  displayName: string;
+  roomName: string;
+};
 
 const POLL_MS = 5000;
 const INBOX_ROUTE = ROUTES.inbox;
@@ -98,6 +114,18 @@ function syncToJob(job: any): BellJob | null {
   };
 }
 
+function asApproval(row: JsonObject): RoomApproval {
+  return {
+    id: String(row.id || ""),
+    status: String(row.status || ""),
+    requester_name: String(row.requester_name || ""),
+    ceiling: String(row.ceiling || ""),
+    title: String(row.title || ""),
+    content_rating: String(row.content_rating || ""),
+    title_above: Boolean(row.title_above),
+  };
+}
+
 type BellMenuProps = {
   unreadCount?: number;
   isOwner?: boolean;
@@ -105,9 +133,8 @@ type BellMenuProps = {
 };
 
 /**
- * The bell and its "Updates" panel (design/specs/system.md §1): For you (the
- * inbox) and Activity (running work, failures, the last day's finished work).
- * Replaces StatusDock's job list and the bulk progress bar.
+ * The bell and its "Updates" panel (design/specs/bell-v3.md): For you and
+ * Needs you, with running work as one quiet line at the bottom.
  */
 export default function BellMenu({
   unreadCount = 0,
@@ -125,13 +152,15 @@ export default function BellMenu({
   const [unread, setUnread] = useState(unreadCount);
   const [serverJobs, setServerJobs] = useState<BellJob[]>([]);
   const [activeRooms, setActiveRooms] = useState<RoomInfo[]>([]);
+  const [knocks, setKnocks] = useState<RoomApproval[]>([]);
+  const [joinKnocks, setJoinKnocks] = useState<JoinKnock[]>([]);
   const [error, setError] = useState("");
   const bulk = useBulkProgressState();
-  const [chimeMuted, setChimeMuted] = useState(() => isSyncChimeMuted());
   const { items: householdMessages, dismiss: dismissHousehold } = useHouseholdMessages();
   const [pushPrompt, setPushPrompt] = useState(false);
   const [pushKey, setPushKey] = useState("");
   const [pushBusy, setPushBusy] = useState(false);
+  const { confirm, modal } = useConfirmModal();
 
   useEffect(() => setUnread(unreadCount), [unreadCount]);
 
@@ -143,6 +172,7 @@ export default function BellMenu({
     () => filterOutPinnedNotifications(items, pinnedMessages),
     [items, pinnedMessages],
   );
+  const split = useMemo(() => splitBellItems(visibleItems), [visibleItems]);
 
   const bulkJobs = useMemo(
     () => [...(bulk.active ? [bulk.active] : []), ...bulk.history].map(bulkToJob),
@@ -152,9 +182,21 @@ export default function BellMenu({
     () => groupActivity([...bulkJobs, ...serverJobs]),
     [bulkJobs, serverJobs],
   );
-  const showActivity = isOwner || bulkJobs.length > 0;
-  const activityCount = activity.running.length + activity.needsYou.length;
+  const workLine = workingLine(activity.running);
   const hasRunningActivity = activity.running.length > 0;
+  const knockIds = useMemo(() => new Set(knocks.map((row) => String(row.id))), [knocks]);
+  const needsYouItems = useMemo(
+    () =>
+      split.needsYou.filter(
+        (item) => !(item.kind === "approval" && knockIds.has(String(item.related_id ?? ""))),
+      ),
+    [knockIds, split.needsYou],
+  );
+  const needsYouCount =
+    needsYouItems.filter(isUnread).length +
+    knocks.length +
+    joinKnocks.length +
+    activity.needsYou.length;
 
   useEffect(() => {
     setBrandBusySource("bell-activity", hasRunningActivity);
@@ -199,11 +241,45 @@ export default function BellMenu({
     setActiveRooms(playing);
   }, []);
 
+  const loadKnocks = useCallback(async () => {
+    if (!isOwner) {
+      setKnocks([]);
+      setJoinKnocks([]);
+      return;
+    }
+    const data = await listSessionApprovals().catch(() => null);
+    const waiting = (data?.approvals || [])
+      .map(asApproval)
+      .filter((row) => row.status === "pending" && row.requester_name);
+    setKnocks(waiting);
+    const rooms = normalizeRooms((await listRooms().catch(() => null)) || {});
+    const pending: JoinKnock[] = [];
+    await Promise.all(
+      rooms.map(async (room) => {
+        const sessionId = String(room.session_id || "");
+        if (!sessionId) return;
+        const listed = await listJoinRequests(sessionId).catch(() => null);
+        for (const row of listed?.requests || []) {
+          const requestId = String(row.id || "");
+          if (!requestId) continue;
+          pending.push({
+            sessionId,
+            requestId,
+            displayName: String(row.display_name || "Someone"),
+            roomName: room.name,
+          });
+        }
+      }),
+    );
+    setJoinKnocks(pending);
+  }, [isOwner]);
+
   useEffect(() => {
     if (!open) return undefined;
     void loadInbox();
     void loadActivity();
     void loadRooms();
+    void loadKnocks();
     void refreshHouseholdMessages();
     void getNotificationPrefs()
       .then((prefs) => {
@@ -216,15 +292,19 @@ export default function BellMenu({
     const timer = window.setInterval(
       () => {
         if (document.visibilityState !== "visible") return;
-        if (tab === "activity") void loadActivity();
-        else void loadInbox();
+        void loadActivity();
+        if (tab === "needs-you") {
+          void loadInbox();
+          void loadKnocks();
+        } else {
+          void loadInbox();
+        }
       },
-      POLL_MS * (tab === "activity" ? 1 : 6),
+      POLL_MS * (tab === "needs-you" ? 1 : 6),
     );
     return () => window.clearInterval(timer);
-  }, [loadActivity, loadInbox, loadRooms, open, tab]);
+  }, [loadActivity, loadInbox, loadKnocks, loadRooms, open, tab]);
 
-  // Close on Escape or a click outside; focus goes back to the bell.
   useEffect(() => {
     if (!open) return undefined;
     function onKey(event: KeyboardEvent) {
@@ -288,6 +368,44 @@ export default function BellMenu({
     }
   }
 
+  async function declineAllRequests() {
+    const ok = await confirm({
+      title: "Decline every join request?",
+      body: "Everyone waiting is declined. They can ask again later.",
+      confirmLabel: "Decline all",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await denyAllAccessRequests();
+      const ids = split.needsYou
+        .filter((item) => item.kind === "access-request")
+        .map((item) => item.id);
+      if (ids.length) await markNotificationsRead({ ids }).catch(() => {});
+      await loadInbox();
+    } catch (err) {
+      setError((err as Error)?.message || "Couldn't decline those requests.");
+    }
+  }
+
+  async function answerKnock(id: string, decision: "approve" | "not_now") {
+    try {
+      await decideSessionApproval(id, decision);
+      await loadKnocks();
+    } catch (err) {
+      setError((err as Error)?.message || "That request is not available.");
+    }
+  }
+
+  async function answerJoinKnock(knock: JoinKnock, decision: "approve" | "not_now") {
+    try {
+      await decideJoinRequest(knock.sessionId, knock.requestId, decision);
+      await loadKnocks();
+    } catch (err) {
+      setError((err as Error)?.message || "That request is not available.");
+    }
+  }
+
   async function applySuggestion(item: BellNotification) {
     const suggestionId = String(item.payload?.suggestion_id || "");
     try {
@@ -320,6 +438,101 @@ export default function BellMenu({
   );
   const badge = formatUnreadBadge(bellUnread);
   const showDot = Boolean(badge);
+  const accessRequests = needsYouItems.filter(
+    (item) => item.kind === "access-request" && isUnread(item),
+  );
+
+  function renderItem(item: BellNotification) {
+    const view = bellItemView(item, { isOwner });
+    return (
+      <li
+        key={view.id}
+        className={`bell-it${view.unread ? " is-unread" : ""}`}
+        data-testid="bell-item"
+      >
+        {view.posterUrl ? (
+          <img className="bell-ic bell-ic--poster" src={view.posterUrl} alt="" />
+        ) : view.initial ? (
+          <span className="bell-ic bell-ic--av" aria-hidden="true">
+            {view.initial}
+          </span>
+        ) : (
+          <span className="bell-ic" aria-hidden="true">
+            <span className="material-symbols-outlined">{view.icon}</span>
+          </span>
+        )}
+        <div className="bell-b">
+          <button type="button" className="bell-title" onClick={() => openItem(item, view.href)}>
+            {view.title}
+          </button>
+          {view.body ? <p className="bell-text">{view.body}</p> : null}
+          {view.createdAt ? <p className="bell-m">{relativeTime(view.createdAt)}</p> : null}
+          {view.actions.includes("approve-access") ? (
+            <div className="bell-act">
+              <button
+                type="button"
+                className="is-primary"
+                data-testid="bell-approve"
+                onClick={() => answerAccess(item, true)}
+              >
+                Approve
+              </button>
+              <button
+                type="button"
+                data-testid="bell-decline"
+                onClick={() => answerAccess(item, false)}
+              >
+                Not now
+              </button>
+            </div>
+          ) : view.actions.includes("let-in") ? (
+            <div className="bell-act">
+              <button
+                type="button"
+                className="is-primary"
+                data-testid="bell-let-in"
+                onClick={() => answerKnock(String(item.related_id), "approve")}
+              >
+                Let in
+              </button>
+              <button
+                type="button"
+                data-testid="bell-no"
+                onClick={() => answerKnock(String(item.related_id), "not_now")}
+              >
+                No
+              </button>
+            </div>
+          ) : view.actions.includes("apply-suggestion") ? (
+            <div className="bell-act">
+              <button
+                type="button"
+                className="is-primary"
+                data-testid="bell-apply"
+                onClick={() => applySuggestion(item)}
+              >
+                Apply
+              </button>
+              <button
+                type="button"
+                data-testid="bell-review"
+                onClick={() => openItem(item, view.href)}
+              >
+                Review
+              </button>
+            </div>
+          ) : null}
+        </div>
+      </li>
+    );
+  }
+
+  const forYouHasRows = pinnedMessages.length > 0 || split.forYou.length > 0;
+  const needsYouHasRows =
+    knocks.length > 0 ||
+    joinKnocks.length > 0 ||
+    needsYouItems.length > 0 ||
+    activity.needsYou.length > 0;
 
   return (
     <div className="bell-root" ref={rootRef}>
@@ -376,18 +589,16 @@ export default function BellMenu({
               >
                 For you{forYouUnread ? <i>{forYouUnread}</i> : null}
               </button>
-              {showActivity ? (
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === "activity"}
-                  className={tab === "activity" ? "is-on" : ""}
-                  data-testid="bell-tab-activity"
-                  onClick={() => setTab("activity")}
-                >
-                  Activity{activityCount ? <i>{activityCount}</i> : null}
-                </button>
-              ) : null}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "needs-you"}
+                className={tab === "needs-you" ? "is-on" : ""}
+                data-testid="bell-tab-needs-you"
+                onClick={() => setTab("needs-you")}
+              >
+                Needs you{needsYouCount ? <i>{needsYouCount}</i> : null}
+              </button>
             </div>
             <div className="bell-body">
               {error ? (
@@ -461,7 +672,7 @@ export default function BellMenu({
                 </ul>
               ) : null}
               {tab === "for-you" ? (
-                pinnedMessages.length || visibleItems.length ? (
+                forYouHasRows ? (
                   <>
                     {pinnedMessages.length ? (
                       <div className="bp-msg-stack" data-testid="bell-pinned-messages">
@@ -500,84 +711,9 @@ export default function BellMenu({
                         ))}
                       </div>
                     ) : null}
-                    {visibleItems.length ? (
+                    {split.forYou.length ? (
                       <ul className="bell-list" data-testid="bell-for-you">
-                        {visibleItems.map((item) => {
-                          const view = bellItemView(item, { isOwner });
-                          return (
-                            <li
-                              key={view.id}
-                              className={`bell-it${view.unread ? " is-unread" : ""}`}
-                              data-testid="bell-item"
-                            >
-                              {view.posterUrl ? (
-                                <img
-                                  className="bell-ic bell-ic--poster"
-                                  src={view.posterUrl}
-                                  alt=""
-                                />
-                              ) : view.initial ? (
-                                <span className="bell-ic bell-ic--av" aria-hidden="true">
-                                  {view.initial}
-                                </span>
-                              ) : (
-                                <span className="bell-ic" aria-hidden="true">
-                                  <span className="material-symbols-outlined">{view.icon}</span>
-                                </span>
-                              )}
-                              <div className="bell-b">
-                                <button
-                                  type="button"
-                                  className="bell-title"
-                                  onClick={() => openItem(item, view.href)}
-                                >
-                                  {view.title}
-                                </button>
-                                {view.body ? <p className="bell-text">{view.body}</p> : null}
-                                {view.createdAt ? (
-                                  <p className="bell-m">{relativeTime(view.createdAt)}</p>
-                                ) : null}
-                                {view.actions.includes("approve-access") ? (
-                                  <div className="bell-act">
-                                    <button
-                                      type="button"
-                                      className="is-primary"
-                                      data-testid="bell-approve"
-                                      onClick={() => answerAccess(item, true)}
-                                    >
-                                      Approve
-                                    </button>
-                                    <button
-                                      type="button"
-                                      data-testid="bell-decline"
-                                      onClick={() => answerAccess(item, false)}
-                                    >
-                                      Decline
-                                    </button>
-                                  </div>
-                                ) : view.actions.includes("apply-suggestion") ? (
-                                  <div className="bell-act">
-                                    <button
-                                      type="button"
-                                      className="is-primary"
-                                      data-testid="bell-apply"
-                                      onClick={() => applySuggestion(item)}
-                                    >
-                                      Apply
-                                    </button>
-                                    <button
-                                      type="button"
-                                      data-testid="bell-review"
-                                      onClick={() => openItem(item, view.href)}
-                                    >
-                                      Review
-                                    </button>
-                                  </div>
-                                ) : null}
-                              </div>
-                            </li>
-                          );
-                        })}
+                        {split.forYou.map((item) => renderItem(item))}
                       </ul>
                     ) : null}
                   </>
@@ -585,150 +721,187 @@ export default function BellMenu({
                   <Skeleton kind="row" count={3} testId="bell-loading" label="Loading updates" />
                 ) : error ? null : (
                   <EmptyState
-                    title="You're all caught up"
-                    body="Nothing waiting for you right now."
+                    title="Nothing new. You're all caught up."
+                    body="Recommendations, arrivals, and letters land here."
                     isOwner={isOwner}
                     allClear={isOwner}
                     testId="bell-empty"
                   />
                 )
               ) : (
-                <div data-testid="bell-activity">
-                  {(["running", "needsYou", "done"] as const).map((group) =>
-                    activity[group].length ? (
-                      <section key={group}>
-                        <h3 className="bell-sec">
-                          {group === "running"
-                            ? "Running"
-                            : group === "needsYou"
-                              ? "Needs you"
-                              : "Done"}
-                        </h3>
-                        <ul className="bell-list">
-                          {activity[group].map((job) => (
-                            <li key={job.id} className="bell-it" data-testid={`bell-job-${group}`}>
-                              <span className="bell-ic" aria-hidden="true">
-                                <span className="material-symbols-outlined">
-                                  {group === "running"
-                                    ? "sync"
-                                    : group === "needsYou"
-                                      ? "error"
-                                      : "check_circle"}
-                                </span>
-                              </span>
-                              <div className="bell-b">
-                                <p className="bell-title-text">{job.label}</p>
-                                {job.detail ? <p className="bell-m">{job.detail}</p> : null}
-                                {group === "running" ? (
-                                  <div
-                                    className="bell-bar"
-                                    role="progressbar"
-                                    aria-label={job.label}
-                                    aria-valuemin={0}
-                                    aria-valuemax={100}
-                                    aria-valuenow={job.percent ?? undefined}
-                                  >
-                                    <i
-                                      className={job.percent == null ? "is-sweep" : ""}
-                                      style={{ width: `${job.percent ?? 30}%` }}
-                                    />
-                                  </div>
-                                ) : null}
-                                {group === "needsYou" && job.taskName && isOwner ? (
-                                  <div className="bell-act">
-                                    <button
-                                      type="button"
-                                      className="is-primary"
-                                      onClick={() => {
-                                        void runScheduledTask(job.taskName as string)
-                                          .then(loadActivity)
-                                          .catch(() => {});
-                                      }}
-                                    >
-                                      Retry now
-                                    </button>
-                                    <Link
-                                      to={`/admin/tasks?task=${encodeURIComponent(job.taskName)}`}
-                                      onClick={() => setOpen(false)}
-                                    >
-                                      View log
-                                    </Link>
-                                  </div>
-                                ) : group === "needsYou" && job.retryWatched && isOwner ? (
-                                  <div className="bell-act">
-                                    <button
-                                      type="button"
-                                      className="is-primary"
-                                      onClick={() => {
-                                        const retry = job.retryWatched;
-                                        if (!retry) return;
-                                        void setLibraryItemWatched(retry.ratingKey, retry.watched)
-                                          .then(() => {
-                                            window.setTimeout(() => void loadActivity(), 600);
-                                          })
-                                          .catch(() => {});
-                                      }}
-                                    >
-                                      Retry now
-                                    </button>
-                                  </div>
-                                ) : null}
+                <div data-testid="bell-needs-you">
+                  {isOwner && accessRequests.length ? (
+                    <div className="bell-act bell-group-act">
+                      <Link
+                        to="/admin/people/invites"
+                        data-testid="bell-review-all"
+                        onClick={() => setOpen(false)}
+                      >
+                        Review
+                      </Link>
+                      <button
+                        type="button"
+                        data-testid="bell-decline-all"
+                        onClick={() => void declineAllRequests()}
+                      >
+                        Decline all
+                      </button>
+                    </div>
+                  ) : null}
+                  {knocks.length ? (
+                    <ul className="bell-list" data-testid="bell-knocks">
+                      {knocks.map((row) => (
+                        <li
+                          key={row.id}
+                          className="bell-it is-unread"
+                          data-testid={`bell-knock-${row.id}`}
+                        >
+                          <span className="bell-ic" aria-hidden="true">
+                            <span className="material-symbols-outlined">how_to_reg</span>
+                          </span>
+                          <div className="bell-b">
+                            <p className="bell-title-text">{approvalSentence(row)}</p>
+                            <div className="bell-act">
+                              <button
+                                type="button"
+                                className="is-primary"
+                                data-testid="bell-let-in"
+                                onClick={() => void answerKnock(String(row.id), "approve")}
+                              >
+                                Let in
+                              </button>
+                              <button
+                                type="button"
+                                data-testid="bell-no"
+                                onClick={() => void answerKnock(String(row.id), "not_now")}
+                              >
+                                No
+                              </button>
+                            </div>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  {joinKnocks.length ? (
+                    <ul className="bell-list" data-testid="bell-join-knocks">
+                      {joinKnocks.map((knock) => (
+                        <li
+                          key={`${knock.sessionId}:${knock.requestId}`}
+                          className="bell-it is-unread"
+                          data-testid={`bell-join-${knock.requestId}`}
+                        >
+                          <span className="bell-ic" aria-hidden="true">
+                            <span className="material-symbols-outlined">door_front</span>
+                          </span>
+                          <div className="bell-b">
+                            <p className="bell-title-text">{knock.displayName} wants to join</p>
+                            <p className="bell-m">{knock.roomName}</p>
+                            <div className="bell-act">
+                              <button
+                                type="button"
+                                className="is-primary"
+                                data-testid="bell-let-in"
+                                onClick={() => void answerJoinKnock(knock, "approve")}
+                              >
+                                Let in
+                              </button>
+                              <button
+                                type="button"
+                                data-testid="bell-no"
+                                onClick={() => void answerJoinKnock(knock, "not_now")}
+                              >
+                                No
+                              </button>
+                            </div>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  {needsYouItems.length ? (
+                    <ul className="bell-list">{needsYouItems.map((item) => renderItem(item))}</ul>
+                  ) : null}
+                  {activity.needsYou.length ? (
+                    <ul className="bell-list">
+                      {activity.needsYou.map((job) => (
+                        <li key={job.id} className="bell-it" data-testid="bell-job-needsYou">
+                          <span className="bell-ic" aria-hidden="true">
+                            <span className="material-symbols-outlined">error</span>
+                          </span>
+                          <div className="bell-b">
+                            <p className="bell-title-text">{job.label}</p>
+                            {job.detail ? <p className="bell-m">{job.detail}</p> : null}
+                            {job.taskName && isOwner ? (
+                              <div className="bell-act">
+                                <button
+                                  type="button"
+                                  className="is-primary"
+                                  onClick={() => {
+                                    void runScheduledTask(job.taskName as string)
+                                      .then(loadActivity)
+                                      .catch(() => {});
+                                  }}
+                                >
+                                  Retry now
+                                </button>
+                                <Link
+                                  to={`/admin/tasks?task=${encodeURIComponent(job.taskName)}`}
+                                  onClick={() => setOpen(false)}
+                                >
+                                  View log
+                                </Link>
                               </div>
-                            </li>
-                          ))}
-                        </ul>
-                      </section>
-                    ) : null,
-                  )}
-                  {!activity.running.length &&
-                  !activity.needsYou.length &&
-                  !activity.done.length ? (
+                            ) : job.retryWatched && isOwner ? (
+                              <div className="bell-act">
+                                <button
+                                  type="button"
+                                  className="is-primary"
+                                  onClick={() => {
+                                    const retry = job.retryWatched;
+                                    if (!retry) return;
+                                    void setLibraryItemWatched(retry.ratingKey, retry.watched)
+                                      .then(() => {
+                                        window.setTimeout(() => void loadActivity(), 600);
+                                      })
+                                      .catch(() => {});
+                                  }}
+                                >
+                                  Retry now
+                                </button>
+                              </div>
+                            ) : null}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  {!needsYouHasRows && !error ? (
                     <EmptyState
-                      title="Nothing running"
-                      body="Jobs that are going, waiting, or done show here."
+                      title="Nothing new. You're all caught up."
+                      body="Joins, knocks, and alerts that need an answer land here."
                       isOwner={isOwner}
-                      testId="bell-activity-empty"
+                      allClear={isOwner}
+                      testId="bell-empty"
                     />
                   ) : null}
                 </div>
               )}
             </div>
+            {workLine ? (
+              <p className="bell-working" data-testid="bell-working">
+                {workLine}
+              </p>
+            ) : null}
             <footer className="bell-f">
-              {tab === "for-you" ? (
-                <>
-                  <button type="button" onClick={markAllRead} data-testid="bell-mark-all">
-                    Mark all as read
-                  </button>
-                  <Link to={INBOX_ROUTE} onClick={() => setOpen(false)} data-testid="bell-see-all">
-                    See everything
-                  </Link>
-                </>
-              ) : (
-                <>
-                  <button type="button" onClick={bulk.clearFinished}>
-                    Clear finished
-                  </button>
-                  {isOwner ? (
-                    <button
-                      type="button"
-                      data-testid="sync-chime-toggle"
-                      aria-pressed={!chimeMuted}
-                      onClick={() => {
-                        setSyncChimeMuted(!chimeMuted);
-                        setChimeMuted(!chimeMuted);
-                      }}
-                    >
-                      {chimeMuted ? "Sync chime off" : "Sync chime on"}
-                    </button>
-                  ) : null}
-                  {isOwner ? (
-                    <Link to="/admin/tasks" onClick={() => setOpen(false)}>
-                      Admin → Tasks
-                    </Link>
-                  ) : null}
-                </>
-              )}
+              <button type="button" onClick={markAllRead} data-testid="bell-mark-all">
+                Mark all as read
+              </button>
+              <Link to={INBOX_ROUTE} onClick={() => setOpen(false)} data-testid="bell-see-all">
+                Open inbox
+              </Link>
             </footer>
+            {modal}
           </section>
         </>
       ) : null}

@@ -10,7 +10,7 @@ Product principles, Brand v2 unified shell, playback and Live theater decisions,
 
 2. **Explore-first, chat-deep** — Explore is the default home for every member and every client. The top bar pairs **Explore · Live · Library · Search** with **Ask the curator** (`/chat`, labelled **Ask** for Youth) as the deep curator loop. Settings, sync, title detail, and Admin support that map.
 
-3. **One unified shell** — Desktop top bar (≥900 px) and mobile bottom bar (<900 px) carry every primary destination, with the top-bar **Bell** (`For you` inbox + `Activity` job runner) and **Account menu** (`Profile & settings`, `Admin` for owners, theme toggle, Help, Sign out). Full-screen video players and signed-out doors hide navigation chrome cleanly.
+3. **One unified shell** — Desktop top bar (≥900 px) and mobile bottom bar (<900 px) carry every primary destination, with the top-bar **Bell** (`For you` and `Needs you`, plus one quiet working line) and **Account menu** (`Profile & settings`, `Admin` for owners, theme toggle, Help, Sign out). Full-screen video players and signed-out doors hide navigation chrome cleanly.
 
 4. **Explain the “why”** — Every title card carries a `recommendation_reason`.
 
@@ -74,7 +74,7 @@ The SPA is TypeScript (`React Router 7`, `Vite 6`). Projectionist serves one Rea
 |--------|----------|
 | **Desktop top bar (≥900 px)** | Projectionist mark, primary tabs (**Explore**, **Live** when channels are ready, **Library**, **Search**), **Ask the curator** pill (`/chat`; **Ask** for Youth), **Bell** utility button, and **Account menu** |
 | **Mobile bottom bar (<900 px)** | Five items (**Explore**, **Live**, **Library**, **Search**, **Ask**), auto-hidden over video players (`/watch/*`, `/live/watch`), Year in Review, and signed-out doors |
-| **Bell panel** | Two tabs: **For you** (recommendations, arrivals, Live specials, access requests) and **Activity** (active library syncs, background jobs, pending actions) |
+| **Bell panel** | Two tabs: **For you** (recommendations, arrivals, letters, account notes) and **Needs you** (joins, knocks, alerts). Running work is one quiet line at the bottom |
 | **Account menu** | **Profile & settings** (`/settings`), **Admin** (`/admin`, owners only), theme switcher, **Help** (`/help`), and Sign out |
 | **Explore** | Default home at `/explore` with Related titles (`/explore/related`), Tags (`/explore/tags`), and section drill-downs |
 | **Library** | Five-tab hub at `/library` (**Browse**, **My list**, **Shelves**, **Collections** including Courses, **Saved**) |
@@ -89,7 +89,7 @@ Leaf pages (title detail, episode detail, person, tag, Explore section) keep **B
 |-------|---------|
 | `.agent-pulse` | **Chat** agent state only: idle / thinking / error (not library sync) |
 | Ambient tint | Subtle background shift from **per-thread** conversation context + persona accent |
-| Bell → Activity | Operational sync / job / pending-action progress — lives in the top-bar Bell menu |
+| Bell working line | Running sync and job progress as one quiet line at the bottom of the bell |
 | Context label | Inferred topic (`context_label`) stored per thread; updates when switching conversations |
 
 ---
@@ -357,7 +357,7 @@ Configured in **Admin → Persona** / persona create-edit modal and stored on pe
 
 **Curator name** updates greetings, page title, and LLM system prompt via `build_system_prompt()` — no container restart required.
 
-Presets set welcome copy, composer hints, accent, and review prompt voice; live sync progress in **Bell → Activity** always takes priority over persona flavor text.
+Presets set welcome copy, composer hints, accent, and review prompt voice; live sync progress on the **bell working line** always takes priority over persona flavor text.
 
 ---
 
@@ -420,11 +420,11 @@ Purge remains advisory in chat; *arr remove requires confirmation. Owners can al
 
 Theme tokens in `frontend/src/styles/01-tokens.css` (`html[data-theme="lights-down|lights-up"]`):
 
-- **AppShell** — shared Brand v2 desktop top bar (`Explore`, `Live`, `Library`, `Search`, `Ask the curator`, Bell `For you` + `Activity`, Account menu) and mobile bottom bar (<900 px) across authenticated routes
+- **AppShell** — shared Brand v2 desktop top bar (`Explore`, `Live`, `Library`, `Search`, `Ask the curator`, Bell `For you` + `Needs you`, Account menu) and mobile bottom bar (<900 px) across authenticated routes
 - Smoked espresso (`#15110e`) / daylight (`#f2f2f1`) surfaces, tungsten amber (`#ff843d`), sharp radii (`3/6/10 px`), and self-hosted Big Shoulders Display / Instrument Sans / IBM Plex Mono / IBM Plex Serif
 - Title cards with poster, reason text, optional “Why this?”, and library / Play / recommend actions
 - Title detail as a full-bleed hero composition (not a card stack), with sticky header that includes AppShell + BackLink
-- Operational jobs and pending actions live in **Bell → Activity**
+- Running work is one quiet line at the bottom of the bell; failures that need an answer sit on **Needs you**
 - User chat bubbles use a warm-tinted background; assistant rows include AgentAvatar
 - Footer Privacy / About — never compete with brand in the top bar; What’s New is optional overlay chrome, not a top-bar chip
 

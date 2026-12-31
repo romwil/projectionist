@@ -9,11 +9,13 @@ import {
   groupActivity,
   isUnread,
   ringShare,
+  splitBellItems,
   taskToJob,
+  workingLine,
 } from "./bellPanel.ts";
 
 describe("bell panel: For you", () => {
-  it("shows an access request with Approve / Decline for the owner only", () => {
+  it("shows an access request with Approve / Not now for the owner only", () => {
     const item = { id: "n1", kind: "access-request", title: "Placeholder wants to join", related_id: 7 };
     assert.deepEqual(bellItemView(item, { isOwner: true }).actions, ["approve-access", "decline-access"]);
     assert.deepEqual(bellItemView(item).actions, []);
@@ -29,9 +31,23 @@ describe("bell panel: For you", () => {
     assert.deepEqual(bellItemView({ ...item, payload: { path: "/x" } }, { isOwner: true }).actions, []);
   });
 
-  it("uses a person's initial for shares and a poster for arrivals", () => {
+  it("lets the owner answer a room knock with Let in / No", () => {
+    const item = { id: "k1", kind: "approval", title: "Someone wants to join", related_id: "ap-1" };
+    assert.deepEqual(bellItemView(item, { isOwner: true }).actions, ["let-in", "refuse"]);
+    assert.deepEqual(bellItemView(item).actions, []);
+    assert.deepEqual(bellItemView({ ...item, read_at: 5 }, { isOwner: true }).actions, []);
+  });
+
+  it("uses a person's initial for shares and a poster whenever a title has one", () => {
     const share = bellItemView({ id: "a", kind: "recommendation", from_display_name: "avery", title: "Avery recommends" });
     assert.equal(share.initial, "A");
+    const rec = bellItemView({
+      id: "a2",
+      kind: "recommendation",
+      poster_url: "/rec.jpg",
+      title: "Avery recommends",
+    });
+    assert.equal(rec.posterUrl, "/rec.jpg");
     const arrival = bellItemView({ id: "b", kind: "arrival", poster_url: "/p.jpg", title: "New" });
     assert.equal(arrival.posterUrl, "/p.jpg");
     assert.equal(arrival.icon, "movie");
@@ -98,20 +114,40 @@ describe("bell panel: For you", () => {
     ];
     assert.deepEqual(
       countBellUnread({ items, pinned, serverUnread: 2, itemsLoaded: true }),
-      { forYouUnread: 2, bellUnread: 2 },
+      { forYouUnread: 2, needsYouUnread: 0, bellUnread: 2 },
     );
     assert.deepEqual(
       countBellUnread({ items: [], pinned, serverUnread: 0, itemsLoaded: false }),
-      { forYouUnread: 1, bellUnread: 1 },
+      { forYouUnread: 1, needsYouUnread: 0, bellUnread: 1 },
     );
     assert.deepEqual(
       countBellUnread({ items: [], pinned: [{ ...pinned[0], read: true }], serverUnread: 0, itemsLoaded: true }),
-      { forYouUnread: 0, bellUnread: 0 },
+      { forYouUnread: 0, needsYouUnread: 0, bellUnread: 0 },
     );
     assert.deepEqual(
       countBellUnread({ items, pinned, serverUnread: 25, itemsLoaded: true }),
-      { forYouUnread: 2, bellUnread: 25 },
+      { forYouUnread: 2, needsYouUnread: 0, bellUnread: 25 },
     );
+  });
+
+  it("splits access requests and alerts onto Needs you", () => {
+    const split = splitBellItems([
+      { id: "a", kind: "recommendation" },
+      { id: "b", kind: "access-request" },
+      { id: "c", kind: "owner-alert" },
+      { id: "d", kind: "arrival" },
+    ]);
+    assert.deepEqual(split.forYou.map((item) => item.id), ["a", "d"]);
+    assert.deepEqual(split.needsYou.map((item) => item.id), ["b", "c"]);
+  });
+
+  it("names the first running job as one quiet line", () => {
+    assert.equal(workingLine([]), "");
+    assert.equal(
+      workingLine([{ label: "Library sync", percent: 64, state: "running" }]),
+      "Library sync · 64%",
+    );
+    assert.equal(workingLine([{ label: "Fetch subtitles", percent: null, state: "running" }]), "Fetch subtitles");
   });
 });
 

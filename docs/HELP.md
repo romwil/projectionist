@@ -230,7 +230,7 @@ Youth-mode accounts see youth-safe badges and challenges only. Member-facing cop
 
 ### Inbox & notifications
 
-**[Inbox](/inbox)** is a top-bar peer (the notifications icon). Unread items show a badge. Household recommendations (including **Watch together** invites), shared Library pages, title arrivals, digests, and curator **nudges** all land there — not inside Chat. Open a note to read the whole message. Reading it marks it read and leaves it in the list; **Dismiss** still removes it. Newest notes are first. Filter to unread, read, or everything, select the notes on the page, and step through pages of twelve. A curator note includes a reply box in the note, so answering stays on that note.
+**[Inbox](/inbox)** is behind the top-bar bell. The bell has two tabs: **For you** (recommendations, arrivals, letters, and account notes) and **Needs you** (joins, room knocks, and alerts). Unread items show a badge that counts both. Open a note to read the whole message in the letter reader. Reading it marks it read and leaves it in the list; **Dismiss** still removes it. Newest notes are first. Filter to unread, read, or everything, select the notes on the page, and step through pages of twelve. A curator note includes a reply box in the note, so answering stays on that note. Running work such as a library sync is one quiet line at the bottom of the bell. The sync chime switch lives on **You → Watching → On this device**.
 
 Under **Settings → Notifications** you can:
 

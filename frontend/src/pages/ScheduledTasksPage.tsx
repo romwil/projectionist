@@ -689,7 +689,7 @@ export default function ScheduledTasksPage() {
         <div>
           <h2 className="settings-page-title">Tasks</h2>
           <p className="settings-page-lead">
-            What runs in the background, when, and how it went. The same list as Activity in the bell.
+            What runs in the background, when, and how it went. Failures also land on Needs you in the bell.
           </p>
           <AdminStatusStrip testId="system-tasks-status">
             {`${idle ? "Background work is idle." : "Background work is waiting for a quiet moment."}${

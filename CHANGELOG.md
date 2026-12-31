@@ -4,6 +4,7 @@
 
 ### Highlights
 
+- **The bell has For you and Needs you.** Joins, knocks, and alerts wait on Needs you with their answers inline. Running work is one quiet line. The sync chime switch is on You · Watching · On this device.
 - **The owner's first hour is six skippable steps**, then Lights down. Admin Home holds **Finish setting up**; the bell reminder is gone.
 - **You is six pages.** Watching, Your curator, Letters & alerts, and Privacy & data hold the member choices; old Settings addresses still open.
 - **Profile is about you.** Picture, name, member since, home town, this year so far, and the last seven days. Sign-in, browsers, Apple TVs, and rooms live on Sign-in & devices. Sending a title to a TV starts from a library search.
