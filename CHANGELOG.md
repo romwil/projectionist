@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- **Star ratings in Year in review are your own.** The server owner's Plex stars could show up in another member's reel, as if that member had given them.
 - **Year in review's genre lines are checked against the numbers.** The curator could still write that everything a member watched was of one genre, although it was told not to. Such a sentence is now replaced by the plain count.
 - **The curator's line on Profile speaks to the member** and is asked for again when it guesses a gender or runs too long.
 
