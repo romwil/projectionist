@@ -17,7 +17,6 @@ import {
   LIBRARY_DELETE_MODE_INDEX,
 } from "../lib/bulkLibraryDelete.js";
 import { titleDetailHrefFromTarget } from "../lib/titleDetailDrawer.js";
-import { focusTrailerFrame, trailerEmbedUrl } from "../lib/trailerEmbed";
 import { playKeyFor, usePreparePlay } from "../lib/preparePlay";
 import Button from "./Button";
 import { PartError, Skeleton } from "./states";
@@ -61,7 +60,6 @@ export default function TitleDetailDrawer({
   const panelRef = useRef<HTMLDivElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const titleId = useId();
-  const [trailerOpen, setTrailerOpen] = useState(false);
   const [recommendOpen, setRecommendOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [detailAttempt, setDetailAttempt] = useState(0);
@@ -96,12 +94,10 @@ export default function TitleDetailDrawer({
   const preview = target?.preview || null;
   usePreparePlay(playKeyFor(detail, detail?.resume));
 
-  const trailerKey = String(detail?.trailer_youtube_key || "").trim();
   const busyDeleting = Boolean(interactions.deleting || interactions.removalSummary);
 
   useEffect(() => {
     if (!open) {
-      setTrailerOpen(false);
       setRecommendOpen(false);
       setReviewOpen(false);
     }
@@ -167,15 +163,6 @@ export default function TitleDetailDrawer({
     interactions.deleting,
     interactions.removalSummary,
   ]);
-
-  useEffect(() => {
-    if (!trailerOpen) return undefined;
-    function onKey(event: any) {
-      if (event.key === "Escape") setTrailerOpen(false);
-    }
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [trailerOpen]);
 
   const canDeleteLibrary = canOwnerDeleteLibraryTitle(detail, {
     role: interactions.userRole,
@@ -316,7 +303,6 @@ export default function TitleDetailDrawer({
                     badMediaMessage={interactions.badMediaMessage}
                     onRequestAdd={interactions.handleRequestAdd}
                     onToggleWatched={interactions.handleToggleWatched}
-                    onOpenTrailer={() => setTrailerOpen(true)}
                     onOpenReview={() => setReviewOpen(true)}
                     onOpenRecommend={() => setRecommendOpen(true)}
                     onOpenDelete={interactions.openLibraryDelete}
@@ -334,54 +320,6 @@ export default function TitleDetailDrawer({
             </div>
           </aside>
         </>
-      ) : null}
-
-      {open && trailerOpen && trailerKey && detail ? (
-        <div
-          className="trailer-modal-backdrop"
-          data-testid="trailer-modal"
-          onClick={() => setTrailerOpen(false)}
-        >
-          <div
-            className="trailer-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-label={`Trailer for ${(detail as any).title}`}
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="trailer-modal-header">
-              <h2>Trailer</h2>
-              <div className="trailer-modal-actions">
-                <a
-                  className="btn-link ghost"
-                  href={`https://www.youtube.com/watch?v=${encodeURIComponent(trailerKey)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Open on YouTube
-                </a>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  data-testid="close-trailer-modal"
-                  onClick={() => setTrailerOpen(false)}
-                >
-                  Close
-                </Button>
-              </div>
-            </div>
-            <div className="trailer-modal-frame">
-              <iframe
-                title={`${(detail as any).title} trailer`}
-                ref={focusTrailerFrame}
-                src={trailerEmbedUrl(trailerKey)}
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-                referrerPolicy="strict-origin-when-cross-origin"
-                allowFullScreen
-              />
-            </div>
-          </div>
-        </div>
       ) : null}
 
       {open ? (

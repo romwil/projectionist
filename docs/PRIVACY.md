@@ -416,8 +416,7 @@ Fonts and icons are self-hosted. A signed-in browser contacts only the origins y
 | `metadata-static.plex.tv` | The browser shows a photo of someone in a title's cast or crew | Plex's public picture host. The request carries the picture's address and the browser's IP address |
 | `static.tvmaze.com` | Photos of an episode's guest stars | Loaded by the browser on an episode's page |
 | `image.tmdb.org`, `artworks.thetvdb.com`, `assets.fanart.tv` | A poster that is still a public CDN URL, such as a title outside the library | Artwork CDNs. Hub, title, and library search load art from this server instead |
-| `www.themoviedb.org` | Rematch studio / Repair the miss links a title's TMDB page | Public TMDB title page; no API key leaves the browser |
-| `www.youtube.com` / `www.youtube-nocookie.com` | Someone opens a trailer that only has a YouTube source | Trailer playback |
+| `www.themoviedb.org` | Someone presses Trailer, or a title's TMDB link in Rematch studio or Repair the miss | TMDB's public page for the title, in a new tab. Nothing loads from it before the press, and no API key leaves the browser |
 
 ### Webhooks, logs, and network
 
