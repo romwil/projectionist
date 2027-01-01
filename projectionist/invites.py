@@ -295,7 +295,7 @@ def redeem_local_invite(
     if expected_plex:
         from projectionist.linked_accounts import assert_plex_user_available
 
-        assert_plex_user_available(db, expected_plex)
+        assert_plex_user_available(db, expected_plex, except_invite_id=str(invite["id"]))
     result = db.create_local_user_and_redeem_invite(
         invite_id=str(invite["id"]),
         user_id=user_id,
@@ -307,12 +307,8 @@ def redeem_local_invite(
         preferred_name=cleaned_preferred,
         default_persona_id=resolved_curator,
         ui_theme=ui_theme,
+        plex_user_id=expected_plex,
     )
-    if expected_plex:
-        db.bind_plex_user_id(user_id, plex_user_id=expected_plex)
-        refreshed = db.get_user(user_id)
-        if refreshed is not None:
-            result["user"] = db._row_to_user(refreshed)
     return {
         "invite": public_invite_view(result["invite"]),
         "user": row_to_current_user_from_dict(result["user"]).to_dict(),
@@ -378,18 +374,12 @@ def provision_from_invite(
         preferred_name=cleaned_preferred,
         default_persona_id=resolved_curator,
         ui_theme=ui_theme,
+        link_plex_user_id=str(
+            plex_user_id or invite.get("expected_plex_user_id") or ""
+        ).strip()
+        or None,
     )
-    bound_plex = str(
-        (result.get("user") or {}).get("plex_user_id")
-        or invite.get("expected_plex_user_id")
-        or ""
-    ).strip()
     user_id_bound = str((result.get("user") or {}).get("id") or user_id)
-    if bound_plex and user_id_bound:
-        db.bind_plex_user_id(user_id_bound, plex_user_id=bound_plex)
-        refreshed = db.get_user(user_id_bound)
-        if refreshed is not None:
-            result["user"] = db._row_to_user(refreshed)
     seerr_bound = (result.get("user") or {}).get("seerr_user_id")
     if seerr_bound is not None and user_id_bound:
         try:

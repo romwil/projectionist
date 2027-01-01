@@ -387,7 +387,9 @@ class NativeSignInTests(unittest.TestCase):
             "curator",
             "curator_locked",
             "youth_max_rating",
+            "plex_matched",
         })
+        self.assertFalse(invite["plex_matched"])
 
         redeemed = bare.post(
             "/api/invites/redeem/local",

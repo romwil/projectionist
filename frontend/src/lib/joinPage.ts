@@ -44,7 +44,7 @@ export function joinLede({
 }): string {
   if (loading) return "Checking invite…";
   if (!hasInvite) return "This invite is not available.";
-  if (plexMatched) {
+  if (plexMatched && (methods.local || methods.oidc)) {
     return "Pick how you’ll sign in. No Plex password needed.";
   }
   if (methods.plex) {

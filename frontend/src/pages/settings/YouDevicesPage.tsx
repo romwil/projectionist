@@ -235,6 +235,7 @@ export default function YouDevicesPage() {
       setLinkAuthUrl("");
       setLinkPassword("");
       setLinkStatus("Plex is linked. Watch history can now map to this account.");
+      await loadLinks();
     } catch (error: unknown) {
       setLinkError(
         error instanceof Error && error.message ? error.message : "Could not link Plex.",
@@ -244,7 +245,8 @@ export default function YouDevicesPage() {
     }
   }
 
-  const plexLinked = Boolean(user?.plex_user_id || user?.plex_linked || user?.plex_username);
+  const plexHasToken = links.some((item) => item.provider === "plex" && item.has_token);
+  const plexMatched = Boolean(user?.plex_user_id || links.some((item) => item.provider === "plex"));
   const localPassword = user?.auth_method === "local";
 
   return (
@@ -272,7 +274,7 @@ export default function YouDevicesPage() {
         lead="not ways to sign in"
       >
         {links.length === 0 ? (
-          <p className="status status-secondary" data-testid="settings-linked-empty">
+          <p className="status status-secondary" data-testid="settings-linked-none">
             Nothing linked yet.
           </p>
         ) : (
@@ -314,11 +316,15 @@ export default function YouDevicesPage() {
           <KitRow
             title="Plex"
             description={
-              plexLinked ? "Linked. Watch history maps to this account." : "Not linked yet."
+              plexHasToken
+                ? "Connected. Watchlist sync can use this account."
+                : plexMatched
+                  ? "Matched. Connect Plex if you want your watchlist."
+                  : "Not linked yet."
             }
             testId="settings-plex-row"
           >
-            {plexLinked ? (
+            {plexHasToken ? (
               <span data-testid="settings-plex-linked">Linked</span>
             ) : (
               <button
