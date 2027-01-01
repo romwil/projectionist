@@ -12,7 +12,7 @@ import logging
 import sqlite3
 import time
 from collections import Counter, defaultdict
-from datetime import datetime, timedelta, tzinfo
+from datetime import datetime, timedelta, timezone, tzinfo
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 logger = logging.getLogger(__name__)
@@ -43,22 +43,33 @@ def record_tune(
 
 
 def member_evenings(
-    conn: sqlite3.Connection, user_id: str, *, start_ms: int, end_ms: int, tz: Optional[tzinfo] = None
+    conn: sqlite3.Connection, user_id: str, *, year: int, tz: Optional[tzinfo] = None
 ) -> Tuple[int, Optional[str]]:
-    """How many evenings a member watched Live between two moments, and their most-tuned channel.
+    """How many evenings a member watched Live in a year, and their most-tuned channel.
 
     Staying on a channel logs a tune per programme, so tunes are not evenings.
-    An evening runs to 05:00, as in ``DAYPARTS``. Older tunes are pruned.
+    An evening runs to 05:00, as in ``DAYPARTS``, and belongs to the year it began in,
+    on the household's clock. Older tunes are pruned.
     """
+    # A day wider on both sides than any time zone needs; the evening's own date decides.
+    start_ms = int((datetime(year, 1, 1, tzinfo=timezone.utc) - timedelta(days=1)).timestamp() * 1000)
+    end_ms = int((datetime(year + 1, 1, 1, tzinfo=timezone.utc) + timedelta(days=2)).timestamp() * 1000)
     rows = conn.execute(
         """
         SELECT t.at_ms, c.name FROM live_tunes t JOIN live_channels c ON c.id = t.channel_id
         WHERE t.user_id = ? AND t.at_ms >= ? AND t.at_ms < ?
         """,
-        (user_id, int(start_ms), int(end_ms)),
+        (user_id, start_ms, end_ms),
     ).fetchall()
-    evenings = {(datetime.fromtimestamp(row[0] / 1000, tz) - timedelta(hours=5)).date() for row in rows}
-    channels = Counter(str(row[1]).strip() for row in rows if str(row[1] or "").strip())
+    evenings = set()
+    channels: Counter[str] = Counter()
+    for at_ms, name in rows:
+        evening = (datetime.fromtimestamp(at_ms / 1000, tz) - timedelta(hours=5)).date()
+        if evening.year != year:
+            continue
+        evenings.add(evening)
+        if str(name or "").strip():
+            channels[str(name).strip()] += 1
     top = min(channels, key=lambda name: (-channels[name], name)) if channels else None
     return len(evenings), top
 

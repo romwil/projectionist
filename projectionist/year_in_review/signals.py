@@ -138,7 +138,7 @@ def collect_social_signals(db: Database, *, user_id: str, year: int) -> Dict[str
             ).fetchone()
             shares_given = int(given["c"] if given else 0)
             shares_received = int(received["c"] if received else 0)
-        live_nights, live_top_channel = member_evenings(conn, user_id, start_ms=start_ms, end_ms=end_ms)
+        live_nights, live_top_channel = member_evenings(conn, user_id, year=int(year))
 
     return {
         "ratings": ratings,

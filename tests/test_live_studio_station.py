@@ -430,9 +430,28 @@ class InsightsTests(StudioFixture):
                 [(self.cid, user, f"a-{i}", ms) for i, (user, ms) in enumerate(tunes)],
             )
             name = conn.execute("SELECT name FROM live_channels WHERE id = ?", (self.cid,)).fetchone()[0]
-            span = {"start_ms": at(1, 0), "end_ms": at(31, 0), "tz": timezone.utc}
-            self.assertEqual(member_evenings(conn, "u-1", **span), (2, name))
-            self.assertEqual(member_evenings(conn, "u-3", **span), (0, None))
+            self.assertEqual(member_evenings(conn, "u-1", year=2026, tz=timezone.utc), (2, name))
+            self.assertEqual(member_evenings(conn, "u-3", year=2026, tz=timezone.utc), (0, None))
+
+    def test_new_years_eve_belongs_to_the_old_year_on_the_household_clock(self) -> None:
+        from datetime import datetime, timedelta, timezone
+
+        from projectionist.live_channels.studio_insights import member_evenings
+
+        for hours in (-5, 0, 10):
+            tz = timezone(timedelta(hours=hours))
+            user = f"u{hours}"
+            eve = datetime(2026, 12, 31, 21, tzinfo=tz)
+            with self.db.connect() as conn:
+                conn.executemany(
+                    "INSERT INTO live_tunes (channel_id, user_id, airing_id, at_ms) VALUES (?, ?, ?, ?)",
+                    [
+                        (self.cid, user, f"n-{i}", int((eve + timedelta(hours=i)).timestamp() * 1000))
+                        for i in (0, 2, 4)
+                    ],
+                )
+                self.assertEqual(member_evenings(conn, user, year=2026, tz=tz)[0], 1)
+                self.assertEqual(member_evenings(conn, user, year=2027, tz=tz), (0, None))
 
     def test_who_when_and_who_stays(self) -> None:
         from projectionist.live_channels.studio_insights import channel_insights
