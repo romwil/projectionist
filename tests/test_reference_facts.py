@@ -116,6 +116,16 @@ class ReferenceFactsTests(unittest.TestCase):
         with self.db.connect() as conn:
             self.assertEqual(conn.execute("SELECT keywords FROM library_items").fetchone()["keywords"], "[]")
 
+    def test_what_was_there_before_goes_once_wikidata_has_answered(self) -> None:
+        with self.db.connect() as conn:
+            conn.execute("UPDATE library_items SET original_language = 'en'")
+            conn.execute("INSERT INTO people (tmdb_person_id, name, created_at) VALUES (5, 'Old Composer', 1)")
+            conn.execute("INSERT INTO credits (item_id, person_id, job) SELECT ?, id, 'Original Music Composer' "
+                         "FROM people WHERE tmdb_person_id = 5", (self.item,))
+        reference_facts.store(self.db, self.item, {})
+        self.assertEqual(self._row()["original_language"], "")
+        self.assertEqual(set(self._jobs()), {"Director"})
+
     def test_stops_when_wikidata_is_away_and_tries_again_later(self) -> None:
         for n in range(2, 8):
             self.db.upsert_library_item(film(rating_key=str(n), tmdb_id=n + 10))

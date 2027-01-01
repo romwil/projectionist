@@ -136,11 +136,13 @@ class FactsFromPlexTests(unittest.TestCase):
                     .replace('audienceRating="8.1"', ""))
         item_id = self.db.upsert_library_item(enriched(bare, stored))
         row = self.db.library_item_by_id(item_id)
-        for field in ("tagline", "tmdb_overview", "collection_name", "status", "original_language"):
+        for field in ("tagline", "tmdb_overview", "collection_name", "status"):
             self.assertEqual(row[field] or "", "", field)
         self.assertIsNone(row["vote_average"])
         self.assertIsNone(row["tmdb_collection_id"])
-        self.assertEqual((row["keywords"], row["networks"]), ("[]", "[]"))
+        self.assertEqual(row["networks"], "[]")
+        # Wikidata is asked for these later. Until it answers, the old ones are better than none.
+        self.assertEqual((row["keywords"], row["original_language"]), ('["old word"]', "en"))
         self.assertNotIn("tmdb", row["poster_url"])
         self.assertNotIn("Old Person", [c["name"] for c in self.db.list_credits_for_item(item_id)])
 
@@ -152,6 +154,58 @@ class FactsFromPlexTests(unittest.TestCase):
         self.db.upsert_library_item(enriched(film(), stored))
         row = self.db.library_item_by_id(item_id)
         self.assertEqual((row["keywords"], row["original_language"]), ('["desert"]', "fr"))
+
+    def _old_person(self, rating_key: str, *people) -> dict:
+        """A title as versions that used TMDB wrote it; returns our number for each name."""
+        item = self.db.upsert_library_item({
+            "rating_key": rating_key, "media_type": "movie", "title": "Old Film", "year": 1999,
+            "structured_credits": [{"tmdb_person_id": n, "name": name, "job": job} for n, name, job in people],
+        })
+        return {c["name"]: c["person_id"] for c in self.db.list_credits_for_item(item)}
+
+    def _people_on(self, rating_key: str) -> dict:
+        item = self.db.library_item_by_rating_key(rating_key)["id"]
+        return {c["name"]: (c["person_id"], c["tmdb_person_id"]) for c in self.db.list_credits_for_item(item)}
+
+    def test_someone_known_by_an_older_number_stays_the_same_person(self) -> None:
+        old = self._old_person("11", (9, "pat example", "Director"), (10, "Alex Example", "Actor"))
+        self.db.upsert_library_item(enriched(film()))
+        now = self._people_on("11")
+        self.assertEqual(now["Pat Example"], (old["pat example"], 9))
+        self.assertEqual(now["Alex Example"], (old["Alex Example"], 10))
+        self.assertEqual(self.db.external_ids("person", old["pat example"]), {"plex": "aaaa"})
+
+    def test_the_older_number_is_found_even_when_another_title_was_read_first(self) -> None:
+        old = self._old_person("11", (9, "Pat Example", "Director"))
+        self.db.upsert_library_item({**enriched(film()), "rating_key": "12", "tmdb_id": 8})
+        self.assertNotEqual(self._people_on("12")["Pat Example"][0], old["Pat Example"])
+        self.db.upsert_library_item(enriched(film()))
+        for key in ("11", "12"):
+            self.assertEqual(self._people_on(key)["Pat Example"], (old["Pat Example"], 9))
+        with self.db.connect() as conn:
+            names = [r["name"] for r in conn.execute("SELECT name FROM people")]
+        self.assertEqual(names.count("Pat Example"), 1)
+
+    def test_two_people_with_one_name_on_a_title_are_not_guessed_at(self) -> None:
+        old = self._old_person("11", (9, "Pat Example", "Director"), (10, "Pat Example", "Actor"))
+        self.db.upsert_library_item(enriched(film()))
+        self.assertNotIn(self._people_on("11")["Pat Example"][0], old.values())
+        self.assertIsNone(self._people_on("11")["Pat Example"][1])
+
+    def test_two_namesakes_on_the_media_server_stay_two_people(self) -> None:
+        old = self._old_person("11", (9, "Pat Example", "Director"))
+        self.db.upsert_library_item(enriched(film(FILM.replace('tag="Alex Example"', 'tag="Pat Example"'))))
+        item = self.db.library_item_by_rating_key("11")["id"]
+        pats = {c["person_id"] for c in self.db.list_credits_for_item(item) if c["name"] == "Pat Example"}
+        self.assertEqual(len(pats), 2)
+        self.assertNotIn(old["Pat Example"], pats)
+
+    def test_an_old_composer_stays_until_wikidata_is_asked(self) -> None:
+        self._old_person("11", (9, "Kim Example", "Original Music Composer"), (10, "Gone Example", "Editor"))
+        self.db.upsert_library_item(enriched(film()))
+        people = self._people_on("11")
+        self.assertIn("Kim Example", people)
+        self.assertNotIn("Gone Example", people)
 
     def test_an_unchanged_title_is_not_read_again(self) -> None:
         self.db.upsert_library_item(enriched(film()))
