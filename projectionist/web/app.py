@@ -1129,6 +1129,7 @@ class SettingsPayload(BaseModel):
     radarr_quality_profile_id: int = 1
     sonarr_quality_profile_id: int = 1
     tmdb_api_key: str = ""
+    tmdb_enabled: bool = False
     tvdb_api_key: str = ""
     fanart_api_key: str = ""
     opensubtitles_api_key: str = ""

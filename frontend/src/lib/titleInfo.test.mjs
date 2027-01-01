@@ -27,7 +27,7 @@ test("a film: story, facts in order, and cast with roles", () => {
   assert.equal(facts.Genre, "Mystery, Drama");
   assert.equal(facts.Runs, "2h 8m");
   assert.equal(facts.Rated, "PG-13");
-  assert.equal(facts.Score, "TMDB 8.1");
+  assert.equal(facts.Score, "★ 8.1");
   assert.equal(facts.Country, "Canada");
   assert.equal("Collection" in facts, false);
   assert.deepEqual(info.people, [

@@ -8,12 +8,11 @@ from typing import Any, Dict, List, Optional, Tuple
 SKIP_REASON_LABELS: Dict[str, str] = {
     "no_llm_api_key": "OpenAI/LLM API key not configured",
     "stub_pending": "Theme tagging is not implemented yet (stub task)",
-    "no_tmdb_api_key": "TMDB API key not configured",
+    "waiting_for_owner": "Waiting for you: Admin → System → Health",
     "task_disabled": "Task is disabled",
     "already_running": "Another run is already in progress",
     "quarantined": "Task is quarantined after repeated failures",
     "need_at_least_two_embeddings": "Need at least two plot embeddings",
-    "TMDB not configured": "TMDB API key not configured",
 }
 
 # Keys on task result dicts that are not surfaced as counters.

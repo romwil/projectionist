@@ -170,7 +170,6 @@ def build_first_run_setup_state(settings: Settings, db: Database) -> Dict[str, A
     persona = db.get_persona()
     curator_name = str(persona["curator_name"] or "").strip() if persona else ""
 
-    tmdb_configured = bool(str(settings.tmdb_api_key or "").strip())
     radarr_configured = bool(
         str(settings.radarr_url or "").strip() and str(settings.radarr_api_key or "").strip()
     )
@@ -250,7 +249,6 @@ def build_first_run_setup_state(settings: Settings, db: Database) -> Dict[str, A
                 "invite_count": invite_count,
             },
             "extras": {
-                "tmdb_configured": tmdb_configured,
                 "radarr_configured": radarr_configured,
                 "sonarr_configured": sonarr_configured,
             },
@@ -284,7 +282,6 @@ def apply_first_run_setup_update(
     kids_section: Optional[str] = None,
     selected_libraries: Optional[Sequence[Mapping[str, Any]]] = None,
     curator_name: Optional[str] = None,
-    tmdb_api_key: Optional[str] = None,
     invite_reviewed: Optional[bool] = None,
 ) -> Dict[str, Any]:
     """Apply an owner first-run setup update and return the refreshed state."""
@@ -361,11 +358,6 @@ def apply_first_run_setup_update(
 
     if kids_section is not None:
         stored["kids_section"] = kids_section.strip()
-
-    if tmdb_api_key is not None:
-        cleaned_tmdb = tmdb_api_key.strip()
-        if cleaned_tmdb:
-            settings_updates["tmdb_api_key"] = cleaned_tmdb
 
     if curator_name is not None:
         cleaned_curator = curator_name.strip()

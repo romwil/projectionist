@@ -143,7 +143,7 @@ describe("scheduledTasks helpers", () => {
     const progress = {
       remaining_items: 100,
       items_per_cycle: 25,
-      scope_label: "titles still missing TMDB dates/plot",
+      scope_label: "titles still missing dates or plot",
     };
     const atSixHours = estimateThroughputEta(progress, 21600);
     assert.equal(atSixHours.estimated_cycles, 4);
@@ -153,7 +153,7 @@ describe("scheduledTasks helpers", () => {
     assert.match(formatThroughputEstimate(atSixHours), /≈ ~1d/);
     assert.equal(
       formatThroughputEstimate({ ...progress, remaining_items: 0, estimated_seconds: 0 }),
-      "Caught up — no titles still missing TMDB dates/plot right now.",
+      "Caught up — no titles still missing dates or plot right now.",
     );
     assert.equal(formatEtaDuration(0), "caught up");
     assert.equal(formatEtaDuration(90 * 86400), "~3mo");

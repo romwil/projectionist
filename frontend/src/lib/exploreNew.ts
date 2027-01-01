@@ -546,7 +546,7 @@ export function formatHeroFactsLine(
   if (item.content_rating) parts.push(String(item.content_rating));
   const score = Number(item.rating);
   if (Number.isFinite(score) && score > 0) {
-    parts.push(`TMDB ${score.toFixed(1)}`);
+    parts.push(`★ ${score.toFixed(1)}`);
   }
   return parts.join(" · ");
 }

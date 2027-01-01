@@ -40,7 +40,7 @@ Canonical Plex index enriched during sync and idle `metadata_enrichment`.
 | `title` | TEXT | Display title |
 | `year` | INTEGER | Release / first air **year** (coarse; not a substitute for ISO dates) |
 | `summary` | TEXT | Plex/local blurb |
-| `tmdb_overview` / `tagline` | TEXT | TMDB plot layers (empty until enriched) |
+| `tmdb_overview` / `tagline` | TEXT | The media server's tagline. `tmdb_overview` is only filled by versions before migration 113, and emptied when a title is read again |
 | `long_synopsis` | TEXT | Optional longer plot from Wikipedia/OMDb idle task; empty unless configured — **never invented** |
 | `synopsis_source` | TEXT | Provenance for `long_synopsis` (`wikipedia` / `omdb`); empty when unset |
 | `llm_logline` | TEXT | Optional idle LLM one-liner; empty unless task ran — **never invented** |
@@ -48,7 +48,7 @@ Canonical Plex index enriched during sync and idle `metadata_enrichment`.
 | `cast` / `directors` / `keywords` | TEXT | JSON arrays (dual-written with `people`/`credits`) |
 | `tmdb_id` / `tvdb_id` / `imdb_id` | | External IDs |
 | `poster_url` / `backdrop_url` | TEXT | Art URLs |
-| `runtime_minutes` / `content_rating` / `vote_average` | | TMDB/Plex intelligence fields |
+| `runtime_minutes` / `content_rating` / `vote_average` | | From the media server |
 | `original_language` / `countries` | TEXT | Language code; JSON country array |
 | `release_date` / `first_air_date` / `last_air_date` | TEXT | ISO dates when known (`YYYY-MM-DD`) |
 | `tmdb_collection_id` / `collection_name` | | Franchise / collection membership |
@@ -110,13 +110,13 @@ Projectionist treats missing metadata as a first-class state. Feeds and agent to
 | Field | Source of truth | Must not |
 |-------|-----------------|----------|
 | `added_at` | Plex library | Invent “recently added” from `updated_at` alone |
-| `release_date` / `first_air_date` | TMDB ISO date | Fabricate from `year` (year is coarse only) |
+| `release_date` / `first_air_date` | Media server's ISO date | Fabricate from `year` (year is coarse only) |
 | `summary` | Plex | Overwrite with hallucinated synopsis |
-| `tmdb_overview` / `tagline` | TMDB | Fill from LLM guesswork |
-| `long_synopsis` / `synopsis_source` | Optional Wikipedia/OMDb idle task | Overwrite Plex/TMDB; invent when source off or fetch misses |
+| `tagline` | Media server | Fill from LLM guesswork |
+| `long_synopsis` / `synopsis_source` | Optional Wikipedia/OMDb idle task | Overwrite the media server's; invent when source off or fetch misses |
 | `llm_logline` | Optional idle LLM task | Run without a configured provider; invent when task skipped |
 
-Sync and `metadata_enrichment` use `COALESCE` / non-empty guards so empty TMDB fields do not wipe good prior data — and empty stays empty when the source has nothing.
+Sync and `metadata_enrichment` use `COALESCE` / non-empty guards so empty fields do not wipe good prior data — and empty stays empty when the source has nothing.
 
 #### `people` / `credits`
 
@@ -124,8 +124,12 @@ Normalized cast & crew (Stage 1). JSON `cast` / `directors` on `library_items` r
 
 | Table | Key columns |
 |-------|-------------|
-| `people` | `id`, `tmdb_person_id` UNIQUE, `name`, `profile_url`, `created_at` |
+| `people` | `id`, `tmdb_person_id` UNIQUE (optional), `name`, `profile_url`, `created_at` |
 | `credits` | PK `(item_id, person_id, department, job, character)`; `billing_order`; FKs to `library_items` / `people` |
+
+**Ids at each service.** `external_ids` (migration 111) has one row per `(kind, entity_id, source)`: `kind` is `title` or `person`, `entity_id` is our own number in `library_items` or `people`, `source` is `plex`, `imdb`, `tmdb`, `tvdb`, `wikidata` or `wikipedia`. No part of the app needs a title to have a Plex id.
+
+**Reading.** `reference_facts` (migration 112) says when each title was looked up on Wikidata and which series it belongs to. `shelf_pages` keeps the sections of encyclopedia pages the curator has read. `tmdb_loglines` (migration 113) lists the titles whose `llm_logline` was written from TMDB's text, until the clean-up empties them.
 
 #### `embeddings`
 
@@ -135,7 +139,7 @@ Normalized cast & crew (Stage 1). JSON `cast` / `directors` on `library_items` r
 | `vector` | TEXT | JSON float array (384-dim hash or provider length) |
 | `embedding_model` | TEXT | Model id that produced the vector (rebuild hygiene) |
 
-Layered embedding input uses summary + TMDB overview/tagline + optional `long_synopsis` + optional `llm_logline` (plot section repeated for mild narrative weighting).
+Layered embedding input uses summary + tagline + optional `long_synopsis` + optional `llm_logline` (plot section repeated for mild narrative weighting).
 
 #### `item_neighbors`
 
@@ -183,7 +187,7 @@ Current extraction:
 3. **Split per-title budget** — top rare tokens **plus** guaranteed retention for tokens that also appear as keyword stems
 4. **Plot Lab hybrid query** (default) — each selected token may match via motif / keyword / theme facet **or** live plot-text `LIKE` (including `long_synopsis`), AND across tokens; pure motif-AND remains available via `plot_match_mode=motifs`
 
-**Themes (no LLM):** idle `keyword_theme_tagging` maps frequent TMDB keywords onto a small controlled vocabulary and writes `facet_type='theme'`.
+**Themes (no LLM):** idle `keyword_theme_tagging` maps frequent keywords onto a small controlled vocabulary and writes `facet_type='theme'`.
 
 Knowledge coverage stats (`GET /api/library/stats` → `knowledge_coverage`, or `/api/library/knowledge-coverage`) expose % with overview / motifs / keywords / raw neighbors / **explainable neighbors** / **opened-title explainable neighbors** (`with_explainable_neighbors_opened_pct` over `kinship_miss` keys) / loglines so sparsity stays visible to Admin/Explore. Owner `GET /api/library/kinship-miss` lists those demand keys (title, why queued, hit_count, last miss) without auto-repair.
 

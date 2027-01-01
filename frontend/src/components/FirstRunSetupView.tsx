@@ -102,7 +102,6 @@ export default function FirstRunSetupView() {
     line: string;
     ratingKey: string;
   } | null>(null);
-  const [tmdbKey, setTmdbKey] = useState("");
 
   const syncState = useCallback((next: FirstRunSetupState, { followStep = false } = {}) => {
     setSetupState(next);
@@ -441,9 +440,7 @@ export default function FirstRunSetupView() {
       const updated = await saveFirstRunSetupStep("invite", {
         invite_reviewed: true,
         ...(curatorName.trim() ? { curator_name: curatorName.trim() } : {}),
-        ...(tmdbKey.trim() ? { tmdb_api_key: tmdbKey.trim() } : {}),
       });
-      setTmdbKey("");
       syncState(updated);
       setStatusMessage("Household preferences saved.");
       setActiveStep("done");
@@ -980,25 +977,6 @@ export default function FirstRunSetupView() {
                   ) : null}
                 </div>
 
-                <div className="setup-card">
-                  <div className="setup-field">
-                    <label htmlFor="setup-tmdb-key">TMDB API key (optional)</label>
-                    <input
-                      id="setup-tmdb-key"
-                      type="password"
-                      value={tmdbKey}
-                      onChange={(e) => setTmdbKey(e.target.value)}
-                      placeholder={
-                        setupState?.steps.extras.tmdb_configured
-                          ? "Saved — enter a new key to replace"
-                          : "For posters, cast, and metadata"
-                      }
-                      autoComplete="off"
-                      data-testid="setup-tmdb-key"
-                    />
-                  </div>
-                </div>
-
                 <div className="setup-actions">
                   <button
                     type="button"
@@ -1149,7 +1127,6 @@ export default function FirstRunSetupView() {
                         {setupState?.steps.curator.curator_name
                           ? `Curator: ${setupState.steps.curator.curator_name}`
                           : "Default curator"}
-                        {setupState?.steps.extras.tmdb_configured ? " · TMDB connected" : ""}
                       </p>
                     </div>
                     <Link to="/admin/connections" className="setup-link-btn">

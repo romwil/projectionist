@@ -34,7 +34,7 @@ def outside_art(settings: Any, media_type: str, tmdb_id: int, kind: str) -> str:
         return fanart.best_backdrop(found) if kind == "backdrop" else fanart.best_poster(found)
 
     def from_tmdb() -> str:
-        client = TMDBClient(settings.tmdb_api_key, timeout=8)
+        client = TMDBClient(settings.active_tmdb_key, timeout=8)
         found = _details(client, media_type, tmdb_id)
         if kind == "backdrop":
             return client.backdrop_url(found.get("backdrop_path"))
@@ -45,7 +45,7 @@ def outside_art(settings: Any, media_type: str, tmdb_id: int, kind: str) -> str:
         sources.append(from_tvmaze)
     if str(getattr(settings, "fanart_api_key", "") or "").strip():
         sources.append(from_fanart)
-    if str(getattr(settings, "tmdb_api_key", "") or "").strip():
+    if settings.active_tmdb_key:
         sources.append(from_tmdb)
     for source in sources:
         try:

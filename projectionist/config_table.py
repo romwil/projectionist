@@ -47,6 +47,8 @@ INTERNAL_CONFIG_KEYS = frozenset(
         "idle_bootstrap_queue",
         "arrival_notifications_last_seen_at",
         "rematch_skipped_ids",
+        # When an older version's TMDB data was found, and when the owner agreed to delete it.
+        "tmdb_leftovers",
         "active_context_hash",
         # Read with a default of on. No owner control writes it today.
         "telemetry_enabled",

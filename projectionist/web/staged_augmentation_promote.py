@@ -218,8 +218,6 @@ async def promote_staged_row(
             "name": name,
             "external_ids": external_ids,
         }
-        if not (settings.tmdb_api_key or "").strip():
-            raise HTTPException(status_code=400, detail="TMDB API key required for entity enrichment")
         attempted = _enrich_entity(settings, db, entity)
         if not attempted:
             raise HTTPException(status_code=400, detail="Could not enrich this entity type")

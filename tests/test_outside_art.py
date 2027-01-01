@@ -23,7 +23,7 @@ FANART = "https://assets.fanart.tv/fanart/movies/7/movieposter/a.jpg"
 
 
 def settings(**keys):
-    return SimpleNamespace(**{"tmdb_api_key": "", "fanart_api_key": "", "plex_url": "", "plex_token": "",
+    return SimpleNamespace(**{"active_tmdb_key": "", "fanart_api_key": "", "plex_url": "", "plex_token": "",
                               "youth": SimpleNamespace(max_content_rating="PG-13"), **keys})
 
 

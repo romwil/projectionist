@@ -266,15 +266,6 @@ async def run(
             **{f"stage_{k}": v for k, v in stage_stats.items()},
         }
 
-    if not (settings.tmdb_api_key or "").strip():
-        return {
-            "status": "skipped",
-            "reason": "no_tmdb_api_key",
-            "enriched": 0,
-            "staged": stage_stats.get("staged", 0),
-            **{f"stage_{k}": v for k, v in stage_stats.items()},
-        }
-
     demand_entities = entities_from_demand_signals(db, limit=DEFAULT_BATCH_SIZE)
     stale_needed = max(0, DEFAULT_BATCH_SIZE - len(demand_entities))
     stale_entities: List[Dict[str, Any]] = []

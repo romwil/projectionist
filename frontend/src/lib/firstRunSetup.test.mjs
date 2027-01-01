@@ -134,7 +134,7 @@ describe("firstRunSetup helpers", () => {
           member_count: 1,
           invite_count: 0,
         },
-        extras: { tmdb_configured: false, radarr_configured: false, sonarr_configured: false },
+        extras: { radarr_configured: false, sonarr_configured: false },
       },
     };
     assert.equal(stepRailStatus("unlock", "invite", state), "done");

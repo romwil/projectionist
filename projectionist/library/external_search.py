@@ -26,8 +26,10 @@ from projectionist.models.schemas import TitleCard
 
 
 def screen_client(settings: Settings, *, timeout: int = 15) -> Any:
-    """Who answers about titles nobody here owns, for a page that no language model reads."""
-    key = str(getattr(settings, "tmdb_api_key", "") or "").strip()
+    """Who answers about titles nobody here owns, for a page that no language model reads.
+
+    TMDB when the owner has turned it on, else Wikidata and Wikipedia."""
+    key = settings.active_tmdb_key
     return TMDBClient(key, timeout=timeout) if key else FilmReference(timeout=timeout)
 
 

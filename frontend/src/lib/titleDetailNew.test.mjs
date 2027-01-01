@@ -8,7 +8,7 @@ import {
   formatRemainingDuration,
   formatResumeButtonLabel,
   formatRuntimeMinutes,
-  formatTmdbScore,
+  formatScore,
   contrastInkForHex,
   normalizeCurator,
   normalizeTvStatus,
@@ -119,11 +119,11 @@ test("selectInitialSeasonNumber prefers resume season then season 1", () => {
   assert.equal(selectInitialSeasonNumber(seasons, null), 1);
 });
 
-test("formatters handle runtime, file size, TMDB score, TV status", () => {
+test("formatters handle runtime, file size, score, TV status", () => {
   assert.equal(formatRuntimeMinutes(134), "2h 14m");
   assert.equal(formatRuntimeMinutes(52), "52 min");
   assert.equal(formatFileSize(850_000_000), "850 MB");
-  assert.equal(formatTmdbScore(8.14), "TMDB 8.1");
+  assert.equal(formatScore(8.14), "★ 8.1");
   assert.equal(normalizeTvStatus("Returning Series"), "Returning");
   assert.equal(normalizeTvStatus("Ended"), "Ended");
   assert.equal(normalizeTvStatus("Released"), "");

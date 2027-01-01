@@ -109,7 +109,7 @@ def estimate_progress(
     cycles = 0 if remaining == 0 else int(math.ceil(remaining / per_cycle))
     interval = max(60, int(interval_seconds or 60))
     scope_labels = {
-        "metadata_backlog": "titles still missing TMDB dates/plot",
+        "metadata_backlog": "titles still missing dates or plot",
         "llm_logline_backlog": "titles still needing an LLM logline",
         "long_synopsis_backlog": "titles still needing an optional long synopsis",
         "embeddings_pending": "titles with plot text still needing embeddings",

@@ -276,7 +276,7 @@ export function buildRailChatPrompt({ railTitle, items, focusTitle = "", focusWh
     const hasLibraryIdentity = match?.id != null || Boolean(match?.rating_key);
     const lookupBit = hasLibraryIdentity
       ? `This title is already in my library — look it up with search_library / query_library ` +
-        `using the library id or rating_key (or exact title + year). Do not search TMDB or show Add/Radarr cards for it. `
+        `using the library id or rating_key (or exact title + year). Do not search outside the library or show Add/Radarr cards for it. `
       : `Prefer search_library / query_library when this title is in my collection; otherwise discuss it using the identity above. `;
     const whyInstruction = why && !discussOnly ? `Use the curator why as recommendation_reason. ` : "";
     return (
@@ -303,7 +303,7 @@ export function buildRailChatPrompt({ railTitle, items, focusTitle = "", focusWh
     `I want to chat about my "${title}" picks.${listBlock}` +
     `These are curated titles already in my library. Use search_library or query_library with each ` +
     `library_id / rating_key / exact title+year. Present these same titles as title cards and set ` +
-    `recommendation_reason from each why. Do NOT search TMDB or invent Add/Radarr replacements for these picks. ` +
+    `recommendation_reason from each why. Do NOT search outside the library or invent Add/Radarr replacements for these picks. ` +
     `Help me choose what to watch and expand on those reasons.`
   );
 }

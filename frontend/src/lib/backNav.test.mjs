@@ -257,7 +257,7 @@ describe("chat from rail deep link", () => {
     assert.match(prompt, /library_id=42/);
     assert.match(prompt, /rating_key=rk-heat/);
     assert.match(prompt, /noir lean/);
-    assert.match(prompt, /Do NOT search TMDB/);
+    assert.match(prompt, /Do NOT search outside the library/);
     const stripped = stripChatFromRailParam(params);
     assert.equal(stripped.get("rail_pack"), null);
     assert.equal(stripped.get("rail_id"), null);

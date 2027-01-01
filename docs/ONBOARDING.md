@@ -46,14 +46,14 @@ Fresh installs start with a **3-step bootstrap wizard** at `/setup`:
 ```mermaid
 flowchart LR
   S1[1 · Environment] -->|profile chosen| S2[2 · Connections]
-  S2 -->|Plex / TMDB tested| S3[3 · Owner]
+  S2 -->|Plex tested| S3[3 · Owner]
   S3 -->|owner saved| FirstRun[First-run library setup]
 ```
 
 | Step | You do |
 |------|--------|
 | **1 · Environment** | Choose private LAN or public reverse-proxy profile and invite policy |
-| **2 · Connections** | Enter and test your **Plex** server URL/token (and optional **TMDB** key) |
+| **2 · Connections** | Enter and test your **Plex** server URL/token |
 | **3 · Owner** | Create your owner username and password |
 
 After signing in as owner, **First-run setup** walks through **Plex server → Libraries → Your curator → Household → Lights down**. Unlock and You already happened. Each later step can be skipped; skipped work stays on **Admin → Home → Finish setting up**.
@@ -81,7 +81,6 @@ services:
       PROJECTIONIST_SESSION_SECRET: "a-long-random-secret"
       PLEX_URL: "http://your-plex-host:32400"
       PLEX_TOKEN: "YOUR_PLEX_SERVER_TOKEN"
-      TMDB_API_KEY: "YOUR_TMDB_KEY"
       LLM_API_KEY: "YOUR_LLM_KEY"
       LLM_MODEL: "gpt-4o-mini"
 ```
@@ -114,9 +113,9 @@ LLM_MODEL=gpt-4o-mini
 
 Want a fully private setup with nothing leaving your LAN? Point the LLM at a local **Ollama** endpoint.
 
-### Connect Radarr / Sonarr / TMDB (optional but recommended)
+### Connect Radarr / Sonarr (optional but recommended)
 
-- **TMDB** deepens metadata (overviews, cast, posters) without an LLM — set `TMDB_API_KEY` or configure it in **Admin → Connections**.
+- **TMDB** is not needed. Facts come from your media server, Wikidata and Wikipedia.
 - **Radarr / Sonarr** let the curator *propose* adds/removals (always confirm-gated — nothing is written without your explicit OK). Add each service's URL and API key in **Admin → Connections** and test.
 
 ```dotenv
@@ -148,7 +147,7 @@ curl -s http://localhost:8788/api/library/stats | python3 -m json.tool   # movie
 
 ## 4. Let the library get smart (idle enrichment)
 
-Sync indexes identity and whatever Plex/TMDB return immediately. **Motifs**, **themes**, **embeddings**, and **neighbor graphs** fill in afterward via the **idle scheduler**, while the household isn't chatting.
+Sync indexes identity and whatever your media server returns immediately. **Motifs**, **themes**, **embeddings**, and **neighbor graphs** fill in afterward via the **idle scheduler**, while the household isn't chatting.
 
 1. Leave Projectionist running (overnight after a first full sync is ideal).
 2. Open **Admin → Tasks** (`/admin/tasks`) and confirm `metadata_enrichment`, `semantic_embeddings`, `summary_motifs`, and `plot_neighbors` are enabled.

@@ -11,7 +11,7 @@ RUNTIME_ABS_SLACK = 90.0
 RUNTIME_REL_SLACK = 0.08
 VISION_SERIES_ONLY_REASON = (
     "Vision confirmed the show but not the episode — stills alone aren’t enough; "
-    "try OpenSubtitles or manual stills vs TMDB."
+    "try OpenSubtitles or manual stills vs TVmaze."
 )
 
 
@@ -198,7 +198,7 @@ def fuse_row(
         if vision_this and vision_key and vision_conf < 0.6:
             reasons.append(
                 f"vision guessed {_label(*vision_key)} with low confidence — "
-                "expand stills and compare to TMDB before Apply"
+                "expand stills and compare to TVmaze before Apply"
             )
         if vision_scope == "unknown" and vision_map.get("reason"):
             reasons.append(str(vision_map.get("reason")))

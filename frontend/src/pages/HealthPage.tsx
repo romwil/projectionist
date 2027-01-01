@@ -8,6 +8,7 @@ import HouseholdPulseCard from "../components/HouseholdPulseCard";
 import KitRow from "../components/kit/KitRow";
 import StatusPill from "../components/kit/StatusPill";
 import OffsiteBackupRow from "./admin/OffsiteBackupRow";
+import TmdbDataCard from "../components/admin/TmdbDataCard";
 import ServerSpeedCard from "../components/admin/ServerSpeedCard";
 import WatchLedgerCard from "../components/admin/WatchLedgerCard";
 import SetupChecklist from "./admin/SetupChecklist";
@@ -315,6 +316,7 @@ export default function HealthPage() {
         <HealthKeepSafe />
         <OffsiteBackupRow />
       </section>
+      <TmdbDataCard />
       <SetupChecklist />
       <WeeklyCheckup />
       <OwnerHealthHero />

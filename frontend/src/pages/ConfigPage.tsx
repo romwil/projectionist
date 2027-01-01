@@ -163,9 +163,9 @@ const FIELD_PLACEHOLDERS: Record<string, string> = {
 const FIELD_HELP: Record<string, string> = {
   plex_token:
     "Lets Projectionist read your Plex libraries (sync, collections, ratings). This is a server token for the Media Server — not the same as household Sign in with Plex on the login page.",
-  tmdb_api_key: "Powers posters, details, and discovery for titles not yet in your library.",
+  tmdb_api_key: "Optional. Nothing needs it: facts come from your media server, Wikidata and Wikipedia.",
   tvdb_api_key: "Optional TV metadata research. A TVDB v4 API key/subscription is required.",
-  fanart_api_key: "Optional richer backdrop art. Leave blank if you only need TMDB.",
+  fanart_api_key: "Optional. Posters and wide pictures for titles you don’t own.",
   opensubtitles_api_key:
     "Optional. Downloads subtitles your Plex files don’t have, and helps Investigate match episodes. Uses opensubtitles.com (consumer API key).",
   opensubtitles_username:
@@ -422,6 +422,7 @@ const CONNECTION_FIELDS: Record<string, string[]> = {
   folders: ["tv_root", "movies_root"],
   research: ["omdb_api_key", "tvdb_api_key"],
   ...Object.fromEntries(OPTIONAL_SERVICES.map(({ id, fields }) => [id, fields])),
+  tmdb: ["tmdb_api_key", "tmdb_enabled"],
 };
 
 function wizardPersonaPreview(persona: JsParam) {

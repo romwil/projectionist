@@ -111,16 +111,18 @@ export function buildConnectionCards(
       id: "tmdb",
       icon: "movie",
       name: "TMDB",
-      ...state("tmdb", secretSaved(s, "tmdb_api_key")),
+      ...(s.tmdb_enabled
+        ? state("tmdb", secretSaved(s, "tmdb_api_key"))
+        : { status: "Off", tone: "mut" as const }),
       rows: [
-        ["Used for", "Search beyond, people, artwork"],
+        ["Used for", "Titles you don’t own: pictures and search"],
         ["Key", secretSaved(s, "tmdb_api_key") ? "Saved" : "None"],
       ],
       actions: [
         { kind: "test", label: "Test", service: "tmdb" },
         {
           kind: "sheet",
-          label: secretSaved(s, "tmdb_api_key") ? "Replace key" : "Add key",
+          label: secretSaved(s, "tmdb_api_key") ? "Manage" : "Set up",
           sheet: "tmdb",
         },
       ],

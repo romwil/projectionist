@@ -8,7 +8,7 @@ import {
   extractDirectors,
   formatRemainingDuration,
   formatRuntimeMinutes,
-  formatTmdbScore,
+  formatScore,
   normalizeTvStatus,
   type TitlePlayability,
   type TitleReason,
@@ -63,7 +63,7 @@ export default function TitleHero({
     : [];
   const runtime = !isShow ? formatRuntimeMinutes(detail?.runtime_minutes) : "";
   const contentRating = String(detail?.content_rating || "").trim();
-  const tmdbScore = formatTmdbScore(detail?.rating);
+  const score = formatScore(detail?.rating);
   const tvStatus = isShow ? normalizeTvStatus(detail?.status) : "";
   const playability: TitlePlayability | null =
     detail?.playability && typeof detail.playability === "object"
@@ -121,7 +121,7 @@ export default function TitleHero({
         </div>
 
         <div className="td-hero-copy">
-          {/* Facts line: year · genres · runtime/seasons · rating badge · 4K/HDR (only if playability provides them) · TMDB X.Y */}
+          {/* Facts line: year · genres · runtime/seasons · rating badge · 4K/HDR (only if playability provides them) · ★ X.Y */}
           <div className="td-facts" data-testid="td-facts">
             {year ? <span className="td-fact td-fact-mono">{year}</span> : null}
             {genres.length > 0 ? <span className="td-fact">{genres.join(", ")}</span> : null}
@@ -139,8 +139,8 @@ export default function TitleHero({
                 {playability.hdr || "HDR"}
               </span>
             ) : null}
-            {tmdbScore ? (
-              <span className="td-fact td-fact-score td-fact-mono">{tmdbScore}</span>
+            {score ? (
+              <span className="td-fact td-fact-score td-fact-mono">{score}</span>
             ) : null}
             {onSeasonLabel ? (
               <span className="td-fact td-fact-progress" data-testid="td-on-season">

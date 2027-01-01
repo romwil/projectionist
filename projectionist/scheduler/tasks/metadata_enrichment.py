@@ -68,7 +68,7 @@ async def run(
 
     batch_size = resolve_batch_size(db, TASK_NAME, DEFAULT_BATCH_SIZE)
     # Parked titles (retry backoff / exhausted) are skipped, so ``batch_size``
-    # bounds TMDB calls per run regardless of how big the gap is.
+    # bounds media server reads per run regardless of how big the gap is.
     from projectionist.telemetry.kinship_miss import prioritize_enrichment_rows
 
     def _prefer_metadata(database: Database, item_id: int):
@@ -177,10 +177,9 @@ def register(scheduler: IdleScheduler) -> None:
         enabled=True,
         off_loop=True,
         description=(
-            "Trickles through titles that have a TMDB id but still lack release/air "
+            "Reads titles again from your media server that still lack release/air "
             f"dates or plot text. Prefers titles owners hit with empty kinship shelves, "
-            f"then about {DEFAULT_BATCH_SIZE} backlog titles per run with paced TMDB "
-            "requests so free-tier limits stay safe (batch auto-tunes from measured history)."
+            f"then about {DEFAULT_BATCH_SIZE} backlog titles per run (batch auto-tunes from measured history)."
         ),
         items_per_cycle=DEFAULT_BATCH_SIZE,
         catchup_gap_seconds=CATCHUP_GAP_SECONDS,

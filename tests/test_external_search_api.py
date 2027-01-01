@@ -117,7 +117,7 @@ class ExternalSearchApiTests(unittest.TestCase):
             "onboarding_complete": True,
         }
         if tmdb:
-            payload["tmdb_api_key"] = "test-tmdb-key"
+            payload.update(tmdb_api_key="test-tmdb-key", tmdb_enabled=True)
         self._settings_path.write_text(json.dumps(payload), encoding="utf-8")
 
     def _login(self, plex_id: int, title: str) -> None:

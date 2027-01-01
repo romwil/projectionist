@@ -156,7 +156,7 @@ docker compose up -d --build
 
 Open **http://localhost:8788**.
 
-Environment variables in `.env` seed first-run settings (Plex, *arr, TMDB, LLM). See [CONFIGURATION.md](CONFIGURATION.md).
+Environment variables in `.env` seed first-run settings (Plex, *arr, LLM). See [CONFIGURATION.md](CONFIGURATION.md).
 
 ### Logs
 
@@ -362,7 +362,7 @@ docker start projectionist
 ## Resources
 
 - **LLM via Ollama** — allocate RAM on the host for your chosen model.
-- **Library sync** — CPU/network-bound during TMDB enrichment; runs as a background job.
+- **Library sync** — CPU/network-bound while titles are read; runs as a background job.
 - **Embeddings** — optional cloud embedding API; hash fallback works offline.
 
 ---

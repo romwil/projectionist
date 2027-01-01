@@ -20,7 +20,7 @@ Product principles, Brand v2 unified shell, playback and Live theater decisions,
 
 7. **Bring your own provider** — LLM and embeddings are configurable; Ollama on the homelab is first-class.
 
-8. **Homelab pragmatism** — Single container (non-root), SQLite, no mandatory cloud beyond TMDB and your chosen LLM.
+8. **Homelab pragmatism** — Single container (non-root), SQLite, no mandatory cloud beyond your chosen LLM.
 9. **Safe browse and repair** — Library exports apply the same member privacy schema as browse results; media problems become durable reports for owner review rather than member-triggered *arr mutations.
 
 ## Browse exports and media issue repair
@@ -482,8 +482,8 @@ Core tools include library search and facet query (`motif` / `theme` included), 
 
 | Tool | Scope | Purpose |
 |------|-------|---------|
-| **`research_title`** / **`research_person`** / **`research_company`** | Repository | Retrieve source-cited public facts from configured official APIs (TMDB details/credits/keywords/images, Wikipedia, optional OMDb/TVDB), persisting a snapshot. Honest source gaps — not arbitrary web browsing. |
-| **`compare_filmographies`** | Repository | Compare two people's TMDB filmographies by counts and shared credits only — never subjective "similarity." |
+| **`research_title`** / **`research_person`** / **`research_company`** | Repository | Retrieve source-cited public facts from configured official APIs (Wikidata, Wikipedia, optional OMDb/TVDB), persisting a snapshot. Honest source gaps — not arbitrary web browsing. |
+| **`compare_filmographies`** | Repository | Compare two people's filmographies by counts and shared credits only — never subjective "similarity." |
 | **`recall_repo_memory`** | Repository | Read the latest snapshot + freshness + saved insights + how often an entity has come up. Consult **before** declaring a gap. |
 | **`search_memory`** | Repository | Fuzzy "what do I already know about X"; returns matching entities with type/freshness to then `recall_repo_memory`. |
 | **`save_repo_insight`** | Repository | Persist a durable, cited insight (`{source, ref, note}`) against a known entity — shared library knowledge, not private user facts. |

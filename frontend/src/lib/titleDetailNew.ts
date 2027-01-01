@@ -299,10 +299,10 @@ export function formatFileSize(bytes: unknown): string {
   return `${Math.round(mb)} MB`;
 }
 
-export function formatTmdbScore(rating: unknown): string {
+export function formatScore(rating: unknown): string {
   const n = Number(rating);
   if (!Number.isFinite(n) || n <= 0) return "";
-  return `TMDB ${n.toFixed(1)}`;
+  return `★ ${n.toFixed(1)}`;
 }
 
 /** Split a curator reason sentence so the seed title renders in `--accent-ink`. */

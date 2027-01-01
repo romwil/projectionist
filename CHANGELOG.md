@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **Facts about your library come from your media server, Wikidata, Wikipedia and TVmaze.** TMDB's terms don't allow use with AI or keeping its data longer than six months, so the curator no longer uses it and nothing from it is stored. Your library is read again by itself after the update; a few thousand titles take about a day.
+- **TMDB is optional and off.** Turn it on in Admin → System → Connections to add pictures and search for titles you don't own. A saved key does nothing until then. Setup no longer asks for one.
+- **Older TMDB data can be deleted.** Admin → System → Health counts what earlier versions kept and says by when it has to go. Nothing is deleted until you confirm.
+- **Scores are shown with a star.** They come from your media server now.
+- **MCP tools no longer return picture addresses** for library titles.
+
+### Added
+
+- **The curator reads before it answers.** It can read encyclopedia pages about a film, a movement or a person, and the answer links each page it used.
+- **Your library knows more about each title:** composer, camera, original language, series and subjects.
+- **Episode pages** get their dates, stills, stories and guest stars from TVmaze, and say so.
+
 ### Fixed
 
 - **The curator reads the right Wikipedia page.** Pages were found by title alone, so a film named after an everyday word got the page about the word. They are now found by the film's IMDb or TMDB number through Wikidata, and a page found by name counts only if it is about a film or series of that year. Wrong pages already stored are cleared once and fetched again in the background, which can take a few days in a big library.

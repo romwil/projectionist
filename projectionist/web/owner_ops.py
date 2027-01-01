@@ -782,6 +782,19 @@ def build_owner_ops_overview(
         proxy=unrecognised_proxy(),
         preroll=_preroll_attention(settings),
     )
+    from projectionist.library import tmdb_cleanup
+
+    if tmdb_cleanup.needs_owner(db):
+        attention.append(
+            {
+                "id": "tmdb-data",
+                "kind": "library",
+                "severity": "medium",
+                "title": "Older TMDB data is waiting to be deleted",
+                "detail": "TMDB allows its data to be kept for six months. See what is left and agree to delete it.",
+                "to": "/admin/system/health#health-tmdb-data",
+            }
+        )
     try:
         from projectionist.youth.asks import pending_ask_count
 
@@ -866,6 +879,7 @@ _CAUSE_ORDER = (
     "backup",
     "tasks",
     "preroll",
+    "library",
     "setup",
     "monday",
 )

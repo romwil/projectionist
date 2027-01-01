@@ -472,7 +472,7 @@ test.describe("Title detail", () => {
     await expect(page.getByTestId("td-new-root")).toBeVisible();
     await expect(page.getByTestId("td-title")).toHaveText("Harbor Watch");
     await expect(page.getByTestId("td-facts")).toContainText("2022");
-    await expect(page.getByTestId("td-facts")).toContainText("TMDB 8.1");
+    await expect(page.getByTestId("td-facts")).toContainText("★ 8.1");
     await expect(page.getByTestId("td-badge-4k")).toHaveText("4K");
     await expect(page.getByTestId("td-badge-hdr")).toHaveText("HDR10");
 

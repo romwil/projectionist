@@ -696,7 +696,6 @@ def register_setup_routes(app):
         kids_section: Optional[str] = Field(default=None, max_length=200)
         selected_libraries: Optional[List[SetupLibrarySelectionPayload]] = None
         curator_name: Optional[str] = Field(default=None, max_length=120)
-        tmdb_api_key: Optional[str] = Field(default=None, max_length=512)
         invite_reviewed: Optional[bool] = None
 
     def _run_first_run_setup_update(
@@ -730,7 +729,6 @@ def register_setup_routes(app):
                 kids_section=payload.kids_section,
                 selected_libraries=selected,
                 curator_name=payload.curator_name,
-                tmdb_api_key=payload.tmdb_api_key,
                 invite_reviewed=payload.invite_reviewed,
             )
         except ValueError as err:

@@ -180,6 +180,7 @@ export const ADMIN_SETTING_HOMES: Record<string, AdminSettingHome> = {
   sonarr_root_folder: { kind: "page", area: "system", sub: "advanced" },
   radarr_quality_profile_id: { kind: "page", area: "library", sub: "requests" },
   sonarr_quality_profile_id: { kind: "page", area: "library", sub: "requests" },
+  tmdb_enabled: { kind: "page", area: "system", sub: "connections" },
   tmdb_api_key: { kind: "page", area: "system", sub: "connections" },
   tvdb_api_key: { kind: "page", area: "system", sub: "connections" },
   fanart_api_key: { kind: "page", area: "system", sub: "connections" },

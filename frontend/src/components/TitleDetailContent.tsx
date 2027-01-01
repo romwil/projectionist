@@ -370,7 +370,7 @@ export default function TitleDetailContent({
             </span>
             {detail.rating ? (
               <span className="title-chip title-chip-accent" data-testid="title-tmdb-rating-chip">
-                TMDB ★ {Number(detail.rating).toFixed(1)}
+                ★ {Number(detail.rating).toFixed(1)}
               </span>
             ) : null}
           </div>

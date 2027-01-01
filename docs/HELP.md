@@ -572,7 +572,7 @@ sqlite3 "file:${DB}?mode=rw" \
 
 **Name mappings are the human queue.** When Chat or Explore repeatedly sees an unrecognized genre or tag name, Projectionist queues it for your review without interrupting the request. Rows lead with the **human title** (never a bare library id). **Save mapping** teaches this installation the recognized name; **Reject** clears the suggestion without changing built-in definitions.
 
-A plot or title detail that is simply **not fetched yet** is not an exception — the scheduled tasks retrieve it in the background, paced (and retried with backoff) so big libraries do not flood TMDB, Wikipedia, or OMDb, and small ones fill in on the first pass. A title appears under **Couldn't fill in** only after lookup was tried, retried, and failed (for example nothing found upstream, or an unknown TMDB id); the row says why. **Try again now** looks once more; **Reject** clears it. **Requested details** are titles you or a member asked about that still could not be filled. Built-in definitions are never changed automatically.
+A plot or title detail that is simply **not fetched yet** is not an exception — the scheduled tasks retrieve it in the background, paced (and retried with backoff) so big libraries do not flood Wikipedia or OMDb, and small ones fill in on the first pass. A title appears under **Couldn't fill in** only after lookup was tried, retried, and failed (for example nothing found upstream, or an unknown TMDB id); the row says why. **Try again now** looks once more; **Reject** clears it. **Requested details** are titles you or a member asked about that still could not be filled. Built-in definitions are never changed automatically.
 
 Related titles lets owners mark a surprising match as **Not similar**; Activity shows that event as **Marked not similar**. This removes the saved similarity link so a future refresh can learn from the correction.
 
@@ -654,7 +654,11 @@ curl -s -X POST http://localhost:8788/api/admin/sonarr/missing/cancel
 
 ### Search beyond the collection — how acquisition works
 
-The member-facing **Search beyond your collection** action (see the member half above) is backed by an authenticated endpoint that queries TMDB, de-dupes the hits against your library and Radarr/Sonarr queue, and returns cards flagged with `in_library` / `in_radarr` / `in_sonarr` / `already_queued`. TMDB must be configured for it to work; when it isn't, the endpoint returns `503` and the UI hides the affordance behind a short note (no provider detail leaks to members).
+**TMDB is optional and off.** Facts about your titles come from your media server, then Wikidata, Wikipedia and TVmaze. TMDB's terms rule out use with AI and allow its data to be kept for six months, so the curator never sees it and nothing is stored from it. To use it for pictures and search of titles you don't own, turn it on in **Admin → System → Connections → TMDB**.
+
+**Older TMDB data.** Versions before this one kept plots, people and picture addresses from TMDB. After the update your library is read again by itself, which takes about a day for a few thousand titles; until a title is read, its old facts stay. **Admin → System → Health → Older TMDB data** counts what is left and says by when it has to go. Nothing is deleted until you press **Delete it** and confirm. Your files, watch history, ratings, lists and chats stay. One-line plots that a model wrote from TMDB's text are deleted too, and written again in the background if you have a language model, which uses its tokens. Backups made before the clean-up still hold the old data: let them age out, or delete them.
+
+The member-facing **Search beyond your collection** action (see the member half above) is backed by an authenticated endpoint that queries Wikidata (or TMDB when you turn it on), de-dupes the hits against your library and Radarr/Sonarr queue, and returns cards flagged with `in_library` / `in_radarr` / `in_sonarr` / `already_queued`. It needs no key.
 
 ```bash
 # Search beyond the library for a movie (owner host); shows dedupe flags
@@ -665,7 +669,7 @@ curl -s "http://localhost:8788/api/search/external?q=arrival&media_type=movie&li
 
 The add/request buttons on beyond results reuse the same **propose → confirm** acquisition flow as the rest of the app, so it's role-aware without new plumbing:
 
-- **Owners** propose `add_radarr` (by `tmdb_id`) or `add_sonarr` (by `tvdb_id`, which shows results carry via TMDB enrichment). Requires Radarr/Sonarr configured with a valid root folder.
+- **Owners** propose `add_radarr` (by `tmdb_id`) or `add_sonarr` (by `tvdb_id`, which series results carry). Requires Radarr/Sonarr configured with a valid root folder.
 - **Members** are refused `add_radarr` / `add_sonarr` (403, "Only the household owner can add titles…") at propose, at confirm, and in chat, unless you turned on **Without my confirm** for them in **Admin → People → Members** (`PATCH /api/users/{id}` with `{"autoconfirm_adds": true}`, owner-only, adult members only, off by default). With it on, their own click proposes and confirms in one step, and in chat the curator's `add_to_radarr` / `add_to_sonarr` adds right away with no confirm card. Every such add writes an `autoconfirm_add` row to the security log with the member, the service, and the title. It never records their chat or memory. `remove_from_arr`, collections, and the other owner tools stay owner-only. Youth accounts are refused the setting (409), and turning Youth mode on clears it; the Youth rating ceiling still applies.
 - **Members** propose `request_seerr`. **Admin → Library → Requests** sets whether adult requests go straight to Seerr or wait for you, a monthly limit per member (None, 5, 10, or 20, resetting on the 1st), and whether Youth requests always wait or may go through when the rating allows. Owners are never limited. Held requests show in Needs you with **Send to Seerr** and **Decline**. With `seerr.require_linked_user_for_requests` on, the member must have a linked Seerr account.
 - Signed-out callers get no write path at all; the API rejects acquisition just as it does elsewhere.
@@ -1025,7 +1029,7 @@ curl -s -b 'curatorx_session=YOUR_SESSION' -X DELETE \
 
 ### LLM vs free sources
 
-Chat needs an LLM (or Ollama). Library sync, TMDB enrichment, motifs from existing text, keyword→theme mapping, and neighbor materialization do **not** require inventing plot with GPT. Prefer free layers first — details in the [knowledge guide](CURATOR_KNOWLEDGE.md#what-requires-llm-vs-free-sources).
+Chat needs an LLM (or Ollama). Library sync, facts from Wikidata, motifs from existing text, keyword→theme mapping, and neighbor materialization do **not** require inventing plot with GPT. Prefer free layers first — details in the [knowledge guide](CURATOR_KNOWLEDGE.md#what-requires-llm-vs-free-sources).
 
 ### Long synopsis (Wikipedia by default)
 
@@ -1047,7 +1051,7 @@ Wikipedia is the default long-synopsis source because it's free, needs no API ke
 
 ### Researching a specific title
 
-When you ask for more plot, cast, crew, or context, the curator can use configured official media APIs rather than guessing from a thin local card: TMDB for details/credits/images, Wikipedia's MediaWiki API without a key, and optional OMDb or TVDB when the owner configures their keys. It reports which sources answered and what remains unavailable. This is media research — not general-purpose open-web browsing or HTML scraping.
+When you ask for more plot, cast, crew, or context, the curator can use configured official media APIs rather than guessing from a thin local card: Wikidata for facts and credits, Wikipedia for plots and background, TVmaze for series (none needs a key), and optional OMDb or TVDB when the owner configures their keys. It reports which sources answered and what remains unavailable. Answers that used Wikipedia link the page they came from. This is media research — not general-purpose open-web browsing or HTML scraping.
 
 Research it has done before is kept in a **persistent, source-cited knowledge store**. Before saying it has nothing, the curator checks what it already knows about a title, person, or company, and refreshes that knowledge when it's gone stale. It cites its sources in the reply.
 

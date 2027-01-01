@@ -35,7 +35,7 @@ class CuratorWithoutTmdbTests(unittest.TestCase):
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)
         self.db = Database(Path(self.dir.name) / "t.db")
-        self.settings = Settings(tmdb_api_key="a-saved-key")
+        self.settings = Settings(tmdb_api_key="a-saved-key", tmdb_enabled=True)
         self.tmdb_calls: list = []
         self.threads: set = set()
 

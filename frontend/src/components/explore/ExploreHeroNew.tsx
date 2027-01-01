@@ -564,7 +564,7 @@ export default function ExploreHeroNew({
         {facts ? (
           <p className="ex-hero-facts" data-testid="ex-hero-facts">
             {facts.split(" · ").map((part, idx) => {
-              const isMono = /^(\d{4}|TMDB\s|4K|HDR|TV-|PG|R\b|G\b|NC-17|NR\b|S\d+\s*E\d+)/i.test(
+              const isMono = /^(\d{4}|★\s|4K|HDR|TV-|PG|R\b|G\b|NC-17|NR\b|S\d+\s*E\d+)/i.test(
                 part.trim(),
               );
               return (

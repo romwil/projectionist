@@ -1573,6 +1573,22 @@ def _shelf(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
     )
 
 
+def _tmdb_leftovers(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """A library filled by an older version holds TMDB's data. Note the moment, so that the
+    clean-up knows what is old, and the plot lines a model wrote from it."""
+    del db
+    conn.execute("CREATE TABLE IF NOT EXISTS tmdb_loglines (item_id INTEGER PRIMARY KEY)")
+    if conn.execute("SELECT 1 FROM library_items LIMIT 1").fetchone() is None:
+        return
+    conn.execute(
+        "INSERT OR IGNORE INTO curator_system_config (config_key, config_value) VALUES ('tmdb_leftovers', ?)",
+        (json.dumps({"since": time.time()}),),
+    )
+    conn.execute(
+        "INSERT OR IGNORE INTO tmdb_loglines SELECT id FROM library_items WHERE COALESCE(llm_logline, '') != ''"
+    )
+
+
 def _build_migrations() -> List[Migration]:
     def wrap(method_name: str) -> MigrationFn:
         def _run(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
@@ -1693,6 +1709,7 @@ def _build_migrations() -> List[Migration]:
         (110, "clear_wrong_synopses", _clear_wrong_synopses),
         (111, "people_from_plex", _people_from_plex),
         (112, "shelf", _shelf),
+        (113, "tmdb_leftovers", _tmdb_leftovers),
     ]
 
 

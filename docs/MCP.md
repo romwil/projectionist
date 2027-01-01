@@ -40,9 +40,9 @@ pip install "projectionist[mcp]"
 - Privacy and full keys must **differ**. If they are equal or the full key is empty, full mode is refused.
 - If only one key is configured, that key’s mode applies.
 
-## Images (TMDB CDN)
+## Images
 
-Emitted `poster_url` / `backdrop_url` are allowlisted to `https://image.tmdb.org/t/p/{size}/…` only. Defaults are usually fine; power users can set sizes via `settings.json` or `PUT /api/settings` (not shown on Admin → Advanced):
+Library titles no longer carry a picture address here: pictures come from the media server, whose addresses are private. Any `poster_url` / `backdrop_url` still emitted is allowlisted to `https://image.tmdb.org/t/p/{size}/…` only. Defaults are usually fine; power users can set sizes via `settings.json` or `PUT /api/settings` (not shown on Admin → Advanced):
 
 - `mcp_tmdb_poster_size` (default `w500`; allow `w185` / `w342` / `w500` / `w780`)
 - `mcp_tmdb_backdrop_size` (default `w1280`; allow `w300` / `w780` / `w1280` / `original`)

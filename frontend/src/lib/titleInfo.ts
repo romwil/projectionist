@@ -7,7 +7,7 @@ import {
   extractCastMembers,
   extractDirectors,
   formatRuntimeMinutes,
-  formatTmdbScore,
+  formatScore,
   personInitials,
 } from "./titleDetailNew";
 
@@ -56,7 +56,7 @@ export function filmInfo(detail: Record<string, any>): TitleInfo {
       ["Genre", list(detail.genres)],
       ["Runs", formatRuntimeMinutes(detail.runtime_minutes)],
       ["Rated", text(detail.content_rating)],
-      ["Score", formatTmdbScore(detail.rating)],
+      ["Score", formatScore(detail.rating)],
       [
         "Language",
         language ? text(languageBrowseMeta(language)?.label) || language.toUpperCase() : "",

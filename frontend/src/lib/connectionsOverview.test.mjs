@@ -16,6 +16,7 @@ test("cards come in order and never show a key", () => {
       plex_url: "http://plex.example:32400",
       plex_token_set: true,
       tmdb_api_key_set: true,
+      tmdb_enabled: true,
       llm_provider: "openai",
       llm_model: "model-x",
       llm_api_key_set: true,
@@ -40,6 +41,7 @@ test("cards come in order and never show a key", () => {
   assert.equal(byId.plex.status, "Connected");
   assert.deepEqual(byId.plex.rows, [["Server", "plex.example:32400"]]);
   assert.deepEqual(byId.tmdb.rows[1], ["Key", "Saved"]);
+  assert.equal(byId.tmdb.status, "Connected");
   assert.equal(byId.opensubtitles.status, "Not set up");
   assert.deepEqual(byId.mail.rows, [["Sends with", "Resend · letters@example.test"]]);
   assert.equal(byId.llm.status, "Not tested");
@@ -52,4 +54,9 @@ test("cards come in order and never show a key", () => {
     );
   }
   assert.match(connectionsStatusLine(cards), /connected/);
+});
+
+test("a saved TMDB key does nothing until the owner turns it on", () => {
+  const cards = buildConnectionCards({ tmdb_api_key_set: true }, { tmdb: { certified: true } });
+  assert.equal(cards.find((card) => card.id === "tmdb").status, "Off");
 });

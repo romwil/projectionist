@@ -98,7 +98,7 @@ Projectionist exposes optional MCP over stdio and HTTP (`/mcp`). Trust is select
 
 | Mode | Credential | Schema | Tools |
 |------|------------|--------|-------|
-| **privacy** | `PROJECTIONIST_MCP_API_KEY` | Public content (titles/metadata; TMDB CDN images only) | Read-only library tools |
+| **privacy** | `PROJECTIONIST_MCP_API_KEY` | Public content (titles/metadata) | Read-only library tools |
 | **full** | `PROJECTIONIST_MCP_FULL_API_KEY` (must differ from privacy key) | Internal fields (`rating_key`, watch telemetry, *arr flags) **minus** live `X-Plex-Token` URLs | Read tools + confirm-gated `propose_*` / `confirm_pending_action` |
 
 Stdio: `PROJECTIONIST_MCP_MODE=privacy|full`; full requires a distinct `PROJECTIONIST_MCP_FULL_API_KEY` in the environment. Shared sanitizers in [`projectionist/privacy/`](../projectionist/privacy/) also redact `/api/library/*` browse JSON for non-owner members when multi-user is on.

@@ -151,6 +151,23 @@ export default function ConnectionsSection({
             </label>
           ))}
         </div>
+        {id === "tmdb" ? (
+          <>
+            <label className="olp-backup-ack">
+              <input
+                type="checkbox"
+                checked={Boolean(settings.tmdb_enabled)}
+                onChange={(event) => edit("tmdb_enabled", event.target.checked)}
+                data-testid="tmdb-enabled"
+              />
+              <span>Use TMDB for titles you don’t own</span>
+            </label>
+            <p className="wizard-note" data-testid="tmdb-notice">
+              Only for pictures and search on pages. The curator never sees it, because TMDB’s terms rule out use with
+              AI. This product uses the TMDB API but is not endorsed or certified by TMDB.
+            </p>
+          </>
+        ) : null}
         {(() => {
           const alert = connectionStatusAlert(
             actionAlert,
@@ -295,8 +312,7 @@ export default function ConnectionsSection({
   const researchForm = (
     <section className="config-section" id="connections-research">
       <p className="wizard-note" data-testid="research-source-readiness">
-        Chat research sources: TMDB {settings.tmdb_api_key_set ? "configured" : "needs an API key"} · Wikipedia available
-        without a key · OMDb {settings.omdb_api_key_set ? "configured" : "optional (API key)"} · TVDB{" "}
+        The curator reads Wikidata, Wikipedia and TVmaze, which need no key · OMDb {settings.omdb_api_key_set ? "configured" : "optional (API key)"} · TVDB{" "}
         {settings.tvdb_api_key_set ? "configured" : "optional (v4 API key/subscription)"}.
       </p>
       <div className="service-fields">

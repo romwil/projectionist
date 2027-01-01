@@ -259,10 +259,6 @@ export async function testPlex(settings: JsonObject = {}) {
   return testService("plex", settings);
 }
 
-export async function testTmdb(settings: JsonObject = {}) {
-  return testService("tmdb", settings);
-}
-
 export async function getPlexMachineId() {
   const payload = await api("/plex/machine-id");
   return String(payload?.machine_id || "").trim();
@@ -3620,6 +3616,24 @@ export async function listScheduledTasks() {
 /** Owner: Admin → Health stat cards and Recent problems. */
 export async function getAdminHealthSummary() {
   return api("/admin/health/summary");
+}
+
+export type TmdbData = {
+  needs_owner: boolean;
+  since: number | null;
+  oldest: number | null;
+  kinds: { id: string; label: string; count: number }[];
+};
+
+export async function getTmdbData() {
+  return api<TmdbData>("/admin/tmdb-data");
+}
+
+export async function deleteTmdbData() {
+  return api<{ needs_owner: boolean; started: boolean }>("/admin/tmdb-data/delete", {
+    method: "POST",
+    body: JSON.stringify({ confirm: true }),
+  });
 }
 
 export type OffsiteBackup = {
