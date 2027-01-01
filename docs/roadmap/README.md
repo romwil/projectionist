@@ -133,7 +133,7 @@ Checked against the code on `main` at 1.59.0. Statuses below name the release th
 | SEC-038 | A generated authorization matrix for every route and role | shipped (1.46.4) | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-039 | Checklist cases for metadata, tokens, proxy trust, and SSRF. A DNS answer that changes at connect time is still an open limit | shipped (1.46.4) | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-040 | Attacker-box skeleton and rules of engagement. It does not run yet | shipped (1.46.4) | [SECURITY](../SECURITY.md#roadmap-items) |
-| SEC-041 | App-door cases, once that door exists | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
+| SEC-041 | App-door cases, once that door exists | done | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-042 | Passkey ceremony tests, after built-in passkeys have merged | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
 | PRD-026 | First-run setup and the install paths. The wizard screens shipped in 1.49.0. The install guide, path map, and remote-access choice are ahead | in progress | [PRODUCT](../PRODUCT.md#community-launch) |
 | PRD-027 | Doctor, the owner console, and a member diagnostic report | accepted | [PRODUCT](../PRODUCT.md#community-launch) |
