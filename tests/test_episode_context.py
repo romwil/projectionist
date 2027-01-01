@@ -1,4 +1,4 @@
-"""Episode page (new look): per-member progress, season strip, TMDB credits."""
+"""Episode page (new look): per-member progress, season strip, credits."""
 
 from __future__ import annotations
 
@@ -9,35 +9,19 @@ from unittest.mock import MagicMock, patch
 
 from projectionist.library import member_progress
 from projectionist.library.db import Database
-from projectionist.library.episode_context import attach_episode_context, tmdb_season_extras
+from projectionist.library.episode_context import attach_episode_context
 from projectionist.library.episodes import get_episode_detail
 
 
-class _Client:
-    def backdrop_url(self, path, size="w1280"):
-        return f"https://img.example/{size}{path}" if path else ""
-
-    def profile_url(self, path, size="w185"):
-        return f"https://img.example/{size}{path}" if path else ""
+def _episode(number: int, **facts):
+    return {"url": f"https://www.tvmaze.com/episodes/{90 + number}", "id": 90 + number, "season": 2, "episode": number, "title": "", "overview": "", "air_date": "",
+            "runtime_minutes": None, "still_url": f"https://img.example/s{number}.jpg", **facts}
 
 
-SEASON_2 = {
-    "episodes": [
-        {"episode_number": 1, "still_path": "/s1.jpg", "overview": "One."},
-        {
-            "episode_number": 2,
-            "still_path": "/s2.jpg",
-            "overview": "Two from TMDB.",
-            "guest_stars": [
-                {"id": 11, "name": "Guest Person", "character": "Visitor", "profile_path": "/g.jpg"}
-            ],
-            "crew": [
-                {"id": 21, "name": "Writer Person", "job": "Writer"},
-                {"id": 22, "name": "Director Person", "job": "Director"},
-                {"id": 21, "name": "Writer Person", "job": "Story"},
-            ],
-        },
-    ]
+PEOPLE = {
+    "guest_stars": [{"name": "Guest Person", "character": "Visitor", "profile_url": ""}],
+    "writers": [{"name": "Writer Person", "character": "", "profile_url": ""}],
+    "directors": [],
 }
 
 
@@ -82,7 +66,7 @@ class EpisodeContextTests(unittest.TestCase):
         payload = get_episode_detail(self.db, key)
         return attach_episode_context(
             self.db,
-            settings or MagicMock(tmdb_api_key="", plex_url="", plex_token=""),
+            settings or MagicMock(plex_url="", plex_token=""),
             user_id,
             payload,
         )
@@ -116,37 +100,32 @@ class EpisodeContextTests(unittest.TestCase):
         self.assertEqual(last["next_episode"]["rating_key"], "e-301")
         self.assertIsNone(self._detail("e-301", "member-a")["next_episode"])
 
-    def test_tmdb_extras(self) -> None:
-        extras = tmdb_season_extras(SEASON_2, 2, _Client())
-        self.assertEqual(extras["stills"][1], "https://img.example/w780/s1.jpg")
-        self.assertEqual(extras["guest_stars"][0]["character"], "Visitor")
-        self.assertEqual([w["name"] for w in extras["writers"]], ["Writer Person"])
-        self.assertEqual([d["tmdb_person_id"] for d in extras["directors"]], [22])
-
-    @patch("projectionist.connectors.tmdb.TMDBClient")
-    def test_attach_uses_one_tmdb_season_call(self, mock_cls) -> None:
-        client = mock_cls.return_value
-        client.tv_season_details.return_value = SEASON_2
-        client.backdrop_url.side_effect = _Client().backdrop_url
-        client.profile_url.side_effect = _Client().profile_url
-        payload = self._detail(
-            "e-202", "member-a", MagicMock(tmdb_api_key="k", plex_url="", plex_token="")
-        )
-        client.tv_season_details.assert_called_once_with(500, 2)
-        self.assertEqual(payload["still_url"], "https://img.example/w780/s2.jpg")
-        self.assertEqual(payload["prev_episode"]["still_url"], "https://img.example/w780/s1.jpg")
+    @patch("projectionist.library.episode_facts.people", return_value=PEOPLE)
+    @patch("projectionist.library.episode_facts.episodes")
+    def test_stills_story_and_guests_come_from_tvmaze(self, episodes, people) -> None:
+        with self.db.connect() as conn:
+            guest = conn.execute(
+                "INSERT INTO people (name, created_at) VALUES ('Guest Person', 0)"
+            ).lastrowid
+        episodes.return_value = [_episode(1), _episode(2, overview="Two, told.")]
+        payload = self._detail("e-202", "member-a")
+        self.assertEqual(episodes.call_args.kwargs["season"], 2)
+        people.assert_called_once_with(92)
+        self.assertEqual(payload["guest_stars"][0]["person_id"], guest)
+        self.assertEqual(payload["still_url"], "/api/library/art/episode/e-202?id_type=rating_key&kind=thumb")
+        self.assertEqual(payload["prev_episode"]["still_url"], "/api/library/art/episode/e-201?id_type=rating_key&kind=thumb")
         self.assertEqual(payload["next_episode"]["still_url"], None)
-        self.assertEqual(payload["episode"]["summary"], "Two from TMDB.")
+        self.assertEqual(payload["episode"]["summary"], "Two, told.")
         self.assertEqual(payload["guest_stars"][0]["name"], "Guest Person")
+        self.assertEqual(payload["writers"][0]["name"], "Writer Person")
+        self.assertEqual(payload["facts_from"], "https://www.tvmaze.com/episodes/92")
 
-    @patch("projectionist.connectors.tmdb.TMDBClient")
-    def test_tmdb_failure_leaves_page_usable(self, mock_cls) -> None:
-        mock_cls.return_value.tv_season_details.side_effect = RuntimeError("down")
-        payload = self._detail(
-            "e-202", "member-a", MagicMock(tmdb_api_key="k", plex_url="", plex_token="")
-        )
+    @patch("projectionist.library.episode_facts.episodes", return_value=[])
+    def test_tvmaze_away_leaves_the_page_usable(self, _episodes) -> None:
+        payload = self._detail("e-202", "member-a")
         self.assertIsNone(payload["still_url"])
         self.assertEqual(payload["guest_stars"], [])
+        self.assertEqual(payload["facts_from"], "")
         self.assertEqual(len(payload["season_episodes"]), 2)
 
 

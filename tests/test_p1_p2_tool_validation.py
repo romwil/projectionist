@@ -661,222 +661,52 @@ class TestCritiqueWatchlistValues(unittest.IsolatedAsyncioTestCase):
 
 
 class TestUpcomingPremieresValues(unittest.IsolatedAsyncioTestCase):
-    """Verify date range boundaries for upcoming premieres."""
+    """What airs next comes from TVmaze's whole schedule: one call, naming no title we own."""
 
-    @patch("projectionist.agent.tools.TMDBClient")
-    async def test_premiere_within_window_included(self, mock_tmdb_cls):
-        """Shows with next episode within days_ahead window should be returned."""
-        mock_tmdb = mock_tmdb_cls.return_value
+    async def _premieres(self, shows, airing, days_ahead=14):
         today = datetime.now(timezone.utc).date()
-        air_date = today + timedelta(days=5)
-
-        mock_tmdb.tv_details.return_value = {
-            "next_episode_to_air": {
-                "air_date": air_date.isoformat(),
-                "name": "New Episode",
-                "season_number": 2,
-                "episode_number": 3,
+        schedule = [
+            {
+                "airdate": (today + timedelta(days=days)).isoformat(), "name": f"Episode of {tvdb}",
+                "season": 2, "number": 3, "_embedded": {"show": {"externals": {"thetvdb": tvdb, "imdb": None}}},
             }
-        }
-
-        with tempfile.TemporaryDirectory() as tmp:
+            for tvdb, days in airing
+        ]
+        with tempfile.TemporaryDirectory() as tmp, patch(
+            "projectionist.connectors.tvmaze.request_json", return_value=schedule
+        ) as asked:
             db = Database(Path(tmp) / "test.db")
-            _seed_library(db, [
-                {"rating_key": "s1", "media_type": "show", "title": "Upcoming Show",
-                 "year": 2023, "genres": ["Drama"], "tmdb_id": 1001},
-            ])
-            registry = _make_registry(db, tmdb_api_key="test-key")
-            result = json.loads(await registry.execute("upcoming_premieres", {"days_ahead": 14}))
+            _seed_library(db, shows)
+            args = {"days_ahead": days_ahead}
+            result = json.loads(await _make_registry(db).execute("upcoming_premieres", args))
+            self.assertLessEqual(asked.call_count, 1)
+            return result
 
-            self.assertEqual(result["count"], 1)
-            self.assertEqual(result["items"][0]["title"], "Upcoming Show")
-            self.assertEqual(result["items"][0]["air_date"], air_date.isoformat())
-            self.assertEqual(result["items"][0]["episode_name"], "New Episode")
-            self.assertEqual(result["items"][0]["season_number"], 2)
-            self.assertEqual(result["items"][0]["episode_number"], 3)
+    @staticmethod
+    def _show(tvdb, **extra):
+        return {"rating_key": f"s{tvdb}", "media_type": "show", "title": f"Show {tvdb}", "year": 2023,
+                "genres": ["Drama"], "tvdb_id": tvdb, **extra}
 
-    @patch("projectionist.agent.tools.TMDBClient")
-    async def test_premiere_outside_window_excluded(self, mock_tmdb_cls):
-        """Shows with next episode beyond days_ahead should be excluded."""
-        mock_tmdb = mock_tmdb_cls.return_value
-        today = datetime.now(timezone.utc).date()
-        far_future = today + timedelta(days=30)
+    async def test_only_our_shows_inside_the_window_soonest_first(self):
+        shows = [self._show(n) for n in (1, 2, 3, 4, 5)]
+        result = await self._premieres(shows, [(1, 14), (2, 0), (3, 15), (4, -1), (99, 3)])
+        self.assertEqual([item["title"] for item in result["items"]], ["Show 2", "Show 1"])
+        first = result["items"][0]
+        self.assertEqual((first["episode_name"], first["season_number"], first["episode_number"]), ("Episode of 2", 2, 3))
 
-        mock_tmdb.tv_details.return_value = {
-            "next_episode_to_air": {
-                "air_date": far_future.isoformat(),
-                "name": "Future Episode",
-                "season_number": 1,
-                "episode_number": 1,
-            }
-        }
+    async def test_a_show_is_listed_once_with_its_next_episode(self):
+        result = await self._premieres([self._show(1)], [(1, 9), (1, 2)])
+        self.assertEqual(result["count"], 1)
+        self.assertEqual(result["items"][0]["air_date"], (datetime.now(timezone.utc).date() + timedelta(days=2)).isoformat())
 
+    async def test_a_film_with_the_same_number_is_not_a_show(self):
+        film = {"rating_key": "m1", "media_type": "movie", "title": "A Film", "year": 2023, "tvdb_id": 1}
+        self.assertEqual((await self._premieres([film], [(1, 2)]))["count"], 0)
+
+    async def test_says_so_when_the_schedule_cannot_be_read(self):
         with tempfile.TemporaryDirectory() as tmp:
-            db = Database(Path(tmp) / "test.db")
-            _seed_library(db, [
-                {"rating_key": "s1", "media_type": "show", "title": "Far Show",
-                 "year": 2023, "genres": ["Drama"], "tmdb_id": 1002},
-            ])
-            registry = _make_registry(db, tmdb_api_key="test-key")
-            result = json.loads(await registry.execute("upcoming_premieres", {"days_ahead": 14}))
-
-            self.assertEqual(result["count"], 0)
-
-    @patch("projectionist.agent.tools.TMDBClient")
-    async def test_premiere_exactly_at_cutoff_included(self, mock_tmdb_cls):
-        """Premiere exactly at cutoff day should be included (<=)."""
-        mock_tmdb = mock_tmdb_cls.return_value
-        today = datetime.now(timezone.utc).date()
-        cutoff = today + timedelta(days=7)
-
-        mock_tmdb.tv_details.return_value = {
-            "next_episode_to_air": {
-                "air_date": cutoff.isoformat(),
-                "name": "Cutoff Episode",
-                "season_number": 1,
-                "episode_number": 1,
-            }
-        }
-
-        with tempfile.TemporaryDirectory() as tmp:
-            db = Database(Path(tmp) / "test.db")
-            _seed_library(db, [
-                {"rating_key": "s1", "media_type": "show", "title": "Cutoff Show",
-                 "year": 2023, "genres": ["Drama"], "tmdb_id": 1003},
-            ])
-            registry = _make_registry(db, tmdb_api_key="test-key")
-            result = json.loads(await registry.execute("upcoming_premieres", {"days_ahead": 7}))
-
-            self.assertEqual(result["count"], 1)
-
-    @patch("projectionist.agent.tools.TMDBClient")
-    async def test_past_premiere_excluded(self, mock_tmdb_cls):
-        """Episodes that aired yesterday should be excluded."""
-        mock_tmdb = mock_tmdb_cls.return_value
-        today = datetime.now(timezone.utc).date()
-        yesterday = today - timedelta(days=1)
-
-        mock_tmdb.tv_details.return_value = {
-            "next_episode_to_air": {
-                "air_date": yesterday.isoformat(),
-                "name": "Yesterday Episode",
-                "season_number": 1,
-                "episode_number": 1,
-            }
-        }
-
-        with tempfile.TemporaryDirectory() as tmp:
-            db = Database(Path(tmp) / "test.db")
-            _seed_library(db, [
-                {"rating_key": "s1", "media_type": "show", "title": "Past Show",
-                 "year": 2023, "genres": ["Drama"], "tmdb_id": 1004},
-            ])
-            registry = _make_registry(db, tmdb_api_key="test-key")
-            result = json.loads(await registry.execute("upcoming_premieres", {"days_ahead": 14}))
-
-            self.assertEqual(result["count"], 0)
-
-    @patch("projectionist.agent.tools.TMDBClient")
-    async def test_today_premiere_included(self, mock_tmdb_cls):
-        """Episodes airing today should be included (>= today)."""
-        mock_tmdb = mock_tmdb_cls.return_value
-        today = datetime.now(timezone.utc).date()
-
-        mock_tmdb.tv_details.return_value = {
-            "next_episode_to_air": {
-                "air_date": today.isoformat(),
-                "name": "Today Episode",
-                "season_number": 3,
-                "episode_number": 5,
-            }
-        }
-
-        with tempfile.TemporaryDirectory() as tmp:
-            db = Database(Path(tmp) / "test.db")
-            _seed_library(db, [
-                {"rating_key": "s1", "media_type": "show", "title": "Today Show",
-                 "year": 2023, "genres": ["Drama"], "tmdb_id": 1005},
-            ])
-            registry = _make_registry(db, tmdb_api_key="test-key")
-            result = json.loads(await registry.execute("upcoming_premieres", {"days_ahead": 14}))
-
-            self.assertEqual(result["count"], 1)
-            self.assertEqual(result["items"][0]["tmdb_id"], 1005)
-
-    @patch("projectionist.agent.tools.TMDBClient")
-    async def test_movies_excluded(self, mock_tmdb_cls):
-        """Only shows (not movies) should be checked for premieres."""
-        mock_tmdb = mock_tmdb_cls.return_value
-        mock_tmdb.tv_details.side_effect = RuntimeError("not a show")
-
-        with tempfile.TemporaryDirectory() as tmp:
-            db = Database(Path(tmp) / "test.db")
-            _seed_library(db, [
-                {"rating_key": "m1", "media_type": "movie", "title": "A Movie",
-                 "year": 2023, "genres": ["Action"], "tmdb_id": 2000},
-            ])
-            registry = _make_registry(db, tmdb_api_key="test-key")
-            result = json.loads(await registry.execute("upcoming_premieres", {"days_ahead": 14}))
-
-            self.assertEqual(result["count"], 0)
-            mock_tmdb.tv_details.assert_not_called()
-
-    @patch("projectionist.agent.tools.TMDBClient")
-    async def test_no_tmdb_key_returns_error(self, mock_tmdb_cls):
-        """Missing TMDB key -> error."""
-        with tempfile.TemporaryDirectory() as tmp:
-            db = Database(Path(tmp) / "test.db")
-            registry = _make_registry(db, tmdb_api_key="")
-            result = json.loads(await registry.execute("upcoming_premieres", {}))
-
-            self.assertIn("error", result)
-
-    @patch("projectionist.agent.tools.TMDBClient")
-    async def test_sorted_by_air_date(self, mock_tmdb_cls):
-        """Multiple premieres should be sorted by air_date ascending."""
-        mock_tmdb = mock_tmdb_cls.return_value
-        today = datetime.now(timezone.utc).date()
-        date_a = today + timedelta(days=10)
-        date_b = today + timedelta(days=3)
-
-        def details_side_effect(tmdb_id):
-            if tmdb_id == 3001:
-                return {"next_episode_to_air": {"air_date": date_a.isoformat(), "name": "Later", "season_number": 1, "episode_number": 1}}
-            return {"next_episode_to_air": {"air_date": date_b.isoformat(), "name": "Sooner", "season_number": 1, "episode_number": 1}}
-
-        mock_tmdb.tv_details.side_effect = details_side_effect
-
-        with tempfile.TemporaryDirectory() as tmp:
-            db = Database(Path(tmp) / "test.db")
-            _seed_library(db, [
-                {"rating_key": "s1", "media_type": "show", "title": "Later Show",
-                 "year": 2023, "genres": ["Drama"], "tmdb_id": 3001},
-                {"rating_key": "s2", "media_type": "show", "title": "Sooner Show",
-                 "year": 2023, "genres": ["Comedy"], "tmdb_id": 3002},
-            ])
-            registry = _make_registry(db, tmdb_api_key="test-key")
-            result = json.loads(await registry.execute("upcoming_premieres", {"days_ahead": 14}))
-
-            self.assertEqual(result["count"], 2)
-            self.assertEqual(result["items"][0]["title"], "Sooner Show")
-            self.assertEqual(result["items"][1]["title"], "Later Show")
-
-    @patch("projectionist.agent.tools.TMDBClient")
-    async def test_show_without_tmdb_id_skipped(self, mock_tmdb_cls):
-        """Shows without tmdb_id should be silently skipped."""
-        mock_tmdb = mock_tmdb_cls.return_value
-
-        with tempfile.TemporaryDirectory() as tmp:
-            db = Database(Path(tmp) / "test.db")
-            _seed_library(db, [
-                {"rating_key": "s1", "media_type": "show", "title": "No TMDB",
-                 "year": 2023, "genres": ["Drama"]},
-            ])
-            registry = _make_registry(db, tmdb_api_key="test-key")
-            result = json.loads(await registry.execute("upcoming_premieres", {"days_ahead": 14}))
-
-            self.assertEqual(result["count"], 0)
-            mock_tmdb.tv_details.assert_not_called()
+            registry = _make_registry(Database(Path(tmp) / "test.db"))
+            self.assertIn("error", json.loads(await registry.execute("upcoming_premieres", {})))
 
 
 # ===================================================================
@@ -1370,11 +1200,11 @@ class TestAnniversariesExpandedValues(unittest.IsolatedAsyncioTestCase):
 class TestRecommendHiddenGemsValues(unittest.IsolatedAsyncioTestCase):
     """Verify hidden gems excludes owned items and low-rated TMDB results."""
 
-    @patch("projectionist.agent.tools.TMDBClient")
+    @patch("projectionist.agent.tools.FilmReference")
     async def test_excludes_owned_titles(self, mock_tmdb_cls):
         """TMDB results already in library should be filtered out."""
         mock_tmdb = mock_tmdb_cls.return_value
-        mock_tmdb.discover_movies.return_value = [
+        mock_tmdb.acclaimed.return_value = [
             {"id": 100, "title": "Owned Film", "vote_average": 8.5, "release_date": "2020-01-01"},
             {"id": 200, "title": "Not Owned Film", "vote_average": 9.0, "release_date": "2019-01-01"},
         ]
@@ -1393,36 +1223,6 @@ class TestRecommendHiddenGemsValues(unittest.IsolatedAsyncioTestCase):
             titles = [item["title"] for item in result.get("items", [])]
             self.assertNotIn("Owned Film", titles)
             self.assertIn("Not Owned Film", titles)
-
-    @patch("projectionist.agent.tools.TMDBClient")
-    async def test_excludes_low_rated(self, mock_tmdb_cls):
-        """TMDB results with vote_average < 7.0 should be filtered out."""
-        mock_tmdb = mock_tmdb_cls.return_value
-        mock_tmdb.discover_movies.return_value = [
-            {"id": 300, "title": "High Rated", "vote_average": 8.0, "release_date": "2020-01-01"},
-            {"id": 301, "title": "Low Rated", "vote_average": 5.0, "release_date": "2020-01-01"},
-        ]
-        mock_tmdb.poster_url.return_value = ""
-        mock_tmdb.backdrop_url.return_value = ""
-
-        with tempfile.TemporaryDirectory() as tmp:
-            db = Database(Path(tmp) / "test.db")
-            registry = _make_registry(db, tmdb_api_key="test-key")
-            result = json.loads(await registry.execute("recommend_hidden_gems", {}))
-
-            titles = [item["title"] for item in result.get("items", [])]
-            self.assertIn("High Rated", titles)
-            self.assertNotIn("Low Rated", titles)
-
-    async def test_no_tmdb_key_returns_error(self):
-        """Missing TMDB key -> error."""
-        with tempfile.TemporaryDirectory() as tmp:
-            db = Database(Path(tmp) / "test.db")
-            registry = _make_registry(db, tmdb_api_key="")
-            result = json.loads(await registry.execute("recommend_hidden_gems", {}))
-
-            self.assertIn("error", result)
-
 
 class TestSuggestPurgeCandidatesValues(unittest.IsolatedAsyncioTestCase):
     """Verify purge candidates returns low-rated watched items."""

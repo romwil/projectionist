@@ -41,7 +41,7 @@ export const CURATOR_CAPABILITIES = [
   {
     id: "acquire",
     label: "Find titles outside your library and walk acquisition paths",
-    detail: "Discover via TMDB, then propose Seerr requests or Radarr/Sonarr adds — nothing ships until you confirm.",
+    detail: "Look beyond the library, then propose Seerr requests or Radarr/Sonarr adds — nothing ships until you confirm.",
   },
   {
     id: "bad-media",

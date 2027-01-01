@@ -53,6 +53,10 @@ class OwnerAlertsPayload(BaseModel):
     recovery: Optional[bool] = None
 
 
+class TmdbDeletePayload(BaseModel):
+    confirm: bool = False
+
+
 class ScheduledTaskUpdatePayload(BaseModel):
     enabled: Optional[bool] = None
     run_interval_seconds: Optional[int] = Field(default=None, ge=60, le=2_592_000)
@@ -585,6 +589,28 @@ def register_owner_ops_routes(app) -> None:
         from projectionist.agent.providers.catalog import fetch_provider_model_catalog
 
         return await fetch_provider_model_catalog(app_mod._settings())
+
+    @router.get("/api/admin/tmdb-data")
+    def get_tmdb_data(user=Depends(require_role("owner"))) -> Dict[str, Any]:
+        """Admin → System → Health: what older versions kept from TMDB, by kind."""
+        del user
+        from projectionist.library import tmdb_cleanup
+
+        return tmdb_cleanup.holdings(_db(), app_mod.DATA_DIR)
+
+    @router.post("/api/admin/tmdb-data/delete")
+    async def delete_tmdb_data(payload: TmdbDeletePayload, user=Depends(require_role("owner"))) -> Dict[str, Any]:
+        """The owner agrees, once. The clean-up starts now, or on its next daily run when a task is busy."""
+        from projectionist import security_audit as sa
+        from projectionist.library import tmdb_cleanup
+
+        if not payload.confirm:
+            raise HTTPException(status_code=400, detail="Confirm that this data may be deleted.")
+        db, scheduler = _db(), _scheduler()
+        await asyncio.to_thread(tmdb_cleanup.approve, db)
+        sa.audit(db, "tmdb_data.delete_approved", actor_id=str(user.id))
+        started = scheduler.trigger_task_background("tmdb_cleanup") if scheduler is not None else {"error": "off"}
+        return {"needs_owner": tmdb_cleanup.needs_owner(db), "started": not started.get("error")}
 
     def _offsite_view() -> Dict[str, Any]:
         from projectionist.backups import read_offsite_state

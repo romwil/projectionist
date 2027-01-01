@@ -240,8 +240,8 @@ def _enrich_entity(settings: Settings, db: Database, entity: Dict[str, Any]) -> 
     if entity_type == "person":
         research_person(settings, name=name, tmdb_id=tmdb_id, db=db)
         return True
-    if entity_type == "company" and tmdb_id:
-        research_company(settings, name=name, tmdb_id=tmdb_id, db=db)
+    if entity_type == "company":
+        research_company(settings, name=name, db=db)
         return True
     if entity_type == "title":
         research_title(settings, title=name, tmdb_id=tmdb_id, db=db)
@@ -261,15 +261,6 @@ async def run(
     if should_stop():
         return {
             "status": "interrupted",
-            "enriched": 0,
-            "staged": stage_stats.get("staged", 0),
-            **{f"stage_{k}": v for k, v in stage_stats.items()},
-        }
-
-    if not (settings.tmdb_api_key or "").strip():
-        return {
-            "status": "skipped",
-            "reason": "no_tmdb_api_key",
             "enriched": 0,
             "staged": stage_stats.get("staged", 0),
             **{f"stage_{k}": v for k, v in stage_stats.items()},

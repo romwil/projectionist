@@ -92,6 +92,7 @@ async function setupChatFullEnv(
             type: "text",
             content: "Here are two sharp options already sitting in your library.",
           },
+          { type: "sources", items: [{ title: "Example Film", url: "https://en.wikipedia.org/wiki/Example_Film", license: "CC BY-SA 4.0" }] },
           {
             type: "title_cards",
             items: [
@@ -476,6 +477,7 @@ test.describe("Ask the curator, full page (chat-full)", () => {
     const picks = page.getByTestId("chat-inline-pick");
     await expect(picks).toHaveCount(2);
     await expect(picks.first()).toContainText("Lantern Harbor");
+    await expect(page.getByTestId("answer-sources")).toContainText("Example Film");
     await expect(picks.first()).toContainText("Tight two-hander");
 
     const actionChip = page.getByTestId("chat-action-chip").first();

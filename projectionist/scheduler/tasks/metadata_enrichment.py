@@ -1,14 +1,8 @@
-"""Idle trickle: backfill missing TMDB release/air dates and credits.
+"""Idle trickle: read titles again from the media server.
 
-Library sync already enriches new/rescanned titles.  This task catches older
-rows that have a ``tmdb_id`` but empty ``release_date`` / ``first_air_date``
-(added before Wave 1 metadata enrichment).
-
-Design constraints (homelab-friendly):
-- Small batches per run (default 25) so we never hammer TMDB.
-- Short sleep between requests to stay under free-tier rate limits.
-- Respects ``should_stop`` for clean idle-scheduler interruption.
-- Never invents dates from ``year`` — only writes what TMDB returns.
+Library sync already reads new and changed titles. This job catches rows it has
+not read yet, and rows with no release or first air date. Small batches, a short
+pause between them, and dates are never made up from the year.
 
 Default interval: 6 hours.
 """
@@ -16,15 +10,14 @@ Default interval: 6 hours.
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 from typing import Any, Callable, Dict
 
 from projectionist.config_store import Settings
-from projectionist.connectors.tmdb import TMDBClient
 from projectionist.library.db import Database
 from projectionist.library.knowledge_fetch import KIND_METADATA, FetchRunTracker
-from projectionist.library.sync import apply_tmdb_details_to_library_row
+from projectionist.library.sync import refresh_title
+from projectionist.media_server import media_server
 from projectionist.scheduler.autotune import resolve_batch_size
 from projectionist.scheduler.engine import IdleScheduler
 from projectionist.scheduler.run_log import emit_task_event
@@ -42,8 +35,8 @@ INTERVAL_SECONDS = 21600  # 6 hours
 # Paced follow-up while a backlog is draining (see scheduler/cadence.py).
 CATCHUP_GAP_SECONDS = 300
 DEFAULT_BATCH_SIZE = 25
-# Pause between TMDB detail calls (~40 req/min with headroom for other traffic).
-REQUEST_PAUSE_SECONDS = 1.5
+# Pause between reads, so the media server stays quick for viewers.
+REQUEST_PAUSE_SECONDS = 0.5
 TASK_NAME = "metadata_enrichment"
 
 
@@ -65,9 +58,8 @@ async def run(
     if should_stop():
         return {"status": "interrupted", "enriched": 0}
 
-    api_key = (settings.tmdb_api_key or "").strip()
-    if not api_key:
-        return {"status": "skipped", "reason": "no_tmdb_api_key", "enriched": 0}
+    if media_server(settings) is None:
+        return {"status": "skipped", "reason": "no_media_server", "enriched": 0}
 
     augmenter = MetadataEnrichmentAugmentation(db)
     stage_stats, interrupted = await stage_kinship_demand(augmenter, should_stop)
@@ -76,7 +68,7 @@ async def run(
 
     batch_size = resolve_batch_size(db, TASK_NAME, DEFAULT_BATCH_SIZE)
     # Parked titles (retry backoff / exhausted) are skipped, so ``batch_size``
-    # bounds TMDB calls per run regardless of how big the gap is.
+    # bounds media server reads per run regardless of how big the gap is.
     from projectionist.telemetry.kinship_miss import prioritize_enrichment_rows
 
     def _prefer_metadata(database: Database, item_id: int):
@@ -102,7 +94,6 @@ async def run(
             stage_stats,
         )
 
-    tmdb = TMDBClient(api_key)
     tracker = FetchRunTracker(db, KIND_METADATA)
     enriched = 0
     emit_task_event(f"Enriching metadata for {len(backlog)} titles", batch_size=len(backlog))
@@ -113,72 +104,22 @@ async def run(
             interrupted = True
             break
 
-        tmdb_id = row["tmdb_id"]
-        media_type = str(row["media_type"] or "")
         item_id = int(row["id"])
-        if not tmdb_id or media_type not in {"movie", "show"}:
-            continue
-
         try:
-            if media_type == "movie":
-                details = tmdb.movie_details(int(tmdb_id))
-            else:
-                details = tmdb.tv_details(int(tmdb_id))
+            if not refresh_title(db, settings, item_id):
+                continue
         except RuntimeError as error:
-            logger.debug(
-                "Metadata trickle: TMDB fetch failed id=%s tmdb_id=%s: %s",
-                row["id"],
-                tmdb_id,
-                error,
-            )
+            logger.debug("Title details: read failed id=%s: %s", item_id, error)
             if tracker.error(item_id, error):
                 break
             await asyncio.sleep(REQUEST_PAUSE_SECONDS)
             continue
-
-        patch: dict[str, Any] = {
-            "rating_key": row["rating_key"],
-            "media_type": media_type,
-            "title": row["title"],
-            "tmdb_id": int(tmdb_id),
-        }
-        # Load the full row so upsert does not blank JSON fields we are not refreshing.
-        existing = db.library_item_by_id(int(row["id"]))
-        if existing is not None:
-            for key in existing.keys():
-                if key in {"id", "updated_at"}:
-                    continue
-                value = existing[key]
-                if key in {
-                    "genres",
-                    "cast",
-                    "directors",
-                    "keywords",
-                    "countries",
-                    "networks",
-                    "production_companies",
-                }:
-                    try:
-                        patch[key] = json.loads(value) if value else []
-                    except (TypeError, json.JSONDecodeError):
-                        patch[key] = []
-                else:
-                    patch[key] = value
-
-        apply_tmdb_details_to_library_row(
-            patch,
-            dict(details),
-            media_type=media_type,
-            tmdb_client=tmdb,
-        )
-        # Re-upsert by rating_key so COALESCE paths keep prior non-empty fields.
-        db.upsert_library_item(patch)
         enriched += 1
-        # TMDB answered. If the title is *still* missing dates/plot, TMDB simply
+        # The server answered. If the title is *still* missing its date, it simply
         # does not have them: that is a strike (backoff, then an owner-visible
         # exception), not something to re-ask every cycle.
         if db.item_still_needs_metadata(item_id):
-            tracker.miss(item_id, "TMDB has no release date or overview for this title")
+            tracker.miss(item_id, "the media server has no release date for this title")
         else:
             tracker.success(item_id)
         if enriched == 1 or enriched % 5 == 0:
@@ -194,7 +135,7 @@ async def run(
     run_stats = tracker.finish()
     if run_stats["breaker_tripped"]:
         emit_task_event(
-            f"Pausing TMDB metadata fetch: {run_stats['breaker_reason']}",
+            f"Pausing title details: {run_stats['breaker_reason']}",
             enriched=enriched,
             errors=run_stats["errors"],
         )
@@ -236,10 +177,9 @@ def register(scheduler: IdleScheduler) -> None:
         enabled=True,
         off_loop=True,
         description=(
-            "Trickles through titles that have a TMDB id but still lack release/air "
+            "Reads titles again from your media server that still lack release/air "
             f"dates or plot text. Prefers titles owners hit with empty kinship shelves, "
-            f"then about {DEFAULT_BATCH_SIZE} backlog titles per run with paced TMDB "
-            "requests so free-tier limits stay safe (batch auto-tunes from measured history)."
+            f"then about {DEFAULT_BATCH_SIZE} backlog titles per run (batch auto-tunes from measured history)."
         ),
         items_per_cycle=DEFAULT_BATCH_SIZE,
         catchup_gap_seconds=CATCHUP_GAP_SECONDS,

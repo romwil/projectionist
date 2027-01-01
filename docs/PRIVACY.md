@@ -385,6 +385,16 @@ When the owner runs **Admin → Libraries → Investigate episodes**, Projection
 
 Stills and clips are cached under the data directory for the current job so you can review them. Older job folders are removed when a new job starts.
 
+### Looking things up
+
+The curator, Search beyond, person pages and the weekly collection-gap task ask two free sources. Neither needs a key, and neither is told who asked. Pages the curator reads are kept on your server and credited under its answers.
+
+| Source | What leaves this server | When |
+|--------|-------------------------|------|
+| **Wikidata and Wikipedia** (`www.wikidata.org`, `en.wikipedia.org`) | A title, a person's name, a film subject, a genre or decade, or a public number for one of them | The curator looks something up, someone opens a person's page or searches beyond the collection, or the gap task runs. The **Facts from Wikidata** task looks up each title in the library once every six months; turn it off in Admin → Tasks |
+| **TVmaze** (`api.tvmaze.com`, `static.tvmaze.com`) | A series' public number, for its picture, its episodes' dates, stills and stories, and its guest stars. What airs next is read from TVmaze's whole schedule, which names no title | A series outside the library is shown, an episode's page is opened, air dates are refreshed, or the curator is asked what airs soon |
+| **TMDB** (`api.themoviedb.org`, `image.tmdb.org`) | A name you search for, or a public number of a title the household doesn't own. Never who asked | Only when the owner saves a key and turns TMDB on. Off by default. Nothing from it reaches a language model |
+
 ### Activity counts and the security log
 
 These records stay on this server so you can run it well. None is sent anywhere.
@@ -395,7 +405,7 @@ These records stay on this server so you can run it well. None is sent anywhere.
 
 ### Images
 
-Hub, title, and library search set `poster_url` and `backdrop_url` to `GET /api/library/art/...` when the title is in the library and the server can fetch the image. That URL is same-origin and authenticated. It carries no Plex token and no LAN hostname. The server fetches the bytes: HTTPS from `image.tmdb.org`, `artworks.thetvdb.com`, or `assets.fanart.tv`, or from the configured Plex server for a library thumb. The Plex token stays on the server. A title that is not in the library can still carry a public TMDB image URL. Privacy MCP and other payloads keep that same rule: a public TMDB URL, or an empty string. They never include a live `X-Plex-Token`.
+Hub, title, and library search set `poster_url` and `backdrop_url` to `GET /api/library/art/...` when the title is in the library and the server can fetch the image. That URL is same-origin and authenticated. It carries no Plex token and no LAN hostname. The server fetches the bytes: HTTPS from `image.tmdb.org`, `artworks.thetvdb.com`, `assets.fanart.tv`, `static.tvmaze.com`, or `metadata-static.plex.tv`, or from the configured Plex server for a library thumb. The Plex token stays on the server. A title outside the library gets the same kind of address; the server looks for its picture (TVmaze, fanart.tv with a key, or TMDB with a key) only when a browser asks. Search beyond with a TMDB key can still carry a public TMDB image URL. Privacy MCP and other payloads keep that same rule: a public TMDB URL, or an empty string. They never include a live `X-Plex-Token`.
 
 ### Browser-side third parties
 
@@ -403,6 +413,8 @@ Fonts and icons are self-hosted. A signed-in browser contacts only the origins y
 
 | Origin | When | Why |
 |---|---|---|
+| `metadata-static.plex.tv` | The browser shows a photo of someone in a title's cast or crew | Plex's public picture host. The request carries the picture's address and the browser's IP address |
+| `static.tvmaze.com` | Photos of an episode's guest stars | Loaded by the browser on an episode's page |
 | `image.tmdb.org`, `artworks.thetvdb.com`, `assets.fanart.tv` | A poster that is still a public CDN URL, such as a title outside the library | Artwork CDNs. Hub, title, and library search load art from this server instead |
 | `www.themoviedb.org` | Rematch studio / Repair the miss links a title's TMDB page | Public TMDB title page; no API key leaves the browser |
 | `www.youtube.com` / `www.youtube-nocookie.com` | Someone opens a trailer that only has a YouTube source | Trailer playback |
@@ -421,8 +433,8 @@ MCP lets external AI apps query your library. The key a client presents decides 
 
 ### Privacy mode (default for sharing)
 
-- **Tools:** catalog search and browse, facets, counts, TV progress filters, and TMDB discovery.
-- **Schema:** titles, years, genres, cast, short overviews, `tmdb_id` / `tvdb_id`, coarse watch state, and TMDB image URLs.
+- **Tools:** catalog search and browse, facets, counts, TV progress filters, and looking up titles on Wikidata.
+- **Schema:** titles, years, genres, cast, short overviews, `tmdb_id` / `tvdb_id`, and coarse watch state.
 - **Never includes:** Plex or LAN media URLs, `rating_key`, machine identifiers, household identities, email or avatars, file sizes, raw view times, `in_radarr` / `in_sonarr`, paths, secrets, or write tools.
 
 ### Full mode (trusted LAN automation)

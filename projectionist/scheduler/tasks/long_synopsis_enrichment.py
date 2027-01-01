@@ -312,7 +312,7 @@ def register(scheduler: IdleScheduler) -> None:
         off_loop=True,
         description=(
             "Longer plot text from Wikipedia (default) or OMDb into long_synopsis "
-            f"(never overwrites Plex/TMDB). Prefers empty-kinship demand titles, then "
+            f"(never overwrites your media server's). Prefers empty-kinship demand titles, then "
             f"about {DEFAULT_BATCH_SIZE} backlog titles per run; set "
             "long_synopsis_source=off to disable, or omdb/auto when preferred."
         ),

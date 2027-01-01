@@ -259,10 +259,6 @@ export async function testPlex(settings: JsonObject = {}) {
   return testService("plex", settings);
 }
 
-export async function testTmdb(settings: JsonObject = {}) {
-  return testService("tmdb", settings);
-}
-
 export async function getPlexMachineId() {
   const payload = await api("/plex/machine-id");
   return String(payload?.machine_id || "").trim();
@@ -2988,13 +2984,13 @@ export async function getLibraryFacets(facetType: string, limit: number = 50, q:
   return api(`/library/facets?${params}`);
 }
 
-export async function getPerson(tmdbPersonId?: string | number | null) {
-  return api(`/person/${encodeURIComponent(String(tmdbPersonId ?? ""))}`);
+export async function getPerson(personRef?: string | number | null) {
+  return api(`/person/${encodeURIComponent(String(personRef ?? ""))}`);
 }
 
 /** A person's credits that are not in the library. Runs only on Search beyond. */
-export async function getPersonBeyond(tmdbPersonId?: string | number | null) {
-  return api(`/person/${encodeURIComponent(String(tmdbPersonId ?? ""))}/beyond`);
+export async function getPersonBeyond(personRef?: string | number | null) {
+  return api(`/person/${encodeURIComponent(String(personRef ?? ""))}/beyond`);
 }
 
 export async function resolvePerson(name: string) {
@@ -3620,6 +3616,24 @@ export async function listScheduledTasks() {
 /** Owner: Admin → Health stat cards and Recent problems. */
 export async function getAdminHealthSummary() {
   return api("/admin/health/summary");
+}
+
+export type TmdbData = {
+  needs_owner: boolean;
+  since: number | null;
+  oldest: number | null;
+  kinds: { id: string; label: string; count: number }[];
+};
+
+export async function getTmdbData() {
+  return api<TmdbData>("/admin/tmdb-data");
+}
+
+export async function deleteTmdbData() {
+  return api<{ needs_owner: boolean; started: boolean }>("/admin/tmdb-data/delete", {
+    method: "POST",
+    body: JSON.stringify({ confirm: true }),
+  });
 }
 
 export type OffsiteBackup = {

@@ -11,12 +11,17 @@ import json
 import sqlite3
 import time
 from typing import (
+    Dict,
     Any,
     List,
     Mapping,
     Optional,
     Sequence,
 )
+
+
+# Credits media servers rarely list. ``library/reference_facts.py`` adds them.
+ADDED_JOBS = ("Director of Photography", "Original Music Composer")
 
 
 class LibraryItemsMixin:
@@ -174,7 +179,88 @@ class LibraryItemsMixin:
             "SELECT id FROM library_items WHERE rating_key = ?",
             (item.get("rating_key"),),
         ).fetchone()
-        return int(row["id"]) if row else 0
+        item_id = int(row["id"]) if row else 0
+        if item_id and item.get("facts_from"):
+            self._replace_facts_on_conn(conn, item_id, item)
+        return item_id
+
+    def _replace_facts_on_conn(
+        self, conn: sqlite3.Connection, item_id: int, item: Mapping[str, Any]
+    ) -> None:
+        """The row holds exactly these facts. The upsert alone would keep an old value
+        wherever the new one is empty, and the old one may be TMDB's."""
+        from projectionist.media_server import title_ids
+
+        conn.execute(
+            """
+            UPDATE library_items SET facts_from = ?, vote_average = ?, original_language = ?,
+                countries = ?, release_date = ?, first_air_date = ?, last_air_date = ?,
+                tmdb_collection_id = NULL,
+                collection_name = COALESCE(
+                    NULLIF(?, ''), (SELECT series FROM reference_facts WHERE item_id = library_items.id), ''
+                ), status = ?, networks = ?,
+                production_companies = ?, tmdb_overview = '', tagline = ?
+            WHERE id = ?
+            """,
+            (
+                item["facts_from"],
+                item.get("vote_average"),
+                item.get("original_language") or "",
+                json.dumps(item.get("countries") or []),
+                item.get("release_date") or None,
+                item.get("first_air_date") or None,
+                item.get("last_air_date") or None,
+                item.get("collection_name") or "",
+                item.get("status") or "",
+                json.dumps(item.get("networks") or []),
+                json.dumps(item.get("production_companies") or []),
+                item.get("tagline") or "",
+                item_id,
+            ),
+        )
+        self._set_external_ids_on_conn(conn, "title", item_id, title_ids(str(item["facts_from"]), item))
+
+    def _set_external_ids_on_conn(
+        self, conn: sqlite3.Connection, kind: str, entity_id: int, ids: Mapping[str, str]
+    ) -> None:
+        conn.executemany(
+            "INSERT INTO external_ids (kind, entity_id, source, value) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(kind, entity_id, source) DO UPDATE SET value = excluded.value",
+            [(kind, entity_id, source, value) for source, value in ids.items()],
+        )
+
+    def external_ids(self, kind: str, entity_id: int) -> Dict[str, str]:
+        """This title's or person's id at each service, by the service's name."""
+        with self.connect() as conn:
+            return {
+                str(row["source"]): str(row["value"])
+                for row in conn.execute(
+                    "SELECT source, value FROM external_ids WHERE kind = ? AND entity_id = ?",
+                    (kind, int(entity_id)),
+                )
+            }
+
+    def _person_from_source_on_conn(
+        self, conn: sqlite3.Connection, *, source: str, source_id: str, name: str, profile_url: str
+    ) -> int:
+        """The person a service means by ``source_id``, added when new."""
+        row = conn.execute(
+            "SELECT entity_id FROM external_ids WHERE kind = 'person' AND source = ? AND value = ?",
+            (source, source_id),
+        ).fetchone()
+        if row:
+            conn.execute(
+                "UPDATE people SET name = ?, profile_url = COALESCE(NULLIF(?, ''), profile_url) WHERE id = ?",
+                (name, profile_url, int(row["entity_id"])),
+            )
+            return int(row["entity_id"])
+        added = conn.execute(
+            "INSERT INTO people (name, profile_url, created_at) VALUES (?, ?, ?)",
+            (name, profile_url, time.time()),
+        )
+        person_id = int(added.lastrowid or 0)
+        self._set_external_ids_on_conn(conn, "person", person_id, {source: source_id})
+        return person_id
 
     def upsert_library_item(self, item: Mapping[str, Any]) -> int:
         def _write() -> int:
@@ -278,25 +364,41 @@ class LibraryItemsMixin:
         item_id: int,
         credits: Sequence[Mapping[str, Any]],
     ) -> int:
-        conn.execute("DELETE FROM credits WHERE item_id = ?", (int(item_id),))
+        # Wikidata's composers and camera people stay, unless this source names its own.
+        named = {str(entry.get("job") or "") for entry in credits}
+        kept = [job for job in ADDED_JOBS if job not in named]
+        conn.execute(
+            f"""
+            DELETE FROM credits WHERE item_id = ? AND NOT (
+                job IN ({",".join("?" * len(kept)) or "''"})
+                AND EXISTS (SELECT 1 FROM reference_facts WHERE item_id = credits.item_id)
+            )
+            """,
+            (int(item_id), *kept),
+        )
         written = 0
         for entry in credits:
-            tmdb_person_id = entry.get("tmdb_person_id")
-            if tmdb_person_id is None:
-                continue
-            try:
-                person_tmdb = int(tmdb_person_id)
-            except (TypeError, ValueError):
-                continue
             name = str(entry.get("name") or "").strip()
             if not name:
                 continue
-            person_id = self._upsert_person_on_conn(
-                conn,
-                tmdb_person_id=person_tmdb,
-                name=name,
-                profile_url=str(entry.get("profile_url") or ""),
-            )
+            photo = str(entry.get("profile_url") or "")
+            if entry.get("source") and entry.get("source_id"):
+                person_id = self._person_from_source_on_conn(
+                    conn,
+                    source=str(entry["source"]),
+                    source_id=str(entry["source_id"]),
+                    name=name,
+                    profile_url=photo,
+                )
+            elif str(entry.get("tmdb_person_id") or "").isdigit():
+                person_id = self._upsert_person_on_conn(
+                    conn,
+                    tmdb_person_id=int(entry["tmdb_person_id"]),
+                    name=name,
+                    profile_url=photo,
+                )
+            else:
+                continue
             if not person_id:
                 continue
             conn.execute(
@@ -316,6 +418,44 @@ class LibraryItemsMixin:
             )
             written += 1
         return written
+
+    def _replace_added_credits_on_conn(
+        self, conn: sqlite3.Connection, item_id: int, people: Sequence[Mapping[str, Any]]
+    ) -> None:
+        """The title's composers and camera people, by Wikidata number."""
+        conn.execute(
+            f"DELETE FROM credits WHERE item_id = ? AND job IN ({','.join('?' * len(ADDED_JOBS))})",
+            (item_id, *ADDED_JOBS),
+        )
+        for person in people:
+            # Someone we know by that number, by TMDB's, or by the same name on this same title.
+            same = conn.execute(
+                """
+                SELECT id FROM people p WHERE p.id = (
+                    SELECT entity_id FROM external_ids WHERE kind = 'person' AND source = 'wikidata' AND value = :number
+                ) OR p.tmdb_person_id = :tmdb
+                OR (p.name = :name COLLATE NOCASE AND p.id IN (SELECT person_id FROM credits WHERE item_id = :item))
+                LIMIT 1
+                """,
+                {
+                    "number": person["source_id"],
+                    "tmdb": person.get("tmdb_person_id"),
+                    "name": person["name"],
+                    "item": item_id,
+                },
+            ).fetchone()
+            if same:
+                person_id = int(same["id"])
+                self._set_external_ids_on_conn(conn, "person", person_id, {"wikidata": str(person["source_id"])})
+            else:
+                person_id = self._person_from_source_on_conn(
+                    conn, source="wikidata", source_id=str(person["source_id"]), name=person["name"], profile_url=""
+                )
+            conn.execute(
+                "INSERT OR REPLACE INTO credits (item_id, person_id, department, job, billing_order) "
+                "VALUES (?, ?, ?, ?, 900)",
+                (item_id, person_id, person["department"], person["job"]),
+            )
 
     def list_credits_for_item(self, item_id: int) -> List[sqlite3.Row]:
         """Return credits for a library item joined with person identity."""
@@ -390,19 +530,18 @@ class LibraryItemsMixin:
             )
 
     _METADATA_ENRICHMENT_WHERE = """
-        tmdb_id IS NOT NULL
-        AND media_type IN ('movie', 'show')
+        media_type IN ('movie', 'show')
         AND (
-          (media_type = 'movie' AND (release_date IS NULL OR release_date = ''))
+          COALESCE(facts_from, '') = ''
+          OR (media_type = 'movie' AND (release_date IS NULL OR release_date = ''))
           OR (media_type = 'show' AND (first_air_date IS NULL OR first_air_date = ''))
-          OR tmdb_overview IS NULL OR tmdb_overview = ''
         )
     """
 
     def items_needing_metadata_enrichment(
         self, *, limit: int = 25, skip_parked: bool = True, now: Optional[float] = None
     ) -> List[sqlite3.Row]:
-        """Library rows with a TMDB id but missing dates and/or plot text (trickle backlog).
+        """Library rows not read from the media server yet, or missing dates (trickle backlog).
 
         Skips titles in a retry backoff window or with exhausted retries unless
         ``skip_parked=False``.

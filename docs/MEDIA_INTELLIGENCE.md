@@ -16,7 +16,7 @@ Recommendations and discovery must cite a **concrete link** to something this ho
 
 ```mermaid
 flowchart LR
-  sources[Plex / TMDB / wiki]
+  sources[Media server / Wikidata / Wikipedia]
   items[library_items + people/credits + facets]
   emb[embeddings]
   neigh[item_neighbors]
@@ -39,7 +39,7 @@ flowchart LR
 | Layer | Store | Idle / sync |
 |-------|--------|-------------|
 | Identity + plot text | `library_items` | sync + `metadata_enrichment` / synopsis |
-| Credits | `people` / `credits` | TMDB enrichment |
+| Credits | `people` / `credits` | Media server + Wikidata |
 | Lexical facets | `library_facets` (`genre`, `motif`, `keyword`, `theme`, …) | sync facets + `summary_motifs` |
 | Vectors | `embeddings` | `semantic_embeddings` |
 | Similarity cache | `item_neighbors` (`score`, `surprise_score`, **`explainable`**, **`plot_link_json`**) | `plot_neighbors` |
@@ -115,7 +115,7 @@ Watch ledger (`watch_completions` / `watch_sessions` / terminal `watch_events`) 
 
 Explore’s **For you** rail (`feed_for_you` / hub `for_you`) lists unwatched titles through the same `list_linked_unwatched` → `watched_bridge` path as inbox nudges. Weekly persona rails remain a separate taste feature; they are not a cosine fallback for this shelf.
 
-The named link is a plot subject a person would recognize (`museum exhibits`, `amateur bakers`), shared crew, or a collection. Wikipedia/TMDB glue (`ordinary people`, `drama television`, `which premiered`, `tropical climates`) is refused — empty is better than junk grammar.
+The named link is a plot subject a person would recognize (`museum exhibits`, `amateur bakers`), shared crew, or a collection. Wikipedia glue (`ordinary people`, `drama television`, `which premiered`, `tropical climates`) is refused — empty is better than junk grammar.
 
 After a TV episode finish, that path uses the **episode plot** (when Plex stored one) so Live / next-like-this peers match the episode you actually watched, not a generic show blurb or a cosine movie neighbor.
 

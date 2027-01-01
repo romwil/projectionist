@@ -61,7 +61,7 @@ export const REVIEW_GUIDANCE_LIKELY =
   "Likely — one strong signal (OpenSubtitles hash or confident vision). Starts selected unless it is runtime-only.";
 
 export const REVIEW_GUIDANCE_UNCERTAIN =
-  "Uncertain — not enough evidence. Stays off; expand Open stills and compare to TMDB before checking Apply.";
+  "Uncertain — not enough evidence. Stays off; expand Open stills and compare to TVmaze before checking Apply.";
 
 export const REVIEW_GUIDANCE_APPLY =
   "Apply remaps the same show only. Deselect any row you do not trust.";
@@ -70,12 +70,12 @@ export const RUNTIME_ONLY_LIKELY_BANNER =
   "Runtime-only Likely — verify stills before Apply (docu series often share runtimes). These rows start unchecked.";
 
 export const ALL_UNCERTAIN_NEXT_STEPS =
-  "Next steps: confirm an OpenSubtitles API key, leave vision on with a chat LLM that accepts images, expand Open stills and compare to TMDB, and do not Apply blindly.";
+  "Next steps: confirm an OpenSubtitles API key, leave vision on with a chat LLM that accepts images, expand Open stills and compare to TVmaze, and do not Apply blindly.";
 
 export const OPEN_STILLS_LABEL = "Open stills";
 
 export const VISION_SERIES_ONLY_TIP =
-  "Vision confirmed the show but not the episode — stills alone aren’t enough; try OpenSubtitles or manual stills vs TMDB.";
+  "Vision confirmed the show but not the episode — stills alone aren’t enough; try OpenSubtitles or manual stills vs TVmaze.";
 
 export function isVisionSeriesOnly(row: JsParam) {
   if (!row) return false;
@@ -121,7 +121,7 @@ export function isAllUncertainBatch(rows: JsParam) {
 }
 
 export function rowHasReviewStills(row: JsParam) {
-  return Boolean((row?.stills || []).length || (row?.tmdb_stills || []).length);
+  return Boolean((row?.stills || []).length || (row?.reference_stills || []).length);
 }
 
 export function defaultRowSelected(row: JsParam) {

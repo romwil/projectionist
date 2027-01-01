@@ -11,7 +11,7 @@ import { PartError, Skeleton } from "../components/states";
 import AppShell from "../layouts/AppShell";
 import { usePageName } from "../hooks/useRouteAnnounce";
 import { formatEpisodeAirDate, formatFullEpisodeAirDate } from "../lib/airDates";
-import { personPath } from "../lib/browseLinks.js";
+import { personPath, personRef } from "../lib/browseLinks.js";
 import { rememberContinueWatchingProgress } from "../lib/exploreHubCache";
 import {
   airedLabel,
@@ -41,6 +41,7 @@ import { peekAuthSnapshot } from "../lib/authGate.js";
 type Credit = {
   name: string;
   tmdb_person_id?: number | null;
+  person_id?: number | null;
   character?: string;
   profile_url?: string;
 };
@@ -86,7 +87,7 @@ function Still({
 }
 
 function CreditFace({ person }: { person: Credit }) {
-  const to = personPath(person.tmdb_person_id);
+  const to = personPath(personRef(person));
   const inner = (
     <>
       <span className="td-cast-avatar" aria-hidden="true">
@@ -763,7 +764,7 @@ function EpisodeDetailPageContent() {
               </h2>
               <div className="td-chip-row">
                 {crew.map((person) => {
-                  const to = personPath(person.tmdb_person_id);
+                  const to = personPath(personRef(person));
                   const label = `${person.name} · ${person.role}`;
                   return to ? (
                     <Link key={label} to={to} className="td-chip">
@@ -810,6 +811,17 @@ function EpisodeDetailPageContent() {
               <div className="td-detail-row">
                 <dt>Your progress</dt>
                 <dd data-testid="episode-detail-your-progress">{yourProgress}</dd>
+              </div>
+            ) : null}
+            {payload.facts_from ? (
+              <div className="td-detail-row">
+                <dt>Guests and stills</dt>
+                <dd>
+                  <a href={payload.facts_from} target="_blank" rel="noreferrer">
+                    TVmaze
+                  </a>{" "}
+                  (CC BY-SA)
+                </dd>
               </div>
             ) : null}
           </dl>

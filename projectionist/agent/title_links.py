@@ -103,9 +103,8 @@ def _library(db: Any) -> _Library:
     return fresh
 
 
-def tmdb_lookup(settings: Any, *, deadline_s: float = 4.0) -> Lookup:
-    """Every name TMDB has for an id. ``[]`` when the id doesn't exist, ``None`` when unsure."""
-    api_key = str(getattr(settings, "tmdb_api_key", "") or "").strip()
+def title_lookup(settings: Any, *, deadline_s: float = 4.0) -> Lookup:
+    """Every name a title number goes by, or ``None`` when Wikidata can't say."""
     ends = time.monotonic() + deadline_s
     asked = 0
 
@@ -116,18 +115,15 @@ def tmdb_lookup(settings: Any, *, deadline_s: float = 4.0) -> Lookup:
             if key in _NAMES:
                 return _NAMES[key]
         left = ends - time.monotonic()
-        if not api_key or asked >= _LOOKUP_CAP or left <= 0.2:
+        if asked >= _LOOKUP_CAP or left <= 0.2:
             return None
         asked += 1
-        from projectionist.connectors.tmdb import TMDBClient
+        from projectionist.connectors.film_reference import FilmReference
 
         try:
-            names = TMDBClient(api_key, timeout=max(1, int(left))).title_names(kind, tmdb_id)
-        except Exception as error:  # noqa: BLE001 - an unchecked link is left as written
-            # The message also holds the address, so an id with 404 in it is not a 404.
-            if not str(error).startswith("HTTP 404 "):
-                return None
-            names = []
+            names = FilmReference(timeout=max(1, int(left))).title_names(kind, tmdb_id)
+        except Exception:  # noqa: BLE001 - an unchecked link is left as written
+            return None
         with _NAMES_LOCK:
             if len(_NAMES) >= 5000:
                 _NAMES.clear()

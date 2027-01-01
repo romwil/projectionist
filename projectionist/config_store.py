@@ -1089,6 +1089,9 @@ class Settings:
     radarr_quality_profile_id: int = 1
     sonarr_quality_profile_id: int = 1
     tmdb_api_key: str = ""
+    # Off: a saved key is not used. TMDB's terms rule out use with a language model, so
+    # only pages nobody's model reads may ask it, and only once the owner turns it on.
+    tmdb_enabled: bool = False
     tvdb_api_key: str = ""
     fanart_api_key: str = ""
     opensubtitles_api_key: str = ""
@@ -1173,6 +1176,11 @@ class Settings:
             if value is not None and value != "":
                 os.environ[env_name] = str(value)
 
+    @property
+    def active_tmdb_key(self) -> str:
+        """The TMDB key when the owner has turned TMDB on, else empty."""
+        return str(self.tmdb_api_key or "").strip() if self.tmdb_enabled else ""
+
     @classmethod
     def from_mapping(cls, data: Mapping[str, Any]) -> "Settings":
         data = _migrate_filler_binds(data)
@@ -1207,6 +1215,8 @@ class Settings:
                 "arrivals_new_episode_cards",
             }:
                 filtered[key] = _settings_flag(value, True)
+            elif key == "tmdb_enabled":
+                filtered[key] = _settings_flag(value, False)
             elif key in {"webhook_base_url", "plex_webhook_registered_origin"}:
                 from projectionist.web.addresses import sanitize_stored_webhook_base_url
 

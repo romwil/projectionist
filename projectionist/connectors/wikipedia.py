@@ -83,6 +83,45 @@ def _opening(page: str, timeout: int) -> str:
     return _extract_from_payload(payload) if isinstance(payload, dict) else ""
 
 
+def _ask(timeout: int, **params: str) -> Mapping[str, Any]:
+    payload = request_json(
+        f"{API}?{urllib.parse.urlencode({'action': 'query', 'format': 'json', **params})}",
+        headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
+        timeout=timeout,
+    )
+    found = payload.get("query") if isinstance(payload, dict) else None
+    if not isinstance(found, dict):
+        raise RuntimeError("Wikipedia gave no answer")
+    return found
+
+
+def fetch_page(title: str, *, timeout: int = 20) -> Optional[dict[str, Any]]:
+    """A whole page as plain text with ``== Heading ==`` lines, or None when there is no such
+    page or it only lists meanings. Raises ``RuntimeError`` when Wikipedia can't be reached."""
+    found = _ask(
+        timeout,
+        prop="extracts|pageprops|revisions",
+        ppprop="disambiguation",
+        rvprop="ids",
+        explaintext="1",
+        exsectionformat="wiki",
+        redirects="1",
+        titles=title,
+    )
+    for page in (found.get("pages") or {}).values():
+        if "missing" in page or "disambiguation" in (page.get("pageprops") or {}) or not page.get("extract"):
+            continue
+        revisions = page.get("revisions") or [{}]
+        revision = int(revisions[0].get("revid") or 0)
+        return {"title": str(page["title"]), "revision": revision, "text": str(page["extract"])}
+    return None
+
+
+def search_pages(words: str, *, limit: int = 4, timeout: int = 20) -> list[str]:
+    found = _ask(timeout, list="search", srsearch=words, srlimit=str(limit), srprop="")
+    return [str(hit["title"]) for hit in found.get("search") or []]
+
+
 def fetch_extract(
     title: str,
     *,

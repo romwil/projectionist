@@ -12,7 +12,7 @@ Canonical branded variables use the `PROJECTIONIST_*` prefix.
 | Plex server token | `PLEX_TOKEN` | Library access for sync (not household login) |
 | Movie section | `PLEX_MOVIE_SECTION` | Plex movie library section key |
 | TV section | `PLEX_TV_SECTION` | Plex TV library section key |
-| TMDB API key | `TMDB_API_KEY` | Discovery and metadata enrichment |
+| TMDB API key | `TMDB_API_KEY` | Optional. Used only when **Use TMDB for titles you don't own** (`tmdb_enabled`, off by default) is on in **Admin → System → Connections**, for pictures and search on pages. The curator never sees it |
 
 ---
 
@@ -50,7 +50,7 @@ Canonical branded variables use the `PROJECTIONIST_*` prefix.
 | Library sync interval | `library_sync_interval_hours` in settings | Minimum hours between auto-syncs (1–168, default 24) |
 | Library sync hour | `library_sync_hour` in settings | Optional preferred local hour `0–23` for daily sync; `null` = interval-only. Uses container local time — set `TZ` (e.g. `America/New_York`) on Unraid if needed. |
 | TV page size | `tv_page_size` in settings | Plex TV fetch batch size (50–2000, default 500) |
-| Library enrich workers | `library_enrich_workers` in settings | Parallel workers for TMDB/Fanart enrichment **and** TV episode Plex fetches during library sync (1–16, default 6). SQLite upserts stay serial. |
+| Library enrich workers | `library_enrich_workers` in settings | Parallel workers that read titles from the media server **and** TV episode Plex fetches during library sync (1–16, default 6). SQLite upserts stay serial. |
 | Sync reviews to Plex | `sync_reviews_to_plex` in settings | When `true`, saving a 1–5 star review writes the matching Plex user rating (2/4/6/8/10) via `PUT /:/rate` |
 | Log level | `PROJECTIONIST_LOG_LEVEL` or `LOG_LEVEL` | `ERROR`, `WARNING`, `INFO` (default), or `DEBUG` |
 | Log format | `LOG_FORMAT` or `PROJECTIONIST_LOG_FORMAT` | `text` (default) or `json` |
@@ -69,7 +69,7 @@ MCP details: [MCP.md](MCP.md). Privacy disclosure: [PRIVACY.md](PRIVACY.md) and 
 ### Title research sources
 
 `research_title` is the chat tool for a specific thin or uncertain record. It
-uses only configured official APIs: TMDB (key required), Wikipedia MediaWiki
+uses only configured official APIs: Wikidata and Wikipedia
 (no key), OMDb (optional key), and TVDB (optional v4 key/subscription for TV).
 The response names every source checked and preserves source gaps instead of
 inventing details. Source readiness appears in **Admin → System → Connections**; keys
@@ -354,7 +354,7 @@ Projectionist logs to **stdout/stderr** for Docker and systemd deployments. Set 
 | **ERROR** | Failures only (sync crashes, tool errors, HTTP hard failures) |
 | **WARNING** | HTTP errors/timeouts, episode sync skips, LLM chat errors, invalid settings |
 | **INFO** | Startup, sync start/finish, scheduler triggers, action propose/confirm, phase counts |
-| **DEBUG** | Per-job progress, TMDB/Fanart enrichment skips, agent tool calls, env/settings merge |
+| **DEBUG** | Per-job progress, enrichment skips, agent tool calls, env/settings merge |
 
 Examples:
 
@@ -411,7 +411,7 @@ Disable with preferred value `off` (also `none` / `disabled` / empty):
 { "long_synopsis_source": "off" }
 ```
 
-Or env: `CURATORX_LONG_SYNOPSIS_SOURCE=wikipedia` / `off` / `auto` / `omdb` and optional `OMDB_API_KEY=…`. Themes do not need keys — `keyword_theme_tagging` maps TMDB keywords already in the DB.
+Or env: `CURATORX_LONG_SYNOPSIS_SOURCE=wikipedia` / `off` / `auto` / `omdb` and optional `OMDB_API_KEY=…`. Themes do not need keys — `keyword_theme_tagging` maps keywords already in the DB.
 
 ### First-start idle bootstrap
 

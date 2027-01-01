@@ -286,9 +286,9 @@ def get_chat_thread_messages(
         raise HTTPException(status_code=404, detail="Thread not found")
     messages = db.chat_history(session_id, limit=limit)
     # Replies kept from before links were checked can point at the wrong title.
-    from projectionist.agent.title_links import repair_blocks, tmdb_lookup
+    from projectionist.agent.title_links import repair_blocks, title_lookup
 
-    lookup = tmdb_lookup(_settings(), deadline_s=2.0)
+    lookup = title_lookup(_settings(), deadline_s=2.0)
     # Newest first: the time for TMDB checks goes to the replies being read.
     for index in reversed(range(len(messages))):
         message = messages[index]

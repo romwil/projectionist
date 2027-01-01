@@ -17,7 +17,8 @@ from projectionist.config_store import Settings
 from projectionist.connectors.http import optional_int
 from projectionist.connectors.plex import PlexClient, PlexLibraryItem
 from projectionist.library.db import Database
-from projectionist.library.sync import _row_from_plex_item, sync_library
+from projectionist.library.sync import _row_from_server_item, sync_library
+from projectionist.media_server.plex import PlexServer
 from projectionist.reviews.plex_sync import sync_review_rating_to_plex
 from projectionist.reviews.store import save_review
 from projectionist.web.job_progress import format_job_progress, friendly_job_error
@@ -72,13 +73,8 @@ class PlexParseMissingFieldsTests(unittest.TestCase):
             year=None,
             user_rating_stars=None,
         )
-        row = _row_from_plex_item(
-            item,
-            PlexClient("http://plex.test", "t"),
-            None,
-            None,
-            in_radarr=False,
-            in_sonarr=False,
+        row = _row_from_server_item(
+            item, PlexServer(PlexClient("http://plex.test", "t")), None, in_radarr=False, series=None
         )
         self.assertEqual(row["rating_key"], "sparse-1")
         self.assertIsNone(row["year"])

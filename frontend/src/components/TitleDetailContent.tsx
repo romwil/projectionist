@@ -16,6 +16,7 @@ import {
   exploreDirectorsPath,
   exploreGenrePath,
   personPath,
+  personRef,
   tagPath,
 } from "../lib/browseLinks.js";
 import { canOwnerDeleteLibraryTitle } from "../lib/bulkLibraryDelete.js";
@@ -57,6 +58,7 @@ type TitleCredit = {
   department?: string;
   character?: string;
   tmdb_person_id?: string | number;
+  person_id?: number | null;
 };
 
 type TitleDetail = {
@@ -99,7 +101,7 @@ type TitleDetail = {
 };
 
 function creditLink(credit?: TitleCredit | null) {
-  const path = personPath(credit?.tmdb_person_id);
+  const path = personPath(personRef(credit));
   if (path) return path;
   const name = String(credit?.name || "").trim();
   if (!name) return null;
@@ -368,7 +370,7 @@ export default function TitleDetailContent({
             </span>
             {detail.rating ? (
               <span className="title-chip title-chip-accent" data-testid="title-tmdb-rating-chip">
-                TMDB ★ {Number(detail.rating).toFixed(1)}
+                ★ {Number(detail.rating).toFixed(1)}
               </span>
             ) : null}
           </div>
@@ -750,7 +752,7 @@ export default function TitleDetailContent({
               <h2 className="title-detail-section-label">Cast</h2>
               <ul className="title-cast-list">
                 {castCredits.slice(0, castLimit).map((credit: TitleCredit) => (
-                  <li key={`${credit.tmdb_person_id || credit.name}-${credit.character || ""}`}>
+                  <li key={`${personRef(credit) || credit.name}-${credit.character || ""}`}>
                     <CreditLink credit={credit} testId="title-cast-link">
                       {credit.name}
                     </CreditLink>

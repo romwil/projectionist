@@ -6,6 +6,7 @@ import {
   curatorContextLabel,
   curatorPanelIdentity,
   curatorPanelSuggestions,
+  answerSources,
   extractMessageCards,
   extractMessageText,
   formatCardSubtitle,
@@ -98,6 +99,14 @@ describe("curatorPanel helpers", () => {
       ],
     );
     assert.deepEqual(fromReply, ["Follow up A", "Follow up B", "Follow up C"]);
+  });
+
+  it("credits only pages with a web address", () => {
+    const page = { title: "Example Film", url: "https://en.wikipedia.org/wiki/Example_Film", license: "CC BY-SA 4.0" };
+    const blocks = [{ type: "text", content: "It matters." }, { type: "sources", items: [page, { title: "x", url: "javascript:alert(1)" }, null] }];
+    assert.deepEqual(answerSources(blocks), [page]);
+    assert.deepEqual(answerSources([{ type: "sources" }]), []);
+    assert.deepEqual(answerSources(undefined), []);
   });
 
   it("extracts message text, title cards, runtime, and card metadata", () => {

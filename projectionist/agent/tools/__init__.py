@@ -13,7 +13,7 @@ from projectionist.config_store import plex_collections_configuration_error
 from projectionist.connectors.radarr import RadarrClient
 from projectionist.connectors.seerr import SeerrClient
 from projectionist.connectors.sonarr import SonarrClient
-from projectionist.connectors.tmdb import TMDBClient
+from projectionist.connectors.film_reference import FilmReference
 from projectionist.library.external_search import (
     _apply_queue_flags,
     _enrich_show_external_ids,
@@ -70,7 +70,7 @@ __all__ = [
     "SEERR_TOOL_NAMES",
     "SeerrClient",
     "SonarrClient",
-    "TMDBClient",
+    "FilmReference",
     "TOOL_DEFINITIONS",
     "ToolRegistry",
     "UNTRUSTED_DATA_CLOSE",

@@ -17,10 +17,20 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Mapping, Optional
 
 from projectionist.config_store import Settings
+from projectionist.connectors.film_reference import FilmReference
 from projectionist.connectors.tmdb import TMDBClient
+from projectionist.library.cached_art import art_route
 from projectionist.library.db import Database
 from projectionist.models.recommendation import sanitize_recommendation_reason
 from projectionist.models.schemas import TitleCard
+
+
+def screen_client(settings: Settings, *, timeout: int = 15) -> Any:
+    """Who answers about titles nobody here owns, for a page that no language model reads.
+
+    TMDB when the owner has turned it on, else Wikidata and Wikipedia."""
+    key = settings.active_tmdb_key
+    return TMDBClient(key, timeout=timeout) if key else FilmReference(timeout=timeout)
 
 
 def _normalize_title_key(value: Any) -> str:
@@ -112,6 +122,9 @@ def _rank_tmdb_search_results(
             return close
         return ordered
     year_matched = [item for item in ordered if _tmdb_result_year(item) == year]
+    if not year_matched and normalised:
+        # A festival premiere and a general release are often a year apart.
+        year_matched = [item for item in ordered if abs((_tmdb_result_year(item) or 0) - year) == 1]
     if normalised and year_matched:
         exact = [
             item
@@ -234,8 +247,10 @@ def _sonarr_resolve_tvdb_id(
     return None
 
 
-def _tmdb_card(item: Mapping[str, Any], media_type: str, tmdb: TMDBClient, *, reason: str = "") -> TitleCard:
+def _tmdb_card(item: Mapping[str, Any], media_type: str, tmdb: Any, *, reason: str = "") -> TitleCard:
     poster = tmdb.poster_url(item.get("poster_path"))
+    if not poster and item.get("id"):
+        poster = art_route(media_type, "outside", str(item["id"]), "poster")
     backdrop = tmdb.backdrop_url(item.get("backdrop_path"))
     title = item.get("title") or item.get("name") or ""
     year = None
@@ -264,7 +279,7 @@ def _tmdb_card(item: Mapping[str, Any], media_type: str, tmdb: TMDBClient, *, re
 
 def _enrich_show_external_ids(
     item: Mapping[str, Any],
-    tmdb: TMDBClient,
+    tmdb: Any,
     *,
     settings: Optional[Settings] = None,
 ) -> Mapping[str, Any]:
@@ -347,17 +362,13 @@ def external_tmdb_search(
     year: Optional[int] = None,
     limit: int = 10,
     reason: str = "",
+    client: Any = None,
 ) -> ExternalSearchResult:
     """Search TMDB for titles and map them to de-duped, flagged cards/items.
 
     Ownership and Radarr/Sonarr-queue flags are applied against the local
     library so callers can suppress or badge titles already owned/queued.
     """
-    if not settings.tmdb_api_key:
-        return ExternalSearchResult(
-            error="TMDB API key not configured", error_kind=ERROR_NOT_CONFIGURED
-        )
-
     title = str(title or "").strip()
     pinned_tmdb_id = int(tmdb_id) if tmdb_id is not None else None
     if pinned_tmdb_id is not None and pinned_tmdb_id <= 0:
@@ -373,7 +384,8 @@ def external_tmdb_search(
     limit = min(int(limit or 10), 20)
     reason = sanitize_recommendation_reason(reason)
 
-    tmdb = TMDBClient(settings.tmdb_api_key)
+    # The curator always brings its own client: TMDB must not feed a language model.
+    tmdb = client or screen_client(settings)
     search_types = external_search_media_types(media_type)
     typed_results: List[tuple[str, Mapping[str, Any]]] = []
     total_matched = 0
@@ -397,7 +409,7 @@ def external_tmdb_search(
         if title and not ranked:
             return ExternalSearchResult(
                 error=(
-                    f"No confident TMDB match for '{title}'"
+                    f"No confident match for '{title}'"
                     + (f" ({year_int})" if year_int is not None else "")
                     + ". Do not invent ids; try another title+year."
                 ),
@@ -409,7 +421,7 @@ def external_tmdb_search(
             if not _titles_roughly_match(title, top_title):
                 return ExternalSearchResult(
                     error=(
-                        f"Top TMDB hit '{top_title}' does not match requested title '{title}'. "
+                        f"Top hit '{top_title}' does not match requested title '{title}'. "
                         "Refuse unrelated posters; re-search with a clearer title+year."
                     ),
                     error_kind=ERROR_MISMATCH,
@@ -465,7 +477,7 @@ def external_tmdb_search(
                 return pin_errors[0]
             else:
                 return ExternalSearchResult(
-                    error=f"TMDB {search_types[0]} {pinned_tmdb_id} not found",
+                    error=f"{search_types[0]} {pinned_tmdb_id} not found",
                     error_kind=ERROR_NOT_FOUND,
                 )
 
@@ -484,7 +496,7 @@ def external_tmdb_search(
         if not typed_results:
             return type_errors[0] if type_errors else ExternalSearchResult(
                 error=(
-                    f"No confident TMDB match for '{title}'"
+                    f"No confident match for '{title}'"
                     + (f" ({year_int})" if year_int is not None else "")
                     + ". Do not invent ids; try another title+year."
                 ),

@@ -865,7 +865,7 @@ def build_setup_status(settings: Settings, db: Database | None = None) -> Dict[s
     plex_ok = bool(settings.plex_url and settings.plex_token)
     radarr_ok = bool(settings.radarr_url and settings.radarr_api_key)
     sonarr_ok = bool(settings.sonarr_url and settings.sonarr_api_key)
-    tmdb_ok = bool(settings.tmdb_api_key)
+    tmdb_ok = bool(settings.active_tmdb_key)
     llm_ok = bool(settings.llm_api_key or settings.llm_provider == "ollama")
 
     onboarding_complete = settings.onboarding_complete
@@ -876,12 +876,12 @@ def build_setup_status(settings: Settings, db: Database | None = None) -> Dict[s
 
     return {
         "onboarding_complete": onboarding_complete,
-        "ready_to_curate": plex_ok and tmdb_ok,
+        "ready_to_curate": plex_ok,
         "checks": {
             "plex": {"ok": plex_ok, "message": "Configured" if plex_ok else "Plex required."},
             "radarr": {"ok": radarr_ok, "message": "Configured" if radarr_ok else "Optional for movie adds."},
             "sonarr": {"ok": sonarr_ok, "message": "Configured" if sonarr_ok else "Optional for TV adds."},
-            "tmdb": {"ok": tmdb_ok, "message": "Configured" if tmdb_ok else "TMDB required for discovery."},
+            "tmdb": {"ok": tmdb_ok, "message": "Configured" if tmdb_ok else "Optional. Pictures for titles you don't own."},
             "llm": {"ok": llm_ok, "message": "Configured" if llm_ok else "LLM API key or Ollama required."},
         },
     }
@@ -1041,6 +1041,12 @@ def preserve_omitted_ask_delete_confirmation(
         merged["ask_delete_confirmation"] = bool(
             getattr(existing, "ask_delete_confirmation", True)
         )
+
+
+def preserve_tmdb_switch(payload: Any, existing: Settings, merged: Dict[str, Any]) -> None:
+    """A save that leaves the switch out keeps it."""
+    if "tmdb_enabled" not in getattr(payload, "model_fields_set", set()):
+        merged["tmdb_enabled"] = bool(getattr(existing, "tmdb_enabled", False))
 
 
 def preserve_arrivals_settings(

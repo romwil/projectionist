@@ -150,7 +150,7 @@ class SyncCheckpointResumeTests(unittest.IsolatedAsyncioTestCase):
             with patch.object(PlexClient, "movie_items", side_effect=movie_items), patch.object(
                 PlexClient, "show_items", side_effect=show_items
             ), patch(
-                "projectionist.library.sync._row_from_plex_item",
+                "projectionist.library.sync._row_from_server_item",
                 side_effect=track_enrich,
             ), patch(
                 "projectionist.library.sync.rebuild_library_facets",
@@ -222,7 +222,7 @@ class SyncCheckpointResumeTests(unittest.IsolatedAsyncioTestCase):
             with patch.object(PlexClient, "movie_items", side_effect=movie_items), patch.object(
                 PlexClient, "show_items", return_value=[]
             ), patch(
-                "projectionist.library.sync._row_from_plex_item",
+                "projectionist.library.sync._row_from_server_item",
                 side_effect=instant_row,
             ), patch(
                 "projectionist.library.sync.rebuild_embeddings",
@@ -309,7 +309,7 @@ class SyncCheckpointResumeTests(unittest.IsolatedAsyncioTestCase):
             with patch.object(PlexClient, "movie_items", side_effect=movie_items), patch.object(
                 PlexClient, "show_items", side_effect=show_items
             ), patch(
-                "projectionist.library.sync._row_from_plex_item",
+                "projectionist.library.sync._row_from_server_item",
                 side_effect=instant_row,
             ), patch(
                 "projectionist.library.sync.rebuild_embeddings",

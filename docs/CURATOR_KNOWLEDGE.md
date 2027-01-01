@@ -1,6 +1,6 @@
 # Curator knowledge — how Projectionist understands your library
 
-Projectionist does not “remember” every plot the way a streaming catalog’s marketing copy implies. It builds **stacked knowledge dimensions** from free local/Plex/TMDB data first, then optional LLM layers, then presents that knowledge in Chat, Explore, and Related titles.
+Projectionist does not “remember” every plot the way a streaming catalog’s marketing copy implies. It builds **stacked knowledge dimensions** from free data first (your media server, Wikidata, Wikipedia), then optional LLM layers, then presents that knowledge in Chat, Explore, and Related titles.
 
 This guide explains **why** motif walls can feel sparse, **what** each knowledge layer is, **how** idle tasks fill them, and **what** owners should expect over time.
 
@@ -10,7 +10,7 @@ In-app entry point: `/help` ([HELP.md](HELP.md)) · related: [MEDIA_INTELLIGENCE
 
 ## Why short blurbs make Related titles walls sparse
 
-Most titles arrive with a **Plex summary** and, after enrichment, a **TMDB overview** — typically ~200–300 characters. That is enough for a poster card, and not enough for dense motif intersections.
+Most titles arrive with your media server's **summary** — typically ~200–300 characters. That is enough for a poster card, and not enough for dense motif intersections.
 
 ### Case study: Kill Bill · bride ∩ coma
 
@@ -20,7 +20,7 @@ Most titles arrive with a **Plex summary** and, after enrichment, a **TMDB overv
 2. Document-frequency filtering keeps uncommon-but-shared terms (`df ≥ 2`, not ultra-common).
 3. Each title keeps at most **18** motifs (`MAX_MOTIFS_PER_ITEM`), preferring rarer candidates and contentful phrases — so “bride” can still lose the slot race to other rare words.
 4. Possessives are normalized (`bride's` → `bride`), so Vol. 2 can store the same token.
-5. Related titles’s motif wall is an **AND** over those facet rows. Missing one chip → empty wall, even when the library “knows” the film in free text or TMDB keywords (`revenge`, `martial arts`, …).
+5. Related titles’s motif wall is an **AND** over those facet rows. Missing one chip → empty wall, even when the library “knows” the film in free text or keywords (`revenge`, `martial arts`, …).
 
 **Takeaway:** Sparse walls are often a **representation / intersection** problem, not an empty library. Keywords and raw plot text are richer than the motif chip set today.
 
@@ -32,7 +32,7 @@ Four layers work together to unlock `bride` ∩ `coma`-style discovery **without
 |-------|--------------|
 | **Motifs + multi-signal AND** | Normalizes possessives and bigrams, retains keyword-aligned tokens (18 slots: 12 rare + 6 keyword-bonus), and matches in **Related titles** (`/explore/related`) across motifs ∪ keywords ∪ live plot text with **Why?** citing the matching layer |
 | **Scheduler history & auto-tune** | Persists run history (`scheduled_task_runs`), measures throughput in **Admin → Tasks**, auto-tunes batch/interval from real runs, and catches up neighbor backlogs |
-| **Optional long synopsis & themes** | Pulls deeper plots from Wikipedia (default) or OMDb and maps TMDB keywords to controlled themes locally; LLM loglines stay optional last-resort |
+| **Optional long synopsis & themes** | Pulls deeper plots from Wikipedia (default) or OMDb and maps keywords to controlled themes locally; LLM loglines stay optional last-resort |
 | **Coverage UI & Plot knowledge** | Exposes coverage percentages in **Admin → Health** and **Admin → Tasks**, plus a **Plot knowledge** panel on Title detail; chat tools prefer structured layers before semantic search |
 
 Empty intersections are still **honest**: if a title hasn't been enriched yet or its motif budget didn't retain a rare token, switching **Related titles** to **Multi-signal** (default) or **Any** match catches keyword and plot-text matches.
@@ -45,10 +45,10 @@ Treat curator knowledge as a stack, not one chip wall:
 
 | # | Dimension | What it is | Typical source | Status |
 |---|-----------|------------|----------------|--------|
-| 1 | **Identity** | Title, year, media type, Plex/TMDB/IMDB ids | Plex sync | Done |
-| 2 | **Credits / place** | People, jobs, country, language | TMDB credits + sync | Done |
-| 3 | **Catalog tags** | Genres, TMDB keywords | Sync + `metadata_enrichment` | Done; used in Related titles multi-signal matching and filters |
-| 4 | **Plot text layers** | summary → overview → tagline → optional long synopsis → rare LLM logline | Plex / TMDB / optional idle | Layered fields exist; long synopsis optional (Wikipedia/OMDb) |
+| 1 | **Identity** | Title, year, media type, ids at each service | Plex sync | Done |
+| 2 | **Credits / place** | People, jobs, country, language | Media server + Wikidata | Done |
+| 3 | **Catalog tags** | Genres, subjects as keywords | Sync + `reference_facts` | Done; used in Related titles multi-signal matching and filters |
+| 4 | **Plot text layers** | summary → tagline → optional long synopsis → rare LLM logline | Media server / optional idle | Layered fields exist; long synopsis optional (Wikipedia/OMDb) |
 | 5 | **Lexical motifs** | Searchable plot tokens in `library_facets` (`facet_type='motif'`) | Idle `summary_motifs` | Done; hybrid Related titles AND mitigates sparsity |
 | 6 | **Tropes / themes** | Controlled vocab (`facet_type='theme'`) | Idle `keyword_theme_tagging` (local map) | Offline from keywords |
 | 7 | **Similarity graph** | Embeddings + `item_neighbors` + `title_relations` | Idle embed / neighbors / relations | Embeddings often full; neighbor edges can lag |
@@ -60,7 +60,7 @@ Treat curator knowledge as a stack, not one chip wall:
 flowchart LR
   subgraph sources [Sources]
     Plex[Plex summary]
-    TMDB[TMDB overview tagline keywords]
+    Refs[Wikidata subjects, Wikipedia categories]
     Long[Optional long_synopsis]
     LLM[Optional llm_logline]
   end
@@ -76,11 +76,11 @@ flowchart LR
     Chat[Chat tools]
   end
   Plex --> Motifs
-  TMDB --> Motifs
+  Refs --> Motifs
   Long --> Motifs
-  TMDB --> Themes
+  Refs --> Themes
   Plex --> Embed
-  TMDB --> Embed
+  Refs --> Embed
   Long --> Embed
   LLM --> Embed
   Motifs --> PlotLab
@@ -100,7 +100,8 @@ flowchart LR
 | Layer | Where it comes from |
 |-------|---------------------|
 | Plex `summary`, play state, `added_at` | Library sync |
-| TMDB `tmdb_overview`, `tagline`, keywords, dates, credits | Sync enrichment + idle `metadata_enrichment` |
+| `tagline`, dates, credits | Sync + idle `metadata_enrichment`, from the media server |
+| Keywords, language, composer, camera, series | Idle `reference_facts`, from Wikidata and Wikipedia |
 | `llm_logline` | Optional idle `llm_logline_enrichment` when a provider is configured — **never invented** if the task skips |
 | `long_synopsis` / `synopsis_source` | Idle `long_synopsis_enrichment` — default source **Wikipedia** (free, no key, deeper plot without LLM); set `long_synopsis_source=off` to disable — never overwrites Plex/TMDB |
 | Motif facets | Idle `summary_motifs` (local NLP over layered plot text) |
@@ -143,7 +144,7 @@ Agent tools and Explore feeds **read caches**; they do not recompute embeddings 
 
 Regular idle intervals (often 12–24h) are right for steady-state trickle, but a brand-new library would otherwise sit sparse for days. On IdleScheduler start, Projectionist checks whether foundational knowledge tasks have **never run**. If so, it runs a **one-shot sequenced bootstrap** (not a parallel stampede):
 
-1. `metadata_enrichment` — only when a TMDB metadata backlog exists  
+1. `metadata_enrichment` — only when titles lack dates or plot  
 2. `summary_motifs` — full library motif pass (Related titles chips)  
 3. `keyword_theme_tagging` — free theme facets from keywords  
 4. `long_synopsis_enrichment` — when the synopsis source is enabled (Wikipedia by default)  
@@ -159,7 +160,7 @@ Chat turns must stay snappy. Building motifs across thousands of titles, embeddi
 
 | Task | Purpose | What “done” looks like |
 |------|---------|------------------------|
-| `metadata_enrichment` | Fill missing TMDB overview/tagline/keywords/dates/credits | Fewer empty plot fields |
+| `metadata_enrichment` | Read titles again that lack a plot or dates | Fewer empty plot fields |
 | `semantic_embeddings` | Vectorize layered plot text | Row in `embeddings` per title |
 | `plot_neighbors` | Materialize top-K similar titles | Rows in `item_neighbors` |
 | `summary_motifs` | Lexical motif facets for Related titles | `library_facets` motif rows |
@@ -210,7 +211,7 @@ After a full library sync on a multi-thousand-title library:
 | Signal | Typical early state | Steady state |
 |--------|---------------------|--------------|
 | Plex summary | High coverage from PMS | Stable |
-| TMDB overview / tagline / keywords | Climbs via sync + `metadata_enrichment` trickle | Near-complete over days |
+| Keywords | Climbs via the `reference_facts` trickle | Near-complete over days |
 | Embeddings | Climb via `semantic_embeddings` trickle | Often reaches ~100% of titles |
 | Motifs | Appear after `summary_motifs` full pass | ~most titles with ≤18 quality-filtered chips each |
 | Neighbor edges | Lag embeddings — each title needs a materialization pass | Can remain underbuilt for a long time if cadence is slow |
@@ -233,8 +234,8 @@ When an upgrade changes motif extraction, run `summary_motifs` once from **Admin
 
 | Capability | Free / local | Needs LLM / paid embed provider |
 |------------|--------------|----------------------------------|
-| Identity, credits, genres, TMDB keywords | Yes | No |
-| Overview / tagline enrichment | TMDB API key (free tier) | No |
+| Identity, credits, genres, keywords | Yes | No |
+| Subjects and extra credits | Yes (Wikidata, no key) | No |
 | Motif facets from existing text | Local NLP idle task | No |
 | Keyword→theme map | Local (`keyword_theme_tagging`) | No |
 | Long synopsis from Wikipedia/OMDb | Default `wikipedia`; set `off` to disable; OMDb needs key; rate-limited | No LLM |

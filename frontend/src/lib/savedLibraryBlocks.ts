@@ -112,6 +112,11 @@ export function savedLibraryBlocks(blocks: JsParam[] = []) {
       continue;
     }
 
+    if ((block as JsParam).type === "sources") {
+      result.push({ ...(block as JsParam), kind: "sources" });
+      continue;
+    }
+
     if ((block as JsParam).type === "persona_consult" && (block as JsParam).payload?.answer) {
       result.push({
         kind: "persona_consult",

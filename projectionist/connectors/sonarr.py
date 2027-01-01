@@ -22,6 +22,9 @@ class SonarrSeries:
     monitored: bool
     episode_file_count: int = 0
     total_file_size: int = 0
+    status: str = ""
+    network: str = ""
+    last_aired: str = ""
 
 
 class SonarrClient:
@@ -51,6 +54,9 @@ class SonarrClient:
             monitored=bool(item.get("monitored")),
             episode_file_count=int(stats.get("episodeFileCount") or 0),
             total_file_size=int(stats.get("sizeOnDisk") or 0),
+            status=str(item.get("status") or ""),
+            network=str(item.get("network") or ""),
+            last_aired=str(item.get("lastAired") or item.get("previousAiring") or "")[:10],
         )
 
     def series_items(self) -> List[Mapping[str, Any]]:

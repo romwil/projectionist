@@ -49,7 +49,7 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
             "name": "search_library",
             "description": (
                 "Search the user's Plex library by theme, genre, title, or mood. "
-                "Uses semantic/fuzzy matching over owned titles — not for exact external TMDB lookups. "
+                "Uses semantic/fuzzy matching over owned titles — not for exact external lookups. "
                 "For a named title, pass the bare title (optionally media_type). Response includes "
                 "presence (exact|partial|none) and exact_title_matches — use those before claiming "
                 "a title is missing or offering Radarr/Sonarr/Seerr. Empty/partial is uncertain, not absence."
@@ -69,7 +69,7 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
         "function": {
             "name": "research_title",
             "description": (
-                "Research a specific movie or show using configured official media APIs: TMDB details "
+                "Research a specific movie or show from public sources: Wikidata facts "
                 "(credits, keywords, images), Wikipedia, optional OMDb, and optional TVDB. Use this "
                 "when a local record or search result has thin plot/credit data. Returns provenance and "
                 "honest source gaps; it is not arbitrary web browsing."
@@ -91,8 +91,50 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "read_about_film",
+            "description": (
+                "Read what has been written about a film or series: why it matters, its themes, music, camera work, "
+                "how it was made, how it was received, what it influenced. Returns whole passages with their source. "
+                "Use it before explaining or teaching anything about a title; the source is shown under your answer."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "item_id": {"type": "integer", "description": "Local library item id, when we own it"},
+                    "title": {"type": "string"},
+                    "year": {"type": "integer"},
+                    "media_type": {"type": "string", "enum": ["movie", "show"]},
+                    "tmdb_id": {"type": "integer"},
+                    "about": {
+                        "type": "string",
+                        "enum": [
+                            "why_it_matters", "themes", "music", "camera", "making", "reception", "influence",
+                        ],
+                    },
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_about_subject",
+            "description": (
+                "Read about a subject in film: a technique (leitmotif, long take), a movement, a genre, a period, a "
+                "filmmaker's way of working. Returns passages with their source. Pass only the subject's name."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"subject": {"type": "string", "description": "e.g. French New Wave"}},
+                "required": ["subject"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "research_person",
-            "description": "Research a filmmaker or performer from TMDB and return public biography plus filmography with provenance.",
+            "description": "Research a filmmaker or performer from Wikidata and Wikipedia and return public biography plus filmography with provenance.",
             "parameters": {
                 "type": "object",
                 "properties": {"name": {"type": "string"}, "tmdb_id": {"type": "integer"}},
@@ -104,11 +146,11 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
         "type": "function",
         "function": {
             "name": "research_company",
-            "description": "Research a production company from TMDB. Requires its TMDB company id to avoid ambiguous name matching.",
+            "description": "Research a production company from Wikidata and Wikipedia, by name.",
             "parameters": {
                 "type": "object",
                 "properties": {"name": {"type": "string"}, "tmdb_id": {"type": "integer"}},
-                "required": ["name", "tmdb_id"],
+                "required": ["name"],
             },
         },
     },
@@ -116,7 +158,7 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
         "type": "function",
         "function": {
             "name": "compare_filmographies",
-            "description": "Compare two people’s TMDB filmographies by counts and shared credits; do not infer subjective similarity.",
+            "description": "Compare two people’s filmographies by counts and shared credits; do not infer subjective similarity.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -194,7 +236,7 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
                         "items": {
                             "type": "object",
                             "properties": {
-                                "source": {"type": "string", "description": "e.g. TMDB, Wikipedia"},
+                                "source": {"type": "string", "description": "e.g. Wikidata, Wikipedia"},
                                 "ref": {"type": "string", "description": "Optional reference/URL"},
                                 "note": {"type": "string"},
                             },
@@ -286,7 +328,7 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
                     "genres": {
                         "type": "string",
                         "description": (
-                            "Comma-separated TMDB genre names (e.g. Documentary, Drama). "
+                            "Comma-separated genre names (e.g. Documentary, Drama). "
                             "Aliases like Science→Science Fiction are accepted; ambiguous names "
                             "return genres_candidates to clarify."
                         ),
@@ -294,13 +336,13 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
                     "without_genres": {
                         "type": "string",
                         "description": (
-                            "Comma-separated TMDB genres to exclude "
+                            "Comma-separated genres to exclude "
                             "(e.g. Science Fiction for 'not science-focused')"
                         ),
                     },
                     "keywords": {
                         "type": "string",
-                        "description": "Theme keywords resolved via TMDB (OR'd when several match)",
+                        "description": "Theme keywords resolved to known subjects (OR'd when several match)",
                     },
                     "without_keywords": {
                         "type": "string",
@@ -313,12 +355,12 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
                     "tv_type": {
                         "type": "string",
                         "enum": ["miniseries", "scripted", "documentary", "reality", "news", "talk"],
-                        "description": "TMDB TV show type filter (shows only); use miniseries for limited series",
+                        "description": "TV show type filter (shows only); use miniseries for limited series",
                     },
                     "query": {
                         "type": "string",
                         "description": (
-                            "Free-text TMDB search for themed gaps "
+                            "Free-text search for themed gaps "
                             "(e.g. 'BBC science anthropology documentary'). "
                             "year_from/year_to also apply on this path."
                         ),
@@ -593,21 +635,21 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
     {
         "type": "function",
         "function": {
-            "name": "search_tmdb",
+            "name": "search_beyond_library",
             "description": (
-                "Resolve an external movie/show on TMDB before add_to_radarr/add_to_sonarr. "
+                "Resolve an external movie/show before add_to_radarr/add_to_sonarr. "
                 "Prefer tmdb_id when known (exact one title card). Otherwise pass title+year "
                 "so same-name hits are not expanded into multiple turnstyle cards. "
                 "Title-only search may return several candidates for disambiguation. "
                 "Pass reason with a specific curator rationale for why this title fits "
-                "(taste/context — never pipeline labels like 'TMDB title match')."
+                "(taste/context — never pipeline labels like 'title match')."
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "title": {
                         "type": "string",
-                        "description": "Title to look up on TMDB (required unless tmdb_id is set)",
+                        "description": "Title to look up (required unless tmdb_id is set)",
                     },
                     "tmdb_id": {
                         "type": "integer",
@@ -643,7 +685,7 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
             "name": "set_recommendation_reasons",
             "description": (
                 "Attach curator rationale to title cards already returned this turn. "
-                "Use after search_tmdb / gap tools so Why this? shows taste-based reasons, "
+                "Use after search_beyond_library / gap tools so Why this? shows taste-based reasons, "
                 "not pipeline labels. One short sentence per title."
             ),
             "parameters": {
@@ -670,7 +712,7 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
         "type": "function",
         "function": {
             "name": "get_title_detail",
-            "description": "Get rich metadata for a specific title by TMDB/TVDB id or Plex rating key.",
+            "description": "Get rich metadata for a specific title by tmdb_id, tvdb_id or rating_key.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -688,7 +730,7 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
         "function": {
             "name": "explore_genre",
             "description": (
-                "Browse a genre: owned titles (include_missing=false) or TMDB gaps to add "
+                "Browse a genre: owned titles (include_missing=false) or missing titles to add "
                 "(include_missing=true). Do not use for add recommendations when the user only "
                 "wants missing titles — prefer find_collection_gaps or recommend_hidden_gems. "
                 "For TV gaps, optional tv_type (miniseries/scripted) and without_genres apply."
@@ -700,16 +742,16 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
                     "media_type": {"type": "string", "enum": ["movie", "show"]},
                     "include_missing": {
                         "type": "boolean",
-                        "description": "When true, include TMDB titles not in library (add candidates)",
+                        "description": "When true, include titles not in library (add candidates)",
                     },
                     "tv_type": {
                         "type": "string",
                         "enum": ["miniseries", "scripted", "documentary", "reality", "news", "talk"],
-                        "description": "TMDB TV show type for missing discover (shows only)",
+                        "description": "TV show type for missing discover (shows only)",
                     },
                     "without_genres": {
                         "type": "string",
-                        "description": "Comma-separated TMDB genres to exclude from missing discover",
+                        "description": "Comma-separated genres to exclude from missing discover",
                     },
                 },
                 "required": ["genre", "media_type"],
@@ -988,7 +1030,7 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
             "name": "titles_by_person",
             "description": (
                 "List in-library titles linked to a person via structured credits "
-                "(local person_id or TMDB person id)."
+                "(person_id, or an older tmdb_person_id)."
             ),
             "parameters": {
                 "type": "object",
@@ -1364,7 +1406,7 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
                 "list_kind=course for a cinema course: give every course item a group_title "
                 "(its module, in viewing order) and a note (Markdown study note). "
                 "Pass items (title, media_type, tmdb_id "
-                "for BOTH movies and TV shows — never put a TMDB id in tvdb_id; optional "
+                "for BOTH movies and TV shows — never put a tmdb_id in tvdb_id; optional "
                 "library_item_id and tvdb_id) to fill it in the same call. Result reports "
                 "items (with verified title_url and in_library) / items_added / items_failed / "
                 "published. No confirmation token required. For a Plex-only shelf use "
@@ -1430,7 +1472,7 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
                 "Add a title to a named Projectionist curated list by list_id or list_name, or many at once "
                 "with from_library (every owned title matching a filter; ones already there are skipped). "
                 "One title requires title + media_type and prefers canonical tmdb_id (for both movies and shows). "
-                "Never put a TMDB id in tvdb_id. No confirmation token."
+                "Never put a tmdb_id in tvdb_id. No confirmation token."
             ),
             "parameters": {
                 "type": "object",
@@ -1504,7 +1546,7 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
             "name": "upcoming_premieres",
             "description": (
                 "List upcoming episode premieres for TV shows in the user's library "
-                "using TMDB next_episode_to_air metadata."
+                "with the date and episode."
             ),
             "parameters": {
                 "type": "object",

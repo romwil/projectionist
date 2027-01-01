@@ -10,7 +10,7 @@ from projectionist.agent.tools._helpers import (
     List,
     Mapping,
     Optional,
-    TMDBClient,
+    FilmReference,
     TitleCard,
     _append_recommendation_cards,
     _apply_queue_flags,
@@ -114,7 +114,7 @@ class LibraryToolsMixin:
                 "note": (
                     "presence=exact means owned. presence=partial for a title-like query is "
                     "uncertain — do not claim ownership or show those fuzzy hits as the rail. "
-                    "presence=none means no library hit; use search_tmdb with title+year for gaps. "
+                    "presence=none means no library hit; use search_beyond_library with title+year for gaps. "
                     "When naming a specific owned title in prose, link it for dig-in: "
                     "[Title](/title/movie/TMDB_ID) or [Title](/title/show/TMDB_ID) with that item's own tmdb_id; "
                     "rating_key-only → [Title](/title/movie/RATING_KEY?id_type=rating_key)."
@@ -381,6 +381,7 @@ class LibraryToolsMixin:
                     """
                     SELECT id, tmdb_person_id, name FROM people
                     WHERE lower(name) LIKE ?
+                      AND EXISTS (SELECT 1 FROM credits WHERE person_id = people.id)
                     ORDER BY CASE WHEN lower(name) = ? THEN 0 ELSE 1 END, name
                     LIMIT 1
                     """,
@@ -479,9 +480,7 @@ class LibraryToolsMixin:
     async def _tool_find_collection_gaps(self, args: Mapping[str, Any]) -> str:
         args = _augment_gaps_args_from_query(args)
         media_type = str(args.get("media_type") or "movie")
-        if not self.settings.tmdb_api_key:
-            return json.dumps({"error": "TMDB API key not configured"})
-        tmdb = TMDBClient(self.settings.tmdb_api_key)
+        tmdb = FilmReference()
         owned = _excluded_add_tmdb_ids(self.db, media_type)
         year_from = args.get("year_from")
         year_to = args.get("year_to")
@@ -526,9 +525,9 @@ class LibraryToolsMixin:
             if not genre_ids:
                 return _empty_gaps_payload(
                     note=(
-                        "Could not resolve genres to TMDB genre ids "
+                        "Could not resolve genres "
                         f"({', '.join(genres_unresolved) or genres}). "
-                        "Use exact TMDB names (e.g. Documentary, Drama), aliases like Science→Science Fiction, "
+                        "Use exact names (e.g. Documentary, Drama), aliases like Science→Science Fiction, "
                         "plus query/companies for branded themes — do not invent titles or broaden "
                         "to unfiltered discover."
                     ),
@@ -555,7 +554,7 @@ class LibraryToolsMixin:
             if without_meta.get("ambiguous") and not without_genre_ids:
                 return _empty_gaps_payload(
                     note=(
-                        "without_genres is ambiguous — re-call with an exact TMDB genre from "
+                        "without_genres is ambiguous — re-call with an exact genre from "
                         f"genres_candidates ({', '.join(c.get('name', '') for c in (without_meta.get('genres_candidates') or []))})."
                     ),
                     genres_unresolved=without_genres_unresolved,
@@ -589,10 +588,10 @@ class LibraryToolsMixin:
             if not resolved_kw and still_unresolved and not promoted_companies:
                 return _empty_gaps_payload(
                     note=(
-                        "Could not resolve keyword filter to confident TMDB keyword or company ids. "
+                        "Could not resolve keyword filter to confident subjects or companies. "
                         "Pass query='BBC science documentary' (or similar), companies=BBC, and "
-                        "genres=Documentary — or search_tmdb with a concrete title+year. "
-                        "Do not invent TMDB ids or retry unfiltered discover."
+                        "genres=Documentary — or search_beyond_library with a concrete title+year. "
+                        "Do not invent ids or retry unfiltered discover."
                     ),
                     keywords_resolved=resolved_kw,
                     keywords_unresolved=still_unresolved,
@@ -615,7 +614,7 @@ class LibraryToolsMixin:
             if not company_meta.get("resolved"):
                 return _empty_gaps_payload(
                     note=(
-                        "Could not resolve companies to TMDB company ids "
+                        "Could not resolve companies "
                         f"({', '.join(company_meta.get('unresolved') or []) or companies_text}). "
                         "Try query text instead (e.g. 'BBC science documentary') — "
                         "do not invent titles."
@@ -764,7 +763,7 @@ class LibraryToolsMixin:
         allowed = self._allowed_cards(cards)
         _append_recommendation_cards(self, allowed)
         note = (
-            "TMDB titles missing from the library and not already queued in Radarr/Sonarr. "
+            "Titles missing from the library and not already queued in Radarr/Sonarr. "
             "Do not re-propose already_queued / in_radarr / in_sonarr titles. "
             "Shows with add_blocked_reason lack a TVDB id — tell the user honestly; "
             "do not invent tvdb_id values."
@@ -791,7 +790,7 @@ class LibraryToolsMixin:
             note = (
                 "No confident missing titles matched these filters. "
                 "Tell the user honestly — do not invent titles, do not broaden to unfiltered discover, "
-                "and at most try one search_tmdb with a concrete title+year you already know."
+                "and at most try one search_beyond_library with a concrete title+year you already know."
             )
             stop_retrying = True
         elif keyword_meta.get("unresolved") or company_meta.get("unresolved") or genres_unresolved:
@@ -827,32 +826,31 @@ class LibraryToolsMixin:
 
     async def _tool_recommend_hidden_gems(self, args: Mapping[str, Any]) -> str:
         media_type = str(args.get("media_type") or "movie")
-        if not self.settings.tmdb_api_key:
-            return json.dumps({"error": "TMDB API key not configured"})
-        tmdb = TMDBClient(self.settings.tmdb_api_key)
-        query = str(args.get("query") or "")
-        if media_type == "movie":
-            results = tmdb.discover_movies(sort_by="vote_average.desc", page=1)
-            if query:
-                results = tmdb.search_movie(query)
+        tmdb = FilmReference()
+        query = str(args.get("query") or "").strip()
+        genre_ids = ""
+        if query:
+            genres = tmdb.genre_list_movies() if media_type == "movie" else tmdb.genre_list_tv()
+            found = _resolve_tmdb_genre_ids(genres, query, context_source="gems", media_type=media_type)
+            genre_ids = str(found.get("genre_ids") or "")
+        if genre_ids or not query:
+            results = tmdb.acclaimed(media_type, with_genres=genre_ids or None)
         else:
-            results = tmdb.discover_tv(sort_by="vote_average.desc", page=1)
-            if query:
-                results = tmdb.search_tv(query)
+            named = tmdb.search_movie(query) if media_type == "movie" else tmdb.search_tv(query)
+            results = [item for item in named if int(item.get("awards") or 0) > 0]
         owned = _excluded_add_tmdb_ids(self.db, media_type)
         cards = []
         for item in results:
             tmdb_id = int(item.get("id") or 0)
             if tmdb_id <= 0 or tmdb_id in owned:
                 continue
-            rating = float(item.get("vote_average") or 0)
-            if rating < 7.0:
-                continue
             if media_type == "show":
                 item = _enrich_show_external_ids(item, tmdb, settings=self.settings)
+            awards = int(item.get("awards") or 0)
+            won = f"{awards} awards" if awards != 1 else "1 award"
             card = _apply_queue_flags(
                 self.db,
-                _tmdb_card(item, media_type, tmdb, reason=f"Hidden gem ({rating:.1f}/10)"),
+                _tmdb_card(item, media_type, tmdb, reason=f"Hidden gem · {won}, little talked about"),
             )
             if card.in_radarr or card.in_sonarr:
                 continue
@@ -861,7 +859,7 @@ class LibraryToolsMixin:
                 break
         allowed = self._allowed_cards(cards)
         _append_recommendation_cards(self, allowed)
-        note = "Highly rated TMDB titles not in the library and not already queued."
+        note = "Award-winning titles few people write about (Wikidata), not in the library and not already queued."
         if self.is_youth and not allowed:
             note = (
                 "No external titles available under Youth content rules "
@@ -893,7 +891,7 @@ class LibraryToolsMixin:
             }
         )
 
-    async def _tool_search_tmdb(self, args: Mapping[str, Any]) -> str:
+    async def _tool_search_beyond_library(self, args: Mapping[str, Any]) -> str:
         raw_tmdb_id = args.get("tmdb_id")
         raw_year = args.get("year")
         result = external_tmdb_search(
@@ -905,6 +903,7 @@ class LibraryToolsMixin:
             year=int(raw_year) if raw_year is not None else None,
             limit=int(args.get("limit") or 10),
             reason=str(args.get("reason") or args.get("recommendation_reason") or ""),
+            client=FilmReference(),
         )
         if not result.ok:
             error_payload: Dict[str, Any] = {"error": result.error, "items": []}
@@ -924,7 +923,7 @@ class LibraryToolsMixin:
             "Prefer verified title+year (or a tool-returned tmdb_id) so turnstyle cards pin one work. "
             "Never invent numeric ids. Only propose adds for in_library=false AND already_queued=false "
             "(also respect in_radarr/in_sonarr). Use tmdb_id for add_to_radarr; tvdb_id for add_to_sonarr. "
-            "Pass reason on search_tmdb or call set_recommendation_reasons so Why this? "
+            "Pass reason on search_beyond_library or call set_recommendation_reasons so Why this? "
             "shows curator rationale (never pipeline labels)."
         )
         if self.is_youth and not items:
@@ -954,7 +953,7 @@ class LibraryToolsMixin:
             kwargs["tvdb_id"] = int(args["tvdb_id"])
         if not any(k in kwargs for k in ("rating_key", "tmdb_id", "tvdb_id")):
             return json.dumps({"error": "Provide tmdb_id, tvdb_id, or rating_key"})
-        detail = get_title_detail(self.db, self.settings, **kwargs)
+        detail = get_title_detail(self.db, self.settings, reference=FilmReference(), **kwargs)
         dumped = detail.model_dump()
         # A rating of an unexpected shape must read as unrated so the gate fails closed.
         if not isinstance(dumped.get("content_rating"), str):
@@ -994,8 +993,8 @@ class LibraryToolsMixin:
                     owned_cards.append(card)
         missing_cards: List[TitleCard] = []
 
-        if include_missing and self.settings.tmdb_api_key:
-            tmdb = TMDBClient(self.settings.tmdb_api_key)
+        if include_missing:
+            tmdb = FilmReference()
             owned = _excluded_add_tmdb_ids(self.db, media_type)
             genre_list = tmdb.genre_list_movies() if media_type == "movie" else tmdb.genre_list_tv()
             # Fail-closed: same resolve contract as find_collection_gaps (no soft OR).
@@ -1068,7 +1067,7 @@ class LibraryToolsMixin:
                 "total_returned": len(response_items),
                 "items": response_items,
                 "note": (
-                    "items mix owned (in_library=true) and TMDB gaps (in_library=false). "
+                    "items mix owned (in_library=true) and missing titles (in_library=false). "
                     "Only propose adds for in_library=false and already_queued/in_radarr/in_sonarr=false."
                     if include_missing
                     else "Owned library titles only."
@@ -1077,58 +1076,37 @@ class LibraryToolsMixin:
         )
 
     async def _tool_upcoming_premieres(self, args: Mapping[str, Any]) -> str:
-        if not self.settings.tmdb_api_key:
-            return json.dumps({"error": "TMDB API key not configured"})
         from datetime import datetime, timedelta, timezone
+
+        from projectionist.connectors.tvmaze import TVmaze
 
         limit = int(args.get("limit") or 15)
         days_ahead = int(args.get("days_ahead") or 14)
         today = datetime.now(timezone.utc).date()
         cutoff = today + timedelta(days=days_ahead)
-        tmdb = TMDBClient(self.settings.tmdb_api_key)
+        ours = {
+            int(row["tvdb_id"]): row
+            for row in self.db.all_library_items()
+            if row["media_type"] == "show" and row["tvdb_id"]
+        }
+        try:
+            episodes = TVmaze().upcoming()
+        except RuntimeError:
+            return json.dumps({"error": "The TV schedule can't be reached right now.", "items": []})
         premieres: List[Dict[str, Any]] = []
-
-        for row in self.db.all_library_items():
-            if row["media_type"] != "show":
+        for episode in episodes:
+            if not today.isoformat() <= episode["air_date"] <= cutoff.isoformat():
                 continue
-            tmdb_id = row["tmdb_id"]
-            if not tmdb_id:
-                continue
-            try:
-                details = tmdb.tv_details(int(tmdb_id))
-            except RuntimeError:
-                continue
-            next_ep = details.get("next_episode_to_air")
-            if not isinstance(next_ep, dict):
-                continue
-            air_date_raw = str(next_ep.get("air_date") or "")
-            if not air_date_raw:
-                continue
-            try:
-                air_date = datetime.strptime(air_date_raw, "%Y-%m-%d").date()
-            except ValueError:
-                continue
-            if air_date < today or air_date > cutoff:
-                continue
-            premieres.append(
-                {
-                    "title": str(row["title"]),
-                    "tmdb_id": int(tmdb_id),
-                    "air_date": air_date_raw,
-                    "episode_name": next_ep.get("name"),
-                    "season_number": next_ep.get("season_number"),
-                    "episode_number": next_ep.get("episode_number"),
-                }
-            )
-
-        premieres.sort(key=lambda item: item["air_date"])
-        trimmed = premieres[:limit]
+            # Once listed, a show's later episodes find nothing.
+            row = ours.pop(episode["tvdb_id"], None)
+            if row is not None:
+                premieres.append({"title": str(row["title"]), "tmdb_id": row["tmdb_id"], **episode})
         return json.dumps(
             {
-                "items": trimmed,
-                "count": len(trimmed),
+                "items": premieres[:limit],
+                "count": len(premieres[:limit]),
                 "days_ahead": days_ahead,
-                "note": "Premieres from TMDB next_episode_to_air for shows in your library.",
+                "note": "The next episode of series in the library (TVmaze).",
             }
         )
 

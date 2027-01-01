@@ -62,7 +62,7 @@ describe("railChatSeed", () => {
     assert.match(prompt, /library_id=7/);
     assert.match(prompt, /rating_key=rk-heat/);
     assert.match(prompt, /noir lean/);
-    assert.match(prompt, /Do NOT search TMDB/);
+    assert.match(prompt, /Do NOT search outside the library/);
   });
 
   it("builds a single-title discuss prompt without repeating the discuss why", () => {

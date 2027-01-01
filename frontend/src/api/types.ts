@@ -386,7 +386,6 @@ export type FirstRunSetupState = {
       invite_count: number;
     };
     extras: {
-      tmdb_configured: boolean;
       radarr_configured: boolean;
       sonarr_configured: boolean;
     };

@@ -182,17 +182,16 @@ class HardFailureStaysAnExceptionTests(_Base):
         # Re-auditing does not duplicate it.
         self.assertEqual(self.audit()["staged"], 0)
 
-    def test_tmdb_unknown_id_is_a_hard_failure_exception(self) -> None:
+    def test_a_title_the_server_no_longer_has_is_a_hard_failure_exception(self) -> None:
         item_id = self.add_movie(1, tmdb_id=999999)
-        fake = MagicMock()
-        fake.movie_details.side_effect = RuntimeError(
-            "HTTP 404 from https://api.themoviedb.org/3/movie/999999: not found"
-        )
-        with patch(f"{META}.TMDBClient", return_value=fake), patch(
-            f"{META}.asyncio.sleep", new=AsyncMock()
-        ):
+        with patch(
+            "projectionist.connectors.plex.PlexClient.get_metadata",
+            side_effect=RuntimeError("HTTP 404 from http://plex.test/library/metadata/1: not found"),
+        ), patch(f"{META}.asyncio.sleep", new=AsyncMock()):
             result = _run(
-                metadata_enrichment.run(self.db, Settings(tmdb_api_key="k"), lambda: False)
+                metadata_enrichment.run(
+                    self.db, Settings(plex_url="http://plex.test", plex_token="t"), lambda: False
+                )
             )
         self.assertEqual(result["exhausted"], 1)
         state = kf.get_state(self.db, item_id, kf.KIND_METADATA)

@@ -33,7 +33,7 @@ from projectionist.connectors.arr_errors import ArrTitleExistsError, ArrTitleNot
 from projectionist.connectors.radarr import RadarrClient as _RadarrClient
 from projectionist.connectors.seerr import SeerrClient as _SeerrClient
 from projectionist.connectors.sonarr import SonarrClient as _SonarrClient
-from projectionist.connectors.tmdb import TMDBClient as _TMDBClient
+from projectionist.connectors.film_reference import FilmReference as _FilmReference
 from projectionist.library.db import Database
 from projectionist.library.episodes import query_episodes, summarize_tv_progress
 from projectionist.library.external_search import (  # re-exported: preserves import surface
@@ -122,7 +122,7 @@ class _Patchable:
         return f"<patchable {self._name}>"
 
 
-TMDBClient = _Patchable("TMDBClient", _TMDBClient)
+FilmReference = _Patchable("FilmReference", _FilmReference)
 RadarrClient = _Patchable("RadarrClient", _RadarrClient)
 SonarrClient = _Patchable("SonarrClient", _SonarrClient)
 SeerrClient = _Patchable("SeerrClient", _SeerrClient)
@@ -171,6 +171,8 @@ UNTRUSTED_MEMORY_TOOLS: frozenset = frozenset(
         "research_person",
         "research_company",
         "compare_filmographies",
+        "read_about_film",
+        "read_about_subject",
     }
 )
 
@@ -276,7 +278,7 @@ def _pick_named_tmdb_match(
     return None
 
 
-def _resolve_tmdb_keyword_ids(tmdb: TMDBClient, keywords_text: str) -> Dict[str, Any]:
+def _resolve_tmdb_keyword_ids(tmdb: FilmReference, keywords_text: str) -> Dict[str, Any]:
     """Resolve keyword phrases to TMDB ids, preferring exact name matches.
 
     Multiple resolved keywords are OR'd (``|``) for discover — AND stacks of
@@ -315,7 +317,7 @@ def _resolve_tmdb_keyword_ids(tmdb: TMDBClient, keywords_text: str) -> Dict[str,
     }
 
 
-def _resolve_tmdb_company_ids(tmdb: TMDBClient, companies_text: str) -> Dict[str, Any]:
+def _resolve_tmdb_company_ids(tmdb: FilmReference, companies_text: str) -> Dict[str, Any]:
     """Resolve production-company / brand names to TMDB company ids."""
     resolved: List[Dict[str, Any]] = []
     unresolved: List[str] = []
@@ -697,10 +699,7 @@ def _detail_to_tool_payload(detail: Any, settings: Settings) -> Dict[str, Any]:
     if detail.rating_key:
         payload["rating_key"] = detail.rating_key
     if not detail.title and not detail.overview:
-        if not settings.tmdb_api_key and not detail.in_library:
-            payload["error"] = "TMDB API key not configured — cannot look up external titles"
-        else:
-            payload["error"] = "No metadata found for the provided id"
+        payload["error"] = "No metadata found for the provided id"
     return payload
 
 

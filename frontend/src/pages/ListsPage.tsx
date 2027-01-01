@@ -23,6 +23,7 @@ import {
 import { libraryWatchTo } from "../lib/theaterPlayer.js";
 import { titleDetailPath } from "../lib/titleLinks.js";
 import { toast } from "../lib/toast";
+import Thumb from "../components/Thumb";
 
 type WatchlistPinItem = {
   id?: string | number;
@@ -52,7 +53,7 @@ function PosterStack({ list }: { list: CuratedList }) {
         const src = posters[idx];
         return (
           <div className="ls-stack-item" key={idx}>
-            {src ? <img src={src} alt="" loading="lazy" /> : <span>{idx === 0 ? initial : ""}</span>}
+            <Thumb src={src}><span>{idx === 0 ? initial : ""}</span></Thumb>
           </div>
         );
       })}

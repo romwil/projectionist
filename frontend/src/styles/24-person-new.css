@@ -121,6 +121,15 @@
   cursor: pointer;
 }
 
+.pp-bio-source {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.pp-bio-more + .pp-bio-source {
+  margin-left: var(--space-4);
+}
+
 .pp-stats {
   display: flex;
   gap: var(--space-6);

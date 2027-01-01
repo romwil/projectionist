@@ -261,7 +261,7 @@ test("formatHeroFactsLine formats facts without star icon", () => {
       content_rating: "PG-13",
       rating: 8.1,
     }),
-    "2022 · Mystery, Drama · 2h 8m · PG-13 · TMDB 8.1",
+    "2022 · Mystery, Drama · 2h 8m · PG-13 · ★ 8.1",
   );
 });
 

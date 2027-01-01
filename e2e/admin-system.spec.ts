@@ -68,4 +68,41 @@ test.describe("Admin System", () => {
     await keep.fill("7");
     await expect(keep).toHaveValue("7");
   });
+
+  test("older TMDB data is counted, and deleted only after a confirm", async ({ page }) => {
+    let deletes = 0;
+    await page.route("**/api/admin/tmdb-data", (route) =>
+      route.fulfill({
+        json: {
+          needs_owner: true,
+          since: 1_790_000_000,
+          oldest: 1_784_200_000,
+          kinds: [{ id: "people", label: "People no title names any more", count: 1234 }],
+        },
+      }),
+    );
+    await page.route("**/api/admin/tmdb-data/delete", (route) => {
+      deletes += 1;
+      return route.fulfill({ json: { needs_owner: false, started: true } });
+    });
+    await page.goto("/admin/system/health");
+    const card = page.getByTestId("health-tmdb-data");
+    await expect(card).toContainText("People no title names any more: 1,234");
+    await page.getByTestId("health-tmdb-data-delete").click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("can't be undone");
+    expect(deletes).toBe(0);
+    await dialog.getByRole("button", { name: "Delete it" }).click();
+    await expect(page.getByTestId("health-tmdb-data-note")).toContainText("Deleting now");
+    expect(deletes).toBe(1);
+    await expect(page.getByTestId("health-tmdb-data-delete")).toHaveCount(0);
+  });
+
+  test("TMDB is off until the owner turns it on, and says what it is for", async ({ page }) => {
+    await page.goto("/admin/system/connections");
+    await expect(page.getByTestId("connection-status-tmdb")).toHaveText("Off");
+    await page.getByTestId("connection-open-tmdb").click();
+    await expect(page.getByTestId("tmdb-enabled")).not.toBeChecked();
+    await expect(page.getByTestId("tmdb-notice")).toContainText("not endorsed or certified by TMDB");
+  });
 });

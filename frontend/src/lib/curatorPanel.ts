@@ -153,6 +153,17 @@ export function extractMessageText(message: ChatMessage | null | undefined): str
   return String(message.content || "").trim();
 }
 
+export type AnswerSource = { title: string; url: string; license: string };
+
+/** The pages the curator read for an answer. */
+export function answerSources(blocks: JsParam): AnswerSource[] {
+  const list: JsParam[] = Array.isArray(blocks) ? blocks : [];
+  return list
+    .filter((block) => block?.type === "sources" && Array.isArray(block.items))
+    .flatMap((block) => block.items)
+    .filter((item: JsParam) => item?.title && String(item.url).startsWith("https://"));
+}
+
 /** True when the server flagged the reply as cut off at the model's output ceiling. */
 export function isMessageTruncated(message: ChatMessage | null | undefined): boolean {
   if (!message || !Array.isArray(message.blocks)) return false;

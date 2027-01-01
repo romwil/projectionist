@@ -1,4 +1,4 @@
-"""Tests for TV season and episode air dates (Plex primary, TMDB fallback)."""
+"""Tests for TV season and episode air dates (the media server first, then TVmaze)."""
 
 from __future__ import annotations
 
@@ -17,27 +17,18 @@ from projectionist.library.episodes import (
 )
 
 
-class _FakeTMDBClient:
-    """Stub TMDB client returning deterministic season air dates."""
+def _aired(**dates: str):
+    """TVmaze's episodes, as ``s2e1="2016-09-18"``."""
+    found = []
+    for name, day in dates.items():
+        season, number = name[1:].split("e")
+        found.append({"id": 1, "season": int(season), "episode": int(number), "title": "", "overview": "",
+                      "air_date": day, "runtime_minutes": None, "still_url": ""})
 
-    calls: list[tuple[int, int]] = []
-    seasons: dict[int, list[dict]] = {}
+    def episodes(show, season=None, **_kwargs):
+        return [e for e in found if season in (None, e["season"])]
 
-    def __init__(self, api_key: str, timeout: int = 8) -> None:
-        self.api_key = api_key
-        self.timeout = timeout
-
-    def tv_season_details(self, tmdb_id: int, season_number: int) -> dict:
-        self.__class__.calls.append((tmdb_id, season_number))
-        return {"episodes": list(self.__class__.seasons.get(season_number, []))}
-
-    @staticmethod
-    def backdrop_url(path: str | None, size: str = "w780") -> str:
-        return f"https://img.example/{size}{path}" if path else ""
-
-    @staticmethod
-    def profile_url(path: str | None) -> str:
-        return f"https://img.example/w185{path}" if path else ""
+    return patch("projectionist.library.episode_facts.episodes", side_effect=episodes)
 
 
 class EpisodeAirDatesTests(unittest.TestCase):
@@ -52,7 +43,7 @@ class EpisodeAirDatesTests(unittest.TestCase):
                     "year": 2015,
                     "rating_key": "show-100",
                     "tmdb_id": 4040,
-                    "tvdb_id": None,
+                    "tvdb_id": 7001,
                     "imdb_id": None,
                 }
             ]
@@ -123,7 +114,7 @@ class EpisodeAirDatesTests(unittest.TestCase):
         self.assertIsNone(s2["air_date_last"])
         self.assertIsNone(s2["episodes"][0]["air_date"])
 
-    def test_query_show_seasons_falls_back_to_tmdb_only_for_missing_dates(self) -> None:
+    def test_query_show_seasons_asks_tvmaze_only_for_missing_dates(self) -> None:
         self.db.upsert_library_episodes(
             [
                 {
@@ -153,26 +144,18 @@ class EpisodeAirDatesTests(unittest.TestCase):
             ]
         )
 
-        _FakeTMDBClient.calls = []
-        _FakeTMDBClient.seasons = {
-            2: [
-                {"episode_number": 1, "air_date": "2016-09-18"},
-                {"episode_number": 2, "air_date": "2016-09-25"},
-            ]
-        }
-        settings = SimpleNamespace(tmdb_api_key="test-key")
-        with patch("projectionist.connectors.tmdb.TMDBClient", _FakeTMDBClient):
-            payload = query_show_seasons(self.db, show_id=self.show_id, settings=settings)
+        with _aired(s2e1="2016-09-18", s2e2="2016-09-25") as asked:
+            payload = query_show_seasons(self.db, show_id=self.show_id, settings=SimpleNamespace())
 
-        # Season 1 already had Plex air dates, so TMDB is only called for season 2.
-        self.assertEqual(_FakeTMDBClient.calls, [(4040, 2)])
+        # Season 1 already had its dates, so only season 2 is asked about.
+        self.assertEqual([call.kwargs["season"] for call in asked.call_args_list], [2])
         s2 = payload["seasons"][1]
         self.assertEqual(s2["air_date_first"], "2016-09-18")
         self.assertEqual(s2["air_date_last"], "2016-09-25")
         self.assertEqual(s2["episodes"][0]["air_date"], "2016-09-18")
         self.assertEqual(s2["episodes"][1]["air_date"], "2016-09-25")
 
-    def test_episode_detail_and_context_include_air_dates_with_tmdb_fallback(self) -> None:
+    def test_episode_detail_and_context_include_air_dates_from_tvmaze(self) -> None:
         self.db.upsert_library_episodes(
             [
                 {
@@ -202,20 +185,15 @@ class EpisodeAirDatesTests(unittest.TestCase):
             ]
         )
 
-        _FakeTMDBClient.calls = []
-        _FakeTMDBClient.seasons = {
-            2: [
-                {"episode_number": 1, "air_date": "2016-09-18"},
-                {"episode_number": 2, "air_date": "2016-09-25"},
-                {"episode_number": 3, "air_date": "2016-10-02"},
-            ]
-        }
         base = get_episode_detail(self.db, "ep-202")
         self.assertEqual(base["prev_episode"]["air_date"], "2016-09-18")
         self.assertIsNone(base["episode"]["air_date"])
 
-        settings = SimpleNamespace(tmdb_api_key="test-key", plex_url="", plex_token="")
-        with patch("projectionist.connectors.tmdb.TMDBClient", _FakeTMDBClient):
+        settings = SimpleNamespace(plex_url="", plex_token="")
+        with (
+            _aired(s2e1="2016-09-18", s2e2="2016-09-25", s2e3="2016-10-02"),
+            patch("projectionist.library.episode_facts.people", return_value={}),
+        ):
             enriched = attach_episode_context(self.db, settings, "user-1", base)
 
         self.assertEqual(enriched["episode"]["air_date"], "2016-09-25")

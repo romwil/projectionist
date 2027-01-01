@@ -18,7 +18,7 @@ from typing import Any, Dict, List, Optional, Protocol, Sequence, Set, Tuple, ru
 from projectionist.config_store import Settings
 from projectionist.connectors.fanart import FanartClient
 from projectionist.connectors.plex import PlexClient, PlexEpisode
-from projectionist.connectors.tmdb import TMDBClient
+from projectionist.media_server.plex import PlexServer
 from projectionist.library.db import Database
 from projectionist.library.episodes import _upsert_episodes_for_show
 from projectionist.library.sync import _enrich_plex_item
@@ -124,7 +124,6 @@ def _record_arrival_event(
 def _upsert_plex_item(
     db: Database,
     plex: Any,
-    tmdb: Optional[Any],
     fanart: Optional[Any],
     rating_key: str,
 ) -> Optional[Tuple[int, str]]:
@@ -132,11 +131,10 @@ def _upsert_plex_item(
     item = plex.get_metadata(rating_key)
     outcome = _enrich_plex_item(
         item,
-        plex,
-        tmdb,
-        fanart,
+        PlexServer(plex),
         set(),
-        set(),
+        {},
+        fanart=fanart,
     )
     if outcome.status != "ok" or outcome.row is None:
         if outcome.error is not None:
@@ -149,14 +147,13 @@ def _upsert_plex_item(
 def _ensure_show_in_db(
     db: Database,
     plex: Any,
-    tmdb: Optional[Any],
     fanart: Optional[Any],
     show_rating_key: str,
 ) -> Optional[int]:
     existing = db.library_item_by_rating_key(show_rating_key)
     if existing is not None:
         return int(existing["id"])
-    upserted = _upsert_plex_item(db, plex, tmdb, fanart, show_rating_key)
+    upserted = _upsert_plex_item(db, plex, fanart, show_rating_key)
     if upserted is None:
         return None
     return upserted[0]
@@ -220,7 +217,6 @@ def _resolve_unknown_media_type(plex: Any, rating_key: str) -> str:
 def _handle_upsert_event(
     db: Database,
     plex: Any,
-    tmdb: Optional[Any],
     fanart: Optional[Any],
     event: ArrivalEvent,
     *,
@@ -232,11 +228,11 @@ def _handle_upsert_event(
         media_type = _resolve_unknown_media_type(plex, item_key)
 
     if media_type == "movie":
-        _upsert_plex_item(db, plex, tmdb, fanart, item_key)
+        _upsert_plex_item(db, plex, fanart, item_key)
         return None
 
     if media_type == "show":
-        result = _upsert_plex_item(db, plex, tmdb, fanart, item_key)
+        result = _upsert_plex_item(db, plex, fanart, item_key)
         if result is None:
             return None
         show_id = result[0]
@@ -252,7 +248,7 @@ def _handle_upsert_event(
         show_key = _resolve_season_show_key(plex, item_key, fallback=fallback_show)
         if not show_key:
             raise RuntimeError(f"Season arrival {item_key} missing parent show rating key")
-        season_show_id = _ensure_show_in_db(db, plex, tmdb, fanart, show_key)
+        season_show_id = _ensure_show_in_db(db, plex, fanart, show_key)
         if season_show_id is None:
             return None
         episodes = plex.season_episodes(item_key)
@@ -267,7 +263,7 @@ def _handle_upsert_event(
         episode, show_key = _fetch_single_episode(plex, item_key, fallback_show_key=fallback_show)
         if not show_key:
             raise RuntimeError(f"Episode arrival {item_key} missing parent show rating key")
-        ep_show_id = _ensure_show_in_db(db, plex, tmdb, fanart, show_key)
+        ep_show_id = _ensure_show_in_db(db, plex, fanart, show_key)
         if ep_show_id is None:
             return None
         _upsert_episodes_for_show(db, ep_show_id, [episode])
@@ -441,7 +437,6 @@ def process_arrivals(
     events: Sequence[ArrivalEvent],
     *,
     plex: Any = None,
-    tmdb: Any = None,
     fanart: Any = None,
     now: Optional[float] = None,
     dedupe_window_seconds: int = ARRIVAL_DEDUPE_WINDOW_SECONDS,
@@ -483,7 +478,6 @@ def process_arrivals(
             tv_section=settings.plex_tv_section or None,
         )
 
-    tmdb_client = tmdb if tmdb is not None else (TMDBClient(settings.tmdb_api_key) if settings.tmdb_api_key else None)
     fanart_client = fanart if fanart is not None else (FanartClient(settings.fanart_api_key) if settings.fanart_api_key else None)
 
     deduped = 0
@@ -522,7 +516,6 @@ def process_arrivals(
                 show_id = _handle_upsert_event(
                     db,
                     plex_client,
-                    tmdb_client,
                     fanart_client,
                     event,
                     item_key=item_key,

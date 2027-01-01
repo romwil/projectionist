@@ -98,13 +98,13 @@ class TitleLinkTests(unittest.TestCase):
         from projectionist.agent import title_links
 
         for error, answer in (
-            ("HTTP 503 from https://tmdb.test/3/movie/14045: busy", None),
-            ("Timeout requesting https://tmdb.test/3/movie/14045", None),
-            ("HTTP 404 from https://tmdb.test/3/movie/14045: gone", []),
+            ("Wikidata: too busy", None),
+            ("Timeout", None),
+            ("Wikidata has no title with this number", None),
         ):
             title_links._NAMES.clear()
-            with patch("projectionist.connectors.tmdb.TMDBClient.title_names", side_effect=RuntimeError(error)):
-                lookup = title_links.tmdb_lookup(SimpleNamespace(tmdb_api_key="k"))
+            with patch("projectionist.connectors.film_reference.FilmReference.title_names", side_effect=RuntimeError(error)):
+                lookup = title_links.title_lookup(SimpleNamespace(tmdb_api_key="k"))
                 self.assertEqual(lookup("movie", 14045), answer, error)
         title_links._NAMES.clear()
 

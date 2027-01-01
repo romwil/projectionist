@@ -358,16 +358,16 @@ def list_episode_files(
     }
 
 
-def merge_tmdb_runtimes(
+def merge_episode_facts(
     catalog: Sequence[Mapping[str, Any]],
-    tmdb_episodes: Sequence[Mapping[str, Any]],
+    published: Sequence[Mapping[str, Any]],
 ) -> List[Dict[str, Any]]:
     by_se = {
         (int(item["season"]), int(item["episode"])): dict(item)
         for item in catalog
         if item.get("season") is not None and item.get("episode") is not None
     }
-    for entry in tmdb_episodes:
+    for entry in published:
         try:
             key = (int(entry["season"]), int(entry["episode"]))
         except (TypeError, ValueError, KeyError):
@@ -388,7 +388,6 @@ def merge_tmdb_runtimes(
         if not row.get("title") and entry.get("title"):
             row["title"] = entry.get("title")
         row["still_url"] = entry.get("still_url") or row.get("still_url") or ""
-        row["still_path"] = entry.get("still_path") or row.get("still_path") or ""
     return list(by_se.values())
 
 

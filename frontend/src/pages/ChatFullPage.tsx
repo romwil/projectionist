@@ -44,6 +44,7 @@ import { CONTINUE_PROMPT, extractMessageCards, extractMessageText } from "../lib
 import { titleRefsFromBlocks } from "../lib/titleDigIn.js";
 import { librarySavedPath } from "../lib/libraryTabs.js";
 import MessageText from "../components/MessageText";
+import AnswerSources from "../components/AnswerSources";
 import CuratorReplyActions from "../components/CuratorReplyActions";
 import CuratorPendingActions from "../components/CuratorPendingActions";
 import { createId } from "../lib/id.js";
@@ -802,6 +803,7 @@ export default function ChatFullPage() {
                       titleRefs={titleRefsFromBlocks(msg.blocks)}
                     />
                   ) : null}
+                  <AnswerSources blocks={msg.blocks} />
 
                   {cards.length > 0 ? (
                     <div className="cf-picks" data-testid="chat-inline-picks">

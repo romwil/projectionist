@@ -130,7 +130,7 @@ class FleetProposeGapTests(unittest.TestCase):
 
     def test_cosine_or_tmdb_search_source_is_refused(self) -> None:
         with patch.object(mcp_server, "_database", return_value=self.db):
-            for source in ("search_tmdb_proxy", "cosine", "find_similar_titles"):
+            for source in ("search_beyond_library_proxy", "cosine", "find_similar_titles"):
                 payload = json.loads(
                     mcp_server.propose_add_radarr(tmdb_id=603, title="The Matrix", source=source)
                 )
@@ -264,7 +264,7 @@ class LibraryOwnedVsGapsTests(unittest.TestCase):
         settings = Settings(tmdb_api_key="test-key")
         with patch.object(mcp_server, "_database", return_value=self.db):
             with patch.object(mcp_server, "_settings", return_value=settings):
-                with patch("projectionist.agent.tools.TMDBClient") as mock_tmdb_cls:
+                with patch("projectionist.agent.tools.FilmReference") as mock_tmdb_cls:
                     mock_tmdb = mock_tmdb_cls.return_value
                     mock_tmdb.genre_list_movies.return_value = [{"id": 27, "name": "Horror"}]
                     mock_tmdb.discover_movies.return_value = [

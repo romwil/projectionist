@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from typing import Callable
+from urllib.parse import unquote
+
 from projectionist.agent.tools._helpers import (
     Any,
     List,
@@ -16,10 +19,27 @@ from projectionist.agent.tools._helpers import (
     research_person,
     research_title,
 )
+from projectionist.library.shelf import read_film, read_subject, source
+
 
 class ResearchToolsMixin:
     async def _tool_research_title(self, args: Mapping[str, Any]) -> str:
         """Return source-attributed enrichment without exposing local file metadata."""
+        film = self._film_asked_about(args)
+        if "error" in film:
+            return json.dumps(film)
+        result = research_title(
+            self.settings,
+            db=self.db,
+            library_item_id=film["item_id"],
+            **{key: film[key] for key in ("title", "year", "media_type", "tmdb_id", "tvdb_id", "imdb_id")},
+        )
+        self._note_research_activity(result)
+        self._credit(result.get("plot") or {})
+        return json.dumps(result)
+
+    def _film_asked_about(self, args: Mapping[str, Any]) -> dict[str, Any]:
+        """The title a call names, filled in from the library when we own it, or an ``error``."""
         row = self._resolve_seed_library_row(args)
         title = str(args.get("title") or "").strip()
         year = args.get("year")
@@ -35,26 +55,63 @@ class ResearchToolsMixin:
             tvdb_id = row["tvdb_id"] if row["tvdb_id"] is not None else tvdb_id
             imdb_id = str(row["imdb_id"] or imdb_id)
         if not title:
-            return json.dumps({"error": "Provide a library item_id or title"})
+            return {"error": "Provide a library item_id or title"}
         try:
             year_int = int(year) if year is not None else None
             tmdb_int = int(tmdb_id) if tmdb_id is not None else None
             tvdb_int = int(tvdb_id) if tvdb_id is not None else None
         except (TypeError, ValueError):
-            return json.dumps({"error": "year, tmdb_id, and tvdb_id must be integers"})
-        result = research_title(
-            self.settings,
-            title=title,
-            year=year_int,
-            media_type=media_type,
-            tmdb_id=tmdb_int,
-            tvdb_id=tvdb_int,
-            imdb_id=imdb_id,
-            db=self.db,
-            library_item_id=int(row["id"]) if row is not None else None,
-        )
-        self._note_research_activity(result)
-        return json.dumps(result)
+            return {"error": "year, tmdb_id, and tvdb_id must be integers"}
+        return {
+            "item_id": int(row["id"]) if row is not None else None,
+            "title": title,
+            "year": year_int,
+            "media_type": media_type,
+            "tmdb_id": tmdb_int,
+            "tvdb_id": tvdb_int,
+            "imdb_id": imdb_id,
+            "rating_key": str(row["rating_key"] or "") if row is not None else "",
+            "content_rating": str(row["content_rating"] or "") if row is not None else "",
+        }
+
+    def _may_read_about(self, film: dict[str, Any]) -> bool:
+        if not self.is_youth:
+            return True
+        from projectionist.library.outside_art import outside_rating
+        from projectionist.youth.apply import title_allowed_for_user
+
+        if film["item_id"] is None and film["tmdb_id"]:
+            film["content_rating"] = outside_rating(self.settings, film["media_type"], film["tmdb_id"])
+        user = {"is_youth": True, "id": self.user_id or ""}
+        return title_allowed_for_user(film, user=user, settings=self.settings, db=self.db)
+
+    def _reading(self, read: Callable[[], Optional[dict[str, Any]]]) -> str:
+        """One lookup on the shelf. What was read is credited under the answer."""
+        try:
+            found = read()
+        except RuntimeError:
+            return json.dumps({"error": "Wikipedia can't be reached right now. Say so; don't answer from memory as fact."})
+        if not found:
+            return json.dumps({"error": "No page found. Say you have no source for this."})
+        self._credit({"source_url": found["source"]["url"]})
+        return json.dumps(found)
+
+    def _credit(self, text: Mapping[str, Any]) -> None:
+        """Wikipedia's words may be used only with a link to the page they came from."""
+        page = str(text.get("source_url") or "").partition("en.wikipedia.org/wiki/")[2]
+        if page and (credit := source(unquote(page).replace("_", " "))) not in self.sources:
+            self.sources.append(credit)
+
+    async def _tool_read_about_film(self, args: Mapping[str, Any]) -> str:
+        film = self._film_asked_about(args)
+        if "error" in film:
+            return json.dumps(film)
+        if not self._may_read_about(film):
+            return json.dumps({"error": "This title is above this member's limit."})
+        return self._reading(lambda: read_film(self.db, film, str(args.get("about") or "")))
+
+    async def _tool_read_about_subject(self, args: Mapping[str, Any]) -> str:
+        return self._reading(lambda: read_subject(self.db, str(args.get("subject") or "")))
 
     async def _tool_research_person(self, args: Mapping[str, Any]) -> str:
         name = str(args.get("name") or "").strip()
@@ -67,15 +124,14 @@ class ResearchToolsMixin:
         result = research_person(self.settings, name=name, tmdb_id=tmdb_id, db=self.db)
         self._note_research_activity(result)
         self._register_filmography_gap_cards(result)
+        self._credit(result.get("profile") or {})
         return json.dumps(result)
 
     async def _tool_research_company(self, args: Mapping[str, Any]) -> str:
         name = str(args.get("name") or "").strip()
-        try:
-            tmdb_id = int(args["tmdb_id"])
-        except (KeyError, TypeError, ValueError):
-            return json.dumps({"error": "Provide a company name and integer tmdb_id"})
-        result = research_company(self.settings, name=name, tmdb_id=tmdb_id, db=self.db)
+        if not name:
+            return json.dumps({"error": "Provide a company name"})
+        result = research_company(self.settings, name=name, db=self.db)
         self._note_research_activity(result)
         return json.dumps(result)
 

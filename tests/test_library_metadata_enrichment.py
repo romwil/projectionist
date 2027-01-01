@@ -9,13 +9,8 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from projectionist.config_store import Settings
-from projectionist.connectors.plex import PlexLibraryItem
+from projectionist.connectors.plex import PlexLibraryItem, PlexPerson
 from projectionist.library.db import Database
-from projectionist.library.sync import (
-    _apply_tmdb_enrichment,
-    _row_from_plex_item,
-    _structured_credits_from_tmdb,
-)
 from projectionist.scheduler.tasks import metadata_enrichment
 
 
@@ -336,78 +331,6 @@ class PeopleCreditsTests(unittest.TestCase):
             self.assertEqual(credits[0]["name"], "Bob")
 
 
-class ApplyTmdbEnrichmentTests(unittest.TestCase):
-    def test_movie_dates_collection_and_structured_credits(self) -> None:
-        row: dict = {}
-        tmdb = MagicMock()
-        tmdb.poster_url.side_effect = lambda path, size="w500": f"https://img/{size}{path}"
-        _apply_tmdb_enrichment(row, MOVIE_TMDB_DETAILS, media_type="movie", tmdb_client=tmdb)
-        self.assertEqual(row["release_date"], "1982-06-25")
-        self.assertEqual(row["tmdb_collection_id"], 10)
-        self.assertEqual(row["collection_name"], "Blade Runner Collection")
-        self.assertEqual(row["status"], "Released")
-        self.assertEqual(row["production_companies"], ["Warner Bros. Pictures", "The Ladd Company"])
-        self.assertEqual(row["cast"], ["Harrison Ford", "Rutger Hauer"])
-        self.assertEqual(row["directors"], ["Ridley Scott"])
-        self.assertEqual(
-            row["tmdb_overview"],
-            "In a dystopian future, Deckard hunts synthetic humans.",
-        )
-        self.assertEqual(row["tagline"], "Man has made his match... now it's his problem.")
-        structured = row["structured_credits"]
-        self.assertEqual(len(structured), 3)
-        self.assertEqual(structured[0]["tmdb_person_id"], 3)
-        self.assertEqual(structured[0]["character"], "Deckard")
-
-    def test_show_air_dates_and_networks(self) -> None:
-        row: dict = {}
-        _apply_tmdb_enrichment(row, SHOW_TMDB_DETAILS, media_type="show")
-        self.assertEqual(row["first_air_date"], "2011-04-17")
-        self.assertEqual(row["last_air_date"], "2019-05-19")
-        self.assertEqual(row["networks"], ["HBO"])
-        self.assertEqual(row["status"], "Ended")
-
-    def test_row_from_plex_item_carries_enrichment(self) -> None:
-        item = PlexLibraryItem(
-            rating_key="78",
-            media_type="movie",
-            title="Blade Runner",
-            year=1982,
-            tmdb_id="78",
-        )
-        plex = MagicMock()
-        plex.thumb_url.side_effect = lambda path: path or ""
-        tmdb = MagicMock()
-        tmdb.movie_details.return_value = MOVIE_TMDB_DETAILS
-        tmdb.poster_url.side_effect = lambda path, size="w500": f"https://img/{size}{path}"
-        tmdb.backdrop_url.return_value = ""
-        row = _row_from_plex_item(
-            item, plex=plex, tmdb=tmdb, fanart=None, in_radarr=False, in_sonarr=False
-        )
-        self.assertEqual(row["release_date"], "1982-06-25")
-        self.assertEqual(row["tmdb_collection_id"], 10)
-        self.assertEqual(
-            row["tmdb_overview"],
-            "In a dystopian future, Deckard hunts synthetic humans.",
-        )
-        self.assertEqual(row["tagline"], "Man has made his match... now it's his problem.")
-        self.assertIn("structured_credits", row)
-        self.assertGreaterEqual(len(row["structured_credits"]), 2)
-
-    def test_structured_credits_helper_limits(self) -> None:
-        details = {
-            "credits": {
-                "cast": [
-                    {"id": i, "name": f"Actor {i}", "character": "X", "order": i}
-                    for i in range(50)
-                ],
-                "crew": [],
-            }
-        }
-        out = _structured_credits_from_tmdb(details, cast_limit=5)
-        self.assertEqual(len(out), 5)
-
-
 class MetadataTrickleTaskTests(unittest.IsolatedAsyncioTestCase):
     async def test_trickle_backfills_missing_release_date(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -428,14 +351,19 @@ class MetadataTrickleTaskTests(unittest.IsolatedAsyncioTestCase):
             assert row is not None
             self.assertTrue(row["release_date"] is None or row["release_date"] == "")
 
-            settings = Settings(tmdb_api_key="test-key")
-            fake_tmdb = MagicMock()
-            fake_tmdb.movie_details.return_value = MOVIE_TMDB_DETAILS
-            fake_tmdb.poster_url.side_effect = lambda path, size="w500": f"https://img/{size}{path}"
-
+            settings = Settings(plex_url="http://plex.test", plex_token="t")
+            fresh = PlexLibraryItem(
+                rating_key="rk-old",
+                media_type="movie",
+                title="Blade Runner",
+                year=1982,
+                genres=["Sci-Fi"],
+                originally_available="1982-06-25",
+                people=[PlexPerson("Role", "Harrison Ford", "a"), PlexPerson("Director", "Ridley Scott", "b")],
+                complete=True,
+            )
             with patch(
-                "projectionist.scheduler.tasks.metadata_enrichment.TMDBClient",
-                return_value=fake_tmdb,
+                "projectionist.connectors.plex.PlexClient.get_metadata", return_value=fresh
             ), patch(
                 "projectionist.scheduler.tasks.metadata_enrichment.asyncio.sleep",
                 new=AsyncMock(),
@@ -447,18 +375,16 @@ class MetadataTrickleTaskTests(unittest.IsolatedAsyncioTestCase):
             updated = db.library_item_by_id(item_id)
             assert updated is not None
             self.assertEqual(updated["release_date"], "1982-06-25")
-            self.assertEqual(int(updated["tmdb_collection_id"]), 10)
-            # Existing JSON fields preserved.
             self.assertEqual(json.loads(updated["cast"]), ["Harrison Ford"])
             self.assertEqual(json.loads(updated["genres"]), ["Sci-Fi"])
             credits = db.list_credits_for_item(item_id)
             self.assertGreaterEqual(len(credits), 2)
 
-    async def test_trickle_skips_without_api_key(self) -> None:
+    async def test_trickle_skips_without_a_media_server(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             db = Database(Path(tmp) / "test.db")
             result = await metadata_enrichment.run(
-                db, Settings(tmdb_api_key=""), should_stop=lambda: False
+                db, Settings(), should_stop=lambda: False
             )
             self.assertEqual(result["status"], "skipped")
 

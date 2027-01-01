@@ -20,7 +20,7 @@ from projectionist.library import subtitle_state
 from projectionist.library.db import Database
 from projectionist.scheduler.engine import IdleScheduler
 from projectionist.scheduler.tasks import subtitle_enrichment as task
-
+from projectionist.watching import hold_heavy_work, reset_watching
 from tests.test_phase2_trust_core import _HouseholdApp
 from tests.test_subtitle_player_proxy import GOOD_SRT, _FakeOpenSubtitles
 
@@ -87,6 +87,10 @@ class _TaskBase(unittest.TestCase):
         scheduler = IdleScheduler(self.db, self.data_dir)
         task.register(scheduler)
         scheduler._last_activity = time.time() - 3600
+        # Until someone has looked once, the answer is "assume somebody is watching".
+        reset_watching()
+        self.addCleanup(reset_watching)
+        self.assertFalse(hold_heavy_work(Settings()))
         return scheduler
 
 

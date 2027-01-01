@@ -75,7 +75,7 @@ describe("episode investigate selection", () => {
       signals: { runtime_key: [17, 5], oshash_key: null, vision_key: null, runtime_only: true },
       reasons: ["runtime matches S17E05"],
       stills: ["/s.jpg"],
-      tmdb_stills: ["/t.jpg"],
+      reference_stills: ["/t.jpg"],
     };
     const oshashLikely = {
       id: "o",
@@ -97,7 +97,7 @@ describe("episode investigate selection", () => {
     assert.match(libraries, /REVIEW_GUIDANCE_INTRO/);
     assert.match(libraries, /RUNTIME_ONLY_LIKELY_BANNER/);
     assert.match(libraries, /OPEN_STILLS_LABEL/);
-    assert.match(libraries, /compare TMDB/);
+    assert.match(libraries, /compare TVmaze/);
     assert.match(REVIEW_GUIDANCE_INTRO, /independent evidence/i);
     assert.match(REVIEW_GUIDANCE_CERTAIN, /Certain/);
     assert.match(REVIEW_GUIDANCE_LIKELY, /runtime-only/);

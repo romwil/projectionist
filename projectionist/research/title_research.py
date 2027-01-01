@@ -10,7 +10,7 @@ from typing import Any, Dict, Mapping, Optional
 
 from projectionist.config_store import Settings
 from projectionist.connectors.omdb import OMDbClient
-from projectionist.connectors.tmdb import TMDBClient
+from projectionist.connectors.film_reference import FilmReference
 from projectionist.connectors.tvdb import TVDBClient
 from projectionist.connectors.wikipedia import fetch_extract
 from projectionist.library.db import Database
@@ -62,6 +62,22 @@ def _clean_credits(details: Mapping[str, Any]) -> Dict[str, list[Dict[str, str]]
     return {"cast": cast, "crew": crew}
 
 
+def _number_by_name(client: FilmReference, title: str, year: Optional[int], kind: str) -> int:
+    """The one title of exactly this name (and about this year), or 0."""
+    found = client.search_tv(title) if kind == "show" else client.search_movie(title)
+    same = [
+        item
+        for item in found
+        if str(item.get("title") or item.get("name") or "").casefold() == title.casefold()
+        and (year is None or abs(int((_released(item) or "0")[:4]) - int(year)) <= 1)
+    ]
+    return int(same[0]["id"]) if len(same) == 1 else 0
+
+
+def _released(item: Mapping[str, Any]) -> str:
+    return str(item.get("release_date") or item.get("first_air_date") or "")
+
+
 def research_title(
     settings: Settings,
     *,
@@ -87,7 +103,7 @@ def research_title(
             "imdb_id": str(imdb_id or "").strip() or None,
         },
         "sources_checked": {
-            "tmdb": _source("not_configured"),
+            "wikidata": _source("not_checked"),
             "wikipedia": _source("not_checked"),
             "omdb": _source("not_configured"),
             "tvdb": _source("not_configured"),
@@ -95,26 +111,22 @@ def research_title(
         "plot": {},
         "credits": {"cast": [], "crew": []},
         "keywords": [],
-        "images": {},
         "warnings": [],
     }
 
-    if settings.tmdb_api_key:
+    if tmdb_id or resolved_title:
         try:
-            client = TMDBClient(settings.tmdb_api_key)
-            details = (
-                client.tv_details(int(tmdb_id))
-                if tmdb_id and kind == "show"
-                else client.movie_details(int(tmdb_id))
-                if tmdb_id
-                else {}
-            )
+            client = FilmReference()
+            number = int(tmdb_id or 0) or _number_by_name(client, resolved_title, year, kind)
+            details: Mapping[str, Any] = {}
+            if number:
+                details = client.tv_details(number) if kind == "show" else client.movie_details(number)
             if details:
                 actual_title = str(details.get("name") or details.get("title") or "").strip()
                 if resolved_title and actual_title and resolved_title.casefold() != actual_title.casefold():
-                    result["sources_checked"]["tmdb"] = _source("identity_mismatch")
+                    result["sources_checked"]["wikidata"] = _source("identity_mismatch")
                     result["warnings"].append(
-                        f"TMDB id resolved to '{actual_title}', not requested title '{resolved_title}'."
+                        f"The number resolved to '{actual_title}', not requested title '{resolved_title}'."
                     )
                     details = {}
             if details:
@@ -127,8 +139,8 @@ def research_title(
                     str((details.get("external_ids") or {}).get("imdb_id") or imdb_id or "").strip() or None
                 )
                 result["plot"] = {
-                    "tmdb_overview": str(details.get("overview") or "").strip(),
-                    "tagline": str(details.get("tagline") or "").strip(),
+                    "overview": str(details.get("overview") or "").strip(),
+                    "source_url": str(details.get("source_url") or ""),
                 }
                 result["credits"] = _clean_credits(details)
                 keywords = details.get("keywords") if isinstance(details.get("keywords"), Mapping) else {}
@@ -137,15 +149,11 @@ def research_title(
                     for entry in keywords.get("keywords", [])
                     if isinstance(entry, Mapping) and str(entry.get("name") or "").strip()
                 ][:20]
-                result["images"] = {
-                    "poster_path": str(details.get("poster_path") or ""),
-                    "backdrop_path": str(details.get("backdrop_path") or ""),
-                }
-                result["sources_checked"]["tmdb"] = _source("ok")
-            elif result["sources_checked"]["tmdb"]["status"] != "identity_mismatch":
-                result["sources_checked"]["tmdb"] = _source("empty")
+                result["sources_checked"]["wikidata"] = _source("ok")
+            elif result["sources_checked"]["wikidata"]["status"] != "identity_mismatch":
+                result["sources_checked"]["wikidata"] = _source("empty")
         except (RuntimeError, ValueError):
-            result["sources_checked"]["tmdb"] = _source("unavailable")
+            result["sources_checked"]["wikidata"] = _source("unavailable")
 
     if resolved_title:
         try:
@@ -275,44 +283,50 @@ def _annotate_filmography_ownership(db: Optional[Database], filmography: list[Di
 def research_person(
     settings: Settings, *, name: str, tmdb_id: Optional[int] = None, db: Optional[Database] = None
 ) -> Dict[str, Any]:
-    """Research a person through TMDB and retain only public, source-attributed facts."""
+    """Research a person through Wikidata and Wikipedia and retain only public, source-attributed facts."""
     result: Dict[str, Any] = {
         "identity": {"name": str(name).strip(), "tmdb_id": tmdb_id},
-        "sources_checked": {"tmdb": _source("not_configured")},
+        "sources_checked": {"wikidata": _source("not_checked")},
         "profile": {},
         "filmography": [],
         "warnings": [],
     }
-    if not settings.tmdb_api_key:
-        return result
     try:
-        client = TMDBClient(settings.tmdb_api_key)
-        if not tmdb_id:
+        client = FilmReference()
+        number = client.person_by_tmdb(int(tmdb_id)) if tmdb_id else 0
+        if not number:
             matches = client.search_person(str(name))
-            tmdb_id = int(matches[0]["id"]) if matches and matches[0].get("id") is not None else None
-        details = client.person_details(int(tmdb_id), append_to_response="combined_credits") if tmdb_id else {}
+            number = int(matches[0]["id"]) if matches else 0
+        details = client.person_details(number) if number else {}
         if not details:
-            result["sources_checked"]["tmdb"] = _source("empty")
+            result["sources_checked"]["wikidata"] = _source("empty")
             return result
-        result["identity"] = {"name": str(details.get("name") or name).strip(), "tmdb_id": int(details["id"])}
+        result["identity"] = {
+            "name": str(details.get("name") or name).strip(),
+            "tmdb_id": tmdb_id,
+            "wikidata_id": f"Q{int(details['id'])}",
+        }
         result["profile"] = {
             "known_for_department": str(details.get("known_for_department") or ""),
             "biography": str(details.get("biography") or ""),
+            "source_url": str(details.get("source_url") or ""),
             "birthday": str(details.get("birthday") or ""),
             "place_of_birth": str(details.get("place_of_birth") or ""),
         }
         result["filmography"] = _annotate_filmography_ownership(
             db, _filmography(details.get("combined_credits") or {})
         )
-        result["sources_checked"]["tmdb"] = _source("ok")
+        result["sources_checked"]["wikidata"] = _source("ok")
     except (RuntimeError, ValueError, KeyError):
-        result["sources_checked"]["tmdb"] = _source("unavailable")
+        result["sources_checked"]["wikidata"] = _source("unavailable")
     _persist_research(
         result,
         db,
         entity_type="person",
         name=str(result["identity"]["name"]),
-        external_ids={"tmdb_id": result["identity"]["tmdb_id"]} if result["identity"]["tmdb_id"] else {},
+        external_ids={
+            key: value for key, value in result["identity"].items() if key != "name" and value
+        },
     )
     return result
 
@@ -320,40 +334,43 @@ def research_person(
 def research_company(
     settings: Settings, *, name: str, tmdb_id: Optional[int] = None, db: Optional[Database] = None
 ) -> Dict[str, Any]:
-    """Research a production company by its TMDB id without web scraping."""
+    """Research a production company by name."""
     result: Dict[str, Any] = {
         "identity": {"name": str(name).strip(), "tmdb_id": tmdb_id},
-        "sources_checked": {"tmdb": _source("not_configured")},
+        "sources_checked": {"wikidata": _source("not_checked")},
         "profile": {},
         "warnings": [],
     }
-    if not settings.tmdb_api_key:
-        return result
-    if not tmdb_id:
-        result["sources_checked"]["tmdb"] = _source("id_required")
-        result["warnings"].append("TMDB company id is required; name-only company lookup is intentionally unsupported.")
-        return result
     try:
-        details = TMDBClient(settings.tmdb_api_key).company_details(int(tmdb_id))
+        client = FilmReference()
+        wanted = str(name).strip().casefold()
+        matches = [m for m in client.search_company(str(name)) if str(m["name"]).casefold() == wanted]
+        details = client.company_details(int(matches[0]["id"])) if matches else {}
         if not details:
-            result["sources_checked"]["tmdb"] = _source("empty")
+            result["sources_checked"]["wikidata"] = _source("empty")
             return result
-        result["identity"] = {"name": str(details.get("name") or name).strip(), "tmdb_id": int(details["id"])}
+        result["identity"] = {
+            "name": str(details.get("name") or name).strip(),
+            "tmdb_id": tmdb_id,
+            "wikidata_id": f"Q{int(details['id'])}",
+        }
         result["profile"] = {
             "description": str(details.get("description") or ""),
             "headquarters": str(details.get("headquarters") or ""),
             "homepage": str(details.get("homepage") or ""),
             "origin_country": str(details.get("origin_country") or ""),
         }
-        result["sources_checked"]["tmdb"] = _source("ok")
+        result["sources_checked"]["wikidata"] = _source("ok")
     except (RuntimeError, ValueError, KeyError):
-        result["sources_checked"]["tmdb"] = _source("unavailable")
+        result["sources_checked"]["wikidata"] = _source("unavailable")
     _persist_research(
         result,
         db,
         entity_type="company",
         name=str(result["identity"]["name"]),
-        external_ids={"tmdb_id": result["identity"]["tmdb_id"]} if result["identity"]["tmdb_id"] else {},
+        external_ids={
+            key: value for key, value in result["identity"].items() if key != "name" and value
+        },
     )
     return result
 

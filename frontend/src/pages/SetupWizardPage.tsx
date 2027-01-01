@@ -7,7 +7,6 @@ import {
   getSetupHandshake,
   commitSetup,
   testPlex,
-  testTmdb,
 } from "../api/client";
 import GlassDoor from "../components/GlassDoor";
 import FirstRunSetupView from "../components/FirstRunSetupView";
@@ -38,7 +37,6 @@ export default function SetupWizardPage() {
   const [plexUrl, setPlexUrl] = useState("");
   const [plexToken, setPlexToken] = useState("");
   const [plexCheck, setPlexCheck] = useState<any | null>(null);
-  const [tmdbCheck, setTmdbCheck] = useState<any | null>(null);
   const [busy, setBusy] = useState(false);
   const [householdLocked, setHouseholdLocked] = useState(false);
   const [enterTarget, setEnterTarget] = useState("/chat");
@@ -100,18 +98,11 @@ export default function SetupWizardPage() {
 
   async function runChecks() {
     setPlexCheck({ pending: true });
-    setTmdbCheck({ pending: true });
     try {
       const plex = await testPlex({});
       setPlexCheck(plex);
     } catch (err: any) {
       setPlexCheck({ ok: false, message: formatApiError(err) });
-    }
-    try {
-      const tmdb = await testTmdb({});
-      setTmdbCheck(tmdb);
-    } catch (err: any) {
-      setTmdbCheck({ ok: false, message: formatApiError(err) });
     }
   }
 
@@ -356,7 +347,7 @@ export default function SetupWizardPage() {
                 data-testid="setup-run-checks"
                 onClick={runChecks}
               >
-                Check Plex and TMDB
+                Check Plex
               </button>
               {plexCheck ? (
                 <p className="login-help" data-testid="setup-plex-check">
@@ -366,16 +357,6 @@ export default function SetupWizardPage() {
                     : plexCheck.ok
                       ? plexCheck.message || "ok"
                       : plexCheck.message || "not configured"}
-                </p>
-              ) : null}
-              {tmdbCheck ? (
-                <p className="login-help" data-testid="setup-tmdb-check">
-                  TMDB:{" "}
-                  {tmdbCheck.pending
-                    ? "checking…"
-                    : tmdbCheck.ok
-                      ? tmdbCheck.message || "ok"
-                      : tmdbCheck.message || "not configured"}
                 </p>
               ) : null}
               {profile === "public" && (handshake?.trusted_proxy || trustProxy) ? (

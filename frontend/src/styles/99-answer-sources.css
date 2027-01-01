@@ -1,0 +1,13 @@
+/* The pages a curator's answer was read from, under the answer. */
+.answer-sources {
+  margin: var(--space-2) 0 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-body);
+}
+
+.answer-sources a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

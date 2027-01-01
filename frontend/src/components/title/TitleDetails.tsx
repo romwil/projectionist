@@ -129,7 +129,7 @@ export default function TitleDetails({
             <dd>
               {directors.map((person, idx) => {
                 const to =
-                  personPath(person.tmdbPersonId) ||
+                  personPath(person.personRef) ||
                   exploreTagPath("person", person.name) ||
                   exploreDirectorsPath(person.name);
                 return (

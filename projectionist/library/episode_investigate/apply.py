@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
 from urllib.parse import quote
 
+from projectionist.connectors.film_reference import FilmReference
 from projectionist.connectors.http import request_json
 from projectionist.library.episode_investigate.filenames import plex_proper_name
 from projectionist.library.episode_investigate.fusion import same_show_proposal
@@ -257,7 +258,7 @@ def create_or_attach_series(settings: Any, proposed: Mapping[str, Any]) -> Dict[
     tmdb_id = proposed.get("tmdb_id")
     title = str(proposed.get("series_title") or "").strip()
     if tvdb_id in (None, "") and tmdb_id not in (None, ""):
-        tvdb_id = _tvdb_from_tmdb(settings, int(tmdb_id))
+        tvdb_id = _tvdb_from_tmdb(int(tmdb_id))
     existing = None
     if tvdb_id not in (None, ""):
         existing = client.series_by_tvdb_id(int(tvdb_id))
@@ -310,19 +311,8 @@ def create_or_attach_series(settings: Any, proposed: Mapping[str, Any]) -> Dict[
     }
 
 
-def _tvdb_from_tmdb(settings: Any, tmdb_id: int) -> Optional[int]:
-    key = str(getattr(settings, "tmdb_api_key", "") or "").strip()
-    if not key:
-        return None
-    from projectionist.connectors.tmdb import TMDBClient
-
-    details = TMDBClient(key).tv_details(int(tmdb_id))
-    external = details.get("external_ids") if isinstance(details.get("external_ids"), Mapping) else {}
-    tvdb = external.get("tvdb_id")
-    try:
-        return int(tvdb) if tvdb not in (None, "") else None
-    except (TypeError, ValueError):
-        return None
+def _tvdb_from_tmdb(tmdb_id: int) -> Optional[int]:
+    return (FilmReference().tv_details(tmdb_id).get("external_ids") or {}).get("tvdb_id")
 
 
 def remap_sonarr_episode_file(

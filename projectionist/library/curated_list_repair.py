@@ -24,7 +24,7 @@ def repair_curated_list_items(
     *,
     use_tmdb: bool = True,
 ) -> Dict[str, int]:
-    """Reconcile ``curated_list_items`` against ``library_items`` and optionally TMDB.
+    """Reconcile ``curated_list_items`` against ``library_items`` and, for the rest, Wikidata.
 
     Safe to call repeatedly. Returns counts of ``library_repaired``, ``tmdb_repaired``,
     and ``unresolved`` rows.
@@ -42,12 +42,11 @@ def repair_curated_list_items(
             """
         ).fetchall()
 
-    tmdb_key = str(getattr(settings, "tmdb_api_key", "") or "").strip() if (use_tmdb and settings) else ""
     tmdb_client = None
-    if tmdb_key:
-        from projectionist.connectors.tmdb import TMDBClient
+    if use_tmdb and settings:
+        from projectionist.connectors.film_reference import FilmReference
 
-        tmdb_client = TMDBClient(tmdb_key, timeout=8)
+        tmdb_client = FilmReference(timeout=8)
 
     for row in rows:
         item_id = str(row["id"])
@@ -120,8 +119,6 @@ def repair_curated_list_items(
                 if _norm(cand_title) == wanted:
                     best = cand
                     break
-            if best is None and results:
-                best = results[0]
             resolved_tmdb = int(best["id"]) if best and best.get("id") else None
             if resolved_tmdb is None:
                 unresolved += 1

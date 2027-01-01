@@ -19,6 +19,7 @@ def register_setup_routes(app):
         merge_requests_settings_payload,
         preserve_apprise_security_notices,
         preserve_arrivals_settings,
+        preserve_tmdb_switch,
         preserve_backup_settings,
         preserve_engine_settings,
         preserve_mcp_remote,
@@ -273,6 +274,7 @@ def register_setup_routes(app):
         merge_live_settings_payload(payload, existing, merged)
         preserve_omitted_ask_delete_confirmation(payload, existing, merged)
         preserve_arrivals_settings(payload, existing, merged)
+        preserve_tmdb_switch(payload, existing, merged)
         preserve_engine_settings(payload, existing, merged)
         preserve_network_settings(payload, existing, merged)
         preserve_backup_settings(existing, merged)
@@ -696,7 +698,6 @@ def register_setup_routes(app):
         kids_section: Optional[str] = Field(default=None, max_length=200)
         selected_libraries: Optional[List[SetupLibrarySelectionPayload]] = None
         curator_name: Optional[str] = Field(default=None, max_length=120)
-        tmdb_api_key: Optional[str] = Field(default=None, max_length=512)
         invite_reviewed: Optional[bool] = None
 
     def _run_first_run_setup_update(
@@ -730,7 +731,6 @@ def register_setup_routes(app):
                 kids_section=payload.kids_section,
                 selected_libraries=selected,
                 curator_name=payload.curator_name,
-                tmdb_api_key=payload.tmdb_api_key,
                 invite_reviewed=payload.invite_reviewed,
             )
         except ValueError as err:

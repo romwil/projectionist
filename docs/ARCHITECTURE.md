@@ -14,7 +14,7 @@ It is a **separate product** from [Reclaimspace](https://github.com/romwil/recla
 | **Anti-monolith taste** | `lens_id` on chat, telemetry, and taste profiles prevents context contamination (advanced) |
 | **Explore-first, chat-deep** | Brand v2 shell with Explore, Live, Library, Search, Ask the curator, and Bell (`For you` + `Needs you`) |
 | **Own the stream** | Native Play fallback chain (`copy → file → 1080p transcode → plex`), Live Studio, and Live Antenna |
-| **Informed recommendations** | RAG embeddings + TMDB discovery + explainable kinship grounded in library ownership |
+| **Informed recommendations** | RAG embeddings + Wikidata discovery + explainable kinship grounded in library ownership |
 | **Safe automation** | Radarr/Sonarr/Seerr writes require explicit confirmation tokens |
 | **Self-hosted, BYOP LLM** | OpenAI-compatible, Anthropic, or Ollama |
 | **Homelab friendly** | Single non-root Docker container (`projectionist`, UID/GID 1000), SQLite WAL, Unraid template |
@@ -92,7 +92,7 @@ flowchart TB
 
     subgraph external [External services]
         Plex[Plex Media Server]
-        TMDB[TMDB API]
+        Refs[Wikidata · Wikipedia · TVmaze]
         Fanart[Fanart.tv]
         Tautulli[Tautulli optional]
         Radarr[Radarr]
@@ -113,11 +113,11 @@ flowchart TB
     Jobs --> DB
     API --> Settings
     Jobs --> Plex
-    Jobs --> TMDB
+    Jobs --> Refs
     Jobs --> Fanart
     Jobs --> Radarr
     Jobs --> Sonarr
-    Agent --> TMDB
+    Agent --> Refs
     Agent --> Radarr
     Agent --> Sonarr
     Jobs --> Embed
@@ -164,7 +164,7 @@ flowchart LR
 
     subgraph connectors [Connectors]
         PlexC[plex.py]
-        TMDBC[tmdb.py]
+        TMDBC[tmdb.py · pages only, off by default]
         RadarrC[radarr.py]
         SonarrC[sonarr.py]
     end
@@ -223,7 +223,7 @@ Approximate letter sizes (origin/main after the library+chat carve):
 
 ### Library and RAG
 
-Plex sync → SQLite upsert → TMDB enrichment (sync + idle trickle) → layered plot text → embeddings → materialized neighbors → title_relations graph → semantic / facet / feed queries. Structured credits (`people` / `credits`) dual-write alongside legacy JSON cast/directors arrays.
+Plex sync → SQLite upsert → facts from the media server, then Wikidata and Wikipedia (idle trickle) → layered plot text → embeddings → materialized neighbors → title_relations graph → semantic / facet / feed queries. Structured credits (`people` / `credits`) dual-write alongside legacy JSON cast/directors arrays.
 
 **Timeline layer (*planned*).** Time-coded dialogue, scenes, and curator context for a playing title — see [TIMELINE.md](TIMELINE.md). Built on subtitle cache + jobs; feeds tracks and “ask about now.”
 
@@ -237,7 +237,9 @@ New playback, session, timeline, and track routes live in their own domain route
 
 ### Connectors
 
-Thin HTTP clients for Plex, TMDB, *arr, Fanart, Tautulli, TVDB.
+Thin HTTP clients for Plex, Wikidata, Wikipedia, TVmaze, *arr, Fanart, Tautulli, TVDB, and optional TMDB.
+
+**Where facts come from.** `projectionist/media_server/` is the one interface to the household's media server; Plex is the first behind it. Titles and people have our own numbers, and `external_ids` keeps each service's id beside them, so another server can take Plex's place. `FilmReference` answers for titles nobody here owns, and everything the curator calls uses it. TMDB's terms rule out use with a language model, so only `screen_client` and `outside_art` may ask it, for pages no model reads, and only when `tmdb_enabled` is on. `tests/test_tmdb_switch.py` fails if anything else reaches it.
 
 ---
 
@@ -380,7 +382,7 @@ User Chat ──► CuratorAgent ──► Tools ──► DB ◄── Schedule
 
 ### Agent tools — synchronous, user-triggered
 
-Defined in `projectionist/agent/tools.py`. Executed within a single chat turn when the user asks a question or requests an action. Tools call into `db.py` and external APIs (TMDB, Radarr, Sonarr, Plex). Results flow back to the LLM for response generation.
+Defined in `projectionist/agent/tools.py`. Executed within a single chat turn when the user asks a question or requests an action. Tools call into `db.py` and external APIs (Wikidata, Wikipedia, TVmaze, Radarr, Sonarr, Plex). Results flow back to the LLM for response generation.
 
 **Characteristics:** latency-sensitive (<2 seconds), scoped to one user query, read-heavy with occasional confirmed writes.
 
@@ -406,7 +408,9 @@ Some features span both sides. The scheduler pre-computes; the agent tool (or Ex
 | Scheduler produces | Consumers |
 |--------------------|-----------|
 | `semantic_embeddings` | `search_library`, semantic `query_library` |
-| `metadata_enrichment` | release dates, TMDB overview/tagline, collection ids, structured credits |
+| `metadata_enrichment` | release dates, tagline, structured credits, read again from the media server |
+| `reference_facts` | language, composer, camera, series and subjects, from Wikidata and Wikipedia |
+| `tmdb_cleanup` | takes out what older versions kept from TMDB, once the owner agrees on Admin → System → Health |
 | `plot_neighbors` → `item_neighbors` | `find_similar_titles`, Title Detail “More Like This”, `/api/library/neighbors/{id}` |
 | `summary_motifs` / `keyword_theme_tagging` → `library_facets` | `get_facet_catalog` (`motif` / `theme`), Explore Related titles (`/explore/related`, hybrid also reads keywords/themes + live plot text incl. optional `long_synopsis`) |
 | `title_relations_refresh` → `title_relations` | `list_relations`, `walk_relations` |
@@ -417,7 +421,7 @@ Some features span both sides. The scheduler pre-computes; the agent tool (or Ex
 
 ### Metadata trickle (sync vs idle)
 
-**Sync** (user/API/schedule-triggered) must stay responsive: Plex scan, durable phase checkpoints, bounded TMDB enrichment workers, facet/FTS rebuild. It records honest provenance fields (`added_at` from Plex, ISO `release_date` / `first_air_date` from TMDB when present — **never invented from year alone**).
+**Sync** (user/API/schedule-triggered) must stay responsive: Plex scan, durable phase checkpoints, bounded workers that read each title, facet/FTS rebuild. It records honest provenance fields (`added_at` from Plex, ISO `release_date` / `first_air_date` from the media server when present — **never invented from year alone**).
 
 **Idle trickle** fills gaps without pegging the homelab box:
 
@@ -518,7 +522,7 @@ Embeddings can be complete while `item_neighbors` is still thin. `plot_neighbors
 
 ### Curator knowledge depth (product model)
 
-Library “understanding” is a **stack of dimensions** (identity → credits → keywords → plot text → motifs → themes → similarity graph), not a single motif wall. Short Plex/TMDB blurbs plus an 8-slot DF-capped unigram motif extract explain why Plot Lab AND intersections can miss titles that free text already describes (see the Kill Bill bride/coma case study).
+Library “understanding” is a **stack of dimensions** (identity → credits → keywords → plot text → motifs → themes → similarity graph), not a single motif wall. Short plot blurbs plus an 8-slot DF-capped unigram motif extract explain why Plot Lab AND intersections can miss titles that free text already describes (see the Kill Bill bride/coma case study).
 
 Educational guide for owners and household users: **[CURATOR_KNOWLEDGE.md](CURATOR_KNOWLEDGE.md)**. In-app: **`/help`**.
 
@@ -551,7 +555,7 @@ recall_repo_memory / search_memory   (do I already know this?)
         │  miss / stale
         ▼
 research_title / research_person / research_company
-   → official APIs (TMDB, Wikipedia, optional OMDb/TVDB)
+   → official APIs (Wikidata, Wikipedia, optional OMDb/TVDB)
    → append memory_snapshots (payload + sources + fetched_at)
         │
         ▼
@@ -560,7 +564,7 @@ save_repo_insight  → memory_insights (+ citations {source, ref, note})
 
 - Research is **durable cited retrieval**, not arbitrary web browsing/scraping — that guardrail is retained. Snapshots store only provider-normalized, **path-free** payloads (no Plex paths, rating keys, or credentialed URLs).
 - **Freshness** is derived from the newest snapshot `fetched_at` vs the entity's "known since" (`created_at`). Idle `entity_memory_enrichment` refreshes a small batch of stale repository entities without pegging the box and never touches private user memory.
-- `compare_filmographies` reports only transparent overlap/counts from TMDB — it never infers subjective similarity.
+- `compare_filmographies` reports only transparent overlap/counts from Wikidata — it never infers subjective similarity.
 
 ### Discussion activity
 
@@ -608,7 +612,7 @@ See [SECURITY.md](SECURITY.md) and [wiki/Multi-User.md](wiki/Multi-User.md) for 
 | Explore hub & Related titles | **Implemented** — `/explore` rails, `/explore/related` multi-signal motifs/neighbors, `/explore/tags` |
 | Title detail + neighbors | **Implemented** — hero detail, seasons/episodes, trailer, “More Like This” from `item_neighbors` |
 | Metadata enrichment + credits | **Implemented** — sync + idle trickle; `people` / `credits` tables |
-| Layered plot text & relations graph | **Implemented** — Plex summary + TMDB overview/tagline + optional `long_synopsis` / `llm_logline`; `item_neighbors` & `title_relations` |
+| Layered plot text & relations graph | **Implemented** — media server summary/tagline + optional `long_synopsis` / `llm_logline`; `item_neighbors` & `title_relations` |
 | Curator memory (2 scopes) | **Implemented** — shared cited repository memory + private fail-closed user memory |
 | Owner Admin hub | **Implemented** — `/admin/overview` plus Setup, Household, Experience, Health, and Advanced groups |
 | Idle task scheduler | **Implemented** — embeddings, enrichment, neighbors, relations, motifs, taste, health, durable run history, auto-tune, circuit breaker |

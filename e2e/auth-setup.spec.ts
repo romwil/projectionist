@@ -86,7 +86,6 @@ function makeSetupState(overrides: Record<string, any> = {}) {
         invite_count: overrides.inviteCount ?? 0,
       },
       extras: {
-        tmdb_configured: Boolean(overrides.tmdbConfigured),
         radarr_configured: false,
         sonarr_configured: false,
       },

@@ -362,11 +362,11 @@ class TestQueryLibrary(unittest.IsolatedAsyncioTestCase):
 class TestRecommendHiddenGems(unittest.IsolatedAsyncioTestCase):
     """Test recommend_hidden_gems: rating filter, owned exclusion, queue exclusion."""
 
-    @patch("projectionist.agent.tools.TMDBClient")
+    @patch("projectionist.agent.tools.FilmReference")
     async def test_excludes_owned_titles(self, mock_tmdb_cls):
         """Items already in library are excluded from recommendations."""
         mock_tmdb = mock_tmdb_cls.return_value
-        mock_tmdb.discover_movies.return_value = [
+        mock_tmdb.acclaimed.return_value = [
             {"id": 100, "title": "Owned Film", "vote_average": 8.5, "release_date": "2020-01-01"},
             {"id": 200, "title": "Not Owned Film", "vote_average": 8.0, "release_date": "2021-01-01"},
         ]
@@ -385,34 +385,11 @@ class TestRecommendHiddenGems(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(result["total_matched"], 1)
             self.assertEqual(result["items"][0]["title"], "Not Owned Film")
 
-    @patch("projectionist.agent.tools.TMDBClient")
-    async def test_filters_below_7_rating(self, mock_tmdb_cls):
-        """Items with vote_average < 7.0 are excluded."""
-        mock_tmdb = mock_tmdb_cls.return_value
-        mock_tmdb.discover_movies.return_value = [
-            {"id": 1, "title": "High Rated", "vote_average": 8.5, "release_date": "2020-01-01"},
-            {"id": 2, "title": "Exactly 7", "vote_average": 7.0, "release_date": "2021-01-01"},
-            {"id": 3, "title": "Below 7", "vote_average": 6.9, "release_date": "2022-01-01"},
-            {"id": 4, "title": "Zero Rating", "vote_average": 0, "release_date": "2023-01-01"},
-        ]
-        mock_tmdb.poster_url.return_value = ""
-        mock_tmdb.backdrop_url.return_value = ""
-
-        import tempfile
-        with tempfile.TemporaryDirectory() as tmp:
-            db = Database(Path(tmp) / "test.db")
-            registry = make_tool_registry(db)
-            result = await execute_tool(registry, "recommend_hidden_gems", {"media_type": "movie"})
-
-            self.assertEqual(result["total_matched"], 2)
-            titles = {item["title"] for item in result["items"]}
-            self.assertEqual(titles, {"High Rated", "Exactly 7"})
-
-    @patch("projectionist.agent.tools.TMDBClient")
+    @patch("projectionist.agent.tools.FilmReference")
     async def test_excludes_items_in_radarr_queue(self, mock_tmdb_cls):
         """Items already queued in Radarr are excluded."""
         mock_tmdb = mock_tmdb_cls.return_value
-        mock_tmdb.discover_movies.return_value = [
+        mock_tmdb.acclaimed.return_value = [
             {"id": 300, "title": "Queued Film", "vote_average": 8.0, "release_date": "2020-01-01"},
             {"id": 301, "title": "Not Queued Film", "vote_average": 7.5, "release_date": "2021-01-01"},
         ]
@@ -429,43 +406,11 @@ class TestRecommendHiddenGems(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(result["total_matched"], 1)
             self.assertEqual(result["items"][0]["title"], "Not Queued Film")
 
-    @patch("projectionist.agent.tools.TMDBClient")
-    async def test_no_tmdb_key_returns_error(self, mock_tmdb_cls):
-        """Missing TMDB key returns error."""
-        import tempfile
-        with tempfile.TemporaryDirectory() as tmp:
-            db = Database(Path(tmp) / "test.db")
-            registry = make_tool_registry(db, tmdb_api_key="")
-            result = await execute_tool(registry, "recommend_hidden_gems", {"media_type": "movie"})
-
-            self.assertIn("error", result)
-            self.assertIn("TMDB", result["error"])
-
-    @patch("projectionist.agent.tools.TMDBClient")
-    async def test_null_vote_average_treated_as_zero(self, mock_tmdb_cls):
-        """Items with null/missing vote_average are treated as 0 (excluded)."""
-        mock_tmdb = mock_tmdb_cls.return_value
-        mock_tmdb.discover_movies.return_value = [
-            {"id": 1, "title": "No Rating", "vote_average": None, "release_date": "2020-01-01"},
-            {"id": 2, "title": "Good Rating", "vote_average": 7.5, "release_date": "2020-01-01"},
-        ]
-        mock_tmdb.poster_url.return_value = ""
-        mock_tmdb.backdrop_url.return_value = ""
-
-        import tempfile
-        with tempfile.TemporaryDirectory() as tmp:
-            db = Database(Path(tmp) / "test.db")
-            registry = make_tool_registry(db)
-            result = await execute_tool(registry, "recommend_hidden_gems", {"media_type": "movie"})
-
-            self.assertEqual(result["total_matched"], 1)
-            self.assertEqual(result["items"][0]["title"], "Good Rating")
-
-    @patch("projectionist.agent.tools.TMDBClient")
+    @patch("projectionist.agent.tools.FilmReference")
     async def test_empty_tmdb_results(self, mock_tmdb_cls):
         """Empty TMDB results return empty items list."""
         mock_tmdb = mock_tmdb_cls.return_value
-        mock_tmdb.discover_movies.return_value = []
+        mock_tmdb.acclaimed.return_value = []
         mock_tmdb.poster_url.return_value = ""
         mock_tmdb.backdrop_url.return_value = ""
 
@@ -478,11 +423,11 @@ class TestRecommendHiddenGems(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(result["total_matched"], 0)
             self.assertEqual(result["items"], [])
 
-    @patch("projectionist.agent.tools.TMDBClient")
+    @patch("projectionist.agent.tools.FilmReference")
     async def test_max_10_results(self, mock_tmdb_cls):
         """At most 10 recommendations are returned."""
         mock_tmdb = mock_tmdb_cls.return_value
-        mock_tmdb.discover_movies.return_value = [
+        mock_tmdb.acclaimed.return_value = [
             {"id": i, "title": f"Film {i}", "vote_average": 8.0, "release_date": "2020-01-01"}
             for i in range(1, 20)
         ]

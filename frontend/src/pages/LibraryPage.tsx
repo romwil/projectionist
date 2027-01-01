@@ -5,6 +5,7 @@ import { deleteLibraryPage, getLibraryPage, listLibraryPages } from "../api/clie
 import AppShell from "../layouts/AppShell";
 import BackLink from "../components/BackLink";
 import { Skeleton } from "../components/states";
+import AnswerSources from "../components/AnswerSources";
 import MessageText from "../components/MessageText";
 import TitleCard from "../components/TitleCard";
 import AgentAvatar from "../components/AgentAvatar";
@@ -108,6 +109,9 @@ export default function LibraryPage({ embedded = false }: LibraryPageProps) {
                     ))}
                   </div>
                 );
+              }
+              if (block.kind === "sources") {
+                return <AnswerSources key={index} blocks={[block]} />;
               }
               if (block.kind === "persona_consult") {
                 const name = block.persona || GENERIC_CURATOR_NAME;

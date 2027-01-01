@@ -146,7 +146,6 @@ def health_payload(settings: Any = None) -> Dict[str, Any]:
     ffmpeg = resolve_ffmpeg()
     ffprobe = resolve_ffprobe()
     vision = llm_accepts_images(settings or _empty_settings())
-    tmdb = bool(str(getattr(settings, "tmdb_api_key", "") or "").strip()) if settings else False
     sonarr = bool(
         settings
         and str(getattr(settings, "sonarr_url", "") or "").strip()
@@ -172,7 +171,6 @@ def health_payload(settings: Any = None) -> Dict[str, Any]:
             "leaves_lan": True,
         },
         "opensubtitles": {"available": bool(os_key)},
-        "tmdb": {"configured": tmdb},
         "sonarr": {"configured": sonarr},
         "stills_leave_lan": vision,
         "acrcloud": {

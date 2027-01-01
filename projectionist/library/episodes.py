@@ -896,40 +896,13 @@ def query_episodes(
     }
 
 
-def _tmdb_season_air_dates(
-    settings: Any,
-    show_tmdb_id: Optional[int],
-    season_number: int,
-) -> Dict[int, str]:
-    """Best-effort TMDB episode air_date lookup when Plex lacks originallyAvailableAt."""
-    tmdb_key = str(getattr(settings, "tmdb_api_key", "") or "").strip() if settings is not None else ""
-    if not tmdb_key or not show_tmdb_id:
-        return {}
-    try:
-        from projectionist.connectors.tmdb import TMDBClient
+def _published_air_dates(show: Any, season_number: int) -> Dict[int, str]:
+    """A season's air dates, for episodes the media server gives none."""
+    from projectionist.library import episode_facts
 
-        client = TMDBClient(tmdb_key, timeout=6)
-        payload = client.tv_season_details(int(show_tmdb_id), int(season_number))
-    except Exception:
-        logger.debug(
-            "TMDB season air dates unavailable tmdb_id=%s season=%s",
-            show_tmdb_id,
-            season_number,
-            exc_info=True,
-        )
-        return {}
-    dates: Dict[int, str] = {}
-    for entry in (payload or {}).get("episodes") or []:
-        if not isinstance(entry, Mapping):
-            continue
-        try:
-            ep_num = int(entry.get("episode_number"))
-        except (TypeError, ValueError):
-            continue
-        air = normalize_iso_date(entry.get("air_date"))
-        if air:
-            dates[ep_num] = air
-    return dates
+    ids = {"tvdb_id": show["tvdb_id"], "imdb_id": show["imdb_id"]}
+    found = episode_facts.episodes(ids, season=season_number, timeout=6)
+    return {int(e["episode"]): e["air_date"] for e in found if normalize_iso_date(e["air_date"])}
 
 
 def query_show_seasons(
@@ -1069,15 +1042,14 @@ def query_show_seasons(
         episodes = bucket["episodes"]
         if (
             settings is not None
-            and show_tmdb_id
             and season_number is not None
             and any(ep.get("air_date") is None for ep in episodes)
         ):
-            tmdb_dates = _tmdb_season_air_dates(settings, show_tmdb_id, int(season_number))
-            if tmdb_dates:
+            published = _published_air_dates(show_row, int(season_number))
+            if published:
                 for ep in episodes:
                     if ep.get("air_date") is None and ep.get("episode_number") is not None:
-                        fallback = tmdb_dates.get(int(ep["episode_number"]))
+                        fallback = published.get(int(ep["episode_number"]))
                         if fallback:
                             ep["air_date"] = fallback
                             if not ep.get("aired_at"):

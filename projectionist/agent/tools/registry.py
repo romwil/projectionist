@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 from projectionist.agent.tools._helpers import (
     Any,
     Callable,
@@ -28,6 +30,24 @@ from projectionist.agent.tools.watchlist import WatchlistToolsMixin
 from projectionist.agent.tools.lists import ListsToolsMixin
 from projectionist.agent.tools.live_channels import LiveChannelsToolsMixin
 from projectionist.agent.tools.tonight import TonightToolsMixin
+
+_ASKS_OUTSIDE = frozenset(
+    {
+        "compare_filmographies",
+        "explore_genre",
+        "find_collection_gaps",
+        "get_title_detail",
+        "read_about_film",
+        "read_about_subject",
+        "recommend_hidden_gems",
+        "research_company",
+        "research_person",
+        "research_title",
+        "search_beyond_library",
+        "upcoming_premieres",
+    }
+)
+
 
 class ToolRegistry(
     LibraryToolsMixin,
@@ -65,6 +85,8 @@ class ToolRegistry(
         self.session_id = session_id
         self._watch_db: Any = None
         self._cards: List[TitleCard] = []
+        # Pages read this turn, shown under the answer.
+        self.sources: List[Dict[str, str]] = []
         # (kind, TMDB id) -> title for everything the tools returned this turn.
         self.known_titles: Dict[tuple[str, int], str] = {}
         self._discussed_cards: List[TitleCard] = []
@@ -390,7 +412,11 @@ class ToolRegistry(
             return json.dumps({"error": denial, "code": "agent_tool_not_permitted"})
         logger.debug("Executing tool %s", name)
         try:
-            result = await handler(arguments)
+            if name in _ASKS_OUTSIDE:
+                # These wait on other services. In a thread, they hold up only this reply.
+                result = await asyncio.to_thread(lambda: asyncio.run(handler(arguments)))
+            else:
+                result = await handler(arguments)
             try:
                 parsed = json.loads(result)
             except (TypeError, json.JSONDecodeError):

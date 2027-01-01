@@ -183,7 +183,7 @@ Full steps: [Wiki → Unraid](docs/wiki/Unraid.md) · [Docker guide](docs/DOCKER
 
 Settings live in `{DATA_DIR}/settings.json` (Docker: `/config/settings.json`). Environment variables from `.env` seed first-run values.
 
-**Config is for connecting services:** Plex server URL + **server token** (library sync), movie/TV libraries, TMDB, your LLM, and optionally Radarr/Sonarr. That server token is not the household login path.
+**Config is for connecting services:** Plex server URL + **server token** (library sync), movie/TV libraries, your LLM, and optionally Radarr/Sonarr. That server token is not the household login path.
 
 ### Environment variables (branded prefix)
 

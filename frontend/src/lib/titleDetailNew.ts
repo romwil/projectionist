@@ -1,6 +1,7 @@
 /** Pure presentation helpers for the redesigned Title detail page (`td-*`). */
 
 import type { LibraryItem } from "../api/types";
+import { personRef } from "./browseLinks.js";
 
 export interface CuratorIdentity {
   name: string;
@@ -36,7 +37,7 @@ export interface TitlePlayability {
 export interface CastMemberView {
   name: string;
   character: string;
-  tmdbPersonId: string | number | null;
+  personRef: string | number | null;
   initials: string;
   profileUrl: string;
 }
@@ -298,10 +299,10 @@ export function formatFileSize(bytes: unknown): string {
   return `${Math.round(mb)} MB`;
 }
 
-export function formatTmdbScore(rating: unknown): string {
+export function formatScore(rating: unknown): string {
   const n = Number(rating);
   if (!Number.isFinite(n) || n <= 0) return "";
-  return `TMDB ${n.toFixed(1)}`;
+  return `★ ${n.toFixed(1)}`;
 }
 
 /** Split a curator reason sentence so the seed title renders in `--accent-ink`. */
@@ -358,7 +359,7 @@ export function extractCastMembers(
     out.push({
       name,
       character: String(credit.character || "").trim(),
-      tmdbPersonId: credit.tmdb_person_id ?? null,
+      personRef: personRef(credit),
       initials: personInitials(name),
       profileUrl: String(credit.profile_url || "").trim(),
     });
@@ -375,7 +376,7 @@ export function extractCastMembers(
     out.push({
       name,
       character: "",
-      tmdbPersonId: null,
+      personRef: null,
       initials: personInitials(name),
       profileUrl: "",
     });
@@ -386,10 +387,10 @@ export function extractCastMembers(
 
 export function extractDirectors(
   detail: LibraryItem | Record<string, any> | null | undefined,
-): Array<{ name: string; tmdbPersonId: string | number | null }> {
+): Array<{ name: string; personRef: string | number | null }> {
   if (!detail) return [];
   const isShow = detail.media_type === "show";
-  const out: Array<{ name: string; tmdbPersonId: string | number | null }> = [];
+  const out: Array<{ name: string; personRef: string | number | null }> = [];
   const seen = new Set<string>();
   const credits = Array.isArray(detail.credits) ? detail.credits : [];
 
@@ -404,7 +405,7 @@ export function extractDirectors(
     const name = String(credit.name || "").trim();
     if (!name || seen.has(name.toLowerCase())) continue;
     seen.add(name.toLowerCase());
-    out.push({ name, tmdbPersonId: credit.tmdb_person_id ?? null });
+    out.push({ name, personRef: personRef(credit) });
   }
 
   if (out.length === 0 && Array.isArray(detail.directors)) {
@@ -412,7 +413,7 @@ export function extractDirectors(
       const name = String(raw || "").trim();
       if (!name || seen.has(name.toLowerCase())) continue;
       seen.add(name.toLowerCase());
-      out.push({ name, tmdbPersonId: null });
+      out.push({ name, personRef: null });
     }
   }
   return out;

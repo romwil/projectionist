@@ -131,7 +131,7 @@ const ROUTE_TITLES: RouteTitleEntry[] = [
   { pattern: "/settings/devices", title: () => "Sign-in & devices" },
   { pattern: "/settings", title: () => "Profile" },
   { pattern: "/title/:mediaType/:itemId", title: () => "Title" },
-  { pattern: "/person/:tmdbPersonId", title: () => "Person" },
+  { pattern: "/person/:personRef", title: () => "Person" },
   {
     pattern: "/tag/:tagName",
     title: ({ tagName }) => {

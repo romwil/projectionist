@@ -57,7 +57,7 @@ OWNER_ONLY_TOOL_NAMES = frozenset(
     }
 )
 
-YOUTH_BLOCKED_TOOL_NAMES = OWNER_ONLY_TOOL_NAMES | frozenset({"propose_acquire_path"})
+YOUTH_BLOCKED_TOOL_NAMES = OWNER_ONLY_TOOL_NAMES | frozenset({"propose_acquire_path", "read_about_subject"})
 
 OWNER_ONLY_MESSAGE = "Only the household owner can do that."
 ARR_ACQUIRE_MESSAGE = (

@@ -84,12 +84,12 @@ function beyondKey(item: LibraryItem, idx: number) {
 }
 
 export default function PersonPage() {
-  const { tmdbPersonId } = useParams();
-  return <PersonPageContent key={String(tmdbPersonId ?? "")} />;
+  const { personRef } = useParams();
+  return <PersonPageContent key={String(personRef ?? "")} />;
 }
 
 function PersonPageContent() {
-  const { tmdbPersonId } = useParams();
+  const { personRef } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
   const auth = useAuthGate();
@@ -111,10 +111,10 @@ function PersonPageContent() {
   const beyondReq = useRef(0);
 
   useCuratorPageContext(
-    person?.name && tmdbPersonId
+    person?.name && personRef
       ? {
           type: "person",
-          id: String(tmdbPersonId),
+          id: String(personRef),
           title: String(person.name),
         }
       : null,
@@ -124,7 +124,7 @@ function PersonPageContent() {
   useEffect(() => {
     let active = true;
     setError("");
-    getPerson(tmdbPersonId)
+    getPerson(personRef)
       .then((payload) => active && setPerson(payload))
       .catch((err) => {
         if (active) setError((err as { message?: string }).message || "Could not load person.");
@@ -132,7 +132,7 @@ function PersonPageContent() {
     return () => {
       active = false;
     };
-  }, [tmdbPersonId, loadAttempt]);
+  }, [personRef, loadAttempt]);
 
   useEffect(() => {
     let active = true;
@@ -209,7 +209,7 @@ function PersonPageContent() {
     const req = beyondReq.current;
     setBeyond({ status: BEYOND_STATUS.loading, items: [], total: 0 });
     try {
-      const payload = await getPersonBeyond(tmdbPersonId);
+      const payload = await getPersonBeyond(personRef);
       if (beyondReq.current !== req) return;
       const items = Array.isArray(payload?.items) ? payload.items : [];
       setBeyond({
@@ -320,6 +320,17 @@ function PersonPageContent() {
                 >
                   {bioOpen ? "Less" : "More"}
                 </button>
+              ) : null}
+              {person.biography_url ? (
+                <a
+                  className="pp-bio-more pp-bio-source"
+                  href={String(person.biography_url)}
+                  target="_blank"
+                  rel="noreferrer"
+                  data-testid="person-bio-source"
+                >
+                  Wikipedia
+                </a>
               ) : null}
             </div>
           ) : null}
@@ -473,8 +484,8 @@ function PersonPageContent() {
               {beyond.status === BEYOND_STATUS.error
                 ? "Could not search beyond the collection. Try again."
                 : beyond.status === BEYOND_STATUS.empty
-                  ? "Nothing more turned up on TMDB."
-                  : "Search beyond looks them up on TMDB. Nothing is added unless someone queues it."}
+                  ? "Nothing more turned up."
+                  : "Search beyond looks them up on Wikidata. Nothing is added unless someone queues it."}
             </p>
           </div>
           <button

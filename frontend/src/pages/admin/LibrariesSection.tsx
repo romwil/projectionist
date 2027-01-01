@@ -2453,7 +2453,7 @@ function InvestigateReviewRow({ row, checked, onToggle }: InvestigateReviewRowPr
         }`
       : "";
   const stills = ((row as any).stills || []).slice(0, 5);
-  const tmdbStills = ((row as any).tmdb_stills || []).slice(0, 5);
+  const publishedStills = ((row as any).reference_stills || []).slice(0, 5);
   const hasStills = rowHasReviewStills(row);
   const runtimeOnly = isRuntimeOnlyLikely(row);
   const seriesOnlyVision = isVisionSeriesOnly(row);
@@ -2494,7 +2494,7 @@ function InvestigateReviewRow({ row, checked, onToggle }: InvestigateReviewRowPr
             {runtimeOnly ? " · runtime-only — verify stills" : ""}
             {seriesOnlyVision ? " · show only, not episode" : ""}
             {hasStills ? ` · ${OPEN_STILLS_LABEL}` : ""}
-            {tmdbStills.length ? " · compare TMDB" : ""}
+            {publishedStills.length ? " · compare TVmaze" : ""}
           </summary>
           {reasons.length > 1 ? <p className="wizard-note">{reasons.join(" · ")}</p> : null}
           {seriesOnlyVision ? (
@@ -2521,11 +2521,11 @@ function InvestigateReviewRow({ row, checked, onToggle }: InvestigateReviewRowPr
             {stills.map((src: any, index: any) => (
               <img key={`file-${index}`} src={src} alt={`File still ${index + 1}`} />
             ))}
-            {tmdbStills.map((src: any, index: any) => (
-              <img key={`tmdb-${index}`} src={src} alt={`TMDB still ${index + 1}`} />
+            {publishedStills.map((src: any, index: any) => (
+              <img key={`published-${index}`} src={src} alt={`TVmaze still ${index + 1}`} />
             ))}
             {!hasStills ? (
-              <p className="status status-secondary">No file or TMDB stills for this row.</p>
+              <p className="status status-secondary">No stills for this row.</p>
             ) : null}
           </div>
         </details>

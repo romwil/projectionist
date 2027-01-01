@@ -75,7 +75,7 @@ Projectionist is a private movie-and-TV companion for your Plex household: ask f
 **First run**
 1. Before you press Apply, pick your movie and TV folders and choose an **Owner password** (8+ characters).
 2. Open the Web UI at port **8788** and enter that password to start setup.
-3. Connect Plex and TMDB, and optionally an LLM, Radarr and Sonarr.
+3. Connect Plex, and optionally an LLM, Radarr and Sonarr.
 4. Choose your libraries and let the first sync finish.
 
 **Optional:** Tautulli for watch stats and purge suggestions; Fanart.tv for richer poster art. For Ollama on the Unraid host, set `LLM_PROVIDER=ollama` and `LLM_BASE_URL=http://host.docker.internal:11434/v1` (Extra Parameters already add `host.docker.internal`).
@@ -101,7 +101,7 @@ Projectionist is a private movie-and-TV companion for your Plex household: ask f
   <Config Name="RADARR_API_KEY" Target="RADARR_API_KEY" Default="" Mode="" Description="Optional seed: Radarr API key" Type="Variable" Display="advanced" Required="false" Mask="true"/>
   <Config Name="SONARR_URL" Target="SONARR_URL" Default="" Mode="" Description="Optional seed: Sonarr URL" Type="Variable" Display="advanced" Required="false" Mask="false"/>
   <Config Name="SONARR_API_KEY" Target="SONARR_API_KEY" Default="" Mode="" Description="Optional seed: Sonarr API key" Type="Variable" Display="advanced" Required="false" Mask="true"/>
-  <Config Name="TMDB_API_KEY" Target="TMDB_API_KEY" Default="" Mode="" Description="Optional seed: TMDB API key (metadata + discovery)" Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="TMDB_API_KEY" Target="TMDB_API_KEY" Default="" Mode="" Description="Optional. Used only when TMDB is turned on in Admin; nothing needs it" Type="Variable" Display="advanced" Required="false" Mask="true"/>
   <Config Name="PROJECTIONIST_OPENSUBTITLES_API_KEY" Target="PROJECTIONIST_OPENSUBTITLES_API_KEY" Default="" Mode="" Description="Optional: OpenSubtitles.com API key (subtitle downloads, Investigate hash). You can also set it in Admin → Connections." Type="Variable" Display="advanced" Required="false" Mask="true"/>
   <Config Name="PROJECTIONIST_OPENSUBTITLES_USERNAME" Target="PROJECTIONIST_OPENSUBTITLES_USERNAME" Default="" Mode="" Description="Optional: OpenSubtitles.com account username (uses your account's download allowance)." Type="Variable" Display="advanced" Required="false" Mask="false"/>
   <Config Name="PROJECTIONIST_OPENSUBTITLES_PASSWORD" Target="PROJECTIONIST_OPENSUBTITLES_PASSWORD" Default="" Mode="" Description="Optional: OpenSubtitles.com account password." Type="Variable" Display="advanced" Required="false" Mask="true"/>

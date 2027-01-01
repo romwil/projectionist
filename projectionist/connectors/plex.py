@@ -133,6 +133,15 @@ class PlexSection:
 
 
 @dataclass
+class PlexPerson:
+    kind: str  # Role | Director | Writer | Producer
+    name: str
+    key: str = ""
+    role: str = ""
+    thumb: str = ""
+
+
+@dataclass
 class PlexLibraryItem:
     rating_key: str
     media_type: str  # movie | show
@@ -159,6 +168,16 @@ class PlexLibraryItem:
     leaf_count: Optional[int] = None
     viewed_leaf_count: Optional[int] = None
     user_rating_stars: Optional[float] = None
+    tagline: str = ""
+    studio: str = ""
+    originally_available: str = ""
+    audience_rating: Optional[float] = None
+    audience_rating_image: str = ""
+    countries: List[str] = field(default_factory=list)
+    collections: List[str] = field(default_factory=list)
+    people: List[PlexPerson] = field(default_factory=list)
+    # A section listing leaves out most people and genres; a title's own page has them.
+    complete: bool = False
 
 
 @dataclass
@@ -1007,7 +1026,25 @@ class PlexClient:
         if video is None:
             raise RuntimeError(f"No metadata for rating key {rating_key}")
         media_type = "show" if video.tag == "Directory" else "movie"
-        return self._parse_video(video, media_type)
+        return self._parse_video(video, media_type, complete=True)
+
+    def full_details(self, rating_keys: Sequence[str]) -> Dict[str, PlexLibraryItem]:
+        """Every detail of many titles, read fifty at a time. A failed group is left out."""
+        found: Dict[str, PlexLibraryItem] = {}
+        keys = [str(key) for key in rating_keys if str(key).isdigit()]
+        for start in range(0, len(keys), 50):
+            group = ",".join(keys[start : start + 50])
+            try:
+                root = self._request_xml(f"/library/metadata/{group}?includeGuids=1")
+            except RuntimeError:
+                logger.warning("Plex details: could not read a group of titles")
+                continue
+            for element in root:
+                if element.tag in ("Video", "Directory"):
+                    kind = "show" if element.tag == "Directory" else "movie"
+                    item = self._parse_video(element, kind, complete=True)
+                    found[item.rating_key] = item
+        return found
 
     def show_seasons(self, show_rating_key: str) -> List[PlexSeason]:
         key = str(show_rating_key or "").strip()
@@ -1287,7 +1324,7 @@ class PlexClient:
                 break
         return items
 
-    def _parse_video(self, element, media_type: str) -> PlexLibraryItem:
+    def _parse_video(self, element, media_type: str, *, complete: bool = False) -> PlexLibraryItem:
         guid = str(element.attrib.get("guid") or "")
         child_guids = [
             str(child.attrib.get("id") or "")
@@ -1298,6 +1335,21 @@ class PlexClient:
         genres = [g.attrib.get("tag", "") for g in element.findall(".//Genre")]
         directors = [d.attrib.get("tag", "") for d in element.findall(".//Director")]
         cast = [r.attrib.get("tag", "") for r in element.findall(".//Role")][:8]
+        people = [
+            PlexPerson(
+                kind=child.tag,
+                name=str(child.attrib.get("tag") or "").strip(),
+                key=str(child.attrib.get("tagKey") or ""),
+                role=str(child.attrib.get("role") or ""),
+                thumb=str(child.attrib.get("thumb") or ""),
+            )
+            for child in element
+            if child.tag in ("Role", "Director", "Writer", "Producer")
+        ]
+        try:
+            audience_rating = float(element.attrib.get("audienceRating") or 0) or None
+        except ValueError:
+            audience_rating = None
         file_size = 0
         for part in element.findall(".//Part"):
             file_size += int(part.attrib.get("size") or 0)
@@ -1333,6 +1385,15 @@ class PlexClient:
             if media_type == "show"
             else None,
             user_rating_stars=plex_rating_to_stars(optional_int(element.attrib.get("userRating"))),
+            tagline=str(element.attrib.get("tagline") or ""),
+            studio=str(element.attrib.get("studio") or ""),
+            originally_available=str(element.attrib.get("originallyAvailableAt") or "")[:10],
+            audience_rating=audience_rating,
+            audience_rating_image=str(element.attrib.get("audienceRatingImage") or ""),
+            countries=[c.attrib["tag"] for c in element.findall("Country") if c.attrib.get("tag")],
+            collections=[c.attrib["tag"] for c in element.findall("Collection") if c.attrib.get("tag")],
+            people=people,
+            complete=complete,
         )
 
     def _container_children(self, root, tag: str):

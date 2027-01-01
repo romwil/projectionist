@@ -19,14 +19,15 @@ import logging
 import time
 import zlib
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Any, Callable, List, Mapping, NamedTuple, Optional, Set
+from typing import Any, Callable, Mapping, NamedTuple, Optional, Set
 
 from projectionist.config_store import Settings
 from projectionist.connectors.fanart import FanartClient
 from projectionist.connectors.plex import PlexClient
 from projectionist.connectors.radarr import RadarrClient
 from projectionist.connectors.sonarr import SonarrClient
-from projectionist.connectors.tmdb import TMDBClient
+from projectionist.media_server import MediaServer, media_server
+from projectionist.media_server.plex import PlexServer
 from projectionist.library.db import Database
 from projectionist.library.embeddings import rebuild_embeddings
 from projectionist.library.episodes import sync_tv_episodes
@@ -151,7 +152,6 @@ def _stored_text(row: Any, key: str) -> str:
         return ""
 
 
-_FINISHED_SHOWS = frozenset({"ended", "canceled", "cancelled"})
 _REFRESH_EVERY_DAYS = 7
 
 
@@ -164,25 +164,13 @@ def _refresh_turn(rating_key: Any, today: Optional[int] = None) -> bool:
 
 
 def _enrichment_still_fresh(item: Any, stored: Any, *, today: Optional[int] = None) -> bool:
-    """True when Plex identity is unchanged and TMDB fields are already filled.
-
-    A show that may still get episodes is always looked up again: its status and
-    last air date change while everything Plex says about it stays the same.
+    """True when the title is unchanged and its facts were read from the media server.
     """
     if stored is None:
         return False
+    if not _stored_text(stored, "facts_from"):
+        return False
     if _refresh_turn(getattr(item, "rating_key", None), today):
-        return False
-    if str(getattr(item, "media_type", "") or "") == "show" and (
-        _stored_text(stored, "status").strip().lower() not in _FINISHED_SHOWS
-    ):
-        return False
-    if not stored["tmdb_id"]:
-        return False
-    media_type = str(getattr(item, "media_type", "") or "")
-    if media_type == "movie" and not _stored_text(stored, "release_date"):
-        return False
-    if media_type == "show" and not _stored_text(stored, "first_air_date"):
         return False
     if str(getattr(item, "title", "") or "") != _stored_text(stored, "title"):
         return False
@@ -214,7 +202,7 @@ def _maybe_json_list(value: Any) -> Any:
 
 
 def _row_from_stored_enrichment(item: Any, stored: Any, *, in_radarr: bool, in_sonarr: bool) -> dict:
-    """Keep TMDB/Fanart fields and refresh the Plex watch and file fields."""
+    """Keep the stored facts and refresh the watch and file fields."""
     row = {key: stored[key] for key in stored.keys()}
     for key in (
         "genres",
@@ -254,12 +242,11 @@ def _row_from_stored_enrichment(item: Any, stored: Any, *, in_radarr: bool, in_s
 
 def _enrich_plex_item(
     item: Any,
-    plex: PlexClient,
-    tmdb: Optional[TMDBClient],
-    fanart: Optional[FanartClient],
+    server: MediaServer,
     radarr_tmdb: Set[int],
-    sonarr_tvdb: Set[int],
+    sonarr_series: Mapping[int, Mapping[str, str]],
     stored: Any = None,
+    fanart: Optional[FanartClient] = None,
 ) -> _EnrichOutcome:
     """Build an enriched library row for one Plex item (network I/O only)."""
     title = str(getattr(item, "title", "") or "")
@@ -271,19 +258,16 @@ def _enrich_plex_item(
         tmdb_id = getattr(item, "tmdb_id", None)
         tvdb_id = getattr(item, "tvdb_id", None)
         in_radarr = bool(tmdb_id and int(tmdb_id) in radarr_tmdb)
-        in_sonarr = bool(tvdb_id and int(tvdb_id) in sonarr_tvdb)
-        if _enrichment_still_fresh(item, stored):
+        series = sonarr_series.get(int(tvdb_id)) if tvdb_id else None
+        unread = not getattr(item, "complete", False) and _stored_text(stored, "facts_from")
+        if unread or _enrichment_still_fresh(item, stored):
             row = _row_from_stored_enrichment(
-                item, stored, in_radarr=in_radarr, in_sonarr=in_sonarr
+                item, stored, in_radarr=in_radarr, in_sonarr=series is not None
             )
+            _apply_series_state(row, series)
             return _EnrichOutcome(status="ok", row=row, title=title, media_type=media_type)
-        row = _row_from_plex_item(
-            item,
-            plex,
-            tmdb,
-            fanart,
-            in_radarr=in_radarr,
-            in_sonarr=in_sonarr,
+        row = _row_from_server_item(
+            item, server, fanart, in_radarr=in_radarr, series=series, stored=stored
         )
         row["rating_key"] = rating_key
         return _EnrichOutcome(status="ok", row=row, title=title, media_type=media_type)
@@ -336,325 +320,58 @@ def _runtime_minutes_from_ms(duration_ms: Optional[int]) -> Optional[int]:
     return runtime_minutes_from_ms(duration_ms)
 
 
-def _countries_from_tmdb(details: dict) -> List[str]:
-    countries = [
-        str(c.get("name") or "").strip()
-        for c in (details.get("production_countries") or [])
-        if c.get("name")
-    ]
-    if countries:
-        return countries
-    return [
-        str(code or "").strip()
-        for code in (details.get("origin_country") or [])
-        if str(code or "").strip()
-    ]
+# Facts other sources add after the media server has had its say.
+_ADDED_LATER = ("keywords", "original_language", "status", "networks", "last_air_date")
+_SERIES_STATES = {"ended": "Ended", "continuing": "Returning Series", "upcoming": "Planned"}
 
 
-def _apply_tmdb_enrichment(
-    row: dict,
-    details: dict,
-    *,
-    media_type: str,
-    tmdb_client: Optional[TMDBClient] = None,
-) -> None:
-    if not details:
+def _apply_series_state(row: dict, series: Optional[Mapping[str, str]]) -> None:
+    """A series' state changes while its media server page stays the same: Sonarr knows."""
+    if not series:
         return
-    if not row.get("poster_url") and details.get("poster_path") and tmdb_client:
-        row["poster_url"] = tmdb_client.poster_url(details.get("poster_path"))
-    if not row.get("backdrop_url") and details.get("backdrop_path") and tmdb_client:
-        row["backdrop_url"] = tmdb_client.backdrop_url(details.get("backdrop_path"))
-
-    vote = details.get("vote_average")
-    if vote is not None:
-        row["vote_average"] = float(vote)
-
-    language = str(details.get("original_language") or "").strip()
-    if language:
-        row["original_language"] = language
-
-    countries = _countries_from_tmdb(details)
-    if countries:
-        row["countries"] = countries
-
-    keywords_payload = details.get("keywords") or {}
-    keyword_list = keywords_payload.get("keywords") or keywords_payload.get("results") or []
-    keywords = [k.get("name", "") for k in keyword_list if k.get("name")]
-    if keywords:
-        row["keywords"] = keywords
-
-    credits = details.get("credits") or {}
-    if not row.get("cast"):
-        row["cast"] = [c.get("name", "") for c in credits.get("cast", [])[:8] if c.get("name")]
-    if not row.get("directors"):
-        if media_type == "movie":
-            row["directors"] = [
-                c.get("name", "") for c in credits.get("crew", []) if c.get("job") == "Director"
-            ]
-        else:
-            row["directors"] = [
-                c.get("name", "") for c in credits.get("crew", []) if c.get("job") in {"Director", "Creator"}
-            ]
-
-    # Structured credits for people/credits tables (dual-write alongside JSON blobs).
-    structured = _structured_credits_from_tmdb(details, tmdb_client=tmdb_client)
-    if structured:
-        row["structured_credits"] = structured
-
-    # Full ISO dates — never invent from year alone (provenance honesty).
-    if media_type == "movie":
-        release = str(details.get("release_date") or "").strip()
-        if release:
-            row["release_date"] = release
-        collection = details.get("belongs_to_collection") or {}
-        if isinstance(collection, dict) and collection.get("id"):
-            try:
-                row["tmdb_collection_id"] = int(collection["id"])
-            except (TypeError, ValueError):
-                pass
-            name = str(collection.get("name") or "").strip()
-            if name:
-                row["collection_name"] = name
-    else:
-        first_air = str(details.get("first_air_date") or "").strip()
-        if first_air:
-            row["first_air_date"] = first_air
-        last_air = str(details.get("last_air_date") or "").strip()
-        if last_air:
-            row["last_air_date"] = last_air
-        networks = [
-            str(n.get("name") or "").strip()
-            for n in (details.get("networks") or [])
-            if isinstance(n, dict) and n.get("name")
-        ]
-        if networks:
-            row["networks"] = networks
-
-    status = str(details.get("status") or "").strip()
-    if status:
-        row["status"] = status
-
-    companies = [
-        str(c.get("name") or "").strip()
-        for c in (details.get("production_companies") or [])
-        if isinstance(c, dict) and c.get("name")
-    ]
-    if companies:
-        row["production_companies"] = companies
-
-    overview = str(details.get("overview") or "").strip()
-    if overview:
-        row["tmdb_overview"] = overview
-    tagline = str(details.get("tagline") or "").strip()
-    if tagline:
-        row["tagline"] = tagline
-
-    if not str(row.get("content_rating") or "").strip():
-        rating = TMDBClient.us_content_rating(details)
-        if rating:
-            row["content_rating"] = rating
-
-    if media_type == "movie":
-        runtime = details.get("runtime")
-        if runtime:
-            row["runtime_minutes"] = int(runtime)
-    else:
-        runtimes = details.get("episode_run_time") or []
-        if runtimes:
-            row["runtime_minutes"] = int(runtimes[0])
+    state = _SERIES_STATES.get(str(series.get("status") or "").lower())
+    if state:
+        row["status"] = state
+    if series.get("network"):
+        row["networks"] = [series["network"]]
+    if series.get("last_aired"):
+        row["last_air_date"] = series["last_aired"]
 
 
-def _structured_credits_from_tmdb(
-    details: Mapping[str, Any],
-    *,
-    tmdb_client: Optional[TMDBClient] = None,
-    cast_limit: int = 40,
-    crew_limit: int = 40,
-) -> List[dict]:
-    """Flatten TMDB credits into rows suitable for ``upsert_credits_for_item``."""
-    credits = details.get("credits") or {}
-    if not isinstance(credits, dict):
-        return []
-    out: List[dict] = []
-
-    def _profile_url(path: Any) -> str:
-        if not path or not tmdb_client:
-            return ""
-        return tmdb_client.poster_url(str(path), size="w185")
-
-    for idx, entry in enumerate(credits.get("cast") or []):
-        if idx >= cast_limit:
-            break
-        if not isinstance(entry, dict) or entry.get("id") is None or not entry.get("name"):
-            continue
-        out.append(
-            {
-                "tmdb_person_id": int(entry["id"]),
-                "name": str(entry["name"]),
-                "profile_url": _profile_url(entry.get("profile_path")),
-                "department": "Acting",
-                "job": "Actor",
-                "character": str(entry.get("character") or ""),
-                "billing_order": int(entry.get("order") if entry.get("order") is not None else idx),
-            }
-        )
-
-    for idx, entry in enumerate(credits.get("crew") or []):
-        if idx >= crew_limit:
-            break
-        if not isinstance(entry, dict) or entry.get("id") is None or not entry.get("name"):
-            continue
-        out.append(
-            {
-                "tmdb_person_id": int(entry["id"]),
-                "name": str(entry["name"]),
-                "profile_url": _profile_url(entry.get("profile_path")),
-                "department": str(entry.get("department") or ""),
-                "job": str(entry.get("job") or ""),
-                "character": "",
-                "billing_order": idx,
-            }
-        )
-    return out
-
-
-def apply_tmdb_details_to_library_row(
-    row: dict,
-    details: dict,
-    *,
-    media_type: str,
-    tmdb_client: Optional[TMDBClient] = None,
-) -> None:
-    """Public helper for sync + idle trickle: mutate ``row`` from TMDB details."""
-    _apply_tmdb_enrichment(row, details, media_type=media_type, tmdb_client=tmdb_client)
-
-
-def _row_from_plex_item(
-    item,
-    plex: PlexClient,
-    tmdb: Optional[TMDBClient],
+def _row_from_server_item(
+    item: Any,
+    server: MediaServer,
     fanart: Optional[FanartClient],
     *,
     in_radarr: bool,
-    in_sonarr: bool,
+    series: Optional[Mapping[str, str]],
+    stored: Any = None,
 ) -> dict:
-    poster = plex.thumb_url(item.thumb)
-    backdrop = plex.thumb_url(item.art)
-    keywords: list[str] = []
+    """A library row built from the media server, with a series' state from Sonarr."""
+    facts = server.facts(item)
     tmdb_id = int(item.tmdb_id) if item.tmdb_id else None
     tvdb_id = int(item.tvdb_id) if item.tvdb_id else None
-    runtime_minutes = _runtime_minutes_from_ms(item.duration_ms)
-    countries: list[str] = []
-    vote_average = None
-    original_language = ""
-
-    item_cast = item.cast
-    item_directors = item.directors
-    release_date: Optional[str] = None
-    first_air_date: Optional[str] = None
-    last_air_date: Optional[str] = None
-    tmdb_collection_id: Optional[int] = None
-    collection_name = ""
-    status = ""
-    networks: list[str] = []
-    production_companies: list[str] = []
-    tmdb_overview = ""
-    tagline = ""
-    structured_credits: list[dict] = []
-
-    if tmdb and tmdb_id:
+    is_show = item.media_type == "show"
+    poster, backdrop = facts.poster, facts.backdrop
+    if fanart and not (poster and backdrop) and (tvdb_id if is_show else tmdb_id):
         try:
-            if item.media_type == "movie":
-                details = tmdb.movie_details(tmdb_id)
-            else:
-                details = tmdb.tv_details(tmdb_id)
-            if details.get("poster_path"):
-                poster = tmdb.poster_url(details["poster_path"])
-            if details.get("backdrop_path"):
-                backdrop = tmdb.backdrop_url(details["backdrop_path"])
-            keywords = [
-                k.get("name", "")
-                for k in (details.get("keywords") or {}).get("keywords", [])
-                if k.get("name")
-            ]
-            vote_average = float(details.get("vote_average") or 0) or None
-            original_language = str(details.get("original_language") or "")
-            countries = _countries_from_tmdb(details)
-            if item.media_type == "movie" and details.get("runtime"):
-                runtime_minutes = int(details["runtime"])
-            elif item.media_type == "show":
-                runtimes = details.get("episode_run_time") or []
-                if runtimes:
-                    runtime_minutes = int(runtimes[0])
-            row_stub = {
-                "cast": item.cast,
-                "directors": item.directors,
-                "keywords": keywords,
-                "poster_url": poster,
-                "backdrop_url": backdrop,
-                "vote_average": vote_average,
-                "original_language": original_language,
-                "countries": countries,
-                "runtime_minutes": runtime_minutes,
-            }
-            _apply_tmdb_enrichment(row_stub, details, media_type=item.media_type, tmdb_client=tmdb)
-            keywords = row_stub.get("keywords") or keywords
-            poster = row_stub.get("poster_url") or poster
-            backdrop = row_stub.get("backdrop_url") or backdrop
-            vote_average = row_stub.get("vote_average", vote_average)
-            original_language = row_stub.get("original_language", original_language)
-            countries = row_stub.get("countries") or countries
-            runtime_minutes = row_stub.get("runtime_minutes", runtime_minutes)
-            item_cast = row_stub.get("cast") or item.cast
-            item_directors = row_stub.get("directors") or item.directors
-            release_date = row_stub.get("release_date")
-            first_air_date = row_stub.get("first_air_date")
-            last_air_date = row_stub.get("last_air_date")
-            tmdb_collection_id = row_stub.get("tmdb_collection_id")
-            collection_name = row_stub.get("collection_name") or ""
-            status = row_stub.get("status") or ""
-            networks = row_stub.get("networks") or []
-            production_companies = row_stub.get("production_companies") or []
-            tmdb_overview = row_stub.get("tmdb_overview") or ""
-            tagline = row_stub.get("tagline") or ""
-            structured_credits = row_stub.get("structured_credits") or []
+            art = fanart.tv(tvdb_id) if is_show else fanart.movie(tmdb_id)
+            poster = poster or fanart.best_poster(art)
+            backdrop = backdrop or fanart.best_backdrop(art)
         except RuntimeError as error:
-            logger.debug(
-                "TMDB enrichment skipped %s tmdb_id=%s: %s",
-                item.media_type,
-                tmdb_id,
-                error,
-            )
+            logger.debug("Fanart skipped for %s: %s", item.rating_key, error)
 
-    if fanart and tmdb_id and item.media_type == "movie":
-        try:
-            art = fanart.movie(tmdb_id)
-            if not poster:
-                poster = fanart.best_poster(art)
-            if not backdrop:
-                backdrop = fanart.best_backdrop(art)
-        except RuntimeError as error:
-            logger.debug("Fanart movie enrichment skipped tmdb_id=%s: %s", tmdb_id, error)
-    elif fanart and tvdb_id and item.media_type == "show":
-        try:
-            art = fanart.tv(tvdb_id)
-            if not poster:
-                poster = fanart.best_poster(art)
-            if not backdrop:
-                backdrop = fanart.best_backdrop(art)
-        except RuntimeError as error:
-            logger.debug("Fanart TV enrichment skipped tvdb_id=%s: %s", tvdb_id, error)
-
-    result = {
+    row = {
+        "facts_from": server.name if item.complete else "",
         "rating_key": item.rating_key,
         "media_type": item.media_type,
         "title": item.title,
         "year": item.year,
-        "summary": item.summary,
-        "genres": item.genres,
-        "cast": item_cast,
-        "directors": item_directors,
-        "keywords": keywords,
+        "summary": facts.summary,
+        "tagline": facts.tagline,
+        "genres": facts.genres,
+        "cast": list(dict.fromkeys(p.name for p in facts.people if p.job == "Actor"))[:8],
+        "directors": list(dict.fromkeys(p.name for p in facts.people if p.job == "Director")),
         "tmdb_id": tmdb_id,
         "tvdb_id": tvdb_id,
         "imdb_id": item.imdb_id,
@@ -665,32 +382,67 @@ def _row_from_plex_item(
         "last_viewed_at": item.last_viewed_at,
         "file_size": item.file_size,
         "in_radarr": in_radarr,
-        "in_sonarr": in_sonarr,
-        "runtime_minutes": runtime_minutes,
+        "in_sonarr": series is not None,
+        "runtime_minutes": _runtime_minutes_from_ms(item.duration_ms),
         "content_rating": item.content_rating,
-        "vote_average": vote_average,
-        "original_language": original_language,
-        "countries": countries,
+        "vote_average": facts.rating,
+        "countries": facts.countries,
+        "production_companies": facts.studios,
+        "collection_name": facts.collection,
         "season_count": item.season_count,
         "leaf_count": item.leaf_count,
         "viewed_leaf_count": item.viewed_leaf_count,
         "view_offset_ms": item.view_offset_ms,
         "duration_ms": item.duration_ms,
         "plex_user_rating_stars": item.user_rating_stars,
-        "release_date": release_date,
-        "first_air_date": first_air_date,
-        "last_air_date": last_air_date,
-        "tmdb_collection_id": tmdb_collection_id,
-        "collection_name": collection_name,
-        "status": status,
-        "networks": networks,
-        "production_companies": production_companies,
-        "tmdb_overview": tmdb_overview,
-        "tagline": tagline,
+        "release_date": None if is_show else facts.released or None,
+        "first_air_date": facts.released or None if is_show else None,
+        "structured_credits": [
+            {
+                "source": server.name,
+                "source_id": person.server_id,
+                "name": person.name,
+                "profile_url": person.photo_url,
+                "department": person.department,
+                "job": person.job,
+                "character": person.character,
+                "billing_order": index,
+            }
+            for index, person in enumerate(facts.people)
+        ],
     }
-    if structured_credits:
-        result["structured_credits"] = structured_credits
-    return result
+    # Before a title's first read here these held TMDB's values: those are not carried on.
+    keep = stored is not None and bool(_stored_text(stored, "facts_from"))
+    for key in _ADDED_LATER:
+        value = stored[key] if keep else None
+        row[key] = _maybe_json_list(value) if key in ("keywords", "networks") else value or ""
+    _apply_series_state(row, series)
+    return row
+
+
+def refresh_title(db: Database, settings: Settings, item_id: int) -> bool:
+    """Read one library title again from the media server."""
+    server = media_server(settings)
+    stored = db.library_item_by_id(int(item_id))
+    if server is None or stored is None:
+        return False
+    row = _row_from_server_item(
+        server.title(str(stored["rating_key"])),
+        server,
+        None,
+        in_radarr=bool(stored["in_radarr"]),
+        series={} if stored["in_sonarr"] else None,
+        stored=stored,
+    )
+    for key in (
+        "unwatched_episode_count",
+        "total_episode_count",
+        "last_episode_watched_at",
+        "last_episode_sync_at",
+    ):
+        row[key] = stored[key]
+    db.upsert_library_item(row)
+    return True
 
 
 def _snapshot_library_rating_keys(db: Database) -> Set[str]:
@@ -746,19 +498,22 @@ async def sync_library(
         movie_section=settings.plex_movie_section or None,
         tv_section=settings.plex_tv_section or None,
     )
-    tmdb = TMDBClient(settings.tmdb_api_key) if settings.tmdb_api_key else None
+    server = PlexServer(plex)
     fanart = FanartClient(settings.fanart_api_key) if settings.fanart_api_key else None
 
     radarr_tmdb: set[int] = set()
-    sonarr_tvdb: set[int] = set()
+    sonarr_series: dict[int, dict[str, str]] = {}
     if settings.radarr_url and settings.radarr_api_key:
         _emit(progress, "preparing", 0, 1, "Loading Radarr index…")
         radarr_tmdb = {m.tmdb_id for m in RadarrClient(settings.radarr_url, settings.radarr_api_key).movies()}
         logger.info("Library sync: Radarr index loaded (%s movies)", len(radarr_tmdb))
     if settings.sonarr_url and settings.sonarr_api_key:
         _emit(progress, "preparing", 0, 1, "Loading Sonarr index…")
-        sonarr_tvdb = {s.tvdb_id for s in SonarrClient(settings.sonarr_url, settings.sonarr_api_key).series_list()}
-        logger.info("Library sync: Sonarr index loaded (%s shows)", len(sonarr_tvdb))
+        sonarr_series = {
+            s.tvdb_id: {"status": s.status, "network": s.network, "last_aired": s.last_aired}
+            for s in SonarrClient(settings.sonarr_url, settings.sonarr_api_key).series_list()
+        }
+        logger.info("Library sync: Sonarr index loaded (%s shows)", len(sonarr_series))
 
     _emit(progress, "preparing", 1, 1, "Ready to scan Plex")
     clock.finish()
@@ -854,6 +609,14 @@ async def sync_library(
             if str(row["rating_key"] or "")
         }
         clock.begin("enriching metadata")
+        to_read = [
+            str(item.rating_key)
+            for item in plex_items
+            if str(getattr(item, "rating_key", "") or "")
+            and not _enrichment_still_fresh(item, stored_by_key.get(str(item.rating_key)))
+        ]
+        details = server.titles(to_read)
+        plex_items = [details.get(str(getattr(item, "rating_key", "") or ""), item) for item in plex_items]
         logger.info("Library sync: enriching metadata with %s workers", enrich_workers)
         _emit(progress, "enriching", 0, enrich_total, "Enriching metadata…")
 
@@ -890,12 +653,11 @@ async def sync_library(
                 pool.submit(
                     _enrich_plex_item,
                     item,
-                    plex,
-                    tmdb,
-                    fanart,
+                    server,
                     radarr_tmdb,
-                    sonarr_tvdb,
+                    sonarr_series,
                     stored_by_key.get(str(getattr(item, "rating_key", "") or "")),
+                    fanart,
                 )
                 for item in plex_items
             ]
@@ -975,12 +737,7 @@ async def sync_library(
         )
         if count and items_with_tmdb == 0:
             logger.warning(
-                "No library items have tmdb_id — country/language enrichment requires Plex includeGuids "
-                "and a TMDB API key; verify Plex metadata is matched (not local:// only)."
-            )
-        elif count and items_with_countries == 0 and tmdb is not None:
-            logger.warning(
-                "No library items have countries after sync despite TMDB client — check TMDB API key and enrichment errors."
+                "No library items have tmdb_id — verify Plex metadata is matched (not local:// only)."
             )
         if skipped_no_rating_key:
             logger.warning(

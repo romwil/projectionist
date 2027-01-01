@@ -51,6 +51,7 @@ def register_all(scheduler: IdleScheduler) -> None:
         playability_report,
         trickplay_thumbs,
         summary_motifs,
+        tmdb_cleanup,
         taste_refresh,
         title_relations_refresh,
         weekly_digest,
@@ -69,6 +70,7 @@ def register_all(scheduler: IdleScheduler) -> None:
         live_ota_guide_refresh,
         live_studio_curator,
         profile_curator_note,
+        reference_facts,
     )
 
     semantic_embeddings.register(scheduler)
@@ -87,6 +89,7 @@ def register_all(scheduler: IdleScheduler) -> None:
     metadata_enrichment.register(scheduler)
     subtitle_enrichment.register(scheduler)
     caption_prep.register(scheduler)
+    reference_facts.register(scheduler)
     playability_report.register(scheduler)
     copies.register(scheduler)
     trickplay_thumbs.register(scheduler)
@@ -113,5 +116,6 @@ def register_all(scheduler: IdleScheduler) -> None:
     live_ota_guide_refresh.register(scheduler)
     live_studio_curator.register(scheduler)
     profile_curator_note.register(scheduler)
+    tmdb_cleanup.register(scheduler)
 
     scheduler.retire_tasks(RETIRED_TASKS)

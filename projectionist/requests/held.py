@@ -133,7 +133,7 @@ def remaining_copy(allowance: Mapping[str, Any]) -> str:
 
 
 def _title_rating(db: Any, settings: Any, payload: Mapping[str, Any]) -> str:
-    """Library rating first, then TMDB, then the confirm payload. Empty fails closed."""
+    """Library rating first, then an outside source, then the confirm payload. Empty fails closed."""
     media_type = str(payload.get("media_type") or "movie")
     try:
         tmdb_id = int(payload["tmdb_id"])
@@ -151,22 +151,11 @@ def _title_rating(db: Any, settings: Any, payload: Mapping[str, Any]) -> str:
                 library_rating = ""
             if library_rating:
                 return library_rating
-        api_key = str(getattr(settings, "tmdb_api_key", "") or "").strip()
-        if api_key:
-            try:
-                from projectionist.connectors.tmdb import TMDBClient
+        from projectionist.library.outside_art import outside_rating
 
-                client = TMDBClient(api_key)
-                details = (
-                    client.tv_details(tmdb_id)
-                    if media_type == "show"
-                    else client.movie_details(tmdb_id)
-                )
-                tmdb_rating = str(TMDBClient.us_content_rating(details) or "").strip()
-                if tmdb_rating:
-                    return tmdb_rating
-            except Exception:  # noqa: BLE001
-                pass
+        rating = outside_rating(settings, media_type, tmdb_id)
+        if rating:
+            return rating
     return str(payload.get("content_rating") or "").strip()
 
 

@@ -1,11 +1,11 @@
 """A person's credits that are not in the library (the Person page's "Search beyond").
 
-TMDB lists everything a person has worked on. The Person page shows what the
+Wikidata lists much of what a person has worked on. The Person page shows what the
 household owns first; this module finds the rest, so the page can offer
 "made N more films that aren't in your collection" and, on demand, list them
 with their queue state.
 
-Pure shaping lives here (``beyond_credits``) so it can be tested without TMDB.
+Pure shaping lives here (``beyond_credits``) so it can be tested without a network.
 ``beyond_cards`` adds the queue flags and show TVDB ids the add flow needs.
 """
 
@@ -14,9 +14,9 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, Iterable, List, Mapping, Optional
 
-# TMDB genre ids for talk shows and news: a person "appears" on these as
+# Talk shows and news, by Wikidata's number: a person "appears" on these as
 # themselves, which is not a credit worth listing.
-_TALK_GENRES = {10767, 10763}
+_TALK_GENRES = {622812, 1358344}
 _SELF = re.compile(r"\b(self|himself|herself|themselves|archive footage|uncredited)\b", re.I)
 
 BEYOND_LIMIT = 60
@@ -54,7 +54,7 @@ def beyond_credits(
 ) -> List[Dict[str, Any]]:
     """Credits that are not owned, one per title, most popular first.
 
-    Each item keeps the TMDB fields ``external_search`` cards are built from,
+    Each item keeps the fields ``external_search`` cards are built from,
     plus ``media_type`` (``movie`` / ``show``) and ``role`` (the character, or
     the job for crew). A title credited several ways lists each role once.
     """
@@ -129,7 +129,7 @@ def beyond_cards(
         media_type = credit["media_type"]
         source: Mapping[str, Any] = credit
         if media_type == "show" and shows_enriched < _SHOW_ENRICH_LIMIT:
-            # One TMDB call per show to learn its TVDB id (Sonarr needs it).
+            # Sonarr needs a show's TVDB id.
             source = _enrich_show_external_ids(credit, tmdb, settings=settings)
             shows_enriched += 1
         card = _apply_queue_flags(db, _tmdb_card(source, media_type, tmdb))

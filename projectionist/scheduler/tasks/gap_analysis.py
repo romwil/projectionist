@@ -1,14 +1,13 @@
-"""Idle task: collection gap analysis via TMDB.
+"""Idle task: collection gap analysis via Wikidata.
 
-Identifies the most-represented directors in the library, queries TMDB for
-their complete filmographies, and highlights titles missing from the local
+Identifies the most-represented directors in the library, asks Wikidata for
+their filmographies, and highlights titles missing from the local
 collection.  This helps the owner discover gaps like "you have 4 of Denis
 Villeneuve's 10 films."
 
 Results are cached in a ``cached_gap_analysis`` table.
 
-Only runs when ``tmdb_api_key`` is configured.  Default interval: 168 hours
-(weekly).
+Default interval: 168 hours (weekly).
 """
 
 from __future__ import annotations
@@ -20,7 +19,9 @@ from collections import Counter
 from typing import Any, Callable, Dict, List, Set
 
 from projectionist.config_store import Settings
+from projectionist.connectors.film_reference import FilmReference
 from projectionist.library.db import Database
+from projectionist.library.person_reference import person_facts
 from projectionist.scheduler.engine import IdleScheduler
 from projectionist.scheduler.tasks.base_augmentation import register_severity_task
 from projectionist.scheduler.tasks.kinship_augmentation import (
@@ -61,47 +62,33 @@ def _ensure_table(db: Database) -> None:
         )
 
 
-def _get_tmdb_director_filmography(
-    tmdb_api_key: str, person_name: str
-) -> List[Dict[str, Any]]:
-    """Search TMDB for a director and return their movie filmography."""
-    import urllib.request
-    import urllib.parse
-
-    base = "https://api.themoviedb.org/3"
-    headers = {"Authorization": f"Bearer {tmdb_api_key}"} if tmdb_api_key.startswith("ey") else {}
-    query_params = urllib.parse.urlencode({"api_key": tmdb_api_key, "query": person_name})
-
-    try:
-        search_url = f"{base}/search/person?{query_params}"
-        req = urllib.request.Request(search_url, headers=headers)
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            data = json.loads(resp.read())
-        results = data.get("results", [])
-        if not results:
-            return []
-
-        person_id = results[0]["id"]
-        credits_url = f"{base}/person/{person_id}/movie_credits?api_key={tmdb_api_key}"
-        req = urllib.request.Request(credits_url, headers=headers)
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            credits = json.loads(resp.read())
-
-        crew = credits.get("crew", [])
-        directed = [
-            {
-                "tmdb_id": int(c["id"]),
-                "title": str(c.get("title", "")),
-                "year": str(c.get("release_date", ""))[:4] if c.get("release_date") else None,
-            }
-            for c in crew
-            if str(c.get("job", "")).lower() == "director"
-        ]
-        return directed
-
-    except Exception as exc:
-        logger.debug("TMDB filmography lookup for '%s' failed: %s", person_name, exc)
+def _films_directed(db: Database, name: str, reference: FilmReference) -> List[Dict[str, Any]]:
+    """What this library's director of that name has directed."""
+    with db.connect() as conn:
+        person = conn.execute(
+            """
+            SELECT people.id FROM people JOIN credits ON credits.person_id = people.id
+            WHERE people.name = ? AND credits.department = 'Directing'
+            GROUP BY people.id ORDER BY count(*) DESC LIMIT 1
+            """,
+            (name,),
+        ).fetchone()
+    if person is None:
         return []
+    try:
+        facts = person_facts(db, int(person["id"]), reference)
+    except RuntimeError as error:
+        logger.debug("Nothing from Wikidata for %s: %s", name, error)
+        return []
+    return [
+        {
+            "tmdb_id": int(work["id"]),
+            "title": str(work.get("title") or ""),
+            "year": str(work.get("release_date") or "")[:4] or None,
+        }
+        for work in (facts.get("combined_credits") or {}).get("crew") or []
+        if work.get("job") == "Director" and work.get("media_type") == "movie"
+    ]
 
 
 def _directors_from_row(row: Any) -> List[str]:
@@ -122,12 +109,6 @@ async def run(
     stage_stats, interrupted = await stage_kinship_demand(augmenter, should_stop)
     if interrupted:
         return with_stage_stats({"status": "interrupted", "directors_analyzed": 0}, stage_stats)
-
-    if not settings.tmdb_api_key:
-        return with_stage_stats(
-            {"status": "skipped", "reason": "TMDB not configured"},
-            stage_stats,
-        )
 
     _ensure_table(db)
     rows = list(db.all_library_items())
@@ -180,12 +161,13 @@ async def run(
 
     gaps: List[Dict[str, Any]] = []
     directors_analyzed = 0
+    reference = FilmReference()
 
     for director in ordered_directors:
         if should_stop():
             break
 
-        filmography = _get_tmdb_director_filmography(settings.tmdb_api_key, director)
+        filmography = _films_directed(db, director, reference)
         if not filmography:
             continue
 
@@ -244,8 +226,7 @@ def register(scheduler: IdleScheduler) -> None:
         enabled=True,
         off_loop=True,
         description=(
-            "Looks up TMDB filmographies for your most-represented directors and "
-            "caches collection gaps (titles you’re missing). Requires a TMDB API key; "
-            "runs weekly by default."
+            "Looks up what your most-represented directors have made, on Wikidata, and "
+            "caches collection gaps (titles you’re missing). Runs weekly by default."
         ),
     )
