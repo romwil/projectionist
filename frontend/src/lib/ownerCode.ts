@@ -12,9 +12,17 @@ export function askedFrom(request: Pick<DeviceRequest, "asked_from">): string {
   return request.asked_from === "outside" ? "Outside your home" : "We can’t tell";
 }
 
+const KIND_LABEL: Record<string, string> = {
+  tv: "Apple TV",
+  browser: "Browser",
+  mac: "Mac app",
+  iphone: "iPhone app",
+  ipad: "iPad app",
+};
+
 /** `Apple TV · “Living room”`. A device that sent no name of its own is just its kind. */
 export function askedWhat(request: Pick<DeviceRequest, "kind" | "label">): string {
-  const kind = request.kind === "tv" ? "Apple TV" : "Browser";
+  const kind = KIND_LABEL[request.kind] || "Device";
   const label = request.label.trim();
   return !label || label === kind ? kind : `${kind} · “${label}”`;
 }

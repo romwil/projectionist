@@ -17,6 +17,9 @@ position, as both playback paths do today.
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import json
 import logging
 import re
@@ -38,6 +41,21 @@ STALL_AFTER_S = 15.0
 END_OF_CHAIN_MESSAGE = "We can't play this right now. Try again in a moment."
 
 _EXTINF = re.compile(r"^#EXTINF:([0-9.]+)")
+
+
+def derive_native_media_token(session_id: str, nonce: str) -> str:
+    """HMAC of the session secret over the session id and a stored nonce (SEC-046).
+
+    The playlist URL can be rebuilt after a restart. SQLite holds the nonce, not the token.
+    """
+    from projectionist.web.session_tokens import resolve_session_secret
+
+    digest = hmac.new(
+        resolve_session_secret().encode("utf-8"),
+        f"{session_id}:{nonce}".encode("utf-8"),
+        hashlib.sha256,
+    ).digest()
+    return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
 
 
 @dataclass(frozen=True)
@@ -82,7 +100,8 @@ class PlaybackSession:
     quality: str = "original"
     audio_id: Optional[str] = None
     subtitle_id: Optional[str] = None
-    media_token: str = field(default_factory=lambda: secrets.token_urlsafe(24))
+    media_nonce: str = field(default_factory=lambda: secrets.token_urlsafe(16))
+    media_token: str = ""
     state: str = "starting"
     swaps: list[dict[str, Any]] = field(default_factory=list)
     opened_at: float = field(default_factory=time.time)
@@ -99,6 +118,15 @@ class PlaybackSession:
     # Title facts the open answer repeats (title, art, markers, Up next...).
     info: dict[str, Any] = field(default_factory=dict)
     error: str = ""
+
+    def __post_init__(self) -> None:
+        if self.media_nonce:
+            self.media_token = derive_native_media_token(self.id, self.media_nonce)
+            return
+        if self.media_token:
+            return
+        self.media_nonce = secrets.token_urlsafe(16)
+        self.media_token = derive_native_media_token(self.id, self.media_nonce)
 
     @property
     def step(self) -> Optional[PlanStep]:
@@ -136,7 +164,7 @@ class PlaybackSession:
             "quality": self.quality,
             "audio_id": self.audio_id,
             "subtitle_id": self.subtitle_id,
-            "media_token": self.media_token,
+            "media_nonce": self.media_nonce,
             "swaps": self.swaps,
             "epoch": self.epoch,
             "runs": [asdict(run) for run in self.runs],
@@ -178,7 +206,8 @@ class PlaybackSession:
             quality=str(data.get("quality") or "original"),
             audio_id=data.get("audio_id"),
             subtitle_id=data.get("subtitle_id"),
-            media_token=str(data.get("media_token") or secrets.token_urlsafe(24)),
+            media_nonce=str(data.get("media_nonce") or ""),
+            media_token=str(data.get("media_token") or ""),
             state=str(row.get("state") or "starting"),
             swaps=list(data.get("swaps") or []),
             opened_at=float(row.get("opened_at") or 0.0),

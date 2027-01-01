@@ -675,7 +675,13 @@ def resolve_request_user(
     if token is not None:
         if not token:
             return None, "Authentication required"
-        return _user_from_device_bearer(db, token)
+        user, failure = _user_from_device_bearer(db, token)
+        if user is not None:
+            from projectionist.devices.pairing import touch_device_seen
+            from projectionist.web.visitor import asked_from
+
+            touch_device_seen(db, token, asked_from=asked_from(request))
+        return user, failure
     return _user_from_session(request, db), None
 
 
@@ -866,11 +872,30 @@ def get_current_user_dep(request: Request) -> CurrentUser:
     return get_current_user(request, get_job_manager().db)
 
 
+COOKIE_ONLY_DETAIL = "Approving needs a browser sign-in. Open this on the web."
+OWNER_COOKIE_DETAIL = "This needs a browser sign-in. Open this on the web."
+
+
+def request_has_bearer(request: Request) -> bool:
+    return _bearer_token(request) is not None
+
+
+def require_cookie_session(request: Request) -> CurrentUser:
+    """Owner settings, secret reveal, and device approval stay a browser session (SEC-052)."""
+    if request_has_bearer(request):
+        raise HTTPException(status_code=403, detail=COOKIE_ONLY_DETAIL)
+    return get_current_user_dep(request)
+
+
 def require_role(minimum_role: UserRole) -> Callable[..., CurrentUser]:
-    def dependency(user: CurrentUser = Depends(get_current_user_dep)) -> CurrentUser:
+    def dependency(
+        request: Request, user: CurrentUser = Depends(get_current_user_dep)
+    ) -> CurrentUser:
         settings = _settings()
         if not settings.features.multi_user_enabled:
             return user
+        if minimum_role == "owner" and request_has_bearer(request):
+            raise HTTPException(status_code=403, detail=OWNER_COOKIE_DETAIL)
         if _ROLE_RANK.get(user.role, 0) < _ROLE_RANK.get(minimum_role, 99):
             raise HTTPException(status_code=403, detail=f"Requires {minimum_role} role")
         return user

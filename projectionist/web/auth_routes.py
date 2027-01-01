@@ -1228,6 +1228,17 @@ def register_auth_routes(app):
     @router.get("/api/users")
     def list_users(user=Depends(require_role("owner"))) -> Dict[str, Any]:
         items = _db().list_users()
+        from projectionist.devices.pairing import list_devices
+        from projectionist.web.sign_in_notice import list_sign_in_clients
+
+        counts: Dict[str, int] = {}
+        for device in list_devices(_db()) + list_sign_in_clients(_db()):
+            uid = str(device.get("user_id") or "")
+            if uid:
+                counts[uid] = counts.get(uid, 0) + 1
+        for item in items:
+            if isinstance(item, dict):
+                item["device_count"] = counts.get(str(item.get("id") or ""), 0)
         return {"items": items, "count": len(items)}
 
 
@@ -1500,6 +1511,11 @@ def register_auth_routes(app):
         user=Depends(get_current_user_dep),
     ) -> JSONResponse:
         """Signed-in member approves a waiting browser code from /link."""
+        from projectionist.devices.pairing import COOKIE_ONLY_DETAIL
+        from projectionist.web.auth import request_has_bearer
+
+        if request_has_bearer(request):
+            raise HTTPException(status_code=403, detail=COOKIE_ONLY_DETAIL)
         enforce_rate_limit(
             request, bucket="auth_device_code_approve", limit=20, window_seconds=60
         )
@@ -1512,7 +1528,13 @@ def register_auth_routes(app):
         try:
             # The browser's code first, so a mistyped one doesn't use up the owner's.
             look_up_code(_db(), payload.code)
-            owner_code.check_approval(_db(), _settings(), user, payload.owner_code, request)
+            try:
+                owner_code.check_approval(_db(), _settings(), user, payload.owner_code, request)
+            except HTTPException:
+                from projectionist.devices.pairing import note_claim_failure
+
+                note_claim_failure(_db(), payload.code)
+                raise
             approved = approve_browser_code(
                 _db(), code=payload.code, user_id=str(user.id)
             )
@@ -1541,6 +1563,11 @@ def register_auth_routes(app):
         ``needs`` is empty, ``code`` (send ``owner_code`` with the approval) or
         ``set_up`` (this owner has to set one up first).
         """
+        from projectionist.devices.pairing import COOKIE_ONLY_DETAIL
+        from projectionist.web.auth import request_has_bearer
+
+        if request_has_bearer(request):
+            raise HTTPException(status_code=403, detail=COOKIE_ONLY_DETAIL)
         enforce_rate_limit(request, bucket="auth_device_code_look", limit=20, window_seconds=60)
         from projectionist.devices.pairing import DevicePairError, look_up_code
 
@@ -1556,6 +1583,11 @@ def register_auth_routes(app):
         request: Request, payload: DeviceCodePayload, user=Depends(get_current_user_dep)
     ) -> JSONResponse:
         """Not me: end a TV's or browser's code."""
+        from projectionist.devices.pairing import COOKIE_ONLY_DETAIL
+        from projectionist.web.auth import request_has_bearer
+
+        if request_has_bearer(request):
+            raise HTTPException(status_code=403, detail=COOKIE_ONLY_DETAIL)
         enforce_rate_limit(request, bucket="auth_device_code_refuse", limit=20, window_seconds=60)
         from projectionist.devices.pairing import DevicePairError, refuse_code
 

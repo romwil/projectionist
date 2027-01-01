@@ -338,6 +338,26 @@ def _notification_kinds(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -
         _widen_notification_kind(conn, kind)
 
 
+def _credential_hardening(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Store the kind of a pairing code, lock a matching code after failures, and
+    remember when a device last asked (SEC-048, SEC-054, SEC-064)."""
+    del db
+    pending = {str(row[1]) for row in conn.execute("PRAGMA table_info(device_pair_pending)")}
+    if "kind" not in pending:
+        conn.execute(
+            "ALTER TABLE device_pair_pending ADD COLUMN kind TEXT NOT NULL DEFAULT 'tv'"
+        )
+    if "claim_failures" not in pending:
+        conn.execute(
+            "ALTER TABLE device_pair_pending ADD COLUMN claim_failures INTEGER NOT NULL DEFAULT 0"
+        )
+    devices = {str(row[1]) for row in conn.execute("PRAGMA table_info(paired_devices)")}
+    if "last_used_at" not in devices:
+        conn.execute("ALTER TABLE paired_devices ADD COLUMN last_used_at REAL")
+    if "last_from" not in devices:
+        conn.execute("ALTER TABLE paired_devices ADD COLUMN last_from TEXT")
+
+
 def _youth_guardrails(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
     """Record when each account entered Youth mode; allow ``account`` inbox notices."""
     del db
@@ -1718,6 +1738,7 @@ def _build_migrations() -> List[Migration]:
         (112, "shelf", _shelf),
         (113, "tmdb_leftovers", _tmdb_leftovers),
         (114, "notification_kinds", _notification_kinds),
+        (115, "credential_hardening", _credential_hardening),
     ]
 
 

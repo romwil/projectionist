@@ -56,6 +56,7 @@ _THROWER_STATION_DETAIL = "This channel’s current program is above your youth 
 
 class PairIssuePayload(BaseModel):
     label: Optional[str] = None
+    kind: Optional[str] = None
 
 
 class PairRotatePayload(BaseModel):
@@ -130,7 +131,9 @@ def pair_issue(request: Request, payload: Optional[PairIssuePayload] = None) -> 
     enforce_household_limit(request, bucket="device_pair_issue", limit=60, window_seconds=60)
     body = payload or PairIssuePayload()
     try:
-        issued = issue_pair(_db(), label=body.label, asked_from=asked_from(request))
+        issued = issue_pair(
+            _db(), label=body.label, asked_from=asked_from(request), kind=body.kind
+        )
     except DevicePairError as error:
         _raise_pair(error)
         raise
@@ -185,11 +188,21 @@ def pair_claim(
     user=Depends(get_current_user_dep),
 ) -> JSONResponse:
     """Logged-in web session consumes the code once and binds that member."""
+    from projectionist.devices.pairing import COOKIE_ONLY_DETAIL, note_claim_failure
+    from projectionist.web.auth import request_has_bearer
+
+    if request_has_bearer(request):
+        raise HTTPException(status_code=403, detail=COOKIE_ONLY_DETAIL)
     enforce_rate_limit(request, bucket="device_pair_claim", limit=20, window_seconds=60)
+    enforce_household_limit(request, bucket="device_pair_claim", limit=40, window_seconds=60)
     try:
         # The TV's code first, so a mistyped one doesn't use up the owner's.
         look_up_code(_db(), payload.code)
-        check_approval(_db(), _settings(), user, payload.owner_code, request)
+        try:
+            check_approval(_db(), _settings(), user, payload.owner_code, request)
+        except HTTPException:
+            note_claim_failure(_db(), payload.code)
+            raise
         claimed = claim_pair(_db(), code=payload.code, user_id=str(user.id))
     except DevicePairError as error:
         _raise_pair(error)
@@ -200,12 +213,14 @@ def pair_claim(
 
 @router.get("/api/devices")
 def devices_list(user=Depends(get_current_user_dep)) -> JSONResponse:
-    """Active paired TVs the signed-in household can throw to."""
+    """A member sees only their own devices. An owner sees the household (SEC-064)."""
     from projectionist.web.sign_in_notice import list_sign_in_clients
 
     owner = str(getattr(user, "role", "") or "") == "owner"
     devices = []
     for device in list_devices(_db()) + list_sign_in_clients(_db()):
+        if not owner and device["user_id"] != str(user.id):
+            continue
         device["can_revoke"] = owner or device["user_id"] == str(user.id)
         devices.append(device)
     return _json({"devices": devices})

@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
+
+from projectionist.web.session_tokens import clear_session_secret_cache
 
 from projectionist.library.db import Database
 from projectionist.library.db.migrations import CURRENT_SCHEMA_VERSION
@@ -17,11 +21,15 @@ class StoreTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.root = Path(self._tmp.name)
+        os.environ["DATA_DIR"] = str(self.root)
+        os.environ["PROJECTIONIST_SESSION_SECRET"] = "test-playback-session-secret-value"
+        clear_session_secret_cache()
         self.db = Database(self.root / "play.db")
         self.store = SessionStore(self.db)
 
     def tearDown(self) -> None:
         self.db.close()
+        clear_session_secret_cache()
         self._tmp.cleanup()
 
     def test_migration_number_is_current(self) -> None:
@@ -37,6 +45,15 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(loaded.position_ms, 12_345)
         self.assertEqual(loaded.chain, CHAIN)
         self.assertEqual(loaded.media_token, session.media_token)
+        self.store._later.flush(5.0)
+        with self.db.connect() as conn:
+            saved = json.loads(
+                conn.execute(
+                    "SELECT data_json FROM playback_sessions WHERE id = ?", (session.id,)
+                ).fetchone()["data_json"]
+            )
+        self.assertIn("media_nonce", saved)
+        self.assertNotIn("media_token", saved)
         self.assertEqual(loaded.swaps, session.swaps)
         self.assertEqual((loaded.audio_id, loaded.subtitle_id), ("a2", "en"))
         self.assertEqual(loaded.profile, {"id": "chrome"})
@@ -99,11 +116,15 @@ class RuntimeTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.root = Path(self._tmp.name)
+        os.environ["DATA_DIR"] = str(self.root)
+        os.environ["PROJECTIONIST_SESSION_SECRET"] = "test-playback-session-secret-value"
+        clear_session_secret_cache()
         self.db = Database(self.root / "play.db")
         self.h = Harness(self.root, self.db)
 
     def tearDown(self) -> None:
         self.db.close()
+        clear_session_secret_cache()
         self._tmp.cleanup()
 
     def test_open_starts_first_step_and_records_its_pid(self) -> None:

@@ -28,7 +28,7 @@ export type OwnerCodeStep = {
 };
 
 export type DeviceRequest = {
-  kind: "tv" | "browser";
+  kind: "tv" | "browser" | "mac" | "iphone" | "ipad";
   /** Sent by the device that is asking, so it is shown as its own words. */
   label: string;
   code: string;
