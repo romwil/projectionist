@@ -1,4 +1,4 @@
-"""Uvicorn entry point — main app, plus the Lobby theater on a second port when enabled."""
+"""Uvicorn entry point — main app, plus Lobby theater and the app door when enabled."""
 
 from __future__ import annotations
 
@@ -42,6 +42,12 @@ def resolve_theater_port() -> int:
         return DEFAULT_THEATER_PORT
 
 
+def resolve_app_door_port() -> int:
+    from projectionist.web.app_door import resolve_app_door_port as _resolve
+
+    return _resolve()
+
+
 def _is_loopback_host(host: str) -> bool:
     normalized = (host or "").strip().lower()
     if normalized in _LOOPBACK_HOSTNAMES:
@@ -81,6 +87,12 @@ def _multi_user_enabled() -> bool:
 
 def _env_flag(name: str) -> bool:
     return (os.environ.get(name) or "").strip().lower() in {"1", "true", "yes"}
+
+
+def app_door_listener_enabled() -> bool:
+    from projectionist.web.app_door import app_door_enabled
+
+    return app_door_enabled()
 
 
 def lobby_theater_enabled() -> bool:
@@ -130,13 +142,10 @@ def _uvicorn_config(app: str, *, host: str, port: int, log_level: str):
     )
 
 
-async def _serve_dual(*, host: str, main_port: int, theater_port: int, log_level: str) -> None:
-    import uvicorn
-
+def _theater_app():
     from projectionist.theater.app import create_theater_app
     from projectionist.web.jobs import get_job_manager
 
-    # Ensure job manager / DB exist before theater binds (shared DATA_DIR).
     data_dir = Path(os.environ.get("DATA_DIR", "/config"))
     manager = get_job_manager()
 
@@ -145,11 +154,36 @@ async def _serve_dual(*, host: str, main_port: int, theater_port: int, log_level
 
         return load_merged_settings(data_dir)
 
-    theater_app = create_theater_app(
+    return create_theater_app(
         data_dir=data_dir,
         db_factory=lambda: manager.db,
         settings_factory=settings_factory,
     )
+
+
+def _side_config(app, *, host: str, port: int, log_level: str):
+    import uvicorn
+
+    return uvicorn.Config(
+        app,
+        host=host,
+        port=port,
+        reload=False,
+        log_level=log_level,
+        proxy_headers=False,
+        timeout_keep_alive=UVICORN_TIMEOUT_KEEP_ALIVE,
+        h11_max_incomplete_event_size=UVICORN_H11_MAX_INCOMPLETE_EVENT_SIZE,
+    )
+
+
+async def _serve_dual(*, host: str, main_port: int, theater_port: int, log_level: str) -> None:
+    import uvicorn
+
+    from projectionist.web.jobs import get_job_manager
+
+    # Ensure job manager / DB exist before theater binds (shared DATA_DIR).
+    get_job_manager()
+    theater_app = _theater_app()
 
     main_config = _uvicorn_config(
         "projectionist.web.app:app",
@@ -157,15 +191,7 @@ async def _serve_dual(*, host: str, main_port: int, theater_port: int, log_level
         port=main_port,
         log_level=log_level,
     )
-    theater_config = uvicorn.Config(
-        theater_app,
-        host=host,
-        port=theater_port,
-        reload=False,
-        log_level=log_level,
-        timeout_keep_alive=UVICORN_TIMEOUT_KEEP_ALIVE,
-        h11_max_incomplete_event_size=UVICORN_H11_MAX_INCOMPLETE_EVENT_SIZE,
-    )
+    theater_config = _side_config(theater_app, host=host, port=theater_port, log_level=log_level)
     main_server = uvicorn.Server(main_config)
     theater_server = uvicorn.Server(theater_config)
     logger.info(
@@ -174,6 +200,57 @@ async def _serve_dual(*, host: str, main_port: int, theater_port: int, log_level
         theater_port,
     )
     await asyncio.gather(main_server.serve(), theater_server.serve())
+
+
+async def _serve_listeners(
+    *,
+    host: str,
+    main_port: int,
+    log_level: str,
+    theater_port: int | None = None,
+    app_door_port: int | None = None,
+) -> None:
+    import uvicorn
+
+    from projectionist.web.app_door import create_app_door
+    from projectionist.web.jobs import get_job_manager
+
+    get_job_manager()
+    servers = [
+        uvicorn.Server(
+            _uvicorn_config(
+                "projectionist.web.app:app",
+                host=host,
+                port=main_port,
+                log_level=log_level,
+            )
+        )
+    ]
+    if theater_port is not None:
+        theater_app = _theater_app()
+        logger.info(
+            "Lobby theater listening on %s:%s (LAN-only gate; never publish via public proxy)",
+            host,
+            theater_port,
+        )
+        servers.append(
+            uvicorn.Server(
+                _side_config(theater_app, host=host, port=theater_port, log_level=log_level)
+            )
+        )
+    if app_door_port is not None:
+        door = create_app_door()
+        logger.info(
+            "App door listening on %s:%s (bearer only; never publish on a tunnel)",
+            host,
+            app_door_port,
+        )
+        servers.append(
+            uvicorn.Server(
+                _side_config(door, host=host, port=app_door_port, log_level=log_level)
+            )
+        )
+    await asyncio.gather(*(server.serve() for server in servers))
 
 
 def main() -> None:
@@ -190,14 +267,24 @@ def main() -> None:
     host = resolve_host()
     port = int(os.environ.get("PORT", "8788"))
     theater_port = resolve_theater_port()
+    app_door_port = resolve_app_door_port()
     log_level = logging.getLevelName(level).lower()
     warn_if_exposed_without_auth(host, port)
+    theater_on = lobby_theater_enabled()
+    door_on = app_door_listener_enabled()
 
-    if not lobby_theater_enabled():
+    if not theater_on:
         logger.info(
             "Lobby theater is off; turn it on under Admin → Lobby and restart to listen on :%s",
             theater_port,
         )
+    if not door_on:
+        logger.info(
+            "App door is off; the owner turns it on after its checks pass. It is not mapped until then (:%s)",
+            app_door_port,
+        )
+
+    if not theater_on and not door_on:
         uvicorn.run(
             "projectionist.web.app:app",
             host=host,
@@ -210,20 +297,42 @@ def main() -> None:
         )
         return
 
+    if theater_on and not door_on:
+        try:
+            asyncio.run(
+                _serve_dual(
+                    host=host,
+                    main_port=port,
+                    theater_port=theater_port,
+                    log_level=log_level,
+                )
+            )
+        except OSError as exc:
+            logger.error(
+                "Failed to bind dual servers (main=%s theater=%s): %s",
+                port,
+                theater_port,
+                exc,
+            )
+            raise
+        return
+
     try:
         asyncio.run(
-            _serve_dual(
+            _serve_listeners(
                 host=host,
                 main_port=port,
-                theater_port=theater_port,
                 log_level=log_level,
+                theater_port=theater_port if theater_on else None,
+                app_door_port=app_door_port,
             )
         )
     except OSError as exc:
         logger.error(
-            "Failed to bind dual servers (main=%s theater=%s): %s",
+            "Failed to bind listeners (main=%s theater=%s app_door=%s): %s",
             port,
-            theater_port,
+            theater_port if theater_on else "off",
+            app_door_port,
             exc,
         )
         raise

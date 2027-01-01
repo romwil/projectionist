@@ -22,6 +22,7 @@ export const ADMIN_SETTING_HOMES: Record<string, AdminSettingHome> = {
   "features.live_ota_enabled": { kind: "page", area: "live", sub: "antenna" },
   "features.live_studio": { kind: "page", area: "live", sub: "channels" },
   "features.native_play": { kind: "page", area: "watching", sub: "how-it-plays" },
+  "features.app_door_enabled": { kind: "internal", reason: "listener stays off until its checks pass; owner turns it on later" },
   "features.curator_ledger": { kind: "internal", reason: "only counts; set in settings.json" },
   "auth.mode": { kind: "page", area: "people", sub: "sign-in" },
   "auth.plex_login_enabled": { kind: "page", area: "people", sub: "sign-in" },

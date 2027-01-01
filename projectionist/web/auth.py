@@ -861,7 +861,8 @@ async def multi_user_api_auth_middleware(request: Request, call_next):
 
 def get_current_user(request: Request, db: Optional[Database] = None) -> CurrentUser:
     settings = _settings()
-    if not settings.features.multi_user_enabled:
+    app_door = bool(getattr(request.state, "app_door", False))
+    if not settings.features.multi_user_enabled and not app_door:
         return bootstrap_owner(db)
     if db is None:
         raise HTTPException(status_code=401, detail="Authentication required")
@@ -873,7 +874,8 @@ def get_current_user(request: Request, db: Optional[Database] = None) -> Current
 
 def try_get_current_user(request: Request, db: Optional[Database] = None) -> Optional[CurrentUser]:
     settings = _settings()
-    if not settings.features.multi_user_enabled:
+    app_door = bool(getattr(request.state, "app_door", False))
+    if not settings.features.multi_user_enabled and not app_door:
         return bootstrap_owner(db)
     if db is None:
         return None
