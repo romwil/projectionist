@@ -74,7 +74,6 @@ export default function YouDevicesPage() {
         setLinksError("");
       })
       .catch((error: unknown) => {
-        setLinksReady(false);
         setLinksError(
           error instanceof Error && error.message
             ? error.message
@@ -225,11 +224,17 @@ export default function YouDevicesPage() {
     }
   }
 
+  const accountReady = Boolean(user);
   const localPassword = user?.auth_method === "local";
+  const needsPassword = !accountReady || localPassword;
 
   async function handleConfirmLinkPlex(event: FormEvent) {
     event.preventDefault();
-    if (!linkPinId || (localPassword && !linkPassword)) {
+    if (!accountReady) {
+      setLinkError("Wait until your account loads, then try again.");
+      return;
+    }
+    if (!linkPinId || (needsPassword && !linkPassword)) {
       setLinkError("Enter your password to finish linking Plex.");
       return;
     }
@@ -268,7 +273,17 @@ export default function YouDevicesPage() {
         lead="not ways to sign in"
       >
         {linksError ? (
-          <ActionError message={linksError} testId="settings-linked-load" />
+          <>
+            <ActionError message={linksError} testId="settings-linked-load" />
+            <button
+              type="button"
+              className="ghost"
+              data-testid="settings-linked-retry"
+              onClick={() => void loadLinks()}
+            >
+              Try again
+            </button>
+          </>
         ) : !linksReady ? (
           <p className="status status-secondary">Checking linked accounts…</p>
         ) : links.length === 0 ? (
@@ -322,7 +337,16 @@ export default function YouDevicesPage() {
             }
             testId="settings-plex-row"
           >
-            {!linksReady ? (
+            {linksError && !linksReady ? (
+              <button
+                type="button"
+                className="ghost"
+                data-testid="settings-plex-retry"
+                onClick={() => void loadLinks()}
+              >
+                Try again
+              </button>
+            ) : !linksReady ? (
               <span data-testid="settings-plex-checking">Checking…</span>
             ) : plexHasToken ? (
               <span data-testid="settings-plex-linked">Linked</span>
@@ -357,7 +381,9 @@ export default function YouDevicesPage() {
           ) : null}
           {linkAuthorized ? (
             <form onSubmit={handleConfirmLinkPlex} data-testid="link-plex-confirm">
-              {localPassword ? (
+              {!accountReady ? (
+                <p className="status status-secondary">Checking your account…</p>
+              ) : needsPassword ? (
                 <label>
                   <span>Confirm with your password</span>
                   <input
@@ -378,7 +404,7 @@ export default function YouDevicesPage() {
                 type="submit"
                 className="primary"
                 data-testid="link-plex-submit"
-                disabled={linkBusy || (localPassword && !linkPassword)}
+                disabled={linkBusy || !accountReady || (needsPassword && !linkPassword)}
               >
                 {linkBusy ? "Linking…" : "Confirm and link Plex"}
               </button>
