@@ -23,10 +23,11 @@ _PIDS = {"next": 4000}
 class FakeBackend:
     """Writes a run playlist on start; tests flip health and growth by hand."""
 
-    def __init__(self, kind: str, workdir: Path, *, fail_start: bool = False) -> None:
+    def __init__(self, kind: str, workdir: Path, *, fail_start: bool = False, early_ms: int = 0) -> None:
         self.kind = kind
         self.workdir = workdir
         self.fail_start = fail_start
+        self.early_ms = early_ms  # how far before the place asked for its stream begins
         self.started_at: list[int] = []
         self.stopped = False
         self.state = "ok"
@@ -46,7 +47,7 @@ class FakeBackend:
         self.stopped = False
         self.run_dir = self.workdir / f"{self.kind}-{self.runs}-{at_ms}"
         self.run_dir.mkdir(parents=True, exist_ok=True)
-        return BackendStart(actual_start_ms=at_ms, init_name="init.mp4", directory=self.run_dir)
+        return BackendStart(actual_start_ms=max(0, at_ms - self.early_ms), init_name="init.mp4", directory=self.run_dir)
 
     def produce(self, seconds: float, segments: int = 1, *, finished: bool = False, files: bool = False) -> None:
         assert self.run_dir is not None
@@ -96,6 +97,7 @@ class Harness:
         self.now = clock_start
         self.made: list[FakeBackend] = []
         self.failing: set[str] = set()
+        self.early: dict[str, int] = {}
         self.events: list[tuple[str, dict]] = []
         self.ended: list[str] = []
         self.store = SessionStore(db)
@@ -108,7 +110,12 @@ class Harness:
         )
 
     def factory(self, session, step: PlanStep) -> Backend:
-        backend = FakeBackend(step.kind, self.root / session.id, fail_start=step.kind in self.failing)
+        backend = FakeBackend(
+            step.kind,
+            self.root / session.id,
+            fail_start=step.kind in self.failing,
+            early_ms=self.early.get(step.kind, 0),
+        )
         self.made.append(backend)
         return backend  # type: ignore[return-value]
 

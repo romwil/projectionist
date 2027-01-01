@@ -204,6 +204,16 @@ function reshapeSession(raw: any): any {
   return raw?.native ? nativeSessionForPlayer(raw) : engineSessionForPlayer(raw);
 }
 
+/**
+ * While a film starts, the server may move to another way of playing it. That stream has its
+ * own beginning, and nothing is attached yet, so the session simply takes it over.
+ */
+function streamBegins(prev: any, fresh: any): any {
+  const starting = prev?.state === "starting" || prev?.state === "preparing";
+  if (!prev?.native || !starting || fresh?.version == null || Number(fresh.version) === Number(prev.version)) return {};
+  return { version: fresh.version, start_offset_ms: Number(fresh.start_offset_ms) || 0, backend: fresh.backend, plan: reshapeSession(fresh)?.plan ?? prev.plan };
+}
+
 function watchProfileId() {
   const snap: any = peekAuthSnapshot();
   return snap?.user?.id ?? "";
@@ -1315,8 +1325,11 @@ export default function LibraryPlayer({
                   changedAt: readyNow,
                 };
               }
+              const begins = streamBegins(sessionRef.current, fresh);
+              if ("start_offset_ms" in begins) seekTimelineOriginRef.current = begins.start_offset_ms;
               sessionRef.current = {
                 ...sessionRef.current,
+                ...begins,
                 state: next,
                 error: fresh.error ?? "",
                 stream_url: nextStreamUrl,
@@ -1326,6 +1339,7 @@ export default function LibraryPlayer({
                 prev && prev.session_id === current.session_id
                   ? {
                       ...prev,
+                      ...begins,
                       state: next,
                       error: fresh.error ?? "",
                       stream_url: fresh.playlist_url || fresh.master_url || prev.stream_url,
@@ -1539,8 +1553,11 @@ export default function LibraryPlayer({
             poster_url: fresh.poster_url || prev.poster_url,
             backdrop_url: fresh.backdrop_url || prev.backdrop_url,
             stream_url: fresh.stream_url || fresh.master_url || prev.stream_url,
+            ...streamBegins(prev, fresh),
           };
         };
+        const begins = streamBegins(sessionRef.current, fresh);
+        if ("start_offset_ms" in begins) seekTimelineOriginRef.current = begins.start_offset_ms;
         sessionRef.current = merge(sessionRef.current);
         setSession(merge);
       } catch {
@@ -2665,6 +2682,7 @@ export default function LibraryPlayer({
     const current = sessionRef.current;
     if (!current?.native || !current.session_id) return false;
     const details = String(data?.details || "");
+    if (details === "levelLoadError" && Number(data.response?.code) === 404) return followNewStream();
     // A ready copy has every segment from the start, and its playlist is never asked for
     // again: a missing one means the file has gone, and only the player can notice.
     const gone = current.backend === "copy" && details === "fragLoadError" && Number(data.response?.code) === 404;
@@ -2697,6 +2715,47 @@ export default function LibraryPlayer({
     return true;
   };
 
+
+  /**
+   * The server refused our playlist: the film goes on in a new stream (Plex took over, or
+   * the server restarted). Load that one at the playhead.
+   */
+  function followNewStream(): boolean {
+    const current = sessionRef.current;
+    // A skip or a quality change replaces the playlist too, and loads the new one itself.
+    if (pictureHoldRef.current || seekRestartPendingMsRef.current != null) return false;
+    if (nativeFailingRef.current) return true;
+    nativeFailingRef.current = true;
+    const sessionId = String(current.session_id);
+    const replaced = () => String(sessionRef.current?.session_id || "") !== sessionId || pictureHoldRef.current;
+    void readEnginePlayback(sessionId)
+      .then(async (fresh) => {
+        if (replaced()) return;
+        if (!fresh?.playable) throw new Error("no stream to follow");
+        const at = Math.max(
+          0,
+          Math.round(
+            Number(videoRef.current?.videoWidth) > 0
+              ? displayedPlayheadMs()
+              : Number(current.view_offset_ms) || Number(current.start_offset_ms) || 0,
+          ),
+        );
+        beginSeekPictureHold();
+        // Skipped back just before the switch: the new stream begins after this place.
+        const before = at < (Number(fresh.start_offset_ms) || 0);
+        await applySeekRestartNow(at, { exact: true, ...(before ? {} : { request: async () => fresh }) });
+      })
+      .catch(() => {
+        // The server didn't answer, or has nothing to play yet: ask for the playlist again.
+        window.setTimeout(() => {
+          if (!replaced()) hlsRef.current?.startLoad?.(videoRef.current?.currentTime || -1);
+        }, 1000);
+      })
+      .finally(() => {
+        nativeFailingRef.current = false;
+      });
+    return true;
+  }
 
   async function applySeekRestartNow(
     offsetMs: any,
@@ -4435,10 +4494,13 @@ export default function LibraryPlayer({
                 void readEnginePlayback(current.session_id, { handoff: true })
                   .then((fresh) => {
                     if (!fresh) return;
+                    const begins = streamBegins(sessionRef.current, fresh);
+                    if ("start_offset_ms" in begins) seekTimelineOriginRef.current = begins.start_offset_ms;
                     setSession((prev: any) => {
                       if (!prev || prev.session_id !== current.session_id) return prev;
                       return {
                         ...prev,
+                        ...begins,
                         state: fresh.state ?? prev.state,
                         step: fresh.step ?? prev.step,
                         plan: fresh.plan ?? prev.plan,
