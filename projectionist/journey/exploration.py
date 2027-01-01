@@ -28,6 +28,7 @@ def _find_person_by_name(db: Database, name: str):
             """
             SELECT id, tmdb_person_id, name, profile_url FROM people
             WHERE name = ?
+              AND EXISTS (SELECT 1 FROM credits WHERE person_id = people.id)
             LIMIT 1
             """,
             (cleaned,),
@@ -39,6 +40,7 @@ def _find_person_by_name(db: Database, name: str):
             """
             SELECT id, tmdb_person_id, name, profile_url FROM people
             WHERE lower(name) LIKE ?
+              AND EXISTS (SELECT 1 FROM credits WHERE person_id = people.id)
             ORDER BY CASE WHEN lower(name) = ? THEN 0 ELSE 1 END, name
             LIMIT 1
             """,
@@ -65,6 +67,7 @@ def _person_row(
         "role": role,
         "count": int(count),
         "tmdb_person_id": tmdb_id,
+        "person_id": int(person["id"]) if person else None,
         "profile_url": profile_url or None,
     }
 
@@ -96,6 +99,7 @@ def _top_people_by_credit_jobs(
         rows = conn.execute(
             f"""
             SELECT
+                p.id AS person_id,
                 p.tmdb_person_id,
                 p.name,
                 p.profile_url,
@@ -116,6 +120,7 @@ def _top_people_by_credit_jobs(
                 "name": str(row["name"] or ""),
                 "role": role,
                 "count": int(row["cnt"] or 0),
+                "person_id": int(row["person_id"]),
                 "tmdb_person_id": int(row["tmdb_person_id"])
                 if row["tmdb_person_id"] is not None
                 else None,

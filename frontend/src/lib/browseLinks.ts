@@ -6,11 +6,17 @@ import type {JsonObject, JsParam} from "../api/types";
 
 export { ROUTES, withReturnTo };
 
-export function personPath(tmdbPersonId?: string | number | null) {
-  if (tmdbPersonId == null || tmdbPersonId === "") return null;
-  const id = String(tmdbPersonId).trim();
-  if (!id || Number.isNaN(Number(id))) return null;
-  return `/person/${encodeURIComponent(id)}`;
+type PersonNumbers = { person_id?: unknown; tmdb_person_id?: unknown };
+
+/** How a page names a person: `p12` is our own number, a bare one is an older TMDB id. */
+export function personRef(person?: PersonNumbers | null): string | null {
+  if (person?.person_id != null) return `p${String(person.person_id)}`;
+  return person?.tmdb_person_id != null ? String(person.tmdb_person_id) : null;
+}
+
+export function personPath(ref?: string | number | null) {
+  const id = String(ref ?? "").trim();
+  return /^p?\d+$/.test(id) ? `/person/${id}` : null;
 }
 
 export function tagPath(tagName: JsParam) {

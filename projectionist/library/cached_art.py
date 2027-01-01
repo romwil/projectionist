@@ -330,6 +330,9 @@ def resolve_art_row(
         if which != "rating_key":
             return None
         return _episode_art_row(db, ident)
+    if kind == "title" and which == "rating_key":
+        # A picture's address names the title, not whether it's a film or a series.
+        return _row_dict(db.library_item_by_rating_key(ident))
     if kind not in _MEDIA_TYPES:
         return None
     row = None

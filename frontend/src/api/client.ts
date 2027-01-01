@@ -2988,13 +2988,13 @@ export async function getLibraryFacets(facetType: string, limit: number = 50, q:
   return api(`/library/facets?${params}`);
 }
 
-export async function getPerson(tmdbPersonId?: string | number | null) {
-  return api(`/person/${encodeURIComponent(String(tmdbPersonId ?? ""))}`);
+export async function getPerson(personRef?: string | number | null) {
+  return api(`/person/${encodeURIComponent(String(personRef ?? ""))}`);
 }
 
 /** A person's credits that are not in the library. Runs only on Search beyond. */
-export async function getPersonBeyond(tmdbPersonId?: string | number | null) {
-  return api(`/person/${encodeURIComponent(String(tmdbPersonId ?? ""))}/beyond`);
+export async function getPersonBeyond(personRef?: string | number | null) {
+  return api(`/person/${encodeURIComponent(String(personRef ?? ""))}/beyond`);
 }
 
 export async function resolvePerson(name: string) {

@@ -14,12 +14,14 @@ from urllib.parse import parse_qsl, urlencode, urljoin, urlparse, urlunparse
 import httpx
 
 from projectionist.connectors.outbound_guard import OutboundBlocked, public_only_outbound
+from projectionist.media_server import split_art_address
 
 PUBLIC_ART_HOSTS = frozenset(
     {
         "image.tmdb.org",
         "artworks.thetvdb.com",
         "assets.fanart.tv",
+        "metadata-static.plex.tv",
     }
 )
 
@@ -134,6 +136,8 @@ def plan_art_fetch(raw: str, settings: object) -> ArtFetch | None:
     text = str(raw or "").strip()
     if not text or text.lower().startswith(("file:", "data:", "javascript:")):
         return None
+    _server, server_path = split_art_address(text)
+    text = server_path or text
     if text.startswith("/"):
         parsed = urlparse(text)
         return _plex_fetch(settings, parsed.path or "", parsed.query)

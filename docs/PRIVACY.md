@@ -395,7 +395,7 @@ These records stay on this server so you can run it well. None is sent anywhere.
 
 ### Images
 
-Hub, title, and library search set `poster_url` and `backdrop_url` to `GET /api/library/art/...` when the title is in the library and the server can fetch the image. That URL is same-origin and authenticated. It carries no Plex token and no LAN hostname. The server fetches the bytes: HTTPS from `image.tmdb.org`, `artworks.thetvdb.com`, or `assets.fanart.tv`, or from the configured Plex server for a library thumb. The Plex token stays on the server. A title that is not in the library can still carry a public TMDB image URL. Privacy MCP and other payloads keep that same rule: a public TMDB URL, or an empty string. They never include a live `X-Plex-Token`.
+Hub, title, and library search set `poster_url` and `backdrop_url` to `GET /api/library/art/...` when the title is in the library and the server can fetch the image. That URL is same-origin and authenticated. It carries no Plex token and no LAN hostname. The server fetches the bytes: HTTPS from `image.tmdb.org`, `artworks.thetvdb.com`, `assets.fanart.tv`, or `metadata-static.plex.tv`, or from the configured Plex server for a library thumb. The Plex token stays on the server. A title that is not in the library can still carry a public TMDB image URL. Privacy MCP and other payloads keep that same rule: a public TMDB URL, or an empty string. They never include a live `X-Plex-Token`.
 
 ### Browser-side third parties
 
@@ -403,6 +403,7 @@ Fonts and icons are self-hosted. A signed-in browser contacts only the origins y
 
 | Origin | When | Why |
 |---|---|---|
+| `metadata-static.plex.tv` | The browser shows a photo of someone in a title's cast or crew | Plex's public picture host. The request carries the picture's address and the browser's IP address |
 | `image.tmdb.org`, `artworks.thetvdb.com`, `assets.fanart.tv` | A poster that is still a public CDN URL, such as a title outside the library | Artwork CDNs. Hub, title, and library search load art from this server instead |
 | `www.themoviedb.org` | Rematch studio / Repair the miss links a title's TMDB page | Public TMDB title page; no API key leaves the browser |
 | `www.youtube.com` / `www.youtube-nocookie.com` | Someone opens a trailer that only has a YouTube source | Trailer playback |

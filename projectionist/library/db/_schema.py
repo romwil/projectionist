@@ -356,7 +356,7 @@ class SchemaMigrationsMixin:
             """
             CREATE TABLE IF NOT EXISTS people (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                tmdb_person_id INTEGER NOT NULL UNIQUE,
+                tmdb_person_id INTEGER UNIQUE,
                 name TEXT NOT NULL,
                 profile_url TEXT DEFAULT '',
                 created_at REAL NOT NULL

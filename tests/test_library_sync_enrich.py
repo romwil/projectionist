@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock, patch
 from projectionist.config_store import Settings
 from projectionist.connectors.plex import PlexClient, PlexLibraryItem
 from projectionist.library.db import Database
+from projectionist.media_server.plex import PlexServer
 from projectionist.library.sync import (
     DEFAULT_LIBRARY_ENRICH_WORKERS,
     DEFAULT_LIBRARY_UPSERT_BATCH_SIZE,
@@ -64,11 +65,11 @@ class EnrichPlexItemTests(unittest.TestCase):
     def test_skips_missing_rating_key(self) -> None:
         item = _movie("", "No Key")
         item.rating_key = ""
-        outcome = _enrich_plex_item(item, PlexClient("http://plex", "t"), None, None, set(), set())
+        outcome = _enrich_plex_item(item, PlexServer(PlexClient("http://plex", "t")), set(), {})
         self.assertEqual(outcome.status, "skip")
         self.assertIsNone(outcome.row)
 
-    def test_unchanged_title_skips_tmdb(self) -> None:
+    def test_unchanged_title_is_not_read_again(self) -> None:
         item = _movie("rk-same", "Same Film", tmdb_id="9")
         stored = {
             "rating_key": "rk-same",
@@ -81,17 +82,18 @@ class EnrichPlexItemTests(unittest.TestCase):
             "file_size": 0,
             "release_date": "2020-01-01",
             "view_count": 0,
+            "facts_from": "plex",
         }
 
         def boom(*_args, **_kwargs):
-            raise AssertionError("TMDB should not run for an unchanged title")
+            raise AssertionError("an unchanged title was read again")
 
         with (
             patch("projectionist.library.sync._refresh_turn", return_value=False),
-            patch("projectionist.library.sync._row_from_plex_item", side_effect=boom),
+            patch("projectionist.library.sync._row_from_server_item", side_effect=boom),
         ):
             outcome = _enrich_plex_item(
-                item, PlexClient("http://plex", "t"), None, None, set(), set(), stored
+                item, PlexServer(PlexClient("http://plex", "t")), set(), {}, stored
             )
         self.assertEqual(outcome.status, "ok")
         self.assertEqual(outcome.row["title"], "Same Film")
@@ -103,33 +105,14 @@ class EnrichPlexItemTests(unittest.TestCase):
         per_day = [sum(days == [day] for days in turns.values()) for day in range(7)]
         self.assertGreater(min(per_day), 50)
 
-    def test_a_show_that_may_return_is_always_looked_up(self) -> None:
-        item = _movie("show-1", "A Show", tmdb_id="9")
-        item.media_type = "show"
-        stored = {
-            "title": "A Show",
-            "year": 2020,
-            "summary": "",
-            "tmdb_id": 9,
-            "added_at": None,
-            "file_size": 0,
-            "first_air_date": "2020-01-01",
-        }
-        day = next(day for day in range(7) if not _refresh_turn("show-1", day))
-        for status, fresh in (("Returning Series", False), ("", False), ("Ended", True)):
-            with self.subTest(status=status):
-                self.assertIs(
-                    _enrichment_still_fresh(item, {**stored, "status": status}, today=day), fresh
-                )
-
     def test_returns_error_without_raising(self) -> None:
         item = _movie("rk-boom", "Boom")
 
         def boom(*_args, **_kwargs):
-            raise RuntimeError("tmdb down")
+            raise RuntimeError("server down")
 
-        with patch("projectionist.library.sync._row_from_plex_item", side_effect=boom):
-            outcome = _enrich_plex_item(item, PlexClient("http://plex", "t"), None, None, set(), set())
+        with patch("projectionist.library.sync._row_from_server_item", side_effect=boom):
+            outcome = _enrich_plex_item(item, PlexServer(PlexClient("http://plex", "t")), set(), {})
         self.assertEqual(outcome.status, "error")
         self.assertIsInstance(outcome.error, RuntimeError)
 
@@ -183,7 +166,7 @@ class ParallelEnrichSyncTests(unittest.IsolatedAsyncioTestCase):
             with patch.object(PlexClient, "movie_items", return_value=items), patch.object(
                 PlexClient, "show_items", return_value=[]
             ), patch(
-                "projectionist.library.sync._row_from_plex_item",
+                "projectionist.library.sync._row_from_server_item",
                 side_effect=slow_row,
             ), patch(
                 "projectionist.library.sync.rebuild_embeddings",
@@ -238,7 +221,7 @@ class ParallelEnrichSyncTests(unittest.IsolatedAsyncioTestCase):
             with patch.object(PlexClient, "movie_items", return_value=items), patch.object(
                 PlexClient, "show_items", return_value=[]
             ), patch(
-                "projectionist.library.sync._row_from_plex_item",
+                "projectionist.library.sync._row_from_server_item",
                 side_effect=instant_row,
             ), patch(
                 "projectionist.library.sync.rebuild_embeddings",
@@ -287,7 +270,7 @@ class ParallelEnrichSyncTests(unittest.IsolatedAsyncioTestCase):
             with patch.object(PlexClient, "movie_items", return_value=items), patch.object(
                 PlexClient, "show_items", return_value=[]
             ), patch(
-                "projectionist.library.sync._row_from_plex_item",
+                "projectionist.library.sync._row_from_server_item",
                 side_effect=maybe_fail,
             ), patch(
                 "projectionist.library.sync.rebuild_embeddings",
@@ -339,7 +322,7 @@ class ParallelEnrichSyncTests(unittest.IsolatedAsyncioTestCase):
             with patch.object(PlexClient, "movie_items", return_value=items), patch.object(
                 PlexClient, "show_items", return_value=[]
             ), patch(
-                "projectionist.library.sync._row_from_plex_item",
+                "projectionist.library.sync._row_from_server_item",
                 side_effect=instant_row,
             ), patch(
                 "projectionist.library.sync.rebuild_embeddings",

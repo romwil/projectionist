@@ -17,7 +17,8 @@ from projectionist.connectors.http import optional_int
 from projectionist.connectors.plex import PlexClient, PlexEpisode, PlexLibraryItem, plex_rating_to_stars, stars_to_plex_rating
 from projectionist.library.db import Database
 from projectionist.library.episodes import _upsert_episodes_for_show
-from projectionist.library.sync import _row_from_plex_item
+from projectionist.library.sync import _row_from_server_item
+from projectionist.media_server.plex import PlexServer
 from projectionist.reviews.plex_sync import (
     cache_plex_user_rating_stars,
     get_stored_plex_user_rating_stars,
@@ -310,7 +311,9 @@ class PlexReviewSyncTests(unittest.TestCase):
             year=2020,
             user_rating_stars=2,
         )
-        row = _row_from_plex_item(item, PlexClient("http://plex.test", "t"), None, None, in_radarr=False, in_sonarr=False)
+        row = _row_from_server_item(
+            item, PlexServer(PlexClient("http://plex.test", "t")), None, in_radarr=False, series=None
+        )
         self.assertEqual(row["plex_user_rating_stars"], 2)
 
 

@@ -733,7 +733,7 @@ export default function TitleDetailPage() {
                   <h2 className="td-section-heading">Cast</h2>
                   <ul className="td-cast-grid">
                     {cast.map((member) => {
-                      const to = personPath(member.tmdbPersonId) || exploreCastPath(member.name);
+                      const to = personPath(member.personRef) || exploreCastPath(member.name);
                       const inner = (
                         <>
                           <span className="td-cast-avatar" aria-hidden="true">

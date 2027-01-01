@@ -13,7 +13,6 @@ from projectionist.library.embeddings import build_item_embedding_text, embeddin
 from projectionist.library.facets import library_facet_catalog, rebuild_library_facets
 from projectionist.library.neighbors import compute_neighbors_for_seed, surprise_score
 from projectionist.library.query import LibraryFilters, query_library
-from projectionist.library.sync import _apply_tmdb_enrichment
 from projectionist.scheduler.tasks import llm_logline_enrichment, plot_neighbors, summary_motifs
 
 
@@ -61,33 +60,6 @@ class LayeredEmbeddingTextTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("A weary hunter confronts what it means to be human.", text)
             self.assertIn("Blade Runner", text)
             self.assertIn("Sci-Fi", text)
-
-    def test_tmdb_enrichment_populates_overview_and_tagline(self) -> None:
-        row = {
-            "rating_key": "rk-1",
-            "media_type": "movie",
-            "title": "Blade Runner",
-            "genres": [],
-            "cast": [],
-            "directors": [],
-            "keywords": [],
-        }
-        _apply_tmdb_enrichment(
-            row,
-            {
-                "overview": "Deckard hunts replicants in Los Angeles.",
-                "tagline": "More human than human.",
-                "release_date": "1982-06-25",
-                "vote_average": 8.1,
-                "production_companies": [],
-                "keywords": {"keywords": []},
-                "credits": {"cast": [], "crew": []},
-            },
-            media_type="movie",
-        )
-        self.assertEqual(row["tmdb_overview"], "Deckard hunts replicants in Los Angeles.")
-        self.assertEqual(row["tagline"], "More human than human.")
-        self.assertEqual(row["release_date"], "1982-06-25")
 
     def test_embedding_model_label(self) -> None:
         self.assertEqual(embedding_model_label(Settings()), "hash-fallback")

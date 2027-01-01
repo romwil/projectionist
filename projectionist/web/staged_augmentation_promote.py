@@ -73,7 +73,7 @@ def act_description_for_row(row: Dict[str, Any]) -> str:
         if kind == "motif":
             return f"Extract motif facets from plot text for “{title}”."
         if kind == "metadata":
-            return f"Fetch TMDB metadata for “{title}”."
+            return f"Read the details again for “{title}”."
         if kind == "synopsis":
             return f"Fetch long synopsis for “{title}” (Wikipedia/OMDb per settings)."
         if kind == "embedding":
@@ -83,61 +83,15 @@ def act_description_for_row(row: Dict[str, Any]) -> str:
 
 
 async def _enrich_library_metadata(db: Database, settings: Settings, item_id: int) -> Dict[str, Any]:
-    from projectionist.connectors.tmdb import TMDBClient
-    from projectionist.library.sync import apply_tmdb_details_to_library_row
+    from projectionist.library.db_io import run_db
+    from projectionist.library.sync import refresh_title
+    from projectionist.media_server import media_server
 
-    api_key = (settings.tmdb_api_key or "").strip()
-    if not api_key:
-        raise HTTPException(status_code=400, detail="TMDB API key required for metadata enrichment")
-
-    row = db.library_item_by_id(int(item_id))
-    if row is None:
+    if media_server(settings) is None:
+        raise HTTPException(status_code=400, detail="Connect a media server first")
+    if db.library_item_by_id(int(item_id)) is None:
         raise HTTPException(status_code=404, detail="Library item not found")
-
-    tmdb_id = row["tmdb_id"]
-    media_type = str(row["media_type"] or "")
-    if not tmdb_id or media_type not in {"movie", "show"}:
-        raise HTTPException(status_code=400, detail="Item lacks TMDB id for metadata enrichment")
-
-    tmdb = TMDBClient(api_key)
-    if media_type == "movie":
-        details = tmdb.movie_details(int(tmdb_id))
-    else:
-        details = tmdb.tv_details(int(tmdb_id))
-
-    patch: dict[str, Any] = {
-        "rating_key": row["rating_key"],
-        "media_type": media_type,
-        "title": row["title"],
-        "tmdb_id": int(tmdb_id),
-    }
-    for key in row.keys():
-        if key in {"id", "updated_at"}:
-            continue
-        value = row[key]
-        if key in {
-            "genres",
-            "cast",
-            "directors",
-            "keywords",
-            "countries",
-            "networks",
-            "production_companies",
-        }:
-            try:
-                patch[key] = json.loads(value) if value else []
-            except (TypeError, json.JSONDecodeError):
-                patch[key] = []
-        else:
-            patch[key] = value
-
-    apply_tmdb_details_to_library_row(
-        patch,
-        dict(details),
-        media_type=media_type,
-        tmdb_client=tmdb,
-    )
-    db.upsert_library_item(patch)
+    await run_db(refresh_title, db, settings, int(item_id))
     return {"action": "metadata_enriched", "item_id": int(item_id)}
 
 

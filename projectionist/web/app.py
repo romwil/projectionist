@@ -77,6 +77,7 @@ from projectionist.library.search import row_to_title_card
 from projectionist.library.titles import get_title_detail
 from projectionist.watch_tracker.api import register_watch_tracker_routes
 from projectionist.watch_tracker.live_sessions import LiveSessionPoller
+from projectionist.web.server_pictures import ServerPictures
 from projectionist.web.playback_prefs import PlaybackPrefsPayload
 from projectionist.models.schemas import (
     ActionConfirmRequest,
@@ -609,6 +610,7 @@ app = FastAPI(
     docs_url=_docs_url,
     redoc_url=_redoc_url,
 )
+app.add_middleware(ServerPictures)
 app.add_middleware(GZipMiddleware, minimum_size=500, compresslevel=5)
 app.add_middleware(MultiUserApiAuthMiddleware)
 
@@ -624,7 +626,7 @@ _SECURITY_HEADERS = {
     "X-XSS-Protection": "0",
     "Content-Security-Policy": (
         "default-src 'self'; "
-        "img-src 'self' https://image.tmdb.org https://artworks.thetvdb.com "
+        "img-src 'self' https://image.tmdb.org https://metadata-static.plex.tv https://artworks.thetvdb.com "
         "https://assets.fanart.tv data:; "
         # VIS-014 / PRIV-009: fonts are self-hosted — no fonts.googleapis.com /
         # fonts.gstatic.com origin needed in style-src or font-src anymore.
@@ -2378,6 +2380,7 @@ def _find_person_by_name(db, name: str):
             """
             SELECT id, tmdb_person_id, name, profile_url FROM people
             WHERE lower(name) LIKE ?
+              AND EXISTS (SELECT 1 FROM credits WHERE person_id = people.id)
             ORDER BY CASE WHEN lower(name) = ? THEN 0 ELSE 1 END, name
             LIMIT 1
             """,
@@ -2442,13 +2445,54 @@ def person_resolve(
     )
 
 
-@app.get("/api/person/{tmdb_person_id}")
+def _person_by_own_number(db, person_id: int, user) -> Dict[str, Any]:
+    """A person page from the library alone: name, photo and the titles owned."""
+    with db.connect() as conn:
+        person = conn.execute(
+            "SELECT id, name, profile_url FROM people WHERE id = ?", (person_id,)
+        ).fetchone()
+    titles = _library_titles_for_person_payload(db, person_id=person_id) if person else []
+    if not titles:
+        raise HTTPException(status_code=404, detail="Person not found")
+    jobs = [str(item.get("department") or "") for item in titles]
+    owned = {(i.get("media_type"), i.get("rating_key") or i.get("title")) for i in titles}
+    payload = {
+        "tmdb_person_id": None,
+        "person_id": person_id,
+        "name": str(person["name"]),
+        "biography": "",
+        "birthday": None,
+        "deathday": None,
+        "place_of_birth": None,
+        "profile_url": str(person["profile_url"] or ""),
+        "known_for_department": max(set(jobs), key=jobs.count),
+        "titles": titles,
+        "returned": len(titles),
+        "filmography_total": None,
+        "library_owned_pct": None,
+        "beyond_count": None,
+        "in_library_count": len(owned),
+    }
+    from projectionist.library.person_member import attach_person_member_context
+
+    attach_person_member_context(db, _settings(), user, payload)
+    return _sanitize_library_payload(payload, user)
+
+
+@app.get("/api/person/{person_ref}")
 def person_detail(
-    tmdb_person_id: int,
+    person_ref: str,
     user=Depends(get_current_user_dep),
 ) -> Dict[str, Any]:
+    """``p12`` is our own number for a person. A bare number is an older, TMDB one."""
     settings = _settings()
     db = _db()
+    own = person_ref[1:] if person_ref.startswith("p") else ""
+    if own.isdigit():
+        return _person_by_own_number(db, int(own), user)
+    if not person_ref.isdigit():
+        raise HTTPException(status_code=404, detail="Person not found")
+    tmdb_person_id = int(person_ref)
     tmdb_payload: Dict[str, Any] = {}
     filmography_total: Optional[int] = None
     beyond_total: Optional[int] = None

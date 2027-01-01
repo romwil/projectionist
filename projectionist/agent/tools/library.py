@@ -381,6 +381,7 @@ class LibraryToolsMixin:
                     """
                     SELECT id, tmdb_person_id, name FROM people
                     WHERE lower(name) LIKE ?
+                      AND EXISTS (SELECT 1 FROM credits WHERE person_id = people.id)
                     ORDER BY CASE WHEN lower(name) = ? THEN 0 ELSE 1 END, name
                     LIMIT 1
                     """,

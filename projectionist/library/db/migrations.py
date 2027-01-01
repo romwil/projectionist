@@ -1473,6 +1473,86 @@ def _clear_wrong_synopses(db: "SchemaMigrationsMixin", conn: sqlite3.Connection)
     conn.execute("DELETE FROM knowledge_fetch_state WHERE kind = 'synopsis'")
 
 
+_PEOPLE_REBUILD = (
+    """
+    CREATE TABLE people_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        tmdb_person_id INTEGER UNIQUE,
+        name TEXT NOT NULL,
+        profile_url TEXT DEFAULT '',
+        created_at REAL NOT NULL
+    )
+    """,
+    "INSERT INTO people_new SELECT id, tmdb_person_id, name, profile_url, created_at FROM people",
+    "CREATE TABLE credits_kept AS SELECT * FROM credits",
+    "DROP TABLE credits",
+    "DROP TABLE people",
+    "ALTER TABLE people_new RENAME TO people",
+    """
+    CREATE TABLE credits (
+        item_id INTEGER NOT NULL,
+        person_id INTEGER NOT NULL,
+        department TEXT NOT NULL DEFAULT '',
+        job TEXT NOT NULL DEFAULT '',
+        character TEXT NOT NULL DEFAULT '',
+        billing_order INTEGER DEFAULT 0,
+        PRIMARY KEY (item_id, person_id, department, job, character),
+        FOREIGN KEY(item_id) REFERENCES library_items(id) ON DELETE CASCADE,
+        FOREIGN KEY(person_id) REFERENCES people(id) ON DELETE CASCADE
+    )
+    """,
+    "INSERT INTO credits SELECT item_id, person_id, department, job, character, billing_order FROM credits_kept",
+    "DROP TABLE credits_kept",
+    "CREATE INDEX idx_people_name ON people(name)",
+    "CREATE INDEX idx_credits_person ON credits(person_id)",
+    "CREATE INDEX idx_credits_item ON credits(item_id)",
+)
+
+
+def _people_from_plex(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Our own numbers for titles and people, with each service's id beside them.
+
+    People no longer need a TMDB number. ``credits`` is set aside while ``people`` is
+    rebuilt: dropping ``people`` under it would delete every credit."""
+    if "facts_from" not in db._table_columns(conn, "library_items"):
+        conn.execute("ALTER TABLE library_items ADD COLUMN facts_from TEXT NOT NULL DEFAULT ''")
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS external_ids (
+            kind TEXT NOT NULL CHECK (kind IN ('title', 'person')),
+            entity_id INTEGER NOT NULL,
+            source TEXT NOT NULL,
+            value TEXT NOT NULL,
+            PRIMARY KEY (kind, entity_id, source)
+        )
+        """
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_external_ids_value ON external_ids(kind, source, value)")
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO external_ids (kind, entity_id, source, value)
+        SELECT 'title', id, 'plex', rating_key FROM library_items WHERE COALESCE(rating_key, '') != ''
+        UNION ALL SELECT 'title', id, 'imdb', imdb_id FROM library_items WHERE COALESCE(imdb_id, '') != ''
+        UNION ALL SELECT 'title', id, 'tmdb', tmdb_id FROM library_items WHERE tmdb_id IS NOT NULL
+        UNION ALL SELECT 'title', id, 'tvdb', tvdb_id FROM library_items WHERE tvdb_id IS NOT NULL
+        """
+    )
+    needs_number = any(
+        row["name"] == "tmdb_person_id" and row["notnull"] for row in conn.execute("PRAGMA table_info(people)")
+    )
+    if needs_number:
+        # One transaction: stopped halfway, the old tables are still there.
+        if not conn.in_transaction:
+            conn.execute("BEGIN IMMEDIATE")
+        for statement in _PEOPLE_REBUILD:
+            conn.execute(statement)
+    for table, kind in (("library_items", "title"), ("people", "person")):
+        conn.execute(
+            f"CREATE TRIGGER IF NOT EXISTS external_ids_{kind}_gone AFTER DELETE ON {table} "
+            f"BEGIN DELETE FROM external_ids WHERE kind = '{kind}' AND entity_id = OLD.id; END"
+        )
+
+
 def _build_migrations() -> List[Migration]:
     def wrap(method_name: str) -> MigrationFn:
         def _run(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
@@ -1591,6 +1671,7 @@ def _build_migrations() -> List[Migration]:
         (108, "curator_turns", _curator_turns),
         (109, "feedback_reason", _feedback_reason),
         (110, "clear_wrong_synopses", _clear_wrong_synopses),
+        (111, "people_from_plex", _people_from_plex),
     ]
 
 

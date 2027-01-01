@@ -11,6 +11,7 @@ import {
   exploreSectionPath,
   libraryBrowsePath,
   personPath,
+  personRef,
   tagPath,
 } from "./browseLinks.ts";
 
@@ -53,5 +54,14 @@ describe("browseLinks", () => {
       libraryBrowsePath({ mediaType: "movie", q: "noir" }),
       "/search?media_type=movie&q=noir",
     );
+  });
+});
+
+describe("personRef", () => {
+  it("prefers our own number and falls back to an older TMDB one", () => {
+    assert.equal(personPath(personRef({ person_id: 12, tmdb_person_id: 287 })), "/person/p12");
+    assert.equal(personPath(personRef({ tmdb_person_id: 287 })), "/person/287");
+    assert.equal(personPath(personRef({ name: "Example" })), null);
+    assert.equal(personPath("pickle"), null);
   });
 });

@@ -200,7 +200,7 @@ export default function AppRoutes() {
         <Route path="room-approvals" element={<Navigate to="/inbox" replace />} />
       </Route>
       <Route path="/title/:mediaType/:itemId" element={<TitleDetailPage />} />
-      <Route path="/person/:tmdbPersonId" element={<PersonPage />} />
+      <Route path="/person/:personRef" element={<PersonPage />} />
       <Route path="/tag/:tagName" element={<TagPage />} />
       <Route path="*" element={<NotFoundPage />} />
       </Routes>

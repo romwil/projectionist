@@ -1,4 +1,5 @@
 import { returnStateFromLocation } from "./backNav.js";
+import { personRef } from "./browseLinks.js";
 import { isPhonePlayViewport } from "./chatLayout.js";
 import { libraryWatchPath, libraryWatchTo, watchRec } from "./theaterPlayer.js";
 import type {JsonObject, LibraryItem, JsParam} from "../api/types";
@@ -88,7 +89,7 @@ export function pickTitlePath(item: LibraryItem | null | undefined): string | nu
   const cardKind = String(item.card_kind || "").trim().toLowerCase();
 
   if (rawType === "person" || cardKind === "person") {
-    const rawPersonId = item.tmdb_person_id ?? item.tmdb_id ?? item.person_id ?? item.id;
+    const rawPersonId = personRef(item as { person_id?: unknown; tmdb_person_id?: unknown }) ?? item.tmdb_id ?? item.id;
     const personId =
       rawPersonId != null ? String(rawPersonId).trim().replace(/^tmdb:/i, "") : "";
     return personId ? `/person/${encodeURIComponent(personId)}` : null;

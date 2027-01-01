@@ -27,15 +27,15 @@ export interface TitleHeroProps {
 
 function PersonInlineLink({
   name,
-  tmdbPersonId,
+  personRef,
   kind,
 }: {
   name: string;
-  tmdbPersonId: string | number | null;
+  personRef: string | number | null;
   kind: "director" | "cast";
 }) {
   const to =
-    personPath(tmdbPersonId) ||
+    personPath(personRef) ||
     (kind === "director" ? exploreDirectorsPath(name) : exploreCastPath(name));
   if (!to) return <span>{name}</span>;
   return (
@@ -169,7 +169,7 @@ export default function TitleHero({
                       {idx > 0 ? ", " : ""}
                       <PersonInlineLink
                         name={person.name}
-                        tmdbPersonId={person.tmdbPersonId}
+                        personRef={person.personRef}
                         kind="director"
                       />
                     </span>
@@ -190,7 +190,7 @@ export default function TitleHero({
                       {idx > 0 ? ", " : ""}
                       <PersonInlineLink
                         name={person.name}
-                        tmdbPersonId={person.tmdbPersonId}
+                        personRef={person.personRef}
                         kind="cast"
                       />
                     </span>

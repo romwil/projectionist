@@ -149,6 +149,41 @@ class PersonApiMemberTests(unittest.TestCase):
         self.assertEqual(payload["start_with"]["rating_key"], "rk-9")
         self.assertIn("name", payload["curator"])
 
+    def test_a_person_has_a_page_by_our_own_number(self) -> None:
+        item_id = self.db.upsert_library_item(
+            {
+                "rating_key": "rk-10",
+                "media_type": "movie",
+                "title": "Title Ten",
+                "year": 2001,
+                "facts_from": "plex",
+                "structured_credits": [
+                    {
+                        "source": "plex",
+                        "source_id": "aaaa",
+                        "name": "Placeholder Person",
+                        "department": "Directing",
+                        "job": "Director",
+                    }
+                ],
+            }
+        )
+        number = self.db.list_credits_for_item(item_id)[0]["person_id"]
+        with patch.object(self.app_mod, "_settings", return_value=self._settings("tmdb")), patch(
+            "projectionist.connectors.tmdb.TMDBClient", side_effect=AssertionError("asked TMDB")
+        ):
+            response = self.client.get(f"/api/person/p{number}")
+            self.assertEqual(self.client.get("/api/person/p99999").status_code, 404)
+            self.assertEqual(self.client.get("/api/person/pickle").status_code, 404)
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(payload["name"], "Placeholder Person")
+        self.assertEqual(payload["known_for_department"], "Directing")
+        self.assertEqual([t["title"] for t in payload["titles"]], ["Title Ten"])
+        self.assertEqual(payload["in_library_count"], 1)
+        self.assertIsNone(payload["beyond_count"])
+        self.assertEqual(payload["start_with"]["rating_key"], "rk-10")
+
     def test_beyond_needs_tmdb(self) -> None:
         import projectionist.web.library_routes as library_routes
 
