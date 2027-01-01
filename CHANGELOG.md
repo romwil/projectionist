@@ -20,6 +20,8 @@
 
 - **A phone or computer app signs in on the household page, then redeems a one-time code.** The device key is never in the callback URL.
 
+- **On the LAN the server advertises `_projectionist._tcp`.** The advertisement has a name and a public fingerprint, and no secret. Docker bridge often cannot advertise.
+
 ### Fixed
 
 - **A public outbound fetch keeps the first address a name resolved to.** A later lookup that returns a different address is refused.

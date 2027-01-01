@@ -11,6 +11,7 @@ import logging
 import os
 import secrets
 import socket
+import struct
 import threading
 from pathlib import Path
 from typing import Any
@@ -18,9 +19,16 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 SERVICE_TYPE = "_projectionist._tcp"
+MDNS_GROUP = "224.0.0.251"
+MDNS_PORT = 5353
+_TTL = 120
+
 _started = False
 _lock = threading.Lock()
 _status: dict[str, Any] = {"advertising": False, "reason": "not started"}
+_stop = threading.Event()
+_thread: threading.Thread | None = None
+_sock: socket.socket | None = None
 
 
 def public_server_id(data_dir: Path | None = None) -> str:
@@ -43,7 +51,7 @@ def public_fingerprint(server_id: str | None = None) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 
 
-def advertisement_record(*, name: str = "Projectionist", port: int = 8789) -> dict[str, Any]:
+def advertisement_record(*, name: str = "Projectionist", port: int = 8788) -> dict[str, Any]:
     fingerprint = public_fingerprint()
     return {
         "name": name,
@@ -58,26 +66,186 @@ def bonjour_status() -> dict[str, Any]:
         return dict(_status)
 
 
-def start_bonjour(*, port: int = 8789) -> dict[str, Any]:
+def _encode_name(name: str) -> bytes:
+    out = bytearray()
+    for label in name.strip(".").split("."):
+        raw = label.encode("utf-8")
+        if not raw or len(raw) > 63:
+            raise ValueError("bad DNS label")
+        out.append(len(raw))
+        out.extend(raw)
+    out.append(0)
+    return bytes(out)
+
+
+def _decode_name(packet: bytes, offset: int) -> tuple[str, int]:
+    labels: list[str] = []
+    jumped = False
+    cursor = offset
+    end = offset
+    hops = 0
+    while True:
+        if cursor >= len(packet) or hops > 10:
+            raise ValueError("bad DNS name")
+        length = packet[cursor]
+        if length == 0:
+            if not jumped:
+                end = cursor + 1
+            break
+        if length & 0xC0 == 0xC0:
+            if cursor + 1 >= len(packet):
+                raise ValueError("bad DNS pointer")
+            pointer = ((length & 0x3F) << 8) | packet[cursor + 1]
+            if not jumped:
+                end = cursor + 2
+            cursor = pointer
+            jumped = True
+            hops += 1
+            continue
+        cursor += 1
+        labels.append(packet[cursor : cursor + length].decode("utf-8", "replace"))
+        cursor += length
+        if not jumped:
+            end = cursor
+    return ".".join(labels), end
+
+
+def _rr(name: str, rtype: int, rdata: bytes, *, cache_flush: bool = True) -> bytes:
+    klass = 0x8001 if cache_flush else 0x0001
+    return _encode_name(name) + struct.pack("!HHIH", rtype, klass, _TTL, len(rdata)) + rdata
+
+
+def announcement_packet(record: dict[str, Any], *, host: str, address: str) -> bytes:
+    instance = f"{record['name']}.{SERVICE_TYPE}.local"
+    service = f"{SERVICE_TYPE}.local"
+    target = f"{host}.local"
+    txt = b"".join(
+        bytes([len(item)]) + item
+        for item in (
+            f"fingerprint={record['txt']['fingerprint']}".encode("utf-8"),
+        )
+    )
+    srv = struct.pack("!HHH", 0, 0, int(record["port"])) + _encode_name(target)
+    answers = b"".join(
+        [
+            _rr(service, 12, _encode_name(instance), cache_flush=False),
+            _rr(instance, 33, srv),
+            _rr(instance, 16, txt),
+            _rr(target, 1, socket.inet_aton(address)),
+        ]
+    )
+    header = struct.pack("!HHHHHH", 0, 0x8400, 0, 4, 0, 0)
+    return header + answers
+
+
+def _local_ipv4() -> str:
+    probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        probe.connect(("1.1.1.1", 80))
+        address = probe.getsockname()[0]
+    except OSError:
+        address = "127.0.0.1"
+    finally:
+        probe.close()
+    return address
+
+
+def _hostname() -> str:
+    raw = socket.gethostname().split(".")[0] or "projectionist"
+    cleaned = "".join(ch if ch.isalnum() or ch == "-" else "-" for ch in raw)
+    return cleaned[:63] or "projectionist"
+
+
+def _open_socket() -> socket.socket:
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    if hasattr(socket, "SO_REUSEPORT"):
+        try:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+        except OSError:
+            pass
+    sock.bind(("", MDNS_PORT))
+    membership = struct.pack("=4s4s", socket.inet_aton(MDNS_GROUP), socket.inet_aton("0.0.0.0"))
+    sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, membership)
+    sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 255)
+    sock.settimeout(1.0)
+    return sock
+
+
+def _question_wants_us(packet: bytes) -> bool:
+    if len(packet) < 12:
+        return False
+    _id, flags, qdcount, *_rest = struct.unpack("!HHHHHH", packet[:12])
+    if flags & 0x8000:
+        return False
+    offset = 12
+    wanted = {f"{SERVICE_TYPE}.local", SERVICE_TYPE}
+    try:
+        for _ in range(qdcount):
+            name, offset = _decode_name(packet, offset)
+            if offset + 4 > len(packet):
+                return False
+            qtype, _qclass = struct.unpack("!HH", packet[offset : offset + 4])
+            offset += 4
+            if name.lower() in wanted and qtype in {12, 255}:
+                return True
+    except (ValueError, struct.error):
+        return False
+    return False
+
+
+def _serve(record: dict[str, Any], sock: socket.socket) -> None:
+    host = _hostname()
+    address = _local_ipv4()
+    packet = announcement_packet(record, host=host, address=address)
+    try:
+        sock.sendto(packet, (MDNS_GROUP, MDNS_PORT))
+    except OSError as exc:
+        logger.info("Bonjour announcement failed: %s", exc)
+    while not _stop.is_set():
+        try:
+            data, addr = sock.recvfrom(2048)
+        except socket.timeout:
+            continue
+        except OSError:
+            break
+        if _question_wants_us(data):
+            try:
+                sock.sendto(packet, addr)
+                sock.sendto(packet, (MDNS_GROUP, MDNS_PORT))
+            except OSError:
+                continue
+
+
+def start_bonjour(*, port: int = 8788) -> dict[str, Any]:
     """Best-effort LAN advertisement. Failure is recorded, never fatal."""
-    global _started
+    global _started, _thread, _sock
     record = advertisement_record(port=port)
     with _lock:
         if _started:
             return dict(_status)
         _started = True
+    advertising = False
+    reason = (
+        "Docker bridge often cannot advertise _projectionist._tcp. "
+        "Use a network mode that can advertise, or type the address."
+    )
     try:
-        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        sock.bind(("", 0))
-        sock.close()
-        reason = (
-            "Docker bridge often cannot advertise _projectionist._tcp. "
-            "Use a network mode that can advertise, or type the address."
+        sock = _open_socket()
+        _sock = sock
+        _stop.clear()
+        _thread = threading.Thread(
+            target=_serve, args=(record, sock), name="projectionist-bonjour", daemon=True
         )
-        advertising = False
+        _thread.start()
+        advertising = True
+        reason = "Advertising _projectionist._tcp on this network."
     except OSError as exc:
-        reason = f"Could not advertise on this network: {exc}"
+        reason = (
+            "Could not advertise _projectionist._tcp on this network. "
+            "Docker bridge often cannot advertise; type the address. "
+            f"({exc})"
+        )
         advertising = False
     with _lock:
         _status.update(
@@ -90,3 +258,23 @@ def start_bonjour(*, port: int = 8789) -> dict[str, Any]:
         snapshot = dict(_status)
     logger.info("Bonjour advertisement: %s", reason)
     return snapshot
+
+
+def stop_bonjour() -> None:
+    """Stop the advertiser. Tests use this so the next start can bind again."""
+    global _started, _thread, _sock
+    _stop.set()
+    sock = _sock
+    _sock = None
+    if sock is not None:
+        try:
+            sock.close()
+        except OSError:
+            pass
+    thread = _thread
+    _thread = None
+    if thread is not None:
+        thread.join(timeout=2)
+    with _lock:
+        _started = False
+        _status.update({"advertising": False, "reason": "stopped"})

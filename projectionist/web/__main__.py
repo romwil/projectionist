@@ -240,9 +240,6 @@ async def _serve_listeners(
         )
     if app_door_port is not None:
         door = create_app_door()
-        from projectionist.web.bonjour import start_bonjour
-
-        start_bonjour(port=app_door_port)
         logger.info(
             "App door listening on %s:%s (bearer only; never publish on a tunnel)",
             host,
@@ -286,6 +283,10 @@ def main() -> None:
             "App door is off; the owner turns it on after its checks pass. It is not mapped until then (:%s)",
             app_door_port,
         )
+
+    from projectionist.web.bonjour import start_bonjour
+
+    start_bonjour(port=app_door_port if door_on else port)
 
     if not theater_on and not door_on:
         uvicorn.run(
