@@ -1428,6 +1428,16 @@ def authenticate_plex_user(
     if existing is not None:
         if _user_is_disabled(existing):
             raise HTTPException(status_code=403, detail="This account has been disabled")
+        # Linked Plex says what they can play. A password or SSO account is not
+        # opened by a Plex PIN, even when the owner matched that Plex user.
+        method = "plex"
+        if "auth_method" in existing.keys() and existing["auth_method"]:
+            method = str(existing["auth_method"])
+        if method in {"local", "oidc"}:
+            raise HTTPException(
+                status_code=403,
+                detail="This account signs in with a password or household sign-in. Plex is linked for watch history.",
+            )
         user_id = str(existing["id"])
         role = str(existing["role"])
     else:

@@ -189,6 +189,7 @@ class InvitesMixin:
         preferred_name: Optional[str] = None,
         default_persona_id: Optional[str] = None,
         ui_theme: Optional[str] = None,
+        plex_user_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Insert a local user and burn the invite in one SQLite transaction."""
         now = time.time()
@@ -235,8 +236,13 @@ class InvitesMixin:
                 )
                 if int(cursor.rowcount or 0) != 1:
                     raise InviteConflict("Invite has already been used")
+                plex_clean = str(plex_user_id or "").strip()
+                if plex_clean:
+                    _bind_plex_on_conn(conn, user_id, plex_clean, now)
                 user_row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
                 invite_row = conn.execute("SELECT * FROM invites WHERE id = ?", (invite_id,)).fetchone()
+        except sqlite3.IntegrityError as error:
+            raise ValueError("This Plex account is already linked to another member") from error
         except sqlite3.OperationalError as error:
             if "locked" in str(error).lower() or "busy" in str(error).lower():
                 raise InviteConflict("Invite has already been used") from error
@@ -262,6 +268,7 @@ class InvitesMixin:
         preferred_name: Optional[str] = None,
         default_persona_id: Optional[str] = None,
         ui_theme: Optional[str] = None,
+        link_plex_user_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Insert/upsert Plex or OIDC user and burn the invite in one transaction."""
         now = time.time()
@@ -368,13 +375,40 @@ class InvitesMixin:
                 )
                 if int(cursor.rowcount or 0) != 1:
                     raise InviteConflict("Invite has already been used")
+                plex_link = str(link_plex_user_id or plex_user_id or "").strip()
+                if plex_link:
+                    _bind_plex_on_conn(conn, redeemed_id, plex_link, now)
+                    bound = conn.execute(
+                        "SELECT * FROM users WHERE id = ?", (redeemed_id,)
+                    ).fetchone()
                 invite_row = conn.execute("SELECT * FROM invites WHERE id = ?", (invite_id,)).fetchone()
+        except sqlite3.IntegrityError as error:
+            raise ValueError("This Plex account is already linked to another member") from error
         except sqlite3.OperationalError as error:
             if "locked" in str(error).lower() or "busy" in str(error).lower():
                 raise InviteConflict("Invite has already been used") from error
             raise
         assert invite_row is not None
         return {"user": self._row_to_user(bound), "invite": self._row_to_invite(invite_row)}
+
+    def pending_invite_for_plex_user(self, plex_user_id: str) -> Optional[Dict[str, Any]]:
+        cleaned = str(plex_user_id or "").strip()
+        if not cleaned:
+            return None
+        now = time.time()
+        with self.connect() as conn:
+            row = conn.execute(
+                """
+                SELECT * FROM invites
+                WHERE status = 'pending'
+                  AND expected_plex_user_id = ?
+                  AND expires_at >= ?
+                ORDER BY created_at ASC
+                LIMIT 1
+                """,
+                (cleaned, now),
+            ).fetchone()
+        return self._row_to_invite(row) if row is not None else None
 
     def has_denied_identity(
         self,
@@ -472,6 +506,56 @@ class InvitesMixin:
                 else None
             ),
         }
+
+
+def _bind_plex_on_conn(
+    conn: sqlite3.Connection, user_id: str, plex_user_id: str, now: float
+) -> None:
+    """Attach the owner-picked Plex user inside the invite transaction."""
+    claimed = conn.execute(
+        "SELECT id FROM users WHERE plex_user_id = ? AND id != ?",
+        (plex_user_id, user_id),
+    ).fetchone()
+    if claimed is not None:
+        raise ValueError("This Plex account is already linked to another member")
+    linked = conn.execute(
+        """
+        SELECT user_id FROM linked_accounts
+        WHERE provider = 'plex' AND server_user_id = ? AND user_id != ?
+        """,
+        (plex_user_id, user_id),
+    ).fetchone()
+    if linked is not None:
+        raise ValueError("This Plex account is already linked to another member")
+    conn.execute(
+        "UPDATE users SET plex_user_id = ? WHERE id = ?",
+        (plex_user_id, user_id),
+    )
+    current = conn.execute(
+        """
+        SELECT id FROM linked_accounts
+        WHERE user_id = ? AND provider = 'plex'
+        """,
+        (user_id,),
+    ).fetchone()
+    if current is None:
+        conn.execute(
+            """
+            INSERT INTO linked_accounts (
+                id, user_id, provider, server_user_id, account_id, token_enc, created_at
+            ) VALUES (?, ?, 'plex', ?, ?, NULL, ?)
+            """,
+            (uuid.uuid4().hex, user_id, plex_user_id, plex_user_id, now),
+        )
+    else:
+        conn.execute(
+            """
+            UPDATE linked_accounts
+            SET server_user_id = ?, account_id = COALESCE(account_id, ?)
+            WHERE id = ?
+            """,
+            (plex_user_id, plex_user_id, current["id"]),
+        )
 
 
 def _normalize_methods(allowed_methods: Optional[List[str]]) -> List[str]:
